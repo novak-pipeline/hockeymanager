@@ -18,13 +18,14 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [c, ctx]
 }
 
-const BRANDS: Array<{ text: string; bg: string; fg: string }> = [
+/** `board`: its colours on the boards, where most real panels are white; the lit ribbon keeps the full colour. */
+const BRANDS: Array<{ text: string; bg: string; fg: string; board?: { bg: string; fg: string } }> = [
   { text: 'NORTHPEAK', bg: '#ffffff', fg: '#1b6fb3' },
-  { text: 'GLACIER AIR', bg: '#b3261e', fg: '#ffffff' },
+  { text: 'GLACIER AIR', bg: '#b3261e', fg: '#ffffff', board: { bg: '#ffffff', fg: '#b3261e' } },
   { text: 'IRONWOOD BANK', bg: '#ffffff', fg: '#2d4a2b' },
   { text: 'MAPLEFIELD', bg: '#10223f', fg: '#f2c14e' },
   { text: 'RIDGELINE TRUCKS', bg: '#ffffff', fg: '#222222' },
-  { text: 'KESTREL', bg: '#f28c28', fg: '#ffffff' },
+  { text: 'KESTREL', bg: '#f28c28', fg: '#ffffff', board: { bg: '#ffffff', fg: '#d8701a' } },
   { text: 'HALCYON MOBILE', bg: '#ffffff', fg: '#6a2c91' },
   { text: 'SUMMIT & CO', bg: '#0b6e4f', fg: '#ffffff' },
 ]
@@ -85,9 +86,10 @@ export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
       drawLogo(ctx, logo, x + 10, top + 4, panelW - 36, ph - 8)
       continue
     }
-    ctx.fillStyle = b.bg
+    const paint = b.board ?? b
+    ctx.fillStyle = paint.bg
     ctx.fillRect(x, top, panelW - 16, ph)
-    ctx.fillStyle = b.fg
+    ctx.fillStyle = paint.fg
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = `italic 900 ${Math.round(ph * 0.52)}px "Arial Black", Impact, sans-serif`
@@ -333,11 +335,15 @@ export function paintOfficialSlot(atlas: HTMLCanvasElement, slot: number, kit: K
 export function buildBenchBannerCanvas(color: number, logo?: LogoImage | null): HTMLCanvasElement {
   const [c, ctx] = canvas(1024, 160)
   const g = ctx.createLinearGradient(0, 0, 0, c.height)
-  g.addColorStop(0, css(color))
-  g.addColorStop(1, '#0b0e14')
+  // a pale padded wall, so a man in black stands out on it: the club's colour in a band along the top, its crest between the seams
+  g.addColorStop(0, '#c3c8cf')
+  g.addColorStop(1, '#7d838c')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, c.width, c.height)
-  if (logo) for (let k = 0; k < 4; k++) drawLogo(ctx, logo, 40 + k * 250, 16, 190, 128)
+  ctx.fillStyle = css(color)
+  ctx.fillRect(0, 0, c.width, 20)
+  for (let k = 1; k < 6; k++) { ctx.fillStyle = 'rgba(20,24,30,.4)'; ctx.fillRect((k * c.width) / 6 - 1, 20, 3, 140) }
+  if (logo) for (let k = 0; k < 3; k++) drawLogo(ctx, logo, 200 + k * 256, 28, 112, 60)
   return c
 }
 

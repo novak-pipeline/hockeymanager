@@ -32,8 +32,8 @@ spends them; coming after the bright warm-up it also reads much darker.
 
 ## What is built (round 1, 24 December 2026)
 
-**Running order** (`src/render2d/broadcast/pregameScript.ts`, seconds): full 57.5 = warm-up 24, light show 10, ceremony 23.5
-(introductions 12, anthem line-up 5.5, to the dot 6). With a debut 60.5 = rookie lap 11, warm-up 16, the rest the same.
+**Running order** (`src/render2d/broadcast/pregameScript.ts`, seconds): full 59.7 = warm-up 24, light show 10, ceremony 25.7
+(introductions 14.2, anthem line-up 5.5, to the dot 6). With a debut also 59.7 = rookie lap 10, warm-up 14, the rest the same (round 5: always under a minute).
 Short modes 9 to 12.5, key moments 3.5. Skip = the clock goes to 0, one clean cut.
 
 | File | What it does |
@@ -82,5 +82,58 @@ sticks moved at once (`restUntil` in `bodies.ts` now lets each man go down in hi
 - The cameras have dice of their own, so a change of camera never changes what the men do. Before, it did, and one ceremony in a
   hundred ended with a man still drifting; who has further to go now leaves sooner (0 of 800 above 0.5 ft/s).
 
-**Still to do:** the scoreboard's own show, banner raising and jersey retirement as real scenes (now only a card), job 5's
-`lowByTheGate`, the rookie's plate when his draft facts are not known.
+## Round 3 (24 December 2026)
+
+- **The three stutters** were no shaders. At the cut into the warm-up a dozen sweaters were painted in one frame (over twelve, and
+  the whole sheet goes to the graphics card again): `dressAhead` now paints the next part's men on idle rigs, one every third
+  frame, and `assignRigs(..., worn)` gives each man the rig that wears his sweater. At -4.3 s the broadcast camera counted the
+  game's turnovers, at the drop the goalies' night was planned: both, and the show itself (`planShowSteps`), are done a piece a
+  frame while the viewer chooses how to watch (`foreseePregame`, `chores`). What is not done when he clicks is done at the click.
+- **One clock.** The cards ran on `setTimeout`, the picture on its own time, which a slow frame holds up: seconds later a card
+  stood over another man, or over the next card. `ShowDesk` (render2d/broadcast) runs cards and the start of play by
+  `Rink3dRenderer.showClock`. `cards.test.ts`: 30 nights, a stuttering picture, one card at a time, each over its own man.
+- **A man near the lens has light on him** (`lensLight` in `show.ts`): in the low light-show shot one of the four lamps works from
+  behind the camera.
+- **Passers-by:** the scout prefers places nobody skates past (`Take.pass`); within 13 ft of the lens 15.3 -> 4.3% of the warm-up.
+- **Job 5's moves, on film:** `roundTheBowl`, `aheadOfHim` and `lowByTheGate` are used (the last when the lens stays clear, three
+  nights in four). `overTheShooters` alone is wide and empty, so it is only one of the places the scout tries.
+
+**Ideas, nothing built:** the scoreboard's own show; banner raising and jersey retirement as real scenes (now only a card); the
+rookie's plate when his draft facts are not known.
+
+## Round 4 (24 December 2026)
+
+Looked at for this round (looking only): the opening of an EA NHL 27 match and its trailer. What it does that ours did not: it films a
+goalie from over his own net, out onto his team-mates on the projected picture, so there are always men at three distances; and it goes
+from the bowl down among the men instead of from one wide shot to another.
+
+- **A goalie's picture** (`goalieShot` in `scout.ts`): the camera is behind or beside his net and looks out. He is near the lens, one of
+  his men comes in on him, the rest stand behind. The shot is made for it (`forGoalie` in `warmup.ts`): nobody else sets off just before,
+  one man lets it go about 1.15 s into the picture, at the glove, and the puck stays in the drawn glove for 1.5 s (`held`). While his card
+  is up his club is in a shooting drill, never on laps. His skates are above the card.
+- **The light show is three pictures** (`BOWL_AT`): the bowl with the two clubs' names (4 s), over the home goalie onto the ice (3 s,
+  `netShot`), low with one man and a beam behind him (3 s). From the second on the projection is another one: a crest at each end, the
+  right way up for whoever stands behind that net (`LightState.scene`). `iceShot` and `lensLight` are gone, `lamps` does the lighting.
+- **Upside down since round 1:** the crest and the club's name on the ice were turned 180 degrees for the camera. Fixed.
+- **Through the goalie since round 1:** two of the three lap lanes led through the crease and the net (79 times in 16 test halves). The outer lane
+  now goes behind the net, the inner ones turn in front of the crease, and `mover.ts` keeps everybody off the two
+  and sends a man round when they are in his way (`roundNet`). Tests in `pregame.test.ts`: nobody through them, nobody stuck at them.
+- A camera that follows a man is kept inside the round corners of the boards (`inside`); it used to look through them.
+- The lens is sharp on the man a picture is about (`PregameStage.about`), wherever in the picture he is.
+- Starters' names are up for 2.05 s each (were 1.5): the introductions are 2.2 s longer.
+- A cut posed all men twice in one frame; now once.
+
+## Round 5 (24 December 2026)
+
+- **The scoreboard is part of the show** (`boardShow.ts`: what it looks like; `board` in `show.ts`: when). The warm-up clock, running to the
+  lights; 3, 2, 1; the home crest; each home starter with his portrait, number and name from his call to the next; the crest through the
+  anthem; then the game's own score. Job 4 owns the object (`scoreboard.ts`, `arena.setBoardGuest`): it paints only when the key changes,
+  at most about once a second, and paints its own picture again on null (the end, a skip, a seek: `endPregame`). A missing portrait is the
+  crest, a missing number is left out. The viewer paints the portraits off the page (`portraitCanvas`), the same as on the cards.
+- **The light show starts on the board** (`COUNT_S`, `BOWL_TO`; `countThenBowl` in `camera/showMoves.ts`): close on the count, a pair of beams
+  more with every second, then the picture falls away onto the bowl as all of it comes on. One move, no cut. The names of the clubs come after.
+- **The first starter is seen on the board as well** (`board-intro`, `underTheBoard`): his face over the ice, him in the spot below.
+- **Nobody between the lens and a goalie while his card is up** (`crossed` in `scout.ts`, ten looks a second). Cameras nobody ever crosses come
+  first; when there is none, his club's warm-up is skated again (`plan` in `show.ts`). His pads stay above the widest card (`CARD_TOP`).
+- **The crest, not a letter:** the projection took the crest once, when the show began, and an imported club's was still loading. It is
+  taken as soon as it is there (`LightShow.setCrest`); the letter is only for a club that has none.

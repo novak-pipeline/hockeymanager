@@ -14,7 +14,7 @@ const src = readFileSync('src/render3d/rink3dRenderer.ts', 'utf8')
 const forget = src.slice(src.indexOf('private forgetBodies()'), src.indexOf('/** Hard-snap all position springs'))
 
 /** What a seek may leave: it says who the man is or where he is staged, not what he was doing. */
-const KEPT = new Set(['getups' /* made new in seekFraction */, 'benchCivilians', 'fightSpots', 'faceMarks', 'hitDir', 'dropperFor', 'probePrevQ', 'freshRigs'])
+const KEPT = new Set(['getups' /* made new in seekFraction */, 'benchCivilians', 'fightSpots', 'faceMarks', 'hitDir', 'dropperFor', 'probePrevQ', 'freshRigs', 'worn' /* whose sweater is painted */])
 
 describe('a seek forgets the bodies', () => {
   it('every memory kept per man is dropped in the one place', () => {

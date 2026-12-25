@@ -11,7 +11,9 @@ import type { ActionCue } from '../choreo'
 import { DT } from './mover'
 import type { LightState } from './lightShow'
 import type { ShowShot3 } from './shots'
+import type { BoardNow } from './boardShow'
 import type { CamPose, Ndc } from '../camera/project'
+import { sameTurnovers } from '../camera/ahead'
 import { lensOf } from './scout'
 import { CARRY, puckAt, type HalfPlan, type ShowBody, type ShowPuck } from './warmup'
 
@@ -23,6 +25,8 @@ export interface Show {
   /** The show's own camera at `s` seconds in (null = the game's camera). `cut` changes with the shot. */
   camera?: (s: number) => { pose: CamPose; cut: string } | null
   light?: (s: number) => LightState
+  /** What the scoreboard shows (null = its own score picture). */
+  board?: (s: number) => BoardNow | null
   /** The home club's colours, for the lamps. */
   colours?: { home: number; homeAccent: number }
   /** The camera's shots, for the tests and the test page. */
@@ -44,7 +48,7 @@ const SIDES = ['home', 'away'] as const
 type Side = (typeof SIDES)[number]
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 
-export interface PuckNow { x: number; y: number; z: number; by: string | null }
+export interface PuckNow { x: number; y: number; z: number; by: string | null; /** In this goalie's glove. */ held?: string }
 
 /** Close by the lens his size makes up for his place. */
 const near = (c: CamPose, m: { x: number; z: number }): boolean => Math.hypot(c.px - m.x, c.pz - m.z) < 9
@@ -61,6 +65,7 @@ export class PregameStage {
     const t = Object.create(real) as MatchTimeline
     t.sampleAt = (x: number) => (x < 0 ? this.sample(x) : real.sampleAt(x))
     this.timeline = t
+    sameTurnovers(t, real)
   }
 
   /** Every tenth of a second of the show: is he in the picture, or will he be in a moment (his pose needs that long to settle)? */
@@ -98,6 +103,12 @@ export class PregameStage {
     for (let i = P.length - 1; i > 0; i--) if (s >= P[i]!.from) return P[i]!
     return P[0]!
   }
+
+  /** The man this moment's picture is about. */
+  about(t: number): string | undefined { const s = t + this.show.secs; return this.show.shots?.find((c) => s >= c.from && s < c.to)?.about }
+
+  /** The part after this moment's, if there is one: its men can be dressed before the cut. */
+  after(t: number): ShowPart | null { return this.show.parts[this.show.parts.indexOf(this.partAt(t)) + 1] ?? null }
 
   private pos(h: HalfPlan, i: number, s: number): { x: number; z: number; yaw: number } {
     const f = Math.max(0, Math.min(h.n - 1.001, s / DT)), k = Math.floor(f), u = f - k

@@ -19,6 +19,8 @@ export interface LightState {
   /** The projected picture: how strong, how far through its programme (s). */
   picture: number
   s: number
+  /** Which picture: 0 = the crest at centre ice, 1 = one at each end, for whoever looks out from behind a net. */
+  scene?: number
   spots: Spot[]
 }
 /** What the renderer lets the show turn down. */
@@ -58,18 +60,29 @@ function nameCanvas(name: string): HTMLCanvasElement {
   return c
 }
 
+const sheet = (c: HTMLCanvasElement): THREE.CanvasTexture => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
+
 export class LightShow {
   readonly group = new THREE.Group()
   private readonly u = {
     tCrest: { value: null as THREE.Texture | null }, tName: { value: null as THREE.Texture | null },
-    uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uOn: { value: 0 }, uS: { value: 0 }, uKind: { value: 0 },
+    uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uOn: { value: 0 }, uS: { value: 0 }, uKind: { value: 0 }, uScene: { value: 0 },
   }
   private readonly beamMesh: THREE.InstancedMesh
   private readonly beamLook: THREE.InstancedBufferAttribute
   private readonly was: { banks: Array<{ i: number; a: number; p: number; c: THREE.Color; at: THREE.Vector3; to: THREE.Vector3; near: number }> }
   private readonly club = new THREE.Color()
 
-  constructor(private readonly d: HouseDials, club: number, accent: number, crest: Img | null, name: string, seed: number) {
+  private crest: Img | null = null
+  /** The club's crest, whole, as soon as it has loaded (the show may have started before): a letter stands in only for a club without one. */
+  setCrest(crest: Img | null): void {
+    if (this.u.tCrest.value && crest === this.crest) return
+    this.crest = crest
+    this.u.tCrest.value?.dispose()
+    this.u.tCrest.value = sheet(crestCanvas(crest, this.name))
+  }
+
+  constructor(private readonly d: HouseDials, club: number, accent: number, crest: Img | null, private readonly name: string, seed: number) {
     this.was = {
       banks: d.banks.map((l) => ({ i: l.intensity, a: l.angle, p: l.penumbra, c: l.color.clone(), at: l.position.clone(), to: l.target.position.clone(), near: l.shadow.camera.near })),
     }
@@ -78,9 +91,8 @@ export class LightShow {
     this.u.uA.value.copy(a)
     this.u.uB.value.copy(b)
     this.u.uKind.value = Math.floor(mulberry32(seed ^ 0x51de)() * 3)
-    const tex = (c: HTMLCanvasElement): THREE.CanvasTexture => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
-    this.u.tCrest.value = tex(crestCanvas(crest, name))
-    this.u.tName.value = tex(nameCanvas(name))
+    this.setCrest(crest)
+    this.u.tName.value = sheet(nameCanvas(name))
     this.group.add(this.picture())
     const geo = new THREE.CylinderGeometry(0.02, 1, 1, 40, 1, true).translate(0, -0.5, 0)
     this.beamLook = new THREE.InstancedBufferAttribute(new Float32Array(BEAMS * 4), 4)
@@ -105,14 +117,15 @@ export class LightShow {
     const mat = new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D tCrest; uniform sampler2D tName; uniform vec3 uA; uniform vec3 uB; uniform float uOn; uniform float uS; uniform float uKind; varying vec2 vP;
+      fragmentShader: `uniform sampler2D tCrest; uniform sampler2D tName; uniform vec3 uA; uniform vec3 uB; uniform float uOn; uniform float uS; uniform float uKind; uniform float uScene; varying vec2 vP;
 float band(float x, float w) { float f = abs(fract(x) - 0.5) * 2.0, e = fwidth(x) * 2.0 + 0.02; return smoothstep(1.0 - w - e, 1.0 - w + e, f); }
 void main() {
   // (the picture is read from the camera's side of the rink, like the crest at centre ice)
-  vec2 p = vP; float r = length(p), a = atan(p.y, p.x) / 6.2831853;
+  bool ends = uScene > 0.5;
+  vec2 p = ends ? vec2(abs(vP.x) - 52.0, vP.y) : vP; float r = length(p), a = atan(p.y, p.x) / 6.2831853, far = length(vP);
   float open = smoothstep(0.0, 1.0, uS / 2.4);                    // it opens from centre ice
   float lit = 1.0 - smoothstep(open * 125.0 - 14.0, open * 125.0, r);
-  vec3 c = uA * 0.34;
+  vec3 c = uA * 0.16;
   if (uKind < 0.5) {                                              // rays, slowly turning, over a ring that travels out
     c += uA * 0.75 * band(a * 14.0 + uS * 0.16, 0.5) * smoothstep(16.0, 44.0, r);
     c += uB * 0.8 * exp(-pow((r - mod(uS * 26.0, 150.0)) / 4.5, 2.0));
@@ -126,18 +139,19 @@ void main() {
     c += uB * 0.65 * band(q + 0.44, 0.08);
   }
   // the crest over centre ice, breathing a little; its ground is dark so it reads
-  float size = 50.0 * (1.0 + 0.025 * sin(uS * 1.3)) * mix(0.7, 1.0, smoothstep(0.4, 2.2, uS));
-  vec2 q = p / size + 0.5;
-  vec4 crest = all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0))) ? texture2D(tCrest, vec2(q.x, 1.0 - q.y)) : vec4(0.0);
+  float size = (ends ? 46.0 : 50.0) * (1.0 + 0.025 * sin(uS * 1.3)) * mix(0.7, 1.0, smoothstep(0.4, 2.2, uS));
+  // (which way is up: away from the camera by the benches' far side, or away from the net behind which one stands)
+  vec2 q = (ends ? vec2(-sign(vP.x) * vP.y, -p.x) : vec2(-p.x, p.y)) / size + 0.5;
+  vec4 crest = all(greaterThan(q, vec2(0.0))) && all(lessThan(q, vec2(1.0))) ? texture2D(tCrest, q) : vec4(0.0);
   float ground = 1.0 - smoothstep(size * 0.5, size * 0.56, r), shown = smoothstep(0.6, 1.8, uS);
   c = mix(c, uA * 0.1, ground * shown);
   c += uB * 0.9 * shown * (smoothstep(size * 0.535, size * 0.54, r) - smoothstep(size * 0.56, size * 0.565, r));
   c = mix(c, crest.rgb * 1.15, crest.a * shown);
   // the name, once at each end
-  vec2 n = vec2((abs(p.x) - 62.0) * sign(p.x) / 58.0 + 0.5, p.y / 5.6 + 0.5);
-  if (all(greaterThan(n, vec2(0.0))) && all(lessThan(n, vec2(1.0)))) { float t = texture2D(tName, vec2(n.x, 1.0 - n.y)).a; c = mix(c, vec3(1.05), t * smoothstep(2.0, 3.0, uS)); }
+  vec2 n = vec2((62.0 - abs(vP.x)) * sign(vP.x) / 58.0 + 0.5, vP.y / 5.6 + 0.5);
+  if (!ends && all(greaterThan(n, vec2(0.0))) && all(lessThan(n, vec2(1.0)))) { float t = texture2D(tName, n).a; c = mix(c, vec3(1.05), t * smoothstep(2.0, 3.0, uS)); }
   // it falls off toward the boards, as a projector's light does
-  float edge = 1.0 - 0.45 * smoothstep(60.0, 108.0, r);
+  float edge = 1.0 - 0.45 * smoothstep(60.0, 108.0, far);
   gl_FragColor = vec4(c * lit * edge * uOn, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -148,11 +162,14 @@ void main() {
     return m
   }
 
+  private drawn = false
   update(s: LightState): void {
     this.house(s.dark, s.s, s.bowl, s.picture)
     this.u.uOn.value = s.picture
     this.u.uS.value = s.s
-    this.group.children[0]!.visible = s.picture > 0.003
+    this.u.uScene.value = s.scene ?? 0
+    this.group.children[0]!.visible = s.picture > 0.003 || !this.drawn // (once unseen at the start: its program is not built at the cut)
+    this.drawn = true
     let n = 0
     s.spots.forEach((p, i) => {
       if (n < BEAMS && p.k * p.beam > 0.004) this.beam(n++, p)

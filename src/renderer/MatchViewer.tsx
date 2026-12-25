@@ -50,6 +50,7 @@ import { Icons } from './components/icons'
 import { Icon } from './components/primitives'
 import { SimContext } from './hooks/useSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
+import { ShowDesk } from '../render2d/broadcast/showDesk'
 import { directBroadcast, openForWatchMode, stableSeed, powerPlayWindows, ppSecondsLeft, streamClockMap } from '../render2d/broadcast/director'
 import type {
   BroadcastPlan, BroadcastProjector, BroadcastShotConsumer, CommentaryCue, OverlayCue, PresentationCue,
@@ -66,6 +67,9 @@ import {
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
+import { sweaterOf } from './components/FaceClubs'
+import { portraitCanvas } from './components/JerseyPortrait'
+import { getPortrait } from './lib/mods'
 import { titleYear } from '@engine/shared/seasonLabel'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -620,6 +624,8 @@ export function MatchViewer(props: {
   const firedCuesRef = useRef<Set<string>>(new Set())
   const cueTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([])
   const pregameTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** The 3D show's graphics, run by its picture; at its end the game starts. */
+  const showDeskRef = useRef<{ desk: ShowDesk; end: () => void } | null>(null)
   const ppWindows = useMemo(() => {
     const homeIds = new Set(game.homePlayerIds)
     return powerPlayWindows(game.stream, (id) => homeIds.has(id))
@@ -636,6 +642,19 @@ export function MatchViewer(props: {
   }, [game, bctx])
   const matchIndexRef = useRef<MatchIndex>(matchIndex)
   matchIndexRef.current = matchIndex
+  // the home starters' portraits (and those of men in their first game), for the scoreboard of the 3D pregame show
+  const boardFaces = useRef(new Map<string, HTMLCanvasElement>())
+  useEffect(() => {
+    const faces = new Map<string, HTMLCanvasElement>()
+    boardFaces.current = faces
+    const first = game.stream.find((e) => e.type === 'frame'), ids = first?.type === 'frame' ? first.home.map((p) => p.player as string) : []
+    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? '')])) {
+      const p = bctx.players[id]
+      if (!p?.faceId) continue
+      const [colours, identity] = p.side === 'home' ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
+      void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
+    }
+  }, [game, bctx])
   const inks = useMemo(() => sideInks(game.homeColors), [game])
   const abbrs = useMemo(() => ({ home: game.homeAbbr, away: game.awayAbbr }), [game])
   // the helmet camera's picker: every man dressed, by club, in sweater order
@@ -725,6 +744,7 @@ export function MatchViewer(props: {
     cueTimersRef.current = []
     if (pregameTimerRef.current) clearTimeout(pregameTimerRef.current)
     pregameTimerRef.current = null
+    showDeskRef.current = null
     setLiveOverlays([])
     clearStory()
   }, [clearStory])
@@ -832,6 +852,7 @@ export function MatchViewer(props: {
             ])
           }
           if (game.outdoor?.sky) r.setOutdoor(game.outdoor.sky)
+          r.setShowFaces((id) => boardFaces.current.get(id) ?? null)
           r.setDirectorPace(directorPace)
           r.setCamera(camPreset)
           r.setHelmetPlayer(helmetPlayer || null)
@@ -842,6 +863,16 @@ export function MatchViewer(props: {
         r.onUpdate((v) => {
           setView(v)
           viewRef.current = v
+          const show = showDeskRef.current
+          if (show) {
+            const s = renderer3dRef.current?.showClock ?? null
+            if (s === null) show.end()
+            else {
+              const now = show.desk.step(s)
+              for (const c of now.due) fireCue(c)
+              if (now.changed) setLiveOverlays(now.card ? [now.card] : [])
+            }
+          }
           if (!replayActiveRef.current) furthestRef.current.t = Math.max(furthestRef.current.t, v.progress * gameDurationRef.current)
           const shot = replayActiveRef.current ? { kind: 'replay' as const, untilS: 0 } : renderer3dRef.current?.shotNow() ?? WIDE
           const key = `${shot.kind}:${'who' in shot ? shot.who ?? '' : ''}`
@@ -878,6 +909,11 @@ export function MatchViewer(props: {
         // Start paused at live speed (1×); will play when user picks a mode
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)
         r.setSpeed(1)
+        // (tonight's show is worked out while the viewer still chooses how to watch)
+        if (r instanceof Rink3dRenderer && !resumeRef.current) {
+          const shows = (['full', 'extended', 'key'] as const).map((m) => openForWatchMode(planRefB.current, compactPlanRef.current, m).show)
+          for (const s of new Map(shows.filter((s) => s !== undefined).map((s) => [JSON.stringify(s), s])).values()) r.foreseePregame(showTerms(s))
+        }
 
         // Resume where the previous view left off (renderer switch / Sim view).
         const resume = resumeRef.current
@@ -1519,6 +1555,10 @@ export function MatchViewer(props: {
     }
     setPhase('pregame')
     if (open.show) startShow(open.show)
+    if (renderer3dRef.current?.inPregame) {
+      showDeskRef.current = { desk: new ShowDesk(open.pregame), end: () => startPlay(mode) }
+      return
+    }
     for (const cue of open.pregame) {
       cueTimersRef.current.push(setTimeout(() => fireCue(cue), cue.at))
     }
@@ -1530,11 +1570,13 @@ export function MatchViewer(props: {
   /** The 3D view runs its show behind the graphics (render3d/pregame); the 2D view has none and only shows its cards. */
   function startShow(show: NonNullable<BroadcastPlan['show']>): void {
     const r = renderer3dRef.current
-    if (!r) return
+    if (r) r.startPregame(r.planPregame(showTerms(show)))
+  }
+  function showTerms(show: NonNullable<BroadcastPlan['show']>): Parameters<Rink3dRenderer['planPregame']>[0] {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
     const men = Object.values(bctx.players).filter((p) => p.position !== 'G').sort((a, b) => worth(b) - worth(a))
     const of = (side: 'home' | 'away'): string[] => men.filter((p) => p.side === side).map((p) => p.id)
-    r.startPregame(r.planPregame({ seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }))
+    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }
   }
 
   /** Skip the open (click or Space): straight to puck drop. */
@@ -1548,6 +1590,7 @@ export function MatchViewer(props: {
   function startPlay(mode: PlaybackMode): void {
     if (pregameTimerRef.current) clearTimeout(pregameTimerRef.current)
     pregameTimerRef.current = null
+    showDeskRef.current = null
     setLiveOverlays([])
     // Build speed plan for chosen mode
     planRef.current = planFor(game.stream, mode)

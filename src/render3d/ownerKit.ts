@@ -14,6 +14,7 @@
  * colour in the shader (gearMaterial).
  */
 
+import { GOALIE_PAINT, goalieUniforms, paintGoalie, type GoalieGear } from './goalieGear'
 import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { applyKitDetail } from './kitDetail'
@@ -764,7 +765,7 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
  * with its accent colour (yellow / gold texels) swapped for `accent` and the
  * skater's white helmet shell (decals and all) painted in `helmet`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2, mask = { base: 0x101010, line: accent }): THREE.MeshStandardMaterial {
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2, mask = { base: 0x101010, line: accent }, set: GoalieGear = { design: 0, base: 0xf2f2f0, main: accent, second: 0x202020 }): THREE.MeshStandardMaterial {
   normal.channel = 1
   const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
@@ -777,15 +778,18 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   const uMaskLine = { value: new THREE.Color(mask.line) }
   m.userData.uMask = uMask
   m.userData.uMaskLine = uMaskLine
+  const gear = paintGoalie(goalieUniforms(), set)
+  m.userData.goalieSet = gear
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
     shader.uniforms.uHelmet = uHelmet
     shader.uniforms.uMask = uMask
     shader.uniforms.uMaskLine = uMaskLine
+    Object.assign(shader.uniforms, gear)
     shader.uniforms.uSkin = uSkin
     shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }' + GOALIE_PAINT)
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -832,11 +836,15 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       float decal = max(max(inBox(p, vec4(0.293, 0.262, 0.334, 0.281)), inBox(p, vec4(0.391, 0.262, 0.432, 0.281))),
         max(max(inBox(p, vec4(0.301, 0.282, 0.318, 0.300)), inBox(p, vec4(0.407, 0.282, 0.424, 0.300))), inBox(p, vec4(0.354, 0.276, 0.371, 0.286))));
       diffuseColor.rgb = mix(diffuseColor.rgb, uHelmet, max(shell, decal) * (1.0 - uGoalieAtlas));
+      if (uGoalieAtlas > 0.5) diffuseColor.rgb = goaliePaint(p, diffuseColor.rgb);
     }
   }`
       )
+      // (his pads and blocker: the old set's swirls are in its relief too; ours are the seams of what is painted)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (gearFlat > 0.0) { normal = normalize(mix(normal, nonPerturbedNormal, gearFlat)); vec3 gx_ = dFdx(vViewPosition), gy_ = dFdy(vViewPosition), r1_ = cross(gy_, normal), r2_ = cross(normal, gx_); float det_ = dot(gx_, r1_); normal = normalize(abs(det_) * normal + 0.004 * sign(det_) * (dFdx(gearHeight) * r1_ + dFdy(gearHeight) * r2_)); }`)
   }
-  m.customProgramCacheKey = () => 'owner-gear-v7'
+  m.customProgramCacheKey = () => 'owner-gear-v8'
   return applyKitDetail(m, goalie ? 'goalieGear' : 'gear')
 }
 
