@@ -221,6 +221,12 @@ function handTurn(h: HandShape): THREE.Quaternion {
 function wristOf(h: HandShape, turn: THREE.Quaternion, middle: THREE.Vector3): THREE.Vector3 {
   return v(h.p).addScaledVector(middle.clone().applyQuaternion(turn), -h.c)
 }
+/**
+ * How high over the ice a hand still has the blade on it, of the paddle's length: whole up to `from`, never past `from + room`. The nearer the
+ * hand is to the paddle's length the faster the blade has to come in under it, without end: a goalie who stood up swung it in at 22 ft/s and
+ * stopped it dead. So the blade comes a little off the ice instead.
+ */
+const LIFTS = { from: 0.88, room: 0.09 } as const
 /** The blocker hand's turn: the stick runs from the hand to its heel, and the board looks along `n` as near as that allows. */
 function blockTurn(w: THREE.Vector3, s: { ice: number; heel: V; block: { n: V } }): THREE.Quaternion {
   const n = v(s.block.n), to = v(s.heel).sub(w), long = HOLD.up - HOLD.foot.y
@@ -230,7 +236,10 @@ function blockTurn(w: THREE.Vector3, s: { ice: number; heel: V; block: { n: V } 
   const flat = Math.hypot(to.x, to.z) || 1, free = to.clone().normalize()
   for (let i = 0; i < 3; i++) {
     const grip = HOLD.off.clone().applyQuaternion(q)
-    const h = Math.min(long * 0.985, Math.max(0.05, w.y + grip.y - 0.02)), out = Math.sqrt(long * long - h * h)
+    let h = Math.max(0.05, w.y + grip.y - 0.02)
+    const past = h / long - LIFTS.from
+    if (past > 0) h = long * (LIFTS.from + LIFTS.room * (1 - Math.exp(-past / LIFTS.room)))
+    const out = Math.sqrt(long * long - h * h)
     const on = new V3((to.x / flat) * out, -h, (to.z / flat) * out).normalize()
     q = frameYZ(free.clone().lerp(on, s.ice).negate(), n).multiply(SHAFT_FRAME)
   }
