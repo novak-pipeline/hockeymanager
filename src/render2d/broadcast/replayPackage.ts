@@ -164,7 +164,7 @@ export function goalFromEnd(stream: GameStream, goalAbsT: number): boolean {
   return [...endAngles(goals)].some((t) => Math.abs(t - goalAbsT) < 3)
 }
 
-/** `high`: the end view has its turn (goalFromEnd): the second look of a goal shown twice, else the build-up of the one replay. */
+/** `high`: the end view has its turn (goalFromEnd): the build-up is seen from there (not a second look: the show often has no time for one). */
 export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { extraAngles: boolean; high?: boolean }): ReplayClip[] {
   const tl = timeline(stream)
   let gi = -1
@@ -194,15 +194,13 @@ export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { 
   const releaseAt = Math.max(g.at - 1.5, Math.min(g.at, off ?? g.at - 0.4))
   out[0]!.releaseAt = releaseAt
   // An empty-net goal has nothing behind the net worth a second look.
-  if (!opts.extraAngles || gev.strength === 'en') {
-    if (opts.high && gev.strength !== 'en') out[0]!.fromEnd = true
-    return out
-  }
+  if (gev.strength === 'en') return out
+  if (opts.high) out[0]!.fromEnd = true
+  if (!opts.extraAngles) return out
   const extra = (angle: ReplayAngleId): ReplayClip => ({
     from: Math.max(0, g.at - EXTRA_ANGLE.lead), to: g.at + EXTRA_ANGLE.tail, speed: EXTRA_ANGLE.speed, angle, releaseAt,
     at: g.at, net, side, kind: 'goal', angleLabel: ANGLE_LABEL[angle], who, tag, period: gev.period, t: gev.t,
   })
-  if (opts.high) out.push(extra('endZoneHigh'))
   out.push(extra('behindNet'))
   if (shot && Math.abs(shot.from.y) >= WING_Y) out.push(extra('shooterSide'))
   return out

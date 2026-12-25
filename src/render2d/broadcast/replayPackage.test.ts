@@ -45,8 +45,8 @@ describe('replay package — goals', () => {
     expect(goalReplayPackage(slot, 300.4, { extraAngles: true }).map((c) => c.angle)).toEqual(['auto', 'behindNet'])
   })
 
-  it('the high end view has its turn: the second look of a goal shown twice, the build-up of any other, never an empty net', () => {
-    expect(goalReplayPackage(s, 300.4, { extraAngles: true, high: true }).map((c) => c.angle)).toEqual(['auto', 'endZoneHigh', 'behindNet', 'shooterSide'])
+  it('the high end view has its turn: the build-up of the first look, shown twice or not (the second often has no time), never an empty net', () => {
+    expect(goalReplayPackage(s, 300.4, { extraAngles: true, high: true }).map((c) => [c.angle, c.fromEnd])).toEqual([['auto', true], ['behindNet', undefined], ['shooterSide', undefined]])
     expect(goalReplayPackage(s, 300.4, { extraAngles: false, high: true }).map((c) => [c.angle, c.fromEnd])).toEqual([['auto', true]])
     const en = stream(shot(1, 300, 'h1', 0.2), goal(1, 300.4, 'h1', 'en'))
     expect(goalReplayPackage(en, 300.4, { extraAngles: false, high: true })[0]!.fromEnd).toBeUndefined()

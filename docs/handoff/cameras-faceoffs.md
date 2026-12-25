@@ -246,8 +246,7 @@ live play), calm 0 -> 6 to 10, lively 22 or 23 -> 16 to 20. In replays 4 of 15 g
 - In on a man who keeps the puck; out before the puck leaves the zone, or 1 s after the other side has it. Between two: 45 s of play or more, another
   kind of cut, another reason. The numbers are `PACE.ends`, `END_LOOK`, `END_WANT`.
 - Known lean: a look is only taken when the play stays long enough, so a draw seen from the end is more often one that stays in the zone.
-- Replays: about a third of the goals and big saves (`endAngles`, never two running): the build-up of an ordinary goal, the second look of a big one,
-  the save itself. It is the live end view's camera (net at the bottom), not the old aim of `endZoneHigh`, which could lose the net.
+- Replays: about a third of the goals and big saves (`endAngles`, never two running): the build-up of a goal, the save itself. It is the live end view's camera (net at the bottom), not the old aim of `endZoneHigh`, which could lose the net.
 - Its framing (`directorCams.ts`, `endzone`): a lens turned aside sees the net steeper and is aimed at a point farther off; both are in the sum now
   (the net's foot was under the bottom edge with the puck at a point by the boards).
 - It adds 0.1 to 0.35 s of work when a match opens.
