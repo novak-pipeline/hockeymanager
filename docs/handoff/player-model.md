@@ -239,3 +239,13 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - `cuff.py` now finds such poses itself (`beside`, share `BESIDE`) and gives them the plain sleeve; the hand-written list is gone. After a new hanging read its line "hung beside the arm, left out".
 - Counted over 2,398 arms (`sleeve-through.mjs`, seeds 5 and 21): glove more than 15% out 23 -> 20, the worst arm 40% -> 23%, shaft through a sleeve 0 -> 0. What is left is edge inside the cuff that no close picture showed.
 - Weak: those arms have no hung folds, so from the front the sleeve is smoother than its neighbours.
+
+## Bare fists seen close (25 December 2026)
+- `officialHands.ts`: the fist is cut finer (48 instead of 36 steps), its fingers are apart, it has knuckles, the thumb lies across the first two fingers, and the clefts are painted dark and red by how closed in the skin lies there. The open, pointing and puck hands are unchanged.
+- `handSkin.ts` (new): the skin of a fighter's fists and forearms, reckoned in the shader from the attribute `hand` (the point in the hand's own space): uneven tone, red knuckles, grain, cords on the back, a thumbnail. No pictures. Fine detail fades as it gets too small to draw.
+- Officials still wear the plain skin; they would need the attribute on `handShape` and this material.
+
+## Sleeves that changed shape from one picture to the next (25 December 2026)
+- What was wrong: `sleeveShares` looked the four nearest hung poses up afresh every picture, with nothing kept from the one before. When an arm crossed from one pose's ground into another's, the cloth went over at once, up to half a foot in a sixtieth.
+- `sleeves.ts` `SleeveMemory`: a share for every hung pose and arm, which follows the lookup in two steps of `SETTLE` (0.04 s) each. One step of 0.07 s was tried first: the jumps got shorter but no rarer, because it set off at full speed.
+- `Swing.step` gives the time (`FollowSkeleton.pass`) in EVERY picture, also for far men whose swing waits its turn. Men without a `Swing` keep the plain lookup. A cut, a seek (`forgetBody`), or being out of sight forgets (`FollowSkeleton.forget`), and the next picture has the right shape at once, also with the game held.

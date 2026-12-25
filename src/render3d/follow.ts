@@ -10,7 +10,7 @@ import { RigBone } from './rigBone'
 import { PRESS_SLOTS } from './press'
 import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
-import { readArm, readTrunk, sleeveShares, SLEEVE_SLOTS } from './sleeves'
+import { readArm, readTrunk, SleeveMemory, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 import type { ArmBones } from './armTruth'
 
 export interface Follow {
@@ -84,6 +84,17 @@ export class FollowSkeleton extends THREE.Skeleton {
   stickLen = 0
   /** How far his cloth has swung off its place (swing.ts), a vec4 each, in the mesh's own space. */
   readonly swing = new Float32Array(SWING_SLOTS * 4)
+  /** What his sleeves are on their way through (left, right), and the time they have not gone on for yet (swing.ts gives it; null = nobody does, and they take each shape at once). */
+  private memory: [SleeveMemory, SleeveMemory] | null = null
+  private due = 0
+  /** Time goes on for his sleeves; they go with it at the next `update`. */
+  pass(dt: number): void {
+    const n = this.follow.hung?.length
+    if (n) { this.memory ??= [new SleeveMemory(n), new SleeveMemory(n)]; this.due += dt }
+  }
+  private again = false
+  /** A cut, a seek, or nobody saw him: his sleeves have the shape his arms ask for, in the very next picture too. */
+  forget(): void { this.memory?.forEach((m) => m.forget()); this.again = true }
   /** Snow on his boots, snow on his clothes, sweat (manWear.ts), 0 to 1 each, and a number of his own. */
   readonly worn = new Float32Array(4)
   private empty = false
@@ -366,7 +377,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     if (picture !== 0 && this.seen === picture) return
     this.seen = picture
     const F1 = this.finger, F0 = this.fingerWas, P1 = this.placed, P0 = this.placedWas, turned = F1.L !== F0.L || F1.R !== F0.R || P1.L !== P0.L || P1.R !== P0.R
-    if (!this.moved() && !turned) return
+    if (!this.moved() && !turned && !this.again) return
+    this.again = false
     F0.L = F1.L; F0.R = F1.R; P0.L = P1.L; P0.R = P1.R
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
@@ -469,6 +481,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     const chest = this.turn[this.id.get('UpperChest')!]!
     D.set(0, -1, 0).transformDirection(I.copy(this.mesh.matrixWorld).invert())
     for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8), true)
+    this.memory?.forEach((m, i) => m.go(out, at + i * 8, this.due))
+    this.due = 0
     if (!this.follow.folds) return
     const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => { const i = this.id.get(n)!; return this.carried(i, i, v) }
     sleeveShares(this.follow.folds, readTrunk(joint('Hips', A), joint('UpperChest', G), this.turn[this.id.get('Hips')!]!, chest, D, [joint('LeftUpperArm', C), joint('LeftLowerArm', E), joint('RightUpperArm', F), joint('RightLowerArm', H)]), out, at + 16)
