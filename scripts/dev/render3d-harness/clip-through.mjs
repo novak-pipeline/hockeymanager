@@ -32,11 +32,13 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
   const t0 = performance.now()
   await new Promise((done) => {
     const step = () => {
-      for (const p of [...R.homePoses, ...R.awayPoses]) {
-        if (!p.rig || !p.rig.visible || p.mode === 'idle') continue
+      // (a goalie's mode is always 'idle': he has a row of his own, by the same capsules, and is in no other count)
+      for (const p of [...R.homePoses, ...R.awayPoses, R.homeGoaliePose, R.awayGoaliePose]) {
+        const goalie = !!p?.rig?.goalie
+        if (!p?.rig || !p.rig.visible || (p.mode === 'idle' && !goalie)) continue
         const B = p.rig.bones; if (!B.hips) continue
         const what = (p.layer && p.layer.playing.length ? p.layer.playing.join('+') : '(skating)') + ' / ' + (p.rig.gripState ?? '-')
-        frames[what] = (frames[what] || 0) + 1; n++
+        if (!goalie) { frames[what] = (frames[what] || 0) + 1; n++ }
         const hips = V(B.hips), chest = V(B.chest), neck = V(B.neck), head = V(B.head)
         const body = [['head', head, [head[0], head[1] + 0.45, head[2]], 0.36]]
         for (const L of ['L', 'R']) { const th = V(B['thigh_' + L]), sh = V(B['shin_' + L]), ft = V(B['foot_' + L]); body.push(['thigh', th, sh, 0.3], ['shin', sh, ft, 0.24]) }
@@ -59,8 +61,8 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
           const d = segDist(a1, a2, c1, c2)
           if (d < pr + br - deep) hit.add(pn + ' through ' + bn)
         }
-        const sk = R.core?.men?.get(p.rig), by = sk ? `${sk.style.gait ?? sk.style.name} ${R.core.read(p.rig).move}` : 'goalie'; const o = (strides[by] ??= [0, 0]); o[0]++; if (hit.size) o[1]++
-        for (const h of hit) { const k = what + ' | ' + h; tally[k] = (tally[k] || 0) + 1 }
+        const sk = R.core?.men?.get(p.rig), by = sk ? `${sk.style.gait ?? sk.style.name} ${R.core.read(p.rig).move}`  : goalie ? 'GOALIE' : p.mode === 'arriving' || p.mode === 'departing' ? `climbing the boards, ${p.mode}` : `not in the stride engine, ${p.mode}`; const o = (strides[by] ??= [0, 0]); o[0]++; if (hit.size) o[1]++
+        if (!goalie) for (const h of hit) { const k = what + ' | ' + h; tally[k] = (tally[k] || 0) + 1 }
       }
       if (ats.length) return
       if (performance.now() - t0 < secs * 1000) requestAnimationFrame(step); else done()
@@ -73,7 +75,7 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
   })
   const rows = Object.entries(tally).map(([k, v]) => { const what = k.split(' | ')[0]; return { k, v, of: frames[what], pct: +(100 * v / frames[what]).toFixed(1) } }).sort((a, c) => c.v - a.v)
   const total = {}; for (const [k, v] of Object.entries(tally)) { const h = k.split(' | ')[1]; total[h] = (total[h] || 0) + v }
-  return { strides: Object.entries(strides).sort((a, c) => c[1][1] - a[1][1]).slice(0, 40).map(([k, [f, h]]) => `${k} ${h} of ${f} (${(100 * h / f).toFixed(1)}%)`).join(', '), skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
+  return { strides: Object.entries(strides).sort((a, c) => +(c[0] === 'GOALIE') - +(a[0] === 'GOALIE') || c[1][1] - a[1][1]).slice(0, 40).map(([k, [f, h]]) => `${k} ${h} of ${f} (${(100 * h / f).toFixed(1)}%)`).join(', '), skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
 }, { secs, deep, ats })
 console.log('skater-frames', res.skaterFrames)
 console.log('frames with anything through him, by his stride and move:', res.strides)
