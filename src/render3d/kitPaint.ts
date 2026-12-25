@@ -6,6 +6,7 @@
  * wraps the body: 0/1 = chest, 0.5 = back, 0.25/0.75 = shoulders).
  */
 import type { TeamKitArt } from '@render2d/rendererContract'
+import type { SewnLogo } from './sewnLogo'
 import { drawSewnCrest } from '@render2d/clubArt/crest'
 import { crestKeyline, numberFontCss, NUMBER_FONTS, shoulderNumber, type ResolvedBand } from '@render2d/clubArt/kit'
 import { CHECK_CM, paintBody, sleeveCloth } from '@render2d/clubArt/pattern'
@@ -23,7 +24,7 @@ const SLEEVE_CM = 52
 const SOCK_TOP = 0.8
 const SOCK_CM = 48
 
-export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKitArt, num: number, goalie: boolean, numberScale = 1): void {
+export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKitArt, num: number, goalie: boolean, numberScale = 1, logo?: SewnLogo): void {
   const k = art.kit
   const ctx = atlas.getContext('2d')!
   const S = atlas.width / ATLAS_GRID || ATLAS_SLOT_PX
@@ -146,7 +147,8 @@ export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKi
 
   // ── crest on the chest (u = 0 / 1 wraps the seam: draw it at both edges) ──
   const cs = tH * 0.36
-  for (const cx of [ox, ox + S]) drawSewnCrest(ctx, art.crest, cx - cs / 2, y(tv(0.6)) - cs / 2, cs, crestKeyline(k))
+  for (const cx of [ox, ox + S]) if (logo) ctx.drawImage(logo.canvas, cx - cs / 2, y(tv(0.6)) - cs / 2, cs, cs)
+  else drawSewnCrest(ctx, art.crest, cx - cs / 2, y(tv(0.6)) - cs / 2, cs, crestKeyline(k))
 
   // ── sleeves ──
   const [f0, f1] = ATLAS_REGIONS.sleeve

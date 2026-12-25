@@ -463,7 +463,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     if (!hung) return
     const chest = this.turn[this.id.get('UpperChest')!]!
     D.set(0, -1, 0).transformDirection(I.copy(this.mesh.matrixWorld).invert())
-    for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8))
+    for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8), true)
     if (!this.follow.folds) return
     const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => { const i = this.id.get(n)!; return this.carried(i, i, v) }
     sleeveShares(this.follow.folds, readTrunk(joint('Hips', A), joint('UpperChest', G), this.turn[this.id.get('Hips')!]!, chest, D, [joint('LeftUpperArm', C), joint('LeftLowerArm', E), joint('RightUpperArm', F), joint('RightLowerArm', H)]), out, at + 16)
