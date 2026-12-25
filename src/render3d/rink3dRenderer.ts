@@ -9390,8 +9390,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const reach = (q: 'L' | 'R', to: THREE.Vector3): void => {
       const arm = [B[`upperarm_${q}`], B[`forearm_${q}`], B[`hand_${q}`]] as const
       const was = arm.map((b) => b.quaternion.clone())
+      // (by way of a hand held out in front of his chest: from low on his pad straight to the bar behind him is nearly half a turn, and
+      // the short way round changed sides from one picture to the next while he turned)
+      pose.rig.reachHand(q, new THREE.Vector3().setFromMatrixPosition(arm[0].matrixWorld).add(new THREE.Vector3(Math.sin(facing) * 1.3, -0.4, Math.cos(facing) * 1.3)))
+      const mid = arm.map((b) => b.quaternion.clone())
       pose.rig.reachHand(q, to)
-      arm.forEach((b, i) => b.quaternion.slerpQuaternions(was[i]!, b.quaternion.clone(), p.hand))
+      arm.forEach((b, i) => {
+        const end = b.quaternion.clone(), first = was[i]!.slerp(mid[i]!, p.hand)
+        b.quaternion.slerpQuaternions(first, mid[i]!.slerp(end, p.hand), p.hand)
+      })
       pose.rig.root.updateMatrixWorld(true)
     }
     reach(h, at)
