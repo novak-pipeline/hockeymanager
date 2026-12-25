@@ -38,7 +38,8 @@ const RAIL = BOARDS.top + 0.06
 const fwd = [0.2, 0, 1], fwdF = [-0.2, 0, 1]
 
 const COME: Key[] = [
-  { t: -0.25, at: -5.6, hip: 2.72, pelvis: [0.3, 0], trunk: [0, 0.62, 0], look: [0, 0.1], back: [0.42, ICE, -5.9, 0.05, 0], front: [-0.42, ICE, -5.3, -0.05, 0], kneeBack: fwd, kneeFront: fwdF, prop: [0.7, 3.3, -4.4], grip: [-0.4, 3.1, 1.2], shaft: [0.45, -0.35, 0.8] },
+  // (gliding in: the hand lets go of the shaft and the blade comes up long before he is there)
+  { t: -0.3, at: -5, hip: 2.72, pelvis: [0.3, 0], trunk: [0, 0.62, 0], look: [0, 0.1], back: [0.42, ICE, -5.3, 0.05, 0], front: [-0.42, ICE, -4.7, -0.05, 0], kneeBack: fwd, kneeFront: fwdF, prop: [0.6, 3.1, -3.8], grip: [-0.4, 3.1, 1.2], shaft: [0.45, -0.35, 0.8] },
   { t: 0, at: -2.7, hip: 2.7, pelvis: [0.3, 0], trunk: [0, 0.6, 0], look: [0, 0.1], back: [0.42, ICE, -3.0, 0.05, 0], front: [-0.42, ICE, -2.5, -0.05, 0], kneeBack: fwd, kneeFront: fwdF, prop: [0.75, 3.8, -0.9], grip: [-0.4, 3.35, 1.2], shaft: [0.5, 0, 0.8] },
 ]
 const BENCH = { hip: 3.4, pelvis: [0.12, 0], trunk: [0, 0.35, 0], look: [0, 0.15], kneeBack: fwd, kneeFront: fwdF, grip: [-0.4, 4.1, 0.95], shaft: [0.35, 0.35, 0.85] }
@@ -47,27 +48,27 @@ const OFF: Record<ClimbMove, Key[]> = {
   step: [
     ...COME,
     // the hand is on the rail, the knees give
-    { t: 0.2, at: -1.6, hip: 2.91, pelvis: [0.3, 0], trunk: [0, 0.75, 0.05], look: [0, 0.2], back: [1.09, 1.76, -1.85, 0.05, 0.5], front: [-0.39, 0.77, -1.37, -0.05, 0], turns: [-0.62, 0.68], prop: [0.85, RAIL, 0.35], grip: [-0.45, 4.0, 1.0], shaft: [0.5, 0.3, 0.75] },
-    { t: 0.33, at: -1.15, hip: 3.37, pelvis: [0.25, -0.1], trunk: [0.05, 0.85, 0.1], look: [0, 0.25], back: [1.49, 3.61, -1.2, 0.15, 0.2], front: [-0.34, 1.12, -1.28, 0, 0.4], turns: [-0.43, 1.36], prop: [0.88, RAIL, 0.35], grip: [-0.5, 4.3, 0.85], shaft: [0.5, 0.45, 0.65] },
+    { t: 0.2, at: -1.6, hip: 2.94, pelvis: [0.3, 0], trunk: [0, 0.75, 0.05], look: [0, 0.2], back: [1.26, 2.13, -1.92, 0.05, 0.5], front: [-0.39, 0.78, -1.43, -0.05, 0], turns: [-0.55, 0.84], prop: [0.85, RAIL, 0.35], grip: [-0.42, 3.86, 1], shaft: [0.5, 0.32, 0.74] },
+    { t: 0.33, at: -1.15, hip: 3.38, pelvis: [0.25, -0.1], trunk: [0.05, 0.85, 0.1], look: [0, 0.25], back: [1.54, 3.69, -1.24, 0.15, 0.2], front: [-0.33, 1.24, -1.37, 0, 0.4], turns: [-0.43, 1.48], prop: [0.88, RAIL, 0.35], grip: [-0.51, 4.31, 0.83], shaft: [0.5, 0.45, 0.65] },
     // the stick side's leg goes up and over
-    { t: 0.44, at: -0.55, hip: 3.78, pelvis: [0.2, -0.12], trunk: [0.05, 0.95, 0.1], look: [0, 0.25], back: [1.2, 4.64, -0.01, 0.2, 0.1], front: [-0.43, 2.04, -1.36, 0, 0.8], turns: [0.35, 1.78], prop: [0.88, RAIL, 0.35], grip: [-0.55, 4.6, 0.8], shaft: [0.5, 0.45, 0.65] },
+    { t: 0.44, at: -0.55, hip: 3.81, pelvis: [0.2, -0.12], trunk: [0.05, 0.95, 0.1], look: [0, 0.25], back: [1.33, 4.48, -0.06, 0.2, 0.1], front: [-0.45, 2.16, -1.4, 0, 0.8], turns: [0.24, 1.64], prop: [0.88, RAIL, 0.35], grip: [-0.56, 4.61, 0.78], shaft: [0.51, 0.44, 0.66] },
     // his seat on the rail
-    { t: 0.6, at: 0.35, hip: 4.19, pelvis: [0.12, -0.03], trunk: [0.05, 1.1, 0.08], look: [0, 0.3], back: [0.72, 3.71, 1.52, 0.1, 0.2], front: [-0.7, 3.91, -0.88, 0, 0.7], turns: [1.09, 1.89], prop: [0.88, RAIL, 0.35], grip: [-0.55, 4.9, 0.8], shaft: [0.45, 0.4, 0.7] },
+    { t: 0.6, at: 0.35, hip: 4.18, pelvis: [0.12, -0.03], trunk: [0.05, 1.1, 0.08], look: [0, 0.3], back: [0.8, 3.84, 1.48, 0.1, 0.2], front: [-0.85, 3.91, -0.87, 0, 0.7], turns: [0.91, 1.3], prop: [0.88, RAIL, 0.35], grip: [-0.52, 4.89, 0.88], shaft: [0.47, 0.39, 0.7] },
     // the other leg after it
-    { t: 0.76, at: 1.0, hip: 4.06, pelvis: [0.12, 0.1], trunk: [0, 1.1, 0.05], look: [0, 0.3], back: [0.5, 2.28, 1.82, 0.05, 0.15], front: [-0.94, 4.68, 0.51, -0.15, 0.15], turns: [0.88, 1.2], prop: [0.82, RAIL, 0.4], grip: [-0.5, 4.7, 0.9], shaft: [0.45, 0.35, 0.75] },
-    { t: 0.92, at: 1.75, hip: 3.48, pelvis: [0.18, 0], trunk: [0, 0.7, 0], look: [0, 0.2], back: [0.42, 1.43, 1.87, 0.05, 0], front: [-0.78, 3.12, 1.94, -0.05, 0.1], turns: [0.26, -0.09], prop: [0.72, RAIL, 0.7], grip: [-0.45, 4.2, 0.95], shaft: [0.4, 0.35, 0.8] },
+    { t: 0.76, at: 1.0, hip: 4.11, pelvis: [0.12, 0.1], trunk: [0, 1.1, 0.05], look: [0, 0.3], back: [0.48, 2.39, 1.87, 0.05, 0.15], front: [-1.28, 4.69, 0.48, -0.15, 0.15], turns: [0.78, 0.43], prop: [0.82, RAIL, 0.4], grip: [-0.47, 4.59, 0.88], shaft: [0.43, 0.39, 0.76] },
+    { t: 0.92, at: 1.75, hip: 3.55, pelvis: [0.18, 0], trunk: [0, 0.7, 0], look: [0, 0.2], back: [0.41, 1.5, 1.92, 0.05, 0], front: [-1.02, 3.13, 1.88, -0.05, 0.1], turns: [0.24, 0.05], prop: [0.72, RAIL, 0.7], grip: [-0.53, 4.29, 0.94], shaft: [0.4, 0.33, 0.81] },
     { ...BENCH, t: 1.05, at: 2.4, back: [0.4, FLOOR, 2.3, 0.05, 0], front: [-0.4, FLOOR, 2.5, -0.05, 0], prop: [0.6, 3.8, 1.9] },
   ],
   both: [
     ...COME,
-    { t: 0.2, at: -1.65, hip: 2.8, pelvis: [0.35, 0], trunk: [0, 0.8, 0.05], look: [0, 0.2], back: [0.39, 0.93, -1.7, 0.05, 0], front: [-0.47, 1.03, -1.47, -0.05, 0], turns: [0.79, 0.72], prop: [0.85, RAIL, 0.35], grip: [-0.45, 4.0, 1.0], shaft: [0.5, 0.3, 0.75] },
+    { t: 0.2, at: -1.65, hip: 2.91, pelvis: [0.35, 0], trunk: [0, 0.8, 0.05], look: [0, 0.2], back: [0.28, 1.31, -1.84, 0.05, 0], front: [-0.63, 1.46, -1.66, -0.05, 0], turns: [0.65, 0.77], prop: [0.85, RAIL, 0.35], grip: [-0.37, 3.84, 0.99], shaft: [0.49, 0.31, 0.76] },
     // off both skates, his weight on the hand
-    { t: 0.36, at: -0.95, hip: 3.56, pelvis: [0.3, 0.1], trunk: [0.05, 0.95, 0.15], look: [0, 0.25], back: [0.03, 2.66, -1.5, -0.1, 0.9], front: [-0.73, 2.98, -1.23, -0.1, 0.9], turns: [1.21, 0.96], prop: [0.9, RAIL, 0.35], grip: [-0.5, 4.5, 0.85], shaft: [0.45, 0.45, 0.65] },
-    { t: 0.47, at: -0.1, hip: 4.2, pelvis: [0.3, 0.2], trunk: [0.05, 1.15, 0.15], look: [0, 0.3], back: [-0.23, 4.08, -0.82, -0.2, 0.3], front: [-0.91, 4.34, -0.51, -0.2, 0.3], turns: [1.2, 0.9], prop: [0.9, RAIL, 0.35], grip: [-0.55, 5.1, 0.8], shaft: [0.45, 0.45, 0.65] },
+    { t: 0.36, at: -0.95, hip: 3.61, pelvis: [0.3, 0.1], trunk: [0.05, 0.95, 0.15], look: [0, 0.25], back: [-0.01, 2.99, -1.59, -0.1, 0.9], front: [-0.91, 3.22, -1.37, -0.1, 0.9], turns: [1.03, 0.9], prop: [0.9, RAIL, 0.35], grip: [-0.49, 4.51, 0.8], shaft: [0.45, 0.45, 0.65] },
+    { t: 0.47, at: -0.1, hip: 4.2, pelvis: [0.3, 0.2], trunk: [0.05, 1.15, 0.15], look: [0, 0.3], back: [-0.23, 4.12, -0.82, -0.2, 0.3], front: [-0.96, 4.33, -0.51, -0.2, 0.3], turns: [0.88, 0.52], prop: [0.9, RAIL, 0.35], grip: [-0.54, 5.01, 0.75], shaft: [0.45, 0.43, 0.66] },
     // both legs over beside him
-    { t: 0.6, at: 0.5, hip: 4.49, pelvis: [0.2, 0.2], trunk: [0, 1.3, 0.15], look: [0, 0.3], back: [-0.41, 4.61, 0.39, -0.1, 0.1], front: [-1.07, 4.68, 0.62, -0.15, 0.1], turns: [0.57, 0.14], prop: [0.88, RAIL, 0.4], grip: [-0.5, 5.1, 0.85], shaft: [0.45, 0.4, 0.7] },
-    { t: 0.73, at: 1.15, hip: 4.01, pelvis: [0.15, 0.08], trunk: [0, 1.2, 0.1], look: [0, 0.25], back: [0, 3.44, 1.62, 0, 0.15], front: [-0.78, 3.47, 1.7, -0.05, 0.15], turns: [-0.19, -0.43], prop: [0.82, RAIL, 0.45], grip: [-0.5, 4.7, 0.9], shaft: [0.42, 0.35, 0.75] },
-    { t: 0.88, at: 1.85, hip: 3.14, pelvis: [0.25, 0], trunk: [0, 0.65, 0], look: [0, 0.2], back: [0.45, 1.82, 2.08, 0.05, 0], front: [-0.45, 1.8, 2.24, -0.05, 0], turns: [-0.41, -0.2], prop: [0.72, RAIL, 0.7], grip: [-0.45, 4.0, 0.95], shaft: [0.4, 0.35, 0.8] },
+    { t: 0.6, at: 0.5, hip: 4.47, pelvis: [0.2, 0.2], trunk: [0, 1.3, 0.15], look: [0, 0.3], back: [-0.41, 4.57, 0.3, -0.1, 0.1], front: [-1.05, 4.73, 0.55, -0.15, 0.1], turns: [0.38, -0.25], prop: [0.88, RAIL, 0.4], grip: [-0.52, 5.09, 0.77], shaft: [0.44, 0.38, 0.71] },
+    { t: 0.73, at: 1.15, hip: 4.03, pelvis: [0.15, 0.08], trunk: [0, 1.2, 0.1], look: [0, 0.25], back: [-0.18, 3.72, 1.49, 0, 0.15], front: [-0.88, 3.85, 1.56, -0.05, 0.15], turns: [0.01, -0.49], prop: [0.82, RAIL, 0.45], grip: [-0.36, 4.58, 0.63], shaft: [0.4, 0.45, 0.7] },
+    { t: 0.88, at: 1.85, hip: 3.22, pelvis: [0.25, 0], trunk: [0, 0.65, 0], look: [0, 0.2], back: [0.28, 2.2, 2.22, 0.05, 0], front: [-0.54, 2.21, 2.27, -0.05, 0], turns: [-0.16, -0.28], prop: [0.72, RAIL, 0.7], grip: [-0.57, 4.09, 0.89], shaft: [0.35, 0.3, 0.84] },
     { ...BENCH, t: 1.05, at: 2.4, back: [0.4, FLOOR, 2.3, 0.05, 0], front: [-0.4, FLOOR, 2.5, -0.05, 0], prop: [0.6, 3.8, 1.9] },
   ],
 }
@@ -78,27 +79,27 @@ const SKATES: Key = { t: 1.1, at: 3.7, hip: 2.7, pelvis: [0.28, 0], trunk: [0, 0
 const ON: Record<ClimbMove, Key[]> = {
   step: [
     WAIT,
-    { t: 0.17, at: -2.0, hip: 3.79, pelvis: [0.2, 0.05], trunk: [0, 0.65, 0], look: [0, 0.25], back: [0.38, 1.41, -2.06, 0.05, 0.1], front: [-0.48, 3.64, -1.66, -0.1, 0.2], turns: [-0.73, 1.49], prop: [0.82, RAIL, -0.4], grip: [-0.5, 4.3, 0.95], shaft: [0.35, 0.3, 0.85] },
+    { t: 0.17, at: -2.0, hip: 4.03, pelvis: [0.2, 0.05], trunk: [0, 0.65, 0], look: [0, 0.25], back: [0.43, 1.62, -2.05, 0.05, 0.1], front: [-0.75, 3.48, -1.7, -0.1, 0.2], turns: [-0.78, 0.62], prop: [0.82, RAIL, -0.4], grip: [-0.5, 4.3, 0.95], shaft: [0.35, 0.3, 0.85] },
     // the far leg up and over
-    { t: 0.32, at: -1.4, hip: 4.18, pelvis: [0.15, 0.12], trunk: [0, 0.85, -0.05], look: [0, 0.3], back: [0.59, 2.29, -1.9, 0, 0.6], front: [-0.62, 4.91, -0.43, -0.2, 0.1], turns: [-1.16, 0.76], prop: [0.88, RAIL, -0.38], grip: [-0.55, 4.7, 0.9], shaft: [0.35, 0.25, 0.9] },
+    { t: 0.32, at: -1.4, hip: 4.79, pelvis: [0.15, 0.12], trunk: [0, 0.85, -0.05], look: [0, 0.3], back: [0.63, 2.6, -1.96, 0, 0.6], front: [-0.96, 4.72, -0.88, -0.2, 0.1], turns: [-1.55, 0.29], prop: [0.88, RAIL, -0.38], grip: [-0.55, 4.7, 0.9], shaft: [0.35, 0.25, 0.9] },
     // his seat on the rail
-    { t: 0.47, at: -0.5, hip: 4.16, pelvis: [0.1, 0.03], trunk: [0, 1.0, 0], look: [0, 0.35], back: [0.9, 4.05, -1.57, 0.1, 0.7], front: [-0.76, 3.77, 0.82, -0.05, 0.2], turns: [-1.15, 0.3], prop: [0.9, RAIL, -0.36], grip: [-0.5, 4.8, 0.95], shaft: [0.35, 0.05, 0.95] },
-    { t: 0.62, at: 0.35, hip: 3.9, pelvis: [0.12, -0.1], trunk: [0, 1.0, 0.05], look: [0, 0.3], back: [0.77, 4.64, -0.32, 0.15, 0.15], front: [-0.51, 2.13, 1.12, -0.05, 0.1], turns: [-0.67, 0.14], prop: [0.88, RAIL, -0.35], grip: [-0.45, 4.2, 1.0], shaft: [0.35, -0.2, 0.92] },
+    { t: 0.47, at: -0.5, hip: 4.33, pelvis: [0.1, 0.03], trunk: [0, 1.0, 0], look: [0, 0.35], back: [0.71, 4.07, -1.45, 0.1, 0.7], front: [-0.82, 3.92, 0.6, -0.05, 0.2], turns: [-1.38, 0.06], prop: [0.9, RAIL, -0.36], grip: [-0.5, 4.8, 0.95], shaft: [0.35, 0.05, 0.95] },
+    { t: 0.62, at: 0.35, hip: 3.9, pelvis: [0.12, -0.1], trunk: [0, 1.0, 0.05], look: [0, 0.3], back: [0.63, 4.82, -0.29, 0.15, 0.15], front: [-0.52, 2.29, 1.27, -0.05, 0.1], turns: [-0.76, -0.05], prop: [0.88, RAIL, -0.35], grip: [-0.45, 4.2, 1.0], shaft: [0.35, -0.2, 0.92] },
     // down on one skate, the knee takes it, the other comes down behind
-    { t: 0.71, at: 0.95, hip: 3.36, pelvis: [0.2, -0.05], trunk: [0, 0.9, 0], look: [0, 0.25], back: [0.65, 3.92, 0.59, 0.1, 0.4], front: [-0.41, 1.29, 1.4, -0.05, 0.05], turns: [-0.43, 0.12], prop: [0.82, RAIL, -0.3], grip: [-0.42, 3.7, 1.1], shaft: [0.38, -0.35, 0.86] },
-    { t: 0.8, at: 1.5, hip: 2.77, pelvis: [0.28, 0], trunk: [0, 0.65, 0], look: [0, 0.2], back: [0.61, 2.55, 1.09, 0.05, 0.75], front: [-0.36, 0.88, 1.79, -0.05, 0], turns: [-0.76, 0.16], prop: [0.75, 3.7, 0.3], grip: [-0.4, 3.2, 1.2], shaft: [0.4, -0.45, 0.8] },
+    { t: 0.71, at: 0.95, hip: 3.57, pelvis: [0.2, -0.05], trunk: [0, 0.9, 0], look: [0, 0.25], back: [0.72, 4.15, 0.46, 0.1, 0.4], front: [-0.41, 1.46, 1.47, -0.05, 0.05], turns: [-0.22, 0.01], prop: [0.82, RAIL, -0.3], grip: [-0.42, 3.7, 1.1], shaft: [0.38, -0.35, 0.86] },
+    { t: 0.8, at: 1.5, hip: 2.99, pelvis: [0.28, 0], trunk: [0, 0.65, 0], look: [0, 0.2], back: [0.78, 2.76, 0.85, 0.05, 0.75], front: [-0.36, 0.97, 1.8, -0.05, 0], turns: [-0.6, 0.1], prop: [0.75, 3.7, 0.3], grip: [-0.4, 3.2, 1.2], shaft: [0.4, -0.45, 0.8] },
     { t: 0.95, at: 2.6, hip: 2.55, pelvis: [0.3, 0], trunk: [0, 0.65, 0], look: [0, 0.15], back: [0.46, 0.87, 2.05, 0.05, 0.1], front: [-0.4, 0.77, 2.95, -0.05, 0], turns: [-0.22, 0.2], prop: [0.5, 3.0, 3.4], grip: [-0.38, 3.0, 1.35], shaft: [0.45, -0.55, 0.7] },
     SKATES,
   ],
   both: [
     WAIT,
-    { t: 0.2, at: -2.05, hip: 3.25, pelvis: [0.3, 0], trunk: [0, 0.75, 0], look: [0, 0.25], back: [0.11, 1.98, -2.21, 0.05, 0], front: [-0.62, 2, -2.07, -0.05, 0], turns: [0.94, 1.01], prop: [0.85, RAIL, -0.4], grip: [-0.45, 4.2, 1.0], shaft: [0.35, 0.3, 0.85] },
+    { t: 0.2, at: -2.05, hip: 3.55, pelvis: [0.3, 0], trunk: [0, 0.75, 0], look: [0, 0.25], back: [-0.05, 2.54, -2.18, 0.05, 0], front: [-0.9, 2.62, -2.1, -0.05, 0], turns: [0.77, 0.89], prop: [0.85, RAIL, -0.4], grip: [-0.47, 4.26, 1.03], shaft: [0.35, 0.3, 0.84] },
     // up off both skates
-    { t: 0.34, at: -1.45, hip: 3.99, pelvis: [0.2, 0.08], trunk: [0, 0.9, 0.05], look: [0, 0.3], back: [-0.04, 3.69, -1.87, 0, 0.8], front: [-0.74, 3.74, -1.79, -0.05, 0.8], turns: [1.27, 1.19], prop: [0.9, RAIL, -0.38], grip: [-0.5, 4.8, 0.95], shaft: [0.35, 0.3, 0.85] },
-    { t: 0.44, at: -0.9, hip: 4.59, pelvis: [0.05, 0.12], trunk: [0, 1.05, 0.08], look: [0, 0.35], back: [-0.09, 4.53, -1.12, 0, 0.3], front: [-0.8, 4.62, -1.22, -0.1, 0.3], turns: [1.1, 1.23], prop: [0.9, RAIL, -0.37], grip: [-0.5, 5.0, 0.95], shaft: [0.35, 0.2, 0.9] },
+    { t: 0.34, at: -1.45, hip: 4.3, pelvis: [0.2, 0.08], trunk: [0, 0.9, 0.05], look: [0, 0.3], back: [-0.16, 4.12, -1.66, 0, 0.8], front: [-1.03, 4.16, -1.7, -0.05, 0.8], turns: [1.08, 1.01], prop: [0.9, RAIL, -0.38], grip: [-0.55, 4.83, 0.95], shaft: [0.35, 0.27, 0.86] },
+    { t: 0.44, at: -0.9, hip: 4.79, pelvis: [0.05, 0.12], trunk: [0, 1.05, 0.08], look: [0, 0.35], back: [-0.24, 4.74, -0.88, 0, 0.3], front: [-1.07, 4.78, -0.93, -0.1, 0.3], turns: [0.73, 0.7], prop: [0.9, RAIL, -0.37], grip: [-0.45, 5.03, 1.05], shaft: [0.37, 0.23, 0.89] },
     // sitting on the rail, both legs over
-    { t: 0.55, at: -0.3, hip: 4.67, pelvis: [-0.05, 0.08], trunk: [0, 1.15, 0.08], look: [0, 0.4], back: [0.08, 4.17, 0.31, 0, 0], front: [-0.75, 4.26, 0.1, -0.05, 0], turns: [0.2, 0.4], prop: [0.88, RAIL, -0.36], grip: [-0.5, 4.8, 1.0], shaft: [0.35, 0, 0.95] },
-    { t: 0.67, at: 0.42, hip: 3.63, pelvis: [0.05, 0.02], trunk: [0, 0.95, 0], look: [0, 0.35], back: [0.33, 2.42, 1.1, 0, 0.1], front: [-0.55, 2.42, 1.38, -0.05, 0.1], turns: [-0.17, 0.08], prop: [0.85, RAIL, -0.35], grip: [-0.45, 4.1, 1.05], shaft: [0.35, -0.25, 0.92] },
+    { t: 0.55, at: -0.3, hip: 4.58, pelvis: [-0.05, 0.08], trunk: [0, 1.15, 0.08], look: [0, 0.4], back: [-0.06, 4.12, 0.31, 0, 0], front: [-0.96, 4.11, 0.3, -0.05, 0], turns: [0.1, 0.23], prop: [0.88, RAIL, -0.36], grip: [-0.43, 4.5, 1.21], shaft: [0.29, -0.14, 0.87] },
+    { t: 0.67, at: 0.42, hip: 3.8, pelvis: [0.05, 0.02], trunk: [0, 0.95, 0], look: [0, 0.35], back: [0.24, 2.24, 1.04, 0, 0.1], front: [-0.63, 2.19, 1.32, -0.05, 0.1], turns: [-0.17, 0.06], prop: [0.85, RAIL, -0.35], grip: [-0.52, 3.77, 1.25], shaft: [0.19, -0.35, 1.02] },
     // down on both skates, the knees take it
     { t: 0.8, at: 1.35, hip: 2.62, pelvis: [0.32, 0], trunk: [0, 0.65, 0], look: [0, 0.2], back: [0.44, 0.77, 1.1, 0.05, 0], front: [-0.42, 0.77, 1.7, -0.05, 0], turns: [-0.2, 0.2], prop: [0.7, 3.5, 0.6], grip: [-0.4, 3.1, 1.25], shaft: [0.4, -0.5, 0.75] },
     SKATES,
@@ -132,10 +133,10 @@ const table = (keys: Key[]): KeyTable => keyTable(keys.map((k) => k.t), keys.map
 const TABLE: Record<ClimbWay, Record<ClimbMove, KeyTable>> = { off: { step: table(OFF.step), both: table(OFF.both) }, on: { step: table(ON.step), both: table(ON.both) } }
 
 /**
- * `startFt` before the boards he begins to climb off. `downS`: his skates are on the bench's floor (off) or on the ice (on).
+ * `startFt` before the boards he begins to climb off, `fromS` before the climb's own clock starts: he reaches for the rail as he glides in. `downS`: his skates are on the bench's floor (off) or on the ice (on).
  * `leadS`: how long before the play has him on the ice he starts over: he lands as it does. `inS`, `outS`: the skating hands over to it and back.
  */
-export const CLIMB = { startFt: 2.7, downS: { off: 0.98, on: 0.8 }, leadS: 0.75, inS: 0.3, outS: 0.4 } as const
+export const CLIMB = { startFt: 5, fromS: 0.3, downS: { off: 0.98, on: 0.8 }, leadS: 0.75, inS: 0.45, outS: 0.4 } as const
 
 /** Which way he goes over this time (about two in three step over). */
 export function climbMove(id: string, t: number): ClimbMove {
@@ -155,12 +156,12 @@ const ease01 = (v: number): number => { const x = Math.min(1, Math.max(0, v)); r
 /** 0..1: his glove is on the rail. */
 const holds = (way: ClimbWay, t: number): number => {
   const ramp = (a: number, b: number): number => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x) }
-  return way === 'off' ? ramp(0.02, 0.18) * (1 - ramp(0.74, 0.92)) : 1 - ramp(0.66, 0.8)
+  return way === 'off' ? ramp(0.02, 0.18) * (1 - ramp(0.74, 0.92)) : 1 - ramp(0.66, 0.94)
 }
 
 /** His pose `t` seconds into it, or null once he is over. `at`: where his middle really is (ft past the boards): the rail stays where it is. */
 export function climbPose(way: ClimbWay, move: ClimbMove, t: number, at?: number): GetupPose | null {
-  if (t < 0 || t >= CLIMB.downS[way] + (way === 'on' ? CLIMB.outS : 0)) return null
+  if (t < (way === 'off' ? -CLIMB.fromS - 1e-3 : 0) || t >= CLIMB.downS[way] + (way === 'on' ? CLIMB.outS : 0)) return null
   const f = sampleKeys(TABLE[way][move], t)
   let i = 0
   const take = (n: number): number[] => f.slice(i, (i += n))
@@ -169,13 +170,13 @@ export function climbPose(way: ClimbWay, move: ClimbMove, t: number, at?: number
   const from = way === 'on' && t >= CLIMB.downS.on ? own : at ?? own
   const near = (p: number[]): number[] => { p[2]! -= from; return p }
   const hip = [0, take(1)[0]!, 0, 0]
-  const x = way === 'off' ? Math.min(1, t / CLIMB.inS) : Math.min(1, (CLIMB.downS.on + CLIMB.outS - t) / CLIMB.outS)
+  const x = way === 'off' ? Math.min(1, (t + CLIMB.fromS) / CLIMB.inS) : Math.min(1, (CLIMB.downS.on + CLIMB.outS - t) / CLIMB.outS)
   const pelvis = take(2), trunk = take(3), look = take(2), back = near(take(5)), front = near(take(5)), knees = take(2)
   return {
     hip, pelvis, trunk, look, back, front, kneeBack: kneeWay(HIP_X, hip[1]!, back, knees[0]!), kneeFront: kneeWay(-HIP_X, hip[1]!, front, knees[1]!),
     prop: near(take(3)), grip: take(3), shaft: take(3), toe: [0.85, 0.5, 0],
     // (the hand leaves the rail for the shaft again as he skates off)
-    both: way === 'on' ? ease01((t - 0.74) / 0.4) : 0,
+    both: way === 'on' ? ease01((t - 0.82) / 0.36) : 0,
     w: ease01(x),
     rail: holds(way, t),
   }
