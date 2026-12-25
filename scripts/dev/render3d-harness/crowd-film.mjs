@@ -54,6 +54,7 @@ const CROWD = [[60, 8, 0], [60, 14, 60], 30], FACES = [[52, 6.2, 34], [58, 5.6, 
 // name, from (s of the game), length (s), camera, what else
 const list = [
   ['wide', 396, 4, null], ['idle', 398, 7, STAND], ['faces', 398, 5, FACES],
+  ['nearrows', 398, 5, [[28, 5.4, -16], [50, 4.8, -43], 42]],
   ['goal', home - 3, 9, CROWD], ['goalfaces', home - 1.5, 7, FACES], ['goalwide', home - 1, 5, null],
   ['away', away - 2, 8, VISIT], ['hit', 402, 5, FACES, 'hit'], ['pregame', 398, 6, [[-20, 9, -20], [40, 24, 60], 46], 'pre'],
   ['stairs', 398, 5, STAND, 'up'], ['stairsdown', 405, 5, STAND, 'down'],

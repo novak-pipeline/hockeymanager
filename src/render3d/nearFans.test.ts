@@ -1,7 +1,7 @@
 /** The fans between the wide camera and the ice: seated and low, never over a man or the boards (docs/3D-EA-STUDY.md, stage 1). */
 import { describe, expect, it } from 'vitest'
 import { FIXED_STAND } from './camera/broadcast'
-import { crowdUniforms, FAN_GLSL, NEAR_BOWL_DROP_FT, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear } from './crowdImpostor'
+import { crowdUniforms, FAN_GLSL, GLASS_ROWS, NEAR_BOWL_DROP_FT, NEAR_ROWS, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear } from './crowdImpostor'
 import { rinkOutline, stationsAlong } from './rinkShape'
 
 describe('near fans', () => {
@@ -30,5 +30,16 @@ describe('near fans', () => {
       const ok = seats.filter((s) => nearSeatClear({ x: s.x, y, z: s.z }, FIXED_STAND)).length
       expect(ok / seats.length, `row ${o} ft out`).toBeGreaterThan(0.95)
     }
+  })
+  it('any other camera sees them up at the glass, where the rows across the ice sit: only the wide one has them in the well', () => {
+    // (a referee at the near boards had nothing but the tops of heads behind him)
+    const move = /seat\.y < -0\.7 \? vec2\(([\d.]+), ([\d.]+)\) : vec2\(([\d.]+), ([\d.]+)\)/.exec(NEAR_ROWS)!.slice(1).map(Number)
+    NEAR_SIDE_ROWS.forEach(([o, y], i) => {
+      expect(o - move[i * 2]!).toBeCloseTo(GLASS_ROWS[i]![0])
+      expect(y + move[i * 2 + 1]!).toBeCloseTo(GLASS_ROWS[i]![1])
+      expect(y < 0.6 && (y < -0.7) === (i === 0)).toBe(true) // (how the shader knows them)
+    })
+    expect(NEAR_ROWS).toMatch(/wideCam\(cam\) \? vec2\(0\.0\)/)
+    expect(FIXED_STAND.z < -60 && FIXED_STAND.y > 28).toBe(true)
   })
 })
