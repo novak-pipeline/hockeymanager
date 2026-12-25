@@ -290,6 +290,10 @@ const ARRIVE_FTS = 100
 const ARRIVE_FT = 3
 /** ... and the drawn puck, a few feet behind the sim's since the feed left the passer's blade, need not outrun a shot to make it (ft/s). */
 const ARRIVE_MAX_FTS = 140
+/** ... and a shot on its way to a man who tips it: the hardest, and what it is drawn behind the sim's. */
+const TIP_MAX_FTS = 220
+/** The front of a shin or a skate, off the ankle (ft). */
+const LEG_FACE_FT = 0.35
 /** Upper-body turn to a pass target / incoming pass / the net on a shot (setEventStream passAims): window lead before the release, follow after, ease, and the most the torso turns off the chest facing (rad). */
 export const FACE_AIM = { on: true, leadS: 0.35, shotLeadS: 0.5, followS: 0.2, easeS: 0.15, maxRad: 0.7 }
 /** No man's id: the tracker re-bases its handoff blend on the frame after a directly drawn puck. */
@@ -1231,8 +1235,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const net = Math.hypot(NET_X - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny))
         const jam = this.jamMoves && p.clip && /^shot_(wrist|snap)/.test(p.clip) && net < JAM.ft && this.heldBefore(id, t) >= JAM.heldS ? jamFor(id, t) : null
         const own = jam ?? moveFor(p.clip ?? undefined, id, t) ?? (p.clip === 'shot_backhand' && this.backMove !== 'old' ? this.backMove ?? (p.cue.brought ? backhandFor(id, t, Math.hypot(89 - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny)), this.netOnStickSide(id, t)) : null) : null)
-        const lane = p.cue.shotType === 'tip' && this.tipMoves ? this.tipLane(id, t) : null
-        const tip = lane !== null ? tipFor(id, t, lane) : null
+        const lane = p.cue.shotType === 'tip' && this.tipMoves ? this.tipLane(id, t) : undefined
+        const tip = typeof lane === 'number' ? tipFor(id, t, lane) : null
+        // (a puck his blade cannot get to goes in off his leg)
+        p.offLeg = lane !== undefined && !tip
         if (tip) { this.swings.set(id, [...(this.swings.get(id) ?? []), { t, move: tip }]); continue }
         const move = own && own !== 'slap' && this.shotForce ? this.shotForce : own
         const held = move ? this.heldBefore(id, t) : 0
@@ -1242,11 +1248,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** Harness ?tips=0: a tip is the old clip, wherever the puck goes by. */
   tipMoves = true
-  /** The puck's lane past a tipper at `t`: how far to his stick side it goes by in front of him (ft); null where his blade cannot get to it. */
-  private tipLane(id: string, t: number): number | null {
+  /** The puck's lane past a tipper at `t`: how far to his stick side it goes by in front of him (ft); null where his blade cannot get to it, undefined when the sim does not say how he stands. */
+  private tipLane(id: string, t: number): number | null | undefined {
     const s = this.timeline?.sampleAt(t), h = s ? (s.homeIds ?? []).findIndex((x) => x === id) : -1, a = s ? (s.awayIds ?? []).findIndex((x) => x === id) : -1
     const pos = h >= 0 ? s!.home[h] : s?.away[a], facing = h >= 0 ? s!.homeFacing?.[h] : s?.awayFacing?.[a]
-    if (!pos || facing === undefined) return null
+    if (!pos || facing === undefined) return undefined
     const at = this.tipMeet(t, normXtoWorld(pos.x), normYtoWorld(pos.y), Math.atan2(Math.cos(facing), Math.sin(facing)), this.labels[id]?.handedness === 'R', TIP_REACH)
     return at && Math.hypot(at.x - TIP_REACH.x, at.z - TIP_REACH.z) < TIP_REACH.room ? at.x : null
   }
@@ -1261,6 +1267,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (d < far) { far = d; best = q }
     }
     return best
+  }
+  /** Whether his tip at `t` goes in off his leg. */
+  private offLeg(id: string, t: number): boolean {
+    this.readSwings()
+    return this.choreo?.planned.some((p) => p.offLeg && p.cue.actorId === id && Math.abs(p.cue.absT - t) < 0.01) ?? false
+  }
+  /** The shin or skate nearer the drawn puck, its face to it (world ft). */
+  private legGround(pose: PlayerPose): { x: number; z: number } {
+    const [a, b] = [pose.rig.bones.foot_L, pose.rig.bones.foot_R].map((f) => ({ x: f.matrixWorld.elements[12]!, z: f.matrixWorld.elements[14]! })), d = (f: { x: number; z: number }): number => Math.hypot(f.x - this.puck.x, f.z - this.puck.z)
+    const f = d(a!) < d(b!) ? a! : b!, k = Math.min(1, LEG_FACE_FT / (d(f) || 1))
+    return { x: f.x + (this.puck.x - f.x) * k, z: f.z + (this.puck.z - f.z) * k }
   }
   /** Whether the net is on his stick side as the sim has him facing at his release at `t`. */
   private netOnStickSide(id: string, t: number): boolean {
@@ -6577,19 +6594,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // The puck is brought from where it is DRAWN (a few feet behind the sim's, since it left
     // the passer's blade on his swing) to the spot his blade meets it, there at his contact:
     // it used to wait for a blade already on the ice within 12 ft of the sim's puck and bleed
-    // the difference off from there, so the swing met a puck 1-13 ft short. (A tip is stamped
-    // at the point shot: its puck is not coming to this contact time.)
+    // the difference off from there, so the swing met a puck 1-13 ft short. (A tip has its own
+    // contact time now, tipSplits: its puck is brought to the blade in the lane, or to his leg.)
     // The same run-in for his OWN puck under a stick raised for the shot (a slapper's
     // backswing, a wrister that lifts off it): it is on the ice a stride from where the
     // blade comes down, and came onto the blade a couple of frames late.
     const own = cue !== null && cue.kind === 'shot' && snap.carrier === carrierId
-    const meet = carrierPose !== null && cue !== null && cue.actorId === carrierId && cue.shotType !== 'tip' && (snap.carrier === null || own) && cue.absT - absT <= ARRIVE_S ? this.bladeGround(carrierPose) : null
+    const meet = carrierPose !== null && cue !== null && cue.actorId === carrierId && (cue.shotType !== 'tip' || this.tipMoves) && (snap.carrier === null || own) && cue.absT - absT <= ARRIVE_S ? (cue.shotType === 'tip' && this.offLeg(cue.actorId, cue.absT) ? this.legGround(carrierPose) : this.bladeGround(carrierPose)) : null
     let arr = false
     if (meet !== null && cue !== null) {
       const rem = Math.max(0, cue.absT - absT)
       arr = (this.arrive !== null && this.arrive.id === carrierId && this.arrive.absT === cue.absT)
         // (a puck already his and on his blade stays there: the sim lets his own pass go a substep before its event)
-        || ((this.puck.key !== carrierId || (cue.kind === 'shot' && blade === null)) && Math.hypot(meet.x - puckWx, meet.z - puckWz) <= ARRIVE_FTS * rem + ARRIVE_FT && Math.hypot(meet.x - this.puck.x, meet.z - this.puck.z) <= ARRIVE_MAX_FTS * rem + ARRIVE_FT)
+        || ((this.puck.key !== carrierId || (cue.kind === 'shot' && blade === null)) && Math.hypot(meet.x - puckWx, meet.z - puckWz) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_FTS) * rem + ARRIVE_FT && Math.hypot(meet.x - this.puck.x, meet.z - this.puck.z) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_MAX_FTS) * rem + ARRIVE_FT)
     }
     this.arrive = arr && cue !== null ? { id: cue.actorId, absT: cue.absT } : null
     // the target below is already the drawn spot (a run-in, a wait): no handoff correction rides on top of it
