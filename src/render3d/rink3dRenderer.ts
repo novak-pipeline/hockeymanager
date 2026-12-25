@@ -1254,6 +1254,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** Harness ?tips=0: a tip is the old clip, wherever the puck goes by. */
   tipMoves = true
+  /** The engine's puck now, off his root in his own frame (ft; x to his stick side), within reach of a stick. */
+  private puckOff(pose: PlayerPose): { x: number; z: number } | null {
+    const p = this.timeline?.sampleAt(this.clockPos)?.puck
+    if (!p) return null
+    const x = normXtoWorld(p.x) - pose.worldX.pos, z = normYtoWorld(p.y) - pose.worldZ.pos, c = Math.cos(pose.angle), n = Math.sin(pose.angle)
+    const q = { x: (pose.rig.rightHanded ? -1 : 1) * (x * c - z * n), z: x * n + z * c }, d = Math.hypot(q.x, q.z)
+    return d < 7 ? q : null
+  }
+
   /** The puck's lane past a tipper at `t`: how far to his stick side it goes by in front of him (ft); null where his blade cannot get to it, undefined when the sim does not say how he stands. */
   private tipLane(id: string, t: number): number | null | undefined {
     const s = this.timeline?.sampleAt(t), h = s ? (s.homeIds ?? []).findIndex((x) => x === id) : -1, a = s ? (s.awayIds ?? []).findIndex((x) => x === id) : -1
@@ -8219,7 +8228,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : C
       // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
       const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.at / 0.2)) ** 2
-      keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted, undefined, armsOf(sw.move, sw.at))
+      const spot = { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }
+      if (sw.at < 0 && /^back/.test(sw.move)) {
+        // (a backhand's load: the blade goes across with the engine's puck, and onto the spot of the release over the last of it. Left to
+        // his carrying hands it swung a foot and a half past the puck and back)
+        const q = this.puckOff(pose), k = Math.max(0, 1 + sw.at / 0.15) ** 2
+        if (q) { spot.x = q.x + (spot.x - q.x) * k; spot.z = q.z + (spot.z - q.z) * k }
+      }
+      keyRig(pose.rig, swp, swp.w, spot, swp.ice, !C.lifted, undefined, armsOf(sw.move, sw.at))
       // (load and finish both: neither forearm through his chest)
       if (this.shotRoom || (this.shotRoom === null && /^back/.test(sw.move))) clearHold(pose.rig, this.clockPos, simDt, 2)
       pose.rig.settleTwist()
