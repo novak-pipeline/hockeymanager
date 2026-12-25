@@ -40,6 +40,21 @@ describe('the goalie\'s night', () => {
     }
   })
 
+  it('skating home he turns one way round: his heading never changes over in a picture', () => {
+    let skates = 0, most = 0, at = 0
+    for (const n of nights) for (const s of n.steps) {
+      if (s.kind !== 'skate') continue
+      skates++
+      for (let t = s.a - 0.1; t < s.b + 0.1; t += 1 / 120) {
+        const a = standAt(n.steps, n.track, t).yaw, b = standAt(n.steps, n.track, t + 1 / 120).yaw, w = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * 120
+        if (w > most) { most = w; at = t }
+      }
+    }
+    console.log('skates', skates, 'fastest turn rad/s', most.toFixed(1), 'at', at.toFixed(2))
+    expect(skates).toBeGreaterThan(5)
+    expect(most).toBeLessThan(20)
+  })
+
   it('comes round on his knees by pushing off a planted skate, not like a turntable', () => {
     let turns = 0
     const slip: number[] = []
