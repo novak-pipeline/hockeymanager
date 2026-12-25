@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DT } from './mover'
+import { puckAt } from './warmup'
 import { projectNdc } from '../camera/project'
 import { judge, lensOf, type Men, type Take } from './scout'
 import { PregameStage } from './stage'
@@ -21,7 +22,7 @@ const night = (seed: number, debut: boolean) => {
 }
 const takes = (seed: number, debut: boolean): Array<{ name: string; rule: string | undefined; secs: number; t: Take }> => {
   const s = night(seed, debut)
-  return s.shots!.filter((q) => q.rule || q.name === 'lights-ice').map((q) => {
+  return s.shots!.filter((q) => q.rule || q.name === 'lights-net').map((q) => {
     const p = s.parts.find((o) => q.from >= o.from - 1e-6 && q.from < o.to)!
     const men: Men = (t) => [p.home, p.away].flatMap((h) => h ? [...h.ids.map((id, i) => { const k = Math.max(0, Math.min(h.n - 1, Math.round(t / DT))); return { id, x: h.x[i]![k]!, z: h.z[i]![k]! } }), ...(p.name === 'ceremony' ? [] : [{ id: h.goalie, x: (h.side === 'home' ? -1 : 1) * 84.6, z: 0 }])] : [])
     return { name: q.name, rule: q.rule, secs: q.to - q.from, t: judge(q.cam, men, q.from - p.from, q.to - p.from, q.about) }
@@ -76,9 +77,38 @@ describe('what the pregame\'s cameras see', () => {
       expect(q.t.him, q.name).toBeGreaterThan(0.4)
     }
   })
+  it('a goalie\'s picture has a man coming in on him, and the puck goes into his glove and stays there', () => {
+    const p = { x: 0, y: 0, front: false }
+    for (let seed = 1; seed < 60; seed += 4) for (const debut of [true, false]) {
+      const s = night(seed, debut), part = s.parts.find((o) => o.name === 'warmup')!
+      for (const h of [part.home, part.away]) {
+        const q = s.shots!.find((c) => c.name === `warm-goalie-${h.side}`)!, a = q.from - part.from, b = q.to - part.from, c = h.caught!
+        expect(c, `${seed} ${h.side}`).not.toBeNull()
+        expect(c.t).toBeGreaterThan(a + 0.3)
+        expect(c.at).toBeLessThan(b - 0.6)
+        expect(h.pucks.filter((k) => puckAt(k, c.at + 1)?.held === h.goalie)).toHaveLength(1)
+        // (in the picture as he lets it go, and well above the graphic, as the goalie's skates are)
+        const i = h.ids.indexOf(c.id), k = Math.round(c.t / DT), at = lensOf(q.cam(c.t, (c.t - a) / (b - a)))
+        at(h.x[i]![k]!, 3, h.z[i]![k]!, p)
+        expect(p.front && Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98, `${seed} ${h.side} shooter`).toBe(true)
+        at((h.side === 'home' ? -1 : 1) * 84.6, 0, 0, p)
+        expect(p.y).toBeGreaterThan(-0.55)
+      }
+    }
+  })
+  it('no camera on the ice stands in the round corner of the boards', () => {
+    for (let seed = 1; seed < 40; seed += 6) { const n = night(seed, true); for (const q of n.shots!) for (let u = 0; u <= 1; u += 0.1) {
+      const s = q.cam(q.from - n.parts.find((o) => q.from >= o.from - 1e-6 && q.from < o.to)!.from + (q.to - q.from) * u, u)
+      if (Math.abs(s.px) > 99 || Math.abs(s.pz) > 41.5 || q.name === 'lights-bowl') continue
+      const x = Math.abs(s.px) - 72, z = Math.abs(s.pz) - 14.5
+      if (x > 0 && z > 0) expect(Math.hypot(x, z), q.name).toBeLessThan(27)
+    } }
+  })
   it.each(NIGHTS)('night $i: nobody by the lens in the light show, nobody across the introductions', ({ all }) => {
-    expect(all.find((q) => q.name === 'lights-ice')!.t).toMatchObject({ lens: 0, cut: 0 })
-    expect(all.find((q) => q.name === 'lights-ice')!.t.pass).toBeLessThan(0.05)
+    for (const name of ['lights-net', 'lights-run']) {
+      expect(all.find((q) => q.name === name)!.t, name).toMatchObject({ lens: 0, cut: 0 })
+      expect(all.find((q) => q.name === name)!.t.pass, name).toBeLessThan(0.05)
+    }
     for (const q of all.filter((o) => o.name.startsWith('intro'))) expect(q.t, q.name).toMatchObject({ ok: 1, lens: 0 })
   })
 })

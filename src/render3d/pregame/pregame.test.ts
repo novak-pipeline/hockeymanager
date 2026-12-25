@@ -47,6 +47,13 @@ describe('the warm-up', () => {
     }
   })
 
+  it.each(EVERY)('$name: nobody through the goalie or his net', ({ p }) => {
+    const end = Math.sign(p.x[0]!.reduce((a, b) => a + b, 0))
+    let near = 99
+    for (let i = 0; i < p.ids.length; i++) for (let k = 0; k < p.n; k++) { const x = p.x[i]![k]! * end; near = Math.min(near, Math.hypot(x - Math.max(84.6, Math.min(92, x)), p.z[i]![k]!)) }
+    expect(near).toBeGreaterThan(3.4)
+  })
+
   it.each(EVERY)('$name: the goalie sees one shot at a time', ({ p }) => {
     const t = p.shots.map((s) => s.t).sort((a, b) => a - b)
     for (let i = 1; i < t.length; i++) expect(t[i]! - t[i - 1]!).toBeGreaterThan(1.6)

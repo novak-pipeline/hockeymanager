@@ -45,7 +45,7 @@ const SIDES = ['home', 'away'] as const
 type Side = (typeof SIDES)[number]
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 
-export interface PuckNow { x: number; y: number; z: number; by: string | null }
+export interface PuckNow { x: number; y: number; z: number; by: string | null; /** In this goalie's glove. */ held?: string }
 
 /** Close by the lens his size makes up for his place. */
 const near = (c: CamPose, m: { x: number; z: number }): boolean => Math.hypot(c.px - m.x, c.pz - m.z) < 9
@@ -100,6 +100,9 @@ export class PregameStage {
     for (let i = P.length - 1; i > 0; i--) if (s >= P[i]!.from) return P[i]!
     return P[0]!
   }
+
+  /** The man this moment's picture is about. */
+  about(t: number): string | undefined { const s = t + this.show.secs; return this.show.shots?.find((c) => s >= c.from && s < c.to)?.about }
 
   /** The part after this moment's, if there is one: its men can be dressed before the cut. */
   after(t: number): ShowPart | null { return this.show.parts[this.show.parts.indexOf(this.partAt(t)) + 1] ?? null }
