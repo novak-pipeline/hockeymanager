@@ -344,3 +344,10 @@ fall, a fight, a celebration, the low glove while he is one-handed or tied up. *
 - `quality=3` not run, and no whole period on the final code.
 
 **Two proposals to job 6, not in the branch**: a passer's glove beside the shaft does not count as let go (`LastWord.step`), and the carrier's low glove slides to the stick at the boards.
+
+**Read in the quiet window, not run (25 Dec, 04:15).**
+- The top glove off at 60: with the tag "last word" it comes into `LastWord.step` on the shaft (0.00-0.04 ft off; p36 at 273.05 0.39) and leaves it up to 1.12 ft off. In a pass that step lets the stick speed
+  up by `stick 480 * passes 1.5` = 720 ft/s2 and the wrist by `wrist 215 * handPasses 1.8` = 387, each eased by itself: a stick that swings hard leaves the hand behind. Likely, not proven. Job 6's function.
+- The butt at 60: more cases, each smaller. Seed 12: 23 -> 30 cases, 92 -> 100 pictures, largest 0.50 -> 0.40 ft. Seed 3: 37 -> 38, 119 -> 106, 0.48 -> 0.46. Those that start over 0.3 s after the release,
+  as the pose hands back: 6 -> 12 and 11 -> 13.
+- Films of the committed code at an even 60 (seed 3, p13 at 110.0, p15 at 98.75): `K:/Hockey Game/build/next-level/3/snap-1225/`. No choppy film of the committed code yet.
