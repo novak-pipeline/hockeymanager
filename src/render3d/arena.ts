@@ -604,15 +604,19 @@ ${ICE_SURFACE_REFLECT}
     // a mirror at a glance, a smear from above: what stands in the ice is drawn out down the picture, more the steeper the
     // look and the more the ice is cut up; the marks nudge it sideways
     float smear = mix(0.0012, 0.0125, smoothstep(0.03, 0.55, ndv)) * (0.75 + 1.1 * iceTop.x);
-    float side = smear * 0.22;
+    // (never narrower than the mirror's own pixels, or its edges come out in steps: it is drawn at a half or a quarter of the size)
+    vec2 texel = 1.0 / vec2(textureSize(tReflect, 0));
+    float side = max(smear * 0.22, texel.x);
+    smear = max(smear, texel.y * 1.6);
     ruv.x += (iceTop.y - 0.25) * 0.0022 * uSheet;
     vec4 sum = vec4(0.0);
     float turn = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     for (int i = -3; i <= 3; i++) {
       float at = (float(i) + turn * 0.9) / 3.0, w = 1.0 - 0.72 * at * at;
-      vec4 t = texture2D(tReflect, ruv + vec2((mod(float(i) + 3.0, 2.0) - 0.5) * 2.0 * side, at * smear));
-      // (empty = nothing stands there; a lit lamp in it is not let run away)
-      sum += vec4(min(t.rgb, vec3(1.2)), step(0.001, dot(t.rgb, vec3(1.0)))) * w;
+      vec4 t = texture2D(tReflect, ruv + vec2((mod(float(i) + 3.0, 2.0) - 0.5) * 2.0 * side * (0.6 + 0.8 * abs(turn) + 0.1 * float(i)), at * smear));
+      // (its alpha says how much of the pixel something stands in, so an edge is as soft as the filter makes it: asking
+      // whether there was any colour at all made whole square pixels of it. A lit lamp in it is not let run away)
+      sum += vec4(min(t.rgb, vec3(1.2)), t.a) * w;
     }
     float have = sum.a / 3.92;
     vec3 refl = sum.rgb / max(sum.a, 1e-3);

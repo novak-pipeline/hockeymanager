@@ -212,8 +212,12 @@ function iceAds(ctx: CanvasRenderingContext2D): void {
  * Logos and ads (not the lines, which stay sharp and strong): paint or cloth laid between floods, seen through an inch of
  * ice. Its edges are a little soft, it is worn thin where men turn, and the ice over it takes some of its colour.
  */
-const UNDER_ICE = { logo: 0.84, ads: 0.86, blurFt: 0.11 } as const
-function underIce(ctx: CanvasRenderingContext2D, at: ReadonlyArray<readonly [x: number, z: number, r: number]>, strength: number, draw: (c: CanvasRenderingContext2D) => void): void {
+const UNDER_ICE = {
+  // (a club's black stays black and its crest sharp enough to know: Max's stronger lines, for the paint too)
+  logo: { strength: 0.95, blurFt: 0.055, worn: 0.5 },
+  ads: { strength: 0.92, blurFt: 0.085, worn: 0.75 },
+} as const
+function underIce(ctx: CanvasRenderingContext2D, at: ReadonlyArray<readonly [x: number, z: number, r: number]>, look: { strength: number; blurFt: number; worn: number }, draw: (c: CanvasRenderingContext2D) => void): void {
   const layer = document.createElement('canvas')
   layer.width = W
   layer.height = H
@@ -227,14 +231,14 @@ function underIce(ctx: CanvasRenderingContext2D, at: ReadonlyArray<readonly [x: 
     for (let i = 0; i < r * 2.4; i++) {
       const a = rng() * 6.283, d = Math.sqrt(rng()) * r, px = X(x + Math.cos(a) * d), py = Z(z + Math.sin(a) * d * 0.8), rr = (1 + rng() * 3.4) * PX
       const g = c.createRadialGradient(px, py, 0, px, py, rr)
-      g.addColorStop(0, `rgba(0,0,0,${0.06 + rng() * 0.2})`)
+      g.addColorStop(0, `rgba(0,0,0,${(0.06 + rng() * 0.2) * look.worn})`)
       g.addColorStop(1, 'rgba(0,0,0,0)')
       c.fillStyle = g
       c.fillRect(px - rr, py - rr, rr * 2, rr * 2)
     }
     for (let i = 0; i < r * 7; i++) {
       const a = rng() * 6.283, d = Math.sqrt(rng()) * r, R = (3 + rng() * 16) * PX, a0 = rng() * 6.283
-      c.strokeStyle = `rgba(0,0,0,${0.08 + rng() * 0.24})`
+      c.strokeStyle = `rgba(0,0,0,${(0.08 + rng() * 0.24) * look.worn})`
       c.lineWidth = (0.05 + rng() * rng() * 0.3) * PX
       c.beginPath()
       c.arc(X(x + Math.cos(a) * d) - Math.cos(a0) * R, Z(z + Math.sin(a) * d * 0.8) - Math.sin(a0) * R, R, a0, a0 + (1 + rng() * 4) * PX / R)
@@ -242,8 +246,8 @@ function underIce(ctx: CanvasRenderingContext2D, at: ReadonlyArray<readonly [x: 
     }
   }
   ctx.save()
-  ctx.globalAlpha = strength
-  ctx.filter = `blur(${(UNDER_ICE.blurFt * PX).toFixed(2)}px)`
+  ctx.globalAlpha = look.strength
+  ctx.filter = `blur(${(look.blurFt * PX).toFixed(2)}px)`
   ctx.drawImage(layer, 0, 0)
   ctx.restore()
 }

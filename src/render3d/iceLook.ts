@@ -211,6 +211,8 @@ export const ICE_SURFACE_MAP = `
   iceTop = vec2(clamp(loose * 1.1 + banked + cut * 0.55 * max(k, uSheet * 0.5), 0.0, 1.0), cut);
   // (the lines are what the picture is read by: the loose snow lies thinner on them, the cuts stay white)
   float hue = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), paint = smoothstep(0.08, 0.4, (hue - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(hue, 1e-3));
+  // (black and grey paint has no colour to know it by, only that it is dark: a black crest was hazed over like bare ice)
+  paint = max(paint, 1.0 - smoothstep(0.3, 0.62, hue));
   float haze = (snow * 0.6 + 0.06) * (1.0 - 0.7 * paint);
   diffuseColor.rgb *= 1.0 - 0.2 * paint;
   // ice is cloudy white: the paint shows through it a little less where it is cut up
