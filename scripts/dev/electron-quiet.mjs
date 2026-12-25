@@ -55,7 +55,7 @@ setInterval(() => { try { process.kill(${process.pid}, 0) } catch { app.exit() }
     return await body(page, app)
   } finally { await app.close() }
 }
-// the goal runs: as the game is; warm = drawn once unseen while the match opens (WarmCards.tsx); plain = no soft shadows; again = the same folder's second start, or a repeat
+// the goal runs: cards = without the warm-up; warm = as the game is, drawn once unseen while the match opens (WarmCards.tsx); plain = no soft shadows; again = the same folder's second start, or a repeat
 const CSS = { hidden: '.bc-layer{display:none!important}', plain: '.bc-layer *{box-shadow:none!important;filter:none!important;text-shadow:none!important}' }
 const lateOf = (rows) => rows.filter((r, i) => i > 20 && r.gap < 5000 && r.gap > q(rows.slice(Math.max(1, i - 60), i + 60).map((x) => x.gap), 0.5) + Math.max(4, 2000 / hz))
 const change = (rows) => { const n = rows.slice(20).map((r) => Math.round((r.gap * hz) / 1000)); return (100 * n.filter((x, i) => i && x !== n[i - 1]).length) / n.length }
@@ -77,7 +77,7 @@ try {
             await page.waitForFunction((t) => window.__r3dViewer.clockPos > t, goal + 4.6, { timeout: 45000, polling: 50 })
             await app.evaluate(({ contentTracing }, to) => contentTracing.stopRecording(to), `${trace}-${run.replace(/\W+/g, '-')}.json`)
           }
-          await page.waitForFunction((t) => window.__r3dViewer.clockPos > t || window.__r3dViewer.clockPos < t - 14, goal + 7, { timeout: 45000, polling: 100 })
+          await page.waitForFunction((t) => window.__r3dViewer.clockPos > t || window.__r3dViewer.clockPos < t - 14, goal + 8.2, { timeout: 45000, polling: 100 }); await page.waitForTimeout(1800) // (the replay's wipe and start are in it)
           const { rows, cards } = await page.evaluate(() => ({ rows: window.__rows, cards: window.__cards }))
           say(`goal ${goal.toFixed(1)}, ${run}, pass ${pass}: ${rows.length} pictures, middle ${n1(q(rows.map((r) => r.gap), 0.5))} ms, 99% ${n1(q(rows.map((r) => r.gap), 0.99))}`)
           const marks = [...cards.map((c) => ({ t: c.t, what: `card ${c.what}`, at: c.at })), ...rows.filter((r) => r.cut).map((r) => ({ t: r.t, what: 'CAMERA CUT', at: r.at }))].sort((x, y) => x.t - y.t)
@@ -88,7 +88,7 @@ try {
             if (/lt|lower|GOAL/i.test(m.what)) sum.push(`${run} pass ${pass} ${m.at.toFixed(1)}: ${n1(worst?.gap)}`) }
           for (const r of lateOf(rows)) console.log(`          LATE ${r.at.toFixed(2)} ${n1(r.gap)} ms (the loop before it ${n1(rows[rows.indexOf(r) - 1]?.loop)})`)
         }
-      }, 'high', run.startsWith('warm') ? { hockeyMatchWarmCards: 'on' } : {}).catch((e) => say(`${run} failed: ${e.message.slice(0, 160)}`))
+      }, 'high', { hockeyMatchWarmCards: run.startsWith('warm') ? 'on' : 'off' }).catch((e) => say(`${run} failed: ${e.message.slice(0, 160)}`))
     }
     say('goal cards, longest picture after: ' + sum.join(' | '))
   }

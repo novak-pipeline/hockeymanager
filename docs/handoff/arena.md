@@ -397,3 +397,10 @@ Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet windo
 - Loaded PC, longest picture just after the lower third: 267, 279 and 288 ms as the game is; 58 warmed one after another (one run); 125 without soft shadows (one run); 54 with the graphics hidden (one run). The quiet run decides.
 - Not cured by it: the replay's start, 130 to 590 ms in our own loop, and the way back from it, about 200 ms (loaded PC); both under the wipe.
 - `electron-quiet.mjs`: goal runs cards, warm, plain, hidden, then repeats if there is time; `--trace=` writes Chromium's trace of the goal.
+
+### The warm cards are on (25 December 2026, after the quiet run)
+
+- Quiet PC (`build/next-level/4/quiet-1225-0953.txt`), longest picture just after the first goal's lower third: 96 and 104 ms without them, 12.6 and 12.6 with, 58 without soft shadows, 12.6 with the graphics hidden. On by default; `localStorage hockeyMatchWarmCards = off` turns them off. Once a start of the game.
+- They are drawn at 0.4%, not 1%: at 1% (3 steps of 255) the club names could just be made out over the dark stands. At 0.4% no pixel changes by more than 1 of 255 over black, grey, white or the paused picture, they catch no click and the screen reader is told nothing (`warm-cards-check.mjs --part=look`).
+- 12 steps, about 6 s, the pregame's cards first. With a mode clicked at once they were through before the 3D was up. A goal forced into the middle of them: one lower third, one goal tag, one assist, nothing doubled.
+- Steady costs no lag there: key to picture 11.3 ms against 13.0 to 13.3 for Fastest. The climbing quality saw no cut and did not rise: still off, still unproven.

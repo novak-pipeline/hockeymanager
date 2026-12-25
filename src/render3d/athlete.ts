@@ -2534,6 +2534,19 @@ export class AthleteRig {
         heel.z += clearance
         wrist.z += clearance
         lp.z += clearance
+        // (and the glove hangs in front of its shoulder, not against it)
+        const hung = _rB.copy(wrist).sub(shoulder)
+        const ahead = Math.sqrt(1 - HANGS.down * HANGS.down)
+        const along = hung.z * ahead - hung.y * HANGS.down
+        const go = Math.sqrt(Math.max(0, along * along + HANGS.ft * HANGS.ft - hung.lengthSq())) - along
+        const wants = Math.min(HANGS.most, 0.5 * (go + Math.hypot(go, HANGS.soft))) * this.skatingLoad
+        // (only as far as his low arm comes along with a bend left in it: past that its glove was pulled off the stick)
+        const lower = _rB.copy(lp).sub(S)
+        const with_ = lower.z * ahead - lower.y * HANGS.down
+        const room = Math.sqrt(Math.max(0, with_ * with_ + (HANGS.lowArm * full) ** 2 - lower.lengthSq())) - with_
+        const may = 0.5 * (room + Math.hypot(room, HANGS.soft))
+        const hang = 0.5 * (wants + may - Math.hypot(wants - may, HANGS.soft)) * smooth(0, HANGS.soft, wants)
+        for (const v of [heel, wrist, lp]) { v.y -= hang * HANGS.down; v.z += hang * ahead }
         const correction = _rA.copy(heel).addScaledVector(dir, L).sub(seat)
         if (wasRiding && dt > 0) this.reachCorrection.lerp(correction, 1 - Math.exp(-dt / 0.045))
         else this.reachCorrection.copy(correction)
@@ -3373,6 +3386,12 @@ export const RIDE = {
 const CARRY = { turn: 0.55, back: 0.35 } as const
 /** How much of his shoulders' own swing the stick is carried along with, and how far to its own side of his chest the top wrist stays (ft). */
 const CARRIED = { share: 0.5, ownSide: 0.4 } as const
+/**
+ * The top wrist stays `ft` from its own shoulder (an elbow at about 105 degrees), coming in over `soft`; what is missing goes forward and `down`
+ * (its share). The hold is placed from his hips and then pushed clear of his chest: bent over his stride that left the glove right under his
+ * shoulder, the arm folded past 110 degrees in four fifths of that time, and the elbow had nowhere to go but up beside his chin.
+ */
+const HANGS = { ft: 1.1, soft: 0.1, down: 0.5, most: 1, lowArm: 0.96 } as const
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()
