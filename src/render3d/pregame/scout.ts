@@ -148,6 +148,16 @@ export function inside(x: number, z: number): { x: number; z: number } {
   return cx > 0 && cz > 0 && d > 23 ? { x: Math.sign(px) * (72 + (cx * 23) / d), z: Math.sign(pz) * (14.5 + (cz * 23) / d) } : { x: px, z: pz }
 }
 
+/** How far the ice goes on behind a man in a picture, 0..1 (1 = 80 ft or more). */
+export function depthOf(cam: Cam, at: (s: number) => { x: number; z: number }, from: number, to: number): number {
+  let n = 0
+  for (const u of [0.1, 0.5, 0.9]) {
+    const s = from + (to - from) * u, c = cam(s, u), w = at(s), dx = w.x - c.px, dz = w.z - c.pz, L = Math.hypot(dx, dz) || 1
+    n += Math.min(1, Math.min(((dx > 0 ? 100 - w.x : 100 + w.x) * L) / Math.max(1e-3, Math.abs(dx)), ((dz > 0 ? 42.5 - w.z : 42.5 + w.z) * L) / Math.max(1e-3, Math.abs(dz))) / 80) / 3
+  }
+  return n
+}
+
 /** A picture about one man, from wherever he is clear, with as many of the others behind him as there can be. */
 export function manShot(men: Men, at: (s: number) => { x: number; z: number }, id: string, from: number, to: number, rng: () => number, o: { fov?: number; dist?: readonly number[]; high?: readonly number[]; stay?: boolean; /** Out with every place where somebody passes the lens, if there is another. */ clear?: boolean; /** Along the ice rather than at the nearest boards: the lit ice and the others are behind him. */ deep?: boolean; ly?: number; /** Which way he looks: his face is wanted, not his back. */ yaw?: (s: number) => number } = {}): Pick {
   const all = once(men), out: Pick[] = [], a0 = at(from), a1 = at(to), mid = { x: (a0.x + a1.x) / 2, z: (a0.z + a1.z) / 2 }
@@ -168,19 +178,10 @@ export function manShot(men: Men, at: (s: number) => { x: number; z: number }, i
     return n
   }
   // (a bonus up to three quarters on; past that no more, so they are not all full face)
-  /** How far the ice goes on behind him, 0..1 (1 = 80 ft or more). */
-  const deep = (p: Pick): number => {
-    let n = 0
-    for (const u of [0.1, 0.5, 0.9]) {
-      const s = from + (to - from) * u, c = p.cam(s, u), w = at(s), dx = w.x - c.px, dz = w.z - c.pz, L = Math.hypot(dx, dz) || 1
-      n += Math.min(1, Math.min(((dx > 0 ? 100 - w.x : 100 + w.x) * L) / Math.max(1e-3, Math.abs(dx)), ((dz > 0 ? 42.5 - w.z : 42.5 + w.z) * L) / Math.max(1e-3, Math.abs(dz))) / 80) / 3
-    }
-    return n
-  }
-  const seen = new Map(out.map((p) => [p.take, 1.6 * Math.min(0.6, face(p)) + (o.deep ? 4 * deep(p) : 0)]))
+  const seen = new Map(out.map((p) => [p.take, 1.6 * Math.min(0.6, face(p)) + (o.deep ? 4 * depthOf(p.cam, at, from, to) : 0)]))
   // (first of all he is there and clear, the whole time; how good he looks comes after)
   const free = o.clear ? out.filter((p) => p.take.lens === 0 && p.take.cut === 0 && p.take.pass < 0.04 && p.take.ok > 0.85) : [], from_ = free.length ? free : out
-  const best = Math.max(...from_.map((p) => p.take.ok)), there = from_.filter((p) => p.take.ok >= best - 0.001)
+  const best = Math.max(...from_.map((p) => p.take.ok)), there = from_.filter((p) => p.take.ok >= (o.deep ? Math.min(best, 0.9) : best) - 0.001)
   return choose(there, (t) => seen.get(t)! + 9 * t.ok - 1.4 * t.way - 2 * t.lens - 2.5 * t.pass + 3 * t.club + 0.06 * Math.min(7, t.men) + 0.8 * Math.min(0.6, t.him), rng)
 }
 

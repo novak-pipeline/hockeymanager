@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { DT } from './mover'
 import { puckAt } from './warmup'
+import { trackOf } from './shots'
 import { projectNdc } from '../camera/project'
-import { judge, lensOf, type Men, type Take } from './scout'
+import { depthOf, judge, lensOf, type Men, type Take } from './scout'
 import { PregameStage } from './stage'
 import type { MatchTimeline } from '../../render2d/timeline'
 import { planShow, type ShowClub } from './show'
@@ -111,6 +112,10 @@ describe('what the pregame\'s cameras see', () => {
       const x = Math.abs(s.px) - 72, z = Math.abs(s.pz) - 14.5
       if (x > 0 && z > 0) expect(Math.hypot(x, z), q.name).toBeLessThan(27)
     } }
+  })
+  it('the low picture of the light show has the lit ice behind its man', () => {
+    const deep = NIGHTS.map(({ i }) => { const s = night(i * 7 + 1, i % 2 === 0), q = s.shots!.find((c) => c.name === 'lights-run')!, p = s.parts.find((o) => o.name === 'lights')!; return depthOf(q.cam, trackOf(p.home, q.about!), q.from - p.from, q.to - p.from) })
+    expect(Math.min(...deep)).toBeGreaterThan(0.5)
   })
   it.each(NIGHTS)('night $i: nobody by the lens in the light show, nobody across the introductions', ({ all }) => {
     for (const name of ['lights-net', 'lights-run']) {
