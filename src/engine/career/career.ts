@@ -1731,6 +1731,9 @@ export interface NextGame {
 /** Watched games a standing live-story card rests after it has been on screen. */
 const LIVE_STORY_REST_GAMES = 6
 
+/** The two clubs of a watched game as the 3D picture dresses them: known before the game is played. */
+export type MatchClubs = Pick<WatchedGame, 'homeName' | 'awayName' | 'homeAbbr' | 'awayAbbr' | 'homeColors' | 'awayColors' | 'homeIdentity' | 'awayIdentity'>
+
 export interface WatchedGame {
   homeName: string
   awayName: string
@@ -16821,11 +16824,13 @@ export class Career {
    * playoffs; null when there is nothing watchable (offseason, bye, done).
    */
   /** Told how far the watched game's making is (the loading screen): who plays as soon as it is known, then each period. Never saved. */
-  watchOpening: ((o: { share: number; context?: BroadcastContext }) => void) | null = null
+  watchOpening: ((o: { share: number; context?: BroadcastContext; clubs?: MatchClubs }) => void) | null = null
   private tellOpening(): { onPeriod?: (period: number) => void } {
     const tell = this.watchOpening
     if (!tell) return {}
-    tell({ share: 0.1, ...(this.lastBroadcast ? { context: this.lastBroadcast } : {}) })
+    const b = this.lastBroadcast
+    const h = b && this.data.teams.get(asTeamId(b.homeTeamId)), a = b && this.data.teams.get(asTeamId(b.awayTeamId))
+    tell({ share: 0.1, ...(b ? { context: b } : {}), ...(h && a ? { clubs: Career.matchClubs(h, a) } : {}) })
     return { onPeriod: (p) => tell({ share: 0.1 + 0.25 * p }) }
   }
 
@@ -16892,6 +16897,19 @@ export class Career {
     return out
   }
 
+  private static matchClubs(h: Team, a: Team): MatchClubs {
+    return {
+      homeName: h.name,
+      awayName: a.name,
+      homeAbbr: h.abbreviation,
+      awayAbbr: a.abbreviation,
+      homeColors: { ...h.colors },
+      awayColors: { ...a.colors },
+      ...(h.identity ? { homeIdentity: h.identity } : {}),
+      ...(a.identity ? { awayIdentity: a.identity } : {}),
+    }
+  }
+
   /** The watched-game payload for any two teams (national teams included). */
   private buildWatchedTeams(h: Team, a: Team, stream: GameStream, userIsHome: boolean): WatchedGame {
     const home = h.id
@@ -16913,16 +16931,9 @@ export class Career {
       if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
-      homeName: h.name,
-      awayName: a.name,
-      homeAbbr: h.abbreviation,
-      awayAbbr: a.abbreviation,
+      ...Career.matchClubs(h, a),
       userIsHome,
       homePlayerIds: h.roster.map((id) => id as string),
-      homeColors: { ...h.colors },
-      awayColors: { ...a.colors },
-      ...(h.identity ? { homeIdentity: h.identity } : {}),
-      ...(a.identity ? { awayIdentity: a.identity } : {}),
       playerNames,
       playerHands,
       playerSizes,

@@ -113,6 +113,9 @@ import { CardsScreen } from './screens/CardsScreen'
 import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
 import { t, useLanguage } from './i18n'
 import { preloadMatchModels } from '@render3d'
+import { CREATED } from '@render3d/opening'
+import { beginPicture, dropPicture, noteWatched } from './lib/earlyPicture'
+import type { WatchMode as PlayMode } from '../render2d/playbackDirector'
 import { ENGINE_SHARE, MatchLoading, openingFromContext, openingFromDashboard, type OpeningFacts } from './components/broadcast/MatchLoading'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 
@@ -527,7 +530,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   const [watched, setWatched] = useState<WatchedGame | null>(null)
   const dashboardRef = useRef<DashboardView | null>(null)
   /** The game on its way to the screen: what the loading screen says, and how far the engine is. */
-  const [opening, setOpening] = useState<{ facts: OpeningFacts; share: number; context?: BroadcastContext } | null>(null)
+  const [opening, setOpening] = useState<{ facts: OpeningFacts; share: number; context?: BroadcastContext; picture?: number; onIce?: boolean; mode?: PlayMode } | null>(null)
   /** Where closing the match viewer lands (null = the dashboard). */
   const viewerReturnRef = useRef<'worldInternational' | null>(null)
   // The soundtrack plays between games; a watched game has its own sound and holds it.
@@ -1126,15 +1129,23 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           if (mode) { setWatchMode(mode); writeWatchMode(mode) }
           // The loading screen is up before the engine starts; its last part is the 3D match's own (MatchViewer).
           const onIce = (mode ?? watchModeRef.current) === 'rink'
+          const in3d = onIce && localStorage.getItem('hockeyMatchRenderer') !== '2d'
+          noteWatched(onIce)
           if (!busyRef.current) {
-            setOpening({ facts: openingFromDashboard(dashboardRef.current), share: 0 })
-            if (onIce && localStorage.getItem('hockeyMatchRenderer') !== '2d') preloadMatchModels()
+            setOpening({ facts: openingFromDashboard(dashboardRef.current), share: 0, onIce })
+            if (in3d) preloadMatchModels()
           }
           const part = onIce ? ENGINE_SHARE : 1
-          const res = await run(() => client.watch((o) => setOpening((was) => was && {
-            ...was, share: o.share * part, ...(o.context ? { context: o.context, facts: openingFromContext(o.context) } : {}),
-          })))
+          let begun = false
+          const res = await run(() => client.watch((o) => {
+            setOpening((was) => was && { ...was, share: o.share * part, ...(o.context ? { context: o.context, facts: openingFromContext(o.context) } : {}) })
+            // The clubs are known and the game is not played yet: the arena, the sweaters and the programs start now, beside it.
+            if (!in3d || begun || !o.clubs) return
+            begun = true
+            beginPicture(o.clubs, (share) => setOpening((was) => was && { ...was, picture: share * CREATED }))
+          }))
           if (res && res.type === 'watch' && res.game) { setWatched(await withModSkinTones(res.game)); return }
+          dropPicture()
           setOpening(null)
           if (res) toast('No user fixture next — simmed the day')
         })()
@@ -1211,6 +1222,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   const closeViewer = useCallback(() => {
     setWatched(null)
     setOpening(null)
+    dropPicture()
     // A watched international game hands back to the tournament page.
     setNav({ screen: viewerReturnRef.current ?? 'dashboard', params: {} })
     viewerReturnRef.current = null
@@ -1372,7 +1384,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         <TeamColorsProvider>
         <FaceClubsProvider>
         {keysOpen && <ShortcutOverlay screen={watched ? 'match' : nav.screen} onClose={() => setKeysOpen(false)} />}
-        {opening && !watched && <MatchLoading facts={opening.facts} share={opening.share} step="game" />}
+        {opening && !watched && <MatchLoading facts={opening.facts} share={opening.share + (1 - ENGINE_SHARE) * (opening.picture ?? 0)} step="game"
+          {...(opening.onIce ? { mode: opening.mode ?? null, onMode: (mode) => setOpening((was) => was && { ...was, mode }) } : {})} />}
         {watched ? (
           <div className="match-fullbleed" style={appTheme}>
             {watchMode === 'sim' ? (
@@ -1382,7 +1395,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 onWatchOnIce={(absT) => { setIceStart({ game: watched, absT }); setWatchMode('rink'); writeWatchMode('rink') }}
               />
             ) : (
-              <MatchViewer game={watched} onClose={closeViewer} {...(opening ? { openingFrom: ENGINE_SHARE, openingContext: opening.context } : {})}
+              <MatchViewer game={watched} onClose={closeViewer} {...(opening ? { openingFrom: ENGINE_SHARE, openingContext: opening.context, pickedMode: opening.mode ?? null } : {})}
                 startAtAbsT={iceStart?.game === watched ? iceStart.absT : 0} />
             )}
           </div>

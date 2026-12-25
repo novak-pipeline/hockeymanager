@@ -8,6 +8,8 @@ import { createPortal } from 'react-dom'
 import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastStorylines'
 import type { DashboardView } from '@engine/career/views'
 import type { OpeningStep } from '../../../render3d/opening'
+import type { WatchMode } from '../../../render2d/playbackDirector'
+import { WATCH_MODES } from '../../lib/watchModes'
 import { CrestView, useClubColors } from '../Crest'
 import { awayInk, FaceCutout, teamInk, type Colors } from './BroadcastOverlays'
 import './broadcast.css'
@@ -49,7 +51,9 @@ export function openingFromDashboard(d: DashboardView | null): OpeningFacts {
 const inkVars = (c: Colors): CSSProperties => ({ '--bc-team': c.main, '--bc-alt': c.alt, '--bc-edge': c.edge, '--bc-on': c.on }) as CSSProperties
 const PLAIN = { primary: 0x2a3550, secondary: 0xdfe6f2 }
 
-export function MatchLoading(props: { facts: OpeningFacts; share: number; step: OpeningStep | 'game'; onLeave?: () => void }): JSX.Element {
+export function MatchLoading(props: { facts: OpeningFacts; share: number; step: OpeningStep | 'game'; onLeave?: () => void
+  /** How he will watch, asked while it loads: the picked one, and what a pick does. */
+  mode?: WatchMode | null; onMode?: (m: WatchMode) => void }): JSX.Element {
   const { facts } = props
   const known = { home: useClubColors(facts.home?.teamId), away: useClubColors(facts.away?.teamId) }
   const colors = { home: facts.home?.colors ?? known.home ?? PLAIN, away: facts.away?.colors ?? known.away ?? PLAIN }
@@ -87,12 +91,21 @@ export function MatchLoading(props: { facts: OpeningFacts; share: number; step: 
       <div className="bc-loading">
         <div className="where">{facts.where}</div>
         <div className="row">{side('away')}{side('home')}</div>
+        {props.onMode && (
+          <div className="modes" role="group" aria-label="How to watch">
+            {WATCH_MODES.map((m) => (
+              <button key={m.mode} className={props.mode === m.mode ? 'on' : ''} aria-pressed={props.mode === m.mode} title={m.desc} onClick={() => props.onMode!(m.mode)}>
+                <b>{m.title}</b><span className="bc-num">{m.time}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="track" role="progressbar" aria-label="Loading the match" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
           style={{ '--bc-away': ink.away.main, '--bc-home': ink.home.main } as CSSProperties}>
           <div className="fill" style={{ transform: `scaleX(${pct / 100})` }} />
         </div>
         <div className="foot">
-          <span className="now">{SAYS[props.step]}</span>
+          <span className="now">{SAYS[props.step]}{props.onMode ? (props.mode ? '. Starts by itself when it is ready' : '. Pick how you want to watch') : ''}</span>
           <span className="bc-num">{pct}%</span>
           {props.onLeave && <button className="btn btn-ghost" onClick={props.onLeave}>Leave game</button>}
         </div>

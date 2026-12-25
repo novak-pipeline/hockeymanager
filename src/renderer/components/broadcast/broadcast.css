@@ -348,6 +348,8 @@
 
 /* ── pregame chrome ── */
 .bc-skip {
+  /* (outside the layer: without its own unit it fell out of the picture, under the corner) */
+  --u: clamp(0.8px, 0.0781cqw, 1.5px);
   position: absolute;
   right: calc(14 * var(--u));
   bottom: calc(12 * var(--u));
@@ -519,6 +521,13 @@
 .bc-loading .goalie .k { font-size: calc(17 * var(--u)); font-weight: 600; color: var(--bc-muted); }
 .bc-loading .goalie .nm { font-size: calc(27 * var(--u)); }
 .bc-loading .goalie .rec { font-size: calc(19 * var(--u)); color: var(--bc-muted); opacity: 1; }
+.bc-loading .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(8 * var(--u)); margin-top: calc(26 * var(--u)); }
+.bc-loading .modes button { display: flex; flex-direction: column; align-items: center; gap: calc(2 * var(--u)); padding: calc(10 * var(--u)) calc(6 * var(--u)); min-width: 0; font: inherit; color: inherit; background: var(--bc-panel); border: 1px solid rgba(255, 255, 255, 0.16); cursor: pointer; }
+.bc-loading .modes button:hover { background: rgba(48, 60, 90, 0.96); }
+.bc-loading .modes button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.bc-loading .modes button.on { background: #f4f6fb; color: #0b0f18; border-color: #f4f6fb; }
+.bc-loading .modes b { font-size: calc(23 * var(--u)); font-weight: 800; line-height: 1.05; }
+.bc-loading .modes span { font-size: calc(17 * var(--u)); font-weight: 600; opacity: 0.8; }
 .bc-loading .track { height: calc(12 * var(--u)); margin-top: calc(30 * var(--u)); transform: skewX(-14deg); background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .bc-loading .fill { height: 100%; transform-origin: 0 50%; background: var(--bc-edge, #dfe6f2); transition: transform 0.25s linear; }
 .bc-loading .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); margin-top: calc(10 * var(--u)); min-height: 34px; font-size: calc(20 * var(--u)); font-weight: 600; color: var(--bc-muted); }
