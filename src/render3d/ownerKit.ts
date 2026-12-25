@@ -807,10 +807,9 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
     Object.assign(shader.uniforms, gear)
     shader.uniforms.uSkin = uSkin
     shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
-    if (goalie) {
-      shader.uniforms.uFist = uFist
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fist;\nuniform float uFist;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += fist * uFist;')
-    }
+    // (one program for all: a body without the attribute reads nothing there, and its uFist stays 0)
+    shader.uniforms.uFist = uFist
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 fist;\nuniform float uFist;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += fist * uFist;')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }' + GOALIE_PAINT)
       .replace(
@@ -867,7 +866,7 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (gearFlat > 0.0) { normal = normalize(mix(normal, nonPerturbedNormal, gearFlat)); vec3 gx_ = dFdx(vViewPosition), gy_ = dFdy(vViewPosition), r1_ = cross(gy_, normal), r2_ = cross(normal, gx_); float det_ = dot(gx_, r1_); normal = normalize(abs(det_) * normal + 0.004 * sign(det_) * (dFdx(gearHeight) * r1_ + dFdy(gearHeight) * r2_)); }`)
   }
-  m.customProgramCacheKey = () => (goalie ? 'owner-gear-v9-goalie' : 'owner-gear-v8')
+  m.customProgramCacheKey = () => 'owner-gear-v9'
   return applyKitDetail(m, goalie ? 'goalieGear' : 'gear')
 }
 
