@@ -15,8 +15,10 @@ export interface Sway {
   /** The middle and the half width of the swing he is in (ft); half 0 = held still or not moved. */
   mid: number
   half: number
+  /** He holds it to one side with a man near (`puckHeld`), 0..1: what moves in `at` then is only the sim's own handling taken out, not a swing. */
+  held?: number
 }
-interface Spell { id: string; t: number[]; s: number[] }
+interface Spell { id: string; t: number[]; s: number[]; h: number[] }
 
 /** Longer than this between two frames is two carries (s); a swing is looked for this far either side of now (s). */
 export const PATH = { gapS: 0.6, lookS: 0.62 } as const
@@ -33,10 +35,11 @@ export class PuckPath {
       const t = playAbsT(e)
       if (cur && (cur.id !== id || t - cur.t[cur.t.length - 1]! > PATH.gapS || t <= cur.t[cur.t.length - 1]!)) end()
       if (id === null) continue
-      cur ??= { id, t: [], s: [] }
+      cur ??= { id, t: [], s: [], h: [] }
       cur.t.push(t)
       cur.s.push(e.puckSway ?? 0)
-      if (e.puckSway) any = true
+      cur.h.push(e.puckHeld ?? 0)
+      if (e.puckSway || e.puckHeld) any = true
     }
     end()
   }
@@ -77,6 +80,7 @@ export class PuckPath {
       v: ((6 * u2 - 6 * u) * a + (3 * u2 - 4 * u + 1) * ma + (6 * u - 6 * u2) * b + (3 * u2 - 2 * u) * mb) / h,
       mid: (min + max) / 2,
       half: (max - min) / 2,
+      held: sp.h[i]! + (sp.h[i + 1]! - sp.h[i]!) * u,
     }
   }
 }

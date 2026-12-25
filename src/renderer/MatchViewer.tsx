@@ -485,7 +485,7 @@ export function MatchViewer(props: {
   const planRefB = useRef<BroadcastPlan>(plan)
   planRefB.current = plan
   // The same night directed compact — only its (shorter) OPEN is used, for the
-  // Extended / Key Moments modes (openForWatchMode).
+  // Extended / Key Moments modes of the 2D view (openForWatchMode).
   const compactPlan: BroadcastPlan = useMemo(
     () => (presentation === 'full' ? directBroadcast(game.stream, bctx, { presentation: 'compact', staged: rendererMode === '3d' }) : plan),
     [game, bctx, presentation, plan, rendererMode],
@@ -907,15 +907,15 @@ export function MatchViewer(props: {
           const num = numbers?.[id]
           const skinTone = game.playerSkinTones?.[id]
           const size = game.playerSizes?.[id]
-          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)
         r.setSpeed(1)
         // (tonight's show is worked out while the viewer still chooses how to watch)
         if (r instanceof Rink3dRenderer && !resumeRef.current) {
-          const shows = (['full', 'extended', 'key'] as const).map((m) => openForWatchMode(planRefB.current, compactPlanRef.current, m).show)
-          for (const s of new Map(shows.filter((s) => s !== undefined).map((s) => [JSON.stringify(s), s])).values()) r.foreseePregame(showTerms(s))
+          const show = planRefB.current.show // (the same one whichever way it is watched)
+          if (show) r.foreseePregame(showTerms(show))
         }
 
         // Resume where the previous view left off (renderer switch / Sim view).
@@ -1579,7 +1579,7 @@ export function MatchViewer(props: {
     setPhase('pregame')
     if (open.show) startShow(open.show)
     if (renderer3dRef.current?.inPregame) {
-      showDeskRef.current = { desk: new ShowDesk(open.pregame), end: () => startPlay(mode) }
+      showDeskRef.current = { desk: new ShowDesk(open.pregame), end: () => startPlay(mode, true) }
       return
     }
     for (const cue of open.pregame) {
@@ -1610,7 +1610,8 @@ export function MatchViewer(props: {
     startPlay(pendingModeRef.current)
   }
 
-  function startPlay(mode: PlaybackMode): void {
+  /** `shown`: the 3D show has just run out into the opening faceoff (not skipped). */
+  function startPlay(mode: PlaybackMode, shown = false): void {
     if (pregameTimerRef.current) clearTimeout(pregameTimerRef.current)
     pregameTimerRef.current = null
     showDeskRef.current = null
@@ -1630,9 +1631,15 @@ export function MatchViewer(props: {
       const segs = planRef.current.filter((s) => s.speed < SKIP_SPEED)
       if (segs.length > 0 && dur > 0) {
         startAbsT = segs[0].fromAbsT
-        rendererRef.current?.seekFraction(startAbsT / dur)
         // Cues before the first highlight were never shown — don't fire them.
         for (const c of planRefB.current.game) if (c.at < startAbsT) firedCuesRef.current.add(c.id)
+        // The show ends on the men at the opening faceoff: from there the clock runs on to the first highlight as it does between
+        // any two (_onUpdate finds the gap in this same tick), instead of the men at the dot being somewhere else in the next frame.
+        if (shown && startAbsT > 0.5) {
+          rendererRef.current?.setSpeed(nudgeRef.current)
+          return
+        }
+        rendererRef.current?.seekFraction(startAbsT / dur)
       }
     }
     const initSpd = dur > 0 ? currentSpeed(planRef.current, startAbsT) : 1

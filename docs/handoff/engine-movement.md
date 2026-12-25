@@ -1,0 +1,47 @@
+# How skaters move in the watched match: handoff
+
+Job 10, started 2026-12-25. Task 1: the puck carrier rocks when a man is near. Task 2: breakouts (not started).
+
+## Task 1: the carrier's rocking
+
+Max: "undulate like they're trying to avoid the other player ... rocking back and forth in a pattern", then "its not the defenders that sway its the puck ccarrier".
+
+**Cause (measured).** Not where he skates: the sim's own path and facing hardly rock. It was the drawing on top of it.
+1. The body went with the stickhandling: every side-to-side of the puck turned the chest 24 deg each way and pushed the hips 0.36 ft, about every 0.8 s (`HANDLE_BODY`). Without it chest rocks fell from 9.6 to 1.6 a minute with a man near.
+2. That went on when the puck was held still beside a man. `puckSway` was then cancelling the sim's own hand wobble, and the renderer read the cancelling as a swing.
+3. The puck's swing and side followed the distance to the man every frame (6 to 8 ft), and so did how far he stands off the puck (6 to 9 ft): each small change in the gap moved both.
+
+**What changed.**
+- `src/engine/agent/puckSway.ts`: with a man inside 11 ft he picks one side, away from where that man is over the next 1.2 s, and holds the puck there with no swing until the man is past 14 ft (1 s at the least). He changes sides only if the man has stood on the puck's side for half a second. The hold lasts through a lean, a tie-up, a missed poke and a line. The frame says so in `puckHeld` (new, optional, 0..1).
+- `src/render3d/puckPath.ts`, `stickhandle.ts`: held means no swing, no taps, nothing into the body. The tap no longer moves the body at all. In open ice the body goes 0.6 as far as it did (0.26 rad, 0.22 ft).
+- `src/render3d/carryAside.ts` (taken out of `rink3dRenderer.ts`): he gives the wide stand up once as a man comes and takes it again only after 0.8 s with nobody inside 13 ft.
+
+**Before and after**, rocks per minute of carrying (three or more turns back, a second apart at most), 12 games, seeds 5140-5151, not tuned on (tuning: 5000-5003). Near = opponent within 12 ft. In brackets: share of the carry spent rocking.
+
+| | near, before | near, after | open, before | open, after |
+|---|---|---|---|---|
+| path | 1.3 (3%) | 0.8 (1%) | 2.7 (5%) | 2.3 (4%) |
+| chest | 9.6 (29%) | 1.2 (3%) | 14.7 (54%) | 8.9 (26%) |
+| hips | 7.8 (21%) | 0.0 (0%) | 11.7 (36%) | 4.3 (11%) |
+| puck | 9.6 (28%) | 6.0 (15%) | 16.0 (56%) | 15.2 (46%) |
+
+Outcomes are untouched: 12 games (seeds 7300-7311) before and after have the same results, events and skater positions, leaving out the carried puck's spot and where a shot is drawn from. So goals, shots and speeds cannot have moved, and the realism ledger was not run.
+
+**On film** (seed 3, the same seconds before and after, close, broadcast and Director, 60 a second; near a man p15 2656.1, p2 3090.3, p42 2540.9; open p24 660.6, p31 3483.0). Near a man the puck no longer sweeps across him and his chest no longer goes with it: he takes one side and holds it. In p2's turn his chest went 3.2 ft from one side of his spot to the other before, 1.4 ft after. In the open the change is small, and p31 looks the same. Times are the browser's: the same seed is another game in Node (`carries.mjs` finds long carries in the page itself).
+
+**Still weak.**
+- The table above is a 60-a-second copy of the renderer's sums. The drawn bones were counted after the fix only (`carrier-rock.mjs`, seed 5, 97 s of carrying: chest turns 3.9 rocks a minute near, 18.6 open; this counts smaller turns and the stride too, so it does not compare with the table). The same count before the fix ran out of time, and the choppy pace was not measured.
+- In the open he still moves with the puck: less than before, not gone.
+- The hips can drop and spring back in a turn (seed 3, 3091.2 s, p2: 0.75 ft down and up in half a second, with the turn's pull already small, no stand-off under way). In that turn it is there after the fix and not before it. The hunter counts the same kind of dip on the base without this fix, 5.9 a minute (seed 12), so the fix does not invent it, but whether it makes it more frequent is not measured. Cause not known.
+- The puck still goes to and fro 6 times a minute near a man: mostly the moments where it must be on the sim's spot (just caught, about to pass or shoot, a deke), where the sim's own wobble (`bladePoint`, +-0.7 ft) shows.
+- His decisions are as they were. He still thinks again every 0.25 s, and his speed goes up and down (14.8 speed rocks a game near a man, 9.6 open, seeds 5000-5019). Making him commit to one move there changes results, so it needs the realism ledger.
+
+**Measure it again.**
+- `CR=1 CR_GAMES=12 CR_FROM=140 [CR_SPLIT=1] npx vitest run src/render3d/carrierRock.measure.test.ts` (what is drawn; CR_SPLIT leaves each part out in turn)
+- `CS=1 CS_GAMES=20 npx vitest run src/engine/agent/carrierSway.measure.test.ts` (the engine's path, speed and facing)
+- `R3D_PORT=5210 node scripts/dev/render3d-harness/carrier-rock.mjs --seed=5 [--chop=1]` (the drawn bones)
+- Guards: `src/render3d/carryAside.test.ts`, `src/engine/agent/puckSway.test.ts`
+
+## Task 2: breakouts
+
+Not started. Read `docs/NHL-PLAY-STUDY.md` first (job 11, commit b8362f69, branch worktree-agent-a1cbb7f3f5a9397be). Its findings, not checked here: 9-10% of our passes start in the passer's own end (NHL 49%), over half our exits are cleared, and raising `DANGER_PLAY.clearPressure` alone makes him hold it and get hit rather than pass. It suggests pricing the clear as kept 25-30% (now 40%), then making the partner, wall winger and low centre passes worth it, and only then raising clearPressure.

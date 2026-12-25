@@ -116,7 +116,7 @@ if (q.get('goalies') === '0') NEW_SKATER.goalies = false // (&goalies=0: today's
 if (q.get('teams') === 'home') NEW_SKATER.teams = ['home'] // (&teams=home: the new man against today's)
 if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
 if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (the helmet that came with the body)
-if (q.has('body')) NEW_SKATER.body = q.get('body') as typeof NEW_SKATER.body // whole (default), bought (cut to our bones), own (the one we built)
+if (q.has('body') && q.get('body') !== '1') NEW_SKATER.body = q.get('body') as typeof NEW_SKATER.body // whole (default), bought (cut to our bones), own (the one we built)
 if (q.get('dress') === '0') { DRESS.on = false; LEG_FIT.on = false }
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
@@ -154,6 +154,7 @@ const r = await Impl.create(host, colors, {
 if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)
 r.setEventStream(out.stream)
 if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
+if (q.get('body') === '1') r.oneSolve = true // (?body=1: one owner for trunk and legs, motion/bodyWord.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
 if (q.get('logo') === '1') {
   const standIn = (fill: number, ring: string, mark: string) => {
@@ -293,7 +294,7 @@ if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
   const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].map((ids, i) => ({ at: (q.has('debut') ? 13.6 : 3.6) + i * (q.has('debut') ? 5.2 : 5.1), hold: 4.4, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
-  Object.assign(window, { __show: show, __pregame: () => r.startPregame(show) })
+  Object.assign(window, { __show: show, __pregame: () => r.startPregame(show), __raycaster: () => new THREE.Raycaster() /* pregame-feet.mjs: the floor under a man */ })
   r.startPregame(show)
 }
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)

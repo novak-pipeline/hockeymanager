@@ -90,7 +90,7 @@ const ASIDE: StickHold = { p: [1, 2.5, 1.4], n: [-0.35, 0, 0.9], heel: [0.8, 0.0
 /** How far up the shaft from the blocker's fist the glove has it (ft). */
 const GLOVE_UP = 0.85
 /** The bottle at his mouth: the way from the cage to the foot of it (his head's frame), how far the spout stays off the bars (a little further between the squeezes), and where between the bars the water goes (from the head bone). */
-const AT_MOUTH = { from: [-0.2, 0.05, 1], gap: 0.5, pump: 0.09, cage: [0, 0.1, 0.46], turn: 0.7 } as const
+const AT_MOUTH = { from: [-0.2, 0.05, 1], gap: 0.48, pump: 0.09, cage: [0, 0.1, 0.46], turn: 0.7 } as const
 /** The hand comes down from this far over its place on the bottle (ft): clear of the spout. */
 const OVER = 0.85
 /** How far he draws it in between the stick and the bottle (ft). */

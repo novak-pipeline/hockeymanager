@@ -16,7 +16,11 @@ it('gives the very matrices three.js gives, whatever moves and whoever asks', ()
     for (const set of [ours, theirs]) {
       const o = set[i]!
       if (what < 0.2) o.position.set(...v)
-      else if (what < 0.45) o.rotation.set(...v)
+      else if (what < 0.3) o.rotation.set(...v)
+      else if (what < 0.33) o.rotation.y += v[0]
+      else if (what < 0.35) o.rotation.order = v[0] < 0.5 ? 'ZXY' : 'XYZ'
+      else if (what < 0.4) o.quaternion.set(v[0], v[1], v[2], 1).normalize()
+      else if (what < 0.45) o.quaternion.slerp(set[0]!.quaternion, v[0])
       else if (what < 0.5) o.scale.setScalar(0.5 + v[0])
       else if (what < 0.53 && i > 6) set[1 + Math.floor(v[0] * 5)]!.add(o)
       else if (what < 0.56) o.matrixAutoUpdate = !o.matrixAutoUpdate
@@ -24,5 +28,11 @@ it('gives the very matrices three.js gives, whatever moves and whoever asks', ()
       else o.updateWorldMatrix(up, down)
     }
     if (what >= 0.56) ours.forEach((o, k) => expect(o.matrixWorld.elements, `step ${n}, bone ${k}`).toEqual(theirs[k]!.matrixWorld.elements))
+    if (up) ours.forEach((o, k) => {
+      const t = theirs[k]!
+      expect(o.quaternion.toArray(), `step ${n}, bone ${k}`).toEqual(t.quaternion.toArray())
+      if (down) expect(o.rotation.clone().toArray(), `step ${n}, bone ${k}`).toEqual(t.rotation.toArray())
+      expect(o.getWorldQuaternion(new THREE.Quaternion()).toArray(), `step ${n}, bone ${k}`).toEqual(t.getWorldQuaternion(new THREE.Quaternion()).toArray())
+    })
   }
 })

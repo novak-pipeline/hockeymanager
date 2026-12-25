@@ -1,12 +1,12 @@
 // What a modest PC makes of the match at each quality step: the page's processor slowed (Chrome's own throttling: the page only, not the
 // thread that talks to the card), and the card's own time at 1920x1080, times how much weaker the card is. The steps take turns. Silent.
-//   R3D_PORT=5204 node scripts/dev/render3d-harness/modest-pc.mjs [--slow=1,4,6] [--card=5] [--at=82,1100] [--rounds=2] [--frames=20] [--views=wide,close]
+//   R3D_PORT=5204 node scripts/dev/render3d-harness/modest-pc.mjs [--slow=1,2,3,4] [--card=5] [--at=82,1100] [--rounds=2] [--frames=20] [--views=wide,close]
 // The card's time still holds what it waits for the processor, so it is the most the card can need, not what it needs.
 // Per step: middle and slowest tenth, ms a picture. Steady 60 needs both the processor and the card under 16.7.
 import { chromium } from 'playwright-core'
 import { execSync } from 'node:child_process'
 const f = (k, d) => { const x = process.argv.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
-const slow = f('slow', '1,4,6').split(',').map(Number), ats = f('at', '82,1100').split(',').map(Number), rounds = +f('rounds', 2), frames = +f('frames', 20), card = +f('card', 5)
+const slow = f('slow', '1,2,3,4').split(',').map(Number), ats = f('at', '82,1100').split(',').map(Number), rounds = +f('rounds', 2), frames = +f('frames', 20), card = +f('card', 5)
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-size=1940,1180', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-gpu-vsync', '--disable-frame-rate-limit'] })
 const pages = [], names = ['High', 'Medium', '(auto, step 2)', 'Low']
 for (let q = 0; q < 4; q++) {

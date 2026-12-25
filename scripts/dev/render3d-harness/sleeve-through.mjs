@@ -19,11 +19,11 @@ for (const seed of opt('seeds', '5,11').split(',')) {
     const t = R.owner.fresh.template, P = t.position.array, I = t.skinIndex.array, W = t.skinWeight.array, own = t.uvOwn.array, at = t.sleeveAt.array ?? t.sleeveAt, S = t.sleeves, K = S.poses.length, D = S.tex.image.data
     const cloth = t.groups.find((g) => g.group === 'clothes'), gear = t.groups.find((g) => g.group === 'gear')
     const half = (h) => { const e = (h >> 10) & 31, m = h & 1023; return (h & 32768 ? -1 : 1) * (e ? 2 ** (e - 15) * (1 + m / 1024) : m * 2 ** -24) }
-    // each arm: its triangles from the elbow out, and the glove's cuff
+    // each arm: its triangles from the elbow out, and as much of the glove's cuff as belongs inside the sleeve (up to 0.05 ft short of its end)
     const arms = [1, -1].map((s) => {
-      const T = [], G = new Map()
-      for (let i = cloth.start; i < cloth.start + cloth.count; i += 3) if ([0, 1, 2].every((k) => at[i + k] > 0 && P[(i + k) * 3] * s > 1.4)) T.push(i, i + 1, i + 2)
-      for (let i = gear.start; i < gear.start + gear.count; i++) { const x = P[i * 3] * s; if (own[i * 2] < 0.5 && own[i * 2 + 1] < 0.5 && x > 2.1 && x < 2.4) G.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map((v) => v.toFixed(3)).join(), i) }
+      const T = [], G = new Map(); let hem = 0
+      for (let i = cloth.start; i < cloth.start + cloth.count; i += 3) if ([0, 1, 2].every((k) => at[i + k] > 0 && P[(i + k) * 3] * s > 1.4)) { T.push(i, i + 1, i + 2); hem = Math.max(hem, P[i * 3] * s) }
+      for (let i = gear.start; i < gear.start + gear.count; i++) { const x = P[i * 3] * s; if (own[i * 2] < 0.5 && own[i * 2 + 1] < 0.5 && x > 1.8 && x < hem - 0.05) G.set([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]].map((v) => v.toFixed(3)).join(), i) }
       return { s, T, G: [...G.values()] }
     })
     const V = R.camera.position.constructor, out = { arms: 0, shaft: 0, shaftFt: 0, glove: 0, share: 0, list: [] }

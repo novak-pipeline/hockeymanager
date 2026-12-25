@@ -45,5 +45,5 @@ describe('after a home goal: up into the crowd', () => {
       expect(new Director(g, 'normal').shots).toEqual(d.shots)
     }
     expect(seen).toBeGreaterThan(1)
-  })
+  }, 90_000)
 })

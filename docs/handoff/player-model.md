@@ -34,7 +34,7 @@ for the swing. Chosen: (c).
 - Visor: the shader mirrors ice, boards' line, dark stands and four banks of lamps (`wholeVisor`). They are drawn by formula, not
   taken from the real arena. Gloves: grain, wear and shaded seams (`wholeGear`), by formula too.
 - Speed: pants patches worked out once a column; men further than 55 ft from the camera swing every other frame.
-- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out).
+- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause is not found yet.
 
 ## Round 2, second part - in the game
 - **Speed.** Far cloth takes turns (over 55 ft every 2nd picture, over 110 ft every 4th), his bones are worked out once a picture
@@ -108,6 +108,14 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   pushed along itself where it is sewn down beside the arm: that slide is now spread evenly over his chest. And a point keeps four bones: the
   fifth that was dropped was the left shoulder on one point and the right on the next; now each shoulder lets go evenly toward the middle.
   Tried and wrong: taking the slide away (a chevron folds in at the belly), or only above a line (the line kinks the crest).
+- **Wavy band edges** (same step, files in `wip/owner-round12`): the sleeve's share on his chest is evened like the trunk's, the belly only across.
+  It stops at 0.66 to 0.52 ft from his middle: further out it turned the armpit's cloth inside out (85 bits an armpit instead of 13).
+- **Sleeves too long** (Max: they cover most of the glove; files in `wip/owner-round12b`). Measured on 1,556 arms of a match: 56% of the
+  glove's length covered, and it hardly rides (0.03 ft from straight to bent), it was cut long. `cuff.py` cuts them on the baked files, nothing
+  is hung again: 14% covered now, hem 0.09 ft short of the wrist joint, no bare arm (the glove's edge reaches up inside the sleeve).
+  Bake order: `trunk.py still`, `cuff.py`, `relight.mjs`. Officials wear the same cloth: `SNUG.longer` keeps their cuff on the wrist, so
+  `sleeves.ts` and the cut files belong together.
+- **Cone of cloth over a resting goalie's pad**: the sleeve's cloth on his chest lies taut like the trunk's (`held_` in `sleeves.ts`).
 
 ## From job 4: speed (24 December 2026)
 

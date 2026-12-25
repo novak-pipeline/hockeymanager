@@ -1,15 +1,16 @@
 /** What a man out of the drill does with his body: a wide stretch, rocking from one leg to the other, or a lean on the boards. */
 import type { ShowBody } from './warmup'
 
-export function bodyPose(b: (ShowBody & { s: number }) | null, speed: number): { drop: number; widen: number; lean: number; head: number; w: number } | null {
+export function bodyPose(b: (ShowBody & { s: number }) | null, speed: number): { drop: number; widen: number; lean: number; head: number; w: number; flat: number } | null {
   if (!b) return null
   const ease = (x: number): number => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
   const w = ease((b.s - b.t0) / 0.8) * ease((b.t1 - b.s) / 0.8) * (1 - ease((speed - 0.6) / 1.6))
   if (w < 0.002) return null
-  if (b.how === 'lean') return { drop: 0.05, widen: 0.1, lean: 0.06, head: 0, w }
+  if (b.how === 'lean') return { drop: 0.05, widen: 0.1, lean: 0.06, head: 0, w, flat: 1 }
+  // (`flat`: the clip under it is keyed up on his toes, 2 in into the ice with the heels up; standing men get theirs laid flat by keyRig)
   // down into it, a hold, up a little, down again
   const deep = 0.5 - 0.5 * Math.cos((b.s - b.t0) * 0.85)
-  return { drop: 0.55 + 0.45 * deep, widen: 0.75 + 0.35 * deep, lean: 0.35 + 0.3 * deep, head: 0.12, w }
+  return { drop: 0.55 + 0.45 * deep, widen: 0.75 + 0.35 * deep, lean: 0.35 + 0.3 * deep, head: 0.12, w, flat: 1 }
 }
 
 const h01 = (id: string, k: number): number => { let h = 2166136261 ^ k; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 }
