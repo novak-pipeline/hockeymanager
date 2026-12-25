@@ -276,6 +276,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `body-truth.mjs` (184) Is the DRAWN man in a shape a body can be in?
 - `carrier-rock.mjs` (50) The puck carrier as drawn, rocking: how often his chest turns, or he and the puck go across his line, one way and back and one way again with each…
 - `carries.mjs` (30) Long carries in the game the harness plays, as man@second for man-film.mjs: with a man near all along, and in open ice.
+- `celly-limits.mjs` (83) Every arm and thigh of the scoring side through whole goals, as they fall: from the shot to the bench (src/render3d/armTruth.ts).
 - `celly-meter.mjs` (175) Celebration meter: the four goal-celebration checks on a fixed 60 Hz clock, at the broadcast camera.
 - `chest-probe.mjs` (48) Why a forearm is inside his own chest (the oval clip-through.mjs counts with), on a fixed clock so two runs compare.
 - `climb-time.mjs` (54) How the men get over the bench boards: for each man coming on or going off, how long his hips take from a stride inside the boards to the bench's…
@@ -1016,7 +1017,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arenaFit.ts` (540) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +13
 - `arenaMirror.ts` (42) What a visor mirrors (docs/handoff/player-model.md): one picture of the empty building all round, taken from centre ice once the arena is up, so the… · ArenaMirror, noMirror, takeArena, ARENA_MIRROR
 - `armRoom.ts` (103) Room for the arms and the stick (docs/handoff/actions.md): with the blade where a pass or a reception needs it, the stick turns about the blade, the… · Room, RoomState, ARM_ROOM, Body, bodyOf, depthIn +5
-- `armTruth.ts` (57) What an arm does, in the numbers a doctor would use (docs/handoff/arms.md): how far the elbow bends, how far the forearm is turned over, how the… · ArmBones, ArmTruth, ARM_MAX, trunkDepth, armTruth, armOver
+- `armTruth.ts` (70) What an arm does, in the numbers a doctor would use (docs/handoff/arms.md): how far the elbow bends, how far the forearm is turned over, how the… · ArmBones, ArmTruth, ARM_MAX, FOLDED, trunkDepth, armTruth +1
 - `artStyle.ts` (471) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
 - `athlete.ts` (3760) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (112) Partial uploads for the jersey atlases. · Rect, canPut, putParts, AtlasUploader
@@ -1054,17 +1055,17 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `dressCloth.ts` (82) The hung sweater: swaps the bought skin-tight sweater for the one scripts/blender/dress_player.py cuts and hangs on him (straight and loose from the… · DRESS, Dress, readDress, dressAthlete
 - `faceoffPose.ts` (284) How the ten men and the linesman are drawn through a faceoff, on the sim's own times: from the set (the engine's `setPlayT`) to the drop and the… · FaceoffCue, FaceoffRole, FACEOFF_POSE, leaveAt, WING_SET, WingSet +12
 - `fightChoreo.ts` (411) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +18
-- `fightGear.ts` (163) A fight in the bought skater's own gear: his gloves come off and bare fists show, and those same gloves lie on the ice. · CUFF, FIST_REACH, wearsWhole, fistsOn, bareFists, lyingGlove +1
+- `fightGear.ts` (205) A fight in the bought skater's own gear: his gloves come off and bare fists show, and those same gloves lie on the ice. · CUFF, FIST_REACH, wearsWhole, fistsOn, forearmsOn, bareFists +2
 - `fightMotion.ts` (684) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +43
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
 - `fightPose.ts` (1220) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, GLOVES_OFF_S, limbQuats, lyingPoints, BARE, bareVertex +4
 - `fitBoot.ts` (72) — · fitBoot, levelBoot
-- `follow.ts` (544) A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). · Follow, FollowSkeleton
+- `follow.ts` (552) A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). · Follow, FollowSkeleton
 - `footLock.ts` (512) Skates on the ice (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 steps 2 and 3). · FOOT_LOCK, skateContact, followSpring, FootLock
 - `footShade.ts` (134) The shade a man stands in. · FootShadeSpec, LAMP_ROWS, FootAt, FootShade
 - `getupPose.ts` (79) Getting up, keyed by hand (WORK-QUEUE 1d): the way a skater does it. · GetupKind, GETUP, GetupPose, KNEELING, getupPose
 - `gltfAthlete.ts` (499) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, SOFT_CLIPS +11
-- `goalContact.ts` (296) Meet the moving pads after skating, grounding and follow springs have settled. · standScorer, standTall, greetPlace, greet, clearOwn, clearShafts
+- `goalContact.ts` (340) Meet the moving pads after skating, grounding and follow springs have settled. · standScorer, STAND, standOver, standTall, greetPlace, GREET_STICK +3
 - `goalFinish.ts` (92) Short goal accents layered over the current skating pose, in world feet. · keepGrip, finishPose, stickTap
 - `goalGather.ts` (324) The first few seconds of a goal. · goalEnergy, rise, goalAngle, Reaction, SLIDES, reactionFor +8
 - `goalGlide.ts` (102) Where the scorer goes after a goal. · GlidePoint, GlideKind, GLIDE, GoalGlide
@@ -1102,7 +1103,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `letGo.ts` (35) Leaving the match: everything a scene put on the graphics card is given back, and nobody keeps the closed renderer alive. · letGo
 - `lineChange.ts` (121) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep
 - `liveBlend.ts` (160) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
-- `loneArm.ts` (164) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +6
+- `loneArm.ts` (194) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +9
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
@@ -1120,7 +1121,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `passMoves.ts` (161) Passes that read from the stands (docs/handoff/actions.md): the blade draws the puck back, sweeps it at the man he passes to and points after it,… · PassMove, PASS_MOVES, PASS_SPOT, BACKHAND_FROM, PlannedPass, passMoveFor +11
 - `penaltyBox.ts` (90) Schedule box occupancy once, on playback time, from the stopped game clock. · Stay, boxSchedule, crossing, SIT_DOWN, boxPose, TO_BOX +1
 - `people.ts` (524) The people in the building (assets/people.bin, modelled and draped by scripts/blender/arena/people.py): sixteen fans in 39 poses, as tables the… · PEOPLE_POSES, PeoplePose, poseIx, Top, Person, PeopleArt +18
-- `pointCelly.ts` (280) The point (owner, 2026-12-24: "make them actually point with their finger and be looking at who assisted on it. · POINT, pointOut, pointBody, pointArm, elbowOf, setIn +9
+- `pointCelly.ts` (286) The point (owner, 2026-12-24: "make them actually point with their finger and be looking at who assisted on it. · POINT, CARRY, pointOut, pointBody, pointArm, elbowOf +10
 - `pose.ts` (304) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, ROLL +12
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
 - `press.ts` (104) Cloth that gives way (the whole bought skater, follow.ts): where the stick's shaft crosses his pants or sweater the cloth is pressed in under it,… · PRESS_SLOTS, pressRegion, PRESS, LAP, SLIM, CUFF +3
@@ -1143,7 +1144,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `signalMotion.ts` (152) Shoulder-relative targets in feet, timed from the start of the call. · callerCost, signalDuration, signal
 - `skateEffort.ts` (97) Skating effort: the legs work when the BODY is working (docs/3D-STUDY-2026-12.md). · EFFORT, SkateEffort, newSkateEffort, stepSkateEffort, effortRateHz
 - `skaterHabits.ts` (256) What a skater does with himself when he is not in an action clip: how tall he stands, how he carries his stick, which way he looks, when he pushes… · HABITS, HabitInput, HabitState, ownNumber, newHabits, engagement +7
-- `sleeves.ts` (165) The new skater's loose sleeves (docs/SKATER-REWORK.md). · Sleeves, SLEEVE_SLOTS, readSleeves, STRANGE, sleeveShares, readArm +3
+- `sleeves.ts` (168) The new skater's loose sleeves (docs/SKATER-REWORK.md). · Sleeves, SLEEVE_SLOTS, readSleeves, STRANGE, sleeveShares, readArm +3
 - `softShadow.ts` (47) The men's shadows on the ice, softened the way a big light bank softens them (WORK-QUEUE 1f; Max: "just no overly distracting shadows"): sharp and… · SOFT_SHADOW, softShadowParams, SOFT_SHADOW_PARS
 - `springs.ts` (24) A critically damped follow: [value, rate]. · Spring, followStep
 - `standLight.ts` (77) The light on the building: steps, seats, aisles, walls, roof steel. · StandLook, StandLight
@@ -1157,7 +1158,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `strokeBody.ts` (71) The body behind a shot or a pass (Max 2026-12-22: "better animations for shooting"): the shot clips move the arms and the trunk only, over legs that… · StrokeKind, Stroke, STROKE, STROKE_OUT_S, StrokeBody, strokeBody +3
 - `swing.ts` (362) The new skater's sweater moves with him (docs/SKATER-REWORK.md). · SWING, SWING_SLOTS, netOf, seatOf, Swing, snugCuffs +1
 - `swingPose.ts` (103) The slap shot as a whole swing, keyed by hand (WORK-QUEUE 1d). · SwingPose, KeyTable, keyTable, sampleKeys, SWING, swingPose +3
-- `swingRig.ts` (619) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, gripShaft, DownEase, downEase, noteDown +6
+- `swingRig.ts` (621) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, gripShaft, DownEase, downEase, noteDown +6
 - `takePuck.ts` (62) The moment a man gets the puck: it keeps the speed and the way it came with and settles onto his blade, and the blade reaches for it. · GAIN, Take, startTake, stepTake, keeps, takeReach
 - `textures.ts` (485) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `trousers.ts` (36) An official wears long black trousers, not hockey shorts over socks. · TROUSERS, trouserLeg, TROUSER_GLSL
@@ -1175,8 +1176,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clearLine.ts` (159) A clear line to the man (or the puck) a close shot is about: who stands between the lens and him, which side to stand on so nobody does, and a slow… · Spot, Mover, inTheWay, NEAR_LENS, nearLens, behindHim +4
 - `comingHome.ts` (59) The scorer on his way to his bench after the hug: a long lens standing by the boards at the bench side, ahead of him, so he comes to it with his… · COMING_HOME, comingStand, comingFov
 - `cuts.ts` (227) W3 S7 — DIRECTOR CUTS, at stoppages only (W3-DESIGN item 7; SPEC §7.4). · CutKind, CameraCutRequest, CameraCutConsumer, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, closeUpPose +8
-- `director.ts` (787) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +13
-- `directorCams.ts` (477) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, clearSide +25
+- `director.ts` (795) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +13
+- `directorCams.ts` (479) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, clearSide +25
 - `directorRead.ts` (286) What the Director camera knows about the game before it plans a shot (director.ts): the rushes, the spells in one end, the shots, the draws, the… · Side, End, ReadShot, Rush, Spell, Carry +6
 - `helmet.ts` (124) The helmet camera: the game from one man's eyes (owner, 2026-12-15: "select a player and it's like first person"). · HELMET, HelmetInput, HelmetCamera
 - `limits.ts` (80) W3 S7 camera behaviour: a limited follower (docs/fm-study/SPEC.md §7, W3-DESIGN item 7). · AxisLimits, Axis, axisAt, AXIS_SUBSTEP, axisStep

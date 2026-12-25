@@ -4,7 +4,7 @@ import { goalRoom, holdRoom, type Arrival } from './goalRoom'
 import { GoalGather, goalEnergy, previousReaction } from './goalGather'
 import { GoalGlide } from './goalGlide'
 import { AthleteRig } from './athlete'
-import { clearOwn, standScorer } from './goalContact'
+import { clearOwn, STAND, standOver, standScorer } from './goalContact'
 
 it('reconstructs each scorer history after seeks, including quiet goals and overtime', () => {
   const goals = Array.from({ length: 16 }, (_, i) => ({
@@ -111,5 +111,29 @@ it('keeps the butt end and the blade of his stick out of the ice', () => {
     expect(Math.min(line().heel.y, line().knob.y)).toBeLessThan(0)
     clearOwn(r)
     expect(Math.min(line().heel.y, line().knob.y)).toBeGreaterThan(-0.02)
+  }
+})
+
+it('stands a man up for the hug over his skates, out of any stride: nobody hangs in the air or keeps a leg out beside him', () => {
+  const r = new AthleteRig(false, 0, new MeshStandardMaterial()), B = r.bones, at = (b: keyof typeof B) => new Vector3().setFromMatrixPosition(B[b].matrixWorld)
+  const rest = new Map(Object.values(B).map((b) => [b, [b.position.clone(), b.quaternion.clone()] as const]))
+  for (const yaw of [0, 2]) for (const [out, sit] of [[0, 0], [0.9, 0.5], [1.2, 0.9], [-0.4, 0.3]] as const) {
+    let last: Vector3[] | undefined
+    for (let w = 0; w <= 1.0001; w += 0.05) {
+      for (const [b, [p, q]] of rest) { b.position.copy(p); b.quaternion.copy(q) }
+      r.root.rotation.y = yaw
+      B.hips.position.y -= sit
+      B.thigh_L.rotateZ(out); B.thigh_L.rotateX(-0.5); B.shin_L.rotateX(0.6)
+      standOver(r, w)
+      r.root.updateMatrixWorld(true)
+      const now = [at('foot_L'), at('foot_R'), at('hips')]
+      if (last) now.forEach((p, i) => expect(p.distanceTo(last![i]!), `${out} ${w}`).toBeLessThan(0.45))
+      last = now
+    }
+    for (const h of ['L', 'R'] as const) {
+      expect(Math.abs(at(`foot_${h}`).y - r.dims.skate), `${out} ${sit} ${h}`).toBeLessThan(0.03)
+      const leg = at(`foot_${h}`).sub(at(`thigh_${h}`)).applyAxisAngle(new Vector3(0, 1, 0), -yaw)
+      expect(Math.abs(leg.x)).toBeLessThan(STAND.wide + 0.1)
+    }
   }
 })

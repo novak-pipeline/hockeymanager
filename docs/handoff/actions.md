@@ -34,6 +34,29 @@ last writer, and `swingW` must be continuous. Their `BodyAsk` gets `hips`, a sig
 
 He also jabs the finger three times, nods, and drops the arm as the passer gets there. There is no shout: no jaw work was done.
 
+## Celebration arms: what bent them backwards (Max, 25 Dec, the third time; four causes)
+
+The check is `scripts/dev/render3d-harness/celly-limits.mjs` (every man of the scoring side, both hands, from the goal to the bench, read off the bare
+joints, so no cloth in it) and `src/render3d/cellyArms.test.ts` (every clip). `armTruth.ts` gained `behind` and `crease` and `FOLDED`, the limits.
+
+1. **The point's stick arm** (both of Max's pictures, every point). The glove was put back at his hip with the shaft swung round behind him. The
+   elbow was told to hang DOWN; from a shoulder that leans over the hip, down is forwards, so the elbow went in front and the forearm to his back. And a
+   top hand has its thumb to the blade: a shaft behind him needs the forearm turned right over, hence the wrist at 100 degrees. Now `CARRY`: the hold he
+   skates with, less the low hand. `keyDown` takes an `elbow` direction for this.
+2. **`noLoneArm`**, my own rule: it bent the arm to a fist by his chin with "up" taken from the rink. Bent over on a knee (swipe, knee, pump) that is behind
+   his back. It now bends in his trunk's frame, and an arm thrown out behind him comes round to the front.
+3. **The mates' stick arm in the hug**: the glove at their own hip (elbow at 100 degrees, winged out behind). `GREET_STICK`: it hangs, the stick lies out beside.
+4. **Men in the air and legs out to the side**: `standTall` put the hips up 0.42 ft over wherever the stride had the skates, and `braceRig` only bends legs, it
+   does not reach. `standOver` brings the skates in under him and goes up no further than his legs do. The scorer stands up by it too.
+
+Tried and left out: a price in `follow.ts` for a drawn shoulder that folds back. Rare to begin with (12 short runs in 20 goals), and in plain play it cost elbow
+jerks (seed 3, 20 s at 60: 315 to 353) for almost nothing. `jank-meter.mjs` reads our bones, not the drawn arm: it cannot see a change in `follow.ts`.
+
+`soundArm` is what is left: an empty arm's shoulder stops at 29 degrees behind him and an elbow bent the wrong way opens.
+
+Still there: wrists bent sideways in the slow glide to the bench (t 9 to 11.5, the ordinary two-handed carry, not a celebration), and a stick that a
+greeting man sweeps past at chest height as he comes in (job 12's item 4).
+
 ## No lone straight arm (every celebration)
 
 `loneArm.ts` runs on the drawn scorer after his clip and its blends. An empty arm that goes up on its own, from level to overhead,
