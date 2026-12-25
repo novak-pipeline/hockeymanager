@@ -26,6 +26,14 @@ describe('the pregame show script', () => {
       })
     }
   })
+  it('leaves every one of five starters\' names up for two seconds', () => {
+    const five = ['h1', 'h2', 'h3', 'h4', 'h5'], c = ctx(), man = c.players['h1']!
+    const all = { ...c, players: { ...c.players, ...Object.fromEntries(five.map((id) => [id, { ...man, id }])) } }
+    const s = [{ ...(stream[0] as object), home: five.map((player) => ({ player })) }, stream[1]] as unknown as GameStream
+    const cards = showGraphics(all, s, 'full', 1).filter((q) => q.data.kind === 'manPlate')
+    expect(cards).toHaveLength(5)
+    for (const q of cards) expect(q.hold).toBeGreaterThanOrEqual(2)
+  })
   it('gives a lap to a debut only, never to a goalie', () => {
     expect(rookieOf(ctx())).toBeNull()
     expect(rookieOf(ctx({ storylines: [debut] }))?.id).toBe('h2')
@@ -55,7 +63,7 @@ describe('the pregame show script', () => {
     const c = ctx({ storylines: [debut] }), flat = directBroadcast(stream, c, { presentation: 'full' })
     expect(flat.show).toBeUndefined()
     const full = directBroadcast(stream, c, { presentation: 'full', staged: true }), short = directBroadcast(stream, c, { presentation: 'compact', staged: true })
-    expect(openForWatchMode(full, short, 'full')).toMatchObject({ show: { length: 'full', rookie: { id: 'h2' } }, pregameMs: 60500 })
+    expect(openForWatchMode(full, short, 'full')).toMatchObject({ show: { length: 'full', rookie: { id: 'h2' } }, pregameMs: 62700 })
     expect(openForWatchMode(full, short, 'extended')).toMatchObject({ show: { length: 'short' }, pregameMs: 12500 })
     expect(openForWatchMode(full, short, 'key')).toMatchObject({ show: { length: 'key' }, pregameMs: KEY_OPEN_MS })
   })

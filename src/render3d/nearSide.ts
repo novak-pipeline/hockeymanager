@@ -17,34 +17,40 @@ export const WALKWAY = { from: 0.8, to: 6.4, y: 0.03, boxesX: 14.4 } as const
 const FLOOR = { w: 1536, h: 256, periodFt: 48 }
 const BACKS = { w: 2048, h: 384 }
 
-/** Rubber tiles, scuffed, a cable run under a ramp, a painted edge. v: 0 at the boards. */
+/** Black rubber matting rolled out along the boards, worn grey down the middle, a cable run under a ramp. v: 0 at the boards. */
 function floorCanvas(): HTMLCanvasElement {
   const c = document.createElement('canvas')
   c.width = FLOOR.w
   c.height = FLOOR.h
   const x = c.getContext('2d')!, rng = mulberry32(0xf100), W = c.width, H = c.height, px = W / FLOOR.periodFt
-  x.fillStyle = '#4a4f58'
+  x.fillStyle = '#46474a'
   x.fillRect(0, 0, W, H)
-  for (let i = 0; i < 24; i++) for (let j = 0; j < 3; j++) {
-    x.fillStyle = `rgba(${rng() < 0.5 ? '0,0,0' : '255,255,255'},${rng() * 0.07})`
-    x.fillRect(i * 2 * px, (j * H) / 3, 2 * px, H / 3)
-  }
-  x.fillStyle = 'rgba(0,0,0,.4)'
-  for (let i = 0; i < 24; i++) x.fillRect(i * 2 * px, 0, 2, H)
-  for (let j = 1; j < 3; j++) x.fillRect(0, (j * H) / 3, W, 2)
+  // (crumb: grey specks in the black)
+  for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(${rng() < 0.55 ? '0,0,0' : '200,202,206'},${0.05 + rng() * 0.16})`; x.fillRect(rng() * W, rng() * H, 1 + rng() * 2, 1 + rng() * 2) }
+  // where people walk
+  const worn = x.createLinearGradient(0, 0, 0, H)
+  worn.addColorStop(0.1, 'rgba(190,192,196,0)'); worn.addColorStop(0.42, 'rgba(190,192,196,.16)'); worn.addColorStop(0.8, 'rgba(190,192,196,0)')
+  x.fillStyle = worn
+  x.fillRect(0, 0, W, H)
+  // wet from the ice, dried
+  for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(${rng() < 0.7 ? '10,12,16' : '196,200,206'},${0.05 + rng() * 0.09})`; x.beginPath(); x.ellipse(rng() * W, rng() * H, 14 + rng() * 60, 5 + rng() * 16, 0, 0, 7); x.fill() }
+  // two rolls side by side; the ends meet where they meet
+  x.fillStyle = 'rgba(0,0,0,.5)'
+  x.fillRect(0, H * 0.47, W, 2)
+  for (const [at, side] of [[0.13, 0], [0.71, 0], [0.42, 1]] as const) x.fillRect(at * W, side * H * 0.47, 2, H * 0.47)
   for (let i = 0; i < 260; i++) {
     x.strokeStyle = `rgba(${rng() < 0.6 ? '0,0,0' : '210,215,225'},${0.04 + rng() * 0.1})`
     x.lineWidth = 1 + rng() * 2
     const a = rng() * W, b = rng() * H
     x.beginPath(); x.moveTo(a, b); x.lineTo(a + (rng() - 0.5) * 60, b + (rng() - 0.5) * 24); x.stroke()
   }
-  // the cable ramp along the boards; the painted edge along the first row
+  // the cable ramp along the first row, its lid lighter where feet go over it
   x.fillStyle = '#1a1c20'
   x.fillRect(0, H * 0.84, W, H * 0.07)
-  x.fillStyle = 'rgba(214,176,72,.8)'
-  for (let i = 0; i < 48; i += 2) x.fillRect(i * px, H * 0.865, px, H * 0.02)
-  x.fillStyle = 'rgba(206,212,222,.55)'
-  x.fillRect(0, H * 0.05, W, H * 0.03)
+  x.fillStyle = 'rgba(150,154,160,.35)'
+  x.fillRect(0, H * 0.862, W, H * 0.022)
+  x.fillStyle = 'rgba(0,0,0,.6)'
+  for (let i = 0; i < 48; i += 3) x.fillRect(i * px, H * 0.84, 2, H * 0.07)
   return c
 }
 

@@ -341,6 +341,21 @@ export function buildBenchBannerCanvas(color: number, logo?: LogoImage | null): 
   return c
 }
 
+/** The wall behind a penalty box: the club's colour, darker to the foot, its crest on either side of where the man sits. */
+export function buildBoxWallCanvas(color: string, logo?: LogoImage | null): HTMLCanvasElement {
+  const [c, ctx] = canvas(512, 256)
+  const g = ctx.createLinearGradient(0, 0, 0, c.height)
+  g.addColorStop(0, color)
+  g.addColorStop(0.6, color)
+  g.addColorStop(1, '#0b0e14')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.fillStyle = 'rgba(244, 244, 242, 0.85)'
+  ctx.fillRect(0, 8, c.width, 5)
+  if (logo) for (const x of [28, 344]) drawLogo(ctx, logo, x, 34, 140, 130)
+  return c
+}
+
 /** One rafter banner (arena art): a championship or a retired number, from the club's own history. */
 export type RafterBanner = { kind: 'title'; year: number } | { kind: 'number'; number: number; name: string }
 

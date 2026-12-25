@@ -11,6 +11,7 @@ import { normXtoWorld, normYtoWorld } from '../math'
 import { planSteps, sample, smooth, standAt, mj, wrap, stepAt, type Stand, type Step, type Track } from './footwork'
 import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, withPart, type Shape, type V } from './shapes'
 import { styleOf, type Style } from './style'
+import { clearHands } from './goalieRig'
 
 export interface Night {
   style: Style
@@ -153,7 +154,7 @@ export function planNight(inp: NightInput): Night {
       list.pop()
       list.push({ at: from, take: 1e-3, shape: now })
     }
-    list.push({ at, take, shape })
+    list.push({ at, take, shape: shape && clearHands(shape) })
   }
   const both = (at: number, take: number, shape: Shape | null): void => { put(night.body, at, take, shape); put(night.hands, at, take, shape) }
 
@@ -189,7 +190,7 @@ export function planNight(inp: NightInput): Night {
       case 'padlow': return sideOf(withPart(SHAPES.KICK_L!, { hip: [-0.05, 1.6, -0.1], L: { a: [Math.min(2.4, x + 1.1), 0.46, 0.45], k: [1.2, 0.8, 1.6] } }))
       case 'slide': return sideOf(blend(FLY, SHAPES.SLIDE_L!, 0.75))
       case 'toe': return sideOf(withPart(SHAPES.TOE_L!, { L: { a: [clamp(x + 0.35, 1.5, 2.6), 0.62, 0.6] } }))
-      case 'paddle': return withPart(PADDLE, { hip: [clamp(hit[0] * 0.25, -0.35, 0.35), 1.42, -0.1] })
+      case 'paddle': return withPart(PADDLE, { hip: [clamp(hit[0] * 0.25, -0.35, 0.35), 1.45, -0.85] })
       case 'stack': return sideOf(SHAPES.STACK_L!)
       case 'open': return withPart(FLY, { hip: [0, 1.95, -0.1], L: { a: [1.75, 0.5, -0.1], k: [1.35, 0.7, 1.5] }, R: { a: [-1.75, 0.5, -0.1], k: [-1.35, 0.7, 1.5] }, block: { p: [-1.45, 1.9, 0.8] }, heel: [-1.5, 0.02, 1.8] })
       default: return FLY
@@ -249,7 +250,7 @@ export function planNight(inp: NightInput): Night {
         } else if (kept && with_ === 'chest') {
           // it drops in front of him and he folds over it, both arms round it
           if (how !== 'stand' || hash(t, 14) < 0.5) {
-            const fold = withPart(COVER, { hip: [0, 1.42, -0.3], look: [0, 0.6], glove: { p: [0.2, 0.95, 1.05], g: [-0.7, -0.4, 0.5], n: [0, -0.6, -0.6] }, block: { p: [-0.62, 0.95, 1.2] }, heel: [0.9, 0.1, 2.2] })
+            const fold = withPart(COVER, { look: [0, 0.6], glove: { p: [0.25, 1.3, 1.35], g: [-0.7, -0.4, 0.5], n: [0, -0.6, -0.6] }, block: { p: [-0.55, 1.35, 1.5] }, heel: [1.2, 0.14, 2.9] })
             put(night.body, t + 0.62, 0.42, fold); put(night.hands, t + 0.55, 0.36, fold)
             getUp(t, 1.7 + hash(t, 9))
             night.holds.push({ seen: t, from: t + 0.5, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
@@ -258,7 +259,7 @@ export function planNight(inp: NightInput): Night {
         } else if (kept) {
           // loose under him: the glove comes down on it and he folds over the top
           const p = local(t + 0.45, ...puckAt(Math.min(end, t + 0.45)))
-          const over = withPart(COVER, { glove: { p: [clamp(p[0], -0.9, 1.5), 0.42, clamp(p[2], 0.6, 1.95)] } })
+          const over = withPart(COVER, { glove: { p: [clamp(p[0], -0.9, 1.5), 0.42, clamp(p[2], 1.6, 2.1)] } })
           put(night.body, t + 0.48, 0.34, over); put(night.hands, t + 0.42, 0.3, over)
         } else if (!kept && (with_ === 'blocker' || with_ === 'glove')) {
           // the hand follows the rebound out to the side
@@ -457,6 +458,9 @@ export function toLocal(s: { x: number; z: number; yaw: number }, x: number, y: 
 /** Out of his net, on his way to a puck or home. */
 const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0.26, 0, 0] })
 
+const EASY_CLEAR = clearHands(EASY)
+/** How far a hand goes out with the skate under it, from a step wider than his stance (ft): none for a narrower one, and no corner between. */
+const wider = (d: number): number => Math.min(0.6, 0.5 * (d + Math.sqrt(d * d + 0.01)) - 0.05 * Math.exp(-d * d * 40))
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
 function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
   const r = sample(tr.ready, tr, t), k = st.step
@@ -464,13 +468,17 @@ function stance(y: Style, tr: Track, t: number, st: Stand): Shape {
   // out of his net after a puck he skates like anybody: up on his legs, not in his crouch
   const off = smooth((Math.abs(sample(tr.z, tr, t)) - 3.6) / 2)
   // (the glove is up and open well before he is down in his stance, and comes down last)
-  const up = smooth(r) * (1 - skating), s0 = blend(EASY, y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
+  const up = smooth(r) * (1 - skating), s0 = blend(EASY_CLEAR, y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
   const foot = (q: 'L' | 'R'): Shape['L'] => {
     const w = st[q], a = toLocal(st, w.x, ANKLE + w.y, w.z), o = q === 'L' ? 1 : -1, toe = wrap(w.toe - st.yaw)
     // the knee goes with the toe; a straight leg has nowhere to bend but over it
     return { ...s[q], a, k: [a[0] * 0.75 + o * 0.25 + Math.sin(toe) * 0.8, 1.6, a[2] + 1.6 * Math.cos(toe * 0.7)], f: [Math.sin(toe * 0.55), 0, Math.cos(toe * 0.55)], toe, heel: w.heel }
   }
   const out: Shape = { ...s, L: foot('L'), R: foot('R') }
+  // (his hands are beside his pads: a pad that goes out takes the hand along)
+  const gl = wider(out.L.a[0] - s.L.a[0]), bl = wider(s.R.a[0] - out.R.a[0])
+  out.glove = { ...s.glove, p: [s.glove.p[0] + gl, s.glove.p[1], s.glove.p[2]] }
+  out.block = { ...s.block, p: [s.block.p[0] - bl, s.block.p[1], s.block.p[2]] }
   if (k && st.u !== null && k.kind !== 'jump') {
     const g = Math.sin(Math.PI * clamp(st.u, 0, 1))
     let big = clamp(k.d / 4, 0, 1) * (k.kind === 'pivot' ? 0 : 1)
