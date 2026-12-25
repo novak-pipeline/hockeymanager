@@ -143,20 +143,26 @@ function clampRink(v: number): number {
  * The curve passes exactly through p1 at f=0 and p2 at f=1, so every position
  * the engine actually stated is still rendered verbatim.
  */
-function splineXY(p0: XY, p1: XY, p2: XY, p3: XY, f: number): XY {
-  const f2 = f * f
-  const f3 = f2 * f
-  const c = (a: number, b: number, cc: number, d: number): number =>
-    // Uniform Catmull-Rom: passes through b at f=0 and cc at f=1. (The cubic
-    // term used to omit −a, so each segment ended at (a+2cc)/2 instead of cc:
-    // every skater sawed backwards within a frame and snapped forward at the
-    // next one — the 4 Hz "jiggle" in both renderers.)
-    0.5 * (2 * b + (cc - a) * f + (2 * a - 5 * b + 4 * cc - d) * f2 + (-a + 3 * b - 3 * cc + d) * f3)
+function splineXY(p0: XY, p1: XY, p2: XY, p3: XY, f: number, gaps: Gaps): XY {
+  // Catmull-Rom on the frames' REAL times. The engine adds a frame at a catch, a hit and a release, 0.05 s from the next one: taken as evenly
+  // spaced, every man on the ice slowed to three fifths of his speed on one side of it and shot ahead at up to three times it on the other
+  // (Max, 2026-12-25: the lurch; a man at a steady 20 ft/s drawn 10 to 21 in 0.13 s). His speed at a frame is what the steps on both sides
+  // of it say, the shorter step more; with even gaps this is the uniform curve to the last digit that matters.
+  const [g0, g, g1] = gaps
+  const f2 = f * f, f3 = f2 * f
+  const c = (a: number, b: number, cc: number, d: number): number => {
+    const mid = (cc - b) / g
+    const vb = g0 > 0 ? (((b - a) / g0) * g + mid * g0) / (g0 + g) : mid
+    const vc = g1 > 0 ? (mid * g1 + ((d - cc) / g1) * g) / (g + g1) : mid
+    return (2 * f3 - 3 * f2 + 1) * b + (f3 - 2 * f2 + f) * g * vb + (3 * f2 - 2 * f3) * cc + (f3 - f2) * g * vc
+  }
   return {
     x: clampRink(c(p0.x, p1.x, p2.x, p3.x)),
     y: clampRink(c(p0.y, p1.y, p2.y, p3.y)),
   }
 }
+/** The times between the four frames of a curve (s): before, across and after the step he is in. */
+type Gaps = readonly [number, number, number]
 
 export class MatchTimeline {
   private readonly frames: Indexed[] = []
@@ -363,6 +369,8 @@ export class MatchTimeline {
       this.firstStoppageBetween(this.frames[i - 1].absT, frameAT) === null &&
       this.firstStoppageBetween(frameBT, this.frames[i + 2].absT) === null
 
+    const gaps: Gaps = smooth && span > 0 ? [frameAT - this.frames[i - 1].absT, span, this.frames[i + 2].absT - frameBT] : [1, 1, 1]
+
     // The puck is drawn on the straight line between frames, not the spline
     // (W3 S8, reel S7 VT20): it travels in straight lines between contacts,
     // and a spline through a release (slow on the blade, then fast) eased in
@@ -390,10 +398,10 @@ export class MatchTimeline {
     const useB = stoppageT !== null ? absT >= stoppageT : f >= 0.5
     const dom = useB ? b : a
     return {
-      home: blend(a.home, b.home, f, smooth ? prev!.home : undefined, smooth ? after!.home : undefined, useB),
-      away: blend(a.away, b.away, f, smooth ? prev!.away : undefined, smooth ? after!.away : undefined, useB),
-      homeGoalie: blendOne(a.homeGoalie, b.homeGoalie, f, smooth ? prev!.homeGoalie : undefined, smooth ? after!.homeGoalie : undefined),
-      awayGoalie: blendOne(a.awayGoalie, b.awayGoalie, f, smooth ? prev!.awayGoalie : undefined, smooth ? after!.awayGoalie : undefined),
+      home: blend(a.home, b.home, f, gaps, smooth ? prev!.home : undefined, smooth ? after!.home : undefined, useB),
+      away: blend(a.away, b.away, f, gaps, smooth ? prev!.away : undefined, smooth ? after!.away : undefined, useB),
+      homeGoalie: blendOne(a.homeGoalie, b.homeGoalie, f, gaps, smooth ? prev!.homeGoalie : undefined, smooth ? after!.homeGoalie : undefined),
+      awayGoalie: blendOne(a.awayGoalie, b.awayGoalie, f, gaps, smooth ? prev!.awayGoalie : undefined, smooth ? after!.awayGoalie : undefined),
       puck,
       carrier: this.releasedBy(dom.puckCarrier, frameAT, absT) || leftHim(a, b) ? null : dom.puckCarrier,
       homeIds: dom.home.map((s) => s.player),
@@ -625,7 +633,7 @@ type Slot = { player: PlayerId; pos: XY }
  * reshuffled the slots between two frames (W2, VT2: a man drawn mid-ice while
  * the sim had him at the bench door).
  */
-function blend(a: Slot[], b: Slot[], f: number, p?: Slot[], n?: Slot[], useB = f >= 0.5): XY[] {
+function blend(a: Slot[], b: Slot[], f: number, gaps: Gaps, p?: Slot[], n?: Slot[], useB = f >= 0.5): XY[] {
   const dom = useB ? b : a
   const find = (xs: Slot[] | undefined, id: Slot['player']): Slot | undefined => xs?.find((x) => x.player === id)
   return dom.map((ds) => {
@@ -634,15 +642,15 @@ function blend(a: Slot[], b: Slot[], f: number, p?: Slot[], n?: Slot[], useB = f
     if (!as || !bs) return { ...ds.pos }
     const ps = find(p, ds.player)
     const ns = find(n, ds.player)
-    if (ps && ns) return splineXY(ps.pos, as.pos, bs.pos, ns.pos, f)
+    if (ps && ns) return splineXY(ps.pos, as.pos, bs.pos, ns.pos, f, gaps)
     return lerpXY(as.pos, bs.pos, f)
   })
 }
 
-function blendOne(a: Slot, b: Slot, f: number, p?: Slot, n?: Slot): XY {
+function blendOne(a: Slot, b: Slot, f: number, gaps: Gaps, p?: Slot, n?: Slot): XY {
   if (a.player !== b.player) return { ...b.pos }
   if (p && n && p.player === a.player && n.player === b.player) {
-    return splineXY(p.pos, a.pos, b.pos, n.pos, f)
+    return splineXY(p.pos, a.pos, b.pos, n.pos, f, gaps)
   }
   return lerpXY(a.pos, b.pos, f)
 }

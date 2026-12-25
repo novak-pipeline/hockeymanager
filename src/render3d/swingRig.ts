@@ -10,7 +10,7 @@ import { limbQuats } from './fightPose'
 import { solveTwoBone } from './pose'
 import { DOWN_CLEAR, legsOnIce } from './downClear'
 import { BLADE_LEN_FT } from './stickMesh'
-import { ARM_ROOM, bodyOf, depthIn, roomState, stepRoom, type Limits, type Room, type RoomState } from './armRoom'
+import { ARM_ROOM, PASS_ROOM, bodyOf, depthIn, roomState, shaftDepth, stepRoom, type Limits, type Room, type RoomState } from './armRoom'
 
 type Upper = Omit<KeyedBody, 'hip' | 'back' | 'front'> & { hip?: undefined }
 export type KeyedBody = { hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
@@ -201,7 +201,7 @@ function keyUpper(rig: AthleteRig, p: Pick<KeyedBody, 'trunk' | 'look'>, w: numb
 }
 
 /** What a pose laid out costs with his arms so: feet of forearm and shaft inside him, and of a palm off the shaft (armRoom.ts). */
-function armCost(rig: AthleteRig, A: Laid): (r: Room) => number {
+function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk all along it (a pass, a reception) */ beside = false): (r: Room) => number {
   const m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R', L = rig.dims.stickLen - RIDE.knobFt
   const body = bodyOf(rig), { S0, S1, toe, chest } = A, blade = A.blade!, y = RIDE.iceFt + A.lift
   const flat = V().set(toe.x, 0, toe.z).normalize().multiplyScalar(-BLADE_LEN_FT * 0.5)
@@ -226,7 +226,8 @@ function armCost(rig: AthleteRig, A: Laid): (r: Room) => number {
     const t = gripOnShaft(a, dm, S1, L - A.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
     const tm = toe.clone(); tm.x *= m
     const upm = tm.addScaledVector(dm, -tm.dot(dm)).normalize()
-    return depthIn(body, a, b.addScaledVector(dm, RIDE.knobFt), 0.05) + arm(top, S0, a, dm, upm, L, r.top * A.part) + arm(low, S1, a, dm, upm, t, r.low * A.part)
+    b.addScaledVector(dm, RIDE.knobFt)
+    return depthIn(body, a, b, 0.05) + (beside ? shaftDepth(body, a, b, 0.05) : 0) + arm(top, S0, a, dm, upm, L, r.top * A.part) + arm(low, S1, a, dm, upm, t, r.low * A.part)
   }
 }
 /** How his arms were moved out of him, per man, for a hold posed elsewhere (clearHold). */
@@ -331,7 +332,8 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   const L = rig.dims.stickLen - RIDE.knobFt
   // the hands, the shaft's face and the blade's spot of pose `p` at weight `w`, on the shoulders as they are posed now (left shot's
   // frame: x turned over for a right shot)
-  const lay = (p: Pick<KeyedBody, 'trunk' | 'hand' | 'toe' | 'gap'>, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }): Laid => {
+  const lay = (p: Pick<KeyedBody, 'trunk' | 'hand' | 'toe' | 'gap'> & { free?: number }, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }): Laid => {
+    const free = p.free ?? 0
     const inv = rig.root.matrixWorld.clone().invert()
     const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
     const S0 = sh(top), S1 = sh(low), G = S0.clone().add(S1).multiplyScalar(0.5)
@@ -356,6 +358,13 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
     clear(G)
     const toe = V().fromArray(p.toe).normalize()
     let lift = (blade?.lift ?? 0) * w
+    if (room && blade && free > 0) {
+      // (his shoulders are ahead of his skates by however low he skates, and the blade was placed off his skates: with less than a stick
+      // between them the top hand had to go back past his hip, the shaft and the arm through him. The puck is gone: the blade goes out)
+      const h = Math.min(G.y - RIDE.iceFt - (blade.lift ?? 0), L * 0.96), x = blade.x - G.x, z = blade.z - G.z, d = Math.hypot(x, z) || 1
+      const more = Math.max(0, Math.sqrt(L * L - h * h) - d) * free
+      blade = { ...blade, x: blade.x + (x / d) * more, z: blade.z + (z / d) * more }
+    }
     if (from && blade) {
       w *= arms
       const full = G.clone()
@@ -374,7 +383,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
     }
     return { S0, S1, G, clear, toe, lift, blade, part, chest: p.trunk[0]! * m, gap: p.gap }
   }
-  const costOf = (A: Laid): ((r: Room) => number) => armCost(rig, A)
+  const costOf = (A: Laid): ((r: Room) => number) => armCost(rig, A, true)
   let st: RoomState | undefined, soon: ((r: Room) => number) | null = null
   if (room && blade && level && !p.hip && ARM_ROOM.on) {
     const rooms = ROOMS[room.of]
@@ -402,7 +411,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   let give: Room | null = null
   if (st && room && blade) {
     const here = costOf(laid), then = soon
-    give = stepRoom(st, then ? (r) => here(r) + 0.6 * then(r) : here, room.dt, room.of)
+    give = stepRoom(st, then ? (r) => here(r) + 0.6 * then(r) : here, room.dt, room.of, PASS_ROOM)
     G.copy(turned(G, blade, give.turn * laid.part, give.up * laid.part))
   }
   const dir = V().fromArray(p.shaft).normalize().negate()
@@ -473,7 +482,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
  * Getting up (getupPose.ts): the body as keyed, the stick in the top hand where it is keyed (root axes, left shot), the low hand
  * on the ice taking his weight and then, by `both`, back on the shaft.
  */
-export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number }, w: number, was?: DownEase, dt = 0): void {
+export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number; rail?: number }, w: number, was?: DownEase, dt = 0): void {
   if (w <= 0.001 || rig.goalie) return
   const B = rig.bones
   const m = rig.mirrorW > 0.5 ? -1 : 1
@@ -482,6 +491,10 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
   const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
   const sh = (h: Side): THREE.Vector3 => V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
   const chest = p.trunk[0]! * m
+  // (a hand on the rail holds him: short of it, his back bends to it)
+  const rail = p.rail ?? 0
+  const wrist = V().set(p.prop[0]! * m, p.prop[1]!, p.prop[2]!).addScaledVector(ON_RAIL.hand, -ON_RAIL.palmFt)
+  if (rail > 0) leanTo(rig, low, wrist, rail * w)
   const L = rig.dims.stickLen - RIDE.knobFt
   if (rig.stick) {
     const own = sh(top)
@@ -515,13 +528,20 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
     if (d.length() > ARM_OUT_FT) P.copy(S).addScaledVector(d.normalize(), ARM_OUT_FT)
     P.y = Math.max(P.y, 0.2)
     const pole = V().set(side * 1.3, 0.2, -1).applyAxisAngle(Y, chest).add(S)
-    const wr = P.clone().sub(S).setLength(Math.max(0.6, P.distanceTo(S) - 0.45)).add(S)
+    const wr = P.clone().sub(S).setLength(Math.max(0.6, P.distanceTo(S) - 0.45)).add(S).lerp(wrist, rail)
+    const far = rig.dims.upperArm + rig.dims.forearm - 0.03
+    if (rail > 0 && wr.distanceTo(S) > far) wr.sub(S).setLength(far).add(S)
     const s = solveTwoBone(S, wr, rig.dims.upperArm, rig.dims.forearm, pole)
     const qu = Q(), qf = Q()
     limbQuats(S, V().copy(s.elbow as THREE.Vector3), V().copy(s.hand as THREE.Vector3), pole.clone().sub(S), 1, qu, qf)
     const k = w * (1 - p.both)
     setRootQuat(rig, B[`upperarm_${low}`], qu, k)
     setRootQuat(rig, B[`forearm_${low}`], qf, k)
+    if (rail > 0) {
+      // (the wrist bent over it, the palm on top)
+      const along = V().copy(s.hand as THREE.Vector3).sub(s.elbow as THREE.Vector3).normalize()
+      qf.premultiply(Q().slerp(Q().setFromUnitVectors(along, ON_RAIL.hand), rail))
+    }
     setRootQuat(rig, B[`hand_${low}`], qf, k)
   }
   // between the two poses nothing of him goes under the ice
@@ -535,6 +555,25 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
   if (DOWN_CLEAR.on) legsOnIce(rig)
   if (rig.stick) stickInGlove(rig, top)
 }
+/** How a hand lies on a rail: the way it points, and from the wrist to the palm (ft). */
+const ON_RAIL = { hand: new THREE.Vector3(0, -0.72, 0.69).normalize(), palmFt: 0.4 }
+/** His back bent, no more than he can, until his arm on that side reaches a spot (root frame). */
+function leanTo(rig: AthleteRig, h: Side, to: THREE.Vector3, w: number): void {
+  const B = rig.bones, inv = rig.root.matrixWorld.clone().invert(), reach = rig.dims.upperArm + rig.dims.forearm - 0.06
+  let most = 0.7
+  for (let i = 0; i < 4 && most > 0.01; i++) {
+    const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv), at = V().setFromMatrixPosition(B.spine.matrixWorld).applyMatrix4(inv)
+    const short = S.distanceTo(to) - reach
+    if (short <= 0.005) return
+    const arm = S.clone().sub(at), axis = arm.clone().cross(to.clone().sub(S))
+    if (axis.lengthSq() < 1e-6) return
+    const a = Math.min(most, short / Math.max(0.5, arm.length()))
+    most -= a
+    setRootQuat(rig, B.spine, Q().setFromAxisAngle(axis.normalize(), a).multiply(rootQuat(rig, B.spine)), w)
+    rig.root.updateMatrixWorld(true)
+  }
+}
+const rootQuat = (rig: AthleteRig, b: THREE.Object3D): THREE.Quaternion => rig.root.getWorldQuaternion(Q()).invert().multiply(b.getWorldQuaternion(Q()))
 const ABOVE_ICE = [['foot_L', 0.3], ['foot_R', 0.3], ['shin_L', 0.24], ['shin_R', 0.24], ['hand_L', 0.18], ['hand_R', 0.18], ['hips', 0.4], ['head', 0.32]] as const
 
 /** The knob laid in this glove's palm, the shaft turned to keep the blade about where it is, none of it under the ice. */
