@@ -249,3 +249,10 @@ Job 8 found it; `step-freeze.mjs` (harness) reproduces it: fresh browser profile
   picture; `lamp(..., 0.3)`, so the rooms stay faintly lit in a dark house.
 - Benches: everything there now takes the stands' light. The scene's lamps hardly reach in, which is why it was black whatever its
   colour. The wall is pale on purpose: a man in black has to stand out on it.
+
+## The dashed outline round fast men (24 December 2026, late)
+
+Found by job 5 in the shots with the lens blur. The streak's mask of the men (`motionBlur.ts`) is half size with a hard edge; the lens had
+already spread dark cloth a few pixels past it, and those pixels were kept as still background while the edge inside them was averaged
+light. Now a background pixel that a man's streak reaches takes the average of the background along the streak. Pictures:
+`build/next-level/4/r9/s-mb.jpg` (before left). To look at it, force the pass on: it only runs in the close shots.
