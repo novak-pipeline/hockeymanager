@@ -257,3 +257,10 @@ Share of men with it, no action clips, seeds 3 / 5 / 7: base 11 / 12 / 12%, with
   trunk turn and glove place in the finish: what helped seed 1 hurt seed 7. Next try: give the finish back to his carrying hands, as in the load.
 - Open: seed 5, p43 at 238.6 s. The wind-up begins while he is still taking the puck; the blade goes 43, 80, 35 ft/s in three pictures and draws the puck
   back with it (about 820 m/s2, was 1171). The wind-up should wait for the take, or start from where the take has the blade.
+
+## Standing to the side of a carried puck (24 Dec, evening; OFF, `?aside=2.6,2.2` turns it on; not tested, not looked at yet)
+
+`carryAside`, `CARRY_ASIDE`: the puck stays where the engine has it, he stands up to 2.2 ft to the side until the middle of his stickhandling is
+2.6 ft on his forehand side. Aim (docs/FILM-STUDY.md P1): puck 2.5 to 3 ft ahead, 1.5 to 2 ft to the forehand. Without / with, seeds 3 / 5 / 7:
+stick straight out 14 / 25 / 23 -> 7 / 19 / 14%; puck ahead of him, median 4.1 / 4.0 / 4.6 -> 3.3 / 3.8 / 4.3 ft; within 1 ft of the engine's puck
+55 / 36 / 43 -> 53 / 39 / 41%. Smaller steps (1.75 and 2.2 ft) gained less. Meter: 4 stretches of 8 s a seed, carrier only, no swings.

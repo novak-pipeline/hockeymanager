@@ -463,6 +463,8 @@ const GOAL_PUCK_KEY = '#goal'
 /** A puck about to be his: looked for this far ahead (s), drawn onto the blade over the last `easeS` by at most `pullFt`, the rest over
  *  `settleS` after; he reaches for it over `reachS`; a blade comes down no nearer than `nearFt`, so he eases back for it at `ftS` (least, most, per ft/s of his skating). */
 const CATCH = { lookS: 0.5, reachS: 0.42, easeS: 0.15, pullFt: 0.9, settleS: 0.25, nearFt: 4.2, ftS: [2.5, 5, 0.15] } as const
+/** He stands to the side of a puck he carries until its middle is `ft` on his forehand side: at most `maxFt`, at `ftS`, eased over `tauS` (carryAside). */
+export const CARRY_ASIDE = { ft: 2.6, maxFt: 2.2, ftS: 2.5, tauS: 0.3, midS: 0.5 }
 const CARRY_STAND = { maxFt: 2.3, tauS: 0.2, ftS: 3, wallFt: 3.2, manFt: 3.4, giveS: 10 } as const
 const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
 /** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
@@ -1303,9 +1305,35 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       s += Math.max(-most, Math.min(most, ((want - s) * dt) / Math.max(dt, (m.at - this.clockPos) * 0.6)))
     } else s -= CARRY_STAND.ftS * dt
     s = Math.min(CARRY_STAND.maxFt, Math.max(0, s))
+    s = this.standRoom(pose, s, -Math.sin(pose.angle), -Math.cos(pose.angle), tx, tz, dt)
+    this.standBack.set(pose, s)
+    return s
+  }
+  /**
+   * And off to the side of it (docs/FILM-STUDY.md P1: 2.5 to 3 ft ahead, 1.5 to 2 ft to the forehand side). A stick is as long as it is: with
+   * the puck in front of his top glove it points straight ahead of him and the blade is five feet out; beside him it lies across, and nearer.
+   */
+  carrySide = false
+  private readonly standSide = new WeakMap<PlayerPose, { s: number; mid: number }>()
+  private carryAside(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): { dx: number; dz: number; ft: number } {
+    const has = this.carrySide && id !== null && (this.lastSnap?.carrier as string | null) === id && pose.handle?.id === id && !pose.netTie
+    const m = this.standSide.get(pose) ?? { s: 0, mid: CARRY_ASIDE.ft }
+    const h = pose.rig.rightHanded ? -1 : 1, fx = h * Math.cos(pose.angle), fz = -h * Math.sin(pose.angle)
+    if (has) {
+      // (off the middle of his stickhandling, not after the puck as it goes from side to side)
+      const x = (px - tx) * fx + (pz - tz) * fz
+      m.mid = m.s === 0 && m.mid === CARRY_ASIDE.ft ? x : m.mid + (x - m.mid) * (1 - Math.exp(-dt / CARRY_ASIDE.midS))
+    } else if (m.s === 0) m.mid = CARRY_ASIDE.ft
+    const want = has ? Math.min(CARRY_ASIDE.maxFt, Math.max(0, CARRY_ASIDE.ft - m.mid)) : 0
+    const step = CARRY_ASIDE.ftS * dt
+    m.s = this.standRoom(pose, m.s + Math.max(-step, Math.min(step, ((want - m.s) * dt) / CARRY_ASIDE.tauS)), -fx, -fz, tx, tz, dt)
+    if (!has && m.s < 0.01) m.s = 0
+    this.standSide.set(pose, m)
+    return { dx: -fx * m.s, dz: -fz * m.s, ft: m.s }
+  }
+  /** `s` ft along (bx, bz) from his spot, as far as the boards and the men there let him. */
+  private standRoom(pose: PlayerPose, s: number, bx: number, bz: number, tx: number, tz: number, dt: number): number {
     if (s > 0) {
-      // never back into the boards, nor into a man behind him
-      const bx = -Math.sin(pose.angle), bz = -Math.cos(pose.angle)
       const wall = nearestBoards(tx, tz)
       const out = bx * wall.nx + bz * wall.nz
       if (out > 0.05) s = Math.min(s, Math.max(0, wall.dist - CARRY_STAND.wallFt) / out)
@@ -1322,7 +1350,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       if (s > room) s = Math.max(0, room, s - CARRY_STAND.giveS * dt)
     }
-    this.standBack.set(pose, s)
     return s
   }
 
@@ -4297,7 +4324,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
-      this.standBack, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.startLow,
+      this.standBack, this.standSide, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.startLow,
       this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
     ]
     for (const p of [...this.allPoses(), ...this.officials()]) {
@@ -7339,8 +7366,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (lead && dt > 0) {
         // (standing back from a puck he carried: he comes up to it as the lead comes in, not in a frame)
         const left = this.carryStand(pose, null, simDt, puckWx, puckWz, tx, tz) * (1 - (this.releaseAt(slot.id!, this.clockPos)?.w ?? 1))
-        lead.dx -= Math.sin(pose.angle) * left
-        lead.dz -= Math.cos(pose.angle) * left
+        const k = 1 - (this.releaseAt(slot.id!, this.clockPos)?.w ?? 1), as = this.carryAside(pose, null, simDt, puckWx, puckWz, tx, tz)
+        lead.dx += as.dx * k - Math.sin(pose.angle) * left
+        lead.dz += as.dz * k - Math.cos(pose.angle) * left
         // (and no lag on the spring through it: the body is where the blade needs it)
         this.updatePose(pose, tx + lead.dx, tz + lead.dz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], this.leadQuick ? RELEASE_LEAD.followHL : pose.followHL)
         return
@@ -7353,9 +7381,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const fw = this.faceoffWing(pose, tx, tz)
       const fc = fw ? null : this.faceoffPart(pose)
       const away = fc?.role === 'centre' ? (tx >= fc.c.x ? 1 : -1) * FACEOFF_POSE.back * fc.w : 0
-      const back = this.carryStand(pose, slot.id, simDt, puckWx, puckWz, tx, tz)
+      const back = this.carryStand(pose, slot.id, simDt, puckWx, puckWz, tx, tz), as = this.carryAside(pose, slot.id, simDt, puckWx, puckWz, tx, tz)
       if (fw) this.updatePose(pose, tx + fw.set.dx * fw.w + (lo?.dx ?? 0), tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k], undefined, { yaw: fw.set.yaw, w: fw.w })
-      else if (back) this.updatePose(pose, tx - Math.sin(pose.angle) * back + (lo?.dx ?? 0), tz - Math.cos(pose.angle) * back + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
+      else if (back || as.ft) this.updatePose(pose, tx + as.dx - Math.sin(pose.angle) * back + (lo?.dx ?? 0), tz + as.dz - Math.cos(pose.angle) * back + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else if (lo || away) this.updatePose(pose, tx + (lo?.dx ?? 0) + away, tz + (lo?.dz ?? 0), dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
       else this.updatePose(pose, tx, tz, dt, simDt, puckWx, puckWz, MAX_RENDER_SPEED, facing?.[k])
     })

@@ -35,7 +35,7 @@ import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
 import { BLOCKED, CELLY } from '@render3d/choreo'
-import { PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
+import { CARRY_ASIDE, PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
 import { FIXED_STAND } from '@render3d/camera/broadcast'
 import { PACE } from '@render3d/camera/director'
 import { planFor } from '@render2d/playbackDirector'
@@ -348,6 +348,8 @@ if (q.get('catch') === '0') r.softCatch = false
 if (q.get('take') === '0') r.softTake = false
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
+if (q.get('aside') === '0') r.carrySide = false // (?aside=<ft>[,<most>]: he stands to the side of the puck he carries)
+else if (q.has('aside')) { r.carrySide = true; const [ft, most] = q.get('aside')!.split(',').map(Number); CARRY_ASIDE.ft = ft!; if (most) CARRY_ASIDE.maxFt = most }
 if (q.get('sway') === '0') r.puckCurve = false
 if (q.get('icefloor') === '0') r.iceFloor = false
 if (q.get('wallroom') === '0') r.wallApart = false
