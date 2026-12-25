@@ -17,6 +17,8 @@ from sleeves import EDGE, GRASP, norm, smooth
 END = 2.21  # just over the top of the glove's cuff (that starts at 2.12, his wrist is at 2.30)
 FROM = 1.35  # cut from here out: above the elbow nothing changes
 UP = .11  # how much further up his arm the glove's edge reaches, inside the sleeve (with twice that it ended at his elbow, and came out there when he bent it)
+FOLD, FURTHEST = .3, .5  # a hung pose moves the cloth as it hung up to the first (ft), and never past the second: the two hardest-folded arms (6, 31) moved it 1.6 ft to undo their own twist, and on an arm folded like them but twisted another way that stood up as a lump beside his head
+PLAIN = 31,  # hung poses left out: they get the plain sleeve, as an arm like none of them does. 31 is nearest to 20 of 21,290 arms in play and swelled 14 of them. AFTER A NEW HANGING THE NUMBERS ARE OTHERS: look again
 REST, KEEP = .25, .4  # the open end rests on the glove's cuff: what stands out further than this from the arm's middle keeps so much of it (it was 65 cm round, a real one is about 40, and stood round the hand like a bucket)
 SLIDE = .06  # and on an arm held straight up it slides so far back
 MID = np.array([5.03, -.26])  # the forearm's middle line (height, depth)
@@ -37,6 +39,7 @@ def on(P, T, Q):
 
 if __name__ == "__main__":
     L = pits.load(sys.argv[1]); end = float(sys.argv[2]) if len(sys.argv) > 2 else END; o, h, px, row = L["o"], L["h"], L["px"], L["row"]; P, N, W, u = o["P"].copy(), o["N"].copy(), L["W"].copy(), h["unique"]; kit = o["kit"]
+    far_ = np.linalg.norm(px[:, :, 0, :3], axis=2); most = np.where(far_ > FOLD, FOLD + (FURTHEST - FOLD) * np.tanh((far_ - FOLD) / (FURTHEST - FOLD)), far_); px[:, :, 0, :3] *= (most / np.maximum(far_, 1e-9))[:, :, None]; px[:, PLAIN, 0] = 0; px[:, PLAIN, 1, 3] = 0; g_ = np.zeros(len(px), int); g_[row[row > 0] - 1] = np.flatnonzero(row > 0); px[:, PLAIN, 1, :3] = N[g_][:, None]; print("moves held back:", ' '.join(f"{k}:{n}" for k, n in enumerate((far_ > FOLD).sum(0)) if n), "of", len(px))
     # the turned edge: the last points of the file, three rows that repeat the edge's own places on the sheet
     x = abs(P[:, 0]); far = np.flatnonzero(x > 2.2); R = next(r for r in range(20, 2000) if 3 * r < u and x[-3 * r:].min() > 2 and np.array_equal(kit[-r:], kit[-2 * r:-r]) and np.array_equal(kit[-r:], kit[-3 * r:-2 * r])); lip = np.arange(u - 3 * R, u).reshape(3, R)
     T = o["pt"][:h["groups"][0]["count"]].reshape(-1, 3); T = T[(T < lip[0, 0]).all(1) & (o["own"][T, 0] < .6665).all(1) & (P[T, 1] > 4.3).all(1)]; cloth = np.unique(T); cloth = cloth[x[cloth] > FROM]; was = x[cloth].max()
