@@ -146,7 +146,7 @@ import { cameraPath, puckAhead } from './camera/ahead'
 import { GOALIE_REACT_S, goalieReactPose, reactionsFor, type GoalieReaction } from './goalieReact'
 import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/shotFrame'
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
-import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedStand, StandCamera } from './camera/directorCams'
+import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedStand, signFacing, StandCamera } from './camera/directorCams'
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
@@ -3687,6 +3687,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const liveSpots = call ? officialSpots(gx, null) : spots
     if (call !== this.call || dt === 0) {
       this.call = call
+      this.callFacing = null
       const distance = (p: PlayerPose): number => {
         const sp = liveSpots[roles.find(([man]) => man === p)![1]]
         return dt > 0 && p.rig.visible ? callerCost(call!.kind, p.worldX.pos, p.worldZ.pos, gx, gz) : callerCost(call!.kind, sp.x, sp.z, gx, gz)
@@ -3780,13 +3781,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const offender = motion && !report && call.offender
         ? this.homePoses.find(p => p.playerId === call.offender) ?? this.awayPoses.find(p => p.playerId === call.offender)
         : null
-      const aimX = report ? 0 : motion && call.name === 'offside' ? Math.sign(gx || 1) * 25 : offender?.worldX.pos ?? gx
-      const aimZ = report ? -RINK_HALF_W : offender?.worldZ.pos ?? gz
+      let aimX = report ? 0 : motion && call.name === 'offside' ? Math.sign(gx || 1) * 25 : offender?.worldX.pos ?? gx
+      let aimZ = report ? -RINK_HALF_W : offender?.worldZ.pos ?? gz
       if (motion) {
         const sp = clearSpot(liveSpots[role], bodies, lying)
         tx = sp.x
         tz = sp.z
-        face = simFacingOf(Math.atan2(aimX - (dt ? l.worldX.pos : tx), aimZ - (dt ? l.worldZ.pos : tz)))
+        const [hx, hz] = dt ? [l.worldX.pos, l.worldZ.pos] : [tx, tz]
+        if (call.kind === 'penalty') {
+          const b = signFacing(hx, hz, aimX, aimZ)
+          // (between the way he calls it and the way he reports it: where his close-up opens)
+          if (!report) {
+            const r = signFacing(hx, hz, 0, -RINK_HALF_W)
+            this.callFacing = Math.atan2(Math.sin(b) + Math.sin(r), Math.cos(b) + Math.cos(r))
+          }
+          aimX = hx + Math.sin(b) * 30
+          aimZ = hz + Math.cos(b) * 30
+        }
+        face = simFacingOf(Math.atan2(aimX - hx, aimZ - hz))
       }
       this.lineBend.set(l, bend)
       // he gets there like a man on skates (officials.ts walkTo): a push, a cruise no faster than the trip asks, a glide in
@@ -4847,8 +4859,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
-      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' ? this.laterOf(man, s.to) : {}), facing: man.angle, apart: man.official === true, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
-      men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man, v.cam === 'man' ? s.to : undefined) : [],
+      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' ? this.laterOf(man, s.to) : {}), facing: v.who === REF_EYES && this.call?.kind === 'penalty' && this.callFacing !== null ? this.callFacing : man.angle, apart: man.official === true, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
+      men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man, s.to) : [],
     })
   }
 
@@ -5225,6 +5237,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     return { later }
   }
+  /** The middle of the two ways the referee turns while he makes a penalty call (world bearing). */
+  private callFacing: number | null = null
   /** Where each official is sent, and how fast (updateOfficials). */
   private readonly crewGoal = new Map<PlayerPose, { x: number; z: number; v: number }>()
   /** The scorer's close-up walks round him when somebody comes between him and the lens. */

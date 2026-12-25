@@ -21,7 +21,7 @@
  */
 import type { GameStream } from '@domain'
 import { MatchTimeline, type PosSnapshot } from '@render2d/timeline'
-import { penaltySignalS } from '@render2d/broadcast/replayPackage'
+import { penaltySignalS, stoppageReplays, type StoppageReplay } from '@render2d/broadcast/replayPackage'
 import { mulberry32 } from '../rng'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { HelmetCamera } from './helmet'
@@ -70,6 +70,8 @@ export const WHISTLE_SHOWN_S = 3
 /** A penalty's stoppage plays this long before any cut (playbackDirector.ts PENALTY_STOPPAGE_SHOWN_S): the call, then him going to the box. */
 export const PENALTY_SHOWN_S = 9
 export const BEFORE_DROP_S = 5
+/** How long a replay's wipe takes to cover the picture, and a frame or two over (BroadcastOverlays.tsx WIPE_COVER_MS). */
+const WIPE_COVER_S = 0.4
 /** At the calm and normal paces every draw is seen close: from just before the picture comes back (so it opens on it) to just before the drop. */
 export const DRAW_SHOT = { from: BEFORE_DROP_S + 0.2, to: 0.5 } as const
 
@@ -144,11 +146,14 @@ export class Director {
   readonly shots: DirectorShot[]
   private readonly tl: MatchTimeline
   private readonly goalies: Set<string>
+  /** The whistles' own replays: the viewer cuts them in over this plan. */
+  private readonly replays: readonly StoppageReplay[]
 
   constructor(stream: GameStream, readonly pace: DirectorPace = 'normal') {
     this.game = readGame(stream)
     this.tl = new MatchTimeline(stream, () => true)
     this.goalies = new Set(stream.flatMap((e) => (e.type === 'frame' ? [e.homeGoalie.player as string, e.awayGoalie.player as string] : [])))
+    this.replays = stoppageReplays(stream)
     this.shots = this.plan()
   }
 
@@ -368,7 +373,10 @@ export class Director {
       else if (penalty) {
         const until = P.liveCuts ? stopBy : Math.min(st.to - DRAW_SHOT.to - 4.1 - 1e-6, st.from + PENALTY_SHOWN_S)
         // (all of the referee's signal, before the man himself or a replay)
-        const b = Math.min(penalty.t + penaltySignalS(st.to - penalty.t), stopBy)
+        const signed = penalty.t + penaltySignalS(st.to - penalty.t)
+        // (a replay's wipe comes in over him: the next shot flashed up under it; the man still gets his 2.4 s)
+        const wiped = this.replays.some((r) => Math.abs(r.whistleAt - st.from) < 0.5) ? Math.max(0, Math.min(WIPE_COVER_S, until - 2.4 - 1e-3 - signed)) : 0
+        const b = Math.min(signed + wiped, stopBy)
         // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
         put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
         // (a second or two of nothing before the draw's shot: he is held until it)

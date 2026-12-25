@@ -11,7 +11,7 @@ import { boardsRoom } from '../rinkShape'
 import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import { projectNdc, type CamPose } from './project'
 import type { End } from './directorRead'
-import { ClearLine, inTheWay, type Mover } from './clearLine'
+import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
 
 export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor'
 
@@ -130,6 +130,15 @@ export function faceSide(want: number, facing: number): number {
   return Math.PI + Math.max(-1.3, Math.min(1.3, wrap(near)))
 }
 
+/**
+ * The way a referee at (x, z) turns to (toX, toZ) while he signals (world bearing): by the near boards never with his back to the
+ * ice. The boxes are in those boards: he reported to them and nobody saw the sign.
+ */
+export function signFacing(x: number, z: number, toX: number, toZ: number): number {
+  const b = Math.atan2(toX - x, toZ - z)
+  return z < -28 ? outward(b) : b
+}
+
 /** The way he faces, turned out over the ice when he looks along or into the near boards (bearing from him to the lens). */
 export function outward(facing: number): number {
   const f = Math.atan2(Math.sin(facing), Math.cos(facing))
@@ -183,7 +192,7 @@ export function boxDoorStand(door: number, him: Mover, men: readonly Mover[]): {
       const k = Math.min(1, (t * BOX_DOOR.ftS) / (Math.hypot(him.x - door, him.z - BOX_DOOR.z) || 1))
       const at = { x: him.x + (door - him.x) * k, z: him.z + (BOX_DOOR.z - him.z) * k }
       const on = Math.min(1, t)
-      cost += inTheWay(c, at, men.map((m) => ({ x: m.x + (m.vx ?? 0) * on, z: m.z + (m.vz ?? 0) * on }))) * (t === 0 ? 1 : 0.5)
+      cost += inTheWay(c, at, men.map((m) => (m.later ? whereIn(m, t) : whereIn(m, on)))) * (t === 0 ? 1 : 0.5)
     }
     if (cost < low) { low = cost; best = c }
   }

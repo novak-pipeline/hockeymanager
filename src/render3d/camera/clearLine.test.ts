@@ -7,7 +7,7 @@ import { callerCost, signal, signalDuration } from '../signalMotion'
 import { penaltySignalS, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { describe, expect, it } from 'vitest'
 import { ClearLine, inTheWay, LATER_S, onHisWay, type Mover } from './clearLine'
-import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, StandCamera } from './directorCams'
+import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, seatedStand, sideDotPose, signFacing, StandCamera } from './directorCams'
 import { backInFront, planSave, planTight, planNetView, planOpening, REPLAY_CAM, ReplayCamera } from './replay'
 import { whistleLook } from './stoppages'
 import { seesTo, TURNOVER } from './ahead'
@@ -121,6 +121,23 @@ describe('a clear line to the man the shot is about', () => {
       for (const r of stoppageReplays(ev)) expect(r.startAt).toBeGreaterThanOrEqual(50 + signalDuration(call))
       if (gap > 12) expect(stoppageReplays(ev)).toHaveLength(1)
     }
+  })
+
+  it('a referee by the near boards never makes his sign with his back to the ice; elsewhere he faces the boxes', () => {
+    for (let x = -80; x <= 80; x += 7) {
+      for (const [tx, tz] of [[0, -42.5], [x + 5, -41], [30, 10]] as const) expect(Math.cos(signFacing(x, -37, tx, tz))).toBeGreaterThan(0.3)
+      expect(signFacing(x, 20, 0, -42.5)).toBeCloseTo(Math.atan2(-x, -62.5))
+    }
+  })
+
+  it('the shot of the man on his way to the box keeps out of the way an official is about to take', () => {
+    // (standing still at the cut, sent across in front of the place it would choose)
+    const him = { x: 40, z: 5 }
+    const free = boxDoorStand(8, him, [])
+    const from = { x: free.x + 5, z: free.z + 14 }
+    const off = { ...from, vx: 0, vz: 0, later: onHisWay(from, { x: free.x + 9, z: -34 }, 14) }
+    const worst = (c: { x: number; z: number }): number => Math.max(...off.later.map((m) => inTheWay(c, him, [m])))
+    expect(worst(boxDoorStand(8, him, [off]))).toBeLessThanOrEqual(worst(free))
   })
 
   it('the shot of the referee opens on the side the linesman will not cross on his way to the dot', () => {
