@@ -4,6 +4,7 @@ spare, hung over his padded trunk by the same simulation as the sleeves (sleeve_
 What each pose does to every point goes into whole_trunk.bin; src/render3d/trunk.ts blends the nearest ones.
   python trunk.py <whole_skater.bin (whole.py)> <frames.json> <work folder> poses [how many] | prep
   python trunk.py <whole_skater.bin (whole.py)> <frames.json> <work folder> bake <whole_skater.bin (sleeves.py)> <out folder>
+  python trunk.py still <folder with whole_skater.bin and whole_sleeves.bin>   (last, after pits.py)
 A last word `plain` after prep or bake makes the smooth back (round 3, the one in the game now) instead of the folded one. Each needs its own work folder: the cloth is held in different places.
 Output is the bought model's: git-ignored folders only.
 """
@@ -48,7 +49,37 @@ def give(P):
     x, y = abs(P[:, 0]), P[:, 1]; b = 0 if PLAIN else smooth(.1, -.15, P[:, 2]); return smooth(5.02 + .1 * b, 4.72 + .14 * b, y) * (1 - smooth(.50, .72, x) * smooth(4.15, 4.4, y)) * smooth(3.3, 3.9, y)
 
 
+def middle(folder):
+    """A point keeps four bones, and on his chest a fifth was dropped: his left shoulder at one point, his right at the next, so a reaching
+    arm put a kink in the crest and waves in a band. Each shoulder now lets go of the cloth toward the middle of him, evenly."""
+    f = folder + "/whole_skater.bin"; h, o, _ = read(f); b = bytearray(open(f, "rb").read()); u, c = h["unique"], h["count"]; at = 4 + struct.unpack("<I", b[:4])[0]
+    L, R, C = (h["bones"].index(n) for n in ("LeftShoulder", "RightShoulder", "Chest")); P, W, B = o["P"], o["W"].copy(), o["B"]; cloth = np.zeros(u, bool); cloth[o["pt"][:h["groups"][0]["count"]]] = True
+    x = P[:, 0]; on = cloth & (abs(x) < .97) & (P[:, 1] > 3.3) & (P[:, 1] < 5.2); low = smooth(5.15, 4.95, P[:, 1]); had = W.sum(1)
+    for bone, side in ((L, x), (R, -x)): W *= np.where((B == bone) & on[:, None], 1 - low[:, None] * (1 - smooth(0, .5, side)[:, None]), 1)
+    gone = had - W.sum(1); chest = (B == C) & (W > 0); one = chest & (np.cumsum(chest, 1) == 1); W += one * gone[:, None]; rest = ~one.any(1) & (gone > 0); W[rest] *= (had[rest] / W[rest].sum(1))[:, None]
+    print("shoulders let go of", int((gone > .005).sum()), "points, most", gone.max().round(2)); b[at + u * 40:at + u * 56] = W.astype("<f4").tobytes(); open(f, "wb").write(b)
+
+
+def still(folder, rounds=30, low=(4.1, 4.4)):
+    """Beside his arm, where the cloth is sewn down, it was pushed along itself within a hand's width, and the edge of a chest band, straight
+    on the sheet, came out torn there. How far it goes along itself is spread evenly over his chest; in and out it moves as it hung.
+    Not at his belly (under `low`): there the slide takes up the slack when he bends, or the cloth folds over itself."""
+    h, o, _ = read(folder + "/whole_skater.bin"); f = folder + "/whole_sleeves.bin"; b = bytearray(open(f, "rb").read()); n = struct.unpack("<I", b[:4])[0]; s = json.loads(b[4:4 + n]); K, C, u = s["trunk"]["poses"], s["trunk"]["cloth"], s["points"]
+    at = 4 + n + (u + 1) // 2 * 4 + s["cloth"] * s["poses"] * 16; px = np.frombuffer(b, "<f2", C * K * 8, at).reshape(C, K, 2, 4).copy(); row = np.frombuffer(b, "<u2", u, at + C * K * 16).astype(int)
+    # the cloth's points, one for each place; what does not hang (row 0) stays where it is
+    pt = o["pt"][:h["groups"][0]["count"]]; ids = np.unique(pt); ids = ids[(abs(o["P"][ids, 0]) < 1.1) & (o["P"][ids, 1] > 3.2)]; _, first, inv = np.unique(o["P"][ids].round(4), axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); to = np.full(u, -1); to[ids] = inv
+    k = len(first); hangs = np.zeros(k, int); np.maximum.at(hangs, inv, row[ids]); P = o["P"][ids[first]]; N = np.zeros((k, 3)); np.add.at(N, inv, o["N"][ids]); N = norm(N); t = to[pt.reshape(-1, 3)]; t = t[(t >= 0).all(1)]
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e = e[e[:, 0] != e[:, 1]]; e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); deg = np.maximum(np.bincount(e[:, 0], minlength=k), 1)[:, None, None]
+    d = np.where((hangs > 0)[:, None, None], px[np.maximum(hangs - 1, 0), :, 0, :3], 0).astype(float); out = (d * N[:, None]).sum(2, keepdims=True) * N[:, None]; along = d - out; even = along.copy()
+    front = (smooth(.0, .2, P[:, 2]) * smooth(*low, P[:, 1]) * (hangs > 0))[:, None, None]
+    for _ in range(rounds): q = np.zeros_like(even); np.add.at(q, e[:, 0], even[e[:, 1]]); even += (q / deg - even) * .6 * front
+    even -= (even * N[:, None]).sum(2, keepdims=True) * N[:, None]; new = out + along + (even - along) * front; step = lambda a: np.linalg.norm(a[e[:, 0]] - a[e[:, 1]], axis=2)[front[e[:, 0], 0, 0] > .5]
+    print("neighbours slid apart: worst 1% was", np.percentile(step(along), 99).round(3), "is", np.percentile(step(even), 99).round(3), "ft; most slide", np.linalg.norm(even, axis=2).max().round(2))
+    m = hangs > 0; px[hangs[m] - 1, :, 0, :3] = new[m]; b[at:at + C * K * 16] = px.tobytes(); open(f, "wb").write(b)
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "still": middle(sys.argv[2]); still(sys.argv[2]); raise SystemExit
     SRC, FRAMES, WORK, what = sys.argv[1:5]; os.makedirs(WORK, exist_ok=True); h, o, raw, names, W, Q, sweater = garment(SRC); sleeves.HEAD = h; J = np.array(h["joints"]); ix = names.index
     if what == "poses":
         d = json.load(open(FRAMES)); assert d["names"] == names; K = int(sys.argv[5]) if len(sys.argv) > 5 else 16; A = np.array([q["m"] for q in d["out"] if q["kind"] == "man"], float).reshape(-1, len(names), 3, 4); F = feature(A, names, J); rng = np.random.default_rng(3)
