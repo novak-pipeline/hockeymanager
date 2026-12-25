@@ -154,6 +154,19 @@ const r = await Impl.create(host, colors, {
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)
+// which body is drawn, said out loud: asked for the owner's man and got the stand-in, the page stops here, so no film or
+// meter goes on with the wrong one (?standin=1 lets it)
+const drawn = (r as unknown as { owner: { fresh: unknown } | null }).owner
+const body = drawn ? (drawn.fresh ? 'owner, new skater' : 'owner') : 'STAND-IN'
+console.info(`[harness] body drawn: ${body}`)
+document.documentElement.dataset.body = body
+if (q.get('model') === 'owner' && !drawn && q.get('standin') !== '1') {
+  const m = document.createElement('div')
+  m.textContent = 'STAND-IN BODY: the owner models did not load'
+  m.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#a00;color:#fff;font:700 28px sans-serif'
+  document.body.appendChild(m)
+  throw new Error('model=owner was asked for, but the owner models did not load (missing, or outside the folders this vite server may serve)')
+}
 r.setEventStream(out.stream)
 if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
 if (q.get('body') === '1') r.oneSolve = true // (?body=1: one owner for trunk and legs, motion/bodyWord.ts)

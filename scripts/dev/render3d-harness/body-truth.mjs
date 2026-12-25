@@ -1,6 +1,6 @@
 // Is the DRAWN man in a shape a body can be in? Every skater, every frame, through whole stretches of ordinary play (no chosen
 // moments), against the ranges of a person; how fast each joint turns; and after which layer of the frame each fault first shows.
-//   node scripts/dev/render3d-harness/body-truth.mjs <port> [--seed=3] [--from=60] [--secs=1200] [--off=lastWord,blend,...] [--out=x.json]
+//   node scripts/dev/render3d-harness/body-truth.mjs <port> [--seed=3] [--from=60] [--secs=1200] [--pace=60|30|choppy] [--q=quality=3] [--body=1] [--off=lastWord,blend,...] [--out=x.json]
 //   Draws nothing (no render slot). Run it from the folder the port serves. --off switches layers off, one run each. (docs/handoff/arms.md "Body truth")
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'node:fs'
@@ -10,9 +10,9 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 const p = await b.newPage({ viewport: { width: 320, height: 200 } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-await p.goto(`http://localhost:${process.argv[2]}/?hud=0&arena=0&w=320&h=200&seed=${f('seed', 3)}&engine=agent&model=owner&t=0.0002${f('body') ? `&body=${f('body')}` : ''}`)
+await p.goto(`http://localhost:${process.argv[2]}/?hud=0&arena=0&w=320&h=200&seed=${f('seed', 3)}&engine=agent&model=owner&t=0.0002${f('body') ? `&body=${f('body')}` : ''}${f('q') ? `&${f('q')}` : ''}`, { timeout: 180000 })
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 600000 })
-await p.evaluate(({ from, off, legs }) => {
+await p.evaluate(({ from, off, legs, pace }) => {
   const readLegs = new Function(`return (${legs.read})`)()
   const R = window.__r3d; R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.adaptQuality = () => {}
   const V = R.camera.position.constructor, Q = R.camera.quaternion.constructor, DEG = 180 / Math.PI
@@ -124,7 +124,10 @@ await p.evaluate(({ from, off, legs }) => {
   const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n }
   const S = { men: 0, over: {}, end: {}, by: {}, menBy: {}, first: {}, firstEnd: {}, fast: {}, fastEnd: {}, anyC: 0, anyE: 0, worst: {}, reach: {}, staged: 0, hist: {} }
   const last = new Map()
-  let now = 1e6; const step = () => { now += 1000 / 60; R.animLoop(now) }
+  // (choppy: uneven frame times, 16 to 90 ms, as stick-snap.mjs has them)
+  let turn = 0
+  const gapMs = () => { if (pace !== 'choppy') return 1000 / Number(pace); const h = Math.abs(Math.sin(++turn * 12.9898) * 43758.5453) % 1, g = Math.abs(Math.sin(turn * 78.233) * 12543.123) % 1; return h < 0.08 ? 60 + 30 * g : h < 0.3 ? 16.7 : 25 + 15 * g }
+  let now = 1e6; const step = () => { now += gapMs(); R.animLoop(now) }
   performance.now = () => now
   R.seekFraction(from / window.__duration); R.setSpeed(1); R.play(); for (let i = 0; i < 60; i++) step()
   let n = 0
@@ -134,7 +137,7 @@ await p.evaluate(({ from, off, legs }) => {
       take = n % 6 === 0; if (take) seen = new Map()
       const t0 = R.clockPos; step(); const dt = R.clockPos - t0
       if (dt <= 0) { last.clear(); if (R.clockPos >= window.__duration - 0.1) break; continue }
-      if (dt > 0.05 || R.replayCam) { last.clear(); continue }
+      if (dt > 0.12 || R.replayCam) { last.clear(); continue }
       for (const q of men) {
         if (q.rig.goalie || !q.rig.root.visible || !q.rig.visible || !q.playerId) { last.delete(q); continue }
         q.rig.root.updateMatrixWorld(true)
@@ -164,12 +167,12 @@ await p.evaluate(({ from, off, legs }) => {
     return R.clockPos
   }
   window.__sum = () => ({ ...S, LIM, FAST })
-}, { from: Number(f('from', 60)), off: f('off', '').split(',').filter(Boolean), legs: { read: readLegs.toString(), lim: LEG_LIM, fast: LEG_FAST, turn: LEG_TURN } })
+}, { from: Number(f('from', 60)), off: f('off', '').split(',').filter(Boolean), pace: f('pace', '60'), legs: { read: readLegs.toString(), lim: LEG_LIM, fast: LEG_FAST, turn: LEG_TURN } })
 const secs = Number(f('secs', 1200)); let at = 0
 for (let s = 0; s < secs; s += 20) { const t = await p.evaluate(() => window.__run(20)); if (t === at) break; at = t; if (s % 200 === 180) console.error(`clock ${t.toFixed(0)}`) }
 const S = await p.evaluate(() => window.__sum()); await b.close()
 const pc = (x) => ((100 * (x ?? 0)) / S.men).toFixed(2).padStart(6), top = (o, n = 3) => { const all = Object.values(o ?? {}).reduce((a, x) => a + x, 0) || 1; return Object.entries(o ?? {}).sort((a, c) => c[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ${((100 * v) / all).toFixed(0)}%`).join(', ') }
-console.log(`seed ${f('seed', 3)}  clock ${f('from', 60)}+${secs}s  off: ${f('off', 'nothing')}  man-frames ${S.men}`)
+console.log(`seed ${f('seed', 3)}  clock ${f('from', 60)}+${secs}s  pace ${f('pace', '60')}  off: ${f('off', 'nothing')}  man-frames ${S.men}`)
 console.log(`in a shape past comfortable: ${pc(S.anyC)}%   past the end of the range: ${pc(S.anyE)}%   (% of man-frames; an arm's row counts both arms)`)
 console.log('joint          range     over%   past%   worst   brought by (past comfortable) | while')
 for (const k of Object.keys(S.LIM).sort((a, c) => (S.end[c] ?? 0) - (S.end[a] ?? 0) || (S.over[c] ?? 0) - (S.over[a] ?? 0))) {
