@@ -184,5 +184,14 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - `goalie-gym.mjs` drew an empty crease since the parked rule; fixed.
 - Tools: `build/player-model/wip/pm/w12` (`gym.mjs` with near, low and rear cameras, `--away=1`, and the counts).
 
+## Round 10 (24 December 2026): the goalie's block, his pads' height, his gear per club
+
+- `goalieChest.ts` (new): moves the points of the sweater at load, flanks 0.19 ft out, corners and breast forward, shoulders up, upper sleeve thicker, normals turned along. Nothing moves in the middle, so crest and number stay true. The bones do not move.
+- `sleeves.ts`: `goalieHere()` in the shader (cuff value 0.7). A goalie's hung trunk lies nearly flat over the protector, there is no fold shade under the collar bones, and the cuff of the catching hand stays inside the gauntlet (it came through the pocket as a pale crescent).
+- `goaliePads.ts`: `PAD.rise` 1.24. Drawn, the top is at about 1.16 (rounded corners). Measured on the drawn points the pads cross in none of the 27 shapes; nearest points in the butterfly 0.06 ft. A plain box of 1.24 ft says 1.5%, which is the box, not the pad.
+- `goalieGear.ts` (new): four designs of our own (bands, edge, chevron, panel) painted in the gear shader over the old sheet, picked by the club's colour, same set at home and on the road. White base for most, about a quarter in full colour. The glove's inside is leather. The old relief is flattened where we paint.
+- `goalieWeb.ts` (new): two laced ovals in the glove's open gaps. They belong to the group `helmet`, which on a goalie means everything he wears of today's gear.
+- `sleeves.py`: the open edge at the wrist is evened out along itself in the bake (`CALM`, `HEM`): neighbouring points stood in and out like a frill.
+
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
