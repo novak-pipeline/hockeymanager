@@ -5435,6 +5435,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private shot: { cue: ShotCue; until: number; cut?: CameraCutRequest } | null = null
+  /** Where the lens on a man sent off wanted to stand last frame. */
+  private sentOffAt: { px: number; pz: number } | null = null
   private readonly projTmp = new THREE.Vector3()
 
   requestShot(cue: ShotCue): boolean {
@@ -5492,6 +5494,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
+    this.sentOffAt = null
     const cue: ShotCue = { channel: 'shot', id: `cut:${req.kind}`, clock: 'game', at: this.clockPos, holdMs: req.holdMs, shot: 'broadcast' }
     this.shot = { cue, until: performance.now() + req.holdMs, cut: req }
     this.snapCameraSprings()
@@ -10327,7 +10330,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // ── Layer 4: critically-damped springs (no overshoot by construction) ────
     // (the goal sequence goes WITH a man skating at 20 ft/s: on the play camera's slow spring the lens trailed him by
     // 15 ft and framed whoever was behind him)
-    const hl = this.goalSeq && this.camPreset === 'broadcast' && !this.shot && this.goalSeqTarget() ? 0.06 : tune.springHL
+    // (so it is with a man sent off: it trailed him till he was out of the picture; and where its stand jumps, to the ice side of him at the
+    // boxes and to his seat, it is a cut there: it flew across empty ice)
+    const sentOff = this.shot?.cut?.kind === 'penalty'
+    const hl = sentOff || (this.goalSeq && this.camPreset === 'broadcast' && !this.shot && this.goalSeqTarget()) ? 0.06 : tune.springHL
+    if (sentOff && this.sentOffAt && Math.hypot(safeTarget.px - this.sentOffAt.px, safeTarget.pz - this.sentOffAt.pz) > 8) this.snapCameraSprings()
+    this.sentOffAt = sentOff ? { px: safeTarget.px, pz: safeTarget.pz } : null
     this.camX = springStep(this.camX, safeTarget.px, dt, hl)
     this.camY = springStep(this.camY, safeTarget.py, dt, hl)
     this.camZ = springStep(this.camZ, safeTarget.pz, dt, hl)
