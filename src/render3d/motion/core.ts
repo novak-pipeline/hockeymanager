@@ -43,6 +43,8 @@ export const CORE = {
   coastAt: 0.12,
   /** A leg may leave its skate this far short of where it should be before the skate is told (ft). */
   shortFt: 0.08,
+  /** A skate his hips have turned away from stays just off the ice this long (s). */
+  skimS: 0.12,
   /** ...nor when he loses speed faster than this (ft/s²). */
   loses: -1,
   dragFt: 1.0,
@@ -123,6 +125,8 @@ interface Leg {
   up: boolean
   /** In the air, past his body: no faster off or down than a leg can swing a boot. */
   boot: Eased
+  /** How long yet it only skims the ice, because his hips turned further than the leg does (s). */
+  skims: number
   /** How far his leg left it short of where it should be, last frame (ft, world). */
   short: { x: number; z: number }
   /** How fast it goes sideways over the ice (ft/s, its own left +). */
@@ -236,7 +240,7 @@ interface Man {
 }
 /** The movement of a push: his own, but for the first steps, which are everybody's. */
 const pushOf = (s: Man, k: PushName): Push => (k === 'stride' ? GAITS[s.style.gait].push : k === 'under' ? GAITS[s.style.gait].under : k === 'cut' ? GAITS[s.style.gait].cut : k === 'start' ? GAITS[s.style.gait].start : PUSHES[k])
-const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, round: -1, past: 0, waited: 0, was: null, rev: false, dir: [0, 0], ease: [ease(), ease(), ease()], goal: null, held: { x: 0, z: 0, vx: 0, vz: 0 }, boot: new Eased(), short: { x: 0, z: 0 }, side: 0, letGo: false, tip: 0, heel: [0, 0], up: false, knee: [0, 0] })
+const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, round: -1, past: 0, waited: 0, was: null, rev: false, dir: [0, 0], ease: [ease(), ease(), ease()], goal: null, held: { x: 0, z: 0, vx: 0, vz: 0 }, boot: new Eased(), skims: 0, short: { x: 0, z: 0 }, side: 0, letGo: false, tip: 0, heel: [0, 0], up: false, knee: [0, 0] })
 const s0 = (): Spring => [0, 0]
 
 export interface CoreInput {
@@ -658,7 +662,7 @@ export class SkatingCore {
     if (l.pin) { const w = sm(l.hold); at.x = mix(at.x, l.pin.x, w); at.z = mix(at.z, l.pin.z, w) }
     // a pivot: each skate in its turn is picked up and set down the other way round
     const facing = Math.abs(wrap(toWorldYaw(s.travel) - l.yaw[0])) > Math.PI / 2 + (l.back ? -0.3 : 0.3)
-    if (l.round < 0 && !l.pin && c.v > CORE.stand[1] && facing !== s.back && (l.u < 0 || l.u > TOE_OFF) && o.round < 0 && (o.u < 0 || o.u < 0.2 || o.u > 0.9)) l.round = 0
+    if (l.round < 0 && !l.pin && c.v > CORE.stand[1] && facing !== s.back && (l.u < 0 || l.u > TOE_OFF) && o.round < 0 && o.step < 0 && !o.up && (o.u < 0 || o.u < 0.2 || o.u > 0.9)) l.round = 0
     // (out of a stop he steps: one skate, then the other, is picked up and set down along his way)
     if (!s.stopping && c.stop > 0.25 && c.v > CORE.stand[1] && l.round < 0 && l.u < 0 && !l.pin && !o.up && o.round < 0 && Math.abs(Math.sin(l.yaw[0] - toWorldYaw(s.travel))) > 0.35) l.round = 0
     if (l.round >= 0) {
@@ -670,8 +674,10 @@ export class SkatingCore {
     } else {
       l.waited = 0
       // (his hips have left a skate behind on the ice, further than a leg turns: it is picked up, or goes round with them, hardly touching)
-      if (Math.abs(l.past) > 0.12 && !l.pin && !c.at && !c.snap && dt > 0) {
-        if (o.round < 0 && !o.up && (l.u < 0 || l.u > TOE_OFF)) l.round = 0
+      // (off the ice it turns freely, so it would be down again at once and up the next frame: it stays off a moment)
+      l.skims = Math.abs(l.past) > 0.12 ? CORE.skimS : Math.max(0, l.skims - dt)
+      if (l.skims > 0 && !l.pin && !c.at && !c.snap && dt > 0) {
+        if (Math.abs(l.past) > 0.12 && o.round < 0 && !o.up && (l.u < 0 || l.u > TOE_OFF)) l.round = 0
         else lift = Math.max(lift, 0.03)
       }
     }
