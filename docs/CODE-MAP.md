@@ -81,7 +81,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `sleeve_sim.py` (28) Hangs the sleeve (sleeves.py prep) over the padded arm: blender -b --python sleeve_sim.py -- <work folder> [first last] · thing, follow
 - `sleeves.py` (259) Loose sleeves for the bought skater (docs/SKATER-REWORK.md): his sweater's arms let out to a real one's width, then hung over a padded arm by a… · read, dense, middle, loose, skin, back +13
 - `sweater.py` (207) The new sweater: cut from a flat pattern the shape of the kit sheet (one piece: back, over the shoulders, front, a sleeve each side), sewn, and hung… · ring, on_body
-- `trunk.py` (148) Folds over the bought skater's back and chest (docs/SKATER-REWORK.md): the body of his sweater, cut with a little cloth to spare, hung over his… · feature, region, give, middle, still
+- `trunk.py` (152) Folds over the bought skater's back and chest (docs/SKATER-REWORK.md): the body of his sweater, cut with a little cloth to spare, hung over his… · feature, region, give, middle, still
 - `unpack-glb.mjs` (40) A meshopt-packed .glb (as Tripo exports them) to a plain .obj Blender can read: node unpack-glb.mjs in.glb out.obj
 - `whole.py` (243) Packs the bought skater WHOLE for the game: his own mesh, uv, skin weights, bones and maps, as they came (docs/SKATER-REWORK.md). · part, cover, finer, level, even, sewn +6
 
@@ -92,7 +92,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/dev
 
-- `app-frames.mjs` (96) app-frames.mjs - what the match screen itself adds to the 3D picture, and whether its frames come evenly: the REAL MatchViewer (release React,…
+- `app-frames.mjs` (96) —
 - `autopilot-dashboard.mjs` (208) —
 - `autopilot-watch.mjs` (58) —
 - `before-after-film.mjs` (156) —
@@ -138,7 +138,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lines-snap.mjs` (70) Photo of the Tactics board after the head coach sets the lines (docs/ROLES.md "Coach-built lines"): loads the save written by the LC_SNAP step of…
 - `lists-snap.mjs` (189) LISTS (docs/LISTS-DESIGN.md): photograph the Lists screen in the BUILT app, on the fictional league, from a save made by…
 - `meeting-rooms-snap.mjs` (114) Photo walk through the scouting meeting, the war room and the owner's office: the real built app off a throwaway copy of a user-data folder whose…
-- `memory-test.mjs` (67) memory-test.mjs - opens and leaves the REAL match screen again and again and counts what is still alive after each time: renderers, WebGL contexts,…
+- `memory-test.mjs` (67) —
 - `mentor-snap.mjs` (147) Mentor + storylines snapshot (docs/MENTOR.md, docs/STORYLINES.md): starts a fresh career in the BUILT app and photographs the first-season mentor —…
 - `mod-db-2026-nonplayer.mjs` (356) Bring the NON-PLAYER surface of mods/nhl-ehm/database.json up to reality as of 26 August 2026 (i.e.
 - `mods-snap.mjs` (170) Mods screen snapshot: lays out fictional fixture mods (the examples plus broken, missing-dependency, conflicting and pre-manifest folders) in a…
@@ -331,7 +331,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `man-film.mjs` (64) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (134) How often the stick shaft or a forearm passes through the DRAWN body, today's skater against the new one on the very same men (clip-through.mjs…
-- `modest-pc.mjs` (54) What a modest PC makes of the match at each quality step: the page's processor slowed (Chrome's own throttling: the page only, not the thread that…
+- `modest-pc.mjs` (57) What a modest PC makes of the match at each quality step: the page's processor slowed (Chrome's own throttling: the page only, not the thread that…
 - `moment-strip.mjs` (45) Moment strip: what the viewer sees (default broadcast camera, arena, owner model) around given game moments, stepped on a fixed 60 Hz clock: for…
 - `motion-probe.mjs` (277) Per-rig motion quality probe for the render3d harness (server must be running).
 - `near-clear.mjs` (63) The rows between the wide camera and the ice hide none of it: at moments with the puck on the near boards (and in general play) the picture is drawn…
@@ -991,7 +991,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `armRoom.ts` (80) Room for the arms and the stick (docs/handoff/actions.md): with the blade where a pass or a reception needs it, the stick turns about the blade, the… · Room, RoomState, ARM_ROOM, Body, bodyOf, depthIn +3
 - `armTruth.ts` (57) What an arm does, in the numbers a doctor would use (docs/handoff/arms.md): how far the elbow bends, how far the forearm is turned over, how the… · ArmBones, ArmTruth, ARM_MAX, trunkDepth, armTruth, armOver
 - `artStyle.ts` (471) Art-direction look test (owner decision pending): the same rigs, clips and broadcast camera drawn three ways, chosen per renderer instance. · ArtStyle, ART_STYLES, BankSpec, ArtStyleSpec, artStyleSpec, ArtStyleRuntime
-- `athlete.ts` (3691) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
+- `athlete.ts` (3724) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (90) Partial uploads for the jersey atlases. · Rect, AtlasUploader
 - `benchArms.ts` (190) The arms of the people off the ice (docs/handoff/arms.md). · BenchArm, BenchArms, hang, raised, pump, BENCH_ARMS +5
 - `benchIdle.ts` (94) What the men on the bench do while nothing happens: most follow the play, now and then one has a word with the man beside him, drinks, or looks down… · IdleMan, BenchIdle, IDLE_SHARE, benchIdles, Face, idleFace +1
@@ -1039,7 +1039,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalieChest.ts` (42) A goalie's chest and arm protector under his sweater: a broad square block with the arms coming out of it, the cloth hanging straight off it. · CHEST, squareOff, squareChest
 - `goalieGear.ts` (101) What a goalie's pads, blocker and catching glove look like: a few plain designs of our own, painted by the gear shader in the club's colours over… · DESIGNS, GoalieGear, goalieGear, GoalieUniforms, goalieUniforms, paintGoalie +1
 - `goaliePads.ts` (40) A goalie's leg pad is a stiff slab strapped to his shin: down in the butterfly it lies on its edge as one straight wall, its top running on past his… · PAD, stiffPads
-- `goalieReact.ts` (126) THE BEATEN GOALIE: what he does in the seconds after one goes in. · GoalieReaction, GOALIE_REACTIONS, GOALIE_REACT_S, GoalieReactPose, BOTTLE_S, goalieReactPose +1
+- `goalieReact.ts` (150) THE BEATEN GOALIE: what he does in the seconds after one goes in. · GoalieReaction, GOALIE_REACTIONS, GOALIE_REACT_S, GOALIE_TURN_S, GoalieReactPose, BOTTLE_S +2
 - `goalieWeb.ts` (47) The catching glove's web: the model has two open gaps beside its middle strap that the crowd showed through. · WEB, withWeb
 - `gripState.ts` (246) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +13
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
@@ -1068,7 +1068,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `letGo.ts` (35) Leaving the match: everything a scene put on the graphics card is given back, and nobody keeps the closed renderer alive. · letGo
 - `lineChange.ts` (121) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep
 - `liveBlend.ts` (160) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
-- `loneArm.ts` (138) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, SWING, swingFree +4
+- `loneArm.ts` (164) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +6
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
@@ -1096,7 +1096,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (65) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (10386) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (10387) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (195) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1109,7 +1109,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `signalMotion.ts` (152) Shoulder-relative targets in feet, timed from the start of the call. · callerCost, signalDuration, signal
 - `skateEffort.ts` (97) Skating effort: the legs work when the BODY is working (docs/3D-STUDY-2026-12.md). · EFFORT, SkateEffort, newSkateEffort, stepSkateEffort, effortRateHz
 - `skaterHabits.ts` (256) What a skater does with himself when he is not in an action clip: how tall he stands, how he carries his stick, which way he looks, when he pushes… · HABITS, HabitInput, HabitState, ownNumber, newHabits, engagement +7
-- `sleeves.ts` (162) The new skater's loose sleeves (docs/SKATER-REWORK.md). · Sleeves, SLEEVE_SLOTS, readSleeves, STRANGE, sleeveShares, readArm +3
+- `sleeves.ts` (165) The new skater's loose sleeves (docs/SKATER-REWORK.md). · Sleeves, SLEEVE_SLOTS, readSleeves, STRANGE, sleeveShares, readArm +3
 - `softShadow.ts` (47) The men's shadows on the ice, softened the way a big light bank softens them (WORK-QUEUE 1f; Max: "just no overly distracting shadows"): sharp and… · SOFT_SHADOW, softShadowParams, SOFT_SHADOW_PARS
 - `springs.ts` (24) A critically damped follow: [value, rate]. · Spring, followStep
 - `standLight.ts` (77) The light on the building: steps, seats, aisles, walls, roof steel. · StandLook, StandLight
@@ -1158,7 +1158,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `footwork.ts` (184) THE GOALIE'S FOOTWORK: the path he takes, cut into holds and pushes. · Track, Spot, StepKind, Step, FOOTWORK, smooth +8
 - `goalieRig.ts` (252) A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands are, the stick held rigid in… · SLAB, offPad, GoalieFrame, lastReach, poseGoalie, gloveMiddle +1
-- `night.ts` (519) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, NightInput, planNight, toLocal, shapeAt +2
+- `night.ts` (527) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, NightInput, planNight, toLocal, shapeAt +2
 - `shapes.ts` (254) THE GOALIE'S SHAPES: every body position he can be in, as numbers, and how one turns into another. · V, LegShape, HandShape, Shape, blend, mirror +22
 - `style.ts` (39) WHO THIS GOALIE IS: his habits, fixed by his id, so two goalies never look alike and each looks like himself every night. · Style, styleOf
 

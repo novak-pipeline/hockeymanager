@@ -80,8 +80,8 @@ export function readTrunk(hip: THREE.Vector3, top: THREE.Vector3, hips: THREE.Qu
   return trunk
 }
 
-/** An official's cuff: his wrist (rest height and depth), how wide the end is against a player's, how much shorter the sleeve (ft). */
-const SNUG = { wrist: [5.06, -0.262], width: 0.5, shorter: 0.13 }
+/** An official's cuff: his wrist (rest height and depth), how wide the end is against a player's, how much longer the sleeve, that ends on a player's glove (ft). */
+const SNUG = { wrist: [5.06, -0.262], width: 0.5, longer: 0.115 }
 
 /** An official's legs, once `sleeveMove` is there (trousers.ts). A goalie's cuffs are snug too, but only by 0.7 (swing.ts): he keeps his pants. */
 const legs = (slot: number, n: string): string => `float official_ = uv2.x >= 0.6665 ? step(0.9, swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w) : 0.0; if (official_ > 0.0) { vec3 leg_ = position + sleeveMove; trousers(leg_, ${n}, official_, uv2.y < 0.5); sleeveMove = leg_ - position; }`
@@ -135,7 +135,7 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
   // an official's sleeve narrows to a knit cuff on his bare wrist
   float snug = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w * smoothstep(1.55, 2.3, abs(position.x));
   if (snug > 0.0) {
-    vec3 p = position + move, to = vec3(p.x - sign(p.x) * ${SNUG.shorter.toFixed(3)}, ${SNUG.wrist.map((v) => v.toFixed(3)).join(', ')});
+    vec3 p = position + move, to = vec3(p.x + sign(p.x) * ${SNUG.longer.toFixed(3)} * (1.0 - goalieHere()), ${SNUG.wrist.map((v) => v.toFixed(3)).join(', ')});
     to.yz += (p.yz - to.yz) * ${SNUG.width.toFixed(3)};
     move = mix(p, to, snug) - position;
   }
@@ -159,6 +159,6 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
     shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); ${legs(slot, 'sleeveN')} transformed += sleeveMove;`)
   }
-  m.customProgramCacheKey = () => `sleeve-depth2-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
+  m.customProgramCacheKey = () => `sleeve-depth3-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
   return m
 }

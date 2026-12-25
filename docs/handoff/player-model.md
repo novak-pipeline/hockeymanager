@@ -110,6 +110,11 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   Tried and wrong: taking the slide away (a chevron folds in at the belly), or only above a line (the line kinks the crest).
 - **Wavy band edges** (same step, files in `wip/owner-round12`): the sleeve's share on his chest is evened like the trunk's, the belly only across.
   It stops at 0.66 to 0.52 ft from his middle: further out it turned the armpit's cloth inside out (85 bits an armpit instead of 13).
+- **Sleeves too long** (Max: they cover most of the glove; files in `wip/owner-round12b`). Measured on 1,556 arms of a match: 56% of the
+  glove's length covered, and it hardly rides (0.03 ft from straight to bent), it was cut long. `cuff.py` cuts them on the baked files, nothing
+  is hung again: 14% covered now, hem 0.09 ft short of the wrist joint, no bare arm (the glove's edge reaches up inside the sleeve).
+  Bake order: `trunk.py still`, `cuff.py`, `relight.mjs`. Officials wear the same cloth: `SNUG.longer` keeps their cuff on the wrist, so
+  `sleeves.ts` and the cut files belong together.
 - **Cone of cloth over a resting goalie's pad**: the sleeve's cloth on his chest lies taut like the trunk's (`held_` in `sleeves.ts`).
 
 ## From job 4: speed (24 December 2026)
