@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { canPut, putParts } from './atlasUpload'
 import type { StandLight } from './standLight'
 import { drawLogo, type LogoImage } from './textures'
 
@@ -47,6 +48,8 @@ export function panelColour(main: number, accent: number | undefined): string {
   new THREE.Color(main).getHSL(hsl, THREE.SRGBColorSpace)
   return screenColour(accent !== undefined && (hsl.l < 0.12 || hsl.s < 0.12) ? accent : main)
 }
+/** What it shows besides the clock; '' = a scene of its own. */
+const restOf = (s: BoardState): string => (boardScene(s) === '-' ? `${s.homeScore}|${s.awayScore}|${s.period}` : '')
 /** What the live picture shows; repainted only when this changes. */
 export const boardKey = (s: BoardState): string => `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${boardScene(s)}`
 
@@ -61,6 +64,20 @@ export function boardScene(s: BoardState): string {
 }
 
 const WHITE = '#e9ecf0', FONT = '"Arial Black", Impact, sans-serif'
+
+/** The clock's own two places on the live screen: over the score, and on the ends' low bar. Nothing else is ever drawn in them. */
+const CLOCKS = [
+  { x: 460, y: 0, w: 512, h: 144, at: [LIVE.w * 0.7, 78], px: 124, most: 500 },
+  { x: 312, y: LIVE.main, w: 648, h: LIVE.h - LIVE.main, at: [LIVE.w * 0.62, LIVE.main + (LIVE.h - LIVE.main) / 2 + 6], px: 190, most: 640 },
+] as const
+function clockText(x: CanvasRenderingContext2D, clock: string, i: 0 | 1): void {
+  const c = CLOCKS[i]
+  x.textAlign = 'center'
+  x.textBaseline = 'middle'
+  x.font = `900 ${c.px}px ${FONT}`
+  x.fillStyle = '#ffd27a'
+  x.fillText(clock, c.at[0], c.at[1], c.most)
+}
 
 function paintLive(c: HTMLCanvasElement, s: BoardState, k: BoardClubs): void {
   const x = c.getContext('2d')!, W = LIVE.w, H = LIVE.main
@@ -127,7 +144,7 @@ function paintLive(c: HTMLCanvasElement, s: BoardState, k: BoardClubs): void {
     }
     x.fillStyle = '#0c1018'
     x.fillRect(0, 0, W, 144)
-    text(s.clock, W * 0.7, 78, 124, 500, '#ffd27a')
+    clockText(x, s.clock, 0)
     text(periodLabel(s.period), W * 0.14, 76, 78, 220)
     if (s.period <= 3) text('PERIOD', W * 0.33, 82, 40, 200, '#8f97a5')
   }
@@ -135,7 +152,7 @@ function paintLive(c: HTMLCanvasElement, s: BoardState, k: BoardClubs): void {
   const y = LIVE.main, h = LIVE.h - y
   x.fillStyle = '#0c1018'
   x.fillRect(0, y, W, h)
-  text(s.clock, W * 0.62, y + h / 2 + 6, 190, 640, '#ffd27a')
+  clockText(x, s.clock, 1)
   text(periodLabel(s.period), W * 0.15, y + h / 2 + 4, 110, 260)
 }
 
@@ -239,7 +256,8 @@ export class Scoreboard {
   private shown = ''
   private last: BoardState = { homeScore: 0, awayScore: 0, period: 1, clock: '20:00', goalFlash: 0 }
 
-  constructor(private clubs: BoardClubs, anisotropy: number, light: StandLight) {
+  /** With `renderer` a second that only moves the clock sends the clock to the card, not the whole screen. */
+  constructor(private clubs: BoardClubs, anisotropy: number, light: StandLight, private readonly renderer: THREE.WebGLRenderer | null = null) {
     Object.assign(this.live, { width: LIVE.w, height: LIVE.h })
     Object.assign(this.still, { width: STILL.w, height: STILL.h })
     this.liveTex = new THREE.CanvasTexture(this.live)
@@ -344,7 +362,10 @@ export class Scoreboard {
     this.last = s
     const g = this.guest, key = g ? `guest ${g.key}` : boardKey(s)
     if (key === this.shown) return
+    const tick = !g && this.shown !== '' && this.rest !== '' && this.rest === restOf(s) && this.ticked(s.clock)
     this.shown = key
+    this.rest = g ? '' : restOf(s)
+    if (tick) return
     if (g) {
       // (each picture starts from a clean pen, whatever the last one left)
       const pen = (c: HTMLCanvasElement, paint: (x: CanvasRenderingContext2D) => void): void => { const x = c.getContext('2d')!; x.save(); paint(x); x.restore() }
@@ -352,6 +373,24 @@ export class Scoreboard {
       if (g.under) { pen(this.under, (x) => g.under!(x, UNDER, UNDER)); this.underTex.needsUpdate = true }
     } else paintLive(this.live, s, this.clubs)
     this.liveTex.needsUpdate = true
+  }
+
+  /** What the screen shows besides the clock; '' = a scene of its own, or a guest: always painted whole. */
+  private rest = ''
+  private readonly strips = CLOCKS.map((c) => { const e = document.createElement('canvas'); e.width = c.w; e.height = c.h; return e })
+  /** Only the clock has moved on: its two places alone, painted apart (the big canvas is painted whole when anything else changes). */
+  private ticked(clock: string): boolean {
+    if (!this.renderer || !canPut(this.renderer, this.liveTex)) return false
+    const parts = this.strips.map((e, i) => {
+      const c = CLOCKS[i]!, x = e.getContext('2d')! // (the big canvas's own kind: the reading kind draws the figures a shade beside)
+      x.setTransform(1, 0, 0, 1, -c.x, -c.y)
+      x.fillStyle = '#0c1018'
+      x.fillRect(c.x, c.y, c.w, c.h)
+      clockText(x, clock, i as 0 | 1)
+      return { x: c.x, y: c.y, h: c.h, image: e }
+    })
+    putParts(this.renderer, this.liveTex, LIVE.h, parts)
+    return true
   }
 
   dispose(): void {

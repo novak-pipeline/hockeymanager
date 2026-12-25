@@ -1502,7 +1502,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
 
   // ── center-hung video board ─────────────────────────────────────────────
   private buildJumbotron(): void {
-    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy(), this.stands)
+    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy(), this.stands, this.renderer)
     this.board.group.position.set(0, 62, 0)
     this.ceiling.add(this.board.group)
   }

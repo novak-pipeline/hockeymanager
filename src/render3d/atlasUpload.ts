@@ -18,6 +18,28 @@ export interface Rect {
   h: number
 }
 
+type Props = { __webglTexture?: WebGLTexture; __version?: number }
+// (three's state cache; its typings omit pixelStorei, and raw gl calls would desync the cache and corrupt later uploads)
+type Store = { pixelStorei?: (p: number, v: number | boolean) => void }
+
+/** Whether parts of `tex` can be written on the card: it is there, and as new as the texture says. */
+export function canPut(renderer: THREE.WebGLRenderer, tex: THREE.Texture): boolean {
+  const p = renderer.properties.get(tex) as Props
+  return !!p.__webglTexture && p.__version === tex.version && !!(renderer.state as unknown as Store).pixelStorei
+}
+
+/** Pictures written into a texture on the card at their places (top left corner first, px), then its smaller sizes made again. `canPut` first. */
+export function putParts(renderer: THREE.WebGLRenderer, tex: THREE.Texture, texH: number, parts: ReadonlyArray<{ x: number; y: number; h: number; image: HTMLCanvasElement }>): void {
+  const gl = renderer.getContext() as WebGL2RenderingContext, state = renderer.state, store = state as unknown as Required<Store>
+  state.activeTexture(gl.TEXTURE0)
+  state.bindTexture(gl.TEXTURE_2D, (renderer.properties.get(tex) as Props).__webglTexture!)
+  store.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, tex.flipY)
+  store.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, tex.premultiplyAlpha)
+  store.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  for (const p of parts) gl.texSubImage2D(gl.TEXTURE_2D, 0, p.x, tex.flipY ? texH - (p.y + p.h) : p.y, gl.RGBA, gl.UNSIGNED_BYTE, p.image)
+  if (tex.generateMipmaps && tex.minFilter !== THREE.LinearFilter && tex.minFilter !== THREE.NearestFilter) gl.generateMipmap(gl.TEXTURE_2D)
+}
+
 export class AtlasUploader {
   private readonly dirty = new Map<string, Rect>()
   private scratch: HTMLCanvasElement | null = null
