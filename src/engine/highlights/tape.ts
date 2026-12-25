@@ -54,6 +54,8 @@ export interface HighlightClip {
   names: Record<string, string>
   numbers: Record<string, number>
   hands: Record<string, 'L' | 'R'>
+  /** Who wears the C and the A's (additive; clips saved before 25 December 2026 lack it). */
+  letters?: Record<string, 'C' | 'A'>
   skinTones?: Record<string, number>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
