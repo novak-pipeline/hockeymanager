@@ -66,6 +66,19 @@ describe('the goalie\'s night', () => {
     expect(worst[0]![0]).toBeLessThan(60)
   })
 
+  it('never turns his blocker over in one picture, though a move is cut short', () => {
+    let most = 0
+    for (const n of nights) {
+      let was = nightAt(n, 5).shape.block.n
+      for (let t = 5; t < 1200; t += 1 / 60) {
+        const now = nightAt(n, t).shape.block.n
+        most = Math.max(most, Math.hypot(now[0] - was[0], now[1] - was[1], now[2] - was[2])); was = now
+      }
+    }
+    // (a rebound pushed off to the side was one jump of .8)
+    expect(most).toBeLessThan(0.45)
+  })
+
   it('never makes the same save twice running', () => {
     for (const n of nights) {
       const s = n.acts.filter((a) => a.what === 'save')
