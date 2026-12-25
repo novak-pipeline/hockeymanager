@@ -202,3 +202,6 @@ Job 6's jerk meter found it (seed 3, `jank-meter.mjs --seed=3 --windows=3 --secs
 - The hand went from the rail to the shaft in 0.14 s; it takes 0.4 s now.
 Test: nothing of his thrown harder than 150 m/s² over the whole climb (climb.test.ts). A man standing by the boards far from his bench skates to it first (`CLIMB_NEAR_FT`; seed 42, 447.5 s).
 Left: a man who leaves in the middle of a pass or a shot drops that pose in one picture (seed 3, 2157.0 s p29); the first picture of climbing off still moves an elbow up to 15 cm.
+
+### Two officials as one striped shape (2026-12-25)
+An official skating past another only leaned off him when already near. Now each goes round the rest of the crew as he goes round players, 4.5 ft wide (`CREW_PASS_FT`, `OnIce.room`), except round one who stands where he is going himself. Seeds 12, 7 and 23, 20 to 140 s: closer than 3 ft 14 times (8.3 s) before, once right through each other; 3 times (2.5 s) after, never nearer than 2.3 ft. Left: two who come to stand side by side (seed 23, 115 to 118 s).

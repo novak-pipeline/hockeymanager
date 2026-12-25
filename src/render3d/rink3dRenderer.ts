@@ -243,6 +243,8 @@ const BENCH_Z = RINK_HALF_W + 3
 const PENALTY_BOX = { home: { x: -9, z: -(RINK_HALF_W + 3) }, away: { x: 9, z: -(RINK_HALF_W + 3) } } as const
 /** A change within this far of the door is drawn through it; farther, the sim moved him (seek, stoppage). */
 const DOOR_NEAR_FT = 12
+/** Between two officials as one skates past the other (ft): nearer, they are one striped shape from the seats. */
+const CREW_PASS_FT = 4.5
 /** He starts over the boards no further along them than this from his own place there (ft). */
 const CLIMB_NEAR_FT = 4
 /** Between a man coming over the boards and the next man there, coming or going (ft): they lean and carry a stick. */
@@ -4092,7 +4094,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.crewGoal.set(l, { x: tx, z: tz, v: Math.min(maxV, cruiseFor(far, inS)) })
       walkTo(w, tx, tz, Math.min(maxV, cruiseFor(far, inS)), inS !== undefined && inS < 2.5, rest, simDt, crew.filter((o) => o !== l && o.rig.visible).map((o): { x: number; z: number; lone?: boolean } => ({ x: o.worldX.pos, z: o.worldZ.pos })).concat(wedgeIn ? [] : bodies.map((b) => ({ ...b, lone: true }))),
         // (not the scrum he steps into, nor the two centres while he bends over the dot; on his way there and back, yes)
-        wedgeIn && !(f && l === dropper && (absT > f.t + 0.3 || absT < f.set - 0.5)) ? [] : movers)
+        wedgeIn && !(f && l === dropper && (absT > f.t + 0.3 || absT < f.set - 0.5)) ? []
+          // (and round the rest of the crew, wide enough to see ice between them; not one he is on his way to)
+          : movers.concat(crew.filter((o) => o !== l && o.rig.visible && Math.hypot(o.worldX.pos - tx, o.worldZ.pos - tz) > CREW_PASS_FT).map((o) => ({ x: o.worldX.pos, z: o.worldZ.pos, vx: o.vx, vz: o.vz, room: CREW_PASS_FT }))))
       // (standing, his feet turn to the play only when his head can't follow it any more; skating he faces the way he
       // goes, or backs up in front of it: updatePose)
       const eyeX = motion ? aimX : puckWx
