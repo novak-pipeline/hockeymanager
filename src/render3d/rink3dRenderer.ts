@@ -32,6 +32,9 @@ import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night
 import { eased, tapsFor, winner, WINNER, type Tap } from './goalie/after'
 import type { Shape } from './goalie/shapes'
 import { gloveMiddle, poseGoalie } from './goalie/goalieRig'
+import { DRINK_S, drink, drinkAt, drinkBody, drinkEyes, drinkStand } from './goalie/drink'
+import { BOTTLE, bottleGeometry, bottleMaterial, HOLDER, holderGeometry, jetGeometry, lightBottleGeometry } from './bottle'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
   normXtoWorld,
   normYtoWorld,
@@ -509,8 +512,8 @@ const GOAL_LAP_WINDOW_S = 14
  * to laneZ (a body 1.6 ft off the boards), eased out over outS of the dead time after.
  */
 const GOAL_LINE = { hugS: 3.6, goS: 4.6, tapsS: 3.4, outS: 2.5, simLaneZ: 39.9, simFileFt: 4.2, fileFt: 7, laneZ: 40.9, alongBoardsFt: 5 } as const
-/** The water bottle on top of each net: where it stands (ft from the goal line toward the end boards; the roof's height). */
-const NET_BOTTLE = { back: 0.75, y: 4.05, tall: 0.85 } as const
+/** The water bottle on top of each net (bottle.ts), in its holder on the crossbar: where its foot stands (ft from the goal line toward the end boards; the roof's height). */
+const NET_BOTTLE = { back: 0.34, y: 4.05 + HOLDER.floor } as const
 /** The beaten man is at his net (his bottle and his posts within reach) when he stands this near the line and the middle (ft). */
 const AT_NET_FT = { out: 2.6, side: 3.6 } as const
 /** ...and no official stands in its lane or in the glove-tap lens (which cuts in from 21 ft out): within bandFt of the bench boards and alongFt of the bench's middle he stands standFt off them instead. */
@@ -3675,10 +3678,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.restSticks.count = 0
     this.restSticks.frustumCulled = false
     this.scene.add(this.restSticks)
-    const bottle = new THREE.CylinderGeometry(0.13, 0.15, 0.85, 10)
-    bottle.translate(0, 0.43, 0)
+    const bottle = lightBottleGeometry()
     const xs = [-12.5, -8.3, -1.8, 9.2, 12.2]
-    const bottles = new THREE.InstancedMesh(bottle, new THREE.MeshStandardMaterial({ color: 0xdfe8ee, roughness: 0.25, metalness: 0.05 }), xs.length * 2)
+    /** ...and in the penalty boxes, on the ledge beside each seat. */
+    const boxed = [-12.2, -6.1, 6.1, 12.2]
+    const bottles = new THREE.InstancedMesh(bottle, bottleMaterial(), xs.length * 2 + boxed.length)
     let n = 0
     for (const team of ['home', 'away'] as const) {
       const s = team === 'home' ? 1 : -1
@@ -3687,15 +3691,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         bottles.setMatrixAt(n++, this.benchMat)
       }
     }
+    for (const x of boxed) bottles.setMatrixAt(n++, this.benchMat.makeTranslation(x, 3.62, -(RINK_HALF_W + 0.58)))
+    bottles.name = 'bench-bottles'
     this.scene.add(bottles)
     this.sips = new THREE.InstancedMesh(bottle, bottles.material, 8)
     this.sips.count = 0
     this.sips.visible = false
     this.sips.frustumCulled = false
     this.scene.add(this.sips)
-    // ...and one on top of each net, the goalie's own
-    this.netBottles = [0, 1].map(() => new THREE.Mesh(bottle, bottles.material))
-    for (const b of this.netBottles) this.scene.add(b)
+    // ...and one on top of each net, the goalie's own, in its holder
+    const his = bottleGeometry(), black = new THREE.MeshStandardMaterial({ color: 0x15181b, roughness: 0.55, side: THREE.DoubleSide })
+    const holder = mergeGeometries(holderGeometry(NET_BOTTLE.back, 4 - 4.05).map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q }))!
+    this.netBottles = [0, 1].map(() => new THREE.Mesh(his, bottleMaterial()))
+    for (const [i, b] of this.netBottles.entries()) {
+      b.name = 'net-bottle'
+      b.castShadow = true
+      const cup = new THREE.Mesh(holder, black)
+      cup.name = 'net-bottle-holder'
+      cup.position.set((i ? 1 : -1) * (NET_X + NET_BOTTLE.back), 4.05, 0)
+      if (!i) cup.rotation.y = Math.PI
+      this.scene.add(b, cup)
+    }
+    this.jet = new THREE.Mesh(jetGeometry(), new THREE.MeshStandardMaterial({ color: 0xdfeefc, roughness: 0.08, transparent: true, opacity: 0.62, emissive: 0x8fb0c8, emissiveIntensity: 0.18, depthWrite: false }))
+    this.jet.visible = false
+    this.jet.frustumCulled = false
+    this.scene.add(this.jet)
     this.restBottles()
   }
 
@@ -5175,6 +5195,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const beaten = side === 'home' ? last.awayGoalie : last.homeGoalie
           if (theirs && inHisNet(beaten)) {
             react = reactionsFor([{ t: at, atNet: Math.abs(NET_X - Math.abs(normXtoWorld(beaten.x))) < AT_NET_FT.out && Math.abs(normYtoWorld(beaten.y)) < AT_NET_FT.side }])[0]
+            if (react === 'bottle') react = 'net' // (at the last horn nothing is planned that brings him to it)
             shots.push({ from: at + HORN.shot, to: at + meet.s, view: { cam: 'man', end: beaten.x < 0 ? -1 : 1, x: 0, z: 0, who: theirs as string }, why: 'the end: the beaten goalie', live: false })
           } else shots.push(...coming(hornMan(walk, [], lost), HORN.shot, meet.s, 'the end: a beaten man, home'))
           if (his) shots.push({ from: at + meet.s, to: at + FINAL.secs, view: { cam: 'together', end: meet.x < 0 ? -1 : 1, x: meet.x, z: meet.z, along: won.lens ?? -1, who: his as string }, why: 'the end: the winners and their goalie', live: false })
@@ -9266,9 +9287,46 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const [i, b] of this.netBottles.entries()) {
       b.position.set((i ? 1 : -1) * (NET_X + NET_BOTTLE.back), NET_BOTTLE.y, 0)
       b.quaternion.identity()
+      ;((b.material as THREE.Material).userData.squeeze as { value: number }).value = 0
     }
+    if (this.jet) this.jet.visible = false
+    for (const g of [this.homeGoaliePose, this.awayGoaliePose]) if (g) this.openFist(g.rig, 0)
   }
   private netBottles: THREE.Mesh[] = []
+  private jet: THREE.Mesh | null = null
+  /** His blocker fist round a bottle (1) or closed on the stick (0); past 1 it stands open. */
+  private openFist(rig: AthleteRig, k: number): void {
+    const m = rig.mesh.material
+    for (const q of Array.isArray(m) ? m : [m]) if (q.userData.uFist) (q.userData.uFist as { value: number }).value = k
+  }
+
+  /** The beaten goalie takes his bottle and drinks (goalie/drink.ts): all of him, the bottle in his hand and the water. */
+  private poseDrink(pose: PlayerPose, stand: { x: number; z: number; yaw: number }, shape: Shape, s: number, puck: [number, number, number]): void {
+    const i = stand.x >= 0 ? 1 : 0, rig = pose.rig, at = { x: stand.x, z: stand.z, yaw: stand.yaw }
+    const foot = toLocal(stand, (i ? 1 : -1) * (NET_X + NET_BOTTLE.back), NET_BOTTLE.y, 0)
+    const body = drinkBody(shape, s, foot), eyes = drinkEyes(s, foot, puck)
+    const head = { p: new THREE.Vector3(0, 5.4, 0), q: new THREE.Quaternion() }
+    if (drinkAt(s).lift > 0) {
+      // (where that body has his head: the bottle goes to it)
+      poseGoalie(rig, { ...at, shape: body, puck: eyes })
+      new THREE.Matrix4().copy(rig.root.matrixWorld).invert().multiply(rig.bones.head.matrixWorld).decompose(head.p, head.q, new THREE.Vector3())
+    }
+    const d = drink(body, s, foot, head)
+    poseGoalie(rig, { ...at, ...d.frame, puck: eyes })
+    this.openFist(rig, d.open * (1 - 0.12 * d.squeeze))
+    const bottle = this.netBottles[i], M = rig.root.matrixWorld
+    if (!bottle || !d.bottle) return
+    const up = d.bottle.up.transformDirection(M)
+    bottle.position.copy(d.bottle.at).applyMatrix4(M).addScaledVector(up, -BOTTLE.grip)
+    bottle.quaternion.setFromUnitVectors(this.benchUp3, up)
+    ;((bottle.material as THREE.Material).userData.squeeze as { value: number }).value = d.squeeze
+    if (!d.jet || !this.jet) return
+    const from = d.jet.from.applyMatrix4(M), way = d.jet.to.applyMatrix4(M).sub(from), long = way.length()
+    this.jet.visible = true
+    this.jet.position.copy(from)
+    this.jet.quaternion.setFromUnitVectors(this.benchUp3, way.divideScalar(long))
+    this.jet.scale.set(d.jet.on, long, d.jet.on)
+  }
 
   /**
    * The goalie just beaten: one of the four reactions of goalieReact.ts on top of his stance. The trunk and head go
@@ -9299,32 +9357,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.turnBone(B.head, this.benchUp3, yaw * 0.55)
     if (p.hand <= 0) return
 
-    // the hand: the catching glove for the bottle, whichever is on that side for the post
-    const bottle = this.netBottles[end > 0 ? 1 : 0]
+    // the hand on that side for the post
     const at = new THREE.Vector3()
     let h: 'L' | 'R' = 'L'
     /** The top edge of his own pad: it stands stiff on the shin, well over the knee (goaliePads.ts). */
     const onPad = (v: THREE.Vector3): THREE.Vector3 => {
       return v.set(0, 1.45, 0.35).applyMatrix4(B.shin_L.matrixWorld)
     }
-    const mouth = new THREE.Vector3()
-    const tip = new THREE.Vector3()
     if (p.at === 'post') {
       at.set(end * (NET_X - 0.2), 3.75 + p.pat, zSide * 1.95)
       // (his back to the net, the post on his left is the glove's, the other the blocker's)
       h = zSide * end > 0 ? 'L' : 'R'
-    } else if (p.at === 'pad') {
-      at.copy(lies)
-    } else {
-      const f = facing + look * p.trunkTurn + yaw
-      mouth.setFromMatrixPosition(B.head.matrixWorld)
-      // the spout at the cage, the bottle tipped up away from it, his glove round the far end of it
-      mouth.x += Math.sin(f) * 0.6
-      mouth.z += Math.cos(f) * 0.6
-      tip.set(Math.sin(f) * 0.75, 0.66, Math.cos(f) * 0.75)
-      at.set(end * (NET_X + NET_BOTTLE.back), NET_BOTTLE.y + 0.4, 0)
-      at.lerp(this.nfV.copy(mouth).addScaledVector(tip, NET_BOTTLE.tall * 0.6).add(this.reactV.set(0, -0.6, 0)), p.lift)
-    }
+    } else at.copy(lies)
     const reach = (q: 'L' | 'R', to: THREE.Vector3): void => {
       const arm = [B[`upperarm_${q}`], B[`forearm_${q}`], B[`hand_${q}`]] as const
       const was = arm.map((b) => b.quaternion.clone())
@@ -9335,28 +9379,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     reach(h, at)
     // (the blocker is on the bar: the catching glove rests on his pad)
     if (h === 'R') reach('L', onPad(at))
-    if (kind !== 'bottle' || !bottle || p.holds <= 0) return
-    const hand = this.nfV.setFromMatrixPosition(B[`hand_${h}`].matrixWorld)
-    // upright beside the glove on the way, tipped to his mouth when it is there
-    const base = hand.clone().add(this.reactV.set(0, 0.1, 0)).lerp(mouth.clone().addScaledVector(tip, NET_BOTTLE.tall), p.lift)
-    const dir = tip.negate().normalize().lerp(this.benchUp3, 1 - p.lift).normalize()
-    bottle.position.lerp(base, p.holds)
-    bottle.quaternion.setFromUnitVectors(this.benchUp3, dir)
   }
   private reactTarget(kind: GoalieReaction, end: number, zSide: number): { x: number; z: number } {
     return kind === 'board' ? { x: 0, z: 0 }
       : kind === 'net' ? { x: end * (NET_X + 2.2), z: zSide * 0.6 }
-        : kind === 'post' ? { x: end * NET_X, z: zSide * 3 }
-          : { x: end * (NET_X + NET_BOTTLE.back), z: 0 }
+        : { x: end * NET_X, z: zSide * 3 }
   }
-  /** How far he comes round on his skates for it (rad), short of square to it: his glove side leads for the bottle and the post. */
+  /** How far he comes round on his skates for it (rad), short of square to it: his glove side leads for the post. */
   private reactTurn(pose: PlayerPose, kind: GoalieReaction): number {
     return this.reactTurnFrom(kind, pose.angle, pose.worldX.pos, pose.worldZ.pos)
   }
   private reactTurnFrom(kind: GoalieReaction, angle: number, x: number, z: number): number {
     const to = this.reactTarget(kind, x >= 0 ? 1 : -1, z >= 0 ? 1 : -1)
     const yaw = wrapAngle(Math.atan2(to.x - x, to.z - z) - angle)
-    const short = kind === 'net' ? 1.45 : kind === 'post' ? 0.75 : kind === 'bottle' ? 0.6 : 0.4
+    const short = kind === 'net' ? 1.45 : kind === 'post' ? 0.75 : 0.4
     return Math.sign(yaw) * Math.max(0, Math.min(1.5, Math.abs(yaw) - short))
   }
   private readonly reactV = new THREE.Vector3()
@@ -9834,6 +9870,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             if (i < 0) return null
             const kind = this.goalieReactions()[i]!
             this.reactSide.set(i, z >= 0 ? 1 : -1)
+            if (kind === 'bottle') {
+              const to = drinkStand(x >= 0 ? 1 : -1, NET_X, NET_BOTTLE.back, yaw)
+              return { yaw: to.yaw, at: { x: to.x, z: to.z }, from: DRINK_S.turn, take: DRINK_S.take, to: DRINK_S.back }
+            }
             return { yaw: this.reactTurnFrom(kind, yaw, x, z), ...GOALIE_TURN_S }
           },
         })
@@ -9857,8 +9897,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.goalieLook = 0
     pose.rig.visible = Math.abs(stand.x) > 45
     if (!pose.rig.visible) return true
-    poseGoalie(pose.rig, { x: stand.x, z: stand.z, yaw: stand.yaw, shape, puck: toLocal(stand, puck.x, puck.y, puck.z) })
-    if (ga) this.goalieDejected(pose, ga.s, ga.kind, stand.yaw, ga.zSide)
+    const sees = toLocal(stand, puck.x, puck.y, puck.z)
+    if (ga?.kind === 'bottle') this.poseDrink(pose, stand, shape, ga.s, sees)
+    else poseGoalie(pose.rig, { x: stand.x, z: stand.z, yaw: stand.yaw, shape, puck: sees })
+    if (ga && ga.kind !== 'bottle') this.goalieDejected(pose, ga.s, ga.kind, stand.yaw, ga.zSide)
     pose.labelY = shape.hip[1] + 3.6
     pose.labelOn = true
     return true
@@ -9973,7 +10015,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const body = goaliePose(pose.butterfly)
     pose.layer?.update(simDt)
     // (just beaten: he comes round on his skates toward what he turns to, goalieReact.ts)
-    const ga = this.dejectedGoalie ? this.goalAgainstAt(pose.team) : null
+    const beaten = this.dejectedGoalie ? this.goalAgainstAt(pose.team) : null
+    // (the bottle needs the planned goalie: here he looks back into his net instead)
+    const ga = beaten?.kind === 'bottle' ? { ...beaten, kind: 'net' as const } : beaten
     const facing = pose.angle + (ga ? this.reactTurn(pose, ga.kind) * goalieReactPose(ga.kind, ga.s).bodyTurn : 0)
     pose.rig.apply(pose.worldX.pos, pose.worldZ.pos, facing, body, { mode: 'carry' }, pose.overlay)
     // (beaten: he is done following the puck)

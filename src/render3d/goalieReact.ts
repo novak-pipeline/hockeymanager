@@ -4,7 +4,8 @@
  *
  *   net       bent over with a glove on his pad he looks back at the puck in his net, drops his head, shakes it, and
  *             straightens slowly
- *   bottle    he takes the water bottle off the top of his net and drinks, twice, shakes the water off and puts it back
+ *   bottle    his stick goes over into the glove, he takes the water bottle off the top of his net, drinks through the cage, two
+ *             squeezes, shakes the water off and puts it back where it stood (goalie/drink.ts)
  *   board     he straightens and stares up at the clock over centre ice, shakes his head, looks down, looks up once more
  *   post      a glove goes to the corner of the post and the bar beside him and pats it, head bowed; he looks into his net
  *             between the pats
@@ -14,6 +15,8 @@
  * seek). He is never held still: the Director shows him from 5.4 to 8.6 s or from 8.6 to 10.7 (director.ts GOAL_SHOTS), so
  * each has something happen in both, and he breathes and shifts his weight all the way through.
  */
+
+import { DRINK_S, drinkAt } from './goalie/drink'
 
 export type GoalieReaction = 'net' | 'bottle' | 'board' | 'post'
 export const GOALIE_REACTIONS: readonly GoalieReaction[] = ['net', 'bottle', 'board', 'post']
@@ -45,22 +48,19 @@ export interface GoalieReactPose {
   /** The free hand: how far it is on its way to `at` (0..1), and how far off the bar a pat has it (ft). */
   hand: number
   at: 'none' | 'net' | 'mouth' | 'post' | 'pad'
-  /** 0..1 from the net to his mouth (bottle). */
+  /** 0..1 from the net to his mouth (bottle; for the record: drink.ts poses it). */
   lift: number
   pat: number
   /** How far he has straightened up out of his stance, and how far he is bent over with his hands on his pads (0..1, goalie/after.ts). */
   tall: number
   rest: number
-  /** How far the bottle is off the net and in his hand (0..1). */
+  /** The bottle is in his hand (0 or 1). */
   holds: number
 }
 
 const sm = (a: number, b: number, x: number): number => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
 /** Up over a..b, held, down over c..d. */
 const held = (a: number, b: number, c: number, d: number, x: number): number => sm(a, b, x) * (1 - sm(c, d, x))
-
-/** The bottle: hand to the net top, up to the mouth and back, twice, and down again (s after the goal). */
-export const BOTTLE_S = { reach: [1.4, 2.5], grab: [2.45, 2.75], drink: [[2.9, 3.9, 5.1, 5.9], [6.4, 7.2, 8, 8.8]], put: [10.1, 10.4] } as const
 
 export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPose {
   const w = held(GOALIE_REACT_S.in[0], GOALIE_REACT_S.in[1], GOALIE_REACT_S.out[0], GOALIE_REACT_S.out[1], s)
@@ -109,20 +109,12 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
       break
     }
     case 'bottle': {
-      const B = BOTTLE_S
-      const reach = held(B.reach[0], B.reach[1], B.drink[0]![0], B.drink[0]![1], s) + held(B.drink[1]![2], B.drink[1]![3], 10.5, 11.5, s)
-      const drink = held(...(B.drink[0] as unknown as [number, number, number, number]), s) + held(...(B.drink[1] as unknown as [number, number, number, number]), s)
-      p.lift = drink
-      p.bodyTurn = back(1, 2.4) * (1 - 0.6 * drink)
-      p.holds = held(B.grab[0], B.grab[1], B.put[0], B.put[1], s)
-      p.hand = held(B.reach[0], B.reach[1], 10.5, 11.7, s)
-      p.at = p.hand > 0 ? (drink > 0 ? 'mouth' : 'net') : 'none'
+      // (goalie/drink.ts has all of him; this is how far along he is)
+      const d = drinkAt(s)
       p.tall = 0.8 * sm(1.2, 2.8, s)
-      p.spine = 0.1 - 0.16 * drink; p.chest = 0.08 - 0.1 * drink
-      p.headPitch = 0.22 * (1 - drink) - 0.36 * drink + 0.2 * held(8.6, 9.1, 9.8, 10.4, s)
-      p.trunkTurn = Math.min(1, reach) * 0.9; p.headTurn = Math.min(1, reach) * 0.6
-      // (the water off his face)
-      p.shake = 0.12 * Math.sin(2 * Math.PI * 1.1 * (s - 8.8)) * held(8.8, 9.2, 9.6, 10.1, s)
+      p.bodyTurn = sm(DRINK_S.turn, DRINK_S.turn + DRINK_S.take, s) * (1 - sm(DRINK_S.back, 12.1, s))
+      p.lift = d.lift; p.hand = d.over; p.at = d.lift > 0 ? 'mouth' : d.over > 0 ? 'net' : 'none'; p.holds = d.holds ? 1 : 0
+      p.headTurn = d.eyes; p.headPitch = -0.45 * d.back; p.shake = d.shake
       break
     }
   }

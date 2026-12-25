@@ -90,3 +90,24 @@ in one frame (2465 ft/s2). The cut move now runs up to the cut (225). Test: "nev
 The Director shows him from 5.4 to 8.6 s or from 8.6 to 10.7 s after the goal. The reactions held one pose through the first and were over before
 the second. Each is now a run of beats to 10.9 s (the net, the clock, the post, the bottle), with breath that calms and a slow shift of weight over
 all of it. All of it is a function of the seconds since the goal, so it is the same after a seek.
+
+## The water bottle (job 9)
+
+**The thing** is `src/render3d/bottle.ts`: 10.5 in tall, 3.2 in across, turned from a half-profile in code; the paint (green plastic with
+light through its edges, water that stays level however it is tipped, light band with two plain stripes, orange cap) is one shader,
+`bottleMaterial`. No brand anywhere. One full bottle and a holder hung on the crossbar per net; the bench, the penalty boxes and the men
+drinking on the bench share a 12-sided one (`lightBottleGeometry`), the shelf behind the boards has plain ones in `arenaFit.ts`.
+
+**The drinking** is `src/render3d/goalie/drink.ts`, a function of the seconds since the goal (`DRINK_S`) and of where the bottle stands
+from him. The mask stays down and he squirts through the cage: the mask is one mesh with the rest of his gear, and his skull is drawn in
+to fit it. The bottle hand is the BLOCKER hand: the trapper is a stiff shell and cannot close round anything. So the stick goes over
+into the glove first (`GoalieFrame.stick`: the stick stays where the blocker hand would have it) and the blocker hand is free
+(`GoalieFrame.free`: wrist and whole turn). While he has the bottle, the bottle is planned and the hand follows it, never the other way.
+The arms are solved from that by `poseGoalie`; any other solver can follow the same `free`.
+
+**The fist** in the model is closed tight on a thin shaft. `fistOpens` moves its points out round the bottle's waist (vertex attribute
+`fist`, uniform `uFist` on the goalie's gear material; the shadow does not follow it).
+
+**Where he stands** comes from his plan (`night.ts` `AfterGoal.at`), so his skates step there; `Track.exact` makes them arrive. By the
+left net he faces it, by the right one he stands side on, so that the broadcast side sees his face or his profile.
+At the last horn nothing is planned after the play, so that beaten goalie never gets the bottle (he looks into his net).

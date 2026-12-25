@@ -62,6 +62,9 @@ function lerpAt(f: Frames, a: number[], t: number): number {
   return a[i]! + (a[j]! - a[i]!) * clamp((t - f.t[i]!) / (f.t[j]! - f.t[i]!), 0, 1)
 }
 
+/** `at` = where he goes to stand for it; `take` and `back` = how long he takes to come round and to turn back (s). */
+export interface AfterGoal { yaw: number; from: number; to: number; at?: { x: number; z: number }; take?: number; back?: number }
+
 export interface NightInput {
   stream: GameStream
   side: 'home' | 'away'
@@ -72,7 +75,7 @@ export interface NightInput {
   /** Dead puck windows. */
   dead: ReadonlyArray<{ from: number; to: number }>
   /** After a goal against: how far he comes round on his skates (rad), and when, from the reaction chosen for it. */
-  turnAfter?: (goalT: number, yaw: number, x: number, z: number) => { yaw: number; from: number; to: number } | null
+  turnAfter?: (goalT: number, yaw: number, x: number, z: number) => AfterGoal | null
 }
 
 export function planNight(inp: NightInput): Night {
@@ -104,17 +107,24 @@ export function planNight(inp: NightInput): Night {
     tr.ready[i] = was + clamp(want - was, -DT / 0.9, DT / 0.45)
   }
   const goals = stream.flatMap((e) => (e.type === 'goal' && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
+  const after = new Map<object, AfterGoal>()
   for (const g of goals) {
     const t = playAbsT(g), i0 = Math.min(n - 1, Math.floor((t + 1.2) / DT)), turn = inp.turnAfter?.(t, tr.yaw[i0]!, tr.x[i0]!, tr.z[i0]!)
     if (!turn) continue
-    for (let i = i0; i < n && i * DT < t + turn.to + 1.4; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / 1.6) * (1 - smooth((s - turn.to) / 1.4)) }
+    after.set(g, turn)
+    if (turn.at) (tr.exact ??= []).push({ from: t + turn.from, to: t + turn.from + (turn.take ?? 1.6) + 0.6 })
+    const take = turn.take ?? 1.6, back = turn.back ?? 1.4
+    for (let i = i0; i < n && i * DT < t + turn.to + back; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / take) * (1 - smooth((s - turn.to) / back)) }
   }
 
   // beaten, he stays where he is until he is back on his feet and it is over: the sim already has him on the post after the puck in his net
   for (const g of goals) {
     const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), to = Math.min(D ? D.to - 2.5 : t + 9.8, t + (inp.turnAfter ? GOALIE_REACT_S.out[1] : 9.8))
-    const x0 = tr.x[i0]!, z0 = tr.z[i0]!
-    for (let i = i0; i < n && i * DT < to; i++) { tr.x[i] = x0; tr.z[i] = z0 }
+    const x0 = tr.x[i0]!, z0 = tr.z[i0]!, a = after.get(g)
+    for (let i = i0; i < n && i * DT < to; i++) {
+      const k = a?.at ? smooth((i * DT - t - a.from) / (a.take ?? 1.6)) : 0
+      tr.x[i] = x0 + ((a?.at?.x ?? x0) - x0) * k; tr.z[i] = z0 + ((a?.at?.z ?? z0) - z0) * k
+    }
   }
 
   const acts: Act[] = []
