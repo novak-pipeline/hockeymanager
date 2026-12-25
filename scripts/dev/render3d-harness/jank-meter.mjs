@@ -6,6 +6,7 @@
 // Prints the score (spikes on hands / feet / head per skater-minute), the worst causes and the worst switches;
 // --out writes jank-<seed>.json. --calibrate also prints the steady-skating acceleration percentiles the
 // thresholds were set from.
+import { realBody, stopOnStandIn } from './real-body.mjs'
 import { chromium } from 'playwright-core'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
@@ -25,8 +26,10 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 const page = await b.newPage({ viewport: { width: 960, height: 540 } })
 const errs = []
 page.on('pageerror', (e) => errs.push(String(e)))
+stopOnStandIn(page)
 await page.goto(`http://localhost:${port}/?hud=0&arena=0&w=960&h=540&seed=${seed}&engine=agent&model=${model}&${flag('q', '')}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 180000 })
+if (model === 'owner') await realBody(page)
 await page.waitForTimeout(1500)
 const t0 = Date.now()
 const res = await page.evaluate(async ({ modUrl, windows, secs, from, to, calibrate, rows }) => {

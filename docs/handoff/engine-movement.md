@@ -69,6 +69,58 @@ step, the engine's) and the moment he gets the puck. How far off the engine's pa
 
 **Measure it again.** `R3D_PORT=5210 node scripts/dev/render3d-harness/surge.mjs --seed=3 --men=p42:2539.4:2543.9 --spots=300,900,1500 --secs=45 --list=1`
 
+## Every man slowed and rushed at the engine's extra frames (25 December)
+
+**Cause.** `splineXY` (src/render2d/timeline.ts), which draws every skater and goalie between the engine's frames, took the frames as evenly spaced.
+The watched engine adds one at a catch, a contact and a release, as little as 0.05 s from the next (about 3,000 a game), so all men on the ice
+were drawn slow on one side of it and fast on the other: a man at a steady 20 ft/s went 10 to 21 in 0.13 s.
+
+**Fix.** The same curve on the frames' real times (`Gaps`). With even spacing it is the old curve. The puck, its height and the facings were
+already straight lines in real time, and are untouched.
+
+**Checked** over whole games (Node, seeds 3 and 5), old curve, then new. His speed's jump at a frame: 95% under 13 ft/s, then 0.3; 99% under 26,
+then 2. Past the ends of a step: the same (99.9% under 0.04 ft; the two steps over 0.5 ft in each game are there in both). Never further outside the
+boards than the engine's own frames. His distance to his puck in a catch strays 0.10 ft at the median, then 0.03. The fast full engine's
+stream (even frames): identical; the quick sim has no frames. `sampleAt` keeps no state, so seeking and slow replays read the same
+curve; a saved replay holds its frames with their times and gets the new one. Cost: 1 microsecond more a picture.
+
+**Drawn, a minute** (`surge.mjs`, 3 x 45 s, browser), 16a247fd, then this:
+
+| | seed 5 | seed 12 |
+|---|---|---|
+| surges, men without the puck (engine's line now) | 13.4, 6.1 (2.5) | 14.8, 8.4 (3.3) |
+| lurches, men without the puck | 6.1, 3.0 (1.8) | 5.1, 2.4 (2.3) |
+| surges, the carrier | 22, 18 (4) | 28, 27 (0) |
+| lurches, the carrier | 6.8, 5.8 (1.0) | 3.0, 1.5 (0) |
+
+**Still weak.** The carrier's surges hardly move: what is left there is mostly the drawing (his offset from the puck swings with the way he faces).
+
+**The measure was wrong until now.** `surge.mjs` cut a man's track where he got the puck and counted a false surge there. The surges in the table
+under "The lurch" are too high in every column, the engine's own too; its "engine's own line" is also the old curve. Seed 5 recounted, with
+the puck: before `backStep` 54 surges and 41 lurches a minute, with it 22 and 7.
+
+## The carrier swung round his puck in a turn (25 December)
+
+**Cause.** The renderer. How far he is drawn off the engine's spot (back from the puck, `carryStand`, and to its side, `carryAside`) is measured
+from the way he faces. In a turn those two feet were swung round with him, on top of his own speed. Seed 12, 934.6, p0: engine 7 to 15 ft/s, drawn 1 to 15.
+
+**Fix.** `carryOff` (rink3dRenderer.ts) keeps the offset on the ice, not in his frame; `offStep` (carryAside.ts, `CARRY_OFF`) lets it move at 2 ft/s at
+most, speeding up at 8 ft/s2. `offRoom` cuts it at up to 4 ft/s where it would stand him in another man or the boards, looking along the offset
+itself. Without that another man was within 2.5 ft for 2.1 to 3.0% of the time.
+
+**Measured** with `surge.mjs`, 3 x 45 s of each seed, 1b5bd75c, then this (the engine's own line). Tuned on seed 12; `offRoom` came from seed 5 and 12.
+
+| With the puck | seed 3 | seed 5 | seed 12 |
+|---|---|---|---|
+| surges a minute | 17.7, 12.2 (7.8) | 18.5, 6.8 (3.9) | 26.7, 10.4 (0) |
+| lurches a minute | 4.4, 2.2 (1.1) | 5.8, 1.9 (1.0) | 1.5, 0 (0) |
+| blade over 0.6 ft off the puck | 6%, 6% | 7%, 7% | 6%, 7% |
+| another man within 2.5 ft | 2.8%, 2.8% (1.9%) | 1.3%, 1.4% (1.1%) | 1.5%, 1.8% (1.0%) |
+
+**Still weak.** With a man closing from behind he is still pushed forward (seed 5, p12, 924.4 and 928.1). The rest are mostly the engine's own
+gains in speed, out of a tie-up or from a stand. A puck taken close to the feet reaches the blade about 0.1 s later
+than before (seed 12, 938, p38).
+
 ## Task 2: breakouts
 
 Not started. Read `docs/NHL-PLAY-STUDY.md` first (job 11, commit b8362f69, branch worktree-agent-a1cbb7f3f5a9397be). Its findings, not checked here: 9-10% of our passes start in the passer's own end (NHL 49%), over half our exits are cleared, and raising `DANGER_PLAY.clearPressure` alone makes him hold it and get hit rather than pass. It suggests pricing the clear as kept 25-30% (now 40%), then making the partner, wall winger and low centre passes worth it, and only then raising clearPressure.

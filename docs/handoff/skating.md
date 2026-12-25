@@ -287,3 +287,35 @@ goals and shots, so read only the first two columns:
 **Smallest change worth trying:** the last row, one line where `agentSim.ts` hands the command to `stepBody`. It gives about a fifth more
 long rides, but costs 0.8 ft/s of median speed, so it does NOT meet "no speeds touched". No small change found reaches 54%. My reading,
 not measured: the places the men are sent to keep moving, so their legs do too. The real cure would then be a change to how often off-puck men are given a new place to be.
+
+## Round 10 (25 December): the lurch
+
+Max saw "the sort of lurching forward movement". The cause was in `core.ts`: hip height, back angle and depth all followed `need`, his fast
+effort, which goes up and down with every push. The legs still take `need`. Everything about how deep he sits takes the slow follow:
+
+- `s.seat`: his effort, half-life `CORE.seatS` (0.4 s). A stop holds it.
+- `s.down`: how far he is from standing to skating. **The curve comes before the wait.** `sm(seat * 1.5)` after a slow follow is quick again: it
+  took the back from 20 to 50 degrees in 0.3 s. Any new weight that follows `seat` has to be built the same way.
+- `s.beat`: the small nod with each push, from the push's own phase, so the slow follow does not flatten the stride.
+- A planted skate left behind no longer holds his hips down (`CORE.trail`).
+
+Merged base 89b90990 -> da080a26, men without the puck. Lurches a minute (`lurch.mjs`, 45 s from 400), seeds not tuned on:
+
+| seed | 60 | choppy |
+|---|---|---|
+| 8 | 10.3 -> 4.4 | 10.5 -> 5.3 |
+| 31 | 10.4 -> 1.1 | 11.2 -> 2.0 |
+
+Seed 58, back 15 degrees deeper within 0.3 s: 140 -> 57 times. Swing per push 2.2 -> 2.5 degrees; NHL film says 13, so a fuller stride is the
+next step. Those counts are job 11's `lean-trace.mjs`.
+
+Skates, after that:
+
+- A skate in the air is where the leg let it be (`Eased.shift`, `CORE.shortFt`). Before, the hidden one ran up to 1.4 ft past the leg and snatched it in.
+- A skate the hips have turned away from stays off the ice `CORE.skimS`. Before, it went up and down every other picture.
+- Neither skate leaves the ice while the other is up (`waits` in `skate()`).
+
+**The harness can draw the wrong man.** With `?model=owner` and no owner files it used to fall back silently to the stand-in. Now it stops
+(`real-body.mjs`); a copy of the tree needs the owner folder in vite's `fs.allow`.
+
+Open: `need` still takes the drawn speed, not the engine's; a skate can still jump when it is planted or let go (seed 12 p41 57.43, p1 25.78).

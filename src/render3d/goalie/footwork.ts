@@ -18,7 +18,7 @@ export interface Track {
 }
 export interface Spot { x: number; z: number; yaw: number; w: number }
 export type StepKind = 'shuffle' | 'push' | 'cut' | 'pivot' | 'skate' | 'jump'
-export interface Step { a: number; b: number; from: Spot; to: Spot; kind: StepKind; /** +1 = to his left. */ side: 1 | -1; /** Straight-line ground covered (ft). */ d: number }
+export interface Step { a: number; b: number; from: Spot; to: Spot; kind: StepKind; /** +1 = to his left. */ side: 1 | -1; /** Straight-line ground covered (ft). */ d: number; /** He comes round on his knees in it: a push of one skate about the other knee. */ knees?: true }
 
 export const FOOTWORK = {
   /** He lets the play get this far off him before he moves (ft), set and easy; and this far round (rad). */
@@ -34,6 +34,8 @@ export const FOOTWORK = {
   /** Half the width of his stance, easy and set (ft). */
   half: [0.7, 0.98] as const,
   toe: 0.3,
+  /** On his knees: a turn past `from` is a push, no further round than `most` in one (rad), and takes `base` + its size over `rate` (s, rad/s). */
+  knees: { from: 0.4, most: 1.15, base: 0.16, rate: 3 },
 }
 
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
@@ -49,7 +51,8 @@ export function sample(a: Float32Array, tr: Track, t: number): number {
   return i < 0 ? a[0]! : a[i]! + (a[i + 1]! - a[i]!) * (f - i)
 }
 
-export function planSteps(tr: Track): Step[] {
+/** `low` = when he is down on his knees. */
+export function planSteps(tr: Track, low: ReadonlyArray<{ from: number; to: number }> = []): Step[] {
   const F = FOOTWORK, out: Step[] = [], end = (tr.n - 1) * tr.dt
   const spot = (t: number): Spot => { const r = sample(tr.ready, tr, t); return { x: sample(tr.x, tr, t), z: sample(tr.z, tr, t), yaw: sample(tr.yaw, tr, t), w: F.half[0] + (F.half[1] - F.half[0]) * r } }
   let cur = spot(0), t = 0
@@ -85,10 +88,19 @@ export function planSteps(tr: Track): Step[] {
       b = t + clamp((F.base + F.perFt * d) * (fore ? 1.5 : 1) * (1.45 - 0.45 * r), F.min, F.max)
       to = spot(Math.min(end, b))
     }
+    // (down on his knees he comes round a push at a time, not like a turntable)
+    let round = wrap(to.yaw - cur.yaw)
+    const knees = Math.abs(round) > F.knees.from && low.some((e) => t >= e.from && t < e.to)
+    if (knees) {
+      round = clamp(round, -F.knees.most, F.knees.most)
+      b = Math.max(b, t + F.knees.base + Math.abs(round) / F.knees.rate)
+      to = { ...spot(Math.min(end, b)), yaw: cur.yaw + round }
+      d = Math.hypot(to.x - cur.x, to.z - cur.z)
+    }
     const lat = (to.x - cur.x) * Math.cos(cur.yaw) - (to.z - cur.z) * Math.sin(cur.yaw)
     const kind: StepKind = d < 0.22 ? 'pivot' : fore ? 'cut' : Math.abs(lat) > F.long ? 'push' : 'shuffle'
     const side: 1 | -1 = kind === 'cut' ? (out.length % 2 ? 1 : -1) : kind === 'pivot' ? (wrap(to.yaw - cur.yaw) >= 0 ? 1 : -1) : lat >= 0 ? 1 : -1
-    out.push({ a: t, b, from: cur, to, kind, side, d })
+    out.push({ a: t, b, from: cur, to, kind, side, d, ...(knees ? { knees } : {}) })
     cur = to; t = b
   }
   return out

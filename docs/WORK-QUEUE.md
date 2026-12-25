@@ -246,6 +246,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     Possible later step: editing inside a running career (it would undo Ironman and the scouting fog).
 19. [x] Hockey soul leftovers (2026-09-26), four of five BUILT 2026-12-23: outdoor games, goalie confidence, lasting marks
     EXPANSION DRAFT: AFTER RELEASE (Max 2026-12-23: "wait on expansion plans"). The plan stays in docs/HOCKEY-SOUL.md; build nothing of it before 1.0.
+     OWN MATH FUNCTIONS IN THE ENGINE: LATER (found 2026-12-25 by job 4): log, exp, sin, cos, atan2 and acos differ in the last digit between V8 versions, so after an Electron update the same save may play its NEXT game differently (saved replays hold the play itself and are safe; nothing breaks). Our own versions would cure it, but every seeded game changes once and calibration must be rerun. Until then: do not update Electron close to the release without a full calibration run.
     from events, old players on staff. Audit table, how each works and how often it happens: docs/HOCKEY-SOUL.md.
     [ ] The expansion draft is a one-page plan there: it needs a 33rd club. Max to say whether it is for 1.0 or after release.
     Found on the way, not touched: an injury heals by the league day, so a man listed as out 27 games misses about 13.

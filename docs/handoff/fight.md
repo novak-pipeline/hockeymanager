@@ -17,11 +17,17 @@ until each is led off. The gear lies where it fell until the next faceoff.
 - He comes in along the boards and turns in square to his door. Straight at it, the second fighter ran through the boards beside it and came back.
 - A led man goes at 10 ft/s with his linesman beside him, others at 14; both faster only if the stoppage is short (it was 21 for all).
 - Seeds 42 and 7: 15 men, each through his own door within 0.2 ft of its middle, 12 to 18 ft/s at the top.
+- He faces the way he skates (`pose.ts` `facingTarget`, `ahead`). The rule for a defender backing up in front of the puck held for him too, and he
+  went backwards in 67% of his moving frames; now 2%, while he turns. Men changing at the bench: 11% to 3%. Film: `fight-film.mjs --pen=<s of play>`.
+- Sometimes nobody goes: the call was delayed and he changed before the whistle (seed 42, 567.8 s; 2 of 236 minors in 30 games). The hockey is right;
+  the picture shows no man skating from the bench to the box.
 - **A trap for test cameras:** the game does not draw the bodies of men its own camera does not see (`lessWork.ts` `Parked`), only their shadows on the
   ice. A second camera then shows dark patches and no men. Call `R.parked.sort(cam, R.menOnIce())` first, as `fight-film.mjs` does.
 
 **Falls short**
 - The game's camera waits at the next faceoff circle while the two are led off (seed 42, about 32.6 s after the drop on): nobody sees it.
+- An ordinary penalty: the camera is at the next dot too, and he is seen for the first 2 to 3 s only.
+- He brushes the linesman standing by the box door (seed 7, 1476.2 s, 7 s after the call), and that man has no stick though his hands hold one.
 - The dropped stick turns level in one picture as it leaves his hands, and falls flat.
 - Skates pass through gear on the ice.
 - The older bodies still drop blocks.

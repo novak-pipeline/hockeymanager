@@ -78,7 +78,21 @@ export interface NightInput {
   turnAfter?: (goalT: number, yaw: number, x: number, z: number) => AfterGoal | null
 }
 
-export function planNight(inp: NightInput): Night {
+/** When either skate of his is off the ice he stands on, from the plan of his body: down, or half up. */
+function lowOf(body: readonly Key[]): Array<{ from: number; to: number }> {
+  const out: Array<{ from: number; to: number }> = []
+  let from: number | null = null
+  for (const k of body) {
+    const low = k.shape !== null && Math.min(k.shape.L.flat, k.shape.R.flat) < 0.5, at = k.at - k.take / 2
+    if (low) from ??= at
+    else if (from !== null) { out.push({ from, to: at }); from = null }
+  }
+  if (from !== null) out.push({ from, to: Infinity })
+  return out
+}
+
+/** `low` = when he is down, known from a first plan: his feet are planned again with it (footwork.ts). */
+export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; to: number }>): Night {
   const { stream, side, mine, dead } = inp
   const style = styleOf(inp.id ?? side)
   // (his own dice: the two of them never do the same thing at the same whistle)
@@ -129,7 +143,7 @@ export function planNight(inp: NightInput): Night {
 
   const acts: Act[] = []
   const life = planLife(style, tr, dead, goals.map((g) => playAbsT(g)), end)
-  const steps = planSteps(tr)
+  const steps = planSteps(tr, low)
   const night: Night = { style, track: tr, steps, body: [], hands: [], holds: [], acts }
   const puckAt = (t: number): V => [lerpAt(f, f.px, t), lerpAt(f, f.py, t), lerpAt(f, f.pz, t)]
   const near = (t: number): number => { const p = puckAt(t), e = Math.sign(sample(tr.x, tr, t)) || 1; return Math.hypot(p[0] - e * NET, p[2]) }
@@ -376,7 +390,7 @@ export function planNight(inp: NightInput): Night {
   } })
   jobs.sort((a, b) => a.t - b.t)
   for (const j of jobs) j.run()
-  return night
+  return low ? night : planNight(inp, lowOf(night.body))
 }
 
 /** Is this goal in the net he stands in? */
@@ -534,9 +548,29 @@ function channel(list: Key[], t: number, live: Shape): { a: Shape; b: Shape; k: 
   return { a: was, b: next.shape ?? live, k: mj((t - next.at + next.take) / next.take) }
 }
 
+/**
+ * Coming round on his knees: the skate on the far side comes up under him and is planted, and he pushes himself round the other knee with it,
+ * head and shoulders ahead of his hips. That skate stands still on the ice while he turns.
+ */
+function kneeTurn(body: Shape, st: Stand, t: number): Shape {
+  const s = st.step
+  if (!s?.knees) return body
+  const turn = wrap(s.to.yaw - s.from.yaw), o = Math.sign(turn), k = smooth((t - s.a) / 0.15) * (1 - smooth((t - s.b + 0.17) / 0.17)) * clamp(1 - body[o > 0 ? 'L' : 'R'].flat, 0, 1)
+  if (k <= 0) return body
+  const up = o > 0 ? SHAPES.KNEE_R! : SHAPES.KNEE_L!, side = o > 0 ? 'R' : 'L', l = up[side], left = wrap(s.from.yaw + turn / 2 - st.yaw)
+  const round = (p: V, a: number): V => { const c = Math.cos(a), n = Math.sin(a); return [p[0] * c + p[2] * n, p[1], p[2] * c - p[0] * n] }
+  // (and he goes off it: it stays where it is on the ice, as far as the leg reaches)
+  let gx = (s.from.x + s.to.x) / 2 - st.x, gz = (s.from.z + s.to.z) / 2 - st.z
+  const far = Math.max(1, Math.hypot(gx, gz) / 0.55), c = Math.cos(st.yaw), n = Math.sin(st.yaw), a = round(l.a, left)
+  gx /= far; gz /= far
+  a[0] += gx * c - gz * n; a[2] += gx * n + gz * c
+  const push = { ...up, back: [0.34, 0.32 * o, 0] as V, look: [0.45 * o, 0.12] as [number, number], [side]: { ...l, a, k: round(l.k, left * 0.6), f: round(l.f, left), toe: l.toe + left } }
+  return blend(body, push, k, k, 0)
+}
+
 export function shapeAt(n: Night, t: number, st: Stand): Shape {
   const live = stance(n, t, st), B = channel(n.body, t, live), H = channel(n.hands, t, live)
-  const body = blend(B.a, B.b, B.k), hands = blend(H.a, H.b, 0, 0, H.k)
+  const body = kneeTurn(blend(B.a, B.b, B.k), st, t), hands = blend(H.a, H.b, 0, 0, H.k)
   return { ...body, glove: hands.glove, block: hands.block, heel: hands.heel, ice: hands.ice }
 }
 
