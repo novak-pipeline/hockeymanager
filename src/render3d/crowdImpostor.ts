@@ -35,7 +35,11 @@ export const NEAR_SIDE_ROWS = [[7.1, -0.5], [9.2, 1.0]] as const
 export const NEAR_ROWS = `bool nearRowHidden(vec3 seat, vec3 facing, vec3 cam) {
   return seat.y < 4.0 && seat.z < -16.0 && abs(cam.y) < 28.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
 }
-bool wideCam(vec3 cam) { return cam.z < -60.0 && abs(cam.y) > 28.0; }
+// (the overhead camera leans in from this side, higher up and further in: the rows stay down for it too)
+float wideFrom(vec3 cam) { return abs(cam.y) > 50.0 ? -20.0 : -60.0; }
+bool wideCam(vec3 cam) { return cam.z < wideFrom(cam) && abs(cam.y) > 28.0; }
+// the timekeepers between the penalty boxes: they covered the man with the puck at the red line, so for these cameras they are not there
+bool atDesk(vec3 p, vec3 cam) { return wideCam(cam) && abs(p.x) < 3.5 && p.y < 1.0 && abs(p.z + 45.4) < 0.6; }
 // they are down in a well for the wide camera; for every other one they sit up at the glass like the rows across the ice:
 // x: how far they come in toward the boards, y: how far up
 vec2 nearRowUp(vec3 seat, vec3 cam) {
@@ -43,11 +47,11 @@ vec2 nearRowUp(vec3 seat, vec3 cam) {
 }
 // everybody in the lower bowl with his back to the wide camera: between it and the ice
 bool nearRowSits(vec3 seat, vec3 facing, vec3 cam) {
-  return seat.y < 30.0 && seat.z < -16.0 && cam.z < -60.0 && cam.y > 28.0 && dot(normalize(cam.xz - seat.xz), facing.xz) < -0.2;
+  return seat.y < 30.0 && seat.z < -16.0 && cam.z < wideFrom(cam) && cam.y > 28.0 && dot(normalize(cam.xz - seat.xz), facing.xz) < -0.2;
 }
 // while the wide camera is on, the lower bowl under it sits this much lower (ft): its front rows' heads were over the boards
 float nearDrop(vec3 p, vec3 cam) {
-  return p.y < 30.0 && cam.z < -60.0 && cam.y > 28.0 ? ${NEAR_BOWL_DROP_FT.toFixed(1)} * smoothstep(16.0, 40.0, -p.z) : 0.0;
+  return p.y < 30.0 && cam.z < wideFrom(cam) && cam.y > 28.0 ? ${NEAR_BOWL_DROP_FT.toFixed(1)} * smoothstep(16.0, 40.0, -p.z) : 0.0;
 }`
 
 /** A seated fan from his seat's floor to the top of the tallest head (ft, along the card he is drawn on), and half his width. */
@@ -601,6 +605,7 @@ varying vec3 vTorch;`)
   float pose = fanPose(a, h, aInfo.y, aMore, fwd.xz, sits, 0.0, lift);
   float here = fanWalk(a, fwd, h, aMore);
   if (a.y >= 4.0) a.y -= nearDrop(a, uCamPos);
+  if (atDesk(a, uCamPos)) a.y -= 9.0;
   if (sits) a.y -= NEAR_SINK;
   float bob = sin(uTime * (0.55 + h) + h * 40.0) * 0.03 + lift;
   // up from behind the row in front of him, down the same way

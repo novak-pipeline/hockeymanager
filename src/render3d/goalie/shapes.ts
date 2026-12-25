@@ -51,6 +51,8 @@ export interface Shape {
   /** The stick's heel. `ice` = 1: it is slid along its line until the blade is on the ice. */
   heel: V
   ice: number
+  /** How far up the shaft from the top of the paddle the hand has slid (ft): a man who stands straight has the blade on the ice no other way. */
+  grip?: number
 }
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
@@ -66,7 +68,7 @@ export function blend(a: Shape, b: Shape, lower: number, trunk = lower, hands = 
     back: mixV(a.back, b.back, trunk), look: [mix(a.look[0], b.look[0], trunk), mix(a.look[1], b.look[1], trunk)], eyes: mix(a.eyes, b.eyes, trunk),
     L: leg(a.L, b.L, lower), R: leg(a.R, b.R, lower),
     glove: hand(a.glove, b.glove, hands), block: hand(a.block, b.block, hands),
-    heel: mixV(a.heel, b.heel, hands), ice: mix(a.ice, b.ice, hands),
+    heel: mixV(a.heel, b.heel, hands), ice: mix(a.ice, b.ice, hands), grip: mix(a.grip ?? 0, b.grip ?? 0, hands),
   }
 }
 
@@ -112,6 +114,13 @@ export const WATCH: Shape = withPart(EASY, {
   hip: [0, 3.02, -0.3], hipR: [0.26, 0, 0], back: [0.18, 0, 0],
   glove: { p: [1.2, 2.72, 0.85], g: [0.5, 0.2, 0.7], n: [-0.45, -0.25, 0.9], e: [0.6, -0.9, -0.45] },
   block: { p: [-1.25, 2.42, 0.85] },
+})
+
+/** Nearly straight, his knees soft, the blade on the ice and his hand up the shaft: the play is at the other end. */
+export const STAND: Shape = withPart(EASY, {
+  hip: [0, 3.25, -0.12], hipR: [0.16, 0, 0], back: [0.14, 0, 0], grip: 0.85,
+  glove: { p: [0.95, 3.3, 0.8], g: [0.1, -0.7, 0.7], n: [-0.6, -0.2, 0.75], e: [0.7, -0.7, -0.6] },
+  block: { p: [-1.1, 3.3, 0.75] }, heel: [-0.6, 0.02, 1.5],
 })
 
 /** Bent over with his hands on his pads: a long stoppage. */

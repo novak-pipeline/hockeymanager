@@ -319,18 +319,15 @@ describe('cameraTargetFor', () => {
     expect(b.lz - a.lz).toBeLessThan(40)
   })
 
-  it('overhead: very high y (≥110), centered, pz = 0', () => {
-    const t = cameraTargetFor('overhead', 0)
-    expect(t.py).toBeGreaterThanOrEqual(110)
-    expect(t.pz).toBe(0)
-    // Look-at should be near ground center
+  // (closer, and leaning in from the near side since 2026-12-25: camera/overhead.test.ts)
+  it('overhead: high over the play, looking down at the ice a little from the near side', () => {
+    const t = cameraTargetFor('overhead', 30)
+    expect(t.py).toBeGreaterThan(50)
+    expect(t.pz).toBeLessThan(t.lz)
+    expect(t.lz - t.pz).toBeLessThan(t.py)
+    expect(t.lx).toBe(30)
+    expect(t.px).toBe(t.lx)
     expect(t.ly).toBe(0)
-    expect(t.lz).toBe(0)
-  })
-
-  it('overhead: slight x-follow (10% amplitude)', () => {
-    const t = cameraTargetFor('overhead', 80)
-    expect(t.px).toBeCloseTo(80 * 0.10, 4)
   })
 
   it('endzone side=-1: camera behind negative-X net, looking positive-X', () => {
