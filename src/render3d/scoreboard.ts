@@ -382,7 +382,7 @@ export class Scoreboard {
   private ticked(clock: string): boolean {
     if (!this.renderer || !canPut(this.renderer, this.liveTex)) return false
     const parts = this.strips.map((e, i) => {
-      const c = CLOCKS[i]!, x = e.getContext('2d', { willReadFrequently: true })!
+      const c = CLOCKS[i]!, x = e.getContext('2d')! // (the big canvas's own kind: the reading kind draws the figures a shade beside)
       x.setTransform(1, 0, 0, 1, -c.x, -c.y)
       x.fillStyle = '#0c1018'
       x.fillRect(c.x, c.y, c.w, c.h)
