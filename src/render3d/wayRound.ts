@@ -3,8 +3,8 @@
  * officials) skated straight through whoever was there. They look ahead as a skater does: whom do I meet within a second or so
  * if we both go on like this, and how near? Then they bend their path by just enough, the sooner the gentler. Pure math.
  */
-/** `path` = where the play has him over the next second or so (seconds from now), if it is known: men curl, a straight guess is wrong. */
-export interface OnIce { x: number; z: number; vx: number; vz: number; path?: ReadonlyArray<{ t: number; x: number; z: number }> }
+/** `room` = how much he leaves this one (ft), if not the usual; only as they pass, never pushed off him where both stand. `path` = where the play has him over the next second or so (seconds from now), if it is known: men curl, a straight guess is wrong. */
+export interface OnIce { x: number; z: number; vx: number; vz: number; path?: ReadonlyArray<{ t: number; x: number; z: number }>; room?: number }
 
 export const WAY_ROUND = {
   /** How far ahead he looks (s). */
@@ -42,16 +42,17 @@ function meeting(me: OnIce, vx: number, vz: number, o: OnIce): { miss: number; t
 export function wayRound(me: OnIce, others: ReadonlyArray<OnIce>, room: number = WAY_ROUND.roomFt, side: 1 | -1 = 1): { x: number; z: number } {
   const ways: Array<{ x: number; z: number }> = []
   for (const o of others) {
-    const m = meeting(me, me.vx, me.vz, o)
-    if (m.miss >= room) continue
+    const m = meeting(me, me.vx, me.vz, o), wide = o.room ?? room
+    if (m.miss >= wide) continue
     if (m.t < 0.05 || m.u < 0.5) {
+      if (o.room) continue
       // (on top of him already, or going away from him: apart, gently)
       const rx = me.x - o.x, rz = me.z - o.z, d = Math.hypot(rx, rz), push = (room - d) * 1.5
       ways.push(d > 1e-3 ? { x: (rx / d) * push, z: (rz / d) * push } : { x: side * push, z: 0 })
       continue
     }
     for (const s of [side, -side]) {
-      const by = (s * room - m.side) / Math.max(0.1, m.t)
+      const by = (s * wide - m.side) / Math.max(0.1, m.t)
       ways.push({ x: (-m.uz / m.u) * by, z: (m.ux / m.u) * by })
     }
   }
@@ -62,7 +63,7 @@ export function wayRound(me: OnIce, others: ReadonlyArray<OnIce>, room: number =
     const l = Math.hypot(w.x, w.z), k = l > WAY_ROUND.most ? WAY_ROUND.most / l : 1
     const x = w.x * k, z = w.z * k
     let cost = l * k
-    for (const o of others) cost += 10 * Math.max(0, room * 0.95 - meeting(me, me.vx + x, me.vz + z, o).miss)
+    for (const o of others) cost += 10 * Math.max(0, (o.room ?? room) * 0.95 - meeting(me, me.vx + x, me.vz + z, o).miss)
     if (cost < least - 1e-6) { least = cost; best = { x, z } }
   }
   return best

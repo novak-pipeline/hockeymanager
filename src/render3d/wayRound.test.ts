@@ -35,6 +35,12 @@ describe('the way round other people', () => {
   it('nobody near his path: he does not swerve', () => {
     expect(wayRound({ x: 0, z: 0, vx: 0, vz: 25 }, [{ x: 8, z: 10, vx: 0, vz: 0 }, { x: 0, z: -4, vx: 0, vz: 0 }])).toEqual({ x: 0, z: 0 })
   })
+  it('one who asks for more room gets it as he is passed, and is not pushed off where both stand', () => {
+    const at = { x: 0.5, z: 12, vx: 0, vz: 0 }, me = { x: 0, z: 0, vx: 0, vz: 12 }
+    const near = wayRound(me, [at]), wide = wayRound(me, [{ ...at, room: 4.5 }])
+    expect(Math.abs(wide.x)).toBeGreaterThan(Math.abs(near.x) + 1)
+    expect(wayRound({ x: 0, z: 0, vx: 0, vz: 0 }, [{ x: 2, z: 0, vx: 0, vz: 0, room: 4.5 }])).toEqual({ x: 0, z: 0 })
+  })
   it('an official who stands still gets out of the way of a man coming at him', () => {
     for (const vx of [18, 25, 30]) {
       const w = newWalk(0, 39, 0), man = { x: -40, z: 39.5, vx, vz: 0 }
