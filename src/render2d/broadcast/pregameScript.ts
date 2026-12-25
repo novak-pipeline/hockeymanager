@@ -102,7 +102,8 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
       const f = stream.find((e) => e.type === 'frame'), ids = f && f.type === 'frame' ? f.home.map((q) => q.player as string) : [], intros = SHOW_SECS.full.ceremony![0]
       ids.forEach((id, i) => {
         const man = ctx.players[id], from = callAt(i, ids.length, intros), to = i + 1 < ids.length ? callAt(i + 1, ids.length, intros) : intros
-        if (man) out.push({ at: p.from + from, hold: to - from - 0.3, data: { kind: 'manPlate', playerId: id, kicker: 'Starting for ' + ctx.homeName, facts: [] } })
+        // (gone before the picture cuts to the next man, which is 0.35 s ahead of his name)
+        if (man) out.push({ at: p.from + from, hold: to - from - 0.65, data: { kind: 'manPlate', playerId: id, kicker: 'Starting for ' + ctx.homeName, facts: [] } })
       })
     }
   }

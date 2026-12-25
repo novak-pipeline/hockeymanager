@@ -55,6 +55,11 @@ const faceOf = (p: HalfPlan, id: string) => (s: number): number => p.yaw[p.ids.i
 const ease = (x: number): number => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
 
 export function planShow(inp: ShowInput): Show {
+  const steps = planShowSteps(inp)
+  for (;;) { const r = steps.next(); if (r.done) return r.value }
+}
+/** The same in small pieces, so that it can be worked out while the viewer still chooses how to watch. */
+export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undefined> {
   const rng = mulberry32(inp.seed ^ 0x9e37), look = mulberry32(inp.seed ^ 0x3c6e) /* the cameras' own dice: what is filmed never changes what is done */, one = <T>(l: readonly T[]): T => l[Math.floor(rng() * l.length)]!
   const order = runningOrder(inp.length, !!inp.rookie).filter((o) => !inp.only || o.name === inp.only)
   const skip = inp.only ? order[0]?.from ?? 0 : 0
@@ -64,6 +69,7 @@ export function planShow(inp: ShowInput): Show {
   const half = (side: 'home' | 'away', drills: Drill[], secs: number, ids = clubs[side].ids): HalfPlan =>
     planHalf({ ids, goalie: clubs[side].goalie, end: clubs[side].end, lefty: inp.lefty, side, seed: Math.floor(rng() * 1e9), gateZ: (Math.sign(clubs[side].end * clubs[side].gate.z) || 1) as -1 | 1, drills: drills.map((drill) => ({ drill, secs: secs / drills.length })) })
   for (const o of order) {
+    yield
     const secs = o.to - o.from
     // shots of one part: shares of its time
     const film = (list: Array<{ share: number; name: string; cam: ShowShot3['cam'] }>): void => {
@@ -122,6 +128,7 @@ export function planShow(inp: ShowInput): Show {
         club(from, to)
       }
       for (let i = 0; i + 1 < cuts.length; i++) {
+        yield
         const from = cuts[i]!, to = cuts[i + 1]!, card = mine.find((c) => c.at >= from - 0.01 && c.at < to), who = card?.ids ?? [], half2 = (from + to) / 2
         if (who.length >= 2) { man(who[0]!, from, half2); man(who[1]!, half2, to) }
         else if (who.length === 1) man(who[0]!, from, to)
@@ -151,12 +158,13 @@ export function planShow(inp: ShowInput): Show {
       parts.push({ name: 'ceremony', from: o.from, to: o.to, officials: true, home: H, away: V })
       const e = clubs.home.end, N = H.ids.length, x = e * BLUE_FT
       const calls = H.ids.map((id, i) => ({ id, at: callAt(i, N, intros) }))
-      calls.forEach((c, i) => {
+      for (const [i, c] of calls.entries()) {
+        yield
         const from = i === 0 ? 0 : c.at - 0.35, to = i + 1 < N ? calls[i + 1]!.at - 0.35 : intros
         // (from wherever nobody already on the line, or on his way to it, is between him and the lens)
         const cam = manShot(all, trackOf(H, c.id, 0.4), c.id, from, to, look, i % 2 === 0 ? { dist: [15, 18, 21], high: [5, 8], stay: true, fov: 30, yaw: faceOf(H, c.id) } : { dist: [11, 14], high: [4.6], fov: 34, yaw: faceOf(H, c.id) }).cam
         shots.push({ from: o.from + from, to: o.from + to, name: `intro-${i}`, cam, about: c.id, rule: 'man' })
-      })
+      }
       const a = o.from + intros
       shots.push({ from: a, to: a + anthem * 0.52, name: 'anthem-line', cam: move([x - e * 15, 5.3, -19], [x, 4.3, -8], [x - e * 15, 5.3, -9], [x, 4.3, 2], 34) })
       shots.push({ from: a + anthem * 0.52, to: a + anthem - 0.9, name: 'anthem-wide', cam: move([e * 64, 19, -36], [e * 6, 0, 3], [e * 60, 18, -36], [e * 4, 0, 3], 42) })
@@ -177,10 +185,31 @@ export function planShow(inp: ShowInput): Show {
     }
     return out
   }
+  /**
+   * One of the four lamps works for the camera in the light show: from behind the lens onto whoever is nearest to it (they pass, so
+   * it is their middle, the near ones counting most). A man close by with only the bright ice behind him is a black hole in the picture.
+   */
+  const lensLight = (s: number, t: number, p: ShowPart): Spot | null => {
+    const q = shots.find((c) => s >= c.from && s < c.to)
+    if (!q) return null
+    const c = q.cam(t, (s - q.from) / (q.to - q.from)), dx = c.lx - c.px, dz = c.lz - c.pz, L = Math.hypot(dx, dz) || 1
+    let n = 0, x = 0, z = 0
+    for (const m of menOf([p.home, p.away], clubs)(t)) {
+      const far = ((m.x - c.px) * dx + (m.z - c.pz) * dz) / L, w = far > 3 ? 1 / Math.hypot(m.x - c.px, m.z - c.pz) ** 4 : 0
+      n += w; x += m.x * w; z += m.z * w
+    }
+    if (!n) return null
+    x /= n; z /= n
+    return { x: c.px - (dx / L) * 34, z: c.pz - (dz / L) * 34, ax: x, az: z, wide: 34, k: 0.8, color: W, beam: 0 }
+  }
   const light = (s: number): LightState => {
     const o = order.find((q) => s < q.to) ?? order[order.length - 1]!, t = s - o.from, len = o.to - o.from, next = order[order.indexOf(o) + 1]
     if (o.name === 'warmup') return { dark: 0.2, bowl: 0.62, picture: 0, s: 0, spots: [] } // (the ice is lit, the seats are not yet)
-    if (o.name === 'lights') return { dark: 1, picture: 0.62 * ease(t / 0.8), s: t + (len < 6 ? 0.8 : 0), spots: roam(t) }
+    if (o.name === 'lights') {
+      const spots = roam(t), key = lensLight(s, t, parts.find((q) => q.name === 'lights')!)
+      if (key) spots[0] = key
+      return { dark: 1, picture: 0.62 * ease(t / 0.8), s: t + (len < 6 ? 0.8 : 0), spots }
+    }
     if (o.name === 'rookie') {
       const p = parts.find((q) => q.name === 'rookie')!, r = inp.rookie!, at = trackOf(p[r.side], r.id, 0.3)(t), e = clubs[r.side].end, up = next ? ease((t - (len - 2.6)) / 2.2) : 0
       return { dark: 1 - 0.8 * up, bowl: 1 - 0.38 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
