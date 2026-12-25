@@ -319,3 +319,13 @@ Skates, after that:
 (`real-body.mjs`); a copy of the tree needs the owner folder in vite's `fs.allow`.
 
 Open: `need` still takes the drawn speed, not the engine's; a skate can still jump when it is planted or let go (seed 12 p41 57.43, p1 25.78).
+
+### Later the same day
+
+- The nod of the trunk with a push is as big as the push (`l.amp` in `pushing`): job 11 made easy pushes smaller, and the nod had stayed full.
+  Quick leans 1.06 -> 0.80 a man-minute on the tuned replays, nothing worse on seed 64. Hard to see.
+- With the climb over the boards (e8d6f00f) hand jerks are higher on every seed (64: 3.5 -> 6.2, 5: 1.3 -> 6.3, 23: 1.0 -> 2.8, 11: 1.0 -> 4.6 a minute).
+  Nearly all of it is 196.6 then 191.9 at the switch from arriving to play. Compare skating with `jank-meter.mjs --joint=hand`, which names each one.
+- Clip-through, seed 58: skaters 0.97 -> 0.71% of their frames; goalies 2 of 735 -> 332 of 1599. Read the two apart.
+- **Restart the harness server after every merge.** With HARNESS_NO_HMR=1 it went on serving an old climb.ts next to new files, and two
+  verdicts were given on that mix.

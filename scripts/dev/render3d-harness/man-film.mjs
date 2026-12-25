@@ -38,7 +38,7 @@ await p.evaluate(({ S, wide, black, pace, ms }) => {
     wide,
     start(t) { R.seekFraction(Math.max(0, t) / window.__duration); R.setSpeed(1); R.play() },
     step(id, draw, side) {
-      const gap = gapMs(); R.animLoop((now += gap)); const m = [...R.homePoses, ...R.awayPoses].find((q) => q.playerId === id); if (!draw || !m) return null
+      const gap = gapMs(); R.animLoop((now += gap)); if (R.lensPass) R.lensPass.enabled = false /* (it was focused for the game's camera, not for ours) */; const m = [...R.homePoses, ...R.awayPoses].find((q) => q.playerId === id); if (!draw || !m) return null
       for (const o of [m.rig.mesh, m.rig.stick?.blade, m.rig.visorMesh]) if (o) o.visible = true // (the game leaves out men its own camera does not see: lessWork.ts)
       const C = R.camera, keep = [C.position.clone(), C.quaternion.clone(), C.fov], x = m.worldX.pos, z = m.worldZ.pos
       // (from the first side whose spot is on the ice)
