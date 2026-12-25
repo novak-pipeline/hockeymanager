@@ -107,6 +107,13 @@ export const EASY: Shape = {
   heel: [-0.45, 0.02, 1.85], ice: 1,
 }
 
+/** Up on his legs with his hands ready: the puck is live but far from his net. */
+export const WATCH: Shape = withPart(EASY, {
+  hip: [0, 3.02, -0.3], hipR: [0.26, 0, 0], back: [0.18, 0, 0],
+  glove: { p: [1.2, 2.72, 0.85], g: [0.5, 0.2, 0.7], n: [-0.45, -0.25, 0.9], e: [0.6, -0.9, -0.45] },
+  block: { p: [-1.25, 2.42, 0.85] },
+})
+
 /** Bent over with his hands on his pads: a long stoppage. */
 export const REST: Shape = withPart(EASY, {
   hip: [0, 2.6, -0.95], hipR: [0.85, 0, 0], back: [0.6, 0, 0], look: [0, 0.18],

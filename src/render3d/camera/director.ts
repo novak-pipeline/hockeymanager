@@ -572,18 +572,24 @@ export class Director {
     // (lively cuts live play for a man's eyes as well: a look from the end takes the place of those near it, or there was no room for it)
     const cuts = out.filter((s) => s.view.cam !== 'push' && !(P.liveCuts && s.live))
     const order = cands.map((c) => ({ c, k: END_WANT[c.kind].want + rnd() })).sort((a, b) => b.k - a.k)
-    for (const { c } of order) {
-      const period = periodOf(c.from)
+    // (the periods take turns: one left for last had nothing but the two reasons its neighbours' looks already had, and got none)
+    const queues = new Map<number, typeof order>()
+    for (const o of order) {
+      const p = periodOf(o.c.from)
+      queues.set(p, [...(queues.get(p) ?? []), o])
+    }
+    const turns = [...queues].sort((a, b) => a[0] - b[0]).map(([period, q]) => ({ period, q }))
+    const take = (period: number, c: EndCand): boolean => {
       if (!quota.has(period)) quota.set(period, P.ends.per + (rnd() < 0.5 ? 1 : 0))
       const mine = looks.filter((q) => q.period === period)
-      if (mine.length >= quota.get(period)! || mine.filter((q) => q.kind === c.kind).length >= END_WANT[c.kind].most + (P.liveCuts ? 2 : 0)) continue
+      if (mine.length >= quota.get(period)! || mine.filter((q) => q.kind === c.kind).length >= END_WANT[c.kind].most + (P.liveCuts ? 2 : 0)) return false
       const max = Math.max(c.min, c.max * (0.7 + 0.3 * rnd()))
       const got = this.endLook(c, max)
-      if (!got) continue
+      if (!got) return false
       const { from, to } = got
-      if (looks.reduce((n, q) => n + q.to - q.from, to - from) > P.ends.most * live) continue
-      if (cuts.some((s) => from < s.to - 1e-6 && to > s.from + 1e-6) || g.fights.some((q) => from < q.to && to > q.from)) continue
-      if (cuts.some((s) => s.live && from < s.to + P.rest && to > s.from - P.rest)) continue
+      if (looks.reduce((n, q) => n + q.to - q.from, to - from) > P.ends.most * live) return false
+      if (cuts.some((s) => from < s.to - 1e-6 && to > s.from + 1e-6) || g.fights.some((q) => from < q.to && to > q.from)) return false
+      if (cuts.some((s) => s.live && from < s.to + P.rest && to > s.from - P.rest)) return false
       const goes = P.liveCuts ? out.filter((s) => s.live && s.view.cam !== 'endzone' && s.view.cam !== 'push' && from < s.to + P.rest && to > s.from - P.rest) : []
       const others = out.filter((s) => s.view.cam !== 'push' && s.view.cam !== 'endzone' && !goes.includes(s))
       // (something else has been cut to between any two, and home has been on)
@@ -591,11 +597,13 @@ export class Director {
       if (row.some((b, i) => {
         const a = row[i - 1]
         return a && (a.kind === b.kind || b.from - a.to < P.ends.rest || !others.some((s) => s.from >= a.to - 1e-6 && s.to <= b.from + 1e-6))
-      })) continue
+      })) return false
       for (const s of goes) out.splice(out.indexOf(s), 1)
       looks.push({ from, to, kind: c.kind, period })
       out.push({ from, to, view: { cam: 'endzone', end: c.end, x: 0, z: 0 }, why: c.why, live: true })
+      return true
     }
+    while (turns.some((t) => t.q.length)) for (const t of turns) while (t.q.length && !take(t.period, t.q.shift()!.c)) { /* the next one in line */ }
   }
 
   /** The first settled moment this look can be cut to and held from, and how long it is held; null = none. */
