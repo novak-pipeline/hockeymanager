@@ -227,9 +227,6 @@ export class LastWord {
       const p = B[`hand_${h}`].localToWorld(rig.palm(h)).applyMatrix4(inv).sub(heel0)
       const along = p.dot(dir0)
       const gap = p.addScaledVector(dir0, -along).length()
-      // (a passer has both gloves on his stick: one the pose left beside the shaft is an arm that fell short, not a hand that let go. Taken
-      // for that, it came off the stick for a third of a second in the middle of the pass)
-      if (pass && along > 0 && along < L + 0.3 && gap < 1.4) { wrist[h].sub(p); on[h] = 1; continue }
       on[h] = along < -0.3 || along > L + 0.3 ? 0 : 1 - THREE.MathUtils.smoothstep(gap, B[`hand_${h}`] === rig.topHand ? 0.7 : 0.12, B[`hand_${h}`] === rig.topHand ? 1.4 : 0.4)
     }
     // a layer that takes his shoulders over (or lets them go) turns them as a back turns, not in a frame; the hands stay where they were
