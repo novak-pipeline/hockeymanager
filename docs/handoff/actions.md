@@ -242,3 +242,18 @@ Share of men with it, no action clips, seeds 3 / 5 / 7: base 11 / 12 / 12%, with
   Moving the point's glove up or out did not change it: a later layer decides. The tap was not measured.
 - Idle life, ten moments: eight clean; one stick tap has a forearm in the trunk 6.5%, one man leaning on his knees a forearm on the thigh 12%.
 - To do: tips and jams still play the old clips.
+
+## Taking the puck, blocked shots, a steadier shaft (24 Dec, evening)
+
+- `takePuck.ts` (on; `?take=0`): the puck keeps the speed and way it came with and settles onto the blade; a brief touch leaves it on its path
+  and the blade comes to it. 47 takes, old / new: change of speed in one picture, middle 28 / 14 ft/s, worst tenth 68 / 57.
+- `blockedRelease.ts` (on; `?blocked=0`): a blocked shot's swing was timed 0.1 s before the block and placed at the blocker. Now it is read
+  back along the puck's frames. 47 of them (seeds 3, 5), old / new: puck on the blade at contact 85 / 98%; 7 / 1 swings with the puck 11 ft or more away.
+  The cues are read in `setEventStream`: a harness switch for them has to be set before that, not before `load`.
+- Steadier shaft (always on, shots only, end of `keyRig`): laid from the top palm to the blade's spot, then the low glove goes onto it, instead of
+  through both palms. 22 forehand shots of seed 5, pictures with over 0.4 ft of shake: 21 / 5.5%. For passes it was worse (low glove off 23 / 31%).
+- New backhands `back_sweep`, `back_across`, `back_roof` (OFF; `?back=auto|sweep|across|roof`): the load works (0% in the trunk), the finish does not.
+  Forearm in the trunk 1.3% on seed 7 and 7.0% on seed 1, limit 1.8; wrist past 60 degrees in 21 to 31%, the old clip 8 to 10%. Ten changes of
+  trunk turn and glove place in the finish: what helped seed 1 hurt seed 7. Next try: give the finish back to his carrying hands, as in the load.
+- Open: seed 5, p43 at 238.6 s. The wind-up begins while he is still taking the puck; the blade goes 43, 80, 35 ft/s in three pictures and draws the puck
+  back with it (about 820 m/s2, was 1171). The wind-up should wait for the take, or start from where the take has the blade.
