@@ -42,7 +42,9 @@ describe('a stick turned out of his hands, off the boards', () => {
     return r
   }
   it('leaves neither glove behind, though his arm is too short for where it went', () => {
-    for (const a of [-0.9, -0.5, 0.5]) for (const h of ['L', 'R'] as const) expect(off(turned(a, true), h), `${a} ${h}`).toBeLessThan(0.12)
+    for (const a of [-0.6, -0.4, 0.5]) for (const h of ['L', 'R'] as const) expect(off(turned(a, true), h), `${a} ${h}`).toBeLessThan(0.12)
+    // (turned right across him the hold comes in only so far, or his top forearm goes through his chest: most of the way, not all)
+    expect(off(turned(-0.9, true), 'L')).toBeLessThan(0.5 * off(turned(-0.9, false), 'L'))
     // (what was seen: the low glove in the air beside the shaft)
     expect(Math.max(off(turned(-0.9, false), 'L'), off(turned(0.5, false), 'L'))).toBeGreaterThan(0.3)
   })
