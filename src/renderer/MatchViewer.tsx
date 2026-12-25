@@ -96,9 +96,10 @@ const LS_REPLAYS = 'hockeyMatchReplays'
 const LS_PANEL = 'hockeyMatchPanel'
 const LS_STORY = 'hockeyMatchStory'
 const LS_CHANCES = 'hockeyMatchBigChances'
-/** The last look at the men after a period's horn, before the highlights (s); asked for this long before the horn. */
-const HORN_LOOK_S = 3.8
+/** The last look at the men after a horn, before the highlights or the final screen: asked for this long before it (s). */
 const HORN_ARM_S = 0.5
+/** The final score is up for the last of the winners' picture (s), once they stand together. */
+const FINAL_CARD_S = 2.6
 /** Replay package: the extra goal angles, and the intermission highlight reel (both on by default). */
 const LS_REPLAY_ANGLES = 'hockeyMatchReplayAngles'
 const LS_PERIOD_REEL = 'hockeyMatchPeriodReel'
@@ -454,6 +455,8 @@ export function MatchViewer(props: {
   // ── Match-day layer (Track P) ────────────────────────────────────────────────
   const [intermission, setIntermission] = useState<IntermissionReport | null>(null)
   const [postgame, setPostgame] = useState<PostgameReport | null>(null)
+  /** The final score's card: null = up when the game is over (no last look to wait for). */
+  const [finalCard, setFinalCard] = useState<boolean | null>(null)
   const postgameDismissedRef = useRef<boolean>(false)
   // Intermissions already shown (by period), so a replay or a rebuild never
   // shows one twice; a scrub back before a break re-arms it.
@@ -873,7 +876,7 @@ export function MatchViewer(props: {
               if (now.changed) setLiveOverlays(now.card ? [now.card] : [])
             }
           }
-          if (!replayActiveRef.current) furthestRef.current.t = Math.max(furthestRef.current.t, v.progress * gameDurationRef.current)
+          if (!replayActiveRef.current) furthestRef.current.t = Math.max(furthestRef.current.t, Math.min(1, v.progress) * gameDurationRef.current)
           const shot = replayActiveRef.current ? { kind: 'replay' as const, untilS: 0 } : renderer3dRef.current?.shotNow() ?? WIDE
           const key = `${shot.kind}:${'who' in shot ? shot.who ?? '' : ''}`
           if (key !== shotKeyRef.current) {
@@ -904,7 +907,7 @@ export function MatchViewer(props: {
           const num = numbers?.[id]
           const skinTone = game.playerSkinTones?.[id]
           const size = game.playerSizes?.[id]
-          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)
@@ -1175,13 +1178,21 @@ export function MatchViewer(props: {
       )
       // (played up to the horn, not jumped to it: a last look at the men on their way to the benches, then the wipe)
       const look = brk && lastAbsTRef.current >= brk.absT - 2 ? renderer3dRef.current?.hornLook(brk.absT) ?? null : null
-      if (brk && (look !== null ? look >= HORN_LOOK_S : brk.absT <= currentAbsT)) {
+      if (brk && (look !== null ? look.s >= look.endS : brk.absT <= currentAbsT)) {
         if (look !== null && periodReelRef.current && !_wiped(`horn${brk.period}`, undefined)) return
         renderer3dRef.current?.endHornLook()
         _enterIntermission(brk.period, null)
         lastAbsTRef.current = currentAbsT
         return
       }
+    }
+
+    // ── The end of the game: the beaten goalie, the winners round theirs, then the final screen ──
+    if (!replayActiveRef.current && !ffActiveRef.current && currentAbsT >= dur - HORN_ARM_S && lastAbsTRef.current >= dur - 2) {
+      const look = renderer3dRef.current?.hornLook(dur) ?? null
+      if (look !== null) setFinalCard(!look.goal && look.s >= look.endS - FINAL_CARD_S)
+      // (a goal that won it has its replay first)
+      if (look !== null && look.s >= look.endS && !replaySkipRef.current) renderer3dRef.current?.overAfterHorn()
     }
 
     // ── Playback speed from plan / fast-forward between highlights ─────────────
@@ -1404,7 +1415,9 @@ export function MatchViewer(props: {
     const v = viewRef.current
     const dur = gameDurationRef.current
     if (v && dur > 0) {
-      const at = v.progress * dur
+      // (on to the men set for the draw: from the horn's place the wide camera would sweep over empty ice to them)
+      const at = Math.min(dur, v.progress * dur + 0.3)
+      rendererRef.current?.seekFraction(at / dur)
       lastAbsTRef.current = at
       cursorRef.current?.seek(at)
       rendererRef.current?.setSpeed(currentSpeed(planRef.current, at) * nudgeRef.current)
@@ -1531,6 +1544,16 @@ export function MatchViewer(props: {
       rendererRef.current?.setSpeed(planSpd * nudgeRef.current)
     }
     if (session?.kind === 'reel' && session.period !== undefined) _showIntermission(session.period, session.resumeJumpTo ?? null)
+    // (the goal that ended the game: from its replay to the final screen, there is nothing left on the ice to go back to)
+    if (session?.kind === 'goal' && dur > 0 && heldAt >= dur - 1e-3 && !postgameDismissedRef.current) {
+      rendererRef.current?.pause()
+      _showPostgame()
+    }
+  }
+
+  function _showPostgame(): void {
+    setPostgame(buildPostgame(matchIndexRef.current))
+    setPhase('postgame')
   }
 
   // ── Auto-scroll ticker ────────────────────────────────────────────────────────
@@ -2014,7 +2037,8 @@ export function MatchViewer(props: {
 
   // Scorebug power-play strip, from the stream's own penalties.
   const absNow = view ? view.progress * gameDurationRef.current : 0
-  const ppNow = ppWindows.find((w) => w.fromAbsT <= absNow && absNow < w.toAbsT) ?? null
+  // (nothing left to play at the end of the game)
+  const ppNow = absNow >= gameDurationRef.current - 1e-3 ? null : ppWindows.find((w) => w.fromAbsT <= absNow && absNow < w.toAbsT) ?? null
   const ppLabel = (w: NonNullable<typeof ppNow>, at: number): string => {
     const left = ppSecondsLeft(w, ppClockMap, at)
     return left === null ? ppRemaining(w.toAbsT, at) : ppRemaining(left, 0)
@@ -2057,8 +2081,7 @@ export function MatchViewer(props: {
     if (phase !== 'playing' || !ended || replayActive || postgameDismissedRef.current) return
     const t = setTimeout(() => {
       if (replaySkipRef.current || postgameDismissedRef.current) return
-      setPostgame(buildPostgame(matchIndexRef.current))
-      setPhase('postgame')
+      _showPostgame()
     }, 1400)
     return () => clearTimeout(t)
   }, [phase, ended, replayActive])
@@ -2101,7 +2124,7 @@ export function MatchViewer(props: {
 
   // The bar, redrawn ten times a second and when something on it changes, not with every frame of the picture (the
   // handlers it is given read the game off refs; the settings they close over are in the list).
-  const barAt = Math.floor((held ? held.progress * gameDurationRef.current : ffAbs ?? absNow) * 10) / 10
+  const barAt = Math.floor((Math.min(gameDurationRef.current || Infinity, held ? held.progress * gameDurationRef.current : ffAbs ?? absNow)) * 10) / 10
   const bar = useMemo(() => (phase !== 'playing' ? null : (
     <PlaybackBar
       axis={axis} marks={marks} names={game.playerNames} abbrs={abbrs} inks={inks}
@@ -2187,7 +2210,8 @@ export function MatchViewer(props: {
       </div>
 
       {/* ── The stage: viewport + match panel, the playback bar under them ── */}
-      <div className={`match-stage${full ? ' full' : ''}`}>
+      {/* (the intermission and the final screen come up over the page: a full view would hide them) */}
+      <div className={`match-stage${full && phase !== 'intermission' && phase !== 'postgame' ? ' full' : ''}`}>
       <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
@@ -2212,6 +2236,8 @@ export function MatchViewer(props: {
                 <BroadcastOverlayLayer ctx={bctx} live={liveOverlays.filter((c) => {
                     if (c.data.kind === 'faceoffLines') return !(storyLT || (benchBeat && captionFits(benchOwner(benchBeat), shotOn)))
                     if (c.data.kind === 'penaltyCall') return captionUp === c.id
+                    // (the final score waits until the winners stand together; an intermission has said the period's)
+                    if (c.data.kind === 'periodSummary') return c.data.summary.final ? (finalCard ?? ended) && phase === 'playing' : !shownBreaksRef.current.has(c.data.summary.period)
                     const owner = overlayOwner(c.data)
                     return !owner || captionFits(owner, shotOn)
                   })}

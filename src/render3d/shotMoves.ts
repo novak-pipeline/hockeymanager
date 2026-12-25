@@ -236,8 +236,8 @@ const tableOf = (k: Exclude<ShotMove, 'slap'>): KeyTable => {
 }
 
 export type ShotPose = SwingPose & { /** The blade's middle off the spot of the release (ft). */ at: [number, number] }
-/** A backhand's load is his carrying hands' (they have the puck on that side already): the keyed ones take over in the last moment before the release. */
-export const armsOf = (k: ShotMove, at: number): number => /^back/.test(k) ? s01((at + 0.12) / 0.12) : 1
+/** A backhand's load is his carrying hands' at first (they have the puck): the keyed ones take over as he starts to pull it across. */
+export const armsOf = (k: ShotMove, at: number): number => /^back/.test(k) ? s01((at + 0.5) / 0.25) : 1
 export const spanOf = (k: ShotMove): [number, number] => k === 'slap' ? [SWING.t0, SWING.t1] : [SHOT_MOVES[k].keys[0]!.u, SHOT_MOVES[k].keys.at(-1)!.u]
 export const contactOf = (k: ShotMove): { x: number; z: number; room: number; lead: number; lifted: boolean } =>
   k === 'slap' ? { ...SWING_CONTACT, lead: SWING_LEAD_FT, lifted: true } : { ...SHOT_MOVES[k].contact, lead: SHOT_MOVES[k].lead, lifted: !!SHOT_MOVES[k].lifted }

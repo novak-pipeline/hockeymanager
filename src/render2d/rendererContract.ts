@@ -55,6 +55,8 @@ export interface PlayerLabel {
   lastName: string
   /** Jersey number — omitted when unavailable (e.g. quick-sim, tests). */
   number?: number
+  /** The captain's C or an alternate's A, sewn on the chest of his sweater. Omitted = none. */
+  letter?: 'C' | 'A'
   /** Which way he shoots (Player.handedness) — 3D mirrors right-handed skaters. Omitted = left. */
   handedness?: 'L' | 'R'
   /** His size (Player.heightCm, weightKg): the 3D view draws him as tall and as broad. Omitted = a size of his own from his id. */

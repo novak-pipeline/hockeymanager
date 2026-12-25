@@ -155,9 +155,6 @@ export function LeadershipScreen(): JSX.Element {
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <PlayerFace faceId={r.faceId} name={r.name} size={24} />
                           <PlayerLink playerId={r.playerId} name={r.name} />
-                          {!r.captainEligible && !isGoalie && (
-                            <span className="muted" style={{ fontSize: 9 }} title="Lacks the standing to wear the C">(not C-eligible)</span>
-                          )}
                         </div>
                       </td>
                       <td className="num muted">{r.position}</td>
@@ -178,7 +175,7 @@ export function LeadershipScreen(): JSX.Element {
                           <div className="row" style={{ gap: 4, justifyContent: 'center' }}>
                             <button
                               className={`btn btn-xs ${isCap ? 'btn-primary' : 'btn-ghost'}${isRoomPick ? ' lead-room-pick' : ''}`}
-                              disabled={busy || (!r.captainEligible && !isCap && !isRoomPick)}
+                              disabled={busy}
                               title={isCap ? 'Strip the C' : isRoomPick ? 'The room already follows him — name him captain' : 'Name captain'}
                               aria-pressed={isCap}
                               onClick={() => void setCaptain(isCap ? null : r.playerId)}
@@ -186,7 +183,7 @@ export function LeadershipScreen(): JSX.Element {
                             <button
                               className={`btn btn-xs ${isAlt ? 'btn-primary' : 'btn-ghost'}`}
                               disabled={busy || isCap || (!isAlt && altCount >= lead.maxAlternates)}
-                              title={isAlt ? 'Remove the A' : 'Name alternate'}
+                              title={isAlt ? 'Remove the A' : isCap ? 'He wears the C' : altCount >= lead.maxAlternates ? `All ${lead.maxAlternates} A's are taken: remove one first` : 'Name alternate'}
                               onClick={() => void toggleAlt(r.playerId)}
                             >A</button>
                           </div>
