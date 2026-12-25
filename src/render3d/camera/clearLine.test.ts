@@ -125,7 +125,8 @@ describe('a clear line to the man the shot is about', () => {
 
   it('a referee by the near boards never makes his sign with his back to the ice; elsewhere he faces the boxes', () => {
     for (let x = -80; x <= 80; x += 7) {
-      for (const [tx, tz] of [[0, -42.5], [x + 5, -41], [30, 10]] as const) expect(Math.cos(signFacing(x, -37, tx, tz))).toBeGreaterThan(0.3)
+      for (const [tx, tz] of [[0, -42.5], [x + 5, -41], [30, 10]] as const) expect(Math.cos(signFacing(x, -37, tx, tz))).toBeGreaterThan(0.6)
+      expect(Math.cos(signFacing(x, -37, 0, -42.5, true))).toBeGreaterThan(0.9)
       expect(signFacing(x, 20, 0, -42.5)).toBeCloseTo(Math.atan2(-x, -62.5))
     }
   })
@@ -138,6 +139,19 @@ describe('a clear line to the man the shot is about', () => {
     const off = { ...from, vx: 0, vz: 0, later: onHisWay(from, { x: free.x + 9, z: -34 }, 14) }
     const worst = (c: { x: number; z: number }): number => Math.max(...off.later.map((m) => inTheWay(c, him, [m])))
     expect(worst(boxDoorStand(8, him, [off]))).toBeLessThanOrEqual(worst(free))
+  })
+
+  it('nobody by the lens of the box shot is across his way to the door, however fast he goes', () => {
+    for (const door of [8, -8]) for (const x of [82, -82]) {
+      const him = { x, z: -12 }
+      const free = boxDoorStand(door, him, [])
+      for (const man of [{ x: free.x + Math.sign(x) * 7, z: -36 }, { x: free.x + Math.sign(x) * 11, z: -34 }]) {
+        const c = boxDoorStand(door, him, [man])
+        const worst = (q: { x: number; z: number }): number => Math.max(...[0, 0.2, 0.4, 0.6, 0.8].map((k) => inTheWay(q, { x: x + (door - x) * k, z: -12 - 29 * k }, [man], 2)))
+        expect(worst(free)).toBeGreaterThan(0.5)
+        expect(worst(c)).toBeLessThan(0.35)
+      }
+    }
   })
 
   it('the shot of the referee opens on the side the linesman will not cross on his way to the dot', () => {

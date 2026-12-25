@@ -3789,10 +3789,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         tz = sp.z
         const [hx, hz] = dt ? [l.worldX.pos, l.worldZ.pos] : [tx, tz]
         if (call.kind === 'penalty') {
-          const b = signFacing(hx, hz, aimX, aimZ)
+          const b = signFacing(hx, hz, aimX, aimZ, report === true)
           // (between the way he calls it and the way he reports it: where his close-up opens)
           if (!report) {
-            const r = signFacing(hx, hz, 0, -RINK_HALF_W)
+            const r = signFacing(hx, hz, 0, -RINK_HALF_W, true)
             this.callFacing = Math.atan2(Math.sin(b) + Math.sin(r), Math.cos(b) + Math.cos(r))
           }
           aimX = hx + Math.sin(b) * 30
