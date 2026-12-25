@@ -168,7 +168,7 @@ import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
+import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightCutNow, fightHidden, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
@@ -4207,6 +4207,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return [this.homePoses.find((p) => p.playerId === f.home), this.awayPoses.find((p) => p.playerId === f.away)].filter((p): p is PlayerPose => !!p?.rig.visible)
   }
 
+  /** Everyone else on the ice during a fight. */
+  private roundTheFight(a: PlayerPose, b: PlayerPose): PlayerPose[] {
+    return [...this.allPoses(), ...this.officials()].filter((q) => q !== a && q !== b && q.rig.visible && q.mode !== 'idle')
+  }
+
+  /** What the fight's lens keeps clear of him for: where he is and where he is skating to (the camera's springs lag its target by about this long). */
+  private lensBodies(q: PlayerPose): Array<{ x: number; z: number }> {
+    return [{ x: q.worldX.pos, z: q.worldZ.pos }, { x: q.worldX.pos + q.vx * FIGHT_LENS_LOOKAHEAD_S, z: q.worldZ.pos + q.vz * FIGHT_LENS_LOOKAHEAD_S }]
+  }
+
   /** FIGHT-POSE hook: this frame's fight for the two-body solver (fightPose.ts): which, when, and where the sim has the two men. */
   private fightFrame(absT: number, snap: PosSnapshot, simDt: number, seek: boolean): void {
     const s = this.fightSolver
@@ -4257,10 +4267,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         p.rig.bones.stick_blade.scale.setScalar(s)
       }
     }
-    // the close-up: one director cut (W3 S7) from the drop until the linesmen have them apart
+    // the close-up: one director cut (W3 S7) from when both fit in it until the linesmen have them apart
     if (fp && dt > 0 && this.camPreset === 'broadcast' && this.fightCutFor !== fp.f.absT) {
       const tau = absT - fp.f.absT
-      if (tau >= 0.6 && tau < fp.f.separateAt) {
+      const gap = Math.hypot(fp.h.worldX.pos - fp.a.worldX.pos, fp.h.worldZ.pos - fp.a.worldZ.pos)
+      if (fightCutNow(tau, gap, fp.f.beats.find((b) => b.kind === 'square')?.at ?? 1, fp.f.separateAt, () => {
+        const spot = (q: PlayerPose): { x: number; z: number } => ({ x: q.worldX.pos, z: q.worldZ.pos })
+        const near = this.roundTheFight(fp.h, fp.a)
+        return fightHidden(spot(fp.h), spot(fp.a), near.map(spot), near.flatMap((q) => this.lensBodies(q)))
+      })) {
         this.fightCutFor = fp.f.absT
         const holdMs = ((fp.f.separateAt + 1.5 - tau) * 1000) / Math.max(0.25, this.speed)
         this.requestCut({ kind: 'fight', players: [fp.f.home, fp.f.away], holdMs, waitMs: 0 })
@@ -5612,12 +5627,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // everyone else on the ice keeps clear of the lens (owner reel 2026-11b #81: a
         // helmet filled the corner): the lens it wants, then eased there (never a jump)
         const bodies: Array<{ x: number; z: number }> = []
-        for (const q of [...this.allPoses(), ...this.officials()]) {
-          if (q === pa || q === pb || !q.rig.visible || q.mode === 'idle') continue
-          bodies.push({ x: q.worldX.pos, z: q.worldZ.pos })
-          // ... and where he is skating to (the camera's springs lag its target by about this long)
-          bodies.push({ x: q.worldX.pos + q.vx * FIGHT_LENS_LOOKAHEAD_S, z: q.worldZ.pos + q.vz * FIGHT_LENS_LOOKAHEAD_S })
-        }
+        for (const q of this.roundTheFight(pa, pb)) bodies.push(...this.lensBodies(q))
         const want = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { bodies, ...(c.want ? { prefer: c.want } : {}) })
         c.side = want.side
         c.want = want.lens
@@ -6334,7 +6344,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let best = 0.55
     // (a picture of the pregame that is about a man is sharp on him, wherever in it he is)
     const about = this.pre?.about(this.clockPos)
-    for (const p of this.allPoses()) {
+    // (a cut to named men is sharp on what it is aimed at: two fighters stand either side of the middle, and it was sharp on a man far behind, between them)
+    const aimed = !this.replayCam && !!this.shot?.cut?.players?.length
+    for (const p of aimed ? [] : this.allPoses()) {
       if (!p.rig.visible || (p.mode !== 'play' && p.playerId !== about)) continue
       if (about && p.playerId === about) { d = see(p.worldX.pos, 3.5, p.worldZ.pos).d; break }
       const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
@@ -6492,6 +6504,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     else this.composer.render(dt)
     FollowSkeleton.end()
     if (this.probeSink) this.emitProbe(dt)
+    // (only now: a cut asked for between two frames, a fight or a man sent off, was forgotten before the lens had heard of it, and opened out of focus)
+    this.camCutFrame = false
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
@@ -10329,7 +10343,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.camera.near = nearPlane
       this.camera.updateProjectionMatrix()
     }
-    this.camCutFrame = false
     this.bcamActive = false
     if (this.pre && this.preCamera()) return
     const now = performance.now()
