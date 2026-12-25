@@ -163,6 +163,7 @@ import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
 import { ShowPucks } from './pregame/pucks'
 import { LightShow } from './pregame/lightShow'
+import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
@@ -4692,6 +4693,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.prePucks) this.prePucks.mesh.count = 0
     if (this.preLight) { this.preLight.end(); this.preLight = null; this.setSoftShadows(true) }
     this.arena.setCrowdPregame(null)
+    this.preBoard()
     this.preCam = ''
     this.snapCameraSprings()
     for (const o of this.officials()) o.rig.visible = true
@@ -4720,6 +4722,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.setNearCut(0, 0)
     this.applyDebugCam()
     return true
+  }
+  /** Tonight's portraits for the scoreboard, as far as they are loaded (the viewer has them; without them it shows the crest). */
+  setShowFaces(face: (id: string) => BoardArt | null): void { this.showFace = face }
+  private showFace: (id: string) => BoardArt | null = () => null
+  private boardUp = ''
+  /** What the show has on the scoreboard now; handed back when there is nothing. */
+  private preBoard(): void {
+    const now = this.pre?.show.board?.(this.clockPos + this.pre.show.secs) ?? null
+    if (!now) { if (this.boardUp) { this.boardUp = ''; this.arena.setBoardGuest(null) } return }
+    const c = this.pre!.show.colours ?? this.arenaColours(), facts = {
+      home: this.colors.homeName ?? 'Home', colour: c.home, accent: c.homeAccent ?? 0xffffff, crest: this.arena.homeCrest as BoardArt | null, face: this.showFace,
+      man: (id: string) => { const l = this.labels[id]; return l && { name: l.lastName, number: l.number } },
+    }, key = boardKeyOf(now, facts)
+    if (key !== this.boardUp) { this.boardUp = key; this.arena.setBoardGuest(boardPicture(now, facts)) }
   }
   get inPregame(): boolean { return this.pre !== null }
   /** How far the show's picture is (s), null when there is none: the graphics go by this. */
@@ -6319,7 +6335,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private updateArena(dt: number): void {
     if (!this.timeline) return
-    if (this.pre) this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs))
+    if (this.pre) { this.preLight?.setCrest(this.arena.homeCrest); this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs)); this.preBoard() }
     const score = this.boardHold?.score ?? this.timeline.scoreAt(this.clockPos)
     const clock = this.boardHold?.clock ?? this.timeline.displayClockAt(this.clockPos)
     if (this.playing) this.sinceGoal += dt

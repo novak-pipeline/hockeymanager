@@ -67,6 +67,9 @@ import {
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
+import { sweaterOf } from './components/FaceClubs'
+import { portraitCanvas } from './components/JerseyPortrait'
+import { getPortrait } from './lib/mods'
 import { titleYear } from '@engine/shared/seasonLabel'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -636,6 +639,19 @@ export function MatchViewer(props: {
   }, [game, bctx])
   const matchIndexRef = useRef<MatchIndex>(matchIndex)
   matchIndexRef.current = matchIndex
+  // the home starters' portraits (and those of men in their first game), for the scoreboard of the 3D pregame show
+  const boardFaces = useRef(new Map<string, HTMLCanvasElement>())
+  useEffect(() => {
+    const faces = new Map<string, HTMLCanvasElement>()
+    boardFaces.current = faces
+    const first = game.stream.find((e) => e.type === 'frame'), ids = first?.type === 'frame' ? first.home.map((p) => p.player as string) : []
+    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? '')])) {
+      const p = bctx.players[id]
+      if (!p?.faceId) continue
+      const [colours, identity] = p.side === 'home' ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
+      void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
+    }
+  }, [game, bctx])
   const inks = useMemo(() => sideInks(game.homeColors), [game])
   const abbrs = useMemo(() => ({ home: game.homeAbbr, away: game.awayAbbr }), [game])
   // the helmet camera's picker: every man dressed, by club, in sweater order
@@ -833,6 +849,7 @@ export function MatchViewer(props: {
             ])
           }
           if (game.outdoor?.sky) r.setOutdoor(game.outdoor.sky)
+          r.setShowFaces((id) => boardFaces.current.get(id) ?? null)
           r.setDirectorPace(directorPace)
           r.setCamera(camPreset)
           r.setHelmetPlayer(helmetPlayer || null)
