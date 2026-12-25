@@ -13,7 +13,7 @@ import { legTo } from './tieStance'
 import type { BodyWord } from './bodyWord'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 64, headPull: 10, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, glove: 390, head: 64, headPull: 10, elbow: 150, turn: 70, turnLetGo: 0.08 }
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
@@ -47,6 +47,8 @@ export class Eased {
   shift(x: number, z: number, vx: number, vz: number): void {
     this.at.x += x; this.at.z += z; this.v.x += vx; this.v.z += vz
   }
+  /** What it is held against has moved by `d`: it goes along, and only what it does on top of that is eased. */
+  carry(d: THREE.Vector3): void { if (this.on) this.at.add(d) }
   step(goal: THREE.Vector3, dt: number, most: number, letGo = LAST_WORD.letGo): THREE.Vector3 {
     if (!this.on || dt <= 0) {
       if (!this.on) { this.at.copy(goal); this.v.setScalar(0); this.off.setScalar(0); this.on = true; this.fresh = 2 }
@@ -189,9 +191,9 @@ const WRIST = { push: 150, most: 16 }
 interface Elbow { s: Spring; off: number; axis: THREE.Vector3; dir: THREE.Vector3 }
 
 /** How a glove sits on the shaft: the palm's place and the hand's turn in the stick's own frame, and how much it holds it. */
-interface Hold { out: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
+interface Hold { out: Eased; /** the wrist as drawn */ all: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
 
-interface Man { trunk: EasedPose[]; head: Settled; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
+interface Man { trunk: EasedPose[]; head: Settled; short: Eased; /** the stick as it was drawn last (his own frame) */ was: { at: THREE.Vector3; dir: THREE.Vector3 } | null; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
 
 /** A pass: how quick his hands may be (0..1), how long to the release (s), where the puck leaves from and the way it goes (his own frame, level). */
 export interface PassWord { quick: number; left: number; at: { x: number; z: number }; go: { x: number; z: number } }
@@ -223,7 +225,7 @@ export class LastWord {
     const B = rig.bones
     if (!rig.stick || !B.stick) return
     let m = this.men.get(rig)
-    if (!m || m.who !== who) this.men.set(rig, (m = { trunk: TRUNK.map(() => new EasedPose()), knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, stick: new Eased(), head: new Settled(), hold: { L: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null }, R: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null } }, who }))
+    if (!m || m.who !== who) this.men.set(rig, (m = { trunk: TRUNK.map(() => new EasedPose()), knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, short: new Eased(), was: null, head: new Settled(), hold: { L: { out: new Eased(), all: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null }, R: { out: new Eased(), all: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null } }, who }))
     const root = rig.root
     root.updateMatrixWorld(true)
     const inv = root.matrixWorld.clone().invert()
@@ -235,12 +237,13 @@ export class LastWord {
     if (watch) {
       body?.step(rig, who, dt, true)
       m.heel.watch(B.stick.position, dt)
-      m.stick.watch(B.stick.position, dt)
+      m.short.watch(V(), dt)
       m.head.watch(local('head').applyMatrix4(toUpright), dt)
       const back = root.getWorldQuaternion(Q()).invert()
       TRUNK.forEach((n, i) => m!.trunk[i]!.watch(B[n].getWorldQuaternion(Q()).premultiply(back), dt))
       m.knob.watch(V().set(0, L, 0).applyQuaternion(B.stick.quaternion).add(B.stick.position), dt)
-      for (const h of SIDES) { m.hand[h].watch(local(`hand_${h}`), dt); m.elbow[h] = elbowOut(rig, h, null, 0, true); m.hold[h].out.watch(m.hand[h].at, dt); m.hold[h].palm.reset(); m.hold[h].turn.reset(); m.hold[h].on = null }
+      for (const h of SIDES) { m.hand[h].watch(local(`hand_${h}`), dt); m.elbow[h] = elbowOut(rig, h, null, 0, true); m.hold[h].out.watch(m.hand[h].at, dt); m.hold[h].all.watch(m.hand[h].at, dt); m.hold[h].palm.reset(); m.hold[h].turn.reset(); m.hold[h].on = null }
+      m.was = null
       return
     }
     const quick = Math.max(1 + (LAST_WORD.shots - 1) * fast, 1 + (LAST_WORD.passes - 1) * (pass?.quick ?? 0))
@@ -337,7 +340,7 @@ export class LastWord {
     const swing = Q().setFromUnitVectors(dir0, dir)
     const at = knob.clone().addScaledVector(dir, -L)
     let short = V()
-    const put: Partial<Record<Side, [THREE.Vector3, THREE.Quaternion]>> = {}
+    const put: Partial<Record<Side, [THREE.Vector3, THREE.Quaternion, THREE.Vector3]>> = {}
     for (const h of SIDES) {
       const g = m.hold[h]
       if (!g.on) g.on = [on[h], 0]
@@ -348,6 +351,9 @@ export class LastWord {
       const inv0 = q0.clone().invert()
       const spot = V().copy(palm).applyQuaternion(turn[h]).add(wrist[h]).sub(heel0).applyQuaternion(inv0)
       if (on[h] < 0.02) { g.palm.reset(); g.turn.reset(); spot.set(0, spot.y, 0) }
+      // (a glove that is not fast on it has a place there, but no speed: beside a stick that swings round, that place runs along the shaft at any
+      // speed, and as the glove took hold it ran on, feet past the knob, and the stick was pulled after it)
+      if (on[h] >= 0.02 && on[h] < 0.98) g.palm.watch(spot, 0)
       const p = g.palm.step(spot, dt, handMost)
       const q1 = swing.clone().multiply(q0)
       const gloveOn = q1.clone().multiply(on[h] < 0.02 ? inv0.multiply(turn[h]) : g.turn.step(inv0.multiply(turn[h]), dt))
@@ -357,21 +363,32 @@ export class LastWord {
       const hq = turn[h].clone().slerp(gloveOn, held)
       const S = local(`upperarm_${h}`), far = goal.distanceTo(S)
       const miss = goal.clone().sub(S).multiplyScalar(armRuns(rig, far) / Math.max(far, 1e-3) - 1)
-      put[h] = [goal, hq]
+      put[h] = [goal, hq, with_]
       if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) short = miss
     }
     // (brought in over a turned stick the top forearm comes across his chest: only so far)
     if (kept && short.length() > KEPT_IN_FT) short.setLength(KEPT_IN_FT)
-    B.stick.position.copy(m.stick.step(at.clone().add(short), dt, LAST_WORD.stick * quick))
+    // (only this shift is eased, and as gently as a hand: the ends of the stick were above. Easing the whole stick here, and each wrist after it at
+    // half its push, left the glove up to a foot behind a stick that swung hard)
+    const came = V().copy(m.short.step(short, dt, LAST_WORD.wrist * handQuick))
+    B.stick.position.copy(at).add(came)
+    const was = m.was, swung = Q().setFromUnitVectors(dir, was?.dir ?? dir)
+    m.was = { at: B.stick.position.clone(), dir: dir.clone() }
     // (the stick comes to the arm that falls short, and both gloves with it, or the other one was left beside the shaft: but never so
     // near its own shoulder that the elbow folds shut)
-    const came = V().copy(B.stick.position).sub(at)
     for (const h of SIDES) {
-      const [goal, hq] = put[h]!, S = local(`upperarm_${h}`), before = goal.distanceTo(S)
+      const [goal, hq, with_] = put[h]!, S = local(`upperarm_${h}`), before = goal.distanceTo(S), g = m.hold[h], held = THREE.MathUtils.clamp(g.on![0], 0, 1)
       goal.addScaledVector(came, on[h])
       const room = Math.min(before, FOLD * (rig.dims.upperArm + rig.dims.forearm)), now = goal.distanceTo(S)
       if (now < room && now > 1e-3) goal.sub(S).multiplyScalar(room / now).add(S)
-      reach(rig, h, m.hold[h].out.step(goal, dt, LAST_WORD.wrist * handQuick).clone(), hq, inv, rootQ)
+      // (a glove on the stick goes where the shaft goes; what it does beside that is no faster than a hand. The shaft's roll is not carried: it
+      // jumps where one clip takes over from another, and threw both wrists half a foot round it in one picture)
+      const spot = with_.add(came)
+      if (was) g.out.carry(V().copy(spot).sub(V().copy(spot).sub(m.was.at).applyQuaternion(swung).add(was.at)).multiplyScalar(held))
+      else if (held > 0.5) g.out.watch(goal, 0)
+      // (the stick's push and the glove's own may add up to more than an arm has: the whole of it has a limit too)
+      const own = g.out.step(goal, dt, LAST_WORD.wrist * handQuick)
+      reach(rig, h, g.all.step(own, dt, Math.max(LAST_WORD.glove, LAST_WORD.wrist * handQuick)).clone(), hq, inv, rootQ)
     }
     B.stick.quaternion.premultiply(swing)
     B.stick_blade.position.copy(B.stick.position)

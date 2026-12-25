@@ -67,3 +67,11 @@ Drawn top wrist bent sideways, seed 3: over 80 degrees 1.37 -> .84% at goals (ni
 ## The scorer's empty arm
 In the drag his trunk comes down over his empty arm and the forearm was .3 ft inside him for more than a second. `clearFree` (loneArm.ts) opens it
 to its own side by the least that clears him: 1.17% of samples at goals -> 0.
+
+## The glove beside the stick
+Three causes, all in the last word. The whole stick was eased, and each wrist after it at half its push: a glove trailed a hard swing by up to a
+foot. A glove only half on it had a speed along the shaft (beside a stick that swings round, its place there runs at any speed): as it took hold it
+ran on past the knob and pulled the stick feet after it. And the top glove sat so close to its shoulder that the elbow stood up by the chin
+(`HANGS`, athlete.ts). Now only the shift toward the short arm is eased, a glove goes along with the shaft (`Eased.carry`), and the whole of its
+push has one limit (`LAST_WORD.glove`). The shaft's ROLL is not carried: it jumps where one clip takes over from another, and carried it threw
+both wrists half a foot in one picture (hand jerks 0.2 -> 19 a minute: always run `jank-meter.mjs` after a change here, not only `stick-snap.mjs`).
