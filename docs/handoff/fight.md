@@ -27,7 +27,7 @@ until each is led off. The gear lies where it fell until the next faceoff.
 **Falls short**
 - The game's camera waits at the next faceoff circle while the two are led off (seed 42, about 32.6 s after the drop on): nobody sees it.
 - An ordinary penalty: the camera is at the next dot too, and he is seen for the first 2 to 3 s only.
-- He brushes the linesman standing by the box door (seed 7, 1476.2 s, 7 s after the call), and that man has no stick though his hands hold one.
+- The linesman waits 10 ft from a box door somebody is on his way to (`officials.ts` `clearOfDoor`); he goes on past it only while the man is far off.
 - The dropped stick turns level in one picture as it leaves his hands, and falls flat.
 - Skates pass through gear on the ice.
 - The older bodies still drop blocks.

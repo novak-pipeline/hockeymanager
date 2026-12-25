@@ -228,3 +228,14 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
+
+## Bare wrists in a fight (25 December 2026)
+- What was wrong: a fighter's sleeves stood open and you looked into an empty tube. Two causes: his cuff number (`fightGear.ts` `CUFF` 0.45, kept under 0.5 so he is not taken for a goalie) closed the sleeve less than half way, and the bare fist ended at the wrist with no arm behind it.
+- Now `sleeves.ts` reads a number under 0.5 as twice that, with a lengthening of its own (`SNUG.fighter`), and `forearmsOn` puts a bare forearm up the sleeve: a child of the fists, so it comes and goes with them, one small draw more per fighter.
+- Seen on seed 42, 799.1 to 807.6, p35, from both sides and in the game's own picture. Officials, goalies, play and celebrations look the same as before. No new owner files.
+
+## Folded arms (25 December 2026, owner-round15)
+- What was wrong: on tightly folded arms the sleeve was a wrung rag beside the arm and the glove's edge stood up out of it as two prongs. In five of the 32 hung poses (6, 7, 12, 22, 31) the arm had come out of the sleeve while the cloth was hung: straight out from the forearm there was no cloth on most sides.
+- `cuff.py` now finds such poses itself (`beside`, share `BESIDE`) and gives them the plain sleeve; the hand-written list is gone. After a new hanging read its line "hung beside the arm, left out".
+- Counted over 2,398 arms (`sleeve-through.mjs`, seeds 5 and 21): glove more than 15% out 23 -> 20, the worst arm 40% -> 23%, shaft through a sleeve 0 -> 0. What is left is edge inside the cuff that no close picture showed.
+- Weak: those arms have no hung folds, so from the front the sleeve is smoother than its neighbours.

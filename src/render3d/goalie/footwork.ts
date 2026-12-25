@@ -15,6 +15,8 @@ export interface Track {
   ready: Float32Array
   /** How deep he is in his crouch: 0 = up and easy, 1 = all the way down in it. Without it, as ready as he is. */
   deep?: Float32Array
+  /** How near he is to standing straight, the puck at the other end: 0..1. */
+  tall?: Float32Array
   /** When he has to end up just where the path says (s). */
   exact?: Array<{ from: number; to: number }>
 }

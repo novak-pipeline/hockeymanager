@@ -322,13 +322,14 @@ export function directBroadcast(
   }
   const moment = (
     list: PresentationCue[], clock: CueClock, at: number, holdMs: number,
-    m: MomentCue['moment'], s: BroadcastStoryline, caption: string, delayMs = 0,
+    m: MomentCue['moment'], s: BroadcastStoryline, caption: string, delayMs = 0, tribute?: MomentCue['tribute'],
   ): void => {
     const cue: MomentCue = {
       channel: 'moment', id: nextId(`mom:${m}`), clock, at, holdMs, moment: m, side: s.side,
       caption, storylineId: s.id,
       ...(s.playerId ? { playerId: s.playerId } : {}),
       ...(delayMs ? { delayMs } : {}),
+      ...(tribute ? { tribute } : {}),
     }
     list.push(cue)
     overlay(list, clock, at, holdMs, 2, {
@@ -576,12 +577,20 @@ export function directBroadcast(
         for (const pend of pendingFirstStoppage) {
           const key = pend.s.id
           if (firstWhistleDone.has(key) || ev.period !== 1 || at < pend.afterAbsT) continue
+          // (a penalty has the camera and the card: the tribute waits for a whistle of its own)
+          if (pend.s.kind === 'homecoming' && (ev.reason === 'penalty' || ev.reason === 'goal')) continue
           firstWhistleDone.add(key)
           const pid = pend.s.playerId!
           if (pend.s.kind === 'homecoming') {
-            if (presentationOn) {
+            const there = pend.s.tenure
+            if (presentationOn && !there) {
+              // nothing on record to show: the ovation without a video
+              shot(game, 'game', at, 5000, 'crowd')
+              moment(game, 'game', at, 5000, 'standingOvation', pend.s, `Standing ovation for ${nameOf(pid)}`)
+            } else if (presentationOn && there) {
               shot(game, 'game', at, 8000, 'jumbotron', { side: pend.s.side, playerId: pid })
-              moment(game, 'game', at, 8000, 'tributeVideo', pend.s, `Tribute video — ${nameOf(pid)} returns to ${pend.s.formerTeamName ?? 'his old building'}`)
+              moment(game, 'game', at, 8000, 'tributeVideo', pend.s, `Tribute video — ${nameOf(pid)} returns to ${pend.s.formerTeamName ?? 'his old building'}`, 0,
+                { ...there, name: nameOf(pid), goalie: ctx.players[pid]?.position === 'G' })
               shot(game, 'game', at, 5000, 'crowd', { delayMs: 8000 })
               moment(game, 'game', at, 5000, 'standingOvation', pend.s, `Standing ovation for ${nameOf(pid)}`, 8000)
             }

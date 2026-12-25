@@ -11,7 +11,7 @@ import type { WholeTex } from './wholeSkater'
 interface Bare { gloved: THREE.BufferGeometry; cut: THREE.BufferGeometry; fists: THREE.SkinnedMesh; skin: THREE.MeshStandardMaterial }
 /**
  * How far his sleeve closes on the bare wrist: an official's knit cuff is 1, and from 0.5 up sleeves.ts takes him for a goalie
- * and pins his sleeves to a chest protector. Then how far the fist is out of the sleeve, which is cut to lie over a glove (ft), and its size.
+ * and pins his sleeves to a chest protector (it reads anything under that as twice the number). Then how far the fist is out of the sleeve, which is cut to lie over a glove (ft), and its size.
  */
 export const CUFF = 0.45
 const OUT = 0.13, SIZE = 1.12
@@ -53,7 +53,44 @@ export function fistsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry
   g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
   return g
 }
-const shapes = new WeakMap<object, THREE.BufferGeometry>()
+/** Along his bare forearm: how far past the wrist (ft), half as wide across the thumb and through the palm, how much of it goes with the hand. */
+const FOREARM: Array<[number, number, number, number]> = [[0.17, 0.112, 0.088, 1], [0.08, 0.108, 0.086, 1], [0, 0.108, 0.09, 0.7], [-0.09, 0.115, 0.1, 0.3], [-0.2, 0.128, 0.114, 0], [-0.32, 0.14, 0.126, 0], [-0.45, 0.145, 0.13, 0]]
+const AROUND = 16
+
+/** Both forearms, from inside the fist to well up the sleeve: the fist ends at the wrist, and a loose cuff showed an empty sleeve. */
+export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry | null {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], bone: number[] = [], weight: number[] = [], index: number[] = []
+  const at = (name: string): number => f.names.indexOf(name), p = new THREE.Vector3(), q = new THREE.Vector3()
+  for (const side of ['Left', 'Right']) {
+    const names = ['Hand', 'LowerArm', 'LowerArm_twist_01', 'IndexProximal', 'LittleProximal'].map((n) => at(side + n))
+    if (names.some((n) => n < 0)) return null
+    const [wrist, elbow, , finger, little] = names.map((n) => new THREE.Vector3(...f.joints[n]!)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3]
+    const down = wrist.clone().sub(elbow).normalize(), thumb = finger.sub(little)
+    thumb.addScaledVector(down, -thumb.dot(down)).normalize()
+    const palm = new THREE.Vector3().crossVectors(down, thumb), first = pos.length / 3
+    FOREARM.forEach(([out, wide, deep, hand], r) => {
+      for (let k = 0; k < AROUND; k++) {
+        const a = (k / AROUND) * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a)
+        p.copy(wrist).addScaledVector(down, out).addScaledVector(thumb, c * wide).addScaledVector(palm, s * deep)
+        q.copy(thumb).multiplyScalar(c / wide).addScaledVector(palm, s / deep).normalize()
+        pos.push(p.x, p.y, p.z); nor.push(q.x, q.y, q.z); col.push(1, 1, 1)
+        bone.push(BONE_NAMES.length + names[0]!, BONE_NAMES.length + names[2]!, 0, 0); weight.push(hand, 1 - hand, 0, 0)
+        if (!r) continue
+        const j = first + r * AROUND + k, l = first + r * AROUND + ((k + 1) % AROUND)
+        index.push(j, l, j - AROUND, l, l - AROUND, j - AROUND)
+      }
+    })
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone, 4))
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4))
+  g.setIndex(index)
+  return g
+}
+const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; arms: THREE.BufferGeometry | null }>()
 
 /** His gloves off, fists on (or back). Made once a man; everything goes back exactly as it was. */
 export function bareFists(rig: AthleteRig, on: boolean): void {
@@ -62,19 +99,24 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
     if (!on) return
     const f = (rig.mesh.skeleton as Follows).follow!
     let shape = shapes.get(f)
-    if (!shape) shapes.set(f, (shape = fistsOn(f)))
+    if (!shape) shapes.set(f, (shape = { fists: fistsOn(f), arms: forearmsOn(f) }))
     const skin = b?.skin ?? new THREE.MeshStandardMaterial({ roughness: 0.77, vertexColors: true })
     b?.cut.dispose()
     let fists = b?.fists
     if (!fists) {
-      fists = new THREE.SkinnedMesh(shape, skin)
-      fists.name = 'bare-fists'
-      fists.castShadow = true
-      fists.frustumCulled = false
-      // (his own fixed bounds: left null, three skins every point on the CPU to find them, and his own bones are not in that list)
-      fists.boundingSphere = rig.mesh.boundingSphere
-      fists.boundingBox = rig.mesh.boundingBox
-      fists.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+      const part = (g: THREE.BufferGeometry, name: string): THREE.SkinnedMesh => {
+        const m = new THREE.SkinnedMesh(g, skin)
+        m.name = name
+        m.castShadow = true
+        m.frustumCulled = false
+        // (his own fixed bounds: left null, three skins every point on the CPU to find them, and his own bones are not in that list)
+        m.boundingSphere = rig.mesh.boundingSphere
+        m.boundingBox = rig.mesh.boundingBox
+        m.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+        return m
+      }
+      fists = part(shape.fists, 'bare-fists')
+      if (shape.arms) fists.add(part(shape.arms, 'bare-forearms')) // (seen and hidden with the fists)
       rig.mesh.add(fists)
     }
     had.set(rig, (b = { gloved: rig.mesh.geometry, cut: rigSection(rig, false), fists, skin }))
