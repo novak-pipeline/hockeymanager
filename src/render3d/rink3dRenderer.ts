@@ -243,6 +243,8 @@ const BENCH_Z = RINK_HALF_W + 3
 const PENALTY_BOX = { home: { x: -9, z: -(RINK_HALF_W + 3) }, away: { x: 9, z: -(RINK_HALF_W + 3) } } as const
 /** A change within this far of the door is drawn through it; farther, the sim moved him (seek, stoppage). */
 const DOOR_NEAR_FT = 12
+/** Between two officials as one skates past the other (ft): nearer, they are one striped shape from the seats. */
+const CREW_PASS_FT = 4.5
 /** He starts over the boards no further along them than this from his own place there (ft). */
 const CLIMB_NEAR_FT = 4
 /** Between a man coming over the boards and the next man there, coming or going (ft): they lean and carry a stick. */
@@ -4094,7 +4096,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.crewGoal.set(l, { x: tx, z: tz, v: Math.min(maxV, cruiseFor(far, inS)) })
       walkTo(w, tx, tz, Math.min(maxV, cruiseFor(far, inS)), inS !== undefined && inS < 2.5, rest, simDt, crew.filter((o) => o !== l && o.rig.visible).map((o): { x: number; z: number; lone?: boolean } => ({ x: o.worldX.pos, z: o.worldZ.pos })).concat(wedgeIn ? [] : bodies.map((b) => ({ ...b, lone: true }))),
         // (not the scrum he steps into, nor the two centres while he bends over the dot; on his way there and back, yes)
-        wedgeIn && !(f && l === dropper && (absT > f.t + 0.3 || absT < f.set - 0.5)) ? [] : movers)
+        wedgeIn && !(f && l === dropper && (absT > f.t + 0.3 || absT < f.set - 0.5)) ? []
+          // (and round the rest of the crew, wide enough to see ice between them; not one he is on his way to)
+          : movers.concat(crew.filter((o) => o !== l && o.rig.visible && Math.hypot(o.worldX.pos - tx, o.worldZ.pos - tz) > CREW_PASS_FT).map((o) => ({ x: o.worldX.pos, z: o.worldZ.pos, vx: o.vx, vz: o.vz, room: CREW_PASS_FT }))))
       // (standing, his feet turn to the play only when his head can't follow it any more; skating he faces the way he
       // goes, or backs up in front of it: updatePose)
       const eyeX = motion ? aimX : puckWx
@@ -7830,9 +7834,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         pose.rig.visible = true
         // (beside a mate who is coming over the boards just there, not across his way)
         const exitX = doorSpot(gate.x + ((pose.departSeq % 3) - 1) * 3, poses.filter((p) => p !== pose && p.rig.visible && (p.mode === 'arriving' || p.join) && p.worldZ.pos > RINK_HALF_W - 7).map((p) => p.worldX.pos).concat(this.goingOver(team, this.clockPos)), PASS_FT)
-        // (measured to HIS exit point, not the gate's centre: a man whose exit is 3 ft
-        // along the door stood at it on the spring, short of the boards line, 8 s+)
-        const toExit = Math.hypot(pose.worldX.pos - exitX, pose.worldZ.pos - gate.z)
         if (pose.lap && dead && pose.departT < DEPART_WALK_MAX_S) {
           // the lap: to the far end of the bench, then along the boards past the men there
           const far = BENCH_CX[team] - (team === 'home' ? 1 : -1) * 13
@@ -7851,8 +7852,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (he slows for the boards: his hand goes on the rail from there)
         const upTo = RINK_HALF_W - CLIMB.startFt + 0.5
         // (by the boards but far along them from his bench, after a whistle, he skates to it first: he climbed over where he stood, 50 ft away)
-        const along = !pose.climb && Math.abs(pose.worldX.pos - exitX) > CLIMB_NEAR_FT
-        if (along || (toExit > 2.5 && pose.worldZ.pos < gate.z - 0.3 && pose.departT < DEPART_WALK_MAX_S)) {
+        const soon = pose.departT < DEPART_WALK_MAX_S
+        const along = !pose.climb && Math.abs(pose.worldX.pos - exitX) > (soon && pose.worldZ.pos < gate.z - 0.3 ? 2.5 : CLIMB_NEAR_FT)
+        if (along || (!pose.climb && soon && pose.worldZ.pos < RINK_HALF_W - CLIMB.startFt)) {
           this.leave(pose, exitX, upTo, dt, simDt, puckWx, puckWz, DEPART_SPEED)
           if (along && pose.departT > DEPART_WALK_MAX_S + DEPART_TIMEOUT_S) {
             pose.mode = 'idle'
@@ -8072,8 +8074,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private climbOver(pose: PlayerPose, way: ClimbWay, x: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     const s = way === 'off' ? 1 : -1, pb = dt > 0 && simDt > 0 ? simDt / dt : 1
     if (!pose.climb) {
-      const move = climbMove(pose.playerId as string, this.clockPos), p0 = climbAt(way, move, 0), v = pose.leaveV ?? { x: pose.worldX.vel / pb, z: pose.worldZ.vel / pb }
-      pose.climb = { id: pose.playerId as string, way, move, t0: this.clockPos, x, dx: [pose.worldX.pos - x, v.x], dz: [pose.worldZ.pos - (RINK_HALF_W + s * p0.at), v.z - s * p0.v] }
+      const move = climbMove(pose.playerId as string, this.clockPos), from = way === 'off' ? CLIMB.fromS : 0, p0 = climbAt(way, move, -from), v = pose.leaveV ?? { x: pose.worldX.vel / pb, z: pose.worldZ.vel / pb }
+      pose.climb = { id: pose.playerId as string, way, move, t0: this.clockPos + from, x, dx: [pose.worldX.pos - x, v.x], dz: [pose.worldZ.pos - (RINK_HALF_W + s * p0.at), v.z - s * p0.v] }
     }
     const c = pose.climb, p = climbAt(way, c.move, this.clockPos - c.t0)
     followStep(c.dx, 0, CLIMB_IN.x, simDt)
@@ -8645,7 +8647,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.coreOn(pose)) {
       const id = pose.playerId as string | null
       if (!id || dt === 0 || !pose.rig.visible) { this.lastWord.drop(pose.rig); this.bodyWord.drop(pose.rig); this.lastWordFor.delete(pose) }
-      else this.lastWordFor.set(pose, { id, dt: simDt, watch: !!this.hitPhys?.isActive(pose.rig) || !!this.fightSolver?.owns(pose.rig) || !!(gu && gu.w > 0), pass: pap && !kept ? this.passWordFor(pose) : null, fast: Math.max(pose.swingW ?? 0, pose.layer?.playing.some((n) => SWING_CLIP.test(n)) ? 0.15 : 0) })
+      else this.lastWordFor.set(pose, { id, dt: simDt, watch: !!this.hitPhys?.isActive(pose.rig) || !!this.fightSolver?.owns(pose.rig) || !!(gu && gu.w > 0 && !over), pass: pap && !kept ? this.passWordFor(pose) : null, fast: Math.max(pose.swingW ?? 0, pose.layer?.playing.some((n) => SWING_CLIP.test(n)) ? 0.15 : 0) })
     }
     pose.labelY = body.hipHeight + 3.4
     if (pose.mode === 'play' || pose.mode === 'arriving') pose.labelOn = true
