@@ -9,7 +9,7 @@ const p = await b.newPage({ viewport: { width: 640, height: 360 } })
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&arena=0&w=640&h=360&seed=${opt('seed', 3)}&engine=agent&model=owner&${opt('q', '')}`)
 await p.waitForFunction(() => '__r3d' in window, null, { timeout: 180000 }); await p.waitForTimeout(1500)
 const r = await p.evaluate(({ at, secs }) => {
-  const R = window.__r3d, N = ['hips', 'spine', 'chest', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'], by = {}, gaps = [], share = {}, needs = []
+  const R = window.__r3d, N = ['hips', 'spine', 'chest', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'], by = {}, gaps = [], share = {}, needs = [], moving = [0, 0], gaits = {}
   R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.adaptQuality = () => {}
   let now = 1e6
   for (const t of at) {
@@ -24,12 +24,13 @@ const r = await p.evaluate(({ at, secs }) => {
         if (i % 6) continue
         const sg = m.rig.rightHanded ? -1 : 1, q = N.map((n) => { const x = m.rig.bones[sg < 0 ? n.replace(/_([LR])$/, (_, c) => (c === 'L' ? '_R' : '_L')) : n].quaternion.clone(); if (sg < 0) { x.y *= -1; x.z *= -1 } return x })
         const c = Math.cos(m.rig.root.rotation.y), z = Math.sin(m.rig.root.rotation.y), f = ['L', 'R'].map((h) => { const e = m.rig.bones[`foot_${sg < 0 ? (h === 'L' ? 'R' : 'L') : h}`].matrixWorld.elements, x = e[12] - m.rig.root.position.x, y = e[14] - m.rig.root.position.z; return [(x * c - y * z) * sg, x * z + y * c] })
-        const mv = R.core.read(m.rig).move; share[mv] = (share[mv] ?? 0) + 1; if (s.v[0] > 6 && !s.back) needs.push(s.need[0])
-        men.push({ move: R.core.read(m.rig).move, q, f })
+        const mv = R.core.read(m.rig).move; share[mv] = (share[mv] ?? 0) + 1; if (s.v[0] > 6 && !s.back) needs.push(s.need[0]); if (s.v[0] > 6) { moving[0]++; if (s.legs.L.u < 0 && s.legs.R.u < 0) moving[1]++ } (gaits[s.style.gait] ??= new Set()).add(m.playerId)
+        men.push({ gait: s.style.gait, move: R.core.read(m.rig).move, q, f })
       }
       for (let a = 0; a < men.length; a++) for (let d = a + 1; d < men.length; d++) {
         const A = men[a], B = men[d]; if (A.move !== B.move) continue
         const o = (by[A.move] ??= { deg: [], ft: [] })
+        if (A.move === 'stride') (by[A.gait === B.gait ? 'stride=' : 'stride/'] ??= { deg: [], ft: [] }).deg.push(A.q.reduce((x, q, j) => x + q.angleTo(B.q[j]), 0) / N.length * 57.3), by[A.gait === B.gait ? 'stride=' : 'stride/'].ft.push(0)
         o.deg.push(A.q.reduce((x, q, j) => x + q.angleTo(B.q[j]), 0) / N.length * 57.3); o.ft.push(Math.max(...[0, 1].map((h) => Math.hypot(A.f[h][0] - B.f[h][0], A.f[h][1] - B.f[h][1]))))
       }
     }
@@ -38,7 +39,7 @@ const r = await p.evaluate(({ at, secs }) => {
   const cv = Object.values(own).filter((g) => g.length > 5).map((g) => { const m = g.reduce((a, x) => a + x, 0) / g.length; return Math.sqrt(g.reduce((a, x) => a + (x - m) ** 2, 0) / g.length) / m }).sort((a, x) => a - x)
   const q = (v, k) => v[Math.floor(v.length * k)]
   const all = Object.values(share).reduce((a, x) => a + x, 0); needs.sort((a, x) => a - x)
-  return { share: 'share of the time: ' + Object.entries(share).sort((a, x) => x[1] - a[1]).map(([k, n]) => `${k} ${(100 * n / all).toFixed(0)}%`).join(', ') + `; work while moving p10 ${q(needs, 0.1).toFixed(2)} p25 ${q(needs, 0.25).toFixed(2)} p50 ${q(needs, 0.5).toFixed(2)} p75 ${q(needs, 0.75).toFixed(2)}`, moves: Object.entries(by).sort((a, x) => x[1].deg.length - a[1].deg.length).map(([k, o]) => { o.deg.sort((a, x) => a - x); o.ft.sort((a, x) => a - x); return `${k.padEnd(6)} ${String(o.deg.length).padStart(5)} pairs  joints p5 ${q(o.deg, 0.05).toFixed(1)} p50 ${q(o.deg, 0.5).toFixed(1)} deg  skates p5 ${q(o.ft, 0.05).toFixed(2)} p50 ${q(o.ft, 0.5).toFixed(2)} ft` }), beat: `own beat varies by ${(100 * (q(cv, 0.5) ?? 0)).toFixed(0)}% (median of ${cv.length} men)` }
+  return { share: `moving over 6 ft/s, on two skates and not pushing: ${(100 * moving[1] / moving[0]).toFixed(0)}% (real men by eye 54%); strides ${Object.entries(gaits).map(([k, g]) => k + ' ' + g.size).join(', ')}\n` + 'share of the time: ' + Object.entries(share).sort((a, x) => x[1] - a[1]).map(([k, n]) => `${k} ${(100 * n / all).toFixed(0)}%`).join(', ') + `; work while moving p10 ${q(needs, 0.1).toFixed(2)} p25 ${q(needs, 0.25).toFixed(2)} p50 ${q(needs, 0.5).toFixed(2)} p75 ${q(needs, 0.75).toFixed(2)}`, moves: Object.entries(by).sort((a, x) => x[1].deg.length - a[1].deg.length).map(([k, o]) => { o.deg.sort((a, x) => a - x); o.ft.sort((a, x) => a - x); return `${k.padEnd(7)} ${String(o.deg.length).padStart(5)} pairs  joints p5 ${q(o.deg, 0.05).toFixed(1)} p50 ${q(o.deg, 0.5).toFixed(1)} deg  skates p5 ${q(o.ft, 0.05).toFixed(2)} p50 ${q(o.ft, 0.5).toFixed(2)} ft` }), beat: `own beat varies by ${(100 * (q(cv, 0.5) ?? 0)).toFixed(0)}% (median of ${cv.length} men)` }
 }, { at: opt('at', '60,404,1386,2036').split(',').map(Number), secs: Number(opt('secs', 15)) })
 console.log(r.share + '\n' + r.moves.join('\n') + '\n' + r.beat)
 await b.close()

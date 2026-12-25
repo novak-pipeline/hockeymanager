@@ -62,6 +62,77 @@ const STRIDE: Push = {
   twist: [[0, 0], [0.2, 0], [0.5, 0.36], [0.62, 0.36], [0.9, 0], [1, 0]],
   angle: 0.84, secs: 0.92,
 }
+/**
+ * Five ways to stride. Each is a movement of its own: `push` (length, direction, recovery, beat), how deep he sits and how far his
+ * back goes over between an easy stride and a hard one (`hip` = share of the leg, `lean` rad), how far apart his skates run (`half`, ft).
+ */
+export interface Gait { push: Push; hip: readonly [number, number]; lean: readonly [number, number]; half: number }
+export const GAITS = {
+  /** the middle man */
+  classic: { push: STRIDE, hip: [0.84, 0.74], lean: [0.58, 0.76], half: 0.25 },
+  /** Long and low: sits deep, back nearly flat, the leg runs right out behind him and hangs there, then comes home low over the ice. */
+  long: {
+    push: {
+      ...STRIDE,
+      out: [[0, 0], [0.14, 0.1], [0.34, 0.62], [0.48, 1], [0.6, 1], [0.8, 0.4], [0.94, 0.02], [1, 0]],
+      back: [[0, 0], [0.14, 0.05], [0.34, 0.5], [0.48, 0.96], [0.62, 1], [0.8, 0.74], [0.93, 0.2], [1, 0]],
+      lift: [[0, 0], [0.5, 0], [0.62, 0.14], [0.78, 0.16], [0.92, 0.06], [1, 0]],
+      heel: [[0, 0], [0.38, 0], [0.5, 0.5], [0.62, 0.72], [0.8, 0.45], [0.94, 0], [1, 0]],
+      rise: [[0, 0], [0.2, -0.2], [0.5, 0.02], [0.7, -0.08], [1, 0]],
+      open: [[0, 0], [0.2, -0.04], [0.5, 0.42], [0.64, 0.4], [0.88, 0], [1, 0]],
+      twist: [[0, 0], [0.2, 0], [0.5, 0.42], [0.64, 0.42], [0.92, 0], [1, 0]],
+      angle: 0.92, secs: 1.18,
+    },
+    hip: [0.78, 0.7], lean: [0.76, 0.9], half: 0.22,
+  },
+  /** Short and quick: on his toes, straight back, the heel kicks up and the knee drives through; never fully out. */
+  quick: {
+    push: {
+      ...STRIDE,
+      out: [[0, 0], [0.18, 0.2], [0.42, 0.9], [0.5, 1], [0.6, 0.7], [0.78, 0.1], [0.9, 0], [1, 0]],
+      back: [[0, 0], [0.18, 0.2], [0.42, 0.9], [0.5, 1], [0.62, 0.9], [0.8, 0.25], [0.92, 0], [1, 0]],
+      lift: [[0, 0], [0.5, 0], [0.64, 0.5], [0.78, 0.5], [0.92, 0.12], [1, 0]],
+      heel: [[0, 0], [0.4, 0], [0.5, 0.5], [0.64, 1.3], [0.78, 0.9], [0.93, 0], [1, 0]],
+      drive: [[0, 0], [0.55, 0], [0.86, 0.42], [1, 0.08]],
+      sway: [[0, 0], [0.2, 0.1], [0.5, -0.1], [0.8, -0.05], [1, 0]],
+      weave: [[0, 0], [0.5, -0.6], [1, 0]],
+      rise: [[0, 0], [0.2, -0.05], [0.5, 0.03], [1, 0]],
+      angle: 1.12, secs: 0.72,
+    },
+    hip: [0.88, 0.82], lean: [0.52, 0.62], half: 0.2,
+  },
+  /** Stands tall: one easy push out to the side, the skate set down soon, and a long ride on it. */
+  tall: {
+    push: {
+      ...STRIDE,
+      lift: [[0, 0], [0.5, 0], [0.6, 0.12], [0.74, 0.12], [0.86, 0.03], [1, 0]],
+      heel: [[0, 0], [0.4, 0], [0.5, 0.3], [0.6, 0.42], [0.74, 0.2], [0.86, 0], [1, 0]],
+      drive: [[0, 0], [0.6, 0], [0.84, 0.1], [1, 0]],
+      rise: [[0, 0], [0.2, -0.1], [0.5, 0.05], [1, 0]],
+      open: [[0, 0], [0.5, 0.18], [0.62, 0.16], [0.85, 0], [1, 0]],
+      twist: [[0, 0], [0.5, 0.2], [0.62, 0.2], [0.9, 0], [1, 0]],
+      angle: 0.55, secs: 1.2,
+    },
+    hip: [0.96, 0.9], lean: [0.16, 0.3], half: 0.3,
+  },
+  /** Heavy: square and wide, pushes nearly straight out, all his weight goes from skate to skate, the leg swings back round and flat. */
+  heavy: {
+    push: {
+      ...STRIDE,
+      out: [[0, 0], [0.16, 0.16], [0.38, 0.74], [0.5, 1], [0.64, 0.95], [0.82, 0.45], [0.95, 0.06], [1, 0]],
+      back: [[0, 0], [0.2, 0], [0.5, 0.8], [0.6, 1], [0.74, 0.7], [0.88, 0.15], [1, 0]],
+      lift: [[0, 0], [0.5, 0], [0.62, 0.13], [0.8, 0.15], [0.93, 0.05], [1, 0]],
+      heel: [[0, 0], [0.4, 0], [0.5, 0.25], [0.62, 0.4], [0.8, 0.25], [0.93, 0], [1, 0]],
+      drive: [[0, 0], [1, 0]],
+      sway: [[0, 0], [0.16, 0.36], [0.32, 0.2], [0.5, -0.22], [0.66, -0.38], [0.84, -0.18], [1, 0]],
+      weave: [[0, 0], [0.5, -1.35], [1, 0]],
+      twist: [[0, 0], [0.2, 0], [0.5, 0.5], [0.64, 0.5], [0.92, 0], [1, 0]],
+      angle: 0.2, secs: 1.0,
+    },
+    hip: [0.82, 0.73], lean: [0.36, 0.5], half: 0.52,
+  },
+} as const satisfies Record<string, Gait>
+export type GaitName = keyof typeof GAITS
 /** The first steps from a standstill: short, quick, straight back off a turned-out skate, knees driven up in front. */
 const START: Push = {
   ...STRIDE,
