@@ -296,6 +296,8 @@ const ARRIVE_FT = 3
 const ARRIVE_MAX_FTS = 140
 /** ... and a shot on its way to a man who tips it: the hardest, and what it is drawn behind the sim's. */
 const TIP_MAX_FTS = 220
+/** A frame this near before a tip's contact (share of a frame) is the one that shows it: the puck is not held for the next as well. */
+const TIP_SHOWN = 0.15
 /** The front of a shin or a skate, off the ankle (ft). */
 const LEG_FACE_FT = 0.35
 /** Upper-body turn to a pass target / incoming pass / the net on a shot (setEventStream passAims): window lead before the release, follow after, ease, and the most the torso turns off the chest facing (rad). */
@@ -6674,7 +6676,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // its event, and a frame more behind it is a frame more to make up at the reception).
     const last = this.lastSwing
     const hit = last !== null && (last.kind === 'shot' || (this.arrive !== null && this.arrive.id === last.actorId && this.arrive.absT === last.absT)) ? last : null
-    const cue = dt > 0 && hit !== null && hit.absT < absT && hit.absT >= this.puckAbsT && absT - this.puckAbsT <= CONTACT_FRAME_S && (swing === null || swing.absT !== hit.absT || swing.actorId !== hit.actorId) ? hit : swing
+    const cue = dt > 0 && hit !== null && hit.absT < absT && hit.absT >= this.puckAbsT + (hit.kind === 'shot' && hit.shotType === 'tip' ? TIP_SHOWN * (absT - this.puckAbsT) : 0) && absT - this.puckAbsT <= CONTACT_FRAME_S && (swing === null || swing.absT !== hit.absT || swing.actorId !== hit.actorId) ? hit : swing
     this.lastSwing = swing
     const carrierId = cue?.actorId ?? snap.carrier
     if (carrierId !== null) {
@@ -6775,7 +6777,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (dt > 0) {
         // a straight run from where it is drawn, at the pace that lands it at his contact
         const step = Math.max(0, absT - this.puckAbsT)
-        const f = step > 0 ? Math.min(1, step / (rem + step)) : 0
+        // (a tipped shot: in the drawn frame that shows the contact, the first at or after it. Timed to the contact itself it was
+        // there a frame early, and stood still on the blade for a frame at 100 ft/s)
+        const left = cue.shotType === 'tip' && step > 0 ? Math.ceil(rem / step - TIP_SHOWN) * step : rem
+        const f = step > 0 ? Math.min(1, step / (left + step)) : 0
         pTargetX = this.puck.x + (mx - this.puck.x) * f
         pTargetZ = this.puck.z + (mz - this.puck.z) * f
         direct = true
