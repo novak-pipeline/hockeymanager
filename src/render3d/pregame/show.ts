@@ -7,7 +7,7 @@ import type { Drill, HalfPlan } from './warmup'
 import { planHalf, SHOOTING } from './warmup'
 import { mulberry32 } from '../rng'
 import type { Show, ShowPart } from './stage'
-import { callAt, runningOrder, SHOW_SECS, type ShowLength } from '@render2d/broadcast/pregameScript'
+import { callAt, runningOrder, SHOW_SECS, type ShowLength, MATES_AT } from '@render2d/broadcast/pregameScript'
 import { BLUE_FT, planCeremony, type Spot0 } from './ceremony'
 import { beside, move, trackOf, type ShowShot3 } from './shots'
 import { gateShot, clubShot, iceShot, manShot, type Men, type OnIce } from './scout'
@@ -138,9 +138,9 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       const r = inp.rookie!, c = clubs[r.side], full = [r.id, ...c.ids.filter((id) => id !== r.id)].slice(0, 12), none: string[] = []
       const mine = half(r.side, ['rookie'], secs, full), theirs = half(r.side === 'home' ? 'away' : 'home', ['laps'], secs, none)
       parts.push({ name: 'rookie', from: o.from, to: o.to, officials: false, home: r.side === 'home' ? mine : theirs, away: r.side === 'home' ? theirs : mine })
-      const at = trackOf(mine, r.id), e = c.end, r0 = (secs * 1.15) / 3.35, r1 = (secs * 2.35) / 3.35
+      const at = trackOf(mine, r.id), e = c.end, r0 = secs * 0.34, r1 = secs * MATES_AT
       film(secs > 6
-        ? [{ share: 1.15, name: 'rookie-out', cam: aheadOfHim(at) }, { share: 1.2, name: 'rookie-round', cam: manShot(menOf([mine], clubs, false), at, r.id, r0, r1, look, { dist: [11, 14, 17], high: [4.4, 5.6], yaw: faceOf(mine, r.id) }).cam }, { share: 1, name: 'rookie-mates', cam: (gateShot(menOf([mine], clubs, false), c.gate, r1, secs, look) ?? clubShot(menOf([mine], clubs, false), e, r1, secs, look)).cam }]
+        ? [{ share: 0.34, name: 'rookie-out', cam: aheadOfHim(at) }, { share: MATES_AT - 0.34, name: 'rookie-round', cam: manShot(menOf([mine], clubs, false), at, r.id, r0, r1, look, { dist: [11, 14, 17], high: [4.4, 5.6], yaw: faceOf(mine, r.id) }).cam }, { share: 1 - MATES_AT, name: 'rookie-mates', cam: (gateShot(menOf([mine], clubs, false), c.gate, r1, secs, look) ?? clubShot(menOf([mine], clubs, false), e, r1, secs, look)).cam }]
         : [{ share: 1, name: 'rookie-out', cam: beside(at, [e * 12, 5.4, -11], [e * 9, 5, -13], 33) }])
     } else if (o.name === 'lights') {
       const some = (k: 'home' | 'away'): string[] => clubs[k].ids.slice(0, 8), // (all of them are in the picture at once: sixteen fill it, and cost what play does)
@@ -211,7 +211,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       return { dark: 1, picture: 0.62 * ease(t / 0.8), s: t + (len < 6 ? 0.8 : 0), spots }
     }
     if (o.name === 'rookie') {
-      const p = parts.find((q) => q.name === 'rookie')!, r = inp.rookie!, at = trackOf(p[r.side], r.id, 0.3)(t), e = clubs[r.side].end, up = next ? ease((t - (len - 2.6)) / 2.2) : 0
+      const p = parts.find((q) => q.name === 'rookie')!, r = inp.rookie!, at = trackOf(p[r.side], r.id, 0.3)(t), e = clubs[r.side].end, up = next ? ease((t - (len > 6 ? len * MATES_AT - 0.4 : len - 2.6)) / 2.2) : 0 // (the lights are on their way as the picture goes to his mates)
       return { dark: 1 - 0.8 * up, bowl: 1 - 0.38 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
     }
     const [intros, anthem] = SHOW_SECS.full.ceremony!, p = parts.find((q) => q.name === 'ceremony')!, H = p.home, e = clubs.home.end

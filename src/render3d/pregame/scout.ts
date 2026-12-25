@@ -177,5 +177,5 @@ export function iceShot(men: Men, from: number, to: number, rng: () => number): 
     out.push({ name: `ice${sx}${sz}`, cam, take: judge(cam, men, from, to) })
   }
   // (nobody near the lens, the largest man no more than a fifth of the picture)
-  return choose(out, (t) => -4 * t.lens - 4 * t.cut - 6 * Math.max(0, t.tall - 0.2) + 0.05 * Math.min(10, t.men), rng)
+  return choose(out, (t) => -4 * t.lens - 2.5 * t.pass - 4 * t.cut - 6 * Math.max(0, t.tall - 0.2) + 0.05 * Math.min(10, t.men), rng)
 }

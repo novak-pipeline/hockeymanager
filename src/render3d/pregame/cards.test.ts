@@ -45,7 +45,8 @@ describe('the graphics over the pregame picture', () => {
       }
       if (!card) continue
       const who = aboutWhom(card.data), shot = show.shots!.find((q) => s >= q.from && s < q.to)
-      if (who.length && !shot?.name.startsWith('rookie')) expect(who, `${card.id} at ${s.toFixed(2)} over ${shot?.name}`).toContain(shot?.about)
+      if (shot?.name.startsWith('rookie')) expect(shot.name, `${s.toFixed(2)}`).not.toBe('rookie-mates')
+      else if (who.length) expect(who, `${card.id} at ${s.toFixed(2)} over ${shot?.name}`).toContain(shot?.about)
     }
     expect(seen).toBe(cues.filter((c) => c.channel === 'overlay').length)
   })
