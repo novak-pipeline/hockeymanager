@@ -174,5 +174,15 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Stripes: they are paint on the kit sheet, found by UV, so hanging the cloth cannot move them. Told job 9 to keep the existing places (hem, above the cuff, side of the pants, socks).
 - Tools: `build/player-model/wip/pm/w11` (`off.mjs` officials in motion, `crops.py` and `tone.py` white against ice).
 
+## Round 9 (24 December 2026): stiff goalie pads
+
+- Least real on our goalie beside the NHL clips, worst first: (1) his leg pads bent round the knee like a hose; (2) his chest and shoulders are a skater's, theirs are a broad square block; (3) blocker, glove and pads carry one swirl and stitch pattern for every club, and the inside of the glove is plain white plastic. Only (1) is done.
+- `goaliePads.ts`, called at load by `wholeGoalie.ts`: what hung on the thigh goes to the shin, the top stands 0.95 ft above the knee, the flaps behind the knee fold onto the slab, the thigh strap joins the other three. No file of the model changes. His sock tops are drawn in further (`GOALIE_FIT.sock`): the old pad hid them coming through the pants.
+- The slab in the shin's frame (ft): x -0.42 to 0.46 (left leg), z 0.20 to 0.54, up to y 0.95.
+- Pads cross in none of the 27 shapes (control: a pad laid over itself reads 76%). Gloves inside pads are counted by points, so a glove passing right through the slab can read 0: REST does. Look at the picture too.
+- Open, with job 6: the catching glove goes through the pad in REST and COVER; `onPad` in the renderer aims inside the slab; the pads leave a gap between the knees in FLY.
+- `goalie-gym.mjs` drew an empty crease since the parked rule; fixed.
+- Tools: `build/player-model/wip/pm/w12` (`gym.mjs` with near, low and rear cameras, `--away=1`, and the counts).
+
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
