@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three'
 import type { BoneName } from './athlete'
+import { RigBone } from './rigBone'
 import { PRESS_SLOTS } from './press'
 import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
@@ -102,6 +103,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly fingerWas = { L: 0, R: 0 }
   private readonly index: Record<'L' | 'R', number[]>
   private readonly last: Float64Array
+  private readonly stamps: number[] = []
 
   constructor(bones: THREE.Bone[], readonly follow: Follow, private readonly mesh: THREE.Object3D) {
     super(bones)
@@ -348,7 +350,10 @@ export class FollowSkeleton extends THREE.Skeleton {
     let same = last[0] === this.stickLen, k = 1
     last[0] = this.stickLen
     for (let i = -1; i < this.bones.length; i++) {
-      const e = (i < 0 ? this.mesh : this.bones[i]!).matrixWorld.elements
+      const b = i < 0 ? this.mesh : this.bones[i]!, e = b.matrixWorld.elements
+      // (a bone that has not been written since is where it was; one that has may be back there)
+      if (same && b instanceof RigBone) { if (b.stamp === this.stamps[i]) { k += 16; continue } this.stamps[i] = b.stamp }
+      else if (b instanceof RigBone) this.stamps[i] = b.stamp
       if (same) { let c = 0; while (c < 16 && last[k + c] === e[c]) c++; same = c === 16 }
       if (!same) last.set(e, k) // (from the first difference on there is nothing left to find out)
       k += 16
