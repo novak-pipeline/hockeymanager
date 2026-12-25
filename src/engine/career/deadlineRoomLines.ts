@@ -159,6 +159,50 @@ export const ROOM_PRICE_POOL = pool('dr.price', [
   ]],
 ])
 
+/** The assistant GM's own read at the trade desk is that we overpay. ctx: buying
+ *  (we send {price} for {last} | they send {got} for him), steep (by a long way). */
+export const ROOM_OVERPAY_POOL = pool('dr.over', [
+  [{ buying: true, steep: true }, [
+    `{Price} for {last}? They get the better end of that by a long way.`,
+    `{Price}. Too much. Take something off it or leave him there.`,
+    `Not at {price}. They'd say yes before I finished the sentence.`,
+    `I've put {price} next to {last} on paper. It isn't close.`,
+    `{last} for {price} is a steep overpay. I won't put my name on it.`,
+  ]],
+  [{ buying: true, steep: false }, [
+    `{Price} is a bit more than {last} is worth. I'd try them lower.`,
+    `We give up more than we get. {Price}, and they come out ahead.`,
+    `{Price}. That's an overpay. Not a crazy one, but it's one.`,
+    `{last} at {price} is a premium. I'd want a piece of that back.`,
+    `They win this one on paper at {price}. I don't love that.`,
+  ]],
+  [{ buying: false, steep: true }, [
+    `{Got} for {last}? That's nowhere near him.`,
+    `{Got}. Hang up. {last} is worth a lot more than that.`,
+    `They're trying us. {Got} doesn't get {last}.`,
+    `I've put {got} next to {last} on paper. It isn't close.`,
+    `Not for {got}. We'd be giving {last} away.`,
+  ]],
+  [{ buying: false, steep: false }, [
+    `{Got} is a little light for {last}. Ask for more.`,
+    `{Got}. They come out ahead on that. I'd make them add to it.`,
+    `Close, but {got} is short for {last}.`,
+    `We give up more than we get there. {Got} needs another piece.`,
+    `{last} is worth more than {got}. Not a lot more, but more.`,
+  ]],
+])
+
+/** The deal does not fit under the cap as it stands. {over} = "$1.2 million". */
+export const ROOM_OVER_CAP_POOL = pool('dr.overcap', [
+  [{}, [
+    `It puts us {over} over the cap. Somebody has to go out first.`,
+    `We can't fit him. {Over} over, the way it's drawn up.`,
+    `{Over} over the cap. The league won't even take the call.`,
+    `Find me {over} in cap room and we can talk about {last}.`,
+    `I ran the cap on it. {Over} too much, and that's before anybody gets hurt.`,
+  ]],
+])
+
 /** The price is light: no first, no kid, nobody off the roster. */
 export const ROOM_CHEAP_POOL = pool('dr.cheap', [
   [{}, [
@@ -286,6 +330,7 @@ export const ROOM_RETURN_POOL = pool('dr.ret', [
 export const ROOM_REASON_POOLS: Record<string, ContentVariant[]> = {
   ROOM_JOB_POOL, ROOM_POINTS_POOL, ROOM_NEED_POOL, ROOM_RACE_POOL, ROOM_PRICE_POOL, ROOM_CHEAP_POOL, ROOM_KID_POOL,
   ROOM_MAN_POOL, ROOM_TERM_POOL, ROOM_CAP_POOL, ROOM_WALKS_POOL, ROOM_AGE_POOL, ROOM_READY_POOL, ROOM_LETTER_POOL, ROOM_RETURN_POOL,
+  ROOM_OVERPAY_POOL, ROOM_OVER_CAP_POOL,
 }
 
 /* ────────────────────────── the room: after the call ────────────────────────── */

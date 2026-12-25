@@ -222,7 +222,7 @@ function Question(props: {
           // Each package his club would listen to is a suggestion of its own.
           if (o.id !== 'pay') return [row]
           if (packages.length === 0) return [{ ...row, stake: 'Whatever you put together' }]
-          return packages.map((p, i) => ({ ...row, id: `pay:${i}`, label: packages.length > 1 ? `${o.label}: package ${i + 1}` : o.label, stake: p.label }))
+          return packages.map((p, i) => ({ ...row, ...(p.against ? { backers: q.takes.filter((t) => t.stance === o.side && !p.against!.includes(t.speakerId)).map((t) => first(t.name)) } : {}), id: `pay:${i}`, label: packages.length > 1 ? `${o.label}: package ${i + 1}` : o.label, stake: p.label }))
         })}
         {...(picked?.startsWith('pay') ? { confirmLabel: 'Open on the trade desk' } : {})}
         selected={picked}

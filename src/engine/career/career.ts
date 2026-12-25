@@ -999,7 +999,7 @@ import { dealForYou, dealStory, needParts } from './deadlineStory'
 import {
   ROOM_ANSWER_MIN, ROOM_BETS_KEPT, ROOM_MAX_QUESTIONS, ROOM_SLOTS, ROOM_VERDICT_GAMES,
   betFollowUp, castArgument, deadlineCallbacks, deadlineRecord, roomOptions, roomReactions, roomReasons, sayRoom, sinceWords, speakRoom,
-  type DeadlineBet, type RoomChoice, type RoomFacts, type RoomKind, type RoomPerson, type RoomPackage, type RoomQuestion, type RoomState,
+  type DeadlineBet, type RoomChoice, type RoomFacts, type RoomKind, type RoomPerson, type DeskRead, type RoomPackage, type RoomQuestion, type RoomState,
 } from './deadlineRoom'
 import { CALL_DROP_POOL, CALL_RAISE_POOL, ROOM_JULY_POOL, ROOM_WHY_POOL, ROOM_RESULT_POOL } from './deadlineRoomLines'
 import {
@@ -2175,6 +2175,9 @@ const scoutTitle = (specialty: string): string => `${specialty.replace(/ Scoutin
  *  rather than the return. */
 const KEPT_ASK_BURDEN = 3
 
+/** The assistant GM's read of a deal: ahead or behind by this much of the bigger side is a lean, by this much a long way. */
+const DESK_GOOD = 0.12
+const DESK_FAR = 0.30
 export class Career {
   readonly data: LeagueData
   readonly seed: number
@@ -31991,7 +31994,7 @@ export class Career {
       ? { giveShare: Math.max(0, giveW) / total, receiveShare: Math.max(0, receiveW) / total }
       : { giveShare: 0.5, receiveShare: 0.5 }
     const tone: TradeAssessmentView['tone'] =
-      rel > 0.30 ? 'love' : rel > 0.12 ? 'good' : rel >= -0.12 ? 'fair' : rel >= -0.30 ? 'caution' : 'lopsided'
+      rel > DESK_FAR ? 'love' : rel > DESK_GOOD ? 'good' : rel >= -DESK_GOOD ? 'fair' : rel >= -DESK_FAR ? 'caution' : 'lopsided'
 
     // THE READ FOLLOWS THE ANSWER. He projects what the other GM will say (the
     // same dry run the chip beside his words prints) and talks about THAT: a
@@ -37536,6 +37539,17 @@ export class Career {
     }
   }
 
+  /** The assistant GM's read of a deal, the one he gives at the trade desk, for his seat in the room. */
+  private roomDesk(proposal: TradeProposal): DeskRead | undefined {
+    const a = this.assessTradeCore(proposal)
+    if (a.tone === 'blocked') return 'blocked'
+    if (a.giveShare === undefined || a.receiveShare === undefined) return undefined
+    // The arithmetic itself: `tone` also turns to caution when THEY would say no.
+    const most = Math.max(a.giveShare, a.receiveShare)
+    const rel = most > 0 ? (a.receiveShare - a.giveShare) / most : 0
+    return rel > DESK_GOOD ? 'good' : rel >= -DESK_GOOD ? 'fair' : rel >= -DESK_FAR ? 'over' : 'steep'
+  }
+
   /** What paying the ask for him would take, as facts and words. Null if it cannot be paid. */
   private roomPrice(tid: TeamId, p: Player, f: RoomFacts): { give: { playerIds: string[]; pickIds: string[] }; price: string; packages: RoomPackage[] } | null {
     const asks = this.askFor(tid, p).options
@@ -37553,7 +37567,19 @@ export class Career {
     if (f.roomAfter >= 0) f.roomWords = wireMoney(f.roomAfter)
     else delete f.roomAfter
     const give = (o: AskOption): RoomPackage['give'] => ({ playerIds: o.players.map((x) => x.id as string), pickIds: o.picks.map((k) => this.pickId(k)) })
-    const packages = asks.map((o) => ({ label: capFirst(this.roomPieces('our', o.players, o.picks).replace(/\bour\b/g, 'your')), give: give(o) }))
+    const reads = asks.map((o) => {
+      const g = give(o)
+      return this.roomDesk({ partnerTeamId: tid as string, givePlayerIds: g.playerIds, givePickIds: g.pickIds, receivePlayerIds: [p.id as string], receivePickIds: [] })
+    })
+    if (reads[0]) f.desk = reads[0]
+    if (reads[0] === 'blocked') {
+      const over = this.userTradeOverage([p.id], best.players.map((x) => x.id), tid)
+      if (over > 0) f.overCap = wireMoney(over)
+    }
+    const packages = asks.map((o, i): RoomPackage => ({
+      label: capFirst(this.roomPieces('our', o.players, o.picks).replace(/\bour\b/g, 'your')), give: give(o),
+      ...(reads[i] === 'over' || reads[i] === 'steep' || reads[i] === 'blocked' ? { against: ['agm'] } : {}),
+    }))
     return { give: give(best), price: f.price, packages }
   }
 
@@ -37658,6 +37684,12 @@ export class Career {
       const got = this.roomPieces('their', o.userReceivesPlayerIds.map((id) => this.resolve(id)), o.userReceivesPicks)
       // "Take it" is only a line when what they put down is worth what goes out.
       if (get >= give * 0.95) f.ret = got
+      f.got = got
+      const desk = this.roomDesk({
+        partnerTeamId: o.partnerTeamId as string, givePlayerIds: o.userGivesPlayerIds.map(String), givePickIds: o.userGivesPicks.map((k) => this.pickId(k)),
+        receivePlayerIds: o.userReceivesPlayerIds.map(String), receivePickIds: o.userReceivesPicks.map((k) => this.pickId(k)), ...(o.retain ? { retain: o.retain } : {}),
+      })
+      if (desk) f.desk = desk
       this.roomOurs(p, f)
       const club = this.data.teams.get(o.partnerTeamId)!
       const extras = o.userGivesPicks.length > 0 ? this.roomPieces('our', [p], o.userGivesPicks) : ''
