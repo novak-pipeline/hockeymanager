@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { tieAt, tieWeight, jabTarget, type NetTie } from './netFront'
-import { officialSpots, clearSpot, simFacingOf, OFFICIALS } from './officials'
+import { officialSpots, clearSpot, simFacingOf, afterGoal, apart, offBench, refWay, BENCH_CLEAR, OFFICIALS, REF_LANE } from './officials'
 
 describe('net-front tie-ups (netFront.ts)', () => {
   const ties: NetTie[] = [
@@ -53,6 +53,29 @@ describe('the officials (officials.ts)', () => {
     const c = clearSpot({ x: 0, z: 38 }, [{ x: 0, z: 37 }], [{ x: 3, z: 38 }])
     expect(Math.hypot(c.x - 0, c.z - 37)).toBeGreaterThanOrEqual(OFFICIALS.clearFt - 0.3)
     expect(Math.abs(c.z)).toBeLessThanOrEqual(42.5)
+  })
+  it('off the boards of a bench that is changing, and as he was in front of the other', () => {
+    expect(offBench({ x: 24, z: 39 }, [22]).z).toBeCloseTo(42.5 - BENCH_CLEAR.ft)
+    expect(offBench({ x: -20, z: 39 }, [22])).toEqual({ x: -20, z: 39 })
+    expect(offBench({ x: 24, z: -39 }, [22])).toEqual({ x: 24, z: -39 })
+  })
+  it('two officials are never sent side by side', () => {
+    for (let x = -30; x <= 30; x += 3) {
+      const s = apart({ x, z: 33 }, [{ x: 0, z: 37 }, { x: 14, z: 35 }])
+      for (const o of [{ x: 0, z: 37 }, { x: 14, z: 35 }]) expect(Math.hypot(s.x - o.x, s.z - o.z), `from ${x}`).toBeGreaterThan(BENCH_CLEAR.partFt - 0.1)
+    }
+  })
+  it('a referee goes past the benches in his own lane, and through no circle', () => {
+    expect(refWay({ x: -10, z: 36 }, { x: 86, z: 31 }).z).toBe(REF_LANE.z)
+    expect(refWay({ x: 50, z: 26 }, { x: 86, z: 31 })).toEqual({ x: 50 + REF_LANE.farFt, z: 31 })
+    expect(refWay({ x: 20, z: 24 }, { x: 31, z: 37 })).toEqual({ x: 31, z: 37 })
+  })
+  it('after a goal nobody waits on the benches\' side, and those who cross are not sent on top of each other', () => {
+    for (const end of [-1, 1]) {
+      const s = officialSpots(end * 80, null), to = (['L1', 'L2', 'R1', 'R2'] as const).map((r) => afterGoal(r, end, s[r]))
+      for (const p of to) expect(p.z < 0 || Math.abs(p.x) > 60).toBe(true)
+      to.forEach((p, i) => to.slice(i + 1).forEach((q) => expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(BENCH_CLEAR.partFt)))
+    }
   })
   it('a renderer angle goes through the sim facing convention unchanged', () => {
     for (const a of [-2.5, -1, 0, 0.7, 3]) {

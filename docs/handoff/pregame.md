@@ -229,3 +229,11 @@ Left: seed 58, 62.3 s p41 (off, both legs), the rail arm's elbow jerks (205 m/s2
 ### The hands' jump as the climb lets go (2026-12-25)
 Seed 64, p6 and p18: both hands jumped 0.4 ft (592 m/s2) about 1.18 s after they started over. While the skating core comes back his arms go through `LiveBlend`, which lags; at a core share of 1 the blend was deleted with that lag. On a man still in his climb it is now let go over `blendOutS` (0.15 s). Everybody else drops it as before: done for all skaters it was not clearly better.
 Measuring arm jerks: the first pass after the page loads differs from all later ones. Run one pass for nothing first; after that the same setting repeats to the digit.
+
+### Where the officials stand and skate (2026-12-25, `officials.ts`, `crewWay.ts`)
+- A bench that is changing: nobody off the puck within 10 ft of its boards (`offBench`), until 1 s after the last man. A player coming at him still goes first: he may be driven there.
+- Side by side: no official's spot within 9 ft of another's (`apart`: the nearest free place along the rink). Their ways may still cross.
+- The referees go past the benches in a lane of their own, 24 ft from the middle, between the blue lines only (`refWay`): up the boards the trailing one skated through the change, shoulder to shoulder with the linesman. In the end zones the lane would run through the circles.
+- A linesman lets the carrier by: running ahead of him the length of the boards, faster than he, had been a clear way to `crewWay`. Still being in front of a man at the last moment now costs.
+- After a goal (14 s, `afterGoal`) the two on the benches' side cross to the far boards, and the dropper does not wait at the centre dot: they stood in the lens of the scorer coming home. Nobody fetches the puck from the net yet.
+- Measure: seconds near a changing bench, seconds two officials are within 6 ft, seconds within 1.5 ft of the line from the lens to the carrier (seen from above: from the high camera most of those hide nothing).

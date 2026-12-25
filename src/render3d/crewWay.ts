@@ -16,6 +16,8 @@ export const CREW_WAY = {
   puckFt: 7,
   /** How hard he pushes to get out of the way (ft/s²), and the fastest he goes for it (ft/s). */
   push: 26, top: 23,
+  /** Still in front of a man at the last moment (up to so many ft) is no way out: what it costs him. */
+  aheadFt: 24, ahead: 12,
   /** Off the boards (ft): right up against them. */
   boardsFt: 1.5,
 } as const
@@ -55,6 +57,14 @@ function crowding(w: OnIce, cx: number, cz: number, all: readonly Ahead[], most:
       if (c > worst[j]!) { cost += c - worst[j]!; worst[j] = c }
     }
     if (cost > most) return cost
+  }
+  // (he lets them by: running on ahead of a carrier, faster than he, was a clear way, the length of the boards)
+  const n = CREW_WAY.at.length - 1, dt = CREW_WAY.at[n]! - CREW_WAY.at[n - 1]!
+  for (const o of all) {
+    const ux = (o.x[n]! - o.x[n - 1]!) / dt, uz = (o.z[n]! - o.z[n - 1]!) / dt, u = Math.hypot(ux, uz)
+    if (u < 6) continue
+    const dx = x - o.x[n]!, dz = z - o.z[n]!, on = (dx * ux + dz * uz) / u, side = Math.abs(dx * uz - dz * ux) / u
+    if (on > 0 && on < CREW_WAY.aheadFt && side < o.room) cost += CREW_WAY.ahead * o.worth * (1 - side / o.room) * (1 - on / CREW_WAY.aheadFt)
   }
   return cost
 }
