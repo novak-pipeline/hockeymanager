@@ -211,7 +211,7 @@ import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers, handShapes } from './officialHands'
-import { doorSpot } from './wayRound'
+import { doorSpot, WAY_ROUND, wayRound, type OnIce } from './wayRound'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
@@ -7624,7 +7624,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           return
         }
         pose.rig.visible = true
-        const exitX = gate.x + ((pose.departSeq % 3) - 1) * 3
+        // (beside a mate who is coming over the boards just there, not across his way)
+        const exitX = doorSpot(gate.x + ((pose.departSeq % 3) - 1) * 3, poses.filter((p) => p !== pose && p.rig.visible && (p.mode === 'arriving' || p.join) && p.worldZ.pos > RINK_HALF_W - 7).map((p) => p.worldX.pos), PASS_FT)
         // (measured to HIS exit point, not the gate's centre: a man whose exit is 3 ft
         // along the door stood at it on the spring, short of the boards line, 8 s+)
         const toExit = Math.hypot(pose.worldX.pos - exitX, pose.worldZ.pos - gate.z)
@@ -7794,6 +7795,36 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Move a rig at the hop's own pace (no position spring lag): a change is a
    *  few feet through the door, not a chase across the ice. */
+  /** Everybody else on the ice, for a man who has to find his way among them. */
+  private othersOnIce(me: PlayerPose): OnIce[] {
+    const all: OnIce[] = []
+    for (const p of [...this.allPoses(), ...this.officials()]) if (p !== me && p.rig.visible && (p.official || p.rig.goalie || p.mode !== 'idle') && Math.abs(p.worldZ.pos) < RINK_HALF_W + 1) all.push(this.withPath(p))
+    return all
+  }
+  /** Where the play has everybody 0.2, 0.4 ... 1.2 s from now, by the clock's fifths of a second (one look at the play per fifth). */
+  private readonly aheadAt = new Map<number, Map<string, { x: number; z: number }>>()
+  private aheadOf: MatchTimeline | null = null
+  private withPath(p: PlayerPose): OnIce {
+    if (this.aheadOf !== this.timeline) { this.aheadAt.clear(); this.aheadOf = this.timeline }
+    const me: OnIce = { x: p.worldX.pos, z: p.worldZ.pos, vx: p.vx, vz: p.vz }
+    if (!p.playerId || p.mode !== 'play' || p.join) return me
+    const now = Math.floor(this.clockPos * 5), path: Array<{ t: number; x: number; z: number }> = []
+    for (const k of [...this.aheadAt.keys()]) if (k <= now || k > now + 6) this.aheadAt.delete(k)
+    for (let k = now + 1; k <= now + 6; k++) {
+      let at = this.aheadAt.get(k)
+      if (!at) {
+        at = new Map()
+        const s = this.timeline?.sampleAt(k / 5)
+        s?.homeIds?.forEach((id, i) => { const q = s.home[i]; if (id && q) at!.set(id, { x: normXtoWorld(q.x), z: normYtoWorld(q.y) }) })
+        s?.awayIds?.forEach((id, i) => { const q = s.away[i]; if (id && q) at!.set(id, { x: normXtoWorld(q.x), z: normYtoWorld(q.y) }) })
+        this.aheadAt.set(k, at)
+      }
+      const q = at.get(p.playerId)
+      if (!q) break
+      path.push({ t: k / 5 - this.clockPos, ...q })
+    }
+    return path.length ? { ...me, path } : me
+  }
   /**
    * On his way off, to a spot: from the way he is moving now, no harder than skates push. He used to have all of his speed in one frame,
    * whichever way he had been going, and his skates were left behind him.
@@ -7805,7 +7836,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos, d = Math.hypot(dx, dz)
     // (slower as he nears it, or he would swing round and round it)
     const want = d < 1e-3 ? 0 : Math.min(speed, 8 + Math.sqrt(LEAVE_ACCEL * d)) / d
-    const ax = dx * want - v.x, az = dz * want - v.z
+    // (and round whoever is in between: he went straight to the door through his mates. By the door they stand closer)
+    const by = wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx: dx * want, vz: dz * want }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 1.2 + d * 0.2))
+    const ax = dx * want + by.x - v.x, az = dz * want + by.z - v.z
     const k = Math.min(1, (LEAVE_ACCEL * simDt) / Math.max(1e-6, Math.hypot(ax, az)))
     v.x += ax * k; v.z += az * k
     const x = pose.worldX.pos + v.x * simDt, z = pose.worldZ.pos + v.z * simDt
