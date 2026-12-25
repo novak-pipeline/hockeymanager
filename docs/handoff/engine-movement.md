@@ -99,6 +99,28 @@ curve; a saved replay holds its frames with their times and gets the new one. Co
 under "The lurch" are too high in every column, the engine's own too; its "engine's own line" is also the old curve. Seed 5 recounted, with
 the puck: before `backStep` 54 surges and 41 lurches a minute, with it 22 and 7.
 
+## The carrier swung round his puck in a turn (25 December)
+
+**Cause.** The renderer. How far he is drawn off the engine's spot (back from the puck, `carryStand`, and to its side, `carryAside`) is measured
+from the way he faces. In a turn those two feet were swung round with him, on top of his own speed. Seed 12, 934.6, p0: engine 7 to 15 ft/s, drawn 1 to 15.
+
+**Fix.** `carryOff` (rink3dRenderer.ts) keeps the offset on the ice, not in his frame; `offStep` (carryAside.ts, `CARRY_OFF`) lets it move at 2 ft/s at
+most, speeding up at 8 ft/s2. `offRoom` cuts it at up to 4 ft/s where it would stand him in another man or the boards, looking along the offset
+itself. Without that another man was within 2.5 ft for 2.1 to 3.0% of the time.
+
+**Measured** with `surge.mjs`, 3 x 45 s of each seed, 1b5bd75c, then this (the engine's own line). Tuned on seed 12; `offRoom` came from seed 5 and 12.
+
+| With the puck | seed 3 | seed 5 | seed 12 |
+|---|---|---|---|
+| surges a minute | 17.7, 12.2 (7.8) | 18.5, 6.8 (3.9) | 26.7, 10.4 (0) |
+| lurches a minute | 4.4, 2.2 (1.1) | 5.8, 1.9 (1.0) | 1.5, 0 (0) |
+| blade over 0.6 ft off the puck | 6%, 6% | 7%, 7% | 6%, 7% |
+| another man within 2.5 ft | 2.8%, 2.8% (1.9%) | 1.3%, 1.4% (1.1%) | 1.5%, 1.8% (1.0%) |
+
+**Still weak.** With a man closing from behind he is still pushed forward (seed 5, p12, 924.4 and 928.1). The rest are mostly the engine's own
+gains in speed, out of a tie-up or from a stand. A puck taken close to the feet reaches the blade about 0.1 s later
+than before (seed 12, 938, p38).
+
 ## Task 2: breakouts
 
 Not started. Read `docs/NHL-PLAY-STUDY.md` first (job 11, commit b8362f69, branch worktree-agent-a1cbb7f3f5a9397be). Its findings, not checked here: 9-10% of our passes start in the passer's own end (NHL 49%), over half our exits are cleared, and raising `DANGER_PLAY.clearPressure` alone makes him hold it and get hit rather than pass. It suggests pricing the clear as kept 25-30% (now 40%), then making the partner, wall winger and low centre passes worth it, and only then raising clearPressure.
