@@ -730,17 +730,19 @@ export const KEY_OPEN_MS = 3500
  *   key      → a cold open: the first KEY_OPEN_MS of the compact open
  * `compact` is the same game directed at presentation 'compact' (only its
  * pregame is used — the in-game cues stay the setting's).
+ * The 3D view's show (`show`) is not scaled: whoever picks the highlights gets the whole of it too, and skips it with one
+ * click (Max, 2026-12-25: "i want pre game vid even if we select condensed highlights").
  */
 export function openForWatchMode(
   setting: BroadcastPlan,
   compact: BroadcastPlan,
   mode: WatchMode,
 ): Pick<BroadcastPlan, 'pregame' | 'pregameMs' | 'show'> {
-  if (mode === 'full' || setting.pregameMs <= 0) return { pregame: setting.pregame, pregameMs: setting.pregameMs, ...(setting.show ? { show: setting.show } : {}) }
+  if (mode === 'full' || setting.pregameMs <= 0 || setting.show) return { pregame: setting.pregame, pregameMs: setting.pregameMs, ...(setting.show ? { show: setting.show } : {}) }
   const base = setting.pregameMs <= compact.pregameMs ? setting : compact
-  if (mode === 'extended' || mode === 'comprehensive') return { pregame: base.pregame, pregameMs: base.pregameMs, ...(base.show ? { show: base.show } : {}) }
+  if (mode === 'extended' || mode === 'comprehensive') return { pregame: base.pregame, pregameMs: base.pregameMs }
   const ms = Math.min(KEY_OPEN_MS, base.pregameMs)
-  return { pregame: base.pregame.filter((c) => c.at < ms), pregameMs: ms, ...(base.show ? { show: { length: 'key' as const } } : {}) }
+  return { pregame: base.pregame.filter((c) => c.at < ms), pregameMs: ms }
 }
 
 function summariseGame(acc: Map<number, PeriodDetail>): PeriodDetail {
