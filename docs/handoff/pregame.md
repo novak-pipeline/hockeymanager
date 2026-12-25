@@ -206,7 +206,8 @@ Left: a man who leaves in the middle of a pass or a shot drops that pose in one 
 ### The stick's lift and the reach for the rail (2026-12-25)
 Going off, the stick went from the ice to behind him in 0.1 s. He begins 5 ft from the boards now, 0.3 s before the climb's own clock (`CLIMB.fromS`), and blends in over 0.45 s. The keys had been searched on the bare test rig, whose arms and shins are longer than the drawn man's; stick, skates and knees were searched again with the drawn man's lengths, and climb.test.ts checks both bodies.
 `LastWord` works on a climbing man too now (it only watched before), so part of the gain is its limit on the hand and not the keys.
-Seed 23, hands: 547 to 186 m/s² (right, stepping off), 660 and 591 to under 165 (left); 3.37 to 2.75 a minute over the 3 x 20 s. Left: 150 to 197 at the landing coming on, forearms up to 205.
+Seed 23, hands: 547 to 186 m/s² (right, stepping off), 660 and 591 to under 165 (left); 3.37 to 2.75 a minute over the 3 x 20 s. Left: forearms up to 205.
+Coming on, the pair of 197 and 192 at the landing was `LastWord` cutting into a hand that was smooth already: it only watches a man coming on now, and limits one going off (seed 23: under 130 with both legs at once, 132 stepping over).
 
 ### Two officials as one striped shape (2026-12-25)
 An official skating past another only leaned off him when already near. Now each goes round the rest of the crew as he goes round players, 4.5 ft wide (`CREW_PASS_FT`, `OnIce.room`), except round one who stands where he is going himself. Seeds 12, 7 and 23, 20 to 140 s: closer than 3 ft 14 times (8.3 s) before, once right through each other; 3 times (2.5 s) after, never nearer than 2.3 ft. Left: two who come to stand side by side (seed 23, 115 to 118 s).
