@@ -9218,13 +9218,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Seconds since the last goal against `team` while the beaten goalie's moment lasts, else null. */
-  private goalAgainstAt(team: 'home' | 'away'): { s: number; kind: GoalieReaction } | null {
+  private goalAgainstAt(team: 'home' | 'away'): { s: number; kind: GoalieReaction; zSide?: 1 | -1 | undefined } | null {
     // (beaten for good: the same moment, from the horn)
     if (this.horn?.won && this.horn.react && team !== this.horn.won.side && this.clockPos >= this.horn.at) return { s: Math.min(this.clockPos - this.horn.at, GOALIE_REACT_S.out[0]), kind: this.horn.react }
-    let best: { s: number; kind: GoalieReaction } | null = null
+    let best: { s: number; kind: GoalieReaction; zSide?: 1 | -1 | undefined } | null = null
     this.benchGoals.forEach((g, i) => {
       const s = this.clockPos - g.t
-      if (g.side !== team && s >= 0 && s < GOALIE_REACT_S.out[1] && (!best || s < best.s)) best = { s, kind: this.goalieReactions()[i]! }
+      if (g.side !== team && s >= 0 && s < GOALIE_REACT_S.out[1] && (!best || s < best.s)) best = { s, kind: this.goalieReactions()[i]!, zSide: this.reactSide.get(i) }
     })
     return best
   }
@@ -9237,6 +9237,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })))
   }
   private reactions: GoalieReaction[] | null = null
+  /** Which side of his net he comes round to after each of benchGoals: settled when the turn is planned, so the post and the hand on it never change under him. */
+  private readonly reactSide = new Map<number, 1 | -1>()
 
   /** The bottles, back on top of their nets: whoever is drinking takes his off again this frame. */
   private restBottles(): void {
@@ -9251,14 +9253,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * The goalie just beaten: one of the four reactions of goalieReact.ts on top of his stance. The trunk and head go
    * by turning the bones; the hand by a reach blended in on the arm's own joints, so nothing jumps.
    */
-  private goalieDejected(pose: PlayerPose, s: number, kind: GoalieReaction, facing: number): void {
+  private goalieDejected(pose: PlayerPose, s: number, kind: GoalieReaction, facing: number, settled?: 1 | -1): void {
     const p = goalieReactPose(kind, s)
     const B = pose.rig.bones
     pose.rig.root.updateMatrixWorld(true)
     // (where his bent-over body has the glove, on the edge of his pad: it stays there while he turns to look)
     const lies = new THREE.Vector3().setFromMatrixPosition(B.hand_L.matrixWorld)
     const end = pose.worldX.pos >= 0 ? 1 : -1
-    const zSide = pose.worldZ.pos >= 0 ? 1 : -1
+    const zSide = settled ?? (pose.worldZ.pos >= 0 ? 1 : -1)
     const side = this.benchV.set(Math.cos(facing), 0, -Math.sin(facing))
     const to = this.reactTarget(kind, end, zSide)
     const most = kind === 'board' ? 0.6 : kind === 'net' ? 1.25 : 0.8
@@ -9276,7 +9278,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.turnBone(B.head, this.benchUp3, yaw * 0.55)
     if (p.hand <= 0) return
 
-    // the hand: the catching glove for the bottle, whichever is nearer for the post
+    // the hand: the catching glove for the bottle, whichever is on that side for the post
     const bottle = this.netBottles[end > 0 ? 1 : 0]
     const at = new THREE.Vector3()
     let h: 'L' | 'R' = 'L'
@@ -9288,8 +9290,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const tip = new THREE.Vector3()
     if (p.at === 'post') {
       at.set(end * (NET_X - 0.2), 3.75 + p.pat, zSide * 1.95)
-      const d = (q: 'L' | 'R'): number => this.nfV.setFromMatrixPosition(B[`upperarm_${q}`].matrixWorld).distanceTo(at)
-      h = d('L') <= d('R') ? 'L' : 'R'
+      // (his back to the net, the post on his left is the glove's, the other the blocker's)
+      h = zSide * end > 0 ? 'L' : 'R'
     } else if (p.at === 'pad') {
       at.copy(lies)
     } else {
@@ -9810,6 +9812,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             const i = this.dejectedGoalie ? this.benchGoals.findIndex((g) => g.side !== side && Math.abs(g.t - t) < 0.01) : -1
             if (i < 0) return null
             const kind = this.goalieReactions()[i]!
+            this.reactSide.set(i, z >= 0 ? 1 : -1)
             return { yaw: this.reactTurnFrom(kind, yaw, x, z), ...GOALIE_TURN_S }
           },
         })
@@ -9834,7 +9837,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.rig.visible = Math.abs(stand.x) > 45
     if (!pose.rig.visible) return true
     poseGoalie(pose.rig, { x: stand.x, z: stand.z, yaw: stand.yaw, shape, puck: toLocal(stand, puck.x, puck.y, puck.z) })
-    if (ga) this.goalieDejected(pose, ga.s, ga.kind, stand.yaw)
+    if (ga) this.goalieDejected(pose, ga.s, ga.kind, stand.yaw, ga.zSide)
     pose.labelY = shape.hip[1] + 3.6
     pose.labelOn = true
     return true

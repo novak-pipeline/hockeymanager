@@ -9,9 +9,9 @@ const sm = (a: number, b: number, x: number): number => { const k = Math.max(0, 
 
 /** Up on straight legs, chest over his hips, the stick low in front of him and the glove hanging easy. */
 export const TALL: Shape = withPart(EASY, {
-  hip: [0, 2.94, -0.14], hipR: [0.1, 0, 0], back: [0.1, 0, 0], look: [0, 0.05], eyes: 0,
-  glove: { p: [1.08, 2.62, 0.62], g: [0.1, -0.75, 0.6] },
-  block: { p: [-1.12, 2.55, 0.7] },
+  hip: [0, 3.2, -0.1], hipR: [0.1, 0, 0], back: [0.1, 0, 0], look: [0, 0.05], eyes: 0,
+  glove: { p: [1.08, 2.8, 0.62], g: [0.1, -0.75, 0.6] },
+  block: { p: [-1.12, 2.7, 0.7] },
 })
 
 /** On both skates (1) or still down on a knee (0): only a standing man straightens or leans on his pads. */
@@ -61,7 +61,7 @@ export function winner(from: Shape, u: number, taps: readonly Tap[]): Shape {
   const give: Shape = {
     ...s, glove: {
       // out from the shoulder with the elbow still bent, the wrist straight behind it, the palm turned in
-      p: [0.55 + d[0] * 1.45, 3.45, 0.15 + d[2] * 1.45], c: 0, g: [d[0], 0.25, d[2]], n: [-d[2], 0.1, d[0]], e: [0.8, -0.9, -0.1],
+      p: [0.55 + d[0] * 1.45, 3.65, 0.15 + d[2] * 1.45], c: 0, g: [d[0], 0.25, d[2]], n: [-d[2], 0.1, d[0]], e: [0.8, -0.9, -0.1],
     },
   }
   const g = blend(s, give, 0, 0, out)
