@@ -264,6 +264,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arm-shots.mjs` (69) Arms from close by: the scorer, his mates and both benches at set moments, for judging hands and elbows.
 - `arm-truth.mjs` (86) What every arm does through the goal celebrations, on the bench and behind it: OUR bones beside the DRAWN man's (src/render3d/armTruth.ts).
 - `bench-cost.mjs` (47) What the bench's own small life costs a frame: on and off in turns in one page, the same second each time.
+- `body-truth.mjs` (181) Is the DRAWN man in a shape a body can be in?
 - `celly-meter.mjs` (175) Celebration meter: the four goal-celebration checks on a fixed 60 Hz clock, at the broadcast camera.
 - `chest-probe.mjs` (48) Why a forearm is inside his own chest (the oval clip-through.mjs counts with), on a fixed clock so two runs compare.
 - `clip-lint.mjs` (55) Clip lint on the runtime clips (src/render3d/clipLint.ts; docs/3D-ANIM-HANDOFF.md "Animation smoothness"): every clip the harness's skater and…
@@ -293,7 +294,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `fight-meter.mjs` (412) Fight meter: does a fight in the 3D view read as two men fighting EACH OTHER?
 - `fight-strip.mjs` (103) Fight strip: a fight frozen at chosen moments on the real renderer (fixed 60 Hz clock), from a camera square to the pair: the pose-and-check loop…
 - `float-meter.mjs` (42) Float meter: how often a skater has BOTH skates off the ice (or one in it), by the clips he is playing and by speed.
-- `frame-table.mjs` (57) One table of a frame's processor time, biggest first, adding up to the whole, from the call trees cpu-profile.mjs keeps.
+- `frame-table.mjs` (65) One table of a frame's processor time, biggest first, adding up to the whole, from the call trees cpu-profile.mjs keeps.
 - `gait.ts` (108) Gait lab (bake-off for LOCOMOTION): one skating cycle sampled at N evenly spaced phases, side view, one row per source — the same phase and speed…
 - `gaitshot.mjs` (14) Screenshot the gait lab: node scripts/dev/render3d-harness/gaitshot.mjs out.png "speed=0.9&rows=proc,code,clip"
 - `goal-causes.mjs` (25) Every goal of a harness game with HOW the goalie was beaten (GoalEvent.beat), the shot behind it and its playback time and fraction (for `t=`): pick…
@@ -320,15 +321,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `jiggle.mjs` (72) Camera-smoothness probe (the "jiggle on start / on replay" regression).
 - `lab.ts` (34) One model alone in three.js under a copy of a Blender scene's lights and camera, to see what our engine can do with it.
 - `lance.mjs` (16) share of men with the stick straight out in front (gripTruth's lance), no action clips: node x <port> <q> <name> [seed]
+- `leg-truth.mjs` (47) The legs' half of body-truth.mjs: hips, knees, ankles of the DRAWN man against what a skater's body does. · LEG_LIM, LEG_FAST, LEG_TURN, readLegs
 - `light-orbit.mjs` (57) One lamp circles a skater's head in the match engine: does his face answer the light?
 - `look-montage.py` (68) Art-direction look test: tile look-test.mjs frames into comparison sheets (one row per style: broadcast frame \| close-up) and the goal frames into a… · label
 - `look-stills.mjs` (53) Stills of the match picture at fixed moments, one browser for the lot (the look's before/after sheets).
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
-- `main.ts` (584) —
+- `main.ts` (585) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
-- `man-film.mjs` (64) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
+- `man-film.mjs` (67) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (134) How often the stick shaft or a forearm passes through the DRAWN body, today's skater against the new one on the very same men (clip-through.mjs…
 - `modest-pc.mjs` (57) What a modest PC makes of the match at each quality step: the page's processor slowed (Chrome's own throttling: the page only, not the thread that…
@@ -346,6 +348,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `player-shots.mjs` (105) Close-up stills of the players, the same frozen frame in every variant, for judging model and kit work.
 - `point-shots.mjs` (69) The point celebration (pointCelly.ts) from every side: the scorer close up at chosen moments from several bearings, and the broadcast picture; and,…
 - `pose-dump.mjs` (34) Real poses for the sleeve fit (scripts/blender/skater/sleeve.py): every bone's skin matrix at moments of a played game, a few of each kind (stride,…
+- `pregame-feet.mjs` (146) Who floats in the pregame show: the lowest steel of EVERY person drawn against what he stands on, each frame of the show and the first seconds of…
 - `pregame-film.mjs` (54) The pregame show, filmed frame by frame on a fixed clock (silent), or stills of it at given seconds.
 - `price-list.mjs` (52) What does each thing in the wide picture cost the processor?
 - `profile.mjs` (35) CPU profile of the render loop: top self-time functions over 4 s of play.
@@ -1025,7 +1028,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
 - `fightPose.ts` (1214) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, limbQuats, lyingPoints, BARE, bareVertex, bareHands +3
 - `fitBoot.ts` (34) — · fitBoot
-- `follow.ts` (539) A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). · Follow, FollowSkeleton
+- `follow.ts` (544) A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). · Follow, FollowSkeleton
 - `footLock.ts` (512) Skates on the ice (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 steps 2 and 3). · FOOT_LOCK, skateContact, followSpring, FootLock
 - `footShade.ts` (134) The shade a man stands in. · FootShadeSpec, LAMP_ROWS, FootAt, FootShade
 - `getupPose.ts` (79) Getting up, keyed by hand (WORK-QUEUE 1d): the way a skater does it. · GetupKind, GETUP, GetupPose, KNEELING, getupPose
@@ -1072,7 +1075,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
-- `math.ts` (816) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +40
+- `math.ts` (832) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +41
 - `motionBlur.ts` (299) Motion blur on the men, their sticks and the puck only (owner, 2026-12-15: "a tad too much motion blur but i think some helps"). · MOTION_BLUR, hungVert, MotionBlurPass
 - `nearSide.ts` (179) The strip between the near boards and the first rows on the camera's side, which the wide camera looks straight down on: the rubber walkway with the… · WALKWAY, NearSide
 - `netFront.ts` (461) Net-front play in 3D (owner, 2026-12-07: "any shots / tie ups / scuffles in front of the net should look more realistic, that's where most of the… · NetTie, extractNetTies, extractRebounds, NET_TIE, tieWeight, tieAt +24
@@ -1094,9 +1097,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `qualityLadder.ts` (52) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic drop in adaptQuality… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
-- `rigBone.ts` (65) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
+- `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (10506) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (10539) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (10539) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (10539) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (195) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1164,12 +1169,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d/motion
 
-- `core.ts` (839) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
-- `lastWord.ts` (516) The last word on a skater's arms and stick, after every other layer has had its say (skating core only). · LAST_WORD, Eased, EasedPose, PassWord, Kept, keepHold +2
+- `bodyWord.ts` (228) One owner for the body, pelvis to head and both legs (behind ?body=1; docs/handoff/body-owner.md). · TRUNK_LIM, NECK_LIM, LEG_WORD, BODY_WORD, soft, Bend +6
+- `core.ts` (875) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
+- `lastWord.ts` (520) The last word on a skater's arms and stick, after every other layer has had its say (skating core only). · LAST_WORD, Eased, EasedPose, PassWord, Kept, keepHold +2
 - `moves.ts` (254) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, StopWay, PivotWay +8
 - `plugs.ts` (51) How the action clips sit on the skating core (docs/handoff/skating.md, "How an action plugs in"). · BodyAsk, ActionArgs, NO_ARGS, ActionPlug, SKATED, ACTION_PLUGS +3
 - `style.ts` (67) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor, seedOf
-- `tieStance.ts` (154) The skates of a man tied up in front of the net or on the boards. · TIE_STANCE, unsm, TieStance, legTo, skatesOnIce
+- `tieStance.ts` (155) The skates of a man tied up in front of the net or on the boards. · TIE_STANCE, unsm, TieStance, legTo, skatesOnIce
 
 ## src/render3d/office
 
@@ -1181,7 +1187,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/render3d/pregame
 
 - `boardShow.ts` (99) What the scoreboard shows before the game: the warm-up clock, the last three seconds before the lights, the home crest, and each starter as he is… · BoardNow, BoardArt, BoardFacts, clockText, boardKeyOf, boardPicture
-- `bodies.ts` (32) What a man out of the drill does with his body: a wide stretch, rocking from one leg to the other, or a lean on the boards. · bodyPose, restUntil, standPose
+- `bodies.ts` (33) What a man out of the drill does with his body: a wide stretch, rocking from one leg to the other, or a lean on the boards. · bodyPose, restUntil, standPose
 - `ceremony.ts` (81) The introductions, the anthem and the way to the opening faceoff, as one unbroken stretch: the home starters come out one by one to their blue line,… · Spot0, CeremonyInput, BLUE_FT, planCeremony
 - `lightShow.ts` (273) The dark house and what runs in it: the building's lights go down, four of its own lamps turn into moving spots (they light the men and throw their… · Spot, LightState, HouseDials, LightShow, vivid, pair +1
 - `mover.ts` (154) The pregame's men, moved: a small skater model (speed, edges, room for the others) stepped at 20 Hz ahead of time. · DT, Man, Want, wrap, ROOM, step
