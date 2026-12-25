@@ -68,11 +68,11 @@ try {
     return { surges, lurches }
   }
   for (const { id, a, z } of men) {
-    const [rows, fr] = [await p.evaluate(({ id, a, z }) => window.__run(a - 0.3, z + 0.3, id), { id, a, z }), await p.evaluate(({ id, a, z }) => window.__frames(id, a, z), { id, a, z })]
+    const [rows, fr] = [await p.evaluate(({ id, a, z }) => window.__run(a - 0.6, z + 0.6, id), { id, a, z }), await p.evaluate(({ id, a, z }) => window.__frames(id, a, z), { id, a, z })]
     const r = rows[id] ?? []; console.log(`\n== ${id} ${a} to ${z}: engine frames (time, speed since the last, change in ft/s2, * = harder than skates push)`)
     let was = 0; fr.forEach((q, i) => { if (!i) return; const p0 = fr[i - 1], dt = q[0] - p0[0], v = Math.hypot(q[1] - p0[1], q[2] - p0[2]) / dt, acc = i > 1 ? (v - was) / dt : 0; console.log(` ${q[0].toFixed(2)} ${v.toFixed(1).padStart(5)} ${acc.toFixed(0).padStart(4)}${acc > most(was) * 1.1 ? '*' : ' '} ${q[3] ? 'puck' : ''} ${q[4]}`); was = v })
     if (!r.length) { console.log(' (not drawn)'); continue }
-    const L = speeds(r, 1, 2), D = speeds(r, 3, 4), dl = events(r, L), dd = events(r, D)
+    const inside = (e) => ({ surges: e.surges.filter((u) => u[1] > a && u[0] < z), lurches: e.lurches.filter((k) => r[k][0] > a && r[k][0] < z) }), L = speeds(r, 1, 2), D = speeds(r, 3, 4), dl = inside(events(r, L)), dd = inside(events(r, D))
     console.log(' every 1/20 s: time | line speed, change | drawn speed, change | ahead of the engine spot ft | stood back, aside | hips | chest ahead of him')
     for (let i = 0; i < r.length; i++) {
       const q = r[i]; if (q[0] < a || q[0] > z || (i && Math.floor(q[0] * 20) === Math.floor(r[i - 1][0] * 20))) continue
@@ -81,23 +81,60 @@ try {
     }
     for (const [n, e] of [['line', dl], ['drawn', dd]]) console.log(` ${n}: surges ${e.surges.map((s) => `${s[0].toFixed(2)}-${s[1].toFixed(2)} ${s[2].toFixed(0)}>${s[3].toFixed(0)} ft/s at ${s[4].toFixed(0)}`).join(', ') || 'none'}; lurches ${e.lurches.map((k) => r[k][0].toFixed(2)).join(', ') || 'none'}`)
   }
-  const sum = {}, held = []
+  const sum = {}, held = [], from = {}, gone = { n: 0, off: [], slide: [], drawn: 0, line: 0, s: 0 }
+  // where a drawn surge with the puck comes from: the engine's own speed over the same time, the stand off the puck, or the first half second with it
+  const why = (r, u, L) => {
+    const i = u[5], j = r.findIndex((q) => q[0] >= u[1]), a = r.findIndex((q) => q[0] >= u[0] - 0.15), z = r.findIndex((q) => q[0] >= u[1] + 0.15)
+    const part = L.v.slice(a, z < 0 ? r.length : z), lo = Math.min(...part), hi = Math.max(...part.slice(part.indexOf(lo))), gain = u[3] - u[2], own = hi - lo
+    const rate = (k) => { const b = Math.max(0, k - 3), c = Math.min(r.length - 1, k + 3); return (r[b][8] - r[c][8]) / (r[c][0] - r[b][0]) }, stand = rate(j) - rate(i), since = r[i][0] - r[0][0], left = r[r.length - 1][0] - r[j][0]
+    const k = own >= gain * 0.7 ? 'the engine speeds him up' : since < 0.5 ? 'just got the puck' : left < 0.4 ? 'about to let it go' : stand >= gain * 0.3 ? 'the stand off the puck' : 'other'
+    from[k] = (from[k] ?? 0) + 1
+    if (opt('list', '')) console.log(`  ${r.id} ${u[0].toFixed(2)}-${u[1].toFixed(2)} ${u[2].toFixed(0)}>${u[3].toFixed(0)} ft/s at ${u[4].toFixed(0)}, engine ${lo.toFixed(0)}>${hi.toFixed(0)}, stood back ${r[i][8].toFixed(2)}>${r[j][8].toFixed(2)}, aside ${r[i][9].toFixed(2)}>${r[j][9].toFixed(2)}, had it ${since.toFixed(2)} s, loses it in ${left.toFixed(2)} s: ${k}`)
+  }
+  // a second and a half after he lets the puck go: how far he is drawn off the engine's spot, and how fast that changes
+  const after = (all, L, D) => {
+    for (let i = 1; i < all.length; i++) {
+      if (!all[i - 1][6] || all[i][6] || i > all.length - 42 || all[i][0] - all[i - 1][0] > 0.12) continue
+      const r = []; for (let k = i; k < all.length && all[k][0] < all[i][0] + 1.5 && !all[k][7] && !all[k][6] && (k === i || all[k][0] - all[k - 1][0] < 0.12); k++) r.push(all[k])
+      if (r.length < 30) continue
+      const o = r.map((q) => [q[3] - q[1], q[4] - q[2]])
+      gone.n++; gone.s += r[r.length - 1][0] - r[0][0]; gone.off.push(Math.max(...o.map((v) => Math.hypot(...v))))
+      let most = 0; for (let k = 6; k < r.length; k++) most = Math.max(most, Math.hypot(o[k][0] - o[k - 6][0], o[k][1] - o[k - 6][1]) / (r[k][0] - r[k - 6][0]))
+      gone.slide.push(most); for (const [k, S] of [['drawn', D], ['line', L]]) gone[k] += events(r, { v: S.v.slice(i, i + r.length), a: S.a.slice(i, i + r.length) }).surges.length
+    }
+  }
   for (const t of spots) {
     const rows = await p.evaluate(({ t, secs }) => window.__run(t, t + secs, null), { t, secs })
     for (const [id, all] of Object.entries(rows)) {
-      // spells of live play in one piece, with the puck or without it all along
-      let cur = []; const spells = []
-      for (const q of all) { const l = cur[cur.length - 1]; if (q[7] || (l && (q[0] - l[0] > 0.12 || q[6] !== l[6]))) { if (cur.length > 40) spells.push(cur); cur = [] } if (!q[7]) cur.push(q) }
-      if (cur.length > 40) spells.push(cur)
-      for (const r of spells) r.id = id
-      for (const r of spells) if (r[0][6]) held.push(...r)
-      for (const r of spells) for (const [n, X, Z] of [['line', 1, 2], ['drawn', 3, 4]]) {
-        const e = events(r, speeds(r, X, Z)); if (n === 'drawn' && r[0][6] && opt('list', '')) for (const u of e.surges) { const i = u[5], j = r.findIndex((q) => q[0] >= u[1]); console.log(`  ${r.id} ${u[0].toFixed(2)}-${u[1].toFixed(2)} ${u[2].toFixed(0)}>${u[3].toFixed(0)} ft/s at ${u[4].toFixed(0)}, engine ${Math.hypot(r[Math.min(i + 6, r.length - 1)][1] - r[i][1], r[Math.min(i + 6, r.length - 1)][2] - r[i][2]).toFixed(1)} ft in 0.1 s, stood back ${r[i][8].toFixed(2)}>${r[j][8].toFixed(2)}, aside ${r[i][9].toFixed(2)}>${r[j][9].toFixed(2)}, had it ${(r[i][0] - r[0][0]).toFixed(2)} s, loses it in ${(r[r.length - 1][0] - r[j][0]).toFixed(2)} s`) }
-        const k = `${n}, ${r[0][6] ? 'with the puck' : 'without it'}`, o = (sum[k] ??= [0, 0, 0]); o[0] += r[r.length - 1][0] - r[0][0]; o[1] += e.surges.length; o[2] += e.lurches.length
+      // stretches of live play in one piece; his speed is taken over the whole stretch, and only then is it cut into with the puck and without
+      // (cut first, the first step of every spell counted half: 11 to 22 ft/s the moment he got the puck)
+      const whole = []; let cur = []
+      for (const q of all) { if (q[7] || (cur.length && q[0] - cur[cur.length - 1][0] > 0.12)) { whole.push(cur); cur = [] } if (!q[7]) cur.push(q) }
+      whole.push(cur)
+      for (const w of whole) {
+        if (w.length < 60) continue
+        const L = speeds(w, 1, 2), D = speeds(w, 3, 4), cut = (S, a, z) => ({ v: S.v.slice(a, z), a: S.a.slice(a, z) }), m = 12 // (and the stretch's own ends left out)
+        after(w, L, D)
+        for (let a = m; a < w.length - m;) {
+          let z = a; while (z < w.length - m && w[z][6] === w[a][6]) z++
+          if (z - a > 40) {
+            const r = w.slice(a, z), l = cut(L, a, z), d = cut(D, a, z); r.id = id
+            if (r[0][6]) held.push(...r)
+            for (const [n, S] of [['line', l], ['drawn', d]]) {
+              const e = events(r, S), k = `${n}, ${r[0][6] ? 'with the puck' : 'without it'}`, o = (sum[k] ??= [0, 0, 0])
+              if (n === 'drawn' && r[0][6]) for (const u of e.surges) why(r, u, l)
+              o[0] += r[r.length - 1][0] - r[0][0]; o[1] += e.surges.length; o[2] += e.lurches.length
+            }
+          }
+          a = z
+        }
       }
     }
   }
   for (const [k, [s, n, l]] of Object.entries(sum)) console.log(k.padEnd(24), `${s.toFixed(0)} man-seconds, surges ${((60 * n) / s).toFixed(2)} a minute, lurches ${((60 * l) / s).toFixed(2)} a minute`)
+  const n = Object.values(from).reduce((x, y) => x + y, 0)
+  if (n) console.log(`drawn surges with the puck come from: ${Object.entries(from).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v}`).join(', ')}`)
+  if (gone.n) { const q = (l, u) => [...l].sort((x, y) => x - y)[Math.min(l.length - 1, Math.floor(l.length * u))].toFixed(1); console.log(`1.5 s after he lets it go (${gone.n} times): most he is off the engine's spot ${q(gone.off, 0.5)} ft, worst tenth ${q(gone.off, 0.9)}; fastest slide against it ${q(gone.slide, 0.5)} ft/s, worst tenth ${q(gone.slide, 0.9)}; surges a minute ${((60 * gone.drawn) / gone.s).toFixed(0)}, the engine's own ${((60 * gone.line) / gone.s).toFixed(0)}`) }
   if (held.length) {
     const of = (k, f = () => true) => held.map((q) => q[k]).filter(f).sort((x, y) => x - y), at = (l, u) => l[Math.min(l.length - 1, Math.floor(l.length * u))]?.toFixed(2)
     const blade = of(13, (x) => x >= 0), ahead = of(14), near = of(15), own = of(16), back = of(8)
