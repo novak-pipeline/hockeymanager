@@ -73,3 +73,17 @@ export function boxPose(p: Stay, t: number, yaw: number, since = Infinity) {
   }
   return { x, z, look }
 }
+
+/** To the box (ft/s): a man led by a linesman, one who goes by himself, the most when the faceoff is near, and in through the door. */
+export const TO_BOX = { led: 10, alone: 14, most: 21, door: 8 } as const
+
+/**
+ * Where a man sent off skates to now, and how fast. He comes in along the boards and turns in square to the door: straight at it, he ran
+ * past and through the boards beside it. `line` = as near the boards as he skates (ft from the middle), `leftS` = until play goes on.
+ */
+export function toBox(x: number, z: number, doorX: number, line: number, inside: number, led: boolean, leftS: number): { x: number; z: number; speed: number } {
+  const off = Math.abs(x - doorX), deep = -z - line
+  if (deep > 0.5 ? off < 2 : deep > -0.6 && off < 1) return { x: doorX, z: -inside, speed: TO_BOX.door }
+  const need = (Math.hypot(x - doorX, z + line) + inside - line) / Math.max(0.5, leftS - 1.5)
+  return { x: doorX, z: -line + Math.min(7, Math.max(0, off - 0.7) * 0.6), speed: Math.min(TO_BOX.most, Math.max(led ? TO_BOX.led : TO_BOX.alone, need)) }
+}

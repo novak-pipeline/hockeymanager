@@ -13,8 +13,15 @@ until each is led off. The gear lies where it fell until the next faceoff.
 - `rink3dRenderer.ts` `fightMen`: each man is looked at alone, so the second keeps his fists when the first is already off the ice.
 - Film: `scripts/dev/render3d-harness/fight-film.mjs` (`--seed`, `--from`, `--views=game,side,ice`, `--choppy=1`). Fights: seeds 42 and 7; seed 3 has none.
 
+**The way to the box** (`penaltyBox.ts` `toBox`, `wayRound.ts` `leaveStep`), for fighters and everybody sent off
+- He comes in along the boards and turns in square to his door. Straight at it, the second fighter ran through the boards beside it and came back.
+- A led man goes at 10 ft/s with his linesman beside him, others at 14; both faster only if the stoppage is short (it was 21 for all).
+- Seeds 42 and 7: 15 men, each through his own door within 0.2 ft of its middle, 12 to 18 ft/s at the top.
+- **A trap for test cameras:** the game does not draw the bodies of men its own camera does not see (`lessWork.ts` `Parked`), only their shadows on the
+  ice. A second camera then shows dark patches and no men. Call `R.parked.sort(cam, R.menOnIce())` first, as `fight-film.mjs` does.
+
 **Falls short**
+- The game's camera waits at the next faceoff circle while the two are led off (seed 42, about 32.6 s after the drop on): nobody sees it.
 - The dropped stick turns level in one picture as it leaves his hands, and falls flat.
 - Skates pass through gear on the ice.
-- At the end of the walk off (seed 42, +33.7 to +34 s) the men go out of the picture on open ice, and dark patches stay on the ice there. Not looked into.
 - The older bodies still drop blocks.

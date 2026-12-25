@@ -68,6 +68,16 @@ export function wayRound(me: OnIce, others: ReadonlyArray<OnIce>, room: number =
   return best
 }
 
+/**
+ * One step of a man on his way off: from the speed he has (`v`, changed here) toward the spot at `speed`, no harder than `accel` pushes
+ * him, slower as he nears it or he would swing round and round it. `by` = what he goes out of his way (wayRound).
+ */
+export function leaveStep(v: { x: number; z: number }, dx: number, dz: number, speed: number, accel: number, dt: number, round: (wx: number, wz: number) => { x: number; z: number }): void {
+  const d = Math.hypot(dx, dz), want = d < 1e-3 ? 0 : Math.min(speed, 8 + Math.sqrt(accel * d)) / d, by = round(dx * want, dz * want)
+  const ax = dx * want + by.x - v.x, az = dz * want + by.z - v.z, k = Math.min(1, (accel * dt) / Math.max(1e-6, Math.hypot(ax, az)))
+  v.x += ax * k; v.z += az * k
+}
+
 /** Where along the boards he climbs over: as near `x` as leaves `apart` ft to everybody else who is at them. */
 export function doorSpot(x: number, taken: readonly number[], apart: number): number {
   const free = (at: number): boolean => taken.every((q) => Math.abs(q - at) >= apart - 1e-6)

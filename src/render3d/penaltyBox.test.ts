@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { GameStream } from '@domain'
-import { boxPose, boxSchedule } from './penaltyBox'
+import { boxPose, boxSchedule, toBox } from './penaltyBox'
+import { leaveStep } from './wayRound'
 
 const sides = new Map([['a', 'home'], ['b', 'home'], ['c', 'away']] as const)
 const pen = { type: 'penalty', player: 'a', t: 10, period: 1, playT: 20, minutes: 2 }
@@ -51,5 +52,21 @@ it('comes in, sits down and looks up at the clock; one who has been there a whil
     expect(Math.abs(a.z - b.z)).toBeLessThan(0.3)
     expect(Math.abs(a.look.headPitch - b.look.headPitch)).toBeLessThan(0.08)
     expect(Math.abs(a.look.at - b.look.at)).toBeLessThan(0.13)
+  }
+})
+
+it('a man sent off goes in by the door, from anywhere and at any speed, and never through the boards beside it', () => {
+  for (const door of [-9, 9]) for (const led of [true, false]) for (const leftS of [4.5, 12]) for (let i = 0; i < 80; i++) {
+    let x = -80 + (i * 37) % 160, z = -39 + (i * 23) % 78, t = 0
+    if (leftS < 5 && Math.hypot(x - door, z + 42) > 45) continue
+    const v = { x: 15 * Math.cos(i), z: Math.max(z < -30 ? -5 : -15, 15 * Math.sin(i)) }
+    while (z > -45 && t < 20) {
+      const to = toBox(x, z, door, 41, 45.5, led, leftS - t)
+      leaveStep(v, to.x - x, to.z - z, to.speed, 48, 1 / 60, () => ({ x: 0, z: 0 }))
+      x += v.x / 60; z += v.z / 60; t += 1 / 60
+      if (z < -42.2) expect(Math.abs(x - door), `from ${i}, door ${door}`).toBeLessThan(2)
+      if (led && leftS > 5 && t > 1) expect(Math.hypot(v.x, v.z)).toBeLessThan(15)
+    }
+    expect(t, `from ${i}, ${leftS} s left`).toBeLessThan(leftS > 5 ? 12 : 4.5)
   }
 })
