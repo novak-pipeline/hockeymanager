@@ -51,7 +51,7 @@ export function onHisWay(from: Spot, to: Spot, v: number): Spot[] {
   })
 }
 /** Where a man is `s` from now: off the tape, else on as he is going. */
-function whereIn(m: Mover, s: number): Spot {
+export function whereIn(m: Mover, s: number): Spot {
   if (m.later && s > 0) {
     let k = 0
     LATER_S.forEach((q, i) => { if (Math.abs(q - s) < Math.abs(LATER_S[k] - s)) k = i })

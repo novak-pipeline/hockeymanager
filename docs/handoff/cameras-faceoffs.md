@@ -136,6 +136,13 @@ owner models: remove the junction with `cmd /c rmdir` before deleting it.
   the side a linesman will not cross on his way to the next dot.
 - An official on the near boards is shown from the ice he looks out at (`StandInput.subject.apart`, `outward`): from the broadcast
   side there was only a linesman crossing, or his back. Players keep to the broadcast side. Filmed on one penalty (seed 5, 2829).
+- `offBenches`: a man's close-up stays 14 ft off the bench boards (the lens stood among the men reaching over to the scorer).
+- `lowDotPose` stands in the corner (x 90, 9 ft outside the dot): somebody nearer the lens than the centres in 7 of 88 low draws,
+  17 from behind the goal line with the last fix, 70 before it; those few get the shot from above (`clearSide` cost over 0.7).
+- `penaltySignalS` (replayPackage.ts) is one rule for the referee's signal, his close-up and the replay's start: 3.4 s, or 2.45 s
+  without the point to the box when the drop is under 11 s away. The close-up holds 0.4 s more under a replay's wipe.
+- `signFacing`: by the near boards the referee signs to the ice, not to the boxes in the boards behind the lens.
+- `boxDoorStand` keeps everybody within 28 ft of the lens off the man's whole way to the door, whenever he skates it.
 - `showMoves.ts`: four moves for the pregame (job 8): `roundTheBowl`, `lowByTheGate`, `aheadOfHim`, `overTheShooters`. Not
   filmed by job 5; job 8 films them and decides.
 - Fans and signs: `showMoves.test.ts` proves no standing fan with a sign up is between a high end view and the play; every other

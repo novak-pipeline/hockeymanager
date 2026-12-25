@@ -147,13 +147,30 @@ interface Man { trunk: EasedPose[]; head: Eased; stick: Eased; knob: Eased; heel
 /** A pass: how quick his hands may be (0..1), how long to the release (s), where the puck leaves from and the way it goes (his own frame, level). */
 export interface PassWord { quick: number; left: number; at: { x: number; z: number }; go: { x: number; z: number } }
 
+/** Where his gloves sit on the stick, in the stick's own frame: noted before something turns the stick out of his hands. */
+export interface Kept { q: THREE.Quaternion; on: Partial<Record<Side, { spot: THREE.Vector3; turn: THREE.Quaternion }>> }
+/** A palm further off the shaft than this has let go of it: that is no hold to keep (ft). */
+const KEEP_FT = 0.3
+/** How far such a hold comes in to the arm that falls short (ft). */
+const KEPT_IN_FT = 0.45
+/** The hold as it is now; the caller sets `q` once the stick has been turned. */
+export function keepHold(rig: AthleteRig): Kept {
+  const B = rig.bones, inv = B.stick.getWorldQuaternion(Q()).invert(), heel = V().setFromMatrixPosition(B.stick.matrixWorld), on: Kept['on'] = {}
+  for (const h of SIDES) {
+    const hand = B[`hand_${h}`]
+    const spot = hand.localToWorld(rig.palm(h)).sub(heel).applyQuaternion(inv)
+    if (Math.hypot(spot.x, spot.z) < KEEP_FT && spot.y > 0 && spot.y < rig.dims.stickLen + 0.2) on[h] = { spot, turn: inv.clone().multiply(hand.getWorldQuaternion(Q())) }
+  }
+  return { q: B.stick.quaternion.clone(), on }
+}
+
 export class LastWord {
   private readonly men = new WeakMap<AthleteRig, Man>()
 
   drop(rig: AthleteRig): void { this.men.delete(rig) }
 
   /** `fast` 0..1 = a swing at the puck is on: his hands may be as quick as the clip has them. */
-  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false, pass: PassWord | null = null): void {
+  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false, pass: PassWord | null = null, kept: Kept | null = null): void {
     const B = rig.bones
     if (!rig.stick || !B.stick) return
     let m = this.men.get(rig)
@@ -189,6 +206,16 @@ export class LastWord {
     for (const h of SIDES) {
       wrist[h] = local(`hand_${h}`)
       turn[h] = rootQ.clone().multiply(B[`hand_${h}`].getWorldQuaternion(Q()))
+      // (the stick was turned out of his hands, off the boards: they are where they were on it)
+      const own = kept?.on[h]
+      if (own) {
+        turn[h].copy(q0).multiply(own.turn)
+        // (the low glove slides up the shaft to where his arm reaches it best, before the whole hold comes in for it)
+        if (B[`hand_${h}`] !== rig.topHand && kept.on[h === 'L' ? 'R' : 'L']) slideUp(rig, h, own.spot, turn[h], heel0, q0, inv, kept.on[h === 'L' ? 'R' : 'L']!.spot.y)
+        wrist[h].copy(own.spot).applyQuaternion(q0).add(heel0).sub(rig.palm(h).applyQuaternion(turn[h]))
+        on[h] = 1
+        continue
+      }
       const p = B[`hand_${h}`].localToWorld(rig.palm(h)).applyMatrix4(inv).sub(heel0)
       const along = p.dot(dir0)
       const gap = p.addScaledVector(dir0, -along).length()
@@ -281,6 +308,8 @@ export class LastWord {
       put[h] = [goal, hq]
       if (on[h] > 0.5 && miss.lengthSq() > short.lengthSq()) short = miss
     }
+    // (brought in over a turned stick the top forearm comes across his chest: only so far)
+    if (kept && short.length() > KEPT_IN_FT) short.setLength(KEPT_IN_FT)
     B.stick.position.copy(m.stick.step(at.clone().add(short), dt, LAST_WORD.stick * quick))
     // (the stick comes to the arm that falls short, and both gloves with it, or the other one was left beside the shaft: but never so
     // near its own shoulder that the elbow folds shut)
@@ -297,6 +326,20 @@ export class LastWord {
     for (const h of SIDES) m.elbow[h] = elbowOut(rig, h, m.elbow[h], dt, false, THREE.MathUtils.clamp(m.hold[h].on?.[0] ?? 0, 0, 1))
     root.updateMatrixWorld(true)
   }
+}
+
+/** The least the gloves are apart on the shaft (ft). */
+const APART_FT = 1.15
+/** `spot` (on the stick) moved toward the knob, only as far as the arm needs to reach it with some bend left, and no nearer the top glove than APART_FT. */
+function slideUp(rig: AthleteRig, h: Side, spot: THREE.Vector3, turn: THREE.Quaternion, heel: THREE.Vector3, stick: THREE.Quaternion, inv: THREE.Matrix4, top: number): void {
+  const S = V().setFromMatrixPosition(rig.bones[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
+  const dir = V().set(0, 1, 0).applyQuaternion(stick)
+  const from = V().copy(spot).applyQuaternion(stick).add(heel).sub(rig.palm(h).applyQuaternion(turn)).sub(S)
+  const arm = ARM_RUN[0] * (rig.dims.upperArm + rig.dims.forearm)
+  const along = -from.dot(dir), miss = from.lengthSq() - along * along
+  // (where the shaft comes within reach, or, if it never does, where it is nearest)
+  const need = from.lengthSq() <= arm * arm ? 0 : along - Math.sqrt(Math.max(0, arm * arm - miss))
+  spot.y += THREE.MathUtils.clamp(need, 0, Math.max(0, top - APART_FT - spot.y))
 }
 
 /** How far out an arm of length `all` goes when it is asked `far`. */
@@ -393,20 +436,31 @@ function elbowOut(rig: AthleteRig, h: Side, was: Elbow | null, dt: number, look 
     let last = now
     if (was) { _d.copy(was.dir).applyQuaternion(_q2.setFromUnitVectors(was.axis, axis)); last = Math.atan2(_d.dot(cross), _d.dot(pole)) }
     let best = 0, low1 = Infinity
+    // the hand seen from the forearm, its elbow turned by `a` about the axis: fq^-1 (cos - axis sin) hq, two fixed turns weighed
+    const A = _q2.copy(fq).invert(), fx = A.x, fy = A.y, fz = A.z, fw = A.w
+    A.multiply(hq)
+    const Bq = _q1.set(fx, fy, fz, fw).multiply(_q0.set(-axis.x, -axis.y, -axis.z, 0)).multiply(hq)
+    const span = 1 / SLEEVE_ROOM[0], deepZ = 1 / SLEEVE_ROOM[1]
     for (let i = 0; i < TURNS; i++) {
       const a = ((i - (TURNS - 1) / 2) / ((TURNS - 1) / 2)) * MOST
-      const e = _v.copy(foot).addScaledVector(pole, r * Math.cos(a)).addScaledVector(cross, r * Math.sin(a))
-      let deep = 0
+      const ca = r * Math.cos(a), sa = r * Math.sin(a)
+      const ex = foot.x + pole.x * ca + cross.x * sa, ey = foot.y + pole.y * ca + cross.y * sa, ez = foot.z + pole.z * ca + cross.z * sa
+      let near = 1
       for (let k = 0; k <= 5; k++) {
-        const q = _n.copy(e).lerp(W, k / 6)
-        if (q.y > low) deep = Math.max(deep, 1 - Math.hypot(q.x / SLEEVE_ROOM[0], q.z / SLEEVE_ROOM[1]))
+        const t = k / 6, y = ey + (W.y - ey) * t
+        if (y <= low) continue
+        const x = (ex + (W.x - ex) * t) * span, z = (ez + (W.z - ez) * t) * deepZ
+        near = Math.min(near, x * x + z * z)
       }
-      if (e.y > low) deep = Math.max(deep, 0.3 - e.x * side)
-      // the hand seen from the forearm there: its turn about it, and how far it is bent off its line
-      _q2.setFromAxisAngle(axis, a - now).multiply(fq).invert().multiply(hq)
-      const bend = Math.acos(THREE.MathUtils.clamp(1 - 2 * (_q2.x * _q2.x + _q2.z * _q2.z), -1, 1))
-      const twist = Math.abs(2 * Math.atan2(_q2.y * Math.sign(_q2.w || 1), Math.abs(_q2.w)))
-      _cost[i] = armWants(deep, bend, twist, e.y - S.y) + 0.1 * a * a + 0.12 * (Math.atan2(Math.sin(a - last), Math.cos(a - last))) ** 2
+      let deep = 1 - Math.sqrt(near)
+      if (ey > low) deep = Math.max(deep, 0.3 - ex * side)
+      // its turn about the forearm, and how far it is bent off its line
+      const c = Math.cos((a - now) / 2), n = Math.sin((a - now) / 2)
+      const qx = A.x * c + Bq.x * n, qy = A.y * c + Bq.y * n, qz = A.z * c + Bq.z * n, qw = A.w * c + Bq.w * n
+      const bend = Math.acos(THREE.MathUtils.clamp(1 - 2 * (qx * qx + qz * qz), -1, 1))
+      const twist = 2 * Math.atan2(Math.abs(qy), Math.abs(qw))
+      const off = Math.abs(a - last) % (2 * Math.PI), way = off > Math.PI ? 2 * Math.PI - off : off
+      _cost[i] = armWants(deep, bend, twist, ey - S.y) + 0.1 * a * a + 0.12 * way * way
       if (_cost[i]! < low1) { low1 = _cost[i]!; best = i }
     }
     // (between the places tried, by how good the ones round the best are)
