@@ -133,3 +133,28 @@ under caps, a third arm-up pose, the second colour on the players of an imported
 
 **Next:** the shoulders and upper arms at the glass are still broad and round, so a close front row looks padded; mouths that move while two people talk;
 a cup that moves with the hand (it stays put when the shoulders turn).
+
+## Round 4: human measures, light, cup, talking
+
+- **Bodies** (`people.py`, all 14 rebuilt): upper arm 1.06 ft and thinner at the top, a shoulder line that falls from the neck, hands .62 by .28, a
+  shorter neck (`DROP`), its root staying in the collar when the head goes forward. `shoulders(P)` hangs the arms from each person's own shoulders;
+  `round_him` takes a wrist round his own belly and hips. After the cloth is simulated the garment is smoothed at the shoulder, where skinning leaves
+  an edge. Softer cloth, sleeves cut to the arm.
+- **Light on near bodies** (`crowdBodies.ts` FRAGMENT): small folds the mesh is too coarse for, deeper cloth away from the lamps, a soft shine and a warm
+  shadow edge on skin. The skin colours are less orange (`Wardrobe.dress`).
+- **Cup and phone** follow the mean of the four pose samples, as the hand does, and show only while all four hold one (`HOLDS`, tested against the
+  file). The cheering pose has no cup any more: it came and went as a man changed from one cheer to the next.
+- **Talking:** `fanTalk` in FAN_GLSL is 1 while it is his turn of the two; the mouth opens with it (bodies only).
+- **Trap: a pose built apart.** Blender's remesh orders the corners by the number of threads. A pose spliced in from a run on another number
+  of threads, or after a change to the body, tears the person to pieces in that pose only. `people_pack.py --splice` now refuses it, and
+  `crowdCast.test.ts` holds that every face stays whole in every pose. `people.sh` uses two threads; keep to that for a single person too.
+- **The referee shot** at a near-board penalty (seed 7, 2422.1 s; seed 3, 3445.8 s): full front rows behind him. Job 5's own second (seed 5, 2829) is open play now.
+- **Reach:** 26/72 ft compared with 24/68 on the same views: no difference to be seen, so it stays at 24/68.
+
+**Cost** (crowd on minus off, high, median / quietest tenth, ms; the PC was busy): net .18 / .08, by the glass .44 / .29, long lens .36 / .35, near rows
+.28 / .28; the wide camera is lost in noise there (.17 / .46). A quieter run an hour before, same shaders at 26/72 ft: wide .04 / .08, by the glass .31 / .31. Low: .03 to .05.
+
+**Close shots:** ice level and the referee shot can be shown. A shot of fans' faces cannot yet: job 5 keeps those out of focus.
+
+**Next (the last piece):** faces and long hair of the nearest rows. Long hair is a smooth hood; the faces are gaunt and the women's look like men's.
+Folded arms on thin people still crumple the sleeve at the cuffs.

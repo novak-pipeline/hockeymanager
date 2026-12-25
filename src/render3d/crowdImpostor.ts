@@ -161,6 +161,7 @@ uniform vec3 uCall; // a penalty: seconds since, whose; the home side seeing it 
 uniform vec3 uPuck;
 uniform float uPhones; // the pregame: the share of them holding up a phone
 varying float vShow;
+float fanTalk; // 1 while it is his turn to speak
 float fanTurn, fanStep, fanLook, fanDown; // head, a step forward; where he looks (rad to his left) and down at his hands
 // one in two is the other way round: his cup in the left hand, his other leg over. Whoever has company has it on his arm's side
 float fanSide(float h, vec4 more) { return more.x >= 0.0 ? 1.0 : more.z != 0.0 ? sign(more.z) : fract(h * 71.3 + 0.13) < 0.5 ? -1.0 : 1.0; }
@@ -204,7 +205,7 @@ float fanClap(float beat) { return beat < 0.5 ? ${poseIx('clapA')}.0 : ${poseIx(
 float fanUpClap(float beat) { return beat < 0.5 ? ${poseIx('sclapA')}.0 : ${poseIx('sclapB')}.0; }
 float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float ago, out float lift) {
   float t = uTime - ago, since = uGoal.x - ago;
-  lift = 0.0; fanStep = 0.0;
+  lift = 0.0; fanStep = 0.0; fanTalk = 0.0;
   // his eyes are on the puck, a little late, each in his own way
   vec2 d = uPuck.xz - a.xz;
   float turn = atan(d.x * fwd.y - d.y * fwd.x, dot(d, fwd));
@@ -293,6 +294,8 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
     // (they look at each other, and back at the ice between two sentences)
     talk *= step(0.22, fract(t * 0.31 + h * 5.0));
     fanTurn = mix(fanTurn, sign(more.z) * 1.0, talk); fanLook = mix(fanLook, sign(more.z) * 1.35, talk);
+    // (one speaks, the other listens; then the other way round)
+    fanTalk = talk * step(0.0, sign(more.z) * (fract(t * 0.23 + who * 5.0) - 0.5));
     if (talk > 0.5 && h5 < 0.6 && seated != ${poseIx('phone')}.0) { fanTurn *= 0.55; return ${poseIx('half')}.0; }
   }
   if (seated == ${poseIx('phone')}.0) { fanTurn *= 0.15; fanLook = 0.0; fanDown = 1.0; }
@@ -376,7 +379,7 @@ export class Wardrobe {
     const tone = Math.min(SKIN_TONES.length - 1, Math.floor(rng() ** 1.25 * SKIN_TONES.length))
     // (under white lamps a swatch comes out as chalk: a little warmer and deeper)
     const skin = this.of(SKIN_TONES[tone]!), hair = this.of(v.old ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(tone < 3 ? HAIR : tone < 5 ? HAIR_BROWN : HAIR_DARK))
-    skin.r *= 0.94; skin.g *= 0.86; skin.b *= 0.78
+    skin.g *= 0.93; skin.b *= 0.88
     const hat = team !== 0 && rng() < 0.7 ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(HEADWEAR), 0.5)
     // no two sweaters are the same red: new ones, washed-out ones, one in the shade of a man leaning over him. (Without it a
     // club of one colour is one flat sheet of it from the wide camera.)
