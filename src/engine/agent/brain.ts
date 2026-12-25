@@ -209,6 +209,29 @@ export const WALL_PRESS = { on: true, wallY: 28, depthFt: 6, afterS: 0.8, leadS:
  */
 export const SURGE = { pressure: 0, pinchFt: 0, shiftFt: 5, shiftD: 3 }
 /**
+ * HOUSE (Max, 2026-12-25: men left alone in front of our net). A man of theirs without the puck in the house (`adv` to `advIn` ft up ice, `halfW`
+ * either side) had nobody within 9 ft half of the time, and in nine cases of ten he HAD a marker: one who drifted after him, or who had the
+ * point man. At even strength, settled in our end: worst chance first, each gets a man, goal-side within `gapFt` and moving with him
+ * (`leadS`), also one who will be there in `aheadS`; further than `turnFt` off him he turns and skates. One whose own man is outside the house leaves that one for it (within `reachFt`); so the far wing lets the far point go, more
+ * readily the more he sags (`letGo`, by the playbook's coverage). What
+ * keeps it honest is the man: he picks it up `lateS` late at worst, by his reading of the game, his defending and his legs, and each time one comes loose
+ * he may miss it (`missK`; the clock starts when the man comes into our end). We have just won it in our own end: for `stayS` a defenceman (a forward
+ * who had a man: `stayFS`) stays with the man within `stayFt` of him in the house - half of those shots came within 4 s of a puck we had won and lost
+ * again. `shell`: the house of the collapse starts nearer the net.
+ */
+export const HOUSE = {
+  on: true, adv: 50, shell: 54, advIn: 86, halfW: 22, aheadS: 1.6, turnFt: 4, gapFt: 2.6, leadS: 0.6, reachFt: 38, missK: 0.45, missMin: 0.04, lateS: 1.2, urgency: 1,
+  stayS: 1.6, stayFS: 0.6, stayFt: 16,
+  letGo: { zone: 1, man: 0.45, collapse: 1.2 } as Record<string, number>
+}
+/** When each of theirs came into the house, for the man who has to notice (HOUSE). */
+const houseSince = new WeakMap<Body, number>()
+/** How well he sees a man come loose behind the play, 0..1 (HOUSE): his reading, his own-end game, what is left in his legs. */
+export function houseRead(b: Body): number {
+  const m = b.player.ratings.mental
+  return clamp((r01(m.anticipation) * 0.3 + r01(m.positioning) * 0.35 + r01(m.defensiveIQ) * 0.35) * (0.6 + 0.4 * clamp(b.energy ?? 1, 0, 1)), 0, 1)
+}
+/**
  * SLOT_D (Match logic 3, 2026-12-13): the D collapse onto the slot man. With the puck within `dotsFt` of our goal
  * line (below the dots), an attacker in our slot with nobody of ours within DANGER_PLAY.tightFt goal-side of him is
  * taken by the nearest coverage man within `reachFt` whose own man is not nearer our net (by `moreDangerFt`); he
@@ -3028,6 +3051,51 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     }
   }
 
+  // HOUSE: their men in front of our net, worst first.
+  const house = new Set<Body>()
+  const dzPlan = me.playbook.dZone
+  if (HOUSE.on && covering && table !== NZ_DEFENSE && !me.powerPlay && !opp.pulled && puck.x * a < -BLUE_X) {
+    const from = dzPlan === 'collapse' ? HOUSE.shell : HOUSE.adv
+    const isIn = (x: number, y: number): boolean => -x * a > from && -x * a < HOUSE.advIn && Math.abs(y) < HOUSE.halfW
+    const inHouse = (o: Body): boolean => isIn(o.x, o.y) || (o.x * a < -BLUE_X && isIn(o.x + o.vx * HOUSE.aheadS, o.y + o.vy * HOUSE.aheadS))
+    const theirs: Body[] = []
+    for (const o of opp.skaters) {
+      if (o.x * a > -BLUE_X) houseSince.delete(o)
+      else if (!houseSince.has(o)) houseSince.set(o, w.t)
+      if (o === threat || opp.leaving.has(o) || !inHouse(o)) continue
+      theirs.push(o)
+    }
+    theirs.sort((p, q) => xgAt(q.x, q.y, opp.a) - xgAt(p.x, p.y, opp.a))
+    for (const o of theirs) {
+      const since = houseSince.get(o) ?? w.t
+      const sees = (b: Body): boolean => {
+        const read = houseRead(b)
+        return w.t - since >= HOUSE.lateS * (1 - read) && stableDraw(since, (b.player.id as string) + (o.player.id as string)) >= Math.max(HOUSE.missMin, HOUSE.missK * (1 - read))
+      }
+      const held = [...marks].find(([, q]) => q === o)?.[0]
+      let pick: Body | null = null
+      let pd = Infinity
+      for (const b of rest) {
+        if (house.has(b) || !sees(b)) continue
+        const mk0 = marks.get(b)
+        // (a man in the house already is not left for another one; the point man is, by how much this coverage sags)
+        if (mk0 && mk0 !== o && inHouse(mk0)) continue
+        const d = Math.hypot(b.x - o.x, b.y - o.y)
+        if (d > HOUSE.reachFt * (mk0 && mk0 !== o ? (HOUSE.letGo[dzPlan] ?? 1) : 1)) continue
+        const c = d - (b === held ? PLAN.markMargin : 0) + (mk0 && mk0 !== o ? 4 : 0)
+        if (c < pd) {
+          pd = c
+          pick = b
+        }
+      }
+      if (!pick) continue
+      if (held && held !== pick) marks.delete(held)
+      marks.set(pick, o)
+      spare.delete(pick)
+      house.add(pick)
+    }
+  }
+
   // The shooting-lane man: when their carrier can shoot, a man covering nobody steps into the lane.
   let laneMan: Body | null = null
   // W3 S8: the kill's lane and seam men (specialTeams.ts PK_SYSTEMS)
@@ -3129,6 +3197,15 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         // (man-to-man: he goes WITH his man, at once - not a drift into a zone spot)
         urgency = d < 25 ? 0.85 : S4_DEV.man && me.playbook.dZone === 'man' && DZ_TABLES.has(table) ? MAN_COVER.urgency : 0.7
         if (collapse.has(b)) urgency = 1
+        if (house.has(b)) {
+          // (where he is going, not where he was; never past the post)
+          const mx = mk.x + mk.vx * HOUSE.leadS
+          const my = mk.y + mk.vy * HOUSE.leadS
+          const dm = Math.max(Math.hypot(ownNetX - mx, my), 1)
+          const g = Math.min(HOUSE.gapFt, dm * 0.4)
+          t = { x: mx + ((ownNetX - mx) / dm) * g, y: my + (-my / dm) * g }
+          urgency = HOUSE.urgency
+        }
       }
       faceX = puck.x
       faceY = puck.y
@@ -3303,6 +3380,26 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       // Late to the line after the entry: get up there (the puck can come back).
       if (onPoint && b.x * a < BLUE_X + 2) urgency = Math.max(urgency, 0.95)
     }
+    // (HOUSE: just won in our own end: the man in front of our net is not left yet)
+    if (HOUSE.on && shapeWithPuck && !me.powerPlay && !me.shorthanded && puck.x * a < -BLUE_X && b.x * a < -BLUE_X && w.t - w.possSince < (b.player.position === 'D' ? HOUSE.stayS : HOUSE.stayFS)) {
+      let man: Body | null = null
+      let md = HOUSE.stayFt
+      for (const o of opp.skaters) {
+        if (opp.leaving.has(o) || -o.x * a < HOUSE.adv || -o.x * a > HOUSE.advIn || Math.abs(o.y) > HOUSE.halfW) continue
+        const d = Math.hypot(o.x - b.x, o.y - b.y)
+        // (one of ours nearer to him has him)
+        if (d < md && !rest.some((m) => m !== b && Math.hypot(m.x - o.x, m.y - o.y) < d)) {
+          md = d
+          man = o
+        }
+      }
+      if (man) {
+        const dm = Math.max(Math.hypot(ownNetX - man.x, man.y), 1)
+        const g = Math.min(HOUSE.gapFt + 1.5, dm * 0.4)
+        t = { x: man.x + ((ownNetX - man.x) / dm) * g, y: man.y + (-man.y / dm) * g }
+        urgency = Math.max(urgency, 0.9)
+      }
+    }
     // Delayed offside against us: everyone in the zone skates out to tag up.
     if (w.delayedOffside === me && b.x * a > BLUE_X - 1) {
       t = { x: a * (BLUE_X - 4), y: b.y }
@@ -3442,8 +3539,9 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       arrive: true,
       // (support skating to new open ice keeps its intent: below 0.85 the
       // legs only glide — the creep that reads as a man standing still)
-      urgency: gapRace ? 1 : job === 'support' && dist > 3 && urgency >= PLAN.supportUrgency ? urgency : clamp(urgency * (dist > 25 ? 1.1 : 0.8), 0.2, 1),
-      ...(faceX !== undefined ? { faceX, faceY } : {})
+      urgency: gapRace || (house.has(b) && dist > 2) ? 1 : job === 'support' && dist > 3 && urgency >= PLAN.supportUrgency ? urgency : clamp(urgency * (dist > 25 ? 1.1 : 0.8), 0.2, 1),
+      // (HOUSE: not on his man yet, he turns and skates with him; backing in, watching the puck, he was beaten to the slot)
+      ...(faceX !== undefined && !(house.has(b) && dist > HOUSE.turnFt) ? { faceX, faceY } : {})
     })
   }
 }

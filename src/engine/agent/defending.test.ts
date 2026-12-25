@@ -7,6 +7,7 @@ import type { GameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain/streamTime'
 import { generateLeague } from '@data/generate'
 import { agentSimGame } from './agentSim'
+import { HOUSE, houseRead } from './brain'
 import { CREASE_HALF_W, CREASE_R, GOAL_X, creasePush, routeRoundCrease } from './rink'
 
 describe('own crease, the geometry', () => {
@@ -111,5 +112,46 @@ describe('defending, whole games', () => {
     }
     expect(withPuck).toBeGreaterThan(3)
     expect(bad).toEqual([])
+  })
+
+  it('a man of theirs in front of our net has somebody on him sooner with the house covered than without', () => {
+    const data = generateLeague({ seed: 99 })
+    const free = (on: boolean): number => {
+      HOUSE.on = on
+      let all = 0, open = 0
+      for (const g of [3, 11, 17]) {
+        const home = data.teams.get(data.league.teams[g]!)!
+        const ids = new Set(home.roster as string[])
+        for (const e of agentSimGame(home, data.teams.get(data.league.teams[g + 1]!)!, (id) => data.players.get(id)!, { seed: 810_000 + g }).stream) {
+          if (e.type !== 'frame' || e.puckCarrier === null || e.home.length !== 5 || e.away.length !== 5) continue
+          const isHome = ids.has(e.puckCarrier as string)
+          const a = (isHome ? 1 : -1) * (e.period % 2 === 1 ? 1 : -1)
+          if (e.puck.x * 100 * a < 30) continue
+          for (const b of isHome ? e.home : e.away) {
+            const x = b.pos.x * 100 * a, y = b.pos.y * 42.5
+            if (b.player === e.puckCarrier || x < 54 || x > 85 || Math.abs(y) > 20) continue
+            all++
+            if ((isHome ? e.away : e.home).every((o) => Math.hypot(o.pos.x * 100 * a - x, o.pos.y * 42.5 - y) > 9)) open++
+          }
+        }
+      }
+      return open / all
+    }
+    try {
+      const without = free(false), covered = free(true)
+      expect(covered).toBeLessThan(without * 0.85)
+      // (and it is not a wall: tired men and poor readers still leave one)
+      expect(covered).toBeGreaterThan(0.05)
+    } finally {
+      HOUSE.on = true
+    }
+  }, 240_000)
+
+  it('a tired man, and a poor reader, sees him later', () => {
+    const data = generateLeague({ seed: 99 })
+    const men = [...data.players.values()].filter((p) => p.position === 'D').sort((p, q) => q.ratings.mental.positioning - p.ratings.mental.positioning)
+    const body = (player: Player, energy: number): Parameters<typeof houseRead>[0] => ({ player, energy }) as Parameters<typeof houseRead>[0]
+    expect(houseRead(body(men[0]!, 1))).toBeGreaterThan(houseRead(body(men[0]!, 0.3)))
+    expect(houseRead(body(men[0]!, 1))).toBeGreaterThan(houseRead(body(men[men.length - 1]!, 1)))
   })
 })

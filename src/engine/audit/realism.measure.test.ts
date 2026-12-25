@@ -177,6 +177,8 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
     if (b.high) { inc('bxHigh'); if (b.end === 'shot') inc('bxHighShot') }
     if (b.clear) { inc('bxClear'); if (b.end === 'shot') inc('bxClearShot') }
   }
+  r.feeds = r.feedsFree = 0
+  for (const h of ar.wall) if (!h.pp && h.to === 'slot') { r.feeds++; if (h.room >= 9) r.feedsFree++ }
   for (const h of ar.wall) if (!h.pp) {
     inc('hw')
     if (h.to === 'point') inc('hwPoint')
@@ -294,7 +296,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['offsides carried / game', k('offCarried'), () => 1], ['offsides, other / game', k('offOther'), () => 1],
     ['passes / game', k('passes'), () => 1], ['  completed', k('passOk'), k('passes')], ['  picked off', k('passPicked'), k('passes')], ['  to nobody / game', k('passNobody'), () => 1], ['  run past him / game', k('passPast'), () => 1],
     ['held 3 s, a man on him / game', k('holds3'), () => 1], ['  hardly moving', k('holds3stood'), k('holds3')], ['own middle, covered / game', k('dzMid'), () => 1], ['  not completed', k('dzMidLost'), k('dzMid')],
-    ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1],
+    ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1], ['half wall to the slot (EV) / game', k('feeds'), () => 1], ['  to a man with 9 ft of room', k('feedsFree'), k('feeds')],
   ]
   const lines = [`${'games'.padEnd(32)}${groups.map((g) => String(g.length).padEnd(20)).join('')}`]
   for (const [name, a, b] of rows) lines.push(name.padEnd(32) + groups.map((g) => ratio(g, a, b).padEnd(20)).join(''))

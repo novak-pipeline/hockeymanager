@@ -29,5 +29,35 @@ Trips 0.52, slashes 0.27, hooks 0.25 a team-game (NHL 0.70, 0.31, 0.42).
 
 ## Open
 - Boarding is 1.6 a game here, more than any other call; it comes from the hits, not from the sticks.
-- Slot cover: job 10 counts 151 pucks a game carried between the dots inside 43 ft with nobody within 6 ft. Not touched here.
 - Lift and whack are drawn as a poke until job 3 has clips for them.
+
+# Men left alone in front of our net
+
+Branch `job11-house`, on job 10's `e05f0a36` (its attack work, not for merging on its own) plus `job11-defence`. Same 30 games.
+Table `HOUSE` in `brain.ts`; `HOUSE.on = false` is the before.
+
+At even strength, puck in our end: their men in the house, or on their way there, worst chance first, each get the nearest man of ours who sees it. A man
+who has the point lets him go for it: readily in the zone, most in the collapse, least man-to-man. Behind his man he turns and skates instead of backing in.
+After we win it in our own end the defenceman stays with his man for 1.6 s. Who sees it, and when, goes by anticipation, positioning, defensive sense and tired legs.
+
+| a team-game unless said | before | after | NHL |
+|---|---|---|---|
+| their men in the box, puck in our end: share of the time nobody is within 9 ft | 42% | 20% | |
+| shots from the slot, not blocked | 26.6 | 22.0 | 12.3 |
+| in close but wide / 30-55 ft / 55 ft and out | 6.9 / 17.1 / 4.7 | 5.7 / 16.3 / 5.1 | 8.3 / 16.1 / 7.4 |
+| open in the box with the puck, a game | 181 | 145 | |
+| goals / shots on goal / attempts | 4.0 / 36.6 / 76.9 | 3.7 / 33.7 / 68.2 | 3.07 / 30.0 / |
+| offsides / faceoffs, a game | 2.9 / 60.2 | 2.9 / 57.8 | 4.35 / 55 |
+| penalties | 4.30 | 4.17 | 3.70 |
+| power play | 26.8% | 28.0% | |
+
+The slot shots do NOT reach the NHL's number, and marking will not take them there:
+- Everybody noticing at once, from anywhere, and staying tighter: 24.0. No better.
+- The same coverage with job 10's new attack switched off: 17.8.
+- A half-wall feed is aimed at open ice the receiver is skating to: he covers 24 ft (median, 135 of them) before he shoots, and half of them start above the circles.
+  That is why feeds to a man with 9 ft around the aim point only went from 84% to 81% although the men themselves are covered.
+- The power play has 5.8 of the 22.0. The kill's coverage is not touched.
+- 6.2 come within 4 s of the puck crossing our line, 5.9 within 4 s of a puck won or won back in our end.
+- A stick lift on the man who gets it in front of the net was tried and taken out: no clear gain at a believable rate.
+
+Where slot shots come from: `slotShots.measure.test.ts` (`SS=1`), by strength, time since the line, source and the nearest defender.
