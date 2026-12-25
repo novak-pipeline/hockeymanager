@@ -252,6 +252,7 @@ const VERTEX = `
   }
   float here = fanWalk(a, fwd, h, aMore);
   if (a.y >= 4.0) a.y -= nearDrop(a, uCamPos);
+  if (atDesk(a, uCamPos)) a.y -= 9.0;
   if (sits) a.y -= NEAR_SINK;
   // breathing, and small shifts of the weight
   float t = uTime * (0.5 + 0.5 * h) + h * 40.0;
