@@ -137,8 +137,8 @@ import { ContactShadePass } from './contactShade'
 import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
-import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, letGo, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
-import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
+import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
+import { FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { buildOf } from './build'
@@ -4167,6 +4167,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return this.fightPair(t) !== null
   }
 
+  /** Those of the two fighters still drawn at `t`, once `since` seconds have gone from the drop: one may be off the ice before the other. */
+  private fightMen(t: number, since: number): PlayerPose[] {
+    const f = fightAt(this.fights, t)
+    if (!f || t - f.absT < since) return []
+    return [this.homePoses.find((p) => p.playerId === f.home), this.awayPoses.find((p) => p.playerId === f.away)].filter((p): p is PlayerPose => !!p?.rig.visible)
+  }
+
   /** FIGHT-POSE hook: this frame's fight for the two-body solver (fightPose.ts): which, when, and where the sim has the two men. */
   private fightFrame(absT: number, snap: PosSnapshot, simDt: number, seek: boolean): void {
     const s = this.fightSolver
@@ -4181,7 +4188,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const h = fp ? at(fp.f.home, snap.homeIds, snap.home) : null
     const a = fp ? at(fp.f.away, snap.awayIds, snap.away) : null
-    s.begin(fp && h && a ? { f: fp.f, tau: absT - fp.f.absT, home: { rig: fp.h.rig, x: h.x, z: h.z }, away: { rig: fp.a.rig, x: a.x, z: a.z } } : null, simDt, seek)
+    s.begin(fp && h && a ? { f: fp.f, tau: absT - fp.f.absT, home: { rig: fp.h.rig, x: h.x, z: h.z }, away: { rig: fp.a.rig, x: a.x, z: a.z } } : null, simDt, seek, this.fightMen(absT, GLOVES_OFF_S).map((p) => p.rig))
   }
 
   /**
@@ -4193,12 +4200,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const [f, spots] of this.fightSpots) spots.visible = absT >= f.absT + f.separateAt && absT < f.clearAt
     this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
     const fp = this.fightPair(absT)
-    // the gloves leave his hands as they are drawn (after a jump past that moment they lie where the sim dropped them)
+    // the gloves and the stick leave his hands as they are drawn (after a jump past that moment they lie where the sim dropped them)
     const went = absT - this.fightClock
     if (fp && went > 0 && went < 0.25) for (const g of this.fightGear) {
-      if (!g.prop.hand || g.prop.from <= this.fightClock || g.prop.from > absT) continue
+      if (!g.prop.drop || g.prop.from <= this.fightClock || g.prop.from > absT) continue
       const man = g.prop.side === 'home' ? fp.h : fp.a
-      letGo(g.prop, this.gloveOut.setFromMatrixPosition(man.rig.bones[`hand_${g.prop.hand}`].matrixWorld), man.worldX.vel, man.worldZ.vel)
+      dropGlove(g.prop, this.gloveOut.setFromMatrixPosition(man.rig.bones[`hand_${g.prop.hand ?? 'R'}`].matrixWorld), man.worldX.vel, man.worldZ.vel)
     }
     this.fightClock = absT
     for (const g of this.fightGear) {
@@ -4206,13 +4213,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (!g.mesh.visible || !g.prop.drop) continue
       const at = gloveFall(g.prop, absT - g.prop.from)
       g.mesh.position.set(at.x, at.y + g.lies, at.z)
-      g.mesh.rotation.set(at.turn * 1.4, g.prop.yaw, at.turn * (g.prop.hand === 'L' ? 0.8 : -1.1))
+      if (g.prop.hand) g.mesh.rotation.set(at.turn * 1.4, g.prop.yaw, at.turn * (g.prop.hand === 'L' ? 0.8 : -1.1))
     }
-    const fighting = new Set<PlayerPose>()
-    if (fp && absT - fp.f.absT >= 0.1 && absT - fp.f.absT < fp.f.boxAt + 6) {
-      fighting.add(fp.h)
-      fighting.add(fp.a)
-    }
+    const fighting = new Set(this.fightMen(absT, STICK_OFF_S))
     for (const p of [...this.homePoses, ...this.awayPoses]) {
       const s = fighting.has(p) ? 1e-4 : 1
       this.updateFace(p, absT)

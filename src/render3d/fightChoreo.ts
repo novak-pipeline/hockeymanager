@@ -261,12 +261,14 @@ export interface FightProp {
   until: number
   /** How far to the side it is thrown (ft). */
   off?: { x: number; z: number }
-  /** A glove's way down from his hand: where it leaves it, how high, and how fast it goes up first (ft, ft/s). */
+  /** A glove's or the stick's way down from his hand: where it leaves it, how high, and how fast it goes up first (ft, ft/s). */
   drop?: { x: number; y: number; z: number; up: number }
 }
 
 /** How high a man's hands are when his gloves come off, when nobody saw it (ft). */
 const GLOVE_FROM = 3, FALL = 32.2
+/** His stick goes this long after the drop, the gloves a little later (s). */
+export const STICK_OFF_S = 0.1
 /** How long a glove carries on the way he was going (s). */
 const CARRY = 0.4
 
@@ -284,10 +286,10 @@ export function gloveFall(p: FightProp, s: number): { x: number; y: number; z: n
 }
 
 /**
- * A glove leaves the hand as it is drawn, and goes on the way he was going. The sim stops a man dead where he drops them; the
+ * A glove (or the stick) leaves the hand as it is drawn, and goes on the way he was going. The sim stops a man dead where he drops them; the
  * drawn man glides on for some feet, and gloves that fell at the sim's spot fell out of the air beside him.
  */
-export function letGo(p: FightProp, hand: { x: number; y: number; z: number }, vx: number, vz: number): void {
+export function dropGlove(p: FightProp, hand: { x: number; y: number; z: number }, vx: number, vz: number): void {
   if (!p.drop) return
   const off = p.off ?? { x: 0, z: 0 }
   Object.assign(p.drop, { x: hand.x, y: hand.y, z: hand.z })
@@ -307,7 +309,8 @@ export function fightProps(f: StagedFight): FightProp[] {
     }
     glove('L', 0.9 * seed, 0.6, 0.4 * seed, 0)
     glove('R', -0.7, -0.9 * seed, -0.9 * seed, 2)
-    out.push({ kind: 'stick', side, x: p.x + 1.4 * seed, z: p.z - 1.2, yaw: 1.1 * seed, from: f.absT + 0.1, until: f.clearAt })
+    const x = p.x + 1.4 * seed, z = p.z - 1.2
+    out.push({ kind: 'stick', side, x, z, yaw: 1.1 * seed, from: f.absT + STICK_OFF_S, until: f.clearAt, off: { x: 0.7 * seed, z: -0.6 }, drop: { x, y: GLOVE_FROM, z, up: 0 } })
   }
   return out
 }

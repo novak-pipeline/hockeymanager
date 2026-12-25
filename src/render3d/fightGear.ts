@@ -3,44 +3,85 @@ import * as THREE from 'three'
 import type { AthleteRig } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
-import { wakeBone } from './lessWork'
 import { shortHand } from './officialHands'
 import { rigSection } from './rigSections'
 import { snugCuffs } from './swing'
 import type { WholeTex } from './wholeSkater'
 
-interface Bare { gloved: THREE.BufferGeometry; cut: THREE.BufferGeometry; skin: THREE.MeshStandardMaterial; hands: THREE.Mesh[] }
-/** How far his sleeve closes on the bare wrist (an official's knit cuff is 1), and the fist out of it (ft): the sleeve is cut to lie over a glove. */
-const CUFF = 0.75, OUT = 0.13, SIZE = 1.12
+interface Bare { gloved: THREE.BufferGeometry; cut: THREE.BufferGeometry; fists: THREE.SkinnedMesh; skin: THREE.MeshStandardMaterial }
+/**
+ * How far his sleeve closes on the bare wrist: an official's knit cuff is 1, and from 0.5 up sleeves.ts takes him for a goalie
+ * and pins his sleeves to a chest protector. Then how far the fist is out of the sleeve, which is cut to lie over a glove (ft), and its size.
+ */
+export const CUFF = 0.45
+const OUT = 0.13, SIZE = 1.12
+/** The middle of that fist past his wrist, as a share of the glove's hold point (0.53 ft): what the punches are aimed with. */
+export const FIST_REACH = 0.83
 const had = new WeakMap<AthleteRig, Bare>()
 
+type Follows = { follow?: { names: string[]; joints: Array<[number, number, number]> } }
+
 /** Does he hang on bones of his own (follow.ts)? Then his gloves are cut off, not squeezed into fists. */
-export const wearsWhole = (rig: AthleteRig): boolean => !!(rig.mesh.skeleton as { follow?: unknown }).follow
+export const wearsWhole = (rig: AthleteRig): boolean => !!(rig.mesh.skeleton as Follows).follow
+
+/** Both fists in one mesh, where his gloves are in his bind pose, each hung on HIS hand: they go where the gloves went, to the inch. */
+export function fistsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry {
+  const shape = shortHand('fist'), P = shape.getAttribute('position'), N = shape.getAttribute('normal'), C = shape.getAttribute('color'), n = P.count
+  const pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), col = new Float32Array(n * 6), bone = new Uint16Array(n * 8), weight = new Float32Array(n * 8)
+  const v = new THREE.Vector3(), M = new THREE.Matrix4(), S = new THREE.Matrix4()
+  ;(['Left', 'Right'] as const).forEach((side, s) => {
+    const joint = (name: string): THREE.Vector3 => new THREE.Vector3(...f.joints[f.names.indexOf(side + name)]!)
+    const wrist = joint('Hand'), down = joint('MiddleProximal').sub(wrist).normalize(), thumb = joint('IndexProximal').sub(joint('LittleProximal'))
+    thumb.addScaledVector(down, -thumb.dot(down)).normalize()
+    // (the shape is a left hand: fingers down -y, thumb to +x, palm to +z; the right one is its mirror, so its triangles turn round)
+    const x = s ? thumb.negate() : thumb, y = down.clone().negate()
+    M.makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)).setPosition(wrist.addScaledVector(down, OUT)).multiply(S.makeScale(s ? -SIZE : SIZE, SIZE, SIZE))
+    const hand = BONE_NAMES.length + f.names.indexOf(side + 'Hand')
+    for (let i = 0; i < n; i++) {
+      const from = s ? i - (i % 3) + (2 - (i % 3)) : i, to = s * n + i
+      v.fromBufferAttribute(P, from).applyMatrix4(M).toArray(pos, to * 3)
+      v.fromBufferAttribute(N, from).transformDirection(M).toArray(nor, to * 3)
+      v.fromBufferAttribute(C, from).toArray(col, to * 3)
+      bone[to * 4] = hand; weight[to * 4] = 1
+    }
+  })
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4))
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
+  return g
+}
+const shapes = new WeakMap<object, THREE.BufferGeometry>()
 
 /** His gloves off, fists on (or back). Made once a man; everything goes back exactly as it was. */
 export function bareFists(rig: AthleteRig, on: boolean): void {
   let b = had.get(rig)
   if (!b || (on && b.gloved !== rig.mesh.geometry && b.cut !== rig.mesh.geometry)) {
     if (!on) return
-    const gloved = rig.mesh.geometry, skin = b?.skin ?? new THREE.MeshStandardMaterial({ roughness: 0.77, vertexColors: true })
+    const f = (rig.mesh.skeleton as Follows).follow!
+    let shape = shapes.get(f)
+    if (!shape) shapes.set(f, (shape = fistsOn(f)))
+    const skin = b?.skin ?? new THREE.MeshStandardMaterial({ roughness: 0.77, vertexColors: true })
     b?.cut.dispose()
-    const hands = b?.hands ?? (['L', 'R'] as const).map((h) => {
-      const m = new THREE.Mesh(shortHand('fist'), skin)
-      m.name = `bare-fist-${h}`
-      // (the shape is a left hand)
-      m.scale.set(h === 'R' ? -SIZE : SIZE, SIZE, SIZE)
-      m.position.y = -OUT
-      m.castShadow = true
-      wakeBone(rig.bones[`hand_${h}`])
-      rig.bones[`hand_${h}`].add(m)
-      return m
-    })
-    had.set(rig, (b = { gloved, cut: rigSection(rig, false), skin, hands }))
+    let fists = b?.fists
+    if (!fists) {
+      fists = new THREE.SkinnedMesh(shape, skin)
+      fists.name = 'bare-fists'
+      fists.castShadow = true
+      fists.frustumCulled = false
+      // (his own fixed bounds: left null, three skins every point on the CPU to find them, and his own bones are not in that list)
+      fists.boundingSphere = rig.mesh.boundingSphere
+      fists.boundingBox = rig.mesh.boundingBox
+      fists.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+      rig.mesh.add(fists)
+    }
+    had.set(rig, (b = { gloved: rig.mesh.geometry, cut: rigSection(rig, false), fists, skin }))
   }
   b.skin.color.setHex(rig.skin)
   rig.mesh.geometry = on ? b.cut : b.gloved
-  for (const m of b.hands) m.visible = on
-  ;(rig.mesh.skeleton as { bareHands?: boolean }).bareHands = on
+  b.fists.visible = on
   snugCuffs(rig, on ? CUFF : 0)
 }
 

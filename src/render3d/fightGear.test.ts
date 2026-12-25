@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig, BONE_NAMES } from './athlete'
-import { bareFists, lyingGlove } from './fightGear'
-import { quietBones } from './lessWork'
+import { CUFF, bareFists, lyingGlove } from './fightGear'
 import type { AthleteTemplate } from './gltfAthlete'
 
 // A left arm in bind pose, straight out along +x: gauntlet, knuckles, fingers; palm down, thumb ahead.
@@ -32,19 +31,32 @@ describe('gear in a fight', () => {
     expect(lyingGlove(t, 'L')).toBe(g)
   })
 
+  it('his cuff is not a goalie\'s (sleeves.ts goalieHere: 0.5 to 0.9) nor an official\'s', () => { expect(CUFF).toBeLessThan(0.5) })
+
   it('fists on and off leave him exactly as he was, however often it is asked', () => {
     const rig = new AthleteRig(false, 0, new THREE.MeshStandardMaterial()), gloved = rig.mesh.geometry
-    quietBones(rig.root)
+    const bones = ['Hand', 'MiddleProximal', 'IndexProximal', 'LittleProximal'], spot = [[2.3, 5, 0], [2.7, 5, 0], [2.7, 5, 0.1], [2.7, 5, -0.1]]
+    Object.assign(rig.mesh.skeleton, { follow: { names: ['Left', 'Right'].flatMap((s) => bones.map((b) => s + b)), joints: [1, -1].flatMap((s) => spot.map(([x, y, z]) => [s * x!, y, z])) } })
     bareFists(rig, false)
     expect(rig.mesh.geometry).toBe(gloved)
     for (let i = 0; i < 2; i++) {
       bareFists(rig, true); bareFists(rig, true)
-      const fists = rig.bones.hand_R.children.filter((c) => c.name.startsWith('bare-fist'))
+      const fists = rig.mesh.children.filter((c) => c.name === 'bare-fists') as THREE.SkinnedMesh[]
       expect(rig.mesh.geometry).not.toBe(gloved)
       expect(fists).toHaveLength(1)
       expect(fists[0]!.visible).toBe(true)
-      // (the passes skip a bone that carried nothing: lessWork.ts quietBones)
-      expect(rig.bones.hand_R.visible).toBe(true)
+      expect(fists[0]!.boundingSphere).not.toBeNull()
+      expect(fists[0]!.skeleton).toBe(rig.mesh.skeleton)
+      // one past each wrist, the same on both sides, and every face turned outward
+      const P = fists[0]!.geometry.getAttribute('position'), N = fists[0]!.geometry.getAttribute('normal'), n = P.count / 2
+      const v = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(a, k)
+      const out = [0, 0]
+      let left = Infinity, right = -Infinity
+      for (let k = 0; k < n; k++) { left = Math.min(left, P.getX(k)); right = Math.max(right, P.getX(n + k)) }
+      for (let k = 0; k < 2 * n; k += 3) { const a = v(P, k); if (v(P, k + 1).sub(a).cross(v(P, k + 2).sub(a)).dot(v(N, k)) > 0) out[k < n ? 0 : 1]! += 1 }
+      expect(left).toBeGreaterThan(2.3)
+      expect(right).toBeCloseTo(-left, 5)
+      for (const o of out) expect(o / (n / 3)).toBeGreaterThan(0.95)
       bareFists(rig, false)
       expect(rig.mesh.geometry).toBe(gloved)
       expect(fists[0]!.visible).toBe(false)
