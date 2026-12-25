@@ -1,6 +1,6 @@
 // Arms from close by: the scorer, his mates and both benches at set moments, for judging hands and elbows. Fixed clock, one browser.
 //   R3D_PORT=5206 node scripts/dev/render3d-harness/arm-shots.mjs <out.jpg> --shots=raise:scorer:2.2,ear:bench0:3,calm:bench1:400 [--seed=5] [--w=640] [--cols=4]
-//   A shot: reaction (or `calm`), whom (scorer, mateN, benchN = the N-th stretch of the bench, coach, manN, goalieN, refN, wide = the match camera), seconds after the goal (calm: game time), [:front|side|back|lens]
+//   A shot: reaction (or `calm`), whom (scorer, mateN, p12 = that player, benchN = the N-th stretch of the bench, coach, manN, goalieN, refN, wide = the match camera), seconds after the goal (calm: game time), [:front|side|back|lens]
 import { createRequire } from 'node:module'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -44,7 +44,7 @@ await p.evaluate(() => {
       const h = q.rig.bones.hips.matrixWorld.elements, a = q.rig.root.rotation.y + ({ front: 0.35, side: 1.5, left: -1.2, back: Math.PI - 0.4 }[side] ?? 0.35)
       at = new V(h[12], 2.9, h[14]); dir = new V(Math.sin(a), 0.16, Math.cos(a))
     } else {
-      const g = R.gather, q = who === 'scorer' ? men.find((m) => m.playerId === g?.scorer) : men.filter((m) => g?.slots.has(m.playerId))[Number(who.slice(4))]
+      const g = R.gather, q = who === 'scorer' ? men.find((m) => m.playerId === g?.scorer) : /^p\d+$/.test(who) ? men.find((m) => m.playerId === who) : men.filter((m) => g?.slots.has(m.playerId))[Number(who.slice(4))]
       if (!q) return null
       const h = q.rig.bones.hips.matrixWorld.elements, a = q.rig.root.rotation.y + ({ front: 0.35, side: 1.5, left: -1.2, back: Math.PI - 0.4 }[side] ?? 0.35)
       at = new V(h[12], Math.max(2.7, h[13] + 0.7), h[14]); dir = new V(Math.sin(a), 0.16, Math.cos(a))
