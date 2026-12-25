@@ -43,6 +43,10 @@ export class Eased {
     else this.v.setScalar(0)
     this.at.copy(at); this.off.setScalar(0); this.on = true; this.fresh = 0
   }
+  /** It was drawn `x`, `z` off from here: that is where it is; and it goes `vx`, `vz` faster than this thinks. */
+  shift(x: number, z: number, vx: number, vz: number): void {
+    this.at.x += x; this.at.z += z; this.v.x += vx; this.v.z += vz
+  }
   step(goal: THREE.Vector3, dt: number, most: number, letGo = LAST_WORD.letGo): THREE.Vector3 {
     if (!this.on || dt <= 0) {
       if (!this.on) { this.at.copy(goal); this.v.setScalar(0); this.off.setScalar(0); this.on = true; this.fresh = 2 }
