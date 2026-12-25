@@ -6262,7 +6262,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let best = 0.55
     // (a picture of the pregame that is about a man is sharp on him, wherever in it he is)
     const about = this.pre?.about(this.clockPos)
-    for (const p of this.allPoses()) {
+    // (a cut to named men is sharp on what it is aimed at: two fighters stand either side of the middle, and it was sharp on a man far behind, between them)
+    const aimed = !this.replayCam && !!this.shot?.cut?.players?.length
+    for (const p of aimed ? [] : this.allPoses()) {
       if (!p.rig.visible || (p.mode !== 'play' && p.playerId !== about)) continue
       if (about && p.playerId === about) { d = see(p.worldX.pos, 3.5, p.worldZ.pos).d; break }
       const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
@@ -6401,6 +6403,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     else this.composer.render(dt)
     FollowSkeleton.end()
     if (this.probeSink) this.emitProbe(dt)
+    // (only now: a cut asked for between two frames, a fight or a man sent off, was forgotten before the lens had heard of it, and opened out of focus)
+    this.camCutFrame = false
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
@@ -10120,7 +10124,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.camera.near = nearPlane
       this.camera.updateProjectionMatrix()
     }
-    this.camCutFrame = false
     this.bcamActive = false
     if (this.pre && this.preCamera()) return
     const now = performance.now()
