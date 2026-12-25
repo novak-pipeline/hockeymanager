@@ -170,7 +170,7 @@ import { OverheadPath } from './camera/overhead'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightCutNow, fightHidden, fightNormal, fightSideKept, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
+import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightAxisStep, fightCutNow, fightHidden, fightNormal, fightSideKept, FIGHT_TURN, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
@@ -5697,14 +5697,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const fc = this.fightCam
         if (!fc) this.fightCam = { ux, uz, side: undefined, wall: now }
         else {
-          // the pair's line has no head or tail: ease toward whichever end is nearer
-          if (ux * fc.ux + uz * fc.uz < 0) { ux = -ux; uz = -uz }
-          const k = 1 - Math.exp(-Math.max(0, now - fc.wall) / FIGHT_AXIS_TAU_S)
-          const nx = fc.ux + (ux - fc.ux) * k
-          const nz = fc.uz + (uz - fc.uz) * k
-          const n = Math.hypot(nx, nz) || 1
-          fc.ux = nx / n
-          fc.uz = nz / n
+          const dt = Math.max(0, now - fc.wall)
+          const to = fightAxisStep({ x: fc.ux, z: fc.uz }, { x: ux, z: uz }, 1 - Math.exp(-dt / FIGHT_AXIS_TAU_S), FIGHT_TURN.axis * dt)
+          fc.ux = to.x
+          fc.uz = to.z
           fc.wall = now
         }
         const c = this.fightCam!
@@ -5722,8 +5718,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         c.want = want.lens
         if (!c.lens) c.lens = { ...want.lens }
         else {
-          const k = 1 - Math.exp(-Math.max(0, now - (c.lensWall ?? now)) / FIGHT_LENS_TAU_S)
-          c.lens.arc += (want.lens.arc - c.lens.arc) * k
+          const dt = Math.max(0, now - (c.lensWall ?? now))
+          const k = 1 - Math.exp(-dt / FIGHT_LENS_TAU_S)
+          c.lens.arc += Math.max(-FIGHT_TURN.arc * dt, Math.min(FIGHT_TURN.arc * dt, (want.lens.arc - c.lens.arc) * k))
           c.lens.back += (want.lens.back - c.lens.back) * k
           c.lens.lift += (want.lens.lift - c.lens.lift) * k
         }

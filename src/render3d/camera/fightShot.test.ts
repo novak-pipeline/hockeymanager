@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIGHT_CLEAR, FIGHT_FITS_FT, fightCloseUpPose, fightCutNow, fightNormal, fightSideKept, fightHidden, lensClearance } from './cuts'
+import { FIGHT_CLEAR, FIGHT_FITS_FT, fightAxisStep, fightCloseUpPose, fightCutNow, fightNormal, fightSideKept, FIGHT_TURN, fightHidden, lensClearance } from './cuts'
 
 /** The angle (deg) between the lens's line of sight and the line between the two men. */
 function sightAngle(ax: number, az: number, bx: number, bz: number, p: { px: number; pz: number; lx: number; lz: number }): number {
@@ -87,6 +87,27 @@ describe('fight close-up (owner reel 2026-11: the lens behind Domi hid Zadorov)'
       if (was) expect(Math.hypot(r.pose.px - was.px, r.pose.pz - was.pz), `at ${deg} deg`).toBeLessThan(1)
       was = r.pose
     }
+  })
+  it('goes round the pair no faster than its aim can follow (it left them out of the picture for a second)', () => {
+    // 30 deg/s: what the play cameras' aim is held to (MAX_CAM_YAW_RATE); the drift round them is 2 deg/s
+    expect(FIGHT_TURN.axis + FIGHT_TURN.arc + 2).toBeLessThan(30)
+    let u = { x: 1, z: 0 }
+    for (let i = 0; i < 30; i++) {
+      const next = fightAxisStep(u, { x: 0.1, z: 1 }, 1 - Math.exp(-1 / 30 / 1.2), FIGHT_TURN.axis / 30)
+      expect((Math.acos(Math.min(1, u.x * next.x + u.z * next.z)) * 180) / Math.PI).toBeLessThan(FIGHT_TURN.axis / 30 + 1e-3)
+      u = next
+    }
+    expect((Math.atan2(u.z, u.x) * 180) / Math.PI).toBeCloseTo(FIGHT_TURN.axis, 0)
+    // no head or tail: the same line named from its other end is no turn
+    expect(fightAxisStep({ x: 1, z: 0 }, { x: -1, z: 0 }, 1, 90).x).toBeCloseTo(1, 6)
+  })
+  it('makes the smallest move that clears a man, not the whole way round its arc', () => {
+    const at = { arc: 24, back: 0, lift: 0 }
+    const stood = fightCloseUpPose(-10, 0, -6, 0, 1, { at })
+    const man = { x: stood.pose.px + 3, z: stood.pose.pz + 4 }
+    const r = fightCloseUpPose(-10, 0, -6, 0, 1, { bodies: [man], prefer: at })
+    expect(lensClearance(r.pose.px, r.pose.py, r.pose.pz, [man])).toBeGreaterThanOrEqual(FIGHT_CLEAR.ft)
+    expect(Math.abs(r.lens.arc - at.arc)).toBeLessThanOrEqual(24)
   })
   it('an eased lens stands exactly where it is asked to', () => {
     const r = fightCloseUpPose(-10, 0, -6, 0, 1, { at: { arc: 6, back: 2, lift: 1 } })
