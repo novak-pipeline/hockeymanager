@@ -663,10 +663,12 @@ export function MatchViewer(props: {
     const faces = new Map<string, HTMLCanvasElement>()
     boardFaces.current = faces
     const first = game.stream.find((e) => e.type === 'frame'), ids = first?.type === 'frame' ? first.home.map((p) => p.player as string) : []
-    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? '')])) {
+    const back = new Set(bctx.storylines.filter((s) => s.kind === 'homecoming').map((s) => s.playerId ?? ''))
+    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? ''), ...back])) {
       const p = bctx.players[id]
       if (!p?.faceId) continue
-      const [colours, identity] = p.side === 'home' ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
+      // (a man back in his old building is on its board in its sweater)
+      const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
       void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
     }
   }, [game, bctx])
@@ -1245,6 +1247,9 @@ export function MatchViewer(props: {
       if (jump && waiting && replaySkipRef.current && jump.jumpToAbsT > waiting.startAt) {
         // The dead tape after a goal ends in its replay: wipe from this picture, not from the one past the cut.
         waiting.startAt = currentAbsT
+      } else if (jump && renderer3dRef.current?.tributeUp) {
+        // The tribute video is on the scoreboard: the break is played while it runs, then the cut.
+        rendererRef.current?.setSpeed(nudgeRef.current)
       } else if (jump && pendingModeRef.current === 'full') {
         // Full mode: a stoppage is a CUT (the broadcast cuts to the dot), not
         // a fast-forward — live hockey is never shown above 1× (W2).

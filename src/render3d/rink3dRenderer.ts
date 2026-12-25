@@ -179,6 +179,7 @@ import { crowdUp, PregameStage, type Show } from './pregame/stage'
 import { ShowPucks } from './pregame/pucks'
 import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
+import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
@@ -4562,6 +4563,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.gather = null
     this.fake = null
     this.sinceGoal = Infinity
+    if (this.tribute) { this.tribute = null; this.arena.setBoardGuest(null) }
     this.crowdHit.strength = 0
 
     this.choreo?.reset()
@@ -4653,6 +4655,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.gather = null
     this.fake = null
     this.sinceGoal = Infinity
+    if (this.tribute) { this.tribute = null; this.arena.setBoardGuest(null) }
     this.crowdHit.strength = 0
     for (const p of this.allPoses()) {
       p.butterflyTimer = p.armsTimer = p.staggerTimer = 0
@@ -5919,6 +5922,24 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private moment: { until: number; crowd: number } | null = null
+  private tribute: { t: BoardTribute; id: string; from: number; holdMs: number; up: string } | null = null
+  /** The picture is on the tribute video: the cut to the next draw waits for it. */
+  get tributeUp(): boolean { return this.tribute !== null && performance.now() - this.tribute.from < this.tribute.holdMs }
+  /** The tribute video has the scoreboard for its time, then the score is back. */
+  private tributeBoard(): void {
+    const v = this.tribute
+    if (!v) return
+    const ms = performance.now() - v.from
+    // (kept until the picture has left it; a goal takes the board back at once)
+    if (ms >= v.holdMs + 800 || this.sinceGoal < 3.5) {
+      this.tribute = null
+      this.arena.setBoardGuest(null)
+      return
+    }
+    const c = this.arenaColours()
+    const g = tributePicture(v.t, tributeScene(ms, v.holdMs), { name: this.colors.homeName ?? 'Home', colour: c.home, accent: c.homeAccent, crest: this.arena.homeCrest as BoardArt | null }, this.showFace(v.id))
+    if (g.key !== v.up) { v.up = g.key; this.arena.setBoardGuest(g) }
+  }
   /**
    * Ceremonies through the arena: the crowd rises (standing ovation, banner,
    * tribute) or cheers, and the honoured player raises his stick. The rookie
@@ -5927,6 +5948,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   playMoment(cue: MomentCue): boolean {
     const ch = MOMENT_CHOREOGRAPHY[cue.moment]
     if (!ch || cue.moment === 'rookieLap') return false
+    if (cue.tribute) this.tribute = { t: cue.tribute, id: cue.playerId ?? '', from: performance.now(), holdMs: cue.holdMs, up: '' }
     this.moment = { until: performance.now() + cue.holdMs, crowd: ch.crowd === 'standing' ? 0.8 : ch.crowd === 'cheer' ? 0.5 : 0 }
     if (cue.playerId && ch.poses.includes('stickRaise')) {
       const p = this.allPoses().find((q) => q.playerId === cue.playerId && q.rig.visible)
@@ -5999,7 +6021,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       case 'crowd':
         return { px: this.playFocusX * 0.3, py: 10, pz: -4, lx: this.playFocusX * 0.3 + (side === 'home' ? -18 : 18), ly: 22, lz: RINK_HALF_W + 40, fov: 30 }
       case 'jumbotron':
-        return { px: 0, py: 42, pz: -78, lx: 0, ly: 60, lz: 0, fov: 20 }
+        return { px: 0, py: 42, pz: -78, lx: 0, ly: 63, lz: 0, fov: 22 } // (the whole screen, clock and all)
       case 'faceoffClose':
         return { px: 0, py: 5.5, pz: -21, lx: 0, ly: 1.4, lz: 0, fov: 22 }
       case 'lineups':
@@ -6859,6 +6881,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private updateArena(dt: number): void {
     if (!this.timeline) return
     if (this.pre) { this.preLight?.setCrest(this.arena.homeCrest); this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs)); this.preBoard() }
+    else this.tributeBoard()
     const score = this.boardHold?.score ?? this.timeline.scoreAt(this.clockPos)
     const clock = this.boardHold?.clock ?? this.timeline.displayClockAt(this.clockPos)
     if (this.playing) this.sinceGoal += dt

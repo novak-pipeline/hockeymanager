@@ -97,6 +97,7 @@ import {
 import { LEAGUE_PARITY, quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
+import { tenureOf, type TenureSeason } from '@engine/story/tenure'
 import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
 import { captionFor, top5Body, type CaptionNames } from '@engine/highlights/captions'
 import { reenact, type ReenactWant } from '@engine/highlights/reenact'
@@ -39005,9 +39006,12 @@ export class Career {
     }
     if (leftTeamId !== (oppId as string)) return undefined
     // Tenure with the old club: imported rows by name + sim seasons by id.
-    let tenureGames = 0
-    if (label !== null) for (const h of p.careerHistory ?? []) if (h.league === label && h.club === opp.name) tenureGames += h.gamesPlayed
-    for (const s of p.stats) if (s.league !== 'ahl' && s.teamId === (oppId as string)) tenureGames += s.gamesPlayed
+    const there: TenureSeason[] = []
+    if (label !== null) for (const h of p.careerHistory ?? []) if (h.league === label && h.club === opp.name) there.push({ year: h.year, games: h.gamesPlayed, goals: h.goals, assists: h.assists })
+    for (const s of p.stats) if (s.league !== 'ahl' && s.teamId === (oppId as string)) {
+      there.push({ year: s.season, games: s.gamesPlayed, goals: s.ev.goals + s.pp.goals + s.pk.goals, assists: s.ev.assists + s.pp.assists + s.pk.assists })
+    }
+    const tenure = tenureOf(there), tenureGames = tenure.games
     // First visit: no completed game this season at the old building with his
     // current club as the visitor. Conservative — a meeting before his move
     // also suppresses the ceremony (a missed ovation beats a false one).
@@ -39022,6 +39026,7 @@ export class Career {
       isTonightsHome: oppId === homeId,
       isTonightsOpponent: true,
       tenureGames,
+      tenure,
       leftYear,
       firstVisitSinceLeaving,
       via,

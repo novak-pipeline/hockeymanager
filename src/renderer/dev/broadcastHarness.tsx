@@ -80,6 +80,9 @@ function Harness(): JSX.Element {
         { id: `debut:${homeC}`, kind: 'debut', side: 'home', playerId: homeC, title: 'DEBUT', detail: `${c.players[homeC]!.name}, 19, plays his first big-league game`, priority: 90 },
         { id: `points:${vet}:1000`, kind: 'milestoneWatch', side: c.players[vet]!.side, playerId: vet, title: 'MILESTONE WATCH', detail: `${c.players[vet]!.name} is one point from 1,000`, priority: 62, milestone: { stat: 'points', before: 999, target: 1000 } },
       ]
+      // (&back=1: a visitor whose old building this is, for the tribute on the board)
+      const back = params.get('back') ? Object.values(c.players).find((p) => p.side === 'away' && p.position !== 'G' && p.id !== vet) : undefined
+      if (back) demo.push({ id: `homecoming:${back.id}`, kind: 'homecoming', side: 'away', playerId: back.id, title: 'HOMECOMING', detail: `${back.name} returns to ${c.homeName} ice, 412 games in this sweater`, priority: 80, formerTeamName: c.homeName, tenure: { games: 412, goals: 96, assists: 188, years: '2020 to 2026' } })
       console.warn('[harness] ?story=demo — storylines below are FABRICATED for screenshots:', demo)
       c = { ...c, storylines: [...demo, ...c.storylines] }
     }
