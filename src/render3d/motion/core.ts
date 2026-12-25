@@ -40,6 +40,8 @@ export const CORE = {
   runTo: [0.8, 1.15],
   /** ...and under this he does not push at all. */
   coastAt: 0.12,
+  /** ...nor when he loses speed faster than this (ft/s²). */
+  loses: -1,
   dragFt: 1.0,
   dragPerFt: 0.07,
   /** Losing speed faster than this (ft/s²) from faster than this (ft/s) is a stop on the edges; easier than the second it ends. */
@@ -198,8 +200,8 @@ interface Man {
   crossDir: number
   fresh: boolean
 }
-/** The movement of a push: a stride is his own, the rest are everybody's. */
-const pushOf = (s: Man, k: PushName): Push => (k === 'stride' ? GAITS[s.style.gait].push : PUSHES[k])
+/** The movement of a push: his own, but for the first steps, which are everybody's. */
+const pushOf = (s: Man, k: PushName): Push => (k === 'stride' ? GAITS[s.style.gait].push : k === 'under' ? GAITS[s.style.gait].under : k === 'cut' ? GAITS[s.style.gait].cut : PUSHES[k])
 const leg = (): Leg => ({ u: -1, kind: 'stride', amp: 0, secs: 1, angle: 0, cross: [0, 0], pin: null, hold: 0, step: -1, from: { x: 0, z: 0, yaw: 0 }, yaw: [0, 0], back: false, round: -1, was: null, rev: false, dir: [0, 0], ease: [ease(), ease(), ease()], goal: null, held: { x: 0, z: 0, vx: 0, vz: 0 }, boot: new Eased(), side: 0, letGo: false, tip: 0, heel: [0, 0], up: false, knee: [0, 0] })
 const s0 = (): Spring => [0, 0]
 
@@ -333,7 +335,8 @@ export class SkatingCore {
     const shape = (k: keyof Shape): number => {
       let x = mix(SHAPES.stand[k], SHAPES.glide[k] + S.glide[k] + picked[k], go)
       x = mix(x, k === 'half' ? GAITS[S.gait].half : SHAPES.stride[k], striding)
-      x = mix(x, SHAPES.back[k], back * go)
+      x += GAITS[S.gait].turn[k] * Math.abs(s.crossDir) * go * (1 - back)
+      x = mix(x, SHAPES.back[k] + GAITS[S.gait].back[k], back * go)
       x = mix(x, SHAPES.carve[k] + S.turn[k] + picked[k] * 0.7, carve)
       return mix(x, SHAPES.stop[k] + S.stop[k] + picked[k], stop)
     }
@@ -341,9 +344,9 @@ export class SkatingCore {
     // (at speed nobody glides bolt upright, however far off the play)
     const p = spring(s.posture, i.posture * (1 - 0.55 * sm((v - 11) / 10)), 0.09)
     const work = go * sm(need * 1.5) * (1 - stop) * (1 - 0.45 * ride)
-    // (his own stride, but not in a crossover or the first steps: those are everybody's)
+    // (his own seat, less of it in a crossover: the crossing leg needs the room; the first steps are everybody's)
     const gait = GAITS[S.gait]
-    const own = spring(s.gaitW, SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind !== 'stride') ? 0 : 1, 0.12)
+    const own = spring(s.gaitW, SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'start') ? 0 : SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'under') ? 0.8 : 1, 0.12)
     const lowHip = mix(Math.min(postureHip(p, legFt), legFt * 0.965), legFt * mix(mix(0.84, 0.72, need), mix(gait.hip[0], gait.hip[1], need), own), work * (1 - back))
     const half = shape('half') + S.wide * (0.4 + 0.6 * go) + i.ask.width * 0.5 + s.stance.half * (1 - go)
     const stagger = shape('stagger') * (1 - striding) + s.stance.stagger * (1 - go)
@@ -776,7 +779,7 @@ export class SkatingCore {
       if (l.u >= 0) {
         l.u += dt / l.secs
         // (the outside skate comes down across the inside one)
-        if (l.u > TOE_OFF) followSpring(l.cross, outside ? -k * 0.8 * Math.abs(cross) : 0, 0.07, dt)
+        if (l.u > TOE_OFF) followSpring(l.cross, outside ? -k * GAITS[s.style.gait].over * Math.abs(cross) : 0, 0.07, dt)
         else followSpring(l.cross, 0, 0.09, dt)
         if (l.u >= 1) l.u = -1
       } else if (dt > 0) followSpring(l.cross, 0, 0.28, dt)
@@ -786,7 +789,7 @@ export class SkatingCore {
     // holding his speed he takes a run of strides and rides it out; flat out he never stops
     const hard = (Math.max(s.gain[0], Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v) / CORE.fullFt - s.style.lazy
     // (and nobody strides while he is losing speed: he rides it off)
-    if ((hard < CORE.coastAt || along < -3) && v > 5 && Math.abs(cross) < 0.7) { s.run = s.runFor; return }
+    if ((hard < CORE.coastAt || along < CORE.loses) && v > 5 && Math.abs(cross) < 0.7) { s.run = s.runFor; return }
     const easy = 1 - sm((hard - CORE.runTo[0]) / (CORE.runTo[1] - CORE.runTo[0]))
     const rests = Math.abs(cross) < 0.8 && s.run >= s.runFor && easy > 0.05
     const wait = mix(1.35, 0, sm(e * 1.9)) / s.style.quick + (rests ? (s.rideFor + old.secs * (1 - TOE_OFF)) * easy : 0)
