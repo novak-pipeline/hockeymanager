@@ -151,8 +151,9 @@ export function planNight(inp: NightInput): Night {
     if (cut) {
       // he was on his way to something else: from wherever that had got him
       const now = shapeAt(night, from, standAt(steps, tr, from))
-      list.pop()
-      list.push({ at: from, take: 1e-3, shape: now })
+      // (that move is kept as far as it got: without it he waits, and is there all at once)
+      const k = list.pop()!
+      list.push({ at: from, take: Math.max(1e-3, from - (k.at - k.take)), shape: now })
     }
     list.push({ at, take, shape: shape && clearHands(shape) })
   }
