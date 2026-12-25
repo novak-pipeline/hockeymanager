@@ -1,4 +1,4 @@
-/** The Overhead preset: both nets and the play are in the picture whatever its shape, and nothing of the building is over the ice. */
+/** The Overhead preset: the play and the net at its end are in the picture whatever its shape, and nothing of the building is over the ice. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as THREE from 'three'
@@ -22,16 +22,20 @@ const edges = (focusX: number, aspect: number): [number, number] => {
 }
 
 describe('the overhead picture', () => {
-  it('has both nets from centre ice, in every shape the match picture can have', () => {
+  // (both nets at once, the first version, made the men an eighth smaller than they had been at 110 ft: the far net gave way)
+  it('has the men as big as from the old height in a 16 : 9 picture and wider', () => {
+    for (const a of [16 / 9, 1.79, 2, 2.35, 2.6]) expect(overheadFraming(0, a).py, `${a}`).toBeLessThan(110.2)
+  })
+  it('has both blue lines and the circles behind them from centre ice, in every shape the match picture can have', () => {
     for (const a of SHAPES) {
       const [l, r] = edges(0, a)
-      expect(l, `${a}`).toBeLessThan(-93)
-      expect(r, `${a}`).toBeGreaterThan(93)
+      expect(l, `${a}`).toBeLessThan(-80)
+      expect(r, `${a}`).toBeGreaterThan(80)
     }
   })
-  it('has the ice behind the net when the play is there, and never loses the net at that end on the way', () => {
+  it('has the net at the end the play is in from the blue line in, and the ice behind it when the play is there', () => {
     for (const a of SHAPES) for (const end of [1, -1]) {
-      for (let x = 0; x <= 89; x += 5) {
+      for (let x = 25; x <= 89; x += 4) {
         const [l, r] = edges(end * x, a)
         expect(end > 0 ? r : -l, `${a} at ${x}`).toBeGreaterThan(93)
       }
@@ -39,7 +43,7 @@ describe('the overhead picture', () => {
       expect(end > 0 ? r : -l, `${a}`).toBeGreaterThan(100)
     }
   })
-  it('has the rink from side to side, and stays no higher than both nets need', () => {
+  it('has the rink from side to side, and stays low', () => {
     for (const a of SHAPES) {
       const p = overheadFraming(0, a)
       expect(p.py * Math.tan((cameraFovFor('overhead') * Math.PI) / 360)).toBeGreaterThan(42.5)
