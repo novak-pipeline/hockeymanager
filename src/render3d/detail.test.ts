@@ -4,6 +4,7 @@ import { AthleteRig, BONE_NAMES, ownerGeometry } from './athlete'
 import { DETAIL, drawBySize, heightPx, levelFor, type DetailLevels } from './detail'
 import type { AthleteTemplate } from './gltfAthlete'
 import { rigSection } from './rigSections'
+import { WEB } from './goalieWeb'
 import { wholeGoalie } from './wholeGoalie'
 import { wholeTemplate } from './wholeSkater'
 
@@ -39,16 +40,17 @@ describe('his file', () => {
   it('the goalie made of him has the same lighter versions, over his own points', () => {
     const gear = { ...man, index: undefined, levels: undefined, uvLocal: new Float32Array(24).fill(0.8), groups: [{ group: 'gear' as const, start: 0, count: 12 }] }
     const g = wholeGoalie(man, gear as unknown as AthleteTemplate)
-    expect(g.levels![0]!.map((q) => [q.group, q.count])).toEqual([['clothes', 3], ['gear', 3], ['helmet', 12]]) // (today's gear is drawn whole)
-    expect(g.index!.length).toBe(24 + 18)
-    expect(Math.max(...g.index!)).toBeLessThan(24)
+    const web = WEB.length * 60 // (the web of his glove, put in with today's gear: goalieWeb.ts)
+    expect(g.levels![0]!.map((q) => [q.group, q.count])).toEqual([['clothes', 3], ['gear', 3], ['helmet', 12 + web]]) // (today's gear is drawn whole)
+    expect(g.index!.length).toBe(24 + 18 + 2 * web)
+    expect(Math.max(...g.index!)).toBeLessThan(24 + web)
     const [, his, theirs] = g.levels![0]!
     expect(drawn(g, his!.start, 3).map((p) => p[2]).every((z) => z! > 0.4)).toBe(true) // (his head, not his sweater)
     const mesh = new THREE.Mesh(ownerGeometry(g, 0)), r = { getCurrentViewport: (v: THREE.Vector4) => v.set(0, 0, 10, 10) } as unknown as THREE.WebGLRenderer
     drawBySize(mesh)
     mesh.position.z = -10; mesh.updateMatrixWorld()
     mesh.onBeforeRender(r, null as never, new THREE.PerspectiveCamera(), mesh.geometry, null as never, mesh.geometry.groups[0] as never)
-    expect(mesh.geometry.drawRange).toEqual({ start: 24, count: 18 }) // (no visor: a gap among his groups)
+    expect(mesh.geometry.drawRange).toEqual({ start: 24 + web, count: 18 + web }) // (no visor: a gap among his groups)
     expect([...g.index!.subarray(theirs!.start, theirs!.start + 12)]).toEqual(Array.from({ length: 12 }, (_, i) => 12 + i))
   })
 })

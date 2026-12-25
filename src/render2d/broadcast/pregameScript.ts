@@ -10,7 +10,7 @@ export type ShowLength = 'full' | 'short' | 'key'
 export type ShowPartName = 'rookie' | 'warmup' | 'lights' | 'ceremony'
 /** Seconds of each part; the ceremony is introductions, anthem, and the way to the dots. */
 export const SHOW_SECS: Record<ShowLength, { rookie: number; warmup: number; warmupAfterRookie: number; lights: number; ceremony: readonly [number, number, number] | null }> = {
-  full: { rookie: 11, warmup: 24, warmupAfterRookie: 16, lights: 10, ceremony: [14.2, 5.5, 6] },
+  full: { rookie: 10, warmup: 24, warmupAfterRookie: 14, lights: 10, ceremony: [14.2, 5.5, 6] },
   short: { rookie: 4.5, warmup: 5, warmupAfterRookie: 4, lights: 4, ceremony: null },
   key: { rookie: 0, warmup: 0, warmupAfterRookie: 0, lights: 3.5, ceremony: null },
 }
@@ -75,8 +75,8 @@ export function aboutWhom(d: OverlayData): string[] {
   return []
 }
 
-/** The long light show: this share of it is the whole bowl, with the two clubs' names; then it goes down among the men, with nothing over the picture. */
-export const BOWL_AT = 0.4
+/** The long light show (s): the scoreboard counts it in, then the whole bowl with the two clubs' names until BOWL_TO; then it goes down among the men, with nothing over the picture. */
+export const COUNT_S = 3, BOWL_TO = 6.1
 
 /** Every graphic of the show, one at a time, on the show's clock (s). */
 export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: ShowLength, seed: number): ShowGraphic[] {
@@ -86,8 +86,8 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
   for (const p of runningOrder(length, lap)) {
     const len = p.to - p.from
     if (p.name === 'lights') {
-      const title = len > 6 ? 0.9 : 0.3
-      out.push({ at: p.from + title, hold: len > 6 ? len * BOWL_AT - title - 0.35 : len - title - 0.4, data: { kind: 'showTitle' } })
+      const title = len > 6 ? COUNT_S + 0.7 : 0.3
+      out.push({ at: p.from + title, hold: len > 6 ? BOWL_TO - title - 0.35 : len - title - 0.4, data: { kind: 'showTitle' } })
     } else if (p.name === 'rookie' && rookie) {
       const d = ctx.liveStory?.players?.find((q) => q.id === rookie.id), dr = d?.drafted
       const facts: Array<[string, string]> = []

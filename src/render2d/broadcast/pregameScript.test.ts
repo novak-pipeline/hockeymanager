@@ -63,7 +63,7 @@ describe('the pregame show script', () => {
     const c = ctx({ storylines: [debut] }), flat = directBroadcast(stream, c, { presentation: 'full' })
     expect(flat.show).toBeUndefined()
     const full = directBroadcast(stream, c, { presentation: 'full', staged: true }), short = directBroadcast(stream, c, { presentation: 'compact', staged: true })
-    expect(openForWatchMode(full, short, 'full')).toMatchObject({ show: { length: 'full', rookie: { id: 'h2' } }, pregameMs: 62700 })
+    expect(openForWatchMode(full, short, 'full')).toMatchObject({ show: { length: 'full', rookie: { id: 'h2' } }, pregameMs: 59700 })
     expect(openForWatchMode(full, short, 'extended')).toMatchObject({ show: { length: 'short' }, pregameMs: 12500 })
     expect(openForWatchMode(full, short, 'key')).toMatchObject({ show: { length: 'key' }, pregameMs: KEY_OPEN_MS })
   })

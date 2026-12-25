@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
 import type { Follow } from './follow'
-import { PRESS_SLOTS, pressGlsl } from './press'
+import { PRESS_SLOTS, pressGlsl, SLIM } from './press'
 import { LEG_FRAG, legVert } from './legs'
 import { sleeveGlsl, type Sleeves } from './sleeves'
 import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
@@ -94,7 +94,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   // (his sweater has no relief of its own: pants and socks fill the right third of the clothes' sheet)
   t.clothN.repeat.set(3, 1)
   t.clothN.offset.set(-2, 0)
-  const give = pressGlsl(BONE_NAMES.length, bones), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves) : null, leg = legVert(bones)
+  const give = pressGlsl(BONE_NAMES.length, bones, sleeves ? `mix(1.0, ${SLIM.toFixed(2)}, goalieHere())` : '1.0'), hang = sleeves ? sleeveGlsl(sleeveSlot(bones), sleeves) : null, leg = legVert(bones)
   const m = new THREE.MeshStandardMaterial({ map: atlas, normalMap: t.clothN, roughnessMap: t.cloth, roughness: 1, metalness: 0, side: THREE.DoubleSide, shadowSide: THREE.FrontSide })
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tKitSheet: sheet.sheet, uKitSlots: sheet.slots, uKitFrom: sheet.from, uKitTo: sheet.to, uShade: shade })
@@ -139,7 +139,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <aomap_fragment>', '{ float open = vLeg.z > 1.2 && vLeg.z < 1.6 ? 1.0 : clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v27${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v31${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
   return m
 }
 

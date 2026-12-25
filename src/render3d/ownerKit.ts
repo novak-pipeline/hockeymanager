@@ -14,6 +14,7 @@
  * colour in the shader (gearMaterial).
  */
 
+import { GOALIE_PAINT, goalieUniforms, paintGoalie, type GoalieGear } from './goalieGear'
 import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { applyKitDetail } from './kitDetail'
@@ -610,12 +611,26 @@ export class OwnerKitPainter {
     ctx.restore()
   }
 
+  /** His crests again, after his club's logo picture has come: the rest of his cell stays. False = the old way, paint him whole. */
+  repaintCrests(atlas: HTMLCanvasElement, slot: number, role: Role, kit: Kit): boolean {
+    const q = this.slotsOf(atlas)[slot]!
+    if (q < 0) return false
+    const S = atlas.width / ATLAS_GRID, ox = (slot % ATLAS_GRID) * S, oy = Math.floor(slot / ATLAS_GRID) * S
+    const { cuts, scale } = this.cutsOf(role), club = this.clubCuts(q, role, kit, S), ctx = atlas.getContext('2d')!
+    for (const c of cuts) if (c.keys.every((k) => k.startsWith('crest'))) {
+      const x = Math.floor(c.x * S), y = Math.floor(c.y * S), w = Math.ceil((c.u1 - c.u0) * S * scale) + 1, h = Math.ceil((c.v1 - c.v0) * S * scale) + 1
+      ctx.clearRect(ox + x, oy + y, w, h)
+      ctx.drawImage(club, x, y, w, h, ox + x, oy + y, w, h)
+    }
+    return true
+  }
+
   private readonly clubCells = new Map<string, HTMLCanvasElement>()
   /** Finished cells of the men seen lately: the same ones come back every shift. */
   private readonly manCells = new Map<string, HTMLCanvasElement>()
 
   private manCuts(q: number, role: Role, kit: Kit, num: number, name: string, S: number, src: Source): HTMLCanvasElement {
-    const key = `${q}:${S}:${num}:${name}:${kit.number}:${kit.numberOutline}:${this.numberScale}`
+    const key = `${q}:${S}:${num}:${name}:${kit.number}:${kit.numberOutline}:${this.numberScale}:${kit.logo?.id ?? 0}`
     const hit = this.manCells.get(key)
     if (hit) return hit
     const cell = document.createElement('canvas')
@@ -635,7 +650,7 @@ export class OwnerKitPainter {
 
   /** One cell of a club's cut-outs with its crests on, before any man's number. */
   private clubCuts(q: number, role: Role, kit: Kit, S: number): HTMLCanvasElement {
-    const key = `${q}:${S}`
+    const key = `${q}:${S}:${kit.logo?.id ?? 0}`
     const hit = this.clubCells.get(key)
     if (hit) return hit
     const cell = document.createElement('canvas')
@@ -707,10 +722,11 @@ export class OwnerKitPainter {
     for (const k of ['crestFront', 'crestLeft', 'crestRight'] as const) {
       const b = box(k)
       if (!b) continue
-      if (kit.art) {
-        // the club's own crest, upright in its box
+      if (kit.art || kit.logo) {
+        // the club's own logo picture or crest, upright in its box
         // the skater's chest crest is a full-size one (28 cm) at crest height, not the small roundel the sheet was made for
         const chest = k === 'crestFront'
+        if (kit.logo && !chest && !kit.logo.small) continue
         const side = chest ? S * OWN.torsoCm * 28 : Math.min(b.w, b.h) * 0.98
         const cy = chest ? oy + S * CREST_V : b.y + b.h / 2
         const rot = ((L.rotation[k] ?? 0) * Math.PI) / 180
@@ -718,7 +734,8 @@ export class OwnerKitPainter {
         ctx.translate(b.x + b.w / 2, cy)
         if (L.stretch?.[k]) ctx.scale(...L.stretch[k]!)
         ctx.rotate(rot)
-        drawSewnCrest(ctx, kit.art.crest, -side / 2, -side / 2, side, crestKeyline(kit.art.kit))
+        if (kit.logo) ctx.drawImage(kit.logo.canvas, -side / 2, -side / 2, side, side)
+        else drawSewnCrest(ctx, kit.art!.crest, -side / 2, -side / 2, side, crestKeyline(kit.art!.kit))
         ctx.restore()
         continue
       }
@@ -764,7 +781,7 @@ export async function loadTexture(url: string, srgb: boolean): Promise<THREE.Tex
  * with its accent colour (yellow / gold texels) swapped for `accent` and the
  * skater's white helmet shell (decals and all) painted in `helmet`.
  */
-export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2, mask = { base: 0x101010, line: accent }): THREE.MeshStandardMaterial {
+export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: number, goalie = false, helmet = 0xf4f4f2, mask = { base: 0x101010, line: accent }, set: GoalieGear = { design: 0, base: 0xf2f2f0, main: accent, second: 0x202020 }): THREE.MeshStandardMaterial {
   normal.channel = 1
   const m = new THREE.MeshStandardMaterial({ map, normalMap: normal, roughness: 0.32, metalness: 0 })
   const uAccent = { value: new THREE.Color(accent) }
@@ -777,15 +794,18 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
   const uMaskLine = { value: new THREE.Color(mask.line) }
   m.userData.uMask = uMask
   m.userData.uMaskLine = uMaskLine
+  const gear = paintGoalie(goalieUniforms(), set)
+  m.userData.goalieSet = gear
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uAccent = uAccent
     shader.uniforms.uHelmet = uHelmet
     shader.uniforms.uMask = uMask
     shader.uniforms.uMaskLine = uMaskLine
+    Object.assign(shader.uniforms, gear)
     shader.uniforms.uSkin = uSkin
     shader.uniforms.uGoalieAtlas = { value: goalie ? 1 : 0 }
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uMask; uniform vec3 uMaskLine; uniform vec3 uSkin; uniform float uGoalieAtlas;\nfloat inBox(vec2 p, vec4 b) { return step(b.x, p.x) * step(p.x, b.z) * step(b.y, p.y) * step(p.y, b.w); }' + GOALIE_PAINT)
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -832,11 +852,15 @@ export function gearMaterial(map: THREE.Texture, normal: THREE.Texture, accent: 
       float decal = max(max(inBox(p, vec4(0.293, 0.262, 0.334, 0.281)), inBox(p, vec4(0.391, 0.262, 0.432, 0.281))),
         max(max(inBox(p, vec4(0.301, 0.282, 0.318, 0.300)), inBox(p, vec4(0.407, 0.282, 0.424, 0.300))), inBox(p, vec4(0.354, 0.276, 0.371, 0.286))));
       diffuseColor.rgb = mix(diffuseColor.rgb, uHelmet, max(shell, decal) * (1.0 - uGoalieAtlas));
+      if (uGoalieAtlas > 0.5) diffuseColor.rgb = goaliePaint(p, diffuseColor.rgb);
     }
   }`
       )
+      // (his pads and blocker: the old set's swirls are in its relief too; ours are the seams of what is painted)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (gearFlat > 0.0) { normal = normalize(mix(normal, nonPerturbedNormal, gearFlat)); vec3 gx_ = dFdx(vViewPosition), gy_ = dFdy(vViewPosition), r1_ = cross(gy_, normal), r2_ = cross(normal, gx_); float det_ = dot(gx_, r1_); normal = normalize(abs(det_) * normal + 0.004 * sign(det_) * (dFdx(gearHeight) * r1_ + dFdy(gearHeight) * r2_)); }`)
   }
-  m.customProgramCacheKey = () => 'owner-gear-v7'
+  m.customProgramCacheKey = () => 'owner-gear-v8'
   return applyKitDetail(m, goalie ? 'goalieGear' : 'gear')
 }
 

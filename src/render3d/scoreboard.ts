@@ -1,11 +1,13 @@
 /**
  * The centre-hung scoreboard: eight sides of screens in a dark housing (four big ones with the score, period and clock, four
- * narrow corners with the clubs' crests), a lit band above and below, and the home crest on its underside. Everything on it
- * is the game's own: the real score, clock and clubs. Two pictures (one repainted as the clock runs, one only when the clubs
- * change) and three draw calls.
+ * narrow corners with the clubs' crests), a lit band above and below, and under it a smaller ring of screens leaning down to the
+ * ice, with speakers hung round it and the home crest on its underside. Everything on it
+ * is the game's own: the real score, clock and clubs. Three pictures (one repainted as the clock runs, two only when the
+ * clubs change) and four draw calls. Before a game the show may borrow the screens (BoardGuest).
  */
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { StandLight } from './standLight'
 import { drawLogo, type LogoImage } from './textures'
 
 export interface BoardState { homeScore: number; awayScore: number; period: number; clock: string; goalFlash: number; goalSide?: 'home' | 'away'; sinceGoal?: number; scorer?: BoardScorer }
@@ -13,8 +15,21 @@ export interface BoardState { homeScore: number; awayScore: number; period: numb
 export interface BoardScorer { name: string; number?: number }
 export interface BoardClubs { homeColor: number; awayColor: number; /** Second colours, for a club that plays in black or white. */ homeAccent?: number | undefined; awayAccent?: number | undefined; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null; homeName?: string | undefined; awayName?: string | undefined }
 
+/** Somebody else's picture on the board, for a while (the show before a game): painted again only when `key` changes. */
+export interface BoardGuest {
+  key: string
+  /** The main screen is 0..`h`; the ends' low bar starts at `barY`. */
+  live(x: CanvasRenderingContext2D, w: number, h: number, barY: number, barH: number): void
+  /** The underside: a disc in this square, its top toward the camera's side. */
+  under?(x: CanvasRenderingContext2D, w: number, h: number): void
+}
+
 /** The live picture: the main screen, and under it the low clock bar for the ends. The still one: two bands, then crests. */
 const LIVE = { w: 1024, h: 832, main: 576 }, STILL = { w: 2048, h: 768, band: 160 }
+/** The underside's own picture, px square. */
+const UNDER = 512
+/** The lower ring's place in the still picture. */
+const RING = [960, 320, 1088, 230] as const
 /** Its eight corners (ft from its middle), going round. */
 const PLAN: ReadonlyArray<readonly [number, number]> = [[-11, 12.5], [11, 12.5], [16, 7.5], [16, -7.5], [11, -12.5], [-11, -12.5], [-16, -7.5], [-16, 7.5]]
 
@@ -124,7 +139,7 @@ function paintLive(c: HTMLCanvasElement, s: BoardState, k: BoardClubs): void {
   text(periodLabel(s.period), W * 0.15, y + h / 2 + 4, 110, 260)
 }
 
-function paintStill(c: HTMLCanvasElement, k: BoardClubs): void {
+function paintStill(c: HTMLCanvasElement, k: BoardClubs, second: string): void {
   const x = c.getContext('2d')!, W = STILL.w, b = STILL.band
   x.fillStyle = '#05070b'
   x.fillRect(0, 0, W, STILL.h)
@@ -143,7 +158,7 @@ function paintStill(c: HTMLCanvasElement, k: BoardClubs): void {
     for (let i = 0; i < 4; i++) x.fillText('DYNASTY', (i + 0.5) * (W / 4), row * b + b / 2 + 6, W / 4 - 40)
   }
   const y = b * 2, h = STILL.h - y
-  for (const [x0, w, colour, logo, name] of [[0, 256, home, k.homeLogo, 'HOME'], [256, 256, away, k.awayLogo, 'AWAY'], [512, h, home, k.homeLogo, 'HOME']] as const) {
+  for (const [x0, w, colour, logo, name] of [[0, 256, home, k.homeLogo, 'HOME'], [256, 256, away, k.awayLogo, second]] as const) {
     const g = x.createLinearGradient(0, y, 0, STILL.h)
     g.addColorStop(0, colour)
     g.addColorStop(1, '#1b212c')
@@ -155,6 +170,27 @@ function paintStill(c: HTMLCanvasElement, k: BoardClubs): void {
     if (logo) drawLogo(x, logo, x0 + 18, y + 30, w - 36, h - 60)
     else { x.fillStyle = WHITE; x.font = `900 64px ${FONT}`; x.fillText(name, x0 + w / 2, y + h / 2, w - 30) }
   }
+  // the lower ring: the club's name on the colour, a line over and under it
+  const [rx, ry, rw, rh] = RING, g = x.createLinearGradient(0, ry, 0, ry + rh)
+  g.addColorStop(0, '#0a0d14'); g.addColorStop(1, home)
+  x.fillStyle = g
+  x.fillRect(rx, ry, rw, rh)
+  x.fillStyle = WHITE
+  x.fillRect(rx, ry + 12, rw, 6); x.fillRect(rx, ry + rh - 18, rw, 6)
+  x.font = `900 120px ${FONT}`
+  x.fillText((k.homeName ?? 'DYNASTY').toUpperCase(), rx + rw / 2, ry + rh / 2 + 8, rw - 90)
+}
+
+/** The underside: the crest on a disc of the club's colour (no crest: the club's initial). */
+function paintUnder(c: HTMLCanvasElement, k: BoardClubs): void {
+  const x = c.getContext('2d')!, h = UNDER, cx = h / 2, cy = h / 2, home = panelColour(k.homeColor, k.homeAccent)
+  x.textAlign = 'center'
+  x.textBaseline = 'middle'
+  x.fillStyle = '#0b0e14'
+  x.fillRect(0, 0, h, h)
+  for (const [r, c] of [[0.47, home], [0.435, '#0b0e14'], [0.415, home]] as const) { x.fillStyle = c; x.beginPath(); x.arc(cx, cy, h * r, 0, 7); x.fill() }
+  if (k.homeLogo) drawLogo(x, k.homeLogo, cx - h * 0.29, cy - h * 0.29, h * 0.58, h * 0.58)
+  else { x.fillStyle = WHITE; x.font = `900 ${h * 0.56}px ${FONT}`; x.fillText((k.homeName ?? 'D').slice(0, 1).toUpperCase(), cx, cy + h * 0.03) }
 }
 
 type Rect = readonly [number, number, number, number] // of the picture, in its own px: x, y, w, h
@@ -197,15 +233,20 @@ export class Scoreboard {
   private readonly still = document.createElement('canvas')
   private readonly liveTex: THREE.CanvasTexture
   private readonly stillTex: THREE.CanvasTexture
+  private readonly under = document.createElement('canvas')
+  private readonly underTex: THREE.CanvasTexture
+  private guest: BoardGuest | null = null
   private shown = ''
   private last: BoardState = { homeScore: 0, awayScore: 0, period: 1, clock: '20:00', goalFlash: 0 }
 
-  constructor(private clubs: BoardClubs, anisotropy: number) {
+  constructor(private clubs: BoardClubs, anisotropy: number, light: StandLight) {
     Object.assign(this.live, { width: LIVE.w, height: LIVE.h })
     Object.assign(this.still, { width: STILL.w, height: STILL.h })
     this.liveTex = new THREE.CanvasTexture(this.live)
     this.stillTex = new THREE.CanvasTexture(this.still)
-    for (const t of [this.liveTex, this.stillTex]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy }
+    Object.assign(this.under, { width: UNDER, height: UNDER })
+    this.underTex = new THREE.CanvasTexture(this.under)
+    for (const t of [this.liveTex, this.stillTex, this.underTex]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy }
 
     const live: THREE.BufferGeometry[] = [], still: THREE.BufferGeometry[] = []
     for (let i = 0; i < 8; i++) {
@@ -220,54 +261,103 @@ export class Scoreboard {
       still.push(screen(a, b, [-0.02, 1.02], 7, 9.6, 1.5, 0, long || end ? word : plain, STILL))
       still.push(screen(a, b, [0.02, 0.98], -9, -7, -0.6, 1.5, long || end ? [0, STILL.band, STILL.w / 4, STILL.band] : [2, STILL.band, 24, STILL.band], STILL))
     }
+    // the lower ring, leaning down to the ice: the club's name on its long sides and ends, crests on its corners
+    const low = PLAN.map(([x, z]) => [x * 0.7, z * 0.7] as const)
+    for (let i = 0; i < 8; i++) still.push(screen(low[i]!, low[(i + 1) % 8]!, [0.02, 0.98], -13.7, -10.3, -0.55, 1.1, i % 2 ? [i === 1 || i === 5 ? 0 : 256, STILL.band * 2 + 96, 256, 256] : RING, STILL))
     // its underside, for whoever looks up from the ice
-    const under = new THREE.PlaneGeometry(13, 13)
+    const under = new THREE.CircleGeometry(6.2, 48)
     under.rotateX(Math.PI / 2)
-    under.translate(0, -9.12, 0)
+    under.translate(0, -14.04, 0)
     const uv = under.getAttribute('uv')
-    const uh = (STILL.h - STILL.band * 2) / STILL.h
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, (512 + (1 - uv.getX(i)) * (STILL.h - STILL.band * 2)) / STILL.w, (1 - uv.getY(i)) * uh)
-    under.deleteAttribute('normal')
-    under.computeVertexNormals()
-    still.push(under)
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 - (uv.getX(i) - 0.5) * 0.94, 0.5 - (uv.getY(i) - 0.5) * 0.94) // (0.94: out to the disc's own edge)
 
     const look = (map: THREE.Texture): THREE.MeshBasicMaterial => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.62, 0.62, 0.62), side: THREE.DoubleSide }) // (readable, never a lamp)
-    this.group.add(new THREE.Mesh(mergeGeometries(live), look(this.liveTex)), new THREE.Mesh(mergeGeometries(still), look(this.stillTex)))
+    this.group.add(new THREE.Mesh(mergeGeometries(live), look(this.liveTex)), new THREE.Mesh(mergeGeometries(still), look(this.stillTex)), new THREE.Mesh(under, look(this.underTex)))
 
-    const parts: THREE.BufferGeometry[] = [housing([[-9.1, 0.9], [-6.6, 1.0], [6.7, 1.0], [6.9, 1.09], [9.8, 1.09], [10.2, 0.8]])]
+    const BLACK = 0x15181e, STEEL = 0x7d848d, shade: number[] = [] // (each part's colour, in step with `parts`)
+    const parts: THREE.BufferGeometry[] = [housing([[-9.1, 0.9], [-6.6, 1.0], [6.7, 1.0], [6.9, 1.09], [9.8, 1.09], [10.2, 0.8]]), housing([[-14, 0.6], [-10, 0.7], [-9, 0.66]])]
+    shade.push(0x2a2e35, 0x33383f)
     const bar = (w: number, h: number, d: number, x: number, y: number, z: number): void => {
       const g = new THREE.BoxGeometry(w, h, d).toNonIndexed()
       g.deleteAttribute('uv')
-      parts.push(g.translate(x, y, z))
+      parts.push(g.translate(x, y, z)); shade.push(STEEL)
+    }
+    // a frame of pipe under the big ring, and four hangs of speakers from it, each box tipped a little further down
+    for (const k of [0.74, 0.88]) for (let i = 0; i < 8; i++) {
+      const a = PLAN[i]!, b = PLAN[(i + 1) % 8]!, dx = (b[0] - a[0]) * k, dz = (b[1] - a[1]) * k
+      const g = new THREE.BoxGeometry(Math.hypot(dx, dz), 0.22, 0.22).toNonIndexed(); g.deleteAttribute('uv')
+      parts.push(g.rotateY(-Math.atan2(dz, dx)).translate((a[0] + b[0]) / 2 * k, -9.45, (a[1] + b[1]) / 2 * k)); shade.push(STEEL)
+      if (k === 0.74) for (const t of [0, 0.5]) {
+        const px = a[0] + (b[0] - a[0]) * t, pz = a[1] + (b[1] - a[1]) * t, len = Math.hypot(px, pz) * 0.14
+        const s = new THREE.BoxGeometry(len, 0.16, 0.16).toNonIndexed(); s.deleteAttribute('uv')
+        parts.push(s.rotateY(-Math.atan2(pz, px)).translate(px * 0.81, -9.45, pz * 0.81)); shade.push(STEEL)
+      }
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 5; i++) {
+      const turn = Math.atan2(sx * 5, sz * 5), tip = 0.08 + i * 0.11
+      for (const [w, h, d, z, c] of [[2.5, 0.86, 1.5, 0, BLACK], [2.2, 0.6, 0.04, 0.78, 0x4a5058]] as const) {
+        const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(); g.deleteAttribute('uv')
+        parts.push(g.translate(0, 0, z).rotateX(tip).translate(0, -10.1 - i * 0.92, -i * i * 0.045).rotateY(turn).translate(sx * 11.6, 0, sz * 8.6)); shade.push(c)
+      }
     }
     // the frame it hangs from, and its cables up into the roof
     for (const z of [-6, 6]) { bar(24, 0.5, 0.5, 0, 13, z); bar(24, 0.3, 0.3, 0, 11, z); for (let x = -12; x <= 12; x += 4) bar(0.25, 3, 0.25, x, 11.7, z) }
     for (const x of [-10, 10]) { bar(0.5, 0.5, 12, x, 13, 0); for (const z of [-6, 6]) bar(0.16, 36, 0.16, x, 31, z) }
-    const shell = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 0.55, metalness: 0.4, side: THREE.DoubleSide }))
+    const tint = new THREE.Color()
+    parts.forEach((g, i) => {
+      tint.setHex(shade[i]!)
+      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.getAttribute('position').count }, () => tint.toArray()).flat(), 3))
+    })
+    // (lit like the building: what comes up off the ice reaches its underside, and it goes dark with the house)
+    const shell = new THREE.Mesh(mergeGeometries(parts), light.surface({ vertexColors: true, side: THREE.DoubleSide }, 'board'))
     this.group.add(shell)
     this.setClubs(clubs)
   }
 
   setClubs(k: BoardClubs): void {
     this.clubs = k
-    paintStill(this.still, k)
-    this.stillTex.needsUpdate = true
+    this.sides()
+    this.crest()
     this.shown = ''
+    this.update(this.last)
+  }
+  /** The narrow panels: a crest each; while a guest has the board (the home club's show) all of them are the home club's. */
+  private sides(): void {
+    const k = this.clubs
+    paintStill(this.still, this.guest ? { ...k, awayColor: k.homeColor, awayAccent: k.homeAccent, awayLogo: k.homeLogo ?? null } : k, this.guest ? 'HOME' : 'AWAY')
+    this.stillTex.needsUpdate = true
+  }
+  private crest(): void { paintUnder(this.under, this.clubs); this.underTex.needsUpdate = true }
+
+  /** Give the board to a guest, or (null) back to the score and the crest. The same guest with another `key` is painted by `update`. */
+  setGuest(g: BoardGuest | null): void {
+    if (g === this.guest) return
+    const turn = !g !== !this.guest
+    this.guest = g
+    if (turn) this.sides()
+    this.shown = ''
+    if (!g?.under) this.crest()
     this.update(this.last)
   }
 
   update(s: BoardState): void {
     this.last = s
-    const key = boardKey(s)
+    const g = this.guest, key = g ? `guest ${g.key}` : boardKey(s)
     if (key === this.shown) return
     this.shown = key
-    paintLive(this.live, s, this.clubs)
+    if (g) {
+      // (each picture starts from a clean pen, whatever the last one left)
+      const pen = (c: HTMLCanvasElement, paint: (x: CanvasRenderingContext2D) => void): void => { const x = c.getContext('2d')!; x.save(); paint(x); x.restore() }
+      pen(this.live, (x) => g.live(x, LIVE.w, LIVE.main, LIVE.main, LIVE.h - LIVE.main))
+      if (g.under) { pen(this.under, (x) => g.under!(x, UNDER, UNDER)); this.underTex.needsUpdate = true }
+    } else paintLive(this.live, s, this.clubs)
     this.liveTex.needsUpdate = true
   }
 
   dispose(): void {
     this.liveTex.dispose()
     this.stillTex.dispose()
+    this.underTex.dispose()
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() } })
   }
 }

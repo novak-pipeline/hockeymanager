@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { readArm, readSleeves, readTrunk, sleeveShares } from './sleeves'
+import { readArm, readSleeves, readTrunk, sleeveShares, STRANGE } from './sleeves'
 import { SWING, SWING_SLOTS, netOf } from './swing'
 
 /** sleeves.py's layout: `points` row numbers, then two texels for each cloth point and pose. */
@@ -59,6 +59,13 @@ describe('hung sleeves', () => {
     }
     sleeveShares(poses, new Array(9).fill(50), out, 0) // (nowhere near any)
     expect(out[4]! + out[5]! + out[6]! + out[7]!).toBeCloseTo(1, 5)
+  })
+
+  it('lets go of the hung cloth on an arm like none of the hung ones', () => {
+    const out = new Float32Array(8), one = [new Array<number>(9).fill(0)], worn = (d: number): number => { sleeveShares(one, [d, 0, 0, 0, 0, 0, 0, 0, 0], out, 0, true); return out[4]! + out[5]! + out[6]! + out[7]! }
+    expect(worn(STRANGE[0] - 0.01)).toBeCloseTo(1, 5)
+    expect(worn((STRANGE[0] + STRANGE[1]) / 2)).toBeCloseTo(0.5, 2)
+    expect(worn(2)).toBeCloseTo(0.001, 5)
   })
 
   it('never jumps as the arm moves', () => {

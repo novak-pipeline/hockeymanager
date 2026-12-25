@@ -180,7 +180,7 @@ function centerLogo(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = '#e9eef5'
   ctx.font = `italic 900 ${3.6 * PX}px "Arial Black", Impact, sans-serif`
   ctx.fillText('DYNASTY', 0, 0, 2 * R - 5 * PX)
-  ctx.fillStyle = '#b8323c'
+  ctx.fillStyle = '#d3dbe6'
   ctx.font = `700 ${1.5 * PX}px Arial, sans-serif`
   ctx.fillText('H O C K E Y', 0, 3.9 * PX)
   ctx.restore()
@@ -206,6 +206,50 @@ function iceAds(ctx: CanvasRenderingContext2D): void {
       ctx.restore()
     }
   }
+}
+
+/**
+ * Logos and ads (not the lines, which stay sharp and strong): paint or cloth laid between floods, seen through an inch of
+ * ice. Its edges are a little soft, it is worn thin where men turn, and the ice over it takes some of its colour.
+ */
+const UNDER_ICE = {
+  // (a club's black stays black and its crest sharp enough to know: Max's stronger lines, for the paint too)
+  logo: { strength: 0.95, blurFt: 0.055, worn: 0.5 },
+  ads: { strength: 0.92, blurFt: 0.085, worn: 0.75 },
+} as const
+function underIce(ctx: CanvasRenderingContext2D, at: ReadonlyArray<readonly [x: number, z: number, r: number]>, look: { strength: number; blurFt: number; worn: number }, draw: (c: CanvasRenderingContext2D) => void): void {
+  const layer = document.createElement('canvas')
+  layer.width = W
+  layer.height = H
+  const c = layer.getContext('2d')
+  if (!c) throw new Error('Could not get 2D context for the paint under the ice')
+  draw(c)
+  const rng = mulberry32(0x0ad5)
+  c.globalCompositeOperation = 'destination-out'
+  c.lineCap = 'round'
+  for (const [x, z, r] of at) {
+    for (let i = 0; i < r * 2.4; i++) {
+      const a = rng() * 6.283, d = Math.sqrt(rng()) * r, px = X(x + Math.cos(a) * d), py = Z(z + Math.sin(a) * d * 0.8), rr = (1 + rng() * 3.4) * PX
+      const g = c.createRadialGradient(px, py, 0, px, py, rr)
+      g.addColorStop(0, `rgba(0,0,0,${(0.06 + rng() * 0.2) * look.worn})`)
+      g.addColorStop(1, 'rgba(0,0,0,0)')
+      c.fillStyle = g
+      c.fillRect(px - rr, py - rr, rr * 2, rr * 2)
+    }
+    for (let i = 0; i < r * 7; i++) {
+      const a = rng() * 6.283, d = Math.sqrt(rng()) * r, R = (3 + rng() * 16) * PX, a0 = rng() * 6.283
+      c.strokeStyle = `rgba(0,0,0,${(0.08 + rng() * 0.24) * look.worn})`
+      c.lineWidth = (0.05 + rng() * rng() * 0.3) * PX
+      c.beginPath()
+      c.arc(X(x + Math.cos(a) * d) - Math.cos(a0) * R, Z(z + Math.sin(a) * d * 0.8) - Math.sin(a0) * R, R, a0, a0 + (1 + rng() * 4) * PX / R)
+      c.stroke()
+    }
+  }
+  ctx.save()
+  ctx.globalAlpha = look.strength
+  ctx.filter = `blur(${(look.blurFt * PX).toFixed(2)}px)`
+  ctx.drawImage(layer, 0, 0)
+  ctx.restore()
 }
 
 /** Skate-mark arcs clustered where play actually happens. */
@@ -301,8 +345,8 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   for (const bx of [-25, 25]) line(ctx, bx, -RINK_HALF_W, bx, RINK_HALF_W, 1, BLUE)
   for (const gx of [-89, 89]) line(ctx, gx, -RINK_HALF_W, gx, RINK_HALF_W, 2 * INCH, RED)
 
-  if (opts.centerLogo && opts.centerLogo.width > 0) clubCenterLogo(ctx, opts.centerLogo)
-  else centerLogo(ctx)
+  const club = opts.centerLogo
+  underIce(ctx, [[0, 0, 12]], UNDER_ICE.logo, (c) => (club && club.width > 0 ? clubCenterLogo(c, club) : centerLogo(c)))
   circle(ctx, 0, 0, 15, 2 * INCH, BLUE)
   disc(ctx, 0, 0, 0.5, BLUE)
 
@@ -324,7 +368,7 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   ctx.arc(X(0), Z(-RINK_HALF_W), 10 * PX, 0, Math.PI)
   ctx.stroke()
 
-  iceAds(ctx)
+  underIce(ctx, [-12.5, 12.5].flatMap((x) => [-31, 31].map((z) => [x, z, 8] as const)), UNDER_ICE.ads, iceAds)
 
   // ── "painted under the ice": a thin frost veil softens all paint ─────────
   ctx.fillStyle = 'rgba(232,233,234,0.17)'

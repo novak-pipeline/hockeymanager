@@ -129,7 +129,8 @@ void main() {
   if (len < 1.0) { gl_FragColor = c; return; }
   float me = textureLod(tVel, vUv, 0.0).z;
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  vec3 sum = vec3(0.0);
+  vec3 men = vec3(0.0), still = vec3(0.0);
+  float took = 0.0;
   for (int i = 0; i < 12; i++) {
     float t = (float(i) + 0.5 + j) / 12.0 - 0.5;
     vec2 at = vUv + v * t;
@@ -137,9 +138,15 @@ void main() {
     vec3 col = textureLod(tDiffuse, at, 0.0).rgb;
     // a mover's colour reaches here only if his own streak is that long; the still background never smears
     float reach = m.z * step(abs(t) * len, 0.5 * length(m.xy * uRes) + 0.75);
-    sum += mix(me > 0.5 && m.z < 0.5 ? col : c.rgb, col, reach);
+    men += col * reach;
+    took += reach;
+    still += (1.0 - reach) * (m.z < 0.5 ? col : c.rgb);
   }
-  gl_FragColor = vec4(sum / 12.0, c.a);
+  float left = 12.0 - took;
+  // Beside a man the background is what lies along the streak, not this pixel alone: the lens (lensBlur.ts) and the half-size
+  // mask leave a rim of his own dark cloth just outside him, and kept as it was it stood there as a dashed outline.
+  vec3 back = left > 0.5 ? mix(c.rgb, still / left, me > 0.5 ? 1.0 : smoothstep(0.0, 3.0, took)) : c.rgb;
+  gl_FragColor = vec4((men + back * left) / 12.0, c.a);
 }`
 
 export class MotionBlurPass extends Pass {

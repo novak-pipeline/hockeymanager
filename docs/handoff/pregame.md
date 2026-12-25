@@ -33,7 +33,7 @@ spends them; coming after the bright warm-up it also reads much darker.
 ## What is built (round 1, 24 December 2026)
 
 **Running order** (`src/render2d/broadcast/pregameScript.ts`, seconds): full 59.7 = warm-up 24, light show 10, ceremony 25.7
-(introductions 14.2, anthem line-up 5.5, to the dot 6). With a debut 62.7 = rookie lap 11, warm-up 16, the rest the same.
+(introductions 14.2, anthem line-up 5.5, to the dot 6). With a debut also 59.7 = rookie lap 10, warm-up 14, the rest the same (round 5: always under a minute).
 Short modes 9 to 12.5, key moments 3.5. Skip = the clock goes to 0, one clean cut.
 
 | File | What it does |
@@ -122,3 +122,18 @@ from the bowl down among the men instead of from one wide shot to another.
 - The lens is sharp on the man a picture is about (`PregameStage.about`), wherever in the picture he is.
 - Starters' names are up for 2.05 s each (were 1.5): the introductions are 2.2 s longer.
 - A cut posed all men twice in one frame; now once.
+
+## Round 5 (24 December 2026)
+
+- **The scoreboard is part of the show** (`boardShow.ts`: what it looks like; `board` in `show.ts`: when). The warm-up clock, running to the
+  lights; 3, 2, 1; the home crest; each home starter with his portrait, number and name from his call to the next; the crest through the
+  anthem; then the game's own score. Job 4 owns the object (`scoreboard.ts`, `arena.setBoardGuest`): it paints only when the key changes,
+  at most about once a second, and paints its own picture again on null (the end, a skip, a seek: `endPregame`). A missing portrait is the
+  crest, a missing number is left out. The viewer paints the portraits off the page (`portraitCanvas`), the same as on the cards.
+- **The light show starts on the board** (`COUNT_S`, `BOWL_TO`; `countThenBowl` in `camera/showMoves.ts`): close on the count, a pair of beams
+  more with every second, then the picture falls away onto the bowl as all of it comes on. One move, no cut. The names of the clubs come after.
+- **The first starter is seen on the board as well** (`board-intro`, `underTheBoard`): his face over the ice, him in the spot below.
+- **Nobody between the lens and a goalie while his card is up** (`crossed` in `scout.ts`, ten looks a second). Cameras nobody ever crosses come
+  first; when there is none, his club's warm-up is skated again (`plan` in `show.ts`). His pads stay above the widest card (`CARD_TOP`).
+- **The crest, not a letter:** the projection took the crest once, when the show began, and an imported club's was still loading. It is
+  taken as soon as it is there (`LightShow.setCrest`); the letter is only for a club that has none.
