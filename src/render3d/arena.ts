@@ -27,7 +27,7 @@ import { buildGoalRibbonCanvas, goalShow } from './goalShow'
 import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
 import { bakePeopleCards, PeopleTables } from './people'
 import { CrowdBodies } from './crowdBodies'
-import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, ClubDrapes, FrontWall, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
+import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, buildTopDeck, ClubDrapes, FrontWall, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
 import { BOARD_DETAIL, BOARD_SHINE, buildGlassMarksCanvas, GLASS_FRAGMENT, GLASS_PARS } from './rinkWall'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
@@ -292,7 +292,7 @@ export class Arena {
     this.railMat?.color.copy(this.railColor())
     this.ribbonTint.value.setHex(this.homeColor).multiplyScalar(this.houseNow.signs)
     const pads = this.group.getObjectByName('bench-pads')
-    if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshStandardMaterial).color.setHex(this.homeColor).multiplyScalar(0.35)
+    if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshBasicMaterial).color.set(lit).lerp(new THREE.Color(0xa4a9b0), 0.8)
     this.board?.setClubs(this.clubs())
     this.nearSide?.paint(this.clubs())
     this.near?.setCrests(this.homeLogo, this.awayLogo)
@@ -342,7 +342,7 @@ export class Arena {
     this.buildNets()
     this.buildBenches()
     this.buildPenaltyBoxes()
-    this.group.add(buildRinkside())
+    this.group.add(buildRinkside(this.stands))
     this.buildBowl()
     this.buildRig()
     this.buildJumbotron()
@@ -1038,9 +1038,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
   // ── benches (far side, opposite the main camera) ─────────────────────────
   private buildBenches(): void {
     const z0 = RINK_HALF_W + 0.75
-    const deck = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 })
-    const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
-    const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
+    const deck = this.stands.surface({ color: 0x2c3038 }, 'plain'), seat = this.stands.surface({ color: 0x59606a }, 'plain'), back = this.stands.surface({ color: 0x7b818a }, 'plain')
     const fanGeo = this.fanGeometry(true)
     const count = 18
     const fans = new THREE.InstancedMesh(fanGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), count)
@@ -1061,7 +1059,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       const home = cx < 0
       const tex = srgb(new THREE.CanvasTexture(buildBenchBannerCanvas(color))) as THREE.CanvasTexture
       this.benchBanners.push({ tex, home })
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.6), new THREE.MeshLambertMaterial({ map: tex, color: 0x9a9a9a }))
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.6), this.stands.surface({ map: tex }, 'plain'))
       banner.position.set(cx, 2.7, z0 + 5.98)
       banner.rotation.y = Math.PI
       this.group.add(banner)
@@ -1198,7 +1196,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       this.group.add(stands)
     }
     if (art) {
-      this.group.add(buildAisles(tiers, NEAR_ROWS, this.stands), buildConcourse(56.6, 25.75, this.stands), buildParapet(this.stands))
+      this.group.add(buildAisles(tiers, NEAR_ROWS, this.stands), buildConcourse(56.6, 25.75, this.stands), buildParapet(this.stands), buildTopDeck(this.stands))
       this.drapes = new ClubDrapes(this.stands)
       this.frontWall = new FrontWall(this.stands)
       this.group.add(this.frontWall.group)
@@ -1495,7 +1493,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
 
   // ── center-hung video board ─────────────────────────────────────────────
   private buildJumbotron(): void {
-    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy())
+    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy(), this.stands)
     this.board.group.position.set(0, 62, 0)
     this.ceiling.add(this.board.group)
   }
