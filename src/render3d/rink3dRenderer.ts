@@ -3950,7 +3950,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     const roles: Array<[PlayerPose | null, OfficialRole]> = [[l1p, 'L1'], [l2p, 'L2'], [this.referees[0] ?? null, 'R1'], [this.referees[1] ?? null, 'R2']]
     const call = fight ? null : this.calls.find(c => absT >= c.t && absT - c.t < signalDuration(c)) ?? null
-    const at = call && this.timeline?.sampleAt(call.t - 0.05)?.puck
+    const at = call && this.timeline?.sampleAt((call.whistle ?? call.t) - 0.05)?.puck
     const gx = call?.end ? call.end * NET_X : at ? normXtoWorld(at.x) : puckWx
     const gz = call?.end ? 0 : at ? normYtoWorld(at.y) : puckWz
     const liveSpots = call ? officialSpots(gx, null) : spots
@@ -10776,7 +10776,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (group) return group
     let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : this.whistleAim()
     // a scrum after the whistle: the broadcast looks at it (not at the faceoff dot) while it is on, a little tighter
-    if (dead && this.call && this.caller && this.call.kind !== 'line') {
+    // (a penalty: the man fouled first, the referee when that has been seen)
+    const foul = dead ? this.calls.find((c) => c.look && this.clockPos >= c.whistle! && this.clockPos < c.look.until) : undefined
+    if (foul) {
+      const p = this.allPoses().find((q) => q.playerId === foul.look!.at && q.rig.visible)
+      if (p) dead = { x: p.worldX.pos, z: p.worldZ.pos }
+    } else if (dead && this.call && this.caller && this.call.kind !== 'line') {
       dead = { x: this.caller.worldX.pos, z: this.caller.worldZ.pos }
     }
     let scrumTight = 0
