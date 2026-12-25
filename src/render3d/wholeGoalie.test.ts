@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
+import { WEB } from './goalieWeb'
 import { GOALIE_FIT, wholeGoalie } from './wholeGoalie'
 
 /** A man of single triangles: each a place, a spot on his own sheet, and a group. */
@@ -36,7 +37,7 @@ describe('the new skater as a goalie', () => {
   const g = wholeGoalie(bought, today), z = (tri: number): number => g.position.getZ(tri * 3)
 
   it('takes his clothes, head and undershirt, and only what today\'s goalie wears', () => {
-    expect(g.groups!.map((q) => [q.group, q.count / 3])).toEqual([['clothes', 2], ['gear', 3], ['helmet', 1]])
+    expect(g.groups!.map((q) => [q.group, q.count / 3])).toEqual([['clothes', 2], ['gear', 3], ['helmet', 1 + WEB.length * 20]]) // (what he wears, and the web of his glove: goalieWeb.ts)
     expect(g.follow!.loose).toBe(true)
   })
   it('lets his sweater out, and draws his legs and skull in but not his face', () => {

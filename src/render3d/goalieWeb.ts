@@ -8,8 +8,8 @@ import type { AthleteTemplate } from './gltfAthlete'
 
 /** Rest pose, ft: the middle of each oval and its two half axes. */
 export const WEB = [
-  { at: [0.44, 2.84, 0.50], along: [-0.13, -0.11, 0.12], across: [0.02, -0.06, -0.04] },
-  { at: [0.58, 2.68, 0.27], along: [-0.10, -0.17, 0.07], across: [0.04, -0.04, -0.05] },
+  { at: [0.44, 2.84, 0.50], along: [-0.16, -0.14, 0.15], across: [0.027, -0.08, -0.053] },
+  { at: [0.58, 2.68, 0.27], along: [-0.125, -0.21, 0.09], across: [0.053, -0.053, -0.067] },
 ] as const
 const ROUND = 10
 /** Where on the gear sheet the laces are painted: middle and half size (u, v up). */
