@@ -510,7 +510,7 @@ export function buildRinkside(light: StandLight): THREE.Group {
     dark.push(box(1.35, 0.85, 0.09, x, 3.86, zt + 0.42), box(0.1, 0.3, 0.1, x, 3.45, zt + 0.42))
     screens.push(box(1.2, 0.7, 0.02, x, 3.86, zt + 0.36))
   }
-  for (const s of [-1, 1]) for (const x of [4, 14.2]) metal.push(box(0.1, 5.8, 0.1, s * x, 6.5, -(RINK_HALF_W + 1.2)), box(0.1, 5.8, 0.1, s * x, 6.5, -(RINK_HALF_W + 5.4)), box(0.1, 0.1, 4.3, s * x, 9.4, -(RINK_HALF_W + 3.3)))
+  for (const s of [-1, 1]) for (const x of [4, 14.2]) metal.push(box(0.08, 5.8, 0.08, s * x, 6.5, -(RINK_HALF_W + 1.2)), box(0.08, 5.8, 0.08, s * x, 6.5, -(RINK_HALF_W + 5.4)), box(0.06, 0.06, 4.3, s * x, 9.4, -(RINK_HALF_W + 3.3)))
   // the photographers' cameras, held up in front of their faces
   for (const c of cameraSpots()) {
     const turn = Math.atan2(-c.nx, -c.nz), M = new THREE.Matrix4().makeRotationY(turn).setPosition(c.x, 0.05, c.z)
@@ -518,7 +518,7 @@ export function buildRinkside(light: StandLight): THREE.Group {
     dark.push(new THREE.CylinderGeometry(0.19, 0.17, 0.78, 12).rotateX(Math.PI / 2).translate(0, 5.48, 1.42).applyMatrix4(M))
   }
   const std = (color: number, roughness: number, metalness = 0): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, metalness })
-  g.add(merged(dark, light.surface({ color: 0x343940 }, 'plain')), merged(metal, std(0x7a828b, 0.35, 0.7)), merged(white, light.surface({ color: 0xc4c9cf }, 'plain')), merged(sticks, light.surface({ color: 0x6b727c }, 'plain')))
+  g.add(merged(dark, light.surface({ color: 0x343940 }, 'plain')), merged(metal, std(0x8b939c, 0.5, 0.15)), merged(white, light.surface({ color: 0xc4c9cf }, 'plain')), merged(sticks, light.surface({ color: 0x6b727c }, 'plain')))
   g.add(merged(screens, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.26, 0.33) })))
   const pads = merged(pad, light.surface({ color: 0x20304a }, 'plain')) // (the house's light: the lamps over the ice hardly reach in here)
   pads.name = 'bench-pads'

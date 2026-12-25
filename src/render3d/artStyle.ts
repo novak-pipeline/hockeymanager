@@ -268,6 +268,9 @@ export class ArtStyleRuntime {
   readonly upV = { value: new THREE.Vector3(0, 1, 0) }
   readonly pxToFt = { value: 0.001 }
   private readonly keyWorld = new THREE.Vector3()
+  /** Under this line of the picture (x·u + y·v + z < 0, in heights of it) are only the people in front of the wide camera: a little out of focus. */
+  private readonly nearFans = { value: new THREE.Vector3(0, 0, 1) }
+  private readonly ends = [new THREE.Vector3(), new THREE.Vector3()] as const
   private readonly m3 = new THREE.Matrix3()
   private readonly hidden = new THREE.MeshBasicMaterial({ visible: false })
 
@@ -281,6 +284,15 @@ export class ArtStyleRuntime {
     this.m3.setFromMatrix4(camera.matrixWorldInverse)
     this.keyDirV.value.copy(this.keyWorld).applyMatrix3(this.m3).normalize()
     this.upV.value.set(0, 1, 0).applyMatrix3(this.m3).normalize()
+    // the foot of the near boards, outside: straight across the picture; the corners bend up away from it
+    const line = this.nearFans.value, [a, b] = this.ends, wide = camera.position.z < -60 && camera.position.y > 28
+    if (wide) {
+      camera.updateProjectionMatrix()
+      a.set(camera.position.x - 12, 0, -43.6).project(camera)
+      b.set(camera.position.x + 12, 0, -43.6).project(camera)
+      const s = Math.sign(b.x - a.x) || 1, k = 1 / camera.aspect
+      line.set(-(b.y - a.y) * s, (b.x - a.x) * s, -(a.y * (b.x - a.x) - a.x * (b.y - a.y)) * s).divideScalar(Math.max(1e-6, Math.hypot((b.y - a.y) * k, b.x - a.x)))
+    } else line.set(0, 0, 1)
     this.pxToFt.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, heightPx)
   }
 
@@ -400,6 +412,7 @@ export class ArtStyleRuntime {
         uLens: { value: new THREE.Vector4(k?.soft ?? 0, k?.edge ?? 0, k?.mids ?? 0, k?.noise ?? 0) },
         uTick: { value: 0 },
         uKnee: { value: k?.knee ?? 1 },
+        uNearFans: { value: null },
       },
       vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse;
@@ -408,6 +421,7 @@ uniform float uLift;
 uniform vec4 uLens;
 uniform float uTick;
 uniform float uKnee;
+uniform vec3 uNearFans;
 varying vec2 vUv;
 #ifdef LENS
 vec3 ring(float r) {
@@ -421,7 +435,9 @@ vec3 ring(float r) {
 void main() {
   #ifdef LENS
     vec3 x = ring(uLens.x);
-    x += (x - ring(uLens.x * 3.0)) * uLens.y;
+    vec3 wide = ring(uLens.x * 3.0);
+    float near = smoothstep(0.0, 0.05, -dot(uNearFans, vec3(vUv * 2.0 - 1.0, 1.0)));
+    x += (x - wide) * mix(uLens.y, -0.8, near);
     x += uLens.z * 4.0 * x * (1.0 - x) * (1.0 - x);
   #else
     vec3 x = texture2D(tDiffuse, vUv).rgb;
@@ -441,6 +457,7 @@ void main() {
   gl_FragColor = vec4(clamp(x, 0.0, 1.0), 1.0);
 }`,
     })
+    pass.uniforms.uNearFans = this.nearFans // (after the pass has copied its own)
     if (k) {
       const draw = pass.render.bind(pass)
       pass.render = (...a) => {
