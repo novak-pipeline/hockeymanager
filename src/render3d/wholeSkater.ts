@@ -138,7 +138,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <aomap_fragment>', '{ float open = clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v23${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v24${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
   return m
 }
 

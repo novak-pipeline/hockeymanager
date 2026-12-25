@@ -110,7 +110,10 @@ float legBroad(vec3 p, float bend) {
   if (vLeg.z > 0.5 && vLeg.z < 1.5) { material.roughness = min(material.roughness, 0.62); material.specularColor *= 1.7; }`,
   light: `
   {
-    float pants_ = step(0.5, vLeg.z), broad_ = vLeg.z > 0.5 && vLeg.z < 1.5 ? legBroad(vRest, vLeg.y) * mix(0.35, 1.0, smoothstep(0.008, 0.025, fwidth(vRest.y))) : 0.42 * (1.0 - pants_) * bodyBroad(vRest) * smoothstep(0.01, 0.028, fwidth(vRest.y));
+    float pants_ = step(0.5, vLeg.z), broad_ = 0.0, far_ = fwidth(vRest.y);
+    if (pants_ > 0.5) { if (vLeg.z < 1.5) broad_ = legBroad(vRest, vLeg.y) * mix(0.35, 1.0, smoothstep(0.008, 0.025, far_)); }
+    // (close up the hung folds do it alone, and the arms have none of it)
+    else if (far_ > 0.01 && abs(vRest.x) < 0.95) broad_ = 0.42 * bodyBroad(vRest) * smoothstep(0.01, 0.028, far_);
     float shut_ = clamp(vLeg.x, 0.0, 1.0), dent_ = max(0.62 * legDent, 0.75 * broad_);
     reflectedLight.indirectDiffuse *= (1.0 - mix(${f(BODY_SHADE.room)}, ${f(LEG_SHADE.room)}, pants_) * shut_) * (1.0 - dent_); reflectedLight.indirectSpecular *= (1.0 - 0.9 * shut_) * (1.0 - dent_);
     reflectedLight.directDiffuse *= (1.0 - mix(${f(BODY_SHADE.lamps)}, ${f(LEG_SHADE.lamps)}, pants_) * shut_) * (1.0 - 0.8 * dent_); reflectedLight.directSpecular *= (1.0 - 0.7 * shut_) * (1.0 - 0.7 * dent_);
