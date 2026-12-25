@@ -189,7 +189,7 @@ export function planNight(inp: NightInput): Night {
       case 'padlow': return sideOf(withPart(SHAPES.KICK_L!, { hip: [-0.05, 1.6, -0.1], L: { a: [Math.min(2.4, x + 1.1), 0.46, 0.45], k: [1.2, 0.8, 1.6] } }))
       case 'slide': return sideOf(blend(FLY, SHAPES.SLIDE_L!, 0.75))
       case 'toe': return sideOf(withPart(SHAPES.TOE_L!, { L: { a: [clamp(x + 0.35, 1.5, 2.6), 0.62, 0.6] } }))
-      case 'paddle': return withPart(PADDLE, { hip: [clamp(hit[0] * 0.25, -0.35, 0.35), 1.42, -0.1] })
+      case 'paddle': return withPart(PADDLE, { hip: [clamp(hit[0] * 0.25, -0.35, 0.35), 1.45, -0.85] })
       case 'stack': return sideOf(SHAPES.STACK_L!)
       case 'open': return withPart(FLY, { hip: [0, 1.95, -0.1], L: { a: [1.75, 0.5, -0.1], k: [1.35, 0.7, 1.5] }, R: { a: [-1.75, 0.5, -0.1], k: [-1.35, 0.7, 1.5] }, block: { p: [-1.45, 1.9, 0.8] }, heel: [-1.5, 0.02, 1.8] })
       default: return FLY
@@ -249,7 +249,7 @@ export function planNight(inp: NightInput): Night {
         } else if (kept && with_ === 'chest') {
           // it drops in front of him and he folds over it, both arms round it
           if (how !== 'stand' || hash(t, 14) < 0.5) {
-            const fold = withPart(COVER, { hip: [0, 1.42, -0.3], look: [0, 0.6], glove: { p: [0.2, 0.95, 1.05], g: [-0.7, -0.4, 0.5], n: [0, -0.6, -0.6] }, block: { p: [-0.62, 0.95, 1.2] }, heel: [0.9, 0.1, 2.2] })
+            const fold = withPart(COVER, { hip: [0, 1.42, -0.8], look: [0, 0.6], glove: { p: [0.2, 0.95, 1.05], g: [-0.7, -0.4, 0.5], n: [0, -0.6, -0.6] }, block: { p: [-0.62, 0.95, 1.2] }, heel: [0.9, 0.1, 2.2] })
             put(night.body, t + 0.62, 0.42, fold); put(night.hands, t + 0.55, 0.36, fold)
             getUp(t, 1.7 + hash(t, 9))
             night.holds.push({ seen: t, from: t + 0.5, to: D ? Math.min(D.to - 3, t + 6) : t + 1.5 })
@@ -258,7 +258,7 @@ export function planNight(inp: NightInput): Night {
         } else if (kept) {
           // loose under him: the glove comes down on it and he folds over the top
           const p = local(t + 0.45, ...puckAt(Math.min(end, t + 0.45)))
-          const over = withPart(COVER, { glove: { p: [clamp(p[0], -0.9, 1.5), 0.42, clamp(p[2], 0.6, 1.95)] } })
+          const over = withPart(COVER, { glove: { p: [clamp(p[0], -0.9, 1.5), 0.42, clamp(p[2], 1.6, 2.1)] } })
           put(night.body, t + 0.48, 0.34, over); put(night.hands, t + 0.42, 0.3, over)
         } else if (!kept && (with_ === 'blocker' || with_ === 'glove')) {
           // the hand follows the rebound out to the side

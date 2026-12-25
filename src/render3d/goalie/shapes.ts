@@ -110,8 +110,9 @@ export const EASY: Shape = {
 /** Bent over with his hands on his pads: a long stoppage. */
 export const REST: Shape = withPart(EASY, {
   hip: [0, 2.58, -0.62], hipR: [0.62, 0, 0], back: [0.5, 0, 0], look: [0, 0.18],
-  glove: { p: [0.86, 2.18, 0.62], g: [-0.1, -0.85, 0.5], n: [-0.3, -0.5, -0.6] },
-  block: { p: [-0.95, 2.26, 0.62], n: [-0.6, 0.1, 0.7] },
+  // (the glove lies on the top edge of his pad, the blocker is beside the other)
+  glove: { p: [0.72, 3.12, 1.1], g: [-0.05, -0.1, 1], n: [-0.1, -1, -0.2], e: [0.9, -0.5, -0.3] },
+  block: { p: [-1.3, 2.3, 0.95], n: [-0.6, 0.1, 0.7] },
   heel: [-0.75, 0.02, 1.7],
 })
 
@@ -175,12 +176,12 @@ export const SEAL_L: Shape = withPart(FLY, {
   block: { p: [-0.95, 1.85, 1.05] }, heel: [-0.35, 0.02, 1.95],
 })
 
-/** Over the puck: glove on it, chest down behind the glove, the paddle along the ice in front. */
+/** Over the puck: glove on it, chest down behind the glove, the paddle along the ice in front. His knees are drawn back, so his arms go over his pads. */
 export const COVER: Shape = withPart(FLY, {
-  hip: [0, 1.3, -0.25], hipR: [0.5, 0, 0], back: [0.75, 0, 0], look: [0, 0.35], eyes: 0,
-  L: { a: [1.45, 0.46, -0.2], k: [0.6, 0.2, 1.2] }, R: { a: [-1.45, 0.46, -0.2], k: [-0.6, 0.2, 1.2] },
-  glove: { p: [0.35, 0.5, 1.55], g: [-0.15, -0.45, 0.9], n: [0, -1, 0.1], e: [0.9, -0.3, 0] },
-  block: { p: [-0.95, 0.72, 1.5], g: [-0.2, -0.2, 0.9], n: [-0.1, 0.35, 0.9], e: [-0.9, -0.2, 0] },
+  hip: [0, 1.4, -0.85], hipR: [0.5, 0, 0], back: [0.9, 0, 0], look: [0, 0.35], eyes: 0,
+  L: { a: [1.45, 0.46, -0.8], k: [0.6, 0.2, 0.6] }, R: { a: [-1.45, 0.46, -0.8], k: [-0.6, 0.2, 0.6] },
+  glove: { p: [0.3, 0.55, 1.85], g: [-0.15, -0.45, 0.9], n: [0, -1, 0.1], e: [0.9, 0.4, 0.2] },
+  block: { p: [-0.7, 0.75, 2.0], g: [-0.2, -0.2, 0.9], n: [-0.1, 0.35, 0.9], e: [-0.9, 0.4, 0.2] },
   heel: [0.95, 0.1, 2.35], ice: 0,
 })
 
@@ -219,10 +220,11 @@ export const TOE_L: Shape = withPart(FLY, {
 
 /** Paddle down: the shaft along the ice in front of his pads, chest over it, the glove low beside. The scramble. */
 export const PADDLE: Shape = withPart(FLY, {
-  hip: [0.05, 1.42, -0.1], hipR: [0.35, 0, 0], back: [0.62, 0, -0.08], look: [0, 0.3],
-  glove: { p: [1.45, 0.75, 1.15], g: [0.5, -0.2, 0.8], n: [0, 0.1, 1] },
-  block: { p: [-0.85, 0.62, 1.45], g: [-0.2, -0.2, 0.9], n: [-0.05, 0.35, 0.95], e: [-0.9, -0.3, 0] },
-  heel: [1.7, 0.12, 1.75], ice: 0,
+  hip: [0.05, 1.45, -0.85], hipR: [0.6, 0, 0], back: [0.8, 0, -0.05], look: [0, 0.3],
+  L: { a: [1.52, 0.46, -0.7], k: [0.62, 0.2, 0.6] }, R: { a: [-1.52, 0.46, -0.7], k: [-0.62, 0.2, 0.6] },
+  glove: { p: [1.45, 0.85, 1.5], g: [0.5, -0.2, 0.8], n: [0, 0.1, 1], e: [0.9, 0.4, 0.2] },
+  block: { p: [-0.75, 0.7, 2.05], g: [-0.2, -0.2, 0.9], n: [-0.05, 0.35, 0.95], e: [-0.9, 0.4, 0.2] },
+  heel: [1.75, 0.12, 2.2], ice: 0,
 })
 
 /** The last resort, feet first across to his left: down on his right side, one pad on top of the other. */

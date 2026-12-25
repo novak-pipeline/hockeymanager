@@ -47,6 +47,21 @@ function frameXY(x: THREE.Vector3, y: THREE.Vector3, out = new THREE.Quaternion(
 }
 const SHAFT_FRAME = frameYZ(HOLD.shaft, new V3(-1, 0, 0)).invert()
 
+/** His pad in the frame of its shin (goaliePads.ts): half its width, back to front, foot to top; `hand` = half a glove's thickness, `board` = the same for the blocker, `most` = the furthest a hand is moved. */
+export const SLAB = { half: 0.45, back: 0.2, front: 0.54, low: -1.3, top: 1.3, hand: 0.36, board: 0.5, most: 0.75 }
+const _c = new THREE.Vector3(), _p = new THREE.Vector3(), _iq = new THREE.Quaternion()
+const ease = (t: number): number => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k) }
+/** How far the hand whose middle is `c` moves out past the outer edge of its own pad, so that it is beside it and not in it. */
+export function offPad(k: 'L' | 'R', c: THREE.Vector3, knee: THREE.Vector3, shin: THREE.Quaternion): THREE.Vector3 {
+  const s = k === 'L' ? 1 : -1, P = SLAB, w = k === 'L' ? P.hand : P.board
+  _p.copy(c).sub(knee).applyQuaternion(_iq.copy(shin).invert())
+  // (all the way while it is level with the slab, running out over a hand's thickness past its faces and its ends)
+  const level = ease((P.top + P.hand - _p.y) / P.hand) * ease((_p.y - P.low + P.hand) / P.hand) * ease((P.front + P.hand - _p.z) / P.hand) * ease((_p.z - P.back + P.hand) / P.hand)
+  // (and a hand on the inside of the leg is there on purpose)
+  const out = Math.max(0, P.half + w - s * _p.x) * ease((s * _p.x + P.half) / 0.45)
+  return _p.set(s * Math.min(P.most, out) * level, 0, 0).applyQuaternion(shin)
+}
+
 /** The middle joint of a two-bone limb from `a` to `b` bending toward `pole`; `b` is pulled in when out of reach. */
 function bend(a: THREE.Vector3, b: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3, out: THREE.Vector3): number {
   const d = new V3().subVectors(b, a), full = d.length()
@@ -162,6 +177,11 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
     lastReach[k === 'L' ? 'wristL' : 'wristR'] = w.normalize().angleTo(new V3(0, -1, 0).applyQuaternion(turn))
     put(`hand_${k}`, `forearm_${k}`, turn, wrist)
   }
+  // his hands stay outside his pads: a pad is a stiff slab that stands well over the knee, and a hand hanging beside a bent leg
+  // would be in it (the shapes with a leg turned to the other side keep the hands of the first)
+  gw.add(offPad('L', _c.copy(HOLD.pocket).applyQuaternion(gq).add(gw), at.shin_L!, q.shin_L!))
+  hw.add(offPad('R', _c.copy(HOLD.board).applyQuaternion(bq).add(hw), at.shin_R!, q.shin_R!))
+  bq = blockTurn(hw, s)
   arm('L', gw, gq, s.glove.e)
   arm('R', hw, bq, s.block.e)
 
