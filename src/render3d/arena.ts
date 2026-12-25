@@ -143,6 +143,19 @@ const HOUSING_LIGHT = 3.2
 /** The wall behind a penalty box: over the head of a man sitting in front of it, under the first row behind. */
 const BOX_WALL_FT = 5.2
 
+/**
+ * How much is left of the near boards where they open for the wide camera (setNearCut): [upright faces, top of the rail]. The
+ * face the men lean on stays as a thin veil and the rail as a line, so it still reads as a wall; its back, the rail's outer
+ * side and the tops of the walls behind the boxes go.
+ */
+const NEAR_KEPT = { face: [0.12, 0.12], rail: [0, 0.5], skin: [0, 0], wall: 0.12 } as const
+/** 0..1: how far the near side is open here. Only for a camera behind these boards: from the ice they are solid, whatever the last one was. */
+const NEAR_WINDOW = `uniform vec3 uNearCut;
+float nearOpen(vec3 p) {
+  if (uNearCut.z <= 0.0 || p.z > -14.0 || cameraPosition.z > -${RINK_HALF_W.toFixed(1)}) return 0.0;
+  return uNearCut.z * (1.0 - smoothstep(uNearCut.y * 0.45, uNearCut.y * 1.9, abs(p.x - uNearCut.x)));
+}`
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -343,7 +356,7 @@ export class Arena {
     this.buildNets()
     this.buildBenches()
     this.buildPenaltyBoxes()
-    this.group.add(buildRinkside(this.stands))
+    this.group.add(buildRinkside(this.stands, (m, key) => this.openNearWall(m, 0, key)))
     this.buildBowl()
     this.buildRig()
     this.buildJumbotron()
@@ -659,13 +672,14 @@ ${ICE_SURFACE_REFLECT}
     const wp = wall.geometry.getAttribute('position'), wuv = wall.geometry.getAttribute('uv') as THREE.BufferAttribute
     for (let i = 0; i < wp.count; i++) wuv.setY(i, wp.getY(i) / BOARD_H)
     const face = reflective(wall)
-    face.renderOrder = 1.9
+    // (from the seats: this face, then the rail, then the back of the boards; each over what is behind it)
+    face.renderOrder = 1.885
     this.group.add(face)
     // the rail along the top (club colour, rounded, a hand's width over the ice) + outer skin
     const capMat = new THREE.MeshStandardMaterial({ color: this.railColor(), roughness: 0.34, side: THREE.DoubleSide })
     this.railMat = capMat
-    this.softenNearBoards(faceMat, true)
-    this.softenNearBoards(capMat)
+    this.softenNearBoards(faceMat, NEAR_KEPT.face, true)
+    this.softenNearBoards(capMat, NEAR_KEPT.rail)
     const T = BOARD_H + 0.12
     const cap = reflective(sweptMesh([{ o: 0, y: T - 0.24 }, { o: -0.07, y: T - 0.2 }, { o: -0.09, y: T - 0.1 }, { o: -0.05, y: T - 0.015 }, { o: 0.03, y: T }, { o: 0.75, y: T }, { o: 0.75, y: 0 }], capMat))
     cap.renderOrder = 1.89
@@ -738,15 +752,17 @@ ${GLASS_PARS}${gateShader}`)
    * dasher - a pinned man's legs, the puck on the wall. While the broadcast
    * camera's boom is up, the near dasher and cap fade to see-through in a
    * window around the play, so the pin reads; the glass above (and its flex)
-   * is untouched. (A true blend: the old screen-door dots crawled on every pan.)
+   * is untouched. One thin layer is left of them (`kept`: x the upright faces, y the top of the rail): three layers at 30% each
+   * lay over men and puck as a grey slab. (A true blend: the old screen-door dots crawled on every pan.)
    * `lines` also paints the blue, red and goal lines up the boards, as in a real rink.
    */
-  private softenNearBoards(mat: THREE.MeshStandardMaterial, lines = false): void {
+  private softenNearBoards(mat: THREE.MeshStandardMaterial, kept: readonly [number, number], lines = false): void {
     mat.transparent = true
     mat.forceSinglePass = true
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.boxDoors = this.boxDoors
       shader.uniforms.uNearCut = this.nearCutUniform
+      shader.uniforms.uKept = { value: new THREE.Vector2(...kept) }
       shader.uniforms.uGlow = this.glowUniform
       shader.uniforms.uRigUp = this.rigUp
       shader.uniforms.tMarks = this.marks
@@ -762,25 +778,42 @@ varying vec3 vCutWorld;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vCutWorld;
-uniform vec3 uNearCut;
+${NEAR_WINDOW}
+uniform vec2 uKept;
 uniform float uGlow;
 uniform float uRigUp;
 uniform sampler2D tMarks;
 ${gateShader}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   gate(vCutWorld);
-  float fadeKeep = 1.0;
-  // (only for a camera behind these boards: from the ice they are solid, whatever the last one was)
-  if (uNearCut.z > 0.0 && vCutWorld.z < -14.0 && cameraPosition.z < -${RINK_HALF_W.toFixed(1)}) {
-    float fx = 1.0 - smoothstep(uNearCut.y * 0.45, uNearCut.y * 1.9, abs(vCutWorld.x - uNearCut.x));
-    float keep = 1.0 - 0.7 * uNearCut.z * fx;
-    fadeKeep = keep;
-  }`)
+  float fadeKeep = 1.0 - (1.0 - (vCutWorld.y > ${(BOARD_H - 0.14).toFixed(2)} ? uKept.y : uKept.x)) * nearOpen(vCutWorld);
+  if (fadeKeep < 0.01) discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
 ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
-        .replace('#include <opaque_fragment>', `diffuseColor.a = fadeKeep;\noutgoingLight += diffuseColor.rgb * uGlow;\n${BOARD_SHINE}\n#include <opaque_fragment>`)
+        .replace('#include <opaque_fragment>', `diffuseColor.a = fadeKeep;\noutgoingLight += diffuseColor.rgb * uGlow;\n${BOARD_SHINE}\n${lines ? 'outgoingLight = mix(outgoingLight, vec3(0.3), nearOpen(vCutWorld)); // (its paint goes with it: the blue line on it lay on an official\'s legs)' : ''}\n#include <opaque_fragment>`)
     }
     mat.customProgramCacheKey = () => lines ? 'near-cut-lines' : 'near-cut'
+  }
+
+  /** The walls behind the penalty boxes and the desk between them open with the boards in front of them: legs and puck were behind them. */
+  private openNearWall(mat: THREE.Material, order: number, key: string): number {
+    const own = mat.onBeforeCompile
+    mat.transparent = true
+    mat.forceSinglePass = true
+    mat.onBeforeCompile = (shader, renderer) => {
+      own.call(mat, shader, renderer)
+      shader.uniforms.uNearCut = this.nearCutUniform
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutWorld;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n  vCutWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vCutWorld;
+${NEAR_WINDOW}`)
+        .replace('#include <opaque_fragment>', `// only as far as it stands before the ice: where the line of sight comes down. Lower it is a wall, with the men's legs behind it
+  float land = cameraPosition.z + (vCutWorld.z - cameraPosition.z) * cameraPosition.y / max(cameraPosition.y - vCutWorld.y, 0.1);
+  diffuseColor.a = 1.0 - ${(1 - NEAR_KEPT.wall).toFixed(2)} * nearOpen(vCutWorld) * smoothstep(-43.8, -42.7, land);\n#include <opaque_fragment>`)
+    }
+    mat.customProgramCacheKey = () => key
+    return 1.9 + 0.005 * order
   }
 
   /** W3 S7: soften the near dasher around world x `x` by `strength` (0 = solid). */
@@ -1098,6 +1131,7 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     const deck = new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.9 })
     const wood = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.6 })
     const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
+    const backOrder = this.openNearWall(back, 1, 'near-wall')
     // the door frame: as deep as the boards up to the rail, over it a post like the other glass posts (it was a dark plank)
     const frame = mergeGeometries([new THREE.BoxGeometry(0.12, BOARD_H, 0.82).translate(0, BOARD_H / 2, 0), new THREE.BoxGeometry(0.11, GLASS_H, 0.11).translate(0, BOARD_H + GLASS_H / 2, 0)])!
     const jambs = new THREE.InstancedMesh(frame, new THREE.MeshStandardMaterial({ color: 0x8b939c, roughness: 0.5, metalness: 0.15 }), 4)
@@ -1112,12 +1146,15 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
       this.group.add(bench)
       const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, BOX_WALL_FT, 0.5), back)
       wall.position.set(cx, BOX_WALL_FT / 2, z0 - 5.3)
+      wall.renderOrder = backOrder
       this.group.add(wall)
       // (what the lens on the ice sees behind the man: his club's wall, not the bare steps)
       const home = cx < 0
       const tex = srgb(new THREE.CanvasTexture(buildBoxWallCanvas(this.boxColour(home)))) as THREE.CanvasTexture
       this.benchBanners.push({ tex, home, box: true })
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(10.5, BOX_WALL_FT), new THREE.MeshLambertMaterial({ map: tex, color: 0x9a9a9a }))
+      const faceMat = new THREE.MeshLambertMaterial({ map: tex, color: 0x9a9a9a })
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(10.5, BOX_WALL_FT), faceMat)
+      face.renderOrder = this.openNearWall(faceMat, 0, 'near-wall')
       face.position.set(cx, BOX_WALL_FT / 2, z0 - 5.04)
       this.group.add(face)
     }
@@ -1365,7 +1402,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
 //after//  if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
     this.house = new HouseLights(outlineLength(OUTLINE), fans, this.renderer.capabilities.getMaxAnisotropy(), this.stands)
     this.group.add(this.house.group)
-    this.nearSide = new NearSide(this.renderer.capabilities.getMaxAnisotropy(), BOARD_H, (m) => this.softenNearBoards(m), this.stands)
+    this.nearSide = new NearSide(this.renderer.capabilities.getMaxAnisotropy(), BOARD_H, (m) => this.softenNearBoards(m, NEAR_KEPT.skin), (m) => this.openNearWall(m, 2, 'near-wall'), this.stands)
     this.group.add(this.nearSide.group)
     const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
     const m = new THREE.Matrix4()

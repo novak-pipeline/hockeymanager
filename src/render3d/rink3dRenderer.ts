@@ -2669,11 +2669,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         polygonOffset: true, polygonOffsetFactor: -3,
       })
     this.puckGlowRing = new THREE.Mesh(flat(0.58), markMat(0.75))
-    this.puckGlowRing.renderOrder = 2
+    this.puckGlowRing.renderOrder = 1.6 // (under the near boards where they open, arena.ts: drawn after them it was cut off at their foot)
     this.scene.add(this.puckGlowRing)
     this.carrierRing = new THREE.Mesh(flat(0.8), markMat(0.85))
     ;(this.carrierRing.material as THREE.MeshBasicMaterial).color.setHex(0xffbf1f)
-    this.carrierRing.renderOrder = 2
+    this.carrierRing.renderOrder = 1.6
     this.carrierRing.visible = false
     this.scene.add(this.carrierRing)
     // (how much of them shows is up to the camera that draws, whichever it is: a harness's own never saw the old fade)

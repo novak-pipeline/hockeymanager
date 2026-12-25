@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Arena } from '../arena'
+import { FIXED_STAND } from './broadcast'
 import { cameraFovFor, cameraTargetFor, overheadFraming } from '../math'
 import { parsePeople } from '../people'
 
@@ -97,5 +98,33 @@ describe('the building seen from the overhead camera', () => {
   it('has nothing between the camera and the men, in any shape of picture and at either end', () => {
     arena.setCeilingVisible(false)
     for (const a of [4 / 3, 16 / 9, 2.35]) for (const x of [-89, 0, 89]) expect(inTheWay(a, x), `${a} at ${x}`).toEqual([])
+  })
+
+  /** Down to the foot of the near boards, where skates and puck are, from the wide camera's stand: what lies in between, the seats' own shader-lowered rows left out ('stand-front-deck': it is cut there for this camera). */
+  const nearSide = (x: number): THREE.Mesh[] => {
+    const from = new THREE.Vector3(x * 0.8, FIXED_STAND.y, FIXED_STAND.z), to = new THREE.Vector3(x, 0.05, -42).sub(from)
+    const ray = new THREE.Raycaster(from, to.clone().normalize(), 0, to.length()), out = new Set<THREE.Mesh>()
+    arena.group.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) for (const h of ray.intersectObject(o, false)) if (h.point.z > -50) out.add(o)
+    })
+    return [...out]
+  }
+  it('lets the wide camera through to a man at the near boards: all that stands before him opens, or is glass', () => {
+    let boxes = 0
+    for (let x = -66; x <= 66; x += 3) {
+      const keys = nearSide(x).map((m) => (m.material as THREE.Material).customProgramCacheKey())
+      expect(keys.some((k) => k.startsWith('near-cut')), `the boards at ${x}`).toBe(true)
+      for (const k of keys) expect(['near-cut', 'near-cut-lines', 'near-wall', 'near-desk', 'rink-glass', 'bench-glass', 'open-at-benches', 'stand-front-deck'], `${x}`).toContain(k)
+      if (keys.some((k) => k === 'near-wall' || k === 'near-desk')) boxes++
+    }
+    expect(boxes).toBeGreaterThan(3)
+  })
+  it('draws the near side from the ice outwards, each part over what is behind it', () => {
+    const at = nearSide(9).filter((m) => (m.material as THREE.Material).customProgramCacheKey().startsWith('near-')).sort((a, b) => a.renderOrder - b.renderOrder)
+    expect(at.length).toBeGreaterThanOrEqual(4)
+    const where = at.map((m) => { const from = new THREE.Vector3(7.2, FIXED_STAND.y, FIXED_STAND.z), to = new THREE.Vector3(9, 0.05, -42).sub(from); return new THREE.Raycaster(from, to.normalize()).intersectObject(m, false).at(-1)!.distance })
+    for (let i = 1; i < where.length; i++) expect(where[i]!, `${where.map((d) => d.toFixed(2))}`).toBeLessThan(where[i - 1]! + 1e-3)
+    // (the puck's and the carrier's rings are drawn at 1.6: before all of it)
+    expect(at[0]!.renderOrder).toBeGreaterThan(1.6)
   })
 })
