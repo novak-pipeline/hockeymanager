@@ -250,6 +250,8 @@ const CREW_PASS_FT = 4.5
 const CLIMB_NEAR_FT = 4
 /** Between a man coming over the boards and the next man there, coming or going (ft): they lean and carry a stick. */
 const PASS_FT = 3.4
+/** A bench's boards are climbed no further from its door than this (ft). */
+const BENCH_HALF_FT = 12
 /** From the bench to the ice (s). */
 const LAND_S = 0.75
 /** Skating through the penalty box's door (ft/s). */
@@ -771,6 +773,8 @@ interface PlayerPose {
   playerId: PlayerId | null
   /** How he moves on his way off (ft/s), null = not leaving: it carries on from his skating. */
   leaveV?: { x: number; z: number } | null
+  /** On his way off: the place along the boards that is his (ft). */
+  offX?: number | null
   /** On his way over the bench boards (climb.ts): since when (game s), the spot along them, and what is left of the way he came to it. */
   climb?: { id: string; way: ClimbWay; move: ClimbMove; t0: number; x: number; dx: Spring; dz: Spring } | null
   /** Just over the boards: how far he still is from where the play has him (ft, ft/s). */
@@ -837,7 +841,7 @@ interface GoalLight {
 const JOIN = { hl: 0.45, push: 45 }
 /** What a pose keeps from one frame to the next, beyond where he is and who he is (forgetBodies). */
 const BODY_PAST = [
-  'liveBlend', 'lap', 'leaveV', 'climb', 'join', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
+  'liveBlend', 'lap', 'leaveV', 'offX', 'climb', 'join', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
   'wallGive', 'wallSide', 'wallTurn', 'wallTurnV', 'netTie', 'netReach', 'nfReachW', 'nfCorr', 'swingW', 'lead', 'unseen',
 ] as const satisfies readonly (keyof PlayerPose)[]
 const LEG_BONES = ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const
@@ -3511,7 +3515,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // going on soon: up and to the door
         if (live && id !== null && soon.has(id) && f.spot.z > 0 && !f.walk && Math.hypot(f.pos.x - f.spot.x, f.pos.z - f.spot.z) < 0.1) {
           // (each to a place of his own along the boards: they climbed over out of one heap)
-          const d = { x: doorSpot(BENCH_GATE[team].x, this.goingOver(team, absT), PASS_FT), z: BENCH_Z - 0.6 }
+          const d = { x: doorSpot(BENCH_GATE[team].x, this.goingOver(team, absT).concat(this.goingOff(team === 'home' ? this.homePoses : this.awayPoses)), PASS_FT), z: BENCH_Z - 0.6 }
           this.goSpot.set(id, { team, x: d.x, t: absT })
           f.walk = { fx: f.pos.x, fz: f.pos.z, tx: d.x, tz: d.z, t0: absT, dur: Math.min(1.1, benchWalkS(f.pos.x, f.pos.z, d.x, d.z)) }
         }
@@ -7793,6 +7797,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (slot.id !== (pose.playerId as string | null)) this.updatePoseLabelForPlayer(pose, slot.id as PlayerId | null)
       const k = follow[r]!
       if (pose.mode !== 'departing' || dt === 0) pose.leaveV = null
+      if (pose.mode !== 'departing') pose.offX = null
       if (pose.mode !== 'play') pose.join = null
       if (pose.mode !== 'departing' && pose.climb?.way === 'off') pose.climb = null
       if (pose.mode === 'idle' || (pose.mode === 'departing' && dt === 0)) {
@@ -7842,7 +7847,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         pose.rig.visible = true
         // (beside a mate who is coming over the boards just there, not across his way)
-        const exitX = doorSpot(gate.x + ((pose.departSeq % 3) - 1) * 3, poses.filter((p) => p !== pose && p.rig.visible && (p.mode === 'arriving' || p.join) && p.worldZ.pos > RINK_HALF_W - 7).map((p) => p.worldX.pos).concat(this.goingOver(team, this.clockPos)), PASS_FT)
+        // (a place of his own among the men going off with him, near where he comes to the boards, and he keeps it: they climbed out of one heap)
+        const over = poses.filter((p) => p !== pose && p.rig.visible && (p.mode === 'arriving' || p.join) && p.worldZ.pos > RINK_HALF_W - 7).map((p) => p.worldX.pos).concat(this.goingOver(team, this.clockPos))
+        if (pose.offX == null) {
+          const mates = this.goingOff(poses, pose), wish = Math.max(gate.x - 7, Math.min(gate.x + 7, pose.worldX.pos + pose.vx * 0.12))
+          const free = doorSpot(wish, mates.concat(over), PASS_FT)
+          pose.offX = Math.abs(free - gate.x) <= BENCH_HALF_FT ? free : doorSpot(wish, mates, PASS_FT)
+        } else if (!pose.climb) for (const p of poses) {
+          // (two whose places lie the other way round than they come change places: they crossed at the rail)
+          if (p === pose || p.mode !== 'departing' || p.offX == null || p.climb || Math.abs(p.worldX.pos - pose.worldX.pos) < 0.5) continue
+          if ((p.worldX.pos - pose.worldX.pos) * (p.offX - pose.offX!) < 0) [p.offX, pose.offX] = [pose.offX!, p.offX]
+        }
+        const exitX = pose.offX!
+        // (somebody is coming over just there: he waits a stride back until the place is clear)
+        const wait = !pose.climb && over.some((x) => Math.abs(x - exitX) < PASS_FT - 0.6)
         if (pose.lap && dead && pose.departT < DEPART_WALK_MAX_S) {
           // the lap: to the far end of the bench, then along the boards past the men there
           const far = BENCH_CX[team] - (team === 'home' ? 1 : -1) * 13
@@ -7859,10 +7877,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           pose.lap = 0
         }
         // (he slows for the boards: his hand goes on the rail from there)
-        const upTo = RINK_HALF_W - CLIMB.startFt + 0.5
+        const upTo = RINK_HALF_W - CLIMB.startFt + (wait ? -2.5 : 0.5)
         // (by the boards but far along them from his bench, after a whistle, he skates to it first: he climbed over where he stood, 50 ft away)
         const soon = pose.departT < DEPART_WALK_MAX_S
-        const along = !pose.climb && Math.abs(pose.worldX.pos - exitX) > (soon && pose.worldZ.pos < gate.z - 0.3 ? 2.5 : CLIMB_NEAR_FT)
+        const along = !pose.climb && Math.abs(pose.worldX.pos - exitX) > (soon ? 1.2 : CLIMB_NEAR_FT) || (wait && soon)
         if (along || (!pose.climb && soon && pose.worldZ.pos < RINK_HALF_W - CLIMB.startFt)) {
           this.leave(pose, exitX, upTo, dt, simDt, puckWx, puckWz, DEPART_SPEED)
           if (along && pose.departT > DEPART_WALK_MAX_S + DEPART_TIMEOUT_S) {
@@ -7943,7 +7961,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           // (beside whoever is climbing over there already: two men the play has one behind the other started inside each other;
           // and beside the man he relieves, or they met head on a third of a second later)
           // (where each of them will be when he lands: a mate may still be on his way to this very door)
-          const at = doorSpot(this.goSpot.get(slot.id!)?.x ?? tx, atDoor.concat(this.goingOver(team, this.clockPos, slot.id!), poses.filter((p, j) => p !== pose && p.rig.visible && p.mode !== 'idle' && !entered.includes(j) && p.worldZ.pos + p.vz * LAND_S > RINK_HALF_W - 6).map((p) => p.worldX.pos + (slots[poses.indexOf(p)]!.mode === 'departing' ? 0 : p.vx * LAND_S))), PASS_FT)
+          const at = doorSpot(this.goSpot.get(slot.id!)?.x ?? tx, atDoor.concat(this.goingOver(team, this.clockPos, slot.id!), this.goingOff(poses, pose), poses.filter((p, j) => p !== pose && p.rig.visible && p.mode !== 'idle' && !entered.includes(j) && p.worldZ.pos + p.vz * LAND_S > RINK_HALF_W - 6).map((p) => p.worldX.pos + (slots[poses.indexOf(p)]!.mode === 'departing' ? 0 : p.vx * LAND_S))), PASS_FT)
           atDoor.push(at)
           // (from where he stands waiting on the bench)
           const from = this.bench?.[team].skaters.find((f) => f.id === slot.id && f.spot && f.spot.z > 0)?.pos.x ?? at
@@ -8040,7 +8058,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const at = [0.3, 0.6, 0.9, 1.2, 1.5], me = { x: p.worldX.pos, z: p.worldZ.pos, vx: p.vx, vz: p.vz }, c = p.climb
     if (c) return { ...me, path: at.map((t) => ({ t, x: c.x, z: RINK_HALF_W + (c.way === 'off' ? 1 : -1) * climbAt(c.way, c.move, this.clockPos - c.t0 + t).at })) }
     if (p.mode !== 'departing' || p.lap) return null
-    const g = BENCH_GATE[this.homePoses.includes(p) ? 'home' : 'away'], dx = g.x + ((p.departSeq % 3) - 1) * 3 - me.x, dz = RINK_HALF_W - 3 - me.z, d = Math.hypot(dx, dz), v = Math.min(HOP_SPEED, d / 0.6)
+    const g = BENCH_GATE[this.homePoses.includes(p) ? 'home' : 'away'], dx = (p.offX ?? g.x) - me.x, dz = RINK_HALF_W - 3 - me.z, d = Math.hypot(dx, dz), v = Math.min(HOP_SPEED, d / 0.6)
     return d < 0.5 ? null : { ...me, path: at.map((t) => { const k = Math.min(1, (v * t) / d); return { t, x: me.x + dx * k, z: me.z + dz * k } }) }
   }
   /** Where the play has everybody 0.2, 0.4 ... 1.2 s from now, by the clock's fifths of a second (one look at the play per fifth). */
@@ -8077,7 +8095,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const v = (pose.leaveV ??= { x: pose.worldX.vel / pb, z: pose.worldZ.vel / pb })
     const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos
     // (round whoever is in between: he went straight to the door through his mates. By the door they stand closer)
-    leaveStep(v, dx, dz, speed, LEAVE_ACCEL, simDt, (vx, vz) => wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx, vz }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 1.2 + Math.hypot(dx, dz) * 0.2)))
+    leaveStep(v, dx, dz, speed, LEAVE_ACCEL, simDt, (vx, vz) => wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx, vz }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 2.3 + Math.hypot(dx, dz) * 0.1)))
     const x = pose.worldX.pos + v.x * simDt, z = pose.worldZ.pos + v.z * simDt
     pose.worldX = { pos: x, vel: v.x * pb }
     pose.worldZ = { pos: z, vel: v.z * pb }
@@ -8118,6 +8136,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       else if (g.team === team && id !== but) out.push(g.x)
     }
     return out
+  }
+
+  /** The places along the boards of the men on their way off (`but` himself). */
+  private goingOff(poses: PlayerPose[], but?: PlayerPose): number[] {
+    return poses.flatMap((p) => p !== but && p.mode === 'departing' && p.offX != null ? [p.offX] : [])
   }
 
   /** Where each man who climbed off came down on the bench (ft along it). */
