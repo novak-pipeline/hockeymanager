@@ -165,6 +165,8 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - **Both hands have to reach** (`HANDLE_REACH`): where the bottom arm is too short for a stick lying on the puck, the top glove comes in
   sideways, never nearer his chest's middle than 1.3 ft and never backwards (stick over his thigh). 1.4 let the blade off the ice in 2% of frames,
   1.0 turned the forearm over. Left short, `fitHeldStick` turns the whole stick to the glove that fell short and the blade stands in the air.
+- **The stand-back changed on 25 December** (`CARRY_BACK`, `backStep` in carryAside.ts; engine-movement.md, "The lurch"): it may only drift now, 0.5 ft/s. The next
+  point describes its size and limits, which stay.
 - **He stands back from the puck** by what his blade overshoots, up to 2.3 ft (`carryStand`, `CARRY_STAND`; `?stand=0`), never nearer the boards
   than 3.2 ft or a man behind him than 3.4 ft (he looks 0.3 s ahead for one). Both blue lines, and the goal line within 7 ft of the middle, hold
   the puck to the engine's spot.

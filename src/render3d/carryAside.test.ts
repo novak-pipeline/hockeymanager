@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '@domain'
-import { asideStep, newAside } from './carryAside'
+import { asideStep, backStep, CARRY_BACK, newAside, newBack } from './carryAside'
 import { PuckPath } from './puckPath'
 import { HANDLE, handleSwing } from './stickhandle'
 
@@ -46,5 +46,36 @@ describe('a man near the carrier', () => {
     })
     for (const h of run(path(1))) { expect(h.across).toBeCloseTo(0, 6); expect(h.lift).toBeCloseTo(0, 6); expect(Math.abs(h.puck.x - 1.8)).toBeLessThan(0.25); expect(h.on).toBe(1) }
     expect(backs(run(path(0)).map((h) => h.across), 0.5)).toBeGreaterThan(4)
+  })
+})
+
+describe('a man standing back from his puck', () => {
+  /** `needs`: how far back his blade would have him at each moment. The stand and its speed at every step. */
+  const run = (secs: number, needs: (t: number) => number | null, room: (t: number) => number = () => 9, hard: (t: number) => number = () => 9) => {
+    const m = newBack(), s: number[] = [], v: number[] = []
+    for (let i = 0; i < secs / DT; i++) {
+      const was = m.s, n = needs(i * DT)
+      s.push(backStep(m, n === null ? null : n - m.s, room(i * DT), hard(i * DT), DT))
+      v.push((m.s - was) / DT)
+    }
+    return { s, v }
+  }
+  it('is not moved to and fro by a blade that goes out and in with his stride', () => {
+    const { s, v } = run(10, (t) => 1.2 + 0.7 * Math.sin(t * 11))
+    expect(Math.max(...v.map(Math.abs))).toBeLessThanOrEqual(CARRY_BACK.ftS + 1e-6)
+    expect(backs(s.slice(300), 0.15)).toBe(0)
+    expect(s[599]).toBeGreaterThan(0.9)
+  })
+  it('never starts or stops with a jerk, also when a man comes up behind him or the puck goes', () => {
+    for (const { v } of [run(8, () => 1.5, (t) => (t > 5 ? 0.2 : 9)), run(8, (t) => (t > 5 ? null : 1.5))]) {
+      const push = v.slice(1).map((x, i) => Math.abs(x - v[i]!) / DT)
+      expect(Math.max(...v.map(Math.abs))).toBeLessThanOrEqual(CARRY_BACK.giveS + 1e-6)
+      expect(Math.max(...push.slice(0, 460))).toBeLessThan(CARRY_BACK.giveS2 + 0.5)
+    }
+  })
+  it('does not stand in the man behind him', () => {
+    const { s } = run(6, () => 2, (t) => (t > 4 ? 0 : 9), (t) => (t > 4 ? 0.3 : 9))
+    expect(s[Math.round(4 / DT) - 1]).toBeGreaterThan(1.2)
+    expect(s[Math.round(4.5 / DT)]).toBeLessThanOrEqual(0.31)
   })
 })

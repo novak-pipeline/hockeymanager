@@ -192,8 +192,8 @@ import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { GAIN, keeps, startTake, stepTake, takeReach, type Take } from './takePuck'
-import { asideStep, newAside, type Aside } from './carryAside'
-export { CARRY_ASIDE } from './carryAside'
+import { backStep, CARRY_BACK, newBack, type Back, asideStep, newAside, type Aside } from './carryAside'
+export { CARRY_BACK, CARRY_ASIDE } from './carryAside'
 import { HANDLE_BODY, HANDLE, handleSwing, stickhandle, wantHandle, type Handled } from './stickhandle'
 import { PuckPath } from './puckPath'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
@@ -482,7 +482,8 @@ const GOAL_PUCK_KEY = '#goal'
 /** A puck about to be his: looked for this far ahead (s), drawn onto the blade over the last `easeS` by at most `pullFt`, the rest over
  *  `settleS` after; he reaches for it over `reachS`; a blade comes down no nearer than `nearFt`, so he eases back for it at `ftS` (least, most, per ft/s of his skating). */
 const CATCH = { lookS: 0.5, reachS: 0.42, easeS: 0.15, pullFt: 0.9, settleS: 0.25, nearFt: 4.2, ftS: [2.5, 5, 0.15] } as const
-const CARRY_STAND = { maxFt: 2.3, tauS: 0.2, ftS: 3, wallFt: 3.2, manFt: 3.4, giveS: 10 } as const
+/** Room behind a man who stands back from his puck: what he likes to have to a man and to the boards, and what he must have (ft). */
+const CARRY_STAND = { wallFt: 3.2, wallHardFt: 2, manFt: 3.4, hardFt: 2.8, giveS: 10 } as const
 const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
 /** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
 /** The net-front glove's reach eases on and off over this long (s). */
@@ -1365,26 +1366,42 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   carryHands = true
   /** Harness ?catch=0: no step back for a puck on its way, and it hops onto the blade as it is caught. */
   softCatch = true
-  private readonly standBack = new WeakMap<PlayerPose, number>()
+  private readonly standBack = new WeakMap<PlayerPose, Back>()
   private carryStand(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): number {
-    let s = this.standBack.get(pose) ?? 0
+    const m = this.standBack.get(pose) ?? newBack()
+    this.standBack.set(pose, m)
     const has = this.carryBack && id !== null && (this.lastSnap?.carrier as string | null) === id && pose.handle?.id === id && !pose.netTie
     const b = has ? this.bladePoint(pose) : null
-    if (b) {
-      const over = (b.x - px) * Math.sin(pose.angle) + (b.z - pz) * Math.cos(pose.angle) - HANDLE.aheadFt
-      s += Math.max(-CARRY_STAND.ftS * dt, Math.min(CARRY_STAND.ftS * dt, (over * dt) / CARRY_STAND.tauS))
-    } else if (this.softCatch && this.carryBack && id !== null && this.pickup?.id === id && this.lastSnap?.carrier === null && !pose.netTie) {
+    const bx = -Math.sin(pose.angle), bz = -Math.cos(pose.angle)
+    if (!has && this.softCatch && this.carryBack && id !== null && this.pickup?.id === id && this.lastSnap?.carrier === null && !pose.netTie) {
       // about to get it: the puck comes to him nearer than any stick comes down, so he is eased back by then
-      const m = this.pickup
-      const ahead = (m.x - m.mx) * Math.sin(pose.angle) + (m.z - m.mz) * Math.cos(pose.angle)
-      const want = Math.min(CARRY_STAND.maxFt, Math.max(0, CATCH.nearFt - ahead))
+      const u = this.pickup
+      const ahead = (u.x - u.mx) * Math.sin(pose.angle) + (u.z - u.mz) * Math.cos(pose.angle)
+      const want = Math.min(CARRY_BACK.maxFt, Math.max(0, CATCH.nearFt - ahead))
       const most = Math.min(CATCH.ftS[1], CATCH.ftS[0] + CATCH.ftS[2] * Math.hypot(pose.vx, pose.vz)) * dt
-      s += Math.max(-most, Math.min(most, ((want - s) * dt) / Math.max(dt, (m.at - this.clockPos) * 0.6)))
-    } else s -= CARRY_STAND.ftS * dt
-    s = Math.min(CARRY_STAND.maxFt, Math.max(0, s))
-    s = this.standRoom(pose, s, -Math.sin(pose.angle), -Math.cos(pose.angle), tx, tz, dt)
-    this.standBack.set(pose, s)
-    return s
+      const s = m.s + Math.max(-most, Math.min(most, ((want - m.s) * dt) / Math.max(dt, (u.at - this.clockPos) * 0.6)))
+      m.s = this.standRoom(pose, Math.min(CARRY_BACK.maxFt, Math.max(0, s)), bx, bz, tx, tz, dt)
+      m.v = 0
+      return m.s
+    }
+    // (a blade off the ice for a moment says nothing: he keeps to what it needed before)
+    const over = !has ? null : b ? (b.x - px) * Math.sin(pose.angle) + (b.z - pz) * Math.cos(pose.angle) - HANDLE.aheadFt : (m.mid ?? 0) - m.s
+    const need = CARRY_BACK.maxFt
+    return backStep(m, over, m.s || has ? this.roomAt(pose, need, bx, bz, tx, tz, [0, 0.3, 0.6, 0.9, 1.2], CARRY_STAND.manFt, CARRY_STAND.wallFt) : need, m.s ? this.roomAt(pose, need, bx, bz, tx, tz, [0], CARRY_STAND.hardFt, CARRY_STAND.wallHardFt) : need, dt)
+  }
+  /** Of `s` ft along (bx, bz) from (tx, tz), how much there is before the boards or a man there, now or `aheads` seconds on. */
+  private roomAt(pose: PlayerPose, s: number, bx: number, bz: number, tx: number, tz: number, aheads: readonly number[], manFt: number, wallFt: number): number {
+    const wall = nearestBoards(tx, tz), out = bx * wall.nx + bz * wall.nz
+    let room = out > 0.05 ? Math.min(s, Math.max(0, wall.dist - wallFt) / out) : s
+    for (const o of this.allPoses()) {
+      if (o === pose || !o.rig.visible || o.official) continue
+      for (const a of aheads) {
+        const dx = o.worldX.pos - tx + (o.vx - pose.vx) * a, dz = o.worldZ.pos - tz + (o.vz - pose.vz) * a
+        const along = dx * bx + dz * bz, side = Math.abs(dx * bz - dz * bx)
+        if (along > -1 && side < manFt) room = Math.min(room, along - Math.sqrt(manFt ** 2 - side ** 2))
+      }
+    }
+    return room
   }
   /**
    * And off to the side of it (docs/FILM-STUDY.md P1: 2.5 to 3 ft ahead, 1.5 to 2 ft to the forehand side). A stick is as long as it is: with
@@ -9682,7 +9699,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (meet && meet.id === id && id !== this.windupNow && pose.mode === 'play' && pose.rig.gripAxis.L && snap?.carrier === null) {
       const a = pose.angle
       // (where it will be from HIM as he gets it, not where it is on the ice: the blade is there waiting as he comes to it)
-      const sb = this.standBack.get(pose) ?? 0
+      const sb = this.standBack.get(pose)?.s ?? 0
       const dx = this.softCatch ? meet.x - meet.mx + Math.sin(a) * sb : meet.x - pose.worldX.pos
       const dz = this.softCatch ? meet.z - meet.mz + Math.cos(a) * sb : meet.z - pose.worldZ.pos
       const u = Math.min(1, Math.max(0, 1 - (meet.at - this.clockPos) / (this.softCatch ? CATCH.reachS : 0.3)))
