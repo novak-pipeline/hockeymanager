@@ -165,6 +165,8 @@ finished game, not inside `emitFrame`: that way nothing in the game can read it,
 - **Both hands have to reach** (`HANDLE_REACH`): where the bottom arm is too short for a stick lying on the puck, the top glove comes in
   sideways, never nearer his chest's middle than 1.3 ft and never backwards (stick over his thigh). 1.4 let the blade off the ice in 2% of frames,
   1.0 turned the forearm over. Left short, `fitHeldStick` turns the whole stick to the glove that fell short and the blade stands in the air.
+- **The stand-back changed on 25 December** (`CARRY_BACK`, `backStep` in carryAside.ts; engine-movement.md, "The lurch"): it may only drift now, 0.5 ft/s. The next
+  point describes its size and limits, which stay.
 - **He stands back from the puck** by what his blade overshoots, up to 2.3 ft (`carryStand`, `CARRY_STAND`; `?stand=0`), never nearer the boards
   than 3.2 ft or a man behind him than 3.4 ft (he looks 0.3 s ahead for one). Both blue lines, and the goal line within 7 ft of the middle, hold
   the puck to the engine's spot.
@@ -351,3 +353,13 @@ fall, a fight, a celebration, the low glove while he is one-handed or tied up. *
 - The butt at 60: more cases, each smaller. Seed 12: 23 -> 30 cases, 92 -> 100 pictures, largest 0.50 -> 0.40 ft. Seed 3: 37 -> 38, 119 -> 106, 0.48 -> 0.46. Those that start over 0.3 s after the release,
   as the pose hands back: 6 -> 12 and 11 -> 13.
 - Films of the committed code at an even 60 (seed 3, p13 at 110.0, p15 at 98.75): `K:/Hockey Game/build/next-level/3/snap-1225/`. No choppy film of the committed code yet.
+
+**After the window (25 Dec, 05:00-06:00).**
+- Choppy films of the committed code hold (`snap-1225/choppy_p37.jpg`, `choppy_p18.jpg`, `choppy_p24.jpg`; job 4's real picture times, a 75 ms picture ending on the release). With real times the old faults are
+  smaller (blade 1.9 ft in a picture) than in `--pace=choppy` (5 ft), which is harsher than the PC was.
+- **The hand-back** (`3a253cdd`): `outS` in `PASS_MOVES` 1.4 times as long (tuned on seed 3; at 1.8 a snap or a touch lost its follow-through). Around passes, old code / snap fix / with this:
+  seed 12 at 60 butt jumps 23 / 30 / 23 (92 / 100 / 63 pictures), top glove off 4 / 6 / 2; seed 12 choppy butt 20 / 19 / 15; seed 7 choppy butt 11 / 7 / 7. Blade and turn jumps stay at 0 on
+  all three. Cost: forearm in trunk 1.9 / 1.3 / 1.9% over 24 passes; stick in trunk stays at 1.8% (old 0.8).
+- **The top glove, traced** (job 6 owns `LastWord.step` and makes the change): it never lets go (`on` 1.00 throughout). p6 at 206.37 and p35 at 231.08: the wrist's own limit; with only that limit lifted
+  0.71 -> 0.12 and 0.34 -> 0.12 ft, but p6's hand then goes 0.73 ft in one picture, so the hand has to follow the drawn stick. p36 at 273.04 (1.01 -> 0.47): the stick is eased up to 1.59 ft away
+  from where the arm reaches, `short` is worked out before that step.

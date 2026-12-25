@@ -68,6 +68,16 @@ describe('the stick through a pass', () => {
   it('nor as the puck leaves him and the hold under the pass is another one all at once', () => {
     for (const move of ['sweep', 'snap', 'backhand'] as const) for (const aim of [-0.8, 0.5, 1.6]) expect(most(move, aim, 0, true).blade, `${move} ${aim}`).toBeLessThan(0.7)
   })
+  it('and he lets go of it slowly: the hold it goes back to may be feet away', () => {
+    for (const move of Object.keys(PASS_MOVES) as PassMove[]) {
+      const w = (u: number): number => passPose(move, u, 0.5, PASS_SPOT)?.w ?? 0
+      let most = 0
+      for (let u = 0; u < passSpan(move)[1]; u += 1 / 60) most = Math.max(most, w(u) - w(u + 1 / 60))
+      expect(most, move).toBeLessThan(0.085)
+      // (not before he has followed through)
+      expect(w(0.12), move).toBeGreaterThan(0.98)
+    }
+  })
   it('nor when his blade is off the ice as he begins or ends', () => {
     for (const move of ['sweep', 'backhand', 'saucer'] as const) for (const up of [0.9, 1.1, 1.6]) expect(most(move, 0.8, up).blade, `${move} from ${up} ft up`).toBeLessThan(0.7)
   })

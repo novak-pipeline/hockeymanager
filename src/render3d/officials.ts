@@ -16,6 +16,7 @@
  * Every spot is then pushed clear of the skaters (`clearSpot`) and kept inside the boards.
  */
 import { clampToRink } from './math'
+import { wayRound, type OnIce } from './wayRound'
 
 export type OfficialRole = 'L1' | 'L2' | 'R1' | 'R2'
 export interface Spot { x: number; z: number }
@@ -133,7 +134,7 @@ export function simFacingOf(a: number): number {
 }
 
 /** How an official gets about: seconds he reads the play ahead, how he pushes and coasts (ft/s²), and his cruise (ft/s). */
-export const PACE = { aheadS: 1.5, push: 8, hurry: 15, coast: 6.5, slow: 8.5, top: 23, restFt: 2.5, tripS: 3.6, roomFt: 9 } as const
+export const PACE = { aheadS: 1.5, push: 8, hurry: 15, dodge: 26, coast: 6.5, slow: 8.5, top: 23, restFt: 2.5, tripS: 3.6, roomFt: 9 } as const
 
 /** His own way over the ice: where he is, how fast, whether he is off to a new spot, and the way he stands turned. */
 export interface Walk { x: number; z: number; vx: number; vz: number; going: boolean; run: boolean; face: number; turning: boolean }
@@ -157,7 +158,7 @@ export function cruiseFor(d: number, inS?: number): number {
  * One step toward (tx, tz) the way a man on skates gets there: he pushes off, cruises and coasts in, and never turns on
  * the spot at speed. Standing, he does not chase a spot that has only moved a little (`rest` ft).
  */
-export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: boolean, rest: number, dt: number, others: ReadonlyArray<Spot & { lone?: boolean }> = []): void {
+export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: boolean, rest: number, dt: number, others: ReadonlyArray<Spot & { lone?: boolean }> = [], players: ReadonlyArray<OnIce> = []): void {
   if (!(dt > 0)) return
   const dx = tx - w.x
   const dz = tz - w.z
@@ -183,8 +184,13 @@ export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: b
     ex += (ox - oz * 0.6) * push
     ez += (oz + ox * 0.6) * push
   }
+  // (a player who is about to skate into him: out of his way in good time, off a stand too. Counted only from where the player was,
+  // and only while the official was moving himself, he was skated through)
+  const by = players.length ? wayRound({ x: w.x, z: w.z, vx: w.vx + ex, vz: w.vz + ez }, players) : null
+  const out = by !== null && Math.hypot(by.x, by.z) > 0.5
+  if (out) { ex += by.x; ez += by.z }
   const e = Math.hypot(ex, ez)
-  const most = (hurry ? PACE.hurry : want > v ? PACE.push : coast * 1.5) * dt
+  const most = (out ? PACE.dodge : hurry ? PACE.hurry : want > v ? PACE.push : coast * 1.5) * dt
   const k = e > most ? most / e : 1
   w.vx += ex * k
   w.vz += ez * k
