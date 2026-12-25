@@ -158,3 +158,23 @@ a cup that moves with the hand (it stays put when the shoulders turn).
 
 **Next (the last piece):** faces and long hair of the nearest rows. Long hair is a smooth hood; the faces are gaunt and the women's look like men's.
 Folded arms on thin people still crumple the sleeve at the cuffs.
+
+## Round 5 (the last): women, children, ages, long hair
+
+- **Faces** (`own_face` in `people.py`): a woman's has a narrow jaw and small chin, a round forehead without a ridge, a small short nose, full cheeks, larger
+  eyes; a child's is shorter and rounder still. `full` fills the hollow between cheekbone and jaw on everybody. Ages: grown, `mid`
+  (lighter folds, grey hair on three in ten), `old`, `kid`. The paint knows them by `kindOf(...).w` = woman + 2 x age (0 grown, 1 old, 2 child, 3 mid): softer
+  shades, thinner brows, a stronger lash line and coloured lips on women.
+- **Sixteen people:** two more children, a girl with long hair (k2) and an older child in a wool hat (k3).
+- **Long hair** (`locks_mesh`, `ribbon`): two layers of flat locks, each from the parting over the skull, then down over the shoulder in front or down the back, no two
+  the same width or length, each ending in a point. The cap of hair under them is thin. `over_clothes` lifts a lock that ends inside a collar, scarf or
+  shirt out through it, in every pose. The painted strands fall to both sides of the parting (`kind.z` = 3).
+- **File:** `people.bin` 9.4 MB (was 7.7): two people more, and the locks. A full rebuild takes about 45 minutes on a busy PC.
+
+**Cost, round 5** (crowd on minus off, high, median / quietest tenth, ms, busy PC): net .45 / .25, by the glass .32 / .29, near rows .39 / .30; wide .19 / .46 and the
+long lens were lost in noise. Low, quiet PC: wide .03 / .02, net .06 / .06.
+
+**Close shots:** the front rows hold up at the glass, sharp, at the size of the `faces` view (a head about 100 pixels high in a 1080 picture). A single face filling the
+picture still does not: skin is one colour with painted features, hands are coarse. Keep those out of focus.
+
+**Left as they are:** sleeves of folded arms crumple on thin people; a lock on the chest seen from the side is one flat strip with a point.
