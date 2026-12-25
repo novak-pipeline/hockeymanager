@@ -277,7 +277,7 @@ export function endzoneChooseEnd(
  * Compute camera world-position and look-at for each preset.
  *
  * broadcast  — elevated side view with damped x-follow of the puck.
- * overhead   — true top-down, rink fills frame (y ≈ 110).
+ * overhead   — true top-down, as high as it takes to have both nets in the picture (overheadFraming).
  * endzone    — behind the current attacking net; endzoneActiveSide must be
  *              updated separately via endzoneChooseEnd before calling.
  * follow     — behind-and-above the puck carrier along their velocity vector;
@@ -309,10 +309,7 @@ export function cameraTargetFor(
     }
 
     case 'overhead': {
-      // True top-down — camera directly above center, looking straight down.
-      // Slight x-follow so long-side rushes stay visible (10% amplitude, heavy damping applied by caller).
-      const fx = puckWx * 0.10
-      return { px: fx, py: 110, pz: 0, lx: fx, ly: 0, lz: 0 }
+      return overheadFraming(puckWx, 2.35)
     }
 
     case 'endzone': {
@@ -344,14 +341,33 @@ export function cameraTargetFor(
       const bx = wx - Math.sin(angle) * backDist
       const bz = wz - Math.cos(angle) * backDist
       // Clamp camera inside rink bounds (boards at ±101ft X, ±43.5ft Z)
-      const clampedBx = Math.max(-101, Math.min(101, bx))
-      const clampedBz = Math.max(-43.5, Math.min(43.5, bz))
+      // (round the corners too: square ones put it 11 ft behind the glass there)
+      const { x: clampedBx, z: clampedBz } = clampToRink(bx, bz, -1)
       return {
         px: clampedBx, py: upY, pz: clampedBz,
         lx: wx, ly: 1, lz: wz
       }
     }
   }
+}
+
+/** Half the ice the overhead picture always has, wherever it stands: both goal lines and the nets behind them (ft). */
+const OVERHEAD_HALF_FT = 93.5
+/** ... and as far as it needs to see at the end the play is in: the boards and a little of what is behind them (ft). */
+const OVERHEAD_END_FT = 104
+
+/**
+ * The overhead camera for a picture this wide: straight down. At 110 ft a 2.35 : 1 picture had the whole rink; the match picture is up to 16 : 9
+ * since December and lost 19 ft at each end, the nets with the men round them. It goes up only as far as both nets need, so the men stay
+ * as big as they can be, and drifts toward the play for the ice behind the net.
+ */
+export function overheadFraming(focusX: number, aspect: number): CameraTarget {
+  const across = Math.tan((cameraFovFor('overhead') * Math.PI) / 360) * Math.max(0.5, aspect)
+  const py = Math.max(110, OVERHEAD_HALF_FT / across)
+  const travel = Math.max(0, OVERHEAD_END_FT - py * across)
+  const most = Math.max(10, travel)
+  const fx = Math.max(-most, Math.min(most, focusX * Math.max(0.1, travel / 60)))
+  return { px: fx, py, pz: 0, lx: fx, ly: 0, lz: 0 }
 }
 
 /** Vertical field of view (degrees) per camera preset — broadcast is a long lens. */

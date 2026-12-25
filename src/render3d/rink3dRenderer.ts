@@ -42,6 +42,7 @@ import {
   jerseyNumber,
   extractCues,
   cameraTargetFor,
+  overheadFraming,
   endzoneChooseEnd,
   puckCarriedOffset,
   puckTrackStep,
@@ -323,6 +324,9 @@ const BENCH_TURNS = 4
 /** ...and from the wide camera, where a man there fills less than this share of the picture's height: his head is a few dots. */
 const BENCH_TURNS_FAR = 10
 const BENCH_FAR_SHARE = 0.2
+
+/** From straight above a name plate stands this far clear of the man (px; his ring is 15 round him). */
+const OVERHEAD_PLATE_PX = 16
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -2729,7 +2733,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       v.set(p.worldX.pos, p.labelY, p.worldZ.pos).project(this.camera)
       if (v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02) continue // behind the camera / off screen
       const ax = ((v.x + 1) / 2) * W
-      const ay = ((1 - v.y) / 2) * H
+      // (from straight above, a plate over his head would lie on him: it goes up past the ring)
+      const ay = ((1 - v.y) / 2) * H - (this.camPreset === 'overhead' ? OVERHEAD_PLATE_PX : 0)
       const isC = p === carrier
       ctx.font = isC ? '700 13px Arial, sans-serif' : '600 12px Arial, sans-serif'
       const w = Math.ceil(ctx.measureText(p.labelText!).width) + 16
@@ -4477,6 +4482,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const gs = this.goalSeq && this.camPreset === 'broadcast' ? this.goalSeqTarget() : null
     if (gs) return gs
     if (this.camPreset === 'broadcast') return broadcastFraming(this.playFocusX, this.playFocusZ, this.leadX, this.camera.aspect)
+    if (this.camPreset === 'overhead') return { ...overheadFraming(this.playFocusX, this.camera.aspect), fov: cameraFovFor('overhead') }
     const t = cameraTargetFor(this.camPreset, this.playFocusX, {
       endzoneActiveSide: this.endzoneActiveSide,
       carrierAngle: this.followHead.yaw,
@@ -4522,12 +4528,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.lookY = snapSpring(target.ly)
     this.lookZ = snapSpring(target.lz)
     this.fov = snapSpring(target.fov)
-    this.arena.setCeilingVisible(this.camPreset !== 'overhead')
     this.applyFov(this.fov.pos)
     this.camera.position.set(target.px, target.py, target.pz)
-    // top-down: screen-up = far boards (+Z), matching the broadcast orientation
-    this.camera.up.set(0, this.camPreset === 'overhead' ? 0 : 1, this.camPreset === 'overhead' ? 1 : 0)
+    this.fromAbove()
     this.camera.lookAt(target.lx, target.ly, target.lz)
+  }
+
+  /**
+   * Looking straight down (the overhead preset, but not a cutaway or a replay shown in it): the roof and all that hangs from it is out of
+   * the way, and up in the picture is the far boards (+z), as from the broadcast camera. Every other picture has its roof, and is level.
+   */
+  private fromAbove(top = this.camPreset === 'overhead' && !this.shot): boolean {
+    this.arena.setCeilingVisible(!top)
+    this.camera.up.set(0, top ? 0 : 1, top ? 1 : 0)
+    return top
   }
 
   private applyFov(f: number): void {
@@ -10301,7 +10315,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Angular-speed guard: no preset may swing its view faster than this.
     let lx = this.lookX.pos
     let lz = this.lookZ.pos
-    if (this.camPreset !== 'overhead') {
+    if (!this.fromAbove()) {
       const cap = capLookYaw({ x: this.camX.pos, z: this.camZ.pos }, { x: lx, z: lz }, this.lastCamYaw, dt, MAX_CAM_YAW_RATE[this.camPreset])
       lx = cap.x
       lz = cap.z
@@ -10402,7 +10416,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Put the camera at `p` (a pose the camera behaviours chose). */
   private applyPose(p: CamPose): void {
     this.applyFov(p.fov)
-    this.camera.up.set(0, 1, 0)
+    this.fromAbove(false)
     this.camera.position.set(p.px, p.py, p.pz)
     this.camera.lookAt(p.lx, p.ly, p.lz)
     this.camLook = { x: p.lx, y: p.ly, z: p.lz }
