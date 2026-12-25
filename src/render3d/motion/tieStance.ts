@@ -106,7 +106,7 @@ export class TieStance {
 }
 
 /** His leg to an ankle at `at` (world) with the boot as `fq` has it, his knee on the side it is on. Moves `at` within his reach. */
-function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion): void {
+export function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion): void {
   const B = rig.bones, d = rig.dims, thigh = B[`thigh_${h}`], shin = B[`shin_${h}`], foot = B[`foot_${h}`]
   _hip.setFromMatrixPosition(thigh.matrixWorld)
   _knee.setFromMatrixPosition(shin.matrixWorld)

@@ -62,6 +62,9 @@ export const CORE = {
   turnAir: 13,
   /** Under the first speed his skates are pinned; over the second they run (ft/s). */
   stand: [1.7, 2.6],
+  /** Gaining speed over this (ft/s) he steps off, and the step lands this far ahead of him (s of his speed). */
+  setOff: 0.7,
+  stepLead: 0.12,
 } as const
 
 interface Leg {
@@ -186,6 +189,8 @@ interface Man {
   posture: Spring
   lead: Spring
   trunk: Spring
+  /** How far his hips are let down because a leg is too short (ft). */
+  short: Spring
   /** The most height the skates allowed his hips last frame (ft). */
   top: number
   crossDir: number
@@ -270,7 +275,7 @@ export class SkatingCore {
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
         vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), back: false, backW: s0(), travel: 0,
-        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
+        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
     const m: 1 | -1 = rig.rightHanded ? -1 : 1
@@ -451,7 +456,8 @@ export class SkatingCore {
     s.top = Math.max(1.5, top)
     // (his hips come down to it, they are not snatched down: a leg may be a touch short for a moment)
     if (snap) { hy = Math.min(hy, s.top); s.hy[0] = hy }
-    else hy = Math.min(hy, s.top + 0.6)
+    // (nor does a leg that runs out snatch them: they gather speed downward like any weight, and the skate gives)
+    else hy -= spring(s.short, Math.max(0, hy - s.top - 0.6), 0.05, EASE.ft)
 
     // ── the trunk, as directions in his own frame ──
     const look = spring(s.look, clamp(m * i.look + LEAD.look * s.turn[0], -1.7, 1.7), 0.07)
@@ -552,17 +558,25 @@ export class SkatingCore {
       const out = l.u >= 0 && Math.hypot(l.pin.x - at.x, l.pin.z - at.z) > 0.7
       // (his leg is out: the skate leaves the ice, it is not dragged after him)
       if (out && !o.up) l.letGo = true
-      if (slow > CORE.stand[1] || l.u >= TOE_OFF || out) { l.hold = Math.max(0, l.hold - dt / 0.22); if (l.hold <= 0) { l.pin = null; l.step = -1 } }
+      const off = Math.hypot(l.pin.x - at.x, l.pin.z - at.z)
+      // setting off he steps: the skate furthest behind opens first and lands ahead of him, and the one he stood on is picked up once
+      // the first is down and his hips are past it. It is never let go while the other is in the air.
+      const free = !o.up && o.step < 0 && o.round < 0
+      if ((slow > CORE.stand[1] && l.step < 0) || l.u >= TOE_OFF || out) {
+        if (l.u < 0 && l.round < 0 && free && off > 0.35 && l.hold >= 1) l.round = 0
+        if (o.step < 0 || l.u >= 0 || off > 0.9) l.hold = Math.max(0, l.hold - dt / 0.22)
+        if (l.hold <= 0) { l.pin = null; l.step = -1 }
+      }
       else {
         l.hold = c.snap ? 1 : Math.min(1, l.hold + dt / 0.2)
-        const off = Math.hypot(l.pin.x - at.x, l.pin.z - at.z)
-        if (l.u < 0 && l.step < 0 && o.step < 0 && l.hold >= 1 && (off > 0.45 || Math.abs(wrap(l.pin.yaw - home)) > 0.55)) { l.step = 0; l.from = { ...l.pin } }
+        const leaves = slow > CORE.setOff && s.along[0] > 2 && off > 0.08 && !o.up && (!o.pin || off >= Math.hypot(o.pin.x - (o.goal ?? o.pin).x, o.pin.z - (o.goal ?? o.pin).z) - 0.05)
+        if (l.u < 0 && l.step < 0 && o.step < 0 && (l.hold >= 1 || leaves) && (leaves || off > 0.45 || Math.abs(wrap(l.pin.yaw - home)) > 0.55)) { l.step = 0; l.from = { ...l.pin } }
         if (l.step >= 0) {
-          l.step += dt / 0.36
+          l.step += dt / mix(0.36, 0.3, sm((slow - CORE.setOff) / 3))
           // (up first, then across, then down)
           const w = sm((l.step - 0.26) / 0.48)
           // (once over its place it goes straight down: it does not follow him while it lands)
-          if (l.step < 0.76) l.pin = { x: mix(l.from.x, at.x, w), z: mix(l.from.z, at.z, w), yaw: l.from.yaw + wrap(home - l.from.yaw) * w }
+          if (l.step < 0.76) l.pin = { x: mix(l.from.x, at.x + s.vx * CORE.stepLead, w), z: mix(l.from.z, at.z + s.vz * CORE.stepLead, w), yaw: l.from.yaw + wrap(home - l.from.yaw) * w }
           lift = Math.max(lift, 0.26 * sm(l.step / 0.3) * sm((1 - l.step) / 0.3))
           if (l.step >= 1) l.step = -1
         }
