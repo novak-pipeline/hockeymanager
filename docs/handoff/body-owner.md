@@ -77,3 +77,9 @@ solve. The blade keeps its place when the shoulders move; an arm that cannot rea
   for where the hips are going, and chest against pelvis is held in the same range.
 - `?body=` also picks the player model in the harness (whole, bought, own): the value 1 is ours only.
 - Known gap: on a seek (dt = 0) nothing of this runs, so the first still after a jump is the pose without limits.
+
+## To pass before it goes on (nothing run yet)
+- `body-truth.mjs`, seed 3, from 60 s, 1200 s: base before round 9, 575f911e, merged with the switch off, merged with `?body=1`.
+- `stick-snap.mjs` (job 3, 31b9781e on their branch): `--seeds=3,5,7`, with `--pace=60`, `30`, `20` and `choppy`, with and without `--q=body=1`, and once
+  with `--q=quality=3`. Max's picture was choppy; every meter so far ran at an even 60 at full quality, so the body needs the same uneven run.
+- Jank meter seeds 3, 5, 7, 11, 13 and clip-through, against the base on the same tree.
