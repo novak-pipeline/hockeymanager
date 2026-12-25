@@ -388,3 +388,12 @@ Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet windo
 ## The automatic quality coming back up (25 December 2026)
 
 `autoQuality.ts`, off by default (`qualityClimbs`): down as before; up one step at a cut after 90 calm seconds, the loop under 9 ms, and three times as long a wait after a step that did not hold. Not yet seen working in a real match: the PC was too full for 57 pictures a second. `electron-quiet.mjs --parts=climb` tries it.
+
+## The first goal's freeze in Electron, and its cure (25 December 2026)
+
+- What it is: the first time a graphic of a new shape is drawn, Chromium's drawing thread waits for Windows' shader compiler (`D3DCompile`). 32 of Skia's programs at the first goal (66 compiler calls): 12 for the goal tag, 20 for the lower third, where 162 of a 260 ms picture is that wait (trace `build/next-level/4/r13/goalb-cards.json`). The page's own thread is free then: not the fonts, React, the portraits, the replay or the 3D.
+- Electron keeps these programs in memory only (it makes no `GrShaderCache` folder), so the first goal after every start of the game pays, not only the first ever.
+- The cure, off by default: `WarmCards.tsx` plays the real graphics one after another at a hundredth of their strength while the match opens (about 5 s). `localStorage hockeyMatchWarmCards = on`. All of them at once left 7 programs for the goal, one after another leaves 2.
+- Loaded PC, longest picture just after the lower third: 267, 279 and 288 ms as the game is; 58 warmed one after another (one run); 125 without soft shadows (one run); 54 with the graphics hidden (one run). The quiet run decides.
+- Not cured by it: the replay's start, 130 to 590 ms in our own loop, and the way back from it, about 200 ms (loaded PC); both under the wipe.
+- `electron-quiet.mjs`: goal runs cards, warm, plain, hidden, then repeats if there is time; `--trace=` writes Chromium's trace of the goal.

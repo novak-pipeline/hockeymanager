@@ -21,6 +21,8 @@ const server = createServer((q, r) => { const p = decodeURIComponent(new URL(q.u
   if (p.includes('..') || !existsSync(file)) return r.writeHead(404).end(); r.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file)) }).listen(0, '127.0.0.1')
 await new Promise((r) => server.once('listening', r))
 const q = (xs, k) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * k))] : NaN }, n1 = (x) => (Number.isFinite(x) ? x.toFixed(1) : '-'), T0 = Date.now(), say = (s) => console.log(`${String(Math.round((Date.now() - T0) / 1000)).padStart(4)} s  ${s}`)
+/** The quiet is ten minutes: what is only a repeat is left out when the start is behind. */
+const past = (s) => !quick && Date.now() - T0 > s * 1000
 const made = [], folder = () => { const d = mkdtempSync(join(tmpdir(), 'electron-quiet-')); made.push(d); return d }
 let hz = 0
 
@@ -30,7 +32,8 @@ async function open(prof, at, pacing, body, quality = 'high', store = {}) {
   writeFileSync(main, `const { app, BrowserWindow, screen } = require('electron'); app.setPath('userData', ${JSON.stringify(join(prof, 'data'))})
 app.whenReady().then(() => { const right = Math.max(...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width)), k = screen.getPrimaryDisplay().scaleFactor
 const w = new BrowserWindow({ x: right + 80, y: 40, width: Math.round(1920 / k), height: Math.round(1080 / k), frame: false, show: false, enableLargerThanScreen: true, skipTaskbar: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } })
-w.webContents.setAudioMuted(true); w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); w.loadURL('about:blank') }); app.on('window-all-closed', () => app.quit())`)
+w.webContents.setAudioMuted(true); w.setOpacity(0); w.setIgnoreMouseEvents(true); w.showInactive(); w.loadURL('about:blank') }); app.on('window-all-closed', () => app.quit())
+setInterval(() => { try { process.kill(${process.pid}, 0) } catch { app.exit() } }, 2000) // (this tool was stopped: its window goes too)`)
   const app = await _electron.launch({ executablePath: 'K:/Hockey Game/node_modules/electron/dist/electron.exe', args: [main, '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'], env: { ...process.env, HOCKEY_USER_DATA: join(prof, 'data'), HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1' } })
   try {
     const page = await app.firstWindow()
@@ -60,9 +63,11 @@ try {
   if (parts.includes('goal')) {
     const A = folder(), sum = []
     for (const [run, prof] of [['cards', A], ['warm', folder()], ['plain', folder()], ['hidden', folder()], ['cards again', A], ['warm again', folder()]].filter(([run]) => !only || only.includes(run))) {
+      if (/again/.test(run) && past(210)) { say(`${run}: left out, no time`); continue }
       await open(prof, 470, 'fastest', async (page, app) => {
         if (CSS[run]) await page.addStyleTag({ content: CSS[run] })
         const goal = await page.evaluate(() => window.__r3dViewer.timeline.goals[0].absT)
+        await page.waitForFunction(() => !document.querySelector('[data-warm-cards]'), null, { timeout: 60000, polling: 100 })
         for (const pass of quick || run !== 'cards' ? [1] : [1, 2]) {
           await page.evaluate((s) => { const R = window.__r3dViewer; R.seekFraction(s / R.timeline.duration); R.play() }, goal - 4)
           await page.waitForTimeout(400)
@@ -89,7 +94,7 @@ try {
   }
   if (parts.includes('pace')) {
     const all = { steady: [], fastest: [] }, P = folder()
-    for (let i = 0; i < rounds; i++) for (const pacing of i % 2 ? ['fastest', 'steady'] : ['steady', 'fastest']) await open(P, 80, pacing, async (page) => {
+    for (let i = 0; i < rounds; i++) for (const pacing of i % 2 ? ['fastest', 'steady'] : ['steady', 'fastest']) if (i && past(430)) say(`${pacing}, second round: left out, no time`); else await open(P, 80, pacing, async (page) => {
       await page.waitForTimeout(quick ? 2000 : 5000)
       await page.evaluate(() => { window.__rows.length = 0 }); await page.waitForTimeout(secs * 1000)
       const { rows, share, on } = await page.evaluate(() => ({ rows: window.__rows.slice(), share: window.__r3dViewer.steady.share, on: window.__r3dViewer.steadyPace }))

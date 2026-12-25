@@ -13,8 +13,10 @@ import { BenchCam } from './StoryOverlays'
 
 /** Off until the quiet run has measured it: localStorage hockeyMatchWarmCards = on. */
 export const warmCardsOn = (): boolean => { try { return localStorage.getItem('hockeyMatchWarmCards') === 'on' } catch { return false } }
-/** Up this long (ms): the faces come from disk, and the compiler takes under half a second. */
-const HOLD_MS = 2500
+/** Each step up this long (ms): in, still, and out with the next one's coming, as in the game (a graphic that shares its layer with others is drawn with other programs). */
+const STEP_MS = 700
+/** Which cues are up at each step (their places in warmCues); after the last the bench cam and the replay's wipe. */
+const STEPS: readonly (readonly number[])[] = [[0, 1], [2], [3], [4], [5]]
 
 export function warmCues(ctx: BroadcastContext): OverlayCue[] {
   const ids = Object.keys(ctx.players), on = (side: 'home' | 'away'): string[] => ids.filter((id) => ctx.players[id]!.side === side).slice(0, 5)
@@ -28,32 +30,33 @@ export function warmCues(ctx: BroadcastContext): OverlayCue[] {
     { kind: 'milestone', playerId: man, title: 'GOAL', detail: '1' },
     { kind: 'faceoffLines', home, away },
   ]
-  return data.map((d, i) => ({ channel: 'overlay', id: `warm${i}`, clock: 'game', at: 0, holdMs: HOLD_MS, priority: 1, data: d }))
+  return data.map((d, i) => ({ channel: 'overlay', id: `warm${i}`, clock: 'game', at: 0, holdMs: STEP_MS, priority: 1, data: d }))
 }
 
 export function WarmCards(props: { ctx: BroadcastContext; bounds: { w: number; h: number } }): JSX.Element | null {
   const { ctx, bounds } = props
-  const [up, setUp] = useState(warmCardsOn)
-  const ready = up && bounds.w > 0 && Object.keys(ctx.players).length > 0
+  const [step, setStep] = useState(() => (warmCardsOn() ? 0 : STEPS.length + 1))
+  const ready = step <= STEPS.length && bounds.w > 0 && Object.keys(ctx.players).length > 0
   useEffect(() => {
     if (!ready) return
     // (the clock starts when it has been drawn: opening a match keeps the page busy for seconds)
     let t: ReturnType<typeof setTimeout> | undefined
-    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { t = setTimeout(() => setUp(false), HOLD_MS) }) })
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => { t = setTimeout(() => setStep((s) => s + 1), STEP_MS) }) })
     return () => { cancelAnimationFrame(raf); clearTimeout(t) }
-  }, [ready])
+  }, [ready, step])
   if (!ready) return null
-  const cues = warmCues(ctx), middle = (): { x: number; y: number } => ({ x: bounds.w / 2, y: bounds.h / 2 })
-  // (the faceoff plate gives way to the other cards: a layer of its own)
-  const layer = (live: OverlayCue[]): JSX.Element => <BroadcastOverlayLayer ctx={ctx} live={live} projector={null} bounds={bounds} tagFallback={middle} />
+  const cues = warmCues(ctx), last = step === STEPS.length
   return (
-    <div aria-hidden style={{ position: 'absolute', inset: 0, opacity: 0.01, willChange: 'opacity', pointerEvents: 'none' }}>
+    <div aria-hidden data-warm-cards style={{ position: 'absolute', inset: 0, opacity: 0.01, willChange: 'opacity', pointerEvents: 'none' }}>
       <div className="bc-layer">
-        {layer(cues.filter((c) => c.data.kind !== 'faceoffLines'))}
-        {layer(cues.filter((c) => c.data.kind === 'faceoffLines'))}
-        <BenchCam ctx={ctx} beat={{ id: 'warm', channel: 'bench', kind: 'debut', at: 0, holdS: 1, side: 'home', title: 'BENCH', text: 'First shift', playerId: Object.keys(ctx.players)[0]! }} />
+        <BroadcastOverlayLayer ctx={ctx} live={(STEPS[step] ?? []).flatMap((i) => cues[i] ?? [])} projector={null} bounds={bounds} tagFallback={() => ({ x: bounds.w / 2, y: bounds.h / 2 })} />
+        {last && (
+          <div className="st-in">
+            <BenchCam ctx={ctx} beat={{ id: 'warm', channel: 'bench', kind: 'debut', at: 0, holdS: 1, side: 'home', title: 'BENCH', text: 'First shift', playerId: Object.keys(ctx.players)[0]! }} />
+          </div>
+        )}
       </div>
-      <ReplayWipe ctx={ctx} side="home" onStart={() => undefined} onDone={() => undefined} />
+      {last && <ReplayWipe ctx={ctx} side="home" onStart={() => undefined} onDone={() => undefined} />}
     </div>
   )
 }
