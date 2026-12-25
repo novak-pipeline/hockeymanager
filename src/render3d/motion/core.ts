@@ -74,6 +74,10 @@ export const CORE = {
   sit: [0.6, 0.1],
   /** Riding between his pushes he stands up out of his seat: by this share of it, and this slowly (half-life, s). */
   rest: [0.5, 0.55],
+  /** Alone on the puck and not gaining speed he stands up over it: by this much posture, this share of his seat and his lean; with a man on him he
+   *  gets down over it by this much (ft; his hips and knees only: with his back too, every pass he made then lifted it again). This slowly (half-life, s). Gaining speed faster than the first (ft/s²) he goes down to it, all of it at the second. */
+  gear: [0.3, 0.75, 0.14, 0.4],
+  gearFt: [1, 4],
   /** How far his back goes down into each push (rad), and by when in the push it is up again (0..1 of the stride). */
   beat: [0.06, 0.7],
   /** At full speed his back goes further down while he strides: by this much (rad), from the first speed to the second (ft/s). NHL film: 47 degrees at 25 and over, ours 38. */
@@ -202,6 +206,8 @@ interface Man {
   /** How deep he sits to it and how far his back is over (0..1): his legs change with every push, this over a few strides. */
   /** How long he has been riding without a push, as it shows in his legs (0..1). */
   rest: Spring
+  /** ...and how he stands on the puck: up to 1 alone and easy, down to -1 with a man on him. */
+  gear: Spring
   seat: Spring
   /** How far he is down from standing to skating (0..1), as slow as his seat. The curve is taken before the wait: after it, it made the slow way down quick again. */
   down: Spring
@@ -272,6 +278,8 @@ export interface CoreInput {
   vz: number
   /** 0 low .. 1 tall (skaterHabits.ts), and what he looks at off his heading (rad, + = his left in the world). */
   posture: number
+  /** On the puck: 1 = alone with it, -1 = a man on him, 0 = off it. */
+  gear?: number
   look: number
   /** No new push begins (an action has set his feet). */
   set: boolean
@@ -335,7 +343,7 @@ export class SkatingCore {
       const seed = seedOf(i.id)
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
-        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), fast: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
+        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), gear: s0(), fast: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
         at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
@@ -399,12 +407,14 @@ export class SkatingCore {
     }
     const stopHalf = SHAPES.stop.half + S.stop.half + picked.half
     // (at speed nobody glides bolt upright, however far off the play)
-    const p = spring(s.posture, i.posture * (1 - 0.55 * sm((v - 11) / 10)), s.stopping ? 0.09 : CORE.seatS)
+    const tall = Math.max(0, s.gear[0]) * (1 - clamp(stop, 0, 1)) * mix(0.6, 1.25, ownNumber(s.id, 34)), pressed = Math.max(0, -s.gear[0])
+    const p0 = spring(s.posture, i.posture * (1 - 0.55 * sm((v - 11) / 10)), s.stopping ? 0.09 : CORE.seatS)
+    const p = Math.min(1, p0 + CORE.gear[0] * tall)
     const work = go * s.down[0] * (1 - stop)
     // (his own seat, less of it in a crossover: the crossing leg needs the room; in the first steps he has yet to get down to it)
     const own = spring(s.gaitW, SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'start') ? 0.6 : SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'under') ? 0.8 : 1, 0.12)
     // (riding between pushes he stands: the bend of his posture is enough, his seat, the glide's own and his low habit let go)
-    const up = CORE.rest[0] * s.rest[0] * go
+    const eased = Math.min(1, CORE.gear[1] * tall), up = Math.max(CORE.rest[0] * s.rest[0], eased) * go
     // (only ever up: on the puck his posture alone is lower than an easy seat)
     const ready = Math.min(postureHip(p, legFt), legFt * 0.965), seated = legFt * mix(mix(0.84, 0.72, seat), mix(gait.hip[0], gait.hip[1], seat), own), sat = work * (1 - back)
     const lowHip = mix(ready, seated, sat) + up * sat * Math.max(0, ready - seated)
@@ -431,7 +441,7 @@ export class SkatingCore {
     const idle = (1 - go) * (Math.sin(s.t * 0.8) * 0.6 + Math.sin(s.t * 0.31 + 1.3) * 0.4)
     const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? s.legs[h].amp * Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
     const beat = spring(s.beat, CORE.beat[0] * settled * (1 - back) * pushing, 0.03, EASE.rad)
-    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * s.fast[0] * go + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
+    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back) * (1 - eased)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * s.fast[0] * go + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
     // his weight over his skates: the further his back goes forward, the further his hips go behind
     const H = 3
     const hx = wx + spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.13 * idle + i.ask.side, 0.065, EASE.ft)
@@ -439,7 +449,7 @@ export class SkatingCore {
     const pelvis = s.pelvis[0] + open * legsGive * (1 - carve) - LEAD.hips * s.turn[0] + stop * way.pelvis * (1 - plough * 0.8) * s.stopSide + clamp(i.ask.hips, -1.05, 1.05)
     // (his seat, his stride, his own habit, a deke or a pass and the lean each let him down, and nothing held the sum: he ended up kneeling.
     // Near the deepest a skater sits, what more they ask counts for less and less. A stop is its own seat.)
-    const sits = lowHip - (shape('drop') + S.low * (0.35 + 0.65 * go) * (1 - 0.8 * work * own)) * (1 - up) + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ)
+    const sits = lowHip - (shape('drop') + S.low * (0.35 + 0.65 * go) * (1 - 0.8 * work * own)) * (1 - up) - CORE.gear[2] * pressed + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ)
     const spare = sits - legFt * CORE.sit[0], held = sits - spare + (spare + Math.hypot(spare, CORE.sit[1])) / 2
     let hy = spring(s.hy, Math.min(s.top, d.skate + mix(held, sits, clamp(stop, 0, 1))), 0.06, EASE.ft)
     hy = Math.min(hy, legFt * 0.985 + d.skate)
@@ -872,6 +882,11 @@ export class SkatingCore {
     spring(s.turn, s.back || s.stopping ? 0 : clamp(across / 20, -1, 1) * sm((v - 3) / 5), 0.06)
     // ── a stop ──
     spring(s.fast, s.back || s.stopping ? 0 : sm((s.v[0] - CORE.fast[1]) / (CORE.fast[2] - CORE.fast[1])), CORE.fast[3])
+    // (alone he goes down for it when he gains speed, not for a single push)
+    const gaining = sm((s.gain[0] - CORE.gearFt[0]) / (CORE.gearFt[1] - CORE.gearFt[0]))
+    const gear = clamp(i.gear ?? 0, -1, 1)
+    // (nor does he change it in the middle of a pass: the clip has his back then)
+    spring(s.gear, i.trunk > 0.2 ? s.gear[0] : gear > 0 ? gear * (1 - gaining) : gear, CORE.gear[3])
     s.lost = along < -CORE.stopFt[1] ? s.lost - along * dt : 0
     if (!s.stopping) { if (along < -CORE.stopFt[0] && s.lost > CORE.stopLost && v > CORE.stopFrom && !s.back) { s.stopping = true; if (s.stop[0] < 0.04) s.stopSide = Math.abs(across) > 4 ? (across > 0 ? 1 : -1) : (Math.floor(s.t * 1.7) + s.seed) % 3 ? 1 : -1; if (s.stop[0] < 0.04) s.plough = mix(GAITS[s.style.gait].stop.wide, GAITS[s.style.gait].stop.plough, sm((19 - v) / 5)) } }
     else if (along > -CORE.stopFt[1] || v < 1.6) s.stopping = false
