@@ -6390,12 +6390,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       v.applyMatrix4(cam.projectionMatrix)
       return { off: d > 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 ? Math.hypot(v.x, v.y) : Infinity, d }
     }
-    let d = see(this.camLook.x, this.camLook.y, this.camLook.z).d
+    const by = this.debugCam // (a test camera is not where the game's own is: sharp on what that one looks at)
+    let d = (by ? see(by.lx, by.ly, by.lz) : see(this.camLook.x, this.camLook.y, this.camLook.z)).d
     let best = 0.55
     // (a picture of the pregame that is about a man is sharp on him, wherever in it he is)
     const about = this.pre?.about(this.clockPos)
     // (a cut to named men is sharp on what it is aimed at: two fighters stand either side of the middle, and it was sharp on a man far behind, between them)
-    const aimed = !this.replayCam && !!this.shot?.cut?.players?.length
+    const aimed = !by && !this.replayCam && !!this.shot?.cut?.players?.length
     for (const p of aimed ? [] : this.allPoses()) {
       if (!p.rig.visible || (p.mode !== 'play' && p.playerId !== about)) continue
       if (about && p.playerId === about) { d = see(p.worldX.pos, 3.5, p.worldZ.pos).d; break }
