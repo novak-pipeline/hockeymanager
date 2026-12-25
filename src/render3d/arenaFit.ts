@@ -473,7 +473,8 @@ export function stairWalkers(cast: readonly number[]): CrowdPerson[] {
 }
 
 /** Benches, boxes, the timekeepers' table, the photographers' cameras: everything that does not move. */
-export function buildRinkside(light: StandLight): THREE.Group {
+/** `opens`: makes what stands between the wide camera and the near boards go see-through with them; gives its place in the drawing order. */
+export function buildRinkside(light: StandLight, opens: (m: THREE.Material, key: string) => number): THREE.Group {
   const g = new THREE.Group()
   const dark: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], pad: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], sticks: THREE.BufferGeometry[] = [], screens: THREE.BufferGeometry[] = []
   const rng = mulberry32(0xbe9c)
@@ -505,7 +506,10 @@ export function buildRinkside(light: StandLight): THREE.Group {
   }
   // between the boxes: the table, its skirt, the screens turned from us, a lamp each
   const zt = -(RINK_HALF_W + 1.55)
-  dark.push(box(7.2, 0.16, 1.5, 0, 3.3, zt), box(7.2, 2.7, 0.12, 0, 1.9, zt + 0.6), box(8, 0.55, 5, 0, 0.27, -(RINK_HALF_W + 3.3)), box(8.2, 5.5, 0.4, 0, 2.75, -(RINK_HALF_W + 6)))
+  const desk = merged([box(7.2, 0.16, 1.5, 0, 3.3, zt), box(7.2, 2.7, 0.12, 0, 1.9, zt + 0.6), box(8.2, 5.5, 0.4, 0, 2.75, -(RINK_HALF_W + 6))], light.surface({ color: 0x343940 }, 'plain'))
+  desk.renderOrder = opens(desk.material as THREE.Material, 'near-desk')
+  g.add(desk)
+  dark.push(box(8, 0.55, 5, 0, 0.27, -(RINK_HALF_W + 3.3)))
   for (const x of [-2.2, 0.15, 2.4]) {
     dark.push(box(1.35, 0.85, 0.09, x, 3.86, zt + 0.42), box(0.1, 0.3, 0.1, x, 3.45, zt + 0.42))
     screens.push(box(1.2, 0.7, 0.02, x, 3.86, zt + 0.36))

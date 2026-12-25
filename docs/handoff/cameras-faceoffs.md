@@ -204,13 +204,26 @@ The "End of period" card no longer comes up over the opening draw.
 **Idea, not built: the handshake line** after a playoff series. Two lines passing at centre ice, right gloves off, heads up, a word here and there; needs hands
 from job 6 and a slow walk on skates from job 2. One low camera along the line, 8 s, only when a series is over.
 
+## The near boards from the wide camera (the hunter, seed 12, 27.8 to 33.1 and 1190.8 to 1196)
+
+- A grey slab lay over men and puck where the near boards open: face, rail and back skin each kept 30%, one over the other. Now `NEAR_KEPT` (arena.ts): the face
+  12%, neutral and without its paint (the blue line on it coloured an official's legs), the thin top of the rail 50%, the back and the rail's outer side nothing.
+- The puck's and the carrier's rings were drawn after the boards and cut off at their foot: they are drawn before them now (1.6).
+- The box walls, the scorer's table and the wall behind it never opened: `openNearWall`, with the same window, and only as far as a wall stands before the ice
+  (where the line of sight comes down), so the seated men's legs stay hidden.
+- From straight above the glass mirrored the ice as a grey band: that part of the mirror is gone above about 60 degrees.
+- Checked on the card: no shader is built when the window opens (4 more at the start); with the window closed the boards, glass and ice are the same picture.
+- Filmed: seed 12, 29.5 s and 1190.8 s, High and Low. The timekeepers and the box attendants themselves still stand before the ice.
+
 ## The Overhead preset (Max, 25 December 2026: it "doesnt show the player properly now")
 
 **Found by reading, then filmed on 25 December (play, a goal with its replay and draw, the pregame): it holds. The men are whole from above; a stick is gone only
 when it is under its man.** With the play at one end the net at the other end leaves the picture; the end the play is in is always whole.
 - The preset stood at 110 ft for a 2.35 : 1 picture, which had the whole rink. `55bd1269` (15 December) let the 3D picture grow to 16 : 9 and the lens
-  is measured up and down, so 19 ft at each end fell out: the nets and the men round them. `overheadFraming(focus, aspect)` goes up as far as both nets need
-  (about 126 ft at 16 : 9) and drifts to the play for the ice behind the net.
+  is measured up and down, so 19 ft at each end fell out: the nets and the men round them. The first `overheadFraming(focus, aspect)` went up as far as both nets need
+  (127 ft at 16 : 9): the men were an eighth smaller. **Second version, 25 December:** 110 ft again, and it goes up to 23 ft with
+  the play, so from the blue line in the net at that end is in the picture; the far net may be out. It aims 1.5 s ahead of the puck, off the tape (`OVERHEAD_FOLLOW`): trailing it, a
+  hard clear left the picture 312 times in three games (5% of live play); now 0.07%, 30 ft/s at most.
 - A cutaway in this preset kept the overhead camera's "up" and had no roof: on its side or upside down. A replay and the pregame show had no roof.
   `fromAbove()` is now the only place that says so, on every picture.
 - The carrier's name plate lay over him: 16 px clear now.
@@ -218,7 +231,8 @@ when it is under its man.** With the play at one end the net at the other end le
 - Read and cleared: the roof steel, scoreboard, drapes and lamps are all in `ceiling`; the roof plane faces down; the banners hang over the far stand;
   the near rows, glass, rings, fog and focus have no part in it. To see on film: the lightest body (he is about 60 px) from above, men and hands at the pace of the picture.
 - Follow: its camera was kept in a square, up to 11 ft behind the glass in the round corners; now one foot over the boards all the way round.
-Still to film: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment).
+Filmed with the first version: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment), net and goalie whole.
+The black strip under the picture in the films from the match screen is the playback bar's row, hidden by the film script; it is there in every preset.
 
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
