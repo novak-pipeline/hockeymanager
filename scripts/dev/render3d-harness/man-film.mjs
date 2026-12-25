@@ -1,5 +1,5 @@
 // One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed. Silent.
-//   R3D_PORT=5202 node scripts/dev/render3d-harness/man-film.mjs <out folder> p9@4129.0 p37@4108.6 [--seed=3] [--secs=1.6] [--q=core=1] [--every=3] [--side=0.9 (rad off his nose)] [--wide=8 (from the game's own camera instead, this many degrees of it)]
+//   R3D_PORT=5202 node scripts/dev/render3d-harness/man-film.mjs <out folder> p9@4129.0 p37@4108.6 [--seed=3] [--secs=1.6] [--q=core=1] [--every=3] [--side=0.9 (rad off his nose)] [--wide=8 (from the game's own camera instead, this many degrees of it)] [--pace=60|30|choppy]
 // Writes <man>-<time>.jpg (every n-th frame, left to right) and <man>-<time>.mp4 (60 a second). Needs ffmpeg.
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -15,7 +15,10 @@ p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&w=${S}&h=${S}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&style=tvBroadcast&blur=0&${opt('q', 'core=1')}`)
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 120000 }); await p.waitForTimeout(3000)
-await p.evaluate(({ S, wide, black }) => {
+await p.evaluate(({ S, wide, black, pace }) => {
+  // (choppy: uneven frame times, 16 to 90 ms, as stick-snap.mjs has them; a picture stays in the film for as long as it was up)
+  let turn = 0
+  const gapMs = () => { if (pace !== 'choppy') return 1000 / Number(pace); const h = Math.abs(Math.sin(++turn * 12.9898) * 43758.5453) % 1, g = Math.abs(Math.sin(turn * 78.233) * 12543.123) % 1; return h < 0.08 ? 60 + 30 * g : h < 0.3 ? 16.7 : 25 + 15 * g }
   const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
   const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), full = R.composer.render.bind(R.composer); R.composer.render = () => {}
   // (--black=1: him alone, a black shape on white)
@@ -33,7 +36,7 @@ await p.evaluate(({ S, wide, black }) => {
     wide,
     start(t) { R.seekFraction(Math.max(0, t) / window.__duration); R.setSpeed(1); R.play() },
     step(id, draw, side) {
-      R.animLoop((now += 1000 / 60)); const m = [...R.homePoses, ...R.awayPoses].find((q) => q.playerId === id); if (!draw || !m) return null
+      const gap = gapMs(); R.animLoop((now += gap)); const m = [...R.homePoses, ...R.awayPoses].find((q) => q.playerId === id); if (!draw || !m) return null
       for (const o of [m.rig.mesh, m.rig.stick?.blade, m.rig.visorMesh]) if (o) o.visible = true // (the game leaves out men its own camera does not see: lessWork.ts)
       const C = R.camera, keep = [C.position.clone(), C.quaternion.clone(), C.fov], x = m.worldX.pos, z = m.worldZ.pos
       // (from the first side whose spot is on the ice)
@@ -42,20 +45,20 @@ await p.evaluate(({ S, wide, black }) => {
       real(m); g.drawImage(R.renderer.domElement, 0, 0, S, S)
       if (black) { const I = g.getImageData(0, 0, S, S), D = I.data; for (let q = 0; q < D.length; q += 4) D[q] = D[q + 1] = D[q + 2] = Math.max(0, Math.min(255, (Math.min(D[q], D[q + 2]) - D[q + 1] - 90) * 2.2)); g.putImageData(I, 0, 0) }
       C.position.copy(keep[0]); C.quaternion.copy(keep[1]); C.fov = keep[2]; C.updateProjectionMatrix()
-      return [c.toDataURL('image/jpeg', 0.9).split(',')[1], R.clockPos]
+      return [c.toDataURL('image/jpeg', 0.9).split(',')[1], R.clockPos, gap]
     },
   }
-}, { S, wide: Number(opt('wide', 0)), black: opt('black', '') === '1' })
+}, { S, wide: Number(opt('wide', 0)), black: opt('black', '') === '1', pace: opt('pace', '60') })
 const cut = opt('cut', '') === '1' // (from the first frame after a seek to the time given: how a replay starts)
 const ff = (a) => spawn('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: ['pipe', 'inherit', 'inherit'] })
 for (const { id, t } of jobs) {
   const name = `${out}/${id}-${t}`, film = ff(['-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', `${name}.mp4`])
   const cols = 8, cells = Math.ceil(n / every), strip = ff(['-f', 'image2pipe', '-framerate', '1', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=300:300,tile=${cols}x${Math.ceil(cells / cols)}`, '-frames:v', '1', '-q:v', '3', `${name}.jpg`])
   await p.evaluate((t) => { window.__man.yaw = undefined; window.__man.start(t) }, cut ? t : t - secs / 2 - 2)
-  if (!cut) await p.evaluate((id) => { for (let i = 0; i < 120; i++) window.__man.step(id, false, 0) }, id)
-  for (let i = 0; i < n; i++) {
-    const r = await p.evaluate(([id, side]) => window.__man.step(id, true, side), [id, side]); if (!r) continue
-    const buf = Buffer.from(r[0], 'base64'); film.stdin.write(buf); if (i % every === 0) strip.stdin.write(buf)
+  if (!cut) await p.evaluate(({ id, till }) => { for (let i = 0; i < 400 && window.__r3d.clockPos < till; i++) window.__man.step(id, false, 0) }, { id, till: t - secs / 2 })
+  for (let i = 0, ms = 0, put = 0; ms < secs * 1000; i++) {
+    const r = await p.evaluate(([id, side]) => window.__man.step(id, true, side), [id, side]); if (!r) { ms += 1000 / 60; continue }
+    const buf = Buffer.from(r[0], 'base64'); ms += r[2]; for (; put < Math.round(ms * 0.06); put++) film.stdin.write(buf); if (i % every === 0) strip.stdin.write(buf)
   }
   for (const f of [film, strip]) { f.stdin.end(); await new Promise((d) => f.on('close', d)) }
   console.log(name)
