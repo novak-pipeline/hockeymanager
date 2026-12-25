@@ -62,8 +62,8 @@ function lerpAt(f: Frames, a: number[], t: number): number {
   return a[i]! + (a[j]! - a[i]!) * clamp((t - f.t[i]!) / (f.t[j]! - f.t[i]!), 0, 1)
 }
 
-/** `at` = where he goes to stand for it; `take` and `back` = how long he takes to come round and to turn back (s). */
-export interface AfterGoal { yaw: number; from: number; to: number; at?: { x: number; z: number }; take?: number; back?: number }
+/** `at` = where he goes to stand for it; `take` and `back` = how long he takes to come round and to turn back (s); `out` = a turn on top of that and back again in the middle of it. */
+export interface AfterGoal { yaw: number; from: number; to: number; at?: { x: number; z: number }; take?: number; back?: number; out?: { yaw: number; from: number; take: number; to: number; back: number } }
 
 export interface NightInput {
   stream: GameStream
@@ -112,9 +112,9 @@ export function planNight(inp: NightInput): Night {
     const t = playAbsT(g), i0 = Math.min(n - 1, Math.floor((t + 1.2) / DT)), turn = inp.turnAfter?.(t, tr.yaw[i0]!, tr.x[i0]!, tr.z[i0]!)
     if (!turn) continue
     after.set(g, turn)
-    if (turn.at) (tr.exact ??= []).push({ from: t + turn.from, to: t + turn.from + (turn.take ?? 1.6) + 0.6 })
-    const take = turn.take ?? 1.6, back = turn.back ?? 1.4
-    for (let i = i0; i < n && i * DT < t + turn.to + back; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / take) * (1 - smooth((s - turn.to) / back)) }
+    if (turn.at) (tr.exact ??= []).push({ from: t + turn.from, to: t + Math.max(turn.from + (turn.take ?? 1.6) + 0.6, turn.out ? turn.out.to + turn.out.back + 0.3 : 0) })
+    const take = turn.take ?? 1.6, back = turn.back ?? 1.4, o = turn.out
+    for (let i = i0; i < n && i * DT < t + turn.to + back; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / take) * (1 - smooth((s - turn.to) / back)) + (o ? o.yaw * smooth((s - o.from) / o.take) * (1 - smooth((s - o.to) / o.back)) : 0) }
   }
 
   // beaten, he stays where he is until he is back on his feet and it is over: the sim already has him on the post after the puck in his net

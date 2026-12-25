@@ -32,7 +32,7 @@ import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night
 import { eased, tapsFor, winner, WINNER, type Tap } from './goalie/after'
 import type { Shape } from './goalie/shapes'
 import { gloveMiddle, poseGoalie } from './goalie/goalieRig'
-import { DRINK_S, drink, drinkAt, drinkBody, drinkEyes, drinkStand } from './goalie/drink'
+import { DRINK_OUT, DRINK_S, drinkStand, poseDrink } from './goalie/drink'
 import { BOTTLE, bottleGeometry, bottleMaterial, HOLDER, holderGeometry, jetGeometry, lightBottleGeometry } from './bottle'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
@@ -9304,15 +9304,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private poseDrink(pose: PlayerPose, stand: { x: number; z: number; yaw: number }, shape: Shape, s: number, puck: [number, number, number]): void {
     const i = stand.x >= 0 ? 1 : 0, rig = pose.rig, at = { x: stand.x, z: stand.z, yaw: stand.yaw }
     const foot = toLocal(stand, (i ? 1 : -1) * (NET_X + NET_BOTTLE.back), NET_BOTTLE.y, 0)
-    const body = drinkBody(shape, s, foot), eyes = drinkEyes(s, foot, puck)
-    const head = { p: new THREE.Vector3(0, 5.4, 0), q: new THREE.Quaternion() }
-    if (drinkAt(s).lift > 0) {
-      // (where that body has his head: the bottle goes to it)
-      poseGoalie(rig, { ...at, shape: body, puck: eyes })
-      new THREE.Matrix4().copy(rig.root.matrixWorld).invert().multiply(rig.bones.head.matrixWorld).decompose(head.p, head.q, new THREE.Vector3())
-    }
-    const d = drink(body, s, foot, head)
-    poseGoalie(rig, { ...at, ...d.frame, puck: eyes })
+    const d = poseDrink(rig, at, shape, s, foot, puck)
     this.openFist(rig, d.open * (1 - 0.12 * d.squeeze))
     const bottle = this.netBottles[i], M = rig.root.matrixWorld
     if (!bottle || !d.bottle) return
@@ -9872,7 +9864,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             this.reactSide.set(i, z >= 0 ? 1 : -1)
             if (kind === 'bottle') {
               const to = drinkStand(x >= 0 ? 1 : -1, NET_X, NET_BOTTLE.back, yaw)
-              return { yaw: to.yaw, at: { x: to.x, z: to.z }, from: DRINK_S.turn, take: DRINK_S.take, to: DRINK_S.back }
+              return { yaw: to.yaw, at: { x: to.x, z: to.z }, from: DRINK_S.turn, take: DRINK_S.take, to: DRINK_S.back, ...(x < 0 ? { out: DRINK_OUT } : {}) }
             }
             return { yaw: this.reactTurnFrom(kind, yaw, x, z), ...GOALIE_TURN_S }
           },

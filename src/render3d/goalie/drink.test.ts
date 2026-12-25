@@ -1,11 +1,11 @@
-import { Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from 'three'
+import { MeshBasicMaterial, Vector3 } from 'three'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { AthleteRig } from '../athlete'
 import { BOTTLE } from '../bottle'
 import { goalieReactPose } from '../goalieReact'
 import { eased } from './after'
-import { DRINK_S, DRINK_STAND, drink, drinkAt, drinkBody, drinkStand, IN_FIST, type Drink } from './drink'
-import { lastReach, poseGoalie } from './goalieRig'
+import { DRINK_S, DRINK_STAND, drinkAt, drinkStand, IN_FIST, poseDrink, type Drink } from './drink'
+import { lastReach } from './goalieRig'
 import { EASY, type V } from './shapes'
 
 const NET = 89, BEHIND = 0.34, FOOT = 4.062
@@ -15,18 +15,11 @@ describe('the beaten goalie drinks', () => {
   beforeEach(() => { rig = new AthleteRig(true, 0, new MeshBasicMaterial()) })
   /** The whole picture at `s`, as the renderer makes it, in his own frame. */
   const at = (s: number, foot: V): { d: Drink; hand: Vector3; head: Vector3; short: number } => {
-    const body = drinkBody(eased(EASY, goalieReactPose('bottle', s).tall, 0), s, foot), o = { x: 0, z: 0, yaw: 0, puck: foot }
-    const head = { p: new Vector3(0, 5.4, 0), q: new Quaternion() }
-    if (drinkAt(s).lift > 0) {
-      poseGoalie(rig, { ...o, shape: body })
-      new Matrix4().copy(rig.root.matrixWorld).invert().multiply(rig.bones.head.matrixWorld).decompose(head.p, head.q, new Vector3())
-    }
-    const d = drink(body, s, foot, head)
-    poseGoalie(rig, { ...o, ...d.frame })
+    const d = poseDrink(rig, { x: 0, z: 0, yaw: 0 }, eased(EASY, goalieReactPose('bottle', s).tall, 0), s, foot, foot)
     return { d, hand: IN_FIST.clone().applyMatrix4(rig.bones.hand_R.matrixWorld), head: new Vector3().setFromMatrixPosition(rig.bones.head.matrixWorld), short: lastReach.block }
   }
-  const feet = ([['left', DRINK_STAND.out], ['right', DRINK_STAND.out + 0.12]] as const).map(([k, out]) => {
-    const a = DRINK_STAND.turn[k], r = out + BEHIND
+  const feet = (['left', 'right'] as const).map((k) => {
+    const a = DRINK_STAND.turn[k], r = DRINK_STAND.out[k] + BEHIND
     return [k, [Math.sin(a) * r, FOOT, Math.cos(a) * r] as V] as const
   })
 
@@ -63,6 +56,8 @@ describe('the beaten goalie drinks', () => {
         const now = (['hand_R', 'hand_L', 'stick', 'head'] as const).map((b) => new Vector3().setFromMatrixPosition(rig.bones[b].matrixWorld))
         const [a, b] = was
         if (a && b) now.forEach((p, i) => {
+          // (before he has begun with it the stick is where his straightening body has it: after.ts, night.ts)
+          if (i === 2 && (s < DRINK_S.meet[0] || s > DRINK_S.home[1] - 0.3)) return
           const v = p.distanceTo(b[i]!) / dt, pull = p.clone().addScaledVector(b[i]!, -2).add(a[i]!).length() / dt / dt
           expect(v, `${k} ${s.toFixed(2)} ${i}`).toBeLessThan(7)
           expect(pull, `${k} ${s.toFixed(2)} ${i}`).toBeLessThan(45)
@@ -70,6 +65,34 @@ describe('the beaten goalie drinks', () => {
         if (was.length === 2) was.shift()
         was.push(now)
       }
+    }
+  })
+
+  it('takes his blocker over there and back without putting its board through the bottle, the crossbar or his mask', () => {
+    for (const [k, foot] of feet) {
+      const r = Math.hypot(foot[0], foot[2]), to = new Vector3(foot[0] / r, 0, foot[2] / r)
+      for (let s = DRINK_S.lent; s < DRINK_S.had; s += 1 / 30) {
+        if (s > DRINK_S.down[0] && s < DRINK_S.off[1]) continue
+        at(s, foot)
+        const M = rig.bones.hand_R.matrixWorld, head = new Vector3(0, 0.25, 0.1).applyMatrix4(rig.bones.head.matrixWorld)
+        for (let y = -0.9; y < 0.31; y += 0.2) for (let z = -0.33; z < 0.34; z += 0.11) for (const x of [-0.26, -0.16]) {
+          const p = new Vector3(x, y, z).applyMatrix4(M), up = Math.max(FOOT, Math.min(FOOT + BOTTLE.spout, p.y)), say = `${k} ${s.toFixed(2)}`
+          expect(p.distanceTo(new Vector3(foot[0], up, foot[2])) - BOTTLE.r, say).toBeGreaterThan(-0.02)
+          expect(Math.hypot(p.dot(to) - (r - BEHIND), p.y - 4) - 0.1, say).toBeGreaterThan(-0.02)
+          expect(p.distanceTo(head) - 0.5, say).toBeGreaterThan(0)
+        }
+      }
+    }
+  })
+
+  it('is the same picture after a jump in time as when played through', () => {
+    const spots = (): number[] => (['hand_R', 'hand_L', 'stick', 'head'] as const).flatMap((b) => rig.bones[b].matrixWorld.toArray())
+    for (const [, foot] of feet) for (const s of [4.6, 6.3, 7.2, 9, 10.4]) {
+      for (let q = s - 1; q < s; q += 1 / 60) at(q, foot)
+      at(s, foot)
+      const played = spots()
+      at(11.9, foot); at(s, foot)
+      spots().forEach((x, i) => expect(x).toBeCloseTo(played[i]!, 9))
     }
   })
 

@@ -485,9 +485,9 @@ export function buildRinkside(light: StandLight): THREE.Group {
       const x = cx - 13.6 + i * 2.1 + (rng() - 0.5) * 1.1, z = BENCH_Z + 0.35 + rng() * 0.25
       if (rng() < 0.55) {
         // (the same bottles as on the nets, plainer: bottle.ts; foot, light band, body, cap and spout)
-        white.push(new THREE.CylinderGeometry(0.133, 0.133, 0.17, 10, 1, true).toNonIndexed().translate(x, 2.84, z))
-        green.push(new THREE.CylinderGeometry(0.133, 0.125, 0.075, 10, 1, true).translate(x, 2.717, z), new THREE.CylinderGeometry(0.09, 0.131, 0.455, 10, 1, true).translate(x, 3.152, z))
-        orange.push(new THREE.CylinderGeometry(0.098, 0.1, 0.08, 10).translate(x, 3.42, z), new THREE.CylinderGeometry(0.026, 0.036, 0.095, 6).translate(x, 3.507, z))
+        white.push(new THREE.CylinderGeometry(0.133, 0.133, 0.13, 10, 1, true).toNonIndexed().translate(x, 2.83, z))
+        green.push(new THREE.CylinderGeometry(0.133, 0.125, 0.085, 10, 1, true).translate(x, 2.722, z), new THREE.CylinderGeometry(0.115, 0.132, 0.225, 10, 1, true).translate(x, 3.007, z), new THREE.CylinderGeometry(0.128, 0.115, 0.255, 10, 1, true).translate(x, 3.247, z))
+        orange.push(new THREE.CylinderGeometry(0.126, 0.132, 0.1, 10).translate(x, 3.424, z), new THREE.CylinderGeometry(0.03, 0.038, 0.08, 6).translate(x, 3.514, z))
       } else white.push(box(0.8, 0.12, 0.5, x, 2.74, z).toNonIndexed())
     }
     // the padded wall behind, in bays, a rail over it and a clear screen to the first row

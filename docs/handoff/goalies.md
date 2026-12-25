@@ -94,7 +94,7 @@ all of it. All of it is a function of the seconds since the goal, so it is the s
 ## The water bottle (job 9)
 
 **The thing** is `src/render3d/bottle.ts`: 10.5 in tall, 3.2 in across, turned from a half-profile in code; the paint (green plastic with
-light through its edges, water that stays level however it is tipped, light band with two plain stripes, orange cap) is one shader,
+light through its edges, water that stays level however it is tipped, light band with a plain stripe, orange cap) is one shader,
 `bottleMaterial`. No brand anywhere. One full bottle and a holder hung on the crossbar per net; the bench, the penalty boxes and the men
 drinking on the bench share a 12-sided one (`lightBottleGeometry`), the shelf behind the boards has plain ones in `arenaFit.ts`.
 
@@ -109,5 +109,11 @@ The arms are solved from that by `poseGoalie`; any other solver can follow the s
 `fist`, uniform `uFist` on the goalie's gear material; the shadow does not follow it).
 
 **Where he stands** comes from his plan (`night.ts` `AfterGoal.at`), so his skates step there; `Track.exact` makes them arrive. By the
-left net he faces it, by the right one he stands side on, so that the broadcast side sees his face or his profile.
+right net he stands side on, so the broadcast side sees his face. By the left net he faces it to take the bottle, and the picture is
+taken from behind his blocker: so he turns out to the ice to drink and back to put it away (`DRINK_OUT`, `AfterGoal.out`).
+
+**From the stick to the bottle** his hand goes over by half a turn (thumb down on the paddle, thumb up on the bottle). `rollOver` takes it
+through a pose in line with the forearm; straight from one to the other the wrist folded to 2.7 rad. The stick meanwhile follows its own
+path in the glove (`MEET`, `ASIDE`, blade just off the ice, `GoalieFrame.flat`), out to his left, clear of his face.
+
 At the last horn nothing is planned after the play, so that beaten goalie never gets the bottle (he looks into his net).

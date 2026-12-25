@@ -10,19 +10,20 @@
  */
 import * as THREE from 'three'
 import { BOTTLE, FIST, fistFrame } from '../bottle'
-import { stickHeld, type GoalieFrame, type StickHold } from './goalieRig'
+import type { AthleteRig } from '../athlete'
+import { poseGoalie, stickHeld, type GoalieFrame, type StickHold } from './goalieRig'
 import { blend, withPart, type Shape, type V } from './shapes'
 
 /** Seconds after the goal. */
 export const DRINK_S = {
   /** Round and over to it on his skates, and when he turns back to the ice. */
-  turn: 1.3, take: 2.1, back: 10.7,
+  turn: 1.3, take: 2.1, back: 11,
   /** The stick comes across, the glove has it; it is his other hand's from `lent` to `had`. */
-  meet: [2.8, 4], lent: 4.1, had: 10.5, home: [10.65, 11.7],
+  meet: [2.8, 4], lent: 4.1, had: 11.1, home: [11.15, 12.1],
   /** The hand goes over the bottle, down on it, closes. */
-  over: [4.15, 5.15], down: [5.1, 5.5], close: [5.42, 5.66],
+  over: [4.12, 5.4], down: [5.22, 5.58], close: [5.5, 5.72],
   /** Up to the cage, the squeezes, down again; the hand opens, goes up off it and back to the stick. */
-  up: [5.66, 6.85], squeeze: [[6.95, 7.45], [7.7, 8.3]], put: [8.4, 9.55], open: [9.55, 9.75], off: [9.7, 9.98], home2: [9.9, 10.5],
+  up: [5.72, 6.9], squeeze: [[6.95, 7.45], [7.7, 8.22]], put: [8.3, 9.55], open: [9.55, 9.75], off: [9.7, 10.12], home2: [9.88, 11.1],
 } as const
 
 const clamp = (x: number): number => Math.max(0, Math.min(1, x))
@@ -59,21 +60,23 @@ export function drinkAt(s: number): DrinkNow {
     lent: s >= D.lent && s <= D.had,
     over: mj(D.over[0], D.over[1], s) * (1 - mj(D.home2[0], D.home2[1], s)),
     down: mj(D.down[0], D.down[1], s) * (1 - mj(D.off[0], D.off[1], s)),
-    open: 1.4 * sm(D.lent - 0.02, D.lent + 0.5, s) - 0.4 * sm(D.close[0], D.close[1], s) + 0.4 * sm(D.open[0], D.open[1], s) - 1.4 * sm(10.15, D.had, s),
+    open: 1.4 * sm(D.lent - 0.02, D.lent + 0.5, s) - 0.4 * sm(D.close[0], D.close[1], s) + 0.4 * sm(D.open[0], D.open[1], s) - 1.4 * sm(10.7, D.had, s),
     holds: s >= D.up[0] && s <= D.put[1],
     lift: mj(D.up[0], D.up[1], s) * (1 - mj(D.put[0], D.put[1], s)),
     squeeze: D.squeeze.reduce((n, [a, b]) => n + sm(a, a + 0.16, s) * (1 - sm(b - 0.2, b, s)), 0),
-    eyes: sm(3.6, 4.5, s) * (1 - sm(6, 6.8, s)) + sm(8.65, 9.2, s) * (1 - sm(9.85, 10.6, s)),
-    back: sm(6, 6.95, s) * (1 - sm(8.3, 9, s)),
-    shake: 0.09 * Math.sin(2 * Math.PI * 1.5 * (s - 8.4)) * sm(8.4, 8.6, s) * (1 - sm(8.8, 9.15, s)),
+    eyes: sm(3.6, 4.5, s) * (1 - sm(6, 6.8, s)) + sm(8.45, 9.2, s) * (1 - sm(9.85, 10.6, s)),
+    back: sm(6, 6.95, s) * (1 - sm(8.22, 9, s)) * (1 - 0.2 * sm(7.35, 7.6, s) * (1 - sm(7.6, 7.85, s))),
+    shake: 0.09 * Math.sin(2 * Math.PI * 1.5 * (s - 8.7)) * sm(8.65, 8.95, s) * (1 - sm(9.1, 9.5, s)),
   }
 }
 
 /** Where he stands to it: this far out from the goal line, and the bottle this far round to his left from straight ahead (rad), by the end of the ice. He never turns his back on the broadcast side. */
-export const DRINK_STAND = { out: 1.5, turn: { left: -0.12, right: -1.3 } } as const
+export const DRINK_STAND = { out: { left: 2.1, right: 2.3 }, turn: { left: -0.3, right: -1.3 } } as const
+/** By the left net he faces it to take the bottle, with the picture taken from behind his blocker: so he turns out to the ice with it to drink, and back to put it away. */
+export const DRINK_OUT = { yaw: -1.65, from: 5.7, take: 1.2, to: 8.25, back: 1.2 } as const
 /** Where he goes for it and how far he comes round. `end` = -1 / +1, the bottle `behind` the line; `yaw` = the way he faces now. */
 export function drinkStand(end: number, line: number, behind: number, yaw: number): { x: number; z: number; yaw: number } {
-  const S = DRINK_STAND, right = end > 0, out = right ? S.out + 0.12 : S.out
+  const S = DRINK_STAND, right = end > 0, out = right ? S.out.right : S.out.left
   const x = end * (line - out), want = Math.atan2(end * (behind + out), 0) - (right ? S.turn.right : S.turn.left)
   let turn = Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw))
   // (nearly half way round: by the side the picture is taken from)
@@ -81,15 +84,17 @@ export function drinkStand(end: number, line: number, behind: number, yaw: numbe
   return { x, z: 0, yaw: turn }
 }
 
-/** The stick where the glove takes it from the blocker, and set aside while he drinks: in front of his left side, the blade on the ice. */
-const MEET: StickHold = { p: [0.0, 2.74, 1.2], n: [-0.35, 0, 0.9], heel: [-0.45, 0.02, 1.85], ice: 1 }
-const ASIDE: StickHold = { p: [0.5, 2.7, 1.05], n: [-0.35, 0, 0.9], heel: [0.2, 0.02, 1.5], ice: 1 }
+/** The stick where the glove takes it from the blocker, and set aside while he drinks: in front of his left side, the blade just over the ice. (`ice` 0: held to the ice by goalieRig.ts it came to the end of its length with a jerk.) */
+const MEET: StickHold = { p: [-0.5, 2.98, 1.42], n: [-0.4, 0, 0.9], heel: [-0.75, 0.3, 1.3], ice: 0 }
+const ASIDE: StickHold = { p: [1, 2.5, 1.4], n: [-0.35, 0, 0.9], heel: [0.8, 0.02, 1.45], ice: 0 }
 /** How far up the shaft from the blocker's fist the glove has it (ft). */
-const GLOVE_UP = 0.62
-/** The bottle at his mouth: the way from the cage to the foot of it (his head's frame), how far the spout stays off the bars, and where between the bars the water goes (from the head bone). */
-const AT_MOUTH = { from: [-0.2, 0.05, 1], gap: 0.36, cage: [0, 0.1, 0.46], turn: 0.7 } as const
+const GLOVE_UP = 0.85
+/** The bottle at his mouth: the way from the cage to the foot of it (his head's frame), how far the spout stays off the bars (a little further between the squeezes), and where between the bars the water goes (from the head bone). */
+const AT_MOUTH = { from: [-0.2, 0.05, 1], gap: 0.42, pump: 0.09, cage: [0, 0.1, 0.46], turn: 0.7 } as const
 /** The hand comes down from this far over its place on the bottle (ft): clear of the spout. */
-const OVER = 0.58
+const OVER = 0.85
+/** How far he draws it in between the stick and the bottle (ft). */
+const IN = 0.8
 
 const V3 = THREE.Vector3
 const v = (a: readonly number[]): THREE.Vector3 => new V3(a[0], a[1], a[2])
@@ -105,14 +110,20 @@ export function graspTurn(up: THREE.Vector3, fingers: THREE.Vector3): THREE.Quat
   const s = up.clone().negate().normalize(), f = fingers.clone().addScaledVector(s, -fingers.dot(s)).normalize()
   return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(f.clone().cross(s), f, s).multiply(FROM_FIST))
 }
+/** From the stick (thumb down) to the bottle (thumb up) is half a turn of the hand: rolled over in line with his forearm (`along`), as an arm does it. Straight from one to the other his wrist folded. */
+function rollOver(a: THREE.Quaternion, b: THREE.Quaternion, along: THREE.Vector3, k: number): THREE.Quaternion {
+  const to = along.clone().normalize(), lined = (q: THREE.Quaternion): THREE.Quaternion => new THREE.Quaternion().setFromUnitVectors(new V3(0, -1, 0).applyQuaternion(q), to).multiply(q)
+  const mid = lined(a).slerp(lined(b), 0.5)
+  return a.clone().slerp(mid, k).slerp(mid.clone().slerp(b, k), k)
+}
 /** The way a bottle in that hand stands. */
 const upIn = (q: THREE.Quaternion): THREE.Vector3 => F.s.clone().negate().applyQuaternion(q)
 
 /** What his eyes are on: the bottle once he has turned to it, before and after that the puck as ever. */
-export const drinkEyes = (s: number, foot: V, puck: V): V => (s > 2.8 && s < 10.6 ? [foot[0], foot[1] + BOTTLE.grip, foot[2]] : puck)
+export const drinkEyes = (s: number, foot: V, puck: V): V => (s > 2.8 && s < 10.9 ? [foot[0], foot[1] + BOTTLE.grip, foot[2]] : puck)
 
 export interface Drink {
-  frame: Pick<GoalieFrame, 'shape' | 'stick' | 'free'>
+  frame: Pick<GoalieFrame, 'shape' | 'stick' | 'free' | 'flat'>
   /** Round the bottle or on the stick (0..1.4). */
   open: number
   /** The bottle in his hand (his frame): the middle of its waist and the way its spout points; null = it stands in its holder. */
@@ -143,16 +154,16 @@ export function drinkBody(from: Shape, s: number, foot: V): Shape {
 export function drink(body: Shape, s: number, foot: V, head: { p: THREE.Vector3; q: THREE.Quaternion }): Drink {
   const d = drinkAt(s)
   const own: StickHold = { p: body.block.p, n: body.block.n, heel: body.heel, ice: body.ice }
-  const stick = mixHold(mixHold(own, MEET, d.meet), ASIDE, d.aside)
+  const given = mixHold(own, MEET, d.meet), stick = mixHold(given, ASIDE, d.aside)
   const held = stickHeld(stick)
 
   // the glove: its pocket on the shaft, fingers past it, the palm in toward him
   const on = held.grip.clone().addScaledVector(held.shaft, GLOVE_UP), n = new V3(-0.9, 0, -0.35)
   n.addScaledVector(held.shaft, -n.dot(held.shaft)).normalize()
   const takes: Shape = withPart(body, { glove: { p: [on.x, on.y, on.z], c: 1, g: [-0.25, -0.1, 1], n: [n.x, n.y, n.z], e: [0.8, -0.9, 0.1] } })
-  const shape = withPart(blend(body, takes, 0, 0, d.glove), { block: { p: stick.p, n: stick.n, c: 0 }, heel: stick.heel, ice: stick.ice })
+  const shape = withPart(blend(body, takes, 0, 0, d.glove), { block: { p: stick.p, n: stick.n, c: 0, e: mixV(body.block.e, [-0.45, -1, 0.05], Math.max(d.meet, d.over)) }, heel: stick.heel, ice: stick.ice })
   const eye: V = [foot[0], foot[1] + BOTTLE.grip, foot[2]]
-  const frame: Drink['frame'] = { shape }
+  const frame: Drink['frame'] = { shape, flat: 1, ...(d.meet > 0 ? { stick } : {}) }
   if (!d.lent) return { frame, open: d.open, bottle: null, jet: null, squeeze: 0 }
 
   // the bottle's two places
@@ -160,7 +171,7 @@ export function drink(body: Shape, s: number, foot: V, head: { p: THREE.Vector3;
   const elbow = new V3(-0.95, 0, 0.1), way = stands.clone().sub(elbow).setY(0).normalize()
   const qNet = graspTurn(UP, way)
   const away = v(AT_MOUTH.from).normalize().applyQuaternion(head.q), cage = v(AT_MOUTH.cage).applyQuaternion(head.q).add(head.p)
-  const spout = cage.clone().addScaledVector(away, AT_MOUTH.gap), atMouth = spout.clone().addScaledVector(away, BOTTLE.tall - BOTTLE.grip)
+  const spout = cage.clone().addScaledVector(away, AT_MOUTH.gap + AT_MOUTH.pump * (1 - d.squeeze)), atMouth = spout.clone().addScaledVector(away, BOTTLE.tall - BOTTLE.grip)
   // (fingers over the top of it and across, the elbow down and out: the blocker's board stays beside his mask)
   const side = new V3(1, 0, 0).applyQuaternion(head.q)
   side.addScaledVector(away, -side.dot(away)).normalize()
@@ -177,17 +188,31 @@ export function drink(body: Shape, s: number, foot: V, head: { p: THREE.Vector3;
   const q = qNet.clone().slerp(qMouth, sm(0.3, 0.98, k))
   const wrist = at.clone().sub(IN_FIST.clone().applyQuaternion(q))
 
-  // the hand to it, from the stick: up first, over the spout, and down round it
+  // the hand to it, from where the glove took the stick (not from the stick: that goes the other way), over the spout, and down round it
   if (!d.holds) {
-    const o = d.over, high = wrist.clone().add(new V3(0, OVER * (1 - d.down), 0)), from = v(stick.p)
-    const across = sm(0.12, 1, o)
-    wrist.set(from.x + (high.x - from.x) * across, from.y + (high.y - from.y) * (1 - (1 - o) ** 2), from.z + (high.z - from.z) * across)
-    q.copy(held.q).slerp(qNet, sm(0.05, 0.9, o))
+    const o = clamp(d.over), high = wrist.clone().add(new V3(0, OVER * (1 - d.down), 0)), from = v(given.p)
+    const across = o, turned = stickHeld(given).q
+    wrist.set(from.x + (high.x - from.x) * across, from.y + (high.y - from.y) * (1 - (1 - o) ** 1.5), from.z + (high.z - from.z) * across)
+    // (drawn in toward him on the way: rolled over the net his board went through the bottle and the bar)
+    wrist.addScaledVector(way, -IN * Math.sin(Math.PI * o ** 0.7) ** 2)
+    q.copy(rollOver(turned, qNet, new V3(way.x, 0.2, way.z), sm(0, 0.7, o)))
   }
   const tip = at.clone().addScaledVector(upIn(q), BOTTLE.tall - BOTTLE.grip)
   return {
-    frame: { ...frame, stick, free: { p: wrist, q } }, open: d.open, squeeze: d.squeeze,
+    frame: { ...frame, free: { p: wrist, q } }, open: d.open, squeeze: d.squeeze,
     bottle: d.holds ? { at, up: upIn(q) } : null,
     jet: d.squeeze > 0.02 ? { from: tip, to: cage.addScaledVector(away, -0.12), on: d.squeeze } : null,
   }
+}
+
+/** All of him on his bones. The bottle goes to where his head is, and his trunk goes a little after his hand: so twice over, from the same start every time. */
+export function poseDrink(rig: AthleteRig, at: { x: number; z: number; yaw: number }, shape: Shape, s: number, foot: V, puck: V): Drink {
+  const body = drinkBody(shape, s, foot), eyes = drinkEyes(s, foot, puck), head = { p: new V3(0, 5.5, 0.35), q: new THREE.Quaternion() }
+  if (drinkAt(s).lift > 0) for (let i = 0; i < 2; i++) {
+    poseGoalie(rig, { ...at, ...drink(body, s, foot, head).frame, puck: eyes })
+    new THREE.Matrix4().copy(rig.root.matrixWorld).invert().multiply(rig.bones.head.matrixWorld).decompose(head.p, head.q, new V3())
+  }
+  const d = drink(body, s, foot, head)
+  poseGoalie(rig, { ...at, ...d.frame, puck: eyes })
+  return d
 }

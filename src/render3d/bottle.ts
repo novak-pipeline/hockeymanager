@@ -1,7 +1,7 @@
 /**
  * THE WATER BOTTLE: the squeeze bottle every bench has. Soft translucent green, a waist with ribs to hold it by, a round
- * shoulder, a wide orange screw cap with a ridged edge and a pull-up spout, a light band with plain stripes (no brand of any
- * kind), and the water in it, which stays level when it is tipped. Its holder on top of the net, and the jet out of it.
+ * shoulder, an orange screw cap as wide as the bottle with a ridged edge and a short pull-up spout, a light band with a plain stripe
+ * (no brand of any kind), and the water in it, which stays level when it is tipped. Its holder on top of the net, and the jet out of it.
  * Shapes and paint in code. Feet; the bottle stands on y = 0, its spout up +y.
  */
 import * as THREE from 'three'
@@ -10,26 +10,25 @@ import * as THREE from 'three'
 export const BOTTLE = {
   tall: 0.875, r: 0.133,
   /** The waist: from, to, and how thick it is there; the middle of the hand on it. */
-  waist: [0.31, 0.57] as const, waistR: 0.108, grip: 0.44,
+  waist: [0.31, 0.57] as const, waistR: 0.114, grip: 0.44,
   /** The light band round the foot of it, the cap's rim, and where the spout begins. */
-  band: [0.075, 0.245] as const, cap: 0.7, spout: 0.79,
+  band: [0.085, 0.215] as const, cap: 0.7, spout: 0.806,
 } as const
 
 /** Half-profile, foot to spout: [height, radius]; `null` = a sharp edge at the point before it (the corner is there twice). */
 const FULL: ReadonlyArray<readonly [number, number] | null> = [
-  [0.012, 0], [0.012, 0.09], [0, 0.104], [0.006, 0.12], [0.028, 0.131], [0.07, 0.133], null, [0.073, 0.1345], [0.247, 0.1345], null, [0.25, 0.133], [0.275, 0.131],
-  [0.3, 0.12], [0.32, 0.109],
-  // (the ribs)
-  [0.335, 0.105], [0.352, 0.111], [0.369, 0.111], [0.386, 0.105], [0.403, 0.105], [0.42, 0.111], [0.437, 0.111], [0.454, 0.105], [0.471, 0.105], [0.488, 0.111], [0.505, 0.111], [0.522, 0.105],
-  [0.54, 0.107], [0.56, 0.118], [0.585, 0.129], [0.612, 0.13], [0.64, 0.123], [0.668, 0.107], [0.688, 0.09], [0.7, 0.084],
+  [0.012, 0], [0.012, 0.09], [0, 0.104], [0.006, 0.12], [0.028, 0.13], [0.06, 0.133], [0.1, 0.1335], [0.15, 0.1335], [0.2, 0.133], [0.25, 0.1305], [0.29, 0.126], [0.325, 0.12],
+  // (three shallow ribs in the waist)
+  [0.35, 0.1165], [0.365, 0.1132], [0.38, 0.1132], [0.395, 0.1155], [0.41, 0.1155], [0.425, 0.1124], [0.44, 0.1124], [0.455, 0.1155], [0.47, 0.1155], [0.485, 0.1132], [0.5, 0.1132], [0.515, 0.117],
+  [0.55, 0.122], [0.585, 0.1265], [0.62, 0.129], [0.65, 0.1295], [0.675, 0.1275], [0.69, 0.123], [0.7, 0.117],
 ]
 const CAP: ReadonlyArray<readonly [number, number] | null> = [
-  [0.697, 0.09], [0.7, 0.101], [0.765, 0.1], null, [0.765, 0.1], [0.776, 0.092], [0.784, 0.06], [0.79, 0.037], null,
-  [0.79, 0.034], [0.822, 0.031], null, [0.822, 0.039], [0.836, 0.04], [0.846, 0.032], null, [0.846, 0.028], [0.87, 0.024], [0.875, 0.018], [0.875, 0],
+  [0.692, 0.12], [0.692, 0.132], [0.698, 0.134], [0.712, 0.134], null, [0.714, 0.131], [0.775, 0.13], [0.788, 0.126], [0.797, 0.115], [0.803, 0.09], [0.806, 0.052], null,
+  [0.812, 0.046], [0.822, 0.034], [0.84, 0.032], null, [0.841, 0.038], [0.852, 0.039], [0.864, 0.035], [0.873, 0.026], [0.875, 0.012], [0.872, 0],
 ]
 const LIGHT: ReadonlyArray<readonly [number, number] | null> = [
-  [0, 0.12], [0.06, 0.133], [0.26, 0.133], [0.33, 0.108], [0.54, 0.108], [0.6, 0.13], [0.69, 0.088], null,
-  [0.7, 0.1], [0.77, 0.098], null, [0.785, 0.036], [0.875, 0.022], [0.875, 0],
+  [0, 0.12], [0.05, 0.133], [0.23, 0.132], [0.36, 0.115], [0.5, 0.114], [0.62, 0.129], [0.692, 0.122], null,
+  [0.693, 0.133], [0.78, 0.129], [0.804, 0.085], null, [0.812, 0.04], [0.865, 0.035], [0.875, 0],
 ]
 
 function turned(profiles: ReadonlyArray<ReadonlyArray<readonly [number, number] | null>>, around: number, ridged: boolean): THREE.BufferGeometry {
@@ -44,9 +43,9 @@ function turned(profiles: ReadonlyArray<ReadonlyArray<readonly [number, number] 
       had = q
       const at = pos.length / 3
       // (the ridges of the cap's edge)
-      const edge = ridged && q[1] > 0.095 && q[0] > 0.698 && q[0] < 0.77
+      const edge = ridged && q[1] > 0.12 && q[0] > 0.713 && q[0] < 0.78
       for (let i = 0; i < around; i++) {
-        const a = (i / around) * Math.PI * 2, r = q[1] * (edge && i % 2 ? 0.955 : 1)
+        const a = (i / around) * Math.PI * 2, r = q[1] * (edge && i % 2 ? 0.965 : 1)
         pos.push(Math.sin(a) * r, q[0], Math.cos(a) * r)
       }
       if (was >= 0) for (let i = 0; i < around; i++) {
@@ -63,7 +62,7 @@ function turned(profiles: ReadonlyArray<ReadonlyArray<readonly [number, number] 
   return g
 }
 /** The one on the net and in his hand. */
-export const bottleGeometry = (): THREE.BufferGeometry => turned([FULL, CAP], 44, true)
+export const bottleGeometry = (): THREE.BufferGeometry => turned([FULL, CAP], 32, true)
 /** The ones on the benches and in the penalty boxes. */
 export const lightBottleGeometry = (): THREE.BufferGeometry => turned([LIGHT], 12, false)
 
@@ -94,22 +93,20 @@ export function bottleMaterial(): THREE.MeshStandardMaterial {
       .replace('#include <common>', '#include <common>\nvarying vec3 vAt;\nvarying float vDry;')
       .replace('#include <map_fragment>', `#include <map_fragment>
   float soft = 0.0; // the green plastic, that light goes through
-  if (vAt.y < ${f(BOTTLE.cap - 0.004)}) {
+  if (vAt.y < 0.6925 || (vAt.y < 0.702 && length(vAt.xz) < 0.1195)) {
     float px = fwidth(vAt.y) + 1e-5;
     float band = smoothstep(${f(BOTTLE.band[0])} - px, ${f(BOTTLE.band[0])} + px, vAt.y) * (1.0 - smoothstep(${f(BOTTLE.band[1])} - px, ${f(BOTTLE.band[1])} + px, vAt.y));
     float wet = 1.0 - smoothstep(-0.006, 0.006, vDry), line = 1.0 - smoothstep(0.003, 0.009, abs(vDry));
-    vec3 green = mix(vec3(0.075, 0.42, 0.115), vec3(0.022, 0.255, 0.05), wet) + 0.05 * line;
-    // two plain stripes on the band
-    float a = abs(vAt.y - 0.115), b = abs(vAt.y - 0.196);
-    float stripe = max(1.0 - smoothstep(0.018 - px, 0.018 + px, a), 1.0 - smoothstep(0.008 - px, 0.008 + px, b));
+    vec3 green = mix(vec3(0.026, 0.27, 0.105), vec3(0.008, 0.155, 0.058), wet) + 0.03 * line;
+    // one plain stripe on the band
+    float stripe = 1.0 - smoothstep(0.014 - px, 0.014 + px, abs(vAt.y - 0.15));
     diffuseColor.rgb = mix(green, mix(vec3(0.74, 0.77, 0.72), vec3(0.012, 0.13, 0.035), stripe), band);
     soft = 1.0 - band;
-  } else if (vAt.y < 0.8455) diffuseColor.rgb = vec3(0.86, 0.17, 0.012);
-  else diffuseColor.rgb = vec3(0.78, 0.8, 0.76);`)
+  } else diffuseColor.rgb = vec3(0.86, 0.115, 0.018);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   // light comes through it: most at its edges, where one looks along the wall
   float rim = 1.0 - abs(dot(normalize(vViewPosition), normal));
-  totalEmissiveRadiance += soft * diffuseColor.rgb * (0.10 + 0.55 * rim * rim);`)
+  totalEmissiveRadiance += soft * diffuseColor.rgb * (0.06 + 0.45 * rim * rim);`)
   }
   m.customProgramCacheKey = () => 'bottle-v1'
   return m
@@ -131,11 +128,11 @@ export function holderGeometry(bar: number, barUp: number): THREE.BufferGeometry
 
 /** The jet: from the spout along +y, one foot long, a little thinner at its end (scaled to where it ends). */
 export function jetGeometry(): THREE.BufferGeometry {
-  return new THREE.CylinderGeometry(0.0075, 0.011, 1, 7, 1, true).translate(0, 0.5, 0)
+  return new THREE.CylinderGeometry(0.011, 0.015, 1, 7, 1, true).translate(0, 0.5, 0)
 }
 
 /** How the blocker hand goes round it (hand bone's frame; goalieRig.ts HOLD): the shaft it was made to hold, and how far off that the bottle's axis lies toward the open palm. */
-export const FIST = { off: [0.02, -0.35, -0.19], shaft: [0.12, 0.5, -0.86], toPalm: 0.08, along: 0.15, push: 0.092, near: 0.21, far: 0.42 } as const
+export const FIST = { off: [0.02, -0.35, -0.19], shaft: [0.12, 0.5, -0.86], toPalm: 0.086, along: 0.15, push: 0.097, near: 0.21, far: 0.42 } as const
 /** The frame of the fist: `p` across the palm (away from the board), `f` the way the fingers go round, `s` the way the knob of the stick points. */
 export function fistFrame(): { off: THREE.Vector3; p: THREE.Vector3; f: THREE.Vector3; s: THREE.Vector3 } {
   const s = new THREE.Vector3(...FIST.shaft).normalize(), p = new THREE.Vector3(1, 0, 0)

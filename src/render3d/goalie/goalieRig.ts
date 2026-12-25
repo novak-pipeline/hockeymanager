@@ -80,7 +80,9 @@ export interface GoalieFrame { x: number; z: number; yaw: number; roll?: number;
   /** His stick is not in the blocker hand but where that hand would have it here (his other hand has it: drink.ts). */
   stick?: StickHold | undefined
   /** ...and the blocker hand is free: its wrist and its whole turn, in his frame. */
-  free?: { p: THREE.Vector3; q: THREE.Quaternion } | undefined }
+  free?: { p: THREE.Vector3; q: THREE.Quaternion } | undefined
+  /** How far the blade lies flat, when that is not a matter of its being on the ice (0..1). */
+  flat?: number | undefined }
 
 /** The stick as the blocker hand holds it: the wrist, the way the board looks, the heel of the blade, and whether that is on the ice. */
 export interface StickHold { p: V; n: V; heel: V; ice: number }
@@ -198,7 +200,7 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   B.stick.position.copy(grip).addScaledVector(shaft, -HOLD.up)
   B.stick.quaternion.setFromRotationMatrix(_m.makeBasis(toe, shaft, new V3().crossVectors(toe, shaft)))
   // the blade lies flat whatever the lie of the shaft: it turns about its heel (a hand's breadth of give, never more)
-  const flat = Math.max(-0.35, Math.min(0.35, Math.atan2(-toe.y, shaft.y) + HOLD.edge)) * (f.stick?.ice ?? s.ice)
+  const flat = Math.max(-0.35, Math.min(0.35, Math.atan2(-toe.y, shaft.y) + HOLD.edge)) * (f.flat ?? s.ice)
   const turn = new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), flat)
   B.stick_blade.quaternion.copy(B.stick.quaternion).multiply(turn)
   B.stick_blade.position.copy(HOLD.foot).sub(HOLD.foot.clone().applyQuaternion(turn)).applyQuaternion(B.stick.quaternion).add(B.stick.position)
