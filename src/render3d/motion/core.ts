@@ -755,7 +755,8 @@ export class SkatingCore {
     // (his own yaw going up takes the way he travels down, seen from him)
     if (s.pivot[0] < 0.05 && Math.abs(wrap(off - s.off)) > 1e-4) s.pivotWay = wrap(off - s.off) < 0 ? 1 : -1
     s.off = off
-    spring(s.pivot, sm((Math.min(Math.abs(off), Math.PI - Math.abs(off)) - 0.35) / 0.6) * go, 0.07, EASE.turn)
+    // (only once he is under way: setting off side on, a skate still stands, and a wider seat would pull that leg out from under him)
+    spring(s.pivot, sm((Math.min(Math.abs(off), Math.PI - Math.abs(off)) - 0.35) / 0.6) * sm((s.v[0] - 6) / 5), 0.07, EASE.turn)
     if (s.fresh) for (const h of SIDES) { s.legs[h].back = s.back; s.legs[h].yaw[0] = yaw }
     if (dt > 0) {
       s.t += dt
