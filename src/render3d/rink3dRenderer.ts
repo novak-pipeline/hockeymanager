@@ -101,7 +101,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
-import { holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
+import { dropShadow, holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
 import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
@@ -2153,6 +2153,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     inst.qualityAuto = o.quality === 'auto'
     inst.setQuality(QUALITY_MODE_STEP[o.quality])
     inst.prewarm()
+    inst.programsBuilt = true
     renderer.setAnimationLoop((time) => inst.animLoop(time))
     return inst
   }
@@ -6073,7 +6074,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private arenaTaken: THREE.WebGLCubeRenderTarget | null = null
   private pictures = 0
 
-  /** Go down to a step of the ladder (qualityLadder.ts); never back up. */
+  /**
+   * Go down to a step of the ladder (qualityLadder.ts); never back up. In a running game a step may change numbers only: nothing
+   * here may need a new shader program, or the picture freezes while it is built (scripts/dev/render3d-harness/step-freeze.mjs).
+   */
   setQuality(step: number): void {
     const to = Math.min(QUALITY_LAST, Math.floor(step))
     if (!(to > this.quality)) return
@@ -6094,15 +6098,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!q.cloth) this.stiffenSweaters()
     if (!q.shade) this.menShade.value = 0
     if (!q.bloom) this.bloom.enabled = false
-    for (const l of this.bankLights.filter((b) => b.castShadow).slice(q.shadowLamps)) l.castShadow = false
+    for (const l of this.bankLights.filter((b) => b.castShadow).slice(q.shadowLamps)) dropShadow(l, this.programsBuilt)
     this.scene.traverse((o) => {
-      if (!(o instanceof THREE.DirectionalLight || o instanceof THREE.SpotLight) || !o.castShadow || o.shadow.mapSize.x <= q.shadowMap) return
+      if (!(o instanceof THREE.DirectionalLight || o instanceof THREE.SpotLight) || !o.castShadow || !o.shadow.autoUpdate || o.shadow.mapSize.x <= q.shadowMap) return
       o.shadow.mapSize.setScalar(q.shadowMap)
       o.shadow.map?.dispose()
       o.shadow.map = null
     })
   }
   private quality = 0
+  private programsBuilt = false
   /** On while the men stand in their own shade (legs.ts, qualityLadder.ts). */
   private readonly menShade = { value: 1 }
   private qualityAuto = true

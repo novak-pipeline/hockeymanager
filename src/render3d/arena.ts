@@ -224,6 +224,7 @@ export class Arena {
   /** Art-style look test: repaint the sheet clean (no scuffs). */
   /** This period's skate marks (iceWear.ts): `pxPerFt` 0 = none. */
   setIceWear(pxPerFt: number): void {
+    if (this.wear && pxPerFt > 0) return this.wear.resize(pxPerFt)
     this.wear?.dispose()
     this.wear = pxPerFt > 0 ? new IceWear(pxPerFt, 4) : null
     this.surface.uniforms.tSheet.value = this.wear?.target.texture ?? null

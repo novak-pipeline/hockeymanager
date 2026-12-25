@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { marksOf, type Mark } from './iceWear'
+import { IceWear, marksOf, type Mark } from './iceWear'
 
 const skate = (path: Array<[number, number]>, goalie = false, dt = 0.2): Mark[] => {
   const out: Mark[] = []
@@ -31,4 +31,13 @@ describe('skate marks', () => {
     expect(skate([[88, 0], [88.05, 0]], true)).toHaveLength(0)
     expect(skate([[88, 0], [88, 1]], true)).toHaveLength(1)
   })
+})
+
+it('gets coarser with the shader text it was built with', () => {
+  const w = new IceWear(20, 4), m = (w as unknown as { mat: { vertexShader: string; uniforms: { uFinest: { value: number } } } }).mat, text = m.vertexShader, wide = w.target.width
+  w.resize(12)
+  expect((w as unknown as { mat: unknown }).mat).toBe(m)
+  expect(m.vertexShader).toBe(text)
+  expect(new IceWear(12, 4)).toMatchObject({ finest: { value: m.uniforms.uFinest.value } })
+  expect(w.target.width / wide).toBeCloseTo(0.6)
 })
