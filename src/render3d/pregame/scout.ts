@@ -171,11 +171,13 @@ export function manShot(men: Men, at: (s: number) => { x: number; z: number }, i
 
 /** The lit ice with the men on it: a picture of the show, so nobody may stand large in it. */
 export function iceShot(men: Men, from: number, to: number, rng: () => number): Pick {
-  const out: Pick[] = []
+  const out: Pick[] = [], all = once(men)
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const x of [34, 46, 58, 68]) for (const [y, z] of [[6.5, 36.5], [11, 39.5], [24, 55], [27, 59]] as const) {
     const cam: Cam = (_s, u) => { const k = u * u * (3 - 2 * u); return { px: sx * (x - 5 * k), py: y, pz: sz * z, lx: -sx * 6, ly: y > 20 ? 3 : 6, lz: -sz * 9, fov: y > 20 ? 42 : 48 } }
-    out.push({ name: `ice${sx}${sz}`, cam, take: judge(cam, men, from, to) })
+    out.push({ name: `ice${sx}${sz}`, cam, take: judge(cam, all, from, to, undefined, 0.15) })
   }
   // (nobody near the lens, the largest man no more than a fifth of the picture)
-  return choose(out, (t) => -4 * t.lens - 2.5 * t.pass - 4 * t.cut - 6 * Math.max(0, t.tall - 0.2) + 0.05 * Math.min(10, t.men), rng)
+  // (the low places stand in the lane men take along the boards: where one comes by, it is out)
+  const clear = out.filter((p) => p.take.lens === 0 && p.take.pass < 0.01)
+  return choose(clear.length ? clear : out, (t) => -4 * t.lens - 2.5 * t.pass - 4 * t.cut - 6 * Math.max(0, t.tall - 0.2) + 0.05 * Math.min(10, t.men), rng)
 }
