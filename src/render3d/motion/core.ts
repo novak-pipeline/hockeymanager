@@ -61,6 +61,8 @@ export const CORE = {
   weaveFt: 0.5,
   /** How slowly he goes down into a harder pace and comes up out of it (half-life, s). */
   seatS: 0.4,
+  /** How far his back goes down into each push (rad), and by when in the push it is up again (0..1 of the stride). */
+  beat: [0.06, 0.7],
   /** A skate left this far behind his hips begins to come along on its toe, and by the second he has no weight on it (ft): it does not pull him down to it. */
   trail: [1.2, 1.7],
   idleS: 0.9,
@@ -178,6 +180,8 @@ interface Man {
   need: Spring
   /** How deep he sits to it and how far his back is over (0..1): his legs change with every push, this over a few strides. */
   seat: Spring
+  /** His back in time with his pushes: down into each one, up again as the leg comes home (rad). */
+  beat: Spring
   back: boolean
   backW: Spring
   travel: number
@@ -304,7 +308,7 @@ export class SkatingCore {
       const seed = seedOf(i.id)
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
-        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), back: false, backW: s0(), travel: 0,
+        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
         at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
@@ -394,7 +398,9 @@ export class SkatingCore {
     const wv = spring(s.weave, weave * CORE.weaveFt * legsGive * go, 0.06, EASE.ft)
     const wx = Math.cos(s.pelvis[0]) * wv, wz = -Math.sin(s.pelvis[0]) * wv
     const idle = (1 - go) * (Math.sin(s.t * 0.8) * 0.6 + Math.sin(s.t * 0.31 + 1.3) * 0.4)
-    const lean = spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
+    const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
+    const beat = spring(s.beat, CORE.beat[0] * settled * (1 - back) * pushing, 0.03, EASE.rad)
+    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
     // his weight over his skates: the further his back goes forward, the further his hips go behind
     const H = 3
     const hx = wx + spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.13 * idle + i.ask.side, 0.065, EASE.ft)
