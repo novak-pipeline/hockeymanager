@@ -35,6 +35,8 @@ describe('after a home goal: up into the crowd', () => {
       for (const s of shots) {
         const goal = goals.find((q) => Math.abs(q.t + BOWL_SHOT.from - s.from) < 0.01)
         expect(goal?.side).toBe('home')
+        // (his name card is about whoever the picture is of: it blinked off for these two seconds)
+        expect((s.view as { who?: string }).who).toBe((goal as unknown as { scorer: string }).scorer)
         expect(s.from - goal!.t).toBeGreaterThan(3)
         // (goalShow.ts: full to 5.7 s; and straight into the next shot, no blink of the wide camera)
         expect(s.to - goal!.t).toBeLessThan(GOAL_SHOTS.first + 1e-6)

@@ -610,7 +610,7 @@ export class Director {
     if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
     if (goal.side === 'home') {
       const [from, to] = [goal.t + BOWL_SHOT.from, goal.t + BOWL_SHOT.to]
-      put(from, to, { cam: 'bowl', end: goal.end, x: bowlX(goal.end, [0, 0.5, 1].map((u) => this.menAt(from + (to - from) * u))), z: 0 }, 'goal: up into the crowd')
+      put(from, to, { cam: 'bowl', end: goal.end, x: bowlX(goal.end, [0, 0.5, 1].map((u) => this.menAt(from + (to - from) * u))), z: 0, who: goal.scorer }, 'goal: up into the crowd') // (`who`: his name card stays up over it)
     }
     put(goal.t + s1, ride && ride.from < goal.t + s2 + MIN_S ? ride.from : goal.t + s2, ...view(first, [s1, s2]))
     if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(second, [s2, s3]))
