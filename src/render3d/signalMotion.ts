@@ -1,4 +1,5 @@
 /** Shoulder-relative targets in feet, timed from the start of the call. */
+import { penaltySignalS } from '../render2d/broadcast/replayPackage'
 import type { Fingers } from './officialHands'
 import type { Call } from './officialSignals'
 
@@ -22,20 +23,20 @@ export function callerCost(kind: Call['kind'], x: number, z: number, gx: number,
 }
 
 export function signalDuration(c: Call): number {
-  return c.kind === 'penalty' ? 3.4 : 2.25 + (c.delay ?? 0)
+  return c.kind === 'penalty' ? c.shortS ?? penaltySignalS(Infinity) : 2.25 + (c.delay ?? 0)
 }
 
 export function signal(c: Call, time: number, helmet: boolean) {
   const t = time - c.t
   const duration = signalDuration(c)
   if (t < 0 || t >= duration) return null
-  const weight = ease(t / 0.38) * ease((duration - t) / 0.38)
+  const weight = ease(t / 0.38) * ease((duration - t) / (c.shortS ? 0.2 : 0.38))
   const penalty = c.kind === 'penalty'
   const wash = c.name === 'washout' || c.name === 'nogoal'
   const goal = c.kind === 'goal' && !wash
   const after = t - (c.delay ?? 0)
   const down = goal || (wash && !c.delay) ? 1 : ease((after - (penalty ? 1.04 : c.delay ? 0 : 0.85)) / 0.41)
-  const box = penalty ? ease((t - (c.name === 'boarding' ? 2.5 : 2.64)) / 0.32) : 0
+  const box = penalty && !c.shortS ? ease((t - (c.name === 'boarding' ? 2.5 : 2.64)) / 0.32) : 0
   // Two quick strokes with a slower recovery between contacts.
   const u = t - 1.46
   const hit = (x: number) => ease(x / 0.19) * (1 - ease((x - 0.26) / 0.25))
