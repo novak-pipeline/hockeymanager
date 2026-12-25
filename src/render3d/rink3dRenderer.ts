@@ -9623,7 +9623,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       k.position.set(c.x, drawn ? Math.max(0.05, e[13]! + (e[5]! / l) * half) : 0.05, c.z)
       k.rotation.set(0, yaw, 0)
       I.fell = drawn ? k.position.y : 0.05
-      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stickColor)
+      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stick?.look.shaft ?? him.rig.stickColor)
       if (!k.parent) this.scene.add(k)
       k.visible = true
     }
