@@ -89,7 +89,7 @@ function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 
   const r = Math.hypot(x, z)
   if (r > REACH_FT) { x *= REACH_FT / r; z *= REACH_FT / r }
   // never back through his own skates
-  if (z < 1.1 && Math.abs(x) < 2) z = 1.1
+  if (z < 1.1) z += (1.1 - z) * (1 - s01((Math.abs(x) - 1.6) / 1.2)) // (less and less of it out to his side: with an edge at two feet the blade jumped there)
   const c = Math.cos(yaw * 0.7), q = Math.sin(yaw * 0.7), hx = s < 0 ? -0.15 : -0.35, hz = s < 0 ? 0.95 : 0.85
   const hand = [hx * c + hz * q + dx * f.reach, f.hand, Math.max(0.75, hz * c - hx * q + dz * f.reach * 0.8)]
   // (a stick is long: its blade is never nearer his top hand than it lies on the ice, so the draw back goes round him, not under him)
