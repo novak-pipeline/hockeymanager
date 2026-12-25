@@ -88,7 +88,8 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
       p.spine = 0.1 - 0.12 * up; p.chest = 0.08 - 0.1 * up
       p.headPitch = 0.5 * (1 - up) - 0.34 * up
       p.bodyTurn = back(1.8, 3.6)
-      p.headTurn = up; p.trunkTurn = 0.25 * up
+      // (his eyes go along the clock and back)
+      p.headTurn = up * (1 + 0.22 * Math.sin(2 * Math.PI * 0.24 * (s - 3.7))); p.trunkTurn = 0.25 * up
       p.shake = no(5.5, 0.15)
       break
     }
