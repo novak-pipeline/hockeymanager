@@ -251,12 +251,50 @@ export function linesmenSpots(f: StagedFight, tau: number, h: { x: number; z: nu
 export interface FightProp {
   kind: 'glove' | 'stick'
   side: FightSide
+  /** Which glove it is. */
+  hand?: 'L' | 'R'
   x: number
   z: number
   /** Yaw (radians). */
   yaw: number
   from: number
   until: number
+  /** How far to the side it is thrown (ft). */
+  off?: { x: number; z: number }
+  /** A glove's or the stick's way down from his hand: where it leaves it, how high, and how fast it goes up first (ft, ft/s). */
+  drop?: { x: number; y: number; z: number; up: number }
+}
+
+/** How high a man's hands are when his gloves come off, when nobody saw it (ft). */
+const GLOVE_FROM = 3, FALL = 32.2
+/** His stick goes this long after the drop, the gloves a little later (s). */
+export const STICK_OFF_S = 0.1
+/** How long a glove carries on the way he was going (s). */
+const CARRY = 0.4
+
+/** This share of its way over the ice it flies; the rest it slides, slower and slower. */
+const FLIES = 0.7
+
+/** Where a glove is `s` seconds after it left his hand, and how far it still has to turn (1 as it leaves, 0 when it lies). */
+export function gloveFall(p: FightProp, s: number): { x: number; y: number; z: number; turn: number } {
+  const d = p.drop
+  if (!d) return { x: p.x, y: 0, z: p.z, turn: 0 }
+  const land = (d.up + Math.sqrt(d.up * d.up + 2 * FALL * d.y)) / FALL, t = Math.min(land, Math.max(0, s)), k = t / land
+  // (it slides off as fast as it came down: no jerk where it lands)
+  const slid = Math.min(1, Math.max(0, s - land) / ((2 * land * (1 - FLIES)) / FLIES)), w = FLIES * k + (1 - FLIES) * (1 - (1 - slid) ** 2)
+  return { x: d.x + (p.x - d.x) * w, y: k === 1 ? 0 : d.y + d.up * t - (FALL / 2) * t * t, z: d.z + (p.z - d.z) * w, turn: 1 - k }
+}
+
+/**
+ * A glove (or the stick) leaves the hand as it is drawn, and goes on the way he was going. The sim stops a man dead where he drops them; the
+ * drawn man glides on for some feet, and gloves that fell at the sim's spot fell out of the air beside him.
+ */
+export function dropGlove(p: FightProp, hand: { x: number; y: number; z: number }, vx: number, vz: number): void {
+  if (!p.drop) return
+  const off = p.off ?? { x: 0, z: 0 }
+  Object.assign(p.drop, { x: hand.x, y: hand.y, z: hand.z })
+  p.x = hand.x + vx * CARRY + off.x
+  p.z = hand.z + vz * CARRY + off.z
 }
 
 export function fightProps(f: StagedFight): FightProp[] {
@@ -264,10 +302,15 @@ export function fightProps(f: StagedFight): FightProp[] {
   for (const side of ['home', 'away'] as const) {
     const p = f.dropAt[side]
     const seed = (side === 'home' ? 1 : -1) * (1 + (Math.abs(Math.round(f.absT * 10)) % 7) / 10)
-    const from = f.absT + 0.35
-    out.push({ kind: 'glove', side, x: p.x + 0.9 * seed, z: p.z + 0.6, yaw: 0.4 * seed, from, until: f.clearAt })
-    out.push({ kind: 'glove', side, x: p.x - 0.7, z: p.z - 0.9 * seed, yaw: -0.9 * seed, from: from + 0.15, until: f.clearAt })
-    out.push({ kind: 'stick', side, x: p.x + 1.4 * seed, z: p.z - 1.2, yaw: 1.1 * seed, from: f.absT + 0.1, until: f.clearAt })
+    // (fightPose.ts GLOVES_OFF_S: his fists are bare from the same moment)
+    const from = f.absT + 0.4
+    const glove = (hand: 'L' | 'R', dx: number, dz: number, yaw: number, up: number): void => {
+      out.push({ kind: 'glove', side, hand, x: p.x + dx, z: p.z + dz, yaw, from, until: f.clearAt, off: { x: dx * 0.6, z: dz * 0.6 }, drop: { x: p.x + dx * 0.4, y: GLOVE_FROM, z: p.z + dz * 0.4, up } })
+    }
+    glove('L', 0.9 * seed, 0.6, 0.4 * seed, 0)
+    glove('R', -0.7, -0.9 * seed, -0.9 * seed, 2)
+    const x = p.x + 1.4 * seed, z = p.z - 1.2
+    out.push({ kind: 'stick', side, x, z, yaw: 1.1 * seed, from: f.absT + STICK_OFF_S, until: f.clearAt, off: { x: 0.7 * seed, z: -0.6 }, drop: { x, y: GLOVE_FROM, z, up: 0 } })
   }
   return out
 }

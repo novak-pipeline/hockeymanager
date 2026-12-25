@@ -85,7 +85,7 @@ export function handShape(pose: Fingers) {
 }
 /** The same hand with its wrist drawn in: the new skater's cuff ends at the joint, and a bent wrist would stick out of it. */
 const shorts = new Map<Fingers,BufferGeometry>()
-function shortHand(pose: Fingers) {
+export function shortHand(pose: Fingers) {
   let geo = shorts.get(pose)
   if (geo) return geo
   geo = handShape(pose).clone()

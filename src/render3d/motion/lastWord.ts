@@ -68,20 +68,28 @@ export class Eased {
     this.v.copy(v)
     return this.at.copy(next)
   }
-  /** Straight for `to`, to be there in `left` s moving at `speed`, by the gentlest way from where it is and how it moves. */
+  /** Straight for `to`, to be there `left` s after this picture moving at `speed`, by the gentlest way from where it is and how it moves. */
   steer(to: THREE.Vector3, speed: THREE.Vector3, left: number, dt: number, most: number, goal: THREE.Vector3): THREE.Vector3 {
     if (!this.on || dt <= 0) return this.step(goal, dt, most)
-    const t = Math.max(left, dt)
-    const a = _d.copy(to).sub(this.at).multiplyScalar(6 / (t * t)).addScaledVector(this.v, -4 / t).addScaledVector(speed, -2 / t)
-    if (a.length() > most) a.setLength(most)
-    this.v.addScaledVector(a, dt)
-    this.at.addScaledVector(this.v, dt)
+    // (along the curve itself, to where it is after `dt`: its push times the step made up what was left six times over in the picture before
+    // the puck went. At 60 pictures a second `most` hid it; at 11 it threw the blade 6 ft off and back)
+    // (`left` counts from this picture, his place and speed are from the one before it)
+    const t = Math.max(0, left) + dt, s = dt / t, r = 1 - s
+    const next = _n.copy(this.at).multiplyScalar((1 + 2 * s) * r * r).addScaledVector(this.v, s * r * r * t).addScaledVector(to, s * s * (3 - 2 * s)).addScaledVector(speed, -s * s * r * t)
+    const v = _v2.copy(to).sub(this.at).multiplyScalar((6 * s * r) / t).addScaledVector(this.v, r * (1 - 3 * s)).addScaledVector(speed, s * (3 * s - 2))
+    // (off the way he was going, no further than `most` takes it)
+    const off = _d.copy(next).sub(this.at).addScaledVector(this.v, -dt)
+    if (off.length() > 0.5 * most * dt * dt) off.setLength(0.5 * most * dt * dt)
+    this.at.addScaledVector(this.v, dt).add(off)
+    const dv = _d.copy(v).sub(this.v)
+    if (dv.length() > most * dt) dv.setLength(most * dt)
+    this.v.add(dv)
     this.off.copy(this.at).sub(goal)
     return this.at
   }
   private fresh = 0
 }
-const _n = V(), _v = V(), _d = V()
+const _n = V(), _v = V(), _d = V(), _v2 = V()
 
 /**
  * One point that goes with its goal, and after a jump comes back to it without swinging past. `Eased` never brakes: thrown off its goal it

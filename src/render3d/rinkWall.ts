@@ -101,6 +101,8 @@ export const GLASS_FRAGMENT = `
   vec3 gn = normalize(wn + along * (ph - 0.5) * 0.02 + vec3(0.0, (ph2 - 0.5) * 0.024, 0.0));
   float facing = abs(dot(toEye, gn));
   float fres = min(1.0, 1.3 * (0.04 + 0.96 * pow(1.0 - facing, 5.0)));
+  // (from straight above every pane is seen along its face and mirrored the sheet: a grey band down both sides of the rink)
+  fres *= 1.0 - 0.85 * smoothstep(0.86, 0.96, toEye.y);
   bool fromOutside = dot(toEye, wn) > 0.0;
   vec3 ray = reflect(-toEye, gn);
   vec3 seen;

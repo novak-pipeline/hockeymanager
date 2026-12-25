@@ -173,7 +173,7 @@ export class RinkRenderer implements MatchRenderer {
     if (!id) { label.visible = false; return }
     const info = this.labels[id]
     if (!info) { label.visible = false; return }
-    label.text = info.number !== undefined ? `${info.number} ${info.lastName}` : info.lastName
+    label.text = (info.number !== undefined ? `${info.number} ${info.lastName}` : info.lastName) + (info.letter ? ` (${info.letter})` : '')
     label.visible = true
   }
 
