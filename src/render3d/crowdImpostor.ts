@@ -13,9 +13,9 @@
  *
  * Pure shader motion (no per-frame CPU work beyond a few uniforms).
  */
+import { fanMix, pickMix } from './clubCrowd'
 import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
-import { kitFor } from './palette'
 import { mulberry32 } from './rng'
 import { boardsRoom } from './rinkShape'
 import { CARD, CARD_OF, CARD_VIEWS, cardSheet, FAN_LIGHT, OUT_FT, PEOPLE_POSES, poseIx, type PeoplePose, type Person, type PersonColours, type Top } from './people'
@@ -24,12 +24,22 @@ import type { CrowdMood } from './crowdMood'
 export const NEAR_BOWL_DROP_FT = 4
 /** How far a fan between the wide camera and the ice sinks into his seat (ft). */
 export const NEAR_SINK_FT = 0.7
+/** The two rows right at the glass: how far out from the boards and how high their floor is (ft). */
+export const GLASS_ROWS = [[2.6, 1.1], [5.0, 2.3]] as const
+/** The same on the camera's side, as the wide camera has them. Low: see nearSeatClear. */
+export const NEAR_SIDE_ROWS = [[7.1, -1.6], [9.2, 0.1]] as const
 /**
  * The rows at the glass on the camera's side: gone for a camera that is behind them and lower than well above their
  * heads, so nobody ever stands between a low camera and the play.
  */
 export const NEAR_ROWS = `bool nearRowHidden(vec3 seat, vec3 facing, vec3 cam) {
-  return seat.y < 4.0 && seat.z < -16.0 && cam.y < seat.y + 24.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
+  return seat.y < 4.0 && seat.z < -16.0 && abs(cam.y) < 28.0 && dot(cam.xz - seat.xz, facing.xz) < 0.0;
+}
+bool wideCam(vec3 cam) { return cam.z < -60.0 && abs(cam.y) > 28.0; }
+// they are down in a well for the wide camera; for every other one they sit up at the glass like the rows across the ice:
+// x: how far they come in toward the boards, y: how far up
+vec2 nearRowUp(vec3 seat, vec3 cam) {
+  return seat.y > 0.6 || seat.z > -16.0 || wideCam(cam) ? vec2(0.0) : seat.y < -0.7 ? vec2(${(NEAR_SIDE_ROWS[0][0] - GLASS_ROWS[0][0]).toFixed(2)}, ${(GLASS_ROWS[0][1] - NEAR_SIDE_ROWS[0][1]).toFixed(2)}) : vec2(${(NEAR_SIDE_ROWS[1][0] - GLASS_ROWS[1][0]).toFixed(2)}, ${(GLASS_ROWS[1][1] - NEAR_SIDE_ROWS[1][1]).toFixed(2)});
 }
 // everybody in the lower bowl with his back to the wide camera: between it and the ice
 bool nearRowSits(vec3 seat, vec3 facing, vec3 cam) {
@@ -40,8 +50,6 @@ float nearDrop(vec3 p, vec3 cam) {
   return p.y < 30.0 && cam.z < -60.0 && cam.y > 28.0 ? ${NEAR_BOWL_DROP_FT.toFixed(1)} * smoothstep(16.0, 40.0, -p.z) : 0.0;
 }`
 
-/** The rows on the camera's side: how far out from the boards and how high their floor is (ft). Low: see nearSeatClear. */
-export const NEAR_SIDE_ROWS: ReadonlyArray<readonly [number, number]> = [[7.1, -1.6], [9.2, 0.1]]
 /** A seated fan from his seat's floor to the top of the tallest head (ft, along the card he is drawn on), and half his width. */
 const SEATED_FT = 4.7
 const HALF_FT = 1
@@ -87,8 +95,8 @@ export interface CrowdReact {
   excite: number
   /** The last goal: how long ago (s) and which side scored. Drives every fan on his own clock (fanAfterGoal); without it, or once it is old, homeCheer / awayCheer do. */
   goal?: { s: number; side: 'home' | 'away' } | null
-  /** A big hit: where (world x/z), how hard 0..1 (decays), radius (ft). */
-  hit: { x: number; z: number; strength: number; radius: number }
+  /** A big hit: where (world x/z), how hard 0..1 (decays), radius (ft), and which side's man threw it. */
+  hit: { x: number; z: number; strength: number; radius: number; by?: 'home' | 'away' | undefined }
   /** The puck (ft): the people near the ice turn their heads after it. */
   puck?: { x: number; z: number }
   /** What the game itself makes them feel (crowdMood.ts). */
@@ -118,7 +126,8 @@ export function fanAfterGoal(h: number, s: number, happy: boolean): { pose: numb
     if (!happy) return { pose: POSE.dismay, up }
     // arms up and held / a fist pumping / changing between them, each to his own beat
     const beat = fr((s * (0.35 + 0.75 * d)) + a)
-    const pose = c < 0.26 ? POSE.cheer : c < 0.5 ? (beat < 0.6 ? POSE.fist : POSE.cheer) : beat < 0.35 + 0.4 * b ? POSE.cheer : POSE.fist
+    // (nobody holds his arms up for ever)
+    const pose = c < 0.26 && s < t0 + 2.2 + 3 * b ? POSE.cheer : c < 0.5 ? (beat < 0.6 ? POSE.fist : POSE.cheer) : beat < 0.35 + 0.4 * b ? POSE.cheer : POSE.fist
     return { pose, up }
   }
   if (happy) return { pose: fr(s * (1.7 + 1.5 * d) + a) < 0.5 && s < t1 + 3 ? POSE.clap : POSE.sit, up: 0 }
@@ -128,7 +137,7 @@ export function fanAfterGoal(h: number, s: number, happy: boolean): { pose: numb
 /** A fan who walks the stairs has this for a fixed pose. */
 export const WALKER = 100
 /** The stairs of the lower bowl: how far one walks (ft), how steep they are, how fast he goes (ft/s), and how long until the next one. */
-export const STAIRS = { ft: 46, rise: 1.25 / 2.8, ftS: 2.1, everyS: 75 } as const
+export const STAIRS = { ft: 46.2, treadFt: 1.4, rise: 1.25 / 2.8, ftS: 2.1, everyS: 75 } as const
 
 /**
  * What a fan is doing, for both ways of drawing him: `ago` seconds back from now. Returns the pose (people.ts), how far he
@@ -144,7 +153,7 @@ uniform float uTime;
 #define uCamPos vec3(cameraPosition.x, abs(cameraPosition.y), cameraPosition.z)
 uniform vec3 uCheer;
 uniform vec4 uHit;
-uniform float uHitS; // seconds since that hit
+uniform vec2 uHitS; // seconds since that hit, and which side's man threw it (0 = nobody's)
 uniform vec2 uGoal;
 uniform vec4 uMood; // a chance for the home side, for the visitors; nerves; share gone home
 uniform vec4 uGasp; // a chance missed: seconds since, whose (1 home, -1 away), how good; a fight
@@ -152,7 +161,11 @@ uniform vec3 uCall; // a penalty: seconds since, whose; the home side seeing it 
 uniform vec3 uPuck;
 uniform float uPhones; // the pregame: the share of them holding up a phone
 varying float vShow;
-float fanTurn, fanStep;
+float fanTurn, fanStep, fanLook, fanDown; // head, a step forward; where he looks (rad to his left) and down at his hands
+// one in two is the other way round: his cup in the left hand, his other leg over. Whoever has company has it on his arm's side
+float fanSide(float h, vec4 more) { return more.x >= 0.0 ? 1.0 : more.z != 0.0 ? sign(more.z) : fract(h * 71.3 + 0.13) < 0.5 ? -1.0 : 1.0; }
+// how far along the stairs he is (ft)
+float fanStride(float h) { return fract(uTime / ${STAIRS.everyS}.0 + h * 7.7) * ${(STAIRS.everyS * STAIRS.ftS).toFixed(2)} * (0.85 + 0.3 * h); }
 // the two beams that go round the stands after a home goal
 float showAt(vec2 p) {
   float b = 0.5 + 0.5 * cos(2.0 * (atan(p.y, p.x) - uShow.w));
@@ -173,16 +186,19 @@ vec2 fanGoal(float h, float s, bool happy) {
   if (up > 0.0) {
     if (!happy) return vec2(${POSE.dismay}.0, up);
     float beat = fract(s * (0.35 + 0.75 * d) + a);
-    return vec2(c < 0.26 ? ${POSE.cheer}.0 : c < 0.5 ? (beat < 0.6 ? ${POSE.fist}.0 : ${POSE.cheer}.0) : (beat < 0.35 + 0.4 * b ? ${POSE.cheer}.0 : ${POSE.fist}.0), up);
+    return vec2(c < 0.26 && s < t0 + 2.2 + 3.0 * b ? ${POSE.cheer}.0 : c < 0.5 ? (beat < 0.6 ? ${POSE.fist}.0 : ${POSE.cheer}.0) : (beat < 0.35 + 0.4 * b ? ${POSE.cheer}.0 : ${POSE.fist}.0), up);
   }
   if (happy) return vec2(fract(s * (1.7 + 1.5 * d) + a) < 0.5 && s < t1 + 3.0 ? ${POSE.clap}.0 : ${POSE.sit}.0, 0.0);
   return vec2(s < t0 + 7.0 + 6.0 * b && c < 0.75 ? ${POSE.lean}.0 : ${POSE.sit}.0, 0.0);
 }
 // the way he sits, and changes now and then; one in seven has a cup, and drinks from it
-float fanSeated(float h, float t) {
+float fanSeated(float h, float t, float talk) {
   if (fract(h * 43.7 + 0.21) < 0.15) { float q = fract(t * 0.037 + h * 19.0); return q < 0.1 ? ${poseIx('drink')}.0 : ${poseIx('cup')}.0; }
   float k = fanDice(h + floor(t * 0.021 + h * 7.0) * 0.137);
-  return k < 0.45 ? ${poseIx('sit')}.0 : k < 0.65 ? ${poseIx('cross')}.0 : k < 0.88 ? ${poseIx('lean')}.0 : k < 0.94 ? ${poseIx('phone')}.0 : ${poseIx('edge')}.0;
+  // (an arm round the one beside him: only who came with somebody, and only one of the two)
+  if (talk > 0.0 && fract(h * 37.9 + 0.43) < 0.16) return k < 0.75 ? ${poseIx('arm')}.0 : ${poseIx('legs')}.0;
+  return k < 0.17 ? ${poseIx('sit')}.0 : k < 0.30 ? ${poseIx('cross')}.0 : k < 0.47 ? ${poseIx('lean')}.0 : k < 0.52 ? ${poseIx('phone')}.0 : k < 0.58 ? ${poseIx('edge')}.0
+    : k < 0.68 ? ${poseIx('chin')}.0 : k < 0.79 ? ${poseIx('legs')}.0 : k < 0.89 ? ${poseIx('legs2')}.0 : k < 0.97 || talk == 0.0 ? ${poseIx('slouch')}.0 : ${poseIx('half')}.0;
 }
 float fanClap(float beat) { return beat < 0.5 ? ${poseIx('clapA')}.0 : ${poseIx('clapB')}.0; }
 float fanUpClap(float beat) { return beat < 0.5 ? ${poseIx('sclapA')}.0 : ${poseIx('sclapB')}.0; }
@@ -192,20 +208,29 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
   // his eyes are on the puck, a little late, each in his own way
   vec2 d = uPuck.xz - a.xz;
   float turn = atan(d.x * fwd.y - d.y * fwd.x, dot(d, fwd));
+  // (now and then a glance somewhere else: the board, the bench, a noise behind him)
+  float peek = floor(t * 0.4 + h * 23.0), glance = fanDice(h * 7.7 + peek * 0.31);
+  if (glance < 0.09 && uMood.x + uMood.y < 0.5) turn = (glance / 0.09 - 0.5) * 2.4;
+  fanLook = turn * step(abs(turn), 2.6); fanDown = 0.0;
   fanTurn = clamp(turn, -1.05, 1.05) * (0.8 + 0.2 * sin(h * 91.0)) * step(abs(turn), 2.6);
-  if (more.x > 99.0) { fanTurn = 0.0; return fract(t * 0.95 + h) < 0.5 ? ${poseIx('walkA')}.0 : ${poseIx('walkB')}.0; }
+  if (more.x > 99.0) { fanTurn = 0.0; return (dot(fwd, a.xz) > 0.0 ? ${poseIx('upA')}.0 : ${poseIx('dnA')}.0) + min(3.0, floor(fract(fanStride(h) / ${(STAIRS.treadFt * 2).toFixed(1)}) * 4.0)); }
   if (more.x >= 0.0) { fanTurn *= 0.6; return more.x; }
   float h2 = fract(h * 7.131 + 0.17), h3 = fract(h * 13.71 + 0.53), h4 = fract(h * 29.37 + 0.29), h5 = fract(h * 51.73 + 0.07), h6 = fract(h * 83.19 + 0.61);
   bool home = side > -0.5; // neutrals are home-town folk
   float beat = fract(t * (2.1 + 0.9 * h4) + h);
-  float seated = fanSeated(h, t);
+  float seated = fanSeated(h, t, more.z);
+  // the first rows are seen close: one in eight of them is busy with a drink or his phone, whatever the play does
+  if (a.y < 9.0) { float z = fanDice(h * 5.3 + floor(t * 0.085 + h * 11.0) * 0.211); if (z < 0.055) seated = ${poseIx('phone')}.0; else if (z < 0.115) seated = fract(t * 0.13 + h * 9.0) < 0.22 ? ${poseIx('drink')}.0 : ${poseIx('cup')}.0; }
   if (h6 < uPhones && !sits) return ${poseIx('film')}.0;
   // a hit at the glass: the front rows start back, then they are all over it
-  float hd = distance(a.xz, uHit.xy), hs = uHitS - ago - 0.03 - 0.012 * hd;
+  float hd = distance(a.xz, uHit.xy), hs = uHitS.x - ago - 0.03 - 0.012 * hd;
+  bool ours = uHitS.y == 0.0 || home == (uHitS.y > 0.0);
+  // what he does while he is up changes every couple of seconds
+  float now = fanDice(h * 3.1 + floor(t * (0.32 + 0.3 * h3) + h * 9.0) * 0.173);
   if (a.y < 4.0 && hd < 13.0 && !sits && hs > 0.0 && hs < 1.7 + 1.9 * h2 && h5 < 0.86) {
     if (hs < 0.3 + 0.35 * h3) return h4 < 0.8 ? ${poseIx('flinch')}.0 : ${poseIx('stand')}.0;
     if (a.y < 2.0 && h4 < 0.68) { fanStep = 0.85; return fract(t * (2.3 + h4) + h) < 0.5 ? ${poseIx('bangA')}.0 : ${poseIx('bangB')}.0; }
-    return h4 < 0.8 ? ${poseIx('shout')}.0 : h4 < 0.9 ? ${poseIx('cheer2')}.0 : ${poseIx('fist')}.0;
+    return h4 < 0.8 || !ours ? ${poseIx('shout')}.0 : h4 < 0.9 ? ${poseIx('cheer2')}.0 : ${poseIx('fist')}.0;
   }
   if (since > 0.0 && since < ${FAN_GOAL.downS + FAN_GOAL.downSpreadS + 4}.0) {
     bool happy = home == (uGoal.y > 0.0);
@@ -222,14 +247,19 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
     return g.x < 4.5 ? (h5 < 0.4 ? ${poseIx('xstand')}.0 : ${poseIx('dismay')}.0) : h5 < 0.3 ? ${poseIx('hold')}.0 : ${poseIx('glum')}.0;
   }
   // gloves off: nearly everybody is up, shouting, filming
-  if (!sits && h2 < uGasp.w * 0.92) return h4 < 0.26 ? ${poseIx('shout')}.0 : h4 < 0.44 ? ${poseIx('fist')}.0 : h4 < 0.56 ? ${poseIx('film')}.0 : h4 < 0.66 ? ${poseIx('cheer2')}.0 : h4 < 0.8 ? ${poseIx('stand')}.0 : fanUpClap(beat);
+  if (!sits && h2 < uGasp.w * 0.92) return now < 0.24 ? ${poseIx('shout')}.0 : now < 0.36 ? ${poseIx('fist')}.0 : now < 0.48 ? ${poseIx('film')}.0 : now < 0.53 ? ${poseIx('cheer2')}.0 : now < 0.8 ? ${poseIx('stand')}.0 : fanUpClap(beat);
   float cheer = home ? uCheer.x : uCheer.y, gloom = home ? uCheer.y : uCheer.x;
-  float hitL = uHit.z * (1.0 - smoothstep(uHit.w * 0.45, uHit.w, hd));
-  float standP = sits ? 0.0 : max(max(cheer, uCheer.z * 0.85), hitL * 0.8);
+  // a hit: it takes him a moment, longer the further off he is; their own man flattened is nothing to cheer
+  float hitL = uHit.z * (1.0 - smoothstep(uHit.w * 0.45, uHit.w, hd)) * step(0.12 + 0.95 * h3 * h3 + 0.006 * hd, uHitS.x - ago);
+  if (!sits && h2 < hitL * (ours ? 0.8 : 0.5)) {
+    if (!ours) return now < 0.42 ? ${poseIx('shout')}.0 : now < 0.6 ? ${poseIx('dismay')}.0 : now < 0.85 ? ${poseIx('stand')}.0 : ${poseIx('xstand')}.0;
+    return now < 0.34 ? ${poseIx('stand')}.0 : now < 0.48 ? ${poseIx('cheer2')}.0 : now < 0.68 ? ${poseIx('fist')}.0 : now < 0.84 ? ${poseIx('shout')}.0 : fanUpClap(beat);
+  }
+  float standP = sits ? 0.0 : max(cheer, uCheer.z * 0.85);
   if (h2 < standP) {
+    if (cheer < 0.1) return now < 0.04 ? ${poseIx('cheer')}.0 : now < 0.12 ? ${poseIx('fist')}.0 : now < 0.2 ? ${poseIx('shout')}.0 : now < 0.55 ? fanUpClap(beat) : ${poseIx('stand')}.0;
     lift = max(0.0, sin(t * (7.0 + 3.0 * h) + h * 6.2831)) * 0.3 * standP * step(0.6, h3);
-    if (hitL > 0.05 && cheer < 0.1) return h4 < 0.4 ? ${poseIx('stand')}.0 : h4 < 0.6 ? ${poseIx('cheer2')}.0 : h4 < 0.8 ? ${poseIx('fist')}.0 : ${poseIx('shout')}.0;
-    return h4 < 0.25 ? ${poseIx('cheer')}.0 : h4 < 0.45 ? ${poseIx('fist')}.0 : h6 > 0.985 ? ${poseIx('sign')}.0 : fanUpClap(beat);
+    return now < 0.25 ? ${poseIx('cheer')}.0 : now < 0.45 ? ${poseIx('fist')}.0 : h6 > 0.985 ? ${poseIx('sign')}.0 : fanUpClap(beat);
   }
   if (gloom > 0.05 && h3 < gloom * 0.35) return ${poseIx('dismay')}.0;
   // the one that got away: hands on heads on one side, a hand for the goalie on the other
@@ -259,20 +289,23 @@ float fanPose(vec3 a, float h, float side, vec4 more, vec2 fwd, bool sits, float
   // a word with the man next to him
   if (more.z != 0.0) {
     float who = abs(more.z), q = fract(t * (0.017 + 0.014 * who) + who * 13.7);
-    float talk = smoothstep(0.0, 0.03, q) * (1.0 - smoothstep(0.2, 0.23, q)) * (1.0 - max(uMood.x, uMood.y));
-    fanTurn = mix(fanTurn, sign(more.z) * 1.0, talk);
-    if (talk > 0.5 && seated < 2.5) return h5 < 0.5 ? ${poseIx('cross')}.0 : ${poseIx('sit')}.0;
+    float talk = smoothstep(0.0, 0.03, q) * (1.0 - smoothstep(a.y < 9.0 ? 0.3 : 0.2, a.y < 9.0 ? 0.33 : 0.23, q)) * (1.0 - max(uMood.x, uMood.y));
+    // (they look at each other, and back at the ice between two sentences)
+    talk *= step(0.22, fract(t * 0.31 + h * 5.0));
+    fanTurn = mix(fanTurn, sign(more.z) * 1.0, talk); fanLook = mix(fanLook, sign(more.z) * 1.35, talk);
+    if (talk > 0.5 && h5 < 0.6 && seated != ${poseIx('phone')}.0) { fanTurn *= 0.55; return ${poseIx('half')}.0; }
   }
+  if (seated == ${poseIx('phone')}.0) { fanTurn *= 0.15; fanLook = 0.0; fanDown = 1.0; }
   return seated;
 }
 // up or down the stairs, then nobody there for a while: 0 = not on them now
 float fanWalk(inout vec3 a, vec3 fwd, float h, vec4 more) {
   if (more.x < 99.0) return 1.0;
-  float s = (fract(uTime / ${STAIRS.everyS}.0 + h * 7.7) * ${STAIRS.everyS}.0) * ${STAIRS.ftS.toFixed(2)} * (0.85 + 0.3 * h);
+  float s = fanStride(h);
   float up = dot(fwd.xz, a.xz) > 0.0 ? 1.0 : -1.0;
-  if (s > ${STAIRS.ft}.0) return 0.0;
+  if (s > ${STAIRS.ft.toFixed(1)}) return 0.0;
   a += fwd * s + vec3(0.0, up * s * ${STAIRS.rise.toFixed(4)}, 0.0);
-  return smoothstep(0.0, 1.5, s) * (1.0 - smoothstep(${STAIRS.ft - 1.5}, ${STAIRS.ft}.0, s));
+  return smoothstep(0.0, 1.5, s) * (1.0 - smoothstep(${(STAIRS.ft - 1.5).toFixed(1)}, ${STAIRS.ft.toFixed(1)}, s));
 }`
 
 // winter-coat darks dominate a real crowd; a few whites / brights for texture
@@ -280,9 +313,11 @@ const NEUTRAL_TOPS = [0x1c1f26, 0x23262d, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x7c2a34
 const COATS = [0x1b1d22, 0x202a3d, 0x3a3f33, 0x2d2f34, 0x5a4a38, 0x4a2430, 0x59606a, 0x8d8577, 0x27343a]
 const CHECKS = [0x7a2a2a, 0x2c4260, 0x3b5a44, 0x6b5a3c, 0x54575e]
 const PANTS = [0x1a1c22, 0x23262e, 0x2c3442, 0x3b3d42, 0x1e2633, 0x4a4036, 0x333d4f, 0x454f5e]
-const HAIR = [0x2a1d14, 0x121212, 0x5a3b22, 0x8a6a45, 0xbfae95, 0x3b2a1f, 0x1e1712, 0x6b3a20]
+const HAIR = [0x2a1d14, 0x1a1614, 0x5a3b22, 0x8a6a45, 0xbfae95, 0x3b2a1f, 0x1e1712, 0x6b3a20]
+const HAIR_BROWN = [0x2a1d14, 0x121212, 0x3b2a1f, 0x1e1712, 0x4a3020]
+const HAIR_DARK = [0x0f0d0c, 0x14100e, 0x1e1712]
 const GREY_HAIR = [0x8b8a87, 0xb9b6ae, 0x6d6d6d]
-const HEADWEAR = [0x1a1a1a, 0x2b3a55, 0x8b1e2d, 0xd8d8d2, 0x3d5a40]
+const HEADWEAR = [0x1a1a1a, 0x2b3a55, 0x8b1e2d, 0x8f8d86, 0x3d5a40]
 const SUITS = [0x16181d, 0x1b2233, 0x2b2d33]
 
 /** The visitors' block: the far left corner of the lower bowl, from the glass up, where the wide camera sees it. */
@@ -300,7 +335,7 @@ export function fanWho(people: ReadonlyArray<{ jersey: boolean; suit?: boolean; 
   return people[one]?.kid && rng() < 0.5 ? draw() : one
 }
 
-export interface CrowdColours { home: number; away: number; homeAccent?: number | undefined; awayAccent?: number | undefined }
+export interface CrowdColours { home: number; away: number; homeAccent?: number | undefined; awayAccent?: number | undefined; /** The clubs' own colours (first, second, third), whatever their sweaters show. */ homeClub?: readonly number[] | undefined; awayClub?: readonly number[] | undefined }
 /** A sweater's second colour if it is a colour at all (not black, white or grey): what the fans' tuques and other sweaters are. */
 export function accentOf(kit: { jersey: number; trim: number; trim2: number; number: number }): number | undefined {
   const chroma = (h: number): number => { const v = [(h >> 16) & 255, (h >> 8) & 255, h & 255]; return Math.max(...v) - Math.min(...v) }
@@ -309,12 +344,11 @@ export function accentOf(kit: { jersey: number; trim: number; trim2: number; num
 
 /** Everyone's clothes for this game's clubs. */
 export class Wardrobe {
-  private readonly hk; private readonly ak; private readonly awayDark
-  constructor(private readonly colors: CrowdColours) {
-    this.hk = kitFor(colors.home, 'home')
-    this.ak = kitFor(colors.away, 'away')
-    // the away fans wear their club's colour sweater (the white road kit reads as a neutral top)
-    this.awayDark = kitFor(colors.away, 'home')
+  private readonly home; private readonly away
+  constructor(c: CrowdColours) {
+    // (clubCrowd.ts; the away fans wear their club's colours too: the white road kit reads as a neutral top)
+    this.home = fanMix([c.home, ...(c.homeAccent === undefined ? [] : [c.homeAccent]), ...(c.homeClub ?? [])])
+    this.away = fanMix([c.away, ...(c.awayAccent === undefined ? [] : [c.awayAccent]), ...(c.awayClub ?? [])])
   }
   private readonly grey = new THREE.Color()
   private of(hex: number, desat = 0): THREE.Color {
@@ -322,22 +356,35 @@ export class Wardrobe {
     return desat > 0 ? c.lerp(this.grey.setScalar(0.12), desat) : c
   }
   dress(team: number, v: CrowdVariant, rng: () => number): PersonColours {
-    const { hk, ak, awayDark } = this, { homeAccent, awayAccent } = this.colors, second = homeAccent ?? hk.jersey
+    const mix = team > 0 ? this.home : this.away
     const pick = (list: readonly number[]): number => list[Math.floor(rng() * list.length)]!
     const r = rng()
-    const sweater = team > 0 ? (r < 0.62 ? hk.jersey : r < 0.8 ? second : 0xf4f4f2) : team < 0 ? (r < 0.75 ? awayDark.jersey : ak.jersey) : 0
-    const stripe = team > 0 ? (sweater === hk.jersey ? homeAccent ?? hk.trim : hk.jersey) : awayAccent ?? awayDark.trim
+    const sweater = pickMix(mix, r)
+    // (the stripes: the club's next colour, or white on a club of one colour)
+    const stripe = mix.find((p) => p[0] !== sweater)?.[0] ?? 0xf4f4f2
     let shirt: THREE.Color, trim: THREE.Color
     if (v.suit) { shirt = this.of(pick(SUITS)); trim = this.of(0xc9ccd2) }
     else if (v.jersey && team !== 0) { shirt = this.of(sweater, 0.1); trim = this.of(stripe, 0.1) }
     // a fan with a side but no sweater still leans to the club colour now and then
     else {
       const plain = v.top === 'coat' ? COATS : v.top === 'flannel' ? CHECKS : NEUTRAL_TOPS
-      shirt = this.of(team > 0 && r < 0.34 && v.top !== 'flannel' ? (r < 0.17 ? hk.jersey : second) : pick(plain), 0.15)
+      // (other people's clothes are dull: a red or blue coat here and there read as another club's fans)
+      shirt = team !== 0 && r < (v.top === 'flannel' ? 0.35 : 0.6) ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(plain), 0.55)
       trim = v.top === 'flannel' ? this.of(rng() < 0.5 ? 0xb9bcc2 : 0x24262b) : shirt
     }
-    const skin = this.of(pick(SKIN_TONES)), hair = this.of(v.old ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(HAIR))
-    const hat = this.of(team > 0 && rng() < 0.6 ? (rng() < 0.5 ? hk.jersey : second) : pick(HEADWEAR), 0.12)
+    // (hair goes with the skin: straw and red only on the fair, near black on the dark)
+    const tone = Math.min(SKIN_TONES.length - 1, Math.floor(rng() ** 1.25 * SKIN_TONES.length))
+    // (under white lamps a swatch comes out as chalk: a little warmer and deeper)
+    const skin = this.of(SKIN_TONES[tone]!), hair = this.of(v.old ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(tone < 3 ? HAIR : tone < 5 ? HAIR_BROWN : HAIR_DARK))
+    skin.r *= 0.94; skin.g *= 0.86; skin.b *= 0.78
+    const hat = team !== 0 && rng() < 0.7 ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(HEADWEAR), 0.5)
+    // no two sweaters are the same red: new ones, washed-out ones, one in the shade of a man leaning over him. (Without it a
+    // club of one colour is one flat sheet of it from the wide camera.)
+    if (team !== 0 && !v.suit) {
+      const t = rng(), k = Math.min(0.56 + 0.86 * t, 0.9 / Math.max(shirt.r, shirt.g, shirt.b, 0.01)), washed = rng() < 0.22 ? 0.16 : 0
+      shirt = shirt.clone().multiplyScalar(k).lerp(this.grey.setScalar(0.9 * k * Math.max(shirt.r, shirt.g, shirt.b)), washed)
+      hat.multiplyScalar(Math.min(0.66 + 0.6 * rng(), 0.9 / Math.max(hat.r, hat.g, hat.b, 0.01)))
+    }
     return { shirt, trim, skin, hair, hat, pants: this.of(v.suit ? 0x16181d : pick(PANTS)) }
   }
 }
@@ -431,17 +478,18 @@ export function crowdUniforms(brightness: number) {
     /** Seconds since the last goal, and who scored it (1 home, -1 away). */
     uGoal: { value: new THREE.Vector2(1e4, 1) },
     uPuck: { value: new THREE.Vector3() },
-    uHitS: { value: 1e4 },
+    uHitS: { value: new THREE.Vector2(1e4, 0) },
     /** crowdMood.ts, as FAN_GLSL reads it. */
     uMood: { value: new THREE.Vector4() },
     uGasp: { value: new THREE.Vector4(1e4, 1, 0, 0) },
     uCall: { value: new THREE.Vector3(1e4, 1, 0) },
     /** The pregame (ImpostorCrowd.setPregame): how far the house is down and the rim light on everybody; the phones held up. */
-    uPre: { value: new THREE.Vector4() },
+    // (a new Vector4 ends in 1, which here is a blue light on everybody)
+    uPre: { value: new THREE.Vector4(0, 0, 0, 0) },
     uPhones: { value: 0 },
     uBright: { value: brightness },
     /** The goal show (goalShow.ts): the club's colour by how strong it is, and where its beams point. */
-    uShow: { value: new THREE.Vector4() },
+    uShow: { value: new THREE.Vector4(0, 0, 0, 0) },
     uTint: { value: new THREE.Color(1, 1, 1) },
     /** The light on the stands: from the lamps, off the ice, all round, and the share of it left at a fan's feet. */
     uHouse: { value: new THREE.Vector4(1, 0.3, 0.28, 0.3) },
@@ -543,6 +591,8 @@ varying vec3 vTorch;`)
   // between the wide camera and the ice nobody gets up, for a hit or a goal: he would hide it (seen from elsewhere he does)
   vec3 fwd = vec3(sin(aAnchor.w), 0.0, cos(aAnchor.w));
   bool sits = aMore.x < 0.0 && nearRowSits(a, fwd, uCamPos);
+  vec2 up2 = aMore.x < 0.0 ? nearRowUp(a, uCamPos) : vec2(0.0);
+  a += fwd * up2.x + vec3(0.0, up2.y, 0.0);
   float lift;
   float pose = fanPose(a, h, aInfo.y, aMore, fwd.xz, sits, 0.0, lift);
   float here = fanWalk(a, fwd, h, aMore);
@@ -560,6 +610,7 @@ varying vec3 vTorch;`)
   vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), c3) + vec3(1e-4, 0.0, 0.0));
   vec3 upB = cross(c3, right);
   float flip = (view > 0.5 && view < 2.5 && dot(fwd, right) < 0.0) ? -1.0 : 1.0;
+  if (view < 0.5 || view > 2.5) flip = fanSide(h, aMore);
   float scl = aMore.y;
   // which card: the tall cells stand under the seated ones; a turned head is the next one or the one after
   float code = uCardOf[int(pose + 0.5)];
@@ -583,7 +634,7 @@ varying vec3 vTorch;`)
   vRight = right * flip; vUp = upB; vBack = c3; vFwd = fwd;
   vHigh = (qy * cellH - ${CARD.anchorV.toFixed(2)}) * scl;
   vShow = showAt(a.xz);
-  vHow = vec4(aInfo.w, outOfRink(a.xz), fract(h * 53.91 + 0.41), (qx - 0.5) * ${CARD.w.toFixed(2)});
+  vHow = vec4(aInfo.w * (up2.x > 0.0 ? 0.53 : 1.0), outOfRink(a.xz), fract(h * 53.91 + 0.41), (qx - 0.5) * ${CARD.w.toFixed(2)});
   // his phone's light in the dark house: over his head, swinging slowly, each in his own time
   float h6 = fract(h * 83.19 + 0.61);
   vTorch = vec3(0.35 * sin(uTime * (1.1 + 0.5 * h4) + h * 30.0), tall ? 6.3 : 5.0, h6 < uPhones ? 1.0 : 0.0);
@@ -671,7 +722,7 @@ varying vec3 vTorch;`)
     if (r.hit.strength > this.hitWas + 0.02) this.hitAt = time
     this.hitWas = r.hit.strength
     u.uHit.value.set(r.hit.x, r.hit.z, r.hit.strength, r.hit.radius)
-    u.uHitS.value = Math.max(0, Math.min(1e4, time - this.hitAt))
+    u.uHitS.value.set(Math.max(0, Math.min(1e4, time - this.hitAt)), r.hit.by === 'home' ? 1 : r.hit.by === 'away' ? -1 : 0)
     if (r.puck) u.uPuck.value.set(r.puck.x, 0, r.puck.z)
     u.uMood.value.set(m?.tense.home ?? 0, m?.tense.away ?? 0, m?.nerves ?? 0, m?.left ?? 0)
     u.uGasp.value.set(m?.gasp?.s ?? 1e4, m?.gasp?.side === 'away' ? -1 : 1, m?.gasp?.strength ?? 0, m?.fight ?? 0)

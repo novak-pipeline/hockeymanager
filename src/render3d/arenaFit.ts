@@ -7,9 +7,11 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import type { PeoplePose } from './people'
-import { type CrowdPerson, WALKER } from './crowdImpostor'
+import { type CrowdPerson, STAIRS, WALKER } from './crowdImpostor'
 import { mulberry32 } from './rng'
-import { rinkOutline, sweepProfile, type ProfilePoint } from './rinkShape'
+import type { StandLight } from './standLight'
+import { rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
+import { drawLogo, type LogoImage } from './textures'
 
 /** The boards' line, and a wall or a step swept round it. */
 export const OUTLINE = rinkOutline(RINK_HALF_L, RINK_HALF_W, RINK_CORNER_R, 14)
@@ -26,8 +28,8 @@ export function sweptMesh(profile: ProfilePoint[], mat: THREE.Material, offset =
 
 /** Aisles up the stands: x on the long sides, the angle in the corners (deg), z on the ends. */
 const AISLE = { x: [-66, -44, -22, 0, 22, 44, 66], deg: [30, 62], z: [-11, 11], halfFt: 1.7 } as const
-/** Ways in through the lower bowl: at these aisles, from this row, this many rows, this wide. */
-const PORTAL = { x: [-44, 44], z: [0], row: 9, rows: 5, halfFt: 4.4 } as const
+/** Ways in, through the lower bowl and the upper: at these places, from this row, this many rows, this wide and high (ft). */
+const PORTALS = [{ x: [-44, 44], z: [0], row: 9, rows: 5, halfFt: 4.4, high: 7.2 }, { x: [-66, -22, 22, 66], z: [0], row: 4, rows: 4, halfFt: 4, high: 7 }] as const
 
 interface Stand { x: number; z: number; nx: number; nz: number }
 /** How far along the wall from the nearest aisle's middle a seat is (ft, signed), and which aisle: sides, corners, ends. */
@@ -40,8 +42,10 @@ function off(x: number, z: number, xs: readonly number[], degs: readonly number[
   return degs.reduce((b, a) => { const v = (Math.atan2(dz, dx) - (a * Math.PI) / 180) * r; return Math.abs(v) < Math.abs(b) ? v : b }, 1e3)
 }
 export const inAisle = (x: number, z: number): boolean => Math.abs(off(x, z, AISLE.x, AISLE.deg, AISLE.z)) < AISLE.halfFt
-export const inPortal = (x: number, z: number, row: number): boolean =>
-  row >= PORTAL.row - 1 && row < PORTAL.row + PORTAL.rows && z > -30 && Math.abs(off(x, z, PORTAL.x, [], PORTAL.z)) < PORTAL.halfFt
+export const inPortal = (x: number, z: number, row: number, tier = 0): boolean => {
+  const p = PORTALS[tier]!
+  return row >= p.row - 1 && row < p.row + p.rows && z > -30 && Math.abs(off(x, z, p.x, [], p.z)) < p.halfFt
+}
 
 /** Every place an aisle crosses a line `o` ft out from the boards. */
 function aisleStands(o: number): Stand[] {
@@ -74,26 +78,14 @@ export interface Tier { o0: number; y0: number; rows: number; depth: number; ris
  * Aisle steps with a lit edge, a handrail up the middle, and the ways in. `drop` = the shader line that lowers the near
  * bowl under the wide camera (crowdImpostor.ts NEAR_ROWS), so the steps go down with their rows.
  */
-export function buildAisles(tiers: readonly Tier[], nearRows: string): THREE.Group {
+export function buildAisles(tiers: readonly Tier[], nearRows: string, light: StandLight): THREE.Group {
   const g = new THREE.Group()
-  const sink = (m: THREE.Material, key: string): THREE.Material => {
-    m.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${nearRows}`)
-        .replace('#include <project_vertex>', `#ifdef USE_INSTANCING
-  transformed.y -= nearDrop(instanceMatrix[3].xyz, cameraPosition);
-#else
-  transformed.y -= nearDrop(transformed, cameraPosition);
-#endif
-#include <project_vertex>`)
-    }
-    m.customProgramCacheKey = () => key
-    return m
-  }
+  const SINK = 'transformed.y -= nearDrop(instanceMatrix[3].xyz, cameraPosition);'
   const steps: Array<{ s: Stand; y: number }> = [], rails: Array<{ s: Stand; y: number }> = []
   for (const t of tiers) for (let r = 0; r < t.rows; r++) for (const half of [0, 1]) {
     const o = t.o0 + r * t.depth + half * t.depth * 0.5
     for (const s of aisleStands(o + t.depth * 0.25)) {
-      if (t === tiers[0] && inPortal(s.x, s.z, r)) continue
+      if (inPortal(s.x, s.z, r, tiers.indexOf(t))) continue
       steps.push({ s, y: t.y0 + (r + 1) * t.rise + half * t.rise * 0.5 - t.rise * 0.5 })
       if (half === 0 && r % 2 === 0) rails.push({ s, y: t.y0 + (r + 1) * t.rise })
     }
@@ -104,17 +96,19 @@ export function buildAisles(tiers: readonly Tier[], nearRows: string): THREE.Gro
     im.frustumCulled = false
     g.add(im)
   }
-  put(new THREE.BoxGeometry(AISLE.halfFt * 2 - 0.3, 0.62, 1.4), sink(new THREE.MeshLambertMaterial({ color: 0x131519 }), 'aisle-step'), steps, 0.32, 0)
-  // the strip along each step's edge: seen, never a lamp
-  put(new THREE.BoxGeometry(AISLE.halfFt * 2 - 0.4, 0.05, 0.1), sink(new THREE.MeshBasicMaterial({ color: new THREE.Color(0.075, 0.068, 0.05) }), 'aisle-edge'), steps, 0.64, -0.66)
+  put(new THREE.BoxGeometry(AISLE.halfFt * 2 - 0.3, 0.62, 1.4), light.surface({ color: 0x64676c }, 'aisle', nearRows, SINK), steps, 0.32, 0)
+  // the strip along each step's edge: seen, never a lamp (it stays on in a dark house)
+  const edge = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.17, 0.1), fog: false })
+  edge.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${nearRows}`).replace('#include <project_vertex>', `${SINK}\n#include <project_vertex>`) }
+  edge.customProgramCacheKey = () => 'aisle-edge'
+  put(new THREE.BoxGeometry(AISLE.halfFt * 2 - 0.4, 0.05, 0.1), edge, steps, 0.64, -0.66)
   const rail = mergeGeometries([box(0.09, 2.7, 0.09, 0, 1.4, 0), box(0.1, 0.1, 5.6, 0, 0, 0).rotateX(-Math.atan2(1.25, 2.8)).translate(0, 2.85, 0)])!
-  put(rail, sink(new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.45, metalness: 0.6 }), 'aisle-rail'), rails, 0, 0)
+  put(rail, light.surface({ color: 0x9aa0a7 }, 'aisle', nearRows, SINK), rails, 0, 0)
 
   // the ways in: a concrete mouth with light down the corridor
-  const t = tiers[0]!, conc: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [], railing: THREE.BufferGeometry[] = []
-  const mouths: Stand[] = [...PORTAL.x.map((x): Stand => ({ x, z: RINK_HALF_W, nx: 0, nz: 1 })), ...[-1, 1].map((s): Stand => ({ x: s * RINK_HALF_L, z: 0, nx: s, nz: 0 }))]
-  for (const m of mouths) {
-    const o = t.o0 + (PORTAL.row - 1) * t.depth, y = t.y0 + (PORTAL.row - 1) * t.rise + t.rise, H = 7.2, W = PORTAL.halfFt * 2, D = PORTAL.rows * t.depth + t.depth, turn = Math.atan2(m.nx, m.nz)
+  const conc: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = [], railing: THREE.BufferGeometry[] = []
+  for (const [ti, P] of PORTALS.entries()) for (const m of [...P.x.map((x): Stand => ({ x, z: RINK_HALF_W, nx: 0, nz: 1 })), ...[-1, 1].map((s): Stand => ({ x: s * RINK_HALF_L, z: 0, nx: s, nz: 0 }))]) {
+    const t = tiers[ti]!, o = t.o0 + (P.row - 1) * t.depth, y = t.y0 + (P.row - 1) * t.rise + t.rise, H = P.high, W = P.halfFt * 2, D = P.rows * t.depth + t.depth, turn = Math.atan2(m.nx, m.nz)
     const at = (list: THREE.BufferGeometry[], w: number, h: number, d: number, side: number, up: number, out: number): void => {
       list.push(box(w, h, d, side, y + up, o + out).applyMatrix4(new THREE.Matrix4().makeRotationY(turn)).translate(m.x, 0, m.z))
     }
@@ -125,7 +119,7 @@ export function buildAisles(tiers: readonly Tier[], nearRows: string): THREE.Gro
     at(railing, W, 0.08, 0.08, 0, H + 3.1, 0.1); at(railing, W, 0.08, 0.08, 0, H + 1.9, 0.1)
     for (let k = 0; k <= 4; k++) at(railing, 0.07, 2.7, 0.07, -W / 2 + (k * W) / 4, H + 1.8, 0.1)
   }
-  g.add(merged(conc, new THREE.MeshLambertMaterial({ color: 0x15171b })))
+  g.add(merged(conc, light.surface({ color: 0x83868a }, 'plain')))
   const c = document.createElement('canvas')
   c.width = c.height = 64
   const x = c.getContext('2d')!, gr = x.createLinearGradient(0, 0, 0, 64)
@@ -135,15 +129,15 @@ export function buildAisles(tiers: readonly Tier[], nearRows: string): THREE.Gro
   x.fillStyle = '#0c0b0c'; x.fillRect(38, 26, 9, 38); x.beginPath(); x.arc(42.5, 21, 4.6, 0, 7); x.fill()
   const map = new THREE.CanvasTexture(c)
   map.colorSpace = THREE.SRGBColorSpace
-  g.add(merged(lit, new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.3, 0.3, 0.3) })))
-  g.add(merged(railing, new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.4, metalness: 0.6 })))
+  g.add(merged(lit, light.lamp(new THREE.MeshBasicMaterial({ map, color: new THREE.Color(0.55, 0.55, 0.55), fog: false }), 0.3)))
+  g.add(merged(railing, light.surface({ color: 0xb9bec4 }, 'plain')))
   return g
 }
 
 /** Behind the last row of the lower bowl: a walkway, and over it a row of suites with their lamps on low. `o`, `y`: where the last row ends. */
-export function buildConcourse(o: number, y: number): THREE.Group {
+export function buildConcourse(o: number, y: number, light: StandLight): THREE.Group {
   const g = new THREE.Group()
-  g.add(sweptMesh([{ o, y }, { o: 64.9, y }], new THREE.MeshLambertMaterial({ color: 0x0d0f12, side: THREE.DoubleSide })))
+  g.add(sweptMesh([{ o, y }, { o: 64.9, y }], light.surface({ color: 0x4a4d52, side: THREE.DoubleSide }, 'plain')))
   // one picture, 96 ft of wall: eight rooms, no two lit alike, people standing at the counters
   const c = document.createElement('canvas')
   c.width = 1536
@@ -175,12 +169,84 @@ export function buildConcourse(o: number, y: number): THREE.Group {
   map.colorSpace = THREE.SRGBColorSpace
   map.wrapS = THREE.RepeatWrapping
   map.anisotropy = 8
-  g.add(sweptMesh([{ o: 64.9, y }, { o: 64.9, y: 33.4 }], new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, color: new THREE.Color(0.5, 0.5, 0.5) }), 0, 96))
+  g.add(sweptMesh([{ o: 64.9, y }, { o: 64.9, y: 33.4 }], light.lamp(new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, color: new THREE.Color(1, 1, 1) }), 0.3), 0, 96))
   return g
 }
 
+/** The front of the upper deck: a low wall on the ribbon board's edge and a rail over it. */
+export function buildParapet(light: StandLight): THREE.Group {
+  const g = new THREE.Group(), steel = light.surface({ color: 0x9aa0a7, side: THREE.DoubleSide }, 'plain')
+  g.add(sweptMesh([{ o: 70.9, y: 37.8 }, { o: 70.9, y: 39.9 }, { o: 71.4, y: 39.9 }, { o: 71.4, y: 37.8 }], light.surface({ color: 0x53575e, side: THREE.DoubleSide }, 'plain')))
+  for (const y of [40.9, 41.9]) g.add(sweptMesh([{ o: 71.1, y }, { o: 71.1, y: y + 0.14 }], steel))
+  const at = stationsAlong(rinkOutline(RINK_HALF_L + 71.1, RINK_HALF_W + 71.1, RINK_CORNER_R + 71.1, 14), 6, 0)
+  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 2.2, 0.14), steel, at.length), M = new THREE.Matrix4()
+  at.forEach((s, i) => posts.setMatrixAt(i, M.makeTranslation(s.x, 41, s.z)))
+  posts.frustumCulled = false
+  g.add(posts)
+  return g
+}
+
+/** The roof over the steel: ribbed metal deck, brightest over the ice, which lights it from below, and the air ducts under it. */
+export function buildRoofDeck(light: StandLight): THREE.Group {
+  const g = new THREE.Group(), c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 512
+  const x = c.getContext('2d')!, glow = x.createRadialGradient(512, 256, 40, 512, 256, 512)
+  glow.addColorStop(0, '#3b4048'); glow.addColorStop(0.45, '#262a31'); glow.addColorStop(1, '#101217')
+  x.fillStyle = glow
+  x.fillRect(0, 0, 1024, 512)
+  for (let i = 0; i < 1024; i += 8) { x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(i, 0, 3, 512) }
+  for (let i = 0; i < 512; i += 48) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, i, 1024, 3) }
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(420, 330).rotateX(Math.PI / 2).translate(0, 104.4, 0), light.lamp(new THREE.MeshBasicMaterial({ map, fog: false })))
+  const ducts: THREE.BufferGeometry[] = []
+  for (const z of [-56, 56, -84, 84]) {
+    ducts.push(new THREE.CylinderGeometry(2.3, 2.3, 300, 14, 1, true).rotateZ(Math.PI / 2).translate(0, 98.6, z))
+    for (let k = -5; k <= 5; k++) ducts.push(new THREE.CylinderGeometry(2.5, 2.5, 0.5, 14, 1, true).rotateZ(Math.PI / 2).translate(k * 27, 98.6, z))
+  }
+  g.add(deck, merged(ducts, light.surface({ color: 0x8d949c }, 'plain')))
+  return g
+}
+
+/** Long drapes in the home club's colours over both ends, crest in the middle: `paint` when the club or its crest changes. */
+export class ClubDrapes {
+  readonly mesh: THREE.Mesh
+  private readonly canvas = document.createElement('canvas')
+  private readonly map: THREE.CanvasTexture
+  constructor(light: StandLight) {
+    this.canvas.width = 256
+    this.canvas.height = 640
+    this.map = new THREE.CanvasTexture(this.canvas)
+    this.map.colorSpace = THREE.SRGBColorSpace
+    this.map.anisotropy = 8
+    const list: THREE.BufferGeometry[] = []
+    for (const s of [-1, 1]) for (const z of [-46, -23, 0, 23, 46]) list.push(new THREE.PlaneGeometry(10, 25).rotateY(-s * Math.PI / 2).translate(s * (138 - Math.abs(z) * 0.2), 83, z))
+    this.mesh = merged(list, light.surface({ map: this.map, side: THREE.DoubleSide, color: 0xd8d8d8 }, 'plain'))
+  }
+  paint(cloth: string, trim: string, crest: LogoImage | null | undefined): void {
+    const x = this.canvas.getContext('2d')!, W = 256, H = 640
+    x.fillStyle = cloth
+    x.fillRect(0, 0, W, H)
+    x.fillStyle = trim
+    x.fillRect(14, 0, 9, H); x.fillRect(W - 23, 0, 9, H); x.fillRect(0, H - 34, W, 12)
+    // (the folds it hangs in)
+    for (let i = 0; i < W; i++) { x.fillStyle = `rgba(0,0,0,${0.1 + 0.1 * Math.sin(i * 0.11) + 0.05 * Math.sin(i * 0.29 + 1)})`; x.fillRect(i, 0, 1, H) }
+    // (it hangs out of the lamps' way: darker toward the top)
+    const shade = x.createLinearGradient(0, 0, 0, H)
+    shade.addColorStop(0, 'rgba(0,0,0,.5)'); shade.addColorStop(0.7, 'rgba(0,0,0,0)')
+    x.fillStyle = shade
+    x.fillRect(0, 0, W, H)
+    if (crest) drawLogo(x, crest, 44, 190, W - 88, 240)
+    else { x.strokeStyle = trim; x.lineWidth = 7; x.beginPath(); x.arc(W / 2, 310, 74, 0, 7); x.stroke(); x.beginPath(); x.arc(W / 2, 310, 54, 0, 7); x.stroke() }
+    this.map.needsUpdate = true
+  }
+  dispose(): void { this.map.dispose() }
+}
+
 /** The steel under the roof: trusses, catwalks and hung speakers, just caught by what comes up off the ice. */
-export function buildRoof(): THREE.Group {
+export function buildRoof(light: StandLight): THREE.Group {
   const g = new THREE.Group(), steel: THREE.BufferGeometry[] = [], black: THREE.BufferGeometry[] = []
   const bar = (list: THREE.BufferGeometry[], a: THREE.Vector3, b: THREE.Vector3, t: number): void => {
     const d = b.clone().sub(a), geo = new THREE.BoxGeometry(t, t, d.length())
@@ -213,7 +279,7 @@ export function buildRoof(): THREE.Group {
     }
     bar(black, v(x, 79, z), v(x, 91, z), 0.12)
   }
-  g.add(merged(steel, new THREE.MeshBasicMaterial({ color: 0x1c2026, fog: false })), merged(black, new THREE.MeshLambertMaterial({ color: 0x0b0c0e, fog: false })))
+  g.add(merged(steel, light.lamp(new THREE.MeshBasicMaterial({ color: 0x2c323b, fog: false }))), merged(black, light.surface({ color: 0x23262b }, 'plain')))
   return g
 }
 
@@ -251,15 +317,18 @@ export function rinksideStaff(who: (top: 'suit' | 'coat' | 'hoodie') => number):
 }
 
 /** People on the stairs of the lower bowl, up with an empty cup or down with a full one: one or two a flight, now and then. */
-export function stairWalkers(cast: number): CrowdPerson[] {
+export function stairWalkers(cast: readonly number[]): CrowdPerson[] {
   const rng = mulberry32(0x57a1e), out: CrowdPerson[] = []
-  // (o: the foot of the stairs, or a step under the walk along the top; y: what a man stands on there)
-  for (const up of [true, false]) for (const s of aisleStands(up ? 9 : 55)) {
+  // (o: half a tread before the first step's middle, or that much and a whole flight on; y: the line through the middles of the
+  // steps' tops (buildAisles) there. So his stride meets the treads: people.py STAIR)
+  for (const up of [true, false]) for (const s of aisleStands(up ? 9 : 9 + STAIRS.ft)) {
     // (under the wide camera they would walk across its picture of the near boards)
     if (s.z < -30) continue
+    // (a flight with a way in under it is broken off by its roof: nobody goes right through)
+    if (inPortal(s.x, s.z, 9)) continue
     for (let k = 0; k < 2; k++) out.push({
-      x: s.x + s.nz * (up ? 0.7 : -0.7), y: up ? 5.4 : 5.4 + (46 * 1.25) / 2.8, z: s.z - s.nx * (up ? 0.7 : -0.7),
-      ry: Math.atan2(up ? s.nx : -s.nx, up ? s.nz : -s.nz), who: Math.floor(rng() * cast), team: rng() < 0.7 ? 1 : 0, seed: rng(), light: 0.36, pose: WALKER, scale: 0.95 + rng() * 0.08, talk: 0, leave: 1,
+      x: s.x + s.nz * (up ? 0.92 : -0.92), y: up ? 5.455 : 5.455 + STAIRS.ft * STAIRS.rise, z: s.z - s.nx * (up ? 0.92 : -0.92),
+      ry: Math.atan2(up ? s.nx : -s.nx, up ? s.nz : -s.nz), who: cast[Math.floor(rng() * cast.length)]!, team: rng() < 0.7 ? 1 : 0, seed: rng(), light: 0.36, pose: WALKER, scale: 1, talk: 0, leave: 1,
     })
   }
   return out

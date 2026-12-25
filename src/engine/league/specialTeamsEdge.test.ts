@@ -67,7 +67,8 @@ describe('special-teams edges in the engines', () => {
       let ppFor = 0
       let ppAgainst = 0
       const homeSet = new Set(src.roster.map(String))
-      for (let i = 0; i < 500; i++) {
+      // (5000 games since 2026-12-24, the bounds unchanged: 500 hold ~200 power-play goals, give or take 14, and the edge is 20)
+      for (let i = 0; i < 5000; i++) {
         const out = quickSimGame(home, opp, resolve, { seed: 60000 + i })
         for (const e of out.stream) {
           if (isEvent(e, 'goal') && e.strength === 'pp') {

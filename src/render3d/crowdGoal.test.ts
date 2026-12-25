@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fanAfterGoal } from './crowdImpostor'
+import { crowdUniforms, fanAfterGoal } from './crowdImpostor'
 
 /** When each of 2,000 fans is up (seconds after the goal), and when he is down again. */
 const fans = Array.from({ length: 2000 }, (_, i) => (i + 0.5) / 2000)
@@ -36,4 +36,10 @@ describe('the crowd after a goal', () => {
     expect(at3.filter((p) => p === 5).length / fans.length).toBeGreaterThan(0.45)
     expect(at3.filter((p) => p === 4).length / fans.length).toBeGreaterThan(0.1)
   })
+})
+
+it('puts no light of a show on anybody until there is one', () => {
+  const u = crowdUniforms(1)
+  expect(u.uPre.value.toArray()).toEqual([0, 0, 0, 0])
+  expect(u.uShow.value.toArray()).toEqual([0, 0, 0, 0])
 })

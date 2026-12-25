@@ -34,7 +34,7 @@ import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
-import { CELLY } from '@render3d/choreo'
+import { BLOCKED, CELLY } from '@render3d/choreo'
 import { PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
 import { FIXED_STAND } from '@render3d/camera/broadcast'
 import { PACE } from '@render3d/camera/director'
@@ -91,6 +91,9 @@ const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
+if (q.has('home2')) colors.homeClub = [colors.home, Number(q.get('home2'))]
+if (q.has('away2')) colors.awayClub = [colors.away, Number(q.get('away2'))]
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
@@ -148,6 +151,7 @@ const r = await Impl.create(host, colors, {
   ...(/^(auto|high|medium|low)$/.test(q.get('quality') ?? '') ? { quality: q.get('quality') as 'auto' | 'high' | 'medium' | 'low' } : {}),
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
+if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)
 r.setEventStream(out.stream)
 if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
@@ -284,6 +288,14 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?pregame=all|rookie|warmup|lights|ceremony[&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
+if (q.has('pregame')) {
+  const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
+  const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
+  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].map((ids, i) => ({ at: (q.has('debut') ? 14.6 : 3.6) + i * (q.has('debut') ? 6.2 : 5.1), hold: 4.4, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  Object.assign(window, { __show: show, __pregame: () => r.startPregame(show) })
+  r.startPregame(show)
+}
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
 if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)
@@ -333,6 +345,7 @@ if (q.get('idle') === '0') r.idleMoves = false
 else if (q.get('idle')) r.idleForce = q.get('idle') as never
 if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') === '0' ? null : 'faceoff'
 if (q.get('catch') === '0') r.softCatch = false
+if (q.get('take') === '0') r.softTake = false
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
 if (q.get('sway') === '0') r.puckCurve = false
@@ -340,7 +353,7 @@ if (q.get('icefloor') === '0') r.iceFloor = false
 if (q.get('wallroom') === '0') r.wallApart = false
 if (q.has('wall')) r.wallForce = q.get('wall') as never
 if (q.has('sroom')) r.shotRoom = q.get('sroom') !== '0'
-if (q.has('back')) r.backMove = q.get('back') === 'roof' ? 'back_roof' : 'back_sweep'
+if (q.has('back')) r.backMove = q.get('back') === '0' ? 'old' : q.get('back') === 'auto' ? null : q.get('back') === 'roof' ? 'back_roof' : q.get('back') === 'across' ? 'back_across' : 'back_sweep'
 if (q.has('shield')) r.shieldMoves = q.get('shield') === '1'
 if (q.has('takes')) r.takeMoves = q.get('takes') === '1'
 if (q.get('pass')) r.passForce = q.get('pass') as never

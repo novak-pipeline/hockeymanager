@@ -72,7 +72,7 @@ import { manShare, markFade } from './camera/markFade'
 import { seedOf } from './motion/style'
 import { START_V_S, startSpeeds } from './startSpeed'
 import { SkatingCore } from './motion/core'
-import { LastWord, type PassWord } from './motion/lastWord'
+import { LastWord, type PassWord, keepHold, type Kept } from './motion/lastWord'
 import { skatesOnIce, TieStance } from './motion/tieStance'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
@@ -82,6 +82,7 @@ import { FootShade } from './footShade'
 import type { SheetSource } from './iceWear'
 import { accentOf, type CrowdColours } from './crowdImpostor'
 import { CrowdMoods } from './crowdMood'
+import { isLoud } from './clubCrowd'
 import { AthleteBatch, AthleteRig, RIDE, athleteMaterial, visorGlassMaterial, type PoseOverlay } from './athlete'
 import { plateOnIce, viewerProbeEnabled, type ProbeFrame, type ProbeGeometry, type ProbePosture, type ProbeRig, type ProbeSink } from './viewerProbe'
 import { isLance, isOneHanded, measureGrip, type GripSample } from './gripTruth'
@@ -119,7 +120,8 @@ interface OwnerRoleTex {
   gearN: THREE.Texture
 }
 import { ActionLayer } from './animLayer'
-import { Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
+import { blockedReleases } from './blockedRelease'
+import { BLOCKED, Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { GATHER_S, HitPhysics, ragdollWeight } from './hitPhysics'
 import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
@@ -156,13 +158,19 @@ import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
+import { crowdUp, PregameStage, type Show } from './pregame/stage'
+import { ShowPucks } from './pregame/pucks'
+import { LightShow } from './pregame/lightShow'
+import { planShow, type ShowClub, type ShowInput } from './pregame/show'
+import type { ShowLength } from '@render2d/broadcast/pregameScript'
+import { bodyPose, restUntil, standPose } from './pregame/bodies'
 import type { RafterBanner } from './textures'
 import { officialSpots, clearSpot, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
 import { OfficialSkating } from './officialSkating'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
-import { contactOf, moveFor, shotAt, shotPose, type PlannedShot, type ShotMove } from './shotMoves'
+import { armsOf, backhandFor, contactOf, moveFor, rushOf, shotAt, shotPose, type PlannedShot, type ShotMove } from './shotMoves'
 import { downEase, keyDown, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
@@ -176,6 +184,7 @@ import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIEL
 import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
+import { GAIN, keeps, startTake, stepTake, takeReach, type Take } from './takePuck'
 import { HANDLE_BODY, HANDLE, handleSwing, stickhandle, wantHandle, type Handled } from './stickhandle'
 import { PuckPath } from './puckPath'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
@@ -355,6 +364,8 @@ const MAX_TURN_RATE_RAD_PER_SEC = (Math.PI * 200) / 180
 const SWING_TURN_RATE_RAD_PER_SEC = (Math.PI * 60) / 180
 /** A shooter's body is at most this far off the line to the net at his release, turning from this long before it, at this rate. */
 const SHOT_FACE_MAX = (70 * Math.PI) / 180
+/** ... and a backhand's: side-on, the puck on the far side of him. */
+const BACK_FACE_MAX = (85 * Math.PI) / 180
 const SHOT_FACE_LEAD_S = 0.9
 const SHOT_TURN_RATE_RAD_PER_SEC = (Math.PI * 150) / 180
 // Facing follows a SMOOTHED direction of travel, not the per-frame velocity.
@@ -418,7 +429,7 @@ const UP_ACCEL = 14
 /** ...and how hard a man leaving for the bench may push, turn or stop on his way (ft/s²): he goes from the speed he has. */
 const LEAVE_ACCEL = 48
 /** A shot release the drawn shooter is led onto (sim time, shooter id, puck start in world ft). */
-type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number; /** the sim's own facing then (renderer yaw) */ yaw?: number }
+type ShotRelease = { t: number; by: string; x: number; z: number; st?: string; tx?: number; tz?: number; /** the sim's own facing then (renderer yaw) */ yaw?: number; /** a backhand whose puck was brought to that side of him */ back?: boolean }
 /**
  * SHOT_SWEEP (Match logic 4c, owner: "the shooter is side-on with his stick swinging out to his RIGHT, away from the net"):
  * where each shot clip's blade sweep points relative to his chest (deg, left-shot terms; a right shot is the mirror),
@@ -714,6 +725,8 @@ interface PlayerPose {
   playerId: PlayerId | null
   /** How he moves on his way off (ft/s), null = not leaving: it carries on from his skating. */
   leaveV?: { x: number; z: number } | null
+  /** Just over the boards: how far he still is from where the play has him (ft, ft/s). */
+  join?: { x: Spring; z: Spring } | null
   /** Line-change state: 'play' follows the sim; 'arriving'/'departing' skate to/from the bench gate. */
   mode: RigMode
   departT: number          // seconds spent skating off (departing only)
@@ -770,12 +783,17 @@ interface GoalLight {
   side: 'left' | 'right'
 }
 
+/** A man off the bench closes on his place in the play: half the gap in `hl` s, pushing no harder than `push` (ft/s2). */
+const JOIN = { hl: 0.45, push: 45 }
 /** What a pose keeps from one frame to the next, beyond where he is and who he is (forgetBodies). */
 const BODY_PAST = [
-  'liveBlend', 'lap', 'leaveV', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
+  'liveBlend', 'lap', 'leaveV', 'join', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
   'wallGive', 'wallSide', 'wallTurn', 'wallTurnV', 'netTie', 'netReach', 'nfReachW', 'nfCorr', 'swingW', 'lead',
 ] as const satisfies readonly (keyof PlayerPose)[]
 const LEG_BONES = ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const
+
+/** How far the lamps go down in the pregame show's dark (1 = all the way). */
+const RIG_DOWN = 0.86
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly skateAhead = new SkateAhead((t) => this.timeline?.sampleAt(t), normXtoWorld, normYtoWorld)
@@ -877,7 +895,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Which side scored the last goal (the impostor crowd: whose fans stand). */
   private goalSide: 'home' | 'away' = 'home'
   /** A big hit the crowd reacts to (arena art): where, how hard; decays on game time. */
-  private crowdHit = { x: 0, z: 0, strength: 0 }
+  private crowdHit: { x: number; z: number; strength: number; by?: 'home' | 'away' | undefined } = { x: 0, z: 0, strength: 0 }
   private celebration: { elapsed: number; x: number; z: number } | null = null
   /**
    * The post-goal TV sequence (broadcast camera, when no director shot is
@@ -1000,8 +1018,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   idleForce: IdleKind | null = null
   private readonly senses = new WeakMap<PlayerPose, { t: number; s: IdleSense }>()
   private readonly idles = new WeakMap<PlayerPose, { id: string; now: number; cue: IdleCue; w: number }>()
+  private readonly stands = new WeakMap<PlayerPose, { now: number; w: number }>()
+  /** The show: a man who stands and waits has both hands on the stick and the blade on the ice (his playing hold is made for a crouch: up tall it sticks out in the air). */
+  private preStand(pose: PlayerPose): void {
+    const id = pose.playerId as string | null, now = this.clockPos, pre = this.pre!
+    if (id === null || pose.official || pose.rig.goalie) return
+    let k = this.stands.get(pose)
+    // (before the drop each man goes down into his playing crouch in his own time, so nothing changes when the game starts)
+    const free = now < restUntil(id) && Math.hypot(pose.vx, pose.vz) < 1.6 && this.lastSnap?.carrier !== id && this.pickup === null && !pre.body(id, now) && !pose.layer?.playing.some((n) => !HABIT_CLIP.test(n) || SWING_CLIP.test(n))
+    if (!k || now < k.now || now - k.now > 0.2) this.stands.set(pose, (k = { now, w: free ? 1 : 0 }))
+    k.w = Math.max(0, Math.min(1, k.w + (free ? 2.2 : now < restUntil(id) ? -3.4 : -1.7) * (now - k.now)))
+    k.now = now
+    if (k.w <= 0) return
+    const p = standPose(id, now, pre.partAt(now).officials ? 1 : 0)
+    keyRig(pose.rig, p, smooth01(k.w), { ...p.blade, wide: 0 }, 1, true)
+    pose.rig.settleTwist()
+  }
   /** Lays it on the drawn man, last. */
   private idleLife(pose: PlayerPose): void {
+    if (this.pre) { this.preStand(pose); return }
     const id = pose.playerId as string | null, now = this.clockPos, sense = this.senses.get(pose)
     if (!this.idleMoves || id === null || !sense || Math.abs(sense.t - now) > 0.1) { this.idles.delete(pose); return }
     let k = this.idles.get(pose)
@@ -1100,7 +1135,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let h = this.passHit.get(pose)
     if (!h || h.t !== p.t || u < 0) {
       const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
-      const rx = pose.rig.root.position.x - pose.vx * Math.min(0, u), rz = pose.rig.root.position.z - pose.vz * Math.min(0, u)
+      // (where he is now: his figure is put there later this frame, and after a jump it still stands where it was)
+      const rx = pose.worldX.pos - pose.vx * Math.min(0, u), rz = pose.worldZ.pos - pose.vz * Math.min(0, u)
       const off = (x: number, z: number): [number, number] => [m * ((x - rx) * c - (z - rz) * s), (x - rx) * s + (z - rz) * c]
       const [ax, az] = off(p.x, p.z), [bx, bz] = off(p.tx, p.tz)
       const ex = ax - PASS_SPOT.x, ez = az - PASS_SPOT.z, k = Math.min(1, PASS_SPOT.room / (Math.hypot(ex, ez) || 1))
@@ -1147,7 +1183,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private swingsOf: unknown = null
   /** Each swinging man's blade spot at the release (left shot's frame, ft) and what is left between it and the puck's start (world ft). */
   private readonly swingHit = new WeakMap<PlayerPose, { t: number; x: number; z: number; dx: number; dz: number }>()
-  private swingFor(id: string | null): { u: number; t: number; move: ShotMove } | null {
+  private swingFor(id: string | null): { u: number; t: number; move: ShotMove; at: number } | null {
     if (!this.swingMove || id === null) return null
     this.readSwings()
     return shotAt(this.swings.get(id), this.clockPos)
@@ -1172,8 +1208,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const t = this.kneeShots.get(id)?.find((r) => Math.abs(this.clockPos - r) < 0.6)
     return t === undefined ? null : this.clockPos - t
   }
-  /** The keyed backhand every backhand plays, or null for the old clip (harness ?back=sweep|roof). */
-  backMove: 'back_sweep' | 'back_roof' | null = null
+  /** The keyed backhands: null picks one where the puck is on that side of him (backhandFor); 'old' the clip for all, or one for all (harness ?back=0|sweep|roof). */
+  // (2026-12-24: 'old', the clip, until the new ones' finish keeps the forearm out of the trunk; null picks one of the three by where the net is)
+  backMove: 'back_sweep' | 'back_across' | 'back_roof' | 'old' | null = 'old'
   private readSwings(): void {
     if (this.choreo && this.swingsOf !== this.choreo.planned) {
       this.swingsOf = this.choreo.planned
@@ -1182,11 +1219,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       for (const p of this.choreo.planned) {
         const id = p.cue.actorId, t = p.cue.absT
         if (p.clip === 'shot_onetimer_knee') this.kneeShots.set(id, [...(this.kneeShots.get(id) ?? []), t])
-        const own = moveFor(p.clip ?? undefined, id, t) ?? (p.clip === 'shot_backhand' ? this.backMove : null)
+        const own = moveFor(p.clip ?? undefined, id, t) ?? (p.clip === 'shot_backhand' && this.backMove !== 'old' ? this.backMove ?? (p.cue.brought ? backhandFor(id, t, Math.hypot(89 - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny)), this.netOnStickSide(id, t)) : null) : null)
         const move = own && own !== 'slap' && this.shotForce ? this.shotForce : own
-        if (move && (move === 'slap' || this.shotMoves)) this.swings.set(id, [...(this.swings.get(id) ?? []), { t, move }])
+        if (move && (move === 'slap' || this.shotMoves)) this.swings.set(id, [...(this.swings.get(id) ?? []), /^back/.test(move) ? { t, move, rush: rushOf(move, this.heldBefore(id, t)) } : { t, move }])
       }
     }
+  }
+  /** Whether the net is on his stick side as the sim has him facing at his release at `t`. */
+  private netOnStickSide(id: string, t: number): boolean {
+    const r = this.releases.find((x) => x.by === id && Math.abs(x.t - t) < 0.01), right = this.allPoses().find((p) => p.playerId === id)?.rig.rightHanded
+    return !!r && r.yaw !== undefined && wrapAngle(Math.atan2(Math.sign(r.x || 1) * NET_X - r.x, -r.z) - r.yaw) * (right ? -1 : 1) > 0
+  }
+  /** How long he has had the puck when he lets it go at `t` (s, as far back as a load goes). */
+  private heldBefore(id: string, t: number): number {
+    let s = 0
+    while (s < 0.7 && this.timeline?.sampleAt(t - s - 0.03)?.carrier === id) s += 0.03
+    return s
   }
   private passAims = new Map<string, Array<{ t0: number; t1: number; x: number; z: number }>>()
   /** Each shooter's drawn blade relative to his root, last frame (the release lead aims the blade, not the body). */
@@ -1699,13 +1747,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const big = h.knockdown || h.pinned ? Math.max(0.7, h.hardness) : h.hardness
     // (a man who stays down hurt: nobody is up cheering it)
     const hurt = this.injuryNow()
-    if (big > 0.45 && !(hurt && hurt.id === (tgt.playerId as string | null))) this.crowdReactHit(h.x, h.z, big)
+    if (big > 0.45 && !(hurt && hurt.id === (tgt.playerId as string | null))) this.crowdReactHit(h.x, h.z, big, hitter ? (this.homePoses.includes(hitter) ? 'home' : 'away') : undefined)
   }
 
   /** A hit the crowd reacts to (arena art): the strongest recent one wins, then it fades. */
-  private crowdReactHit(x: number, z: number, strength: number): void {
+  private crowdReactHit(x: number, z: number, strength: number, by?: 'home' | 'away'): void {
     if (strength < this.crowdHit.strength) return
-    this.crowdHit = { x, z, strength: Math.min(1, strength) }
+    this.crowdHit = { x, z, strength: Math.min(1, strength), by }
   }
 
   /** The drawn chest (world x/z) — where a check's shoulders meet (VT11). */
@@ -2114,15 +2162,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** What the building is dressed in: the clubs' colours, and the second colour of their sweaters. */
   private arenaColours(): CrowdColours {
-    return { home: this.colors.home, away: this.colors.away, homeAccent: accentOf(this.homeKit), awayAccent: accentOf(this.awayKit) }
+    const { home, away, homeClub, awayClub } = this.colors, second = (kit: Kit, own?: readonly number[]): number | undefined => accentOf(kit) ?? own?.find((c) => c !== kit.jersey && isLoud(c))
+    return { home, away, homeAccent: second(this.homeKit, homeClub), awayAccent: second(this.awayKit, awayClub), homeClub, awayClub }
   }
 
   private setKits(colors: RinkColors): void {
     this.colors = colors
     this.arena?.setNames(colors.homeName, colors.awayName)
     // a club identity's sweater when the host passes one, else a kit derived from the colour
-    this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home')
-    this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away')
+    this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home', colors.homeClub)
+    this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away', colors.awayClub)
     this.updateOwnerAccents()
   }
 
@@ -2402,7 +2451,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (s.icePanels !== undefined) this.arena.reflectUniforms.uPanels.value = s.icePanels
     if (s.iceSurface) this.arena.setIceSurface(s.iceSurface)
     if (s.iceGloss !== undefined) this.arena.setIceGloss(s.iceGloss)
-    if (s.crowd) this.arena.dimCrowd(s.crowd.bright, s.crowd.tint, s.crowd.rinkside, s.crowd.overhead)
+    if (s.crowd) this.arena.setCrowdLight(s.crowd.bright, s.crowd.tint, s.crowd.rinkside, s.crowd.overhead, s.crowd.building)
     if (s.boards) this.arena.setBoardLook(s.boards.glow, s.boards.haze)
     if (s.fog !== undefined && this.scene.fog) this.scene.fog.color.setHex(s.fog)
     if (s.background !== undefined) this.scene.background = new THREE.Color(s.background)
@@ -2554,7 +2603,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     ctx.clearRect(0, 0, W, H)
     this.labelRects = []
     // TV shows no name plates on a replay or a cut-in (the overlays carry names)
-    if (!this.timeline || this.replayCam || this.shot || (this.dirShot && !(this.dirShot.live && this.dirShot.view.cam !== 'helmet')) || (this.goalSeq && this.goalSeq.phase !== 'hold')) return
+    if (!this.timeline || this.pre || this.replayCam || this.shot || (this.dirShot && !(this.dirShot.live && this.dirShot.view.cam !== 'helmet')) || (this.goalSeq && this.goalSeq.phase !== 'hold')) return
 
     const carrier = this.carrierMarkPose
     const cands: Array<{ p: PlayerPose; pri: number }> = []
@@ -2640,7 +2689,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ps = Math.max(1, (2 * w) / PUCK_R)
     this.puckMesh.scale.set(ps, Math.min(ps, 2), ps)
     const c = this.carrierMarkPose
-    this.carrierRing.visible = c !== null && c.rig.visible
+    this.carrierRing.visible = c !== null && c.rig.visible && !this.pre // (the show has a puck for every man: nobody to point out)
     if (c) {
       const cx = c.worldX.pos
       const cz = c.worldZ.pos
@@ -2682,7 +2731,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       if (own.fresh) {
         const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
-        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names, own.fresh.template.sleeves) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names, own.fresh.template.sleeves, this.menShade) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
         const glass = whole ? wholeVisor(this.arenaMirror) : newVisorMaterial()
         freshMats = (team, goalie = false) => {
           if (!fresh(team)) return null
@@ -2907,7 +2956,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       const whole = own.fresh?.whole
       if (whole) {
-        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves), glass = wholeVisor(this.arenaMirror)
+        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves, this.menShade), glass = wholeVisor(this.arenaMirror)
         freshMats = (team, goalie) => (NEW_SKATER.teams.includes(team) ? [cloth, this.wearerGear(team, false, null, whole), glass, ...(goalie ? [this.wearerGear(team, true)] : [])] : null)
       }
     }
@@ -2973,6 +3022,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
     if (f.id) f.rig.setSkinTone(resolveSkinTone(f.id, this.labels[f.id]))
     if (f.id) f.rig.setBuild(buildOf(f.id, this.labels[f.id]))
+    if (f.id) f.rig.cutStick(seedOf(f.id))
     const goalie = f.rig.goalie
     if (this.ownerPainter && this.benchOwnerAtlas && this.benchCivilians.has(f.rig)) {
       // a coach on the owner's body: his suit on the owner unwrap
@@ -3624,6 +3674,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private updateOfficials(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     const crew = this.officials()
     if (!crew.length) return
+    if (this.pre) {
+      const on = this.pre.partAt(absT).officials
+      for (const o of crew) o.rig.visible = on
+      if (!on) return
+    }
     // a seek / load (dt 0): drop whatever they were doing (a paused drop would resume at the new time)
     if (dt === 0) {
       for (const l of crew) l.layer?.clear()
@@ -4073,6 +4128,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     if (id) wearFace(pose.rig, id, resolveSkinTone(id, info))
     if (id) pose.rig.setBuild(buildOf(id, info))
+    if (id) pose.rig.cutStick(seedOf(id))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs
     pose.rig.rightHanded = !pose.rig.goalie && info?.handedness === 'R'
     // A replacement starts with his own grip on his first visible frame.
@@ -4185,11 +4241,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   pace = WATCH_PACE
 
   setSpeed(x: number): void {
-    this.speed = x
+    if (this.pre) this.preSpeed = x
+    else this.speed = x
   }
 
   seekFraction(f: number): void {
     if (!this.timeline) return
+    this.endPregame()
     this.clockPos = Math.max(0, Math.min(1, f)) * this.timeline.duration
     // On seek: bump stale cues, reset spring state so no rubber-band flight
     this.lastEvaluatedClock = this.clockPos
@@ -4221,6 +4279,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /**
+   * After a jump everybody is at his new place before the first of them is posed: a man looks at who is near him, and those after him
+   * in the list still stood at the old place.
+   */
+  private seatAll(snap: PosSnapshot): void {
+    const put = (pose: PlayerPose, q: { x: number; y: number }, facing?: number): void => {
+      pose.worldX = { pos: normXtoWorld(q.x), vel: 0 }
+      pose.worldZ = { pos: normYtoWorld(q.y), vel: 0 }
+      pose.angle = facing === undefined ? Math.atan2(this.puck.x - pose.worldX.pos, this.puck.z - pose.worldZ.pos) : Math.atan2(Math.cos(facing), Math.sin(facing))
+    }
+    for (const [poses, pos, ids, facing] of [[this.homePoses, snap.home, snap.homeIds, snap.homeFacing], [this.awayPoses, snap.away, snap.awayIds, snap.awayFacing]] as const) {
+      const slots = poses.map((p) => ({ id: p.playerId as string | null, mode: p.mode }))
+      const { follow } = assignRigs(slots, (ids ?? []).map((id) => id as string | undefined), poses.map((p) => p.departSeq))
+      poses.forEach((pose, r) => {
+        const k = follow[r]!, q = k < 0 ? undefined : pos[k]
+        pose.rig.visible = q !== undefined
+        pose.mode = q ? 'play' : 'idle'
+        this.updatePoseLabelForPlayer(pose, q ? (slots[r]!.id as PlayerId | null) : null)
+        if (q) put(pose, q, facing?.[k])
+        else pose.labelOn = false
+      })
+    }
+  }
+
+  /**
    * The one place where a man's past is dropped: he is somewhere else in the game now (a seek; every replay is one). Anything new that
    * remembers a man from frame to frame belongs here too. scripts/dev/render3d-harness/seek-clean.mjs finds what does not.
    */
@@ -4237,11 +4319,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (snap) {
       this.puck = { x: normXtoWorld(snap.puck.x), z: normYtoWorld(snap.puck.y), cx: 0, cz: 0, key: '' }
       this.puckMesh.position.set(this.puck.x, PUCK_H / 2, this.puck.z)
+      this.seatAll(snap)
     }
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
       this.standBack, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
-      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor,
+      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
     ]
     for (const p of [...this.allPoses(), ...this.officials()]) {
       for (const m of byPose) m.delete(p)
@@ -4399,6 +4482,167 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderer.domElement.parentElement?.removeChild(this.renderer.domElement)
   }
 
+  // ── The pregame show (pregame/): the match clock below zero ───────────────
+
+  private pre: PregameStage | null = null
+  private prePucks: ShowPucks | null = null
+  private preSpeed = 1
+  /** The show starts now and runs on into the opening faceoff. The game must be loaded. */
+  startPregame(show: Show | null): void {
+    if (!show) return
+    if (!this.timeline || !this.directorStream) return
+    this.endPregame()
+    const stream = this.directorStream
+    // (the show's shots and passes are told to the same planners as the game's; the lists are made again so a second start adds nothing twice)
+    this.setEventStream(stream)
+    const pre = new PregameStage(show, this.timeline, (id) => this.labels[id]?.handedness !== 'R')
+    const cues = pre.cues()
+    pre.each((h, off) => {
+      for (const s of h.shots) if (s.type !== 'slap') this.addTo(this.strokes, s.id, { t: s.t + off, kind: s.type === 'snap' ? 'snap' : 'wrist' })
+      for (const s of h.passes) {
+        const t = s.t + off, t1 = s.t1 + off, dist = Math.hypot(s.tx - s.x, s.tz - s.z)
+        this.addTo(this.strokes, s.id, { t, kind: 'pass' })
+        this.addTo(this.passes, s.id, { t, x: s.x, z: s.z, tx: s.tx, tz: s.tz, kind: 'tape', releaseS: 0.2, dist, first: false })
+        this.addTo(this.passAims, s.id, { t0: t - FACE_AIM.leadS, t1: t + FACE_AIM.followS, x: s.tx, z: s.tz })
+        this.addTo(this.passAims, s.to, { t0: t, t1: t1 + FACE_AIM.followS, x: s.x, z: s.z })
+      }
+    })
+    for (const m of [this.strokes, this.passes]) for (const l of m.values()) (l as Array<{ t: number }>).sort((a, b) => a.t - b.t)
+    for (const l of this.passAims.values()) l.sort((a, b) => a.t0 - b.t0)
+    const shots: ShotRelease[] = []
+    pre.each((h, off) => { for (const s of h.shots) shots.push({ t: s.t + off, by: s.id, x: s.x, z: s.z, st: s.type, tx: s.tx, tz: s.tz }) })
+    this.releases = [...shots.sort((a, b) => a.t - b.t), ...this.releases]
+    this.choreo?.setCues([...cues, ...extractActionCues(stream)])
+    if (!this.prePucks) this.scene.add((this.prePucks = new ShowPucks(this.puckMesh.geometry, this.puckMesh.material as THREE.Material, PUCK_H / 2)).mesh)
+    this.pre = pre
+    this.timeline = pre.timeline
+    if (show.light) {
+      this.setHouse({ stands: 1, signs: 1, rig: 1 }) // (the dimmer notes every lamp as built before the show moves any)
+      const banks: THREE.SpotLight[] = []
+      this.scene.traverse((o) => { if (o instanceof THREE.SpotLight) banks.push(o) })
+      banks.sort((a, b) => Number(b.castShadow) - Number(a.castShadow))
+      const c = show.colours ?? this.arenaColours()
+      this.preLight = new LightShow({ banks, house: (k, club, turn, bowl, ice) => this.preHouse(k, club, turn, bowl, ice) }, c.home, c.homeAccent ?? 0xffffff, this.arena.homeCrest, this.colors.homeName ?? '', Math.round(show.secs * 1000) ^ stream.length)
+      this.scene.add(this.preLight.group)
+      this.setSoftShadows(false)
+    }
+    this.preSpeed = this.speed
+    this.speed = 1
+    this.clockPos = -show.secs
+    this.preCut()
+    this.playing = true
+  }
+  /**
+   * Tonight's show, from the game that is loaded: both clubs' own men (`rookie` = the man in his first game), their first
+   * frame of play, the club's colours. Null when there is no game to go in front of.
+   */
+  planPregame(o: { seed: number; length: ShowLength; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
+    const f = this.timeline?.sampleAt(0)
+    if (!f || !f.homeGoalieId || !f.awayGoalieId) return null
+    const club = (side: 'home' | 'away'): ShowClub => {
+      const ids = (side === 'home' ? f.homeIds : f.awayIds) as string[], pos = side === 'home' ? f.home : f.away, face = side === 'home' ? f.homeFacing : f.awayFacing
+      const g = side === 'home' ? f.homeGoalie : f.awayGoalie, gid = (side === 'home' ? f.homeGoalieId : f.awayGoalieId) as string, end = g.x < 0 ? -1 : 1
+      const look = (a: number | undefined, x: number, z: number): number => a === undefined ? Math.atan2(-x, -z) : Math.PI / 2 - a
+      const start = pos.map((p, i) => { const x = normXtoWorld(p.x), z = normYtoWorld(p.y); return { id: ids[i]!, x, z, yaw: look(face?.[i], x, z) } }).filter((p) => p.id)
+      // (whoever a graphic is about is out there, and the starters; then the best known)
+      const told = new Set((o.cards ?? []).flatMap((c) => c.ids)), rest = o.dressed[side].filter((id) => id !== gid && !ids.includes(id))
+      const men = [...start.map((p) => p.id), ...rest.filter((id) => told.has(id)), ...rest.filter((id) => !told.has(id))]
+      return { ids: men.slice(0, 14), goalie: gid, end, gate: { x: BENCH_GATE[side].x, z: BENCH_GATE[side].z }, start, net: { id: gid, x: normXtoWorld(g.x), z: normYtoWorld(g.y), yaw: -end * Math.PI / 2 } }
+    }
+    const c = this.arenaColours()
+    return planShow({ home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } })
+  }
+  /** Back to the game's own clock (the caller seeks where it wants to be). */
+  endPregame(): void {
+    const pre = this.pre
+    if (!pre) return
+    this.pre = null
+    this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
+    this.speed = this.preSpeed
+    if (this.prePucks) this.prePucks.mesh.count = 0
+    if (this.preLight) { this.preLight.end(); this.preLight = null; this.setSoftShadows(true) }
+    this.arena.setCrowdPregame(null)
+    this.preCam = ''
+    this.snapCameraSprings()
+    for (const o of this.officials()) o.rig.visible = true
+    if (this.clockPos < 0) this.clockPos = 0
+  }
+  private preLight: LightShow | null = null
+  private preCam = ''
+  /** The building goes down with the show (setHouse), and the club's colour goes round the stands: a breath of it, the seats are dark and the phones are what is seen there. */
+  private preHouse(k: number, club: THREE.Color, turn: number, b: number, ice: number): void {
+    this.arena.showDim = { k: b, turn, club }
+    this.setHouse({ stands: 1 - 0.97 * b, signs: 1 - 0.72 * b, rig: 1 - RIG_DOWN * k })
+    // (the lamps behind them go down less: a man between the spots is a dark shape with a lit edge, never a hole in the dark)
+    for (const l of this.rimLights) l.intensity *= (1 - 0.62 * k) / (1 - RIG_DOWN * k)
+    // (a projector on white ice is a lamp from below: what it throws back up shows the men as men, not as cut-outs)
+    if (ice > 0) this.manLight.set(undefined, 1 - RIG_DOWN * k + 2.6 * ice)
+    // (the people: their own light down, phones up as it gets dark, the club's colour along heads and shoulders)
+    this.arena.setCrowdPregame(this.pre && b > 0.02 ? { dim: 0.98 * b, phones: 0.38 * Math.max(0, b - 0.3) / 0.7, rim: club.getHex(), rimLevel: 0.1 * b } : null)
+  }
+  /** The show's own camera. True = it has drawn; false = the game's camera is to. */
+  private preCamera(): boolean {
+    const c = this.pre?.show.camera?.(this.clockPos + this.pre.show.secs)
+    if (!c) { if (this.preCam !== '') { this.preCam = ''; this.snapCameraSprings(); this.camCutFrame = true } return false }
+    if (c.cut !== this.preCam) { this.preCam = c.cut; this.camCutFrame = true }
+    this.syncSprings(c.pose)
+    this.applyPose(c.pose)
+    this.arena.setNearCut(0, 0)
+    this.applyDebugCam()
+    return true
+  }
+  get inPregame(): boolean { return this.pre !== null }
+  private addTo<T>(m: Map<string, T[]>, id: string, v: T): void { const l = m.get(id); if (l) l.push(v); else m.set(id, [v]) }
+  /** The picture cuts: everybody is at once where the next stretch has him. */
+  private preCut(): void {
+    this.forgetBodies() // (he is somewhere else in the building now, as after a seek)
+    this.choreo?.reset()
+    this.choreoClock = this.lastEvaluatedClock = this.clockPos
+    this.pickup = null
+    this.renderAt(this.clockPos)
+    this.snapAllSprings()
+  }
+  /**
+   * Before a man is posed in the show: the renderer knows one puck, so what it knows is made his for his turn. Returns the
+   * puck he has, waits for or watches (world ft).
+   */
+  private preTurn(id: string | null): { x: number; z: number } {
+    const pre = this.pre!, t = this.clockPos
+    pre.viewer = id
+    const snap = this.timeline!.sampleAt(t)!
+    this.lastSnap = snap
+    this.lastCarrier = snap.carrier
+    this.soon.t = NaN
+    this.windupNow = null
+    this.pickup = null
+    const x = normXtoWorld(snap.puck.x), z = normYtoWorld(snap.puck.y)
+    this.puck = { x, z, cx: 0, cz: 0, key: snap.carrier ?? '' }
+    if (id === null) return { x, z }
+    for (const p of this.choreo?.planned ?? []) {
+      if (p.cue.absT > t + 1.5) break
+      if (p.cue.actorId === id && p.cue.absT > t && p.clip && p.cue.absT - p.lead - (p.hold ?? 0) <= t) this.windupNow = id
+    }
+    const inc = pre.incoming(id, t)
+    if (inc && snap.carrier === null) {
+      const there = this.timeline!.sampleAt(inc.at)!, h = there.homeIds?.indexOf(id as PlayerId) ?? -1, man = h >= 0 ? there.home[h] : there.away[there.awayIds?.indexOf(id as PlayerId) ?? -1]
+      this.pickup = { id, at: inc.at, x: inc.x, z: inc.z, mx: man ? normXtoWorld(man.x) : inc.x, mz: man ? normYtoWorld(man.y) : inc.z, keep: 1 }
+    }
+    return { x, z }
+  }
+  /** After the men: nobody's puck again, and the show's own ones drawn. */
+  private preDone(snap: PosSnapshot): void {
+    const pre = this.pre!
+    pre.viewer = null
+    this.lastSnap = snap
+    this.lastCarrier = null
+    this.windupNow = null
+    this.pickup = null
+  }
+  private drawPrePucks(dt: number): void {
+    const by = new Map(this.allPoses().filter((p) => p.playerId && p.rig.visible).map((p) => [p.playerId as string, p]))
+    this.prePucks!.update(this.pre!.pucks(this.clockPos), (id) => { const p = by.get(id); return p ? this.bladePoint(p) : null }, dt, this.camera, this.renderer.domElement.clientHeight || 720)
+  }
+
   // ── Event stream ──────────────────────────────────────────────────────────
 
   setEventStream(stream: GameStream): void {
@@ -4455,12 +4699,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // where each shot leaves from (the sim's puck at the release): the shooter's blade is drawn there (VT30)
     // (a tipped shot leaves the POINT man's stick: choreo.tipSplits; the tipper has no release of his own to be drawn onto)
     const tips = tipSplits(stream)
+    const blocks = BLOCKED.on ? blockedReleases(stream) : null
     let lastFrame: Extract<GameEvent, { type: 'frame' }> | null = null
     this.releases = stream.flatMap((e) => {
       if (e.type === 'frame') lastFrame = e
+      const blocked = blocks?.get(e)
+      if (blocked && e.type === 'blockedShot') return [{ t: blocked.t, by: e.shooter as string, x: normXtoWorld(blocked.x), z: normYtoWorld(blocked.y) }]
       if (e.type !== 'shot' && e.type !== 'missedShot') return []
       const tip = tips.get(e)
-      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld((e.drawnFrom ?? e.from).x), z: normYtoWorld((e.drawnFrom ?? e.from).y), ...(e.shotType ? { st: e.shotType } : {}), ...simYawOf(lastFrame, e.shooter as string), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
+      return tip ? [{ t: playAbsT(e), by: tip.pointId, x: normXtoWorld(tip.px), z: normYtoWorld(tip.py) }] : [{ t: playAbsT(e), by: e.shooter as string, x: normXtoWorld((e.drawnFrom ?? e.from).x), z: normYtoWorld((e.drawnFrom ?? e.from).y), ...(e.shotType ? { st: e.shotType } : {}), ...(e.drawnFrom && e.shotType === 'backhand' ? { back: true } : {}), ...simYawOf(lastFrame, e.shooter as string), tx: normXtoWorld(e.target.x), tz: normYtoWorld(e.target.y) }]
     })
     // Sweater numbers when the labels carry none: the id hash, made unique
     // within each team (a bare hash put two #14s on one team's ice in reel S2's
@@ -5367,7 +5614,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   // ── DEV viewer-truth probe (viewerProbe.ts) ─────────────────────────────
   private lastSnap: PosSnapshot | null = null
-  private pickup: { id: string; at: number; x: number; z: number; mx: number; mz: number } | null = null
+  /** Harness ?take=0: the gap to a man's blade closed at full force as he gets the puck. */
+  softTake = true
+  private taking: Take | null = null
+  private puckVel = { x: 0, z: 0 }
+  /** `keep`: 0 when he only touches it, 1 when he carries it off (keeps). */
+  private pickup: { id: string; at: number; x: number; z: number; mx: number; mz: number; keep: number } | null = null
 
   // Locate the possession boundary once per loose puck, on playback time.
   // Aim at the meeting point, not the fast-moving puck upstream of it.
@@ -5389,7 +5641,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const h = meet.homeIds?.indexOf(next.carrier) ?? -1
     const man = h >= 0 ? meet.home[h] : meet.away[meet.awayIds?.indexOf(next.carrier) ?? -1]
     const x = normXtoWorld(meet.puck.x), z = normYtoWorld(meet.puck.y)
-    this.pickup = { id: next.carrier, at: hi, x, z, mx: man ? normXtoWorld(man.x) : x, mz: man ? normYtoWorld(man.y) : z }
+    this.pickup = { id: next.carrier, at: hi, x, z, mx: man ? normXtoWorld(man.x) : x, mz: man ? normYtoWorld(man.y) : z, keep: this.softTake ? keeps(this.staysFor(next.carrier, hi)) : 1 }
+  }
+  /** How long he has it from `t` on (s, as far as a carry goes). */
+  private staysFor(id: string, t: number): number {
+    let s = 0
+    while (s < GAIN.keepS && this.timeline?.sampleAt(t + s + 0.03)?.carrier === id) s += 0.03
+    return s
   }
   private probeSink: ProbeSink | null = null
   private readonly probePrevQ = new WeakMap<AthleteRig, THREE.Quaternion[]>()
@@ -5687,7 +5945,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const dt = one > 0 ? one / Math.max(0.01, this.speed * this.pace) : Math.min(Math.max(0, dtMs) / 1000, 0.1)
     this.wallTime += dt
 
-    if (this.playing && this.timeline) {
+    if (this.pre && this.playing) {
+      const part = this.pre.partAt(this.clockPos)
+      this.clockPos += dt
+      if (this.clockPos >= 0) {
+        // (after the ceremony every man already stands where play begins; after a short show it is a cut)
+        this.endPregame()
+        if (!part.officials) { this.clockPos = 0; this.preCut() }
+      }
+      else if (this.pre.partAt(this.clockPos) !== part) this.preCut()
+    } else if (this.playing && this.timeline) {
       this.clockPos += dt * this.speed * this.pace * this.goalPace(this.clockPos)
       if (this.clockPos >= this.timeline.duration) {
         this.clockPos = this.timeline.duration
@@ -5845,6 +6112,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.arena.hasIceWear) this.arena.setIceWear(q.iceMarks)
     if (!q.softShadows) this.setSoftShadows(false)
     if (!q.cloth) this.stiffenSweaters()
+    if (!q.shade) this.menShade.value = 0
     if (!q.bloom) this.bloom.enabled = false
     for (const l of this.bankLights.filter((b) => b.castShadow).slice(q.shadowLamps)) l.castShadow = false
     this.scene.traverse((o) => {
@@ -5855,6 +6123,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
   private quality = 0
+  /** On while the men stand in their own shade (legs.ts, qualityLadder.ts). */
+  private readonly menShade = { value: 1 }
   private qualityAuto = true
   private frameEma = 1 / 60
   private slowFor = 0
@@ -5885,6 +6155,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private updateArena(dt: number): void {
     if (!this.timeline) return
+    if (this.pre) this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs))
     const score = this.boardHold?.score ?? this.timeline.scoreAt(this.clockPos)
     const clock = this.boardHold?.clock ?? this.timeline.displayClockAt(this.clockPos)
     if (this.playing) this.sinceGoal += dt
@@ -5893,7 +6164,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.arena.updateSnow(this.playing ? dt * Math.min(this.speed, 2) : 0)
     const roar = crowdExcitement(this.sinceGoal)
     // (a momentum surge lifts the building; a shot off the iron draws the gasp: matchMarks.ts)
-    const mood = Math.max(this.moment && performance.now() < this.moment.until ? this.moment.crowd : 0, this.crowdHeat * 0.45, this.surgeCrowd, this.ironCrowd)
+    const mood = Math.max(this.moment && performance.now() < this.moment.until ? this.moment.crowd : 0, this.crowdHeat * 0.45, this.surgeCrowd, this.ironCrowd, this.pre ? crowdUp(this.pre.show, this.clockPos + this.pre.show.secs) : 0)
     this.arena.update(this.wallTime, {
       homeScore: score.home,
       awayScore: score.away,
@@ -5906,17 +6177,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ...(this.goalBy ? { scorer: this.goalBy } : {}),
     })
     this.arena.clearLens(this.camera.position)
-    this.arena.lookAtCrowd(this.camera, this.wallTime)
-    if (this.arena.hasIceWear) this.arena.updateIceWear(this.sheet, this.clockPos)
+    // (the crowd lives in the picture's time: a slow replay slows them down with the play)
+    this.crowdTime += dt * (this.playing ? Math.min(1, this.speed) : 1)
+    this.arena.lookAtCrowd(this.camera, this.crowdTime)
+    if (this.arena.hasIceWear && !this.pre) this.arena.updateIceWear(this.sheet, this.clockPos)
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
       if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
-      this.arena.updateCrowd(this.wallTime, {
+      this.arena.updateCrowd(this.crowdTime, {
         homeCheer: 0,
         awayCheer: 0,
-        goal: { s: this.sinceGoal, side: this.goalSide },
+        goal: this.crowdMoods ? this.crowdMoods.goalAt(this.clockPos) : { s: this.sinceGoal, side: this.goalSide },
         excite: mood,
-        hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70 },
+        hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70, by: this.crowdHit.by },
         puck: this.puckMesh.position,
         ...(this.crowdMoods ? { mood: this.crowdMoods.at(this.clockPos) } : {}),
       })
@@ -5924,6 +6197,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   /** What the game makes the crowd feel (crowdMood.ts). */
   private crowdMoods: CrowdMoods | null = null
+  private crowdTime = 0
 
   /**
    * Rafter banners from the home club's own history (arena art only; no art = nothing hung):
@@ -6013,6 +6287,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Skaters: rigs are bound to PLAYERS, not timeline slots (see lineChange.ts)
     this.syncSide('home', this.homePoses, snap.home, snap.homeIds, dt, simDt, puckWx, puckWz, snap.homeFacing)
     this.syncSide('away', this.awayPoses, snap.away, snap.awayIds, dt, simDt, puckWx, puckWz, snap.awayFacing)
+    if (this.pre) this.preDone(snap)
     this.separateChecks(this.clockPos)
     this.nfDt = dt
     this.netFrontArms()
@@ -6061,7 +6336,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Resolve the final shaft and skate positions after grounding and heading corrections.
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
-    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass)
+    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null)
     this.lastWordFor.clear()
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
@@ -6108,6 +6383,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         p.rig.root.updateMatrixWorld(true)
       }
     }
+
+    if (this.pre) this.drawPrePucks(dt)
 
     // Carrier pose (resolved AFTER the slots updated their ids this frame)
     let carrierPose: PlayerPose | null = null
@@ -6281,8 +6558,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (just caught: from as far off the sim's as the catch had it, not all the way over to the blade in one frame)
         const near = this.softCatch && age < CATCH.settleS ? Math.min(1, (CATCH.pullFt + (Math.max(0, age) / CATCH.settleS) * 2.5) / (bd || 1)) : 1
         const lim = Math.min(near, bd > cap ? 1 - (1 - ride) * (1 - follow) * (1 - cap / bd) : 1)
-        pTargetX = puckWx + bx * lim
-        pTargetZ = puckWz + bz * lim
+        const keep = this.pickup?.id === carrierId ? this.pickup.keep : 1
+        // (a touch: the puck goes its own way and the blade comes along)
+        pTargetX += (puckWx + bx * lim - pTargetX) * keep
+        pTargetZ += (puckWz + bz * lim - pTargetZ) * keep
+        if (keep < 1) {
+          pTargetX = puckWx + (pTargetX - puckWx) * keep
+          pTargetZ = puckWz + (pTargetZ - puckWz) * keep
+        }
       }
       this.carrierWx = carrierPose.worldX.pos
       this.carrierWz = carrierPose.worldZ.pos
@@ -6353,7 +6636,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (2026-11-10: a WAIT used to go through the tracker with the drawn puck as its own
     // target, so a handoff correction still bleeding off was added again every frame and
     // the waiting puck slid up to 15 ft away from the man winding up over it.)
-    if (direct) {
+    const was = this.puck
+    const mine = this.softTake && !direct && !catchingDeke && (!cue || (join && this.taking !== null)) && dt > 0 && carrierPose !== null && tkey !== '' && tkey === snap.carrier ? carrierPose : null
+    if (!mine || this.taking?.id !== tkey) this.taking = null
+    const step = absT - this.puckAbsT
+    if (mine && was.key !== tkey && !this.puckDirect && step > 0) {
+      this.taking = startTake(tkey, this.puckAbsT, { x: was.x, z: was.z, vx: this.puckVel.x, vz: this.puckVel.z }, { x: mine.worldX.pos - mine.vx * step, z: mine.worldZ.pos - mine.vz * step, vx: mine.vx, vz: mine.vz }, { x: pTargetX - mine.vx * step, z: pTargetZ - mine.vz * step })
+    }
+    if (this.taking && mine) {
+      const p = stepTake(this.taking, absT, step, { x: mine.worldX.pos, z: mine.worldZ.pos }, { x: pTargetX, z: pTargetZ })
+      this.puck = { x: p.x, z: p.z, cx: p.x - pTargetX, cz: p.z - pTargetZ, key: tkey }
+      if (p.done) this.taking = null
+    } else if (direct) {
       this.puck = { x: pTargetX, z: pTargetZ, cx: 0, cz: 0, key: tkey }
     } else {
       // after a directly drawn frame the tracker blends in from the drawn spot
@@ -6387,6 +6681,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (c.x !== this.puck.x || c.z !== this.puck.z) this.puck = { ...this.puck, x: c.x, z: c.z, cx: this.puck.cx + c.x - this.puck.x, cz: this.puck.cz + c.z - this.puck.z }
     }
 
+    if (step > 1e-6 && step < 0.1) this.puckVel = { x: (this.puck.x - was.x) / step, z: (this.puck.z - was.z) / step }
+    else this.puckVel = { x: 0, z: 0 }
+
     // a loose puck rides the engine's height (agent engine: chips, saucers, clears; absent = on the ice)
     let puckY = carrierPose === null ? Math.max(0, snap.puckZ ?? 0) : 0
     // The faceoff (W2, owner: "the puck wasn't even dropped in the faceoff
@@ -6411,6 +6708,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (inGlove) this.puckMesh.position.copy(inGlove)
     // (dead time hides the puck: not the one he is holding, or is about to fall on)
     if (inGlove || this.goalieHas()) this.puckMesh.visible = true
+    if (this.pre && !(fo && this.pre.partAt(absT).officials)) this.puckMesh.visible = false
     // (the ring stays on the ice under a loose puck; one in his glove has none)
     this.puckGlowRing.visible = this.puckMesh.visible && !inGlove
     this.carrierMarkPose = carrierPose
@@ -6704,7 +7002,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.wallTurnV = sp.vel
     if (Math.abs(pose.wallTurn) < 0.005 && want === 0) return
     this.gQ.setFromAxisAngle(this.gAxis.set(0, 1, 0), pose.wallTurn)
+    // (both gloves stay where they are on it, and the hold comes in to the arm that falls short: lastWord.ts; not with the puck: his blade stays on it)
+    const word = this.lastWordFor.get(pose), kept = word && !word.watch && !(pose.playerId !== null && pose.playerId === this.lastCarrier) ? keepHold(rig) : null
     this.turnStick(pose, true)
+    if (word && kept) word.kept = { ...kept, q: rig.bones.stick.quaternion.clone() }
   }
 
   private readonly bladeTmp = new THREE.Vector3()
@@ -6906,10 +7207,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     poses.forEach((pose, r) => {
       const slot = slots[r]!
+      if (this.pre) ({ x: puckWx, z: puckWz } = this.preTurn(slot.mode === 'idle' ? null : slot.id))
       pose.mode = slot.mode
       if (slot.id !== (pose.playerId as string | null)) this.updatePoseLabelForPlayer(pose, slot.id as PlayerId | null)
       const k = follow[r]!
       if (pose.mode !== 'departing' || dt === 0) pose.leaveV = null
+      if (pose.mode !== 'play') pose.join = null
       if (pose.mode === 'idle' || (pose.mode === 'departing' && dt === 0)) {
         // on the bench: not drawn (the arena's bench is the bench)
         pose.mode = 'idle'
@@ -6992,11 +7295,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         return
       }
-      pose.rig.visible = true
       const p = pos[k]
+      if (this.pre && slot.id && dt > 0 && !this.pre.seen(slot.id, this.clockPos)) {
+        // (out of every picture for a while: he goes on over the ice, and is a body again a second before he is seen)
+        pose.worldX = snapSpring(normXtoWorld(p?.x ?? 0))
+        pose.worldZ = snapSpring(normYtoWorld(p?.y ?? 0))
+        pose.rig.visible = false
+        return
+      }
+      pose.rig.visible = true
       const c = this.contactAt(slot.id ?? '', this.clockPos, normXtoWorld(p?.x ?? 0), normYtoWorld(p?.y ?? 0))
-      const tx = c.x
-      const tz = c.z
+      let tx = c.x
+      let tz = c.z
       // The sim may assign the returning man a far-bench spawn. Finish his gate
       // crossing with that same on-ice rig before normal speed-limited pursuit.
       const released = this.benchPens.find(p => p.id === slot.id && crossing(p, this.clockPos))
@@ -7018,12 +7328,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (dt === 0 || !nearDoor) {
           // a seek, or a man the sim put straight onto the ice: draw him where he is
           pose.mode = 'play'
-          pose.worldX = snapSpring(tx)
-          pose.worldZ = snapSpring(tz)
+          const tl = this.timeline
+          if (dt > 0 && tl) this.startV = startSpeeds(tl.sampleAt(this.clockPos - START_V_S / 2), tl.sampleAt(this.clockPos + START_V_S / 2), START_V_S, MAX_RENDER_SPEED)
+          const v = this.putDown(pose, tx, tz)
+          pose.lead = { x: tx, z: tz, vx: v.x, vz: v.z }
           pose.prevWx = tx
           pose.prevWz = tz
-          pose.velSmX = 0
-          pose.velSmZ = 0
+          pose.velSmX = v.x
+          pose.velSmZ = v.z
         } else {
           // over the boards from the bench, right behind his door
           pose.worldX = snapSpring(tx)
@@ -7042,11 +7354,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // once over the boards he is in the play: the normal follow takes him
         if (pose.worldZ.pos <= RINK_HALF_W - 1.2 || Math.hypot(pose.worldX.pos - tx, pose.worldZ.pos - tz) < 1.5) {
           pose.mode = 'play'
+          // the play is on ahead of him: he skates up to it, from the speed he has
+          const pb = dt > 0 && simDt > 0 ? simDt / dt : 1, body = this.pace * this.goalPace(this.clockPos), tl = this.timeline
+          const v = (tl && slot.id && startSpeeds(tl.sampleAt(this.clockPos - START_V_S / 2), tl.sampleAt(this.clockPos + START_V_S / 2), START_V_S, MAX_RENDER_SPEED).get(slot.id)) || { x: 0, z: 0 }
+          pose.join = { x: [pose.worldX.pos - tx, pose.worldX.vel / pb - v.x * body], z: [pose.worldZ.pos - tz, pose.worldZ.vel / pb - v.z * body] }
         } else {
           this.moveDirect(pose, tx, tz, dt, simDt, puckWx, puckWz)
           this.hopOver(pose)
           return
         }
+      }
+      if (pose.join) {
+        const { x, z } = pose.join
+        followStep(x, 0, JOIN.hl, simDt, JOIN.push)
+        followStep(z, 0, JOIN.hl, simDt, JOIN.push)
+        tx += x[0]; tz += z[0]
+        if (dt === 0 || Math.hypot(x[0], z[0]) < 0.05 && Math.hypot(x[1], z[1]) < 0.2) pose.join = null
       }
       // a shooter's blade on the puck at his release (VT30)
       const lead = slot.id && this.leadOn ? this.releaseLead(pose, slot.id, this.clockPos, tx, tz) : null
@@ -7118,7 +7441,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const step = approach(pose.worldX.pos, pose.worldZ.pos, tx, tz, simDt, HOP_SPEED, 0.2)
     pose.worldX = snapSpring(step.x)
     pose.worldZ = snapSpring(step.z)
+    const vx = dt > 0 ? (step.x - pose.prevWx) / dt : 0, vz = dt > 0 ? (step.z - pose.prevWz) / dt : 0
     this.updatePose(pose, step.x, step.z, dt, simDt, puckWx, puckWz, HOP_SPEED)
+    // (he keeps the speed he hopped with: at a stand here, the follow pulled him up to the play's speed all over again)
+    if (dt > 0) { pose.worldX = { pos: step.x, vel: vx }; pose.worldZ = { pos: step.z, vel: vz } }
   }
 
   /** The hop over the bench boards: the root rises over the boards line (W2;
@@ -7230,7 +7556,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           if (rl.t > this.clockPos + SHOT_FACE_LEAD_S) break
           if (rl.by !== pid) continue
           const toNet = Math.atan2(Math.sign(rl.x || 1) * NET_X - pose.worldX.pos, -pose.worldZ.pos)
-          const sweep = SHOT_SWEEP.on && rl.st !== undefined ? SHOT_SWEEP.deg[rl.st] : undefined
+          // (a backhand keeps the side the sim has to the net: squared up, the puck on his backhand was drawn on his forehand and behind him)
+          const back = rl.back && this.backMove !== 'old'
+          const sweep = !back && SHOT_SWEEP.on && rl.st !== undefined ? SHOT_SWEEP.deg[rl.st] : undefined
           if (sweep !== undefined && rl.tx !== undefined && rl.tz !== undefined) {
             // the body set so the clip's sweep runs down the shot line (to his target, not just the net's middle)
             const line = Math.atan2(rl.tx - rl.x, rl.tz - rl.z)
@@ -7238,7 +7566,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             shotTurn = true
           } else {
             const offNet = wrapAngle(target - toNet)
-            if (Math.abs(offNet) > SHOT_FACE_MAX) { target = toNet + Math.sign(offNet) * SHOT_FACE_MAX; shotTurn = true }
+            const most = back ? BACK_FACE_MAX : SHOT_FACE_MAX
+            if (Math.abs(offNet) > most) { target = toNet + Math.sign(offNet) * most; shotTurn = true }
           }
           // (seed 7, play clock 1497.5: the sim turned him through the front of the net, the short arc to his set went round the
           // back, and he was drawn shooting over his shoulder)
@@ -7488,7 +7817,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     const sw = pose.mode === 'play' && !pose.official && !nt && !this.hitPhys?.isActive(pose.rig) ? this.swingFor(pose.playerId as string | null) : null
-    const swp = sw ? shotPose(sw.move, sw.u, this.travelOf(pose)) : null
+    const swp = sw ? shotPose(sw.move, sw.at, this.travelOf(pose)) : null
     // his eyes stay on the puck once it is gone, and his head follows it round (shotMoves.ts keeps them on the net)
     if (swp && sw && sw.u > 0.05 && sw.move !== 'slap') {
       const to = wrapAngle(Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos) - pose.angle) * (pose.rig.rightHanded ? -1 : 1)
@@ -7600,8 +7929,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const C = contactOf(sw.move)
       const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : C
       // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
-      const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.u / 0.2)) ** 2
-      keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted)
+      const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.at / 0.2)) ** 2
+      keyRig(pose.rig, swp, swp.w, { x: at.x + (C.x - at.x) * own + swp.at[0], z: at.z + (C.z - at.z) * own + swp.at[1] }, swp.ice, !C.lifted, undefined, armsOf(sw.move, sw.at))
       // (load and finish both: neither forearm through his chest)
       if (this.shotRoom || (this.shotRoom === null && /^back/.test(sw.move))) clearHold(pose.rig, this.clockPos, simDt, 2)
       pose.rig.settleTwist()
@@ -7640,7 +7969,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private readonly lastWord = new LastWord()
   private readonly tieStance = new TieStance()
-  private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean; pass: PassWord | null }>()
+  private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean; pass: PassWord | null; kept?: Kept }>()
   private coreOn(pose: PlayerPose): boolean { return this.skatingCore && !pose.rig.goalie && !pose.official && !this.captureEnabled }
   private coreShare(pose: PlayerPose): number { return this.coreOn(pose) ? this.coreNow.get(pose) ?? 0 : 0 }
 
@@ -8227,6 +8556,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** The hurt man bent over on his way off; the man nearest him leaning over him while he is down. */
   private injuryBrace(pose: PlayerPose): { drop: number; widen: number; lean: number; head: number; w: number } | null {
+    if (this.pre) return pose.playerId === null || pose.official ? null : bodyPose(this.pre.body(pose.playerId as string, this.clockPos), Math.hypot(pose.vx, pose.vz))
     const s = pose.playerId !== null && !pose.official && !pose.rig.goalie ? this.injuryNow() : null
     if (!s) return null
     const id = pose.playerId as string
@@ -8313,7 +8643,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (board.dist < 2.5) {
         group.landed = true
         this.arena.flexGlass(board.x,board.z,.92)
-        this.crowdReactHit(board.x,board.z,1)
+        this.crowdReactHit(board.x,board.z,1,this.homePoses.includes(s) ? 'home' : 'away')
       }
     }
     for (const p of men) {
@@ -8909,10 +9239,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const hd = this.handleFor(pose, id, dt, simDt)
         const sh = this.handled(id, HANDLE.leadS, pose.rig.rightHanded ? -x : x, z, hd.amt[0])
         puck = { x: sh.puck.x + sh.blade, z: sh.puck.z }
+        // (just got it: the blade goes to the puck where it is seen, not only the puck to the blade)
+        const tk = this.taking?.id === id ? this.taking : null
+        if (tk) {
+          const wx = this.puck.x - pose.worldX.pos, wz = this.puck.z - pose.worldZ.pos
+          const gx = (pose.rig.rightHanded ? -1 : 1) * (wx * Math.cos(a) - wz * Math.sin(a)) - puck.x, gz = wx * Math.sin(a) + wz * Math.cos(a) - puck.z
+          const g = Math.hypot(gx, gz), k = g > 1e-3 ? takeReach(g, this.clockPos - tk.at, this.pickup?.id === id ? this.pickup.keep : 1) / g : 0
+          puck = { x: puck.x + gx * k, z: puck.z + gz * k }
+          // (nearer than this the hold cannot lay a stick, and gave up in one picture)
+          puck.z = Math.max(puck.z, GAIN.nearFt)
+        }
         // (a puck the engine swings is stickhandled as far as it swings, whatever he would do of his own)
         const sw = this.swayAt(id, HANDLE.leadS)
         // (and his hands are the ones that work a puck from the moment he has it: the plain hold cannot reach his backhand side)
         handle = { w: Math.min(1, Math.max(hd.amt[0], sw ? sh.on ?? 0 : 0, this.carryHands ? 0.35 : 0)), lift: sh.lift }
+        // (a touch right at his skates: the plain hold lays the blade a stick's length out, past the puck)
+        if (tk && this.pickup?.id === id) handle.w = Math.max(handle.w, 1 - this.pickup.keep)
         hd.lift = sh.lift
         hd.off = this.handled(id, 0, pose.rig.rightHanded ? -x : x, z, hd.amt[0]).blade
         hd.across = sh.across
@@ -9037,7 +9379,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz)
     // (at a blue line, or a goal line by the net, the sim's puck says where it is)
     const line = Math.min(Math.abs(Math.abs(px) - 25), Math.max(Math.abs(89 - Math.abs(px)), Math.abs(pz) - 7))
-    const k = smoothstep01(0, 1, 1 - (m.at - t) / CATCH.easeS) * Math.max(0, Math.min(1, (line - 1) / 2)) * Math.min(1, CATCH.pullFt / (d || 1))
+    const k = smoothstep01(0, 1, 1 - (m.at - t) / CATCH.easeS) * Math.max(0, Math.min(1, (line - 1) / 2)) * Math.min(1, CATCH.pullFt / (d || 1)) * m.keep
     return { x: dx * k, z: dz * k }
   }
 
@@ -9117,9 +9459,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** The planned goalie on his bones. False = this rig has no plan (the old way draws him). */
   private poseNight(pose: PlayerPose, puck: { x: number; y: number; z: number }): boolean {
-    const n = this.nightOf(pose.team)
+    const show = this.pre?.night(pose.team, this.clockPos)
+    const n = show?.night ?? this.nightOf(pose.team)
     if (!n) return false
-    const { stand, shape } = nightAt(n, this.clockPos)
+    const { stand, shape } = nightAt(n, show?.t ?? this.clockPos)
     pose.worldX = snapSpring(stand.x)
     pose.worldZ = snapSpring(stand.z)
     pose.angle = stand.yaw
@@ -9342,6 +9685,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.camCutFrame = false
     this.bcamActive = false
+    if (this.pre && this.preCamera()) return
     const now = performance.now()
     // a director's shot ran its course, or the drop is coming: CUT back to the
     // game camera (never fly), at the stoppage - never in live play (W3 S7)
@@ -9744,7 +10088,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       homeScore: ended ? this.timeline.homeFinal : score.home,
       awayScore: ended ? this.timeline.awayFinal : score.away,
       playing: this.playing,
-      progress: this.timeline.duration > 0 ? this.clockPos / this.timeline.duration : 0,
+      progress: this.timeline.duration > 0 ? Math.max(0, this.clockPos) / this.timeline.duration : 0,
       ended,
     })
   }

@@ -21,6 +21,7 @@
 import type { GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
+import { aboutWhom, rookieOf, runningOrder, showGraphics } from './pregameScript'
 import { injuryCardLine, injuryFacts } from '@engine/story/injuryWords'
 import { fightCardFacts, fightReasonFacts, fightReasonLine, fightResultLine } from './fightCard'
 import { BOOTH_LINES, linesFor, nameSlotPosition, type BoothLine, type BoothMoment } from './commentaryLibrary'
@@ -43,6 +44,8 @@ export type PresentationLevel = 'full' | 'compact' | 'off'
 
 export interface DirectorOptions {
   presentation: PresentationLevel
+  /** Additive: the 3D view runs the pregame show; its graphics replace the cards on a still rink. */
+  staged?: boolean
 }
 
 /* ─────────────────────────── seeded helpers ─────────────────────────── */
@@ -320,7 +323,16 @@ export function directBroadcast(
 
   // ── PREGAME OPEN ───────────────────────────────────────────────────────────
   let pregameMs = 0
-  if (opts.presentation !== 'off') {
+  let show: BroadcastPlan['show']
+  if (opts.presentation !== 'off' && opts.staged) {
+    const length = opts.presentation === 'full' ? 'full' as const : 'short' as const, rookie = rookieOf(ctx)
+    const cards = showGraphics(ctx, stream, length, stableSeed(ctx.gameKey))
+    show = { length, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
+    const order = runningOrder(length, rookie !== null)
+    say(pregame, 'pregame', 400, 'open.welcome', 'welcome', { priority: 2, maxLatencyMs: 2500 })
+    for (const g of cards) overlay(pregame, 'pregame', Math.round(g.at * 1000), Math.round(g.hold * 1000), 2, g.data)
+    pregameMs = Math.round((order[order.length - 1]?.to ?? 0) * 1000)
+  } else if (opts.presentation !== 'off') {
     const full = opts.presentation === 'full'
     const L = full ? PRE : { ...PRE, ...COMPACT }
     let t = 0
@@ -700,7 +712,7 @@ export function directBroadcast(
   const byAt = (a: PresentationCue, b: PresentationCue): number => a.at - b.at
   pregame.sort(byAt)
   game.sort(byAt)
-  return { pregame, pregameMs, game }
+  return { pregame, pregameMs, game, ...(show ? { show } : {}) }
 }
 
 /** Watch modes, as the match viewer offers them. */
@@ -723,12 +735,12 @@ export function openForWatchMode(
   setting: BroadcastPlan,
   compact: BroadcastPlan,
   mode: WatchMode,
-): Pick<BroadcastPlan, 'pregame' | 'pregameMs'> {
-  if (mode === 'full' || setting.pregameMs <= 0) return { pregame: setting.pregame, pregameMs: setting.pregameMs }
+): Pick<BroadcastPlan, 'pregame' | 'pregameMs' | 'show'> {
+  if (mode === 'full' || setting.pregameMs <= 0) return { pregame: setting.pregame, pregameMs: setting.pregameMs, ...(setting.show ? { show: setting.show } : {}) }
   const base = setting.pregameMs <= compact.pregameMs ? setting : compact
-  if (mode === 'extended' || mode === 'comprehensive') return { pregame: base.pregame, pregameMs: base.pregameMs }
+  if (mode === 'extended' || mode === 'comprehensive') return { pregame: base.pregame, pregameMs: base.pregameMs, ...(base.show ? { show: base.show } : {}) }
   const ms = Math.min(KEY_OPEN_MS, base.pregameMs)
-  return { pregame: base.pregame.filter((c) => c.at < ms), pregameMs: ms }
+  return { pregame: base.pregame.filter((c) => c.at < ms), pregameMs: ms, ...(base.show ? { show: { length: 'key' as const } } : {}) }
 }
 
 function summariseGame(acc: Map<number, PeriodDetail>): PeriodDetail {

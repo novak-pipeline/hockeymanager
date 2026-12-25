@@ -559,7 +559,8 @@ export interface PuckTrack {
 }
 
 export const PUCK_HANDOFF_HL = 0.05
-export const PUCK_HANDOFF_SNAP_FT = 12
+/** (12 let go of a pass still on the drawn blade while the sim's was 14 ft on its way: the puck was there in one picture. It catches up in flight.) */
+export const PUCK_HANDOFF_SNAP_FT = 16
 /** A free puck's drawn step may exceed its target's by at most this speed (ft/s) while a correction bleeds off. */
 export const PUCK_CATCHUP_FTS = 3
 /**
