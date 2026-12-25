@@ -77,6 +77,23 @@ describe('over the bench boards', () => {
     }
     for (const move of ['step', 'both'] as const) expect(climbAt('on', move, CLIMB.downS.on).v).toBeGreaterThan(5)
   })
+  it('no knee, skate, head or hand of his is thrown, from the first picture of it to the last', () => {
+    for (const [way, move] of ALL) for (const handed of [0, 1] as const) {
+      const rig = rigAt(handed), P = ['shin_L', 'shin_R', 'foot_L', 'foot_R', 'head', 'hand_L', 'hand_R'] as const, was: THREE.Vector3[][] = []
+      const drawn = (t: number): boolean => way === 'off' ? t < CLIMB.downS.off : t < CLIMB.downS.on + CLIMB.outS + 0.05
+      for (let t = way === 'off' ? -0.05 : 0; drawn(t); t += 1 / 60) {
+        rig.apply(0, 0, 0, skaterPose(0, 0.3, 0), { mode: 'carry' })
+        const p = climbPose(way, move, t)
+        if (p) keyDown(rig, p, p.w)
+        rig.root.updateMatrixWorld(true)
+        was.push(P.map((n) => rig.bones[n].getWorldPosition(new THREE.Vector3()).multiplyScalar(0.3048)))
+        const [a, b, c] = was.slice(-3)
+        if (!c) continue
+        // (m/s²: a knee that swapped sides came to 900 to 3300)
+        P.forEach((n, i) => expect(a![i]!.clone().addScaledVector(b![i]!, -2).add(c[i]!).length() * 3600, `${way} ${move} ${t.toFixed(2)} ${n}`).toBeLessThan(150))
+      }
+    }
+  })
   it('the same man does not always go the same way, and both ways are seen', () => {
     const seen = Array.from({ length: 60 }, (_, i) => climbMove(`p${i % 20}`, 30 + i * 41.3))
     expect(seen.filter((m) => m === 'both').length).toBeGreaterThan(8)
