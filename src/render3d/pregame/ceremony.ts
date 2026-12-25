@@ -44,7 +44,7 @@ export function planCeremony(c: CeremonyInput): HalfPlan {
   const plan: HalfPlan = {
     side: c.side, goalie: c.goalie.id, ids: men.map((m) => m.id), n,
     x: men.map(() => new Float32Array(n)), z: men.map(() => new Float32Array(n)), yaw: men.map(() => new Float32Array(n)),
-    pucks: [], shots: [], passes: [], bodies: [], stream: [], quiet: [{ from: 0, to: total }],
+    pucks: [], shots: [], passes: [], bodies: [], caught: null, stream: [], quiet: [{ from: 0, to: total }],
   }
   for (let k = 0; k < n; k++) {
     const t = k * DT

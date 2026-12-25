@@ -37,6 +37,27 @@ export function inTheWay(cam: Spot, at: Spot, men: readonly Spot[], withHim: num
   return sum
 }
 
+/** A man this near the lens (ft) is a big soft shape wherever in the picture he is; half the width of a close shot's picture, per ft out. */
+export const NEAR_LENS = { ft: 12, half: 0.44 } as const
+/**
+ * 0 = nobody near the lens in the picture; 1 = a man right by it. Not only on the line to the subject: an opponent
+ * skating home past the lens filled a corner of the scorer's picture with his helmet. Men with the subject don't count.
+ */
+export function nearLens(cam: Spot, at: Spot, men: readonly Spot[], withHim: number = WITH_HIM_FT): number {
+  const dx = at.x - cam.x
+  const dz = at.z - cam.z
+  const d = Math.hypot(dx, dz) || 1
+  let worst = 0
+  for (const m of men) {
+    const along = ((m.x - cam.x) * dx + (m.z - cam.z) * dz) / d
+    if (along < -1 || along > NEAR_LENS.ft || Math.hypot(m.x - at.x, m.z - at.z) < withHim) continue
+    const off = Math.abs((m.x - cam.x) * dz - (m.z - cam.z) * dx) / d
+    if (off > Math.max(0, along) * NEAR_LENS.half + MAN_HALF_FT) continue
+    worst = Math.max(worst, Math.min(1, 1.6 * (1 - Math.max(0, along) / NEAR_LENS.ft)))
+  }
+  return worst
+}
+
 /** How far round the subject the lens may walk from where the shot wants it (rad), nearest first. */
 const OFFSETS: readonly number[] = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1]
 const AHEAD_S: readonly number[] = [0, 0.4, 0.9, 1.6]
@@ -88,7 +109,10 @@ export class ClearLine {
       let c = 0
       // (known, a man crossing at the end of the shot counts nearly as much as one there now; guessed, less and less)
       const known = at.later !== undefined
-      for (const s of known ? [0, ...LATER_S] : AHEAD_S) c += inTheWay(camAt(off, s), whereIn(at, s), men.map((m) => whereIn(m, s)), at.withFt) * (s === 0 ? 1.4 : known ? 0.7 : 1 / (1 + s))
+      for (const s of known ? [0, ...LATER_S] : AHEAD_S) {
+        const [cam, him, them] = [camAt(off, s), whereIn(at, s), men.map((m) => whereIn(m, s))]
+        c += Math.max(inTheWay(cam, him, them, at.withFt), nearLens(cam, him, them, at.withFt)) * (s === 0 ? 1.4 : known ? 0.7 : 1 / (1 + s))
+      }
       return c
     }
     const best = (from: number): number => {

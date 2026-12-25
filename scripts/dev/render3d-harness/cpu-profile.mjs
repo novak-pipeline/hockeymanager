@@ -2,7 +2,9 @@
 //   R3D_PORT=5204 node scripts/dev/render3d-harness/cpu-profile.mjs [--views=wide,net,close] [--at=82,1100] [--frames=240] [--top=25]
 //     [--base=5224,5214: more harnesses (older commits) measured in turns with the first, so a busy PC hits both; 5204@3 = that one on rung 3 of the ladder] [--rounds=2]
 //     [--alloc=1: bytes made per frame by function instead of time] [--q=<harness query>] [--out=<json>] [--step=<rung of the quality ladder>]
-//     [--time=1: no profiler, only the clock: a few frames of each harness in turns, neighbour against neighbour. The fair one for totals.]
+//     [--time=1: no profiler: a few frames of each harness in turns, neighbour against neighbour, by the clock and by the page's own
+//       processor time (its main thread only; what other programs take is not in it). The fair one for totals.]
+//     [--raw=<json>: the call trees themselves, for frame-table.mjs]
 // self = in the function itself, all = with what it calls. The wait for the graphics card is left out.
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'node:fs'
@@ -14,7 +16,7 @@ const browser = await chromium.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false,
   args: ['--mute-audio', '--window-size=1940,1180', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
 })
-const pages = []
+const pages = [], raws = []
 for (const name of ports) {
   const [port, rung] = name.split('@')
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
@@ -30,6 +32,7 @@ for (const name of ports) {
     window.__step = (k) => { const gl = R.renderer.getContext(), px = new Uint8Array(4), ms = []; for (let i = 0; i < k; i++) { window.__clock += 1000 / 60; const t = performance.now(); R.animLoop(window.__clock); ms.push(performance.now() - t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px) } return ms }
   }, +(rung ?? f('step', 0)))
   const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' })
   await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 250 })
   pages.push({ port: name, page, cdp, sum: {} })
 }
@@ -49,12 +52,13 @@ const start = async (P, at, v) => {
 if (f('time', '') === '1') {
   const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]
   for (const v of views) {
-    const ms = pages.map(() => [])
+    const ms = pages.map(() => []), own = pages.map(() => [])
+    const spent = async (P) => (await P.cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value * 1000
     for (const at of ats) {
       for (const P of pages) await start(P, at, v)
-      for (let s = 0; s < +f('slices', 24); s++) for (let k = 0; k < pages.length; k++) { const i = (k + s) % pages.length; ms[i].push(mid(await pages[i].page.evaluate(() => window.__step(7)))) }
+      for (let s = 0; s < +f('slices', 24); s++) for (let k = 0; k < pages.length; k++) { const i = (k + s) % pages.length; const t = await spent(pages[i]); ms[i].push(mid(await pages[i].page.evaluate(() => window.__step(7)))); own[i].push((await spent(pages[i]) - t) / 7) }
     }
-    pages.forEach((P, i) => console.log(`${v} port ${P.port}: ${mid(ms[i]).toFixed(2)} ms a frame, ${(100 * mid(ms[i].map((x, j) => x / ms[0][j]))).toFixed(0)}% of port ${pages[0].port}`))
+    pages.forEach((P, i) => console.log(`${v} port ${P.port}: ${mid(ms[i]).toFixed(2)} ms a frame, ${(100 * mid(ms[i].map((x, j) => x / ms[0][j]))).toFixed(0)}% of port ${pages[0].port}; own ${mid(own[i]).toFixed(2)} ms, ${(100 * mid(own[i].map((x, j) => x / own[0][j]))).toFixed(0)}%`))
   }
   await browser.close(); process.exit(0)
 }
@@ -74,6 +78,7 @@ for (let round = 0; round < +f('rounds', 1); round++) for (const at of ats) for 
     const ms = await P.page.evaluate((k) => window.__step(k), frames)
     const { profile } = await P.cdp.send('Profiler.stop')
     S.ms.push(...ms)
+    if (f('raw', '')) raws.push({ view: v, port: P.port, frames, profile })
     const by = new Map(profile.nodes.map((n) => [n.id, { ...n, t: 0 }]))
     profile.samples.forEach((id, i) => { by.get(id).t += (profile.timeDeltas[i + 1] ?? 0) / 1000 })
     const walk = (n, seen) => { const k = name(n.callFrame); if (/^(readPixels|\(idle\)|\(program\)) /.test(k)) return 0; let all = n.t; const s2 = new Set(seen).add(k); for (const c of n.children ?? []) all += walk(by.get(c), s2); put(S, k, n.t, seen.has(k) ? 0 : all); return all }
@@ -91,5 +96,6 @@ for (const v of views) {
     if (P === pages[0] || f('both', '') === '1') { console.log(rows.slice(0, top).map(line).join('\n')); console.log('-- with what they call'); console.log([...rows].sort((a, b) => b[2] - a[2]).slice(0, top).map(line).join('\n')) }
   }
 }
+if (f('raw', '')) writeFileSync(f('raw'), JSON.stringify(raws))
 if (f('out', '')) writeFileSync(f('out'), JSON.stringify(out))
 await browser.close()

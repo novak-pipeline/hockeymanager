@@ -61,6 +61,9 @@ export function turnovers(tl: MatchTimeline): number[] {
   return out
 }
 
+/** The pregame runs on the game's own timeline with its show in front: the same turnovers, not counted twice. */
+export function sameTurnovers(tl: MatchTimeline, as: MatchTimeline): void { turnoverCache.set(tl, turnovers(as)) }
+
 /** How far down the tape the operator can see at `t` as far as turnovers go (absolute s). */
 export function seesTo(steals: readonly number[], t: number): number {
   const T = TURNOVER

@@ -35,6 +35,8 @@ export function assignRigs(
   slots: RigSlot[],
   ids: ReadonlyArray<string | undefined>,
   departOrder: ReadonlyArray<number> = [],
+  /** Whose sweater each rig already wears: a newcomer takes his own idle rig when there is one, and leaves the others theirs. */
+  worn: ReadonlyArray<string | null> = [],
 ): Assignment {
   const follow = new Array<number>(slots.length).fill(-1)
   const entered: number[] = []
@@ -66,7 +68,9 @@ export function assignRigs(
   // 3. Newcomers take an idle rig, else the oldest departing one.
   for (const [id, k] of indexOf) {
     if (placed.has(k)) continue
-    let r = slots.findIndex((s) => s.mode === 'idle')
+    let r = slots.findIndex((s, i) => s.mode === 'idle' && worn[i] === id)
+    if (r === -1) r = slots.findIndex((s, i) => s.mode === 'idle' && !(worn[i] && indexOf.has(worn[i]!)))
+    if (r === -1) r = slots.findIndex((s) => s.mode === 'idle')
     if (r === -1) {
       let best = -1
       let bestOrder = Infinity
