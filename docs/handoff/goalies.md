@@ -116,4 +116,9 @@ taken from behind his blocker: so he turns out to the ice to drink and back to p
 through a pose in line with the forearm; straight from one to the other the wrist folded to 2.7 rad. The stick meanwhile follows its own
 path in the glove (`MEET`, `ASIDE`, blade just off the ice, `GoalieFrame.flat`), out to his left, clear of his face.
 
+**Measured in the game** (seed 3, both nets, 2026-12-25): the picture after a jump equals the one played to (seven moments, 0.0000 ft); the
+bottle never goes faster than 11.5 ft/s, the hand 10 ft/s, at 60 a second and at 18 to 70 ms a picture alike; at 40 s after the goal the
+bottle is in its holder and no water shows. Weak: the thin water shows only from close by, his fingers hide it in the Director's shot. Film:
+`scripts/dev/render3d-harness/goalie-drink.mjs`.
+
 At the last horn nothing is planned after the play, so that beaten goalie never gets the bottle (he looks into his net).
