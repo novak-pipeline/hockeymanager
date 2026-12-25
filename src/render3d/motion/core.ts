@@ -61,6 +61,8 @@ export const CORE = {
   weaveFt: 0.5,
   /** How slowly he goes down into a harder pace and comes up out of it (half-life, s). */
   seatS: 0.6,
+  /** A skate left this far behind his hips begins to come along on its toe, and by the second he has no weight on it (ft): it does not pull him down to it. */
+  trail: [1.2, 1.7],
   idleS: 0.9,
   /** The quickest a skate turns on the ice and in the air (rad/s). */
   turnIce: 13,
@@ -487,7 +489,8 @@ export class SkatingCore {
       const j = joint(h)
       const flat = Math.hypot(j.x + hx - f.x, j.z + hz - f.z)
       const L = legFt * 0.985
-      top = Math.min(top, d.skate * 0.95 + Math.sqrt(Math.max(1.2, L * L - flat * flat)) - j.y + slack)
+      const left = u < 0 && stop < 0.3 ? sm((flat - CORE.trail[0]) / (CORE.trail[1] - CORE.trail[0])) * 1.6 : 0
+      top = Math.min(top, d.skate * 0.95 + Math.sqrt(Math.max(1.2, L * L - flat * flat)) - j.y + Math.max(slack, left))
     }
     s.top = Math.max(1.5, top)
     // (his hips come down to it, they are not snatched down: a leg may be a touch short for a moment)
