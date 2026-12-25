@@ -38,12 +38,40 @@ describe('faceoff lineup', () => {
     }
   })
 
+  // Max's drawing, 2026-12-25: one defenceman behind the centre, the other on their inside winger, a forward in the slot, nobody at the far post
+  it('sets the own-zone draw as drawn, the same at both dots and for both sides', () => {
+    for (const a of [1, -1]) for (const y of [22, -22]) for (const [nf, nd] of [[2, 2], [1, 2], [3, 1], [3, 2]] as const) {
+      const dot = { x: -69 * a, y }
+      const l = faceoffLineup(a, dot, nf, nd)
+      const them = faceoffLineup(-a, dot, 2, 2)
+      const inside = them.forwards[1]!
+      expect(Math.abs(inside.y)).toBeLessThan(6)
+      const behind = l.defence[0]!
+      expect(Math.abs(behind.y - dot.y)).toBeLessThan(3)
+      expect((l.centre.x - behind.x) * a).toBeGreaterThan(10)
+      // their inside winger has one man shoulder to shoulder with him: a defenceman when there are two
+      const on = nd >= 2 ? l.defence[1]! : l.forwards[1]!
+      expect(gap(on, inside)).toBeLessThan(7.5)
+      // a forward in the slot, between that man and the middle, and nobody low at the net
+      if (nf >= 2) {
+        const slot = nd >= 2 ? l.forwards[1]! : l.forwards[2]!
+        expect(Math.abs(slot.y)).toBeLessThan(2)
+        expect((slot.x + 89 * a) * a).toBeGreaterThan(12)
+      }
+      for (const p of [...l.forwards, ...l.defence]) expect(gap(p, { x: -89 * a, y: 0 })).toBeGreaterThan(12)
+      // the same picture mirrored
+      const m = faceoffLineup(a, { x: dot.x, y: -y }, nf, nd)
+      l.forwards.forEach((p, i) => expect(m.forwards[i]).toEqual({ x: p.x, y: -p.y }))
+      l.defence.forEach((p, i) => expect(m.defence[i]).toEqual({ x: p.x, y: -p.y }))
+    }
+  })
+
   it('squares a centre down the rink and a winger up the ice, not at the dot', () => {
     const dot = { x: -69, y: 22 }
     const l = faceoffLineup(1, dot, 2, 2)
     const c = faceoffFacing(1, dot, l.centre, true)
     expect(Math.atan2(c.y - l.centre.y, c.x - l.centre.x)).toBeCloseTo(0)
-    for (const p of l.forwards) {
+    for (const p of [l.forwards[0]!, l.defence[1]!]) {
       const f = faceoffFacing(1, dot, p, false)
       expect(Math.abs(Math.atan2(f.y - p.y, f.x - p.x))).toBeLessThan(Math.PI / 6)
     }

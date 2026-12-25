@@ -256,7 +256,12 @@ export type PokeCheckEvent = GameEventBase & {
   pos: XY
   /** Additive (agent engine, 2026-12-13): from behind a carrier with nobody else goal-side - the breakaway stick-lift. */
   fromBehind?: boolean
+  /** Additive (agent engine, 2026-12-25): what his stick did - a poke at the puck, a lift of the carrier's stick, a whack down at puck and stick. Absent = a poke. */
+  move?: StickMove
 }
+
+/** Additive (agent engine, 2026-12-25): the kinds of stick check (PokeCheckEvent.move). */
+export type StickMove = 'poke' | 'lift' | 'whack'
 
 export type SaveEvent = GameEventBase & {
   type: 'save'
@@ -318,6 +323,8 @@ export type PenaltyEvent = GameEventBase & {
   drawnBy?: PlayerRef
   /** Additive (agent engine, 2026-12-23): a trip put `drawnBy` on the ice: when (absolute playback s, like `playT`; the call itself comes at the whistle), where, and the way he was going (ft/s). */
   fell?: { playT: number; pos: XY; vel: XY }
+  /** Additive (agent engine, 2026-12-25): the moment of the foul itself on `drawnBy`, whatever it did to him: when (as `fell`), where, and the way he was going (ft/s). */
+  fouled?: { playT: number; pos: XY; vel: XY }
 }
 
 export type TakeawayEvent = GameEventBase & {

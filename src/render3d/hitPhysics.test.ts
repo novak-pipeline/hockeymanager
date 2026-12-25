@@ -119,6 +119,25 @@ describe('hit physics (Rapier powered ragdoll)', () => {
     expect(phys.isActive(rig)).toBe(false)
   })
 
+  it('the first pictures of a hit are the pose he was drawn in, not the clip under it', () => {
+    for (const knockdown of [true, false]) {
+      phys.reset()
+      const rig = rigAt(0, 0)
+      // drawn: bent over, turned, the arms and the stick elsewhere than the clip has them
+      const turn = (n: 'spine' | 'chest' | 'upperarm_L' | 'upperarm_R' | 'thigh_L' | 'hand_L', x: number, y: number): void => { rig.bones[n].quaternion.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, 0))) }
+      turn('spine', 0.3, 0.3); turn('chest', 0.1, 0.4); turn('upperarm_L', 0.7, 0); turn('upperarm_R', 0.6, 0.3); turn('thigh_L', -0.5, 0); turn('hand_L', 0.4, 0.2)
+      rig.bones.hips.position.y -= 0.4
+      const drawn = snapshot(rig)
+      const hips = rig.bones.hips.getWorldPosition(new THREE.Vector3())
+      phys.begin(rig, 'p1', imp({ force: 0.6, knockdown, holdS: 1 }))
+      play(phys, rig, DT * 1.5, (t) => {
+        const now = snapshot(rig)
+        for (const n of ['hips', 'spine', 'chest', 'head', 'upperarm_L', 'upperarm_R', 'thigh_L', 'thigh_R', 'hand_L', 'hand_R', 'foot_L']) expect(now.get(n)!.angleTo(drawn.get(n)!), `${n} at ${t.toFixed(3)}`).toBeLessThan(0.45)
+        expect(rig.bones.hips.getWorldPosition(new THREE.Vector3()).distanceTo(hips)).toBeLessThan(0.3)
+      })
+    }
+  })
+
   it('pinned on the boards: the chest stops at the glass, never through it', () => {
     phys.reset()
     // a man 2 ft off the far boards (z = 42.5), driven straight into them
