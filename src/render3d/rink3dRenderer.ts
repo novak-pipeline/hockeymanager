@@ -211,6 +211,7 @@ import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers, handShapes } from './officialHands'
+import { doorSpot } from './wayRound'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
@@ -232,6 +233,10 @@ const BENCH_Z = RINK_HALF_W + 3
 const PENALTY_BOX = { home: { x: -9, z: -(RINK_HALF_W + 3) }, away: { x: 9, z: -(RINK_HALF_W + 3) } } as const
 /** A change within this far of the door is drawn through it; farther, the sim moved him (seek, stoppage). */
 const DOOR_NEAR_FT = 12
+/** Between a man coming over the boards and the next man there, coming or going (ft): they lean and carry a stick. */
+const PASS_FT = 3.4
+/** From the bench to the ice (s). */
+const LAND_S = 0.4
 /** Skating through the hop over the boards (ft/s) and how high the root rises. */
 const HOP_SPEED = 16
 const HOP_RISE_FT = 2.2
@@ -7563,6 +7568,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (the agent engine has already brought the scoring five along their bench before the change: no second lap)
       poses[r]!.lap = scored && !this.engineLap ? 1 : 0
     }
+    const atDoor: number[] = []
     poses.forEach((pose, r) => {
       const slot = slots[r]!
       if (this.pre) ({ x: puckWx, z: puckWz } = this.preTurn(slot.mode === 'idle' ? null : slot.id))
@@ -7705,9 +7711,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           pose.velSmZ = v.z
         } else {
           // over the boards from the bench, right behind his door
-          pose.worldX = snapSpring(tx)
+          // (beside whoever is climbing over there already: two men the play has one behind the other started inside each other;
+          // and beside the man he relieves, or they met head on a third of a second later)
+          // (where each of them will be when he lands: a mate may still be on his way to this very door)
+          const at = doorSpot(tx, atDoor.concat(poses.filter((p, j) => p !== pose && p.rig.visible && p.mode !== 'idle' && !entered.includes(j) && p.worldZ.pos + p.vz * LAND_S > RINK_HALF_W - 6).map((p) => p.worldX.pos + (slots[poses.indexOf(p)]!.mode === 'departing' ? 0 : p.vx * LAND_S))), PASS_FT)
+          atDoor.push(at)
+          pose.worldX = snapSpring(at)
           pose.worldZ = snapSpring(BENCH_Z)
-          pose.prevWx = tx
+          pose.prevWx = at
           pose.prevWz = BENCH_Z
           pose.velSmX = 0
           pose.velSmZ = 0
@@ -7726,7 +7737,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const v = (tl && slot.id && startSpeeds(tl.sampleAt(this.clockPos - START_V_S / 2), tl.sampleAt(this.clockPos + START_V_S / 2), START_V_S, MAX_RENDER_SPEED).get(slot.id)) || { x: 0, z: 0 }
           pose.join = { x: [pose.worldX.pos - tx, pose.worldX.vel / pb - v.x * body], z: [pose.worldZ.pos - tz, pose.worldZ.vel / pb - v.z * body] }
         } else {
-          this.moveDirect(pose, tx, tz, dt, simDt, puckWx, puckWz)
+          // (straight over: he heads for his place in the play once he is on the ice, not across the man he relieves)
+          this.moveDirect(pose, pose.worldX.pos, tz, dt, simDt, puckWx, puckWz)
           this.hopOver(pose)
           return
         }
