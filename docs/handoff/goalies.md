@@ -91,6 +91,15 @@ The Director shows him from 5.4 to 8.6 s or from 8.6 to 10.7 s after the goal. T
 the second. Each is now a run of beats to 10.9 s (the net, the clock, the post, the bottle), with breath that calms and a slow shift of weight over
 all of it. All of it is a function of the seconds since the goal, so it is the same after a seek.
 
+## Two jumps after a goal (25 December)
+
+- **The glove to the post.** The arm went from low on his pad straight to the bar behind him, nearly half a turn, and the short way round changed
+  sides from one picture to the next while he turned (hand jerk 1787, and 1349 on uneven pictures). `goalieDejected` now takes the post hand by way
+  of a hand held in front of his chest: 9. Only the post hand and only that reaction: used for every reach it made a new jump on the way to the net.
+- **The stick as he stands up.** `blockTurn` keeps the blade on the ice; the nearer the hand's height comes to the paddle's length, the faster the
+  blade has to come in under it, without end. It whipped in at 22 ft/s and stopped dead (seed 3, 2.73 s after the goal). `LIFTS` lets the blade come
+  a little off the ice from 88% of the paddle's length: 10 ft/s.
+
 ## The water bottle (job 9)
 
 **The thing** is `src/render3d/bottle.ts`: 10.5 in tall, 3.2 in across, turned from a half-profile in code; the paint (green plastic with
