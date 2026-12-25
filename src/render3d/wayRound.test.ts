@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newWalk, walkTo } from './officials'
+import { lookAhead } from './crewWay'
 import { doorSpot, wayRound, type OnIce as Mover } from './wayRound'
 
 const DT = 1 / 60
@@ -47,7 +48,7 @@ describe('the way round other people', () => {
       let near = 99
       for (let i = 0; i < 180; i++) {
         man.x += man.vx * DT
-        walkTo(w, 0, 39, 8, false, 2.5, DT, [], [man])
+        walkTo(w, 0, 39, 8, false, 2.5, DT, [], [lookAhead(man)])
         near = Math.min(near, Math.hypot(w.x - man.x, w.z - man.z))
       }
       expect(near, `at ${vx} ft/s`).toBeGreaterThan(1.9)
@@ -60,7 +61,7 @@ describe('the way round other people', () => {
       let near = 99
       for (let t = 0; t < 2.4; t += DT) {
         const a = at(t), b = at(t + DT), man = { ...a, vx: (b.x - a.x) / DT, vz: (b.z - a.z) / DT, ...(known ? { path: [0.2, 0.4, 0.6, 0.8, 1, 1.2].map((s) => ({ t: s, ...at(t + s) })) } : {}) }
-        walkTo(w, at(1.2).x, at(1.2).z, 8, false, 2.5, DT, [], [man])
+        walkTo(w, at(1.2).x, at(1.2).z, 8, false, 2.5, DT, [], [lookAhead(man)])
         near = Math.min(near, Math.hypot(w.x - b.x, w.z - b.z))
       }
       return near
