@@ -1,12 +1,14 @@
 /** Whistle choreography in playback seconds. Targets are feet from the shoulder, in the caller's frame. */
 import { playAbsT, type GameStream } from '@domain'
+import { penaltySignalS } from '../render2d/broadcast/replayPackage'
 import { Vector3 } from 'three'
 import type { AthleteRig } from './athlete'
 
-export interface Call { t: number; kind: 'goal' | 'line' | 'penalty'; name: string; end: number; offender?: string; delay?: number }
+export interface Call { t: number; kind: 'goal' | 'line' | 'penalty'; name: string; end: number; offender?: string; delay?: number; /** A penalty in a short stoppage: this long, without the point to the box. */ shortS?: number }
 export function officialCalls(stream: GameStream): Call[] {
   const calls: Call[] = []
   let delayed: number | undefined
+  let lastDrop = -Infinity
   for (const e of stream) {
     if (e.type === 'frame') {
       if (e.delayedOffside) delayed ??= playAbsT(e)
@@ -22,6 +24,11 @@ export function officialCalls(stream: GameStream): Call[] {
       continue
     }
     if (e.type === 'whistle' || e.type === 'periodEnd' || e.type === 'goal' || e.type === 'penalty') delayed = undefined
+    if (e.type === 'faceoff') for (const c of calls) if (c.kind === 'penalty' && c.t > lastDrop) {
+      const s = penaltySignalS(playAbsT(e) - c.t)
+      if (s < penaltySignalS(Infinity)) c.shortS = s
+    }
+    if (e.type === 'faceoff') lastDrop = playAbsT(e)
     if (e.type === 'goal') calls.push({ t: playAbsT(e), kind: 'goal', name: '', end: Math.sign(e.pos.x) })
     if (e.type === 'penalty') calls.push({ t: playAbsT(e), kind: 'penalty', offender: e.player, name: e.infraction.toLowerCase().replace(/[^a-z]/g, ''), end: 0 })
     if (e.type === 'whistle' && (e.reason === 'icing' || e.reason === 'offside'))
