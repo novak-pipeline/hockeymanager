@@ -7568,10 +7568,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.wallTurnV = sp.vel
     if (Math.abs(pose.wallTurn) < 0.005 && want === 0) return
     this.gQ.setFromAxisAngle(this.gAxis.set(0, 1, 0), pose.wallTurn)
-    // (both gloves stay where they are on it, and the hold comes in to the arm that falls short: lastWord.ts; not with the puck: his blade stays on it)
-    const word = this.lastWordFor.get(pose), kept = word && !word.watch && !(pose.playerId !== null && pose.playerId === this.lastCarrier) ? keepHold(rig) : null
+    // (both gloves stay where they are on it, the low one slid up to where its arm reaches, and the hold comes in to an arm that still falls short:
+    // lastWord.ts; with the puck the stick stays where it is, and his blade on it)
+    const word = this.lastWordFor.get(pose), kept = word && !word.watch ? keepHold(rig) : null
     this.turnStick(pose, true)
-    if (word && kept) word.kept = { ...kept, q: rig.bones.stick.quaternion.clone() }
+    if (word && kept) word.kept = { ...kept, q: rig.bones.stick.quaternion.clone(), still: pose.playerId !== null && pose.playerId === this.lastCarrier }
   }
 
   private readonly bladeTmp = new THREE.Vector3()
