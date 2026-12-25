@@ -26,6 +26,8 @@ import { mulberry32 } from '../rng'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { HelmetCamera } from './helmet'
 import { projectNdc } from './project'
+import { LATER_S, type Mover } from './clearLine'
+import { comingStand } from './comingHome'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
 import { BENCH_RIDE, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
@@ -60,7 +62,11 @@ export interface DirectorShot {
 }
 
 /** The shots let into the goal sequence once the celebration has been seen (s after the goal). */
-export const GOAL_SHOTS = { first: 5.4, second: 8.6, end: 10.7 } as const
+/** (`first`: to the frame where the renderer's shot of the hug ends, rink3dRenderer GOAL_SEQ.bench; 5.4 let two or three pictures of the wide camera through between them) */
+export const GOAL_SHOTS = { first: 5.35, second: 8.6, end: 10.7 } as const
+
+/** The scorer is met at his bench unless he is not going there (comingStand's cost). */
+const COMES_HOME = 3
 
 export const CUT_PRE_S = 1.6
 export const CUT_POST_S = 0.25
@@ -479,6 +485,18 @@ export class Director {
     return to - from >= R.minS ? { from, to, dir } : null
   }
 
+  /** How good a place there is by his bench to see the scorer's face from as he skates home (comingStand's cost). */
+  private homeward(goal: { t: number; scorer: string; side: Side }, from: number): number {
+    const t0 = goal.t + from
+    const now = this.tl.sampleAt(t0)
+    const him = now?.[goal.side === 'home' ? 'homeIds' : 'awayIds']?.findIndex((q) => (q as string | undefined) === goal.scorer) ?? -1
+    if (!now || him < 0) return Infinity
+    const own = goal.side === 'home' ? him : now.home.length + him
+    const later = LATER_S.map((s) => this.menAt(t0 + s))
+    const men = this.menAt(t0).map((m, i): Mover => (later.every((l) => l[i]) ? { ...m, later: later.map((l) => l[i]!) } : m))
+    return comingStand(men[own]!, men.filter((_, i) => i !== own)).cost
+  }
+
   /** Somebody comes within a glove's reach of the scorer meanwhile (from..to seconds after the goal): no picture from his helmet. */
   private crowded(goal: { t: number; scorer: string; side: Side }, from: number, to: number): boolean {
     for (let t = goal.t + from; t <= goal.t + to; t += 0.2) {
@@ -574,6 +592,8 @@ export class Director {
     const view = (k: 'scorer' | 'goalie' | 'bench' | 'crowd', slot: readonly [number, number]): [DirectorView, string] =>
       k === 'goalie' && goal.goalie ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.goalie }, 'goal: the beaten goalie']
         : k === 'crowd' ? [{ cam: 'crowd', side: 'home' }, goal.side === 'home' ? 'goal: the crowd' : 'goal: the crowd, beaten']
+          // (from the hug to his bench: his face coming at us from the boards there; from the broadcast side it was all backs)
+          : slot[0] === GOAL_SHOTS.first && this.homeward(goal, slot[0]) < COMES_HOME ? [{ cam: 'comingHome', end: goal.end, x: 0, z: 0, who: goal.scorer }, 'goal: the scorer, home to his bench']
           : this.crowded(goal, slot[0], slot[1]) ? [{ cam: 'man', end: goal.end, x: 0, z: 0, who: goal.scorer }, 'goal: the scorer']
             : [{ cam: 'helmet', who: goal.scorer }, 'goal: the scorer\'s eyes']
     const first = a === 'scorer' && wasHis ? 'goalie' : a

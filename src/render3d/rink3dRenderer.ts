@@ -155,6 +155,7 @@ import { propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
+import { COMING_HOME } from './camera/comingHome'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
@@ -5139,8 +5140,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ahead = this.timeline ? puckAhead(this.timeline, this.camDead, this.clockPos, [0.15, 0.3]) : []
     return this.dirStand.step({
       dt: gameDt, t: this.clockPos, aspect: this.camera.aspect, puck: { x: this.puck.x, y: pm.y, z: this.puck.z }, ahead,
-      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' ? this.laterOf(man, s.to) : {}), facing: v.who === REF_EYES && this.call?.kind === 'penalty' && this.callFacing !== null ? this.callFacing : man.angle, apart: man.official === true, ...(v.face ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
-      men: man && (v.cam === 'man' || v.cam === 'boxDoor') ? this.othersThan(man, s.to) : [],
+      subject: man ? { x: man.worldX.pos, z: man.worldZ.pos, vx: man.vx, vz: man.vz, ...(v.cam === 'man' || v.cam === 'comingHome' ? this.laterOf(man, s.to) : {}), facing: v.who === REF_EYES && this.call?.kind === 'penalty' && this.callFacing !== null ? this.callFacing : man.angle, apart: man.official === true, ...(v.face || v.cam === 'comingHome' ? { headY: man.rig.bones.head.getWorldPosition(this.projTmp).y } : {}) } : null,
+      men: v.cam === 'lowDot' ? (first ? this.othersThan(null, s.to) : []) : man && (v.cam === 'man' || v.cam === 'boxDoor' || (v.cam === 'comingHome' && first)) ? this.othersThan(man, s.to) : [],
     })
   }
 
@@ -5493,9 +5494,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return at({ x: mid, y: 5.0, z: 46.2 }, 28, 9, 23)
   }
 
-  /** Everybody on the ice but him, officials too (for a close shot's clear line). */
-  private othersThan(him: PlayerPose, until?: number): Mover[] {
-    return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz, ...(him.official && q.official ? { aside: true } : {}), ...(until !== undefined ? this.laterOf(q, until) : {}) }))
+  /** Everybody on the ice but him (null: everybody), officials too (for a close shot's clear line). */
+  private othersThan(him: PlayerPose | null, until?: number): Mover[] {
+    return [...this.allPoses(), ...this.officials()].filter((q) => q !== him && q.rig.visible).map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos, vx: q.vx, vz: q.vz, ...((!him || him.official) && q.official ? { aside: true } : {}), ...(until !== undefined ? this.laterOf(q, until) : {}) }))
   }
   /** Where the tape has a man over the next seconds (LATER_S, as far as the shot's end `until`), so a close shot opens on the side nobody will cross; an official: on his way to where he is sent. */
   private laterOf(p: PlayerPose, until: number): { later?: Array<{ x: number; z: number }>; withFt?: number } {
@@ -5929,8 +5930,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (not through a man's own eyes, and not on a machine that is already dropping quality)
     // (the replay after a ride is not the ride: it was soft all through)
     const ride = !this.replayCam && this.dirShot?.view.cam === 'ride'
-    L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens && (ride || (this.art?.spec.aperture ?? 0) > 0)
-    L.opening = ride ? BENCH_RIDE.opening : L.aperture
+    const home = !this.replayCam && this.dirShot?.view.cam === 'comingHome'
+    L.enabled = this.wearer === null && QUALITY_LADDER[this.quality]!.lens && (ride || home || (this.art?.spec.aperture ?? 0) > 0)
+    L.opening = ride ? BENCH_RIDE.opening : home ? COMING_HOME.opening : L.aperture
     if (!L.enabled) return L.forget()
     const cam = this.camera
     cam.updateMatrixWorld()
@@ -5947,7 +5949,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
       // the nearer of two men about as central is the subject
       const score = s.off + s.d * 0.004
-      if (ride && p.playerId === (this.dirShot!.view as { who?: string }).who) { d = s.d; break }
+      if ((ride || home) && p.playerId === (this.dirShot!.view as { who?: string }).who) { d = s.d; break }
       if (s.off < 0.55 && score < best) { best = score; d = s.d }
     }
     let near = Math.max(4, d), far = near
