@@ -91,6 +91,9 @@ const labels: Record<string, { lastName: string; handedness: 'L' | 'R'; heightCm
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
+if (q.has('home2')) colors.homeClub = [colors.home, Number(q.get('home2'))]
+if (q.has('away2')) colors.awayClub = [colors.away, Number(q.get('away2'))]
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary

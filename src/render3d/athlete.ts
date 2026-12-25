@@ -3688,5 +3688,3 @@ export class AthleteBatch {
     this.material.dispose()
   }
 }
-
-;(globalThis as { __hh?: unknown }).__hh = [HANDLE_HAND, HANDLE_REACH] // TEMP

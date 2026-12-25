@@ -4,7 +4,7 @@ import { ENDZONE } from './directorCams'
 import { FIXED_STAND } from './broadcast'
 import { projectNdc } from './project'
 import { REPLAY_CAM } from './replay'
-import { aheadOfHim, lowByTheGate, roundTheBowl } from './showMoves'
+import { aheadOfHim, lowByTheGate, overTheShooters, roundTheBowl } from './showMoves'
 
 /** Floor of the stands `o` ft outside the boards (arena.ts: two rows at the glass, the lower bowl, the upper one). */
 const floorAt = (o: number): number => (o < 1.4 ? 0 : o < 3.8 ? 1.1 : o < 7.6 ? 2.3 : o < 56.6 ? 5.75 + 1.25 * Math.floor((o - 9) / 2.8) : o < 73 ? 38 : 40.9 + 1.9 * Math.floor((o - 73) / 2.9))
@@ -39,6 +39,20 @@ describe('the moves for a dark house', () => {
       const p = roundTheBowl(side)(0, u)
       expect(p.py - floorAt(-boardsRoom(p.px, p.pz))).toBeGreaterThan(SIGN_FT)
       expect(Math.abs(projectNdc(p, 16 / 9, 0, 0, 0).x)).toBeLessThan(0.2)
+    }
+  })
+
+  it('over the shooters: the net and both circles in the picture, the blue line out of it, the lens on the ice', () => {
+    for (const end of [1, -1] as const) for (const u of [0, 0.5, 1]) {
+      const p = overTheShooters(end)(0, u)
+      expect(boardsRoom(p.px, p.pz)).toBeGreaterThan(3)
+      for (const [x, z] of [[89, 0], [69, 22], [69, -22], [60, 0]] as const) {
+        const n = projectNdc(p, 16 / 9, end * x, 3, z)
+        expect(n.front).toBe(true)
+        expect(Math.abs(n.x), `${x},${z}`).toBeLessThan(0.95)
+      }
+      const blue = projectNdc(p, 16 / 9, end * 25, 0, 0)
+      expect(blue.front && Math.abs(blue.x) < 1).toBe(false)
     }
   })
 
