@@ -119,7 +119,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draft-grades-snap.mjs` (84) One-off: load an autopilot career into the REAL app (isolated user data, off-screen) and photograph the draft grades: the History tab, each piece…
 - `draft-plan-snap.mjs` (166) Photo walk for the draft plan (docs/DRAFT-PLAN-DESIGN.md) and the re-signing window's day count (work queue J), in the BUILT app.
 - `draftside-snap.mjs` (186) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
-- `electron-quiet.mjs` (114) —
+- `electron-quiet.mjs` (123) electron-quiet.mjs - ten quiet minutes in the game's own Electron, one start: what the goal card costs the picture (the same goal with the cards,…
 - `face-snap.mjs` (73) Photo walk for portraits in the club sweater: the same player's profile and his club's squad before and after a trade, and the farm club's crest.
 - `feed-inline-snap.mjs` (188) Work queue R: milestone mail clip, highlight cameras, inline Feed video.
 - `first-hour-snap.mjs` (279) FIRST HOUR (docs/FIRST-HOUR.md, EXCELLENCE B1.2/B1.3): plays a brand-new career in the BUILT app from the title screen to the first regular-season…
@@ -353,6 +353,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `new-faces.mjs` (34) The new skater's faces and skin tones, one picture each, close up (newSkater.ts).
 - `official-shot.mjs` (35) Official shots: close stills of the linesman at several moments of a game (in play along the boards, at a faceoff set, at the drop, just after), on…
 - `officials-probe.mjs` (89) Officials probe: the crew over a stretch of real play on a fixed 60 Hz clock (the real renderer).
+- `pass-count.mjs` (42) Which lines ask for a man's world matrices, how many bones each ask walks, and how often it moves nothing.
 - `pass-trace.mjs` (57) A pass's stick and hands, frame by frame: what the pose asks for, and what is drawn after the last word (motion/lastWord.ts).
 - `perf-ab.mjs` (44) Frame cost of several versions of the picture, fair on a busy PC: every version is open at once and they take turns playing the same second, so…
 - `player-light.mjs` (73) How the arena's light falls on a skater: the same frozen frames drawn with one thing changed, close up and from the game camera.
@@ -1219,7 +1220,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1703) — · App
-- `MatchViewer.tsx` (2632) — · MatchViewer
+- `MatchViewer.tsx` (2635) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
 

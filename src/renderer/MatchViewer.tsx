@@ -59,6 +59,7 @@ import { readPresentation, writePresentation, type PresentationSetting } from '.
 import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
+import { WarmCards } from './components/broadcast/WarmCards'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
@@ -2241,6 +2242,8 @@ export function MatchViewer(props: {
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
 
+          {/* (drawn once unseen while the match opens: the first goal does not wait for their programs) */}
+          <WarmCards ctx={bctx} bounds={hostSize} />
           {/* Broadcast package: scorebug + TV graphics over either renderer */}
           {phase !== 'hero' && (
             <div className="bc-layer">
