@@ -1,6 +1,6 @@
 # One owner for the body (draft, 25 December)
 
-Status: DRAFT by job 2. Job 6 has been asked and has NOT agreed yet. Nothing here is measured or built. Read from 575f911e.
+Status: DRAFT by job 2. The interface is job 6's proposal, accepted by job 2; job 6 has not yet confirmed this text. Nothing here is measured or built. Read from 575f911e.
 
 ## Why
 Max: "arms legs torsos just bending in un natural ways during gameplay". Every layer below is reasonable alone. They write the same bones one after
@@ -32,11 +32,15 @@ another, and nobody looks at the finished man. The jank meters judge jumps, not 
 ## The design
 `motion/trunk.ts`, one owner per man, pelvis to head and both legs.
 
-**In.** `ask(rig, { from, w, pelvis?, chest?, look?, add? })`: [turn, pitch, roll] in the root's frame, as drawn. `add` is a bend on top. No other file
-writes hips, spine, chest, neck, head, thighs, shins or feet.
+**Where** (job 6's proposal, taken over by job 2). Behind `?body=1`, where `LastWord.step` runs today, after the stick is on the ice and off the
+boards: 1. the trunk word (pelvis to head, and the legs, once), 2. the arm solve (collarbones, arms, hands, stick). Nothing writes a bone
+after that. Both are called `step(rig, who, dt, watch)`, start anew on dt = 0 or another man, and only record while `watch` is on.
 
-**Settle**, once a frame, after all asks and before any arm:
-1. Mix the asks by weight.
+**In.** Version 1: the finished pose is the request. Version 2: pass, take, shield, idle, shot and brace stop writing bones and hand in requests,
+so the owner knows what each wanted. From the arms, optional: `{ turn, lean }`, up to .2 rad, 0 at first.
+
+**Settle:**
+1. Take the request (version 2: mix the requests by weight).
 2. Chest against pelvis inside a person's range: free up to "comfortable", ever stiffer to the end, never past it. Turn, bend and side count
    together (a man turned fully cannot also bend fully).
 3. What does not fit goes to the pelvis as far as the legs allow; the rest is refused.
@@ -45,22 +49,21 @@ writes hips, spine, chest, neck, head, thighs, shins or feet.
 6. Legs from the final pelvis: the knee over its skate, hip and ankle in range. What does not fit turns or moves the skate if it is in the air, and
    the pelvis if it is on the ice.
 
-**Out.** `{ chestQ, shoulder: { L, R }, up, refused }`. The trunk is frozen after this.
+**Out.** The five trunk bones and the legs final, matrices current, and `refused` (how much turn and lean was not given).
 
 **Arms (job 6).** One solve per arm on the frozen trunk, collarbone included. The stick's own corrections (ice, boards, chest room) go into that
-solve. An arm that cannot reach moves the hold or the blade, or asks for a `reach` that the trunk takes NEXT frame.
+solve. The blade keeps its place when the shoulders move; an arm that cannot reach moves the hold.
 
 **Not in it.** Goalies, ragdoll, fighters, getting up: each owns the whole man. Coming in and out of them is an ask with a weight.
 
-**One table of limits**, shared by the owner and the meter (`body-truth.mjs`, `leg-truth.mjs`).
+**One table of limits**: `src/render3d/motion/bodyLimits.ts` (job 6 writes it; trunk, neck and leg rows are job 2's), used by both passes and the meter.
 
 ## Order of work, each step off until it beats the old
 1. Measure: share of time past comfortable and past the end, per joint, per layer switched off; 575f911e against the base before round 9.
-2. The owner behind a switch, taking only the core. Same picture, with limits.
-3. Pass, take, shield and idle keys as asks. The last word's spine and hips parts go away.
-4. Shots, then braces, faceoff, tie-ups. `settleTorso` goes away.
-5. The one arm solve (job 6; can start after 2).
+2. Version 1 of both passes behind `?body=1`; the last word's spine and hips parts go into the trunk word. Same moments measured and filmed.
+3. The core's own sums put in range at the source (pelvis and chest on forward to backward, stop, pivot).
+4. Version 2: pass, take, shield and idle as requests, then shots, then braces, faceoff, tie-ups. `settleTorso` goes away.
 
 ## Signed
 - Job 2: yes, as a draft.
-- Job 6: not yet.
+- Job 6: proposed the order and the interface above; final yes to this text still open.
