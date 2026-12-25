@@ -354,6 +354,9 @@ const BENCH_FAR_SHARE = 0.2
 /** From straight above a name plate stands this far clear of the man (px; his ring is 15 round him). */
 const OVERHEAD_PLATE_PX = 16
 
+/** The wide camera goes at most this far from the man fouled towards the referee who calls it (ft; the picture is about 80 wide). */
+const FOUL_PULL_FT = 22
+
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
 // damped spring. The broadcast shot is deliberately slow and heavy, like a
@@ -10776,11 +10779,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (group) return group
     let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : this.whistleAim()
     // a scrum after the whistle: the broadcast looks at it (not at the faceoff dot) while it is on, a little tighter
-    // (a penalty: the man fouled first, the referee when that has been seen)
-    const foul = dead ? this.calls.find((c) => c.look && this.clockPos >= c.whistle! && this.clockPos < c.look.until) : undefined
-    if (foul) {
-      const p = this.allPoses().find((q) => q.playerId === foul.look!.at && q.rig.visible)
-      if (p) dead = { x: p.worldX.pos, z: p.worldZ.pos }
+    // (a penalty: the man fouled first, then over towards the referee making his sign, but never so far that he is lost: it swung
+    // off a man lying on the ice to a referee at the other end of the zone)
+    const foul = dead ? this.calls.find((c) => c.look && this.clockPos >= c.whistle! && this.clockPos < Math.max(c.look.until, c.look.at ? c.t + signalDuration(c) : 0)) : undefined
+    const down = foul && this.allPoses().find((q) => q.playerId === foul.look!.at && q.rig.visible)
+    if (foul && (down || this.clockPos < foul.look!.until)) {
+      if (down) {
+        dead = { x: down.worldX.pos, z: down.worldZ.pos }
+        if (this.clockPos >= foul.look!.until && this.caller) {
+          const dx = this.caller.worldX.pos - dead.x, dz = this.caller.worldZ.pos - dead.z
+          const k = Math.min(0.5, FOUL_PULL_FT / Math.max(1, Math.hypot(dx, dz)))
+          dead = { x: dead.x + dx * k, z: dead.z + dz * k }
+        }
+      }
     } else if (dead && this.call && this.caller && this.call.kind !== 'line') {
       dead = { x: this.caller.worldX.pos, z: this.caller.worldZ.pos }
     }

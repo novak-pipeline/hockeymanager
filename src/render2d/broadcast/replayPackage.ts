@@ -140,7 +140,7 @@ export function penaltyCalls(stream: GameStream): ReadonlyMap<GameEvent, Penalty
     // 2.4: director.ts; but not so soon that nothing is left of his sign when the picture gets to him)
     // (the replay's wipe takes 0.4 s of it)
     const gap = dropAt - at - (foul ? 0.4 : 0)
-    const wait = Math.max(0, Math.min(hold - 0.5, dropAt - at - 9.45, Math.max(hold - 1.04, gap - 10.06)))
+    const wait = Math.max(0, Math.min(hold - 0.5, dropAt - at - 9.46, Math.max(hold - 1.04, gap - 10.06)))
     calls.set(ev, { at, player: ev.player, foul, cutAt: at + hold, signAt: at + wait, signS: penaltySignalS(gap - wait), dropAt })
   })
   keptCalls.set(stream, { n: stream.length, calls })
