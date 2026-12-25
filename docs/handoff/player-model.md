@@ -166,7 +166,8 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   `wip/pm/w9/cover.py`; below about 0.25 is fine. The chain, with work folder `wip/pm/w9`:
   `arms.mjs` (two games, about 4 minutes, draws nothing) -> `sleeve_poses.py ... 30` -> `sleeves.py prep` -> `sleeve_sim.py`
   with `HANG="150 0 7"` -> `trunk.py poses 30`, `prep plain` -> `sleeve_sim.py` with `HANG="130 0 7"` -> `bake.sh`.
-- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `relight.mjs`.
+- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `cuff.py`, `belly.py`, `relight.mjs`.
+- `belly.py`: men leaning on the boards bend 68 degrees and their front went through itself (torn bands). It takes the slack out of the one hung pose that is badly crossed (27: 135 triangles, now 0). Doing the same to all strongly bent poses was tried and dropped: skaters use those in play and lost half their crest. Files: owner-round13b.
 - `pits.py`: sleeve and trunk are hung apart and added up in the shader; under the arm the sum went through itself. It takes the sum in 900
   real poses, irons it there, and fits the stored poses to that. It also sews his armhole's seam, which is open by a hair.
 - `trunk.py`: the sewn crest is stiff (`CREST`), no fold runs through it.
