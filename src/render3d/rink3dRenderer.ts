@@ -139,7 +139,7 @@ import { ContactShadePass } from './contactShade'
 import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
-import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
+import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
@@ -483,6 +483,8 @@ const DEPART_WALK_MAX_S = 10
 const FIGHT_AXIS_TAU_S = 1.2
 /** The fight lens's move round its arc / back / up when a man comes too near it (wall s; FIGHT_CLEAR). */
 const FIGHT_LENS_TAU_S = 0.5
+/** The wide camera leaves the men led off from a fight this long before the draw at the latest (s). */
+const LED_TILL_S = 4
 /** How far ahead the fight lens looks at a skater's path for its clearance (s). */
 const FIGHT_LENS_LOOKAHEAD_S = 0.7
 /** The fight close-up drifts this far each way round the pair (deg), one way and back in about 2 pi times this (wall s). */
@@ -4228,6 +4230,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return h && a ? { f, h, a } : null
   }
 
+  /** The middle of the two men being led to the box after their fight, or of the one still on the ice; null when both are in, and when the draw is near. */
+  private ledToTheBox(): { x: number; z: number } | null {
+    const t = this.clockPos
+    // (not fightAt: that ends with the walk, and the second man is still at his door then)
+    const f = this.fights.find((q) => t >= q.absT + q.separateAt && q.clearAt - t >= LED_TILL_S)
+    if (!f || t > f.absT + f.boxAt + ESCORT_WALK_S + 3) return null
+    const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle' && ((q.playerId as string | null) === f.home || (q.playerId as string | null) === f.away))
+    return men.length ? { x: men.reduce((n, q) => n + q.worldX.pos, 0) / men.length, z: men.reduce((n, q) => n + q.worldZ.pos, 0) / men.length } : null
+  }
+
   /** Is a fight on? Then the linesmen are placed by updateFight (and the faceoff schedule waits). */
   private fightOfficials(t: number): boolean {
     return this.fightPair(t) !== null
@@ -5550,6 +5562,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private shot: { cue: ShotCue; until: number; cut?: CameraCutRequest } | null = null
+  /** Where the lens on a man sent off wanted to stand last frame. */
+  private sentOffAt: { px: number; pz: number } | null = null
   private readonly projTmp = new THREE.Vector3()
 
   requestShot(cue: ShotCue): boolean {
@@ -5607,6 +5621,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
+    this.sentOffAt = null
     const cue: ShotCue = { channel: 'shot', id: `cut:${req.kind}`, clock: 'game', at: this.clockPos, holdMs: req.holdMs, shot: 'broadcast' }
     this.shot = { cue, until: performance.now() + req.holdMs, cut: req }
     this.snapCameraSprings()
@@ -5700,7 +5715,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * camera shows it from end-zone high, then from behind the net.
    */
   /** Returns the stretch the clip should keep to (absolute s) when the camera's plan found one: a save with nobody skating across him. */
-  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number; from?: number } = {}): { from: number; to: number } | null {
+  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number; from?: number; fromEnd?: boolean } = {}): { from: number; to: number } | null {
     this.replaySubject = null
     // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
     if (this.replayCam) this.dirLastT = -1
@@ -5720,7 +5735,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const open = planOpening((t) => {
       const q = this.deadAt(t) === null ? this.timeline?.sampleAt(Math.max(0, t)) : null
       return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
-    }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect, opts.from === undefined ? undefined : goalAbsT - opts.from)
+    }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect, opts.from === undefined ? undefined : goalAbsT - opts.from, opts.fromEnd)
     const subject = opts.subject
     const tight = opts.mode === 'tight' && subject
       ? planTight((t) => {
@@ -5741,7 +5756,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
       }, goalAbsT, net)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
     return save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null
   }
@@ -10665,7 +10680,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // ── Layer 4: critically-damped springs (no overshoot by construction) ────
     // (the goal sequence goes WITH a man skating at 20 ft/s: on the play camera's slow spring the lens trailed him by
     // 15 ft and framed whoever was behind him)
-    const hl = this.goalSeq && this.camPreset === 'broadcast' && !this.shot && this.goalSeqTarget() ? 0.06 : tune.springHL
+    // (so it is with a man sent off: it trailed him till he was out of the picture; and where its stand jumps, to the ice side of him at the
+    // boxes and to his seat, it is a cut there: it flew across empty ice)
+    const sentOff = this.shot?.cut?.kind === 'penalty'
+    const hl = sentOff || (this.goalSeq && this.camPreset === 'broadcast' && !this.shot && this.goalSeqTarget()) ? 0.06 : tune.springHL
+    if (sentOff && this.sentOffAt && Math.hypot(safeTarget.px - this.sentOffAt.px, safeTarget.pz - this.sentOffAt.pz) > 8) this.snapCameraSprings()
+    this.sentOffAt = sentOff ? { px: safeTarget.px, pz: safeTarget.pz } : null
     this.camX = springStep(this.camX, safeTarget.px, dt, hl)
     this.camY = springStep(this.camY, safeTarget.py, dt, hl)
     this.camZ = springStep(this.camZ, safeTarget.pz, dt, hl)
@@ -10724,6 +10744,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         dead = { x: p.worldX.pos, z: p.worldZ.pos }
         scrumTight = SCRUM_TIGHTEN
       }
+    }
+    // a fight is over: with the two men till they are in the box, then to the dot (it went ahead to an empty circle)
+    const led = dead && !inj ? this.ledToTheBox() : null
+    if (led) {
+      dead = led
+      scrumTight = SCRUM_TIGHTEN
     }
     const snap = this.lastSnap
     const pm = this.puckMesh.position
