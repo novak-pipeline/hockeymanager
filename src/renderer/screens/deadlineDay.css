@@ -104,6 +104,13 @@
   .dd .dd-market td.dd-term { white-space: normal; min-width: 84px; }
   .dd-term .dd-narrow { white-space: nowrap; }
 }
+.dd-faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 6px 8px 5px; border-bottom: 1px solid var(--line); }
+.dd-face { display: grid; justify-items: center; gap: 1px; min-width: 0; text-align: center; font-size: 12px; border-radius: 6px; padding: 4px 2px; }
+.dd-face.is-on { background: rgba(var(--accent-rgb), 0.14); }
+.dd-face b { font-weight: 700; line-height: 1.15; margin-top: 3px; max-width: 100%; min-height: 2.3em; display: flex; align-items: center; }
+.dd-face span { color: var(--muted); }
+.dd-face button:not(.player-link):has(> *) { background: none; border: 0; padding: 0; border-radius: 50%; cursor: pointer; }
+.dd-face button:has(> *):hover, .dd-face button:has(> *):focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 2px; }
 .dd-none { padding: 14px; color: var(--muted); font-size: 13px; }
 
 /* the room */

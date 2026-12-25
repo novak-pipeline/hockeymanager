@@ -447,10 +447,38 @@ function Phone(props: { dd: DeadlineDayView; live: boolean; onAction: () => void
 const term = (p: { rental: boolean; yearsRemaining: number; salary: number }): string =>
   `${p.rental ? 'Expiring' : `${p.yearsRemaining} years`}, ${fmtMoney(p.salary)}`
 
+/** How many faces stand above the list. */
+const BIG_NAMES = 6
+
+/** The biggest names on the block, by how good he is as the GM's own scouts see him (the list sorts by trade value, which is another thing). */
+export function bigNames(rows: readonly ShoppedPlayerView[]): ShoppedPlayerView[] {
+  return [...rows].sort((a, b) => b.overall - a.overall || b.salary - a.salary || (a.playerId < b.playerId ? -1 : 1)).slice(0, BIG_NAMES)
+}
+
+function BigName(props: { p: ShoppedPlayerView; live: boolean; onCall: () => void }): JSX.Element {
+  const { p } = props
+  const colour = useTeamColors(p.teamId)?.primary
+  return (
+    <div className={`dd-face${p.watching ? ' is-on' : ''}`} title={p.reasonLine}>
+      {props.live
+        ? <button aria-label={`Call about ${p.name}`} title="Open the trade desk with him asked for" onClick={props.onCall}><PlayerFace faceId={p.faceId} name={p.name} size={52} teamColor={colour} /></button>
+        : <PlayerFace faceId={p.faceId} name={p.name} size={52} teamColor={colour} />}
+      <b><PlayerLink playerId={p.playerId} name={p.name} /></b>
+      <span>{p.position}, {p.teamAbbr}</span>
+    </div>
+  )
+}
+
 function Market(props: { dd: DeadlineDayView; live: boolean; onWatch: (id: string, on: boolean) => void; onCall: (p: ShoppedPlayerView) => void }): JSX.Element {
   const sort = useTableSort(props.dd.shopped, SHOPPED_COLS, { key: null })
   if (props.dd.shopped.length === 0) return <div className="dd-none">Nobody has put a name out.</div>
   return (
+    <>
+    {props.dd.shopped.length > BIG_NAMES && (
+      <div className="dd-faces" role="group" aria-label="The biggest names on the market">
+        {bigNames(props.dd.shopped).map((p) => <BigName key={p.playerId} p={p} live={props.live} onCall={() => props.onCall(p)} />)}
+      </div>
+    )}
     <table className="table dd-market">
       <thead><tr><SortHeaders columns={SHOPPED_COLS} sortKey={sort.sortKey} dir={sort.dir} onSort={sort.sortBy} /><th /></tr></thead>
       <tbody>
@@ -475,6 +503,7 @@ function Market(props: { dd: DeadlineDayView; live: boolean; onWatch: (id: strin
         ))}
       </tbody>
     </table>
+    </>
   )
 }
 
