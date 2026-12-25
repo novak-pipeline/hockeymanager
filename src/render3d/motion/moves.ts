@@ -87,17 +87,47 @@ const UNDER: Push = {
   weave: [[0, 0], [1, 0]],
   angle: 0.5, secs: 0.84,
 }
+/** The first steps from a standstill: short, quick, straight back off a turned-out skate, knees driven up in front. */
+const START: Push = {
+  ...STRIDE,
+  out: [[0, 0], [0.2, 0.25], [0.5, 1], [0.64, 0.6], [0.85, 0.05], [1, 0]],
+  back: [[0, 0], [0.2, 0.22], [0.5, 1], [0.62, 0.86], [0.8, 0.2], [1, 0]],
+  heel: [[0, 0], [0.4, 0], [0.54, 0.4], [0.7, 0.42], [0.9, 0], [1, 0]],
+  lift: [[0, 0], [0.5, 0], [0.64, 0.22], [0.8, 0.25], [0.93, 0.08], [1, 0]],
+  drive: [[0, 0], [0.55, 0], [0.84, 0.42], [1, 0.1]],
+  weave: [[0, 0], [0.5, -0.35], [1, 0]],
+  twist: [[0, 0], [0.2, 0], [0.5, 0.2], [0.62, 0.2], [0.9, 0], [1, 0]],
+  angle: 0.96, secs: 0.58,
+}
+/**
+ * How he stops hard. How far the skates, the pelvis and the shoulders turn across his path (rad); `ahead` = the front skate further out in
+ * front of him (ft: he sits back over the rear one); `one` = the rear skate held off the ice (ft: he stops on the front one alone);
+ * `open` = the rear skate turned less than the front (rad); `plough` = at an easy speed he stays
+ * square, skates wide and toes in (0..1), `wide` = how much of that he keeps in a hard one;
+ * `secs` = half-life of going into it.
+ */
+export interface StopWay { skates: number; pelvis: number; chest: number; ahead: number; one: number; open: number; plough: number; wide: number; secs: number }
+/**
+ * How he turns from forward to backward and back: seconds a skate is in the air as it is set down the other way round, how high (ft),
+ * how far his shoulders go round before the rest of him (rad), and what his seat adds while he is side on.
+ */
+export interface PivotWay { secs: number; lift: number; lead: number; seat: Shape }
 /**
  * Five ways to stride. Each is a movement of its own: `push` (length, direction, recovery, beat), how deep he sits and how far his
  * back goes over between an easy stride and a hard one (`hip` = share of the leg, `lean` rad), how far apart his skates run (`half`, ft).
  * In a crossover `under` is his inside leg's push and `over` how far the outside skate comes across (share of 1 rad's reach), `turn` his
  * seat there; backward
- * `cut` is his push and `back` what his seat adds to the shape everybody has there.
+ * `cut` is his push and `back` what his seat adds to the shape everybody has there. `start` is his first steps from slow, `first` how many.
  */
-export interface Gait { push: Push; hip: readonly [number, number]; lean: readonly [number, number]; half: number; under: Push; over: number; turn: Shape; cut: Push; back: Shape }
+export interface Gait { push: Push; hip: readonly [number, number]; lean: readonly [number, number]; half: number; under: Push; over: number; turn: Shape; cut: Push; back: Shape; start: Push; first: number; stop: StopWay; pivot: PivotWay }
 export const GAITS = {
   /** the middle man */
-  classic: { push: STRIDE, hip: [0.84, 0.74], lean: [0.58, 0.76], half: 0.25, under: UNDER, over: 0.8, turn: { drop: 0, half: 0, stagger: 0, lean: 0 }, cut: C_CUT, back: { drop: 0, half: 0, stagger: 0, lean: 0 } },
+  classic: { push: STRIDE, hip: [0.84, 0.74], lean: [0.58, 0.76], half: 0.25, under: UNDER, over: 0.8, turn: { drop: 0, half: 0, stagger: 0, lean: 0 }, cut: C_CUT, back: { drop: 0, half: 0, stagger: 0, lean: 0 },
+    start: START, first: 3,
+    // (by the book: both skates across, side by side)
+    stop: { skates: 1.45, pelvis: 1.0, chest: 0.42, ahead: 0, one: 0, open: 0, plough: 0, wide: 0, secs: 0.085 },
+    pivot: { secs: 0.34, lift: 0.13, lead: 0.12, seat: { drop: 0, half: 0, stagger: 0, lean: 0 } },
+  },
   /** Long and low: sits deep, back nearly flat, the leg runs right out behind him and hangs there, then comes home low over the ice. */
   long: {
     push: {
@@ -117,6 +147,11 @@ export const GAITS = {
     // (sits back and carves long, deep Cs)
     cut: { ...C_CUT, out: [[0, 0], [0.18, 0.35], [0.45, 1], [0.6, 0.95], [0.84, 0.3], [1, 0]], sway: [[0, 0], [0.16, 0.18], [0.45, -0.26], [0.66, -0.28], [1, 0]], open: [[0, 0], [0.45, 0.3], [0.62, 0.26], [1, 0]], angle: 0.4, secs: 1.2 },
     back: { drop: 0.02, half: 0.06, stagger: 0.1, lean: 0.06 },
+    // (dives into it: long low steps, the skate just over the ice)
+    start: { ...START, out: [[0, 0], [0.18, 0.2], [0.48, 1], [0.62, 0.8], [0.84, 0.15], [1, 0]], lift: [[0, 0], [0.5, 0], [0.64, 0.12], [0.8, 0.14], [0.93, 0.05], [1, 0]], drive: [[0, 0], [0.55, 0], [0.86, 0.5], [1, 0.1]], rise: [[0, 0], [0.2, -0.16], [0.5, 0], [0.7, -0.06], [1, 0]], angle: 0.88, secs: 0.72 }, first: 3,
+    // (sits right down over the rear skate, the front leg long and straight ahead of him)
+    stop: { skates: 1.5, pelvis: 1.12, chest: 0.5, ahead: 0.45, one: 0, open: 0.2, plough: 0, wide: 0, secs: 0.09 },
+    pivot: { secs: 0.42, lift: 0.07, lead: 0.05, seat: { drop: -0.04, half: 0.2, stagger: 0, lean: -0.1 } },
   },
   /** Short and quick: on his toes, straight back, the heel kicks up and the knee drives through; never fully out. */
   quick: {
@@ -138,6 +173,11 @@ export const GAITS = {
     // (backward he runs too: quick little pushes, the skate picked up)
     cut: { ...C_CUT, out: [[0, 0], [0.2, 0.4], [0.42, 1], [0.58, 0.6], [0.8, 0.08], [1, 0]], lift: [[0, 0], [0.48, 0], [0.6, 0.18], [0.82, 0.18], [0.96, 0.04], [1, 0]], weave: [[0, 0], [0.5, -0.3], [1, 0]], angle: 0.75, secs: 0.72 },
     back: { drop: -0.04, half: -0.16, stagger: 0, lean: 0.02 },
+    // (runs: on his toes, knees up, five or six of them before he skates)
+    start: { ...START, heel: [[0, 0], [0.36, 0], [0.5, 0.5], [0.66, 0.85], [0.88, 0], [1, 0]], lift: [[0, 0], [0.48, 0], [0.62, 0.34], [0.8, 0.34], [0.93, 0.1], [1, 0]], drive: [[0, 0], [0.55, 0], [0.82, 0.5], [1, 0.08]], weave: [[0, 0], [0.5, -0.15], [1, 0]], angle: 1.12, secs: 0.5 }, first: 5,
+    // (on the front skate alone, narrow, shoulders still the way he came: he is off again at once)
+    stop: { skates: 1.5, pelvis: 0.86, chest: 0.12, ahead: 0.3, one: 0.32, open: 0.1, plough: 0, wide: 0, secs: 0.075 },
+    pivot: { secs: 0.25, lift: 0.17, lead: 0.22, seat: { drop: -0.08, half: -0.2, stagger: 0, lean: 0 } },
   },
   /** Stands tall: one easy push out to the side, the skate set down soon, and a long ride on it. */
   tall: {
@@ -157,6 +197,11 @@ export const GAITS = {
     // (backward he stands up and wiggles: narrow, shallow Cs, hardly off the ice)
     cut: { ...C_CUT, out: [[0, 0], [0.22, 0.3], [0.45, 0.72], [0.62, 0.55], [0.85, 0.1], [1, 0]], lift: [[0, 0], [0.5, 0], [0.62, 0.07], [0.84, 0.07], [0.96, 0.03], [1, 0]], twist: [[0, 0], [0.5, 0.2], [1, 0]], angle: 0.6, secs: 1.1 },
     back: { drop: -0.18, half: -0.14, stagger: 0, lean: -0.12 },
+    // (no hurry: one push out to the side, then another, back straight)
+    start: { ...START, heel: [[0, 0], [0.4, 0], [0.54, 0.25], [0.7, 0.2], [0.88, 0], [1, 0]], lift: [[0, 0], [0.5, 0], [0.64, 0.1], [0.8, 0.1], [0.93, 0.04], [1, 0]], drive: [[0, 0], [0.55, 0], [0.84, 0.14], [1, 0]], weave: [[0, 0], [0.5, -0.6], [1, 0]], angle: 0.5, secs: 0.82 }, first: 2,
+    // (stays up, skates together, all of him turned side on)
+    stop: { skates: 1.38, pelvis: 1.22, chest: 0.86, ahead: -0.05, one: 0, open: 0, plough: 0.6, wide: 0, secs: 0.1 },
+    pivot: { secs: 0.32, lift: 0.07, lead: 0, seat: { drop: -0.18, half: -0.26, stagger: 0, lean: -0.08 } },
   },
   /** Heavy: square and wide, pushes nearly straight out, all his weight goes from skate to skate, the leg swings back round and flat. */
   heavy: {
@@ -178,21 +223,14 @@ export const GAITS = {
     // (wide Cs from side to side)
     cut: { ...C_CUT, sway: [[0, 0], [0.16, 0.26], [0.45, -0.32], [0.66, -0.34], [1, 0]], weave: [[0, 0], [0.5, -1.2], [1, 0]], twist: [[0, 0], [0.5, 0.24], [1, 0]], angle: 0.15, secs: 1.06 },
     back: { drop: -0.02, half: 0.2, stagger: 0, lean: -0.04 },
+    // (toes out, wide, from skate to skate)
+    start: { ...START, heel: [[0, 0], [0.4, 0], [0.54, 0.3], [0.7, 0.3], [0.9, 0], [1, 0]], lift: [[0, 0], [0.5, 0], [0.64, 0.14], [0.8, 0.16], [0.93, 0.06], [1, 0]], drive: [[0, 0], [0.55, 0], [0.84, 0.2], [1, 0.05]], sway: [[0, 0], [0.16, 0.3], [0.5, -0.2], [0.66, -0.3], [1, 0]], weave: [[0, 0], [0.5, -0.9], [1, 0]], twist: [[0, 0], [0.2, 0], [0.5, 0.36], [0.62, 0.36], [0.9, 0], [1, 0]], angle: 0.42, secs: 0.66 }, first: 3,
+    // (only half turned, skates far apart; coming slowly he does not turn at all)
+    stop: { skates: 1.2, pelvis: 0.6, chest: 0.16, ahead: 0.12, one: 0, open: 0.3, plough: 1, wide: 0.45, secs: 0.095 },
+    pivot: { secs: 0.4, lift: 0.1, lead: 0.32, seat: { drop: 0.04, half: 0.24, stagger: 0, lean: -0.04 } },
   },
 } as const satisfies Record<string, Gait>
 export type GaitName = keyof typeof GAITS
-/** The first steps from a standstill: short, quick, straight back off a turned-out skate, knees driven up in front. */
-const START: Push = {
-  ...STRIDE,
-  out: [[0, 0], [0.2, 0.25], [0.5, 1], [0.64, 0.6], [0.85, 0.05], [1, 0]],
-  back: [[0, 0], [0.2, 0.22], [0.5, 1], [0.62, 0.86], [0.8, 0.2], [1, 0]],
-  heel: [[0, 0], [0.4, 0], [0.54, 0.4], [0.7, 0.42], [0.9, 0], [1, 0]],
-  lift: [[0, 0], [0.5, 0], [0.64, 0.22], [0.8, 0.25], [0.93, 0.08], [1, 0]],
-  drive: [[0, 0], [0.55, 0], [0.84, 0.42], [1, 0.1]],
-  weave: [[0, 0], [0.5, -0.35], [1, 0]],
-  twist: [[0, 0], [0.2, 0], [0.5, 0.2], [0.62, 0.2], [0.9, 0], [1, 0]],
-  angle: 0.96, secs: 0.58,
-}
 export const PUSHES = { stride: STRIDE, start: START, cut: C_CUT, under: UNDER } as const
 export type PushName = keyof typeof PUSHES
 
@@ -213,5 +251,3 @@ export const SHAPES = {
 } as const satisfies Record<string, Shape>
 /** A curve: how far the head, the chest and (the other way) the hips are turned as the shoulders lead him round (rad). */
 export const LEAD = { look: 0.42, chest: 0.44, hips: 0.14 } as const
-/** A stop: how far the skates, the pelvis and the shoulders turn across the path (rad). */
-export const STOP = { skates: 1.45, pelvis: 1.0, chest: 0.42 } as const

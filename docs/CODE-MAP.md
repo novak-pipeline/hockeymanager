@@ -361,7 +361,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `shot-momentum.mjs` (87) Shot momentum probe (owner, 2026-12-14: "still seeing them rubber band when they shoot ...
 - `shot-trace.mjs` (27) One shot, traced: the sim's facing beside the drawn body's angle through the last 1.2 s (what shot-facing.mjs flags, explained).
 - `shot.mjs` (58) Screenshot + perf probe for the render3d harness (server must be running on 5175).
-- `skate-lab.mjs` (105) One real skater put on a path of our own, in the real renderer: is the skating right?
+- `skate-lab.mjs` (124) One real skater put on a path of our own, in the real renderer: is the skating right?
 - `skate-sheet.py` (18) Tile skate-lab pictures: python skate-sheet.py out.jpg cols dir [dir2 ...] (one block of rows per dir)
 - `skate-split.mjs` (62) The jank meter's two skate numbers split by cause, over its own windows and by its own rules (the ANKLE, on the ice by its height): "skid" (ankle…
 - `sleeve-through.mjs` (91) How often the shaft runs through a hung sleeve, and how much of a glove's cuff comes out through it, on real men in play.
@@ -1156,9 +1156,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d/motion
 
-- `core.ts` (824) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
+- `core.ts` (839) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
 - `lastWord.ts` (516) The last word on a skater's arms and stick, after every other layer has had its say (skating core only). · LAST_WORD, Eased, EasedPose, PassWord, Kept, keepHold +2
-- `moves.ts` (218) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, Gait, GAITS +7
+- `moves.ts` (254) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, StopWay, PivotWay +8
 - `plugs.ts` (51) How the action clips sit on the skating core (docs/handoff/skating.md, "How an action plugs in"). · BodyAsk, ActionArgs, NO_ARGS, ActionPlug, SKATED, ACTION_PLUGS +3
 - `style.ts` (67) How one man skates: numbers made from his id and size, the same all game (docs/handoff/skating.md). · Style, styleFor, seedOf
 - `tieStance.ts` (154) The skates of a man tied up in front of the net or on the boards. · TIE_STANCE, unsm, TieStance, legTo, skatesOnIce

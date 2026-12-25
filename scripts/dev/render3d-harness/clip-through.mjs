@@ -73,7 +73,7 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
   })
   const rows = Object.entries(tally).map(([k, v]) => { const what = k.split(' | ')[0]; return { k, v, of: frames[what], pct: +(100 * v / frames[what]).toFixed(1) } }).sort((a, c) => c.v - a.v)
   const total = {}; for (const [k, v] of Object.entries(tally)) { const h = k.split(' | ')[1]; total[h] = (total[h] || 0) + v }
-  return { strides: Object.entries(strides).sort((a, c) => c[1][1] - a[1][1]).slice(0, 14).map(([k, [f, h]]) => `${k} ${h} of ${f} (${(100 * h / f).toFixed(1)}%)`).join(', '), skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
+  return { strides: Object.entries(strides).sort((a, c) => c[1][1] - a[1][1]).slice(0, 40).map(([k, [f, h]]) => `${k} ${h} of ${f} (${(100 * h / f).toFixed(1)}%)`).join(', '), skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
 }, { secs, deep, ats })
 console.log('skater-frames', res.skaterFrames)
 console.log('frames with anything through him, by his stride and move:', res.strides)
