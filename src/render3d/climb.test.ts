@@ -6,8 +6,21 @@ import { skaterPose } from './pose'
 import { keyDown } from './swingRig'
 
 const ALL: Array<[ClimbWay, ClimbMove]> = [['off', 'step'], ['off', 'both'], ['on', 'step'], ['on', 'both']]
-const rigAt = (handed: 0 | 1): AthleteRig => {
+/** `game`: the skater the game draws has shorter limbs than the bare rig, and a glove whose palm is well past its wrist. */
+const rigAt = (handed: 0 | 1, game = false): AthleteRig => {
   const rig = new AthleteRig(false, handed, new THREE.MeshStandardMaterial())
+  if (game) {
+    Object.assign(rig.dims, { upperArm: 0.963, forearm: 0.865, thigh: 1.442, shin: 1.182, skate: 0.766, stickLen: 5 })
+    const B = rig.bones
+    B.spine.position.set(0, 0.44, 0); B.chest.position.set(0, 0.439, 0.023); B.neck.position.set(0, 1.111, -0.125)
+    for (const [h, m] of [['L', 1], ['R', -1]] as const) {
+      B[`shoulder_${h}`].position.set(0.227 * m, 0.942, -0.024); B[`upperarm_${h}`].position.set(0.368 * m, -0.071, 0)
+      B[`forearm_${h}`].position.set(0, -0.963, 0); B[`hand_${h}`].position.set(0, -0.865, 0)
+      B[`thigh_${h}`].position.set(0.444 * m, 0, 0); B[`shin_${h}`].position.set(0, -1.442, 0); B[`foot_${h}`].position.set(0, -1.182, 0)
+      rig.gripPalm[h].set(-0.0716 * m, -0.53, -0.0094)
+      rig.gripAxis[h] = new THREE.Vector3(-0.0606 * m, 0.2648, -0.9624)
+    }
+  }
   rig.apply(0, 0, 0, skaterPose(0, 0.3, 0), { mode: 'carry' })
   return rig
 }
@@ -44,8 +57,8 @@ const steps = (way: ClimbWay, by = 0.02): number[] => Array.from({ length: Math.
 
 describe('over the bench boards', () => {
   it('on the rig, either hand, wherever he comes from: no skate, shin, knee or seat in the boards, the palm on the rail while it holds him', () => {
-    for (const [way, move] of ALL) for (const handed of [0, 1] as const) for (const off of [0, -0.25, 0.15]) {
-      const rig = rigAt(handed)
+    for (const [way, move] of ALL) for (const handed of [0, 1] as const) for (const off of [0, -0.25, 0.15]) for (const game of [false, true]) {
+      const rig = rigAt(handed, game)
       for (const t of steps(way)) {
         // (how he came to the boards has worn off by then: rink3dRenderer CLIMB_IN)
         const c = check(rig, way, move, t, off * Math.exp(-t / 0.1))
@@ -76,6 +89,23 @@ describe('over the bench boards', () => {
       }
     }
     for (const move of ['step', 'both'] as const) expect(climbAt('on', move, CLIMB.downS.on).v).toBeGreaterThan(5)
+  })
+  it('no knee, skate, head or hand of his is thrown, from the first picture of it to the last', () => {
+    for (const game of [true, false]) for (const [way, move] of ALL) for (const handed of [0, 1] as const) {
+      const rig = rigAt(handed, game), P = ['shin_L', 'shin_R', 'foot_L', 'foot_R', 'head', 'hand_L', 'hand_R'] as const, was: THREE.Vector3[][] = []
+      const drawn = (t: number): boolean => way === 'off' ? t < CLIMB.downS.off : t < CLIMB.downS.on + CLIMB.outS + 0.05
+      for (let t = way === 'off' ? -CLIMB.fromS - 0.05 : 0; drawn(t); t += 1 / 60) {
+        rig.apply(0, 0, 0, skaterPose(0, 0.3, 0), { mode: 'carry' })
+        const p = climbPose(way, move, t)
+        if (p) keyDown(rig, p, p.w)
+        rig.root.updateMatrixWorld(true)
+        was.push(P.map((n) => rig.bones[n].getWorldPosition(new THREE.Vector3()).multiplyScalar(0.3048)))
+        const [a, b, c] = was.slice(-3)
+        if (!c) continue
+        // (m/s²: a knee that swapped sides came to 900 to 3300)
+        P.forEach((n, i) => expect(a![i]!.clone().addScaledVector(b![i]!, -2).add(c[i]!).length() * 3600, `${game ? 'game' : 'bare'} ${way} ${move} ${t.toFixed(2)} ${n}`).toBeLessThan(150))
+      }
+    }
   })
   it('the same man does not always go the same way, and both ways are seen', () => {
     const seen = Array.from({ length: 60 }, (_, i) => climbMove(`p${i % 20}`, 30 + i * 41.3))

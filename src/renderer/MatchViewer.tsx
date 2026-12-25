@@ -64,7 +64,7 @@ import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@e
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
 import {
-  bigGoals, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
+  bigGoals, goalFromEnd, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
@@ -1453,7 +1453,7 @@ export function MatchViewer(props: {
   /** Cut to the instant replay: hold the live score, rewind to the build-up (then the extra angles). */
   function _startReplay(goalAbsT: number): void {
     pendingReplayRef.current = null
-    const clips = goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current && _isBig(goalAbsT) }).slice(0, 2)
+    const clips = goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current && _isBig(goalAbsT), high: goalFromEnd(game.stream, goalAbsT) }).slice(0, 2)
     _startSession({ kind: 'goal', clips, i: 0 })
   }
 
@@ -1485,7 +1485,7 @@ export function MatchViewer(props: {
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
     const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
-      ? { from: clip.from } // (the build-up, then behind the net through the shot and into the net, without a stop)
+      ? { from: clip.from, ...(clip.fromEnd ? { fromEnd: true } : {}) } // (the build-up, then behind the net through the shot and into the net, without a stop)
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
     const from = Math.max(clip.from, keep?.from ?? 0)
     replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)

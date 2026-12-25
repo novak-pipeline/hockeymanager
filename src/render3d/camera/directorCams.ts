@@ -327,15 +327,17 @@ export class StandCamera {
         const E = ENDZONE
         const lead = inp.ahead[inp.ahead.length - 1] ?? inp.puck
         const far = (x: number): number => Math.max(6, E.x - this.at.end * x)
-        const down = (x: number): number => Math.atan2(E.y, far(x))
-        const net = down(this.at.end * 88)
-        const puck = Math.min(down(inp.puck.x), down(lead.x))
+        const side = (inp.puck.z * 0.6 + lead.z * 0.4) / far(inp.puck.x)
+        const yaw = Math.atan(side) * E.turn
+        // (how far down it is in the picture of a lens turned `yaw`: the net, off to the side then, is lower than straight ahead, and it slid
+        // out at the bottom with the puck at a point by the boards)
+        const down = (x: number, z: number): number => Math.atan2(E.y, Math.max(6, far(x) * Math.cos(yaw) + z * Math.sin(yaw)))
+        const net = down(this.at.end * 88, 0)
+        const puck = Math.min(down(inp.puck.x, inp.puck.z), down(lead.x, lead.z))
         const lo = Math.max(net, puck) + E.margin
         const hi = Math.min(net, puck) - E.margin
-        const side = (inp.puck.z * 0.6 + lead.z * 0.4) / far(inp.puck.x)
         const fov = Math.max(E.minFov, Math.min(E.maxFov, ((lo - hi) * 180) / Math.PI))
         const tilt = (lo + hi) / 2
-        const yaw = Math.atan(side) * E.turn
         if (first) {
           this.ax = axisAt(tilt)
           this.az = axisAt(yaw)
@@ -346,7 +348,8 @@ export class StandCamera {
           this.fov = axisStep(this.fov, fov, inp.dt, ENDZONE_LIM.lens)
         }
         const d = -this.at.end * 60
-        return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - 60 * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
+        // (the point it is aimed at is farther off as it turns: the tilt is the one asked for all the same)
+        return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - (60 / Math.cos(this.az.pos)) * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
       }
       case 'lowDot':
         if (first) this.along = clearOfOfficials(this.at.x, this.at.z, this.at.along ?? 0, inp.men ?? [])

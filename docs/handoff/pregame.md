@@ -191,3 +191,22 @@ leg after it, or both legs at once (about one in three). Coming on takes 0.8 s, 
 - The time is the coordinator's "better part of a second", not measured: in the 2 of our 22 real clips I stepped through, and the
   stills of 8, no whole climb is in the picture.
 - Left over: the engine can stop a man dead at the door (seed 58, p32, 53.3 s: 24 ft/s to 0 in 0.1 s) before his climb begins.
+
+### After the first look: hands and knees thrown during the climb (2026-12-25)
+Job 6's jerk meter found it (seed 3, `jank-meter.mjs --seed=3 --windows=3 --secs=30`). The switch from the climb to play was not the cause; six things were:
+- The top glove was turned about the shaft up to a limit; asked for half a turn it went from one limit to the other in one picture. On the boards it is no longer turned (`solveArm` `round`).
+- That arm's elbow was told to hang down, which up on the rail is the line from shoulder to glove: no side to go to. It points out.
+- Knees were keyed as directions, and a leg that swung through its own direction swapped the knee over. They are keyed as a turn about the leg now (`turns` in climb.ts); the skates' paths were searched again, clear of the boards and away from his own hip.
+- `skatesDown` and `stickOffBoards` still worked on a man on the boards. They leave him alone.
+- `stickInGlove` kept the blade low as for a man lying on the ice. Not on the boards.
+- The hand went from the rail to the shaft in 0.14 s; it takes 0.4 s now.
+Test: nothing of his thrown harder than 150 m/s² over the whole climb (climb.test.ts). A man standing by the boards far from his bench skates to it first (`CLIMB_NEAR_FT`; seed 42, 447.5 s).
+Left: a man who leaves in the middle of a pass or a shot drops that pose in one picture (seed 3, 2157.0 s p29); the first picture of climbing off still moves an elbow up to 15 cm.
+
+### The stick's lift and the reach for the rail (2026-12-25)
+Going off, the stick went from the ice to behind him in 0.1 s. He begins 5 ft from the boards now, 0.3 s before the climb's own clock (`CLIMB.fromS`), and blends in over 0.45 s. The keys had been searched on the bare test rig, whose arms and shins are longer than the drawn man's; stick, skates and knees were searched again with the drawn man's lengths, and climb.test.ts checks both bodies.
+`LastWord` works on a climbing man too now (it only watched before), so part of the gain is its limit on the hand and not the keys.
+Seed 23, hands: 547 to 186 m/s² (right, stepping off), 660 and 591 to under 165 (left); 3.37 to 2.75 a minute over the 3 x 20 s. Left: 150 to 197 at the landing coming on, forearms up to 205.
+
+### Two officials as one striped shape (2026-12-25)
+An official skating past another only leaned off him when already near. Now each goes round the rest of the crew as he goes round players, 4.5 ft wide (`CREW_PASS_FT`, `OnIce.room`), except round one who stands where he is going himself. Seeds 12, 7 and 23, 20 to 140 s: closer than 3 ft 14 times (8.3 s) before, once right through each other; 3 times (2.5 s) after, never nearer than 2.3 ft. Left: two who come to stand side by side (seed 23, 115 to 118 s).
