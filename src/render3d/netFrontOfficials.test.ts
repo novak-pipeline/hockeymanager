@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { tieAt, tieWeight, jabTarget, type NetTie } from './netFront'
-import { officialSpots, clearSpot, simFacingOf, OFFICIALS } from './officials'
+import { officialSpots, clearSpot, clearOfDoor, simFacingOf, OFFICIALS } from './officials'
 
 describe('net-front tie-ups (netFront.ts)', () => {
   const ties: NetTie[] = [
@@ -59,5 +59,24 @@ describe('the officials (officials.ts)', () => {
       const f = simFacingOf(a)
       expect(Math.atan2(Math.cos(f), Math.sin(f))).toBeCloseTo(Math.atan2(Math.sin(a), Math.cos(a)))
     }
+  })
+})
+
+describe('a man on his way to the box has its door to himself', () => {
+  const door = -9
+  it('the linesman sent along those boards waits short of it (seed 7, 1476 s: he skated through him)', () => {
+    expect(clearOfDoor({ x: -23.5, z: -38.5 }, { x: 2, z: -38.5 }, door, 25)).toEqual({ x: door - OFFICIALS.doorFt, z: -38.5 })
+  })
+  it('...but goes on past it while the man is still at the far end (seed 42, 447 s)', () => {
+    expect(clearOfDoor({ x: -23.5, z: -38.5 }, { x: 2, z: -38.5 }, door, 60)).toEqual({ x: 2, z: -38.5 })
+  })
+  it('one standing at it steps aside, to the side he is on', () => {
+    expect(clearOfDoor({ x: -7, z: -38.5 }, { x: -7, z: -38.5 }, door, 25).x).toBe(door + OFFICIALS.doorFt)
+    expect(clearOfDoor({ x: -11, z: -38.5 }, { x: -11, z: -38.5 }, door, 25).x).toBe(door - OFFICIALS.doorFt)
+  })
+  it('nobody else is held up: away from the door, or out on the ice', () => {
+    for (const [me, to] of [[-23.5, -60], [20, 40]] as const) expect(clearOfDoor({ x: me, z: -38.5 }, { x: to, z: -38.5 }, door, 25)).toEqual({ x: to, z: -38.5 })
+    expect(clearOfDoor({ x: -10, z: 38.5 }, { x: 0, z: 38.5 }, door, 25)).toEqual({ x: 0, z: 38.5 })
+    expect(clearOfDoor({ x: -10, z: -38.5 }, { x: 0, z: -20 }, door, 25)).toEqual({ x: 0, z: -20 })
   })
 })

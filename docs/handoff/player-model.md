@@ -228,3 +228,8 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
+
+## Bare wrists in a fight (25 December 2026)
+- What was wrong: a fighter's sleeves stood open and you looked into an empty tube. Two causes: his cuff number (`fightGear.ts` `CUFF` 0.45, kept under 0.5 so he is not taken for a goalie) closed the sleeve less than half way, and the bare fist ended at the wrist with no arm behind it.
+- Now `sleeves.ts` reads a number under 0.5 as twice that, with a lengthening of its own (`SNUG.fighter`), and `forearmsOn` puts a bare forearm up the sleeve: a child of the fists, so it comes and goes with them, one small draw more per fighter.
+- Seen on seed 42, 799.1 to 807.6, p35, from both sides and in the game's own picture. Officials, goalies, play and celebrations look the same as before. No new owner files.
