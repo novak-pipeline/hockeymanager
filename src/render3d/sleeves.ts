@@ -96,14 +96,18 @@ ${TROUSER_GLSL}
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
 void hangTrunk(mat4 T, inout vec3 move, inout vec3 nrm) {
   if (trunk < 0.5) return;
-  vec3 n = vec3(0.0);
+  vec3 n = vec3(0.0), hung_ = vec3(0.0);
   int row = ${s.trunk?.first ?? 0} + (int(trunk + 0.5) - 1) * ${(s.trunk?.poses.length ?? 0) * 2};
   for (int k = 0; k < 4; k++) if (T[1][k] > 0.0) {
     int i = row + int(T[0][k] + 0.5) * 2;
     vec4 m = T[1][k] * sleeveTexel(i);
-    move += m.xyz; vFold += m.w;
+    move += m.xyz; vFold += m.w; hung_ += m.xyz;
     n += T[1][k] * sleeveTexel(i + 1).xyz;
   }
+  // (a goalie's lies taut over his chest protector: the hollows a skater has beside his chest are not there)
+  float hard_ = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w;
+  float taut_ = 0.85 * step(0.5, hard_) * step(hard_, 0.9) * max(smoothstep(3.9, 4.4, position.y), smoothstep(-0.05, 0.3, position.z)) * (1.0 - smoothstep(0.72, 0.95, abs(position.x)));
+  move -= taut_ * hung_; vFold *= 1.0 - taut_; n *= 1.0 - taut_;
   nrm = normalize(nrm + n);
 }
 void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
@@ -141,6 +145,6 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
     shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); ${legs(slot, 'sleeveN')} transformed += sleeveMove;`)
   }
-  m.customProgramCacheKey = () => `sleeve-depth-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
+  m.customProgramCacheKey = () => `sleeve-depth2-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
   return m
 }

@@ -6,10 +6,12 @@
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
+import { squareChest } from './goalieChest'
+import { withWeb } from './goalieWeb'
 import { stiffPads } from './goaliePads'
 
 /** How far his sweater's body and sleeves are let out over the padding (ft), the hem more, or he is a barrel; how much of the front hem hangs from his belly instead of his hips (share); and what is drawn in: his upper arms, or they are a strongman's; his legs inside the pads, his skull inside the mask, his forearms inside blocker and catcher (shares). */
-export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.55, sleeve: 0, arm: 0, hips: 0.2, thigh: 0.42, shin: 0.45, sock: 0.92, skull: 0.3, cuff: 0.12 }
+export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.9, sleeve: 0, arm: 0, hips: 0.2, thigh: 0.42, shin: 0.45, sock: 0.92, skull: 0.3, cuff: 0.12 }
 
 /** Which points of a run of triangles to keep, by a test on all three corners. */
 export function pick(start: number, count: number, keep: (i: number) => boolean): number[] {
@@ -41,7 +43,8 @@ export function join(parts: Part[], man: AthleteTemplate) {
   return { position, normal, uv, uvOwn, weight, bone, groups, roles, row }
 }
 
-export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): AthleteTemplate {
+export function wholeGoalie(man: AthleteTemplate, bare: AthleteTemplate): AthleteTemplate {
+  const today = withWeb(bare)
   const own = man.uvOwn!, group = (t: AthleteTemplate, g: OwnerGroup) => t.groups!.find((q) => q.group === g)!
   const cloth = group(man, 'clothes'), gear = group(man, 'gear'), worn = group(today, 'gear')
   const parts: Part[] = [
@@ -72,6 +75,7 @@ export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): Athle
   letOut(position, normal, uvOwn, groups[0]!.count, man.joints.neck?.y ?? 5.4)
   const f = man.follow!
   if (today.joints.shin_L) stiffPads(position, weight, bone, groups[2]!.start, groups[2]!.count, today.joints.shin_L.y, uvOwn)
+  squareChest(position, normal, 0, groups[0]!.count, (i) => uvOwn[i * 2]! < 0.6665)
   hangFront(position, uvOwn, groups[0]!.count, weight, bone, f.names)
   drawIn(position, uvOwn, groups[0]!.count, groups[1]!, f.joints[f.names.indexOf('LeftLowerArm')]!, f.joints[f.names.indexOf('LeftHand')]!)
   return {
