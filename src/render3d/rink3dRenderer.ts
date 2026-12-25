@@ -48,6 +48,7 @@ import {
   extractCues,
   cameraTargetFor,
   overheadFraming,
+  OVERHEAD_FOLLOW,
   endzoneChooseEnd,
   puckCarriedOffset,
   puckTrackStep,
@@ -346,7 +347,7 @@ const CAMERA_TUNING: Record<CameraPreset, { tauX: number; tauZ: number; maxFocus
   director: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   action: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
   helmet: { tauX: 0.4, tauZ: 1.0, maxFocusSpeed: 60, springHL: 0.45 },
-  overhead: { tauX: 1.2, tauZ: 1.2, maxFocusSpeed: 30, springHL: 1.5 },
+  overhead: OVERHEAD_FOLLOW,
   endzone: { tauX: 0.6, tauZ: 0.6, maxFocusSpeed: 80, springHL: 0.5 },
   follow: { tauX: 0.45, tauZ: 0.45, maxFocusSpeed: 90, springHL: 0.45 },
 }
@@ -2672,11 +2673,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         polygonOffset: true, polygonOffsetFactor: -3,
       })
     this.puckGlowRing = new THREE.Mesh(flat(0.58), markMat(0.75))
-    this.puckGlowRing.renderOrder = 2
+    this.puckGlowRing.renderOrder = 1.6 // (under the near boards where they open, arena.ts: drawn after them it was cut off at their foot)
     this.scene.add(this.puckGlowRing)
     this.carrierRing = new THREE.Mesh(flat(0.8), markMat(0.85))
     ;(this.carrierRing.material as THREE.MeshBasicMaterial).color.setHex(0xffbf1f)
-    this.carrierRing.renderOrder = 2
+    this.carrierRing.renderOrder = 1.6
     this.carrierRing.visible = false
     this.scene.add(this.carrierRing)
     // (how much of them shows is up to the camera that draws, whichever it is: a harness's own never saw the old fade)
@@ -6808,7 +6809,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const rem = Math.max(0, cue.absT - absT)
       arr = (this.arrive !== null && this.arrive.id === carrierId && this.arrive.absT === cue.absT)
         // (a puck already his and on his blade stays there: the sim lets his own pass go a substep before its event)
-        || ((this.puck.key !== carrierId || (cue.kind === 'shot' && blade === null)) && Math.hypot(meet.x - puckWx, meet.z - puckWz) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_FTS) * rem + ARRIVE_FT && Math.hypot(meet.x - this.puck.x, meet.z - this.puck.z) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_MAX_FTS) * rem + ARRIVE_FT)
+        // (a tip is always brought in: the puck may still be marked as his from a touch just before, and then it lay on the ice two feet off him)
+        || ((cue.shotType === 'tip' || this.puck.key !== carrierId || (cue.kind === 'shot' && blade === null)) && Math.hypot(meet.x - puckWx, meet.z - puckWz) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_FTS) * rem + ARRIVE_FT && Math.hypot(meet.x - this.puck.x, meet.z - this.puck.z) <= (cue.shotType === 'tip' ? TIP_MAX_FTS : ARRIVE_MAX_FTS) * rem + ARRIVE_FT)
     }
     this.arrive = arr && cue !== null ? { id: cue.actorId, absT: cue.absT } : null
     // the target below is already the drawn spot (a run-in, a wait): no handoff correction rides on top of it
@@ -10275,7 +10277,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const rawX = dead ? dead.x : this.puck.x
     const rawZ = dead ? dead.z : this.puck.z
     // the zone-framed broadcast shot keeps a tighter band (its frame is ~80 ft)
-    const committedX = softDeadzone(rawX, this.playFocusX, this.camPreset === 'broadcast' ? 4 : PLAY_FOCUS_DEADZONE_X)
+    const soon = this.camPreset === 'overhead' && !dead ? this.timeline?.sampleAt(this.clockPos + OVERHEAD_FOLLOW.aheadS) : null
+    const committedX = softDeadzone(soon ? normXtoWorld(soon.puck.x) : rawX, this.playFocusX, this.camPreset === 'broadcast' ? 4 : PLAY_FOCUS_DEADZONE_X)
     const committedZ = softDeadzone(rawZ, this.playFocusZ, PLAY_FOCUS_DEADZONE_Z)
 
     // ── Layer 2: slow EMA toward the committed point ─────────────────────────
