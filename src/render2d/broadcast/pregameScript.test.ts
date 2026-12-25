@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { GameStream } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { directBroadcast, openForWatchMode, KEY_OPEN_MS } from './director'
-import { rookieOf, runningOrder, showGraphics } from './pregameScript'
+import { aboutWhom, rookieOf, runningOrder, showGraphics } from './pregameScript'
 
 const man = (id: string, side: 'home' | 'away', position: string, g: number, a: number, line = `${g} G · ${a} A · ${g + a} P`) => ({ id, name: `First ${id}`, side, position, seasonLine: line, seasonGoals: g, seasonAssists: a })
-const debut: BroadcastStoryline = { id: 'debut:h2', kind: 'debut', side: 'home', playerId: 'h2', title: 'NHL DEBUT', detail: 'First h2 plays his first NHL game', priority: 90 }
+const debut: BroadcastStoryline = { id: 'debut:h2', kind: 'debut', side: 'home', playerId: 'h2', title: 'DEBUT', detail: 'First h2 plays his first big-league game', priority: 90 }
 const ctx = (over: Partial<BroadcastContext> = {}): BroadcastContext => ({
   gameKey: '2026:12:HOM:AWY', year: 2026, playoff: false, arenaName: 'Harbour Centre', homeTeamId: 'HOM', awayTeamId: 'AWY',
   homeName: 'Harbour Kings', awayName: 'Valley Wolves', homeAbbr: 'HAR', awayAbbr: 'VAL', homeColors: { primary: 1, secondary: 2 }, awayColors: { primary: 3, secondary: 4 },
@@ -42,6 +42,14 @@ describe('the pregame show script', () => {
   it('changes its order from night to night', () => {
     const orders = new Set(Array.from({ length: 12 }, (_, s) => showGraphics(ctx(), stream, 'full', s * 7919).map((q) => (q.data.kind === 'headToHead' ? q.data.title : q.data.kind)).join()))
     expect(orders.size).toBeGreaterThan(3)
+  })
+  it('tells the cameras when each card is up and whom it is about', () => {
+    const c = ctx({ storylines: [{ ...debut, id: 'milestone:a1', kind: 'milestone' as BroadcastStoryline['kind'], side: 'away', playerId: 'a1', title: 'MILESTONE WATCH' }] })
+    const plan = directBroadcast(stream, c, { presentation: 'full', staged: true }), cards = plan.show!.cards!
+    const up = plan.pregame.filter((q) => 'data' in q)
+    expect(cards.length).toBe(up.length)
+    expect(cards.map((q) => q.ids)).toContainEqual(['a1'])
+    expect(aboutWhom({ kind: 'headToHead', title: 'In goal tonight', awayId: 'ag', homeId: 'hg', rows: [] })).toEqual(['ag', 'hg'])
   })
   it('is only there for the 3D view, scaled to the watch mode', () => {
     const c = ctx({ storylines: [debut] }), flat = directBroadcast(stream, c, { presentation: 'full' })
