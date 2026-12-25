@@ -139,6 +139,12 @@ describe('the skating core', () => {
       expect(rides(skate(id, 3, () => -4, () => 0, { v0: 22 }).slice(75))).toBeGreaterThan(0.9)
     }
   })
+  it('sets off from a stand, turning or not, without his hips or his head being pulled down', () => {
+    for (const id of ['s1', 's3', 's4']) for (const turn of [0, 3.5]) for (const facing of [0, 1.5, 3]) {
+      const rows = skate(id, 2.6, (t, v) => (t < 1 ? 0 : 26 * (1 - v / 24)), (t) => (t > 0.8 && t < 1.8 ? turn : 0), { facing })
+      expect(Math.max(...rows.slice(2).map((r, k) => Math.abs(r.hip - 2 * rows[k + 1]!.hip + rows[k]!.hip) * 3600 * 0.3048))).toBeLessThan(25)
+    }
+  })
   it('two men given the same skate are not in step', () => {
     const other = skate('p9', 5, (t, v) => (t < 0.3 ? 0 : 14 * (1 - v / 29)))
     const d = rush.map((r, i) => Math.abs(r.knee.L - other[i]!.knee.L)).slice(120)

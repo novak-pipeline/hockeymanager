@@ -21,7 +21,7 @@ interface Foot { x: number; z: number; yaw: number; lift: number; q: THREE.Quate
 interface Stance { who: string; x: number; z: number; hold: number; feet: Record<Side, Foot> | null }
 
 const _hip = new THREE.Vector3(), _knee = new THREE.Vector3(), _ank = new THREE.Vector3(), _at = new THREE.Vector3(), _hint = new THREE.Vector3(), _pole = new THREE.Vector3()
-const _fq = new THREE.Quaternion(), _p = new THREE.Quaternion(), _wt = new THREE.Quaternion(), _ws = new THREE.Quaternion(), _turn = new THREE.Quaternion(), _was = new THREE.Quaternion()
+const _fq = new THREE.Quaternion(), _p = new THREE.Quaternion(), _wt = new THREE.Quaternion(), _ws = new THREE.Quaternion(), _turn = new THREE.Quaternion(), _was = new THREE.Quaternion(), _boot = new THREE.Quaternion()
 const _up = new THREE.Vector3(0, 1, 0)
 
 /** Where a rise of `sm` stands at `y` (0..1): a skate already off the ice joins a step where it is. */
@@ -88,17 +88,19 @@ export class TieStance {
         if (f.step >= 1) f.step = -1
       }
       f.lift = lift
-      this.leg(rig, h, f, lift, w)
+      this.leg(rig, h, f, lift, w, n.q, sm(1 - share))
     }
   }
 
-  private leg(rig: AthleteRig, h: Side, f: Foot, lift: number, w: number): void {
+  private leg(rig: AthleteRig, h: Side, f: Foot, lift: number, w: number, to: THREE.Quaternion, back: number): void {
     const d = rig.dims, foot = rig.bones[`foot_${h}`]
     _ank.setFromMatrixPosition(foot.matrixWorld)
     // (the boot as it stood, eased in from the one the pose has)
     foot.getWorldQuaternion(_was)
-    _fq.copy(_was).slerp(f.q, w)
-    _at.set(0, d.skate, 0).applyQuaternion(f.q)
+    // (and righted as the core takes him back: the two agree on the spot, not on how far the boot is tipped over, and his ankle jumped)
+    _boot.copy(f.q).slerp(to, back)
+    _fq.copy(_was).slerp(_boot, w)
+    _at.set(0, d.skate, 0).applyQuaternion(_boot)
     _at.set(f.x + _at.x, _at.y + lift, f.z + _at.z)
     _at.lerpVectors(_ank, _at, w)
     legTo(rig, h, _at, _fq)
@@ -106,7 +108,7 @@ export class TieStance {
 }
 
 /** His leg to an ankle at `at` (world) with the boot as `fq` has it, his knee on the side it is on. Moves `at` within his reach. */
-function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion): void {
+export function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion): void {
   const B = rig.bones, d = rig.dims, thigh = B[`thigh_${h}`], shin = B[`shin_${h}`], foot = B[`foot_${h}`]
   _hip.setFromMatrixPosition(thigh.matrixWorld)
   _knee.setFromMatrixPosition(shin.matrixWorld)
