@@ -42,6 +42,14 @@ const TORSO = { a: 0.96, b: 0.74, z: 0.02 }
 const GRIP = new V(-0.0716, -0.5299, -0.0094), AXIS = new V(-0.0606, 0.2648, -0.9624).normalize()
 /** A glove turns onto the shaft as it really lies in the hand, this far at most (rad), and lets go of it between these gaps (ft). */
 const SEAT = { most: 0.75, held: 0.45, free: 0.8 }
+/** A hand lets go of the stick, or takes hold of it, in no less than this (s): the way from the shaft to the end of his own arm is up to a foot. */
+const GRASP_S = 0.22
+/** ...and goes no quicker than this over our hand to the shaft (ft/s): a stick drawn out of it in one picture does not take the glove along. */
+const PULL_FTS = 12
+/** ...nor turns onto its line quicker than this (rad/s). */
+const LAY_RADS = 10
+/** How quickly his elbow goes over to a better place (1/s, a spring that does not swing past): of two good ones now this is a little better, now that. */
+const SWING_W = 25
 /** What a wrist does before it costs him: sines of its bend to the thumb's or little finger's side and to palm or back; and what more costs. */
 const WRIST = { side: 0.34, flex: 0.8, sideCost: 3.2, flexCost: 1.6, backCost: 2 }
 /** A hand that holds nothing: its turn and bends come in softly from the first number and never pass the second (rad). */
@@ -74,7 +82,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly p: THREE.Vector3[]
   private readonly limbs: Limb[]
   /** Each hand's own seat on the shaft, and how it is turned with it. */
-  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; rides: number[] }>
+  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; /** 0 on the stick, 1 let go of, on its way between. */ gone: number; /** how far the glove is moved over our hand, to the shaft */ pull: THREE.Vector3; /** and how it is turned over it, onto the shaft's line */ lay: THREE.Quaternion; /** his elbow's swing from ours, and how fast it goes */ swing: [number, number]; rides: number[] }>
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
@@ -93,8 +101,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     if (n) { this.memory ??= [new SleeveMemory(n), new SleeveMemory(n)]; this.due += dt }
   }
   private again = false
-  /** A cut, a seek, or nobody saw him: his sleeves have the shape his arms ask for, in the very next picture too. */
-  forget(): void { this.memory?.forEach((m) => m.forget()); this.again = true }
+  /** A cut, a seek, or nobody saw him: his sleeves have the shape his arms ask for, in the very next picture too, and his hands and elbows are where they belong. */
+  forget(): void { this.memory?.forEach((m) => m.forget()); this.again = true; this.since = Infinity }
   /** Snow on his boots, snow on his clothes, sweat (manWear.ts), 0 to 1 each, and a number of his own. */
   readonly worn = new Float32Array(4)
   private empty = false
@@ -104,6 +112,15 @@ export class FollowSkeleton extends THREE.Skeleton {
   static begin(): void { FollowSkeleton.now = ++FollowSkeleton.count }
   static end(): void { FollowSkeleton.now = 0 }
   private seen = 0
+  /** Game time since his bones were last worked out (s). Infinite until somebody ticks him, and for a new man: he is taken as he stands. */
+  private since = Infinity
+  private who: string | null = null
+  /** A hand is on its way onto the stick or off it, or an elbow to its place. */
+  private grasping = false
+  /** The game time this working out covers. */
+  private step = Infinity
+  /** One picture's game time, for what a hand does over time. Once a picture; a man nobody ticks (the bench) has each pose by itself. */
+  tick(dt: number, who: string | null): void { this.since = who === this.who ? this.since + Math.max(0, dt) : Infinity; this.who = who }
   /** 0..1: this glove is AT something (a shoulder, a bottle): it keeps its place when his arm is shorter than ours. */
   readonly placed = { L: 0, R: 0 }
   private readonly placedWas = { L: 0, R: 0 }
@@ -141,7 +158,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (const h of this.fast) if (h) { const e = h[1].elements; e[3] = e[7] = e[11] = 0; e[15] = 1 }
     this.lay = this.at.map((a) => new M().makeTranslation(-a.x, -a.y, -a.z))
     this.limbs = []
-    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
+    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, gone: 0, pull: new V(), lay: new Q(), swing: [0, 0], rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
     const id = (n: string): number => this.id.get(n)!
     for (const [side, k, s] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) for (const arm of [true, false]) {
       const [a, b, c] = (arm ? ['UpperArm', 'LowerArm', 'Hand'] : ['UpperLeg', 'LowerLeg', 'Foot']).map((n) => id(side + n)) as [number, number, number]
@@ -257,7 +274,13 @@ export class FollowSkeleton extends THREE.Skeleton {
         const k = Math.exp(-(deep * 26 + bend + t * t * 0.55) * 7)
         sum += t * k; w += k
       }
-      const t = sum / w
+      const want = sum / w, sw = seat!.swing
+      if (this.step === Infinity) { sw[0] = want; sw[1] = 0 } else {
+        const y = sw[0] - want, v = (sw[1] + SWING_W * y) * this.step, e = Math.exp(-SWING_W * this.step)
+        sw[0] = want + (y + v) * e; sw[1] = (sw[1] - SWING_W * v) * e
+        if (Math.abs(sw[0] - want) > 0.002) this.grasping = true
+      }
+      const t = sw[0]
       E.multiplyScalar(Math.cos(t)).addScaledVector(H, Math.sin(t))
     }
     G.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out)
@@ -345,14 +368,24 @@ export class FollowSkeleton extends THREE.Skeleton {
     E.copy(this.p[stick]!).sub(p).applyQuaternion(R)
     // (the place on the shaft nearest the middle of his fist)
     E.addScaledVector(C, T.subVectors(A, E).dot(C)).sub(A)
-    const on = 1 - smooth(SEAT.held, SEAT.free, E.length()), angle = Math.acos(Math.min(1, C.dot(D)))
+    // (how far gone from it: at once by where the hand is, but over a while. The stick is often drawn out of a hand in one picture)
+    const gone = Math.min(1, Math.max(0, (E.length() - SEAT.held) / (SEAT.free - SEAT.held))), most = this.step / GRASP_S
+    h.gone += Math.max(-most, Math.min(most, gone - h.gone))
+    if (h.gone !== gone) this.grasping = true
+    const on = 1 - smooth(0, 1, h.gone), angle = Math.acos(Math.min(1, C.dot(D)))
     h.free = this.bareHands ? 0 : 1 - on
-    if (on === 0) return
+    E.multiplyScalar(1 - smooth(0, 1, gone)).sub(h.pull)
+    const far = E.length(), step = PULL_FTS * this.step
+    if (far > step) { E.multiplyScalar(step / far); this.grasping = true }
+    h.pull.add(E)
     Q2.setFromUnitVectors(D, C)
     R.identity().slerp(Q2, on * Math.min(1, SEAT.most / Math.max(angle, 1e-4)))
+    const turn = h.lay.angleTo(R), round = LAY_RADS * this.step
+    if (turn > round) { h.lay.slerp(R, round / turn); this.grasping = true } else h.lay.copy(R)
+    R.copy(h.lay)
     h.q.multiply(R)
     T.copy(A).applyQuaternion(R)
-    h.m.multiply(B2.makeRotationFromQuaternion(R).setPosition(T.subVectors(A, T).addScaledVector(E, on)))
+    h.m.multiply(B2.makeRotationFromQuaternion(R).setPosition(T.subVectors(A, T).add(h.pull)))
   }
 
   /** Whether he has moved since he was last worked out: the reflection in the ice and the picture ask for the same pose. */
@@ -377,8 +410,10 @@ export class FollowSkeleton extends THREE.Skeleton {
     if (picture !== 0 && this.seen === picture) return
     this.seen = picture
     const F1 = this.finger, F0 = this.fingerWas, P1 = this.placed, P0 = this.placedWas, turned = F1.L !== F0.L || F1.R !== F0.R || P1.L !== P0.L || P1.R !== P0.R
-    if (!this.moved() && !turned && !this.again) return
-    this.again = false
+    // (time in which he stood still is spent: saved up, it let go of the stick in one picture)
+    if (!this.moved() && !turned && !this.again && !(this.grasping && this.since > 0)) { if (this.since < Infinity) this.since = 0; return }
+    this.again = this.grasping = false
+    this.step = this.since
     F0.L = F1.L; F0.R = F1.R; P0.L = P1.L; P0.R = P1.R
     super.update()
     const id = this.id, W = this.mesh.matrixWorld
@@ -387,6 +422,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     this.empty = !!this.follow.loose
     this.bones.forEach((b, i) => { B.multiplyMatrices(I, b.matrixWorld); B.decompose(this.p[i]!, this.q[i]!, S); if (b.name === 'stick' && S.x < 0.01) this.empty = true })
     this.stretch.arm = this.stretch.leg = 1
+    if (this.since < Infinity || this.who !== null) this.since = 0
     for (const h of this.seats) this.seat(h)
     for (let i = 0; i < this.fast.length; i++) {
       const h = this.fast[i]

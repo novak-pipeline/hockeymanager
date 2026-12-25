@@ -79,3 +79,18 @@ both wrists half a foot in one picture (hand jerks 0.2 -> 19 a minute: always ru
 **A bench man's arm on its way down from the boards** (`PASS` in benchArms.ts): turned to watch, his inner arm has no room on the boards and is drawn part of the way down to hanging. Only the two ends of that way were clear of him; half way his glove was in his belly (all five leaning men of a side at once). It now goes out to its own side until it is clear.
 The bench man's arms were solved for boards BEHIND him: the renderer gave the way across them with the wrong sign (since 1634d4a2), and the tests, which make their own boards, had it right. The hand in his belly and the elbow like a wing both came from that. With the sign right the two forearms met on the ledge, one through the other, on men turned one way (in the game they always stand turned .65 to .82 to one side or the other). So the arm nearer the boards carries him and the other hangs behind the ledge (`ASIDE`, `BEHIND`), getting there on an arc round his shoulder.
 And the drawn glove hung .1 to .4 ft over the ledge while our wrist was on it: a glove that holds nothing is drawn at the end of the drawn man's own arm. One that rests on something has to say so (`rig.place`), as the bottle and the shoulder pat do.
+
+**An elbow over the shoulder in a pass (seed 12, p42 21.9 to 22.3, p18 33.4 to 34.1): the glove's place, not the elbow.** `elbowOut` has the last
+word there and takes the least bad place: at its high elbow the wrist is bent 66 to 82 degrees, and at the best one below the shoulder mostly 95 to 120. So a
+dearer shoulder in `armWants` only moves the fault into the wrist. The pass holds the top glove in front of the middle of his chest (0 to 0.2 ft from the
+middle on p18, 0.4 to 0.7 on p42, 0.5 to 0.8 over the chest bone; about 0.9 to the side in a carry). Rolling the glove 40 degrees round the shaft helps by
+half or more in most pictures and not enough on p18. Looked at and left: in `followArm` the elbow eases the short way through his chest and stands at the
+limit's edge for as long as it wants across. True, but sending it round the open side changed neither moment.
+
+**One-picture jumps of the drawn glove and elbow (`follow.ts`, `tick`).** The drawn man was worked out from each pose by itself. Whether a glove is on the
+stick was read off its distance to the shaft (`SEAT`), and between held and free lies the way to the end of his own, shorter arm: up to a foot, crossed in one
+picture, both ways. And of two places for his elbow that cost about the same, now one was a little better, now the other. He has a clock now (`rig.tick`, once
+a picture, every man on the ice): letting go and taking hold take `GRASP_S`, the glove goes and turns to the shaft no quicker than `PULL_FTS` and `LAY_RADS`,
+and the elbow goes over on a spring (`SWING_W`). A man nobody ticks (the bench) and a new man in the same rig are taken as they stand.
+**Measuring the drawn arm:** call `skeleton.update()` first, then `armBones(h, true)` times `mesh.matrixWorld`. Without the update a page that does not draw reads
+old bones and then a leap: 8000 ft/s2 that was not there.
