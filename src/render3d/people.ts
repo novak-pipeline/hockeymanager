@@ -1,5 +1,5 @@
 /**
- * The people in the building (assets/people.bin, modelled and draped by scripts/blender/arena/people.py): fourteen fans in
+ * The people in the building (assets/people.bin, modelled and draped by scripts/blender/arena/people.py): sixteen fans in
  * 39 poses, as tables the graphics card reads. Two ways to draw them, so near and far are the same crowd:
  *
  *   crowdBodies.ts  real meshes for whoever is near the lens; a fan moves from pose to pose
@@ -24,7 +24,7 @@ interface PersonHeader {
   rest: number
   pos: number
   nrm: number
-  spec: { h: number; top: Top; hair: string; hat?: string; beard?: boolean; glasses?: boolean; fem?: boolean; old?: boolean; kid?: boolean; scarf?: boolean }
+  spec: { h: number; top: Top; hair: string; hat?: string; beard?: boolean; glasses?: boolean; fem?: boolean; old?: boolean; mid?: boolean; kid?: boolean; scarf?: boolean }
 }
 
 export interface Person {
@@ -260,6 +260,11 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
     // locks: light and dark strands running back from the forehead and down
     mat.z = 1.0;
     float a = atan(r.x - 0.04, 0.38 - r.z), k = 0.5 + 0.5 * sin(a * 47.0 + 3.0 * r.y), l = 0.5 + 0.5 * sin(a * 113.0 - 5.0 * r.y + 1.7);
+    // (long hair falls from its parting to both sides)
+    if (kind.z > 2.5) {
+      float up = smoothstep(5.6, 5.76, r.y), z = r.z * 1.4 + 0.25 * r.y;
+      k = mix(k, 0.5 + 0.5 * sin(z * 61.0 + 0.8 * sin(ax * 7.0)), up); l = mix(l, 0.5 + 0.5 * sin(z * 137.0 + 1.7), up);
+    }
     ink = 0.42 * k * k + 0.24 * l * l - 0.04; // (below 0 = a light strand)
   }
   else if (region < 3.5) { mat.w = 1.0; ink = 0.3 * step(abs(ax - 0.52), 0.012) * step(r.y, 2.9); }
@@ -274,30 +279,32 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
   else {
     mat.y = 1.0;
     float hair = 0.0;
-    bool man = kind.w < 0.5 || (kind.w > 1.5 && kind.w < 2.5);
+    float age = floor(kind.w * 0.5 + 0.01); // 0 grown, 1 old, 2 a child, 3 in middle age
+    bool fem = kind.w - 2.0 * age > 0.5, kid = age > 1.5 && age < 2.5, man = !fem && !kid;
+    float soft = man ? 1.0 : kid ? 0.35 : 0.6;
     if (r.z > 0.08) {
       vec2 e = vec2(ax - 0.098, r.y - 5.528);
       // the socket's shade, the sides of the nose, the hollow of the cheek, the fold from the nose to the mouth
-      ink = 0.2 * (1.0 - smoothstep(0.5, 1.9, length(e / vec2(0.052, 0.03))));
-      ink = max(ink, 0.12 * (1.0 - smoothstep(0.0, 0.022, abs(ax - 0.048 - 0.05 * (5.5 - r.y)))) * smoothstep(5.38, 5.42, r.y) * smoothstep(5.54, 5.48, r.y));
-      ink = max(ink, 0.10 * (1.0 - smoothstep(0.0, 0.016, abs(ax - 0.06 - 0.35 * (5.4 - r.y)))) * step(5.30, r.y) * step(r.y, 5.4));
+      ink = 0.2 * soft * (1.0 - smoothstep(0.5, 1.9, length(e / vec2(0.052, 0.03))));
+      ink = max(ink, 0.12 * soft * (1.0 - smoothstep(0.0, 0.022, abs(ax - 0.048 - 0.05 * (5.5 - r.y)))) * smoothstep(5.38, 5.42, r.y) * smoothstep(5.54, 5.48, r.y));
+      ink = max(ink, 0.10 * soft * (1.0 - smoothstep(0.0, 0.016, abs(ax - 0.06 - 0.35 * (5.4 - r.y)))) * step(5.30, r.y) * step(r.y, 5.4));
       // the eye between its lids: a lash line, the iris, a dull white
       float lidY = 0.0175 * (1.0 - (e.x * e.x) / 0.00185);
       vec2 ir = e - vec2(0.019 * gazeX * sign(r.x), 0.0025 + 0.006 * gazeY);
       if (blink > 0.5) ink = max(ink, 0.7 * (1.0 - smoothstep(0.002, 0.006, abs(e.y + 0.4 * lidY))) * step(abs(e.x), 0.043));
       else if (abs(e.x) < 0.043 && e.y < lidY + 0.004 && e.y > -0.62 * lidY) {
-        if (e.y > lidY - 0.0035) ink = 0.82;
+        if (e.y > lidY - (fem ? 0.0055 : kid ? 0.0025 : 0.0035)) ink = 0.82;
         else if (length(ir) < 0.0165) ink = length(ir) < 0.0075 ? 0.96 : 0.76 + 0.14 * luck;
         else { mat = vec4(1.0, 1.0, 1.0, 0.0); ink = 0.26 + 0.24 * smoothstep(0.0, lidY, e.y); }
       }
       else ink = max(ink, 0.24 * (1.0 - smoothstep(0.0, 0.005, abs(e.y - lidY - 0.012))) * step(abs(e.x), 0.04));
       // the brows: hair, thicker on a man, thinning outward
-      float bx = e.x + 0.004, wide = (man ? 0.0125 : 0.0068) * (0.8 + 0.5 * luck) * (1.0 - smoothstep(-0.02, 0.066, bx) * 0.6);
-      hair = max(hair, 0.72 * (1.0 - smoothstep(wide * 0.6, wide * 1.25, abs(r.y - 5.597 + 4.2 * bx * bx - 0.06 * bx))) * step(abs(bx), 0.062));
+      float bx = e.x + 0.004, wide = (man ? 0.0125 : kid ? 0.0055 : 0.0062) * (0.8 + 0.5 * luck) * (1.0 - smoothstep(-0.02, 0.066, bx) * 0.6);
+      hair = max(hair, (kid ? 0.45 : 0.72) * (1.0 - smoothstep(wide * 0.6, wide * 1.25, abs(r.y - 5.597 + 4.2 * bx * bx - 0.06 * bx))) * step(abs(bx), 0.062));
       if (length((vec2(ax - 0.024, r.y - 5.404)) / vec2(0.013, 0.007)) < 1.0) ink = 0.62;
       // the mouth: a line that is darkest in the corners, a little shade under the lip
       float lips = length(vec2(r.x, r.y - 5.316) / vec2(0.07, r.y > 5.316 ? 0.021 : 0.026));
-      ink = max(ink, 0.14 * (1.0 - smoothstep(0.75, 1.05, lips)));
+      ink = max(ink, (fem && !kid ? 0.2 + 0.16 * luck : 0.14) * (1.0 - smoothstep(0.75, 1.05, lips)));
       ink = max(ink, (0.42 + 0.2 * smoothstep(0.03, 0.065, ax)) * (1.0 - smoothstep(0.0015, 0.005, abs(r.y - 5.3165 + 0.9 * ax * ax))) * step(ax, 0.069));
       ink = max(ink, 0.16 * (1.0 - smoothstep(0.3, 1.0, length(vec2(r.x, r.y - 5.276) / vec2(0.05, 0.013)))));
     }
@@ -312,13 +319,14 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
     // the scalp shows its hair, thinning out into the skin along the hairline
     if (kind.z > 0.5) {
       float over = r.y - hairline(degrees(atan(ax, r.z + 0.05))) + 0.006 * sin(r.x * 57.0 + r.z * 40.0) + 0.004 * sin(r.x * 121.0 - r.z * 60.0);
-      hair = max(hair, 0.95 * smoothstep(-0.026, 0.02, over) * (kind.z > 1.5 ? 1.0 - smoothstep(5.66, 5.72, r.y) : 1.0));
+      hair = max(hair, 0.95 * smoothstep(-0.026, 0.02, over) * (kind.z > 1.5 && kind.z < 2.5 ? 1.0 - smoothstep(5.66, 5.72, r.y) : 1.0));
     }
     // an old face: the brow's lines, the folds beside the mouth, under the eyes
-    if (kind.w > 1.5 && r.z > 0.1) {
-      ink = max(ink, 0.17 * step(5.63, r.y) * step(r.y, 5.74) * smoothstep(0.3, 0.5, abs(fract(r.y / 0.036) - 0.5)) * step(ax, 0.16));
-      ink = max(ink, 0.24 * (1.0 - smoothstep(0.0, 0.014, abs(ax - 0.072 - 0.5 * (5.42 - r.y)))) * step(5.26, r.y) * step(r.y, 5.42));
-      ink = max(ink, 0.18 * (1.0 - smoothstep(0.0, 0.012, abs(r.y - 5.482 + 2.0 * (ax - 0.1) * (ax - 0.1)))) * step(abs(ax - 0.1), 0.05));
+    if (age > 0.5 && !kid && r.z > 0.1) {
+      float worn = age > 1.5 ? 0.5 : 1.0;
+      ink = max(ink, worn * 0.17 * step(5.63, r.y) * step(r.y, 5.74) * smoothstep(0.3, 0.5, abs(fract(r.y / 0.036) - 0.5)) * step(ax, 0.16));
+      ink = max(ink, worn * 0.24 * (1.0 - smoothstep(0.0, 0.014, abs(ax - 0.072 - 0.5 * (5.42 - r.y)))) * step(5.26, r.y) * step(r.y, 5.42));
+      ink = max(ink, worn * 0.18 * (1.0 - smoothstep(0.0, 0.012, abs(r.y - 5.482 + 2.0 * (ax - 0.1) * (ax - 0.1)))) * step(abs(ax - 0.1), 0.05));
     }
     mat = mix(mat, vec4(0.0, 0.0, 1.0, 0.0), hair);
     ink *= 1.0 - hair;
@@ -376,8 +384,8 @@ void turnHead(inout vec3 p, inout vec3 n, vec3 head, vec3 rest, float region, fl
 export const OUT_FT = `
 float outOfRink(vec2 p) { vec2 q = max(abs(p) - vec2(72.0, 14.5), 0.0); return length(q) - 28.0; }`
 
-/** What he wears; a beard (1), a man's chin (0) or a smooth one (-1); hair on his scalp: none, all of it, a ring of it; a woman + twice old. */
-export const kindOf = (p: Person): THREE.Vector4 => new THREE.Vector4(TOP_IX[p.spec.top], p.spec.beard ? 1 : p.spec.fem || p.spec.kid ? -1 : 0, p.spec.hair === 'bald' ? 0 : p.spec.hair === 'horseshoe' ? 2 : 1, (p.spec.fem ? 1 : 0) + (p.spec.old ? 2 : 0))
+/** What he wears; a beard (1), a man's chin (0) or a smooth one (-1); hair on his scalp: none, all of it, a ring of it (2), long and parted (3); a woman + twice her age (0 grown, 1 old, 2 a child, 3 in middle age). */
+export const kindOf = (p: Person): THREE.Vector4 => new THREE.Vector4(TOP_IX[p.spec.top], p.spec.beard ? 1 : p.spec.fem || p.spec.kid ? -1 : 0, p.spec.hair === 'bald' ? 0 : p.spec.hair === 'horseshoe' ? 2 : p.spec.hair === 'long' || p.spec.hair === 'bob' ? 3 : 1, (p.spec.fem ? 1 : 0) + (p.spec.old ? 2 : p.spec.kid ? 4 : p.spec.mid ? 6 : 0))
 
 // ── the bowl's cards ─────────────────────────────────────────────────────────────────────────
 /** A pose on the cards, and how far his head is turned in it (rad, to his left). */

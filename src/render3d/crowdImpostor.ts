@@ -378,7 +378,7 @@ export class Wardrobe {
     // (hair goes with the skin: straw and red only on the fair, near black on the dark)
     const tone = Math.min(SKIN_TONES.length - 1, Math.floor(rng() ** 1.25 * SKIN_TONES.length))
     // (under white lamps a swatch comes out as chalk: a little warmer and deeper)
-    const skin = this.of(SKIN_TONES[tone]!), hair = this.of(v.old ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(tone < 3 ? HAIR : tone < 5 ? HAIR_BROWN : HAIR_DARK))
+    const skin = this.of(SKIN_TONES[tone]!), hair = this.of(v.old || (v.mid && rng() < 0.3) ? pick(GREY_HAIR) : v.bald ? 0x6d6d6d : pick(tone < 3 ? HAIR : tone < 5 ? HAIR_BROWN : HAIR_DARK))
     skin.g *= 0.93; skin.b *= 0.88
     const hat = team !== 0 && rng() < 0.7 ? this.of(pickMix(mix, rng()), 0.12) : this.of(pick(HEADWEAR), 0.5)
     // no two sweaters are the same red: new ones, washed-out ones, one in the shade of a man leaning over him. (Without it a
@@ -392,9 +392,9 @@ export class Wardrobe {
   }
 }
 
-export interface CrowdVariant { jersey: boolean; headwear: boolean; bald: boolean; suit?: boolean; top?: Top; old?: boolean; kid?: boolean }
+export interface CrowdVariant { jersey: boolean; headwear: boolean; bald: boolean; suit?: boolean; top?: Top; old?: boolean; mid?: boolean; kid?: boolean }
 /** (`jersey`: something of the club's own, a sweater or a T-shirt.) */
-export const variantOf = (p: Person): CrowdVariant => ({ jersey: p.spec.top === 'jersey' || p.spec.top === 'tee', headwear: !!p.spec.hat, bald: p.spec.hair === 'bald', suit: p.spec.top === 'suit', top: p.spec.top, old: !!p.spec.old, kid: !!p.spec.kid })
+export const variantOf = (p: Person): CrowdVariant => ({ jersey: p.spec.top === 'jersey' || p.spec.top === 'tee', headwear: !!p.spec.hat, bald: p.spec.hair === 'bald', suit: p.spec.top === 'suit', top: p.spec.top, old: !!p.spec.old, mid: !!p.spec.mid, kid: !!p.spec.kid })
 
 /** The cards (people.ts bakePeopleCards) and who is on them. */
 export interface CrowdCards {

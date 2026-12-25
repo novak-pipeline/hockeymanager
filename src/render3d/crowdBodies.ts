@@ -311,6 +311,9 @@ const FRAGMENT = `{
   // a cold rink: colour in the cheeks, the nose, the ears and the lips; every face a little different
   float warm = vRegion > 5.5 && vRegion < 6.5 ? max(max(1.0 - smoothstep(0.1, 1.5, length(vec2(abs(vRest.x) - 0.15, vRest.y - 5.42) / vec2(0.1, 0.08))), 1.0 - smoothstep(0.5, 1.4, length(vec2(vRest.x, vRest.y - 5.42) / vec2(0.05, 0.04)))) * step(0.0, vRest.z), max(smoothstep(0.24, 0.3, abs(vRest.x)), (1.0 - step(1.0, length(vec2(vRest.x, vRest.y - 5.318) / vec2(0.075, 0.026)))) * step(0.1, vRest.z))) : 0.0;
   vec3 skin = vSkin * mix(vec3(1.0), vec3(1.08, 0.80, 0.76), warm * (0.2 + 0.4 * vWho.y));
+  // a woman's lips: a shade of their own, some with lipstick
+  float girl = mod(uKind.w, 2.0) * (1.0 - step(3.5, uKind.w) * step(uKind.w, 5.5));
+  if (girl > 0.5 && vRegion > 5.5 && vRegion < 6.5 && vRest.z > 0.1) skin = mix(skin, skin * (vWho.y > 0.7 ? vec3(1.1, 0.42, 0.44) : vec3(1.05, 0.66, 0.64)), 1.0 - smoothstep(0.8, 1.05, length(vec2(vRest.x, vRest.y - 5.316) / vec2(0.07, vRest.y > 5.316 ? 0.02 : 0.026))));
   vec3 base = personColour(m, trim, ink, hat, vShirt, vTrim, skin, vHair, vHat, vPants);
   if (vOpen > 0.12 && vRegion > 5.5 && vRegion < 6.5 && vRest.z > 0.1) {
     float tall = 0.012 + 0.05 * vOpen;
