@@ -24,7 +24,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { type MatchTimeline, type PosSnapshot } from '@render2d/timeline'
 import type { MatchRenderer, MatchView, RinkColors, PlayerLabels } from '@render2d/rendererContract'
 import type { GameEvent, GameStream, PlayerId } from '@domain'
-import { boxSchedule, boxPose, crossing, type Stay } from './penaltyBox'
+import { boxSchedule, boxPose, crossing, toBox, type Stay } from './penaltyBox'
 import { callerCost } from './signalMotion'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
 import { playAbsT } from '@domain'
@@ -144,6 +144,7 @@ import { FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-PO
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
+import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
@@ -220,7 +221,7 @@ import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END }
 import { hash01 } from './animCatalog'
 import { bareHands, fingers, handShapes } from './officialHands'
 import { lyingGear, lyingGlove } from './fightGear'
-import { doorSpot, WAY_ROUND, wayRound, type OnIce } from './wayRound'
+import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
@@ -4217,8 +4218,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Those of the two fighters still drawn at `t`, once `since` seconds have gone from the drop: one may be off the ice before the other. */
   private fightMen(t: number, since: number): PlayerPose[] {
-    const f = fightAt(this.fights, t)
-    if (!f || t - f.absT < since) return []
+    const f = this.fights.find((q) => t >= q.absT + since && t < q.clearAt)
+    if (!f) return []
     return [this.homePoses.find((p) => p.playerId === f.home), this.awayPoses.find((p) => p.playerId === f.away)].filter((p): p is PlayerPose => !!p?.rig.visible)
   }
 
@@ -6523,6 +6524,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.camCutFrame = false
     if (one > 0) this.pause()
     const cpu = performance.now() - t0
+    this.loopMs = cpu
     this.cpuMsAvg = this.cpuMsAvg === 0 ? cpu : this.cpuMsAvg + (cpu - this.cpuMsAvg) * 0.05
   }
 
@@ -6550,20 +6552,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const o of men.children) if (o.visible || !this.benchRoots.has(o)) o.updateMatrixWorld()
   }
 
-  /**
-   * Graceful degradation for weak GPUs: if frames stay slower than ~55 fps for
-   * 3 s, step quality down once (never back up — no oscillation):
-   * what goes at each step is the table in qualityLadder.ts.
-   */
+  /** The automatic quality (autoQuality.ts says when, qualityLadder.ts what). */
   private adaptQuality(rawDt: number): void {
-    if (!this.qualityAuto || rawDt <= 0 || rawDt > 0.25 || this.quality >= QUALITY_LAST) return // tab switches etc.
-    this.frameEma = emaStep(this.frameEma, rawDt, rawDt, 1.0)
-    this.slowFor = this.frameEma > 1 / 55 ? this.slowFor + rawDt : 0
-    if (this.slowFor < 3) return
-    this.slowFor = 0
-    this.frameEma = 1 / 60
-    this.setQuality(this.quality + 1)
+    if (!this.qualityAuto) return
+    const go = this.autoQuality.step(rawDt, this.loopMs, this.camCutFrame, this.quality > 0 && this.topStep !== null)
+    if (go < 0 && this.quality < QUALITY_LAST) this.setQuality(this.quality + 1)
+    else if (go > 0) this.raiseQuality()
   }
+  /** Whether it may come back up a step (off until late-pictures.mjs and step-freeze.mjs have been run on it). */
+  set qualityClimbs(on: boolean) { this.autoQuality.climbs = on }
+  get qualityClimbs(): boolean { return this.autoQuality.climbs }
+  private readonly autoQuality = new AutoQuality()
+  /** The page's own work on the last picture, ms. */
+  private loopMs = 0
 
   /** Far men's cloth takes turns: every other picture, or one in four. */
   private clothTurn = 0
@@ -6573,12 +6574,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private pictures = 0
 
   /**
-   * Go down to a step of the ladder (qualityLadder.ts); never back up. In a running game a step may change numbers only: nothing
+   * Go down to a step of the ladder (qualityLadder.ts); up is `raiseQuality`. In a running game a step may change numbers only: nothing
    * here may need a new shader program, or the picture freezes while it is built (scripts/dev/render3d-harness/step-freeze.mjs).
    */
   setQuality(step: number): void {
     const to = Math.min(QUALITY_LAST, Math.floor(step))
     if (!(to > this.quality)) return
+    if (this.quality === 0 && this.programsBuilt) this.topStep = this.topAsItIs()
     this.quality = to
     const q = QUALITY_LADDER[to]!
     const ratio = Math.min(this.renderer.getPixelRatio(), q.pixelRatio)
@@ -6606,11 +6608,47 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private quality = 0
   private programsBuilt = false
+  /** What the top step had, noted as a running game leaves it; null = this game did not start there, so its programs were never built. */
+  private topStep: ReturnType<Rink3dRenderer['topAsItIs']> | null = null
+  private topAsItIs() {
+    const lamps: Array<{ l: THREE.DirectionalLight | THREE.SpotLight; size: number; auto: boolean; dark: number }> = []
+    this.scene.traverse((o) => { if ((o instanceof THREE.DirectionalLight || o instanceof THREE.SpotLight) && o.castShadow) lamps.push({ l: o, size: o.shadow.mapSize.x, auto: o.shadow.autoUpdate, dark: o.shadow.intensity }) })
+    return { ratio: this.renderer.getPixelRatio(), ice: this.arena.reflectUniforms.uReflectStrength.value, shade: this.menShade.value, bloom: this.bloom.enabled, cloth: this.cloth.length > 0, soft: this.arena.softShadow.value.x > 0, lamps }
+  }
+  /**
+   * One step back up, at a cut. Everything it turns on was built when the game started, so it changes numbers only, as a step down
+   * does. The skate marks in the ice stay as they are: a sheet of them that has been let go would need its programs again.
+   */
+  private raiseQuality(): void {
+    const top = this.topStep
+    if (!top || this.quality <= 0) return
+    const q = QUALITY_LADDER[--this.quality]!
+    const ratio = Math.min(top.ratio, q.pixelRatio)
+    this.renderer.setPixelRatio(ratio)
+    this.composer.setPixelRatio(ratio)
+    this.resize()
+    if (q.mirror) this.arena.reflectUniforms.uReflectStrength.value = top.ice
+    this.arena.setBoardReflection(q.boards)
+    this.arena.setPeopleNear(q.people)
+    if (q.visor && this.arenaTaken) this.arenaMirror.on.value = 1
+    if (q.softShadows && top.soft) this.setSoftShadows(true)
+    if (q.cloth && top.cloth) this.loosenSweaters()
+    if (q.shade) this.menShade.value = top.shade
+    if (q.bloom) this.bloom.enabled = top.bloom
+    const banks = this.bankLights.filter((b) => b.castShadow)
+    for (const was of top.lamps) {
+      const s = was.l.shadow, bank = banks.indexOf(was.l as THREE.SpotLight)
+      if (bank >= 0 && bank < q.shadowLamps) { s.autoUpdate = was.auto; s.intensity = was.dark }
+      const size = Math.min(was.size, q.shadowMap)
+      if (s.mapSize.x === size) continue
+      s.mapSize.setScalar(size)
+      s.map?.dispose()
+      s.map = null
+    }
+  }
   /** On while the men stand in their own shade (legs.ts, qualityLadder.ts). */
   private readonly menShade = { value: 1 }
   private qualityAuto = true
-  private frameEma = 1 / 60
-  private slowFor = 0
 
   /**
    * Hold the in-arena video board on its current score/clock (an instant
@@ -7733,16 +7771,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (box) {
           pose.rig.visible = true
           const bx = PENALTY_BOX[team].x
-          const inside = -(RINK_HALF_W - 1.5)
-          if (pose.worldZ.pos > inside + 0.5 || Math.abs(pose.worldX.pos - bx) > 1) {
-            this.leave(pose, bx, inside, dt, simDt, puckWx, puckWz, DEPART_SPEED * 0.7)
-          } else {
-            this.leave(pose, bx, -BENCH_Z, dt, simDt, puckWx, puckWz, HOP_SPEED)
-            if (pose.worldZ.pos <= -BENCH_Z + 0.5) {
-              pose.mode = 'idle'
-              pose.playerId = null
-              pose.rig.visible = false
-            }
+          const led = this.fightMen(this.clockPos, 0).includes(pose)
+          const to = toBox(pose.worldX.pos, pose.worldZ.pos, bx, RINK_HALF_W - 1.5, BENCH_Z, led, (deadWindowAt(this.deadTimes, this.clockPos)?.to ?? this.clockPos) - this.clockPos)
+          this.leave(pose, to.x, to.z, dt, simDt, puckWx, puckWz, to.speed)
+          if (pose.worldZ.pos <= -BENCH_Z + 0.5 && Math.abs(pose.worldX.pos - bx) < 2) {
+            pose.mode = 'idle'
+            pose.playerId = null
+            pose.rig.visible = false
           }
           return
         }
@@ -7979,14 +8014,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (dt <= 0 || simDt <= 0) { this.updatePose(pose, pose.worldX.pos, pose.worldZ.pos, dt, simDt, puckWx, puckWz, speed); return }
     const pb = simDt / dt
     const v = (pose.leaveV ??= { x: pose.worldX.vel / pb, z: pose.worldZ.vel / pb })
-    const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos, d = Math.hypot(dx, dz)
-    // (slower as he nears it, or he would swing round and round it)
-    const want = d < 1e-3 ? 0 : Math.min(speed, 8 + Math.sqrt(LEAVE_ACCEL * d)) / d
-    // (and round whoever is in between: he went straight to the door through his mates. By the door they stand closer)
-    const by = wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx: dx * want, vz: dz * want }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 1.2 + d * 0.2))
-    const ax = dx * want + by.x - v.x, az = dz * want + by.z - v.z
-    const k = Math.min(1, (LEAVE_ACCEL * simDt) / Math.max(1e-6, Math.hypot(ax, az)))
-    v.x += ax * k; v.z += az * k
+    const dx = tx - pose.worldX.pos, dz = tz - pose.worldZ.pos
+    // (round whoever is in between: he went straight to the door through his mates. By the door they stand closer)
+    leaveStep(v, dx, dz, speed, LEAVE_ACCEL, simDt, (vx, vz) => wayRound({ x: pose.worldX.pos, z: pose.worldZ.pos, vx, vz }, this.othersOnIce(pose), Math.min(WAY_ROUND.roomFt, 1.2 + Math.hypot(dx, dz) * 0.2)))
     const x = pose.worldX.pos + v.x * simDt, z = pose.worldZ.pos + v.z * simDt
     pose.worldX = { pos: x, vel: v.x * pb }
     pose.worldZ = { pos: z, vel: v.z * pb }
