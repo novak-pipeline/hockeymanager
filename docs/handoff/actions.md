@@ -312,3 +312,42 @@ Film: one pass and one shot on seed 3, wide and close: same spot and pose at the
   the blade is on the ice.
 - Takes, from a clear angle: seed 5 at 2041 s: the puck is seen sliding in to the blade; with `?take=0` it lies on the blade 0.1 s
   sooner. Seed 7 at 2046 s is not judged: the lab's camera ends up in the bench from both sides tried.
+
+## The stick that snapped away around a pass (Max, 25 Dec; two causes fixed, gone at a choppy pace, little changed at an even 60)
+
+**The check**: `node scripts/dev/render3d-harness/stick-snap.mjs --port=5203 --seeds=12 --from=0 --secs=120 --pace=choppy|60 [--json=file]`. Every skater, every
+picture, nobody drawn: gloves off the shaft, shaft out of both arms' reach, jumps of butt, blade and direction, away-and-back, and the step that did it. Not counted: a
+fall, a fight, a celebration, the low glove while he is one-handed or tied up. **Serve a frozen copy** (`git archive` into `out/`), never the folder being edited.
+
+**Causes, both seen in the run:**
+1. `Eased.steer` (`motion/lastWord.ts`): in the last picture before the release it threw the blade six times what was left. Seed 3, choppy: the last word moved the blade 5-6 ft
+   where the pose moved 0.4-3.3 (p40 at 216.62, p37 at 241.69, p24 at 1184.97, p18 at 1099.79). It now goes along the curve itself (`1fdf70fe`). `left` counts from the end of
+   this picture, so the horizon is `left + dt`.
+2. The pass's own pose flipped, at any pace: the blade was led straight under the top hand and came out the other side of him, and it changed its way of leading at 1 ft up and at full
+   weight. It now goes round in front of the hand, one way from first to last (`swingRig.ts`, `passMoves.ts`; `07d7cba2`, `137f28af`). Test: `passHold.test.ts`.
+
+**Around passes, old -> new, frozen copies (`4b4a0411` against `2f4301b4`), two minutes each:**
+
+| seed, pace | blade jumps | turn jumps | top glove off | low glove off | butt jumps |
+|---|---|---|---|---|---|
+| 12 choppy (not tuned on) | 5 -> 0 | 5 -> 0 | 3 -> 0 | 11 -> 9 | 20 -> 19 |
+| 7 choppy (not tuned on) | 2 -> 0 | 2 -> 0 | 2 -> 0 | 5 -> 6 | 11 -> 7 |
+| 12 at 60 (not tuned on) | 2 -> 0 | 1 -> 0 | 4 -> 6 | 17 -> 11 | 23 -> 30 |
+| 3 at 60 | 5 -> 4 | 2 -> 2 | 3 -> 5 | 15 -> 15 | 37 -> 38 |
+
+**Weak:**
+- The butt still jumps as often. Nearly all of it is the clip or hold under the pass, which moves up to 5 ft in a picture as the puck leaves. Not touched.
+- At an even 60 the top glove trails a little more often (seed 3: p35 at 231.28 1.12 ft for 8 pictures, p36 at 273.05 1.08 ft for 10). It is put there by the last word's `step`, job 6's.
+- Stick through the trunk, 24 passes on seed 12: 0.8% -> 1.8% of pictures (p32 at 152.15, p36 at 14.15, p42 at 21.95). Forearm in trunk 1.9 -> 1.3, stick through thigh 1.5 -> 0.2.
+- Legs are level over those 24 passes, but one man (seed 3, p40 at 216.66) stands with his feet wide in the new code from one start of the film and not from another. Which way his legs
+  choose hangs on differences of a hundredth of a foot. Whose choice that is has not been traced.
+- `quality=3` not run, and no whole period on the final code.
+
+**Two proposals to job 6, not in the branch**: a passer's glove beside the shaft does not count as let go (`LastWord.step`), and the carrier's low glove slides to the stick at the boards.
+
+**Read in the quiet window, not run (25 Dec, 04:15).**
+- The top glove off at 60: with the tag "last word" it comes into `LastWord.step` on the shaft (0.00-0.04 ft off; p36 at 273.05 0.39) and leaves it up to 1.12 ft off. In a pass that step lets the stick speed
+  up by `stick 480 * passes 1.5` = 720 ft/s2 and the wrist by `wrist 215 * handPasses 1.8` = 387, each eased by itself: a stick that swings hard leaves the hand behind. Likely, not proven. Job 6's function.
+- The butt at 60: more cases, each smaller. Seed 12: 23 -> 30 cases, 92 -> 100 pictures, largest 0.50 -> 0.40 ft. Seed 3: 37 -> 38, 119 -> 106, 0.48 -> 0.46. Those that start over 0.3 s after the release,
+  as the pose hands back: 6 -> 12 and 11 -> 13.
+- Films of the committed code at an even 60 (seed 3, p13 at 110.0, p15 at 98.75): `K:/Hockey Game/build/next-level/3/snap-1225/`. No choppy film of the committed code yet.
