@@ -19,6 +19,7 @@ try {
   await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 150000 })
   await realBody(p)
   // (--set={"rest":[0.85,0.5]}: the core's numbers tried without a restart)
+  if (opt('habits', '')) await p.evaluate(async (x) => { const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /skaterHabits\.ts/.test(n)); Object.assign((await import(u)).HABITS, x) }, JSON.parse(opt('habits', '')))
   if (opt('set', '')) await p.evaluate(async (x) => { const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /motion\/core\.ts/.test(n)); Object.assign((await import(u)).CORE, x) }, JSON.parse(opt('set', '')))
   console.log(await p.evaluate((S) => {
     const R = window.__r3d, V = R.camera.position.constructor, at = (o) => new V().setFromMatrixPosition(o.matrixWorld)
