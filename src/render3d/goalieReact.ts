@@ -48,6 +48,9 @@ export interface GoalieReactPose {
   /** 0..1 from the net to his mouth (bottle). */
   lift: number
   pat: number
+  /** How far he has straightened up out of his stance, and how far he is bent over with his hands on his pads (0..1, goalie/after.ts). */
+  tall: number
+  rest: number
   /** How far the bottle is off the net and in his hand (0..1). */
   holds: number
 }
@@ -61,7 +64,7 @@ export const BOTTLE_S = { reach: [1.4, 2.5], grab: [2.45, 2.75], drink: [[2.9, 3
 
 export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPose {
   const w = held(GOALIE_REACT_S.in[0], GOALIE_REACT_S.in[1], GOALIE_REACT_S.out[0], GOALIE_REACT_S.out[1], s)
-  const p: GoalieReactPose = { spine: 0, chest: 0, headPitch: 0, trunkTurn: 0, headTurn: 0, bodyTurn: 0, sway: 0, shake: 0, hand: 0, at: 'none', lift: 0, pat: 0, holds: 0 }
+  const p: GoalieReactPose = { spine: 0, chest: 0, headPitch: 0, trunkTurn: 0, headTurn: 0, bodyTurn: 0, sway: 0, shake: 0, hand: 0, at: 'none', lift: 0, pat: 0, tall: 0, rest: 0, holds: 0 }
   if (w <= 0) return p
   const back = (from: number, by: number): number => held(from, by, GOALIE_TURN_S.to, GOALIE_REACT_S.out[1], s)
   const no = (at: number, size: number): number => size * Math.sin(2 * Math.PI * 0.62 * (s - at)) * held(at, at + 0.5, at + 1.5, at + 2.1, s)
@@ -69,18 +72,20 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
     case 'net': {
       // down over his knees; round to the puck behind him; the head goes down, no, no; and up he comes, slowly
       const look = held(2, 3.4, 5.9, 7, s), up = sm(8.3, 10.4, s)
-      p.spine = 0.3 * (1 - up); p.chest = 0.2 * (1 - 0.9 * up)
-      p.headPitch = 0.3 + 0.36 * sm(5.9, 6.9, s) - 0.62 * up
+      p.rest = held(1.1, 2.7, 8.3, 10.3, s); p.tall = 0.8 * sm(8.3, 10.3, s)
+      // (his eyes go down to the puck in there, and up at the net over it)
+      p.headPitch = 0.1 + 0.22 * sm(2.9, 3.9, s) * (1 - sm(4.3, 5.2, s)) + 0.3 * sm(5.7, 6.9, s) - 0.36 * up
       p.bodyTurn = back(1.6, 3.8)
-      p.at = 'pad'; p.hand = held(1.2, 2.6, 8.4, 9.8, s)
-      p.trunkTurn = 0.45 * look; p.headTurn = look + 0.3 * up
+      p.at = 'pad'; p.hand = p.rest
+      p.trunkTurn = 0.3 * look; p.headTurn = look + 0.3 * up
       p.shake = no(6.7, 0.15)
       break
     }
     case 'board': {
       // up at the clock; no; down at the ice in front of him; and once more up at it
       const up = held(2.2, 3.7, 7.3, 8.3, s) + sm(9, 10, s)
-      p.spine = 0.16 - 0.2 * up; p.chest = 0.12 - 0.14 * up
+      p.tall = sm(1.8, 3.6, s)
+      p.spine = 0.1 - 0.12 * up; p.chest = 0.08 - 0.1 * up
       p.headPitch = 0.5 * (1 - up) - 0.34 * up
       p.bodyTurn = back(1.8, 3.6)
       p.headTurn = up; p.trunkTurn = 0.25 * up
@@ -88,17 +93,18 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
       break
     }
     case 'post': {
-      // three slow pats and a rest, two more, and the last two; into his net between them
-      const into = held(6.4, 7.2, 7.9, 8.6, s)
-      p.spine = 0.15; p.chest = 0.12
-      p.headPitch = 0.55 - 0.2 * into - 0.3 * sm(9.9, 10.7, s)
+      // he straightens up beside it: three slow pats, a long look into his net, two more, and his glove stays there
+      const into = held(6, 6.9, 7.8, 8.6, s)
+      p.tall = sm(1.3, 3.2, s)
+      p.spine = 0.05; p.chest = 0.1 - 0.06 * into
+      p.headPitch = 0.42 - 0.3 * into - 0.36 * sm(9.7, 10.6, s)
       const turn = sm(2, 3.4, s)
-      p.headTurn = 0.4 * turn + 0.55 * into; p.trunkTurn = 0.35 * turn
+      p.headTurn = 0.3 * turn + 0.9 * into; p.trunkTurn = 0.3 * turn + 0.25 * into
       p.bodyTurn = back(1.2, 3)
       p.at = 'post'
       p.hand = held(2, 3.4, 10.4, 11.7, s)
       const pats = (at: number, n: number): number => (s > at && s < at + 0.8 * n ? Math.sin((Math.PI * (s - at)) / 0.8) ** 2 : 0)
-      p.pat = 0.3 * (pats(4, 3) + pats(6.5, 1) + pats(8.2, 2))
+      p.pat = 0.5 * (pats(3.6, 3) + pats(8.5, 2))
       break
     }
     case 'bottle': {
@@ -110,6 +116,7 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
       p.holds = held(B.grab[0], B.grab[1], B.put[0], B.put[1], s)
       p.hand = held(B.reach[0], B.reach[1], 10.5, 11.7, s)
       p.at = p.hand > 0 ? (drink > 0 ? 'mouth' : 'net') : 'none'
+      p.tall = 0.8 * sm(1.2, 2.8, s)
       p.spine = 0.1 - 0.16 * drink; p.chest = 0.08 - 0.1 * drink
       p.headPitch = 0.22 * (1 - drink) - 0.36 * drink + 0.2 * held(8.6, 9.1, 9.8, 10.4, s)
       p.trunkTurn = Math.min(1, reach) * 0.9; p.headTurn = Math.min(1, reach) * 0.6
@@ -121,6 +128,7 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
   const breath = Math.sin(2 * Math.PI * ALIVE.rate * s) * (ALIVE.calm + (ALIVE.deep - ALIVE.calm) * (1 - sm(3, 9, s)))
   p.spine = (p.spine - 0.3 * breath) * w; p.chest = (p.chest + breath) * w; p.headPitch = (p.headPitch - 0.5 * breath) * w
   p.trunkTurn *= w; p.headTurn *= w; p.shake *= w
+  p.tall *= w; p.rest *= w
   p.sway = ALIVE.sway * Math.sin((2 * Math.PI * s) / ALIVE.swayS) * w
   return p
 }

@@ -29,6 +29,8 @@ import { callerCost } from './signalMotion'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
 import { playAbsT } from '@domain'
 import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
+import { eased, tapsFor, winner, WINNER, type Tap } from './goalie/after'
+import type { Shape } from './goalie/shapes'
 import { gloveMiddle, poseGoalie } from './goalie/goalieRig'
 import {
   normXtoWorld,
@@ -5180,6 +5182,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   endHornLook(): void {
     this.hold = null
+    this.winnerWay = null
     if (!this.horn) return
     this.faceoffs = this.horn.faceoffs
     // (past the end of the game there is nothing else to give back, and the replay of the last goal runs on into it)
@@ -9252,6 +9255,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const p = goalieReactPose(kind, s)
     const B = pose.rig.bones
     pose.rig.root.updateMatrixWorld(true)
+    // (where his bent-over body has the glove, on the edge of his pad: it stays there while he turns to look)
+    const lies = new THREE.Vector3().setFromMatrixPosition(B.hand_L.matrixWorld)
     const end = pose.worldX.pos >= 0 ? 1 : -1
     const zSide = pose.worldZ.pos >= 0 ? 1 : -1
     const side = this.benchV.set(Math.cos(facing), 0, -Math.sin(facing))
@@ -9286,7 +9291,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const d = (q: 'L' | 'R'): number => this.nfV.setFromMatrixPosition(B[`upperarm_${q}`].matrixWorld).distanceTo(at)
       h = d('L') <= d('R') ? 'L' : 'R'
     } else if (p.at === 'pad') {
-      onPad(at)
+      at.copy(lies)
     } else {
       const f = facing + look * p.trunkTurn + yaw
       mouth.setFromMatrixPosition(B.head.matrixWorld)
@@ -9819,7 +9824,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const show = this.pre?.night(pose.team, this.clockPos)
     const n = show?.night ?? this.nightOf(pose.team)
     if (!n) return false
-    const { stand, shape } = nightAt(n, show?.t ?? this.clockPos)
+    const { stand: planned, shape: planShape } = nightAt(n, show?.t ?? this.clockPos)
+    const ga = this.dejectedGoalie && !show ? this.goalAgainstAt(pose.team) : null
+    const { stand, shape } = this.afterPlay(pose.team, planned, planShape, ga)
     pose.worldX = snapSpring(stand.x)
     pose.worldZ = snapSpring(stand.z)
     pose.angle = stand.yaw
@@ -9827,11 +9834,54 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.rig.visible = Math.abs(stand.x) > 45
     if (!pose.rig.visible) return true
     poseGoalie(pose.rig, { x: stand.x, z: stand.z, yaw: stand.yaw, shape, puck: toLocal(stand, puck.x, puck.y, puck.z) })
-    const ga = this.dejectedGoalie ? this.goalAgainstAt(pose.team) : null
     if (ga) this.goalieDejected(pose, ga.s, ga.kind, stand.yaw)
     pose.labelY = shape.hip[1] + 3.6
     pose.labelOn = true
     return true
+  }
+  /**
+   * The play is over for him: beaten he straightens up or bends over his pads; the winner of the game stands up and glides out
+   * to his men (hornLook.ts has his place), turned a little their way, a glove for each as they come.
+   */
+  private afterPlay<S extends { x: number; z: number; yaw: number }>(team: 'home' | 'away', stand: S, shape: Shape, ga: { s: number; kind: GoalieReaction } | null): { stand: S; shape: Shape } {
+    const h = this.horn, u = h ? this.clockPos - h.at : -1
+    if (h?.won && !h.won.scorer && h.won.side === team && u >= 0) {
+      const w = (this.winnerWay ??= this.planWinner(team, h.at, stand))
+      const g = this.timeline?.sampleAt(this.clockPos)?.[team === 'home' ? 'homeGoalie' : 'awayGoalie']
+      const k = rise((u - WINNER.turn[0]) / (WINNER.turn[1] - WINNER.turn[0]))
+      const at = { ...stand, yaw: stand.yaw + wrapAngle(w.yaw - stand.yaw) * k }
+      if (g) { at.x += (normXtoWorld(g.x) - stand.x) * k; at.z += (normYtoWorld(g.y) - stand.z) * k }
+      return { stand: at, shape: winner(shape, u, w.taps) }
+    }
+    if (!ga) return { stand, shape }
+    const p = goalieReactPose(ga.kind, ga.s)
+    // (at the last horn there is no plan of his night left to turn his feet)
+    const turned = h?.won && u >= 0 ? { ...stand, yaw: stand.yaw + this.reactTurnFrom(ga.kind, stand.yaw, stand.x, stand.z) * p.bodyTurn } : stand
+    return { stand: turned, shape: eased(shape, p.tall, p.rest) }
+  }
+  private winnerWay: { yaw: number; taps: Tap[] } | null = null
+  /** Which way he faces and when each of his men has come to him, from the walk itself. */
+  private planWinner(team: 'home' | 'away', at: number, stand: { x: number; z: number }): { yaw: number; taps: Tap[] } {
+    const men = new Map<number, { came: number; x: number; z: number }>(), dt = 0.1, up = stand.x < 0 ? Math.PI / 2 : -Math.PI / 2
+    let was: PosSnapshot | null = null, him = { x: stand.x, z: stand.z }
+    for (let u = 1; u <= FINAL.secs - 0.1; u += dt) {
+      const s = this.timeline?.sampleAt(at + u)
+      if (!s) break
+      const g = team === 'home' ? s.homeGoalie : s.awayGoalie
+      him = { x: normXtoWorld(g.x), z: normYtoWorld(g.y) }
+      s[team].forEach((p, i) => {
+        const x = normXtoWorld(p.x), z = normYtoWorld(p.y), b = was?.[team][i]
+        const v = b ? Math.hypot(x - normXtoWorld(b.x), z - normYtoWorld(b.y)) / dt : 99
+        if (!men.has(i) && Math.hypot(x - him.x, z - him.z) < WINNER.near && v < WINNER.slow) men.set(i, { came: u, x, z })
+        const m = men.get(i)
+        if (m && u < 7) { m.x = x; m.z = z }
+      })
+      was = s
+    }
+    const off = (m: { x: number; z: number }): number => wrapAngle(Math.atan2(m.x - him.x, m.z - him.z) - up)
+    const all = [...men.values()], mid = all.length ? all.reduce((n, m) => n + off(m), 0) / all.length : 0
+    const yaw = up + Math.max(-WINNER.most, Math.min(WINNER.most, mid))
+    return { yaw, taps: tapsFor(all.map((m) => ({ came: m.came, yaw: wrapAngle(off(m) + up - yaw) })), FINAL.secs - 1) }
   }
   /** The puck in a goalie's glove right now (world), or null. */
   private goalieHas(): boolean {
