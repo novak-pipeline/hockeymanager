@@ -116,7 +116,7 @@ if (q.get('goalies') === '0') NEW_SKATER.goalies = false // (&goalies=0: today's
 if (q.get('teams') === 'home') NEW_SKATER.teams = ['home'] // (&teams=home: the new man against today's)
 if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
 if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (the helmet that came with the body)
-if (q.has('body')) NEW_SKATER.body = q.get('body') as typeof NEW_SKATER.body // whole (default), bought (cut to our bones), own (the one we built)
+if (q.has('body') && q.get('body') !== '1') NEW_SKATER.body = q.get('body') as typeof NEW_SKATER.body // whole (default), bought (cut to our bones), own (the one we built)
 if (q.get('dress') === '0') { DRESS.on = false; LEG_FIT.on = false }
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
@@ -154,6 +154,7 @@ const r = await Impl.create(host, colors, {
 if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)
 r.setEventStream(out.stream)
 if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
+if (q.get('body') === '1') r.oneSolve = true // (?body=1: one owner for trunk and legs, motion/bodyWord.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
 if (q.get('logo') === '1') {
   const standIn = (fill: number, ring: string, mark: string) => {

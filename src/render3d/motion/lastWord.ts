@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import type { AthleteRig } from '../athlete'
 import { followStep, type Spring } from '../springs'
 import { legTo } from './tieStance'
+import type { BodyWord } from './bodyWord'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
 export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 58, headLetGo: 0.1, elbow: 150, turn: 70, turnLetGo: 0.08 }
@@ -170,7 +171,7 @@ export class LastWord {
   drop(rig: AthleteRig): void { this.men.delete(rig) }
 
   /** `fast` 0..1 = a swing at the puck is on: his hands may be as quick as the clip has them. */
-  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false, pass: PassWord | null = null, kept: Kept | null = null): void {
+  step(rig: AthleteRig, who: string, dt: number, fast: number, watch = false, pass: PassWord | null = null, kept: Kept | null = null, /** the owner of his trunk and legs (?body=1): it settles them here, in place of the two blocks below */ body: BodyWord | null = null): void {
     const B = rig.bones
     if (!rig.stick || !B.stick) return
     let m = this.men.get(rig)
@@ -184,6 +185,7 @@ export class LastWord {
     const L = rig.dims.stickLen
     const local = (n: 'chest' | 'spine' | 'head' | 'hips' | 'neck' | `${'hand' | 'upperarm' | 'forearm'}_${Side}`): THREE.Vector3 => V().setFromMatrixPosition(B[n].matrixWorld).applyMatrix4(inv)
     if (watch) {
+      body?.step(rig, who, dt, true)
       m.heel.watch(B.stick.position, dt)
       m.stick.watch(B.stick.position, dt)
       m.head.watch(local('head').applyMatrix4(toUpright), dt)
@@ -221,15 +223,17 @@ export class LastWord {
       const gap = p.addScaledVector(dir0, -along).length()
       on[h] = along < -0.3 || along > L + 0.3 ? 0 : 1 - THREE.MathUtils.smoothstep(gap, B[`hand_${h}`] === rig.topHand ? 0.7 : 0.12, B[`hand_${h}`] === rig.topHand ? 1.4 : 0.4)
     }
+    // (his hands were read above, on the stick as it is: they stay there, whatever his back does now)
+    if (body) body.step(rig, who, dt, false, quick)
     // a layer that takes his shoulders over (or lets them go) turns them as a back turns, not in a frame; the hands stay where they were
-    {
+    else {
       const to = TRUNK.map((n, i) => m!.trunk[i]!.step(rootQ.clone().multiply(B[n].getWorldQuaternion(Q())), dt, LAST_WORD.turn * quick, LAST_WORD.turnLetGo))
       let up = rootQ.clone().multiply(B.hips.getWorldQuaternion(Q()))
       TRUNK.forEach((n, i) => { B[n].quaternion.copy(up.invert().multiply(to[i]!)); up = to[i]!.clone() })
       B.spine.updateMatrixWorld(true)
     }
     // his head is never thrown either: what a hand-over would do to it in a frame his back takes up over a few
-    {
+    if (!body) {
       const head = local('head'), spine = local('spine')
       const to = V().copy(m.head.step(head.clone().applyMatrix4(toUpright), dt, LAST_WORD.head, LAST_WORD.headLetGo)).applyMatrix4(fromUpright)
       if (to.distanceToSquared(head) > 1e-6) {

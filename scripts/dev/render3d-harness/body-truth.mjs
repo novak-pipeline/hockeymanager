@@ -10,7 +10,7 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 const p = await b.newPage({ viewport: { width: 320, height: 200 } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-await p.goto(`http://localhost:${process.argv[2]}/?hud=0&arena=0&w=320&h=200&seed=${f('seed', 3)}&engine=agent&model=owner&t=0.0002`)
+await p.goto(`http://localhost:${process.argv[2]}/?hud=0&arena=0&w=320&h=200&seed=${f('seed', 3)}&engine=agent&model=owner&t=0.0002${f('body') ? `&body=${f('body')}` : ''}`)
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 600000 })
 await p.evaluate(({ from, off, legs }) => {
   const readLegs = new Function(`return (${legs.read})`)()

@@ -107,8 +107,8 @@ export class TieStance {
   }
 }
 
-/** His leg to an ankle at `at` (world) with the boot as `fq` has it, his knee on the side it is on. Moves `at` within his reach. */
-export function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion): void {
+/** His leg to an ankle at `at` (world) with the boot as `fq` has it, his knee toward `knee` (world), or on the side it is on. Moves `at` within his reach. */
+export function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Quaternion, knee?: THREE.Vector3): void {
   const B = rig.bones, d = rig.dims, thigh = B[`thigh_${h}`], shin = B[`shin_${h}`], foot = B[`foot_${h}`]
   _hip.setFromMatrixPosition(thigh.matrixWorld)
   _knee.setFromMatrixPosition(shin.matrixWorld)
@@ -117,7 +117,8 @@ export function legTo(rig: AthleteRig, h: Side, at: THREE.Vector3, fq: THREE.Qua
   if (at.distanceTo(_hip) > reach) at.sub(_hip).setLength(reach).add(_hip)
   // his knee stays on the side it is on
   _hint.copy(_knee).sub(_hip).addScaledVector(_pole.copy(_ank).sub(_hip).normalize(), -_knee.clone().sub(_hip).dot(_pole))
-  if (_hint.lengthSq() < 1e-4) _hint.set(0, 0, 1).applyQuaternion(fq)
+  if (knee) _hint.copy(knee)
+  else if (_hint.lengthSq() < 1e-4) _hint.set(0, 0, 1).applyQuaternion(fq)
   _hint.normalize()
   _pole.copy(_hip).add(at).multiplyScalar(0.5).addScaledVector(_hint, 3)
   const k = solveTwoBone(_hip, at, d.thigh, d.shin, _pole)

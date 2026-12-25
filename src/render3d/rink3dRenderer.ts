@@ -74,6 +74,7 @@ import { START_V_S, startSpeeds } from './startSpeed'
 import { SkatingCore } from './motion/core'
 import { LastWord, type PassWord, keepHold, type Kept } from './motion/lastWord'
 import { skatesOnIce, TieStance } from './motion/tieStance'
+import { BodyWord } from './motion/bodyWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER, BOARD_H } from './arena'
@@ -2145,6 +2146,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   skaterHabits = true
   /** One authored movement owns a skater's hips, legs, back and head (motion/core.ts). Off = the old layers (harness ?core=0). */
   skatingCore = true
+  /** One owner for trunk and legs, after every other layer (motion/bodyWord.ts); harness ?body=1. Off until it beats the old way. */
+  oneSolve = false
   readonly core = new SkatingCore()
   /** How much of each man the core has (eased, 0..1). */
   private readonly coreOwn = new WeakMap<PlayerPose, number>()
@@ -4444,7 +4447,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
       p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
       p.rig.forget()
-      this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig)
+      this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig); this.bodyWord.drop(p.rig)
       this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
     }
   }
@@ -6612,7 +6615,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // Resolve the final shaft and skate positions after grounding and heading corrections.
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
-    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null)
+    for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null, this.oneSolve ? this.bodyWord : null)
     this.lastWordFor.clear()
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
@@ -8244,7 +8247,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the last word on his arms and stick: no throw an arm could not make, nothing inside his own chest
     if (this.coreOn(pose)) {
       const id = pose.playerId as string | null
-      if (!id || dt === 0 || !pose.rig.visible) { this.lastWord.drop(pose.rig); this.lastWordFor.delete(pose) }
+      if (!id || dt === 0 || !pose.rig.visible) { this.lastWord.drop(pose.rig); this.bodyWord.drop(pose.rig); this.lastWordFor.delete(pose) }
       else this.lastWordFor.set(pose, { id, dt: simDt, watch: !!this.hitPhys?.isActive(pose.rig) || !!this.fightSolver?.owns(pose.rig) || !!(gu && gu.w > 0), pass: pap && !kept ? this.passWordFor(pose) : null, fast: Math.max(pose.swingW ?? 0, pose.layer?.playing.some((n) => SWING_CLIP.test(n)) ? 0.15 : 0) })
     }
     pose.labelY = body.hipHeight + 3.4
@@ -8252,6 +8255,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private readonly lastWord = new LastWord()
+  private readonly bodyWord = new BodyWord()
   private readonly tieStance = new TieStance()
   private readonly lastWordFor = new Map<PlayerPose, { id: string; dt: number; fast: number; watch: boolean; pass: PassWord | null; kept?: Kept }>()
   private coreOn(pose: PlayerPose): boolean { return this.skatingCore && !pose.rig.goalie && !pose.official && !this.captureEnabled }

@@ -1,6 +1,7 @@
 # One owner for the body (draft, 25 December)
 
-Status: DRAFT by job 2. The interface is job 6's proposal, accepted by job 2; job 6 has not yet confirmed this text. Nothing here is measured or built. Read from 575f911e.
+Status: agreed by jobs 2 and 6, accepted by the coordinator. Version 1 is WRITTEN on both sides behind `?body=1` (`oneSolve`, off by default) and
+has NOT been type-checked, tested or run: Max was playing. Read from 575f911e.
 
 ## Why
 Max: "arms legs torsos just bending in un natural ways during gameplay". Every layer below is reasonable alone. They write the same bones one after
@@ -33,7 +34,7 @@ another, and nobody looks at the finished man. The jank meters judge jumps, not 
 `motion/trunk.ts`, one owner per man, pelvis to head and both legs.
 
 **Where** (job 6's proposal, taken over by job 2). Behind `?body=1`, where `LastWord.step` runs today, after the stick is on the ice and off the
-boards: 1. the trunk word (pelvis to head, and the legs, once), 2. the arm solve (collarbones, arms, hands, stick). Nothing writes a bone
+boards: 0. `Arms.note` (where the gloves hold the stick), 1. the trunk word (`motion/bodyWord.ts`: pelvis to head, and the legs, once), 2. `Arms.step`, the arm solve (collarbones, arms, hands, stick). Nothing writes a bone
 after that. Both are called `step(rig, who, dt, watch)`, start anew on dt = 0 or another man, and only record while `watch` is on.
 
 **In.** Version 1: the finished pose is the request. Version 2: pass, take, shield, idle, shot and brace stop writing bones and hand in requests,
@@ -65,5 +66,14 @@ solve. The blade keeps its place when the shoulders move; an arm that cannot rea
 4. Version 2: pass, take, shield and idle as requests, then shots, then braces, faceoff, tie-ups. `settleTorso` goes away.
 
 ## Signed
-- Job 2: yes, as a draft.
-- Job 6: proposed the order and the interface above; final yes to this text still open.
+- Job 2: yes.
+- Job 6: yes (25 December), with `Arms.note` added in front.
+
+## Written so far (job 2)
+- `motion/bodyWord.ts` + `bodyWord.test.ts`: the trunk word. Turn, fold and side share ONE range, each gives by its part. The skates stay where they
+  are; the pelvis comes round after skates that point too far off it, and takes .3 of a turn the back refuses. Until job 6's arms are merged it runs
+  inside `LastWord.step` in place of its trunk and head blocks; after the merge it is the middle call of the three.
+- The old way too (`core.ts`): the hips' goal goes from "facing it" to "back to it" over .41 to .49 s by man (it jumped in one frame), the chest goes
+  for where the hips are going, and chest against pelvis is held in the same range.
+- `?body=` also picks the player model in the harness (whole, bought, own): the value 1 is ours only.
+- Known gap: on a seek (dt = 0) nothing of this runs, so the first still after a jump is the pose without limits.
