@@ -4738,6 +4738,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
     p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
     p.rig.forget()
+    if (p.rig.mesh.skeleton instanceof FollowSkeleton) p.rig.mesh.skeleton.forget()
     this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig); this.bodyWord.drop(p.rig)
     this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
   }
