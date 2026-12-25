@@ -162,7 +162,7 @@ import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
+import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightCutNow, fightHidden, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
@@ -4138,6 +4138,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return this.fightPair(t) !== null
   }
 
+  /** Everyone else on the ice during a fight. */
+  private roundTheFight(a: PlayerPose, b: PlayerPose): PlayerPose[] {
+    return [...this.allPoses(), ...this.officials()].filter((q) => q !== a && q !== b && q.rig.visible && q.mode !== 'idle')
+  }
+
+  /** What the fight's lens keeps clear of him for: where he is and where he is skating to (the camera's springs lag its target by about this long). */
+  private lensBodies(q: PlayerPose): Array<{ x: number; z: number }> {
+    return [{ x: q.worldX.pos, z: q.worldZ.pos }, { x: q.worldX.pos + q.vx * FIGHT_LENS_LOOKAHEAD_S, z: q.worldZ.pos + q.vz * FIGHT_LENS_LOOKAHEAD_S }]
+  }
+
   /** FIGHT-POSE hook: this frame's fight for the two-body solver (fightPose.ts): which, when, and where the sim has the two men. */
   private fightFrame(absT: number, snap: PosSnapshot, simDt: number, seek: boolean): void {
     const s = this.fightSolver
@@ -4178,10 +4188,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         p.rig.bones.stick_blade.scale.setScalar(s)
       }
     }
-    // the close-up: one director cut (W3 S7) from the drop until the linesmen have them apart
+    // the close-up: one director cut (W3 S7) from when both fit in it until the linesmen have them apart
     if (fp && dt > 0 && this.camPreset === 'broadcast' && this.fightCutFor !== fp.f.absT) {
       const tau = absT - fp.f.absT
-      if (tau >= 0.6 && tau < fp.f.separateAt) {
+      const gap = Math.hypot(fp.h.worldX.pos - fp.a.worldX.pos, fp.h.worldZ.pos - fp.a.worldZ.pos)
+      if (fightCutNow(tau, gap, fp.f.beats.find((b) => b.kind === 'square')?.at ?? 1, fp.f.separateAt, () => {
+        const spot = (q: PlayerPose): { x: number; z: number } => ({ x: q.worldX.pos, z: q.worldZ.pos })
+        const near = this.roundTheFight(fp.h, fp.a)
+        return fightHidden(spot(fp.h), spot(fp.a), near.map(spot), near.flatMap((q) => this.lensBodies(q)))
+      })) {
         this.fightCutFor = fp.f.absT
         const holdMs = ((fp.f.separateAt + 1.5 - tau) * 1000) / Math.max(0.25, this.speed)
         this.requestCut({ kind: 'fight', players: [fp.f.home, fp.f.away], holdMs, waitMs: 0 })
@@ -5530,12 +5545,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // everyone else on the ice keeps clear of the lens (owner reel 2026-11b #81: a
         // helmet filled the corner): the lens it wants, then eased there (never a jump)
         const bodies: Array<{ x: number; z: number }> = []
-        for (const q of [...this.allPoses(), ...this.officials()]) {
-          if (q === pa || q === pb || !q.rig.visible || q.mode === 'idle') continue
-          bodies.push({ x: q.worldX.pos, z: q.worldZ.pos })
-          // ... and where he is skating to (the camera's springs lag its target by about this long)
-          bodies.push({ x: q.worldX.pos + q.vx * FIGHT_LENS_LOOKAHEAD_S, z: q.worldZ.pos + q.vz * FIGHT_LENS_LOOKAHEAD_S })
-        }
+        for (const q of this.roundTheFight(pa, pb)) bodies.push(...this.lensBodies(q))
         const want = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { bodies, ...(c.want ? { prefer: c.want } : {}) })
         c.side = want.side
         c.want = want.lens
