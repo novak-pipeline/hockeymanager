@@ -116,7 +116,8 @@ from the bowl down among the men instead of from one wide shot to another.
   right way up for whoever stands behind that net (`LightState.scene`). `iceShot` and `lensLight` are gone, `lamps` does the lighting.
 - **Upside down since round 1:** the crest and the club's name on the ice were turned 180 degrees for the camera. Fixed.
 - **Through the goalie since round 1:** two of the three lap lanes led through the crease and the net (79 times in 16 test halves). The outer lane
-  now goes behind the net, the inner ones turn in front of the crease, and `mover.ts` keeps everybody off the two. Test in `pregame.test.ts`.
+  now goes behind the net, the inner ones turn in front of the crease, and `mover.ts` keeps everybody off the two
+  and sends a man round when they are in his way (`roundNet`). Tests in `pregame.test.ts`: nobody through them, nobody stuck at them.
 - A camera that follows a man is kept inside the round corners of the boards (`inside`); it used to look through them.
 - The lens is sharp on the man a picture is about (`PregameStage.about`), wherever in the picture he is.
 - Starters' names are up for 2.05 s each (were 1.5): the introductions are 2.2 s longer.

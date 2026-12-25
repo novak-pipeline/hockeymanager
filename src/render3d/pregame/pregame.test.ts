@@ -54,6 +54,14 @@ describe('the warm-up', () => {
     expect(near).toBeGreaterThan(3.4)
   })
 
+  it.each(EVERY)('$name: nobody stuck at the net', ({ p }) => {
+    const end = Math.sign(p.x[0]!.reduce((a, b) => a + b, 0)), S = Math.round(1 / DT)
+    for (let i = 0; i < p.ids.length; i++) for (let k = S; k < p.n; k += S) {
+      const x = p.x[i]![k]! * end, z = p.z[i]![k]!
+      if (x > 72 && Math.abs(z) < 25) expect(Math.hypot(x - p.x[i]![k - S]! * end, z - p.z[i]![k - S]!), `${p.ids[i]} at ${k * DT}`).toBeGreaterThan(2)
+    }
+  })
+
   it.each(EVERY)('$name: the goalie sees one shot at a time', ({ p }) => {
     const t = p.shots.map((s) => s.t).sort((a, b) => a - b)
     for (let i = 1; i < t.length; i++) expect(t[i]! - t[i - 1]!).toBeGreaterThan(1.6)

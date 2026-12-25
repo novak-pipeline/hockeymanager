@@ -190,7 +190,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       if (secs > 6) {
         // the whole bowl; then over the home goalie onto his men on the picture; then low, with one of them through the beams
         const t1 = secs * BOWL_AT, t2 = secs * (BOWL_AT + 0.3), e = clubs.home.end
-        const runs = h.ids.map((id) => ({ id, q: manShot(all, trackOf(h, id), id, t2, secs, look, { dist: [10, 13, 16], high: [3, 4.2], ly: 3.6, clear: true, yaw: faceOf(h, id) }) })), worth = (t: { ok: number; pass: number; cut: number; lens: number }): number => (t.pass < 0.04 && !t.cut && !t.lens ? 2 : 0) + t.ok, top = Math.max(...runs.map((r) => worth(r.q.take)))
+        const runs = h.ids.map((id) => ({ id, q: manShot(all, trackOf(h, id), id, t2, secs, look, { dist: [10, 13, 16], high: [3, 4.2], ly: 3.6, clear: true, deep: true, yaw: faceOf(h, id) }) })), worth = (t: { ok: number; pass: number; cut: number; lens: number }): number => (t.pass < 0.04 && !t.cut && !t.lens ? 2 : 0) + t.ok, top = Math.max(...runs.map((r) => worth(r.q.take)))
         const run = runs.find((r) => worth(r.q.take) > top - 0.001)!
         shots.push({ from: o.from, to: o.from + t1, name: 'lights-bowl', cam: roundTheBowl(d) })
         shots.push({ from: o.from + t1, to: o.from + t2, name: 'lights-net', cam: netShot(all, e, t1, t2, look).cam })

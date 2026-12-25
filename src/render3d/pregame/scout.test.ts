@@ -14,7 +14,15 @@ const club = (side: 'home' | 'away'): ShowClub => {
   return { ids, goalie: `${side}G`, end: e as -1 | 1, gate: { x: e * 22, z: 41 }, start: at.map(([x, z], i) => ({ id: ids[i]!, x, z, yaw: (-e * Math.PI) / 2 })), net: { id: `${side}G`, x: e * 84, z: 0, yaw: (-e * Math.PI) / 2 } }
 }
 /** A night's graphics as the script lays them out: two stories, the goalies, a card about the clubs. */
+const planned = new Map<string, ReturnType<typeof planShow>>()
 const night = (seed: number, debut: boolean) => {
+  const key = `${seed} ${debut}`, had = planned.get(key)
+  if (had) return had
+  const made = nightOf(seed, debut)
+  planned.set(key, made)
+  return made
+}
+const nightOf = (seed: number, debut: boolean) => {
   const w = runningOrder('full', debut).find((p) => p.name === 'warmup')!, len = w.to - w.from, n = Math.floor((len - 3.6) / 5), each = (len - 3.6) / n
   const who = [['home3'], ['awayG', 'homeG'], ['away7'], []].slice(0, n)
   const cards = who.map((ids, i) => ({ at: w.from + 3.6 + i * each, hold: each - 0.7, ids }))
@@ -79,8 +87,8 @@ describe('what the pregame\'s cameras see', () => {
   })
   it('a goalie\'s picture has a man coming in on him, and the puck goes into his glove and stays there', () => {
     const p = { x: 0, y: 0, front: false }
-    for (let seed = 1; seed < 60; seed += 4) for (const debut of [true, false]) {
-      const s = night(seed, debut), part = s.parts.find((o) => o.name === 'warmup')!
+    for (const { i } of NIGHTS) {
+      const seed = i * 7 + 1, s = night(seed, i % 2 === 0), part = s.parts.find((o) => o.name === 'warmup')!
       for (const h of [part.home, part.away]) {
         const q = s.shots!.find((c) => c.name === `warm-goalie-${h.side}`)!, a = q.from - part.from, b = q.to - part.from, c = h.caught!
         expect(c, `${seed} ${h.side}`).not.toBeNull()
@@ -97,7 +105,7 @@ describe('what the pregame\'s cameras see', () => {
     }
   })
   it('no camera on the ice stands in the round corner of the boards', () => {
-    for (let seed = 1; seed < 40; seed += 6) { const n = night(seed, true); for (const q of n.shots!) for (let u = 0; u <= 1; u += 0.1) {
+    for (const { i } of NIGHTS) { const n = night(i * 7 + 1, i % 2 === 0); for (const q of n.shots!) for (let u = 0; u <= 1; u += 0.1) {
       const s = q.cam(q.from - n.parts.find((o) => q.from >= o.from - 1e-6 && q.from < o.to)!.from + (q.to - q.from) * u, u)
       if (Math.abs(s.px) > 99 || Math.abs(s.pz) > 41.5 || q.name === 'lights-bowl') continue
       const x = Math.abs(s.px) - 72, z = Math.abs(s.pz) - 14.5

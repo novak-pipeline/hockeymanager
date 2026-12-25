@@ -149,7 +149,7 @@ export function inside(x: number, z: number): { x: number; z: number } {
 }
 
 /** A picture about one man, from wherever he is clear, with as many of the others behind him as there can be. */
-export function manShot(men: Men, at: (s: number) => { x: number; z: number }, id: string, from: number, to: number, rng: () => number, o: { fov?: number; dist?: readonly number[]; high?: readonly number[]; stay?: boolean; /** Out with every place where somebody passes the lens, if there is another. */ clear?: boolean; ly?: number; /** Which way he looks: his face is wanted, not his back. */ yaw?: (s: number) => number } = {}): Pick {
+export function manShot(men: Men, at: (s: number) => { x: number; z: number }, id: string, from: number, to: number, rng: () => number, o: { fov?: number; dist?: readonly number[]; high?: readonly number[]; stay?: boolean; /** Out with every place where somebody passes the lens, if there is another. */ clear?: boolean; /** Along the ice rather than at the nearest boards: the lit ice and the others are behind him. */ deep?: boolean; ly?: number; /** Which way he looks: his face is wanted, not his back. */ yaw?: (s: number) => number } = {}): Pick {
   const all = once(men), out: Pick[] = [], a0 = at(from), a1 = at(to), mid = { x: (a0.x + a1.x) / 2, z: (a0.z + a1.z) / 2 }
   for (const d of o.dist ?? [12, 16, 21, 27]) for (const y of o.high ?? [4.8, 6.6]) for (let k = 0; k < 16; k++) {
     const a = k * 22.5 * rad, fov = o.fov ?? (d < 14 ? 40 : d < 24 ? 36 : 30), ox = Math.cos(a) * d, oz = Math.sin(a) * d
@@ -168,7 +168,16 @@ export function manShot(men: Men, at: (s: number) => { x: number; z: number }, i
     return n
   }
   // (a bonus up to three quarters on; past that no more, so they are not all full face)
-  const seen = new Map(out.map((p) => [p.take, 1.6 * Math.min(0.6, face(p))]))
+  /** How far the ice goes on behind him, 0..1 (1 = 80 ft or more). */
+  const deep = (p: Pick): number => {
+    let n = 0
+    for (const u of [0.1, 0.5, 0.9]) {
+      const s = from + (to - from) * u, c = p.cam(s, u), w = at(s), dx = w.x - c.px, dz = w.z - c.pz, L = Math.hypot(dx, dz) || 1
+      n += Math.min(1, Math.min(((dx > 0 ? 100 - w.x : 100 + w.x) * L) / Math.max(1e-3, Math.abs(dx)), ((dz > 0 ? 42.5 - w.z : 42.5 + w.z) * L) / Math.max(1e-3, Math.abs(dz))) / 80) / 3
+    }
+    return n
+  }
+  const seen = new Map(out.map((p) => [p.take, 1.6 * Math.min(0.6, face(p)) + (o.deep ? 4 * deep(p) : 0)]))
   // (first of all he is there and clear, the whole time; how good he looks comes after)
   const free = o.clear ? out.filter((p) => p.take.lens === 0 && p.take.cut === 0 && p.take.pass < 0.04 && p.take.ok > 0.85) : [], from_ = free.length ? free : out
   const best = Math.max(...from_.map((p) => p.take.ok)), there = from_.filter((p) => p.take.ok >= best - 0.001)
