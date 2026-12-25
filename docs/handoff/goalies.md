@@ -76,6 +76,17 @@ Look at him: `scripts/dev/render3d-harness/goalie-cam.mjs` (`--list=1` for every
 
 - The pads are slabs fixed to the shin, 1.24 ft above the knee (goaliePads.ts). The hands had been placed for pads that bent with the thigh, so a glove or blocker was in a pad in about 30% of a game (scripts/dev/render3d-harness/goalie-pads.mjs, over 5% of the hand's points inside); now 4%.
 - `clearHands(shape)` (goalieRig.ts) moves a hand past the outer edge of its own pad. It runs once for every pose the night is planned from (`put` in night.ts) and for each goalie's own stance (style.ts), never on the moving man: done live it made the hands jerk four to five times as hard. A hand that meets the puck (`c` of 0.5 and more) is not moved.
-- In the stance a hand goes out with its skate when he steps wider (`wider` in night.ts).
+- In the stance a hand goes out with its skate when he steps wider (`wider` in night.ts). It follows the step averaged over half a second (`DRIFT`): tied to the skate itself it took the kick of every push, his arm ran out of reach and his trunk and head jerked after it (jank meter 14.7 -> 33.5 on seed 3, in 32a104ab). Look at the HEAD too after a change to his hands.
 - REST, COVER, PADDLE, POKE and the fold over a puck off his chest were posed again. In COVER and PADDLE his knees are drawn back so his arms go over the pads; the heel of the stick has to be about 2.6 ft from the hand or the paddle goes under the ice.
 - goalie-gym.mjs shows the shapes as written, not cleared, and he looks lifted there: the shadow belongs to where he is in the game. In a game his skates are on the ice.
+
+## A move that is cut short
+
+`put()` in night.ts replaced a move cut short by another with a picture of the moment and gave it .001 s to get there, so the blocker turned over
+in one frame (2465 ft/s2). The cut move now runs up to the cut (225). Test: "never turns his blocker over in one picture".
+
+## Beaten (goalieReact.ts)
+
+The Director shows him from 5.4 to 8.6 s or from 8.6 to 10.7 s after the goal. The reactions held one pose through the first and were over before
+the second. Each is now a run of beats to 10.9 s (the net, the clock, the post, the bottle), with breath that calms and a slow shift of weight over
+all of it. All of it is a function of the seconds since the goal, so it is the same after a seek.

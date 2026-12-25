@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three'
 import type { AthleteRig } from './athlete'
+import { trunkDepth } from './armTruth'
 import { limbQuats } from './fightPose'
 import { liftStick, setIn } from './pointCelly'
 
@@ -88,6 +89,33 @@ export function noLoneArm(rig: AthleteRig, t = 0): void {
   if (b.w > 0.001) { setArm(rig, low, b.upper, b.fore, Math.min(1, b.w * 12)); rig.settleTwist() }
 }
 
+/** How far a palm is off the shaft (ft). */
+function offShaft(rig: AthleteRig, h: 'L' | 'R'): number {
+  const B = rig.bones, heel = new THREE.Vector3().setFromMatrixPosition(B.stick.matrixWorld), up = new THREE.Vector3().setFromMatrixColumn(B.stick.matrixWorld, 1).normalize()
+  const palm = B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()).sub(heel)
+  return palm.addScaledVector(up, -Math.max(0, Math.min(rig.dims.stickLen, palm.dot(up)))).length()
+}
+/** An empty forearm stays this far off his trunk (ft), and where it opens to if it does not (his chest's frame, out to its own side). */
+export const CLEAR = { ft: 0.06, upper: [0.52, -0.78, 0.3], fore: [0.16, -0.5, 0.86] } as const
+/** His empty arm off the stick is never drawn through his own chest (down on a knee, his trunk comes down over it): it opens to its own side, no more than it must. */
+export function clearFree(rig: AthleteRig): void {
+  rig.root.updateMatrixWorld(true)
+  const low: 'L' | 'R' = rig.mirrorW > 0.5 ? 'R' : 'L', side = low === 'L' ? 1 : -1
+  const w = s01((offShaft(rig, low) - 0.35) / 0.35)
+  if (w <= 0) return
+  const inv = rig.root.matrixWorld.clone().invert(), toChest = rig.bones.chest.matrixWorld.clone().invert().multiply(rig.root.matrixWorld)
+  const S = at(rig, `upperarm_${low}`, inv), E = at(rig, `forearm_${low}`, inv), W = at(rig, `hand_${low}`, inv)
+  if (trunkDepth(toChest, E, W) <= -CLEAR.ft) return
+  const u = E.clone().sub(S).normalize(), f = W.clone().sub(E).normalize()
+  const from = (v: readonly [number, number, number]): THREE.Vector3 => new THREE.Vector3(v[0] * side, v[1], v[2]).transformDirection(rig.bones.chest.matrixWorld).transformDirection(inv)
+  const u1 = from(CLEAR.upper), f1 = from(CLEAR.fore)
+  const deep = (k: number): number => { const e = S.clone().addScaledVector(turnTo(u, u1, k), rig.dims.upperArm); return trunkDepth(toChest, e, e.clone().addScaledVector(turnTo(f, f1, k), rig.dims.forearm)) }
+  let lo = 0, hi = 1
+  for (let i = 0; i < 8; i++) { const k = (lo + hi) / 2; if (deep(k) > -CLEAR.ft) lo = k; else hi = k }
+  setArm(rig, low, turnTo(u, u1, hi), turnTo(f, f1, hi), w)
+  rig.settleTwist()
+}
+
 /** How a free arm swings as he glides: how far the upper arm goes (rad), how much more the forearm, how far behind it (rad), how fast (rad/s). */
 export const SWING = { upper: 0.13, fore: 0.2, lag: 0.7, rate: 4.2 } as const
 /** An arm that is off the stick and hangs is never held still: it swings from the shoulder, the elbow trailing. Gone by the hug. */
@@ -96,10 +124,8 @@ export function swingFree(rig: AthleteRig, t: number): void {
   if (on <= 0) return
   rig.root.updateMatrixWorld(true)
   const inv = rig.root.matrixWorld.clone().invert()
-  const low: 'L' | 'R' = rig.mirrorW > 0.5 ? 'R' : 'L', B = rig.bones
-  const heel = new THREE.Vector3().setFromMatrixPosition(B.stick.matrixWorld), up = new THREE.Vector3().setFromMatrixColumn(B.stick.matrixWorld, 1).normalize()
-  const palm = B[`hand_${low}`].localToWorld(rig.gripPalm[low].clone()).sub(heel)
-  const off = palm.addScaledVector(up, -Math.max(0, Math.min(rig.dims.stickLen, palm.dot(up)))).length()
+  const low: 'L' | 'R' = rig.mirrorW > 0.5 ? 'R' : 'L'
+  const off = offShaft(rig, low)
   const S = at(rig, `upperarm_${low}`, inv), E = at(rig, `forearm_${low}`, inv), W = at(rig, `hand_${low}`, inv)
   const w = on * s01((off - 0.35) / 0.35) * (1 - s01(((W.y - S.y) / (rig.dims.upperArm + rig.dims.forearm) + 0.45) / 0.35))
   if (w <= 0) return

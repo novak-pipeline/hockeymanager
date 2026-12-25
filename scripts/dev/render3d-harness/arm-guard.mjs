@@ -10,7 +10,7 @@ for (const port of f('ports', '5206').split(',')) for (const seed of f('seeds', 
   p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
   await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
   await p.goto(`http://localhost:${port}/?hud=0&arena=0&w=640&h=360&seed=${seed}&engine=agent&model=owner&${f('q', '')}`)
-  await p.waitForFunction(() => '__r3d' in window, null, { timeout: 180000 }); await p.waitForTimeout(1500)
+  await p.waitForFunction(() => '__r3d' in window, null, { timeout: 600000 }); await p.waitForTimeout(1500)
   const r = await p.evaluate(({ at, secs }) => {
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.renderer.render = () => {}; if (R.composer) R.composer.render = () => {}
     const V = R.camera.position.constructor, sum = {}, worst = []; let ck = 1000

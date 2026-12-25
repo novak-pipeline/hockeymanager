@@ -54,3 +54,16 @@ The same moment must give the same bodies however you came to it. `seek-clean.mj
 The meter counts every glove .3 ft off, also those meant to be: about half of its share is one-hand skating, and glove taps are in it too.
 The fault in it: near the boards the stick is turned about the top glove (`stickOffBoards`) and the low arm could not follow. Now the places
 of both gloves on the stick are noted before the turn (`keepHold`), and the last word brings the whole hold in to the arm that falls short.
+
+## Thrown into a hard turn (mates skating in to the scorer)
+The top glove lay folded across his chest, the hand bent back 90 to 125 degrees. The hold is eased from frame to frame, and it was eased as
+seen from his SKATES, no faster than 9 ft/s, while his shoulders swung 4 ft in .4 s (11 ft/s): the gloves stayed behind and his chest left
+them. Now the remembered hold goes with his shoulders (`CARRIED.share`, half: all of it made a few new extremes), and the top wrist is kept
+.4 ft to its own side of his chest (`CARRIED.ownSide`; not on the puck, where the blade stays).
+
+Drawn top wrist bent sideways, seed 3: over 80 degrees 1.37 -> .84% at goals (nine celebrations), .85 -> .46% in play; over 60, 3.07 -> 2.09 and
+2.44 -> 1.57. arm-guard, seeds 3 / 5: over 60 8.3 / 7.9 -> 6.9 / 5.7; blade, elbows and shaft unchanged; the carrier unchanged.
+
+## The scorer's empty arm
+In the drag his trunk comes down over his empty arm and the forearm was .3 ft inside him for more than a second. `clearFree` (loneArm.ts) opens it
+to its own side by the least that clears him: 1.17% of samples at goals -> 0.
