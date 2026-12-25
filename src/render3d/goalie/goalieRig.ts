@@ -95,6 +95,15 @@ export function stickHeld(h: StickHold): { q: THREE.Quaternion; grip: THREE.Vect
 /** What the last frame could not reach (ft past the limb's end), for the tests and the gym. */
 export const lastReach = { glove: 0, block: 0, legL: 0, legR: 0, wristL: 0, wristR: 0 }
 
+/**
+ * How far round his head goes after a puck there (rad): as far as a neck turns, and with the puck behind him less and less, to straight ahead
+ * when it is right behind. Kept at its end it changed shoulders in one picture as he turned past the puck.
+ */
+export function lookRound(px: number, pz: number): number {
+  const a = Math.atan2(px, pz), far = Math.abs(a)
+  return Math.sign(a) * Math.min(1.35, far) * (1 - ease((far - 1.9) / (Math.PI - 1.9)))
+}
+
 export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   const B = rig.bones, s = f.shape, D = rig.dims
   const root = rig.root
@@ -150,7 +159,7 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   const eye = at.neck!.clone()
   eye.y += 0.5
   const px = f.puck[0] - eye.x, py = f.puck[1] - eye.y, pz = f.puck[2] - eye.z
-  const yaw = s.look[0] * (1 - s.eyes) + Math.max(-1.35, Math.min(1.35, Math.atan2(px, Math.max(pz, 0.02 * Math.abs(px))))) * s.eyes
+  const yaw = s.look[0] * (1 - s.eyes) + lookRound(px, pz) * s.eyes
   const pitch = (s.look[1] * (1 - s.eyes) + Math.max(-0.25, Math.min(0.75, Math.atan2(-py, Math.hypot(px, pz)))) * s.eyes)
   const face = new THREE.Quaternion().setFromEuler(E.set(pitch, yaw, -lean[2] * 0.35, 'YXZ'))
   put('neck', 'chest', q.chest!.clone().slerp(face, 0.5))
