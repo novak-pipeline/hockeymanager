@@ -38,7 +38,7 @@ const res = await page.evaluate(async ({ modUrl, windows, secs, from, to, calibr
   R.renderer.setAnimationLoop(null)
   const V3 = R.puckMesh.position.constructor
   const M4 = R.puckMesh.matrixWorld.constructor
-  const tr = new M.JankTracker({ calibrate })
+  const tr = new M.JankTracker({ calibrate, worstN: 4000 })
   const inv = new M4(), tmp = new V3()
   const JOINT_BONE = { head: 'head', hand_L: 'hand_L', hand_R: 'hand_R', foot_L: 'foot_L', foot_R: 'foot_R', forearm_L: 'forearm_L', forearm_R: 'forearm_R', shin_L: 'shin_L', shin_R: 'shin_R', blade: 'stick_blade' }
   const BASES = new Set(['hold_two', 'hold_carry'])
@@ -120,3 +120,4 @@ if (calibrate) console.log('\nsteady skating (m/s2), frames', res.rep.steadyFram
 if (errs.length) console.log('page errors:', errs.slice(0, 5))
 if (out) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, `jank-${seed}.json`), JSON.stringify({ seed, windows, secs, model, ...res }, null, 1)) }
 await b.close()
+if (flag('joint', '')) for (const w of res.rep.worst.filter((x) => x.joint.startsWith(flag('joint', ''))).sort((a, b) => a.t - b.t)) console.log(`  ${w.joint} ${w.id} ${w.t} ${w.peak} ${w.cause}`) // (--joint=hand: every one of that joint)
