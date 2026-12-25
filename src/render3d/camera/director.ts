@@ -15,8 +15,10 @@
  *  - Nothing crosses the line (directorCams.keepsTheLine). Pushing in or out on the broadcast camera (`push`) is a
  *    zoom, not a cut.
  *  - The same trick is not used twice running.
- *  - Live play is not cut at all at the calm and normal paces (docs/3D-EA-STUDY.md: the game camera stays on while the
- *    puck is moving); lively still does. A push in keeps six men and the net (broadcast.ts, pushMen).
+ *  - At the calm and normal paces live play is cut for one thing only, the high view from the end the play is at
+ *    (`endLooks`; Max, 2026-12-25: "the endzone camera is pretty cool but the director preset doesnt use it that much").
+ *    Nothing else (docs/3D-EA-STUDY.md: the game camera stays on while the puck is moving); lively still does the rest.
+ *    A push in keeps six men and the net (broadcast.ts, pushMen).
  * Deterministic: every pick comes from the game's own seed.
  */
 import type { GameStream } from '@domain'
@@ -31,7 +33,7 @@ import { comingStand } from './comingHome'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
 import { BENCH_RIDE, bowlX, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
-import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
+import { READ, readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
 /** The full-screen shot of the crowd after a goal: off for good while the crowd stays dark (judged twice: 2 s of nearly black picture; the last time 2026-12-24 on the new crowd). */
 const CROWD_SHOT: boolean = false
@@ -91,8 +93,8 @@ interface PaceNumbers {
   liveCuts: boolean
   /** Home between two live cutaways (s). */
   rest: number
-  /** This long with nothing to cut for: one look from the end anyway. */
-  quiet: number
+  /** Looks from the high end view: at least this many a period (one more now and then), home between two of them (s), and never more of live play than this share. */
+  ends: { per: number; rest: number; most: number }
   /** A spell this long in one end pushes the camera in. */
   pressS: number
   /** How many draws and whistles get a shot of their own. */
@@ -107,15 +109,31 @@ interface PaceNumbers {
   carries: boolean
 }
 export const PACE: Record<DirectorPace, PaceNumbers> = {
-  calm: { liveCuts: false, rest: 50, quiet: 150, pressS: 18, siegeS: 14, siegeShots: 3, draws: 1, whistles: 0.35, goalShots: 1, carries: false },
-  normal: { liveCuts: false, rest: 18, quiet: 55, pressS: 12, siegeS: 12, siegeShots: 2, draws: 1, whistles: 0.65, goalShots: 2, carries: true },
-  lively: { liveCuts: true, rest: 9, quiet: 32, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
+  calm: { liveCuts: false, rest: 50, ends: { per: 2, rest: 110, most: 0.04 }, pressS: 18, siegeS: 14, siegeShots: 3, draws: 1, whistles: 0.35, goalShots: 1, carries: false },
+  normal: { liveCuts: false, rest: 18, ends: { per: 5, rest: 45, most: 0.07 }, pressS: 12, siegeS: 12, siegeShots: 2, draws: 1, whistles: 0.65, goalShots: 2, carries: true },
+  lively: { liveCuts: true, rest: 9, ends: { per: 6, rest: 35, most: 0.07 }, pressS: 8, siegeS: 9, siegeShots: 1, draws: 0.8, whistles: 0.95, goalShots: 2, carries: true },
 }
 
 /** A spell in one end: the broadcast camera starts in after this long, takes this long over it, and goes this far (of `press`). */
 /** A man who skates further than this during it is no subject for a close shot of a face (ft). */
 const FACE_MOVES_FT = 16
 export const BUILD = { fromS: 5, overS: 11, most: 1, leastS: 8 } as const
+
+/**
+ * The high end view in live play: `leastS` on screen (a rush or a draw is over sooner: `shortS`), home again `leaveS` before
+ * the puck is out of the zone or `lostS` after the other side has it; `homeS` of the side view after a draw before a cut to it. `pointFt`: a shot from the point is taken this far from centre ice.
+ */
+export const END_LOOK = { leastS: 6, shortS: 5, leaveS: 0.7, lostS: 1, homeS: 3, pointFt: [24, 54], cycleS: 10 } as const
+type EndKind = 'rush' | 'power play' | 'point' | 'cycle' | 'draw'
+/** How much each is wanted, before the dice, and how many of a kind a period may have. */
+const END_WANT: Record<EndKind, { want: number; most: number }> = {
+  rush: { want: 0.55, most: 2 },
+  'power play': { want: 0.5, most: 2 },
+  point: { want: 0.35, most: 2 },
+  cycle: { want: 0.25, most: 2 },
+  draw: { want: 0.2, most: 1 },
+}
+interface EndCand { kind: EndKind; end: End; side: Side; from: number; last: number; min: number; max: number; why: string }
 
 /** The puck stays inside this share of the frame in a planned live shot (the drawn picture is a little off the plan's). */
 const HOLD = 0.86
@@ -280,7 +298,7 @@ export class Director {
 
     // ── live play, the biggest moments first ────────────────────────────────
     interface Want { from: number; to: number; min: number; max: number; why: string; views: Array<{ view: DirectorView; to?: number; from?: number; why?: string }>; rest: number; until?: ReadShot | null }
-    const wants: Want[][] = [[], [], [], [], []]
+    const wants: Want[][] = [[], [], [], []]
     const helmet = (who: string): DirectorView => ({ cam: 'helmet', who })
     for (const r of g.rushes) {
       const shotAt = r.shot?.t ?? Infinity
@@ -296,12 +314,10 @@ export class Director {
     for (const s of g.spells) {
       const len = s.to - s.from
       const keeper = g.goalieAt(s.end, s.from)
-      const high = { view: { cam: 'endzone', end: s.end, x: 0, z: 0 } as DirectorView }
-      if (s.pp && len >= 7) wants[2]!.push({ from: s.from + 3, to: s.to, min: 4, max: 13, why: 'power play set up: from the end', views: [high], rest: P.rest })
-      else if (len >= P.siegeS && s.shots.length >= P.siegeShots) {
-        const eyes = keeper ? [{ view: helmet(keeper), why: 'the goalie under siege: his eyes' }] : []
-        wants[2]!.push({ from: s.from + 5, to: s.to, min: 3, max: 9, why: 'the goalie under siege: from the end', views: rnd() < 0.55 ? [...eyes, high] : [high, ...eyes], rest: P.rest })
-      } else if (len >= 9) wants[4]!.push({ from: s.from + 2.5, to: s.to, min: 4, max: 8, why: 'a long quiet stretch: another look, from the end', views: [high], rest: P.quiet })
+      // (from the end: `endLooks`, at every pace)
+      if (!s.pp && len >= P.siegeS && s.shots.length >= P.siegeShots && rnd() < 0.55 && keeper) {
+        wants[2]!.push({ from: s.from + 5, to: s.to, min: 3, max: 9, why: 'the goalie under siege: his eyes', views: [{ view: helmet(keeper) }], rest: P.rest })
+      }
     }
     if (P.carries) {
       for (const c of g.carries) {
@@ -447,6 +463,8 @@ export class Director {
       }
     }
 
+    this.endLooks(out, P)
+
     // ── pushes: the broadcast camera closer in, never a cut ─────────────────
     const push = (from: number, to: number, k: number, why: string): void => {
       // it fills what is left between the cuts
@@ -461,6 +479,144 @@ export class Director {
     // (a spell in one end is not a step in: `press` closes slowly as it builds)
     if (this.pace !== 'calm') for (const h of g.hits) push(h.t - 1.3, h.t + 2.2, 0.85, 'big hit: closer')
     return out.filter((s) => s.to > s.from).sort((a, b) => a.from - b.from)
+  }
+
+  // ── the high view from the end ────────────────────────────────────────────
+
+  /** The skater with the puck on his stick at `t` and his side; a goalie holding it is nobody's play. */
+  private onPuck(t: number): { who: string; side: Side; goalie: boolean } | null {
+    const s = this.tl.sampleAt(t)
+    const who = s?.carrier as string | null | undefined
+    if (!s || !who) return null
+    if (this.goalies.has(who)) return { who, side: who === (s.homeGoalieId as string | undefined) ? 'home' : 'away', goalie: true }
+    return { who, side: s.homeIds?.some((q) => (q as string | undefined) === who) ? 'home' : 'away', goalie: false }
+  }
+
+  /** A quiet moment to cut on: one man of `side` has had the puck and keeps it, nobody is being hit, no shot is near. */
+  private settled(t: number, side: Side): boolean {
+    const a = this.onPuck(t)
+    if (!a || a.goalie || a.side !== side || !this.clear(t)) return false
+    if (this.onPuck(t - 0.2)?.who !== a.who || this.onPuck(t + 0.3)?.who !== a.who) return false
+    return !this.game.hits.some((h) => Math.abs(h.t - t) < 0.6)
+  }
+
+  /**
+   * How long the play at `end` stays there from `from` on, `most` s at the longest: till just before the puck comes out over the
+   * blue line, till the other side has had it a second (the breakout belongs to the side view), or into the whistle.
+   * `draw`: a draw is nobody's yet, so only the puck coming out ends it.
+   */
+  private staysAt(end: End, side: Side, from: number, most: number, draw = false): number {
+    const stop = this.game.stops.find((q) => q.from > from)
+    let last = from
+    let inside = false
+    for (let t = from; t <= from + most; t += 0.1) {
+      if (stop && t >= stop.from) return stop.from + 1.2
+      const x = this.puckX(t) * end
+      if (x > READ.blue + 4) inside = true
+      else if (inside && x < READ.blue + 1) return t - END_LOOK.leaveS
+      const c = this.onPuck(t)
+      if (draw || c?.side === side || c?.goalie) last = t
+      else if (c ? t - last > END_LOOK.lostS : t - last > 3) return last + END_LOOK.lostS
+    }
+    return from + most
+  }
+
+  /**
+   * Several times a period, from high over the end the play is at (always that end: the net at the bottom of the picture, the
+   * attack coming down it, so it is plain at once who is shooting where): a clear rush met from behind the net it goes to, a
+   * power play set up, a shot from the point with men in front, a long cycle, and now and then a draw in the zone. Cut in while
+   * one man has the puck, out before it leaves the zone. Between two of them there is home and another kind of cut, never the
+   * same reason twice running; which ones are taken is up to the dice, so that no one can tell when it comes.
+   */
+  private endLooks(out: DirectorShot[], P: PaceNumbers): void {
+    const g = this.game
+    const rnd = mulberry32(g.seed ^ 0x2f6b1d37)
+    const L = END_LOOK
+    const cands: EndCand[] = []
+    for (const r of g.rushes) {
+      if (r.def > 1 || (r.def === 1 && r.att < 2)) continue
+      cands.push({ kind: 'rush', end: r.end, side: r.side, from: r.from - 1.5, last: r.from + 0.5, min: L.shortS, max: 11, why: r.def === 0 ? 'breakaway: from over the net he is going to' : '2 on 1: from over the net they are going to' })
+    }
+    for (const s of g.spells) {
+      const len = s.to - s.from
+      const at = { end: s.end, side: s.side, from: s.from + 2.5, last: s.to - L.leastS + 1.2, min: L.leastS }
+      if (s.pp && len >= 7) cands.push({ ...at, kind: 'power play', max: 14, why: 'power play set up: from the end' })
+      else if (!s.pp && len >= L.cycleS) cands.push({ ...at, kind: 'cycle', max: 11, why: 'a long spell in the zone: from the end' })
+      if (s.pp) continue
+      for (const sh of s.shots) {
+        const now = this.tl.sampleAt(sh.t)
+        const him = now ? readAt(now).man(sh.by) : null
+        if (!him || sh.side !== s.side) continue
+        const x = him.x * s.end
+        const front = this.menAt(sh.t).filter((m) => m.x * s.end > 72 && Math.abs(m.z) < 12).length
+        if (x < L.pointFt[0] || x > L.pointFt[1] || front < 3) continue
+        cands.push({ kind: 'point', end: s.end, side: s.side, from: Math.max(s.from + 1.5, sh.t - 7), last: sh.t - CUT_PRE_S - 0.05, min: L.leastS, max: 11, why: 'the point has it, men in front: from the end' })
+      }
+    }
+    for (const st of g.stops) {
+      const d = st.draw
+      if (Math.abs(d.x) < 40) continue
+      // (it follows straight on from the draw's close shot: the drop itself is seen from the end)
+      const from = st.to - DRAW_SHOT.to
+      if (!out.some((s) => s.why.startsWith('faceoff') && Math.abs(s.to - from) < 1e-6)) continue
+      const end = (d.x < 0 ? -1 : 1) as End
+      const keeper = g.goalieAt(end, st.to)
+      const own = keeper && (this.tl.sampleAt(st.to)?.homeGoalieId as string | undefined) === keeper ? 'home' : 'away'
+      if (keeper) cands.push({ kind: 'draw', end, side: own === 'home' ? 'away' : 'home', from, last: from, min: L.shortS, max: 10, why: 'a draw in the zone: from the end' })
+    }
+
+    const periodOf = (t: number): number => g.stops.reduce((n, s) => n + (s.why === 'periodEnd' && s.to <= t + 1 ? 1 : 0), 0)
+    const quota = new Map<number, number>()
+    const live = g.duration - g.stops.reduce((n, s) => n + s.to - s.from, 0)
+    const looks: Array<{ from: number; to: number; kind: EndKind; period: number }> = []
+    const cuts = out.filter((s) => s.view.cam !== 'push')
+    const order = cands.map((c) => ({ c, k: END_WANT[c.kind].want + rnd() })).sort((a, b) => b.k - a.k)
+    for (const { c } of order) {
+      const period = periodOf(c.from)
+      if (!quota.has(period)) quota.set(period, P.ends.per + (rnd() < 0.5 ? 1 : 0))
+      const mine = looks.filter((q) => q.period === period)
+      if (mine.length >= quota.get(period)! || mine.filter((q) => q.kind === c.kind).length >= END_WANT[c.kind].most) continue
+      const max = Math.max(c.min, c.max * (0.7 + 0.3 * rnd()))
+      const got = this.endLook(c, max)
+      if (!got) continue
+      const { from, to } = got
+      if (looks.reduce((n, q) => n + q.to - q.from, to - from) > P.ends.most * live) continue
+      if (cuts.some((s) => from < s.to - 1e-6 && to > s.from + 1e-6) || g.fights.some((q) => from < q.to && to > q.from)) continue
+      if (cuts.some((s) => s.live && from < s.to + P.rest && to > s.from - P.rest)) continue
+      const prev = looks.filter((q) => q.from < from).sort((a, b) => b.from - a.from)[0]
+      const next = looks.filter((q) => q.from >= from).sort((a, b) => a.from - b.from)[0]
+      // (something else has been cut to between the two, and home has been on)
+      const apart = (a: { to: number; kind: EndKind }, b: { from: number; kind: EndKind }): boolean =>
+        a.kind !== b.kind && b.from - a.to >= P.ends.rest && cuts.some((s) => s.from >= a.to - 1e-6 && s.to <= b.from + 1e-6)
+      if ((prev && !apart(prev, { from, kind: c.kind })) || (next && !apart({ to, kind: c.kind }, next))) continue
+      looks.push({ from, to, kind: c.kind, period })
+      out.push({ from, to, view: { cam: 'endzone', end: c.end, x: 0, z: 0 }, why: c.why, live: true })
+    }
+  }
+
+  /** The first settled moment this look can be cut to and held from, and how long it is held; null = none. */
+  private endLook(c: EndCand, max: number): { from: number; to: number } | null {
+    const g = this.game
+    const draw = c.kind === 'draw'
+    const view: DirectorView = { cam: 'endzone', end: c.end, x: 0, z: 0 }
+    for (let a = c.from; a <= c.last + 1e-6; a += 0.1) {
+      if (draw ? !this.clear(a) : !this.settled(a, c.side) || g.stops.some((q) => a > q.from - 1 && a < q.to + END_LOOK.homeS)) continue
+      const x = this.puckX(a) * c.end
+      if (c.kind === 'rush' ? x < -45 : x < READ.blue + 3) continue
+      const stays = this.staysAt(c.end, c.side, a, max + 4, draw)
+      if (stays - a < c.min) { if (draw) return null; a = Math.max(a, stays - 0.2); continue }
+      // (its time is up as somebody winds up: it stays for the shot)
+      let end = Math.min(stays, a + max)
+      while (end < stays && !this.clear(end)) end = Math.min(stays, end + 0.1)
+      const f = this.fit(view, a, end, c.min - 1)
+      if (!f || f.from - a > 1e-6) { a += 0.3; continue }
+      let to = f.to
+      // (into the whistle, not out of it and then a whistle; what comes after a penalty or a fight has its own shot from the first moment)
+      const stop = g.stops.find((q) => q.from > a && q.from < to + 1)
+      if (stop) to = stop.from + (stop.why === 'goal' ? 1.11 : stop.pens.length || stop.fight || stop.why === 'periodEnd' ? 0 : Math.min(0.4, Math.max(0, stop.to - stop.from)))
+      if (to - a >= c.min) return { from: a, to }
+    }
+    return null
   }
 
   /** When the tape has the scorer skating along his own bench, right at the boards, and which way; null = not long enough to show. */
