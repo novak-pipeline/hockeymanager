@@ -333,11 +333,15 @@ export function paintOfficialSlot(atlas: HTMLCanvasElement, slot: number, kit: K
 export function buildBenchBannerCanvas(color: number, logo?: LogoImage | null): HTMLCanvasElement {
   const [c, ctx] = canvas(1024, 160)
   const g = ctx.createLinearGradient(0, 0, 0, c.height)
-  g.addColorStop(0, css(color))
-  g.addColorStop(1, '#0b0e14')
+  // a pale padded wall, so a man in black stands out on it: the club's colour in a band along the top, its crest between the seams
+  g.addColorStop(0, '#c3c8cf')
+  g.addColorStop(1, '#7d838c')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, c.width, c.height)
-  if (logo) for (let k = 0; k < 4; k++) drawLogo(ctx, logo, 40 + k * 250, 16, 190, 128)
+  ctx.fillStyle = css(color)
+  ctx.fillRect(0, 0, c.width, 20)
+  for (let k = 1; k < 6; k++) { ctx.fillStyle = 'rgba(20,24,30,.4)'; ctx.fillRect((k * c.width) / 6 - 1, 20, 3, 140) }
+  if (logo) for (let k = 0; k < 3; k++) drawLogo(ctx, logo, 200 + k * 256, 28, 112, 60)
   return c
 }
 

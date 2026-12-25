@@ -10,7 +10,7 @@ import type { PeoplePose } from './people'
 import { type CrowdPerson, STAIRS, WALKER } from './crowdImpostor'
 import { mulberry32 } from './rng'
 import type { StandLight } from './standLight'
-import { rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
+import { outlineLength, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
 import { drawLogo, type LogoImage } from './textures'
 
 /** The boards' line, and a wall or a step swept round it. */
@@ -173,6 +173,74 @@ export function buildConcourse(o: number, y: number, light: StandLight): THREE.G
   return g
 }
 
+/**
+ * What closes the bowl over its last row: the upper concourse, open to the seats, with people walking and the stands lit
+ * behind them; a floor on columns over it; and on that a glazed row of suites and press desks. One picture and three draws.
+ */
+const TOP = { o: 119, foot: 66, floor: 75.4, head: 84 } as const
+export function buildTopDeck(light: StandLight): THREE.Group {
+  const g = new THREE.Group(), c = document.createElement('canvas'), W = c.width = 2048, H = c.height = 256
+  const x = c.getContext('2d')!, rng = mulberry32(0x70bdec), F = 122 // (F: where the upper floor is in the picture; 16 px a foot along)
+  const man = (px: number, foot: number, h: number, colour: string): void => {
+    x.fillStyle = colour
+    x.beginPath(); x.roundRect(px - h * 0.14, foot - h * 0.86, h * 0.28, h * 0.86, h * 0.08); x.fill()
+    x.beginPath(); x.arc(px, foot - h * 0.92, h * 0.08, 0, 7); x.fill()
+  }
+  const cloth = ['#15171b', '#20242b', '#2c2620', '#33302e', '#1b2230', '#3a3d42']
+  // the concourse: a warm wall, a counter with its board lit in every other bay, doors in the rest
+  for (let i = 0; i < 8; i++) {
+    const l = i * 256, lit = 0.65 + rng() * 0.35, gr = x.createLinearGradient(0, F, 0, H)
+    gr.addColorStop(0, `hsl(34,26%,${46 * lit}%)`); gr.addColorStop(1, `hsl(30,18%,${20 * lit}%)`)
+    x.fillStyle = gr
+    x.fillRect(l, F, 256, H - F)
+    if (i % 2) {
+      x.fillStyle = '#17191d'; x.fillRect(l + 40, F + 30, 176, 74)
+      x.fillStyle = `hsl(38,48%,${62 * lit}%)`; x.fillRect(l + 48, F + 34, 160, 18)
+      for (let k = 0; k < 4; k++) { x.fillStyle = 'rgba(30,26,22,.7)'; x.fillRect(l + 54 + k * 40, F + 39, 28, 2); x.fillRect(l + 54 + k * 40, F + 44, 20, 2) }
+      x.fillStyle = `hsl(32,30%,${30 * lit}%)`; x.fillRect(l + 48, F + 54, 160, 36)
+    } else for (const d of [52, 156]) { x.fillStyle = '#24272c'; x.fillRect(l + d, F + 36, 44, 98); x.fillStyle = 'rgba(255,255,255,.1)'; x.fillRect(l + d + 21, F + 36, 2, 98) }
+    for (let k = 0; k < 6; k++) { x.fillStyle = `hsla(42,45%,82%,${0.75 * lit})`; x.fillRect(l + 14 + k * 42, F + 5, 18, 4) }
+    for (let k = 0; k < 7; k++) man(l + rng() * 256, H, 78 + rng() * 14, cloth[Math.floor(rng() * cloth.length)]!)
+  }
+  // over it: two suites, then a press bay, and so on, behind glass
+  for (let i = 0; i < 16; i++) {
+    const l = i * 128 + 4, w = 120, press = i % 8 > 4, lit = press ? 0.6 : 0.35 + rng() * 0.65, gr = x.createLinearGradient(0, 6, 0, F - 12)
+    const hue = press ? 210 : 32 + rng() * 10, sat = press ? 8 : 27
+    gr.addColorStop(0, `hsl(${hue},${sat}%,${42 * lit}%)`); gr.addColorStop(1, `hsl(${hue},${sat}%,${17 * lit}%)`)
+    x.fillStyle = gr
+    x.fillRect(l, 6, w, F - 18)
+    for (let k = 0; k < 3; k++) { x.fillStyle = `hsla(${press ? 200 : 40},50%,84%,${0.8 * lit})`; x.fillRect(l + 16 + k * 36, 11, 12, 3) }
+    if (!press && rng() < 0.6) { x.fillStyle = '#5b7ea6'; x.fillRect(l + 14 + rng() * 60, 28, 30, 17) }
+    for (let k = 0; k < (press ? 4 : 5); k++) {
+      const px = press ? l + 17 + k * 29 : l + 10 + rng() * (w - 20)
+      man(px, F - 10, press ? 54 : 58 + rng() * 14, cloth[Math.floor(rng() * cloth.length)]!)
+      if (press) { x.fillStyle = '#8fb0cf'; x.fillRect(px + 8, F - 38, 10, 7) }
+    }
+    x.fillStyle = 'rgba(190,215,235,.07)'
+    x.beginPath(); x.moveTo(l + 30, 6); x.lineTo(l + 70, 6); x.lineTo(l + 40, F - 12); x.lineTo(l, F - 12); x.fill()
+    x.fillStyle = '#101216'; x.fillRect(l, F - 28, w, 16) // the counter
+    x.fillStyle = '#2b2f36'; x.fillRect(l - 4, 0, 5, F)
+  }
+  x.fillStyle = '#2b2f36'; x.fillRect(0, 0, W, 6); x.fillRect(0, F - 12, W, 12)
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.wrapS = THREE.RepeatWrapping
+  map.anisotropy = 8
+  const round = outlineLength(rinkOutline(RINK_HALF_L + TOP.o, RINK_HALF_W + TOP.o, RINK_CORNER_R + TOP.o, 14))
+  g.add(sweptMesh([{ o: 0, y: TOP.foot }, { o: 0, y: TOP.head }], light.lamp(new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false }), 0.3), TOP.o, round / Math.round(round / 128)))
+  // the floor between them, with its front edge, and the wall's own cap; the way behind the last row
+  g.add(sweptMesh([{ o: 113.6, y: TOP.foot }, { o: TOP.o, y: TOP.foot }], light.surface({ color: 0x4a4d52, side: THREE.DoubleSide }, 'plain')))
+  const edge = light.surface({ color: 0x737982, side: THREE.DoubleSide }, 'plain')
+  g.add(sweptMesh([{ o: TOP.o, y: TOP.floor - 0.4 }, { o: 115.6, y: TOP.floor - 0.4 }, { o: 115.6, y: TOP.floor + 1.1 }, { o: TOP.o, y: TOP.floor + 1.1 }], edge))
+  g.add(sweptMesh([{ o: TOP.o, y: TOP.head }, { o: 117.4, y: TOP.head }, { o: 117.4, y: TOP.head + 1.6 }, { o: 121, y: TOP.head + 1.6 }], edge))
+  const at = stationsAlong(rinkOutline(RINK_HALF_L + 116.2, RINK_HALF_W + 116.2, RINK_CORNER_R + 116.2, 14), 24, 0), M = new THREE.Matrix4()
+  const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.55, 0.55, TOP.floor - TOP.foot, 10), edge, at.length)
+  at.forEach((s, i) => posts.setMatrixAt(i, M.makeTranslation(s.x, (TOP.floor + TOP.foot) / 2, s.z)))
+  posts.frustumCulled = false
+  g.add(posts)
+  return g
+}
+
 /** The front of the upper deck: a low wall on the ribbon board's edge and a rail over it. */
 export function buildParapet(light: StandLight): THREE.Group {
   const g = new THREE.Group(), steel = light.surface({ color: 0x9aa0a7, side: THREE.DoubleSide }, 'plain')
@@ -233,14 +301,14 @@ export class FrontWall {
   }
   paint(cloth: string, name: string): void {
     const x = this.canvas.getContext('2d')!, W = 1024, H = 112
-    x.fillStyle = '#23272f'
+    x.fillStyle = '#59606a'
     x.fillRect(0, 0, W, H)
     x.fillStyle = cloth
     x.fillRect(0, 0, W, 16)
     x.fillStyle = 'rgba(0,0,0,.28)'
     x.fillRect(0, 0, W, 16)
     for (let i = 0; i < 8; i++) { x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(i * 128, 0, 3, H); x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(i * 128 + 3, 20, 2, H) }
-    x.fillStyle = '#c9ced6'
+    x.fillStyle = '#eef0f3'
     x.font = '900 40px "Arial Black", Impact, sans-serif'
     x.textAlign = 'center'
     x.textBaseline = 'middle'
@@ -405,7 +473,7 @@ export function stairWalkers(cast: readonly number[]): CrowdPerson[] {
 }
 
 /** Benches, boxes, the timekeepers' table, the photographers' cameras: everything that does not move. */
-export function buildRinkside(): THREE.Group {
+export function buildRinkside(light: StandLight): THREE.Group {
   const g = new THREE.Group()
   const dark: THREE.BufferGeometry[] = [], metal: THREE.BufferGeometry[] = [], pad: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], sticks: THREE.BufferGeometry[] = [], screens: THREE.BufferGeometry[] = []
   const rng = mulberry32(0xbe9c)
@@ -430,10 +498,10 @@ export function buildRinkside(): THREE.Group {
     for (let i = 0; i < 11; i++) {
       const x = cx + s * 13.2 - 1.45 + i * 0.29, lean = (rng() - 0.5) * 0.05
       sticks.push(new THREE.BoxGeometry(0.1, 5.2, 0.07).rotateZ(lean).translate(x, 3.5, BENCH_Z + 5.4))
-      sticks.push(new THREE.BoxGeometry(0.62, 0.22, 0.06).translate(x + 0.24, 6.1, BENCH_Z + 5.4))
+      white.push(new THREE.BoxGeometry(0.62, 0.22, 0.06).translate(x + 0.24, 6.1, BENCH_Z + 5.4).toNonIndexed()) // (taped blades)
     }
     // end walls, so a bench is a room and not a plank
-    for (const e of [-1, 1]) dark.push(box(0.35, 4.4, 5.6, cx + e * 15.2, 2.2, BENCH_Z + 3.3))
+    for (const e of [-1, 1]) pad.push(box(0.35, 4.4, 5.6, cx + e * 15.2, 2.2, BENCH_Z + 3.3).toNonIndexed())
   }
   // between the boxes: the table, its skirt, the screens turned from us, a lamp each
   const zt = -(RINK_HALF_W + 1.55)
@@ -450,9 +518,9 @@ export function buildRinkside(): THREE.Group {
     dark.push(new THREE.CylinderGeometry(0.19, 0.17, 0.78, 12).rotateX(Math.PI / 2).translate(0, 5.48, 1.42).applyMatrix4(M))
   }
   const std = (color: number, roughness: number, metalness = 0): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color, roughness, metalness })
-  g.add(merged(dark, std(0x14171c, 0.7)), merged(metal, std(0x7a828b, 0.35, 0.7)), merged(white, std(0x9aa0a6, 0.5)), merged(sticks, std(0x2a2d33, 0.4)))
+  g.add(merged(dark, light.surface({ color: 0x343940 }, 'plain')), merged(metal, std(0x7a828b, 0.35, 0.7)), merged(white, light.surface({ color: 0xc4c9cf }, 'plain')), merged(sticks, light.surface({ color: 0x6b727c }, 'plain')))
   g.add(merged(screens, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 0.26, 0.33) })))
-  const pads = merged(pad, std(0x20304a, 0.6))
+  const pads = merged(pad, light.surface({ color: 0x20304a }, 'plain')) // (the house's light: the lamps over the ice hardly reach in here)
   pads.name = 'bench-pads'
   g.add(pads)
   // the screens behind the benches and round the boxes
