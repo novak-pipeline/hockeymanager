@@ -60,6 +60,8 @@ function nameCanvas(name: string): HTMLCanvasElement {
   return c
 }
 
+const sheet = (c: HTMLCanvasElement): THREE.CanvasTexture => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
+
 export class LightShow {
   readonly group = new THREE.Group()
   private readonly u = {
@@ -71,7 +73,16 @@ export class LightShow {
   private readonly was: { banks: Array<{ i: number; a: number; p: number; c: THREE.Color; at: THREE.Vector3; to: THREE.Vector3; near: number }> }
   private readonly club = new THREE.Color()
 
-  constructor(private readonly d: HouseDials, club: number, accent: number, crest: Img | null, name: string, seed: number) {
+  private crest: Img | null = null
+  /** The club's crest, whole, as soon as it has loaded (the show may have started before): a letter stands in only for a club without one. */
+  setCrest(crest: Img | null): void {
+    if (this.u.tCrest.value && crest === this.crest) return
+    this.crest = crest
+    this.u.tCrest.value?.dispose()
+    this.u.tCrest.value = sheet(crestCanvas(crest, this.name))
+  }
+
+  constructor(private readonly d: HouseDials, club: number, accent: number, crest: Img | null, private readonly name: string, seed: number) {
     this.was = {
       banks: d.banks.map((l) => ({ i: l.intensity, a: l.angle, p: l.penumbra, c: l.color.clone(), at: l.position.clone(), to: l.target.position.clone(), near: l.shadow.camera.near })),
     }
@@ -80,9 +91,8 @@ export class LightShow {
     this.u.uA.value.copy(a)
     this.u.uB.value.copy(b)
     this.u.uKind.value = Math.floor(mulberry32(seed ^ 0x51de)() * 3)
-    const tex = (c: HTMLCanvasElement): THREE.CanvasTexture => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
-    this.u.tCrest.value = tex(crestCanvas(crest, name))
-    this.u.tName.value = tex(nameCanvas(name))
+    this.setCrest(crest)
+    this.u.tName.value = sheet(nameCanvas(name))
     this.group.add(this.picture())
     const geo = new THREE.CylinderGeometry(0.02, 1, 1, 40, 1, true).translate(0, -0.5, 0)
     this.beamLook = new THREE.InstancedBufferAttribute(new Float32Array(BEAMS * 4), 4)
