@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { newWalk, walkTo } from './officials'
 import { doorSpot, wayRound, type OnIce as Mover } from './wayRound'
 
 const DT = 1 / 60
@@ -33,6 +34,33 @@ describe('the way round other people', () => {
   })
   it('nobody near his path: he does not swerve', () => {
     expect(wayRound({ x: 0, z: 0, vx: 0, vz: 25 }, [{ x: 8, z: 10, vx: 0, vz: 0 }, { x: 0, z: -4, vx: 0, vz: 0 }])).toEqual({ x: 0, z: 0 })
+  })
+  it('an official who stands still gets out of the way of a man coming at him', () => {
+    for (const vx of [18, 25, 30]) {
+      const w = newWalk(0, 39, 0), man = { x: -40, z: 39.5, vx, vz: 0 }
+      let near = 99
+      for (let i = 0; i < 180; i++) {
+        man.x += man.vx * DT
+        walkTo(w, 0, 39, 8, false, 2.5, DT, [], [man])
+        near = Math.min(near, Math.hypot(w.x - man.x, w.z - man.z))
+      }
+      expect(near, `at ${vx} ft/s`).toBeGreaterThan(1.9)
+    }
+  })
+  it('a player who curls into an official: he goes by the way the player really goes, not straight on', () => {
+    const at = (t: number): { x: number; z: number } => ({ x: 14 * Math.sin(1.2 * t), z: 30 + 14 * (Math.cos(1.2 * t) - 1) })
+    const run = (known: boolean): number => {
+      const w = newWalk(at(1.2).x, at(1.2).z, 0)
+      let near = 99
+      for (let t = 0; t < 2.4; t += DT) {
+        const a = at(t), b = at(t + DT), man = { ...a, vx: (b.x - a.x) / DT, vz: (b.z - a.z) / DT, ...(known ? { path: [0.2, 0.4, 0.6, 0.8, 1, 1.2].map((s) => ({ t: s, ...at(t + s) })) } : {}) }
+        walkTo(w, at(1.2).x, at(1.2).z, 8, false, 2.5, DT, [], [man])
+        near = Math.min(near, Math.hypot(w.x - b.x, w.z - b.z))
+      }
+      return near
+    }
+    expect(run(true)).toBeGreaterThan(1.9)
+    expect(run(true)).toBeGreaterThanOrEqual(run(false) - 0.05)
   })
   it('two men coming on together climb over side by side', () => {
     expect(doorSpot(20, [], 2.8)).toBe(20)
