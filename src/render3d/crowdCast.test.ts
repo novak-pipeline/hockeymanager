@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { nearestTo } from './crowdBodies'
+import { HOLDS, nearestTo } from './crowdBodies'
 import { castCrowd, STAIRS, variantOf, visitorsAt, type FanSeat } from './crowdImpostor'
 import { CARD, CARD_OF, cardSheet, lightIndex, parsePeople, PEOPLE_POSES, poseIx } from './people'
 
@@ -42,6 +42,20 @@ describe('the cast of the crowd', () => {
       expect(Math.abs(b.y), at).toBeLessThan(0.08)
       expect(Math.abs(a.y - half * k), at).toBeLessThan(0.08)
       expect(Math.abs(a.z - b.z - half), at).toBeLessThan(0.08)
+    }
+  })
+  it('has a cup, a phone or a sign out in exactly the poses that hold one, and by his hand', () => {
+    for (const p of art.people) for (let k = 0; k < PEOPLE_POSES.length; k++) for (const prop of [7, 8, 9]) {
+      const mid = new THREE.Vector3(), at = new THREE.Vector3(), box = new THREE.Box3(), hands: THREE.Vector3[] = []
+      for (let i = 0; i < p.verts; i++) {
+        const o = (p.base + i + k * p.verts) * 4, region = p.rest[i * 4 + 3]
+        at.set(art.pos[o]!, art.pos[o + 1]!, art.pos[o + 2]!).divideScalar(art.scale)
+        if (region === prop) box.expandByPoint(at)
+        else if (region === 1) hands.push(at.clone())
+      }
+      const where = `${p.name} ${PEOPLE_POSES[k]} ${prop}`
+      expect(box.getSize(mid).length() > 0.1, where).toBe(HOLDS[k] === prop)
+      if (HOLDS[k] === prop && prop < 9) expect(Math.min(...hands.map((h) => box.distanceToPoint(h))), where).toBeLessThan(0.05)
     }
   })
   it('has a card for every pose, on a sheet a graphics card can hold', () => {
