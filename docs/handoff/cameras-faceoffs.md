@@ -206,7 +206,8 @@ from job 6 and a slow walk on skates from job 2. One low camera along the line, 
 
 ## The Overhead preset (Max, 25 December 2026: it "doesnt show the player properly now")
 
-**Found by reading, written while Max was playing: not run, not filmed yet.**
+**Found by reading, then filmed on 25 December (play, a goal with its replay and draw, the pregame): it holds. The men are whole from above; a stick is gone only
+when it is under its man.** With the play at one end the net at the other end leaves the picture; the end the play is in is always whole.
 - The preset stood at 110 ft for a 2.35 : 1 picture, which had the whole rink. `55bd1269` (15 December) let the 3D picture grow to 16 : 9 and the lens
   is measured up and down, so 19 ft at each end fell out: the nets and the men round them. `overheadFraming(focus, aspect)` goes up as far as both nets need
   (about 126 ft at 16 : 9) and drifts to the play for the ice behind the net.
@@ -217,7 +218,7 @@ from job 6 and a slow walk on skates from job 2. One low camera along the line, 
 - Read and cleared: the roof steel, scoreboard, drapes and lamps are all in `ceiling`; the roof plane faces down; the banners hang over the far stand;
   the near rows, glass, rings, fog and focus have no part in it. To see on film: the lightest body (he is about 60 px) from above, men and hands at the pace of the picture.
 - Follow: its camera was kept in a square, up to 11 ft behind the glass in the round corners; now one foot over the boards all the way round.
-To film when the game is closed: every preset beside `b2161f61`, whole rink and near the carrier, pregame, replay, goal, and switches both ways.
+Still to film: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment).
 
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
