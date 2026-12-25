@@ -43,7 +43,7 @@ const SHOPPED_COLS = sortColumns<ShoppedPlayerView>()([
   { key: 'club', label: 'Club', value: (p) => p.teamName },
   { key: 'term', label: 'Term', value: (p) => p.yearsRemaining, title: 'Years left. Rentals first when ascending' },
   { key: 'why', label: 'Why', value: (p) => p.reasonLabel ?? '', title: 'Why his club is shopping him' },
-  { key: 'asking', label: 'Asking', value: (p) => p.asking, title: 'What his GM would take from you. Offer exactly this and it is a deal' },
+  { key: 'asking', label: 'Asking', value: (p) => p.asking, title: 'What his GM would take from you' },
   { key: 'value', label: 'Worth', value: (p) => p.value, align: 'right', title: 'His trade value as your staff read it' },
 ])
 
@@ -180,9 +180,14 @@ function recordOf(i: { right: number; wrong: number } | undefined): string {
 const SIDES: Record<string, [string, string]> = { buy: ['Pay', "Don't pay"], closing: ['Pay', 'Let him go'], sell: ['Shop him', 'Keep him'], offer: ['Take it', 'Keep him'] }
 const first = (n: string): string => n.split(' ')[0] ?? n
 
-function Question(props: { q: DeadlineQuestionView; room: DeadlineRoomView; busy: boolean; onAnswer: (c: RoomChoice) => void }): JSX.Element {
+function Question(props: {
+  q: DeadlineQuestionView; room: DeadlineRoomView; busy: boolean; onAnswer: (c: RoomChoice) => void
+  /** To the trade desk with a package laid out (or none): nothing is sent from here. */
+  onOpen: (give?: { playerIds: string[]; pickIds: string[] }) => void
+}): JSX.Element {
   const { q, room } = props
   const [picked, setPicked] = useState<string | null>(moment.stake[q.id] ?? null)
+  const packages = q.packages ?? []
   const sides = SIDES[q.kind]!
   const mine = useTeamColors(useUserTeamId() ?? '')?.primary
   const his = useTeamColors(q.kind === 'buy' || q.kind === 'closing' ? q.teamId : useUserTeamId() ?? '')?.primary
@@ -210,15 +215,21 @@ function Question(props: { q: DeadlineQuestionView; room: DeadlineRoomView; busy
       </div>
       <StakeChoice
         label={q.headline}
-        options={q.options.map((o) => {
+        options={q.options.flatMap((o) => {
           const behind = o.side === 'none' ? [] : q.takes.filter((t) => t.stance === o.side).map((t) => first(t.name))
-          return { id: o.id, label: o.label, stake: o.stake, result: o.result, ...(behind.length ? { backers: behind } : {}) }
+          const row = { id: o.id as string, label: o.label, stake: o.stake, result: o.result, ...(behind.length ? { backers: behind } : {}) }
+          // Each package his club would listen to is a suggestion of its own.
+          if (o.id !== 'pay') return [row]
+          if (packages.length === 0) return [{ ...row, stake: 'Whatever you put together' }]
+          return packages.map((p, i) => ({ ...row, id: `pay:${i}`, label: packages.length > 1 ? `${o.label}: package ${i + 1}` : o.label, stake: p.label }))
         })}
+        {...(picked?.startsWith('pay') ? { confirmLabel: 'Open on the trade desk' } : {})}
         selected={picked}
         onSelect={(id) => { moment.stake[q.id] = id; setPicked(id) }}
-        onConfirm={(id) => props.onAnswer(id as RoomChoice)}
+        onConfirm={(id) => (id.startsWith('pay') ? props.onOpen(packages[Number(id.split(':')[1] ?? 0)]?.give) : props.onAnswer(id as RoomChoice))}
         busy={props.busy}
       />
+      {q.kind === 'offer' && <button className="btn btn-sm" style={{ justifySelf: 'start' }} disabled={props.busy} onClick={() => props.onOpen()}>Open their offer on the trade desk</button>}
       {/* A tall screen has room for what was already decided today, or a year ago. */}
       <div className="dd-earlier">
         {room.past.map((p) => <PastCall key={p.id} q={p} />)}
@@ -416,7 +427,7 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
           </div>
         </div>
         <button className="btn btn-sm btn-primary" disabled={busy || !!offer.blockedReason} title={offer.blockedReason} onClick={() => void act('accept')}>Accept</button>
-        <button className="btn btn-sm" disabled={busy} onClick={() => nav.navigate('trades', { counterOffer: offer.offerId })} title="Open the trade builder with this offer laid out. It stays on your phone meanwhile.">Counter</button>
+        <button className="btn btn-sm" disabled={busy} onClick={() => nav.navigate('trades', { counterOffer: offer.offerId })} title="Open the trade builder with this offer laid out. It stays on your phone meanwhile.">Open</button>
         <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void act('decline')}>Pass</button>
       </div>
       {offer.reason && <div className="dd-reason">{offer.calledAt && <time>{offer.calledAt}</time>}{offer.reason}</div>}
@@ -673,7 +684,8 @@ export function DeadlineDayScreen(): JSX.Element {
         </div>
         <div className="dd-right">
           {question
-            ? <Question key={question.id} q={question} room={room} busy={answering || actions.busy} onAnswer={(c) => void answer(question.id, c)} />
+            ? <Question key={question.id} q={question} room={room} busy={answering || actions.busy} onAnswer={(c) => void answer(question.id, c)}
+                onOpen={(give) => { if (question.offerId) nav.navigate('trades', { counterOffer: question.offerId }); else callAbout(question.playerId, question.teamId, give) }} />
             : <Idle room={room} dd={dd} clock={clock} />}
           {aside && (
             <div className={`dd-panel${aside === 'deals' ? ' dd-day-deals' : ''}`} style={{ flex: 1 }}>
