@@ -23,6 +23,14 @@ function stream(...evs: GameEvent[]): GameStream {
 }
 
 describe('replay package — goals', () => {
+  it('the kept timeline gives the same clip again, and a stream that has grown is walked anew', () => {
+    const g = stream(faceoff(1, 0), shot(1, 300, 'h1', 0.5), goal(1, 300.4, 'h1'))
+    const first = goalReplayPackage(g, 300.4, { extraAngles: true })
+    expect(goalReplayPackage(g, 300.4, { extraAngles: true })).toEqual(first)
+    g.push(faceoff(1, 330), shot(1, 400, 'a1', 0.5), goal(1, 400.4, 'a1'))
+    expect(goalReplayPackage(g, 400.4, { extraAngles: false })[0]!.who[0]).toBe('a1')
+  })
+
   const s = stream(faceoff(1, 0), shot(1, 300, 'h1', 0.5), goal(1, 300.4, 'h1'), whistle(1, 300.4, 'goal'), faceoff(1, 330), end(1))
 
   it('main replay plus behind the net and the shooter\'s side; every clip shows the puck going in', () => {
