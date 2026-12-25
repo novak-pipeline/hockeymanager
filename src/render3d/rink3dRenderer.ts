@@ -480,6 +480,8 @@ const DEPART_WALK_MAX_S = 10
 const FIGHT_AXIS_TAU_S = 1.2
 /** The fight lens's move round its arc / back / up when a man comes too near it (wall s; FIGHT_CLEAR). */
 const FIGHT_LENS_TAU_S = 0.5
+/** The wide camera leaves the men led off from a fight this long before the draw at the latest (s). */
+const LED_TILL_S = 4
 /** How far ahead the fight lens looks at a skater's path for its clearance (s). */
 const FIGHT_LENS_LOOKAHEAD_S = 0.7
 /** The fight close-up drifts this far each way round the pair (deg), one way and back in about 2 pi times this (wall s). */
@@ -4193,6 +4195,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const h = this.homePoses.find((p) => p.playerId === f.home && p.rig.visible)
     const a = this.awayPoses.find((p) => p.playerId === f.away && p.rig.visible)
     return h && a ? { f, h, a } : null
+  }
+
+  /** The middle of the two men being led to the box after their fight, or of the one still on the ice; null when both are in, and when the draw is near. */
+  private ledToTheBox(): { x: number; z: number } | null {
+    const t = this.clockPos
+    const f = fightAt(this.fights, t)
+    if (!f || t < f.absT + f.separateAt || f.clearAt - t < LED_TILL_S) return null
+    const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle' && ((q.playerId as string | null) === f.home || (q.playerId as string | null) === f.away))
+    return men.length ? { x: men.reduce((n, q) => n + q.worldX.pos, 0) / men.length, z: men.reduce((n, q) => n + q.worldZ.pos, 0) / men.length } : null
   }
 
   /** Is a fight on? Then the linesmen are placed by updateFight (and the faceoff schedule waits). */
@@ -10613,6 +10624,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         dead = { x: p.worldX.pos, z: p.worldZ.pos }
         scrumTight = SCRUM_TIGHTEN
       }
+    }
+    // a fight is over: with the two men till they are in the box, then to the dot (it went ahead to an empty circle)
+    const led = dead && !inj ? this.ledToTheBox() : null
+    if (led) {
+      dead = led
+      scrumTight = SCRUM_TIGHTEN
     }
     const snap = this.lastSnap
     const pm = this.puckMesh.position
