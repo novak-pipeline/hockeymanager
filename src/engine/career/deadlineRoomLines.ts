@@ -302,6 +302,86 @@ export const ROOM_REACT_POOL = pool('dr.react', [
   [{ reg: 'plain', backed: false }, [`Okay. Not how I'd have done it.`, `Understood.`, `All right. It's done.`, `I'd have gone the other way, but okay.`, `You heard me out. That's all I ask.`]],
 ])
 
+/* ────────────────────────── the room: why this man ────────────────────────── */
+
+/** Why he is in front of the GM at all, one line under the question. ctx: how
+ *  ('list': on one of the GM's own lists | 'need': he answers a need of ours | 'block': neither, his club wants to move him
+ *   | 'on': the GM flagged him today | 'talks': the GM has talks open on him | 'desk': he is in an offer on the desk
+ *   | 'out': the GM put his name out | 'called': they rang unprompted | 'july': no extension, free in July | 'years': older, with years left).
+ *  Slots: {last} {need} {because} (a whole sentence on why his club would move him) {Club} {left} (years after this one, in words) {at} (a time). */
+export const ROOM_WHY_POOL = pool('dr.why', [
+  [{ how: 'list' }, [
+    `He's on your list. {because}`,
+    `You have {last} on your own list. {because}`,
+    `One of the names you've been tracking. {because}`,
+    `{last} is a name you saved. {because}`,
+    `You've had an eye on him: he's on your list. {because}`,
+  ]],
+  [{ how: 'need' }, [
+    `You're short {need}, and he is one. {because}`,
+    `You need {need}. {because}`,
+    `He'd fill the hole: you're looking for {need}. {because}`,
+    `{last} is {need}, the thing you're missing. {because}`,
+    `You have a job open for {need}. {because}`,
+  ]],
+  [{ how: 'block' }, [
+    `His club is taking calls. {because}`,
+    `He's on the block. {because}`,
+    `{last} can be had today. {because}`,
+    `They've put his name out. {because}`,
+    `{Club} are listening on him. {because}`,
+  ]],
+  [{ how: 'on' }, [
+    `You asked to be told before {last} went anywhere.`,
+    `You're on him today. This is the warning you asked for.`,
+    `You flagged {last}, and somebody else got further.`,
+    `He's one of the names you're on today.`,
+    `You said stay on him, so here it is.`,
+  ]],
+  [{ how: 'talks' }, [
+    `You have talks open on {last}.`,
+    `You've been talking to {club} about him.`,
+    `He's in the deal you've been working on with {club}.`,
+    `{club} already have your number on {last}. Now they have another one.`,
+    `You opened this one: you asked {club} about him.`,
+  ]],
+  [{ how: 'desk' }, [
+    `He's part of an offer on your phone right now.`,
+    `{last} is in an offer you haven't answered.`,
+    `An offer on your desk has {last} coming here.`,
+    `He's been offered to you. That offer is still open.`,
+    `You could have him today: he's in an offer on your phone.`,
+  ]],
+  [{ how: 'out' }, [
+    `You put his name out at {at}. This came back.`,
+    `You told the league {last} was available at {at}.`,
+    `They're answering you: his name went out at {at}.`,
+    `His name has been out there since {at}, and {club} bit.`,
+    `You shopped {last} at {at}. {Club} called.`,
+  ]],
+  [{ how: 'called' }, [
+    `You didn't put his name out today. They called.`,
+    `{Club} rang about him on their own.`,
+    `{Club} asked. You haven't shopped him today.`,
+    `They picked up the phone. You never offered {last} around today.`,
+    `This one came to you: {club} phoned about {last}.`,
+  ]],
+  [{ how: 'july' }, [
+    `No extension is signed, and the window shuts at three.`,
+    `He hasn't signed an extension. You have until three to get something for him.`,
+    `{last} has no deal past June, and today is the last day to move him.`,
+    `There's no extension with {last}, so it's today or July.`,
+    `His contract runs out in June with nothing signed behind it.`,
+  ]],
+  [{ how: 'years' }, [
+    `He's {age}, with {left} still to pay after this season.`,
+    `{last} is {age} and signed for {left} more after this one.`,
+    `At {age}, he has {left} left once this season is done.`,
+    `You owe him {left} after this one, and he's {age}.`,
+    `{age} years old, {left} to go after this season.`,
+  ]],
+])
+
 /** The GM took neither side and left it open. ctx: reg. Said by the assistant GM. */
 export const ROOM_WAIT_POOL = pool('dr.wait', [
   [{ what: 'watch' }, [
@@ -740,5 +820,5 @@ export const DEAL_POOLS: Record<string, ContentVariant[]> = { DEAL_BUY_POOL, DEA
 
 /** Every pool here, for the integrity tests and the prose audit's coverage. */
 export const DEADLINE_ROOM_POOLS: Record<string, ContentVariant[]> = {
-  ...ROOM_REASON_POOLS, ROOM_REACT_POOL, ROOM_WAIT_POOL, ROOM_RESULT_POOL, ROOM_JULY_POOL, ROOM_LATER_POOL, ...AIR_POOLS, ...DEAL_POOLS,
+  ...ROOM_REASON_POOLS, ROOM_REACT_POOL, ROOM_WHY_POOL, ROOM_WAIT_POOL, ROOM_RESULT_POOL, ROOM_JULY_POOL, ROOM_LATER_POOL, ...AIR_POOLS, ...DEAL_POOLS,
 }

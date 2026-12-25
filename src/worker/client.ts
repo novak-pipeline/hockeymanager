@@ -13,6 +13,7 @@ import type {
   WorkerRequestBody,
   WorkerResponse,
 } from './protocol'
+import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import type { TeamTactics } from '@domain'
 import type { SquadStatus, TradeStatus } from '@domain/player'
 import type { ScoutTarget, ScoutFocus } from '@domain/scouting'
@@ -35,10 +36,13 @@ export interface WorkerCrash { message: string; stack?: string }
 interface Pending {
   resolve: (res: WorkerResponse) => void
   timer: ReturnType<typeof setTimeout>
+  /** News on the way to the answer ('watchOpening'): the request stays open. */
+  onOpening?: (o: { share: number; context?: BroadcastContext }) => void
 }
 
 /** Per-request deadline; expiry resolves `{ type: 'error', message: 'timeout' }`. */
 const REQUEST_TIMEOUT_MS = 20_000
+const WATCH_TIMEOUT_MS = 90_000
 
 /**
  * Promise-based wrapper around the sim worker — one typed method per
@@ -67,6 +71,10 @@ export class SimClient {
       if (!data || typeof data.id !== 'number') return
       if (data.type === 'error' && data.stack) onCrash?.({ message: data.message, stack: data.stack })
       const entry = this.pending.get(data.id)
+      if (data.type === 'watchOpening') {
+        entry?.onOpening?.({ share: data.share, ...(data.context ? { context: data.context } : {}) })
+        return
+      }
       if (entry) {
         clearTimeout(entry.timer)
         this.pending.delete(data.id)
@@ -75,13 +83,13 @@ export class SimClient {
     }
   }
 
-  private send(req: WorkerRequestBody, timeoutMs = REQUEST_TIMEOUT_MS): Promise<WorkerResponse> {
+  private send(req: WorkerRequestBody, timeoutMs = REQUEST_TIMEOUT_MS, onOpening?: Pending['onOpening']): Promise<WorkerResponse> {
     const id = this.nextId++
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         if (this.pending.delete(id)) resolve({ id, type: 'error', message: 'timeout' })
       }, timeoutMs)
-      this.pending.set(id, { resolve, timer })
+      this.pending.set(id, { resolve, timer, ...(onOpening ? { onOpening } : {}) })
       this.worker.postMessage({ ...req, id } as WorkerRequest)
     })
   }
@@ -164,8 +172,9 @@ export class SimClient {
     return this.send({ type: 'continue' })
   }
 
-  watch(): Promise<WorkerResponse> {
-    return this.send({ type: 'watch' })
+  /** `onOpening` hears how far the game is while it is made. A full game on a busy PC may take longer than any other answer. */
+  watch(onOpening?: Pending['onOpening']): Promise<WorkerResponse> {
+    return this.send({ type: 'watch' }, WATCH_TIMEOUT_MS, onOpening)
   }
 
   /** DEV ONLY (viewer-truth runner): a pinned exhibition, not applied to the career. */

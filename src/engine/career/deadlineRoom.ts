@@ -62,6 +62,8 @@ export interface RoomResult {
   text: string
 }
 
+export interface RoomPackage { label: string; give: { playerIds: string[]; pickIds: string[] } }
+
 export interface RoomQuestion {
   id: string
   kind: RoomKind
@@ -73,11 +75,15 @@ export interface RoomQuestion {
   teamId: string
   last: string
   headline: string
+  /** Why this man is in front of the GM: his list, a need, an offer, his club's reason. Additive. */
+  why?: string
   /** The read: plain facts, already in words. */
   facts: string[]
   options: RoomOption[]
   takes: RoomLine[]
   give?: { playerIds: string[]; pickIds: string[] }
+  /** What his club would take, as packages to open on the trade desk: the GM changes them and sends one himself, or not. */
+  packages?: RoomPackage[]
   offerId?: string
   /** What we would send / what we would get, in words, for the follow-up. */
   price?: string
@@ -363,12 +369,12 @@ export function sayRoom(pool: ContentVariant[], ctx: Record<string, string | num
 export function roomOptions(kind: RoomKind, s: { last: string; club: string; price: string; got: string; offerDies: string; expiring: boolean }): RoomOption[] {
   switch (kind) {
     case 'buy': return [
-      { id: 'pay', label: 'Pay the ask', stake: cap(s.price), result: `${s.last} is yours today`, side: 'for' },
+      { id: 'pay', label: 'Make an offer', stake: cap(s.price), result: 'Opens on the trade desk. You send it', side: 'for' },
       { id: 'watch', label: 'Stay on him', stake: 'Nothing yet', result: 'You are told before anyone else closes on him', side: 'none' },
       { id: 'leave', label: `Leave ${s.last}`, stake: 'Nothing', result: 'He stays on the market for everybody else', side: 'against' },
     ]
     case 'closing': return [
-      { id: 'pay', label: 'Pay the ask now', stake: cap(s.price), result: `${s.last} is yours before they close`, side: 'for' },
+      { id: 'pay', label: 'Make an offer now', stake: cap(s.price), result: 'Opens on the trade desk. You send it', side: 'for' },
       { id: 'leave', label: 'Let him go', stake: `Your shot at ${s.last}`, result: 'Their deal can land in the next half-hour', side: 'against' },
     ]
     case 'sell': return [
@@ -376,7 +382,7 @@ export function roomOptions(kind: RoomKind, s: { last: string; club: string; pri
       { id: 'keep', label: `Keep ${s.last}`, stake: s.expiring ? 'He can leave for nothing in July' : 'He is a year older next time you try', result: 'He plays for you the rest of the way', side: 'against' },
     ]
     case 'offer': return [
-      { id: 'accept', label: 'Take the deal', stake: s.price ? cap(s.price) : s.last, result: cap(s.got), side: 'for' },
+      { id: 'accept', label: 'Accept their offer', stake: s.price ? cap(s.price) : s.last, result: cap(s.got), side: 'for' },
       { id: 'wait', label: 'Make them wait', stake: 'They can pull it', result: `It stays on your phone until ${s.offerDies}`, side: 'none' },
       { id: 'pass', label: 'Turn it down', stake: 'The offer is gone', result: `${s.last} stays`, side: 'against' },
     ]

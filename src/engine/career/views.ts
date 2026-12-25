@@ -2791,6 +2791,8 @@ export interface DeadlineDayView {
   buying: boolean
   /** Real, concrete offers on your desk right now (each gives up a player of yours). */
   incoming: TradeOfferView[]
+  /** Calls that ended today without an answer from him, newest first. `fresh`: during the last jump of the clock. Additive. */
+  phoneEnds?: Array<{ label: string; teamId: string; teamAbbr: string; text: string; fresh: boolean }>
   /** League-wide board of players being shopped, best first. */
   shopped: ShoppedPlayerView[]
   /** Live wire of deals done today / recently, newest first. */
