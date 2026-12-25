@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { DT } from './mover'
 import { projectNdc } from '../camera/project'
 import { judge, lensOf, type Men, type Take } from './scout'
+import { PregameStage } from './stage'
+import type { MatchTimeline } from '../../render2d/timeline'
 import { planShow, type ShowClub } from './show'
 import { runningOrder } from '../../render2d/broadcast/pregameScript'
 
@@ -28,6 +30,26 @@ const takes = (seed: number, debut: boolean): Array<{ name: string; rule: string
 const NIGHTS = Array.from({ length: 30 }, (_, i) => ({ i, all: takes(i * 7 + 1, i % 2 === 0) }))
 
 describe('what the pregame\'s cameras see', () => {
+  it('leaves out only men nobody sees, now or in the next second', () => {
+    const s = night(8, true), real = { sampleAt: () => ({ home: [], away: [], homeGoalie: null, awayGoalie: null }) } as unknown as MatchTimeline
+    const stage = new PregameStage(s, real, () => true), p = { x: 0, y: 0, front: false }
+    let out = 0, all = 0
+    for (let t = 0.05; t < s.secs; t += 0.31) {
+      const part = s.parts.find((o) => t >= o.from && t < o.to)!
+      for (const h of [part.home, part.away]) h.ids.forEach((id, i) => {
+        all++
+        if (stage.seen(id, t - s.secs)) return
+        out++
+        for (let d = 0; d <= 1; d += 0.25) {
+          const u = Math.min(t + d, part.to - 0.01), q = s.shots!.find((c) => u >= c.from && u < c.to), k = Math.min(h.n - 1, Math.round((u - part.from) / DT))
+          expect(q).toBeDefined()
+          const at = lensOf(q!.cam(u - part.from, (u - q!.from) / (q!.to - q!.from)))(h.x[i]![k]!, 3, h.z[i]![k]!, p)
+          expect(at.front && Math.abs(at.x) < 1.15 && Math.abs(at.y) < 1.1).toBe(false)
+        }
+      })
+    }
+    expect(out / all).toBeGreaterThan(0.15)
+  })
   it('sees what camera/project.ts sees', () => {
     const c = { px: 31, py: 6, pz: -37, lx: 70, ly: 2, lz: 4, fov: 34 }, at = lensOf(c)
     for (const [x, y, z] of [[60, 0, 3], [84, 6, -10], [20, 3, -40], [-50, 2, 30]] as const) {

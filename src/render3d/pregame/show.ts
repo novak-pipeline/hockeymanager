@@ -136,7 +136,8 @@ export function planShow(inp: ShowInput): Show {
         ? [{ share: 1.15, name: 'rookie-out', cam: aheadOfHim(at) }, { share: 1.2, name: 'rookie-round', cam: manShot(menOf([mine], clubs, false), at, r.id, r0, r1, look, { dist: [11, 14, 17], high: [4.4, 5.6], yaw: faceOf(mine, r.id) }).cam }, { share: 1, name: 'rookie-mates', cam: clubShot(menOf([mine], clubs, false), e, r1, secs, look).cam }]
         : [{ share: 1, name: 'rookie-out', cam: beside(at, [e * 12, 5.4, -11], [e * 9, 5, -13], 33) }])
     } else if (o.name === 'lights') {
-      const h = half('home', ['glide'], secs), a = half('away', ['glide'], secs), all = menOf([h, a], clubs)
+      const some = (k: 'home' | 'away'): string[] => clubs[k].ids.slice(0, 8), // (all of them are in the picture at once: sixteen fill it, and cost what play does)
+        h = half('home', ['glide'], secs, some('home')), a = half('away', ['glide'], secs, some('away')), all = menOf([h, a], clubs)
       parts.push({ name: 'lights', from: o.from, to: o.to, officials: false, home: h, away: a })
       const d = rng() < 0.5 ? 1 : -1
       film(secs > 6

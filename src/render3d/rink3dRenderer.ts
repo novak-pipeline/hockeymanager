@@ -7161,8 +7161,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         }
         return
       }
-      pose.rig.visible = true
       const p = pos[k]
+      if (this.pre && slot.id && dt > 0 && !this.pre.seen(slot.id, this.clockPos)) {
+        // (out of every picture for a while: he goes on over the ice, and is a body again a second before he is seen)
+        pose.worldX = snapSpring(normXtoWorld(p?.x ?? 0))
+        pose.worldZ = snapSpring(normYtoWorld(p?.y ?? 0))
+        pose.rig.visible = false
+        return
+      }
+      pose.rig.visible = true
       const c = this.contactAt(slot.id ?? '', this.clockPos, normXtoWorld(p?.x ?? 0), normYtoWorld(p?.y ?? 0))
       const tx = c.x
       const tz = c.z

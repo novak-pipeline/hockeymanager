@@ -9,9 +9,10 @@ import { SHOW_SECS } from '@render2d/broadcast/pregameScript'
 import { planNight, type Night } from '../goalie/night'
 import type { ActionCue } from '../choreo'
 import { DT } from './mover'
-import type { CamPose } from '../camera/project'
 import type { LightState } from './lightShow'
 import type { ShowShot3 } from './shots'
+import type { CamPose, Ndc } from '../camera/project'
+import { lensOf } from './scout'
 import { CARRY, puckAt, type HalfPlan, type ShowBody, type ShowPuck } from './warmup'
 
 /** One unbroken stretch of the show; the picture cuts between stretches and nowhere inside one. */
@@ -45,6 +46,9 @@ const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 
 export interface PuckNow { x: number; y: number; z: number; by: string | null }
 
+/** Close by the lens his size makes up for his place. */
+const near = (c: CamPose, m: { x: number; z: number }): boolean => Math.hypot(c.px - m.x, c.pz - m.z) < 9
+
 export class PregameStage {
   /** The game's timeline with the show in front of it. */
   readonly timeline: MatchTimeline
@@ -57,6 +61,36 @@ export class PregameStage {
     const t = Object.create(real) as MatchTimeline
     t.sampleAt = (x: number) => (x < 0 ? this.sample(x) : real.sampleAt(x))
     this.timeline = t
+  }
+
+  /** Every tenth of a second of the show: is he in the picture, or will he be in a moment (his pose needs that long to settle)? */
+  private readonly inShot = new Map<string, Uint8Array>()
+  private look(): void {
+    const N = Math.ceil(this.show.secs * 10) + 1, S = this.show.shots ?? [], raw = new Map<string, Uint8Array>()
+    const p: Ndc = { x: 0, y: 0, front: false }
+    for (let k = 0; k < N; k++) {
+      const s = k / 10, part = this.partAt(s - this.show.secs), q = S.find((c) => s >= c.from && s < c.to), at = q && lensOf(q.cam(s - part.from, (s - q.from) / (q.to - q.from)))
+      for (const side of SIDES) part[side].ids.forEach((id, i) => {
+        let l = raw.get(id)
+        if (!l) raw.set(id, (l = new Uint8Array(N)))
+        const m = this.pos(part[side], i, s - part.from)
+        // (his picture in the ice hangs under him, his shadow lies some feet off: a good margin on every side)
+        const out = !!at && [-6, 0, 3, 6.5].every((y) => !at(m.x, y, m.z, p).front || Math.abs(p.x) > 1.3 || p.y > 1.2 || p.y < -1.2) && !near(q!.cam(s - part.from, (s - q!.from) / (q!.to - q!.from)), m)
+        l[k] = out ? 0 : 1
+      })
+    }
+    for (const [id, l] of raw) {
+      const o = new Uint8Array(N)
+      for (let k = 0; k < N; k++) for (let j = -2; j <= 12 && !o[k]; j++) if (l[Math.max(0, Math.min(N - 1, k + j))]) o[k] = 1
+      this.inShot.set(id, o)
+    }
+  }
+  /** False = nobody will see him now or in the next second: he need not be posed. */
+  seen(id: string, t: number): boolean {
+    if (!this.show.shots) return true
+    if (!this.inShot.size) this.look()
+    const l = this.inShot.get(id)
+    return !l || l[Math.max(0, Math.min(l.length - 1, Math.floor((t + this.show.secs) * 10)))] === 1
   }
 
   partAt(t: number): ShowPart {
