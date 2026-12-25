@@ -9474,10 +9474,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return k
   }
 
-  /** A badly hurt man's stick stays on the ice where he went down. */
+  /** A badly hurt man's stick stays on the ice where he went down (out of his hands only once the loose one lies where it was: injuryStick). */
   private hurtStickless(pose: PlayerPose): boolean {
     const I = this.injuryFall
-    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS
+    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS && (this.hurtStick.visible || this.clockPos > I.s.off)
   }
   private readonly hurtStick = ((): THREE.Mesh => {
     const m = new THREE.Mesh(propStickGeometry(true), new THREE.MeshStandardMaterial({ roughness: 0.6 }))
