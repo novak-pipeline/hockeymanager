@@ -144,7 +144,7 @@ export class Swing {
   /** How often an invalid number came in: his cloth hung still and started again. Anything but 0 is a fault in his pose. */
   broken = 0
 
-  private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.net = netOf(rig.mesh.geometry); this.seat = seatOf(rig.mesh.geometry); this.netFlat = flatOf(this.net); this.seatFlat = this.seat.map(flatOf); if (rig.goalie) snugCuffs(rig, 0.7) } // (his go inside his blocker and catcher)
+  private constructor(readonly rig: AthleteRig, private readonly bones: FollowSkeleton) { this.goal = new Float32Array(bones.swing.length); this.net = netOf(rig.mesh.geometry); this.seat = seatOf(rig.mesh.geometry); this.netFlat = flatOf(this.net); this.seatFlat = this.seat.map(flatOf); if (rig.goalie) snugCuffs(rig, 0.7) } // (his go inside his blocker and catcher)
 
   /** Null when he is not the new skater. */
   static fit(rig: AthleteRig): Swing | null {
@@ -166,7 +166,20 @@ export class Swing {
     if (!Number.isFinite(this.t)) this.t = 0
     this.still()
   }
-  private rest(): void { const s = this.bones.swing; for (let i = 0; i < s.length; i++) if (i % 4 < 3) s[i] = 0 }
+  private rest(): void { const s = this.bones.swing; for (let i = 0; i < s.length; i++) if (i % 4 < 3) s[i] = this.goal[i] = 0; this.left = 0 }
+  /**
+   * Where his cloth is on its way to. Far off it is worked out only every second or fourth picture, and it stood still in between and
+   * then jumped, his hem by a third of a foot; a long lens shows that. Now it glides there over as many pictures as the last turn took.
+   */
+  private readonly goal: Float32Array
+  private left = 0
+  private since = 0
+  private glide(): void {
+    if (this.left < 1) return
+    const s = this.bones.swing, by = 1 / this.left--
+    for (let i = 0; i < COUNT * 4; i++) if (i % 4 < 3) s[i]! += (this.goal[i]! - s[i]!) * by
+    this.bones.swung()
+  }
 
   /** How far a weight is off where it hangs. */
   private loose(i: number, k: number): number { return this.off[i * 3 + k]! - this.fall[i * 3 + k]! }
@@ -239,9 +252,12 @@ export class Swing {
     // (his sleeves go on in every picture, his swing only when it is his turn: they went over in stairs)
     if (this.fresh) this.bones.forget()
     this.bones.pass(dt)
-    if (later && !this.fresh) { this.owed += dt; return }
+    this.since++
+    if (later && !this.fresh) { this.owed += dt; this.glide(); return }
     dt += this.owed
     this.owed = 0
+    this.left = this.since
+    this.since = 0
     this.rig.root.updateMatrixWorld(true)
     this.bones.update()
     this.t += dt
@@ -290,7 +306,7 @@ export class Swing {
     }
     // onto his body's own directions: free to swing off it, not into it, and kept in the mesh's own space
     I.copy(this.rig.mesh.matrixWorld).invert()
-    const out = this.bones.swing, spine = net[0]!.w[0]![0] * 16
+    const out = this.goal, spine = net[0]!.w[0]![0] * 16
     U.set(M[spine + 4]!, M[spine + 5]!, M[spine + 6]!).normalize()
     for (let i = 0; i < COUNT; i++) {
       O.fromArray(off, i * 3)
@@ -311,7 +327,8 @@ export class Swing {
       A.applyMatrix4(I).sub(O.setFromMatrixPosition(I)).toArray(out, i * 4)
     }
     if (!sound(out) || !sound(off) || !sound(rate) || !sound(pull)) { this.mend(); return }
-    this.bones.swung()
+    if (start) this.left = 1
+    this.glide()
   }
 }
 
