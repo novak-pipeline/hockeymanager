@@ -11,7 +11,7 @@ import { keyTable, sampleKeys, SWING, SWING_CONTACT, SWING_LEAD_FT, swingPose, t
 import { hash01 } from './animCatalog'
 
 type Key = { u: number; hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number; at?: [number, number] }
-export type ShotMove = 'slap' | 'wrist_sweep' | 'wrist_stride' | 'wrist_pull' | 'snap_quick' | 'snap_kick' | 'snap_low' | 'one_full' | 'one_short' | 'back_sweep' | 'back_across' | 'back_roof' | 'jam_dig' | 'jam_shove'
+export type ShotMove = 'slap' | 'wrist_sweep' | 'wrist_stride' | 'wrist_pull' | 'snap_quick' | 'snap_kick' | 'snap_low' | 'one_full' | 'one_short' | 'back_sweep' | 'back_across' | 'back_roof' | 'jam_dig' | 'jam_shove' | 'tip_lane' | 'tip_sweep'
 type Move = {
   keys: Key[]
   inS: number; outS: number
@@ -20,6 +20,8 @@ type Move = {
   lead: number
   /** The blade is on the ice from here to here (s from the release); a blade that comes down onto the puck has only a moment. */
   ice: [from: number, to: number]
+  /** The blade stays down this long after the puck is on it (s): a tip, whose puck may be drawn a moment late. */
+  stays?: number
   /** The blade is in the air on its way to the puck: the puck waits for it. */
   lifted?: boolean
 }
@@ -132,6 +134,32 @@ export const SHOT_MOVES: Record<Exclude<ShotMove, 'slap'>, Move> = {
       over(0.7),
     ],
   },
+  // Tips. He stands with his back to the net and his face to the shooter; the blade is down in the puck's lane before it comes and
+  // gives with it as it goes by (`contact` is only where it would like to be: the lane itself is read off the puck's path, tipHit).
+  tip_lane: {
+    inS: 0.2, outS: 0.3, contact: { x: 2, z: 3.5, room: 1 }, lead: 0.5, ice: [-0.6, 0.45], stays: 0.25,
+    keys: [
+      { u: -0.55, hip: [0, 2.5, 0, 0], trunk: [-0.2, 0.62, 0], look: [0, 0.1], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.5, 0] },
+      { u: -0.2, hip: [0.02, 2.32, 0.02, 0.04], trunk: [-0.2, 0.78, 0], look: [0, 0.14], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0, 0.1] },
+      { u: 0, hip: [0.02, 2.28, 0.02, 0.05], trunk: [-0.2, 0.82, 0], look: [0.02, 0.3], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0, 0] },
+      { u: 0.1, hip: [0.05, 2.3, -0.08, 0.14], trunk: [-0.2, 0.8, 0.02], look: [0.3, 0.3], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.35, -0.6] },
+      { u: 0.32, hip: [0.08, 2.4, -0.1, 0.3], trunk: [-0.2, 0.68, 0.02], look: [0.75, 0.15], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.7, -0.9] },
+      { u: 0.55, hip: [0.08, 2.4, -0.1, 0.3], trunk: [-0.2, 0.68, 0.02], look: [0.75, 0.15], back: [0.8, SK, -0.35, 0.3, 0], front: [-0.72, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.7, -0.9] },
+    ],
+  },
+  // Late: the stick is out wide on his own side and he sweeps it down into the lane as the shot leaves.
+  tip_sweep: {
+    inS: 0.2, outS: 0.3, contact: { x: 2.1, z: 3.4, room: 1 }, lead: 0.5, ice: [-0.6, 0.45], stays: 0.25,
+    keys: [
+      { u: -0.6, hip: [0, 2.55, 0, 0.1], trunk: [-0.2, 0.6, 0], look: [0, 0.1], back: [0.7, SK, -0.35, 0.3, 0], front: [-0.62, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [1.5, -1] },
+      { u: -0.26, hip: [0.1, 2.42, 0, 0.14], trunk: [-0.2, 0.74, 0.04], look: [-0.08, 0.14], back: [0.72, SK, -0.35, 0.3, 0], front: [-0.64, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [1.4, -0.9] },
+      { u: -0.06, hip: [0, 2.3, 0.04, 0.06], trunk: [-0.2, 0.86, 0], look: [0, 0.26], back: [0.78, SK, -0.35, 0.3, 0], front: [-0.70, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0.1, 0] },
+      { u: 0, hip: [-0.02, 2.28, 0.04, 0.04], trunk: [-0.2, 0.88, 0], look: [0, 0.3], back: [0.78, SK, -0.35, 0.3, 0], front: [-0.70, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [0, 0] },
+      { u: 0.12, hip: [-0.06, 2.3, 0, 0.02], trunk: [-0.2, 0.84, -0.02], look: [0.15, 0.3], back: [0.78, SK, -0.35, 0.3, 0], front: [-0.70, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [-0.5, -0.3] },
+      { u: 0.34, hip: [0, 2.42, -0.06, 0.2], trunk: [-0.2, 0.7, 0], look: [0.7, 0.15], back: [0.74, SK, -0.35, 0.3, 0], front: [-0.66, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [-0.1, -0.5] },
+      { u: 0.55, hip: [0, 2.42, -0.06, 0.2], trunk: [-0.2, 0.7, 0], look: [0.7, 0.15], back: [0.74, SK, -0.35, 0.3, 0], front: [-0.66, SK, 0.35, -0.05, 0], hand: [-0.6, -1.05, 1], shaft: [0.75, -0.7, 0.65], toe: [0.9, 0.42, 0], gap: 1.6, at: [-0.1, -0.5] },
+    ],
+  },
   // At the edge of the crease: down over the puck, a short stab at it, back, and a second one for whatever comes loose.
   jam_dig: {
     inS: 0.14, outS: 0.28, contact: { x: 2.7, z: 2.6, room: 1.5 }, lead: 0.5, ice: [-0.36, 0.05],
@@ -197,12 +225,12 @@ export const SHOT_MOVES: Record<Exclude<ShotMove, 'slap'>, Move> = {
 }
 
 const s01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
-const tables = new Map<ShotMove, KeyTable>()
+const tables = new Map<Move, KeyTable>()
 const tableOf = (k: Exclude<ShotMove, 'slap'>): KeyTable => {
-  let t = tables.get(k)
+  let t = tables.get(SHOT_MOVES[k])
   if (!t) {
     const K = SHOT_MOVES[k].keys
-    tables.set(k, t = keyTable(K.map((x) => x.u), K.map((x) => [...x.hip, ...x.trunk, ...x.look, ...x.back, ...x.front, ...x.hand, ...x.shaft, ...x.toe, x.gap, ...(x.at ?? [0, 0])])))
+    tables.set(SHOT_MOVES[k], t = keyTable(K.map((x) => x.u), K.map((x) => [...x.hip, ...x.trunk, ...x.look, ...x.back, ...x.front, ...x.hand, ...x.shaft, ...x.toe, x.gap, ...(x.at ?? [0, 0])])))
   }
   return t
 }
@@ -227,7 +255,7 @@ export function shotPose(k: ShotMove, u: number, travel = 0, from?: number): Sho
   p.back[3]! += travel; p.front[3]! += travel; p.hip[3]! += travel * 0.35
   const at = take(2) as [number, number]
   const [a, b] = M.ice
-  const ice = M.lifted ? s01(1 - (u < 0 ? u / a : u / b)) : u <= 0 ? 1 : s01(1 - u / b)
+  const ice = M.lifted ? s01(1 - (u < 0 ? u / a : u / b)) : u <= (M.stays ?? 0) ? 1 : s01(1 - (u - (M.stays ?? 0)) / (b - (M.stays ?? 0)))
   return { ...p, w: (from === undefined ? s01((u - t0) / M.inS) : s01((u - from) / (-from * LOAD_IN))) * s01((t1 - u) / M.outS), ice, at }
 }
 
@@ -241,6 +269,10 @@ const RUSH_MIN = 0.45
 export const rushOf = (k: ShotMove, held: number): number => Math.min(1, Math.max(RUSH_MIN, held / -spanOf(k)[0]))
 /** From this near the net a backhand goes up under it (ft). */
 export const ROOF_FT = 16
+/** About where a tipper's blade waits (ft to his stick side, ahead), and how far off that the puck may go by. */
+export const TIP_REACH = { x: 0.6, z: 3.3, room: 3 }
+/** One of the two tips, or null (the clip) for a puck that goes by on his backhand: a stick across him put a forearm in his chest. */
+export const tipFor = (id: string, t: number, side: number): 'tip_lane' | 'tip_sweep' | null => side < -1 ? null : hash01(`${id}#${t.toFixed(2)}#tip`) < 0.5 ? 'tip_lane' : 'tip_sweep'
 /** From this near the net a puck he has is jammed at it (ft), when he has had it this long (s): shorter, and it is a one-touch. */
 export const JAM = { ft: 9, heldS: 0.12 }
 export const jamFor = (id: string, t: number): ShotMove => hash01(`${id}#${t.toFixed(2)}#jam`) < 0.55 ? 'jam_dig' : 'jam_shove'

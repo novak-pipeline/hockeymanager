@@ -169,7 +169,7 @@ import { OfficialSkating } from './officialSkating'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
-import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, type PlannedShot, type ShotMove } from './shotMoves'
+import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
 import { downEase, keyDown, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
@@ -1225,15 +1225,40 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const net = Math.hypot(NET_X - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny))
         const jam = this.jamMoves && p.clip && /^shot_(wrist|snap)/.test(p.clip) && net < JAM.ft && this.heldBefore(id, t) >= JAM.heldS ? jamFor(id, t) : null
         const own = jam ?? moveFor(p.clip ?? undefined, id, t) ?? (p.clip === 'shot_backhand' && this.backMove !== 'old' ? this.backMove ?? (p.cue.brought ? backhandFor(id, t, Math.hypot(89 - Math.abs(normXtoWorld(p.cue.nx)), normYtoWorld(p.cue.ny)), this.netOnStickSide(id, t)) : null) : null)
+        const lane = p.cue.shotType === 'tip' && this.tipMoves ? this.tipLane(id, t) : null
+        const tip = lane !== null ? tipFor(id, t, lane) : null
+        if (tip) { this.swings.set(id, [...(this.swings.get(id) ?? []), { t, move: tip }]); continue }
         const move = own && own !== 'slap' && this.shotForce ? this.shotForce : own
         const held = move ? this.heldBefore(id, t) : 0
         if (move && (move === 'slap' || this.shotMoves)) this.swings.set(id, [...(this.swings.get(id) ?? []), /^back/.test(move) ? { t, move, rush: rushOf(move, held) } : this.loadWaits && move !== 'slap' && held >= LOAD_FROM.touchS && held < LOAD_FROM.mostS ? { t, move, from: -held } : { t, move }])
       }
     }
   }
+  /** Harness ?tips=0: a tip is the old clip, wherever the puck goes by. */
+  tipMoves = true
+  /** The puck's lane past a tipper at `t`: how far to his stick side it goes by in front of him (ft); null where his blade cannot get to it. */
+  private tipLane(id: string, t: number): number | null {
+    const s = this.timeline?.sampleAt(t), h = s ? (s.homeIds ?? []).findIndex((x) => x === id) : -1, a = s ? (s.awayIds ?? []).findIndex((x) => x === id) : -1
+    const pos = h >= 0 ? s!.home[h] : s?.away[a], facing = h >= 0 ? s!.homeFacing?.[h] : s?.awayFacing?.[a]
+    if (!pos || facing === undefined) return null
+    const at = this.tipMeet(t, normXtoWorld(pos.x), normYtoWorld(pos.y), Math.atan2(Math.cos(facing), Math.sin(facing)), this.labels[id]?.handedness === 'R', TIP_REACH)
+    return at && Math.hypot(at.x - TIP_REACH.x, at.z - TIP_REACH.z) < TIP_REACH.room ? at.x : null
+  }
+  /** Where the puck's path comes nearest to `c` (ft to his stick side and ahead) of a man who stands at `x`, `z` at `t`, in his own frame. */
+  private tipMeet(t: number, x: number, z: number, yaw: number, right: boolean, c: { x: number; z: number }): { x: number; z: number } | null {
+    const co = Math.cos(yaw), si = Math.sin(yaw), m = right ? -1 : 1
+    let best: { x: number; z: number } | null = null, far = Infinity
+    for (let u = -0.12; u <= 0.02; u += 0.004) {
+      const p = this.timeline?.sampleAt(t + u)?.puck
+      if (!p) continue
+      const dx = normXtoWorld(p.x) - x, dz = normYtoWorld(p.y) - z, q = { x: m * (dx * co - dz * si), z: dx * si + dz * co }, d = Math.hypot(q.x - c.x, q.z - c.z)
+      if (d < far) { far = d; best = q }
+    }
+    return best
+  }
   /** Whether the net is on his stick side as the sim has him facing at his release at `t`. */
   private netOnStickSide(id: string, t: number): boolean {
-    const r = this.releases.find((x) => x.by === id && Math.abs(x.t - t) < 0.01), right = this.allPoses().find((p) => p.playerId === id)?.rig.rightHanded
+    const r = this.releases.find((x) => x.by === id && Math.abs(x.t - t) < 0.01), right = this.labels[id]?.handedness === 'R' // (not off his rig: the plan is made with most of them on the bench)
     return !!r && r.yaw !== undefined && wrapAngle(Math.atan2(Math.sign(r.x || 1) * NET_X - r.x, -r.z) - r.yaw) * (right ? -1 : 1) > 0
   }
   /** How long he has had the puck when he lets it go at `t` (s, as far back as a load goes). */
@@ -1320,7 +1345,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * And off to the side of it (docs/FILM-STUDY.md P1: 2.5 to 3 ft ahead, 1.5 to 2 ft to the forehand side). A stick is as long as it is: with
    * the puck in front of his top glove it points straight ahead of him and the blade is five feet out; beside him it lies across, and nearer.
    */
-  carrySide = false
+  carrySide = true
   private readonly standSide = new WeakMap<PlayerPose, { s: number; mid: number }>()
   private carryAside(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): { dx: number; dz: number; ft: number } {
     const has = this.carrySide && id !== null && (this.lastSnap?.carrier as string | null) === id && pose.handle?.id === id && !pose.netTie
@@ -7998,8 +8023,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.idles.delete(pose)
     }
     if (swp && sw) {
-      const hit = this.swingHit.get(pose)
+      let hit = this.swingHit.get(pose)
       const C = contactOf(sw.move)
+      if (/^tip/.test(sw.move) && (sw.at < 0 || hit?.t !== sw.t)) {
+        // (a tip has no release of his own to be led to: the blade goes to the lane, as far as his arms have room)
+        const b = Math.min(0, sw.at), root = pose.rig.root.position, q = this.tipMeet(sw.t, root.x - pose.vx * b, root.z - pose.vz * b, pose.angle, pose.rig.rightHanded, C) ?? C
+        const e = Math.hypot(q.x - C.x, q.z - C.z), k = Math.min(1, C.room / (e || 1))
+        hit = { t: sw.t, x: C.x + (q.x - C.x) * k, z: C.z + (q.z - C.z) * k, dx: 0, dz: 0 }
+        this.swingHit.set(pose, hit)
+      }
       const at = hit && Math.abs(hit.t - sw.t) < 0.01 ? hit : C
       // (the load is drawn where it belongs off his body, whatever little of the release spot his arms have to make up)
       const own = C.lifted ? 0 : Math.min(1, Math.max(0, -sw.at / 0.2)) ** 2

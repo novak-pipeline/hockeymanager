@@ -255,12 +255,38 @@ Share of men with it, no action clips, seeds 3 / 5 / 7: base 11 / 12 / 12%, with
 - New backhands `back_sweep`, `back_across`, `back_roof` (OFF; `?back=auto|sweep|across|roof`): the load works (0% in the trunk), the finish does not.
   Forearm in the trunk 1.3% on seed 7 and 7.0% on seed 1, limit 1.8; wrist past 60 degrees in 21 to 31%, the old clip 8 to 10%. Ten changes of
   trunk turn and glove place in the finish: what helped seed 1 hurt seed 7. Next try: give the finish back to his carrying hands, as in the load.
-- Open: seed 5, p43 at 238.6 s. The wind-up begins while he is still taking the puck; the blade goes 43, 80, 35 ft/s in three pictures and draws the puck
-  back with it (about 820 m/s2, was 1171). The wind-up should wait for the take, or start from where the take has the blade.
+- p43, seed 5 at 238.6 s (the wind-up began while he was still taking the puck): the load now comes in from the moment he has the puck to 80% of
+  the way to the release (`from`, `LOAD_IN`, `?load=0` the old way). His worst blade jolt 871 -> 542 m/s2, the puck's 707 -> 424. All shots held
+  under 0.7 s, median worst jolt, seeds 5 / 3 / 7: 544 / 553 / 616 -> 493 / 506 / 543; the worst tenth is no better.
 
-## Standing to the side of a carried puck (24 Dec, evening; OFF, `?aside=2.6,2.2` turns it on; not tested, not looked at yet)
+## Standing to the side of a carried puck (24 Dec, night; ON, `?aside=0` turns it off)
 
 `carryAside`, `CARRY_ASIDE`: the puck stays where the engine has it, he stands up to 2.2 ft to the side until the middle of his stickhandling is
-2.6 ft on his forehand side. Aim (docs/FILM-STUDY.md P1): puck 2.5 to 3 ft ahead, 1.5 to 2 ft to the forehand. Without / with, seeds 3 / 5 / 7:
-stick straight out 14 / 25 / 23 -> 7 / 19 / 14%; puck ahead of him, median 4.1 / 4.0 / 4.6 -> 3.3 / 3.8 / 4.3 ft; within 1 ft of the engine's puck
-55 / 36 / 43 -> 53 / 39 / 41%. Smaller steps (1.75 and 2.2 ft) gained less. Meter: 4 stretches of 8 s a seed, carrier only, no swings.
+2.6 ft on his forehand side. The step fades out as another man comes from 9 to 6 ft (now or 0.4 s ahead): without that, seed 5's top elbow was over
+the shoulder 3.1% of the time. Off -> on, seeds 3 / 5 / 7:
+
+| | off | on |
+|---|---|---|
+| stick straight out | 14 / 25 / 23% | 9 / 21 / 17% |
+| top elbow over the shoulder | 0 / 1.3 / 0% | 0.3 / 0 / 0% |
+| low forearm in the trunk | 0 / 0.2 / 0% | 0 / 0.7 / 0% |
+| top wrist past 60 | 25 / 23 / 15% | 18 / 18 / 14% |
+| skate across its own line, worst tenth, ft/s, carrying | 4.3 / 6.1 / 6.3 | 1.5 / 6.8 / 5.0 |
+| the same after he lets go | 0.5 / 0.6 / 4.4 | 1.1 / 0.8 / 4.5 |
+| off the engine's path after he lets go, worst tenth, ft/s | 5.1 / 4.2 / 13.0 | 5.7 / 4.3 / 13.1 |
+
+Film: one pass and one shot on seed 3, wide and close: same spot and pose at the release. The fade costs part of the gain (it was 7 / 19 / 14%).
+
+## Jams and tips (24 Dec, night; ON, `?jams=0`, `?tips=0` the old clips)
+
+- **Jams** (`jam_dig` two stabs, `jam_shove` a lean; `JAM`: a snap or wrist shot from under 9 ft by a man who has had the puck 0.12 s). 13 in seeds
+  3, 5, 7. He gets down over it, the blade stays low; the old finish stood him up with the stick high. Forearm in trunk 0 / 0.5 / 0%
+  (was 0 / 0 / 3.3), wrist past 60 29 / 35 / 32% (was 19 / 27 / 16).
+- **Tips** (`tip_lane` waits in the lane, `tip_sweep` comes into it late). The blade is put on the puck's lane, read off the engine's path (`tipMeet`),
+  and stays on the ice 0.25 s after. Of 8 tips in seeds 3, 5, 7 four show a new move; three keep the clip (the puck passes behind him or on his
+  backhand), and p10 (seed 3, 3097.7 s) is owned by the tie-up in front. Forearm in trunk 0% as before; wrist past 60 22% / 50% on seeds 3 / 7
+  (clip 15 / 3): the wrists are the weak point.
+- Tried and dropped: a tip across to the backhand (forearm in the chest 5 to 30%, 60 variants), and `clearHold` on tips (more shake).
+- `tableOf` is cached by the move's object, so a probe in the page can swap `SHOT_MOVES[k]` and measure many variants in one load.
+- Open: two tips on seed 5 (p30 at 2140.5 and 4067.1 s) never touch the puck: 8.3 and 3.9 ft at the nearest. The clip did the same.
+- p38 "stick almost straight down", seed 3 at 2302.9 s (from job 2): not seen here: 60 degrees off upright, both hands, plain hold, no action of mine.

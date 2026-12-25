@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { contactOf, moveFor, SHOT_MOVES, shotAt, shotPose, spanOf, type ShotMove } from './shotMoves'
+import { contactOf, moveFor, SHOT_MOVES, shotAt, shotPose, spanOf, tipFor, type ShotMove } from './shotMoves'
 import { swingPose } from './swingPose'
 
 const ALL = Object.keys(SHOT_MOVES) as Array<Exclude<ShotMove, 'slap'>>
@@ -27,7 +27,7 @@ describe('the shots as whole-body moves', () => {
   })
   it('loads behind the release and finishes at the net, long enough to see', () => {
     // (a jam has no such finish: it is held down at the crease, above)
-    for (const k of ALL.filter((x) => !x.startsWith('jam'))) {
+    for (const k of ALL.filter((x) => !/^(jam|tip)/.test(x))) {
       const r = run(k)
       expect(Math.min(...r.filter((x) => x.u < 0).map((x) => x.p.hip[2]!)), k).toBeLessThan(shotPose(k, 0)!.hip[2]!)
       const held = r.filter((x) => x.u > 0.05 && x.p.shaft[2]! > 0.8 && x.p.w > 0.9)
@@ -57,6 +57,15 @@ describe('the shots as whole-body moves', () => {
     expect(seen.size).toBe(3)
     expect(moveFor('shot_onetimer_knee', 'a', 1)).toBeNull()
     expect(moveFor('pass', 'a', 1)).toBeNull()
+  })
+  it('a tip has the blade down in the lane before the puck and leaves it there as it goes by', () => {
+    for (const k of ['tip_lane', 'tip_sweep'] as const) for (const { u, p } of run(k)) if (u > -0.06 && u < 0.05) {
+      expect(p.w, `${k} ${u}`).toBe(1)
+      expect(p.ice, `${k} ${u}`).toBe(1)
+      expect(Math.hypot(...p.at), `${k} ${u}`).toBeLessThan(0.45)
+    }
+    expect(tipFor('p1', 3, -2)).toBeNull()
+    expect(new Set(Array.from({ length: 20 }, (_, i) => tipFor('p' + i, 3, 1)))).toEqual(new Set(['tip_lane', 'tip_sweep']))
   })
   it('a load that has to wait for the puck starts from nothing as he gets it, and has him whole at the release', () => {
     for (const k of ALL) {

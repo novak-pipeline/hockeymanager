@@ -348,6 +348,7 @@ if (q.get('catch') === '0') r.softCatch = false
 if (q.get('take') === '0') r.softTake = false
 if (q.get('load') === '0') r.loadWaits = false
 if (q.get('jams') === '0') r.jamMoves = false
+if (q.get('tips') === '0') r.tipMoves = false
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
 if (q.get('aside') === '0') r.carrySide = false // (?aside=<ft>[,<most>]: he stands to the side of the puck he carries)
