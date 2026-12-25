@@ -608,7 +608,7 @@ export class SkatingCore {
     // (as he is drawn: turning back on himself he is all but still for a moment, and so are his skates)
     const slow = dt > 0 && l.was ? Math.min(c.v, Math.hypot(R.x - s.at.x, R.z - s.at.z) / dt) : c.v
     // (all but still with a skate on its way back: it does not skim home over the ice, he picks it up and sets it down)
-    if (slow < CORE.stand[0] && !l.pin && !c.snap && l.was && dt > 0 && (l.u >= TOE_OFF || l.letGo || (l.u < 0 && l.up)) && o.step < 0) {
+    if (slow < CORE.stand[0] && !l.pin && !c.snap && l.was && dt > 0 && (l.u >= TOE_OFF || l.letGo || (l.u < 0 && l.up)) && o.step < 0 && !o.up && o.round < 0) {
       l.pin = { x: l.was.x - ICE.mid * Math.sin(l.yaw[0]), z: l.was.z - ICE.mid * Math.cos(l.yaw[0]), yaw: l.yaw[0] }
       l.hold = 1
       l.u = -1; l.letGo = false; l.round = -1
@@ -641,7 +641,7 @@ export class SkatingCore {
       else {
         l.hold = c.snap ? 1 : Math.min(1, l.hold + dt / 0.2)
         const leaves = slow > CORE.setOff && s.along[0] > 2 && off > 0.08 && !o.up && (!o.pin || off >= Math.hypot(o.pin.x - (o.goal ?? o.pin).x, o.pin.z - (o.goal ?? o.pin).z) - 0.05)
-        if (l.u < 0 && l.step < 0 && o.step < 0 && (l.hold >= 1 || leaves) && (leaves || off > 0.45 || Math.abs(wrap(l.pin.yaw - home)) > 0.55)) { l.step = 0; l.from = { ...l.pin } }
+        if (l.u < 0 && l.step < 0 && free && (l.hold >= 1 || leaves) && (leaves || off > 0.45 || Math.abs(wrap(l.pin.yaw - home)) > 0.55)) { l.step = 0; l.from = { ...l.pin } }
         if (l.step >= 0) {
           l.step += dt / mix(0.36, 0.3, sm((slow - CORE.setOff) / 3))
           // (up first, then across, then down)
@@ -689,10 +689,13 @@ export class SkatingCore {
     // (the push is over: the toe leaves the ice as the leg starts back)
     if (l.u < 0 || l.u > 0.9) l.letGo = false
     else if (l.u > 0.1 && l.u < TOE_OFF && heldBy > 0.8 && c.stop < 0.3 && !o.up) l.letGo = true
-    const over = l.letGo ? 1 : l.u >= TOE_OFF && l.u < 0.9 ? sm((l.u - TOE_OFF) / 0.05 + 0.3) : 0
+    // (and never while the other is up: he has one of them to stand on)
+    const waits = !l.up && o.up && o.boot.at.y > 0.08 && !c.snap && !c.at
+    const over = waits ? 0 : l.letGo ? 1 : l.u >= TOE_OFF && l.u < 0.9 ? sm((l.u - TOE_OFF) / 0.05 + 0.3) : 0
     if (l.letGo) lift = Math.max(lift, 0.15)
     // (not set down until it is about where he needs it)
     if (l.up && c.stop < 0.3 && !l.pin && !o.up && heldBy > 0.3) lift = Math.max(lift, 0.07)
+    if (waits) lift = 0
     const air = Math.max(clamp(lift / 0.06, 0, 1), over)
     // (on the ice a blade runs whichever way round it lies; in the air it comes round to suit him)
     l.back = air > 0.3 ? s.back : facing
