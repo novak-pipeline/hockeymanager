@@ -4638,6 +4638,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private overPath: { tape: MatchTimeline; dead: unknown; goals: unknown; path: OverheadPath } | null = null
 
+  /** The follow camera goes with the man who scored (it stood over the puck in the net while they celebrated out of its picture). */
+  private followsScorer(): PlayerPose | null {
+    const g = this.goalSeq
+    if (!g || this.camPreset !== 'follow' || g.t < GOAL_SEQ.celly || goalPhaseAt(g.t) === 'done') return null
+    return this.allPoses().find((q) => q.playerId === g.scorer && q.rig.visible) ?? null
+  }
+
   private currentTarget(): ReturnType<typeof broadcastFraming> {
     if (this.shot) {
       const t = this.shot.cut ? this.cutTarget(this.shot.cut) : this.shotTarget(this.shot.cue)
@@ -4650,11 +4657,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const a = this.overheadPath()?.at(this.clockPos) ?? { x: this.playFocusX, z: this.playFocusZ, more: 0 }
       return { ...overheadFraming(a.x, this.camera.aspect, a.z, a.more), fov: cameraFovFor('overhead') }
     }
+    const scorer = this.followsScorer()
     const t = cameraTargetFor(this.camPreset, this.playFocusX, {
       endzoneActiveSide: this.endzoneActiveSide,
       carrierAngle: this.followHead.yaw,
-      carrierWx: this.carrierWx,
-      carrierWz: this.carrierWz,
+      carrierWx: scorer?.worldX.pos ?? this.carrierWx,
+      carrierWz: scorer?.worldZ.pos ?? this.carrierWz,
       puckWz: this.playFocusZ,
     })
     return { ...t, fov: cameraFovFor(this.camPreset) }
@@ -10582,8 +10590,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // a stoppage: frame where the next faceoff will be (players gather there);
     // after a goal, only once the celebration sequence has run
     const dead = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : this.deadAt(this.clockPos)
-    const rawX = dead ? dead.x : this.puck.x
-    const rawZ = dead ? dead.z : this.puck.z
+    const him = this.followsScorer()
+    const rawX = him ? him.worldX.pos : dead ? dead.x : this.puck.x
+    const rawZ = him ? him.worldZ.pos : dead ? dead.z : this.puck.z
     // the zone-framed broadcast shot keeps a tighter band (its frame is ~80 ft)
     const committedX = softDeadzone(rawX, this.playFocusX, this.camPreset === 'broadcast' ? 4 : PLAY_FOCUS_DEADZONE_X)
     const committedZ = softDeadzone(rawZ, this.playFocusZ, PLAY_FOCUS_DEADZONE_Z)
