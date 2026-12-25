@@ -162,6 +162,7 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Tried and dropped: a softer cuff push (`press.ts`: wall 1.0, a rounded start). The crinkles at the rim were the same with and without it, so they sit in the hung cloth, not in the push. Patch: `build/player-model/wip/pm/w10/cuff-soft.patch`. Look at the rim when the cloth is hung again.
 - Waiting: the folded back and any new hanging, until the coordinator says the arms (jobs 3 and 6) are final. Then hang sleeves, smooth trunk and folded trunk together, once.
 - Still weak: white sweaters stay pale on pale ice, the gain at the wide camera is small; the back of a black sweater has few folds until the folded back is hung; faint sock lines on an official's lower legs.
+- Speed is NOT settled: on a busy PC (today's skater 8.1 and 10.8 ms at normal) the new man measured +0.37 and +0.93 ms graphics at normal, +0.37 and +0.36 at low; round 6 was -0.12 and +0.23. Measure again when the PC is quiet; first suspect is the arm and trunk shade in the vertex shader (`legs.ts`, the `else` part of `legVert`).
 - Pictures: `build/next-level/1/round7-*`. Tools: `build/player-model/wip/pm/w10` (`wide.mjs`, `crops.py`, `crowd.mjs`).
 
 ## From job 4 (24 December 2026)
