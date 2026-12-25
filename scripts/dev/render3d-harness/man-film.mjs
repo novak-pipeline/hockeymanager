@@ -53,14 +53,14 @@ const cut = opt('cut', '') === '1' // (from the first frame after a seek to the 
 const ff = (a) => spawn('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: ['pipe', 'inherit', 'inherit'] })
 for (const { id, t } of jobs) {
   const name = `${out}/${id}-${t}`, film = ff(['-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', `${name}.mp4`])
-  const cols = 8, cells = Math.ceil(n / every), strip = ff(['-f', 'image2pipe', '-framerate', '1', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=300:300,tile=${cols}x${Math.ceil(cells / cols)}`, '-frames:v', '1', '-q:v', '3', `${name}.jpg`])
+  const cols = 8, cells = Math.ceil(Math.ceil(n / every * (opt('pace', '').endsWith('.json') ? 1.9 : 1)) / 8) * 8, strip = ff(['-f', 'image2pipe', '-framerate', '1', '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=300:300,tile=${cols}x${Math.ceil(cells / cols)}`, '-frames:v', '1', '-q:v', '3', `${name}.jpg`])
   await p.evaluate((t) => { window.__man.yaw = undefined; window.__man.start(t) }, cut ? t : t - secs / 2 - 2)
   if (!cut) await p.evaluate(({ id, till }) => { for (let i = 0; i < 400 && window.__r3d.clockPos < till; i++) window.__man.step(id, false, 0) }, { id, till: t - secs / 2 })
   for (let i = 0, ms = 0, put = 0; ms < secs * 1000; i++) {
     const r = await p.evaluate(([id, side]) => window.__man.step(id, true, side), [id, side]); if (!r) { ms += 1000 / 60; continue }
-    const buf = Buffer.from(r[0], 'base64'); ms += r[2]; for (; put < Math.round(ms * 0.06); put++) film.stdin.write(buf); if (i % every === 0) strip.stdin.write(buf)
+    const buf = Buffer.from(r[0], 'base64'); ms += r[2]; for (; put < Math.round(ms * 0.06); put++) film.stdin.write(buf); if (i % every === 0 && i / every < cells) strip.stdin.write(buf)
   }
-  for (const f of [film, strip]) { f.stdin.end(); await new Promise((d) => f.on('close', d)) }
+  for (const f of [film, strip]) { f.stdin.end(); if (f.exitCode === null) await new Promise((d) => f.on('close', d)) }
   console.log(name)
 }
 await b.close()

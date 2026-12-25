@@ -1,6 +1,6 @@
 // How often a man's whole body lurches: his trunk's pitch and his hips' height (and how far they are ahead of his skates) against his own
 // average over the second round it. A skater keeps both nearly still while his legs work. Read from the bones after everything has moved them.
-//   R3D_PORT=5202 node scripts/dev/render3d-harness/lurch.mjs --seed=12 --from=20 --secs=90 [--pace=60|choppy|<a .json with measured picture times, ms>] [--man=p42] [--rows=12] [--q=]
+//   R3D_PORT=5202 node scripts/dev/render3d-harness/lurch.mjs --seed=12 --from=20 --secs=90 [--hold=need,posture,trunk,ask,last] [--pace=60|choppy|<a .json with measured picture times, ms>] [--man=p42] [--rows=12] [--q=]
 // Counted: trunk more than --deg (7) or hips more than --ft (0.2) off that average, once per swing. With the puck, without it, a minute.
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -21,14 +21,22 @@ try {
     performance.now = () => now
     const gap = () => { if (S.ms) return S.ms[turn++ % S.ms.length]; if (S.pace !== 'choppy') return 1000 / Number(S.pace); const h = Math.abs(Math.sin(++turn * 12.9898) * 43758.5453) % 1, g = Math.abs(Math.sin(turn * 78.233) * 12543.123) % 1; return h < 0.08 ? 60 + 30 * g : h < 0.3 ? 16.7 : 25 + 15 * g }
     R.seekFraction((S.from - 2) / window.__duration); R.setSpeed(1); R.play()
+    // (--hold=need,posture,trunk,ask,last: that one kept still for the body, the legs go on as they were: which of them does it?)
+    const hold = new Set(S.hold.split(',')), core = R.core
+    if (S.hold) {
+      const adv = core.advance.bind(core), pose = core.pose.bind(core)
+      core.advance = (s, ...r) => { if (s.kept) s.need = s.kept; adv(s, ...r); s.kept = s.need; if (hold.has('need')) s.need = [0.5, 0] }
+      core.pose = (rig, i, ...r) => pose(rig, { ...i, ...(hold.has('posture') ? { posture: 0.3 } : {}), ...(hold.has('trunk') ? { trunk: 0 } : {}), ...(hold.has('ask') ? { ask: { ...i.ask, drop: 0, lean: 0, ahead: 0 } } : {}) }, ...r)
+      if (hold.has('last')) R.lastWord.step = () => {}
+    }
     const men = new Map()
     while (R.clockPos < S.from + S.secs) {
       R.animLoop(now += gap())
       if (R.clockPos < S.from) continue
       for (const m of [...R.homePoses, ...R.awayPoses]) {
         const id = m.playerId, s = R.core.men.get(m.rig)
-        // (only a man who skates on his own: not hit, not fallen, not in a tie-up, not off the ice; and not a goalie)
-        if (!id || m.rig.goalie || !m.rig.visible || (S.man && id !== S.man) || !s || m.mode !== 'play' || (R.coreShare?.(m) ?? 1) < 0.99 || Math.hypot(m.vx, m.vz) < 4) continue
+        // (only a man who skates on his own: not hit, not fallen, not in a tie-up, not off the ice, the play alive; and not a goalie)
+        if (!id || m.rig.goalie || !m.rig.visible || (S.man && id !== S.man) || !s || m.mode !== 'play' || (R.coreShare?.(m) ?? 1) < 0.5 || R.deadAt(R.clockPos) !== null || Math.hypot(m.vx, m.vz) < 4) continue
         m.rig.root.updateMatrixWorld(true)
         const B = m.rig.bones, h = at(B.hips), n = at(B.neck), v = Math.hypot(m.vx, m.vz), L = at(B.foot_L), F = at(B.foot_R)
         const ux = m.vx / v, uz = m.vz / v
