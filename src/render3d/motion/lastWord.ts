@@ -13,7 +13,7 @@ import { legTo } from './tieStance'
 import type { BodyWord } from './bodyWord'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 78, headPull: 16, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 64, headPull: 10, elbow: 150, turn: 70, turnLetGo: 0.08 }
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
@@ -283,7 +283,7 @@ export class LastWord {
         const left = m.head.at.y - local('head').applyMatrix4(toUpright).y
         if (Math.abs(left) > 0.004) {
           const feet = SIDES.map((h) => ({ at: V().setFromMatrixPosition(B[`foot_${h}`].matrixWorld), q: B[`foot_${h}`].getWorldQuaternion(Q()) }))
-          B.hips.position.y += Math.max(-0.25, Math.min(0.25, left))
+          B.hips.position.y += Math.max(-0.1, Math.min(0.1, left))
           B.hips.updateMatrixWorld(true)
           SIDES.forEach((h, i) => legTo(rig, h, feet[i]!.at, feet[i]!.q))
         }
