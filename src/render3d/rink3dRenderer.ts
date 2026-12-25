@@ -4703,7 +4703,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private drawPrePucks(dt: number): void {
     const by = new Map(this.allPoses().filter((p) => p.playerId && p.rig.visible).map((p) => [p.playerId as string, p]))
-    this.prePucks!.update(this.pre!.pucks(this.clockPos), (id) => { const p = by.get(id); return p ? this.bladePoint(p) : null }, dt, this.camera, this.renderer.domElement.clientHeight || 720)
+    const pucks = this.pre!.pucks(this.clockPos)
+    for (const p of pucks) {
+      const g = p.now.held ? [this.homeGoaliePose, this.awayGoaliePose].find((q) => q?.playerId === p.now.held) : null
+      if (g?.rig.visible) { const v = gloveMiddle(g.rig, new THREE.Vector3()); p.now = { ...p.now, x: v.x, y: v.y - PUCK_H / 2, z: v.z } }
+    }
+    this.prePucks!.update(pucks, (id) => { const p = by.get(id); return p ? this.bladePoint(p) : null }, dt, this.camera, this.renderer.domElement.clientHeight || 720)
   }
 
   // ── Event stream ──────────────────────────────────────────────────────────
@@ -5990,8 +5995,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     let d = see(this.camLook.x, this.camLook.y, this.camLook.z).d
     let best = 0.55
+    // (a picture of the pregame that is about a man is sharp on him, wherever in it he is)
+    const about = this.pre?.about(this.clockPos)
     for (const p of this.allPoses()) {
-      if (!p.rig.visible || p.mode !== 'play') continue
+      if (!p.rig.visible || (p.mode !== 'play' && p.playerId !== about)) continue
+      if (about && p.playerId === about) { d = see(p.worldX.pos, 3.5, p.worldZ.pos).d; break }
       const s = see(p.worldX.pos, 3.5, p.worldZ.pos)
       // the nearer of two men about as central is the subject
       const score = s.off + s.d * 0.004
@@ -6023,6 +6031,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const dt = one > 0 ? one / Math.max(0.01, this.speed * this.pace) : Math.min(Math.max(0, dtMs) / 1000, 0.1)
     this.wallTime += dt
 
+    let put = false // (a cut of the show puts everybody in his place itself: not a second time in the same frame)
     if (this.pre && this.playing) {
       const part = this.pre.partAt(this.clockPos)
       this.dressAhead()
@@ -6030,9 +6039,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (this.clockPos >= 0) {
         // (after the ceremony every man already stands where play begins; after a short show it is a cut)
         this.endPregame()
-        if (!part.officials) { this.clockPos = 0; this.preCut() }
+        if (!part.officials) { this.clockPos = 0; this.preCut(); put = true }
       }
-      else if (this.pre.partAt(this.clockPos) !== part) this.preCut()
+      else if (this.pre.partAt(this.clockPos) !== part) { this.preCut(); put = true }
     } else if (this.playing && this.timeline) {
       this.clockPos += dt * this.speed * this.pace * this.goalPace(this.clockPos)
       if (this.clockPos >= this.timeline.duration) {
@@ -6054,7 +6063,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       this.choreoClock = this.clockPos
     }
-    this.renderAt(this.clockPos, dt, simDt)
+    if (!put) this.renderAt(this.clockPos, dt, simDt)
     this.updateMarks(dt, simDt)
     this.updateCues(this.clockPos, dt)
     this.wearer = null
