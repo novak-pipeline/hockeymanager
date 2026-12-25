@@ -3147,7 +3147,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (a coach on the authored body wears its atlas, owner athletes or not)
     if (this.ownerPainter && this.benchOwnerAtlas && this.owner && (!goalie || this.owner.goalie) && f.rig.kit !== COACH_KIT) {
       if (num === null) this.ownerPainter.paintOfficial(this.benchOwnerAtlas, f.rig.slot, kit, 0)
-      else this.ownerPainter.paint(this.benchOwnerAtlas, f.rig.slot, this.freshRigs.has(f.rig) ? 'new' : goalie ? 'goalie' : 'skater', kit, num, f.id ? (this.labels[f.id]?.lastName ?? '') : '')
+      else this.ownerPainter.paint(this.benchOwnerAtlas, f.rig.slot, this.freshRigs.has(f.rig) ? 'new' : goalie ? 'goalie' : 'skater', kit, num, f.id ? (this.labels[f.id]?.lastName ?? '') : '', f.id ? this.labels[f.id]?.letter : undefined)
       this.benchOwnerUp?.mark(slotRect(this.benchOwnerAtlas, f.rig.slot))
     } else if (this.benchAtlas) {
       if (num === null) paintSuitSlot(this.benchAtlas, f.rig.slot, SUIT_JACKETS[f.rig.slot % SUIT_JACKETS.length]!, SUIT_TIES[f.rig.slot % SUIT_TIES.length]!)
@@ -4233,7 +4233,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const num = p.playerId ? (this.labels[p.playerId]?.number ?? this.teamNumbers.get(p.playerId) ?? jerseyNumber(p.playerId)) : p.rig.goalie ? 30 : 10 + p.rig.slot
     if (this.ownerPainter && this.ownerAtlas && this.owner && (!p.rig.goalie || this.owner.goalie)) {
       const name = p.playerId ? (this.labels[p.playerId]?.lastName ?? '') : ''
-      this.ownerPainter.paint(this.ownerAtlas, p.rig.slot, this.freshRigs.has(p.rig) ? 'new' : p.rig.goalie ? 'goalie' : 'skater', kit, num, name)
+      this.ownerPainter.paint(this.ownerAtlas, p.rig.slot, this.freshRigs.has(p.rig) ? 'new' : p.rig.goalie ? 'goalie' : 'skater', kit, num, name, p.playerId ? this.labels[p.playerId]?.letter : undefined)
       this.ownerAtlasUp?.mark(slotRect(this.ownerAtlas, p.rig.slot))
       this.ownerAtlasDirty = true
       return
