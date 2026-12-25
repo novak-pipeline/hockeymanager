@@ -25,6 +25,9 @@ export interface CarrierTrace {
   cmdV: number
   cmdD: number
   cmdArrive: boolean
+  /** Where he was told to go (ft; carrierSway.measure.test.ts reads his choices off it). */
+  cmdX?: number
+  cmdY?: number
   held: number
   oppD: number
   oppV: number
