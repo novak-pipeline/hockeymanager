@@ -78,6 +78,7 @@ describe('what the pregame\'s cameras see', () => {
   })
   it.each(NIGHTS)('night $i: nobody by the lens in the light show, nobody across the introductions', ({ all }) => {
     expect(all.find((q) => q.name === 'lights-ice')!.t).toMatchObject({ lens: 0, cut: 0 })
+    expect(all.find((q) => q.name === 'lights-ice')!.t.pass).toBeLessThan(0.05)
     for (const q of all.filter((o) => o.name.startsWith('intro'))) expect(q.t, q.name).toMatchObject({ ok: 1, lens: 0 })
   })
 })
