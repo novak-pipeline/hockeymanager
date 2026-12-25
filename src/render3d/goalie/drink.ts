@@ -28,8 +28,8 @@ export const DRINK_S = {
 
 const clamp = (x: number): number => Math.max(0, Math.min(1, x))
 const sm = (a: number, b: number, x: number): number => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k) }
-/** Minimum jerk: how a hand goes from rest to rest. */
-const mj = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a)); return t * t * t * (10 - 15 * t + 6 * t * t) }
+/** Minimum jerk: how a hand goes from rest to rest. (Held to 0..1: by rounding it came out a hair over 1 at its end, a power of the rest was no number, and his shirt's cloth never got over that one picture.) */
+const mj = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a)); return clamp(t * t * t * (10 - 15 * t + 6 * t * t)) }
 
 export interface DrinkNow {
   /** The stick on its way to where the glove takes it, the glove on it, and the stick set aside a little. */

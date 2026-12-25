@@ -96,6 +96,20 @@ describe('the beaten goalie drinks', () => {
     }
   })
 
+  it('is a pose at every moment, the very ends of each move and the pictures right beside them too', () => {
+    const ends = Object.values(DRINK_S).flat(2) as number[]
+    // (6.899999999992815: the picture that lost his shirt; a share a hair over 1 is a power of less than nothing)
+    for (const e of ends) for (let i = -4000; i <= 4000; i++) for (const x of [e + i * 1e-12, e + i * 1e-8]) {
+      const d = drinkAt(x)
+      if (Math.min(d.lift, d.over, d.down) < 0 || Math.max(d.lift, d.over, d.down) > 1) expect.fail(`${x}: ${d.lift} ${d.over} ${d.down}`)
+    }
+    for (const [k, foot] of feet) for (const e of ends) for (const s of [e, 6.899999999992815, e - 7.3e-12, e + 7.3e-12, e - 1e-4, e + 1e-4]) {
+      const { d } = at(s, foot)
+      for (const b of Object.values(rig.bones)) expect(b.matrixWorld.elements.every(Number.isFinite), `${k} ${s}`).toBe(true)
+      if (d.bottle) expect(Number.isFinite(d.bottle.at.length() + d.bottle.up.length()), `${k} ${s}`).toBe(true)
+    }
+  })
+
   it('squirts it from just off the bars, spout toward him, and only then is there water', () => {
     for (const [, foot] of feet) for (let s = 0; s < 12; s += 0.05) {
       const { d, head } = at(s, foot)
