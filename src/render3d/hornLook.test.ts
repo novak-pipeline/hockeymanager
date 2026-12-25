@@ -4,7 +4,7 @@ import type { Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { streamPeriodBases } from '@domain/streamTime'
 import { MatchTimeline } from '../render2d/timeline'
-import { HORN, hornMan, hornWalk } from './hornLook'
+import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
 import { normXtoWorld as X, normYtoWorld as Z } from './math'
 import { boardsRoom } from './rinkShape'
 
@@ -64,5 +64,57 @@ describe('the seconds after a period\'s horn', () => {
     expect(tl.sampleAt(horn - 0.5)).toEqual(timeline().sampleAt(horn - 0.5))
     tl.setAfter(null)
     expect(tl.sampleAt(horn + 1)).toEqual(next)
+  })
+})
+
+describe('the end of the game', () => {
+  const games = [21, 22, 23, 24].map((seed) => {
+    const s = agentSimGame(home, data.teams.get(data.league.teams[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed }).stream
+    const tl = new MatchTimeline(s, (id) => mine.has(id as string))
+    const end = tl.sampleAt(tl.duration - 0.02)!
+    const before = tl.sampleAt(tl.duration - 0.27)
+    const side: Won['side'] = tl.homeFinal > tl.awayFinal ? 'home' : 'away'
+    return { end, before, side, level: tl.homeFinal === tl.awayFinal }
+  }).filter((q) => !q.level)
+
+  it('the winners skate to their goalie, nobody jumps, leaves the ice or stands in another man', () => {
+    expect(games.length).toBeGreaterThan(1)
+    for (const { end, before, side } of games) {
+      if (!inHisNet(side === 'home' ? end.homeGoalie : end.awayGoalie)) continue
+      const first = hornWalk(end, before, 0.25, { side })
+      const walk = hornWalk(end, before, 0.25, { side, lens: finalLens(first, { side }) })
+      const men = (u: number): { x: number; z: number }[] => { const s = walk(u); return [...s.home, ...s.away].map((p) => ({ x: X(p.x), z: Z(p.y) })) }
+      let was = men(0)
+      const start = was.map((a, i) => Math.min(...was.filter((_, j) => j !== i).map((b) => Math.hypot(a.x - b.x, a.z - b.z))))
+      const close = was.map(() => Infinity)
+      for (let u = 1 / 30; u <= FINAL.last + FINAL.hold; u += 1 / 30) {
+        const now = men(u)
+        now.forEach((p, i) => {
+          expect(Math.hypot(p.x - was[i]!.x, p.z - was[i]!.z) * 30).toBeLessThan(34)
+          expect(boardsRoom(p.x, p.z)).toBeGreaterThan(0.2)
+          now.forEach((q, j) => { if (j !== i) close[i] = Math.min(close[i]!, Math.hypot(p.x - q.x, p.z - q.z)) })
+        })
+        was = now
+      }
+      close.forEach((d, i) => expect(d).toBeGreaterThan(Math.min(1.8, start[i]! * 0.7)))
+      const meet = finalMeet(walk, side)
+      expect(meet.s).toBeGreaterThanOrEqual(FINAL.first)
+      expect(meet.s).toBeLessThanOrEqual(FINAL.last + 0.11)
+      const late = walk(meet.s + FINAL.hold)
+      const near = late[side].filter((p) => Math.hypot(X(p.x) - meet.x, Z(p.y) - meet.z) < 9).length
+      expect(near).toBeGreaterThanOrEqual(2)
+    }
+  })
+
+  it('a game won by its last goal: they are on the man who scored it, and their goalie stays', () => {
+    const { end, before, side } = games[0]!
+    const ids = (side === 'home' ? end.homeIds : end.awayIds)!
+    const scorer = ids[0] as string
+    const walk = hornWalk(end, before, 0.25, { side, scorer })
+    const s = walk(6)
+    const him = s[side][0]!
+    const mates = s[side].slice(1).filter((p) => Math.hypot(X(p.x) - X(him.x), Z(p.y) - Z(him.y)) < 14)
+    expect(mates.length).toBeGreaterThanOrEqual(2)
+    expect(side === 'home' ? s.homeGoalie : s.awayGoalie).toEqual(side === 'home' ? end.homeGoalie : end.awayGoalie)
   })
 })

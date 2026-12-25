@@ -24,6 +24,7 @@ import { MatchTimeline } from '@render2d'
 import { Rink3dRenderer } from '@render3d'
 import { playAbsT } from '@domain'
 import '../index.css'
+import '../components/rinkside.css'
 
 // The arena art through the bridge the app's preload gives (src/main/arenaArt.ts), served by the dev server.
 Object.assign(((window as unknown as { hockey?: object }).hockey ??= {}), {

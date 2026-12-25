@@ -462,8 +462,20 @@ const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0
 
 const EASY_CLEAR = clearHands(EASY)
 /** How far a hand goes out with the skate under it, from a step wider than his stance (ft): none for a narrower one, and no corner between. */
-/** ...as it is over this long round the moment (s, and the weight of each look). */
-const DRIFT: ReadonlyArray<readonly [number, number]> = [-3, -2, -1, 0, 1, 2, 3].map((i) => [i * 0.08, (1 + Math.cos((Math.PI * i) / 4)) / 8] as const)
+/** ...as it is over `half` s to either side of the moment, looked at every `step`: seven looks .08 s apart gave the hands a row of little jerks, and his head with them. */
+const DRIFT = { half: 0.5, step: 1 / 30 } as const
+/** Where his skates are to the side of him, at each of those looks: worked out once. */
+const skateAt = new WeakMap<Night, Map<number, readonly [number, number]>>()
+function skates(night: Night, i: number): readonly [number, number] {
+  let all = skateAt.get(night)
+  if (!all) skateAt.set(night, (all = new Map()))
+  let q = all.get(i)
+  if (!q) {
+    const n = standAt(night.steps, night.track, i * DRIFT.step)
+    all.set(i, (q = [toLocal(n, n.L.x, 0, n.L.z)[0], toLocal(n, n.R.x, 0, n.R.z)[0]]))
+  }
+  return q
+}
 const wider = (d: number): number => Math.min(0.6, 0.5 * (d + Math.sqrt(d * d + 0.01)) - 0.05 * Math.exp(-d * d * 40))
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
 function stance(night: Night, t: number, st: Stand): Shape {
@@ -481,11 +493,12 @@ function stance(night: Night, t: number, st: Stand): Shape {
   const out: Shape = { ...s, L: foot('L'), R: foot('R') }
   // (his hands are beside his pads: a pad that goes out takes the hand along, drifting out before the push and back after it: tied to
   // the skate itself it took the kick of every push, and his head shook with it)
-  let gl = 0, bl = 0
-  for (const [d, w] of DRIFT) {
-    const n = d ? standAt(night.steps, tr, t + d) : st
-    gl += w * wider(toLocal(n, n.L.x, 0, n.L.z)[0] - s.L.a[0]); bl += w * wider(s.R.a[0] - toLocal(n, n.R.x, 0, n.R.z)[0])
+  let gl = 0, bl = 0, all = 0
+  for (let i = Math.ceil((t - DRIFT.half) / DRIFT.step); i * DRIFT.step < t + DRIFT.half; i++) {
+    const w = 1 + Math.cos((Math.PI * (i * DRIFT.step - t)) / DRIFT.half), [l, r] = skates(night, i)
+    all += w; gl += w * wider(l - s.L.a[0]); bl += w * wider(s.R.a[0] - r)
   }
+  gl /= all; bl /= all
   out.glove = { ...s.glove, p: [s.glove.p[0] + gl, s.glove.p[1], s.glove.p[2]] }
   out.block = { ...s.block, p: [s.block.p[0] - bl, s.block.p[1], s.block.p[2]] }
   if (k && st.u !== null && k.kind !== 'jump') {
