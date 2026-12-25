@@ -176,6 +176,19 @@ Blades sliding over 1 ft/s, officials, 7 penalties a game, before the referee's 
 Moments: goals 483.8, 941.7, 989.4 (home), 84 and 1316 (road); low draws 211, 656. A dashed dark line round men who move fast in the soft shots is the
 lens and motion blur together (post, job 4).
 
+## Round 11 (2026-12-24)
+
+**The replay opens close on the man with the puck** (`camera/replay.ts`, `planClose`, mode `close`): by the glass at 10 ft, about 25 ft of ice wide,
+the lens as long as it needs (`closeMinFov`). 16 places tried with the camera itself; the best has him and the puck in the picture, nobody in front,
+his face, not his back. The bench side is left out near the benches. The tape has no officials: `officialSpots` says where they will be. Under
+`CLOSE_SEEN` (0.78 of the time), or with less than 0.8 s to the cut, it is the old rail or end view. The highlights use the same.
+**The horn** (`hornLook.ts`): the tape goes from the horn straight to the next period's draw. `MatchViewer` asks `hornLook(horn)` each frame from 0.5 s
+before it; from the horn the timeline answers with the men worked out here (`setAfter`): they glide, then turn for their benches. 1.15 s of the wide camera, then
+one of them coming home (`comingHome`; a scorer first), wipe at 3.8 s, highlights. The view's clock stands at the horn. `endHornLook` (any seek does it too)
+puts the tape back. Only for a period played up to its horn; not in the middle of a goal's celebration; not at the end of the game.
+**Up into the crowd** (`BOWL`, `BOWL_SHOT` 3.6 to 5.35 s after a home goal): job 4's place, standing still. It carries the scorer as `who`, so his card stays up.
+A jump into the last 3 s of any director's shot stays on the wide camera (old rule); a rewind to before the goal gives the same picture.
+
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
 After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).
