@@ -13,7 +13,7 @@ import { legTo } from './tieStance'
 import type { BodyWord } from './bodyWord'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 58, headLetGo: 0.1, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, stick: 480, head: 78, headPull: 16, elbow: 150, turn: 70, turnLetGo: 0.08 }
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
@@ -79,6 +79,42 @@ export class Eased {
 }
 const _n = V(), _v = V(), _d = V()
 
+/**
+ * One point that goes with its goal, and after a jump comes back to it without swinging past. `Eased` never brakes: thrown off its goal it
+ * runs over it at full push and back again, and his head swung half a foot up and down that way over a body that stood still.
+ */
+export class Settled {
+  readonly at = V()
+  private readonly v = V()
+  private readonly goal = V()
+  private readonly gv = V()
+  /** Frames left in which it takes the goal as it comes; -1 = it knows nothing yet. */
+  private fresh = -1
+  reset(): void { this.fresh = -1 }
+  watch(at: THREE.Vector3, dt: number): void {
+    if (this.fresh >= 0 && dt > 0) this.v.copy(at).sub(this.at).divideScalar(dt)
+    else this.v.setScalar(0)
+    this.gv.copy(this.v); this.at.copy(at); this.goal.copy(at); this.fresh = 0
+  }
+  /** `most`: the hardest push (ft/s²); `pull`: how quickly it comes home (1/s). */
+  step(goal: THREE.Vector3, dt: number, most: number, pull: number): THREE.Vector3 {
+    if (this.fresh < 0) { this.at.copy(goal); this.goal.copy(goal); this.v.setScalar(0); this.gv.setScalar(0); this.fresh = 2 }
+    if (dt <= 0) return this.at
+    const gv = _n.copy(goal).sub(this.goal).divideScalar(dt)
+    if (this.fresh > 0) { this.fresh--; this.v.copy(goal).sub(this.at).divideScalar(dt); this.at.copy(goal) }
+    else {
+      // (the goal's own push, and a damped spring on what is left; solved for the end of the frame, so a long frame does not set it swinging)
+      const k = 1 / (1 + 2 * pull * dt + pull * pull * dt * dt)
+      const push = _d.copy(goal).sub(this.at).multiplyScalar(pull * pull * dt).addScaledVector(gv, 1 + 2 * pull * dt).sub(this.gv).add(this.v).multiplyScalar(k).sub(this.v)
+      if (push.length() > most * dt) push.setLength(most * dt)
+      this.v.add(push)
+      this.at.addScaledVector(this.v, dt)
+    }
+    this.gv.copy(gv); this.goal.copy(goal)
+    return this.at
+  }
+}
+
 /** The same for a turn: `at` is what is drawn (his own frame), thrown round no harder than `most` (rad/s²). */
 export class EasedPose {
   readonly at = Q()
@@ -143,7 +179,7 @@ interface Elbow { s: Spring; off: number; axis: THREE.Vector3; dir: THREE.Vector
 /** How a glove sits on the shaft: the palm's place and the hand's turn in the stick's own frame, and how much it holds it. */
 interface Hold { out: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
 
-interface Man { trunk: EasedPose[]; head: Eased; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
+interface Man { trunk: EasedPose[]; head: Settled; stick: Eased; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
 
 /** A pass: how quick his hands may be (0..1), how long to the release (s), where the puck leaves from and the way it goes (his own frame, level). */
 export interface PassWord { quick: number; left: number; at: { x: number; z: number }; go: { x: number; z: number } }
@@ -175,7 +211,7 @@ export class LastWord {
     const B = rig.bones
     if (!rig.stick || !B.stick) return
     let m = this.men.get(rig)
-    if (!m || m.who !== who) this.men.set(rig, (m = { trunk: TRUNK.map(() => new EasedPose()), knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, stick: new Eased(), head: new Eased(), hold: { L: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null }, R: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null } }, who }))
+    if (!m || m.who !== who) this.men.set(rig, (m = { trunk: TRUNK.map(() => new EasedPose()), knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, stick: new Eased(), head: new Settled(), hold: { L: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null }, R: { out: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null } }, who }))
     const root = rig.root
     root.updateMatrixWorld(true)
     const inv = root.matrixWorld.clone().invert()
@@ -235,7 +271,7 @@ export class LastWord {
     // his head is never thrown either: what a hand-over would do to it in a frame his back takes up over a few
     if (!body) {
       const head = local('head'), spine = local('spine')
-      const to = V().copy(m.head.step(head.clone().applyMatrix4(toUpright), dt, LAST_WORD.head, LAST_WORD.headLetGo)).applyMatrix4(fromUpright)
+      const to = V().copy(m.head.step(head.clone().applyMatrix4(toUpright), dt, LAST_WORD.head, LAST_WORD.headPull)).applyMatrix4(fromUpright)
       if (to.distanceToSquared(head) > 1e-6) {
         const bend = Q().setFromUnitVectors(head.sub(spine).normalize(), to.sub(spine).normalize())
         const most = 0.9, a = 2 * Math.acos(Math.min(1, Math.abs(bend.w)))
