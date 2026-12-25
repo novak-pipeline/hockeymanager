@@ -137,7 +137,7 @@ import { ContactShadePass } from './contactShade'
 import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
-import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
+import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, letGo, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
@@ -1673,6 +1673,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   fightPhysics = true
   private fights: StagedFight[] = []
   private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh; lies: number }> = []
+  private fightClock = 0
+  private readonly gloveOut = new THREE.Vector3()
   private readonly fightSpots = new Map<StagedFight, THREE.Group>()
   private readonly faceMarks = new Map<AthleteRig, { bruise: THREE.Mesh; cut: THREE.Mesh }>()
 
@@ -4189,6 +4191,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private updateFight(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     for (const [f, spots] of this.fightSpots) spots.visible = absT >= f.absT + f.separateAt && absT < f.clearAt
+    this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
+    const fp = this.fightPair(absT)
+    // the gloves leave his hands as they are drawn (after a jump past that moment they lie where the sim dropped them)
+    const went = absT - this.fightClock
+    if (fp && went > 0 && went < 0.25) for (const g of this.fightGear) {
+      if (!g.prop.hand || g.prop.from <= this.fightClock || g.prop.from > absT) continue
+      const man = g.prop.side === 'home' ? fp.h : fp.a
+      letGo(g.prop, this.gloveOut.setFromMatrixPosition(man.rig.bones[`hand_${g.prop.hand}`].matrixWorld), man.worldX.vel, man.worldZ.vel)
+    }
+    this.fightClock = absT
     for (const g of this.fightGear) {
       g.mesh.visible = absT >= g.prop.from && absT < g.prop.until
       if (!g.mesh.visible || !g.prop.drop) continue
@@ -4196,8 +4208,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       g.mesh.position.set(at.x, at.y + g.lies, at.z)
       g.mesh.rotation.set(at.turn * 1.4, g.prop.yaw, at.turn * (g.prop.hand === 'L' ? 0.8 : -1.1))
     }
-    this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
-    const fp = this.fightPair(absT)
     const fighting = new Set<PlayerPose>()
     if (fp && absT - fp.f.absT >= 0.1 && absT - fp.f.absT < fp.f.boxAt + 6) {
       fighting.add(fp.h)
