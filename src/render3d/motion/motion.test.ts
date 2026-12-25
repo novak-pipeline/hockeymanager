@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { AthleteRig } from '../athlete'
 import { SkatingCore, type CoreInput } from './core'
 import { Eased, LAST_WORD } from './lastWord'
-import { PUSHES, TOE_OFF, track } from './moves'
+import { GAITS, PUSHES, TOE_OFF, track } from './moves'
 import { ACTION_PLUGS, noAsk, plugFor, SKATED } from './plugs'
 import { styleFor } from './style'
 import { CLIPS } from '../animCatalog'
@@ -11,7 +11,7 @@ import { PASS_MOVES, passQuick, type PassMove } from '../passMoves'
 
 describe('the authored pushes', () => {
   it('start and end under him with both skates on the ice, and are out in full as the toe leaves it', () => {
-    for (const [name, p] of Object.entries(PUSHES)) {
+    for (const [name, p] of [...Object.entries(PUSHES), ...Object.entries(GAITS).map(([g, q]) => [`${g} start`, q.start] as const)]) {
       for (const t of [p.out, p.back, p.lift, p.heel, p.sway, p.rise, p.open, p.twist]) expect(track(t, 0), name).toBe(0)
       for (const t of [p.out, p.back, p.lift, p.heel, p.sway, p.rise]) expect(track(t, 1), name).toBe(0)
       expect(track(p.out, TOE_OFF), name).toBeGreaterThan(0.9)
@@ -111,6 +111,15 @@ describe('the skating core', () => {
       expect(pct(slow.map((r) => r.slide), 0.95)).toBeLessThan(0.5)
     }
   })
+  it('men stop in different ways: one stands up in it, one holds a skate up', () => {
+    const id = (g: string): string => { let n = 0; while (styleFor(`s${n}`).gait !== g) n++; return `s${n}` }
+    const at = (g: string) => skate(id(g), 1.2, (t) => (t < 0.4 ? 0 : -30), () => 0, { v0: 26 }).filter((r) => r.t > 0.85 && r.t < 1.05)
+    const mean = (g: string, f: (r: ReturnType<typeof at>[number]) => number): number => { const a = at(g); return a.reduce((q, r) => q + f(r), 0) / a.length }
+    expect(mean('tall', (r) => r.hip)).toBeGreaterThan(mean('classic', (r) => r.hip) + 0.2)
+    expect(mean('quick', (r) => Math.max(r.low.L, r.low.R))).toBeGreaterThan(0.1)
+    expect(mean('classic', (r) => Math.max(r.low.L, r.low.R))).toBeLessThan(0.06)
+    for (const g of Object.keys(GAITS)) expect(mean(g, (r) => Math.min(r.low.L, r.low.R)), g).toBeLessThan(0.05)
+  })
   it('a dip in his speed is not a hockey stop', () => {
     const rows = skate('s4', 4, (t) => (t > 1.5 && t < 1.6 ? -12 : 0), () => 0, { v0: 22 })
     expect(rows.some((r) => r.move === 'stop')).toBe(false)
@@ -137,6 +146,12 @@ describe('the skating core', () => {
       expect(hold).toBeLessThan(0.85)
       expect(rides(skate(id, 2.4, () => 9, () => 0, { v0: 6 }).slice(60))).toBeLessThan(0.05)
       expect(rides(skate(id, 3, () => -4, () => 0, { v0: 22 }).slice(75))).toBeGreaterThan(0.9)
+    }
+  })
+  it('sets off from a stand, turning or not, without his hips or his head being pulled down', () => {
+    for (const id of ['s1', 's3', 's4']) for (const turn of [0, 3.5]) for (const facing of [0, 1.5, 3]) {
+      const rows = skate(id, 2.6, (t, v) => (t < 1 ? 0 : 26 * (1 - v / 24)), (t) => (t > 0.8 && t < 1.8 ? turn : 0), { facing })
+      expect(Math.max(...rows.slice(2).map((r, k) => Math.abs(r.hip - 2 * rows[k + 1]!.hip + rows[k]!.hip) * 3600 * 0.3048))).toBeLessThan(25)
     }
   })
   it('two men given the same skate are not in step', () => {

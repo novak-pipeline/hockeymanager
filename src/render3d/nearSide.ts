@@ -68,14 +68,15 @@ function boardBackCanvas(): HTMLCanvasElement {
     x.fillRect(a, 0, 4 * px, H)
     // the frame behind the skin: a post with its shadow, the slanted brace beside it
     x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(a + 9, 0, 8, H)
-    x.fillStyle = '#8a919c'; x.fillRect(a, 0, 9, H)
+    x.fillStyle = '#737a85'; x.fillRect(a, 0, 7, H)
     x.strokeStyle = 'rgba(20,22,26,.55)'; x.lineWidth = 6
     x.beginPath(); x.moveTo(a + 12, H * 0.25); x.lineTo(a + 1.1 * px, H); x.stroke()
     if (rng() < 0.3) { x.fillStyle = 'rgba(220,224,230,.5)'; x.fillRect(a + 1.6 * px, H * 0.42, 0.9 * px, 0.5 * px) }
   }
   for (const [y, h, k] of [[0.46, 7, '#7b828d'], [0.9, 16, '#33373e']] as const) { x.fillStyle = k; x.fillRect(0, H * y, W, h); x.fillStyle = 'rgba(0,0,0,.4)'; x.fillRect(0, H * y + h, W, 4) }
   const foot = x.createLinearGradient(0, 0, 0, H)
-  foot.addColorStop(0, 'rgba(0,0,0,.35)'); foot.addColorStop(0.18, 'rgba(0,0,0,0)'); foot.addColorStop(0.6, 'rgba(0,0,0,.1)'); foot.addColorStop(1, 'rgba(0,0,0,.6)')
+  // (a little light over the rail, then down into the dark the first row's heads come out of)
+  foot.addColorStop(0, 'rgba(0,0,0,.2)'); foot.addColorStop(0.14, 'rgba(0,0,0,0)'); foot.addColorStop(0.5, 'rgba(0,0,0,.45)'); foot.addColorStop(1, 'rgba(0,0,0,.9)')
   x.fillStyle = foot
   x.fillRect(0, 0, W, H)
   return c
@@ -106,13 +107,13 @@ export class NearSide {
   if (vAt.z > -16.0 || (vAt.z < -40.0 && abs(vAt.x) < ${WALKWAY.boxesX.toFixed(1)})) discard;
   vec2 q = max(abs(vAt.xz) - vec2(72.0, 14.5), 0.0);
   float out1 = length(q) - 28.0;`)
-        // the boards stand in the light: a dark foot, then the spill over the rail, falling away toward the seats
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= 0.2 + 0.42 * smoothstep(0.8, 2.6, out1) * exp(-max(out1 - 2.6, 0.0) * 0.42);')
+        // a dark gap between the boards and the first row's heads: a dark foot, then a little of the light over the rail
+        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= 0.1 + 0.2 * smoothstep(0.8, 2.6, out1) * exp(-max(out1 - 2.6, 0.0) * 0.42);')
     }
     mat.customProgramCacheKey = () => 'near-walkway'
     this.group.add(sweptMesh([{ o: WALKWAY.from, y: WALKWAY.y }, { o: WALKWAY.to, y: WALKWAY.y }], mat, 0, FLOOR.periodFt))
 
-    const skin = new THREE.MeshStandardMaterial({ map: this.backs, color: 0x9a9a9a, roughness: 0.75, side: THREE.DoubleSide })
+    const skin = new THREE.MeshStandardMaterial({ map: this.backs, color: 0x5c5e62, roughness: 0.75, side: THREE.DoubleSide })
     fades(skin)
     const back = sweptMesh([{ o: 0.77, y: 0 }, { o: 0.77, y: boardH + 0.06 }], skin, 0, FLOOR.periodFt)
     back.renderOrder = 1.895
@@ -143,26 +144,32 @@ export class NearSide {
     x.textAlign = 'center'
     x.textBaseline = 'middle'
     for (const [u0, u1, colour, logo, name] of [[0, 0.36, home, k.homeLogo, k.homeName ?? 'HOME'], [0.36, 0.64, '#141820', k.homeLogo, ''], [0.64, 1, away, k.awayLogo, k.awayName ?? 'AWAY']] as const) {
+      // (the back of a box is a dark wall with the club on its edge, not a sign: a hint of the colour, a stripe, a small name)
       const a = u0 * W, w = (u1 - u0) * W, g = x.createLinearGradient(0, 0, 0, H)
-      g.addColorStop(0, colour)
+      g.addColorStop(0, '#2a2e36')
       g.addColorStop(1, '#0b0d12')
       x.fillStyle = g
       x.fillRect(a, 0, w, H)
+      x.globalAlpha = 0.12
+      x.fillStyle = colour
+      x.fillRect(a, 0, w, H)
+      x.globalAlpha = 1
+      if (name) x.fillRect(a, 26, w, 20)
       for (let i = 1; i < 4; i++) { x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(a + (w * i) / 4, 0, 4, H) }
-      x.fillStyle = 'rgba(225,230,238,.75)'
-      x.fillRect(a, 0, w, 12)
+      x.fillStyle = 'rgba(200,206,216,.45)'
+      x.fillRect(a, 0, w, 10)
       if (!name) {
-        x.fillStyle = '#aeb6c4'
-        x.font = '900 62px "Arial Black", Impact, sans-serif'
-        if (logo) drawLogo(x, logo, a + w * 0.22, 30, w * 0.56, H * 0.62)
+        x.fillStyle = 'rgba(174,182,196,.6)'
+        x.font = '900 40px "Arial Black", Impact, sans-serif'
+        if (logo) drawLogo(x, logo, a + w * 0.34, 36, w * 0.32, H * 0.42)
         else x.fillText('DYNASTY', a + w / 2, H * 0.3, w - 60)
         continue
       }
       // (all in the top third: from the wide camera the heads of the first row reach 2.6 ft up these 4 ft panels)
-      if (logo) drawLogo(x, logo, a + 26, 18, 190, H * 0.33)
-      x.fillStyle = '#eef0f4'
-      x.font = `900 ${Math.round(H * 0.25)}px "Arial Black", Impact, sans-serif`
-      x.fillText(name.toUpperCase(), a + (logo ? 226 + (w - 246) / 2 : w / 2), H * 0.2, w - (logo ? 260 : 60))
+      if (logo) drawLogo(x, logo, a + 24, 58, 120, H * 0.23)
+      x.fillStyle = 'rgba(214,219,228,.72)'
+      x.font = `900 ${Math.round(H * 0.14)}px "Arial Black", Impact, sans-serif`
+      x.fillText(name.toUpperCase(), a + (logo ? 160 + (w - 180) / 2 : w / 2), H * 0.27, w - (logo ? 200 : 60))
     }
     this.tex.needsUpdate = true
   }

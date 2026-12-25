@@ -27,7 +27,7 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
     else if (e > 1e-9) t = Math.min(1, Math.max(0, f / e))
     const x = sub(lerp(p1, q1, s), lerp(p2, q2, t)); return Math.sqrt(dot(x, x))
   }
-  const tally = {}, frames = {}
+  const tally = {}, frames = {}, strides = {}
   let n = 0
   const t0 = performance.now()
   await new Promise((done) => {
@@ -59,6 +59,7 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
           const d = segDist(a1, a2, c1, c2)
           if (d < pr + br - deep) hit.add(pn + ' through ' + bn)
         }
+        const sk = R.core?.men?.get(p.rig), by = sk ? `${sk.style.gait ?? sk.style.name} ${R.core.read(p.rig).move}` : 'goalie'; const o = (strides[by] ??= [0, 0]); o[0]++; if (hit.size) o[1]++
         for (const h of hit) { const k = what + ' | ' + h; tally[k] = (tally[k] || 0) + 1 }
       }
       if (ats.length) return
@@ -72,9 +73,10 @@ const res = await page.evaluate(async ({ secs, deep, ats }) => {
   })
   const rows = Object.entries(tally).map(([k, v]) => { const what = k.split(' | ')[0]; return { k, v, of: frames[what], pct: +(100 * v / frames[what]).toFixed(1) } }).sort((a, c) => c.v - a.v)
   const total = {}; for (const [k, v] of Object.entries(tally)) { const h = k.split(' | ')[1]; total[h] = (total[h] || 0) + v }
-  return { skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
+  return { strides: Object.entries(strides).sort((a, c) => c[1][1] - a[1][1]).slice(0, 40).map(([k, [f, h]]) => `${k} ${h} of ${f} (${(100 * h / f).toFixed(1)}%)`).join(', '), skaterFrames: n, byPair: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, +(100 * v / n).toFixed(2)])), top: rows.slice(0, 28) }
 }, { secs, deep, ats })
 console.log('skater-frames', res.skaterFrames)
+console.log('frames with anything through him, by his stride and move:', res.strides)
 console.log('% of all skater-frames, by pair:', JSON.stringify(res.byPair))
 for (const r of res.top) console.log(String(r.pct).padStart(5) + '%  ' + String(r.v).padStart(5) + ' of ' + String(r.of).padEnd(6) + r.k)
 await b.close()

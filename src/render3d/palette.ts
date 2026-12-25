@@ -9,6 +9,7 @@
 import type { TeamKitArt } from '@render2d/rendererContract'
 import { trimColours } from '@render2d/clubArt/kit'
 import { distinct, isLoud } from './clubCrowd'
+import type { SewnLogo } from './sewnLogo'
 
 export interface Kit {
   /** Sweater body color. */
@@ -31,6 +32,8 @@ export interface Kit {
   socks: number
   /** The club's full sweater spec + crest (club identity): painters draw it when present. */
   art?: TeamKitArt
+  /** The club's own logo picture, cut out and sewn (sewnLogo.ts): worn instead of the crest. Put on when it has loaded. */
+  logo?: SewnLogo | undefined
 }
 
 /**

@@ -27,7 +27,7 @@ export const NEAR_SINK_FT = 0.7
 /** The two rows right at the glass: how far out from the boards and how high their floor is (ft). */
 export const GLASS_ROWS = [[2.6, 1.1], [5.0, 2.3]] as const
 /** The same on the camera's side, as the wide camera has them. Low: see nearSeatClear. */
-export const NEAR_SIDE_ROWS = [[7.1, -1.6], [9.2, 0.1]] as const
+export const NEAR_SIDE_ROWS = [[7.1, -0.5], [9.2, 1.0]] as const
 /**
  * The rows at the glass on the camera's side: gone for a camera that is behind them and lower than well above their
  * heads, so nobody ever stands between a low camera and the play.
@@ -39,7 +39,7 @@ bool wideCam(vec3 cam) { return cam.z < -60.0 && abs(cam.y) > 28.0; }
 // they are down in a well for the wide camera; for every other one they sit up at the glass like the rows across the ice:
 // x: how far they come in toward the boards, y: how far up
 vec2 nearRowUp(vec3 seat, vec3 cam) {
-  return seat.y > 0.6 || seat.z > -16.0 || wideCam(cam) ? vec2(0.0) : seat.y < -0.7 ? vec2(${(NEAR_SIDE_ROWS[0][0] - GLASS_ROWS[0][0]).toFixed(2)}, ${(GLASS_ROWS[0][1] - NEAR_SIDE_ROWS[0][1]).toFixed(2)}) : vec2(${(NEAR_SIDE_ROWS[1][0] - GLASS_ROWS[1][0]).toFixed(2)}, ${(GLASS_ROWS[1][1] - NEAR_SIDE_ROWS[1][1]).toFixed(2)});
+  return seat.y > 2.0 || seat.z > -16.0 || wideCam(cam) ? vec2(0.0) : seat.y < 0.2 ? vec2(${(NEAR_SIDE_ROWS[0][0] - GLASS_ROWS[0][0]).toFixed(2)}, ${(GLASS_ROWS[0][1] - NEAR_SIDE_ROWS[0][1]).toFixed(2)}) : vec2(${(NEAR_SIDE_ROWS[1][0] - GLASS_ROWS[1][0]).toFixed(2)}, ${(GLASS_ROWS[1][1] - NEAR_SIDE_ROWS[1][1]).toFixed(2)});
 }
 // everybody in the lower bowl with his back to the wide camera: between it and the ice
 bool nearRowSits(vec3 seat, vec3 facing, vec3 cam) {

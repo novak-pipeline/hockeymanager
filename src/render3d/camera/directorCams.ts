@@ -12,8 +12,9 @@ import { axisAt, axisStep, type Axis, type AxisLimits } from './limits'
 import { projectNdc, type CamPose } from './project'
 import type { End } from './directorRead'
 import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
+import { COMING_HOME, comingFov, comingStand } from './comingHome'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl'
 
 export interface StandInput {
   dt: number
@@ -60,20 +61,57 @@ export function clearSide(x: number, z: number, men: readonly Mover[], share = 1
   let best = 0
   let low = Infinity
   for (const along of [0, 4, -4, 8, -8, 12, -12]) {
-    const p = lowDotPose(x, z, along)
-    // (the picture is a cone: a man this near the lens and inside it is a dark block in the foreground)
-    let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + share * inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
-    // (anybody nearer the lens than the two centres, even half in at the side, is the biggest man in the picture)
-    const dot = Math.hypot(x - p.px, z - p.pz)
-    for (const m of men) {
-      const d = Math.hypot(m.x - p.px, m.z - p.pz)
-      if (d > dot - 2 || Math.hypot(m.x - x, m.z - z) < 5) continue
-      const n = projectNdc(p, 16 / 9, m.x, 3, m.z)
-      if (n.front && Math.abs(n.x) < 1.06) c += share * (2.2 + (dot - d) / dot)
-    }
+    const c = inFront(x, z, along, men, share)
     if (c < low) { low = c; best = along }
   }
   return { along: best, cost: low }
+}
+function inFront(x: number, z: number, along: number, men: readonly Mover[], share: number): number {
+  const p = lowDotPose(x, z, along)
+  // (the picture is a cone: a man this near the lens and inside it is a dark block in the foreground)
+  let c = 0.03 * Math.abs(along) + (Math.abs(p.pz) < 7 ? 0.8 : 0) + share * inTheWay({ x: p.px, z: p.pz }, { x, z }, men, 5)
+  // (anybody nearer the lens than the two centres, even half in at the side, is the biggest man in the picture)
+  const dot = Math.hypot(x - p.px, z - p.pz)
+  for (const m of men) {
+    const d = Math.hypot(m.x - p.px, m.z - p.pz)
+    if (d > dot - 2 || Math.hypot(m.x - x, m.z - z) < 5) continue
+    const n = projectNdc(p, 16 / 9, m.x, 3, m.z)
+    if (n.front && Math.abs(n.x) < 1.06) c += share * (2.2 + (dot - d) / dot)
+  }
+  return c
+}
+/**
+ * The low stand's place once the officials (`aside`) are known; the plan is made off the tape, which has no officials on it, and
+ * the referee in the corner stood under the lens with his helmet over the names for the whole shot. Kept while they are clear of it.
+ */
+export function clearOfOfficials(x: number, z: number, along: number, men: readonly Mover[]): number {
+  if (Math.abs(x) < 40) return along
+  const when = [0, 1.2, 2.4]
+  const crew = when.flatMap((s) => men.filter((m) => m.aside).map((m) => whereIn(m, s)))
+  if (inFront(x, z, along, crew, 1 / 3) - inFront(x, z, along, [], 1 / 3) < 0.5) return along
+  return clearSide(x, z, when.flatMap((s) => men.map((m) => whereIn(m, s))), 1 / 3).along
+}
+
+/**
+ * After a home goal: low on the near side of centre ice, up into the far bowl while the building is in the club's colour
+ * (goalShow.ts; the place is job 4's, seen on film): the men along the bottom, the stand, the ribbon. It stands still, so the
+ * same moment is always the same picture. `XS`: the places along the ice it may take, the first with nobody at the lens.
+ */
+export const BOWL = { y: 7, z: -30, look: { x: 62, y: 30, z: 46 }, fov: 62, XS: [0, 7, -7, 14, -14, 21], clearFt: 16 } as const
+export function bowlPose(end: 1 | -1, x = 0): CamPose {
+  return { px: x, py: BOWL.y, pz: BOWL.z, lx: x + end * BOWL.look.x, ly: BOWL.look.y, lz: BOWL.look.z, fov: BOWL.fov }
+}
+/** Where along the ice it stands: nobody within `clearFt` in front of it at any of the moments looked at. */
+export function bowlX(end: 1 | -1, moments: ReadonlyArray<ReadonlyArray<{ x: number; z: number }>>): number {
+  const crowd = (x: number): number => {
+    const [ux, uz] = [end * BOWL.look.x, BOWL.look.z - BOWL.z].map((v, _i, a) => v / Math.hypot(a[0]!, a[1]!)) as [number, number]
+    return Math.max(0, ...moments.flat().map((m) => {
+      const [dx, dz] = [m.x - x, m.z - BOWL.z]
+      const d = Math.hypot(dx, dz)
+      return d < BOWL.clearFt && (d < 3 || (dx * ux + dz * uz) / d > 0.35) ? 1 - d / BOWL.clearFt : 0
+    }))
+  }
+  return BOWL.XS.reduce((a, x) => (crowd(x) < crowd(a) - 1e-6 ? x : a), BOWL.XS[0] as number)
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
@@ -257,12 +295,17 @@ export class StandCamera {
   /** An official on the near boards, shown from the ice. */
   private front = false
   private door = { x: 0, z: 0 }
+  private from = 0
+  private pack = false
+  private along = 0
   constructor(readonly kind: StandKind, readonly at: { end: End; x: number; z: number; face?: boolean; along?: number }) {}
 
   step(inp: StandInput): CamPose | null {
     const first = !this.started
     this.started = true
     switch (this.kind) {
+      case 'bowl':
+        return bowlPose(this.at.end, this.at.x)
       case 'endzone': {
         // the net at the bottom of the picture, the puck wherever it is in the zone: the lens opens to hold both
         const E = ENDZONE
@@ -290,7 +333,8 @@ export class StandCamera {
         return { px: this.at.end * E.x, py: E.y, pz: 0, lx: this.at.end * E.x + d, ly: E.y - 60 * Math.tan(this.ax.pos), lz: 60 * Math.tan(this.az.pos), fov: this.fov.pos }
       }
       case 'lowDot':
-        return lowDotPose(this.at.x, this.at.z, this.at.along)
+        if (first) this.along = clearOfOfficials(this.at.x, this.at.z, this.at.along ?? 0, inp.men ?? [])
+        return lowDotPose(this.at.x, this.at.z, this.along)
       case 'sideDot':
         return sideDotPose(this.at.x, this.at.z, this.at.along)
       case 'chase': {
@@ -363,6 +407,25 @@ export class StandCamera {
         const dist = Math.hypot(this.ax.pos - this.door.x, this.az.pos - this.door.z)
         const fov = Math.max(B.minFov, Math.min(B.maxFov, (2 * Math.atan(B.manFt / 2 / Math.max(4, dist)) * 180) / Math.PI))
         return { px: this.door.x, py: B.y, pz: this.door.z, lx: this.ax.pos, ly: this.headY.pos - B.headUp, lz: this.az.pos, fov }
+      }
+      case 'comingHome': {
+        if (!inp.subject) return null
+        const s = inp.subject
+        if (first) {
+          this.ax = axisAt(s.x)
+          this.az = axisAt(s.z)
+          this.headY = axisAt(s.headY ?? 5)
+          const c = comingStand(s, inp.men ?? [])
+          this.door = c
+          this.pack = c.cost > COMING_HOME.packAt
+          this.from = inp.t
+        } else {
+          this.ax = axisStep(this.ax, s.x, inp.dt, RIDE_LIM)
+          this.az = axisStep(this.az, s.z, inp.dt, RIDE_LIM)
+          this.headY = axisStep(this.headY, s.headY ?? 5, inp.dt, HEAD_LIM)
+        }
+        const fov = comingFov(Math.hypot(this.ax.pos - this.door.x, this.az.pos - this.door.z), inp.t - this.from, this.pack)
+        return { px: this.door.x, py: this.pack ? COMING_HOME.packY : COMING_HOME.y, pz: this.door.z, lx: this.ax.pos, ly: this.headY.pos - COMING_HOME.headUp * (this.pack ? 1.3 : 1), lz: this.az.pos, fov }
       }
       case 'ride': {
         if (!inp.subject) return null

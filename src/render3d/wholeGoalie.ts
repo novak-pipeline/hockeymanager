@@ -6,10 +6,12 @@
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
+import { squareChest } from './goalieChest'
+import { withWeb } from './goalieWeb'
 import { stiffPads } from './goaliePads'
 
 /** How far his sweater's body and sleeves are let out over the padding (ft), the hem more, or he is a barrel; how much of the front hem hangs from his belly instead of his hips (share); and what is drawn in: his upper arms, or they are a strongman's; his legs inside the pads, his skull inside the mask, his forearms inside blocker and catcher (shares). */
-export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.55, sleeve: 0, arm: 0, hips: 0.2, thigh: 0.42, shin: 0.45, sock: 0.92, skull: 0.3, cuff: 0.12 }
+export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.95, breast: 0.85, sleeve: 0, arm: 0, hips: 0.2, thigh: 0.42, shin: 0.45, sock: 0.92, skull: 0.3, cuff: 0.12 }
 
 /** Which points of a run of triangles to keep, by a test on all three corners. */
 export function pick(start: number, count: number, keep: (i: number) => boolean): number[] {
@@ -41,7 +43,8 @@ export function join(parts: Part[], man: AthleteTemplate) {
   return { position, normal, uv, uvOwn, weight, bone, groups, roles, row }
 }
 
-export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): AthleteTemplate {
+export function wholeGoalie(man: AthleteTemplate, bare: AthleteTemplate): AthleteTemplate {
+  const today = withWeb(bare)
   const own = man.uvOwn!, group = (t: AthleteTemplate, g: OwnerGroup) => t.groups!.find((q) => q.group === g)!
   const cloth = group(man, 'clothes'), gear = group(man, 'gear'), worn = group(today, 'gear')
   const parts: Part[] = [
@@ -72,6 +75,7 @@ export function wholeGoalie(man: AthleteTemplate, today: AthleteTemplate): Athle
   letOut(position, normal, uvOwn, groups[0]!.count, man.joints.neck?.y ?? 5.4)
   const f = man.follow!
   if (today.joints.shin_L) stiffPads(position, weight, bone, groups[2]!.start, groups[2]!.count, today.joints.shin_L.y, uvOwn)
+  squareChest(position, normal, 0, groups[0]!.count, (i) => uvOwn[i * 2]! < 0.6665)
   hangFront(position, uvOwn, groups[0]!.count, weight, bone, f.names)
   drawIn(position, uvOwn, groups[0]!.count, groups[1]!, f.joints[f.names.indexOf('LeftLowerArm')]!, f.joints[f.names.indexOf('LeftHand')]!)
   return {
@@ -110,22 +114,22 @@ function letOut(position: Float32Array, normal: Float32Array, own: Float32Array,
 
 /** In his crouch the front of the sweater hangs from his belly: 0.55held by his hips it folded in under him, stripes and all. */
 function hangFront(position: Float32Array, own: Float32Array, count: number, weight: Float32Array, bone: Uint16Array, names: string[]): void {
-  const first = BONE_NAMES.length, spine = names.indexOf('Spine')
+  const first = BONE_NAMES.length, spine = names.indexOf('Spine'), chest = Math.max(names.indexOf('Chest'), spine)
   if (spine < 0) return
-  const low = names.map((n) => /^(Hips|(Left|Right)UpperLeg)/.test(n))
+  const low = names.map((n) => /^(Hips|Spine$|(Left|Right)UpperLeg)/.test(n))
   for (let i = 0; i < count; i++) {
     if (own[i * 2]! > 0.6665) continue
-    const by = GOALIE_FIT.belly * ease(-0.1, 0.3, position[i * 3 + 2]!) * (1 - ease(4.1, 4.5, position[i * 3 + 1]!)) * (1 - ease(0.8, 1.0, Math.abs(position[i * 3]!)))
+    const by = GOALIE_FIT.belly * ease(-0.1, 0.3, position[i * 3 + 2]!) * (1 - ease(4.1, 4.5, position[i * 3 + 1]!)) * (1 - ease(1.0, 1.25, Math.abs(position[i * 3]!)))
     if (by <= 0) continue
-    let moved = 0, slot = -1, least = 0
+    // (from his lowest spine bone alone it folded in a lip under the cloth that goes with his chest)
+    const on = new Map<number, number>()
     for (let k = 0; k < 4; k++) {
-      const at = i * 4 + k, b = bone[at]! - first
-      if (low[b]) { moved += weight[at]! * by; weight[at]! *= 1 - by }
-      if (b === spine && weight[at]! > 0) slot = k
-      if (weight[at]! < weight[i * 4 + least]!) least = k
+      const b = bone[i * 4 + k]!, w = weight[i * 4 + k]!, go = low[b - first] ? w * by : 0
+      on.set(b, (on.get(b) ?? 0) + w - go)
+      for (const [to, share] of [[spine, 1 - GOALIE_FIT.breast], [chest, GOALIE_FIT.breast]] as const) if (go > 0) on.set(first + to, (on.get(first + to) ?? 0) + go * share)
     }
-    if (slot < 0) { slot = least; moved += weight[i * 4 + least]!; weight[i * 4 + least] = 0; bone[i * 4 + slot] = first + spine }
-    weight[i * 4 + slot]! += moved
+    const four = [...on].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = four.reduce((s, q) => s + q[1], 0) || 1
+    for (let k = 0; k < 4; k++) { bone[i * 4 + k] = four[k]?.[0] ?? 0; weight[i * 4 + k] = (four[k]?.[1] ?? 0) / sum }
   }
 }
 

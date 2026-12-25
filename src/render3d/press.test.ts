@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CUFF, LAP, press, PRESS, PRESS_SLOTS, pressCuff, pressGlsl, pressRegion } from './press'
+import { CUFF, LAP, press, PRESS, PRESS_SLOTS, pressCuff, pressGlsl, pressRegion, SLIM } from './press'
 
 /** A man standing at the origin: hips 3.3 up, trunk upright, thighs as asked, a stick from a to b with `out` as the way out for every region. */
 function slots(o: { stick?: [number[], number[]]; out?: number[]; knee?: number[] }): number[] {
@@ -50,5 +50,13 @@ describe('cloth that gives way', () => {
     const g = pressGlsl(24, ['Hips', 'LeftHand'])
     expect(g.pars).toContain('int[2](0, -1)')
     expect(g.pars).toContain('getBoneMatrix(26.0000)')
+    expect(g.main).toContain(', 1.0);')
+  })
+  it('lifts a goalie\'s hem less: his thigh is slimmer', () => {
+    const s = new Array<number>(PRESS_SLOTS * 4).fill(0), put = (i: number, v: number[]): void => v.forEach((x, k) => { s[i * 4 + k] = x })
+    put(2, [0, 1, 0]); put(3, [0.4, 3, 0]); put(4, [0.4, 3, 1.5]); put(5, [-0.4, 3, 0]); put(6, [-0.4, 3, 1.5])
+    const up = (slim?: number): number => { const p = [0.4, 3.2, 1]; press(p, [1], s, true, slim); return p[1]! }
+    expect(up()).toBeCloseTo(3 + LAP.r, 5)
+    expect(up(SLIM)).toBeCloseTo(3 + LAP.r * SLIM, 5)
   })
 })

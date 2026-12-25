@@ -10,10 +10,10 @@ import { faceSide, manPose, outward } from './directorCams'
 /** `ft`: how far from him they stay; `half`: half the picture's width per ft from the lens, with room for a man; `passFt`: no nearer to him on the way. */
 export const REFEREE_ROOM = { ft: 15, half: 0.4, manFt: 2.5, passFt: 7, lensFt: 24 } as const
 
-/** Where the close-up of the referee at `him` opens from, facing `facing` (directorCams 'man', its first picture). */
-export function refereeLens(him: Spot, facing: number): Spot {
+/** Where the close-up of the referee at `him` opens from, facing `facing` (directorCams 'man', its first picture); `walk`: ... and once it has walked round him this far (rad). */
+export function refereeLens(him: Spot, facing: number, walk = 0): Spot {
   const p = manPose(him.x, him.z)
-  const a = him.z < -28 ? outward(facing, 0.6) : faceSide(Math.atan2(p.px - p.lx, p.pz - p.lz), facing)
+  const a = walk + (him.z < -28 ? outward(facing, 0.6) : faceSide(Math.atan2(p.px - p.lx, p.pz - p.lz), facing))
   return { x: him.x + Math.sin(a) * REFEREE_ROOM.lensFt, z: him.z + Math.cos(a) * REFEREE_ROOM.lensFt }
 }
 
@@ -45,9 +45,10 @@ export function inHisPicture(p: Spot, him: Spot, lens: Spot): boolean {
 /**
  * Where an official now at `from`, wanted at `to`, goes while the referee at `him` signals: `to` itself when that and
  * the way there are clear, else the nearest place out of the picture with a clear way to it. `views`: him and the lens
- * where he is now and where he comes to a stop (he glides on while he signals, and the picture goes with him).
+ * where he is now and where he comes to a stop (he glides on while he signals, and the picture goes with him); `walks`: where the
+ * lens may go when somebody crosses in front of it (the man sent off): better out of the picture from there too.
  */
-export function roomForReferee(from: Spot, to: Spot, views: ReadonlyArray<{ him: Spot; lens: Spot }>): Spot {
+export function roomForReferee(from: Spot, to: Spot, views: ReadonlyArray<{ him: Spot; lens: Spot; walks?: readonly Spot[] }>): Spot {
   const R = REFEREE_ROOM
   const seen = (p: Spot): boolean => views.some((v) => inHisPicture(p, v.him, v.lens))
   const off = (p: Spot): number => Math.min(...views.map((v) => Math.hypot(p.x - v.him.x, p.z - v.him.z)))
@@ -56,6 +57,7 @@ export function roomForReferee(from: Spot, to: Spot, views: ReadonlyArray<{ him:
     if (boardsRoom(q.x, q.z) < 2) return Infinity
     let c = 0.6 * Math.hypot(q.x - from.x, q.z - from.z) + 0.25 * Math.hypot(q.x - to.x, q.z - to.z)
     if (seen(q)) c += 200
+    for (const v of views) for (const w of v.walks ?? []) if (inHisPicture(q, v.him, w)) c += 10
     c += 12 * Math.max(0, R.ft - off(q))
     // (the way there: out of the picture if he starts outside it, by the short way if he starts in it, and never past the man)
     for (let k = 1; k <= 8; k++) {

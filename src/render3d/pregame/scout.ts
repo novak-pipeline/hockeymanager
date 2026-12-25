@@ -185,19 +185,36 @@ export function manShot(men: Men, at: (s: number) => { x: number; z: number }, i
   return choose(there, (t) => seen.get(t)! + 9 * t.ok - 1.4 * t.way - 2 * t.lens - 2.5 * t.pass + 3 * t.club + 0.06 * Math.min(7, t.men) + 0.8 * Math.min(0.6, t.him), rng)
 }
 
+/** Share of the time somebody nearer to the lens than `id` is in the picture (looked at ten times a second: a man crosses in half of one). */
+export function crossed(cam: Cam, men: Men, id: string, from: number, to: number): number {
+  const n = Math.max(3, Math.round((to - from) / 0.1)), lo: Ndc = { x: 0, y: 0, front: false }, hi: Ndc = { x: 0, y: 0, front: false }
+  let bad = 0
+  for (let i = 0; i <= n; i++) {
+    const s = from + ((to - from) * i) / n, c = cam(s, i / n), all = men(s), me = all.find((m) => m.id === id)
+    if (!me) continue
+    const at = lensOf(c), far = Math.hypot(me.x - c.px, me.z - c.pz)
+    if (all.some((m) => {
+      if (m === me || Math.hypot(m.x - c.px, m.z - c.pz) > far || !at(m.x, 0, m.z, lo).front || !at(m.x, HEAD, m.z, hi).front) return false
+      return Math.abs(lo.x) < 1 + ((hi.y - lo.y) * 0.3) / ASPECT && hi.y > -1.02 && lo.y < 1
+    })) bad++
+  }
+  return bad / (n + 1)
+}
+/** The top of the widest card at 16:9 (broadcast.css .bc-h2h: 168 of 720), and how far round a goalie's middle his pads and blade reach. */
+export const CARD_TOP = -0.533, PADS_FT = 2.5
 /**
  * A goalie's picture in the warm-up: him near the lens, seen past his shoulder or from beside his net, and beyond him the man coming in
  * on him with the rest of the club behind (`shooter`, who lets it go at `t`). From out in front of him there is only glass behind a man alone.
  */
 export function goalieShot(men: Men, end: number, id: string, from: number, to: number, rng: () => number, shooter?: { id: string; t: number }): Pick {
-  const all = once(men), out: Pick[] = [], a: Ndc = { x: 0, y: 0, front: false }, b: Ndc = { x: 0, y: 0, front: false }, gx = end * 84.6, extra = new Map<Take, number>()
+  const all = once(men), out: Pick[] = [], a: Ndc = { x: 0, y: 0, front: false }, b: Ndc = { x: 0, y: 0, front: false }, gx = end * 84.6, extra = new Map<Take, number>(), free = new Set<Take>()
   const at0 = (cam: Cam, t: number, m: OnIce): Ndc => lensOf(cam(t, (t - from) / (to - from)))(m.x, 3, m.z, a)
   const till = shooter ? Math.min(to, shooter.t + 0.2) : to
-  for (const [u, h, w] of [[97, 8.4, 0], [97, 7.4, 5], [97, 7, 9], [96, 6.6, 13], [94, 6, 16], [90, 5.6, 16], [87, 5.4, 17], [83, 5.2, 16], [93, 5.8, 20], [88, 5.4, 22]] as const) for (const s of w ? [-1, 1] : [1]) for (const aim of [62, 70, 77]) for (const fov of [32, 38, 44]) {
+  for (const [u, h, w] of [[97, 8.4, 0], [97, 7.4, 5], [97, 7, 9], [96, 6.6, 13], [94, 6, 16], [90, 5.6, 16], [87, 5.4, 17], [83, 5.2, 16], [93, 5.8, 20], [88, 5.4, 22]] as const) for (const s of w ? [-1, 1] : [1]) for (const aim of [58, 62, 66, 70, 74, 77]) for (const fov of [32, 35, 38, 41, 44]) {
     // (a slow push of two feet toward what it looks at)
     const px = end * u, pz = end * s * w, L = Math.hypot(end * aim - px, pz) || 1, dx = (end * aim - px) / L, dz = -pz / L
-    // (tilted so that his skates are a quarter up the picture: under them is his card)
-    const far = Math.hypot(gx - px, pz) * Math.max(0.2, ((gx - px) * dx - pz * dz) / Math.hypot(gx - px, pz)), tilt = Math.atan2(h, far) - Math.atan(0.46 * Math.tan((fov * Math.PI) / 360)), ly = h - Math.tan(tilt) * L
+    // (tilted so that the nearest of his pads is clear of the card under him, also at the end of the push)
+    const far = Math.hypot(gx - px, pz) * Math.max(0.2, ((gx - px) * dx - pz * dz) / Math.hypot(gx - px, pz)), tilt = Math.atan2(h, far - PADS_FT - 2) - Math.atan((-CARD_TOP - 0.11) * Math.tan((fov * Math.PI) / 360)), ly = h - Math.tan(tilt) * L
     // (looks at a point as far off as he is: that is where the lens is sharp)
     const near = far / L
     const cam: Cam = (_s, v) => { const k = 2 * v * v * (3 - 2 * v); return { px: px + dx * k, py: h, pz: pz + dz * k, lx: px + (end * aim - px) * near, ly: h + (ly - h) * near, lz: pz - pz * near, fov } }
@@ -214,10 +231,13 @@ export function goalieShot(men: Men, end: number, id: string, from: number, to: 
     let there_ = !shooter
     if (shooter) { const m = all(shooter.t).find((q) => q.id === shooter.id); if (m) { at0(cam, shooter.t, m); there_ = a.front && Math.abs(a.x) < 0.94 && Math.abs(a.y) < 0.94 } }
     // (his glove is on the +z side as he looks out: from there the catch is not hidden by his back)
-    extra.set(take, (there_ ? 4 : 0) + 3 * in_ + (s > 0 && w ? 0.9 : 0))
+    // (and nobody at all between the lens and him)
+    const over = crossed(cam, all, id, from, to)
+    if (!over && there_ && take.ok > 0.85) free.add(take)
+    extra.set(take, -14 * over + (there_ ? 4 : 0) + 3 * in_ + (s > 0 && w ? 0.9 : 0))
     out.push({ name: `goalie${u}`, cam, take })
   }
-  const best = Math.max(...out.map((p) => p.take.ok)), there = out.filter((p) => p.take.ok >= best - 0.001)
+  const pool = free.size ? out.filter((p) => free.has(p.take)) : out, best = Math.max(...pool.map((p) => p.take.ok)), there = pool.filter((p) => p.take.ok >= best - 0.001)
   return choose(there, (t) => extra.get(t)! + 9 * t.ok - 2 * t.lens - 2.5 * t.pass - 0.5 * t.cut - 1.4 * t.way + 0.16 * Math.min(9, t.men) + 0.8 * Math.min(0.6, t.him), rng)
 }
 

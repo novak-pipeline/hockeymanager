@@ -206,7 +206,84 @@ caught mid-pass by up to 5 ft.
 
 Jank score before -> after variety: seed 5 10.02 -> 8.25, seed 3 9.36 -> 9.74 (head jerks up, feet and hands down).
 
-**Next: the hips are pulled down as a man sets off.** He stood with a skate pinned to the ice (`l.pin`); he leaves faster than the pin lets go, his leg
-runs out and `hy = min(hy, s.top + 0.6)` drops his hips half a foot in a few frames. Older than this round. See it: seed 3, p40 224.2 and 4103.3 s,
-p37 226.95. Tried, none a clear win: no ride unless he goes the way he faces; a softer clamp (worse on both seeds); letting the pin go sooner by
-distance (cures p40, gives p2 a 410 m/s2 jolt at 4106.2, because `top` jumps when a skate counts as lifted). The step has to START sooner.
+## Round 8 (24 December): the first step, five strides
+
+- **The first step.** The hips used to be snatched down as a man set off with a skate still pinned. Now a man leaving a stand steps with the skate
+  furthest behind (`CORE.setOff`, `stepLead`), the pin lets go when his hips are past it, and the hips come down on a spring (`short`), not on a clamp.
+- **The head limiter** (lastWord.ts) works in an upright frame, also in a tie-up; what is left of a jump in height is taken by the hips.
+- **Five strides** (`GAITS` in moves.ts): `classic`, `long`, `quick`, `tall`, `heavy`. Each has its own push curves, angle, length of beat, hip height,
+  lean and width. Which one a man gets: `odds` in style.ts, from skating, strength, height and `defence`. First steps are still everybody's.
+- **Crossovers and backward** too: `under`, `over`, `turn` and `cut`, `back` in each gait. `variety.mjs` has a line for two men at the same beat of
+  the same push (the pairs at one moment mostly measure who is where in his beat): crossover 18.3 -> 21.0 deg, backward 17.7 -> 18.8.
+- **Boots out of a tie-up.** TieStance keeps a boot tipped over as it stood; the core stands it up. The two agreed on the spot, not on the tilt, and
+  the ankle jumped up to half a foot as the core took over. `TieStance.leg` now rights it over the hand-over. Seed 3 feet 2.51 -> 1.16 jerks a minute.
+- **A deep seat belongs to the stride only.** `low` and `wide` as standing habits put the thigh through the stick, worst in stops (14 % of a low man's
+  stop frames). Run `clip-through.mjs --at=60,404,1386,2036 --secs=15` after touching them; it now says which stride and move it comes from.
+- **Gliding.** Real men, 43 judged by eye over one second each: about 54 % glide. Ours: 16 -> 27 % by the meter's moves (35 % of the moving time on
+  two skates without a push). The rest is the sim: 39 % of the moving time it asks for hard work, and men do not glide through that.
+  Longer rides were tried (up to 1.8 times): no change, the sim asks for something else before a ride is over.
+- `man-film.mjs --black=1` films one man as a black shape. It also shows the parts the game leaves out for men off its own camera (lessWork.ts).
+
+## Round 9 (24 December): first steps, stops and pivots of their own
+
+**Where it is.** Each gait in `moves.ts` now also has `start` (his first steps) and `first` (how many), `stop` (`StopWay`) and `pivot`
+(`PivotWay`). `core.ts` only reads them; the seat in a stop is still `style.ts` `stop`. Nothing in skating is shared by all men now
+except the standing step (0.3 s, pinned skates).
+
+| gait | first steps | stop | forward to backward and back |
+|---|---|---|---|
+| classic | three, knees driven | both skates across, side by side | skate by skate |
+| long | three, low and long | sits over the rear skate, front leg straight ahead | wide open hips, slow |
+| quick | five, on his toes | on the front skate, the rear one held up | quick high steps, shoulders first |
+| tall | two easy pushes to the side | stands up in it, skates together, all of him side on | narrow, upright, hardly off the ice |
+| heavy | three, toes out, wide | half turned and wide; the slower the squarer, a full snowplough under 14 ft/s | a wide step, shoulders first |
+
+**What real men do** (looked at only, `K:/rink-lab/scripts/stop_strips.py`, 48 strips of hard stops and turn-backs out of 22 tracked
+broadcast clips): full snow-spraying stops are rare. Most lose their speed narrow and upright, or square on a wide stance; the deep one
+with the leg far ahead comes when they stop at a man or the puck. In a turn-back the skates stay near the ice and the hips go first.
+
+**See it:** `skate-lab.mjs <out> --path=stop,pivot,start --gait=classic,long,quick,tall,heavy --black=1` films all of them in one page.
+
+**Checked** against base 8a48078e, same meters: clip-through over 8 stretches 1.89 -> 1.84%; foot jerks a minute, seeds 3/5/7,
+1.16/0.49/0.3 -> 0.96/0.39/0.4; head 24.1/18.3/23.0 -> 24.4/18.4/22.9. The high head numbers came with the base (they were
+5.2/3.3/8.0 on 3032b7fb): the meter puts most new jerks under "G mode idle", the goalies. Every second frame of stops, pivots and
+first steps looked at from the side: no jumps.
+
+**Open:** the heavy man's stop was made wider after the last front view (his legs stood together in it), so his width has not been
+seen yet: `skate-lab.mjs --path=stop --view=front --gait=heavy --black=1`. From the side classic, long and quick stops are close
+relations (deep, legs ahead); tall and heavy are clearly their own.
+
+### Gliding: what the engine asks (nothing changed)
+
+Real men ride about 54% of their moving time, ours 37%. `build/next-level/2/rides.mjs`, seed 3, six stretches, men over 6 ft/s:
+
+| what he is asked | share of his time | he rides | rides it cut short |
+|---|---|---|---|
+| gain over 4 ft/s2 | 28.3% | 11% of it | 48 (35%) |
+| turn harder than 9 ft/s2 | 11.7% | 42% | 42 (30%) |
+| gain 1.5 to 4 | 11.5% | 41% | 13 (9%) |
+| hold his speed | 10.6% | 48% | 11 (8%) |
+| lose speed | 17.0% | 69% | 10 (7%) |
+| turn and gain | 8.5% | 6% | 7 (5%) |
+| skate backward | 5.5% | 34% | 7 (5%) |
+| stop | 6.9% | 71% | 0 |
+
+So over a third of the time he is speeding up hard, and that is where the riding goes. In the engine (8 games, its own physics step
+measured from outside) the legs have nothing to do 41% of the time, but only 21% in pieces of 0.4 s or longer: the middle free piece
+is 0.25 s. 60% of his time is spent under commands of `urgency` 0.85 or more, where `PHYS.glideDeadband` does not apply. Of all time
+spent gaining, over half is by men more than 40 ft from the puck.
+
+Tried from outside the engine, 8 games each (4 for the coasting row): far too few to judge
+goals and shots, so read only the first two columns:
+
+| change | free 0.4 s+ | median speed | goals, shots |
+|---|---|---|---|
+| none | 20.9% | 14.4 | 6.6, 61 |
+| coast until 4.5 or 6 ft/s out, then push until right (urgency under 0.85) | 19.1% | 14.3 | 6.3 / 4.3, 63 / 65 |
+| a ride lasts at least 0.6 s / 1.2 s | 21.4 / 21.9% | 14.3 / 14.2 | 6.5 / 5.6, 63 / 62 |
+| urgency at most 0.6 over 40 ft from the puck | 23.6% | 13.7 | 5.8, 60 |
+| the same from 25 ft | 25.1% | 13.6 | 7.0, 65 |
+
+**Smallest change worth trying:** the last row, one line where `agentSim.ts` hands the command to `stepBody`. It gives about a fifth more
+long rides, but costs 0.8 ft/s of median speed, so it does NOT meet "no speeds touched". No small change found reaches 54%. My reading,
+not measured: the places the men are sent to keep moving, so their legs do too. The real cure would then be a change to how often off-puck men are given a new place to be.

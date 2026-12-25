@@ -339,6 +339,8 @@ export interface PlannedCue {
    * stretched (W3 S2, VT12: the drawn wind-up is never shorter than the sim's).
    */
   hold?: number
+  /** A tip off his shin or skate: no swing is played, his stick has no part in it (rink3dRenderer readSwings). */
+  offLeg?: boolean
 }
 
 /**
@@ -664,7 +666,7 @@ export class Choreographer {
       return
     }
     const a = this.find(c.actorId)
-    if (!a?.layer || !p.clip) return
+    if (!a?.layer || !p.clip || p.offLeg) return
     if (c.kind === 'deke') this.onDeke?.(c, !!c.targetId && !!this.find(c.targetId)?.rig.goalie)
     const rate = p.speed ?? 1
     // Keep the two-hand hold under the wide torso clip until the lower glove releases.
