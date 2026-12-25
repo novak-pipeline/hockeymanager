@@ -197,7 +197,7 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   const { q: sq, grip, shaft } = f.stick ? stickHeld(f.stick) : { q: bq, grip: HOLD.off.clone().applyQuaternion(bq).add(hw), shaft: HOLD.shaft.clone().applyQuaternion(bq) }
   const toe = HOLD.blade.clone().applyQuaternion(sq)
   toe.addScaledVector(shaft, -toe.dot(shaft)).normalize()
-  B.stick.position.copy(grip).addScaledVector(shaft, -HOLD.up)
+  B.stick.position.copy(grip).addScaledVector(shaft, -HOLD.up - (f.stick ? 0 : s.grip ?? 0))
   B.stick.quaternion.setFromRotationMatrix(_m.makeBasis(toe, shaft, new V3().crossVectors(toe, shaft)))
   // the blade lies flat whatever the lie of the shaft: it turns about its heel (a hand's breadth of give, never more)
   const flat = Math.max(-0.35, Math.min(0.35, Math.atan2(-toe.y, shaft.y) + HOLD.edge)) * (f.flat ?? s.ice)
@@ -228,8 +228,8 @@ function wristOf(h: HandShape, turn: THREE.Quaternion, middle: THREE.Vector3): T
  */
 const LIFTS = { from: 0.88, room: 0.09 } as const
 /** The blocker hand's turn: the stick runs from the hand to its heel, and the board looks along `n` as near as that allows. */
-function blockTurn(w: THREE.Vector3, s: { ice: number; heel: V; block: { n: V } }): THREE.Quaternion {
-  const n = v(s.block.n), to = v(s.heel).sub(w), long = HOLD.up - HOLD.foot.y
+function blockTurn(w: THREE.Vector3, s: { ice: number; heel: V; block: { n: V }; grip?: number }): THREE.Quaternion {
+  const n = v(s.block.n), to = v(s.heel).sub(w), long = HOLD.up + (s.grip ?? 0) - HOLD.foot.y
   let q = frameYZ(to.clone().negate(), n).multiply(SHAFT_FRAME)
   if (s.ice <= 0) return q
   // the blade on the ice: the heel is as far out along its line as the paddle's length and the hand's height leave it
