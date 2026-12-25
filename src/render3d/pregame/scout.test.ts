@@ -7,6 +7,7 @@ import { CARD_TOP, crossed, depthOf, judge, lensOf, PADS_FT, type Men, type Take
 import { PregameStage } from './stage'
 import type { MatchTimeline } from '../../render2d/timeline'
 import { planShow, type ShowClub } from './show'
+import { underTheBoard } from '../camera/showMoves'
 import { runningOrder } from '../../render2d/broadcast/pregameScript'
 
 const club = (side: 'home' | 'away'): ShowClub => {
@@ -109,6 +110,15 @@ describe('what the pregame\'s cameras see', () => {
           expect(p.y, `${seed} ${h.side} card`).toBeGreaterThan(CARD_TOP + 0.05)
         }
       }
+    }
+  })
+  it('the first starter stands clear of his name plate, under a scoreboard that is all in the picture, at either end', () => {
+    const p = { x: 0, y: 0, front: false }
+    for (const end of [1, -1] as const) for (const u of [0, 0.5, 1]) {
+      const at = lensOf(underTheBoard(end)(0, u))
+      // (broadcast.css .bc-man: 40 to 700 of 1280)
+      for (const z of [38, 30, 22]) { at(end * 22, 3, z, p); expect(p.x).toBeGreaterThan(0.12); expect(p.x).toBeLessThan(0.8); expect(p.y).toBeGreaterThan(-0.95) }
+      for (const x of [-16, 16]) for (const y of [51, 72]) { at(x, y, 0, p); expect(Math.abs(p.x)).toBeLessThan(0.95); expect(Math.abs(p.y)).toBeLessThan(0.98) }
     }
   })
   it('no camera on the ice stands in the round corner of the boards', () => {

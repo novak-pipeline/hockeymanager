@@ -35,9 +35,12 @@ export function countThenBowl(side: 1 | -1, countS: number, secs: number): ShowM
   }
 }
 
-/** A man in his spot on the blue line at the `end` (+1/-1), small, and over him the scoreboard with his face on it: from over the lower deck on the camera side, closing in a little. */
+/**
+ * A man coming out of his gate at the `end` (+1/-1), small in his spot, and straight over him the scoreboard with his face on it: from
+ * over the lower deck on the camera side, on the line through both. They stand right of the middle: his name plate is on the left.
+ */
 export function underTheBoard(end: 1 | -1): ShowMove {
-  return (_s, u) => { const k = eased(u); return { px: end * mix(40, 36, k), py: mix(42, 41, k), pz: -86, lx: end * 11, ly: mix(37, 36.6, k), lz: 0, fov: mix(54, 52, k) } }
+  return (_s, u) => { const k = eased(u); return { px: end * mix(-50, -47, k), py: mix(42, 41, k), pz: mix(-86, -84, k), lx: 26, ly: mix(37, 36.6, k), lz: -15 * end, fov: mix(54, 52, k) } }
 }
 
 /**
