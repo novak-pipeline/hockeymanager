@@ -192,6 +192,8 @@ import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
 import { GAIN, keeps, startTake, stepTake, takeReach, type Take } from './takePuck'
+import { asideStep, newAside, type Aside } from './carryAside'
+export { CARRY_ASIDE } from './carryAside'
 import { HANDLE_BODY, HANDLE, handleSwing, stickhandle, wantHandle, type Handled } from './stickhandle'
 import { PuckPath } from './puckPath'
 import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick, type Bulk, wallShove, wallSide, wallStyle, type WallMan, type WallTie } from './boardBattle'
@@ -480,8 +482,6 @@ const GOAL_PUCK_KEY = '#goal'
 /** A puck about to be his: looked for this far ahead (s), drawn onto the blade over the last `easeS` by at most `pullFt`, the rest over
  *  `settleS` after; he reaches for it over `reachS`; a blade comes down no nearer than `nearFt`, so he eases back for it at `ftS` (least, most, per ft/s of his skating). */
 const CATCH = { lookS: 0.5, reachS: 0.42, easeS: 0.15, pullFt: 0.9, settleS: 0.25, nearFt: 4.2, ftS: [2.5, 5, 0.15] } as const
-/** He stands to the side of a puck he carries until its middle is `ft` on his forehand side: at most `maxFt`, at `ftS`, eased over `tauS` (carryAside). */
-export const CARRY_ASIDE = { ft: 2.6, maxFt: 2.2, ftS: 2.5, tauS: 0.3, midS: 0.5, foeFt: [6, 9] as [number, number] }
 const CARRY_STAND = { maxFt: 2.3, tauS: 0.2, ftS: 3, wallFt: 3.2, manFt: 3.4, giveS: 10 } as const
 const RELEASE_LEAD = { pre: 0.5, hold: 0.12, after: 0.08, post: 0.4, maxFt: 1.0, followHL: 0.035, touchFt: 3.5 } as const
 /** Action clips over which a skater's skates stay on the ice (footLock.ts GROUND): the stick actions. */
@@ -1391,23 +1391,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * the puck in front of his top glove it points straight ahead of him and the blade is five feet out; beside him it lies across, and nearer.
    */
   carrySide = true
-  private readonly standSide = new WeakMap<PlayerPose, { s: number; mid: number }>()
+  private readonly standSide = new WeakMap<PlayerPose, Aside>()
   private carryAside(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): { dx: number; dz: number; ft: number } {
     const has = this.carrySide && id !== null && (this.lastSnap?.carrier as string | null) === id && pose.handle?.id === id && !pose.netTie
-    const m = this.standSide.get(pose) ?? { s: 0, mid: CARRY_ASIDE.ft }
+    const m = this.standSide.get(pose) ?? newAside()
     const h = pose.rig.rightHanded ? -1 : 1, fx = h * Math.cos(pose.angle), fz = -h * Math.sin(pose.angle)
-    if (has) {
-      // (off the middle of his stickhandling, not after the puck as it goes from side to side)
-      const x = (px - tx) * fx + (pz - tz) * fz
-      m.mid = m.s === 0 && m.mid === CARRY_ASIDE.ft ? x : m.mid + (x - m.mid) * (1 - Math.exp(-dt / CARRY_ASIDE.midS))
-    } else if (m.s === 0) m.mid = CARRY_ASIDE.ft
     // (with a man on him he keeps it in close; and a wide stand given up in a hurry pulled him two feet in a fifth of a second)
     let foe = Infinity
     if (has) for (const o of this.allPoses()) if (o !== pose && o.rig.visible && !o.official) foe = Math.min(foe, Math.hypot(o.worldX.pos - tx, o.worldZ.pos - tz), Math.hypot(o.worldX.pos - tx + (o.vx - pose.vx) * 0.4, o.worldZ.pos - tz + (o.vz - pose.vz) * 0.4))
-    const free = Math.min(1, Math.max(0, (foe - CARRY_ASIDE.foeFt[0]) / (CARRY_ASIDE.foeFt[1] - CARRY_ASIDE.foeFt[0])))
-    const want = has ? Math.min(CARRY_ASIDE.maxFt, Math.max(0, CARRY_ASIDE.ft - m.mid)) * free : 0
-    const step = CARRY_ASIDE.ftS * dt
-    m.s = this.standRoom(pose, m.s + Math.max(-step, Math.min(step, ((want - m.s) * dt) / CARRY_ASIDE.tauS)), -fx, -fz, tx, tz, dt)
+    // (off the middle of his stickhandling, not after the puck as it goes from side to side: carryAside.ts)
+    m.s = this.standRoom(pose, asideStep(m, has ? (px - tx) * fx + (pz - tz) * fz : null, foe, dt), -fx, -fz, tx, tz, dt)
     if (!has && m.s < 0.01) m.s = 0
     this.standSide.set(pose, m)
     return { dx: -fx * m.s, dz: -fz * m.s, ft: m.s }

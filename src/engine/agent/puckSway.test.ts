@@ -25,7 +25,7 @@ const play = (g: number, on: boolean): ReturnType<typeof agentSimGame> => {
 }
 /** A Map or Set in the outcome would read as {} and hide a difference. */
 const plain = (_k: string, v: unknown): unknown => (v instanceof Map ? { map: [...v.entries()] } : v instanceof Set ? { set: [...v] } : v)
-const bare = (o: ReturnType<typeof agentSimGame>): string => JSON.stringify({ ...o, stream: o.stream.map((e) => (e.type === 'frame' ? { ...e, puck: 0, puckSway: 0 } : 'drawnFrom' in e ? { ...e, drawnFrom: undefined } : e)) }, plain)
+const bare = (o: ReturnType<typeof agentSimGame>): string => JSON.stringify({ ...o, stream: o.stream.map((e) => (e.type === 'frame' ? { ...e, puck: 0, puckSway: undefined, puckHeld: undefined } : 'drawnFrom' in e ? { ...e, drawnFrom: undefined } : e)) }, plain)
 
 describe('the carried puck side to side', () => {
   afterAll(() => { PUCK_SWAY.on = BACKHAND_CARRY.on = true })
@@ -78,4 +78,27 @@ describe('the carried puck side to side', () => {
       writeFileSync(`.cache/sway-${process.env.SWAY_DB ? 'db' : 'f'}${from}.txt`, `${games} games from seed ${4100 + from}: identical outcomes and events; ${JSON.stringify(n)}\n`)
     }
   }, 3_600_000)
+  it('is held to one side with a man near: he picks it once, he does not go from side to side with the distance', () => {
+    const s = play(from, true).stream
+    let near = 0
+    let changes = 0
+    let last = null as { c: string; t: number; side: number } | null
+    for (const e of s) {
+      if (e.type !== 'frame') continue
+      const m = [...e.home, ...e.away].find((q) => q.player === e.puckCarrier)
+      if (!m || m.facing === undefined || e.puckHeld !== 1 || m.act !== undefined || Math.abs(e.puckSway ?? 0) < 0.2) continue
+      const hand = res(m.player).handedness === 'R' ? -1 : 1
+      const lat = ((e.puck.x - m.pos.x) * HALF_X * Math.sin(m.facing) - (e.puck.y - m.pos.y) * HALF_Y * Math.cos(m.facing)) * hand
+      const t = playAbsT(e)
+      near++
+      // (well over to either side; in between he is on his way)
+      const side = lat > 1.5 ? 1 : lat < 0.3 ? -1 : 0
+      if (side === 0) continue
+      if (last && last.c === (m.player as string) && t - last.t < 1.05 && side !== last.side) changes++
+      last = { c: m.player as string, t, side }
+    }
+    expect(near).toBeGreaterThan(400)
+    // (0.25 s a frame)
+    expect(changes / ((near * 0.25) / 60)).toBeLessThan(12)
+  }, 60_000)
 })

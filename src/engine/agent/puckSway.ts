@@ -20,8 +20,15 @@ export const PUCK_SWAY = {
   wide: 1.6, fast: 0.7, slowV: 16, fastV: 19,
   /** Seconds there and back, by the man (quick to slow hands), in open ice and flat out. */
   slowS: [0.95, 1.2], fastS: [1.2, 1.5],
-  /** A man within `nearFt` (from `openFt` on): held `shieldFt` to the side away from him, no swing. */
-  shieldFt: 1.2, nearFt: 6, openFt: 8, shieldS: 0.35,
+  /**
+   * A man near: he picks ONE side, away from where that man is over the next `readS`, holds the puck `shieldFt` to it with no swing, and
+   * stays with it. It starts inside `nearFt` and ends past `openFt`, `holdS` at the least; he changes sides only when the man has stood
+   * `overFt` over on the puck's side for `changeS`. (Until 2026-12-25 side and swing followed the distance every frame, 6 to 8 ft: with a
+   * man about there the puck went to and fro and his body with it. Max: "rocking back and forth in a pattern".)
+   */
+  shieldFt: 0.9, nearFt: 11, openFt: 14, shieldS: 0.35, readS: 1.2, holdS: 1, overFt: 2, changeS: 0.5,
+  /** Held, he carries it over a line without letting go: moved at most this much along the ice there (ft), so it still crosses when it did. */
+  heldLineFt: 0.25,
   /** Nothing in the first `gainS` of control; in and out over `easeS`. */
   gainS: 0.3, easeS: 0.2,
   /** Never faster across than this (ft/s; `homeV` on the way back to the sim's spot), nor nearer the boards (ft), nor over a line the sim's puck has not crossed (ft kept). */
@@ -32,6 +39,8 @@ export const PUCK_SWAY = {
 export const LINES = [-GOAL_X, -BLUE_X, 0, BLUE_X, GOAL_X].flatMap((l) => [l - 0.625, l, l + 0.625])
 /** Acts that leave the puck where the sim has it. */
 const BUSY = new Set(['windup', 'release', 'pass', 'receive', 'deke', 'lifted', 'hit', 'stagger', 'down', 'pin', 'pinned', 'tieUp', 'set'])
+/** ... of these, the ones a man holding it to one side holds it through: he is leaned on, not using his hands. */
+const LEANED = new Set(['hit', 'stagger', 'pin', 'pinned', 'tieUp'])
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x))
 const ease = (u: number): number => { const t = clamp(u, 0, 1); return t * t * (3 - 2 * t) }
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
@@ -70,6 +79,8 @@ export function swayCarriedPuck(stream: GameEvent[], resolve: (id: PlayerId) => 
     const at = playAbsT(e)
     if (e.type !== 'frame') {
       if (spell.length === 0) continue
+      // (a battle or a change of lines is no business of his hands; a check he takes with the puck held (one that knocks it loose ends the carry), and a poke that misses, leave it where he holds it)
+      if (e.type === 'lineChange' || e.type === 'battle' || e.type === 'hit' || (e.type === 'pokeCheck' && !e.success)) continue
       const lead = e.type === 'pass' ? (e.releaseS ?? 0) : 'windupS' in e ? (e.windupS ?? 0) : 0
       stops.push([at - lead, at])
       // (dead or changed hands: whatever comes next is another carry)
@@ -93,15 +104,38 @@ function sway(fs: FrameEvent[], stops: readonly [number, number][], gained: numb
   const me = fs.map((f) => f[mine].find((s) => s.player === id))
   // where the puck has to be on the sim's spot: the end of the carry, every event, and every act that takes his hands
   const quiet: [number, number][] = [[times[times.length - 1]!, Infinity], ...stops]
-  me.forEach((m, i) => { if (!m || (m.act !== undefined && BUSY.has(m.act))) quiet.push([times[i]! - (m?.actT ?? 0), times[i]!]) })
+  /** ... and the ones that do not matter to a man who holds it still */
+  const leaned: [number, number][] = []
+  const crossing: [number, number][] = []
+  me.forEach((m, i) => { if (!m || (m.act !== undefined && BUSY.has(m.act))) (LEANED.has(m?.act ?? '') ? leaned : quiet).push([times[i]! - (m?.actT ?? 0), times[i]!]) })
   // ... and the two frames either side of a line he carries it over: when it crossed is read off both
   const band = fs.map((f) => LINES.filter((l) => f.puck.x * HALF_X > l).length)
-  band.forEach((b, i) => { if ((i > 0 && band[i - 1] !== b) || (i + 1 < band.length && band[i + 1] !== b)) quiet.push([times[i]!, times[i]!]) })
+  band.forEach((b, i) => { if ((i > 0 && band[i - 1] !== b) || (i + 1 < band.length && band[i + 1] !== b)) crossing.push([times[i]!, times[i]!]) })
   /** How far off the sim's spot it can be and still be home in time. */
-  const reach = (t: number): number => quiet.reduce((m, [a, b]) => Math.min(m, PUCK_SWAY.homeV * Math.max(0, a - t, t - b)), Infinity)
+  const reach = (t: number, of: readonly [number, number][]): number => of.reduce((m, [a, b]) => Math.min(m, PUCK_SWAY.homeV * Math.max(0, a - t, t - b)), Infinity)
   let phase = own * Math.PI * 2
   let held = 0
   let off = 0
+  /** The nearest man at frame `i`: how far, and how far to his forehand side. */
+  const manAt = (i: number): { d: number; s: number } => {
+    const f = fs[i]!, m = me[i]
+    let d = Infinity, s = 0
+    if (!m || m.facing === undefined) return { d, s }
+    const sx = Math.sin(m.facing) * hand, sy = -Math.cos(m.facing) * hand
+    for (const o of f[mine === 'home' ? 'away' : 'home']) {
+      const ox = (o.pos.x - m.pos.x) * HALF_X, oy = (o.pos.y - m.pos.y) * HALF_Y, q = Math.hypot(ox, oy)
+      if (q < d) { d = q; s = ox * sx + oy * sy }
+    }
+    return { d, s }
+  }
+  /** The side away from him over the next moment (+1 forehand; he keeps to his forehand when it is all the same). */
+  const pick = (i: number): number => {
+    let sum = 0
+    for (let j = i; j < fs.length && times[j]! - times[i]! <= PUCK_SWAY.readS; j++) { const q = manAt(j); if (q.d < PUCK_SWAY.openFt) sum += q.s / Math.max(q.d, 1) }
+    return sum > 0.3 ? -1 : 1
+  }
+  let hold: { side: number; at: number; over: number } | null = null
+  let shield = 0
   for (let i = 0; i < fs.length; i++) {
     const f = fs[i]!
     const m = me[i]
@@ -122,26 +156,27 @@ function sway(fs: FrameEvent[], stops: readonly [number, number][], gained: numb
     const quick = ease((v - PUCK_SWAY.slowV) / (PUCK_SWAY.fastV - PUCK_SWAY.slowV))
     const secs = lerp(lerp(PUCK_SWAY.slowS[0]!, PUCK_SWAY.slowS[1]!, own), lerp(PUCK_SWAY.fastS[0]!, PUCK_SWAY.fastS[1]!, own), quick)
     phase += (dt / secs) * Math.PI * 2
-    let foe = Infinity
-    let away = 1
-    for (const o of f[mine === 'home' ? 'away' : 'home']) {
-      const ox = o.pos.x * HALF_X - x
-      const oy = o.pos.y * HALF_Y - y
-      const d = Math.hypot(ox, oy)
-      if (d < foe) { foe = d; away = ox * sx + oy * sy > 0 ? -1 : 1 }
+    const man = manAt(i)
+    if (!hold && man.d < PUCK_SWAY.nearFt) hold = { side: pick(i), at: t, over: 0 }
+    else if (hold && man.d > PUCK_SWAY.openFt && t - hold.at > PUCK_SWAY.holdS) hold = null
+    if (hold) {
+      hold.over = man.d < PUCK_SWAY.nearFt && man.s * hold.side > PUCK_SWAY.overFt ? hold.over + dt : 0
+      if (hold.over >= PUCK_SWAY.changeS && t - hold.at > PUCK_SWAY.holdS && pick(i) !== hold.side) hold = { side: -hold.side, at: t, over: 0 }
     }
-    const shield = 1 - ease((foe - PUCK_SWAY.nearFt) / (PUCK_SWAY.openFt - PUCK_SWAY.nearFt))
-    held += clamp(shield * away * PUCK_SWAY.shieldFt - held, (-2 * PUCK_SWAY.shieldFt * dt) / PUCK_SWAY.shieldS, (2 * PUCK_SWAY.shieldFt * dt) / PUCK_SWAY.shieldS)
+    shield = i === 0 ? (hold ? 1 : 0) : clamp(hold ? 1 : 0, shield - dt / PUCK_SWAY.shieldS, shield + dt / PUCK_SWAY.shieldS)
+    if (shield > 0) f.puckHeld = Math.round(shield * 100) / 100
+    held += clamp(shield * (hold?.side ?? Math.sign(held)) * PUCK_SWAY.shieldFt - held, (-2 * PUCK_SWAY.shieldFt * dt) / PUCK_SWAY.shieldS, (2 * PUCK_SWAY.shieldFt * dt) / PUCK_SWAY.shieldS)
     const lat = (px - x) * sx + (py - y) * sy
     const ahead = (px - x) * hx + (py - y) * hy
     let k = ease((t - gained - PUCK_SWAY.gainS) / PUCK_SWAY.easeS)
-    for (const [a, b] of quiet) k *= t < a ? ease((a - t) / PUCK_SWAY.easeS) : t <= b ? 0 : ease((t - b) / PUCK_SWAY.easeS)
+    for (const [a, b] of shield >= 1 ? quiet : [...quiet, ...leaned, ...crossing]) k *= t < a ? ease((a - t) / PUCK_SWAY.easeS) : t <= b ? 0 : ease((t - b) / PUCK_SWAY.easeS)
     // (only a puck he has settled in front of him; and not in the goalmouth, where a foot is a goal)
     if (Math.abs(ahead - CARRY_AHEAD_FT) > 1.2 || Math.abs(lat - CARRY_FORE_FT) > 1.4 || (Math.abs(px) > GOAL_X - 5 && Math.abs(py) < 6)) k = 0
     const want = k * (lerp(PUCK_SWAY.mid, CARRY_FORE_FT, shield) + held + lerp(PUCK_SWAY.wide, PUCK_SWAY.fast, quick) * (1 - shield) * Math.sin(phase) - lat)
     // (across him, sway and the sim's own handling together, no faster than hands go; back to nothing it always gets)
     let next = k === 0 ? 0 : clamp(want, off - PUCK_SWAY.maxV * dt, off + PUCK_SWAY.maxV * dt)
-    const lim = reach(t)
+    const alongLine = PUCK_SWAY.heldLineFt / Math.max(0.05, Math.abs(sx))
+    const lim = Math.min(reach(t, quiet), shield >= 1 ? Infinity : reach(t, leaned), Math.max(reach(t, crossing), shield >= 1 ? alongLine : 0))
     next = clamp(next, -lim, lim)
     const far = Math.max(Math.abs(lat), CARRY_FORE_FT + Math.sqrt(Math.max(0, PUCK_SWAY.bladeFt ** 2 - (ahead - CARRY_AHEAD_FT) ** 2)))
     next = clamp(next, -far - lat, far - lat)
