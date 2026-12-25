@@ -10,7 +10,7 @@
  * `save`: write the game (stream, names, graphics context) to this file and film nothing; `game`: film a game saved so, whatever
  * the engine now makes of its seed (before-after-film.mjs). `follow`: a player id, a lens 12 ft off him instead of the cameras.
  * `drop`: "full" | "extended" | "key" = pick that watch mode and film the pregame show; `demo`: with made-up storylines (a debut).
- * `skipAt`: seconds in, press Space. `from`: seconds of the film not written. `stills`: seconds to also save as png.
+ * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -78,12 +78,17 @@ for (const j of jobs) {
       const x = p.worldX.pos + p.vx / 30, z = p.worldZ.pos + p.vz / 30
       r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * 12, py: 5.2, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * 12)), lx: x, ly: 3.7, lz: z, fov: 33 })
     }, j.follow)
+    if (j.click && !j.clicked && await page.getByRole('button', { name: j.click }).count()) {
+      j.up = (j.up ?? 0) + every / FPS
+      if (j.up >= 1) { j.clicked = true; await page.getByRole('button', { name: j.click }).first().click({ timeout: 5000 }); console.log('clicked', j.click) }
+    }
     if (j.skipAt !== undefined && i === Math.round((j.skipAt * FPS) / every)) await page.keyboard.press('Space')
     if (i < Math.round(((j.from ?? 0) * FPS) / every)) continue
     if (j.stills?.some((t) => i === Math.round((t * FPS) / every))) writeFileSync(`${dir}/${j.name}-${((i * every) / FPS).toFixed(1)}.png`, await page.screenshot())
     log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))
     if (!ff.stdin.write(await page.screenshot({ type: 'jpeg', quality: 93 }))) await new Promise((r) => ff.stdin.once('drain', r))
   }
+  if (j.say) console.log(JSON.stringify(await page.evaluate(j.say)))
   ff.stdin.end()
   await new Promise((r) => ff.on('close', r))
   writeFileSync(`${dir}/${j.name}.log.json`, JSON.stringify(log))
