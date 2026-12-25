@@ -581,9 +581,9 @@ export class SkatingCore {
         if (l.step >= 0) {
           l.step += dt / mix(0.36, 0.3, sm((slow - CORE.setOff) / 3))
           // (up first, then across, then down)
-          const w = sm((l.step - 0.26) / 0.48)
+          const w = sm((l.step - 0.16) / 0.64)
           // (once over its place it goes straight down: it does not follow him while it lands)
-          if (l.step < 0.76) l.pin = { x: mix(l.from.x, at.x + s.vx * CORE.stepLead, w), z: mix(l.from.z, at.z + s.vz * CORE.stepLead, w), yaw: l.from.yaw + wrap(home - l.from.yaw) * w }
+          if (l.step < 0.82) l.pin = { x: mix(l.from.x, at.x + s.vx * CORE.stepLead, w), z: mix(l.from.z, at.z + s.vz * CORE.stepLead, w), yaw: l.from.yaw + wrap(home - l.from.yaw) * w }
           lift = Math.max(lift, 0.26 * sm(l.step / 0.3) * sm((1 - l.step) / 0.3))
           if (l.step >= 1) l.step = -1
         }
