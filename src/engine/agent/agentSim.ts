@@ -96,7 +96,7 @@ import {
 } from './physics'
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { SHOT_SPOT, arcZ, freezeK, pickSpot, reboundSurface, saveWithFor, spotHeight, spotSide } from './shotSpot'
-import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
+import { BLUE_X, CREASE_R, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, creasePush, distToBoards, netPush, routeRoundCrease, routeRoundNet } from './rink'
 import { GOALIE_BEAT, bearing, opened } from './goalieBeat'
 import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
@@ -189,6 +189,12 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 /** Finish from a sharp angle (Match logic 4d): x1 up to `fromDeg` off the net's line, down to `minK` at `toDeg` and beyond. */
 export const SHARP_ANGLE = { on: true, fromDeg: 45, toDeg: 75, minK: 0.4 }
 export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
+/**
+ * Nobody carries the puck through his own crease (rink.ts creasePush; Max, 2026-12-25). `offFt`: how wide of the paint he skates round the
+ * front of it. `bodyFront` / `bodySide`: how near his hips may come, a blade's length off the front and past the post at the sides. `puckFt`: the
+ * puck's own clearance. `outV`: how fast a man who picked it up in there comes out (ft/s).
+ */
+export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
@@ -3411,6 +3417,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
     }
+    // Nobody carries the puck through his own crease: his line goes round the front of it.
+    if (OWN_CREASE.on && w.carrier && w.control && !pending) {
+      const c = w.carrier
+      const raw = cmds.get(c)
+      const sg = -w.control.a
+      if (raw && c !== w.control.goalie && c.x * sg > GOAL_X - 45) {
+        const out = creasePush(raw.tx, raw.ty, sg, OWN_CREASE.offFt, OWN_CREASE.offFt)
+        const to = out ?? { x: raw.tx, y: raw.ty }
+        const wp = routeRoundCrease(c.x, c.y, to.x, to.y, sg, CREASE_R + OWN_CREASE.offFt)
+        if (wp || out) cmds.set(c, { ...raw, tx: (wp ?? to).x, ty: (wp ?? to).y, arrive: false })
+      }
+    }
 
     // ---- Command shaping (once per frame). ----
     // Personal space: steer around teammates instead of bumping into them
@@ -3535,6 +3553,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
       for (const b of all) constrainBody(b)
+      // His own crease is shut to the man with the puck: what is left of a line into it slides round it, and a man who took the puck in
+      // there is walked straight out.
+      if (OWN_CREASE.on && w.carrier && w.control && w.carrier !== w.control.goalie) {
+        const c = w.carrier
+        const p = creasePush(c.x, c.y, -w.control.a, OWN_CREASE.bodyFront, OWN_CREASE.bodySide)
+        if (p) {
+          const step = Math.min(p.d, OWN_CREASE.outV * DT)
+          c.x += p.nx * step
+          c.y += p.ny * step
+          const vn = c.vx * p.nx + c.vy * p.ny
+          if (vn < 0) {
+            c.vx -= vn * p.nx
+            c.vy -= vn * p.ny
+          }
+        }
+      }
       if (tm) tm.noteOverlap(all)
       // Contacts → hits (the physical game reads real collisions).
       for (const ct of contacts) {
@@ -3668,6 +3702,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           }
         }
         const bp = bladePoint(c, now, speedOf(c) < 6 ? 1.3 : 0.8)
+        const wasAt = { x: puck.x, y: puck.y }
         if (recv === c) {
           // Still arriving: it slides onto the blade at its own pace (never
           // slower than a soft pass), then sits there.
@@ -3681,6 +3716,27 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (recv !== c) {
           puck.x = bp.x
           puck.y = bp.y
+        }
+        // (nor does the puck on his blade go in there, or in through the cage; one he found in there only comes out)
+        if (OWN_CREASE.on && c !== w.control!.goalie) {
+          const sg = -w.control!.a
+          const cage = netPush(puck.x, puck.y, sg, OWN_CREASE.puckFt)
+          if (cage) {
+            puck.x = cage.x
+            puck.y = cage.y
+          }
+          const p = creasePush(puck.x, puck.y, sg, OWN_CREASE.puckFt, OWN_CREASE.puckFt)
+          if (p) {
+            const q = creasePush(wasAt.x, wasAt.y, sg, OWN_CREASE.puckFt, OWN_CREASE.puckFt)
+            if (!q) {
+              puck.x = p.x
+              puck.y = p.y
+            } else if (p.d > q.d) {
+              const step = Math.min(q.d, OWN_CREASE.outV * DT)
+              puck.x = wasAt.x + q.nx * step
+              puck.y = wasAt.y + q.ny * step
+            }
+          }
         }
         puck.vx = c.vx
         puck.vy = c.vy
