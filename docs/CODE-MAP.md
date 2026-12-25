@@ -36,8 +36,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `build_crowd.py` (567) Render the crowd impostor atlas, fully headless (Blender 5.1+, Cycles CPU). · pose_joints, make_mats, wire, skin_graph, ellipsoid, ring +5
 - `fetch_assets.py` (87) Fetch the arena's CC0 ambientCG textures into $ARENA_LAB and reduce them to the maps the game uses. · get, safe_extract, main
 - `pack_atlas.py` (75) Pack the arena export: the crowd atlas pair + the bowl textures + manifest.json. · bleed, main
-- `people.py` (827) The arena's people, modelled from nothing (no third-party art): src/render3d/assets/people.bin. · sit, stand, climb, smooth, loft, ball +39
-- `people_pack.py` (55) One file out of the people's own files (people.py --only), small enough to ship: src/render3d/assets/people.bin. · put
+- `people.py` (855) The arena's people, modelled from nothing (no third-party art): src/render3d/assets/people.bin. · shoulders, sit, stand, climb, smooth, loft +41
+- `people_pack.py` (58) One file out of the people's own files (people.py --only), small enough to ship: src/render3d/assets/people.bin. · put
 
 ## scripts/blender/office
 
@@ -1004,8 +1004,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clipLint.ts` (309) Clip lint (docs/3D-ANIM-HANDOFF.md "Animation smoothness"): every baked clip the renderer plays, checked on its OWN data (the retargeted 30 fps… · V3, LintClip, LintMeta, LINT_PARENT, LINT, qrot +9
 - `clubCrowd.ts` (54) What a club's crowd wears, so that you can name the club from the wide camera: its colours in the order they count, and how many of its fans wear… · isLoud, readable, distinct, fanMix, pickMix
 - `contactShade.ts` (130) Contact shading: the soft dark where things meet and light cannot reach (an arm against the ribs, under the hem of a sweater, a skate on the ice,… · ContactSpec, CONTACT, ContactShadePass
-- `crowdBodies.ts` (324) The people near the lens, as real bodies. · BODIES, nearestTo, CrowdBodies
-- `crowdImpostor.ts` (740) The crowd: who sits where, how he is dressed, and what each fan does (FAN_GLSL, the same text for both ways of drawing him). · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, GLASS_ROWS, NEAR_SIDE_ROWS, NEAR_ROWS, nearSeatClear +23
+- `crowdBodies.ts` (343) The people near the lens, as real bodies. · BODIES, nearestTo, CrowdBodies, HOLDS
+- `crowdImpostor.ts` (743) The crowd: who sits where, how he is dressed, and what each fan does (FAN_GLSL, the same text for both ways of drawing him). · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, GLASS_ROWS, NEAR_SIDE_ROWS, NEAR_ROWS, nearSeatClear +23
 - `crowdMood.ts` (103) What the building feels at a moment of the game, worked out from the game's own events and the clock alone (nothing is remembered from the picture… · Side, CrowdMood, MOOD, CrowdMoods
 - `dekeMove.ts` (88) The puck's move in a deke (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening"). · DEKE_MOVE, dekeOffset, dekeBody, dekeTarget, dekeFollow
 - `detail.ts` (72) Lighter versions of the new skater for when he is small (docs/SKATER-REWORK.md). · DETAIL, DetailLevels, levelFor, heightPx, drawBySize

@@ -639,7 +639,7 @@ def place_props(name, pose, P, mats):
     mR, mL = V(-1, 1, 1), V(1, 1, 1)
     grip = lambda b, m: at(b, J[b] + ARM * m * .2 + V(-math.cos(A), 0, -math.sin(A)) * m * .15)
     rx = lambda a: np.array(Matrix.Rotation(math.radians(a), 3, 'X'))
-    if name == 'cup' and pose in ('drink', 'cup', 'cheer2'): return rx(-38 if pose == 'drink' else 0), grip('hand_R', mR)
+    if name == 'cup' and pose in ('drink', 'cup'): return rx(-38 if pose == 'drink' else 0), grip('hand_R', mR)
     if name == 'phone' and pose == 'phone': return rx(-52), grip('hand_L', mL)
     if name == 'phone' and pose == 'film': return rx(0) @ np.array(Matrix.Rotation(math.radians(90), 3, 'Y')), (grip('hand_L', mL) + grip('hand_R', mR)) / 2 + V(0, -.04, .1)
     if name == 'sign' and pose == 'sign': return rx(-6), (at('hand_L', J['hand_L']) + at('hand_R', J['hand_R'])) / 2 + V(0, -.2, .62)

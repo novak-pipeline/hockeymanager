@@ -204,7 +204,7 @@ flat varying float vRegion; flat varying vec2 vWho; flat varying float vOpen; fl
 const LOUD = PEOPLE_POSES.map((p) => (/^(cheer|cheer2|fist|shout|sign)$/.test(p) ? 1 : /^(flinch|dismay|hold)$/.test(p) ? 0.45 : 0))
 
 /** What is in his hands in each pose: 7 a cup, 8 a phone, 9 a sign (the prop's region), 0 nothing. */
-export const HOLDS = PEOPLE_POSES.map((p) => (/^(drink|cup|cheer2)$/.test(p) ? 7 : /^(phone|film)$/.test(p) ? 8 : p === 'sign' ? 9 : 0))
+export const HOLDS = PEOPLE_POSES.map((p) => (/^(drink|cup)$/.test(p) ? 7 : /^(phone|film)$/.test(p) ? 8 : p === 'sign' ? 9 : 0))
 
 const VERTEX_HEAD = `#include <common>
 uniform vec4 uShow;
