@@ -29,6 +29,7 @@
 import * as THREE from 'three'
 import type { AthleteRig, BoneName } from './athlete'
 import { clearOf, type StagedFight } from './fightChoreo'
+import { bareFists, wearsWhole } from './fightGear'
 import { solveTwoBone } from './pose'
 import { loadRapier } from './hitPhysics'
 import { PunchBody } from './punchPhysics'
@@ -388,6 +389,11 @@ function gloveOf(rig: AthleteRig): Glove | null {
  */
 export function bareHands(rig: AthleteRig, on: boolean): void {
   if (bared.has(rig) === on) return
+  if (wearsWhole(rig)) {
+    bareFists(rig, on)
+    if (on) { bared.add(rig); bareGeo.add(rig) } else { bared.delete(rig); bareGeo.delete(rig) }
+    return
+  }
   const B = rig.bones
   const geo = rig.mesh.geometry
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute | undefined

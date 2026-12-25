@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FightBeat, GameStream } from '@domain'
 import { CLIPS } from './animCatalog'
-import { FightStager, extractFights, fightAt, fightProps, fightShots, linesmenSpots, loopAt, type StagedFight } from './fightChoreo'
+import { FightStager, extractFights, fightAt, fightProps, fightShots, gloveFall, linesmenSpots, loopAt, type StagedFight } from './fightChoreo'
 
 const beats: FightBeat[] = [
   { kind: 'drop', at: 0 },
@@ -85,6 +85,11 @@ describe('fight choreography', () => {
     expect(props.filter((p) => p.kind === 'glove')).toHaveLength(4)
     expect(props.filter((p) => p.kind === 'stick')).toHaveLength(2)
     for (const p of props) expect(p.until).toBe(125)
+    for (const p of props.filter((q) => q.kind === 'glove')) {
+      expect(gloveFall(p, 0).y).toBe(3)
+      expect(gloveFall(p, 0.2).y).toBeGreaterThan(1)
+      expect(gloveFall(p, 0.6)).toEqual({ x: p.x, y: 0, z: p.z, turn: 0 })
+    }
     expect(fightAt([fight], 99)).toBeNull()
     expect(fightAt([fight], 105)).toBe(fight)
   })

@@ -251,12 +251,27 @@ export function linesmenSpots(f: StagedFight, tau: number, h: { x: number; z: nu
 export interface FightProp {
   kind: 'glove' | 'stick'
   side: FightSide
+  /** Which glove it is. */
+  hand?: 'L' | 'R'
   x: number
   z: number
   /** Yaw (radians). */
   yaw: number
   from: number
   until: number
+  /** A glove's way down from his hand: where it leaves it, and how fast it goes up first (ft, ft/s). */
+  drop?: { x: number; z: number; up: number } | undefined
+}
+
+/** How high a man's hands are when his gloves come off (ft). */
+const GLOVE_FROM = 3, FALL = 32.2
+
+/** Where a glove is `s` seconds after it left his hand, and how far it still has to turn (1 as it leaves, 0 when it lies). */
+export function gloveFall(p: FightProp, s: number): { x: number; y: number; z: number; turn: number } {
+  const d = p.drop
+  if (!d) return { x: p.x, y: 0, z: p.z, turn: 0 }
+  const land = (d.up + Math.sqrt(d.up * d.up + 2 * FALL * GLOVE_FROM)) / FALL, t = Math.min(land, Math.max(0, s)), k = t / land
+  return { x: d.x + (p.x - d.x) * k, y: k === 1 ? 0 : GLOVE_FROM + d.up * t - (FALL / 2) * t * t, z: d.z + (p.z - d.z) * k, turn: 1 - k }
 }
 
 export function fightProps(f: StagedFight): FightProp[] {
@@ -264,9 +279,11 @@ export function fightProps(f: StagedFight): FightProp[] {
   for (const side of ['home', 'away'] as const) {
     const p = f.dropAt[side]
     const seed = (side === 'home' ? 1 : -1) * (1 + (Math.abs(Math.round(f.absT * 10)) % 7) / 10)
-    const from = f.absT + 0.35
-    out.push({ kind: 'glove', side, x: p.x + 0.9 * seed, z: p.z + 0.6, yaw: 0.4 * seed, from, until: f.clearAt })
-    out.push({ kind: 'glove', side, x: p.x - 0.7, z: p.z - 0.9 * seed, yaw: -0.9 * seed, from: from + 0.15, until: f.clearAt })
+    // (fightPose.ts GLOVES_OFF_S: his fists are bare from the same moment)
+    const from = f.absT + 0.4
+    const drop = (x: number, z: number, up: number): FightProp['drop'] => ({ x: p.x + (x - p.x) * 0.4, z: p.z + (z - p.z) * 0.4, up })
+    out.push({ kind: 'glove', side, hand: 'L', x: p.x + 0.9 * seed, z: p.z + 0.6, yaw: 0.4 * seed, from, until: f.clearAt, drop: drop(p.x + 0.9 * seed, p.z + 0.6, 0) })
+    out.push({ kind: 'glove', side, hand: 'R', x: p.x - 0.7, z: p.z - 0.9 * seed, yaw: -0.9 * seed, from, until: f.clearAt, drop: drop(p.x - 0.7, p.z - 0.9 * seed, 2) })
     out.push({ kind: 'stick', side, x: p.x + 1.4 * seed, z: p.z - 1.2, yaw: 1.1 * seed, from: f.absT + 0.1, until: f.clearAt })
   }
   return out

@@ -137,7 +137,7 @@ import { ContactShadePass } from './contactShade'
 import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
-import { FightStager, clearOf, extractFights, fightAt, fightProps, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
+import { FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, linesmenSpots, type FightProp, type StagedFight } from './fightChoreo'
 import { FightSolver, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
@@ -216,6 +216,7 @@ import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
 import { bareHands, fingers, handShapes } from './officialHands'
+import { lyingGear, lyingGlove } from './fightGear'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
@@ -1671,7 +1672,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** FIGHT-POSE hook: a landed punch is a physical impact on the man hit (punchPhysics.ts); off = the keyed rock (harness ?punchphys=0). */
   fightPhysics = true
   private fights: StagedFight[] = []
-  private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh }> = []
+  private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh; lies: number }> = []
   private readonly fightSpots = new Map<StagedFight, THREE.Group>()
   private readonly faceMarks = new Map<AthleteRig, { bruise: THREE.Mesh; cut: THREE.Mesh }>()
 
@@ -4102,6 +4103,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const g of this.fightGear) {
       this.scene.remove(g.mesh)
       g.mesh.geometry.dispose()
+      ;(g.mesh.material as THREE.Material).dispose()
     }
     this.fightGear = []
     for (const spots of this.fightSpots.values()) {
@@ -4112,7 +4114,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     this.fightSpots.clear()
-    // the gear the two men drop: gloves in the team colour, the stick dark
+    // the gear the two men drop: their own gloves (a block in the team colour on the other bodies), the stick dark
+    const own = this.owner?.fresh
     const gloveGeo = new THREE.BoxGeometry(0.42, 0.28, 0.62)
     const stickGeo = propStickGeometry(true)
     for (const f of fights) {
@@ -4131,14 +4134,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       for (const prop of fightProps(f)) {
         const kit = prop.side === 'home' ? this.homeKit : this.awayKit
-        const mat = new THREE.MeshStandardMaterial({ color: prop.kind === 'glove' ? kit.gloves : 0x1b1b1b, roughness: 0.7 })
-        const mesh = new THREE.Mesh(prop.kind === 'glove' ? gloveGeo.clone() : stickGeo.clone(), mat)
-        mesh.position.set(prop.x, prop.kind === 'glove' ? 0.14 : 0.05, prop.z)
+        const worn = prop.hand && own?.whole && NEW_SKATER.teams.includes(prop.side) ? lyingGlove(own.template, prop.hand) : null
+        const mat = worn ? lyingGear(own!.whole!, gloveColour(kit), kit.gloves) : new THREE.MeshStandardMaterial({ color: prop.kind === 'glove' ? kit.gloves : 0x1b1b1b, roughness: 0.7 })
+        const mesh = new THREE.Mesh(worn ?? (prop.kind === 'glove' ? gloveGeo.clone() : stickGeo.clone()), mat)
+        const lies = worn ? 0 : prop.kind === 'glove' ? 0.14 : 0.05
+        mesh.rotation.order = 'YXZ'
+        mesh.position.set(prop.x, lies, prop.z)
         mesh.rotation.y = prop.yaw
         mesh.castShadow = true
         mesh.visible = false
         this.scene.add(mesh)
-        this.fightGear.push({ prop, mesh })
+        this.fightGear.push({ prop, mesh, lies })
       }
     }
     gloveGeo.dispose()
@@ -4183,7 +4189,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   private updateFight(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     for (const [f, spots] of this.fightSpots) spots.visible = absT >= f.absT + f.separateAt && absT < f.clearAt
-    for (const g of this.fightGear) g.mesh.visible = absT >= g.prop.from && absT < g.prop.until
+    for (const g of this.fightGear) {
+      g.mesh.visible = absT >= g.prop.from && absT < g.prop.until
+      if (!g.mesh.visible || !g.prop.drop) continue
+      const at = gloveFall(g.prop, absT - g.prop.from)
+      g.mesh.position.set(at.x, at.y + g.lies, at.z)
+      g.mesh.rotation.set(at.turn * 1.4, g.prop.yaw, at.turn * (g.prop.hand === 'L' ? 0.8 : -1.1))
+    }
     this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
     const fp = this.fightPair(absT)
     const fighting = new Set<PlayerPose>()
