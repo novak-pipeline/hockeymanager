@@ -958,7 +958,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `director.ts` (765) THE PRESENTATION DIRECTOR — reads the game and tonight's storylines, calls the broadcast. · PresentationLevel, DirectorOptions, stableSeed, BoothPicker, elapsedLabel, PowerPlayWindow +13
 - `fightCard.ts` (236) The FIGHT lower-third's result line (broadcast overlay). · FightCardFacts, fightResultLine, fightCardFacts, FightReasonFacts, FightReasonKind, HEAVY_HITS +4
 - `pregameScript.ts` (117) The running order of the pregame show: which parts, how long, and which graphic is up when. · ShowLength, ShowPartName, SHOW_SECS, PartTime, runningOrder, MATES_AT +6
-- `replayPackage.ts` (432) THE REPLAY PACKAGE — what the broadcast shows again, from where, and when. · ReplayAngleId, ReplayKind, ReplayClip, GOAL_REPLAY, EXTRA_ANGLE, SLOW_MO +18
+- `replayPackage.ts` (507) THE REPLAY PACKAGE — what the broadcast shows again, from where, and when. · ReplayAngleId, ReplayKind, ReplayClip, GOAL_REPLAY, EXTRA_ANGLE, SLOW_MO +21
 - `showDesk.ts` (26) The graphics of the pregame show, run by the clock of its picture. · ShowDesk
 - `types.ts` (306) BROADCAST PACKAGE — the presentation-cue vocabulary. · CueClock, ShotKind, ShotCue, MomentKind, MomentCue, OverlayKind +16
 
@@ -1014,7 +1014,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `animLayer.ts` (510) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
 - `arena.ts` (1656) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (63) The arena's art: the people (people.ts; ours, in git and in the build) and two CC0 bowl textures that are optional (npm run build:arena; read… · ArenaArt, loadArenaArt
-- `arenaFit.ts` (540) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +13
+- `arenaFit.ts` (545) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +13
 - `arenaMirror.ts` (42) What a visor mirrors (docs/handoff/player-model.md): one picture of the empty building all round, taken from centre ice once the arena is up, so the… · ArenaMirror, noMirror, takeArena, ARENA_MIRROR
 - `armRoom.ts` (103) Room for the arms and the stick (docs/handoff/actions.md): with the blade where a pass or a reception needs it, the stick turns about the blade, the… · Room, RoomState, ARM_ROOM, Body, bodyOf, depthIn +5
 - `armTruth.ts` (57) What an arm does, in the numbers a doctor would use (docs/handoff/arms.md): how far the elbow bends, how far the forearm is turned over, how the… · ArmBones, ArmTruth, ARM_MAX, trunkDepth, armTruth, armOver
@@ -1022,7 +1022,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `athlete.ts` (3760) Procedural athletes — ONE continuous skinned mesh per player on a clean, named skeleton (no floating primitives, no visible joints). · BONE_NAMES, BoneName, TWIST_BONES, REST_HIP_Y, restBonePositions, templateGeometry +21
 - `atlasUpload.ts` (112) Partial uploads for the jersey atlases. · Rect, canPut, putParts, AtlasUploader
 - `autoQuality.ts` (55) When the automatic picture quality takes a step (qualityLadder.ts). · AUTO_QUALITY, AutoQuality
-- `benchArms.ts` (198) The arms of the people off the ice (docs/handoff/arms.md). · BenchArm, BenchArms, hang, raised, pump, BENCH_ARMS +5
+- `benchArms.ts` (213) The arms of the people off the ice (docs/handoff/arms.md). · BenchArm, BenchArms, hang, raised, pump, BENCH_ARMS +5
 - `benchIdle.ts` (94) What the men on the bench do while nothing happens: most follow the play, now and then one has a word with the man beside him, drinks, or looks down… · IdleMan, BenchIdle, IDLE_SHARE, benchIdles, Face, idleFace +1
 - `benchPeople.ts` (334) The people off the ice (owner, 2026-10-31: "cutting to the bench shows nobody"; docs/3D-JANK-RUBRIC.md line 6). · BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, BENCH_SEAT_Z, BENCH_COACH_Z, BENCH_COACH_Y +25
 - `blockedRelease.ts` (48) Where and when a blocked shot left its shooter. · BlockedRelease, blockedReleases
@@ -1046,8 +1046,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clubCrowd.ts` (54) What a club's crowd wears, so that you can name the club from the wide camera: its colours in the order they count, and how many of its fans wear… · isLoud, readable, distinct, fanMix, pickMix
 - `contactShade.ts` (130) Contact shading: the soft dark where things meet and light cannot reach (an arm against the ribs, under the hem of a sweater, a skate on the ice,… · ContactSpec, CONTACT, ContactShadePass
 - `crewWay.ts` (83) How an official keeps out of the play: he sees it coming. · CREW_WAY, Ahead, lookAhead, crewWay
-- `crowdBodies.ts` (346) The people near the lens, as real bodies. · BODIES, nearestTo, CrowdBodies, HOLDS
-- `crowdImpostor.ts` (743) The crowd: who sits where, how he is dressed, and what each fan does (FAN_GLSL, the same text for both ways of drawing him). · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, GLASS_ROWS, NEAR_SIDE_ROWS, NEAR_ROWS, nearSeatClear +23
+- `crowdBodies.ts` (347) The people near the lens, as real bodies. · BODIES, nearestTo, CrowdBodies, HOLDS
+- `crowdImpostor.ts` (748) The crowd: who sits where, how he is dressed, and what each fan does (FAN_GLSL, the same text for both ways of drawing him). · NEAR_BOWL_DROP_FT, NEAR_SINK_FT, GLASS_ROWS, NEAR_SIDE_ROWS, NEAR_ROWS, nearSeatClear +23
 - `crowdMood.ts` (103) What the building feels at a moment of the game, worked out from the game's own events and the clock alone (nothing is remembered from the picture… · Side, CrowdMood, MOOD, CrowdMoods
 - `dekeMove.ts` (88) The puck's move in a deke (owner, 2026-12-14: "all the dekes look bad or you can't even tell something is happening"). · DEKE_MOVE, dekeOffset, dekeBody, dekeTarget, dekeFollow
 - `detail.ts` (72) Lighter versions of the new skater for when he is small (docs/SKATER-REWORK.md). · DETAIL, DetailLevels, levelFor, heightPx, drawBySize
@@ -1104,18 +1104,18 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lessWork.ts` (86) Work three.js does every frame that shows nowhere, left out (the processor is what holds most machines up): - `quietBones`: every pass walks every… · quietBones, wakeBone, OneShadow, dropShadow, holdEvery, Parked
 - `letGo.ts` (35) Leaving the match: everything a scene put on the graphics card is given back, and nobody keeps the closed renderer alive. · letGo
 - `lineChange.ts` (121) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep
-- `liveBlend.ts` (160) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
+- `liveBlend.ts` (162) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
 - `loneArm.ts` (164) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +6
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
-- `math.ts` (839) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +42
+- `math.ts` (832) Pure math helpers for the 3D rink renderer — no THREE dependency so they can be unit-tested in a Node environment. · normXtoWorld, normYtoWorld, normToWorld, Spring1D, springStep, springLeadS +42
 - `motionBlur.ts` (299) Motion blur on the men, their sticks and the puck only (owner, 2026-12-15: "a tad too much motion blur but i think some helps"). · MOTION_BLUR, hungVert, MotionBlurPass
 - `nearSide.ts` (182) The strip between the near boards and the first rows on the camera's side, which the wide camera looks straight down on: the rubber walkway with the… · WALKWAY, NearSide
 - `netFront.ts` (461) Net-front play in 3D (owner, 2026-12-07: "any shots / tie ups / scuffles in front of the net should look more realistic, that's where most of the… · NetTie, extractNetTies, extractRebounds, NET_TIE, tieWeight, tieAt +24
 - `newSkater.ts` (384) The new skater (docs/SKATER-REWORK.md): the bought body on today's skeleton, worn by everybody. · NEW_SKATER, PAINTED_SKIN, NewSkaterFile, readNewSkater, helmetOf, newTemplate +11
 - `officialHands.ts` (144) Bare hands for the four striped officials. · Fingers, handShape, shortHand, handShapes, bareHands, fingers
-- `officialSignals.ts` (66) Whistle choreography in playback seconds. · Call, officialCalls, gesture
+- `officialSignals.ts` (61) Whistle choreography in playback seconds. · Call, officialCalls, gesture
 - `officialSkating.ts` (392) How a referee or a linesman stands and skates (owner, 2026-12-24: "the ref/ linesman skate kind of weird"). · PUSH_END, strokeAt, skateNeed, officialStance, OfficialMove, OfficialSkating
 - `officials.ts` (229) The four officials (owner, 2026-12-07: "refs need to be fixed in general lots of bugs with them"): two linesmen and two referees, where a real crew… · OfficialRole, Spot, OFFICIALS, officialSpots, clearOfDoor, clearSpot +8
 - `ownerKit.ts` (946) Team kits for OWNER-supplied athletes (gltfAthlete OwnerAssets). · OWNER_SLOT_PX, KitRole, hemDip, smoothSpec, mendBack, mendNormals +11
@@ -1133,7 +1133,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (11142) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
+- `rink3dRenderer.ts` (11207) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +6
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1178,14 +1178,15 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clearLine.ts` (159) A clear line to the man (or the puck) a close shot is about: who stands between the lens and him, which side to stand on so nobody does, and a slow… · Spot, Mover, inTheWay, NEAR_LENS, nearLens, behindHim +4
 - `comingHome.ts` (59) The scorer on his way to his bench after the hug: a long lens standing by the boards at the bench side, ahead of him, so he comes to it with his… · COMING_HOME, comingStand, comingFov
 - `cuts.ts` (227) W3 S7 — DIRECTOR CUTS, at stoppages only (W3-DESIGN item 7; SPEC §7.4). · CutKind, CameraCutRequest, CameraCutConsumer, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, closeUpPose +8
-- `director.ts` (795) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +13
+- `director.ts` (796) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +13
 - `directorCams.ts` (479) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, clearSide +25
-- `directorRead.ts` (286) What the Director camera knows about the game before it plans a shot (director.ts): the rushes, the spells in one end, the shots, the draws, the… · Side, End, ReadShot, Rush, Spell, Carry +6
+- `directorRead.ts` (295) What the Director camera knows about the game before it plans a shot (director.ts): the rushes, the spells in one end, the shots, the draws, the… · Side, End, ReadShot, Rush, Spell, Carry +7
 - `helmet.ts` (124) The helmet camera: the game from one man's eyes (owner, 2026-12-15: "select a player and it's like first person"). · HELMET, HelmetInput, HelmetCamera
 - `limits.ts` (80) W3 S7 camera behaviour: a limited follower (docs/fm-study/SPEC.md §7, W3-DESIGN item 7). · AxisLimits, Axis, axisAt, AXIS_SUBSTEP, axisStep
 - `markFade.ts` (20) The yellow rings (under the puck carrier, round the puck) are a help from the wide camera and nothing but "game" in a close shot: how much of them… · manShare, MARK_FADE, markFade
 - `nearBoards.ts` (26) W3 S7: the near boards (the broadcast camera's side) — where board play is hidden by the dasher unless the camera frames it. · CORNER_R, nearBoardsPoint
 - `offline.ts` (94) W3 S7: the broadcast camera run offline over a stream, as probe frames VT9 can judge — the same camera code the renderer runs, on the sim's… · OfflineOpts, broadcastProbeFrames
+- `overhead.ts` (72) The Overhead preset (owner, 2026-12: "doesn't show the player properly"): over the play and leaning in a little from the near side, so a man has a… · Spot, OVERHEAD, OverheadPath
 - `project.ts` (102) W3 S7: a camera pose and where a world point lands on its screen — the same pinhole THREE.PerspectiveCamera.lookAt draws (up = +y), with no THREE,… · CamPose, Ndc, projectNdc, inBox, BodyPart, largestCover
 - `refereeRoom.ts` (82) The referee alone in his picture: while he signals a penalty the other officials keep away from him and out of what the lens sees, before him and… · REFEREE_ROOM, refereeLens, signalStop, inHisPicture, roomForReferee
 - `replay.ts` (625) W3 S7 — REPLAY ANGLES (W3-DESIGN item 7; SPEC §7 "director family"). · ReplayAngle, ReplayMode, REPLAY_CAM, seesEndBoards, NET_TURN, REPLAY_LIMITS +11
@@ -1197,8 +1198,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `after.ts` (75) THE GOALIE WHEN THE PLAY IS OVER: standing up out of his stance, bent over with his hands on his pads, and the winner at the end of a game, up on… · TALL, eased, Tap, WINNER, tapsFor, winner
 - `drink.ts` (219) THE BEATEN GOALIE DRINKS. · DRINK_S, DrinkNow, drinkAt, DRINK_STAND, DRINK_OUT, drinkStand +7
-- `footwork.ts` (205) THE GOALIE'S FOOTWORK: the path he takes, cut into holds and pushes. · Track, Spot, StepKind, Step, FOOTWORK, smooth +8
-- `goalieRig.ts` (276) A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands are, the stick held rigid in… · SLAB, offPad, GoalieFrame, StickHold, stickHeld, lastReach +3
+- `eyes.ts` (42) Where a goalie looks, from him: round (rad), how far off and how high (ft). · Eyes, eyesOn
+- `footwork.ts` (228) THE GOALIE'S FOOTWORK: the path he takes, cut into holds and pushes. · Track, Spot, StepKind, Step, FOOTWORK, smooth +8
+- `goalieRig.ts` (285) A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands are, the stick held rigid in… · SLAB, offPad, GoalieFrame, StickHold, stickHeld, lastReach +4
 - `night.ts` (614) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, AfterGoal, NightInput, planNight, toLocal +3
 - `shapes.ts` (270) THE GOALIE'S SHAPES: every body position he can be in, as numbers, and how one turns into another. · V, LegShape, HandShape, Shape, blend, mirror +24
 - `style.ts` (39) WHO THIS GOALIE IS: his habits, fixed by his id, so two goalies never look alike and each looks like himself every night. · Style, styleOf
