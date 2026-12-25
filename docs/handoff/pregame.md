@@ -137,3 +137,18 @@ from the bowl down among the men instead of from one wide shot to another.
   first; when there is none, his club's warm-up is skated again (`plan` in `show.ts`). His pads stay above the widest card (`CARD_TOP`).
 - **The crest, not a letter:** the projection took the crest once, when the show began, and an imported club's was still loading. It is
   taken as soon as it is there (`LightShow.setCrest`); the letter is only for a club that has none.
+
+## Round 6 (25 December 2026)
+
+Max: "in the pre game vid some people are floating". Two causes, both ours:
+
+1. **Back in the picture.** The show does not pose men nobody will see in the next second (`PregameStage.seen`). It moved them
+   along but kept their old place, so on the first frame back they "skated" from there at 100 to 680 ft/s. That threw hips and
+   skates up to 2.5 ft off the ice; at the film's pace two of them never came down before the cut (seed 3 with the rookie
+   story, 20.6 to 22.5 s). Now such a man starts afresh, as after a seek: `forgetBody`, `putDown`, the sim's facing.
+2. **Up on the toes.** The idle clip stands on its toes. Standing men get their skates laid flat by `keyRig`; those who
+   stretch or lean had the clip's: toes 2 in into the ice, heels 2 in up. `bodyPose` now asks `braceRig` for `flat`.
+
+`scripts/dev/render3d-harness/pregame-feet.mjs` measures everybody in every frame (lowest steel, tipped skates, slides, the
+boots as drawn, bench people over their floor, contact shadows), on the test page or, with `--viewer=1`, in the real match
+screen; `--trace` names the step that lifts a man, `--shots` takes the picture. `bodies.test.ts` fails without either fix.

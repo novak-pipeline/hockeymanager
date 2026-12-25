@@ -742,6 +742,8 @@ interface PlayerPose {
   leaveV?: { x: number; z: number } | null
   /** Just over the boards: how far he still is from where the play has him (ft, ft/s). */
   join?: { x: Spring; z: Spring } | null
+  /** The show left him out of the last picture (PregameStage.seen). */
+  unseen?: boolean
   /** Line-change state: 'play' follows the sim; 'arriving'/'departing' skate to/from the bench gate. */
   mode: RigMode
   departT: number          // seconds spent skating off (departing only)
@@ -803,7 +805,7 @@ const JOIN = { hl: 0.45, push: 45 }
 /** What a pose keeps from one frame to the next, beyond where he is and who he is (forgetBodies). */
 const BODY_PAST = [
   'liveBlend', 'lap', 'leaveV', 'join', 'uprightW', 'handle', 'puckLast', 'puckW', 'gripW', 'gripTarget', 'gripPend', 'shotWay', 'goalieLook', 'offLook', 'foTrim',
-  'wallGive', 'wallSide', 'wallTurn', 'wallTurnV', 'netTie', 'netReach', 'nfReachW', 'nfCorr', 'swingW', 'lead',
+  'wallGive', 'wallSide', 'wallTurn', 'wallTurnV', 'netTie', 'netReach', 'nfReachW', 'nfCorr', 'swingW', 'lead', 'unseen',
 ] as const satisfies readonly (keyof PlayerPose)[]
 const LEG_BONES = ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const
 
@@ -4446,21 +4448,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.puckMesh.position.set(this.puck.x, PUCK_H / 2, this.puck.z)
       this.seatAll(snap)
     }
+    for (const p of [...this.allPoses(), ...this.officials()]) this.forgetBody(p)
+  }
+  /** One man starts afresh where he is put next. */
+  private forgetBody(p: PlayerPose): void {
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
       this.standBack, this.standSide, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
       this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
     ]
-    for (const p of [...this.allPoses(), ...this.officials()]) {
-      for (const m of byPose) m.delete(p)
-      for (const k of BODY_PAST) delete p[k]
-      p.angVel = p.speed = p.speedSm = p.turnSm = p.pathSm = p.animTime = p.velSmX = p.velSmZ = p.vx = p.vz = p.lastSpeedFt = p.departT = p.departSeq = 0
-      p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
-      p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
-      p.rig.forget()
-      this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig)
-      this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
-    }
+    for (const m of byPose) m.delete(p)
+    for (const k of BODY_PAST) delete p[k]
+    p.angVel = p.speed = p.speedSm = p.turnSm = p.pathSm = p.animTime = p.velSmX = p.velSmZ = p.vx = p.vz = p.lastSpeedFt = p.departT = p.departSeq = 0
+    p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
+    p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
+    p.rig.forget()
+    this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig)
+    this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
   }
 
   /** Hard-snap all position springs (after seek / camera switch). */
@@ -7643,7 +7647,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         pose.worldX = snapSpring(normXtoWorld(p?.x ?? 0))
         pose.worldZ = snapSpring(normYtoWorld(p?.y ?? 0))
         pose.rig.visible = false
+        pose.unseen = true
         return
+      }
+      // (back in the picture: he is put down there with the speed he has. Kept from when he was last seen, his old place
+      // made him "skate" at 100-680 ft/s for a moment, which threw his hips and his skates up to 2.5 ft off the ice)
+      const again = pose.unseen === true
+      if (again) {
+        this.forgetBody(pose)
+        const f = facing?.[k]
+        if (f !== undefined) pose.angle = Math.atan2(Math.cos(f), Math.sin(f))
       }
       pose.rig.visible = true
       const c = this.contactAt(slot.id ?? '', this.clockPos, normXtoWorld(p?.x ?? 0), normYtoWorld(p?.y ?? 0))
@@ -7665,9 +7678,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.updatePose(pose, exit.x, exit.z, dt, simDt, puckWx, puckWz, HOP_SPEED, simFacingOf(0))
         return
       }
-      if (entered.includes(r)) {
+      if (again || entered.includes(r)) {
         const nearDoor = Math.hypot(tx - gate.x, tz - gate.z) < DOOR_NEAR_FT
-        if (dt === 0 || !nearDoor) {
+        if (dt === 0 || again || !nearDoor) {
           // a seek, or a man the sim put straight onto the ice: draw him where he is
           pose.mode = 'play'
           const tl = this.timeline
@@ -8114,7 +8127,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       : fc
       ? (rig) => crouchRig(rig, fc.p, fc.w)
       : ib
-      ? (rig) => { braceRig(rig, ib.drop, ib.widen, ib.lean, ib.w); if (ib.head) rig.bones.neck.rotateX(ib.head * ib.w) }
+      ? (rig) => { braceRig(rig, ib.drop, ib.widen, ib.lean, ib.w, undefined, (ib.flat ?? 0) * ib.w); if (ib.head) rig.bones.neck.rotateX(ib.head * ib.w) }
       : hb
       ? (rig) => {
           let b = hb.b
@@ -8912,7 +8925,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The hurt man bent over on his way off; the man nearest him leaning over him while he is down. */
-  private injuryBrace(pose: PlayerPose): { drop: number; widen: number; lean: number; head: number; w: number } | null {
+  private injuryBrace(pose: PlayerPose): { drop: number; widen: number; lean: number; head: number; w: number; flat?: number } | null {
     if (this.pre) return pose.playerId === null || pose.official ? null : bodyPose(this.pre.body(pose.playerId as string, this.clockPos), Math.hypot(pose.vx, pose.vz))
     const s = pose.playerId !== null && !pose.official && !pose.rig.goalie ? this.injuryNow() : null
     if (!s) return null
