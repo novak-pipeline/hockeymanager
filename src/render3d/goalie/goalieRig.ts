@@ -47,16 +47,16 @@ function frameXY(x: THREE.Vector3, y: THREE.Vector3, out = new THREE.Quaternion(
 }
 const SHAFT_FRAME = frameYZ(HOLD.shaft, new V3(-1, 0, 0)).invert()
 
-/** His pad in the frame of its shin (goaliePads.ts): half its width, back to front, foot to top; `hand` = half a glove's thickness, `board` = the same for the blocker, `most` = the furthest a hand is moved. */
-export const SLAB = { half: 0.45, back: 0.2, front: 0.54, low: -1.3, top: 1.24, hand: 0.52, board: 0.6, most: 0.85 }
+/** His pad in the frame of its shin (goaliePads.ts): half its width, back to front, foot to top; `over` = how close over its top edge a glove may lie, `hand` = half a glove's thickness, `board` = the same for the blocker, `most` = the furthest a hand is moved. */
+export const SLAB = { half: 0.45, back: 0.2, front: 0.54, low: -1.3, top: 1.16, over: 0.14, hand: 0.52, board: 0.6, most: 0.85 }
 const _p = new THREE.Vector3(), _iq = new THREE.Quaternion()
 const ease = (t: number): number => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k) }
 /** How far the hand whose middle is `c` moves out past the outer edge of its own pad, so that it is beside it and not in it. */
 export function offPad(k: 'L' | 'R', c: THREE.Vector3, knee: THREE.Vector3, shin: THREE.Quaternion): THREE.Vector3 {
   const s = k === 'L' ? 1 : -1, P = SLAB, w = k === 'L' ? P.hand : P.board
   _p.copy(c).sub(knee).applyQuaternion(_iq.copy(shin).invert())
-  // (all the way while it is level with the slab, running out over a hand's thickness past its faces and its ends)
-  const level = ease((P.top + P.hand - _p.y) / P.hand) * ease((_p.y - P.low + P.hand) / P.hand) * ease((P.front + P.hand - _p.z) / P.hand) * ease((_p.z - P.back + P.hand) / P.hand)
+  // (all the way while it is level with the slab, running out past its faces and its ends)
+  const level = ease((P.top + P.over - _p.y) / P.over) * ease((_p.y - P.low + P.hand) / P.hand) * ease((P.front + P.hand - _p.z) / P.hand) * ease((_p.z - P.back + P.hand) / P.hand)
   // (and a hand on the inside of the leg is there on purpose)
   const out = Math.max(0, P.half + w - s * _p.x) * ease((s * _p.x + P.half) / 0.45)
   return _p.set(s * Math.min(P.most, out) * level, 0, 0).applyQuaternion(shin)
