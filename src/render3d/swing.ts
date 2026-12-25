@@ -152,9 +152,9 @@ export class Swing {
   }
 
   /** Nobody sees him: nothing is worked out, and when he is back his cloth starts from hanging still. */
-  away(): void { this.fresh = 2; this.owed = 0 }
+  away(): void { this.fresh = 2; this.owed = 0; this.bones.forget() }
   /** Hang still. */
-  still(): void { this.fresh = 2; this.rest(); this.bones.swung() }
+  still(): void { this.fresh = 2; this.rest(); this.bones.forget(); this.bones.swung() }
   /**
    * One invalid number (a broken pose, a time that is none) would stay in the weights for good, and spread to their neighbours: the
    * cloth it reaches is not drawn any more. Everything is forgotten, and he hangs from his pose as in his first frames.
@@ -233,9 +233,12 @@ export class Swing {
   private owed = 0
   /** After the body's pose for this frame is final. `dt` 0 = the picture is held; `later` = far off, and not his turn. */
   step(dt: number, later = false): void {
-    if (!this.rig.visible) { this.fresh = 2; this.owed = 0; return }
+    if (!this.rig.visible) return this.away()
     if (!Number.isFinite(dt)) { this.mend(); return }
     if (dt <= 0) return
+    // (his sleeves go on in every picture, his swing only when it is his turn: they went over in stairs)
+    if (this.fresh) this.bones.forget()
+    this.bones.pass(dt)
     if (later && !this.fresh) { this.owed += dt; return }
     dt += this.owed
     this.owed = 0
@@ -255,7 +258,7 @@ export class Swing {
     }
     if (!sound(at)) { this.mend(); return }
     for (let k = 0; k < 3; k++) cut ||= Math.abs(at[k]! - was[k]!) / dt > 70
-    if (cut) this.fresh = 2
+    if (cut) { this.fresh = 2; this.bones.forget() }
     // (a cut, a jump in time or his first frames: the cloth hangs still and starts again)
     const start = this.fresh > 0, take = 1 - Math.exp(-dt / SWING.ease)
     if (start) this.fresh--
