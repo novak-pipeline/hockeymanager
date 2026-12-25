@@ -2712,7 +2712,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       if (own.fresh) {
         const { whole, tex } = own.fresh, sheet = paint.sheetFor(this.ownerAtlas, 'new')
-        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names, own.fresh.template.sleeves) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
+        const cloth = whole ? wholeCloth(whole, this.ownerAtlasTex, sheet, own.fresh.template.follow!.names, own.fresh.template.sleeves, this.menShade) : shadeCloth(clothesMaterial(this.ownerAtlasTex, tex!.clothesN, sheet), tex!.clothesR)
         const glass = whole ? wholeVisor(this.arenaMirror) : newVisorMaterial()
         freshMats = (team, goalie = false) => {
           if (!fresh(team)) return null
@@ -2937,7 +2937,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ownerMats = (team, goalie) => [clothes[goalie ? 'goalie' : 'skater'], this.wearerGear(team, goalie), visor]
       const whole = own.fresh?.whole
       if (whole) {
-        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves), glass = wholeVisor(this.arenaMirror)
+        const cloth = wholeCloth(whole, this.benchOwnerAtlasTex, paint.sheetFor(c, 'new'), own.fresh!.template.follow!.names, own.fresh!.template.sleeves, this.menShade), glass = wholeVisor(this.arenaMirror)
         freshMats = (team, goalie) => (NEW_SKATER.teams.includes(team) ? [cloth, this.wearerGear(team, false, null, whole), glass, ...(goalie ? [this.wearerGear(team, true)] : [])] : null)
       }
     }
@@ -6044,6 +6044,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.arena.hasIceWear) this.arena.setIceWear(q.iceMarks)
     if (!q.softShadows) this.setSoftShadows(false)
     if (!q.cloth) this.stiffenSweaters()
+    if (!q.shade) this.menShade.value = 0
     if (!q.bloom) this.bloom.enabled = false
     for (const l of this.bankLights.filter((b) => b.castShadow).slice(q.shadowLamps)) l.castShadow = false
     this.scene.traverse((o) => {
@@ -6054,6 +6055,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     })
   }
   private quality = 0
+  /** On while the men stand in their own shade (legs.ts, qualityLadder.ts). */
+  private readonly menShade = { value: 1 }
   private qualityAuto = true
   private frameEma = 1 / 60
   private slowFor = 0

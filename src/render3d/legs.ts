@@ -30,19 +30,21 @@ export function legVert(names: readonly string[]): { pars: string; main: string 
   return {
     pars: `
 varying vec3 vLeg;
+uniform float uShade;
 float limbShade(vec3 p, vec3 n, vec3 a, vec3 b, float r) {
   vec3 d = b - a, q = p - a, to = d * clamp(dot(q, d) / max(dot(d, d), 1e-6), 0.0, 1.0) - q; float far = max(length(to), 1e-4);
   return max(0.0, dot(to, n) / far * 0.75 + 0.25) * min(1.0, r * r / (far * far));
 }`,
     main: `
-  vLeg = vec3(0.0);
-  if (uv2.x >= 0.6665) {
+  vLeg = vec3(0.0, 0.0, uv2.x < 0.6665 ? 0.0 : official_ > 0.5 ? 1.4 : uv2.y >= 0.5 ? 1.0 : 2.0);
+  if (uShade < 0.5) {
+  } else if (uv2.x >= 0.6665) {
     mat4 legA = ${slot(0)}, legB = ${slot(1)}; bool left_ = position.x > 0.0;
     vec3 hip_ = left_ ? legA[3].xyz : legB[1].xyz, knee_ = left_ ? legB[0].xyz : legB[2].xyz, hip2_ = left_ ? legB[1].xyz : legA[3].xyz, knee2_ = left_ ? legB[2].xyz : legB[0].xyz, up_ = normalize(legA[2].xyz + vec3(0.0, 1e-5, 0.0)), mid_ = 0.5 * (hip_ + hip2_);
     float other_ = limbShade(transformed, pressedN, hip2_, knee2_, ${f(LEG_SHADE.thigh)}), above_ = limbShade(transformed, pressedN, mid_ + up_ * 0.5, mid_ + up_ * 1.7, ${f(LEG_SHADE.trunk)});
     // (the sweater hangs over the top of them)
     float hem_ = 0.6 * smoothstep(2.5, 3.0, position.y);
-    vLeg = vec3(1.0 - (1.0 - 0.85 * other_) * (1.0 - 0.8 * above_) * (1.0 - hem_), smoothstep(-0.95, 0.1, dot(normalize(knee_ - hip_), up_)), official_ > 0.5 ? 1.4 : uv2.y >= 0.5 ? 1.0 : 2.0);
+    vLeg = vec3(1.0 - (1.0 - 0.85 * other_) * (1.0 - 0.8 * above_) * (1.0 - hem_), smoothstep(-0.95, 0.1, dot(normalize(knee_ - hip_), up_)), vLeg.z);
   } else {
     // his arms over his trunk, his trunk over his arms (not where the two are sewn together)
     float x_ = abs(position.x), sew_ = smoothstep(5.0, 4.45, position.y);
@@ -61,10 +63,12 @@ float limbShade(vec3 p, vec3 n, vec3 a, vec3 b, float r) {
   }
 }
 
+/** All of it hangs on the uniform `uShade` (1 on, 0 off: qualityLadder.ts); off, legs and sweater take the light as they come. */
 /** The pixel shader's part: `pars` (needs `grain`), `colour` once the kit's colour is there, `relief` once the normal is, `light` once the lamps are added up. */
 export const LEG_FRAG = {
   pars: `
 varying vec3 vLeg;
+uniform float uShade;
 float legDent = 0.0;
 // how high the cloth of the pants stands here (ft): creases fanning out from the crotch, deeper the higher the thigh; the drape of each leg. His own relief has the panels; "seam" is the sewn lower edge
 float legCloth(vec3 p, float bend, bool long_, out float seam) {
@@ -93,13 +97,14 @@ float legBroad(vec3 p, float bend) {
   return clamp(smoothstep(0.55, 0.22, up) * (0.4 + 0.6 * bend) * smoothstep(2.0, 2.4, p.y) + smoothstep(0.52, 0.2, down), 0.0, 1.0);
 }`,
   colour: `
-  if (vLeg.z > 0.5 && vLeg.z < 1.5) {
+  if (uShade > 0.5 && vLeg.z > 0.5 && vLeg.z < 1.5) {
     // scuffed where he falls and leans: the dye a little paler on the thigh and along the lower edge
     float rub_ = smoothstep(0.45, 0.8, 0.6 * grain(vRest.xy * vec2(5.0, 3.0) + vRest.z) + 0.4 * mix(grain(vRest.zy * 13.0 + vRest.x), 0.5, smoothstep(0.01, 0.03, fwidth(vRest.y)))) * (0.35 + 0.65 * smoothstep(2.3, 1.9, vRest.y));
     diffuseColor.rgb = mix(diffuseColor.rgb * 0.96, diffuseColor.rgb * 1.08 + 0.012, rub_);
   }`,
   relief: `
-  if (vLeg.z > 0.5 && vLeg.z < 1.5) {
+  if (vLeg.z > 1.2 && vLeg.z < 1.6) normal = normalize(mix(normal, nonPerturbedNormal, 0.9)); // (trousers have none of the seams and ribs of the shorts and socks under them)
+  if (uShade > 0.5 && vLeg.z > 0.5 && vLeg.z < 1.5) {
     float seam_, h_ = legCloth(vRest, vLeg.y, vLeg.z > 1.2, seam_); legDent = max(smoothstep(0.05, 0.0, h_), seam_);
     vec3 eye_ = -vViewPosition, sx_ = dFdx(eye_), sy_ = dFdy(eye_), r1_ = cross(sy_, normal), r2_ = cross(normal, sx_); float det_ = dot(sx_, r1_);
     vec3 g_ = sign(det_) * (dFdx(h_) * r1_ + dFdy(h_) * r2_); vec3 bent_ = normalize(abs(det_) * normal - 1.6 * (1.0 - 0.6 * smoothstep(0.012, 0.035, fwidth(vRest.y))) * g_);
@@ -109,7 +114,7 @@ float legBroad(vec3 p, float bend) {
   shine: `
   if (vLeg.z > 0.5 && vLeg.z < 1.5) { material.roughness = min(material.roughness, 0.62); material.specularColor *= 1.7; }`,
   light: `
-  {
+  if (uShade > 0.5) {
     float pants_ = step(0.5, vLeg.z), broad_ = 0.0, far_ = fwidth(vRest.y);
     if (pants_ > 0.5) { if (vLeg.z < 1.5) broad_ = legBroad(vRest, vLeg.y) * mix(0.35, 1.0, smoothstep(0.008, 0.025, far_)); }
     // (close up the hung folds do it alone, and the arms have none of it)

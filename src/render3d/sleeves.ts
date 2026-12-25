@@ -80,8 +80,8 @@ export function readTrunk(hip: THREE.Vector3, top: THREE.Vector3, hips: THREE.Qu
 /** An official's cuff: his wrist (rest height and depth), how wide the end is against a player's, how much shorter the sleeve (ft). */
 const SNUG = { wrist: [5.06, -0.262], width: 0.5, shorter: 0.13 }
 
-/** An official's legs, once `sleeveMove` is there (trousers.ts). */
-const legs = (slot: number, n: string): string => `float official_ = uv2.x >= 0.6665 ? swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w : 0.0; if (official_ > 0.0) { vec3 leg_ = position + sleeveMove; trousers(leg_, ${n}, official_, uv2.y < 0.5); sleeveMove = leg_ - position; }`
+/** An official's legs, once `sleeveMove` is there (trousers.ts). A goalie's cuffs are snug too, but only by 0.7 (swing.ts): he keeps his pants. */
+const legs = (slot: number, n: string): string => `float official_ = uv2.x >= 0.6665 ? step(0.9, swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w) : 0.0; if (official_ > 0.0) { vec3 leg_ = position + sleeveMove; trousers(leg_, ${n}, official_, uv2.y < 0.5); sleeveMove = leg_ - position; }`
 
 /** The vertex shader: `pars` before main, `main` once objectNormal is there, then `sleeveMove` is added to `transformed`. */
 export function sleeveGlsl(slot: number, s: Pick<Sleeves, 'poses' | 'trunk'>): { pars: string; main: string } {
