@@ -257,6 +257,17 @@ export const AGENT_TUNING = {
   ppFinishK: 1.6
 }
 
+/**
+ * HOUSE_STICK (Max's reel, 2026-12-25: the feed from the half wall is tried "even if it gets broken up"): a pass aimed into the ground a team
+ * defends in front of its own net (`ft` of it, `halfW` off the middle) meets sticks that are down and waiting for it. Three in four got
+ * through a crowded slot, because every passer over 0.45 lifted it clean over any stick in his way. Now
+ *   - he gets it over them only as his hands allow (`saucerK` x his passing over 0.45, less `saucerMan` for each further man in the lane);
+ *   - a stick in the lane picks it off x`pickK` as often (at most `max`) and gets a piece x`touchK`, more the longer it is on its way
+ *     (from `reactLo` for one that is just off the blade to all of it after `reactS`);
+ *   - a body in the way (`bodyFt`) stops most of what the stick misses (`bodyTouch`).
+ * Picked off, it goes the other way; touched, it is a loose puck in front. At even strength; the kill has its own lane men.
+ */
+export const HOUSE_STICK = { on: true, ft: 45, halfW: 24, saucerK: 1.1, saucerMan: 0.15, pickK: 2, max: 0.6, touchK: 1.5, reactS: 0.35, reactLo: 0.4, bodyFt: 1.6, bodyTouch: 0.8 }
 /** The power play's finishing edge over the 5-on-5 xG surface (W3 S8: AGENT_TUNING.ppFinishK, tunable by the harness). */
 /**
  * Seconds from committing to a shot to the puck leaving the blade — a REAL sim
@@ -1839,17 +1850,24 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // Passing, dumping, shooting
   // -------------------------------------------------------------------------
   /** A stick in the passing lane that a good passer lifts the puck over (a saucer). */
+  /** HOUSE_STICK: the ground `s` defends in front of its own net. */
+  const inHouse = (at: XY, s: Side): boolean => Math.hypot(at.x + s.a * GOAL_X, at.y) < HOUSE_STICK.ft && Math.abs(at.y) < HOUSE_STICK.halfW
   const saucerLane = (c: Body, s: Side, at: XY): boolean => {
     if (r01(c.player.ratings.technical.passing) <= 0.45) return false
     const dx = at.x - puck.x
     const dy = at.y - puck.y
     const L = Math.max(Math.hypot(dx, dy), 0.1)
+    let men = 0
     for (const o of oppOf(s).skaters) {
       const t0 = ((o.x - puck.x) * dx + (o.y - puck.y) * dy) / (L * L)
       if (t0 < 0.15 || t0 > 0.85) continue
-      if (Math.hypot(o.x - (puck.x + dx * t0), o.y - (puck.y + dy * t0)) < 3) return true
+      if (Math.hypot(o.x - (puck.x + dx * t0), o.y - (puck.y + dy * t0)) < 3) men++
     }
-    return false
+    if (men === 0) return false
+    // HOUSE_STICK: into the slot they defend he gets it over them only as his hands allow
+    if (!HOUSE_STICK.on || oppOf(s).shorthanded || !inHouse(at, oppOf(s))) return true
+    const p = HOUSE_STICK.saucerK * (r01(c.player.ratings.technical.passing) - 0.45) - HOUSE_STICK.saucerMan * (men - 1)
+    return stableDraw(now, (c.player.id as string) + ':saucer') < p
   }
   const release = (c: Body, s: Side, at: XY, speed: number, liftIn: number, kind: 'pass' | 'dump', to?: Body, oneTimer = false, planned?: PassKind): void => {
     let lift = liftIn
@@ -4471,6 +4489,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (v > (shotBorn ? PUCK_SPEED.shot : PUCK_SPEED.pass) + 0.5) tm.puck.overCap++
   }
 
+  /** HOUSE_STICK: a pass of theirs aimed into the ground `s` defends in front of its net. */
+  function houseFeed(f: Flight, s: Side): boolean {
+    return HOUSE_STICK.on && f.kind === 'pass' && f.side !== s && !s.shorthanded && !!f.passEv && inHouse({ x: f.passEv.b.x * HALF_X, y: f.passEv.b.y * HALF_Y }, s)
+  }
+
   function pickup(px0 = puck.x, py0 = puck.y): void {
     if (!flight) return
     const f = flight
@@ -4539,6 +4562,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       else if (f.kind === 'pass') {
         const read = (r01(b.player.ratings.mental.anticipation) + rDef(b.player.ratings.defensive.stickChecking)) / 2
         p = clamp((0.08 + read * 0.3) * dStick - Math.max(0, rel - 40) / 200, 0.02, 0.5)
+        if (houseFeed(f, s)) p = Math.min(p * HOUSE_STICK.pickK, HOUSE_STICK.max) * clamp((now - releasedAt) / HOUSE_STICK.reactS, HOUSE_STICK.reactLo, 1)
       } else {
         // Loose or dumped puck: speed makes it hard, hands make it easy; a
         // contested puck is a battle.
@@ -4568,7 +4592,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // Missed it clean (the puck went by the stick) — or got a piece of it
       // and it changes course; the closer the stick, the likelier a touch.
       // The intended receiver who bobbles it keeps it near him.
-      const touch = b === f.to ? 0.7 : d < 2.6 ? 0.45 : 0.15
+      const house = !mine && houseFeed(f, s)
+      const touch = b === f.to ? 0.7 : house && d < HOUSE_STICK.bodyFt ? HOUSE_STICK.bodyTouch : (d < 2.6 ? 0.45 : 0.15) * (house ? HOUSE_STICK.touchK : 1)
       if (!rng.chance(touch)) continue
       f.untouched = false
       if (PASS_PLAY.on && b === f.to) {
