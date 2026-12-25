@@ -9,7 +9,7 @@ import { BONE_NAMES } from './athlete'
 /** How far a pad stands above the middle of his knee (ft; it was 1.02), and how much of its bend with the thigh is left (share);
  *  `strap` = how far the strap that went round his thigh moves down, to sit on the shin above the other three (ft);
  *  `wing` = the flaps behind the slab that wrapped his thigh fold flat against it: from, to (ft from the knee), and how far forward. */
-export const PAD = { rise: 0.95, was: 1.02, give: 0.06, strap: -0.3, wing: [-0.12, 0.06, 0.26] }
+export const PAD = { rise: 1.24, was: 1.02, give: 0.06, strap: -0.3, wing: [-0.12, 0.06, 0.26] }
 
 /** Moves the points `start` to `start + count` in place; `knee` = the height of his knee as made (ft). */
 export function stiffPads(position: Float32Array, weight: Float32Array, bone: Uint16Array, start: number, count: number, knee: number, uv?: ArrayLike<number>): void {
