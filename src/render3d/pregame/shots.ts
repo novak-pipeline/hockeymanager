@@ -7,7 +7,7 @@ import type { CamPose } from '../camera/project'
 import type { HalfPlan } from './warmup'
 import { DT } from './mover'
 
-export interface ShowShot3 { from: number; to: number; name: string; cam: (s: number, u: number) => CamPose }
+export interface ShowShot3 { from: number; to: number; name: string; cam: (s: number, u: number) => CamPose; /** The man it is about, and what it was picked for (scout.ts). */ about?: string; rule?: 'club' | 'man' }
 
 /** Where a man is at `s` of his part, his track smoothed over `w` seconds. */
 export function trackOf(h: HalfPlan, id: string, w = 0.55): (s: number) => { x: number; z: number; yaw: number } {

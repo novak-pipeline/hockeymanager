@@ -210,16 +210,40 @@ export function planHalf(inp: HalfInput): HalfPlan {
   }
   const body = (id: string, t0: number, t1: number, how: ShowBody['how']): void => { plan.bodies.push({ id, t0, t1, how }) }
 
+  /** Two and two across the ice from each other, never still: a pass, a touch, a pass back, sliding a few feet up and down their lane. */
+  const passingPairs = (P: Man[], first: boolean, from: number): ((t: number) => void) => {
+    const two: Array<[Man, Man]> = []
+    for (let i = 0; i + 1 < P.length; i += 2) two.push([P[i]!, P[i + 1]!])
+    const next = two.map((_, k) => from + (first ? 0.5 : 3) + k * 0.7)
+    two.forEach(([a, b], k) => {
+      const x = 9 + k * 10.5, w = rnd(0.5, 0.75), ph = rnd(0, 6)
+      ;[a, b].forEach((m, j) => {
+        const mate = j ? a : b, z = (j ? 1 : -1) * rnd(10.5, 12.5), at = (t: number): number => x + 2.1 * Math.sin(t * w + ph + j * 1.1)
+        if (first) { m.x = at(from); m.z = z; m.yaw = m.head = j ? Math.PI : 0; m.v = 0 }
+        brains.set(m.id, (q, t) => ({ x: at(t + 0.5), z, v: 9, stop: true, face: Math.atan2(mate.x - q.x, mate.z - q.z) }))
+      })
+      give(a, from)
+    })
+    return (t) => two.forEach(([a, b], k) => {
+      if (t < next[k]!) return
+      const m = has(a) ? a : has(b) ? b : null
+      if (!m) { if (!mineOf(a.id) && !mineOf(b.id)) give(a, t); next[k] = t + 0.3; return }
+      next[k] = t + (pass(m, m === a ? b : a, t, rnd(26, 34)) ? rnd(1.35, 2.1) : 0.3)
+    })
+  }
+
   // ── the drills ──
   const start = (drill: Drill, from: number, to: number, first: boolean): ((t: number) => void) => {
     const M = [...men]
     if (drill === 'laps' || drill === 'glide') {
       const lanes = [5, 9.5, 14]
-      const P = lapLane(9)
+      const P = lapLane(9), bunch = drill === 'laps' ? rng() : 0
       M.forEach((m, i) => {
-        const at = Math.floor(((i + rnd(-0.2, 0.2)) / M.length) * P.length)
+        // (a club laps in a bunch with a tail, not in a ring with a man every twenty feet)
+        const share = drill === 'laps' ? 0.05 + 0.58 * (i / M.length) ** 1.1 : i / M.length
+        const at = Math.floor(P.length * (share + bunch) + rnd(-2, 2))
         if (first) { const p = P[(at + P.length) % P.length]!, q = P[(at + P.length + 2) % P.length]!; m.x = p[0]; m.z = p[1]; m.head = m.yaw = Math.atan2(q[0] - p[0], q[1] - p[1]); m.v = 12 }
-        brains.set(m.id, lap(m, lanes[i % 3]! + rnd(-0.8, 0.8), drill === 'glide' ? rnd(13, 16) : rnd(14, 21)))
+        brains.set(m.id, lap(m, lanes[i % 3]! + rnd(-0.8, 0.8), drill === 'glide' ? rnd(13, 16) : rnd(16.5, 18.2)))
         if (drill === 'laps' && i % 3 !== 2) give(m, from)
       })
       plan.quiet.push({ from, to })
@@ -244,10 +268,13 @@ export function planHalf(inp: HalfInput): HalfPlan {
       return () => {}
     }
     // two who stay out of it by the red line: one stretches, one leans on the boards and watches
-    const lead = Math.max(0, Math.min(3, M.length - 9)), idle = M.slice(M.length - lead)
-    const work = M.slice(0, M.length - lead), flip = rng() < 0.5 ? 1 : -1
+    // and, with a full club out, two pairs in the middle who pass to each other
+    const twos = drill !== 'rush' && M.length >= 13 ? 4 : 0
+    const lead = Math.max(0, Math.min(drill === 'rush' ? 5 : 3, M.length - 9 - twos + (twos ? 1 : 0))), idle = M.slice(M.length - lead)
+    const work = M.slice(0, M.length - lead - twos), pairs = M.slice(M.length - lead - twos, M.length - lead), flip = rng() < 0.5 ? 1 : -1
+    const passers = pairs.length ? passingPairs(pairs, first, from) : null
     idle.forEach((m, i) => {
-      const spot: [number, number] = i === 0 ? [5.5, flip * 38.6] : i === 1 ? [6, flip * -38.8] : [6.5, flip * -31]
+      const spot: [number, number] = i === 0 ? [5.5, flip * 38.6] : i === 1 ? [6, flip * -38.8]  : i === 2 ? [6.5, flip * -31] : i === 3 ? [88, flip * 34] : [88, -flip * 34]
       if (first) { m.x = spot[0]; m.z = spot[1]; m.yaw = Math.PI / 2; m.v = 0 }
       brains.set(m.id, stand(spot[0], spot[1], i === 0 ? () => eye : () => ({ x: spot[0] + 2, z: 0 }), 11))
       body(m.id, from + (first ? -20 : 3.2), to, i === 0 ? 'lean' : 'stretch')
@@ -270,7 +297,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
         if (k === undefined || t < next || t > to - 1) return
         const trio = T[k]!
         if (trio.some((m, j) => busy.has(m.id) || Math.hypot(m.x - 11, m.z - lane[j]!) > 3)) return
-        next = t + rnd(4.1, 4.8)
+        next = t + rnd(3.5, 4.1)
         queue.push(queue.shift()!)
         const mid = trio[1]!, w1 = trio[rng() < 0.5 ? 0 : 2]!, w2 = trio.find((m) => m !== mid && m !== w1)!
         const back2 = rng() < 0.5, end = back2 ? w2 : mid
@@ -310,6 +337,7 @@ export function planHalf(inp: HalfInput): HalfPlan {
     settle()
     let next = from + (first ? 0.3 : 2.8), a = rng() < 0.5 ? 0 : 1
     return (t) => {
+      passers?.(t)
       const q = Q[a]!, m = q[0]
       if (!m || t < next || t > to - 0.8) return
       const s = sideOf[a]!, [x, z] = slot(0, s)

@@ -14,6 +14,8 @@ export interface Spot { x: number; z: number; ax: number; az: number; wide: numb
 export interface LightState {
   /** 0 = the lights as in play, 1 = the house is dark. */
   dark: number
+  /** The seats and the signs, when they do not go with the lamps (else `dark`): they come back a breaker at a time. */
+  bowl?: number
   /** The projected picture: how strong, how far through its programme (s). */
   picture: number
   s: number
@@ -24,7 +26,7 @@ export interface HouseDials {
   /** The lamps that become moving spots. */
   banks: THREE.SpotLight[]
   /** The building's dimmer (Rink3dRenderer.setHouse); it also sets every lamp's own strength, so it goes first. */
-  house: (k: number, club: THREE.Color, turn: number) => void
+  house: (k: number, club: THREE.Color, turn: number, bowl: number, ice: number) => void
 }
 
 const RIG_Y = 84, BEAMS = 10
@@ -147,7 +149,7 @@ void main() {
   }
 
   update(s: LightState): void {
-    this.house(s.dark, s.s)
+    this.house(s.dark, s.s, s.bowl, s.picture)
     this.u.uOn.value = s.picture
     this.u.uS.value = s.s
     this.group.children[0]!.visible = s.picture > 0.003
@@ -185,9 +187,9 @@ void main() {
   }
 
   /** The house: every light down together (`k` 0 = as in play). */
-  private house(k: number, s: number): void {
+  private house(k: number, s: number, bowl = k, ice = 0): void {
     const left = 1 - k
-    this.d.house(k, this.club, s * 0.5)
+    this.d.house(k, this.club, s * 0.5, bowl, ice)
     if (k < 0.02) this.d.banks.forEach((l, i) => {
       const w = this.was.banks[i]!
       l.intensity = w.i; l.angle = w.a; l.penumbra = w.p; l.color.copy(w.c); l.position.copy(w.at); l.target.position.copy(w.to); settle(l)
@@ -199,7 +201,7 @@ void main() {
   /** Everything as it was. */
   end(): void {
     this.house(1e-9, 0)
-    this.d.house(0, this.club, 0)
+    this.d.house(0, this.club, 0, 0, 0)
     this.group.removeFromParent()
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose() } })
     this.u.tCrest.value?.dispose()

@@ -44,6 +44,19 @@ export function teamInk(colors: { primary: number; secondary: number }): Colors 
   return { main: hex(main), alt: hex(luminance(alt) > 0.85 ? 0x2a3550 : alt), edge: hex(edge), on: luminance(main) > 0.42 ? '#0b0f18' : '#ffffff' }
 }
 
+const apart = (a: string, b: string): number => {
+  const v = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), p = v(a), q = v(b)
+  return Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!)
+}
+/** The visitors' colours next to the home club's: two clubs in the same colour (gold and gold) and they show their second one. */
+export function awayInk(home: { primary: number; secondary: number }, away: { primary: number; secondary: number }): Colors {
+  const h = teamInk(home), a = teamInk(away)
+  if (apart(h.main, a.main) > 90) return a
+  const other = a.main === hex(away.primary) ? away.secondary : away.primary, main = luminance(other) < 0.02 ? 0x14171d : other
+  if (apart(h.main, hex(main)) <= 90) return a
+  return { main: hex(main), alt: a.main, edge: luminance(main) > 0.35 ? hex(main) : a.edge, on: luminance(main) > 0.42 ? '#0b0f18' : '#ffffff' }
+}
+
 /** A club's colours as the graphics' custom properties. */
 const vars = (c: Colors): CSSProperties => ({ '--bc-team': c.main, '--bc-alt': c.alt, '--bc-edge': c.edge, '--bc-on': c.on }) as CSSProperties
 
@@ -152,7 +165,7 @@ export function Scorebug(props: {
 /* ─────────────────────────── graphics ─────────────────────────── */
 
 function colorsFor(ctx: BroadcastContext, side: 'home' | 'away'): Colors {
-  return teamInk(side === 'home' ? ctx.homeColors : ctx.awayColors)
+  return side === 'home' ? teamInk(ctx.homeColors) : awayInk(ctx.homeColors, ctx.awayColors)
 }
 
 export function ArenaTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {

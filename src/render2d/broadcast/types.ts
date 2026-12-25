@@ -205,7 +205,7 @@ export interface BroadcastPlan {
   /** Length of the open in wall ms (skippable). */
   pregameMs: number
   /** Additive: the 3D view is to run its show behind the graphics (render3d/pregame). */
-  show?: { length: 'full' | 'short' | 'key'; rookie?: { id: string; side: 'home' | 'away' } }
+  show?: { length: 'full' | 'short' | 'key'; rookie?: { id: string; side: 'home' | 'away' }; /** When each graphic is up (s) and the men it is about. */ cards?: Array<{ at: number; hold: number; ids: string[] }> }
   /** Everything after puck drop, keyed by game absT. */
   game: PresentationCue[]
 }
