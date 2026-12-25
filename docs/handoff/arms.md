@@ -75,3 +75,5 @@ ran on past the knob and pulled the stick feet after it. And the top glove sat s
 (`HANGS`, athlete.ts). Now only the shift toward the short arm is eased, a glove goes along with the shaft (`Eased.carry`), and the whole of its
 push has one limit (`LAST_WORD.glove`). The shaft's ROLL is not carried: it jumps where one clip takes over from another, and carried it threw
 both wrists half a foot in one picture (hand jerks 0.2 -> 19 a minute: always run `jank-meter.mjs` after a change here, not only `stick-snap.mjs`).
+
+**A bench man's arm on its way down from the boards** (`PASS` in benchArms.ts): turned to watch, his inner arm has no room on the boards and is drawn part of the way down to hanging. Only the two ends of that way were clear of him; half way his glove was in his belly (all five leaning men of a side at once). It now goes out to its own side until it is clear.

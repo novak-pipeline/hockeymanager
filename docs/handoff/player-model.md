@@ -167,6 +167,7 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   `arms.mjs` (two games, about 4 minutes, draws nothing) -> `sleeve_poses.py ... 30` -> `sleeves.py prep` -> `sleeve_sim.py`
   with `HANG="150 0 7"` -> `trunk.py poses 30`, `prep plain` -> `sleeve_sim.py` with `HANG="130 0 7"` -> `bake.sh`.
 - Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `cuff.py`, `belly.py`, `relight.mjs`.
+- A lump beside the head for a few pictures (seed 12, p18, 34.02): poses are chosen by where the arm points, not by its twist, and the two hardest-folded ones (6, 31) moved the cloth 1.6 ft to undo their own. `cuff.py` now holds every move under half a foot (`FOLD`, `FURTHEST`) and leaves pose 31 out (`PLAIN`; the number belongs to THIS hanging). Arms standing more than 0.35 ft further out than the plain sleeve: 84 -> 0 of 21,290 in play. Files: owner-round14.
 - `belly.py`: men leaning on the boards bend 68 degrees and their front went through itself (torn bands). It takes the slack out of the one hung pose that is badly crossed (27: 135 triangles, now 0). Doing the same to all strongly bent poses was tried and dropped: skaters use those in play and lost half their crest. Files: owner-round13b.
 - `pits.py`: sleeve and trunk are hung apart and added up in the shader; under the arm the sum went through itself. It takes the sum in 900
   real poses, irons it there, and fits the stored poses to that. It also sews his armhole's seam, which is open by a hair.

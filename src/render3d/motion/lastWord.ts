@@ -199,7 +199,7 @@ interface Man { trunk: EasedPose[]; head: Settled; short: Eased; /** the stick a
 export interface PassWord { quick: number; left: number; at: { x: number; z: number }; go: { x: number; z: number } }
 
 /** Where his gloves sit on the stick, in the stick's own frame: noted before something turns the stick out of his hands. */
-export interface Kept { q: THREE.Quaternion; on: Partial<Record<Side, { spot: THREE.Vector3; turn: THREE.Quaternion }>> }
+export interface Kept { q: THREE.Quaternion; /** the stick does not come in to him (the puck is on it) */ still?: boolean; on: Partial<Record<Side, { spot: THREE.Vector3; turn: THREE.Quaternion }>> }
 /** A palm further off the shaft than this has let go of it: that is no hold to keep (ft). */
 const KEEP_FT = 0.3
 /** How far such a hold comes in to the arm that falls short (ft). */
@@ -368,6 +368,7 @@ export class LastWord {
     }
     // (brought in over a turned stick the top forearm comes across his chest: only so far)
     if (kept && short.length() > KEPT_IN_FT) short.setLength(KEPT_IN_FT)
+    if (kept?.still) short.setScalar(0)
     // (only this shift is eased, and as gently as a hand: the ends of the stick were above. Easing the whole stick here, and each wrist after it at
     // half its push, left the glove up to a foot behind a stick that swung hard)
     const came = V().copy(m.short.step(short, dt, LAST_WORD.wrist * handQuick))

@@ -139,3 +139,7 @@ time knowing when he is down (`lowOf`, `planSteps(tr, low)`): a turn that starts
 quicker than `FOOTWORK.knees`. `kneeTurn` draws the push: the far skate comes up under him and stands still on the ice, he goes round the
 other knee, head and shoulders ahead. Left as it was: a hard push begun standing that drops into the butterfly half way round (12 of them in
 three games go over 60 degrees after he is down, at most 292 a second): that push was made off a planted skate.
+
+**Do goalies hover?** No. pregame-feet.mjs took a pad for 0.35 ft under the knee bone and read 0.28 to 0.30 ft "up" when he was on his pads. It now measures the drawn legs of a goalie. Measured so (match screen, fixture 3 with the rookie, 60 a second): at most 0.12 ft in the warm-up (p21 22.9, on his pads, not seen in the picture), 0.09 ft in play (seed 12, 60-160 s). On his knees he rests 0.07 ft over the ice, which the half-inch line still counts. Under the ice: 0.27 ft for a moment as he goes down (p21 11.97 in the warm-up), 0.14 ft in play.
+
+**How deep he crouches** (`Track.deep`, `CROUCH` in night.ts) is its own thing beside `ready` (how promptly his feet answer): all the way down with the puck within 28 ft of his net, nearly up (`WATCH`) from 60 ft on, and all the way down from 0.75 s before any shot at his end. Before, any puck within 72 ft had him all the way down, and he spent 89% of live play at one height. Over four games all 272 shots and goals found him down (0.99 or more).

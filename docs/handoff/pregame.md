@@ -202,3 +202,17 @@ Job 6's jerk meter found it (seed 3, `jank-meter.mjs --seed=3 --windows=3 --secs
 - The hand went from the rail to the shaft in 0.14 s; it takes 0.4 s now.
 Test: nothing of his thrown harder than 150 m/s² over the whole climb (climb.test.ts). A man standing by the boards far from his bench skates to it first (`CLIMB_NEAR_FT`; seed 42, 447.5 s).
 Left: a man who leaves in the middle of a pass or a shot drops that pose in one picture (seed 3, 2157.0 s p29); the first picture of climbing off still moves an elbow up to 15 cm.
+
+### The stick's lift and the reach for the rail (2026-12-25)
+Going off, the stick went from the ice to behind him in 0.1 s. He begins 5 ft from the boards now, 0.3 s before the climb's own clock (`CLIMB.fromS`), and blends in over 0.45 s. The keys had been searched on the bare test rig, whose arms and shins are longer than the drawn man's; stick, skates and knees were searched again with the drawn man's lengths, and climb.test.ts checks both bodies.
+`LastWord` works on a climbing man too now (it only watched before), so part of the gain is its limit on the hand and not the keys.
+Seed 23, hands: 547 to 186 m/s² (right, stepping off), 660 and 591 to under 165 (left); 3.37 to 2.75 a minute over the 3 x 20 s. Left: forearms up to 205.
+Coming on, the pair of 197 and 192 at the landing was `LastWord` cutting into a hand that was smooth already: it only watches a man coming on now, and limits one going off (seed 23: under 130 with both legs at once, 132 stepping over).
+
+### Two officials as one striped shape (2026-12-25)
+An official skating past another only leaned off him when already near. Now each goes round the rest of the crew as he goes round players, 4.5 ft wide (`CREW_PASS_FT`, `OnIce.room`), except round one who stands where he is going himself. Seeds 12, 7 and 23, 20 to 140 s: closer than 3 ft 14 times (8.3 s) before, once right through each other; 3 times (2.5 s) after, never nearer than 2.3 ft. Left: two who come to stand side by side (seed 23, 115 to 118 s).
+
+### Officials against players: they see it coming (2026-12-25)
+The hunter's first fault: an official inside or on top of a player. He asked for 2.8 ft between middles, looked along one straight line, and did not know the boards: he dodged into them and was skated through. `crewWay.ts`: once a picture everybody's place over the next 1.5 s is worked out (`lookAhead`; a man on his way to the bench or over its boards from `benchWay`), and each official tries 65 ways to skate, no harder than he can push and with the boards where they are, and takes the one nearest to what he wanted that leaves 5 ft to a player and 7 to the puck. Clear way: nothing changes. On the last 14 ft to the dot the linesman asks for 2.8 ft only (the centres wait there; with 5 he stood off until the drop).
+Meters in the round's scratch: contacts = chest to chest under 2.5 ft; drops = how long before the drop he is at the dot.
+Seeds 83, 104, 117, 12, 58, 31, 205 and 9, 10.25 minutes, same starts: 44 contacts (13.3 s) before, 8 (2.1 s) after; on the last four, not tuned on, 17 to 4. Within 6 ft of the puck 8% of live play before, 2.4% after. At the dot 2.1 to 5 s before the drop (2.0 to 6.4 before). Left: seed 31, 1860.5 s (0.2 ft, p43) and seed 58, 666.9 s (0.3 ft, p34).
