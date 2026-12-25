@@ -14,7 +14,7 @@ import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, per
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildBoxWallCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
-import { panelColour, Scoreboard, type BoardClubs, type BoardScorer } from './scoreboard'
+import { panelColour, Scoreboard, type BoardClubs, type BoardGuest, type BoardScorer } from './scoreboard'
 import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
@@ -277,8 +277,8 @@ export class Arena {
       this.ribbonTex.needsUpdate = true
     }
     for (const b of this.benchBanners) {
-      const club = b.home ? this.homeColor : this.awayColor, logo = b.home ? this.homeLogo : this.awayLogo ?? null
-      b.tex.image = b.box ? buildBoxWallCanvas(this.boxColour(b.home), logo) : buildBenchBannerCanvas(club, logo)
+      const logo = b.home ? this.homeLogo : this.awayLogo ?? null
+      b.tex.image = b.box ? buildBoxWallCanvas(this.boxColour(b.home), logo) : buildBenchBannerCanvas(new THREE.Color(this.boxColour(b.home)).getHex(), logo)
       b.tex.needsUpdate = true
     }
     const lit = panelColour(this.homeColor, this.crowdColours.homeAccent)
@@ -1498,6 +1498,8 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     this.board.group.position.set(0, 62, 0)
     this.ceiling.add(this.board.group)
   }
+  /** What the scoreboard shows in place of the score, before a game (pregame/boardShow.ts); null = the score again. */
+  setBoardGuest(g: BoardGuest | null): void { this.board?.setGuest(g) }
   private board: Scoreboard | null = null
   private house: HouseLights | null = null
   private nearSide: NearSide | null = null

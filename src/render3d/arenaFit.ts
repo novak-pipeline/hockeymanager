@@ -501,7 +501,7 @@ export function buildRinkside(light: StandLight): THREE.Group {
       white.push(new THREE.BoxGeometry(0.62, 0.22, 0.06).translate(x + 0.24, 6.1, BENCH_Z + 5.4).toNonIndexed()) // (taped blades)
     }
     // end walls, so a bench is a room and not a plank
-    for (const e of [-1, 1]) dark.push(box(0.35, 4.4, 5.6, cx + e * 15.2, 2.2, BENCH_Z + 3.3))
+    for (const e of [-1, 1]) pad.push(box(0.35, 4.4, 5.6, cx + e * 15.2, 2.2, BENCH_Z + 3.3).toNonIndexed())
   }
   // between the boxes: the table, its skirt, the screens turned from us, a lamp each
   const zt = -(RINK_HALF_W + 1.55)
