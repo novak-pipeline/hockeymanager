@@ -6,14 +6,14 @@ import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
 
-/** Rest pose, ft: the middle of each oval and its two half axes. */
+/** Rest pose, ft: the middle of each oval and its two half axes. Wider than the gap, or the arena shows through in a pale line beside it. */
 export const WEB = [
-  { at: [0.44, 2.84, 0.50], along: [-0.16, -0.14, 0.15], across: [0.027, -0.08, -0.053] },
-  { at: [0.58, 2.68, 0.27], along: [-0.125, -0.21, 0.09], across: [0.053, -0.053, -0.067] },
+  { at: [0.44, 2.84, 0.50], along: [-0.176, -0.154, 0.165], across: [0.043, -0.127, -0.084] },
+  { at: [0.58, 2.68, 0.27], along: [-0.125, -0.21, 0.09], across: [0.072, -0.072, -0.091] },
 ] as const
 const ROUND = 10
 /** Where on the gear sheet the laces are painted: middle and half size (u, v up). */
-const LACED = { at: [0.958, 0.6315], half: [0.022, 0.0075] } as const
+const LACED = { at: [0.958, 0.6315], half: [0.0235, 0.0098] } as const
 
 /** His gear with the web in it: `today` itself is left alone. Two sides, so it shows from the back too. */
 export function withWeb(today: AthleteTemplate): AthleteTemplate {
