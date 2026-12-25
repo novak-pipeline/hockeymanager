@@ -27,14 +27,19 @@ Max: "undulate like they're trying to avoid the other player ... rocking back an
 
 Outcomes are untouched: 12 games (seeds 7300-7311) before and after have the same results, events and skater positions, leaving out the carried puck's spot and where a shot is drawn from. So goals, shots and speeds cannot have moved, and the realism ledger was not run.
 
+**On film** (seed 3, the same seconds before and after, close, broadcast and Director, 60 a second; near a man p15 2656.1, p2 3090.3, p42 2540.9; open p24 660.6, p31 3483.0). Near a man the puck no longer sweeps across him and his chest no longer goes with it: he takes one side and holds it. In p2's turn his chest went 3.2 ft from one side of his spot to the other before, 1.4 ft after. In the open the change is small, and p31 looks the same. Times are the browser's: the same seed is another game in Node (`carries.mjs` finds long carries in the page itself).
+
 **Still weak.**
-- Not seen on screen. The numbers are a 60-a-second copy of the renderer's sums, not the drawn bones (the skating core's springs and the room check are left out). Look at it first when rendering is allowed.
+- The table above is a 60-a-second copy of the renderer's sums. The drawn bones were counted after the fix only (`carrier-rock.mjs`, seed 5, 97 s of carrying: chest turns 3.9 rocks a minute near, 18.6 open; this counts smaller turns and the stride too, so it does not compare with the table). The same count before the fix ran out of time, and the choppy pace was not measured.
+- In the open he still moves with the puck: less than before, not gone.
+- The hips can drop and spring back in a turn (seed 3, 3091.2 s, p2: 0.75 ft down and up in half a second, with the turn's pull already small, no stand-off under way). In that turn it is there after the fix and not before it. The hunter counts the same kind of dip on the base without this fix, 5.9 a minute (seed 12), so the fix does not invent it, but whether it makes it more frequent is not measured. Cause not known.
 - The puck still goes to and fro 6 times a minute near a man: mostly the moments where it must be on the sim's spot (just caught, about to pass or shoot, a deke), where the sim's own wobble (`bladePoint`, +-0.7 ft) shows.
 - His decisions are as they were. He still thinks again every 0.25 s, and his speed goes up and down (14.8 speed rocks a game near a man, 9.6 open, seeds 5000-5019). Making him commit to one move there changes results, so it needs the realism ledger.
 
 **Measure it again.**
 - `CR=1 CR_GAMES=12 CR_FROM=140 [CR_SPLIT=1] npx vitest run src/render3d/carrierRock.measure.test.ts` (what is drawn; CR_SPLIT leaves each part out in turn)
 - `CS=1 CS_GAMES=20 npx vitest run src/engine/agent/carrierSway.measure.test.ts` (the engine's path, speed and facing)
+- `R3D_PORT=5210 node scripts/dev/render3d-harness/carrier-rock.mjs --seed=5 [--chop=1]` (the drawn bones)
 - Guards: `src/render3d/carryAside.test.ts`, `src/engine/agent/puckSway.test.ts`
 
 ## Task 2: breakouts
