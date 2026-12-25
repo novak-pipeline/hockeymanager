@@ -1,5 +1,6 @@
 // The moment a hit lands, picture by picture: does the man hit flash into another pose for a picture and back, and how fast do the two come in?
-//   R3D_PORT=5209 node scripts/dev/render3d-harness/hit-hand.mjs --seed=117 [--from=3040 --to=3100] [--max=30] [--choppy=1]
+//   R3D_PORT=5209 node scripts/dev/render3d-harness/hit-hand.mjs --seed=117 [--from=3040 --to=3100] [--max=30] [--choppy=1] [--fouls=1: the stick fouls instead]
+//        [--trace=-0.02,0.02: hands, heel and knob, and what each step of the drawing does to the stick between these seconds]
 //        [--film=<prefix> --at=3095.6 [--span=0.4] [--gap=0.1: seconds between stills] [--views=game,close]]   (draws: only with a render slot)
 //   flash    the most a joint of his jumps away and comes back within 4 pictures (ft, against his hips); jump: the most one moves in a picture
 //   by / on  the fastest each of the two skates, -1.4..+1.4 s; add: with how much of it over the play's own speed for him
@@ -39,7 +40,7 @@ for (const k of todo) {
     if (tr) for (const [o, m] of [[R.hitPhys, 'begin'], [R.hitPhys, 'afterApply'], [R, 'inertialize'], [R, 'wallContact'], [R, 'groundStick'], [R, 'stickOffBoards'], [R, 'skatesDown'], [R.lastWord, 'step']]) {
       const f = o[m].bind(o)
       o[m] = (a, ...rest) => {
-        const on = find(h.on), mine = on && (a === on || a === on.rig || m === 'wallContact') && Math.abs(R.clockPos - h.t) < 0.025
+        const on = find(h.on), mine = on && (a === on || a === on.rig || m === 'wallContact') && R.clockPos - h.t > tr[0] - 1e-3 && R.clockPos - h.t < tr[1]
         const at = () => { on.rig.root.updateMatrixWorld(true); const e = on.rig.bones.stick.matrixWorld.elements; return [e[12] - on.rig.root.position.x, e[13], e[14] - on.rig.root.position.z].map((x) => x.toFixed(2)).join(' ') }
         const was = mine && at(), out = f(a, ...rest)
         if (mine) steps.push(`${(R.clockPos - h.t).toFixed(3)} ${m} ${was} > ${at()} turn ${(on.wallTurn ?? 0).toFixed(2)}`)
@@ -85,7 +86,7 @@ for (const k of todo) {
         shot = u
       }
     }
-    const trace = tr ? fr.filter((a) => a && Math.abs(a.u) < 0.07).map((a) => [a.u, ...a.j[2], ...a.j[3], ...a.j[10], ...a.j[11]].map((x) => +x.toFixed(2)).join(' ')).concat(steps) : null
+    const trace = tr ? fr.filter((a) => a && a.u > tr[0] - 0.05 && a.u < tr[1] + 0.05).map((a) => [a.u, ...a.j[2], ...a.j[3], ...a.j[10], ...a.j[11]].map((x) => +x.toFixed(2)).join(' ')).concat(steps) : null
     delete window.__yaw
     const D = (a, q) => Math.hypot(...a.map((x, i) => x - q[i]))
     let flash = 0, fAt = 0, jump = 0, jAt = '', by = 0, on = 0, add = 0, near = 99, deep = 0
@@ -106,11 +107,12 @@ for (const k of todo) {
     })
     const r = (x) => +x.toFixed(2)
     return { row: { t: r(h.t), foul: h.foul, kd: h.knockdown, pin: h.pinned, flash: r(flash), fAt, jump: r(jump), jAt, by: r(by), on: r(on), add: r(add), near: r(near), deep: r(deep) }, pics, trace }
-  }, { k, film: !!film, views, span, choppy, tr: f('trace', '') === '1', gap: Number(f('gap', 0)) })
+  }, { k, film: !!film, views, span, choppy, tr: f('trace', '') ? f('trace', '').split(',').map(Number) : null, gap: Number(f('gap', 0)) })
   if (got.trace) console.log(got.trace.join('\n'))
   rows.push(got.row); console.log(JSON.stringify(got.row))
   views.forEach((v) => got.pics.filter((x) => x[0] === v).forEach(([, d], j) => writeFileSync(`${film}${todo.length > 1 ? '-' + Math.round(got.row.t) : ''}-${v}-${String(j + 1).padStart(3, '0')}.jpg`, Buffer.from(d.slice(d.indexOf(',') + 1), 'base64'))))
 }
 const q = (k, s) => { const v = rows.map((r) => r[k]).sort((a, c) => a - c); return v[Math.min(v.length - 1, Math.floor(v.length * s))] }
+console.log('one-picture poses (a joint 0.5 ft away and back within 4 pictures):', rows.filter((r) => r.flash >= 0.5).length, 'of', rows.length, 'hits:', rows.filter((r) => r.flash >= 0.5).map((r) => r.t).join(' '))
 if (rows.length > 2) for (const k of ['flash', 'jump', 'by', 'on', 'add', 'near', 'deep']) console.log(k, 'p50', q(k, 0.5), 'p90', q(k, 0.9), 'max', q(k, 0.999), 'min', q(k, 0))
 await b.close()

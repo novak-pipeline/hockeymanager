@@ -1702,7 +1702,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     // (not over a hit: the physics starts from the pose he was drawn in, and the skating pose laid back over it held his legs and trunk out of his fall)
     if (this.coreShare(pose) > 0 && !this.hitPhys?.isActive(r)) this.core.restore(r)
+    // (while a blow has his arms the two gloves do not say which way the stick points: they came together and it jumped round him)
+    const blow = this.hitPhys?.share(r) ?? 0, st = r.bones.stick
+    if (blow > 0) { this.gV.copy(st.position); this.gQ.copy(st.quaternion) }
     r.fitHeldStick()
+    if (blow > 0) {
+      st.position.lerp(this.gV, blow); st.quaternion.slerp(this.gQ, blow)
+      r.bones.stick_blade.position.copy(st.position)
+      st.updateMatrixWorld(true); r.bones.stick_blade.updateMatrixWorld(true)
+    }
     r.settleTwist()
   }
   // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
