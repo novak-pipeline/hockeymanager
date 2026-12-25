@@ -326,6 +326,7 @@ Open: `need` still takes the drawn speed, not the engine's; a skate can still ju
   Quick leans 1.06 -> 0.80 a man-minute on the tuned replays, nothing worse on seed 64. Hard to see.
 - With the climb over the boards (e8d6f00f) hand jerks are higher on every seed (64: 3.5 -> 6.2, 5: 1.3 -> 6.3, 23: 1.0 -> 2.8, 11: 1.0 -> 4.6 a minute).
   Nearly all of it is 196.6 then 191.9 at the switch from arriving to play. Compare skating with `jank-meter.mjs --joint=hand`, which names each one.
-- Clip-through, seed 58: skaters 0.97 -> 0.71% of their frames; goalies 2 of 735 -> 332 of 1599. Read the two apart.
+- Clip-through, seed 58: skaters 0.97 -> 0.71% of their frames. What the meter calls "goalie" (2 of 735 -> 332 of 1599) are men the core does not
+  drive: 329 of 331 were climbing the boards (job 6 found it; job 8 has it). The real goalies: 0.
 - **Restart the harness server after every merge.** With HARNESS_NO_HMR=1 it went on serving an old climb.ts next to new files, and two
   verdicts were given on that mix.

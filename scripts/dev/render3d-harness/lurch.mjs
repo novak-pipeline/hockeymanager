@@ -12,11 +12,14 @@ const S = { from: +opt('from', 20), secs: +opt('secs', 90), pace: opt('pace', '6
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--mute-audio'] })
 try {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } })
+  await p.addInitScript(() => performance.setResourceTimingBufferSize(5000))
   p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 200)))
   stopOnStandIn(p)
   await p.goto(`http://localhost:${port}/?hud=0&arena=0&w=320&h=200&seed=${opt('seed', '12')}&engine=agent&model=owner&t=0.0002${opt('q', '') ? '&' + opt('q', '') : ''}`, { timeout: 180000 })
   await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 150000 })
   await realBody(p)
+  // (--set={"rest":[0.85,0.5]}: the core's numbers tried without a restart)
+  if (opt('set', '')) await p.evaluate(async (x) => { const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /motion\/core\.ts/.test(n)); Object.assign((await import(u)).CORE, x) }, JSON.parse(opt('set', '')))
   console.log(await p.evaluate((S) => {
     const R = window.__r3d, V = R.camera.position.constructor, at = (o) => new V().setFromMatrixPosition(o.matrixWorld)
     R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.adaptQuality = () => {}

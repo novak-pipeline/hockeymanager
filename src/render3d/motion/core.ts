@@ -70,6 +70,10 @@ export const CORE = {
   weaveFt: 0.5,
   /** How slowly he goes down into a harder pace and comes up out of it (half-life, s). */
   seatS: 0.4,
+  /** The deepest he sits while he skates (hips over his ankles, share of a straight leg), and how softly he comes to it (ft). */
+  sit: [0.6, 0.1],
+  /** Riding between his pushes he stands up out of his seat: by this share of it, and this slowly (half-life, s). */
+  rest: [0.65, 0.4],
   /** How far his back goes down into each push (rad), and by when in the push it is up again (0..1 of the stride). */
   beat: [0.06, 0.7],
   /** A skate left this far behind his hips begins to come along on its toe, and by the second he has no weight on it (ft): it does not pull him down to it. */
@@ -192,6 +196,8 @@ interface Man {
   turn: Spring
   need: Spring
   /** How deep he sits to it and how far his back is over (0..1): his legs change with every push, this over a few strides. */
+  /** How long he has been riding without a push, as it shows in his legs (0..1). */
+  rest: Spring
   seat: Spring
   /** How far he is down from standing to skating (0..1), as slow as his seat. The curve is taken before the wait: after it, it made the slow way down quick again. */
   down: Spring
@@ -323,7 +329,7 @@ export class SkatingCore {
       const seed = seedOf(i.id)
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
-        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
+        vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
         at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
@@ -391,7 +397,11 @@ export class SkatingCore {
     const work = go * s.down[0] * (1 - stop)
     // (his own seat, less of it in a crossover: the crossing leg needs the room; in the first steps he has yet to get down to it)
     const own = spring(s.gaitW, SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'start') ? 0.6 : SIDES.some((h) => s.legs[h].u >= 0 && s.legs[h].kind === 'under') ? 0.8 : 1, 0.12)
-    const lowHip = mix(Math.min(postureHip(p, legFt), legFt * 0.965), legFt * mix(mix(0.84, 0.72, seat), mix(gait.hip[0], gait.hip[1], seat), own), work * (1 - back))
+    // (riding between pushes he stands: the bend of his posture is enough, his seat, the glide's own and his low habit let go)
+    const up = CORE.rest[0] * s.rest[0] * go
+    // (only ever up: on the puck his posture alone is lower than an easy seat)
+    const ready = Math.min(postureHip(p, legFt), legFt * 0.965), seated = legFt * mix(mix(0.84, 0.72, seat), mix(gait.hip[0], gait.hip[1], seat), own), sat = work * (1 - back)
+    const lowHip = mix(ready, seated, sat) + up * sat * Math.max(0, ready - seated)
     const half = shape('half') + S.wide * (0.4 + 0.6 * go) + i.ask.width * 0.5 + s.stance.half * (1 - go)
     const stagger = shape('stagger') * (1 - striding) + s.stance.stagger * (1 - go)
 
@@ -421,7 +431,11 @@ export class SkatingCore {
     const hx = wx + spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.13 * idle + i.ask.side, 0.065, EASE.ft)
     const hz = wz + spring(s.hz, leanZ * H * (1 - CORE.feetShare) * (stop > 0.2 ? 0.85 : 1) - 0.68 * Math.sin(lean) + i.ask.ahead, 0.075, EASE.ft)
     const pelvis = s.pelvis[0] + open * legsGive * (1 - carve) - LEAD.hips * s.turn[0] + stop * way.pelvis * (1 - plough * 0.8) * s.stopSide + clamp(i.ask.hips, -1.05, 1.05)
-    let hy = spring(s.hy, Math.min(s.top, lowHip + d.skate - shape('drop') - S.low * (0.35 + 0.65 * go) * (1 - 0.8 * work * own) + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ)), 0.06, EASE.ft)
+    // (his seat, his stride, his own habit, a deke or a pass and the lean each let him down, and nothing held the sum: he ended up kneeling.
+    // Near the deepest a skater sits, what more they ask counts for less and less. A stop is its own seat.)
+    const sits = lowHip - (shape('drop') + S.low * (0.35 + 0.65 * go) * (1 - 0.8 * work * own)) * (1 - up) + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ)
+    const spare = sits - legFt * CORE.sit[0], held = sits - spare + (spare + Math.hypot(spare, CORE.sit[1])) / 2
+    let hy = spring(s.hy, Math.min(s.top, d.skate + mix(held, sits, clamp(stop, 0, 1))), 0.06, EASE.ft)
     hy = Math.min(hy, legFt * 0.985 + d.skate)
 
     const B = rig.bones
@@ -860,6 +874,9 @@ export class SkatingCore {
     // (his back and his hips do not follow every push and every rest between: a stop holds what he had)
     spring(s.seat, i.set || s.stopping ? s.seat[0] : work, CORE.seatS)
     spring(s.down, i.set || s.stopping ? s.down[0] : sm(work * 1.5), CORE.seatS)
+    // (riding is not work: the drag of his speed kept him down in his seat long after the last push. A stop or a turn
+    // begins from where he is: cut off at their pace, he dropped a quarter of a foot in a tenth of a second)
+    spring(s.rest, i.set || s.stopping ? s.rest[0] : s.back || s.carve[0] > 0.4 || SIDES.some((h) => s.legs[h].u >= 0) ? 0 : 1, CORE.rest[1])
     // the way he goes, as his hips can push it: ahead of him, or heels first, never square across himself
     const heading = clamp(fold, -0.9, 0.9)
     const e = clamp(s.need[0], 0, 1)
