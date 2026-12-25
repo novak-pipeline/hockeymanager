@@ -48,8 +48,8 @@ function frameXY(x: THREE.Vector3, y: THREE.Vector3, out = new THREE.Quaternion(
 const SHAFT_FRAME = frameYZ(HOLD.shaft, new V3(-1, 0, 0)).invert()
 
 /** His pad in the frame of its shin (goaliePads.ts): half its width, back to front, foot to top; `hand` = half a glove's thickness, `board` = the same for the blocker, `most` = the furthest a hand is moved. */
-export const SLAB = { half: 0.45, back: 0.2, front: 0.54, low: -1.3, top: 1.3, hand: 0.36, board: 0.5, most: 0.75 }
-const _c = new THREE.Vector3(), _p = new THREE.Vector3(), _iq = new THREE.Quaternion()
+export const SLAB = { half: 0.45, back: 0.2, front: 0.54, low: -1.3, top: 1.24, hand: 0.52, board: 0.6, most: 0.85 }
+const _p = new THREE.Vector3(), _iq = new THREE.Quaternion()
 const ease = (t: number): number => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k) }
 /** How far the hand whose middle is `c` moves out past the outer edge of its own pad, so that it is beside it and not in it. */
 export function offPad(k: 'L' | 'R', c: THREE.Vector3, knee: THREE.Vector3, shin: THREE.Quaternion): THREE.Vector3 {
@@ -177,11 +177,6 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
     lastReach[k === 'L' ? 'wristL' : 'wristR'] = w.normalize().angleTo(new V3(0, -1, 0).applyQuaternion(turn))
     put(`hand_${k}`, `forearm_${k}`, turn, wrist)
   }
-  // his hands stay outside his pads: a pad is a stiff slab that stands well over the knee, and a hand hanging beside a bent leg
-  // would be in it (the shapes with a leg turned to the other side keep the hands of the first)
-  gw.add(offPad('L', _c.copy(HOLD.pocket).applyQuaternion(gq).add(gw), at.shin_L!, q.shin_L!))
-  hw.add(offPad('R', _c.copy(HOLD.board).applyQuaternion(bq).add(hw), at.shin_R!, q.shin_R!))
-  bq = blockTurn(hw, s)
   arm('L', gw, gq, s.glove.e)
   arm('R', hw, bq, s.block.e)
 
@@ -227,4 +222,30 @@ function blockTurn(w: THREE.Vector3, s: Shape): THREE.Quaternion {
     q = frameYZ(free.clone().lerp(on, s.ice).negate(), n).multiply(SHAFT_FRAME)
   }
   return q
+}
+
+/** Hip joint to the side of his middle, thigh and shin, as his figure has them (ft). */
+const LEG = { side: 0.444, thigh: 1.442, shin: 1.182 }
+/**
+ * A shape with its hands clear of its pads: a pad is a stiff slab that stands well over the knee, and a hand hanging beside a bent
+ * leg would be in it (a shape turned to its other side keeps the hands of the first). Done once for every pose a night is planned
+ * from, not on the moving man, so a hand goes smoothly from one clear place to the next. A hand that meets the puck (`c`) stays.
+ */
+export function clearHands(s: Shape): Shape {
+  const hips = new THREE.Quaternion().setFromEuler(new THREE.Euler(s.hipR[0], s.hipR[1], -s.hipR[2], 'YXZ')), out: Partial<Record<'glove' | 'block', HandShape>> = {}
+  for (const k of ['L', 'R'] as const) {
+    const name = k === 'L' ? 'glove' : 'block', h = s[name]
+    if (h.c >= 0.5) continue
+    const hip = new V3((k === 'L' ? 1 : -1) * LEG.side, 0, 0).applyQuaternion(hips).add(v(s.hip)), a = v(s[k].a), knee = new V3()
+    bend(hip, a, LEG.thigh, LEG.shin, v(s[k].k), knee)
+    if (knee.y < 0.56) { knee.y = 0.56; knee.sub(hip).setLength(LEG.thigh).add(hip); a.sub(knee).setLength(LEG.shin).add(knee) }
+    const shin = frameYZ(knee.clone().sub(a), v(s[k].f)), p = v(h.p)
+    for (let pass = 0; pass < 2; pass++) {
+      const turn = k === 'L' ? handTurn(h) : blockTurn(p, s), middle = (k === 'L' ? HOLD.pocket : HOLD.board).clone().applyQuaternion(turn).add(p)
+      const x = offPad(k, middle, knee, shin).clone(), y = offPad(k, p, knee, shin)
+      p.add(x.lengthSq() > y.lengthSq() ? x : y)
+    }
+    out[name] = { ...h, p: [p.x, p.y, p.z] }
+  }
+  return { ...s, ...out }
 }
