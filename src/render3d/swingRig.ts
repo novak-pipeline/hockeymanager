@@ -36,7 +36,7 @@ function setRootQuat(rig: AthleteRig, bone: THREE.Bone, want: THREE.Quaternion, 
 const elbowPole = (side: number, out: number, chestYaw: number): THREE.Vector3 => V().set(side * (1.1 + out), -1.35 + out * 0.6, -0.35).applyAxisAngle(Y, chestYaw)
 
 /** One arm from its shoulder `S` to `t` along the shaft: elbow, wrist, how far the palm is left off its spot, and the three bones' turns. */
-function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3, t: number, toElbow: THREE.Vector3, its: number): { E: THREE.Vector3; W: THREE.Vector3; miss: number; qu: THREE.Quaternion; qf: THREE.Quaternion; qh: THREE.Quaternion } {
+function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3, t: number, toElbow: THREE.Vector3, its: number, round = false): { E: THREE.Vector3; W: THREE.Vector3; miss: number; qu: THREE.Quaternion; qf: THREE.Quaternion; qh: THREE.Quaternion } {
   const palm = rig.gripPalm[h], axis = rig.gripAxis[h], m = rig.mirrorW > 0.5 ? -1 : 1
   const P = heel.clone().addScaledVector(dir, t), pole = toElbow.clone().add(S)
   // the palm's side of the shaft: the top hand's down over it, the low hand's up under it
@@ -54,7 +54,9 @@ function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector
       const n = V().set(1, 0, 0).applyQuaternion(qh)
       n.addScaledVector(dir, -n.dot(dir)).normalize()
       const turn = Math.atan2(V().crossVectors(n, face).dot(dir), n.dot(face))
-      qh.premultiply(Q().setFromAxisAngle(dir, turn - THREE.MathUtils.clamp(turn, -1.1, 1.1)))
+      // (`round`: the shaft may turn right round in the glove, as over the boards. Asked for half a turn, the wrist has no nearer side: it
+      // went from one limit to the other in one picture)
+      if (!round) qh.premultiply(Q().setFromAxisAngle(dir, turn - THREE.MathUtils.clamp(turn, -1.1, 1.1)))
     }
     const next = P.clone().sub(palm.clone().applyQuaternion(qh))
     miss = next.distanceTo(W)
@@ -67,7 +69,7 @@ function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector
  * Both gloves on the shaft (`heel` to knob along `dir`, blade's toe toward `toe`; root space, already the way he shoots):
  * each palm at its spot, the glove lined up with the shaft and turned only as far as a wrist does, the elbow bent out and down.
  */
-export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}): void {
+export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}, round = false): void {
   const B = rig.bones
   const inv = rig.root.matrixWorld.clone().invert()
   const up = toe.clone().addScaledVector(dir, -toe.dot(dir)).normalize()
@@ -75,7 +77,7 @@ export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vecto
     const t = spots[h]
     if (t === undefined) continue
     const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
-    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6)
+    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6, round)
     setRootQuat(rig, B[`upperarm_${h}`], qu, w)
     setRootQuat(rig, B[`forearm_${h}`], qf, w)
     setRootQuat(rig, B[`hand_${h}`], qh, w)
@@ -518,7 +520,9 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
     const toe = V().set(p.toe[0]! * m, p.toe[1]!, p.toe[2]!).normalize()
     const spots: Partial<Record<Side, number>> = { [top]: L }
     if (p.both > 0) spots[low] = gripOnShaft(heel, dir, sh(low), L - 1.37, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
-    gripShaft(rig, heel, dir, toe, spots, w, chest)
+    // (up on the rail his shoulder is right over that glove: an elbow told to hang down has no side to go to, and went to both. It points out)
+    const wide = p.rail === undefined ? {} : { L: 1.6, R: 1.6 }
+    gripShaft(rig, heel, dir, toe, spots, w, chest, wide, p.rail !== undefined)
   }
   if (p.both < 1) {
     // the free glove flat on the ice under his weight, the elbow out and back
@@ -553,18 +557,21 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
   rig.root.updateMatrixWorld(true)
   // (held back like that, a knee or a skate would go through the ice instead: it bends)
   if (DOWN_CLEAR.on) legsOnIce(rig)
-  if (rig.stick) stickInGlove(rig, top)
+  // (up on the boards he holds the blade where he likes)
+  if (rig.stick) stickInGlove(rig, top, p.rail === undefined)
 }
 /** How a hand lies on a rail: the way it points, and from the wrist to the palm (ft). */
 const ON_RAIL = { hand: new THREE.Vector3(0, -0.72, 0.69).normalize(), palmFt: 0.4 }
 /** His back bent, no more than he can, until his arm on that side reaches a spot (root frame). */
 function leanTo(rig: AthleteRig, h: Side, to: THREE.Vector3, w: number): void {
   const B = rig.bones, inv = rig.root.matrixWorld.clone().invert(), reach = rig.dims.upperArm + rig.dims.forearm - 0.06
-  let most = 0.7
+  let most = 0.7, want = 0
   for (let i = 0; i < 4 && most > 0.01; i++) {
     const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv), at = V().setFromMatrixPosition(B.spine.matrixWorld).applyMatrix4(inv)
-    const short = S.distanceTo(to) - reach
-    if (short <= 0.005) return
+    // (he begins to bend a little before he has to, and stops the same way: bent only from the picture his arm fell short, his head was kicked)
+    if (!i) { const d = S.distanceTo(to); want = (d + reach - Math.hypot(d - reach, 0.25)) / 2 }
+    const short = S.distanceTo(to) - want
+    if (short <= 0.002) return
     const arm = S.clone().sub(at), axis = arm.clone().cross(to.clone().sub(S))
     if (axis.lengthSq() < 1e-6) return
     const a = Math.min(most, short / Math.max(0.5, arm.length()))
@@ -577,7 +584,7 @@ const rootQuat = (rig: AthleteRig, b: THREE.Object3D): THREE.Quaternion => rig.r
 const ABOVE_ICE = [['foot_L', 0.3], ['foot_R', 0.3], ['shin_L', 0.24], ['shin_R', 0.24], ['hand_L', 0.18], ['hand_R', 0.18], ['hips', 0.4], ['head', 0.32]] as const
 
 /** The knob laid in this glove's palm, the shaft turned to keep the blade about where it is, none of it under the ice. */
-export function stickInGlove(rig: AthleteRig, h: Side): void {
+export function stickInGlove(rig: AthleteRig, h: Side, down = true): void {
   const B = rig.bones
   B.stick.updateWorldMatrix(true, false)
   B[`hand_${h}`].updateWorldMatrix(true, false)
@@ -590,7 +597,7 @@ export function stickInGlove(rig: AthleteRig, h: Side): void {
   dir.normalize().lerp(up, 1 - THREE.MathUtils.smoothstep(far, 0.8, 2.5)).normalize()
   // a man on the ice has his stick on the ice too, out past the glove from him: the lower the glove, the lower the blade
   const cap = 0.25 + 1.5 * Math.max(0, palm.y - 0.45)
-  if (palm.y - dir.y * L > cap) {
+  if (down && palm.y - dir.y * L > cap) {
     const y = Math.max(-0.95, (palm.y - cap) / L)
     const out = palm.clone().sub(rig.root.worldToLocal(B.hips.getWorldPosition(V())))
     out.y = 0

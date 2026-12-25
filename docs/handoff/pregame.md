@@ -191,3 +191,14 @@ leg after it, or both legs at once (about one in three). Coming on takes 0.8 s, 
 - The time is the coordinator's "better part of a second", not measured: in the 2 of our 22 real clips I stepped through, and the
   stills of 8, no whole climb is in the picture.
 - Left over: the engine can stop a man dead at the door (seed 58, p32, 53.3 s: 24 ft/s to 0 in 0.1 s) before his climb begins.
+
+### After the first look: hands and knees thrown during the climb (2026-12-25)
+Job 6's jerk meter found it (seed 3, `jank-meter.mjs --seed=3 --windows=3 --secs=30`). The switch from the climb to play was not the cause; six things were:
+- The top glove was turned about the shaft up to a limit; asked for half a turn it went from one limit to the other in one picture. On the boards it is no longer turned (`solveArm` `round`).
+- That arm's elbow was told to hang down, which up on the rail is the line from shoulder to glove: no side to go to. It points out.
+- Knees were keyed as directions, and a leg that swung through its own direction swapped the knee over. They are keyed as a turn about the leg now (`turns` in climb.ts); the skates' paths were searched again, clear of the boards and away from his own hip.
+- `skatesDown` and `stickOffBoards` still worked on a man on the boards. They leave him alone.
+- `stickInGlove` kept the blade low as for a man lying on the ice. Not on the boards.
+- The hand went from the rail to the shaft in 0.14 s; it takes 0.4 s now.
+Test: nothing of his thrown harder than 150 m/s² over the whole climb (climb.test.ts). A man standing by the boards far from his bench skates to it first (`CLIMB_NEAR_FT`; seed 42, 447.5 s).
+Left: a man who leaves in the middle of a pass or a shot drops that pose in one picture (seed 3, 2157.0 s p29); the first picture of climbing off still moves an elbow up to 15 cm.
