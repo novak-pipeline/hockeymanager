@@ -59,12 +59,19 @@ describe('the pregame show script', () => {
     expect(cards.map((q) => q.ids)).toContainEqual(['a1'])
     expect(aboutWhom({ kind: 'headToHead', title: 'In goal tonight', awayId: 'ag', homeId: 'hg', rows: [] })).toEqual(['ag', 'hg'])
   })
-  it('is only there for the 3D view, scaled to the watch mode', () => {
+  it('is only there for the 3D view, and whole in every watch mode: condensed highlights get it too', () => {
     const c = ctx({ storylines: [debut] }), flat = directBroadcast(stream, c, { presentation: 'full' })
     expect(flat.show).toBeUndefined()
     const full = directBroadcast(stream, c, { presentation: 'full', staged: true }), short = directBroadcast(stream, c, { presentation: 'compact', staged: true })
     expect(openForWatchMode(full, short, 'full')).toMatchObject({ show: { length: 'full', rookie: { id: 'h2' } }, pregameMs: 59700 })
-    expect(openForWatchMode(full, short, 'extended')).toMatchObject({ show: { length: 'short' }, pregameMs: 12500 })
-    expect(openForWatchMode(full, short, 'key')).toMatchObject({ show: { length: 'key' }, pregameMs: KEY_OPEN_MS })
+    for (const mode of ['extended', 'comprehensive', 'key'] as const) expect(openForWatchMode(full, short, mode)).toEqual(openForWatchMode(full, short, 'full'))
+    // (the presentation setting still has the say over how long it is, and whether there is one)
+    for (const mode of ['full', 'extended', 'comprehensive', 'key'] as const) {
+      expect(openForWatchMode(short, short, mode)).toMatchObject({ show: { length: 'short' }, pregameMs: 12500 })
+      expect(openForWatchMode(directBroadcast(stream, c, { presentation: 'off', staged: true }), short, mode).pregameMs).toBe(0)
+    }
+    // (the 2D view has only its cards: they stay short before a short reel)
+    const flatShort = directBroadcast(stream, c, { presentation: 'compact' })
+    expect(openForWatchMode(flat, flatShort, 'key').pregameMs).toBeLessThanOrEqual(KEY_OPEN_MS)
   })
 })

@@ -152,3 +152,8 @@ Max: "in the pre game vid some people are floating". Two causes, both ours:
 `scripts/dev/render3d-harness/pregame-feet.mjs` measures everybody in every frame (lowest steel, tipped skates, slides, the
 boots as drawn, bench people over their floor, contact shadows), on the test page or, with `--viewer=1`, in the real match
 screen; `--trace` names the step that lifts a man, `--shots` takes the picture. `bodies.test.ts` fails without either fix.
+
+Max: "i want pre game vid even if we select condensed highlights". In 3D the show is now the same in every watch mode
+(`openForWatchMode`); the presentation setting still decides how long it is and whether there is one. When it has run out, the
+usual spinning clock takes the men at the opening faceoff to the first highlight (`startPlay(mode, true)`); skipping it cuts
+straight there. The 2D view keeps its short open.
