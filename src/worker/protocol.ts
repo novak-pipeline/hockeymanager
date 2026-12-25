@@ -849,6 +849,8 @@ export type WorkerResponse = { id: number } & (
   /** Legacy v1 view — kept while the old hub still exists. */
   | { type: 'view'; view: ManagerView }
   | { type: 'watch'; view: ManagerView; game: WatchedGame | null }
+  /** Sent on the way to a 'watch' answer, under the same id: how far the game is, and who plays once it is known. Additive. */
+  | { type: 'watchOpening'; share: number; context?: BroadcastContext }
   /** DEV ONLY: golden scenarios found by devFindScenarios. */
   | { type: 'devScenarios'; scenarios: PinnedScenario[]; games: number; missing: string[] }
   /* ── v2 screens ── */

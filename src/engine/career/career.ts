@@ -16816,6 +16816,15 @@ export class Career {
    * returning its positional stream. Works in the regular season and the
    * playoffs; null when there is nothing watchable (offseason, bye, done).
    */
+  /** Told how far the watched game's making is (the loading screen): who plays as soon as it is known, then each period. Never saved. */
+  watchOpening: ((o: { share: number; context?: BroadcastContext }) => void) | null = null
+  private tellOpening(): { onPeriod?: (period: number) => void } {
+    const tell = this.watchOpening
+    if (!tell) return {}
+    tell({ share: 0.1, ...(this.lastBroadcast ? { context: this.lastBroadcast } : {}) })
+    return { onPeriod: (p) => tell({ share: 0.1 + 0.25 * p }) }
+  }
+
   watchNext(): WatchedGame | null {
     if (this.phase === 'regularSeason') return this.watchRegularDay()
     if (this.phase === 'playoffs') return this.playPlayoffDay(true) ?? null
@@ -16947,7 +16956,7 @@ export class Career {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
         heat: this.carriedFightHeat(game.homeTeamId, game.awayTeamId, game.day),
-        ...(isUser ? {} : { parity: LEAGUE_PARITY }),
+        ...(isUser ? this.tellOpening() : { parity: LEAGUE_PARITY }),
         goalieConfidence: this.goalieConfidenceTonight,
         ...this.overtimeRule(),
       })
@@ -17237,6 +17246,7 @@ export class Career {
         heat: this.carriedFightHeat(g.homeTeamId, g.awayTeamId, day),
         goalieRun: feel.goalieRun,
         goalieConfidence: this.goalieConfidenceTonight,
+        ...(isUser && watchUser ? this.tellOpening() : {}),
       })
       if (res.decidedBy === 'shootout') throw new Error('playoff game decided by shootout')
       if (isUser && watchUser) this.noteLiveStoryShown(res.stream)

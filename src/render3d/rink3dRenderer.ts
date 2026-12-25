@@ -14,6 +14,8 @@
  *   - MatchView emitted on every frame (matching 2D semantics exactly).
  */
 
+import { drawByKind, driverIdle, materialsOf, programOf, texturesOf } from './warmDraw'
+import { breathe, OpeningCancelled, openingShare, programsReady, type OpeningStep } from './opening'
 import { resolveSkinTone } from '../domain/skinTone'
 import { newBodyDyn, stepBodyDyn, type BodyDyn } from './bodyDynamics'
 import * as THREE from 'three'
@@ -285,11 +287,15 @@ export interface Render3dOptions {
   quality?: QualityMode
   /** An even pace on a screen faster than the PC (steadyPace.ts; default), or every picture as soon as it is there. */
   steadyPace?: boolean
+  /** Told how far the opening is, 0..1 (opening.ts). */
+  onOpening?: (share: number, step: OpeningStep) => void
+  /** True once nobody wants this match any more: the opening stops and create() throws OpeningCancelled. */
+  cancelled?: () => boolean
 }
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Render3dOptions> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
+export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -850,6 +856,13 @@ const LEG_BONES = ['thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R']
 
 /** How far the lamps go down in the pregame show's dark (1 = all the way). */
 const RIG_DOWN = 0.86
+
+/** Start reading the bodies and the building while the game itself is being made (each is read once a session). */
+export function preloadMatchModels(): void {
+  void loadOwnerAssets()
+  void loadAthleteAssets()
+  void loadArenaArt()
+}
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly skateAhead = new SkateAhead((t) => this.timeline?.sampleAt(t), normXtoWorld, normYtoWorld)
@@ -2299,6 +2312,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     parent.appendChild(renderer.domElement)
 
     const inst = new Rink3dRenderer(renderer)
+    // each big step gives the page a turn, and says how far it is (opening.ts)
+    const step = async (name: OpeningStep, part: number): Promise<void> => {
+      opts.onOpening?.(openingShare(name, part), name)
+      await breathe()
+      if (!opts.cancelled?.()) return
+      renderer.dispose()
+      renderer.forceContextLoss()
+      renderer.domElement.remove()
+      inst.labelCanvas?.remove()
+      throw new OpeningCancelled()
+    }
     // name labels: a 2D canvas over the GL canvas (never in the 3D scene)
     const lc = document.createElement('canvas')
     lc.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none'
@@ -2306,7 +2330,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     parent.appendChild(lc)
     inst.labelCanvas = lc
     if (colors) inst.setKits(colors)
+    await step('models', 0)
     if (o.athletes === 'owner' || o.athletes === 'auto') await inst.loadOwner()
+    await step('models', 0.6)
     inst.assets = o.athletes !== 'procedural' ? await loadAthleteAssets() : null
     // hit physics needs the authored clips' hit reactions to blend over
     // (dev A/B: the viewer-truth runner can switch it off to measure the clip-only baseline)
@@ -2327,23 +2353,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the arena art (impostor crowd, seats, CC0 textures, banners) whenever it is installed, in every
     // style (owner, 2026-12: the crowd must be people, not shapes; it was Clean Broadcast only)
     inst.arenaArt = await loadArenaArt()
+    await step('building', 0)
 
     inst.camera.aspect = w / h
     inst.camera.updateProjectionMatrix()
 
-    inst.buildScene()
+    await inst.buildScene((part) => step('building', part))
+    await step('building', 0.7)
     inst.applyArtStyle()
     inst.motionBlur = o.motionBlur
     inst.buildPost(w, h)
     if (BENCH_RIDE.on) inst.addRideLens()
+    await step('building', 0.8)
     // Compile every program now, so the first line change / goal never hitches
     // on a shader compile mid-game. compile() skips INVISIBLE objects (bench
     // rigs start hidden) and never builds the shadow-depth / reflection-pass
     // variants, so: show every rig and render one real frame of every pass.
     inst.loosenSweaters()
+    await step('building', 1)
     inst.qualityAuto = o.quality === 'auto'
     inst.setQuality(QUALITY_MODE_STEP[o.quality])
-    inst.prewarm()
+    await inst.prewarm((name, part) => step(name, part))
     inst.programsBuilt = true
     inst.setSteadyPace(o.steadyPace)
     renderer.setAnimationLoop((time) => inst.onScreen(time))
@@ -2369,7 +2399,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Render one full frame (reflection, shadows, post) with every rig shown — builds every program up front. */
-  private prewarm(): void {
+  private async prewarm(turn: (step: OpeningStep, part: number) => Promise<void>): Promise<void> {
     const rigs = [...this.allPoses().map((p) => p.rig), ...this.benchFigs().map((f) => f.rig)].map((r) => [r, r.visible] as const)
     for (const [r] of rigs) r.visible = true
     // no frustum culling for the warm-up: an object the camera (or the mirrored
@@ -2383,11 +2413,57 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     })
     this.shadowDepth.assign(this.scene)
-    this.renderer.compile(this.scene, this.camera)
     this.scene.updateMatrixWorld()
+    // Ask for every program for the target it is drawn into (a program for the screen itself is another one, never used here), and
+    // wait for the driver without holding the page.
+    this.renderer.setRenderTarget(this.composer.readBuffer)
+    this.renderer.compile(this.scene, this.camera)
+    await turn('programs', 0)
+    // (and the picture's own passes; the last of them is drawn to the screen)
+    const post = new THREE.Scene(), quad = new THREE.PlaneGeometry(2, 2), live = this.composer.passes.filter((p) => p.enabled)
+    for (const p of live.slice(1, -1)) for (const m of materialsOf(p)) post.add(new THREE.Mesh(quad, m))
+    this.renderer.setRenderTarget(this.composer.readBuffer)
+    this.renderer.compile(post, this.camera)
+    const blur = this.blurPass?.enabled ? this.blurPass : null, streaks = blur?.firstDraw()
+    if (streaks) { this.renderer.setRenderTarget(streaks.into); this.renderer.compile(streaks.men, this.camera) }
+    this.renderer.setRenderTarget(null)
+    const top = new THREE.Scene()
+    for (const m of live.length > 1 ? materialsOf(live[live.length - 1]!) : []) top.add(new THREE.Mesh(quad, m))
+    this.renderer.compile(top, this.camera)
+    quad.dispose()
+    await programsReady(() => (this.renderer.info.programs ?? []) as unknown as Array<{ isReady(): boolean }>, (part) => turn('programs', part))
+    await turn('programs', 1)
+    // Then the first draw of each kind of thing, alone (warmDraw.ts), and the picture's own passes one by one.
+    const gl = this.renderer.getContext() as WebGL2RenderingContext
+    const idle = async (part: number): Promise<void> => { await driverIdle(gl); await turn('players', part) }
+    const tex = texturesOf(this.renderer, this.scene)
+    for (const [i, t] of tex.entries()) { this.renderer.initTexture(t); await idle((0.2 * (i + 1)) / tex.length) }
+    await drawByKind(this.scene, () => {
+      this.renderer.setRenderTarget(this.composer.readBuffer)
+      this.renderer.render(this.scene, this.camera)
+      this.renderer.setRenderTarget(null)
+    }, (part) => idle(0.2 + part * 0.4), programOf(this.renderer))
+    if (streaks) {
+      blur!.firstDraw() // (their bones are on the card now)
+      await drawByKind(streaks.men, () => {
+        this.renderer.setRenderTarget(streaks.into)
+        this.renderer.render(streaks.men, this.camera)
+        this.renderer.setRenderTarget(null)
+      }, (part) => idle(0.6 + part * 0.1), programOf(this.renderer))
+    }
     this.renderReflection()
+    await idle(0.75)
+    const passes = this.composer.passes, on = passes.map((p) => p.enabled), last = on.lastIndexOf(true)
+    for (let i = 0; i <= last; i++) {
+      if (!on[i]) continue
+      passes.forEach((p, k) => { p.enabled = k === i })
+      this.composer.renderToScreen = i === last
+      try { this.composer.render(0) } finally { passes.forEach((p, k) => { p.enabled = on[k]! }); this.composer.renderToScreen = true }
+      await idle(0.75 + 0.2 * ((i + 1) / (last + 1)))
+    }
     this.composer.render(0)
     this.renderer.info.reset()
+    await idle(1)
     for (const o of culled) o.frustumCulled = true
     for (const [r, v] of rigs) r.visible = v
     const man = this.homePoses[0]?.rig
@@ -2453,11 +2529,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   // ── Scene construction ────────────────────────────────────────────────────
 
-  private buildScene(): void {
+  private async buildScene(turn: (part: number) => Promise<void>): Promise<void> {
     this.scene.background = new THREE.Color(0x05070a)
     this.scene.fog = new THREE.Fog(0x263952, 117, 348)
 
-    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt)
+    const environment = Arena.buildEnvironment(this.renderer)
+    await turn(0.12)
+    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt, environment)
     this.scene.add(this.arena.group)
     // the arena never moves: bake its matrices once
     this.arena.group.updateMatrixWorld(true)
@@ -2469,9 +2547,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.scene.environment = this.arena.environment
     this.scene.environmentIntensity = 1.15
 
+    await turn(0.25)
     this.buildLighting()
     this.buildPuck()
-    this.buildAthletes()
+    await this.buildAthletes((part) => turn(0.25 + 0.45 * part))
     // Identity containers must not force a world transform on every frozen bench
     // bone. Dynamic roots still update their own matrices on the scene pass.
     this.scene.matrixAutoUpdate = false
@@ -2894,7 +2973,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
   }
 
-  private buildAthletes(): void {
+  private async buildAthletes(turn: (part: number) => Promise<void>): Promise<void> {
     this.atlasCanvas = buildAtlasCanvas()
     this.atlasTex = new THREE.CanvasTexture(this.atlasCanvas)
     this.atlasTex.colorSpace = THREE.SRGBColorSpace
@@ -2917,7 +2996,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const T = this.ownerTex
       const paint = this.ownerPainter!
       const fresh = (team: 'home' | 'away') => !!own.fresh && NEW_SKATER.teams.includes(team)
-      paint.shareSheet([[fresh('home') ? 'new' : 'skater', this.homeKit], [fresh('away') ? 'new' : 'skater', this.awayKit], ['goalie', this.homeKit], ['goalie', this.awayKit]], this.renderer.capabilities.maxTextureSize)
+      for (const n of paint.sheetSteps([[fresh('home') ? 'new' : 'skater', this.homeKit], [fresh('away') ? 'new' : 'skater', this.awayKit], ['goalie', this.homeKit], ['goalie', this.awayKit]], this.renderer.capabilities.maxTextureSize)) await turn(0.02 * n)
       const clothes = {
         skater: clothesMaterial(this.ownerAtlasTex, T.skater.clothesN, paint.sheetFor(this.ownerAtlas, 'skater')),
         goalie: clothesMaterial(this.ownerAtlasTex, (T.goalie ?? T.skater).clothesN, paint.sheetFor(this.ownerAtlas, 'goalie')),
@@ -2947,6 +3026,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           goalie: own.goalie ? mergeClips(own.goalie.clips, blenderClips.goalie) : blenderClips.goalie,
         }
       : null
+    await turn(0.1)
     const mk = (team: 'home' | 'away', goalie: boolean, slot: number, wx: number, wz: number): PlayerPose => {
       // (the officials wear him when both teams do)
       const crew = slot === OFFICIAL_SLOT || slot === OFFICIAL_SLOT + 1
@@ -3008,10 +3088,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       a.rig.visible = false
       this.homePoses.push(h)
       this.awayPoses.push(a)
+      await turn(0.1 + (0.4 * (i + 1)) / SKATER_RIGS_PER_TEAM)
     }
     this.homeGoaliePose = mk('home', true, HOME_G_SLOT, -NET_X + 4, 0)
     this.awayGoaliePose = mk('away', true, AWAY_G_SLOT, NET_X - 4, 0)
-    for (const p of this.allPoses()) this.paintSlot(p)
+    await turn(0.55)
+    for (const [i, p] of this.allPoses().entries()) {
+      this.paintSlot(p)
+      if (i % 4 === 3) await turn(0.55 + (0.35 * i) / 40)
+    }
+    await turn(0.9)
     if (this.assets) {
       // the linesman: a skater rig variant (spare atlas cell, stripes, no stick)
       const l = mk('home', false, OFFICIAL_SLOT, 0, -LINESMAN_BOARDS_Z)
@@ -4442,6 +4528,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   // ── MatchRenderer interface ───────────────────────────────────────────────
+
+  /** The opening's own slice of `load`: who had the puck when, read once and kept with the timeline. */
+  readAhead(timeline: MatchTimeline): void {
+    turnovers(timeline)
+  }
 
   load(timeline: MatchTimeline, colors?: RinkColors, labels?: PlayerLabels): void {
     if (colors) {

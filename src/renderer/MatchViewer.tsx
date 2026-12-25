@@ -60,6 +60,8 @@ import { fallbackBroadcastContext, ppRemaining } from './lib/broadcastContext'
 import { BroadcastOverlayLayer, ReplayPlate, ReplayWipe, Scorebug, WIPE_COVER_MS } from './components/broadcast/BroadcastOverlays'
 import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/StoryOverlays'
 import { WarmCards } from './components/broadcast/WarmCards'
+import { MatchLoading, openingFromContext } from './components/broadcast/MatchLoading'
+import { breathe, type OpeningStep } from '@render3d/opening'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
@@ -75,6 +77,8 @@ import { titleYear } from '@engine/shared/seasonLabel'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
+/** The renderer's own part of the opening; loading tonight's game into it is the rest. */
+const CREATED = 0.9
 const MUTED = 'var(--muted)'
 const PANEL = 'var(--bg1)'
 
@@ -335,6 +339,10 @@ export function MatchViewer(props: {
   /** Pick the game up at this absolute game second (the Sim view's hand-over);
    *  0 / absent = the normal "drop the puck" start. */
   startAtAbsT?: number
+  /** Where the loading bar stands when this screen takes it over (the engine's part is done), 0..1. */
+  openingFrom?: number
+  /** Tonight as the engine sent it while the game was made: the loading screen does not wait for it again. */
+  openingContext?: BroadcastContext | undefined
   /**
    * Intermission decisions (lines / tactics / goalie / a word to the room).
    * Absent until the watched game is simulated period by period — the
@@ -431,6 +439,8 @@ export function MatchViewer(props: {
   // whose eyes the helmet camera uses ('' = whoever is near the play)
   const [helmetPlayer, setHelmetPlayer] = useState('')
   const [err, setErr]                   = useState<string | null>(null)
+  /** The loading screen, while the 3D match is being made (null = the match is there). */
+  const [opening, setOpening]           = useState<{ share: number; step: OpeningStep } | null>(() => (rendererMode === '3d' ? { share: 0, step: 'models' } : null))
 
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('full')
   const [replayPref, setReplayPref] = useState<ReplayPref>(readReplayPref)
@@ -823,11 +833,22 @@ export function MatchViewer(props: {
 
     const promise =
       rendererMode === '3d'
-        ? Rink3dRenderer.create(host, colors3d, render3dPrefs())
+        ? Rink3dRenderer.create(host, colors3d, {
+            ...render3dPrefs(),
+            cancelled: () => disposed,
+            onOpening: (share, step) => { if (!disposed) setOpening({ share: share * CREATED, step }) },
+          })
         : RinkRenderer.create(host, colors)
 
+    // (the page gets a turn between the big steps, so Leave game and the bar always answer)
+    const turn = async (part: number): Promise<boolean> => {
+      if (rendererMode === '3d') setOpening({ share: CREATED + (1 - CREATED) * part, step: 'players' })
+      await breathe()
+      return !disposed
+    }
+    if (rendererMode === '3d') setOpening({ share: 0, step: 'models' })
     promise
-      .then((r) => {
+      .then(async (r) => {
         if (disposed) { r.destroy(); return }
         renderer = r
         rendererRef.current = r
@@ -912,8 +933,14 @@ export function MatchViewer(props: {
           playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
+        if (!(await turn(0))) return
+        if (r instanceof Rink3dRenderer) {
+          r.readAhead(timeline)
+          if (!(await turn(0.15))) return
+        }
         r.load(timeline, r instanceof Rink3dRenderer ? colors3d : colors, playerLabels)
         r.setSpeed(1)
+        if (!(await turn(0.6))) return
         // (tonight's show is worked out while the viewer still chooses how to watch)
         if (r instanceof Rink3dRenderer && !resumeRef.current) {
           const show = planRefB.current.show // (the same one whichever way it is watched)
@@ -950,8 +977,12 @@ export function MatchViewer(props: {
           if (!disposed) r.resize()
           // Stay paused until user picks a mode in the hero overlay
         })
+        await turn(1)
+        if (!disposed) setOpening(null)
       })
       .catch((e: unknown) => {
+        if (disposed) return
+        setOpening(null)
         const msg = e instanceof Error ? `${e.message}\n${e.stack ?? ''}` : String(e)
         console.error('Renderer failed:', e)
         setErr(msg)
@@ -2201,8 +2232,10 @@ export function MatchViewer(props: {
     camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full, pacing])
 
   // ── Render ────────────────────────────────────────────────────────────────────
+  const openFrom = props.openingFrom ?? 0
   return (
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
+      {opening && !err && <MatchLoading facts={openingFromContext(props.openingContext ?? bctx)} step={opening.step} share={openFrom + (1 - openFrom) * opening.share} onLeave={props.onClose} />}
       {/* ── Top bar ──────────────────────────────────────────────────────
           One scoreboard only: the broadcast bug on the ice (F-23). */}
       <div className="match-head">
@@ -2243,7 +2276,7 @@ export function MatchViewer(props: {
           }} />
 
           {/* (drawn once unseen while the match opens: the first goal does not wait for their programs) */}
-          <WarmCards ctx={bctx} bounds={hostSize} />
+          {!opening && <WarmCards ctx={bctx} bounds={hostSize} />}
           {/* Broadcast package: scorebug + TV graphics over either renderer */}
           {phase !== 'hero' && (
             <div className="bc-layer">

@@ -481,3 +481,41 @@
 .bc-h2h .form { display: flex; gap: calc(3 * var(--u)); }
 .bc-h2h .form span { width: calc(19 * var(--u)); text-align: center; font-size: calc(16 * var(--u)); font-weight: 800; line-height: 1.25; background: rgba(0, 0, 0, 0.42); color: #fff; }
 .bc-h2h .form .W { background: #fff; color: var(--bc-ink); }
+
+/* ── the loading screen (MatchLoading): the clubs' blades over the whole window, before there is a picture ── */
+.match-loading { position: fixed; inset: 0; z-index: 60; container-type: inline-size; background: radial-gradient(ellipse at 50% 38%, #141c2e, #05070c 72%); }
+.bc-loading {
+  --bc-cond: 'Barlow Condensed', 'Inter', 'Segoe UI', sans-serif;
+  --u: clamp(0.8px, 0.0781cqw, 2px);
+  --bc-panel: rgba(13, 18, 30, 0.96);
+  --bc-muted: rgba(230, 236, 250, 0.72);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(calc(1000 * var(--u)), 92%);
+  font-family: var(--bc-cond);
+  color: #f4f6fb;
+}
+.bc-loading .where { text-align: center; margin-bottom: calc(16 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 700; min-height: 1.2em; }
+.bc-loading .row { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)); min-height: calc(226 * var(--u)); }
+.bc-loading .side { min-width: 0; }
+.bc-loading .club { position: relative; isolation: isolate; display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(108 * var(--u)); padding: 0 calc(34 * var(--u)); color: var(--bc-on); }
+.bc-loading .club::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-14deg); background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.24)), var(--bc-team); box-shadow: inset calc(5 * var(--u)) 0 0 var(--bc-edge); }
+.bc-loading .side.r .club, .bc-loading .side.r .goalie { flex-direction: row-reverse; text-align: right; }
+.bc-loading .side.r .club::before { box-shadow: inset calc(-5 * var(--u)) 0 0 var(--bc-edge); }
+.bc-loading .crest { width: calc(84 * var(--u)); height: calc(84 * var(--u)); flex: none; }
+.bc-loading .who { min-width: 0; }
+.bc-loading .nm { font-size: calc(36 * var(--u)); font-weight: 800; line-height: 1.02; }
+.bc-loading .rec { font-size: calc(24 * var(--u)); font-weight: 600; opacity: 0.9; }
+.bc-loading .goalie { display: flex; align-items: flex-end; gap: calc(14 * var(--u)); height: calc(112 * var(--u)); margin-top: calc(6 * var(--u)); padding: 0 calc(46 * var(--u)); background: var(--bc-panel); transform: skewX(-14deg) translateX(calc(-28 * var(--u))); opacity: 0; transition: opacity 0.25s linear; }
+.bc-loading .side.r .goalie { transform: skewX(-14deg) translateX(calc(-28 * var(--u))); }
+.bc-loading .goalie.on { opacity: 1; }
+.bc-loading .goalie > * { transform: skewX(14deg); }
+.bc-loading .goalie .face { width: calc(96 * var(--u)); height: calc(104 * var(--u)); flex: none; }
+.bc-loading .goalie .who { align-self: center; }
+.bc-loading .goalie .k { font-size: calc(17 * var(--u)); font-weight: 600; color: var(--bc-muted); }
+.bc-loading .goalie .nm { font-size: calc(27 * var(--u)); }
+.bc-loading .goalie .rec { font-size: calc(19 * var(--u)); color: var(--bc-muted); opacity: 1; }
+.bc-loading .track { height: calc(12 * var(--u)); margin-top: calc(30 * var(--u)); transform: skewX(-14deg); background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.bc-loading .fill { height: 100%; transform-origin: 0 50%; background: var(--bc-edge, #dfe6f2); transition: transform 0.25s linear; }
+.bc-loading .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); margin-top: calc(10 * var(--u)); min-height: 34px; font-size: calc(20 * var(--u)); font-weight: 600; color: var(--bc-muted); }
+.bc-loading .foot .now { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .bc-loading .fill, .bc-loading .goalie { transition: none; } }
