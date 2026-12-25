@@ -8166,7 +8166,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.velSmX = emaStep(pose.velSmX, vx / dt, dt, FACING_VEL_TAU)
       pose.velSmZ = emaStep(pose.velSmZ, vz / dt, dt, FACING_VEL_TAU)
       const smSpeed = Math.hypot(pose.velSmX, pose.velSmZ)
-      let target = simAngle ?? facingTarget(Math.atan2(pose.velSmX, pose.velSmZ), smSpeed, Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos), pose.playerId !== null && pose.playerId === this.lastCarrier)
+      // (on his way to the box or the bench he skates off the way he faces: backing up in front of the puck is for play)
+      let target = simAngle ?? facingTarget(Math.atan2(pose.velSmX, pose.velSmZ), smSpeed, Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos), pose.mode === 'departing' || (pose.playerId !== null && pose.playerId === this.lastCarrier))
       if (target !== null) target += this.carrierOpen(pose, target)
       // A man about to shoot turns toward the net BEFORE the release: no more than SHOT_FACE_MAX off the line
       // to it (a shooter stands side-on, never with his back to the net). Measured 2026-12-05: 15 of 40 shots

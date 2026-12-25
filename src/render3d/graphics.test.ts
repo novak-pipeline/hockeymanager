@@ -284,6 +284,11 @@ describe('facingTarget', () => {
     expect(facingTarget(Math.PI, 12, 0, false)).toBeCloseTo(0, 6)
   })
 
+  it('a man on his way off skates forward, whatever the puck does behind him', () => {
+    // (sent to the box he backed up the whole way there: 67% of his moving frames, seeds 42 and 7)
+    for (const s of [2, 8, 12, 16, 21]) expect(facingTarget(Math.PI, s, 0, true)).toBeCloseTo(Math.PI, 6)
+  })
+
   it('is continuous in speed (no swivel flicker at a threshold)', () => {
     let prev = facingTarget(0.8, 0, 0, false)!
     for (let s = 0.25; s <= 30; s += 0.25) {
