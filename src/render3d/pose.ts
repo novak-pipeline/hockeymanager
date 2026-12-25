@@ -221,15 +221,16 @@ function smoothstep(e0: number, e1: number, x: number): number {
 
 /**
  * Where a skater's body should face. The engine only gives positions, so:
- *   - the puck carrier faces where he skates (his blade leads the puck);
+ *   - the puck carrier faces where he skates (his blade leads the puck), and so
+ *     does a man on his way off (`ahead`): he is not in the play any more;
  *   - a skater gliding slowly squares up to the puck;
  *   - a skater moving AWAY from the play at modest speed is backing up
  *     (defenders skating backwards) and keeps facing the puck.
  * Blended with smoothsteps — continuous in every input, so no swivel-flicker
  * at a threshold. Returns null when there is nothing to face (carrier idle).
  */
-export function facingTarget(velAngle: number, speedFt: number, puckAngle: number, isCarrier: boolean): number | null {
-  if (isCarrier) return speedFt > 1.5 ? velAngle : null
+export function facingTarget(velAngle: number, speedFt: number, puckAngle: number, ahead: boolean): number | null {
+  if (ahead) return speedFt > 1.5 ? velAngle : null
   const diff = Math.abs(wrap(velAngle - puckAngle))
   const back = smoothstep(1.9, 2.4, diff) * (1 - smoothstep(18, 24, speedFt))
   const w = smoothstep(4, 10, speedFt) * (1 - back)
