@@ -27,7 +27,7 @@ import { buildGoalRibbonCanvas, goalShow } from './goalShow'
 import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
 import { bakePeopleCards, PeopleTables } from './people'
 import { CrowdBodies } from './crowdBodies'
-import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, ClubDrapes, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
+import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, ClubDrapes, FrontWall, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
 import { BOARD_DETAIL, BOARD_SHINE, buildGlassMarksCanvas, GLASS_FRAGMENT, GLASS_PARS } from './rinkWall'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
@@ -296,10 +296,12 @@ export class Arena {
     this.board?.setClubs(this.clubs())
     this.nearSide?.paint(this.clubs())
     this.near?.setCrests(this.homeLogo, this.awayLogo)
-    this.drapes?.paint(lit, `#${new THREE.Color(this.crowdColours.homeAccent ?? kitFor(this.homeColor, 'home').trim).getHexString()}`, this.homeLogo)
+    this.drapes?.paint(lit, `#${new THREE.Color(this.crowdColours.homeAccent ?? kitFor(this.homeColor, 'home').trim).getHexString()}`, this.homeLogo, this.names.home)
+    this.frontWall?.paint(lit, this.names.home ?? 'DYNASTY')
     if (this.rafterBanners.length) this.paintRafters()
   }
   private drapes: ClubDrapes | null = null
+  private frontWall: FrontWall | null = null
   private homeColor: number
   private crowdColours: CrowdColours
   private awayColor: number
@@ -1198,6 +1200,8 @@ ${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
     if (art) {
       this.group.add(buildAisles(tiers, NEAR_ROWS, this.stands), buildConcourse(56.6, 25.75, this.stands), buildParapet(this.stands))
       this.drapes = new ClubDrapes(this.stands)
+      this.frontWall = new FrontWall(this.stands)
+      this.group.add(this.frontWall.group)
       this.ceiling.add(buildRoof(this.stands), buildRoofDeck(this.stands), this.drapes.mesh)
       // the floor the front rows stand on: two broad steps from the boards to the foot of the bowl (not at the benches, nor on
       // the camera's side while the wide camera is on: its rows are lower then)
@@ -1580,6 +1584,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
 
   dispose(): void {
     this.near?.dispose()
+    this.frontWall?.dispose()
     this.cards?.mask.dispose()
     this.cards?.form.dispose()
     this.envRT.dispose()

@@ -210,23 +210,84 @@ export function buildRoofDeck(light: StandLight): THREE.Group {
   return g
 }
 
-/** Long drapes in the home club's colours over both ends, crest in the middle: `paint` when the club or its crest changes. */
+/**
+ * The front wall of the lower bowl behind the benches and the penalty boxes, where nobody sits at the glass: dark panels, a
+ * stripe and the name in the home club's colours, a rail over it. It covers the bare slope up to the first row. Not there for
+ * the wide camera on its own side: the rows are lower then.
+ */
+export class FrontWall {
+  readonly group = new THREE.Group()
+  private readonly canvas = document.createElement('canvas')
+  private readonly map: THREE.CanvasTexture
+  constructor(light: StandLight) {
+    this.canvas.width = 1024
+    this.canvas.height = 112
+    this.map = new THREE.CanvasTexture(this.canvas)
+    this.map.colorSpace = THREE.SRGBColorSpace
+    this.map.wrapS = THREE.RepeatWrapping
+    this.map.anisotropy = 8
+    const only = `if (!(vStand.z > 30.0 && abs(vStand.x) < 43.4) && !(vStand.z < -40.0 && abs(vStand.x) < 15.5 && !(cameraPosition.z < -60.0 && abs(cameraPosition.y) > 28.0))) discard;`
+    this.group.add(sweptMesh([{ o: 8.6, y: 3.6 }, { o: 8.6, y: 7.1 }], light.surface({ map: this.map, side: THREE.DoubleSide }, 'front-wall', '', '', only), 0, 32))
+    const steel = light.surface({ color: 0xaab0b8, side: THREE.DoubleSide }, 'front-rail', '', '', only)
+    this.group.add(sweptMesh([{ o: 8.5, y: 7.1 }, { o: 8.8, y: 7.1 }], steel), sweptMesh([{ o: 8.55, y: 8.1 }, { o: 8.65, y: 8.2 }, { o: 8.75, y: 8.1 }], steel))
+  }
+  paint(cloth: string, name: string): void {
+    const x = this.canvas.getContext('2d')!, W = 1024, H = 112
+    x.fillStyle = '#23272f'
+    x.fillRect(0, 0, W, H)
+    x.fillStyle = cloth
+    x.fillRect(0, 0, W, 16)
+    x.fillStyle = 'rgba(0,0,0,.28)'
+    x.fillRect(0, 0, W, 16)
+    for (let i = 0; i < 8; i++) { x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(i * 128, 0, 3, H); x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(i * 128 + 3, 20, 2, H) }
+    x.fillStyle = '#c9ced6'
+    x.font = '900 40px "Arial Black", Impact, sans-serif'
+    x.textAlign = 'center'
+    x.textBaseline = 'middle'
+    x.save(); x.translate(W / 2, 62); x.fillText(name.toUpperCase(), 0, 0, 420); x.restore()
+    this.map.needsUpdate = true
+  }
+  dispose(): void { this.map.dispose() }
+}
+
+/** The second colour, unless it would be lost on the first: then near black or off white, whichever stands out. */
+export function readable(on: string, colour: string): string {
+  const light = (c: string): number => { const k = new THREE.Color(c); return 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b }
+  const a = light(on), b = light(colour)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 2.5 ? colour : a > 0.2 ? '#14181f' : '#f4f4f2'
+}
+
+/** Long drapes in the home club's colours over both ends, by turns its crest and its name down the cloth: `paint` when either changes. */
 export class ClubDrapes {
   readonly mesh: THREE.Mesh
   private readonly canvas = document.createElement('canvas')
   private readonly map: THREE.CanvasTexture
   constructor(light: StandLight) {
-    this.canvas.width = 256
+    this.canvas.width = 512
     this.canvas.height = 640
     this.map = new THREE.CanvasTexture(this.canvas)
     this.map.colorSpace = THREE.SRGBColorSpace
     this.map.anisotropy = 8
     const list: THREE.BufferGeometry[] = []
-    for (const s of [-1, 1]) for (const z of [-46, -23, 0, 23, 46]) list.push(new THREE.PlaneGeometry(10, 25).rotateY(-s * Math.PI / 2).translate(s * (138 - Math.abs(z) * 0.2), 83, z))
+    for (const s of [-1, 1]) for (const z of [-46, -23, 0, 23, 46]) {
+      const g = new THREE.PlaneGeometry(10, 25), uv = g.getAttribute('uv'), named = Math.abs(z) === 23
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2 + (named ? 0.5 : 0))
+      list.push(g.rotateY(-s * Math.PI / 2).translate(s * (138 - Math.abs(z) * 0.2), 83, z))
+    }
     this.mesh = merged(list, light.surface({ map: this.map, side: THREE.DoubleSide, color: 0xd8d8d8 }, 'plain'))
   }
-  paint(cloth: string, trim: string, crest: LogoImage | null | undefined): void {
-    const x = this.canvas.getContext('2d')!, W = 256, H = 640
+  paint(cloth: string, second: string, crest: LogoImage | null | undefined, name = ''): void {
+    const trim = readable(cloth, second)
+    const x = this.canvas.getContext('2d')!
+    x.setTransform(1, 0, 0, 1, 0, 0)
+    this.one(x, cloth, trim, crest, '')
+    // (the other cloth the other way round: the second colour, the first in its stripes)
+    x.setTransform(1, 0, 0, 1, 256, 0)
+    this.one(x, name ? trim : cloth, name ? cloth : trim, crest, name)
+    this.map.needsUpdate = true
+  }
+  private one(x: CanvasRenderingContext2D, cloth: string, trim: string, crest: LogoImage | null | undefined, name: string): void {
+    const W = 256, H = 640
     x.fillStyle = cloth
     x.fillRect(0, 0, W, H)
     x.fillStyle = trim
@@ -238,9 +299,18 @@ export class ClubDrapes {
     shade.addColorStop(0, 'rgba(0,0,0,.5)'); shade.addColorStop(0.7, 'rgba(0,0,0,0)')
     x.fillStyle = shade
     x.fillRect(0, 0, W, H)
-    if (crest) drawLogo(x, crest, 44, 190, W - 88, 240)
+    if (name) {
+      x.save()
+      x.translate(W / 2, H / 2)
+      x.rotate(Math.PI / 2)
+      x.fillStyle = trim
+      x.font = '900 104px "Arial Black", Impact, sans-serif'
+      x.textAlign = 'center'
+      x.textBaseline = 'middle'
+      x.fillText(name.toUpperCase(), 0, 4, H - 110)
+      x.restore()
+    } else if (crest) drawLogo(x, crest, 44, 190, W - 88, 240)
     else { x.strokeStyle = trim; x.lineWidth = 7; x.beginPath(); x.arc(W / 2, 310, 74, 0, 7); x.stroke(); x.beginPath(); x.arc(W / 2, 310, 54, 0, 7); x.stroke() }
-    this.map.needsUpdate = true
   }
   dispose(): void { this.map.dispose() }
 }
