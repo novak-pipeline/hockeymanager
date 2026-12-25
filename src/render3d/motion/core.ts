@@ -413,7 +413,7 @@ export class SkatingCore {
     const wv = spring(s.weave, weave * CORE.weaveFt * legsGive * go, 0.06, EASE.ft)
     const wx = Math.cos(s.pelvis[0]) * wv, wz = -Math.sin(s.pelvis[0]) * wv
     const idle = (1 - go) * (Math.sin(s.t * 0.8) * 0.6 + Math.sin(s.t * 0.31 + 1.3) * 0.4)
-    const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
+    const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? s.legs[h].amp * Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
     const beat = spring(s.beat, CORE.beat[0] * settled * (1 - back) * pushing, 0.03, EASE.rad)
     const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), own), work * (1 - back)) + shape('lean') + S.lean * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
     // his weight over his skates: the further his back goes forward, the further his hips go behind
