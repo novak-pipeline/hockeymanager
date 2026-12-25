@@ -1196,7 +1196,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1703) — · App
-- `MatchViewer.tsx` (2599) — · MatchViewer
+- `MatchViewer.tsx` (2614) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
 
@@ -1282,7 +1282,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer/components/broadcast
 
-- `BroadcastOverlays.tsx` (718) BROADCAST OVERLAYS — the TV graphics package, drawn in HTML/CSS over the match canvas so the same graphics sit over the 2D rink and the 3D arena. · hex, Colors, teamInk, awayInk, FaceCutout, Scorebug +22
+- `BroadcastOverlays.tsx` (728) BROADCAST OVERLAYS — the TV graphics package, drawn in HTML/CSS over the match canvas so the same graphics sit over the 2D rink and the 3D arena. · hex, Colors, teamInk, awayInk, FaceCutout, Scorebug +22
 - `StoryOverlays.tsx` (117) STORY OVERLAYS — the career's story on the watched game (liveStory.ts) and the live game flow (gameFlow.ts), drawn over either renderer: -… · StoryLowerThird, BenchCam, FlowStrip
 
 ## src/renderer/components/cards

@@ -589,7 +589,7 @@ export function directBroadcast(
           priority: final ? 3 : 1, maxLatencyMs: 1500,
         })
         if (presentationOn) {
-          overlay(game, 'game', at, final ? 9000 : 6500, 2, {
+          overlay(game, 'game', at, final ? 12000 : 6500, 2, {
             kind: 'periodSummary',
             summary: final ? summariseGame(periodAcc) : { ...d, goals: [...d.goals] },
           }, 900)
@@ -608,7 +608,7 @@ export function directBroadcast(
     score[side]++
     const pd = periodOf(ev.period)
     pd[side].goals++
-    pd.goals.push({ playerId: ev.scorer, side, elapsed: elapsedLabel(ev.t), strength: ev.strength })
+    pd.goals.push({ playerId: ev.scorer, side, elapsed: elapsedLabel(ev.t), strength: ev.strength, period: ev.period })
     const n = (tonightGoals.get(ev.scorer) ?? 0) + 1
     tonightGoals.set(ev.scorer, n)
     for (const a of ev.assists) tonightAssists.set(a, (tonightAssists.get(a) ?? 0) + 1)

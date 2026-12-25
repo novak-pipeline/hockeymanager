@@ -98,6 +98,8 @@ const LS_STORY = 'hockeyMatchStory'
 const LS_CHANCES = 'hockeyMatchBigChances'
 /** The last look at the men after a horn, before the highlights or the final screen: asked for this long before it (s). */
 const HORN_ARM_S = 0.5
+/** The final score is up for the last of the winners' picture (s), once they stand together. */
+const FINAL_CARD_S = 2.6
 /** Replay package: the extra goal angles, and the intermission highlight reel (both on by default). */
 const LS_REPLAY_ANGLES = 'hockeyMatchReplayAngles'
 const LS_PERIOD_REEL = 'hockeyMatchPeriodReel'
@@ -453,6 +455,8 @@ export function MatchViewer(props: {
   // ── Match-day layer (Track P) ────────────────────────────────────────────────
   const [intermission, setIntermission] = useState<IntermissionReport | null>(null)
   const [postgame, setPostgame] = useState<PostgameReport | null>(null)
+  /** The final score's card: null = up when the game is over (no last look to wait for). */
+  const [finalCard, setFinalCard] = useState<boolean | null>(null)
   const postgameDismissedRef = useRef<boolean>(false)
   // Intermissions already shown (by period), so a replay or a rebuild never
   // shows one twice; a scrub back before a break re-arms it.
@@ -1186,6 +1190,7 @@ export function MatchViewer(props: {
     // ── The end of the game: the beaten goalie, the winners round theirs, then the final screen ──
     if (!replayActiveRef.current && !ffActiveRef.current && currentAbsT >= dur - HORN_ARM_S && lastAbsTRef.current >= dur - 2) {
       const look = renderer3dRef.current?.hornLook(dur) ?? null
+      if (look !== null) setFinalCard(!look.goal && look.s >= look.endS - FINAL_CARD_S)
       // (a goal that won it has its replay first)
       if (look !== null && look.s >= look.endS && !replaySkipRef.current) renderer3dRef.current?.overAfterHorn()
     }
@@ -1539,6 +1544,16 @@ export function MatchViewer(props: {
       rendererRef.current?.setSpeed(planSpd * nudgeRef.current)
     }
     if (session?.kind === 'reel' && session.period !== undefined) _showIntermission(session.period, session.resumeJumpTo ?? null)
+    // (the goal that ended the game: from its replay to the final screen, there is nothing left on the ice to go back to)
+    if (session?.kind === 'goal' && dur > 0 && heldAt >= dur - 1e-3 && !postgameDismissedRef.current) {
+      rendererRef.current?.pause()
+      _showPostgame()
+    }
+  }
+
+  function _showPostgame(): void {
+    setPostgame(buildPostgame(matchIndexRef.current))
+    setPhase('postgame')
   }
 
   // ── Auto-scroll ticker ────────────────────────────────────────────────────────
@@ -2022,7 +2037,8 @@ export function MatchViewer(props: {
 
   // Scorebug power-play strip, from the stream's own penalties.
   const absNow = view ? view.progress * gameDurationRef.current : 0
-  const ppNow = ppWindows.find((w) => w.fromAbsT <= absNow && absNow < w.toAbsT) ?? null
+  // (nothing left to play at the end of the game)
+  const ppNow = absNow >= gameDurationRef.current - 1e-3 ? null : ppWindows.find((w) => w.fromAbsT <= absNow && absNow < w.toAbsT) ?? null
   const ppLabel = (w: NonNullable<typeof ppNow>, at: number): string => {
     const left = ppSecondsLeft(w, ppClockMap, at)
     return left === null ? ppRemaining(w.toAbsT, at) : ppRemaining(left, 0)
@@ -2065,8 +2081,7 @@ export function MatchViewer(props: {
     if (phase !== 'playing' || !ended || replayActive || postgameDismissedRef.current) return
     const t = setTimeout(() => {
       if (replaySkipRef.current || postgameDismissedRef.current) return
-      setPostgame(buildPostgame(matchIndexRef.current))
-      setPhase('postgame')
+      _showPostgame()
     }, 1400)
     return () => clearTimeout(t)
   }, [phase, ended, replayActive])
@@ -2221,8 +2236,8 @@ export function MatchViewer(props: {
                 <BroadcastOverlayLayer ctx={bctx} live={liveOverlays.filter((c) => {
                     if (c.data.kind === 'faceoffLines') return !(storyLT || (benchBeat && captionFits(benchOwner(benchBeat), shotOn)))
                     if (c.data.kind === 'penaltyCall') return captionUp === c.id
-                    // (the final score waits for the last look at the men: it would be over their faces; an intermission has said the period's)
-                    if (c.data.kind === 'periodSummary') return c.data.summary.final ? ended && phase === 'playing' : !shownBreaksRef.current.has(c.data.summary.period)
+                    // (the final score waits until the winners stand together; an intermission has said the period's)
+                    if (c.data.kind === 'periodSummary') return c.data.summary.final ? (finalCard ?? ended) && phase === 'playing' : !shownBreaksRef.current.has(c.data.summary.period)
                     const owner = overlayOwner(c.data)
                     return !owner || captionFits(owner, shotOn)
                   })}

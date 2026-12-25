@@ -557,21 +557,31 @@ export function MomentCaption(props: { caption: string }): JSX.Element {
 
 export function PeriodSummary({ ctx, s }: { ctx: BroadcastContext; s: PeriodDetail }): JSX.Element {
   const label = s.final ? 'FINAL' : `END OF ${s.period > 3 ? 'OT' : `${s.period}${['ST', 'ND', 'RD'][s.period - 1] ?? 'TH'} PERIOD`}`
-  const goals = s.goals.map((g) => {
-    const n = split(ctx.players[g.playerId]?.name ?? '').last.toUpperCase()
-    const tag = g.strength === 'pp' ? ' (PP)' : g.strength === 'sh' ? ' (SH)' : g.strength === 'en' ? ' (EN)' : ''
-    return `${g.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr} · ${n}${tag} ${g.elapsed}`
-  })
+  const row = (side: 'away' | 'home'): JSX.Element => {
+    // (a club's own scorers on its own line, by period: "1ST Quist 6:24, Eriksson (PP) 12:22")
+    const periods = [...new Set(s.goals.map((g) => g.period ?? s.period))]
+    const mine = periods.map((p) => ({ p, goals: s.goals.filter((g) => g.side === side && (g.period ?? s.period) === p) })).filter((x) => x.goals.length > 0)
+    return (
+      <div className="row" style={vars(colorsFor(ctx, side))}>
+        <b className="club">{side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}</b>
+        <span className="who">
+          {mine.map(({ p, goals }) => (
+            <span className="per" key={p}>
+              {s.final && <i>{p > 3 ? 'OT' : `${p}${['ST', 'ND', 'RD'][p - 1]}`}</i>}
+              {goals.map((g) => `${split(ctx.players[g.playerId]?.name ?? '').last}${g.strength === 'ev' ? '' : ` (${g.strength.toUpperCase()})`} ${g.elapsed}`).join(', ')}
+            </span>
+          ))}
+        </span>
+        <span className="sog">{s[side].shots} SOG</span>
+        <b className="g">{s[side].goals}</b>
+      </div>
+    )
+  }
   return (
-    <div className="bc-summary bc-texture">
+    <div className="bc-summary bc-texture bc-num">
       <div className="hd">{label}</div>
-      <table className="bc-num">
-        <tbody>
-          <tr><td>{ctx.awayName}</td><td className="n">{s.away.goals}</td><td className="n" style={{ color: 'var(--bc-muted)' }}>{s.away.shots} SOG</td></tr>
-          <tr><td>{ctx.homeName}</td><td className="n">{s.home.goals}</td><td className="n" style={{ color: 'var(--bc-muted)' }}>{s.home.shots} SOG</td></tr>
-        </tbody>
-      </table>
-      {goals.length > 0 && <div className="goals">{goals.join('  ·  ')}</div>}
+      {row('away')}
+      {row('home')}
     </div>
   )
 }

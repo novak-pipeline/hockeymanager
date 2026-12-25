@@ -5116,10 +5116,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /**
    * The seconds after the horn at `at` (absolute s), asked for by the host every frame as it comes up: the men let their skates
    * run and turn for their benches, and the director goes to one of them coming home; at the end of the game to the beaten goalie
-   * and to the winners round theirs. Returns how long the look has run (0 before the horn) and when it is over, or null when
+   * and to the winners round theirs. Returns how long the look has run (0 before the horn) and when it is over (`goal`: the game ended on one, whose replay is still to come), or null when
    * there is none to give (a goal still being celebrated; a game that ends level). `endHornLook` puts the tape back.
    */
-  hornLook(at: number): { s: number; endS: number } | null {
+  hornLook(at: number): { s: number; endS: number; goal: boolean } | null {
     if (!this.timeline || this.pre || this.replayCam) return null
     const final = at >= this.timeline.duration - 1e-3
     if (this.goalSeq && !final) {
@@ -5174,7 +5174,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.timeline.setAfter({ from: at, at: walk })
       this.faceoffs = this.faceoffs.filter((f) => f.t < at)
     }
-    return { s: Math.max(0, this.clockPos - this.horn.at), endS: this.horn.endS }
+    return { s: Math.max(0, this.clockPos - this.horn.at), endS: this.horn.endS, goal: this.horn.won?.scorer !== undefined }
   }
   /** The last look at a finished game has been seen: the game is over for everybody (`ended`), the picture goes on under what comes up. */
   overAfterHorn(): void {
