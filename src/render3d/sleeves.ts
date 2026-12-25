@@ -41,8 +41,10 @@ export function readSleeves(buf: ArrayBuffer): Sleeves {
 }
 
 const best = new Float64Array(5), which = new Int32Array(5)
-/** The four nearest poses and their shares (they add up to 1, and one comes in or drops out at a share of nothing). */
-export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [i: number]: number }, at: number): void {
+/** An arm this far from every hung pose (feature space) starts to lose the hung cloth, and at the second has the plain sleeve: cloth hung for another arm droops off it like a trunk. Skaters are nearer than 0.53 19 times out of 20. */
+export const STRANGE = [0.6, 0.85] as const
+/** The four nearest poses and their shares (they add up to 1 for an arm like the hung ones, less for a strange one, and one comes in or drops out at a share of nothing). */
+export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [i: number]: number }, at: number, strange = false): void {
   best.fill(Infinity); which.fill(0)
   for (let k = 0; k < poses.length; k++) {
     const p = poses[k]!
@@ -55,7 +57,8 @@ export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [
   const share = (i: number): number => Math.exp((best[0]! - best[i]!) / NEAR), last = share(4)
   let sum = 0
   for (let i = 0; i < 4; i++) sum += share(i) - last
-  for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = sum > 1e-9 ? (share(i) - last) / sum : i ? 0 : 1 }
+  const t = strange ? Math.min(1, Math.max(0, (Math.sqrt(best[0]!) - STRANGE[0]) / (STRANGE[1] - STRANGE[0]))) : 0, all = Math.max(1 - t * t * (3 - 2 * t), 1e-3) // (never quite nothing: the shares carry the light too)
+  for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = all * (sum > 1e-9 ? (share(i) - last) / sum : i ? 0 : 1) }
 }
 
 const X = new THREE.Vector3(), Q = new THREE.Quaternion(), arm = new Float64Array(9)
