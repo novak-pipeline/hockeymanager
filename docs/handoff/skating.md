@@ -212,10 +212,14 @@ Jank score before -> after variety: seed 5 10.02 -> 8.25, seed 3 9.36 -> 9.74 (h
   furthest behind (`CORE.setOff`, `stepLead`), the pin lets go when his hips are past it, and the hips come down on a spring (`short`), not on a clamp.
 - **The head limiter** (lastWord.ts) works in an upright frame, also in a tie-up; what is left of a jump in height is taken by the hips.
 - **Five strides** (`GAITS` in moves.ts): `classic`, `long`, `quick`, `tall`, `heavy`. Each has its own push curves, angle, length of beat, hip height,
-  lean and width. Which one a man gets: `odds` in style.ts, from skating, strength, height and `defence`. Crossovers, first steps and backward
-  pushes are still everybody's (`gaitW`).
+  lean and width. Which one a man gets: `odds` in style.ts, from skating, strength, height and `defence`. First steps are still everybody's.
+- **Crossovers and backward** too: `under`, `over`, `turn` and `cut`, `back` in each gait. `variety.mjs` has a line for two men at the same beat of
+  the same push (the pairs at one moment mostly measure who is where in his beat): crossover 18.3 -> 21.0 deg, backward 17.7 -> 18.8.
+- **Boots out of a tie-up.** TieStance keeps a boot tipped over as it stood; the core stands it up. The two agreed on the spot, not on the tilt, and
+  the ankle jumped up to half a foot as the core took over. `TieStance.leg` now rights it over the hand-over. Seed 3 feet 2.51 -> 1.16 jerks a minute.
 - **A deep seat belongs to the stride only.** `low` and `wide` as standing habits put the thigh through the stick, worst in stops (14 % of a low man's
   stop frames). Run `clip-through.mjs --at=60,404,1386,2036 --secs=15` after touching them; it now says which stride and move it comes from.
 - **Gliding.** Real men, 43 judged by eye over one second each: about 54 % glide. Ours: 16 -> 27 % by the meter's moves (35 % of the moving time on
   two skates without a push). The rest is the sim: 39 % of the moving time it asks for hard work, and men do not glide through that.
+  Longer rides were tried (up to 1.8 times): no change, the sim asks for something else before a ride is over.
 - `man-film.mjs --black=1` films one man as a black shape. It also shows the parts the game leaves out for men off its own camera (lessWork.ts).
