@@ -43,6 +43,7 @@ If it cannot be made better than what is there, say so and leave it out. Say wha
 
 ## Sharing the PC
 - Pictures: `K:/Hockey Game/build/render-lock` and `render-lock-2`, one per job, ten minutes a turn.
+- From 04:05 also `render-lock-3` and `render-lock-4`: the PC was 15% busy with two. Speed measurements take all four.
 - Whole test runs: only the coordinator's.
 - Measuring pages without pictures: one browser per job at a time, and close it when done. (03:30: nine of them starved
   every test.)
