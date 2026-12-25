@@ -90,6 +90,18 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Do not merge the sleeves for Max to see before they have been looked at.
 - One Blender or browser at a time, `nice`, silent; stop only your own processes, by PID.
 
+## Round 11
+
+- **Club logo pictures on the sweaters** (`sewnLogo.ts`, `setTeamLogos` in the renderer, `Kit.logo`). A picture is cut to its own shape once
+  (a flat box round it is taken off), gets a thin sewn edge on dark cloth and is worn instead of the crest: 28 cm on the chest, small on the
+  shoulders only when it is about as wide as high. When it comes late, `repaintCrests` redoes only the crest patches, one man a frame, those on
+  the ice first. A club whose picture is the crest it already wears is left alone. Nothing of a real club is in the repo; tests draw their own.
+- **Goalie's front hem**: hangs from his chest (`hangFront`, `GOALIE_FIT.breast`), and the lift over a raised thigh is made for his slimmer
+  thigh (`SLIM` in `press.ts`). It was the lift at a skater's size that made the lip under the crest.
+- **An arm unlike every hung one** (`STRANGE` in `sleeves.ts`) loses the hung cloth between 0.6 and 0.85 away: the goalie's bent resting arm drooped
+  like a trunk. Skaters are nearer than 0.53 nineteen times out of twenty.
+- **Glove cuffs** are drawn in a little more (`GRASP` 0.27 in `sleeves.py`): showing through the sleeve on 1 arm of 2,384, was 3.
+
 ## From job 4: speed (24 December 2026)
 
 - Changed in your files, same result to 0.09 ft at most: `athlete.ts` (the hold's search and arm solver in plain numbers; `legCost` is
@@ -183,6 +195,19 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - Open, with job 6: the catching glove goes through the pad in REST and COVER; `onPad` in the renderer aims inside the slab; the pads leave a gap between the knees in FLY.
 - `goalie-gym.mjs` drew an empty crease since the parked rule; fixed.
 - Tools: `build/player-model/wip/pm/w12` (`gym.mjs` with near, low and rear cameras, `--away=1`, and the counts).
+
+## Round 10 (24 December 2026): the goalie's block, his pads' height, his gear per club
+
+- `goalieChest.ts` (new): moves the points of the sweater at load, flanks 0.19 ft out, corners and breast forward, shoulders up, upper sleeve thicker, normals turned along. Nothing moves in the middle, so crest and number stay true. The bones do not move.
+- `sleeves.ts`: `goalieHere()` in the shader (cuff value 0.7). A goalie's hung trunk lies nearly flat over the protector, there is no fold shade under the collar bones, and the cuff of the catching hand stays inside the gauntlet (it came through the pocket as a pale crescent).
+- `goaliePads.ts`: `PAD.rise` 1.24. Drawn, the top is at about 1.16 (rounded corners). Measured on the drawn points the pads cross in none of the 27 shapes; nearest points in the butterfly 0.06 ft. A plain box of 1.24 ft says 1.5%, which is the box, not the pad.
+- `goalieGear.ts` (new): four designs of our own (bands, edge, chevron, panel) painted in the gear shader over the old sheet, picked by the club's colour, same set at home and on the road. White base for most, about a quarter in full colour. The glove's inside is leather. The old relief is flattened where we paint.
+- `goalieWeb.ts` (new): two laced ovals in the glove's open gaps. They belong to the group `helmet`, which on a goalie means everything he wears of today's gear.
+- `sleeves.py`: the open edge at the wrist is evened out along itself in the bake (`CALM`, `HEM`): neighbouring points stood in and out like a frill.
+- **Cloth hung once more, for the arms of base 4529540c**: sleeves, smooth trunk (in the game) and folded trunk (kept off). Work folder `wip/pm/w14`: `poses30.npz`, `sim`, `trunk`, `fold`, `fin.sh` = the whole bake in order. Owner files: `build/player-model/wip/owner-round10`, folded set `owner-round10-folds`; before it was `owner-round6`'s cloth.
+- After EVERY bake run `far.py` (in `w14`): the most a stored pose moves a point should be under about 1.6 ft. Three of the new poses twist the forearm so far that the blend of bones is nearly flat, and its plain inverse stored moves of 17 ft; `sleeves.back()` (`THIN`) now bounds it, `pits.py` uses it too and leaves a point alone where it still runs away (`WILD`, `FAR`).
+- Numbers on today's arms, old cloth -> new: distance from a player's arm to the nearest hung pose 0.39 -> 0.31, turned bits per armpit 13.2 -> 11.2, shaft through a sleeve 0 -> 0 of 2,384 arms, glove cuff more than 15% out 0 -> 3 arms.
+- Still weak: the front hem of a crouching goalie is folded unevenly (the stripes there look torn on the dark kit); the glove's rim shows a thin pale line beside the web; REST's glove goes through the pad (job 6 told).
 
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.

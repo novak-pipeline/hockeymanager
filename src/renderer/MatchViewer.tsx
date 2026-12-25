@@ -67,6 +67,9 @@ import {
 } from '../render2d/broadcast/replayPackage'
 import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
+import { sweaterOf } from './components/FaceClubs'
+import { portraitCanvas } from './components/JerseyPortrait'
+import { getPortrait } from './lib/mods'
 import { titleYear } from '@engine/shared/seasonLabel'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -93,6 +96,9 @@ const LS_REPLAYS = 'hockeyMatchReplays'
 const LS_PANEL = 'hockeyMatchPanel'
 const LS_STORY = 'hockeyMatchStory'
 const LS_CHANCES = 'hockeyMatchBigChances'
+/** The last look at the men after a period's horn, before the highlights (s); asked for this long before the horn. */
+const HORN_LOOK_S = 3.8
+const HORN_ARM_S = 0.5
 /** Replay package: the extra goal angles, and the intermission highlight reel (both on by default). */
 const LS_REPLAY_ANGLES = 'hockeyMatchReplayAngles'
 const LS_PERIOD_REEL = 'hockeyMatchPeriodReel'
@@ -636,6 +642,19 @@ export function MatchViewer(props: {
   }, [game, bctx])
   const matchIndexRef = useRef<MatchIndex>(matchIndex)
   matchIndexRef.current = matchIndex
+  // the home starters' portraits (and those of men in their first game), for the scoreboard of the 3D pregame show
+  const boardFaces = useRef(new Map<string, HTMLCanvasElement>())
+  useEffect(() => {
+    const faces = new Map<string, HTMLCanvasElement>()
+    boardFaces.current = faces
+    const first = game.stream.find((e) => e.type === 'frame'), ids = first?.type === 'frame' ? first.home.map((p) => p.player as string) : []
+    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? '')])) {
+      const p = bctx.players[id]
+      if (!p?.faceId) continue
+      const [colours, identity] = p.side === 'home' ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
+      void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
+    }
+  }, [game, bctx])
   const inks = useMemo(() => sideInks(game.homeColors), [game])
   const abbrs = useMemo(() => ({ home: game.homeAbbr, away: game.awayAbbr }), [game])
   // the helmet camera's picker: every man dressed, by club, in sweater order
@@ -833,6 +852,7 @@ export function MatchViewer(props: {
             ])
           }
           if (game.outdoor?.sky) r.setOutdoor(game.outdoor.sky)
+          r.setShowFaces((id) => boardFaces.current.get(id) ?? null)
           r.setDirectorPace(directorPace)
           r.setCamera(camPreset)
           r.setHelmetPlayer(helmetPlayer || null)
@@ -1151,9 +1171,13 @@ export function MatchViewer(props: {
     // replay hands back to the live moment (which is past the horn).
     if (!replayActiveRef.current && !replaySkipRef.current && !ffActiveRef.current) {
       const brk = matchIndexRef.current.intermissions.find(
-        (b) => b.absT <= currentAbsT && !shownBreaksRef.current.has(b.period),
+        (b) => b.absT - HORN_ARM_S <= currentAbsT && !shownBreaksRef.current.has(b.period),
       )
-      if (brk) {
+      // (played up to the horn, not jumped to it: a last look at the men on their way to the benches, then the wipe)
+      const look = brk && lastAbsTRef.current >= brk.absT - 2 ? renderer3dRef.current?.hornLook(brk.absT) ?? null : null
+      if (brk && (look !== null ? look >= HORN_LOOK_S : brk.absT <= currentAbsT)) {
+        if (look !== null && periodReelRef.current && !_wiped(`horn${brk.period}`, undefined)) return
+        renderer3dRef.current?.endHornLook()
         _enterIntermission(brk.period, null)
         lastAbsTRef.current = currentAbsT
         return
@@ -1446,7 +1470,7 @@ export function MatchViewer(props: {
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
     const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
-      ? {} // (the build-up, then behind the net through the shot and into the net, without a stop)
+      ? { from: clip.from } // (the build-up, then behind the net through the shot and into the net, without a stop)
       : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
     const from = Math.max(clip.from, keep?.from ?? 0)
     replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)

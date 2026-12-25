@@ -24,6 +24,26 @@ export function roundTheBowl(side: 1 | -1): ShowMove {
 }
 
 /**
+ * The scoreboard counts the light show in, close; as it reaches nothing the picture falls away from it and opens on the whole
+ * bowl, and goes on as roundTheBowl. One move, no cut. `countS` = when it lets go, `secs` = the whole shot.
+ */
+export function countThenBowl(side: 1 | -1, countS: number, secs: number): ShowMove {
+  const bowl = roundTheBowl(side), after = secs - countS
+  return (s, u) => {
+    const b = bowl(s, Math.max(0, (u * secs - countS) / after)), k = eased((u * secs - countS + 0.25) / 1.3), near = 1 - 0.07 * eased((u * secs) / countS)
+    return { px: b.px * mix(near, 1, k), py: mix(58, b.py, k), pz: b.pz * mix(near, 1, k), lx: mix(0, b.lx, k), ly: mix(61.5, b.ly, k), lz: mix(0, b.lz, k), fov: mix(21, b.fov, k) }
+  }
+}
+
+/**
+ * A man coming out of his gate at the `end` (+1/-1), small in his spot, and straight over him the scoreboard with his face on it: from
+ * over the lower deck on the camera side, on the line through both. They stand right of the middle: his name plate is on the left.
+ */
+export function underTheBoard(end: 1 | -1): ShowMove {
+  return (_s, u) => { const k = eased(u); return { px: end * mix(-50, -47, k), py: mix(42, 41, k), pz: mix(-86, -84, k), lx: 26, ly: mix(37, 36.6, k), lz: -15 * end, fov: mix(54, 52, k) } }
+}
+
+/**
  * One club's warm-up, low and tight: from the near boards at the blue line of the `end` (+1/-1) they shoot at, a little over a
  * man's head, across the shooters to the goalie, drifting slowly in. Both circles and the net fill the picture; the empty
  * neutral zone is behind the lens.

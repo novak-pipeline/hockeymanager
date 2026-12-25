@@ -27,9 +27,11 @@ DEEP = .035  # a point this far under the cloth round it lies in full shade (ft)
 FOLDS = .6  # how much deeper than hung the folds are drawn: they have to be seen from the gantry
 EVEN = 25  # how far the weights of his pants' legs are evened out round the leg (rounds)
 TUCK = .3  # how far the top of his pants is drawn in under the sweater
-GRASP = .2  # and the glove under the sleeve's edge
+GRASP = .27  # and the glove under the sleeve's edge
 EDGE = .035  # how thick the turned edge of cuffs and hem is (ft)
+CALM, HEM = 12, .16  # how far the open edge at the wrist is evened out along itself (rounds), and how far up the sleeve the cloth follows (ft)
 SETTLE, MOVE = 60, 45
+THIN = .45  # (see back)
 
 
 def read(f):
@@ -60,6 +62,11 @@ def loose(P, sweater):
 
 
 def skin(P, W, M): return np.einsum("ij,ijk->ik", np.c_[P, np.ones(len(P))], np.einsum("nb,bkj->njk", W, M))
+def back(G):
+    """The way back from a blend of bones. A bone turned hard against its neighbour leaves a blend that is nearly flat, and its plain inverse threw cloth 17 ft away: no direction may shrink below THIN."""
+    u, s, v = np.linalg.svd(G); return np.einsum("...ji,...j,...kj->...ik", v, 1 / np.maximum(s, THIN), u)
+
+
 def blend(W, M): return np.einsum("nb,bij->nij", W, M)
 
 
@@ -200,6 +207,15 @@ if __name__ == "__main__":
             for _ in range(n): s = np.zeros_like(X); np.add.at(s, e[:, 0], X[e[:, 1]]); X = X + (s / deg - X) * by
             return X
         pit = (.5 * free * smooth(1.2, .9, P0[:, 0]) * smooth(5.2, 4.9, P0[:, 1]))[:, None]
+        # the open edge at the wrist: hung, neighbouring points of it stood in and out like a frill. Smoothed along the edge alone, its big waves stay; the cloth behind it follows
+        side = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); side, used = np.unique(side, axis=0, return_counts=True); side = side[(used == 1) & (P0[side, 0] > 2.0).all(1)]; rim = np.unique(side); both = np.concatenate([side, side[:, ::-1]]); on = np.searchsorted(rim, both); mates = np.maximum(np.bincount(on[:, 0], minlength=len(rim)), 1)[:, None]
+        apart = np.linalg.norm(P0[:, None] - P0[rim][None], axis=2); mine = apart.argmin(1); near_ = smooth(HEM, 0, apart.min(1))[:, None]
+        def frill(X):
+            R = X[rim]; c = np.zeros_like(R); np.add.at(c, on[:, 0], R[on[:, 1]]); return np.linalg.norm(c / mates - R, axis=1).mean()
+        def even(X):
+            R = X[rim]
+            for _ in range(CALM): c = np.zeros_like(R); np.add.at(c, on[:, 0], R[on[:, 1]]); R = R + .5 * (c / mates - R)
+            return X + (R - X[rim])[mine] * near_
         def dress(X):  # the armpit's tangle is ironed out; the big folds are drawn deeper, the crumbs left out
             X = open_(soften(soften(X, 32, pit), 2)); return open_(X + FOLDS * (X - soften(X, 40)) * smooth(2.25, 2.1, P0[:, 0])[:, None] * (1 - np.clip(2 * pit, 0, 1)))
         def open_(X):  # a fold that has gone through itself shows its inside: ironed until every bit of cloth faces out again
@@ -209,7 +225,7 @@ if __name__ == "__main__":
                 for _ in range(2 + go // 20): bad = np.maximum(bad, .85 * np.maximum.reduceat(bad[e[:, 1]], first_))
                 X = soften(X, 3 + go // 10, .5 * bad[:, None])
             left_.append(int((bad > .99).sum())); return X
-        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); ease = np.clip(2 * pit, 0, 1); lies = [normals(soften(x, 25), T) for x in X]; lie = [x - soften(x, 14) for x in X]; most = TILT + (89 - TILT) * smooth(2.05, 2.25, P0[:, 0]); NX = np.stack([calm(norm(normals(x + KEEN * l, T) * (1 - ease) + q * ease), q, most) for x, l, q in zip(X, lie, lies)])  # (the pit is held: lit as the cloth round it; the cuff has a rim and may turn)
+        X = np.stack([dress(up(np.load(f"{WORK}/out{k}.npy"))) for k in done]); before = np.mean([frill(x) for x in X]); X = np.stack([even(x) for x in X]); print("edge at the wrist:", len(rim), "points, frill", before.round(4), "->", np.mean([frill(x) for x in X]).round(4), "ft"); ease = np.clip(2 * pit, 0, 1); lies = [normals(soften(x, 25), T) for x in X]; lie = [x - soften(x, 14) for x in X]; most = TILT + (89 - TILT) * smooth(2.05, 2.25, P0[:, 0]); NX = np.stack([calm(norm(normals(x + KEEN * l, T) * (1 - ease) + q * ease), q, most) for x, l, q in zip(X, lie, lies)])  # (the pit is held: lit as the cloth round it; the cuff has a rim and may turn)
         hollow = np.stack([np.clip((l * normals(soften(x, 14), T)).sum(1) / DEEP, -1, 1) * smooth(.02, .3, free) * (1 - ease[:, 0]) for x, l in zip(X, lie)])  # how deep in a fold each point lies, how high on one
         off = np.stack([x - skin(P, w, m) for x, m in zip(X, M)]); own = smooth(.02, .3, free)
         print("points still inside out:", left_[1::2])
@@ -226,7 +242,7 @@ if __name__ == "__main__":
             lay = lambda a: np.einsum("nk,nk...->n...", bc, a[tr]); f = lay(own)[:, None]; flip = mir if s < 0 else 1; rest[pick] = norm(rest[pick] * (1 - f) + lay(NQ) * flip * f)
             d, n = [], []; ho = np.stack([lay(q) for q in hollow], 1)
             for k in range(K):
-                m = M[k] if s > 0 else np.diag(mir) @ M[k][swap] @ np.diag([-1., 1, 1, 1]); G = blend(W4[pick], m); R = np.linalg.inv(G[:, :, :3]); d.append(np.einsum("nij,nj->ni", R, lay(off[k]) * flip)); n.append(norm(norm(np.einsum("nij,nj->ni", R, lay(NX[k]) * flip)) * f + rest[pick] * (1 - f)))
+                m = M[k] if s > 0 else np.diag(mir) @ M[k][swap] @ np.diag([-1., 1, 1, 1]); G = blend(W4[pick], m); R = back(G[:, :, :3]); d.append(np.einsum("nij,nj->ni", R, lay(off[k]) * flip)); n.append(norm(norm(np.einsum("nij,nj->ni", R, lay(NX[k]) * flip)) * f + rest[pick] * (1 - f)))
             d, n = np.stack(d, 1), np.stack(n, 1); keep = (np.linalg.norm(d, axis=2).max(1) > .002) | (f[:, 0] > 0); at[pick[keep]] = 1 + sum(map(len, D)) + np.arange(keep.sum()); D.append(np.concatenate([d[keep], ho[keep][:, :, None]], 2)); ND.append(n[keep])
         D, ND = np.concatenate(D), np.concatenate(ND); OUT = sys.argv[5]
         # the top of his pants never shows: drawn in under the skirt, or his seat comes through it when he bends

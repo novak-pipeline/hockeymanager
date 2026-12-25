@@ -30,7 +30,7 @@ import { LATER_S, type Mover } from './clearLine'
 import { comingStand } from './comingHome'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
-import { BENCH_RIDE, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
+import { BENCH_RIDE, bowlX, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
 import { readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
 /** The full-screen shot of the crowd after a goal: off for good while the crowd stays dark (judged twice: 2 s of nearly black picture; the last time 2026-12-24 on the new crowd). */
@@ -61,6 +61,11 @@ export interface DirectorShot {
   live: boolean
 }
 
+/**
+ * A home goal's look up into the stands (s after it): when the scorer has had 2.5 s alone and the first men are on him, until
+ * the shot of him going home; the building's show is full till 5.7 s and the last fans are up at 2.5.
+ */
+export const BOWL_SHOT = { from: 3.6, to: 5.35 } as const
 /** The shots let into the goal sequence once the celebration has been seen (s after the goal). */
 /** (`first`: to the frame where the renderer's shot of the hug ends, rink3dRenderer GOAL_SEQ.bench; 5.4 let two or three pictures of the wide camera through between them) */
 export const GOAL_SHOTS = { first: 5.35, second: 8.6, end: 10.7 } as const
@@ -603,6 +608,10 @@ export class Director {
     // (the ride along the bench has its place first; the shot before it runs right up to it: no blip of the wide camera between)
     const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
     if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
+    if (goal.side === 'home') {
+      const [from, to] = [goal.t + BOWL_SHOT.from, goal.t + BOWL_SHOT.to]
+      put(from, to, { cam: 'bowl', end: goal.end, x: bowlX(goal.end, [0, 0.5, 1].map((u) => this.menAt(from + (to - from) * u))), z: 0, who: goal.scorer }, 'goal: up into the crowd') // (`who`: his name card stays up over it)
+    }
     put(goal.t + s1, ride && ride.from < goal.t + s2 + MIN_S ? ride.from : goal.t + s2, ...view(first, [s1, s2]))
     if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(second, [s2, s3]))
   }

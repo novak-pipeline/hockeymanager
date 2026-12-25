@@ -217,3 +217,67 @@ Pictures: `build/next-level/4/r8/` (`cmp1.jpg`, `cmp3.jpg`: before left, after r
 - `ClubDrapes`: crest and club name in turn. `readable()` gives a cloth a trim that can be seen; a black and gold club had gold on gold.
   Title years and numbers stay on the rafter banners, which hang what the save really holds; none are made up for the drapes.
 - `modest-pc.mjs`: every quality step with the page's processor slowed and the card's own time scaled. Needs both slots.
+
+## A step down in quality froze the picture (24 December 2026, late)
+
+Job 8 found it; `step-freeze.mjs` (harness) reproduces it: fresh browser profile, RTX 5090 through D3D11, a loaded PC.
+
+| step | before: longest picture, new programs | now |
+|---|---|---|
+| 0 to 1 | 62 ms, 1 | 38 ms, 0 |
+| 1 to 2 | 48 ms, 0 | 31 ms, 0 |
+| 2 to 3 | **16,672 ms, 24** | 38 ms, 0 |
+
+(A usual picture was 26 to 39 ms in those runs, so the numbers are rough; the program counts are exact.)
+
+- Step 3 set `castShadow = false` on one lamp. three.js writes the number of shadow lamps into every lit program. Now `dropShadow`
+  (lessWork.ts): in a running game the lamp stays a caster, its map is not drawn again and `shadow.intensity` is 0. It still costs its
+  few reads a pixel and keeps its map's memory. A game that STARTS on Low builds without the lamp, as before.
+- Step 1 threw the ice marks' material away and built it anew, with the resolution in the shader text. Now `IceWear.resize`.
+- **Rule for the ladder:** a step taken in a game changes numbers only. Light count, shadow type, tone mapping, defines and
+  `needsUpdate` on a material all mean new programs. Run `step-freeze.mjs` after touching it: it fails on any new program, in the
+  step or at the next three cuts, and on a picture more than 50 ms over the usual.
+- No waiting for a whistle is needed: there is nothing left to hide. The ladder still only goes down.
+
+## The scoreboard's underside, the top of the bowl, the bench (24 December 2026, late)
+
+- `scoreboard.ts`: under the main ring a second, smaller one leaning to the ice (club name, crests on its corners), pipe frame, four hangs
+  of speakers, and a disc with the crest (no crest: the club's initial). The dark parts take the stands' light (`StandLight`).
+- **The board as a guest's screen (job 8):** `arena.setBoardGuest(g | null)`, `BoardGuest` in scoreboard.ts. Painted when `key` changes. The
+  underside is its own 512 px picture, seen as a disc, its top toward the camera's side.
+- `arenaFit.ts buildTopDeck`: over the last row a concourse (y 66) and, on columns, suites and press desks (y 75 to 84). One 2048 x 256
+  picture; `lamp(..., 0.3)`, so the rooms stay faintly lit in a dark house.
+- Benches: everything there now takes the stands' light. The scene's lamps hardly reach in, which is why it was black whatever its
+  colour. The wall is pale on purpose: a man in black has to stand out on it.
+
+## The dashed outline round fast men (24 December 2026, late)
+
+Found by job 5 in the shots with the lens blur. The streak's mask of the men (`motionBlur.ts`) is half size with a hard edge; the lens had
+already spread dark cloth a few pixels past it, and those pixels were kept as still background while the edge inside them was averaged
+light. Now a background pixel that a man's streak reaches takes the average of the background along the streak. Pictures:
+`build/next-level/4/r9/s-mb.jpg` (before left). To look at it, force the pass on: it only runs in the close shots.
+
+## The wide camera beside NHL frames (24 December 2026, late)
+
+Pictures: `build/next-level/4/r9/cmp-wide.jpg` (before left). The NHL frames stay in K:/rink-lab, never here.
+
+- Glass posts and top edge mid grey and thinner (`artStyle.ts` posts): black ones ruled the picture off. (They were dark after the EA footage.)
+- The lamps' shine in the ice fades as the camera looks down steeply (`arena.ts`, `lamp *=`): upright white smears that no TV frame has.
+  Low cameras keep it. It only ever takes light away from the ice.
+- Two of four solid ad panels on the boards are white with coloured letters (`BRANDS.board`); the lit ribbon keeps its colours.
+- Still says "game": the grey back of the near boards and the empty walkway along the bottom, the thick dark posts of the penalty boxes, men
+  who all stand in much the same crouch, ice ads and centre logo with hard clean edges.
+
+## The bottom of the wide picture, box posts, paint under the ice (25 December 2026)
+
+Pictures: `build/next-level/4/r10/cmp-near.jpg` (before left), `near.jpg` (play on the near boards).
+
+- **Near rows** (`crowdImpostor.ts` NEAR_SIDE_ROWS) sit about a foot higher, as high as `nearSeatClear` allows for a man sunk into his seat;
+  the rubber walkway and the back of the boards fall into the dark they come out of. They still hide only floor: where the near boards go
+  see-through for play on them, a head over the boards would hide a man's legs. `near-clear.mjs` draws the picture with and without the
+  crowd and fails if a pixel over the ice differs (the timekeepers and box attendants at the glass are counted apart).
+- **A little soft**: the grade pass (`artStyle.ts` uNearFans) turns its sharpening into softening below the foot of the near boards, in the
+  wide camera only. No new pass, no new texture reads.
+- **Box posts**: the door frame is boards-deep only up to the rail, a thin grey post above it; the partitions' posts are grey, not dark metal.
+- **Paint** (`iceCanvas.ts` underIce): logo and ads on a layer of their own, worn, blurred by about an inch, a little ice over them. Lines
+  are not touched. Costs one canvas when the sheet is painted, nothing per picture.

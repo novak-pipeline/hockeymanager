@@ -41,8 +41,10 @@ export function readSleeves(buf: ArrayBuffer): Sleeves {
 }
 
 const best = new Float64Array(5), which = new Int32Array(5)
-/** The four nearest poses and their shares (they add up to 1, and one comes in or drops out at a share of nothing). */
-export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [i: number]: number }, at: number): void {
+/** An arm this far from every hung pose (feature space) starts to lose the hung cloth, and at the second has the plain sleeve: cloth hung for another arm droops off it like a trunk. Skaters are nearer than 0.53 19 times out of 20. */
+export const STRANGE = [0.6, 0.85] as const
+/** The four nearest poses and their shares (they add up to 1 for an arm like the hung ones, less for a strange one, and one comes in or drops out at a share of nothing). */
+export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [i: number]: number }, at: number, strange = false): void {
   best.fill(Infinity); which.fill(0)
   for (let k = 0; k < poses.length; k++) {
     const p = poses[k]!
@@ -55,7 +57,8 @@ export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [
   const share = (i: number): number => Math.exp((best[0]! - best[i]!) / NEAR), last = share(4)
   let sum = 0
   for (let i = 0; i < 4; i++) sum += share(i) - last
-  for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = sum > 1e-9 ? (share(i) - last) / sum : i ? 0 : 1 }
+  const t = strange ? Math.min(1, Math.max(0, (Math.sqrt(best[0]!) - STRANGE[0]) / (STRANGE[1] - STRANGE[0]))) : 0, all = Math.max(1 - t * t * (3 - 2 * t), 1e-3) // (never quite nothing: the shares carry the light too)
+  for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = all * (sum > 1e-9 ? (share(i) - last) / sum : i ? 0 : 1) }
 }
 
 const X = new THREE.Vector3(), Q = new THREE.Quaternion(), arm = new Float64Array(9)
@@ -94,16 +97,22 @@ uniform highp sampler2D tSleeves;
 ${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}
 ${TROUSER_GLSL}
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
+float goalieHere() { float hard_ = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w; return step(0.5, hard_) * step(hard_, 0.9); }
 void hangTrunk(mat4 T, inout vec3 move, inout vec3 nrm) {
+  // (no hollow under a goalie's collar bones either: the block of his chest protector fills it)
+  vFold *= 1.0 - goalieHere() * smoothstep(4.6, 4.9, position.y) * smoothstep(1.4, 1.1, abs(position.x));
   if (trunk < 0.5) return;
-  vec3 n = vec3(0.0);
+  vec3 n = vec3(0.0), hung_ = vec3(0.0);
   int row = ${s.trunk?.first ?? 0} + (int(trunk + 0.5) - 1) * ${(s.trunk?.poses.length ?? 0) * 2};
   for (int k = 0; k < 4; k++) if (T[1][k] > 0.0) {
     int i = row + int(T[0][k] + 0.5) * 2;
     vec4 m = T[1][k] * sleeveTexel(i);
-    move += m.xyz; vFold += m.w;
+    move += m.xyz; vFold += m.w; hung_ += m.xyz;
     n += T[1][k] * sleeveTexel(i + 1).xyz;
   }
+  // (a goalie's lies taut over his chest protector: the hollows a skater has beside his chest are not there)
+  float taut_ = 0.85 * goalieHere() * max(smoothstep(3.9, 4.4, position.y), smoothstep(-0.05, 0.3, position.z)) * (1.0 - smoothstep(0.72, 0.95, abs(position.x)));
+  move -= taut_ * hung_; vFold *= 1.0 - taut_; n *= 1.0 - taut_;
   nrm = normalize(nrm + n);
 }
 void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
@@ -127,6 +136,12 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
     to.yz += (p.yz - to.yz) * ${SNUG.width.toFixed(3)};
     move = mix(p, to, snug) - position;
   }
+  // a goalie's catching glove closes over his cuff: the cuff stays inside its gauntlet, short of the pocket
+  float in_ = goalieHere() * smoothstep(1.95, 2.25, position.x);
+  if (in_ > 0.0) {
+    vec3 p = position + move;
+    move = mix(p, vec3(min(p.x, 2.1 + 0.15 * (p.x - 2.1)), mix(p.yz, vec2(${SNUG.wrist.join(', ')}), 0.35)), in_) - position;
+  }
 }`,
     main: `vec3 sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, objectNormal); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, objectNormal); ${legs(slot, 'objectNormal')}`,
   }
@@ -141,6 +156,6 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
     shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); ${legs(slot, 'sleeveN')} transformed += sleeveMove;`)
   }
-  m.customProgramCacheKey = () => `sleeve-depth-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
+  m.customProgramCacheKey = () => `sleeve-depth2-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
   return m
 }

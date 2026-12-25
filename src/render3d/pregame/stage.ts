@@ -11,6 +11,7 @@ import type { ActionCue } from '../choreo'
 import { DT } from './mover'
 import type { LightState } from './lightShow'
 import type { ShowShot3 } from './shots'
+import type { BoardNow } from './boardShow'
 import type { CamPose, Ndc } from '../camera/project'
 import { sameTurnovers } from '../camera/ahead'
 import { lensOf } from './scout'
@@ -24,6 +25,8 @@ export interface Show {
   /** The show's own camera at `s` seconds in (null = the game's camera). `cut` changes with the shot. */
   camera?: (s: number) => { pose: CamPose; cut: string } | null
   light?: (s: number) => LightState
+  /** What the scoreboard shows (null = its own score picture). */
+  board?: (s: number) => BoardNow | null
   /** The home club's colours, for the lamps. */
   colours?: { home: number; homeAccent: number }
   /** The camera's shots, for the tests and the test page. */

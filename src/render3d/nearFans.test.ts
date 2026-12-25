@@ -27,17 +27,17 @@ describe('near fans', () => {
   it('both rows are low enough to fill down the side of the ice', () => {
     for (const [o, y] of NEAR_SIDE_ROWS) {
       const seats = stationsAlong(rinkOutline(100 + o, 42.5 + o, 28 + o, 14), 2.15).filter((s) => s.z < -42.5 && Math.abs(s.x) > 16 && Math.abs(s.x) < 60)
-      const ok = seats.filter((s) => nearSeatClear({ x: s.x, y, z: s.z }, FIXED_STAND)).length
+      const ok = seats.filter((s) => nearSeatClear({ x: s.x, y: y - NEAR_SINK_FT, z: s.z }, FIXED_STAND)).length
       expect(ok / seats.length, `row ${o} ft out`).toBeGreaterThan(0.95)
     }
   })
   it('any other camera sees them up at the glass, where the rows across the ice sit: only the wide one has them in the well', () => {
     // (a referee at the near boards had nothing but the tops of heads behind him)
-    const move = /seat\.y < -0\.7 \? vec2\(([\d.]+), ([\d.]+)\) : vec2\(([\d.]+), ([\d.]+)\)/.exec(NEAR_ROWS)!.slice(1).map(Number)
+    const move = /seat\.y < 0\.2 \? vec2\(([\d.]+), ([\d.]+)\) : vec2\(([\d.]+), ([\d.]+)\)/.exec(NEAR_ROWS)!.slice(1).map(Number)
     NEAR_SIDE_ROWS.forEach(([o, y], i) => {
       expect(o - move[i * 2]!).toBeCloseTo(GLASS_ROWS[i]![0])
       expect(y + move[i * 2 + 1]!).toBeCloseTo(GLASS_ROWS[i]![1])
-      expect(y < 0.6 && (y < -0.7) === (i === 0)).toBe(true) // (how the shader knows them)
+      expect(y < 2 && (y < 0.2) === (i === 0)).toBe(true) // (how the shader knows them)
     })
     expect(NEAR_ROWS).toMatch(/wideCam\(cam\) \? vec2\(0\.0\)/)
     expect(FIXED_STAND.z < -60 && FIXED_STAND.y > 28).toBe(true)

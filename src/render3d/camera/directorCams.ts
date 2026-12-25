@@ -14,7 +14,7 @@ import type { End } from './directorRead'
 import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
 import { COMING_HOME, comingFov, comingStand } from './comingHome'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl'
 
 export interface StandInput {
   dt: number
@@ -90,6 +90,28 @@ export function clearOfOfficials(x: number, z: number, along: number, men: reado
   const crew = when.flatMap((s) => men.filter((m) => m.aside).map((m) => whereIn(m, s)))
   if (inFront(x, z, along, crew, 1 / 3) - inFront(x, z, along, [], 1 / 3) < 0.5) return along
   return clearSide(x, z, when.flatMap((s) => men.map((m) => whereIn(m, s))), 1 / 3).along
+}
+
+/**
+ * After a home goal: low on the near side of centre ice, up into the far bowl while the building is in the club's colour
+ * (goalShow.ts; the place is job 4's, seen on film): the men along the bottom, the stand, the ribbon. It stands still, so the
+ * same moment is always the same picture. `XS`: the places along the ice it may take, the first with nobody at the lens.
+ */
+export const BOWL = { y: 7, z: -30, look: { x: 62, y: 30, z: 46 }, fov: 62, XS: [0, 7, -7, 14, -14, 21], clearFt: 16 } as const
+export function bowlPose(end: 1 | -1, x = 0): CamPose {
+  return { px: x, py: BOWL.y, pz: BOWL.z, lx: x + end * BOWL.look.x, ly: BOWL.look.y, lz: BOWL.look.z, fov: BOWL.fov }
+}
+/** Where along the ice it stands: nobody within `clearFt` in front of it at any of the moments looked at. */
+export function bowlX(end: 1 | -1, moments: ReadonlyArray<ReadonlyArray<{ x: number; z: number }>>): number {
+  const crowd = (x: number): number => {
+    const [ux, uz] = [end * BOWL.look.x, BOWL.look.z - BOWL.z].map((v, _i, a) => v / Math.hypot(a[0]!, a[1]!)) as [number, number]
+    return Math.max(0, ...moments.flat().map((m) => {
+      const [dx, dz] = [m.x - x, m.z - BOWL.z]
+      const d = Math.hypot(dx, dz)
+      return d < BOWL.clearFt && (d < 3 || (dx * ux + dz * uz) / d > 0.35) ? 1 - d / BOWL.clearFt : 0
+    }))
+  }
+  return BOWL.XS.reduce((a, x) => (crowd(x) < crowd(a) - 1e-6 ? x : a), BOWL.XS[0] as number)
 }
 
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
@@ -282,6 +304,8 @@ export class StandCamera {
     const first = !this.started
     this.started = true
     switch (this.kind) {
+      case 'bowl':
+        return bowlPose(this.at.end, this.at.x)
       case 'endzone': {
         // the net at the bottom of the picture, the puck wherever it is in the zone: the lens opens to hold both
         const E = ENDZONE
