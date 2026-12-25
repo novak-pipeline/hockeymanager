@@ -316,6 +316,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalie-cam.mjs` (126) The goalie, watched: one stretch of play from behind his net, from in front of him, from the side or from the wide camera, as a sheet of frames and…
 - `goalie-drink.mjs` (83) The beaten goalie and his bottle, picture by picture at each net: from the camera the game itself has then, and close.
 - `goalie-gym.mjs` (41) Every goalie shape (src/render3d/goalie/shapes.ts) on the real goalie in his crease: front, his left, behind; one row a shape, with what each limb…
+- `goalie-knees.mjs` (41) How often a goalie turns far while he is down on his knees, from his plan (goalie/night.ts).
 - `goalie-pads.mjs` (31) How often a goalie's glove or blocker is inside his stiff leg pads over a whole game: both goalies posed straight from their planned night, every…
 - `goalie-scan.mjs` (34) The harness's own games (?seed=n) by what the goalies do in them, to find a moment to watch: every second save, two-pad stack, loose puck poked away…
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
@@ -1188,9 +1189,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `after.ts` (75) THE GOALIE WHEN THE PLAY IS OVER: standing up out of his stance, bent over with his hands on his pads, and the winner at the end of a game, up on… · TALL, eased, Tap, WINNER, tapsFor, winner
 - `drink.ts` (219) THE BEATEN GOALIE DRINKS. · DRINK_S, DrinkNow, drinkAt, DRINK_STAND, DRINK_OUT, drinkStand +7
-- `footwork.ts` (189) THE GOALIE'S FOOTWORK: the path he takes, cut into holds and pushes. · Track, Spot, StepKind, Step, FOOTWORK, smooth +8
+- `footwork.ts` (201) THE GOALIE'S FOOTWORK: the path he takes, cut into holds and pushes. · Track, Spot, StepKind, Step, FOOTWORK, smooth +8
 - `goalieRig.ts` (276) A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands are, the stick held rigid in… · SLAB, offPad, GoalieFrame, StickHold, stickHeld, lastReach +3
-- `night.ts` (550) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, AfterGoal, NightInput, planNight, toLocal +3
+- `night.ts` (584) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, AfterGoal, NightInput, planNight, toLocal +3
 - `shapes.ts` (254) THE GOALIE'S SHAPES: every body position he can be in, as numbers, and how one turns into another. · V, LegShape, HandShape, Shape, blend, mirror +22
 - `style.ts` (39) WHO THIS GOALIE IS: his habits, fixed by his id, so two goalies never look alike and each looks like himself every night. · Style, styleOf
 
