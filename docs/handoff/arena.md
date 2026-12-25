@@ -217,3 +217,35 @@ Pictures: `build/next-level/4/r8/` (`cmp1.jpg`, `cmp3.jpg`: before left, after r
 - `ClubDrapes`: crest and club name in turn. `readable()` gives a cloth a trim that can be seen; a black and gold club had gold on gold.
   Title years and numbers stay on the rafter banners, which hang what the save really holds; none are made up for the drapes.
 - `modest-pc.mjs`: every quality step with the page's processor slowed and the card's own time scaled. Needs both slots.
+
+## A step down in quality froze the picture (24 December 2026, late)
+
+Job 8 found it; `step-freeze.mjs` (harness) reproduces it: fresh browser profile, RTX 5090 through D3D11, a loaded PC.
+
+| step | before: longest picture, new programs | now |
+|---|---|---|
+| 0 to 1 | 62 ms, 1 | 38 ms, 0 |
+| 1 to 2 | 48 ms, 0 | 31 ms, 0 |
+| 2 to 3 | **16,672 ms, 24** | 38 ms, 0 |
+
+(A usual picture was 26 to 39 ms in those runs, so the numbers are rough; the program counts are exact.)
+
+- Step 3 set `castShadow = false` on one lamp. three.js writes the number of shadow lamps into every lit program. Now `dropShadow`
+  (lessWork.ts): in a running game the lamp stays a caster, its map is not drawn again and `shadow.intensity` is 0. It still costs its
+  few reads a pixel and keeps its map's memory. A game that STARTS on Low builds without the lamp, as before.
+- Step 1 threw the ice marks' material away and built it anew, with the resolution in the shader text. Now `IceWear.resize`.
+- **Rule for the ladder:** a step taken in a game changes numbers only. Light count, shadow type, tone mapping, defines and
+  `needsUpdate` on a material all mean new programs. Run `step-freeze.mjs` after touching it: it fails on any new program, in the
+  step or at the next three cuts, and on a picture more than 50 ms over the usual.
+- No waiting for a whistle is needed: there is nothing left to hide. The ladder still only goes down.
+
+## The scoreboard's underside, the top of the bowl, the bench (24 December 2026, late)
+
+- `scoreboard.ts`: under the main ring a second, smaller one leaning to the ice (club name, crests on its corners), pipe frame, four hangs
+  of speakers, and a disc with the crest (no crest: the club's initial). The dark parts take the stands' light (`StandLight`).
+- **The board as a guest's screen (job 8):** `arena.setBoardGuest(g | null)`, `BoardGuest` in scoreboard.ts. Painted when `key` changes. The
+  underside is its own 512 px picture, seen as a disc, its top toward the camera's side.
+- `arenaFit.ts buildTopDeck`: over the last row a concourse (y 66) and, on columns, suites and press desks (y 75 to 84). One 2048 x 256
+  picture; `lamp(..., 0.3)`, so the rooms stay faintly lit in a dark house.
+- Benches: everything there now takes the stands' light. The scene's lamps hardly reach in, which is why it was black whatever its
+  colour. The wall is pale on purpose: a man in black has to stand out on it.

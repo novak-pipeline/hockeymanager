@@ -35,6 +35,17 @@ export class OneShadow {
 }
 
 /**
+ * One lamp fewer that casts shadows. Before the programs are built it simply casts none. In a running game its shadow is no
+ * longer drawn and counts for nothing, but the lamp stays a caster: three writes the number of casters into every lit
+ * program, and building those again froze the picture for up to 16.7 s (step-freeze.mjs).
+ */
+export function dropShadow(l: THREE.SpotLight | THREE.DirectionalLight, running: boolean): void {
+  if (!running) { l.castShadow = false; return }
+  l.shadow.autoUpdate = false
+  l.shadow.intensity = 0
+}
+
+/**
  * How many frames one weighing of the hold (AthleteRig.seatTop) serves: one for a man in the picture, four for one out of it.
  * (Every second or third frame for men far off was tried on 2026-12-24: 0.2 ms saved, and at the broadcast camera, where
  * everyone is far off, a stick went another way by feet now and then.) `share` = what the quality step leaves (qualityLadder.ts).

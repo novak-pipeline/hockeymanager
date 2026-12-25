@@ -3,17 +3,11 @@
  * each starter as he is called. When each is up is in show.ts; the object, its screens and its own
  * score picture are scoreboard.ts, which calls `live` and `under` only when the key changes. Everything on it is the game's own.
  */
-import { panelColour } from '../scoreboard'
+import { panelColour, type BoardGuest } from '../scoreboard'
 
 /** What is up now. `man` is an id: his name and number come from the game. */
 export type BoardNow = { kind: 'clock'; left: number } | { kind: 'count'; left: number } | { kind: 'crest' } | { kind: 'man'; id: string }
 export type BoardArt = CanvasImageSource & { width: number; height: number }
-/** The scoreboard's side of it (scoreboard.ts takes this shape). */
-export interface BoardPicture {
-  key: string
-  live(x: CanvasRenderingContext2D, w: number, h: number, barY: number, barH: number): void
-  under(x: CanvasRenderingContext2D, w: number, h: number): void
-}
 export interface BoardFacts {
   home: string
   colour: number
@@ -33,7 +27,7 @@ export function boardKeyOf(n: BoardNow, f: BoardFacts): string {
   return n.kind === 'man' ? `man|${n.id}|${f.face(n.id) ? 1 : 0}${f.crest ? 1 : 0}` : `crest|${f.crest ? 1 : 0}`
 }
 
-export function boardPicture(n: BoardNow, f: BoardFacts): BoardPicture {
+export function boardPicture(n: BoardNow, f: BoardFacts): BoardGuest & Required<Pick<BoardGuest, 'under'>> {
   const colour = panelColour(f.colour, f.accent), man = n.kind === 'man' ? f.man(n.id) : undefined, face = n.kind === 'man' ? f.face(n.id) : null
   const number = man?.number === undefined ? '' : String(man.number)
   const count = n.kind === 'count' ? String(Math.max(1, Math.ceil(n.left - 1e-6))) : ''

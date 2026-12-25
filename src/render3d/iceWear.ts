@@ -60,6 +60,8 @@ export class IceWear {
   private readonly scene = new THREE.Scene()
   private readonly cam = new THREE.OrthographicCamera(-RINK_HALF_L, RINK_HALF_L, RINK_HALF_W, -RINK_HALF_W, -1, 1)
   private readonly mat: THREE.ShaderMaterial
+  /** The finest cut the sheet can hold (ft): a number, not shader text, so another size needs no new program. */
+  private readonly finest = { value: 0 }
   private n = 0
   private at = -1
   private drawn = -1
@@ -77,14 +79,16 @@ export class IceWear {
     this.geo.setAttribute('aHow', this.how)
     this.seg.setUsage(THREE.DynamicDrawUsage)
     this.how.setUsage(THREE.DynamicDrawUsage)
+    this.finest.value = 1.3 / pxPerFt
     this.mat = new THREE.ShaderMaterial({
+      uniforms: { uFinest: this.finest },
       side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
-      vertexShader: `attribute vec4 aSeg; attribute vec4 aHow; varying vec2 vAt; varying vec4 vHow;
+      vertexShader: `uniform float uFinest; attribute vec4 aSeg; attribute vec4 aHow; varying vec2 vAt; varying vec4 vHow;
 void main() {
   vec2 a = aSeg.xy, b = aSeg.zw, d = b - a; float len = max(length(d), 1e-3); d /= len;
   float pad = aHow.x > 0.3 ? aHow.x * 0.5 : 0.0;
   // (never thinner than the picture can hold: a finer cut is a fainter one)
-  float w = max(aHow.x, ${(1.3 / pxPerFt).toFixed(4)});
+  float w = max(aHow.x, uFinest);
   float along = mix(-pad, len + pad, position.x);
   vec2 p = a + d * along + vec2(-d.y, d.x) * position.y * w * 0.5;
   vAt = vec2(along / max(len, 1e-3), position.y); vHow = vec4(aHow.x, aHow.y * min(1.0, 0.35 + 0.65 * aHow.x / w), aHow.z, aHow.w);
@@ -106,6 +110,13 @@ void main() {
     const mesh = new THREE.Mesh(this.geo, this.mat)
     mesh.frustumCulled = false
     this.scene.add(mesh)
+  }
+
+  /** A coarser sheet in the middle of a game (qualityLadder.ts): the same programs; the period's marks are drawn again. */
+  resize(pxPerFt: number): void {
+    this.target.setSize(Math.round(RINK_HALF_L * 2 * pxPerFt), Math.round(RINK_HALF_W * 2 * pxPerFt))
+    this.finest.value = 1.3 / pxPerFt
+    this.reset()
   }
 
   /** Another game: a clean sheet. */

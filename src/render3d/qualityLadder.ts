@@ -1,6 +1,7 @@
 /**
  * What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the
- * automatic drop in adaptQuality climbs down one step at a time and never back up). One table, so a new effect has one place
+ * automatic drop in adaptQuality climbs down one step at a time and never back up). A step taken in a game changes numbers
+ * only, never what a shader program is built from (dropShadow in lessWork.ts; checked by step-freeze.mjs). One table, so a new effect has one place
  * to say what it costs a weak machine.
  */
 export interface QualityStep {

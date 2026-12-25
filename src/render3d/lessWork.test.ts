@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { expect, it } from 'vitest'
 import type { AthleteRig } from './athlete'
-import { holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
+import { dropShadow, holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
 
 it('skips bones that carry nothing, and only those', () => {
   const [hips, chest, head, leg, foot] = Array.from({ length: 5 }, () => new THREE.Bone()) as [THREE.Bone, THREE.Bone, THREE.Bone, THREE.Bone, THREE.Bone]
@@ -40,4 +40,14 @@ it('parks the men the camera does not see, and brings them back as they were', (
   bare.root.position.x = 0
   p.sort(cam, [here, off, bare])
   expect([here, off, bare].map((r) => [p.has(r), r.mesh.visible, r.stick!.blade.visible])).toEqual([[false, true, true], [false, true, true], [false, true, false]])
+})
+
+it('takes a shadow away in a running game without changing how many lamps cast one', () => {
+  // (three builds every lit program again when that number changes: the picture stood still for up to 16.7 s)
+  const lamp = (): THREE.SpotLight => { const l = new THREE.SpotLight(); l.castShadow = true; return l }
+  const game = lamp(), before = lamp()
+  dropShadow(game, true)
+  expect([game.castShadow, game.shadow.autoUpdate, game.shadow.intensity]).toEqual([true, false, 0])
+  dropShadow(before, false)
+  expect(before.castShadow).toBe(false)
 })
