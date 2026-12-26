@@ -158,3 +158,27 @@ export function shieldPose(foe: number, own: { x: number; z: number }, w: number
   // (his eyes go back to the man now and then more than to the puck)
   return { ...p, look: [Math.max(-1, Math.min(1, foe * 0.4)), 0.25], w, blade: { x: own.x, z: own.z, lift: 0 } }
 }
+
+/**
+ * A pass leaves a man who has come round to it: his skates no further off its line than `max` (rad: [a long one, a short one]) by its length (`ft`: from
+ * the short one, below which he may leave it behind him, to the long one), from `leadS` before it (`firstS` for one he sends on first time) to `afterS`
+ * after. Max, 25 Dec: "if you're oriented this way this is the direction the puck is going to go". Half of them left hips more than 80 degrees off the
+ * line; only his shoulders had turned.
+ */
+export const PASS_FACE = { on: true, max: [(62 * Math.PI) / 180, (85 * Math.PI) / 180] as [number, number], ft: [13, 28] as [number, number], leadS: 1, firstS: 0.5, afterS: 0.12 }
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
+/** Which way (rad) he must turn for the pass he is about to make, or null: `is` the way he stands, `want` the way he would turn to without it. */
+export function passFacing(passes: readonly PlannedPass[], now: number, is: number, want: number): number | null {
+  for (const q of passes) {
+    if (q.t < now - PASS_FACE.afterS) continue
+    if (q.t > now + PASS_FACE.leadS) return null
+    const [near, far] = PASS_FACE.ft
+    if (q.dist < near || q.kind === 'drop' || (q.first && q.t > now + PASS_FACE.firstS)) continue
+    const most = PASS_FACE.max[1] + (PASS_FACE.max[0] - PASS_FACE.max[1]) * Math.min(1, (q.dist - near) / (far - near))
+    const line = Math.atan2(q.tx - q.x, q.tz - q.z), a = wrap(is - line), b = wrap(want - line)
+    // (round the way he is nearer to: by the way he was about to face he went back the long way, through his own back)
+    if (Math.abs(a) > most) return line + Math.sign(a) * most
+    return Math.abs(b) > most ? line + Math.sign(b) * most : null
+  }
+  return null
+}

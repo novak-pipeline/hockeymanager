@@ -185,7 +185,7 @@ import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregam
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
 import type { RafterBanner } from './textures'
-import { officialSpots, clearSpot, clearOfDoor, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
+import { officialSpots, clearSpot, crewSpot, refWay, afterGoal, BENCH_CLEAR, simFacingOf, OFFICIALS, PACE, cruiseFor, newWalk, readZone, squareUp, walkTo, type OfficialRole, type Walk } from './officials'
 import { OfficialSkating } from './officialSkating'
 import { CREW_WAY, lookAhead, type Ahead } from './crewWay'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
@@ -201,7 +201,7 @@ import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
 import { armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
-import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
+import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass, PASS_FACE, passFacing } from './passMoves'
 import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
@@ -214,7 +214,7 @@ import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick,
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { LOW_GLOVE, PUSH, besideHim, byHim, forRig, himPose, mixBody } from './injuryPose'
-import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShift, throwOf, type HitBeat, type HitBend } from './hitBody'
+import { HIT_BODY, MEET, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShare, meetShift, meetTime, throwOf, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
@@ -557,8 +557,6 @@ const GOAL_LINE = { hugS: 3.6, goS: 4.6, tapsS: 3.4, outS: 2.5, simLaneZ: 39.9, 
 const NET_BOTTLE = { back: 0.34, y: 4.05 + HOLDER.floor } as const
 /** The beaten man is at his net (his bottle and his posts within reach) when he stands this near the line and the middle (ft). */
 const AT_NET_FT = { out: 2.6, side: 3.6 } as const
-/** ...and no official stands in its lane or in the glove-tap lens (which cuts in from 21 ft out): within bandFt of the bench boards and alongFt of the bench's middle he stands standFt off them instead. */
-const GOAL_LANE_CLEAR = { bandFt: 9, alongFt: 46, standFt: 27 } as const
 const LAP_SPEED = 11
 /** VT29 probe: the helmet's centre above the head bone, and how near a ray may pass another man's spine / helmet before he hides it (ft). */
 const HELMET_UP_FT = 0.3
@@ -608,9 +606,7 @@ const FACEOFF_HOLD_MIN_S = 2.5
 /** A helmet camera is left when one hand or body covers this much of its picture. */
 const LENS_COVER_MAX = 0.1
 const FACEOFF_DROP_S = 8 / 30
-/** A hit's contact is drawn over ±this (game s) around the engine's hit time … */
-const HIT_CONTACT_S = 0.25
-/** … with each man this far from the contact point (shoulder to shoulder ≈ 2.4 ft). */
+/** At a hit's contact each man is drawn this far from the contact point (shoulder to shoulder ≈ 2.4 ft). */
 const HIT_SHOULDER_FT = 1.2        // lifetime of the goal cue (celebration cam)
 /**
  * Post-goal sequence timing (s of game time from the goal), on the engine's own beats (agentSim.ts GOAL_HUG_S
@@ -1722,8 +1718,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         r.rideStat.free > 0 ? { low: r.rightHanded ? 'R' : 'L', k: Math.min(1, r.rideStat.free) } : null)
       if (share > 0) arms.forEach((a) => { r.bones[a.n].quaternion.slerp(a.q, share); r.bones[a.n].position.lerp(a.p, share) })
     }
-    if (this.coreShare(pose) > 0) this.core.restore(r)
+    // (not over a hit: the physics starts from the pose he was drawn in, and the skating pose laid back over it held his legs and trunk out of his fall)
+    if (this.coreShare(pose) > 0 && !this.hitPhys?.isActive(r)) this.core.restore(r)
+    // (while a blow has his arms the two gloves do not say which way the stick points: they came together and it jumped round him)
+    const blow = this.hitPhys?.share(r) ?? 0, st = r.bones.stick
+    if (blow > 0) { this.gV.copy(st.position); this.gQ.copy(st.quaternion) }
     r.fitHeldStick()
+    if (blow > 0) {
+      st.position.lerp(this.gV, blow); st.quaternion.slerp(this.gQ, blow)
+      r.bones.stick_blade.position.copy(st.position)
+      st.updateMatrixWorld(true); r.bones.stick_blade.updateMatrixWorld(true)
+    }
     r.settleTwist()
   }
   // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
@@ -1896,31 +1901,72 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /**
    * Contact at a hit (W2, owner: "he wasn't even hit by anyone when he falls
    * over"): the engine resolves the collision between two 4 Hz frames, so the
-   * interpolated bodies can be 5+ ft apart at the moment it says they met. Over
-   * ±0.25 game-s the two men are drawn INTO the engine's own contact point —
-   * a fact from the stream, not an invention.
+   * interpolated bodies can be 5+ ft apart at the moment it says they met. The
+   * two men are drawn INTO the engine's own contact point — a fact from the
+   * stream, not an invention — as early as it takes to skate there (meetTime:
+   * in a fixed quarter of a second the hitter was shot at his man at 40 ft/s).
    */
   private contactAt(id: string, t: number, tx: number, tz: number): { x: number; z: number } {
+    let sum = 0, none = 1, dx = 0, dz = 0
     for (const h of this.hits) {
-      if (h.t < t - HIT_CONTACT_S) continue
-      if (h.t > t + HIT_CONTACT_S) break
-      if (h.by !== id && h.on !== id) continue
-      const phase = Math.min(1, (HIT_CONTACT_S - Math.abs(t - h.t)) / (HIT_CONTACT_S - 0.07))
-      const w = phase * phase * (3 - 2 * phase)
-      if (this.hitBody && h.push) {
-        // the man hit where the engine has him, the hitter behind him along the push: shoulder into him, never past him
-        const back = h.by === id ? HIT_BODY.apartFt : 0
-        return { x: tx + (h.x - h.push.x * back - tx) * w, z: tz + (h.z - h.push.z * back - tz) * w }
-      }
-      // each man on his own side of the contact point, shoulder to shoulder
-      const dx = tx - h.x
-      const dz = tz - h.z
-      const d = Math.hypot(dx, dz) || 1
-      const cx = h.x + (dx / d) * HIT_SHOULDER_FT
-      const cz = h.z + (dz / d) * HIT_SHOULDER_FT
-      return { x: tx + (cx - tx) * w, z: tz + (cz - tz) * w }
+      if (h.t < t - MEET.holdS - MEET.mostS) continue
+      if (h.t > t + MEET.holdS + MEET.mostS) break
+      if ((h.by !== id && h.on !== id) || !h.by) continue
+      const T = this.meetTimes(h, id)
+      const w = meetShare(t - h.t, T.in, T.out)
+      if (w <= 0) continue
+      // (on his way in he keeps his own stride, only shifted: drawn towards a fixed place he had his own way to it on top of the shift.
+      // Once they have met he is where they met, and let go from there)
+      const s = t < h.t ? T.off : this.meetOff(h, id, { x: tx, z: tz })
+      // (two hits close together: whichever is nearer its contact has him, all of him at the contact itself)
+      const k = w / (1.0001 - w)
+      sum += k; none *= 1 - w
+      dx += s.x * k; dz += s.z * k
     }
-    return { x: tx, z: tz }
+    return sum > 0 ? { x: tx + (dx / sum) * (1 - none), z: tz + (dz / sum) * (1 - none) } : { x: tx, z: tz }
+  }
+  /** Where a man of a hit is drawn at its contact, when the stream has him at (tx, tz). */
+  private meetSpot(h: HitBeat, id: string, tx: number, tz: number): { x: number; z: number } {
+    if (this.hitBody && h.push) {
+      // the man hit where the engine has him, the hitter behind him along the push: shoulder into him, never past him
+      const back = h.by === id ? HIT_BODY.apartFt : 0
+      return { x: h.x - h.push.x * back, z: h.z - h.push.z * back }
+    }
+    // each man on his own side of the contact point, shoulder to shoulder
+    const dx = tx - h.x
+    const dz = tz - h.z
+    const d = Math.hypot(dx, dz) || 1
+    return { x: h.x + (dx / d) * HIT_SHOULDER_FT, z: h.z + (dz / d) * HIT_SHOULDER_FT }
+  }
+  /** How long the two sides of a contact take this man, worked out once a hit. */
+  private readonly meets = new WeakMap<HitBeat, Partial<Record<string, { in: number; out: number; off: { x: number; z: number } }>>>()
+  private meetOff(h: HitBeat, id: string, p: { x: number; z: number }): { x: number; z: number } {
+    const s = this.meetSpot(h, id, p.x, p.z)
+    return { x: s.x - p.x, z: s.z - p.z }
+  }
+  private meetTimes(h: HitBeat, id: string): { in: number; out: number; off: { x: number; z: number } } {
+    let all = this.meets.get(h)
+    if (!all) this.meets.set(h, (all = {}))
+    const had = all[id]
+    if (had) return had
+    const tl = this.timeline
+    if (!tl) return { in: MEET.leastS, out: MEET.leastS, off: { x: 0, z: 0 } }
+    const at = (t: number): { x: number; z: number } | null => {
+      const s = tl.sampleAt(t)
+      if (!s) return null
+      for (const [ids, pos] of [[s.homeIds, s.home], [s.awayIds, s.away]] as const) {
+        const p = pos[(ids as readonly unknown[] | undefined)?.indexOf(id) ?? -1]
+        if (p) return { x: normXtoWorld(p.x), z: normYtoWorld(p.y) }
+      }
+      return null
+    }
+    const met = at(h.t)
+    const off = met ? this.meetOff(h, id, met) : { x: 0, z: 0 }
+    return (all[id] = {
+      off,
+      in: meetTime((d) => at(h.t - d), () => off, h.by === id ? MEET.pullFt : Infinity),
+      out: meetTime((d) => at(h.t + d), (p) => this.meetOff(h, id, p), Infinity),
+    })
   }
 
   /**
@@ -1938,12 +1984,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
         ...(up && tgt.rig.stick ? { hold: tgt.rig.mirrorW > 0.5 ? ('L' as const) : ('R' as const) } : {}),
         ...(h.cue.trip && up ? { trip: true, kick: 0.55 } : {}),
+        // (a stick in the face: his head goes, not his chest)
+        ...(h.cue.foul === 'high-sticking' ? { punch: true } : {}),
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
         ...(beat && this.hitBody && h.knockdown ? { kick: throwOf(beat) } : {}),
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
         other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: up ? this.willGetUp(tgt, h.holdS, h.clip, 0.94 + 0.12 * Math.abs(Math.sin(h.cue.absT * 91.7))) : h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
+    // (the pose he starts from has his stick turned off the boards already: turned by as much again, it jumped 3 ft for a picture)
+    if (phys?.isActive(tgt.rig)) tgt.wallTurn = tgt.wallTurnV = 0
     const hitter = h.hitter as unknown as PlayerPose | null
     if (phys && hitter && hitter.rig.visible && !h.battle) phys.followThrough(hitter.rig, h.dirX, h.dirZ, h.hardness * (beat && this.hitBody ? 1 - joltOf(beat) : 1))
     const b = nearestBoards(h.x, h.z)
@@ -3999,7 +4049,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let f: (typeof this.faceoffs)[number] | null = null
     for (const x of this.faceoffs) {
       if (x.t + 1.6 < absT) continue
-      if (Math.min(x.set - 2.2, Math.max(x.deadFrom ?? -Infinity, x.set - 9)) <= absT) f = x
+      // (before the game he stands at centre ice from the start of the ceremony: setting off as the teams broke from their lines he
+      // gave way to every one of them, and raced in with both centres already bent)
+      if (this.pre || Math.min(x.set - 2.2, Math.max(x.deadFrom ?? -Infinity, x.set - 9)) <= absT) f = x
       break
     }
     // ...dropped by the linesman nearer the dot when it came up (kept for that faceoff)
@@ -4031,11 +4083,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         movers.push(lookAhead(this.benchWay(p) ?? this.withPath(p)))
       }
     }
-    // (and off the puck, where it is going)
-    if (live) {
+    // (and off the puck, where it is going; not before it is dropped: on the opening dot it held the man about to drop it off his place)
+    if (live && !(f && absT < f.t)) {
       const to = [0.3, 0.6, 0.9, 1.2, 1.5].flatMap((t) => { const q = this.timeline?.sampleAt(absT + t)?.puck; return q ? [{ t, x: normXtoWorld(q.x), z: normYtoWorld(q.y) }] : [] })
       movers.push(lookAhead({ x: puckWx, z: puckWz, vx: 0, vz: 0, path: to }, CREW_WAY.puckFt, 3, 0.5))
     }
+    // (the benches changing, and for a moment after: nobody off the puck stands in front of them)
+    const benches: number[] = []
+    for (const team of ['home', 'away'] as const) {
+      const gate = BENCH_GATE[team], men = team === 'home' ? this.homePoses : this.awayPoses
+      const busy = this.goingOver(team, absT).length > 0 || men.some((p) => p.rig.visible && (p.climb || (p.mode === 'departing' && p.worldZ.pos > RINK_HALF_W - 14 && Math.abs(p.worldX.pos - gate.x) < 20)))
+      if (busy) this.benchBusy[team] = absT
+      const since = absT - this.benchBusy[team]
+      if (since >= 0 && since < BENCH_CLEAR.holdS) benches.push(gate.x)
+    }
+    const taken: Array<{ x: number; z: number }> = [], lane = this.goalEndAt(absT)
     const fp = fight ? this.fightPair(absT) : null
     // Just after a drop at a dot off the middle the two linesmen trade sides if the one who dropped it works the
     // other boards: he takes the boards by the dot and the other crosses the neutral zone (the dropper used to
@@ -4121,6 +4183,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           tx = to.x
           tz = to.z
           inS = ROOM_IN_S
+        } else if (lane && inS > Math.max(4, Math.hypot(tx - l.worldX.pos, tz - l.worldZ.pos) / 11 + 1.5)) {
+          // (nor does he wait at the centre dot while they celebrate)
+          const to = clearSpot(afterGoal(role, lane, spots[role]), bodies, lying)
+          tx = to.x
+          tz = to.z
+          inS = 2
         }
         rest = 0.3
         if (absT > f.t) {
@@ -4144,21 +4212,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           const sd = role === 'R1' ? -1 : 1
           sp = { x: mx + (role === 'R1' ? -11 : 11), z: mz + sd * 12 }
         }
-        // after a goal the scoring line skates along its bench a stride off the boards: nobody stands in that lane
-        const lane = this.goalLaneAt(absT)
-        if (lane && sp.z > RINK_HALF_W - GOAL_LANE_CLEAR.bandFt && Math.abs(sp.x - lane) < GOAL_LANE_CLEAR.alongFt) sp = { x: sp.x, z: RINK_HALF_W - GOAL_LANE_CLEAR.standFt }
+        // after a goal the scorer comes home along his bench and the lens stands there for him: nobody waits on that side
+        if (lane) sp = afterGoal(role, lane, sp)
         // (the referee signalling a penalty is alone in his picture; a scrum, a fight and the drop come first)
         const him = call?.kind === 'penalty' && !fight && l !== this.caller && l !== scrumLines ? this.caller : null
         if (him && this.callFacing !== null) {
           sp = this.roomFor(l, him, sp)
         }
-        for (const d of doors) sp = clearOfDoor({ x: l.worldX.pos, z: l.worldZ.pos }, sp, d.x, d.left)
-        sp = clearSpot(sp, bodies, lying)
+        const at = { x: l.worldX.pos, z: l.worldZ.pos }, own = lane || fp ? crewSpot(at, sp, [], doors, []) : crewSpot(at, sp, benches, doors, taken), moved = own.x !== sp.x || own.z !== sp.z
+        sp = clearSpot(own, bodies, lying)
         tx = sp.x
         tz = sp.z
         if (lane || fp) inS = 2
         else if (him) inS = ROOM_IN_S
         else if (bodies.some((b) => Math.hypot(b.x - l.worldX.pos, b.z - l.worldZ.pos) < 4)) { inS = 1; rest = 0.8 }
+        else if (moved) { inS = BENCH_CLEAR.inS; rest = 0.8 }
         // a scrum after the whistle: the linesman not taking the puck to the dot steps in between them
         const wedge = (role === 'L1' || role === 'L2') && scrum && l === scrumLines ? this.scrumWedge(scrum.sc, l) : null
         if (wedge) {
@@ -4208,6 +4276,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         face = simFacingOf(Math.atan2(aimX - hx, aimZ - hz))
       }
       this.lineBend.set(l, bend)
+      taken.push({ x: tx, z: tz })
       // he gets there like a man on skates (officials.ts walkTo): a push, a cruise no faster than the trip asks, a glide in
       let w = this.walks.get(l)
       if (!w || dt === 0 || Math.hypot(w.x - l.worldX.pos, w.z - l.worldZ.pos) > 3) {
@@ -4217,7 +4286,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
       const far = Math.hypot(tx - w.x, tz - w.z)
       this.crewGoal.set(l, { x: tx, z: tz, v: Math.min(maxV, cruiseFor(far, inS)) })
-      walkTo(w, tx, tz, Math.min(maxV, cruiseFor(far, inS)), inS !== undefined && inS < 2.5, rest, simDt, crew.filter((o) => o !== l && o.rig.visible).map((o): { x: number; z: number; lone?: boolean } => ({ x: o.worldX.pos, z: o.worldZ.pos })).concat(wedgeIn ? [] : bodies.map((b) => ({ ...b, lone: true }))),
+      const way = role[0] === 'R' && !motion && !fp && !wedgeIn ? refWay(w, { x: tx, z: tz }, benches) : { x: tx, z: tz }
+      walkTo(w, way.x, way.z, Math.min(maxV, cruiseFor(far, inS)), inS !== undefined && inS < 2.5, rest, simDt, crew.filter((o) => o !== l && o.rig.visible).map((o): { x: number; z: number; lone?: boolean } => ({ x: o.worldX.pos, z: o.worldZ.pos })).concat(wedgeIn ? [] : bodies.map((b) => ({ ...b, lone: true }))),
         // (not the scrum he steps into, nor the two centres while he bends over the dot; on his way there and back, yes)
         wedgeIn && !(f && l === dropper && (absT > f.t + 0.3 || absT < f.set - 0.5)) ? []
           // (and round the rest of the crew, wide enough to see ice between them; not one he is on his way to)
@@ -4741,7 +4811,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
     p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
     p.rig.forget()
-    if (p.rig.mesh.skeleton instanceof FollowSkeleton) p.rig.mesh.skeleton.forget()
+    if (p.rig.mesh.skeleton instanceof FollowSkeleton) p.rig.mesh.skeleton.afresh()
     this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig); this.bodyWord.drop(p.rig)
     this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
   }
@@ -5259,8 +5329,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.calls = officialCalls(stream)
     this.caller = null
     this.call = null
+    // (a stick foul bends the man fouled like a hit nobody made: no second man in it)
     this.hits = cues
-      .filter((c) => c.kind === 'hit' && c.actorId && c.targetId)
+      .filter((c) => c.kind === 'hit' && (c.actorId || c.foul) && c.targetId)
       .map((c) => ({ t: c.absT, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), by: c.actorId, on: c.targetId!, force: Math.min(1, Math.max(0, c.force ?? 0.4)), knockdown: c.knockdown === true, pinned: c.pinned === true, battle: c.hitKind === 'battle', ...(c.push ? { push: c.push } : {}) }))
     this.injuries = extractInjuries(stream)
     this.tieStream = stream
@@ -6115,6 +6186,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Where each official is sent, and how fast (updateOfficials). */
   private readonly crewGoal = new Map<PlayerPose, { x: number; z: number; v: number }>()
   /** While a referee signals a penalty: where the other officials go to leave him alone in the picture (chosen once a call). */
+  /** When each bench was last changing (game s). */
+  private readonly benchBusy = { home: -Infinity, away: -Infinity }
   private readonly crewRoom = new Map<PlayerPose, { x: number; z: number }>()
   /** The middle of the two ways a referee at (x, z) turns for a penalty: to the man, and to the ice when he reports it. */
   private callTurn(x: number, z: number, toX: number, toZ: number): number {
@@ -7072,6 +7145,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null, this.oneSolve ? this.bodyWord : null)
     this.lastWordFor.clear()
+    for (const p of this.allPoses()) p.rig.tick(simDt, p.playerId)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
       const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
@@ -8455,6 +8529,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           break
         }
       }
+      if (PASS_FACE.on && target !== null && !shotTurn && pose.playerId !== null) {
+        const to = passFacing(this.passes.get(pose.playerId as string) ?? [], this.clockPos, pose.angle, target)
+        if (to !== null) { target = to; shotTurn = true }
+      }
       // a hit reaction / check faces the other man (choreo.ts) — through the same spring, never a snap
       if (this.gather && this.goalSeq && pose.playerId && this.goalSeq.t > 0.35 && this.goalSeq.t < (this.gather.glide ? 5.19 : 3.55)) {
         const slot = this.gather.offsets.get(pose.playerId)
@@ -9542,10 +9620,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return k
   }
 
-  /** A badly hurt man's stick stays on the ice where he went down. */
+  /** A badly hurt man's stick stays on the ice where he went down (out of his hands only once the loose one lies where it was: injuryStick). */
   private hurtStickless(pose: PlayerPose): boolean {
     const I = this.injuryFall
-    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS
+    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS && (this.hurtStick.visible || this.clockPos > I.s.off)
   }
   private readonly hurtStick = ((): THREE.Mesh => {
     const m = new THREE.Mesh(propStickGeometry(true), new THREE.MeshStandardMaterial({ roughness: 0.6 }))
@@ -9688,7 +9766,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       k.position.set(c.x, drawn ? Math.max(0.05, e[13]! + (e[5]! / l) * half) : 0.05, c.z)
       k.rotation.set(0, yaw, 0)
       I.fell = drawn ? k.position.y : 0.05
-      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stickColor)
+      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stick?.look.shaft ?? him.rig.stickColor)
       if (!k.parent) this.scene.add(k)
       k.visible = true
     }
@@ -9952,9 +10030,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return null
   }
 
-  /** After a goal: the middle of the scoring team's bench (world x) while its line skates along it, else null. */
-  private goalLaneAt(absT: number): number | null {
-    for (const g of this.benchGoals) if (absT >= g.t && absT - g.t < GOAL_LAP_WINDOW_S) return BENCH_CX[g.side]
+  /** After a goal, while they celebrate: the end it was scored at (the sign of its x), else null. */
+  private goalEndAt(absT: number): number | null {
+    for (const g of this.benchGoals) if (absT >= g.t && absT - g.t < GOAL_LAP_WINDOW_S) return Math.sign(normXtoWorld(this.timeline?.sampleAt(g.t)?.puck?.x ?? 0)) || 1
     return null
   }
 

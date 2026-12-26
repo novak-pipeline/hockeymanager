@@ -16,6 +16,7 @@
  * Every spot is then pushed clear of the skaters (`clearSpot`) and kept inside the boards.
  */
 import { clampToRink } from './math'
+import { RINK_HALF_W } from './iceCanvas'
 import { crewWay, type Ahead } from './crewWay'
 
 export type OfficialRole = 'L1' | 'L2' | 'R1' | 'R2'
@@ -140,6 +141,60 @@ export function clearSpot(s: Spot, bodies: readonly Spot[], lying: readonly Spot
     if (!moved) break
   }
   return { x, z }
+}
+
+/**
+ * Off the puck an official keeps `ft` from the boards of a bench that is changing, `halfFt` either way of its door (it stays so
+ * `holdS` after the last man), and `partFt` from the next official: two stood shoulder to shoulder in front of men climbing over.
+ */
+export const BENCH_CLEAR = { ft: 10, halfFt: 14, partFt: 9, holdS: 1, inS: 1.4 } as const
+
+/** A spot moved off the boards of the benches changing (`doors`, their x). */
+export function offBench(s: Spot, doors: readonly number[]): Spot {
+  const z = RINK_HALF_W - BENCH_CLEAR.ft
+  return s.z > z && doors.some((x) => Math.abs(s.x - x) < BENCH_CLEAR.halfFt) ? { x: s.x, z } : s
+}
+
+/** The nearest spot along the rink with no other official's (`taken`) within `partFt`. */
+export function apart(s: Spot, taken: readonly Spot[], may: (x: number) => boolean = () => true): Spot {
+  const free = (x: number): boolean => may(x) && taken.every((t) => Math.hypot(x - t.x, s.z - t.z) >= BENCH_CLEAR.partFt - 0.01)
+  if (free(s.x)) return s
+  const edges = taken.flatMap((t) => {
+    const need = Math.sqrt(Math.max(0, BENCH_CLEAR.partFt ** 2 - (s.z - t.z) ** 2))
+    return [t.x - need, t.x + need]
+  }).filter(free).sort((a, b) => Math.abs(a - s.x) - Math.abs(b - s.x) || Math.abs(a) - Math.abs(b))
+  return { x: edges[0] ?? s.x, z: s.z }
+}
+
+/** Where he waits with all who ask for room at once: the benches changing (`benches`), the men on their way to the box (`boxes`) and the crew. */
+export function crewSpot(me: Spot, to: Spot, benches: readonly number[], boxes: ReadonlyArray<{ x: number; left: number }>, taken: readonly Spot[]): Spot {
+  const door = (s: Spot): Spot => boxes.reduce((q, d) => clearOfDoor(me, q, d.x, d.left), s)
+  const s = door(offBench(to, benches))
+  return apart(s, taken, (x) => door({ x, z: s.z }).x === x)
+}
+
+/**
+ * Where an official waits after a goal at `end` (the sign of its x) until the celebration has broken up: the two who work the benches' side
+ * cross to the far boards, away from the scorer coming home along his bench and from the lens standing there for his face.
+ */
+export function afterGoal(role: OfficialRole, end: number, s: Spot): Spot {
+  if (s.z < 0 || Math.abs(s.x) > 60) return s
+  return role === 'L2' || role === 'L1' ? { x: -end * 12, z: -26 } : { x: end * 8, z: -28 }
+}
+
+/**
+ * A referee's own lane up the ice (ft from the middle), kept while his spot is more than `farFt` along: up the boards he skated through
+ * the men changing and shoulder to shoulder with the linesman, who works them. Between the blue lines only (`toX`): in the end
+ * zones it runs through the circles, and there he keeps to the boards. Past a bench that is changing further in (`wideZ`): the linesman
+ * stands off its boards then.
+ */
+export const REF_LANE = { z: 24, wideZ: 16, farFt: 18, toX: 34 } as const
+
+/** Where a referee skates for now on his way from `at` to `to`. */
+export function refWay(at: Spot, to: Spot, benches: readonly number[] = []): Spot {
+  const dx = to.x - at.x
+  if (Math.abs(dx) < REF_LANE.farFt || Math.sign(at.z) !== Math.sign(to.z) || Math.abs(to.z) < REF_LANE.z) return to
+  return { x: at.x + Math.sign(dx) * REF_LANE.farFt, z: Math.abs(at.x) > REF_LANE.toX ? to.z : to.z > 0 && benches.length ? REF_LANE.wideZ : Math.sign(to.z) * REF_LANE.z }
 }
 
 /** The facing a renderer angle `a` (atan2(dx, dz)) is in the sim's convention, for updatePose's simFacing. */
