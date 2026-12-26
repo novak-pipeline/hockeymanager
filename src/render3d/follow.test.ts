@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { BONE_NAMES, restBonePositions } from './athlete'
 import { FollowSkeleton, type Follow } from './follow'
 import { ARM_MAX, armTruth } from './armTruth'
+import { PRESS_SLOTS } from './press'
+import { readArm } from './sleeves'
 
 // A made-up man with short arms held out: his gloves and skates must still be where ours are.
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]
@@ -128,5 +130,21 @@ describe('a skater on his own bones', () => {
     m.mesh.updateMatrixWorld(true)
     m.sk.update()
     expect(out()).toBeCloseTo(was + 0.5, 4)
+  })
+  it('eases his sleeve into its next shape, and has it at once after a seek, with the game held', () => {
+    const m = man(), at = (BONE_NAMES.length + m.f.names.length) * 16 + PRESS_SLOTS * 4 + 8
+    const arm = (): number[] => { const a = m.sk.armBones('R', true); return Array.from(readArm(-1, a.S, a.E, a.W, new THREE.Quaternion().setFromRotationMatrix(a.chest), new THREE.Vector3(0, -1, 0))) }
+    const put = (x: number, y: number, z: number): void => { m.bones.hand_R!.position.set(x, y, z); m.mesh.updateMatrixWorld(true) }
+    const share = (pose: number): number => { const b = m.sk.boneMatrices!; let v = 0; for (let i = 0; i < 4; i++) if (b[at + i] === pose) v += b[at + 4 + i]!; return v }
+    put(-0.8, 3.7, 0.6); m.sk.update(); const low = arm()
+    put(-1, 5.6, 1.1); m.sk.update(); const high = arm()
+    m.f.hung = [low, high, ...[1, 2, 3, 4].map((k) => low.map(() => 3 * k))]
+    const go = (): void => { m.sk.pass(1 / 60); m.sk.update() }
+    put(-0.8, 3.7, 0.6); go()
+    expect(share(0)).toBeGreaterThan(0.95)
+    put(-1, 5.6, 1.1); go()
+    expect(share(1)).toBeLessThan(0.2)
+    m.sk.forget(); m.sk.update()
+    expect(share(1)).toBeGreaterThan(0.95)
   })
 })

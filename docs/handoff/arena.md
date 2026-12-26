@@ -404,3 +404,21 @@ Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet windo
 - They are drawn at 0.4%, not 1%: at 1% (3 steps of 255) the club names could just be made out over the dark stands. At 0.4% no pixel changes by more than 1 of 255 over black, grey, white or the paused picture, they catch no click and the screen reader is told nothing (`warm-cards-check.mjs --part=look`).
 - 12 steps, about 6 s, the pregame's cards first. With a mode clicked at once they were through before the 3D was up. A goal forced into the middle of them: one lower third, one goal tag, one assist, nothing doubled.
 - Steady costs no lag there: key to picture 11.3 ms against 13.0 to 13.3 for Fastest. The climbing quality saw no cut and did not rise: still off, still unproven.
+
+## Opening a match, and Max's notes of 25 December (parts D and E)
+
+- **Why the page froze.** The driver builds every program a second time at its first draw, and any question put to the card
+  (an uploaded texture, a uniform's place) waits behind that. `warmDraw.ts` draws one kind of thing at a time into the frame
+  buffer and then waits on a fence, so the page stays free. A new pass with materials of its own must be compiled in
+  `prewarm` (rink3dRenderer.ts), or its programs land in one block again. Measure with `scripts/dev/open-freeze.mjs`.
+- **The loading screen.** `MatchLoading.tsx`; its steps and their share of the bar are in `opening.ts`, measured times. The
+  engine reports each period it has played (`onPeriod`, `watchOpening`); that part is `ENGINE_SHARE`.
+- **The tribute.** `tributeBoard.ts` paints it, `tenure.ts` has the facts. A penalty's whistle does not start it, and the cut
+  to the next draw waits for it (`tributeUp`). A jump by the viewer ends it.
+- **Deadline day.** A room question carries `packages`; only the trade desk closes a deal. `phoneEnds` keeps the calls that ended.
+
+## Opening a match, third pass (2026-12-25, evening)
+- The 3D picture starts at the click, beside the engine: the worker's first `watchOpening` message names the clubs (`MatchClubs`), `App.watchNext` calls `beginPicture` (`src/renderer/lib/earlyPicture.ts`), the match screen takes it over with `takePicture` (the canvas moves, nothing is built twice) or makes its own when the clubs or the settings differ. `dropPicture` when there is no game or he leaves.
+- How to watch is asked on the loading screen (`WATCH_MODES`); a pick starts the opening show by itself. No pick: the old picker over the ice.
+- The match-day card reads the models (`readyModels`) unless he had his last game played (`hockeyWatchedLast`). About 4 s of the first opening of a session.
+- Click to the show, real app on a loaded PC: before 40.8 and 33.0 s, after 23.6, 23.7 and 27.5 s (the last under more load). What is left: the engine (12 s, its own thread), the warm-up draws that outlast it (5 s), loading the game into the picture (4 s, four stretches of 1.4 s). Not yet measured on a quiet PC.

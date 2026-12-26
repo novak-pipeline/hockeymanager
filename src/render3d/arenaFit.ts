@@ -511,10 +511,15 @@ export function buildRinkside(light: StandLight, opens: (m: THREE.Material, key:
   desk.renderOrder = opens(desk.material as THREE.Material, 'near-desk')
   g.add(desk)
   dark.push(box(8, 0.55, 5, 0, 0.27, -(RINK_HALF_W + 3.3)))
+  const monitors: THREE.BufferGeometry[] = []
   for (const x of [-2.2, 0.15, 2.4]) {
-    dark.push(box(1.35, 0.85, 0.09, x, 3.86, zt + 0.42), box(0.1, 0.3, 0.1, x, 3.45, zt + 0.42))
+    monitors.push(box(1.35, 0.85, 0.09, x, 3.86, zt + 0.42), box(0.1, 0.3, 0.1, x, 3.45, zt + 0.42))
     screens.push(box(1.2, 0.7, 0.02, x, 3.86, zt + 0.36))
   }
+  // (they stood in front of the man with the puck at the red line: they go with the desk)
+  const backs = merged(monitors, light.surface({ color: 0x343940 }, 'plain'))
+  backs.renderOrder = opens(backs.material as THREE.Material, 'near-desk')
+  g.add(backs)
   for (const s of [-1, 1]) for (const x of [4, 14.2]) metal.push(box(0.08, 5.8, 0.08, s * x, 6.5, -(RINK_HALF_W + 1.2)), box(0.08, 5.8, 0.08, s * x, 6.5, -(RINK_HALF_W + 5.4)), box(0.06, 0.06, 4.3, s * x, 9.4, -(RINK_HALF_W + 3.3)))
   // the photographers' cameras, held up in front of their faces
   for (const c of cameraSpots()) {

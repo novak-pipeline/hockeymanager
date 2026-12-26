@@ -560,6 +560,51 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
   // (up on the boards he holds the blade where he likes)
   if (rig.stick) stickInGlove(rig, top, p.rail === undefined)
 }
+/** One arm to where its palm goes (root axes, true left and right), the elbow toward `pole` from the shoulder. No farther than it reaches. */
+export function keyArm(rig: AthleteRig, h: Side, palm: THREE.Vector3, pole: THREE.Vector3, w: number): void {
+  if (w <= 0.001) return
+  const B = rig.bones, inv = rig.root.matrixWorld.clone().invert()
+  const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv), d = palm.clone().sub(S)
+  const far = rig.dims.upperArm + rig.dims.forearm - 0.03
+  const wr = d.clone().setLength(Math.min(far, Math.max(0.6, d.length() - 0.35))).add(S)
+  const s = solveTwoBone(S, wr, rig.dims.upperArm, rig.dims.forearm, pole.clone().add(S))
+  const qu = Q(), qf = Q()
+  limbQuats(S, V().copy(s.elbow as THREE.Vector3), V().copy(s.hand as THREE.Vector3), pole, 1, qu, qf)
+  setRootQuat(rig, B[`upperarm_${h}`], qu, w)
+  setRootQuat(rig, B[`forearm_${h}`], qf, w)
+  setRootQuat(rig, B[`hand_${h}`], qf, w)
+}
+/** The stick in one glove, pointing `dir` from it (root axes, true left and right), the blade on the ice if that is below it. `w` = out of the hold he had. */
+export function stickInHand(rig: AthleteRig, h: Side, dir: THREE.Vector3, w = 1): void {
+  if (!rig.stick || w <= 0.001) return
+  const was = { q: rig.bones.stick.quaternion.clone(), p: rig.bones.stick.position.clone() }
+  const B = rig.bones, m = rig.mirrorW > 0.5 ? -1 : 1, up = dir.clone().normalize().negate()
+  const q = rig.stickFrame(V().set(up.x * m, up.y, up.z), V().set(0, -up.z, up.y).normalize())
+  if (m < 0) q.set(q.x, -q.y, -q.z, q.w).multiply(HALF)
+  B.stick.quaternion.copy(q)
+  // (stickInGlove reads the way it points from where the heel is)
+  B[`hand_${h}`].updateWorldMatrix(true, false)
+  B.stick.position.copy(rig.root.worldToLocal(B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()))).addScaledVector(up, RIDE.knobFt - rig.dims.stickLen)
+  stickInGlove(rig, h, true)
+  if (w >= 0.999) return
+  B.stick.quaternion.slerpQuaternions(was.q, B.stick.quaternion.clone(), w)
+  B.stick.position.lerpVectors(was.p, B.stick.position.clone(), w)
+  B.stick_blade.position.copy(B.stick.position)
+  B.stick.updateMatrixWorld(true)
+  B.stick_blade.updateMatrixWorld(true)
+}
+/** A whole body as keyed (injuryPose.ts), no part of it under the ice; the arms are keyArm's. */
+export function keyWhole(rig: AthleteRig, p: DownBody, w: number, stands = false): void {
+  if (w <= 0.001 || rig.goalie) return
+  const B = rig.bones
+  keyBody(rig, p, w)
+  let lift = 0
+  for (const [n, r] of ABOVE_ICE) if (!n.startsWith('hand')) lift = Math.max(lift, r - B[n].matrixWorld.elements[13]!)
+  // (halfway into the pose his hips are lower than his legs are bent: he is not to stand in the ice)
+  if (stands) lift = Math.max(lift, 0.74 - Math.min(B.foot_L.matrixWorld.elements[13]!, B.foot_R.matrixWorld.elements[13]!))
+  if (lift > 0) { B.hips.position.y += lift; rig.root.updateMatrixWorld(true) }
+  if (DOWN_CLEAR.on) legsOnIce(rig)
+}
 /** How a hand lies on a rail: the way it points, and from the wrist to the palm (ft). */
 const ON_RAIL = { hand: new THREE.Vector3(0, -0.72, 0.69).normalize(), palmFt: 0.4 }
 /** His back bent, no more than he can, until his arm on that side reaches a spot (root frame). */

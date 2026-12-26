@@ -14,6 +14,8 @@
  * yields an empty list and the broadcast simply opens clean.
  */
 
+import type { Tenure } from './tenure'
+
 /** The broadcast storylines the game knows how to earn. */
 export type StorylineKind =
   /** First NHL game tonight → rookie lap at warmups. */
@@ -63,6 +65,8 @@ export interface BroadcastStoryline {
   }
   /** homecoming / revenge: the old club. */
   formerTeamName?: string
+  /** homecoming: what he did there, for the video board. Additive. */
+  tenure?: Tenure
 }
 
 /** One dressed player as the broadcast sees him. */
@@ -170,6 +174,8 @@ export interface PlayerStoryFacts {
     isTonightsHome: boolean
     isTonightsOpponent: boolean
     tenureGames: number
+    /** The same seasons with their goals, assists and years. */
+    tenure?: Tenure
     leftYear: number
     firstVisitSinceLeaving: boolean
     via: 'trade' | 'signing'
@@ -291,6 +297,7 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
           detail: `${p.name} returns to ${fc.teamName} ice — ${fmt(fc.tenureGames)} games in this sweater`,
           priority: 80,
           formerTeamName: fc.teamName,
+          ...(fc.tenure ? { tenure: fc.tenure } : {}),
         })
       } else if (fc.via === 'trade') {
         out.push({

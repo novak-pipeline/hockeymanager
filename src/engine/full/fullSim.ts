@@ -2601,6 +2601,8 @@ export interface FullSimOptions {
   /** How sure of himself each goalie is tonight (league/goalieConfidence.ts), a multiplier close to 1 on the goals he
    *  gives up. Absent = 1, unchanged. */
   goalieConfidence?: (goalieId: string) => number
+  /** Told after each of the three regulation periods is played (the loading bar). Changes nothing. */
+  onPeriod?: (period: number) => void
 }
 
 /** One period of play, whatever engine animates it. */
@@ -2710,6 +2712,7 @@ export function runGame(
       }
     )
     absBase += PERIOD_SECONDS
+    opts.onPeriod?.(period)
   }
 
   let decidedBy: GameOutcome['decidedBy'] = 'regulation'

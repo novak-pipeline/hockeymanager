@@ -158,6 +158,9 @@ export interface DeadlineRecapEntry {
 /** Why a jump or a sim stopped short of where the GM aimed it. */
 export type DeadlineStop = 'warning' | 'lastCall' | 'question' | 'breaking' | null
 
+/** An offer that left the GM's phone, and why. `playerId`: the man of his they wanted. */
+export interface DeadlinePhoneEnd { minute: number; teamId: string; playerId?: string; text: string }
+
 /** The whole inside of the day. Additive on CareerSnapshot; JSON-safe. */
 export interface DeadlineClockState {
   minute: number
@@ -194,6 +197,10 @@ export interface DeadlineClockState {
   notes?: DeadlineOfferNote[]
   /** The need the GM's club woke up with, for the end of the day. Additive. */
   myNeeds?: Array<{ key: string; label: string }>
+  /** Calls that ended without his answer, with what became of each. Additive. */
+  phoneEnds?: DeadlinePhoneEnd[]
+  /** The minute the last jump of the clock started from. Additive. */
+  jumpFrom?: number
   /** Offers that ran out on his desk at the buzzer. Additive. */
   diedOnDesk?: number
 }
