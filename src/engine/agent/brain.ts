@@ -217,12 +217,13 @@ export const SURGE = { pressure: 0, pinchFt: 0, shiftFt: 5, shiftD: 3 }
  * keeps it honest is the man: he picks it up `lateS` late at worst, by his reading of the game, his defending and his legs, and each time one comes loose
  * he may miss it (`missK`; the clock starts when the man comes into our end). We have just won it in our own end: for `stayS` a defenceman (a forward
  * who had a man: `stayFS`) stays with the man within `stayFt` of him in the house - half of those shots came within 4 s of a puck we had won and lost
- * again. `shell`: the house of the collapse starts nearer the net.
+ * again. `shell`: the house of the collapse starts nearer the net (54 pulled its men out after the high man,
+ * and with `letGo` 1 the zone sagged like it: the coaches' systems read alike, VT15).
  */
 export const HOUSE = {
-  on: true, adv: 50, shell: 54, advIn: 86, halfW: 22, aheadS: 1.6, turnFt: 4, gapFt: 2.6, leadS: 0.6, reachFt: 38, missK: 0.45, missMin: 0.04, lateS: 1.2, urgency: 1,
+  on: true, adv: 50, shell: 64, advIn: 86, halfW: 22, aheadS: 0.8, turnFt: 4, gapFt: 2.6, leadS: 0.6, reachFt: 38, missK: 0.45, missMin: 0.04, lateS: 1.2, urgency: 1,
   stayS: 1.6, stayFS: 0.6, stayFt: 16,
-  letGo: { zone: 1, man: 0.45, collapse: 1.2 } as Record<string, number>
+  letGo: { zone: 0.6, man: 0.45, collapse: 1.2 } as Record<string, number>
 }
 /** When each of theirs came into the house, for the man who has to notice (HOUSE). */
 const houseSince = new WeakMap<Body, number>()
