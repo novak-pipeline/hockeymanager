@@ -27,7 +27,8 @@ export interface BoxLook { id: string; end: BoxEnd; playT: number; holdS: number
 
 export interface AttackRead {
   box: BoxLook[]
-  wall: Array<{ to: WallTo; ok: boolean; pp: boolean; playT: number; by: string }>
+  /** `lane`: how near (ft) the nearest of theirs is to the line of the pass; `room`: to where it is aimed. */
+  wall: Array<{ to: WallTo; ok: boolean; pp: boolean; playT: number; by: string; lane: number; room: number }>
   passes: number
   completed: number
   picked: number
@@ -37,6 +38,8 @@ export interface AttackRead {
   holds: Array<{ playT: number; by: string; s: number; stood: boolean }>
   /** A man holds it at their line for `holdS` or more, and what came of it. */
   point: Array<{ playT: number; by: string; end: 'pass' | 'shot' | 'deep' | 'carried in' | 'lost' }>
+  /** Sent deep off a man at their line, however long he had it. */
+  sentDeep: number
   /** Aimed up the middle of his own end: at a covered man, and those that were lost. */
   dzMiddle: number
   dzMiddleLost: number
@@ -57,6 +60,14 @@ function clearLane(p: { x: number; y: number }, opp: readonly Man[]): boolean {
     return u > 1.5 && u < L - 4 && Math.abs((o.x - p.x) * p.y + (o.y - p.y) * (89 - p.x)) / L < READ.laneFt
   })
 }
+/** The nearest of `men` to the line from `p` to `q` (its first and last steps apart), ft. */
+function laneGap(p: { x: number; y: number }, q: { x: number; y: number }, men: readonly Man[]): number {
+  const dx = q.x - p.x, dy = q.y - p.y, L2 = Math.max(1, dx * dx + dy * dy)
+  return men.reduce((m, o) => {
+    const u = ((o.x - p.x) * dx + (o.y - p.y) * dy) / L2
+    return u < 0.12 || u > 0.92 ? m : Math.min(m, Math.hypot(o.x - p.x - dx * u, o.y - p.y - dy * u))
+  }, 99)
+}
 /** Where a pass off the half wall was aimed. */
 export function wallTo(from: { x: number; y: number }, to: { x: number; y: number }): WallTo {
   if (to.x < READ.pointX) return 'point'
@@ -67,7 +78,7 @@ export function wallTo(from: { x: number; y: number }, to: { x: number; y: numbe
 }
 
 export function attackRead(stream: GameStream): AttackRead {
-  const r: AttackRead = { box: [], wall: [], passes: 0, completed: 0, picked: 0, nobody: [], holds: [], point: [], dzMiddle: 0, dzMiddleLost: 0, offsideCarried: 0, offsideOther: 0 }
+  const r: AttackRead = { box: [], wall: [], passes: 0, completed: 0, picked: 0, nobody: [], holds: [], point: [], sentDeep: 0, dzMiddle: 0, dzMiddleLost: 0, offsideCarried: 0, offsideOther: 0 }
   let live = false
   let now = null as Now | null
   let look = null as (BoxLook & { t0: number }) | null
@@ -103,12 +114,12 @@ export function attackRead(stream: GameStream): AttackRead {
     const home = id === null ? null : f.home.some((s) => s.player === id)
     if (home === null || !live) {
       // (off his stick with no pass and no shot: sent deep, or lost)
-      if (gone && (!live || at - gone.at > 1.6)) { point = gone.long ? { id: gone.by, t0: gone.at - READ.holdS } : null; if (point) endPoint(live && now && puck.x * now.a > 75 ? 'deep' : 'lost', gone.at); gone = null }
+      if (gone && (!live || at - gone.at > 2.5)) { point = gone.long ? { id: gone.by, t0: gone.at - READ.holdS } : null; if (point) endPoint(live && now && puck.x * now.a > 75 ? 'deep' : 'lost', gone.at); gone = null }
       if (!live) { look = null; hold = null; point = null; now = null; return }
       if (look) endLook('lost', at)
       endHold(at)
       if (point) { gone = { by: point.id, at, long: at - point.t0 >= READ.holdS }; point = null }
-      if (gone && now && puck.x * now.a > 75 && at - gone.at <= 1.6) { if (gone.long) r.point.push({ playT: gone.at, by: gone.by, end: 'deep' }); gone = null }
+      if (gone && now && puck.x * now.a > 75 && at - gone.at <= 2.5) { r.sentDeep++; if (gone.long) r.point.push({ playT: gone.at, by: gone.by, end: 'deep' }); gone = null }
       return
     }
     if (gone) { if (gone.long) r.point.push({ playT: gone.at, by: gone.by, end: 'lost' }); gone = null }
@@ -142,8 +153,8 @@ export function attackRead(stream: GameStream): AttackRead {
       const by = ('tippedFrom' in e && e.tippedFrom ? e.tippedFrom.by : e.shooter) as string
       const last = r.box[r.box.length - 1]
       if (look && look.id === by) endLook('shot', at)
-      // (a block is written when it hits the man in the way: the look already closed as lost was a shot)
-      else if (last && last.end === 'lost' && last.id === by && at - (last.playT + last.holdS) < 1.5) last.end = 'shot'
+      // (a block is written when it hits the man in the way, and a shot he had begun may leave a stride outside the box: both were shots)
+      else if (last && (last.end === 'lost' || last.end === 'carried out') && last.id === by && at - (last.playT + last.holdS) < (last.end === 'lost' ? 1.5 : 0.8)) last.end = 'shot'
       if (point && point.id === by) endPoint('shot', at)
       else if (gone && gone.by === by) { if (gone.long) r.point.push({ playT: gone.at, by, end: 'shot' }); gone = null }
       endHold(at)
@@ -163,7 +174,7 @@ export function attackRead(stream: GameStream): AttackRead {
         const door = to.x > 72 && to.x < 88 && Math.abs(to.y) < 14 && nearest(to, now.opp) > 4 && net(to) < net(his) - 8
         endLook(better || door ? 'good pass' : 'other pass', at)
       }
-      if (from.x > READ.wallX0 && from.x < READ.wallX1 && Math.abs(from.y) > READ.wallY && !now.empty) r.wall.push({ to: wallTo(from, to), ok: e.completed, pp: now.pp, playT: at, by: e.from as string })
+      if (from.x > READ.wallX0 && from.x < READ.wallX1 && Math.abs(from.y) > READ.wallY && !now.empty) r.wall.push({ to: wallTo(from, to), ok: e.completed, pp: now.pp, playT: at, by: e.from as string, lane: laneGap(from, to, now.opp), room: nearest(to, now.opp) })
       if (from.x < -25 && to.x < -20 && to.x > -86 && Math.abs(to.y) < 20 && nearest(to, now.opp) < 8) { r.dzMiddle++; if (!e.completed) r.dzMiddleLost++ }
       if (point && point.id === (e.from as string)) endPoint('pass', at)
       endHold(at)
