@@ -249,6 +249,15 @@ describe('power play on the game clock (owner reel 2026-11b: the badge ran 1:58 
     expect(ppSecondsLeft(w!, map, 125)).toBe(70)
     expect(ppSecondsLeft(w!, map, 140)).toBe(60)
   })
+  it('several men sent off at one whistle: one plate, led by the call that stopped play, a man called twice once', () => {
+    const pen = (player: string, infraction: string): GameEvent => ({ type: 'penalty', period: 1, t: 50, playT: 50, player, infraction, minutes: 2 }) as unknown as GameEvent
+    const g = [ev({ type: 'faceoff', t: 0, period: 1, zone: 'neutral', winner: 'h1', pos: P }), pen('h2', 'interference'), pen('a1', 'roughing'), pen('h2', 'roughing')]
+    const plates = overlays(directBroadcast(g, ctx(), { presentation: 'full' }).game).filter((c) => c.data.kind === 'penaltyCall')
+    expect(plates.map((c) => c.data)).toEqual([
+      { kind: 'penaltyCall', playerId: 'h2', infraction: 'interference and roughing', minutes: 4, also: [{ playerId: 'a1', infraction: 'roughing', minutes: 2 }] },
+    ])
+  })
+
   it('counts down the penalty, not the time to a power-play goal still to come', () => {
     const g: GameStream = [...s.filter((e) => e.type !== 'frame' || (e.playT ?? 0) <= 160),
       { type: 'goal', period: 1, t: 120, playT: 150, scorer: 'a1', assists: [], strength: 'pp', pos: P } as unknown as GameEvent]

@@ -54,6 +54,59 @@ export const HIT_BODY = {
 /** One hit as the stream tells it (game s; world ft, where the man hit was; force 0..1; `push` = the engine's contact line). */
 export interface HitBeat { t: number; x: number; z: number; by: string; on: string; force: number; knockdown: boolean; pinned: boolean; battle: boolean; push?: { x: number; z: number }; vBy?: number; vOn?: number }
 
+/**
+ * How a man is brought from where the stream has him to where the two are drawn meeting, and let go again. The two places can be feet
+ * apart; done in a fixed quarter of a second it shot the hitter at his man at 38-40 ft/s. So it takes the time it needs.
+ */
+export const MEET = {
+  /** Drawn on the spot this long either side of contact (s), and brought to it over at least / at most this long before that. */
+  holdS: 0.07, leastS: 0.18, mostS: 1.2,
+  /** The fastest he goes in all (ft/s), and how much of it the pull may add. */
+  topFt: 30, pullFt: 14,
+} as const
+
+/** The share of the meeting place in where a man is drawn, `u` s from contact: `inS` to come to it, `outS` to be let go. */
+export function meetShare(u: number, inS: number, outS: number): number {
+  const left = Math.abs(u) - MEET.holdS
+  return left <= 0 ? 1 : 1 - ss(0, u < 0 ? inS : outS, left)
+}
+
+/**
+ * How long (s) one side of a contact takes him: the shortest time in which he skates no faster than a man can. `at(d)` is the stream's place for him
+ * `d` s away from the contact on that side, `off(p)` how far from there he is drawn at full share. `pullFt` Infinity = only the whole speed counts
+ * (the man hit often has the puck: he is off his own place no longer than he must be).
+ */
+export function meetTime(at: (d: number) => { x: number; z: number } | null, off: (p: { x: number; z: number }) => { x: number; z: number }, pullFt: number = MEET.pullFt): number {
+  const H = 0.05
+  const path: { x: number; z: number }[] = []
+  for (let d = 0; d <= MEET.holdS + MEET.mostS + H; d += H) {
+    const p = at(d)
+    if (!p) break
+    path.push(p)
+  }
+  let best: number = MEET.leastS
+  let least = Infinity
+  // (no longer than the play has him on the ice)
+  const room = (path.length - 1) * H - MEET.holdS
+  for (let T: number = MEET.leastS; T <= MEET.mostS + 1e-6 && (T === MEET.leastS || T <= room); T += H) {
+    let over = 0
+    let was: { x: number; z: number; ox: number; oz: number } | null = null
+    for (let i = 0; i < path.length; i++) {
+      const p = path[i]!, o = off(p), w = meetShare(i * H, T, T)
+      const now = { x: p.x + o.x * w, z: p.z + o.z * w, ox: o.x * w, oz: o.z * w }
+      if (was) {
+        const own = Math.hypot(p.x - path[i - 1]!.x, p.z - path[i - 1]!.z) / H
+        // (where the stream itself has him faster than that, the pull may only not add to it)
+        over = Math.max(over, Math.hypot(now.x - was.x, now.z - was.z) / H - Math.max(MEET.topFt, own), Math.hypot(now.ox - was.ox, now.oz - was.oz) / H - pullFt)
+      }
+      was = now
+    }
+    if (over < least - 1e-6) { least = over; best = T }
+    if (over <= 0) break
+  }
+  return best
+}
+
 /** The bend this frame: lean (rad) and hips shift (ft) along the push, hips down and skates out (ft). */
 export interface HitBend { lean: number; shift: number; drop: number; widen: number }
 

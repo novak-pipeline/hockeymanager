@@ -33,7 +33,9 @@ describe('captions', () => {
   it('a penalty call: up over the referee, off for the replay, back over the man who got it, before any story', () => {
     const d = new CaptionDesk()
     d.add('story', { players: ['reilly'] }, 7)
-    d.add('call', overlayOwner({ kind: 'penaltyCall', playerId: 'virtanen', infraction: 'Elbowing', minutes: 2 })!, 6.5, true)
+    d.add('call', overlayOwner({ kind: 'penaltyCall', playerId: 'virtanen', infraction: 'Elbowing', minutes: 2 })!, 7.5, true)
+    // (the foul is still in the wide picture: what it was is said there, though the cut to the referee is near)
+    expect(run(d, 1, { kind: 'wide', untilS: 1.2 }).every((q) => q === 'call')).toBe(true)
     expect(run(d, 1.6, man('referee', 1.6)).every((q) => q === 'call')).toBe(true)
     expect(run(d, 6, replay).every((q) => q === null)).toBe(true)
     expect(run(d, 3, man('virtanen')).every((q) => q === 'call')).toBe(true)

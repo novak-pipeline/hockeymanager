@@ -30,6 +30,14 @@ export const POINT = {
   round: 1.45, spin: 1.1,
 } as const
 
+/**
+ * The stick while he points, in his top hand alone: the glove out from the middle of him, how high and how far in front (ft, off his chest), which
+ * way the shaft lies (rad off his chest, + = over to the side he shoots from) and which way the elbow points (out, up, front).
+ * It is the hold he skates with, less the low hand. A top hand has its thumb to the blade: swung round to trail behind him, as it did, the arm bent
+ * to his back with the wrist at a right angle (Max, 25 Dec, three times).
+ */
+export const CARRY = { x: 1, y: 2.6, z: 0.1, over: 0.7, sway: 0.07, elbow: [1.2, 0, -0.5] }
+
 const s01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -178,17 +186,15 @@ export function posePoint(rig: AthleteRig, t: number, x: number, z: number): voi
   const m = rig.mirrorW > 0.5 ? -1 : 1
   const aim = bearing(rig, x, z)
   const p = pointBody(t, aim * m)
-  const back = s01((t - 1.55) / 0.55) * (1 - s01((t - 3.7) / 0.6))
-  const trail = p.chest * m * 0.5 * m + 0.1 - 0.35 * s01((t - POINT.start) / 0.3) - 2.1 * back + 0.16 * back * Math.sin((t - 2.1) * 7.8)
+  const trail = p.chest + CARRY.over + CARRY.sway * Math.sin((t - 2.1) * 3.9)
   // (its place is off his chest, not off his skates: he turns to the man and it turns with him; and it goes out from his hip until that arm and the shaft are clear of him)
   const top = m > 0 ? 'R' : 'L'
-  const cg = Math.cos(p.chest), sg = Math.sin(p.chest), gz = 0.25 - 0.45 * back
+  const cg = Math.cos(p.chest), sg = Math.sin(p.chest), gz = CARRY.z
   for (let o = 0; o <= 0.8001; o += 0.05) {
-   const gx = -0.86 - o
+   const gx = -CARRY.x - o
    keyDown(rig, {
-    ...p, both: 0, prop: [0.9, 2.6, 0.4],
-    // (the stick swings round outside him and trails loose behind, going with his weight: held in front it stood there like a cane)
-    grip: [p.hip[0]! + gx * cg + gz * sg, 2.95 - 0.1 * back + 0.2 * o, p.hip[2]! - gx * sg + gz * cg], shaft: [Math.sin(trail) * 0.72, -0.62, Math.cos(trail) * 0.72], toe: [Math.cos(trail), 0, -Math.sin(trail)],
+    ...p, both: 0, prop: [0.9, 2.6, 0.4], elbow: CARRY.elbow,
+    grip: [p.hip[0]! + gx * cg + gz * sg, CARRY.y + 0.2 * o, p.hip[2]! - gx * sg + gz * cg], shaft: [Math.sin(trail) * 0.72, -0.62, Math.cos(trail) * 0.72], toe: [-Math.cos(trail), 0, Math.sin(trail)],
    }, 1)
     const b = bodyOf(rig), hand = rootSpot(rig, `hand_${top}`), heel = rootSpot(rig, 'stick')
     const butt = hand.clone().sub(heel).setLength(rig.dims.stickLen).add(heel)

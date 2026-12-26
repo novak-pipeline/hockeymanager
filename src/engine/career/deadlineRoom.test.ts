@@ -58,6 +58,26 @@ describe('the room', () => {
     const split = castArgument(roomReasons({ ...facts, price: 'our 2027 first', priceFirst: true }), cast, { hcYouth: 10, agmCaution: 10 })
     expect(new Set(split!.map((t) => t.stance))).toEqual(new Set(['for', 'against']))
   })
+  it('the assistant GM never argues against his own read at the trade desk', () => {
+    const agm = (f: RoomFacts): Array<{ stance: string; pool: unknown }> =>
+      (castArgument(roomReasons(f), cast.concat({ id: 'sc', name: 'D Eyes', role: 'headScout', seat: 'sc', title: 'Scout' }), { hcYouth: 10, agmCaution: 16 }) ?? [])
+        .filter((t) => t.speaker.id === 'agm').map((t) => ({ stance: t.stance, pool: (t.fact as { pool: unknown }).pool }))
+    const light = { ...facts, need: 'a second-line centre', price: 'our 2027 second' }
+    const dear = { ...light, price: 'our 2027 first', priceFirst: true }
+    const offer: RoomFacts = { ...facts, kind: 'offer', got: 'a 2027 second', ret: 'a 2027 second', letter: 'captain' }
+    for (const f of [light, dear, offer]) {
+      for (const desk of ['steep', 'over'] as const) {
+        expect(agm({ ...f, desk })).toEqual([{ stance: 'against', pool: DEADLINE_ROOM_POOLS.ROOM_OVERPAY_POOL }])
+      }
+      expect(agm({ ...f, desk: 'blocked', overCap: '$1.2M' })).toEqual([{ stance: 'against', pool: DEADLINE_ROOM_POOLS.ROOM_OVER_CAP_POOL }])
+      for (const t of agm({ ...f, desk: 'good' })) expect(t.stance).toBe('for')
+      for (const t of agm({ ...f, desk: 'fair' })) {
+        expect([DEADLINE_ROOM_POOLS.ROOM_PRICE_POOL, DEADLINE_ROOM_POOLS.ROOM_CHEAP_POOL, DEADLINE_ROOM_POOLS.ROOM_RETURN_POOL]).not.toContain(t.pool)
+      }
+    }
+    // The others may still want the deal he will not sign.
+    expect(castArgument(roomReasons({ ...light, desk: 'steep' }), cast, { hcYouth: 10, agmCaution: 10 })!.some((t) => t.stance === 'for')).toBe(true)
+  })
   it('every kind of question offers a real choice', () => {
     for (const kind of ['buy', 'closing', 'sell', 'offer'] as const) {
       const o = roomOptions(kind, { last: 'Holm', club: 'the Boston Ironsides', price: 'your 2027 first', got: 'A 2026 second', offerDies: '3:00 PM', expiring: true })

@@ -43,7 +43,7 @@ export function overlayOwner(d: OverlayCue['data']): CaptionOwner | null {
 
 /** A caption that has been read this long is not brought back after a cut. */
 const READ_S = 3.5
-/** It does not go up over the game camera with a cut this near. */
+/** It does not go up over the game camera with a cut this near (a call does: it stays on over the referee and the man). */
 const ROOM_S = 3
 /** After this long without its picture it is dropped (replays not counted). */
 const STALE_S = 16
@@ -81,7 +81,7 @@ export class CaptionDesk {
     const dt = Math.max(0, Math.min(0.25, dtS))
     let up: string | null = null
     for (const it of this.items) {
-      const ok = up === null && captionFits(it.owner, shot) && (it.up || shot.kind === 'man' || shot.untilS >= ROOM_S)
+      const ok = up === null && captionFits(it.owner, shot) && (it.up || it.owner.call === true || shot.kind === 'man' || shot.untilS >= ROOM_S)
       if (it.up && !ok && it.shownS >= READ_S) it.shownS = it.holdS
       it.up = ok && it.shownS < it.holdS
       if (it.up) {

@@ -13,6 +13,9 @@ export function openingShare(step: OpeningStep, part: number): number {
   return part >= 1 ? b : a + (b - a) * Math.max(0, part)
 }
 
+/** The renderer's own part of the opening; loading tonight's game into it is the rest. */
+export const CREATED = 0.9
+
 /** The opening was called off (he left the match while it loaded). */
 export class OpeningCancelled extends Error {
   constructor() { super('the match was left while it opened') }

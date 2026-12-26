@@ -850,7 +850,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'view'; view: ManagerView }
   | { type: 'watch'; view: ManagerView; game: WatchedGame | null }
   /** Sent on the way to a 'watch' answer, under the same id: how far the game is, and who plays once it is known. Additive. */
-  | { type: 'watchOpening'; share: number; context?: BroadcastContext }
+  | { type: 'watchOpening'; share: number; context?: BroadcastContext; clubs?: import('@engine/career/career').MatchClubs }
   /** DEV ONLY: golden scenarios found by devFindScenarios. */
   | { type: 'devScenarios'; scenarios: PinnedScenario[]; games: number; missing: string[] }
   /* ── v2 screens ── */

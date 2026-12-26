@@ -416,3 +416,9 @@ Medium, 2.1x for step 2 and 2.2x for Low. An estimate until the next quiet windo
 - **The tribute.** `tributeBoard.ts` paints it, `tenure.ts` has the facts. A penalty's whistle does not start it, and the cut
   to the next draw waits for it (`tributeUp`). A jump by the viewer ends it.
 - **Deadline day.** A room question carries `packages`; only the trade desk closes a deal. `phoneEnds` keeps the calls that ended.
+
+## Opening a match, third pass (2026-12-25, evening)
+- The 3D picture starts at the click, beside the engine: the worker's first `watchOpening` message names the clubs (`MatchClubs`), `App.watchNext` calls `beginPicture` (`src/renderer/lib/earlyPicture.ts`), the match screen takes it over with `takePicture` (the canvas moves, nothing is built twice) or makes its own when the clubs or the settings differ. `dropPicture` when there is no game or he leaves.
+- How to watch is asked on the loading screen (`WATCH_MODES`); a pick starts the opening show by itself. No pick: the old picker over the ice.
+- The match-day card reads the models (`readyModels`) unless he had his last game played (`hockeyWatchedLast`). About 4 s of the first opening of a session.
+- Click to the show, real app on a loaded PC: before 40.8 and 33.0 s, after 23.6, 23.7 and 27.5 s (the last under more load). What is left: the engine (12 s, its own thread), the warm-up draws that outlast it (5 s), loading the game into the picture (4 s, four stretches of 1.4 s). Not yet measured on a quiet PC.

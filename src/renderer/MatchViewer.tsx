@@ -24,7 +24,6 @@ import { runViewerTruth, type VTCue, type VTEvent, type VTGoal, type VTInput, ty
 import { judgeFaceoffDots } from '@engine/analysis/faceoffRule'
 import { plateName } from './lib/plateName'
 import { periodBases } from '@render2d/timeline'
-import { teamKitArt } from '@render2d/clubArt/kit'
 import { liveIdentity } from '@render2d/clubArt/liveIdentity'
 import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
@@ -32,7 +31,7 @@ import { planGameSfx } from './lib/sfxPlan'
 import { MatchSoundscape } from './lib/matchSoundscape'
 import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
 import { CaptionDesk, captionFits, overlayOwner, WIDE, type ShotOn } from './lib/captions'
-import { readFramePacing, render3dPrefs, writeFramePacing, type FramePacing } from './lib/matchGraphics'
+import { readFramePacing, writeFramePacing, type FramePacing } from './lib/matchGraphics'
 import { planFor, currentSpeed, nextActiveJump, SKIP_SPEED } from '../render2d/playbackDirector'
 import type { SpeedSegment, WatchMode } from '../render2d/playbackDirector'
 import {
@@ -62,7 +61,9 @@ import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/Sto
 import { FEED_KEEP, LiveFeed } from './components/matchday/LiveFeed'
 import { WarmCards } from './components/broadcast/WarmCards'
 import { MatchLoading, openingFromContext } from './components/broadcast/MatchLoading'
-import { breathe, type OpeningStep } from '@render3d/opening'
+import { darkJersey, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
+import { WATCH_MODES } from './lib/watchModes'
+import { breathe, CREATED, type OpeningStep } from '@render3d/opening'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
 import { computeGameHeat, gameHeatAt, type GameHeat } from '@engine/story/rivalryHeat'
 import { pairKey } from '@engine/shared/heat'
@@ -78,8 +79,6 @@ import { titleYear } from '@engine/shared/seasonLabel'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
-/** The renderer's own part of the opening; loading tonight's game into it is the rest. */
-const CREATED = 0.9
 const MUTED = 'var(--muted)'
 const PANEL = 'var(--bg1)'
 
@@ -221,6 +220,9 @@ type PlaybackMode = WatchMode
  */
 type Phase = 'hero' | 'pregame' | 'playing' | 'intermission' | 'postgame'
 
+/** Where the opening stands as this screen takes it over. */
+const shareNow = (): { share: number; step: OpeningStep } => { const p = pictureNow(); return { share: p.share * CREATED, step: p.step } }
+
 /** Side-panel preference: which tab, or closed. */
 function readPanelPref(): SideTab | 'closed' {
   try {
@@ -232,12 +234,6 @@ function readPanelPref(): SideTab | 'closed' {
 function writePanelPref(v: SideTab | 'closed'): void {
   try { localStorage.setItem(LS_PANEL, v) } catch { /* ignore */ }
 }
-
-/**
- * How long each way of watching takes. Typical for any night, never this one: the real length of tonight's cut says
- * how many goals there are, or that it goes to overtime (measured over full games: 68-70, 15-16, 5-7, 1-2.4 min).
- */
-const MODE_TIMES: Record<WatchMode, string> = { full: '~70 min', extended: '~15 min', comprehensive: '~6 min', key: '1 to 3 min' }
 
 /** Wall time spent on each gap between highlights (clock spin + the read). */
 const FF_SPIN_MS = 900
@@ -295,28 +291,6 @@ function findGoalEventAt(
 
 /** The away team always wears white (slightly off-white for contrast on ice). */
 const AWAY_WHITE = 0xf4f5f7
-/** A reasonable dark fallback when a club has no usable dark colour. */
-const DEFAULT_HOME_DARK = 0x1a2a4a
-
-/** Relative luminance (0..1) of a 0xRRGGBB colour. */
-function _luminance(rgb: number): number {
-  const r = ((rgb >> 16) & 0xff) / 255
-  const g = ((rgb >> 8) & 0xff) / 255
-  const b = (rgb & 0xff) / 255
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
-/**
- * Pick a dark/colour jersey for the home side: prefer the primary, but if it's
- * too light (would read as "white" next to the away team), use the secondary,
- * and if that's also light, a default navy.
- */
-function darkJersey(primary: number, secondary: number): number {
-  if (_luminance(primary) <= 0.72) return primary
-  if (_luminance(secondary) <= 0.72) return secondary
-  return DEFAULT_HOME_DARK
-}
-
 /** Absolute game seconds → "P2 12:34" countdown label (for the FF clock spin). */
 function _absToClock(absT: number): string {
   const period = absT < 3600 ? Math.floor(absT / 1200) + 1 : 4
@@ -344,6 +318,8 @@ export function MatchViewer(props: {
   openingFrom?: number
   /** Tonight as the engine sent it while the game was made: the loading screen does not wait for it again. */
   openingContext?: BroadcastContext | undefined
+  /** The way to watch he picked while the game loaded: it starts by itself once the picture is there. */
+  pickedMode?: WatchMode | null
   /**
    * Intermission decisions (lines / tactics / goalie / a word to the room).
    * Absent until the watched game is simulated period by period — the
@@ -440,7 +416,12 @@ export function MatchViewer(props: {
   const [helmetPlayer, setHelmetPlayer] = useState('')
   const [err, setErr]                   = useState<string | null>(null)
   /** The loading screen, while the 3D match is being made (null = the match is there). */
-  const [opening, setOpening]           = useState<{ share: number; step: OpeningStep } | null>(() => (rendererMode === '3d' ? { share: 0, step: 'models' } : null))
+  const [opening, setOpening]           = useState<{ share: number; step: OpeningStep } | null>(() => (rendererMode === '3d' ? shareNow() : null))
+
+  /** The picture is made and tonight's game is in it. */
+  const [ready, setReady]               = useState(false)
+  /** Picked on the loading screen; the game starts with it as soon as it can. */
+  const [modeAsked, setModeAsked]           = useState<PlaybackMode | null>(props.pickedMode ?? null)
 
   const [playbackMode, setPlaybackMode] = useState<PlaybackMode>('full')
   const [replayPref, setReplayPref] = useState<ReplayPref>(readReplayPref)
@@ -788,22 +769,7 @@ export function MatchViewer(props: {
       home: darkJersey(game.homeColors.primary, game.homeColors.secondary),
       away: AWAY_WHITE,
     }
-    // 3D dresses the away side itself (white sweater, team-colour stripes and
-    // numbers — palette.kitFor): it needs the away CLUB's colour, not white,
-    // or away kits came out all-white with no team colour at all.
-    const homeIdentity = liveIdentity(game.homeIdentity, game.homeName)
-    const awayIdentity = liveIdentity(game.awayIdentity, game.awayName)
-    const colors3d: RinkColors = {
-      home: colors.home,
-      away: darkJersey(game.awayColors.primary, game.awayColors.secondary),
-      homeName: game.homeName,
-      awayName: game.awayName,
-      homeClub: [game.homeColors.primary, game.homeColors.secondary, ...(game.homeColors.tertiary !== undefined ? [game.homeColors.tertiary] : [])],
-      awayClub: [game.awayColors.primary, game.awayColors.secondary, ...(game.awayColors.tertiary !== undefined ? [game.awayColors.tertiary] : [])],
-      // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
-      ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, game.homeColors, 'home', game.homeAbbr) } : {}),
-      ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, game.awayColors, 'away', game.awayAbbr) } : {}),
-    }
+    const colors3d = matchColours(game)
 
     kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }
 
@@ -833,10 +799,10 @@ export function MatchViewer(props: {
     // Build initial plan (will be rebuilt when mode is chosen)
     planRef.current = planFor(game.stream, 'full')
 
+    if (rendererMode === '3d') setOpening(shareNow())
     const promise =
       rendererMode === '3d'
-        ? Rink3dRenderer.create(host, colors3d, {
-            ...render3dPrefs(),
+        ? takePicture(host, colors3d, {
             cancelled: () => disposed,
             onOpening: (share, step) => { if (!disposed) setOpening({ share: share * CREATED, step }) },
           })
@@ -848,7 +814,6 @@ export function MatchViewer(props: {
       await breathe()
       return !disposed
     }
-    if (rendererMode === '3d') setOpening({ share: 0, step: 'models' })
     promise
       .then(async (r) => {
         if (disposed) { r.destroy(); return }
@@ -980,7 +945,7 @@ export function MatchViewer(props: {
           // Stay paused until user picks a mode in the hero overlay
         })
         await turn(1)
-        if (!disposed) setOpening(null)
+        if (!disposed) { setOpening(null); setReady(true) }
       })
       .catch((e: unknown) => {
         if (disposed) return
@@ -995,6 +960,7 @@ export function MatchViewer(props: {
 
     return () => {
       disposed = true
+      setReady(false)
       window.removeEventListener('resize', onResize)
       renderer?.destroy()
       rendererRef.current    = null
@@ -1620,6 +1586,13 @@ export function MatchViewer(props: {
   }
 
   const pendingModeRef = useRef<PlaybackMode>('full')
+  // Picked while it loaded: straight into the opening, no second screen.
+  useEffect(() => {
+    if (!ready || !modeAsked || phase !== 'hero') return
+    setModeAsked(null)
+    handleDropPuck(modeAsked)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, modeAsked, phase])
 
   /** The 3D view runs its show behind the graphics (render3d/pregame); the 2D view has none and only shows its cards. */
   function startShow(show: NonNullable<BroadcastPlan['show']>): void {
@@ -2211,7 +2184,8 @@ export function MatchViewer(props: {
   const openFrom = props.openingFrom ?? 0
   return (
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
-      {opening && !err && <MatchLoading facts={openingFromContext(props.openingContext ?? bctx)} step={opening.step} share={openFrom + (1 - openFrom) * opening.share} onLeave={props.onClose} />}
+      {opening && !err && <MatchLoading facts={openingFromContext(props.openingContext ?? bctx)} step={opening.step} share={openFrom + (1 - openFrom) * opening.share} onLeave={props.onClose}
+        {...(phase === 'hero' ? { mode: modeAsked, onMode: setModeAsked } : {})} />}
       {/* ── Top bar ──────────────────────────────────────────────────────
           One scoreboard only: the broadcast bug on the ice (F-23). */}
       <div className="match-head">
@@ -2297,7 +2271,7 @@ export function MatchViewer(props: {
           )}
 
           {/* Hero overlay — pick a mode before play starts */}
-          {phase === 'hero' && (
+          {phase === 'hero' && !opening && !modeAsked && (
             <div style={heroOverlayStyle}>
               <div style={{ textAlign: 'center', marginBottom: 24 }}>
                 <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}>
@@ -2311,30 +2285,7 @@ export function MatchViewer(props: {
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <ModeCard
-                  title="Full Game"
-                  subtitle={MODE_TIMES.full}
-                  desc="Every shift, drama at 1×"
-                  onClick={() => handleDropPuck('full')}
-                />
-                <ModeCard
-                  title="Extended"
-                  subtitle={MODE_TIMES.extended}
-                  desc="Every chance, save, penalty and hit"
-                  onClick={() => handleDropPuck('extended')}
-                />
-                <ModeCard
-                  title="Comprehensive"
-                  subtitle={MODE_TIMES.comprehensive}
-                  desc="Goals, big saves, fights, posts, big hits"
-                  onClick={() => handleDropPuck('comprehensive')}
-                />
-                <ModeCard
-                  title="Key Moments"
-                  subtitle={MODE_TIMES.key}
-                  desc="Goals only"
-                  onClick={() => handleDropPuck('key')}
-                />
+                {WATCH_MODES.map((m) => <ModeCard key={m.mode} title={m.title} subtitle={m.time} desc={m.desc} onClick={() => handleDropPuck(m.mode)} />)}
               </div>
             </div>
           )}
