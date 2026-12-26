@@ -58,6 +58,26 @@ describe('the room', () => {
     const split = castArgument(roomReasons({ ...facts, price: 'our 2027 first', priceFirst: true }), cast, { hcYouth: 10, agmCaution: 10 })
     expect(new Set(split!.map((t) => t.stance))).toEqual(new Set(['for', 'against']))
   })
+  it('the assistant GM never argues against his own read at the trade desk', () => {
+    const agm = (f: RoomFacts): Array<{ stance: string; pool: unknown }> =>
+      (castArgument(roomReasons(f), cast.concat({ id: 'sc', name: 'D Eyes', role: 'headScout', seat: 'sc', title: 'Scout' }), { hcYouth: 10, agmCaution: 16 }) ?? [])
+        .filter((t) => t.speaker.id === 'agm').map((t) => ({ stance: t.stance, pool: (t.fact as { pool: unknown }).pool }))
+    const light = { ...facts, need: 'a second-line centre', price: 'our 2027 second' }
+    const dear = { ...light, price: 'our 2027 first', priceFirst: true }
+    const offer: RoomFacts = { ...facts, kind: 'offer', got: 'a 2027 second', ret: 'a 2027 second', letter: 'captain' }
+    for (const f of [light, dear, offer]) {
+      for (const desk of ['steep', 'over'] as const) {
+        expect(agm({ ...f, desk })).toEqual([{ stance: 'against', pool: DEADLINE_ROOM_POOLS.ROOM_OVERPAY_POOL }])
+      }
+      expect(agm({ ...f, desk: 'blocked', overCap: '$1.2M' })).toEqual([{ stance: 'against', pool: DEADLINE_ROOM_POOLS.ROOM_OVER_CAP_POOL }])
+      for (const t of agm({ ...f, desk: 'good' })) expect(t.stance).toBe('for')
+      for (const t of agm({ ...f, desk: 'fair' })) {
+        expect([DEADLINE_ROOM_POOLS.ROOM_PRICE_POOL, DEADLINE_ROOM_POOLS.ROOM_CHEAP_POOL, DEADLINE_ROOM_POOLS.ROOM_RETURN_POOL]).not.toContain(t.pool)
+      }
+    }
+    // The others may still want the deal he will not sign.
+    expect(castArgument(roomReasons({ ...light, desk: 'steep' }), cast, { hcYouth: 10, agmCaution: 10 })!.some((t) => t.stance === 'for')).toBe(true)
+  })
   it('every kind of question offers a real choice', () => {
     for (const kind of ['buy', 'closing', 'sell', 'offer'] as const) {
       const o = roomOptions(kind, { last: 'Holm', club: 'the Boston Ironsides', price: 'your 2027 first', got: 'A 2026 second', offerDies: '3:00 PM', expiring: true })
@@ -93,6 +113,12 @@ describe('the desk', () => {
   })
 })
 
+/** What the GM does on the trade desk with a suggested package: sends it as it is. */
+const send = (c: Career, q: { id: string; teamId: string; playerId: string }, i = 0): string => {
+  const give = c.getDeadlineDay()!.room!.question!.packages![i]!.give
+  return c.proposeTrade({ partnerTeamId: q.teamId, givePlayerIds: give.playerIds, givePickIds: give.pickIds, receivePlayerIds: [q.playerId], receivePickIds: [] } as never).verdict
+}
+
 describe('the day itself', () => {
   it('opens with a question whose staff disagree, and links the man', () => {
     const q = base.getDeadlineDay()!.room!.question!
@@ -102,10 +128,29 @@ describe('the day itself', () => {
     for (const t of q.takes) expect(t.text).not.toMatch(/[{}%]|undefined/)
   })
 
+  it('his price is a suggestion: no answer on this page closes a deal for him', () => {
+    const q = base.getDeadlineDay()!.room!.question!
+    const c = copy(base)
+    const before = rosters(c)
+    expect(c.answerDeadlineQuestion(q.id, 'pay').ok).toBe(false)
+    expect(rosters(c)).toBe(before)
+    expect(c.getDeadlineDay()!.room!.question!.id).toBe(q.id)
+    // What is suggested is what his club would take, each one named and really ours.
+    expect(q.packages!.length).toBeGreaterThan(0)
+    for (let i = 0; i < q.packages!.length; i++) {
+      expect(q.packages![i]!.label).toMatch(/^\S.*[^.{}]$/)
+      expect(send(copy(base), q, i)).toBe('accept')
+    }
+  })
+
   it('an answer pulls the lever it names', () => {
     const q = base.getDeadlineDay()!.room!.question!
     const pay = copy(base)
-    expect(pay.answerDeadlineQuestion(q.id, 'pay').ok).toBe(true)
+    expect(send(pay, q)).toBe('accept')
+    // The deal he sent himself is his answer, and the room has its say on it.
+    const past = pay.getDeadlineDay()!.room!.past[0]!
+    expect([past.id, past.chosen, past.status]).toEqual([q.id, 'pay', 'answered'])
+    expect(past.reactions!.length).toBeGreaterThan(0)
     const mine = (c: Career): string[] => c.data.teams.get((c as unknown as { userTeamId: never }).userTeamId)!.roster as unknown as string[]
     expect(mine(base)).not.toContain(q.playerId)
     expect(mine(pay)).toContain(q.playerId)
@@ -200,7 +245,7 @@ describe('the call coming back', () => {
   it('a kept man comes back by name in the inbox, and survives a save', () => {
     const c = copy(base)
     const q = c.getDeadlineDay()!.room!.question!
-    c.answerDeadlineQuestion(q.id, 'pay')
+    expect(send(c, q)).toBe('accept')
     c.advanceDeadlineClock('buzzer', { force: true })
     let x = copy(c)
     for (let g = 0; g < 60; g++) x.advanceDay()

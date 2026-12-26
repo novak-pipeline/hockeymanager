@@ -10,7 +10,7 @@ import { playAbsT } from '@domain'
 import { GOALIE_REACT_S } from '../goalieReact'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { planSteps, sample, smooth, standAt, mj, wrap, stepAt, type Stand, type Step, type Track } from './footwork'
-import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, withPart, type Shape, type V } from './shapes'
+import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, STAND, WATCH, withPart, type Shape, type V } from './shapes'
 import { styleOf, type Style } from './style'
 import { clearHands } from './goalieRig'
 
@@ -31,6 +31,13 @@ export interface Act { t: number; what: 'save' | 'goal' | 'miss' | 'poke' | 'sea
 interface Key { at: number; take: number; shape: Shape | null }
 
 const DT = 0.05
+/**
+ * How deep he crouches while the puck is live: all the way with it nearer than `near`, down to `least` of it from `far` on (ft from the middle of his
+ * net), and all the way for a shot from `before` it leaves the blade to `after` (s). `down` and `up` = a whole crouch down, and up out of it (s).
+ */
+const CROUCH = { near: 28, far: 60, least: 0.2, before: 0.75, after: 1.2, down: 0.55, up: 1.5 } as const
+/** He straightens up as the puck goes from `from` to `to` ft away (the far blue line), and looks round him now and then, once in `every` s at most. */
+const FAR = { from: 72, to: 114, up: 1.6, down: 0.9, every: 7, turn: 1.05 } as const
 const NET = 89
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
 const draw = (t: number, salt: number): number => { const x = Math.sin(Math.round(t * 100) * 12.9898 + salt * 78.233) * 43758.5453; return x - Math.floor(x) }
@@ -100,11 +107,13 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
   const f = framesOf(stream, side)
   const end = f.t.length ? f.t[f.t.length - 1]! : 0
   const n = Math.max(2, Math.floor(end / DT) + 2)
-  const tr: Track = { dt: DT, n, x: new Float32Array(n), z: new Float32Array(n), yaw: new Float32Array(n), ready: new Float32Array(n) }
+  const tr: Track = { dt: DT, n, x: new Float32Array(n), z: new Float32Array(n), yaw: new Float32Array(n), ready: new Float32Array(n), deep: new Float32Array(n), tall: new Float32Array(n) }
   const deadAt = (t: number): { from: number; to: number } | null => { let lo = 0, hi = dead.length - 1; while (lo <= hi) { const m = (lo + hi) >> 1, d = dead[m]!; if (t < d.from) hi = m - 1; else if (t >= d.to) lo = m + 1; else return d } return null }
 
   // his path, and how much the play asks of him
-  let turned = 0
+  // (the shots at his end: he is down in his crouch before one leaves the blade)
+  const shots = stream.flatMap((e) => (e.type === 'shot' ? [{ t: playAbsT(e), x: normXtoWorld(e.from.x) }] : []))
+  let turned = 0, nextShot = 0
   for (let i = 0; i < n; i++) {
     const t = Math.min(end, i * DT)
     tr.x[i] = lerpAt(f, f.gx, t); tr.z[i] = lerpAt(f, f.gz, t)
@@ -119,7 +128,16 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
     const want = D && t > D.from + 0.7 && t < D.to - 1.4 ? 0 : d < 72 || (coming && d < 110) ? 1 : 0
     const was = i ? tr.ready[i - 1]! : want
     tr.ready[i] = was + clamp(want - was, -DT / 0.9, DT / 0.45)
+    while (nextShot < shots.length && shots[nextShot]!.t + CROUCH.after < t) nextShot++
+    let shot = false
+    for (let q = nextShot; q < shots.length && shots[q]!.t - CROUCH.before <= t; q++) if (shots[q]!.x * e > 0) shot = true
+    const low = want * (shot ? 1 : 1 - (1 - CROUCH.least) * smooth((d - CROUCH.near) / (CROUCH.far - CROUCH.near))), deep = i ? tr.deep![i - 1]! : low
+    tr.deep![i] = deep + clamp(low - deep, -DT / CROUCH.up, DT / CROUCH.down)
+    const far = D || shot || coming ? 0 : smooth((d - FAR.from) / (FAR.to - FAR.from)), tall = i ? tr.tall![i - 1]! : far
+    tr.tall![i] = tall + clamp(far - tall, -DT / FAR.down, DT / FAR.up)
   }
+  // (it starts and stops softly: twice the mean of the fifth of a second round it)
+  for (const q of [tr.deep!, tr.tall!]) for (let k = 0; k < 2; k++) { const was = q.slice(); for (let i = 2; i < n - 2; i++) q[i] = (was[i - 2]! + was[i - 1]! + was[i]! + was[i + 1]! + was[i + 2]!) / 5 }
   const goals = stream.flatMap((e) => (e.type === 'goal' && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
   const after = new Map<object, AfterGoal>()
   for (const g of goals) {
@@ -484,7 +502,7 @@ export function toLocal(s: { x: number; z: number; yaw: number }, x: number, y: 
 /** Out of his net, on his way to a puck or home. */
 const ROAM = withPart(EASY, { hip: [0, 2.92, -0.3], hipR: [0.28, 0, 0], back: [0.26, 0, 0] })
 
-const EASY_CLEAR = clearHands(EASY)
+const EASY_CLEAR = clearHands(EASY), WATCH_CLEAR = clearHands(WATCH), STAND_CLEAR = clearHands(STAND)
 /** How far a hand goes out with the skate under it, from a step wider than his stance (ft): none for a narrower one, and no corner between. */
 /** ...as it is over `half` s to either side of the moment, looked at every `step`: seven looks .08 s apart gave the hands a row of little jerks, and his head with them. */
 const DRIFT = { half: 0.5, step: 1 / 30 } as const
@@ -500,15 +518,17 @@ function skates(night: Night, i: number): readonly [number, number] {
   }
   return q
 }
+/** From his middle to a hip joint, and as long as a leg gets with its knee still soft (ft). */
+const HIP = 0.36, LEGS = 2.5
 const wider = (d: number): number => Math.min(0.6, 0.5 * (d + Math.sqrt(d * d + 0.01)) - 0.05 * Math.exp(-d * d * 40))
 /** His stance as his feet have it: where the skates stand in the world, the lean of a push. */
 function stance(night: Night, t: number, st: Stand): Shape {
-  const y = night.style, tr = night.track, r = sample(tr.ready, tr, t), k = st.step
+  const y = night.style, tr = night.track, r = sample(tr.deep ?? tr.ready, tr, t), k = st.step
   const skating = k?.kind === 'skate' ? smooth((t - k.a) / 0.4) * (1 - smooth((t - k.b + 0.4) / 0.4)) : 0
   // out of his net after a puck he skates like anybody: up on his legs, not in his crouch
   const off = smooth((Math.abs(sample(tr.z, tr, t)) - 3.6) / 2)
   // (the glove is up and open well before he is down in his stance, and comes down last)
-  const up = smooth(r) * (1 - skating), s0 = blend(EASY_CLEAR, y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
+  const up = smooth(r) * (1 - skating), live = smooth(sample(tr.ready, tr, t)), tall = smooth(tr.tall ? sample(tr.tall, tr, t) : 0), s0 = blend(blend(blend(EASY_CLEAR, WATCH_CLEAR, live, live), STAND_CLEAR, tall, tall), y.set, up, up, smooth(clamp(r * 2.2, 0, 1)) * (1 - skating)), s = off > 0 ? blend(s0, ROAM, off) : s0
   const foot = (q: 'L' | 'R'): Shape['L'] => {
     const w = st[q], a = toLocal(st, w.x, ANKLE + w.y, w.z), o = q === 'L' ? 1 : -1, toe = wrap(w.toe - st.yaw)
     // the knee goes with the toe; a straight leg has nowhere to bend but over it
@@ -535,6 +555,16 @@ function stance(night: Night, t: number, st: Stand): Shape {
     out.hipR = [s.hipR[0] + 0.22 * skating, s.hipR[1], lat * 0.1 * g * big]
     out.back = [s.back[0] + 0.06 * g * big, s.back[1], lat * -0.05 * g * big]
   }
+  // (standing tall he comes down as far as his feet are apart: a leg that is too short for its skate would drag it)
+  if (tall > 0) {
+    const most = Math.min(...(['L', 'R'] as const).map((q) => { const a = out[q].a, dx = a[0] - out.hip[0] - (q === 'L' ? HIP : -HIP), dz = a[2] - out.hip[2]; return a[1] + Math.sqrt(Math.max(0.5, LEGS * LEGS - dx * dx - dz * dz)) }))
+    const over = out.hip[1] - most
+    out.hip = [out.hip[0], out.hip[1] - tall * 0.5 * (over + Math.hypot(over, 0.12)), out.hip[2]]
+  }
+  // nothing to do for now: a look over one shoulder, and back to the play
+  const turn = Math.floor(t / FAR.every), at = (turn + 0.3 + 0.4 * draw(turn, y.salt + 61)) * FAR.every
+  const glance = tall * tall * (draw(turn, y.salt + 62) < 0.6 ? 1 : 0) * smooth((t - at + 1) / 0.5) * (1 - smooth((t - at - 0.3) / 0.5))
+  if (glance > 0) { out.look = [(draw(turn, y.salt + 63) < 0.5 ? -1 : 1) * FAR.turn, 0.04]; out.eyes = 1 - glance }
   // breathing
   const b = Math.sin(t * 1.9)
   return { ...out, hip: [out.hip[0], out.hip[1] + 0.012 * b, out.hip[2]], back: [out.back[0] + 0.012 * b, out.back[1], out.back[2]] }

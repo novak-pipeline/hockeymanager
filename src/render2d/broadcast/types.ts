@@ -83,6 +83,8 @@ export interface MomentCue {
   caption: string
   /** The storyline that earned it. */
   storylineId: string
+  /** tributeVideo: what the video board shows. */
+  tribute?: { name: string; games: number; goals: number; assists: number; years?: string; goalie: boolean }
 }
 
 /* ───────────────────────────── overlays ───────────────────────────── */
@@ -141,7 +143,11 @@ export type OverlayData =
   | { kind: 'momentCaption'; moment: MomentKind; caption: string; playerId?: string }
   | { kind: 'powerPlay'; side: 'home' | 'away'; offenderId: string; infraction: string }
   /** The call (W2, owner: "there's a penalty and I don't know what it's for"): who, what, how long. */
-  | { kind: 'penaltyCall'; playerId: string; infraction: string; minutes: number }
+  | {
+    kind: 'penaltyCall'; playerId: string; infraction: string; minutes: number
+    /** Additive: the other men sent off at the same whistle (one plate for all of them: the last one covered the first). */
+    also?: Array<{ playerId: string; infraction: string; minutes: number }>
+  }
   /** The men on the ice for the drop (player ids, forwards first), from the sim's own frame. */
   | { kind: 'faceoffLines'; home: string[]; away: string[] }
   /** A man hurt (agent engine `injury`): who, and the line (engine/story/injuryWords.ts), up as he leaves the ice. */

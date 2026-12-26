@@ -277,7 +277,7 @@ export function endzoneChooseEnd(
  * Compute camera world-position and look-at for each preset.
  *
  * broadcast  — elevated side view with damped x-follow of the puck.
- * overhead   — true top-down, as high as it takes to have both nets in the picture (overheadFraming).
+ * overhead   — over the play, leaning in from the near side (overheadFraming; it follows by camera/overhead.ts).
  * endzone    — behind the current attacking net; endzoneActiveSide must be
  *              updated separately via endzoneChooseEnd before calling.
  * follow     — behind-and-above the puck carrier along their velocity vector;
@@ -309,7 +309,7 @@ export function cameraTargetFor(
     }
 
     case 'overhead': {
-      return overheadFraming(puckWx, 2.35)
+      return overheadFraming(puckWx, 16 / 9, opts.puckWz ?? 0)
     }
 
     case 'endzone': {
@@ -351,30 +351,23 @@ export function cameraTargetFor(
   }
 }
 
-/** Half the ice the overhead picture always has along the rink (ft): what a 16 : 9 picture has from the old 110 ft, so the men are as big as they were. */
-const OVERHEAD_HALF_FT = 81
-/** ... and as far as it needs to see at the end the play is in: the boards and a little of what is behind them (ft). */
-const OVERHEAD_END_FT = 104
-
 /**
- * How the overhead camera follows (rink3dRenderer CAMERA_TUNING): it aims where the puck will be, off the tape, and takes about that long to
- * get there. Trailing the puck it lost it 312 times in three games, at every hard clear.
+ * The overhead picture: `half` the ice it has along the rink (ft), `dist` from the ice at least, `tilt` off straight down (rad): enough that
+ * a man has a body and legs, little enough that nobody hides anybody. `end`: as far as it looks past an end, `near`/`far`: how far to
+ * the near and the far boards the middle of the picture goes.
  */
-export const OVERHEAD_FOLLOW = { aheadS: 1.5, tauX: 0.8, tauZ: 0.8, maxFocusSpeed: 60, springHL: 0.8 } as const
+export const OVERHEAD_VIEW = { half: 47, dist: 75, tilt: 0.65, end: 111, near: -21, far: 16 } as const
 
-/**
- * The overhead camera for a picture this wide: straight down. At 110 ft a 2.35 : 1 picture had the whole rink; the match picture is up to 16 : 9
- * since December and lost 19 ft at each end, the nets with the men round them. Both nets at once made
- * the men an eighth smaller, so it stays down and goes with the play instead: from the blue line in, the net at that end is in the picture,
- * with the ice behind it when the play is there. The far net may be out.
- */
-export function overheadFraming(focusX: number, aspect: number): CameraTarget {
+/** The overhead camera for a picture this wide, over (`focusX`, `focusZ`), with `more` ft of ice to each side than usual. */
+export function overheadFraming(focusX: number, aspect: number, focusZ = 0, more = 0): CameraTarget {
+  const V = OVERHEAD_VIEW
   const across = Math.tan((cameraFovFor('overhead') * Math.PI) / 360) * Math.max(0.5, aspect)
-  const py = Math.max(110, OVERHEAD_HALF_FT / across)
-  const travel = Math.max(0, OVERHEAD_END_FT - py * across)
-  const most = Math.max(10, travel)
-  const fx = Math.max(-most, Math.min(most, focusX * Math.max(0.1, travel / 45)))
-  return { px: fx, py, pz: 0, lx: fx, ly: 0, lz: 0 }
+  const dist = Math.max(V.dist, (V.half + Math.max(0, more)) / across)
+  const most = Math.max(0, V.end - dist * across)
+  const lx = Math.max(-most, Math.min(most, focusX))
+  // (a wider picture has both boards anyway: from less far to the side)
+  const lz = Math.max(V.near, Math.min(V.far, focusZ * 0.5 - 2.5))
+  return { px: lx, py: dist * Math.cos(V.tilt), pz: lz - dist * Math.sin(V.tilt), lx, ly: 0, lz }
 }
 
 /** Vertical field of view (degrees) per camera preset — broadcast is a long lens. */
@@ -384,7 +377,7 @@ export function cameraFovFor(preset: CameraPreset): number {
     case 'action':
     case 'director':
     case 'broadcast': return 25 // nominal (16:9); the live lens comes from broadcastFraming
-    case 'overhead': return 45
+    case 'overhead': return 38
     case 'endzone': return 55
     case 'follow': return 55
   }

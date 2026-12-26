@@ -13,6 +13,10 @@ export interface Track {
   yaw: Float32Array
   /** 0 = easy, 1 = set. */
   ready: Float32Array
+  /** How deep he is in his crouch: 0 = up and easy, 1 = all the way down in it. Without it, as ready as he is. */
+  deep?: Float32Array
+  /** How near he is to standing straight, the puck at the other end: 0..1. */
+  tall?: Float32Array
   /** When he has to end up just where the path says (s). */
   exact?: Array<{ from: number; to: number }>
 }
@@ -54,7 +58,7 @@ export function sample(a: Float32Array, tr: Track, t: number): number {
 /** `low` = when he is down on his knees. */
 export function planSteps(tr: Track, low: ReadonlyArray<{ from: number; to: number }> = []): Step[] {
   const F = FOOTWORK, out: Step[] = [], end = (tr.n - 1) * tr.dt
-  const spot = (t: number): Spot => { const r = sample(tr.ready, tr, t); return { x: sample(tr.x, tr, t), z: sample(tr.z, tr, t), yaw: sample(tr.yaw, tr, t), w: F.half[0] + (F.half[1] - F.half[0]) * r } }
+  const spot = (t: number): Spot => { const r = sample(tr.deep ?? tr.ready, tr, t); return { x: sample(tr.x, tr, t), z: sample(tr.z, tr, t), yaw: sample(tr.yaw, tr, t), w: F.half[0] + (F.half[1] - F.half[0]) * r } }
   let cur = spot(0), t = 0
   while (t < end) {
     const r = sample(tr.ready, tr, t), next = spot(t + F.look)

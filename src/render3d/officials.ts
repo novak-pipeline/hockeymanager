@@ -33,6 +33,8 @@ export const OFFICIALS = {
   /** A linesman stands this far outside his blue line (ft), the trailing referee this far out from it. */
   lineOut: 1.5,
   trailOut: 6,
+  /** While a man is on his way to the box, nobody on those boards stands or passes nearer its door than this (ft). */
+  doorFt: 10,
   /** Neutral zone: each referee this far either side of the puck (ft), never past these. */
   hangX: 26,
   hangMax: 62,
@@ -89,6 +91,18 @@ function offDot(s: Spot, dot: Spot, r: number): Spot {
 }
 
 /**
+ * Where he goes along the box side's boards while a man is on his way in at `doorX`: as far as he was sent, but not up to that door nor past
+ * it. He waits on the side he is on, and steps aside if he is standing there; with the man still far off (`left` ft to go) he goes on past first.
+ */
+export function clearOfDoor(me: Spot, to: Spot, doorX: number, left: number): Spot {
+  if (me.z > -30 || to.z > -30) return to
+  const side = me.x < doorX ? -1 : 1
+  const past = Math.abs(me.x - doorX) + OFFICIALS.doorFt
+  if ((to.x - doorX) * side <= -OFFICIALS.doorFt && past * 1.5 < left) return to
+  return (to.x - doorX) * side < OFFICIALS.doorFt ? { x: doorX + side * OFFICIALS.doorFt, z: to.z } : to
+}
+
+/**
  * A spot pushed clear of the skaters (`bodies`, upright) and of anyone lying on the ice (`lying`), then kept
  * inside the boards. A few relaxation passes: the push from one man never puts him on another.
  */
@@ -142,14 +156,21 @@ export function offBench(s: Spot, doors: readonly number[]): Spot {
 }
 
 /** The nearest spot along the rink with no other official's (`taken`) within `partFt`. */
-export function apart(s: Spot, taken: readonly Spot[]): Spot {
-  const free = (x: number): boolean => taken.every((t) => Math.hypot(x - t.x, s.z - t.z) >= BENCH_CLEAR.partFt - 0.01)
+export function apart(s: Spot, taken: readonly Spot[], may: (x: number) => boolean = () => true): Spot {
+  const free = (x: number): boolean => may(x) && taken.every((t) => Math.hypot(x - t.x, s.z - t.z) >= BENCH_CLEAR.partFt - 0.01)
   if (free(s.x)) return s
   const edges = taken.flatMap((t) => {
     const need = Math.sqrt(Math.max(0, BENCH_CLEAR.partFt ** 2 - (s.z - t.z) ** 2))
     return [t.x - need, t.x + need]
   }).filter(free).sort((a, b) => Math.abs(a - s.x) - Math.abs(b - s.x) || Math.abs(a) - Math.abs(b))
   return { x: edges[0] ?? s.x, z: s.z }
+}
+
+/** Where he waits with all who ask for room at once: the benches changing (`benches`), the men on their way to the box (`boxes`) and the crew. */
+export function crewSpot(me: Spot, to: Spot, benches: readonly number[], boxes: ReadonlyArray<{ x: number; left: number }>, taken: readonly Spot[]): Spot {
+  const door = (s: Spot): Spot => boxes.reduce((q, d) => clearOfDoor(me, q, d.x, d.left), s)
+  const s = door(offBench(to, benches))
+  return apart(s, taken, (x) => door({ x, z: s.z }).x === x)
 }
 
 /**
@@ -164,15 +185,16 @@ export function afterGoal(role: OfficialRole, end: number, s: Spot): Spot {
 /**
  * A referee's own lane up the ice (ft from the middle), kept while his spot is more than `farFt` along: up the boards he skated through
  * the men changing and shoulder to shoulder with the linesman, who works them. Between the blue lines only (`toX`): in the end
- * zones it runs through the circles, and there he keeps to the boards.
+ * zones it runs through the circles, and there he keeps to the boards. Past a bench that is changing further in (`wideZ`): the linesman
+ * stands off its boards then.
  */
-export const REF_LANE = { z: 24, farFt: 18, toX: 34 } as const
+export const REF_LANE = { z: 24, wideZ: 16, farFt: 18, toX: 34 } as const
 
 /** Where a referee skates for now on his way from `at` to `to`. */
-export function refWay(at: Spot, to: Spot): Spot {
+export function refWay(at: Spot, to: Spot, benches: readonly number[] = []): Spot {
   const dx = to.x - at.x
   if (Math.abs(dx) < REF_LANE.farFt || Math.sign(at.z) !== Math.sign(to.z) || Math.abs(to.z) < REF_LANE.z) return to
-  return { x: at.x + Math.sign(dx) * REF_LANE.farFt, z: Math.abs(at.x) > REF_LANE.toX ? to.z : Math.sign(to.z) * REF_LANE.z }
+  return { x: at.x + Math.sign(dx) * REF_LANE.farFt, z: Math.abs(at.x) > REF_LANE.toX ? to.z : to.z > 0 && benches.length ? REF_LANE.wideZ : Math.sign(to.z) * REF_LANE.z }
 }
 
 /** The facing a renderer angle `a` (atan2(dx, dz)) is in the sim's convention, for updatePose's simFacing. */
