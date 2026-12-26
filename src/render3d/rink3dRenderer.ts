@@ -3997,7 +3997,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let f: (typeof this.faceoffs)[number] | null = null
     for (const x of this.faceoffs) {
       if (x.t + 1.6 < absT) continue
-      if (Math.min(x.set - 2.2, Math.max(x.deadFrom ?? -Infinity, x.set - 9)) <= absT) f = x
+      // (before the game he stands at centre ice from the start of the ceremony: setting off as the teams broke from their lines he
+      // gave way to every one of them, and raced in with both centres already bent)
+      if (this.pre || Math.min(x.set - 2.2, Math.max(x.deadFrom ?? -Infinity, x.set - 9)) <= absT) f = x
       break
     }
     // ...dropped by the linesman nearer the dot when it came up (kept for that faceoff)
@@ -4029,8 +4031,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         movers.push(lookAhead(this.benchWay(p) ?? this.withPath(p)))
       }
     }
-    // (and off the puck, where it is going)
-    if (live) {
+    // (and off the puck, where it is going; not before it is dropped: on the opening dot it held the man about to drop it off his place)
+    if (live && !(f && absT < f.t)) {
       const to = [0.3, 0.6, 0.9, 1.2, 1.5].flatMap((t) => { const q = this.timeline?.sampleAt(absT + t)?.puck; return q ? [{ t, x: normXtoWorld(q.x), z: normYtoWorld(q.y) }] : [] })
       movers.push(lookAhead({ x: puckWx, z: puckWz, vx: 0, vz: 0, path: to }, CREW_WAY.puckFt, 3, 0.5))
     }

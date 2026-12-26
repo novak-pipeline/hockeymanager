@@ -237,3 +237,16 @@ Measuring arm jerks: the first pass after the page loads differs from all later 
 - A linesman lets the carrier by: running ahead of him the length of the boards, faster than he, had been a clear way to `crewWay`. Still being in front of a man at the last moment now costs.
 - After a goal (14 s, `afterGoal`) the two on the benches' side cross to the far boards, and the dropper does not wait at the centre dot: they stood in the lens of the scorer coming home. Nobody fetches the puck from the net yet.
 - Measure: seconds near a changing bench, seconds two officials are within 6 ft, seconds within 1.5 ft of the line from the lens to the carrier (seen from above: from the high camera most of those hide nothing).
+
+### The opening draw (2026-12-26)
+The linesman who drops the puck stands at centre ice from the start of the ceremony. He used to set off 9 s before the draw, as both teams broke from their lines: he gave way to all of them, circled outside and raced in with both centres already bent (job 12, seed 311). Before a drop nobody keeps off the puck. He still steps up to 5 ft aside as the teams come in, and is back 2 s before the clock starts (seeds 311, 207).
+
+### Left on the list (stopped here to save usage; seed, game second)
+1. Linesman hides the dot: 42, 43.3 (also 132.1). At the near dots he stands on the boards side, his back to the camera. Tell job 5 (`pastLinesman` counts on that side).
+2. Linesman hides p42 at a fight, Director's picture: 140, 191.2-197.2 (`linesmenSpots`, `updateFight`). 66, 684-694 is the same kind of place beside the fight and does no harm.
+3. A stick blade through the seat of the linesman's trousers before a draw: 104, 1560.9-1562.0.
+4. p26 starts to climb off with his back to the boards: 42, 567.0, x 12 (178 degrees off; again at 568.2).
+5. Film the landing on both legs alone: 58, p1, 65.2 (or p4, p6 on 64). Measured, not yet seen.
+6. Wrists at the opening draw, up to 153 degrees (job 12): 207, 60.9-61.5, p10 seen on film, p11 the next to look at. Owner of the wrists is job 6.
+7. Two shows have the same part times and nearly the same shots at the same seconds (207, 311).
+8. Smaller: officials pass within 5 to 6 ft for a moment about once in 20 s; nobody fetches the puck from the net after a goal; p41's rail arm, 58, 62.3 (205 m/s2); men coming on together 1.3 ft apart, 42, 447.9.
