@@ -92,5 +92,6 @@ stick was read off its distance to the shaft (`SEAT`), and between held and free
 picture, both ways. And of two places for his elbow that cost about the same, now one was a little better, now the other. He has a clock now (`rig.tick`, once
 a picture, every man on the ice): letting go and taking hold take `GRASP_S`, the glove goes and turns to the shaft no quicker than `PULL_FTS` and `LAY_RADS`,
 and the elbow goes over on a spring (`SWING_W`). A man nobody ticks (the bench) and a new man in the same rig are taken as they stand.
+A man put down somewhere else gets `afresh()`. Not `forget()`: his cloth calls that in every picture he is out of frame, and at any quick arm.
 **Measuring the drawn arm:** call `skeleton.update()` first, then `armBones(h, true)` times `mesh.matrixWorld`. Without the update a page that does not draw reads
 old bones and then a leap: 8000 ft/s2 that was not there.

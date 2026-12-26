@@ -101,8 +101,10 @@ export class FollowSkeleton extends THREE.Skeleton {
     if (n) { this.memory ??= [new SleeveMemory(n), new SleeveMemory(n)]; this.due += dt }
   }
   private again = false
-  /** A cut, a seek, or nobody saw him: his sleeves have the shape his arms ask for, in the very next picture too, and his hands and elbows are where they belong. */
-  forget(): void { this.memory?.forEach((m) => m.forget()); this.again = true; this.since = Infinity }
+  /** A cut, a seek, or nobody saw him: his sleeves have the shape his arms ask for, in the very next picture too. */
+  forget(): void { this.memory?.forEach((m) => m.forget()); this.again = true }
+  /** He is put down somewhere else: his hands and elbows are where they belong there, at once. (Not by `forget`: his cloth calls that in every picture he is out of, and at any quick arm.) */
+  afresh(): void { this.forget(); this.since = Infinity }
   /** Snow on his boots, snow on his clothes, sweat (manWear.ts), 0 to 1 each, and a number of his own. */
   readonly worn = new Float32Array(4)
   private empty = false

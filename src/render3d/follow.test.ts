@@ -84,7 +84,8 @@ describe('a skater on his own bones', () => {
         m.bones.stick!.position.copy(B0).add(fist).add(new THREE.Vector3(i < 3 ? 0 : 1.2, -1.5, 0))
         m.mesh.updateMatrixWorld(true)
         if (ticks) m.sk.tick(1 / hz, who(i))
-        if (i === cut) m.sk.forget()
+        if (i === cut) m.sk.afresh()
+        else if (cut === -2) m.sk.forget() // (as his cloth does)
         m.sk.update()
         at.push(joint(m, 'LeftHand', 'LeftHand'))
       }
@@ -98,6 +99,7 @@ describe('a skater on his own bones', () => {
     expect(run(true, 120)[2 + 12]!.distanceTo(eased[2 + 6]!)).toBeLessThan(0.02) // (the same way at any pace)
     expect(most(run(true, 60, (i) => (i < 3 ? 'a' : 'b')))).toBeCloseTo(most(whole), 3)
     expect(most(run(true, 60, undefined, 3))).toBeCloseTo(most(whole), 3) // (a cut)
+    expect(most(run(true, 60, undefined, -2))).toBeCloseTo(most(eased), 3)
   })
   it('stands on our skates, and goes where the man goes', () => {
     const m = man()
