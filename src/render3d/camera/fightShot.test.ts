@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIGHT_CLEAR, FIGHT_FITS_FT, fightCloseUpPose, fightCutNow, fightHidden, lensClearance } from './cuts'
+import { FIGHT_CLEAR, FIGHT_FITS_FT, fightAxisStep, fightCloseUpPose, fightCutNow, fightNormal, fightSideKept, FIGHT_TURN, fightHidden, lensClearance } from './cuts'
 
 /** The angle (deg) between the lens's line of sight and the line between the two men. */
 function sightAngle(ax: number, az: number, bx: number, bz: number, p: { px: number; pz: number; lx: number; lz: number }): number {
@@ -71,6 +71,43 @@ describe('fight close-up (owner reel 2026-11: the lens behind Domi hid Zadorov)'
     expect(fightHidden(a, b, [{ x: 4, z: -6 }])).toBe(true)
     expect(fightHidden(a, b, [{ x: 4, z: 6 }])).toBe(false) // behind him
     expect(fightHidden(a, b, [{ x: 12, z: -6 }])).toBe(false) // beside them
+  })
+  it('stays where it is while the pair turns all the way round (it flew to the other side as they lined up across the ice)', () => {
+    let side: 1 | -1 | undefined
+    let n: { x: number; z: number } | undefined
+    let was: { px: number; pz: number } | null = null
+    for (let deg = 0; deg <= 360; deg += 2) {
+      const ux = Math.cos((deg * Math.PI) / 180), uz = Math.sin((deg * Math.PI) / 180)
+      const now = fightNormal(ux, uz)
+      side = fightSideKept(side, n, now)
+      n = now
+      const r = fightCloseUpPose(-ux * 2, -uz * 2, ux * 2, uz * 2, side)
+      side = r.side
+      // (2 degrees of turn is 0.7 ft of its way round them)
+      if (was) expect(Math.hypot(r.pose.px - was.px, r.pose.pz - was.pz), `at ${deg} deg`).toBeLessThan(1)
+      was = r.pose
+    }
+  })
+  it('goes round the pair no faster than its aim can follow (it left them out of the picture for a second)', () => {
+    // 30 deg/s: what the play cameras' aim is held to (MAX_CAM_YAW_RATE); the drift round them is 2 deg/s
+    expect(FIGHT_TURN.axis + FIGHT_TURN.arc + 2).toBeLessThan(30)
+    let u = { x: 1, z: 0 }
+    for (let i = 0; i < 30; i++) {
+      const next = fightAxisStep(u, { x: 0.1, z: 1 }, 1 - Math.exp(-1 / 30 / 1.2), FIGHT_TURN.axis / 30)
+      expect((Math.acos(Math.min(1, u.x * next.x + u.z * next.z)) * 180) / Math.PI).toBeLessThan(FIGHT_TURN.axis / 30 + 1e-3)
+      u = next
+    }
+    expect((Math.atan2(u.z, u.x) * 180) / Math.PI).toBeCloseTo(FIGHT_TURN.axis, 0)
+    // no head or tail: the same line named from its other end is no turn
+    expect(fightAxisStep({ x: 1, z: 0 }, { x: -1, z: 0 }, 1, 90).x).toBeCloseTo(1, 6)
+  })
+  it('makes the smallest move that clears a man, not the whole way round its arc', () => {
+    const at = { arc: 24, back: 0, lift: 0 }
+    const stood = fightCloseUpPose(-10, 0, -6, 0, 1, { at })
+    const man = { x: stood.pose.px + 3, z: stood.pose.pz + 4 }
+    const r = fightCloseUpPose(-10, 0, -6, 0, 1, { bodies: [man], prefer: at })
+    expect(lensClearance(r.pose.px, r.pose.py, r.pose.pz, [man])).toBeGreaterThanOrEqual(FIGHT_CLEAR.ft)
+    expect(Math.abs(r.lens.arc - at.arc)).toBeLessThanOrEqual(24)
   })
   it('an eased lens stands exactly where it is asked to', () => {
     const r = fightCloseUpPose(-10, 0, -6, 0, 1, { at: { arc: 6, back: 2, lift: 1 } })

@@ -6,6 +6,7 @@
  */
 import { playAbsT, type FrameEvent, type GameStream, type StoppageDetail } from '@domain'
 import { normXtoWorld, normYtoWorld } from '../math'
+import { FOUL_SHOWN_S, penaltyCalls } from '@render2d/broadcast/replayPackage'
 
 export type Side = 'home' | 'away'
 /** The net's end: the sign of its x. */
@@ -42,7 +43,8 @@ export interface Stop {
   why: StoppageDetail | 'goal' | 'periodEnd'
   side: Side | null
   /** Penalties called at it, the fight in it, the shoving after it. */
-  pens: Array<{ t: number; player: string }>
+  /** (cutAt: the picture stays on the foul until then; signed: the referee's sign is done) */
+  pens: Array<{ t: number; player: string; cutAt: number; signed: number }>
   fight: boolean
   scrum: boolean
   draw: Draw
@@ -83,6 +85,11 @@ export const READ = {
 
 function hash(a: number, b: number): number {
   return Math.imul(a ^ b, 0x01000193) >>> 0
+}
+
+/** How long the picture that was on when a penalty was called stays: on the foul, before anything else is shown. */
+export function foulBeat(stop: { from: number; fight: boolean; pens: ReadonlyArray<{ cutAt: number }> }): number {
+  return stop.fight || !stop.pens.length ? 0 : Math.max(0, Math.min(FOUL_SHOWN_S, stop.pens[0]!.cutAt - stop.from))
 }
 
 export function readGame(stream: GameStream): GameRead {
@@ -159,8 +166,10 @@ export function readGame(stream: GameStream): GameRead {
     } else if (e.type === 'penalty') {
       const s = side.get(e.player as string) ?? 'home'
       if (e.minutes === 2) pens.push({ from: t, to: t + 150, side: s })
-      if (open) open.pens.push({ t, player: e.player as string })
-      else open = { from: t, why: 'penalty', side: s, pens: [{ t, player: e.player as string }], fight: false, scrum: false }
+      const c = penaltyCalls(stream).get(e)!
+      const pen = { t, player: e.player as string, cutAt: c.cutAt, signed: c.signAt + c.signS }
+      if (open) open.pens.push(pen)
+      else open = { from: t, why: 'penalty', side: s, pens: [pen], fight: false, scrum: false }
     } else if (e.type === 'whistle' || e.type === 'periodEnd') {
       open ??= { from: t, why: e.type === 'periodEnd' ? 'periodEnd' : (e.detail ?? (e.reason === 'goal' ? 'goal' : 'misc')), side: null, pens: [], fight: false, scrum: false }
       if (e.scrum) open.scrum = true

@@ -61,6 +61,42 @@ export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [
   for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = all * (sum > 1e-9 ? (share(i) - last) / sum : i ? 0 : 1) }
 }
 
+/** How soon a sleeve has gone over to the shape its arm asks for (s, twice over: it sets off gently). Looked up afresh every picture it went over as fast as the arm crossed from one hung pose to the next: half a foot in a sixtieth. */
+export const SETTLE = 0.04
+/**
+ * What one arm's cloth is on its way through: a share for every hung pose, which follows `sleeveShares`. `at` in `out` holds the four
+ * shares asked for, and gets the four largest it has, less the fifth, so that here too one comes in or drops out at nothing.
+ */
+export class SleeveMemory {
+  private readonly has: Float64Array
+  private readonly half: Float64Array
+  private known = false
+  constructor(poses: number) { this.has = new Float64Array(poses); this.half = new Float64Array(poses) }
+  /** (emptied, not only marked: an invalid number would stay for good) */
+  forget(): void { this.known = false; this.has.fill(0); this.half.fill(0) }
+  /** `dt` = the time since the last picture; 0 = the same picture once more. */
+  go(out: { [i: number]: number }, at: number, dt: number): void {
+    const { has, half } = this, on = this.known ? 1 - Math.exp(-dt / SETTLE) : 1
+    this.known = true
+    let all = 0
+    for (let k = 0; k < has.length; k++) half[k]! *= 1 - on
+    for (let i = 0; i < 4; i++) half[out[at + i]!]! += on * out[at + 4 + i]!
+    for (let k = 0; k < has.length; k++) has[k]! += (half[k]! - has[k]!) * on
+    best.fill(0); which.fill(0)
+    for (let k = 0; k < has.length; k++) {
+      const v = has[k]!
+      all += v
+      let i = 4
+      if (v <= best[4]!) continue
+      for (; i > 0 && best[i - 1]! < v; i--) { best[i] = best[i - 1]!; which[i] = which[i - 1]! }
+      best[i] = v; which[i] = k
+    }
+    let sum = 0
+    for (let i = 0; i < 4; i++) sum += best[i]! - best[4]!
+    for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = sum > 1e-9 ? (all * (best[i]! - best[4]!)) / sum : i ? 0 : all }
+  }
+}
+
 const X = new THREE.Vector3(), Q = new THREE.Quaternion(), arm = new Float64Array(9)
 /** Reads one arm: his shoulder, elbow and wrist, how his chest is turned, and which way is down, all in one space. `s` = 1 left, -1 right. */
 export function readArm(s: number, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, chest: THREE.Quaternion, down: THREE.Vector3): Float64Array {
@@ -81,7 +117,7 @@ export function readTrunk(hip: THREE.Vector3, top: THREE.Vector3, hips: THREE.Qu
 }
 
 /** An official's cuff: his wrist (rest height and depth), how wide the end is against a player's, how much longer the sleeve, that ends on a player's glove (ft). */
-const SNUG = { wrist: [5.06, -0.262], width: 0.5, longer: 0.115 }
+const SNUG = { wrist: [5.06, -0.262], width: 0.5, longer: 0.115, /** a fighter's, whose fists were set where his sleeves ended */ fighter: 0.052 }
 
 /** An official's legs, once `sleeveMove` is there (trousers.ts). A goalie's cuffs are snug too, but only by 0.7 (swing.ts): he keeps his pants. */
 const legs = (slot: number, n: string): string => `float official_ = uv2.x >= 0.6665 ? step(0.9, swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w) : 0.0; if (official_ > 0.0) { vec3 leg_ = position + sleeveMove; trousers(leg_, ${n}, official_, uv2.y < 0.5); sleeveMove = leg_ - position; }`
@@ -133,9 +169,12 @@ void hangSleeve(mat4 S, out vec3 move, inout vec3 nrm) {
   float held_ = 0.85 * goalieHere() * smoothstep(-0.05, 0.25, position.z) * (1.0 - smoothstep(0.85, 1.1, abs(position.x)));
   move *= 1.0 - held_; vFold *= 1.0 - held_; nrm = normalize(mix(nrm, plain_, held_));
   // an official's sleeve narrows to a knit cuff on his bare wrist
-  float snug = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w * smoothstep(1.55, 2.3, abs(position.x));
+  float snug = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w;
+  // (under a half it is a fighter with his gloves off: fightGear.ts has to stay under that, or he is taken for a goalie, and his cuffs stood open round bare wrists. Twice his number is what is meant)
+  float bare_ = step(snug, 0.499);
+  snug *= (1.0 + bare_) * smoothstep(1.55, 2.3, abs(position.x));
   if (snug > 0.0) {
-    vec3 p = position + move, to = vec3(p.x + sign(p.x) * ${SNUG.longer.toFixed(3)} * (1.0 - goalieHere()), ${SNUG.wrist.map((v) => v.toFixed(3)).join(', ')});
+    vec3 p = position + move, to = vec3(p.x + sign(p.x) * mix(${SNUG.longer.toFixed(3)}, ${SNUG.fighter.toFixed(3)}, bare_) * (1.0 - goalieHere()), ${SNUG.wrist.map((v) => v.toFixed(3)).join(', ')});
     to.yz += (p.yz - to.yz) * ${SNUG.width.toFixed(3)};
     move = mix(p, to, snug) - position;
   }
@@ -159,6 +198,6 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
     shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); ${legs(slot, 'sleeveN')} transformed += sleeveMove;`)
   }
-  m.customProgramCacheKey = () => `sleeve-depth3-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
+  m.customProgramCacheKey = () => `sleeve-depth4-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
   return m
 }

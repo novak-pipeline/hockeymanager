@@ -6,10 +6,13 @@ import { agentSimGame } from '@engine/agent/agentSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
 import { directBroadcast } from '../../render2d/broadcast/director'
-import { stoppageReplays } from '../../render2d/broadcast/replayPackage'
+import { FOUL_SHOWN_S, penaltyCalls, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { PENALTY_STOPPAGE_SHOWN_S } from '../../render2d/playbackDirector'
-import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, PACE, PENALTY_SHOWN_S, type DirectorPace, type DirectorShot } from './director'
+import { CUT_POST_S, CUT_PRE_S, Director, DRAW_SHOT, END_LOOK, PACE, PENALTY_SHOWN_S, type DirectorPace, type DirectorShot } from './director'
 import { keepsTheLine, lowDotPose, manPose, sideDotPose, StandCamera } from './directorCams'
+import { MatchTimeline } from '../../render2d/timeline'
+import { normXtoWorld, normYtoWorld } from '../math'
+import { projectNdc } from './project'
 
 const gameOf = (seed: number): GameStream => {
   const data = generateLeague({ seed })
@@ -60,9 +63,11 @@ describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the Director, %s'
     }
   })
 
-  it('live play is never cut, in or out, unless the pace is lively', () => {
+  // (Max, 2026-12-25: "the endzone camera is pretty cool but the director preset doesnt use it that much". Until then nothing at
+  // all was cut to in live play at these two paces, so it was never seen. That view, and no other, is let in.)
+  it('live play is never cut, in or out, but for the high end view, unless the pace is lively', () => {
     for (const d of plans) {
-      const live = d.shots.filter(isCut).flatMap((s) => [s.from, s.to]).filter((t) => !d.game.stops.some((q) => t >= q.from - 1e-6 && t <= q.to + 1e-6))
+      const live = d.shots.filter((s) => isCut(s) && (pace === 'lively' || s.view.cam !== 'endzone')).flatMap((s) => [s.from, s.to]).filter((t) => !d.game.stops.some((q) => t >= q.from - 1e-6 && t <= q.to + 1e-6))
       if (pace === 'lively') expect(live.length).toBeGreaterThan(0)
       else expect(live).toEqual([])
     }
@@ -142,6 +147,96 @@ describe.each(['calm', 'normal'] as DirectorPace[])('draws, %s', (pace) => {
   })
 })
 
+describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the high end view in live play, %s', (pace) => {
+  const plans = games.map((g) => new Director(g, pace))
+  const looks = (d: Director): DirectorShot[] => d.shots.filter((s) => s.view.cam === 'endzone')
+  const inPlay = (d: Director): number => d.game.duration - d.game.stops.reduce((n, s) => n + s.to - s.from, 0)
+
+  it('is seen several times a period and stays a guest: under 7% of live play', () => {
+    for (const d of plans) {
+      const ends = d.game.stops.filter((s) => s.why === 'periodEnd').map((s) => s.to)
+      const periods = [0, 1, 2].map((p) => looks(d).filter((s) => ends.filter((t) => t <= s.from + 1).length === p).length)
+      const least = pace === 'calm' ? 1 : 3
+      for (const n of periods) expect(n, periods.join()).toBeGreaterThanOrEqual(least)
+      expect(looks(d).reduce((n, s) => n + s.to - s.from, 0) / inPlay(d)).toBeLessThanOrEqual(PACE[pace].ends.most)
+    }
+  })
+
+  it('is long enough to read, and home is on and something else is cut to before the next one, for another reason', () => {
+    for (const d of plans) {
+      const all = looks(d)
+      for (const s of all) expect(s.to - s.from, s.why).toBeGreaterThanOrEqual((/^(breakaway|2 on 1|a draw)/.test(s.why) ? END_LOOK.shortS : END_LOOK.leastS) - 1e-6)
+      for (let i = 1; i < all.length; i++) {
+        const [a, b] = [all[i - 1]!, all[i]!]
+        expect(b.from - a.to).toBeGreaterThanOrEqual(PACE[pace].ends.rest - 1e-6)
+        expect(b.why).not.toBe(a.why)
+        expect(d.shots.some((s) => isCut(s) && s !== a && s !== b && s.from >= a.to - 1e-6 && s.to <= b.from + 1e-6), `between ${a.to} and ${b.from}`).toBe(true)
+      }
+    }
+  })
+
+  it('stands over the net that is being attacked, and is gone before the puck is out of the zone', () => {
+    for (const [i, d] of plans.entries()) {
+      const tl = new MatchTimeline(games[i]!, () => true)
+      for (const s of looks(d)) {
+        const end = (s.view as { end: 1 | -1 }).end
+        const stop = d.game.stops.find((q) => q.from > s.from && q.from <= s.to)
+        let inside = false
+        for (let t = s.from; t <= (stop?.from ?? s.to) - 0.1; t += 0.1) {
+          const x = normXtoWorld(tl.sampleAt(t)!.puck.x) * end
+          if (x > 29) inside = true
+          if (inside) expect(x, `${s.why} at ${t}`).toBeGreaterThan(25)
+        }
+        expect(inside, s.why).toBe(true)
+      }
+    }
+  })
+
+  // (until 2026-12-25 it turned with every move of the puck: 40 degrees a second, and back again two or three times in a look)
+  it('follows calmly: the puck moves in the picture, the lens turns only when it must, and seldom back', () => {
+    let backs = 0
+    let n = 0
+    for (const [i, d] of plans.entries()) {
+      const tl = new MatchTimeline(games[i]!, () => true)
+      const puck = (t: number): { x: number; y: number; z: number } => { const q = tl.sampleAt(t)!.puck; return { x: normXtoWorld(q.x), y: 0.1, z: normYtoWorld(q.y) } }
+      for (const s of looks(d)) {
+        const cam = new StandCamera('endzone', { end: (s.view as { end: 1 | -1 }).end, x: 0, z: 0 })
+        let was: number | null = null
+        let way = 0
+        n++
+        for (let t = s.from; t < s.to; t += 1 / 60) {
+          const p = cam.step({ dt: 1 / 60, t, aspect: 16 / 9, puck: puck(t), ahead: [puck(t + 0.15), puck(t + 0.3)] })!
+          const yaw = (Math.atan2(p.lz - p.pz, Math.abs(p.lx - p.px)) * 180) / Math.PI
+          const v = was === null ? 0 : (yaw - was) * 60
+          expect(Math.abs(v), `${s.why} at ${t}`).toBeLessThan(24)
+          if (Math.abs(v) > 4) { if (way && Math.sign(v) !== way) backs++; way = Math.sign(v) }
+          was = yaw
+        }
+      }
+    }
+    // (measured 0.4 to 0.9 over four games; it was 2.0 to 2.8)
+    expect(backs / Math.max(1, n)).toBeLessThan(1)
+  })
+
+  it('has the net and the puck in the picture from its first frame', () => {
+    for (const [i, d] of plans.entries()) {
+      const tl = new MatchTimeline(games[i]!, () => true)
+      for (const s of looks(d)) {
+        const v = s.view as { end: 1 | -1 }
+        const q = tl.sampleAt(s.from)!.puck
+        const puck = { x: normXtoWorld(q.x), y: 0.1, z: normYtoWorld(q.y) }
+        for (const aspect of [16 / 9, 2.35]) {
+          const p = new StandCamera('endzone', { end: v.end, x: 0, z: 0 }).step({ dt: 1 / 60, t: s.from, aspect, puck, ahead: [] })!
+          for (const at of [puck, { x: v.end * 89, y: 0, z: 0 }]) {
+            const n = projectNdc(p, aspect, at.x, at.y, at.z)
+            expect(n.front && Math.abs(n.x) < 1 && Math.abs(n.y) < 1, `${s.why} at ${s.from}`).toBe(true)
+          }
+        }
+      }
+    }
+  })
+})
+
 describe('the ride along the bench', () => {
   it('is seen after every goal whose scorer skates it: the shot before it gives way (it was lost to that shot once)', () => {
     let rides = 0
@@ -184,6 +279,30 @@ describe('penalties', () => {
     expect(n).toBeGreaterThan(5)
     expect(long / n).toBeGreaterThan(0.6)
   })
+})
+
+describe('the foul a penalty is given for', () => {
+  it('stays in the picture 1.5 s after the contact, no cut in between, and is seen again before the draw', () => {
+    // (Max, 2026-12-25: the picture cut to the referee before anybody knew what had happened)
+    let n = 0
+    for (const g of games) {
+      const again = stoppageReplays(g)
+      const d = new Director(g, 'normal')
+      for (const [ev, c] of penaltyCalls(g)) {
+        const st = d.game.stops.find((q) => Math.abs(q.from - c.at) < 0.5)
+        if (ev.type !== 'penalty' || !c.foul || !st || st.fight || st.to - st.from < 9.5) continue
+        const until = Math.min(c.foul.at + FOUL_SHOWN_S, st.to)
+        for (const k of d.shots) for (const t of [k.from, k.to]) expect(t > c.at - 0.01 && t < until - 0.01, `${k.why} at ${t}, foul at ${c.foul.at}`).toBe(false)
+        n++
+        if (c.foul.force < 0.2) continue
+        const r = again.find((q) => q.whistleAt === c.at)
+        expect(r?.clip.at).toBe(c.foul.at)
+        expect(r!.startAt).toBeGreaterThan(until)
+        expect(r!.startAt).toBeLessThan(st.to - 3)
+      }
+    }
+    expect(n).toBeGreaterThan(5)
+  }, 120_000)
 })
 
 describe('a replay at a penalty', () => {

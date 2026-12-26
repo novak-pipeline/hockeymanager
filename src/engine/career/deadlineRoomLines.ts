@@ -159,6 +159,50 @@ export const ROOM_PRICE_POOL = pool('dr.price', [
   ]],
 ])
 
+/** The assistant GM's own read at the trade desk is that we overpay. ctx: buying
+ *  (we send {price} for {last} | they send {got} for him), steep (by a long way). */
+export const ROOM_OVERPAY_POOL = pool('dr.over', [
+  [{ buying: true, steep: true }, [
+    `{Price} for {last}? They get the better end of that by a long way.`,
+    `{Price}. Too much. Take something off it or leave him there.`,
+    `Not at {price}. They'd say yes before I finished the sentence.`,
+    `I've put {price} next to {last} on paper. It isn't close.`,
+    `{last} for {price} is a steep overpay. I won't put my name on it.`,
+  ]],
+  [{ buying: true, steep: false }, [
+    `{Price} is a bit more than {last} is worth. I'd try them lower.`,
+    `We give up more than we get. {Price}, and they come out ahead.`,
+    `{Price}. That's an overpay. Not a crazy one, but it's one.`,
+    `{last} at {price} is a premium. I'd want a piece of that back.`,
+    `They win this one on paper at {price}. I don't love that.`,
+  ]],
+  [{ buying: false, steep: true }, [
+    `{Got} for {last}? That's nowhere near him.`,
+    `{Got}. Hang up. {last} is worth a lot more than that.`,
+    `They're trying us. {Got} doesn't get {last}.`,
+    `I've put {got} next to {last} on paper. It isn't close.`,
+    `Not for {got}. We'd be giving {last} away.`,
+  ]],
+  [{ buying: false, steep: false }, [
+    `{Got} is a little light for {last}. Ask for more.`,
+    `{Got}. They come out ahead on that. I'd make them add to it.`,
+    `Close, but {got} is short for {last}.`,
+    `We give up more than we get there. {Got} needs another piece.`,
+    `{last} is worth more than {got}. Not a lot more, but more.`,
+  ]],
+])
+
+/** The deal does not fit under the cap as it stands. {over} = "$1.2 million". */
+export const ROOM_OVER_CAP_POOL = pool('dr.overcap', [
+  [{}, [
+    `It puts us {over} over the cap. Somebody has to go out first.`,
+    `We can't fit him. {Over} over, the way it's drawn up.`,
+    `{Over} over the cap. The league won't even take the call.`,
+    `Find me {over} in cap room and we can talk about {last}.`,
+    `I ran the cap on it. {Over} too much, and that's before anybody gets hurt.`,
+  ]],
+])
+
 /** The price is light: no first, no kid, nobody off the roster. */
 export const ROOM_CHEAP_POOL = pool('dr.cheap', [
   [{}, [
@@ -286,6 +330,7 @@ export const ROOM_RETURN_POOL = pool('dr.ret', [
 export const ROOM_REASON_POOLS: Record<string, ContentVariant[]> = {
   ROOM_JOB_POOL, ROOM_POINTS_POOL, ROOM_NEED_POOL, ROOM_RACE_POOL, ROOM_PRICE_POOL, ROOM_CHEAP_POOL, ROOM_KID_POOL,
   ROOM_MAN_POOL, ROOM_TERM_POOL, ROOM_CAP_POOL, ROOM_WALKS_POOL, ROOM_AGE_POOL, ROOM_READY_POOL, ROOM_LETTER_POOL, ROOM_RETURN_POOL,
+  ROOM_OVERPAY_POOL, ROOM_OVER_CAP_POOL,
 }
 
 /* ────────────────────────── the room: after the call ────────────────────────── */
@@ -300,6 +345,86 @@ export const ROOM_REACT_POOL = pool('dr.react', [
   [{ reg: 'dry', backed: false }, [`Then I hope I'm wrong.`, `We'll see. I've been wrong before. Once.`, `Write down the time.`, `Okay. I'll stop talking.`, `Interesting.`]],
   [{ reg: 'warm', backed: false }, [`You're the boss. I'll make it work.`, `Okay. I'm with you either way.`, `I don't see it, but I'm in.`, `All right. No hard feelings.`, `I'd have gone the other way. We're good.`]],
   [{ reg: 'plain', backed: false }, [`Okay. Not how I'd have done it.`, `Understood.`, `All right. It's done.`, `I'd have gone the other way, but okay.`, `You heard me out. That's all I ask.`]],
+])
+
+/* ────────────────────────── the room: why this man ────────────────────────── */
+
+/** Why he is in front of the GM at all, one line under the question. ctx: how
+ *  ('list': on one of the GM's own lists | 'need': he answers a need of ours | 'block': neither, his club wants to move him
+ *   | 'on': the GM flagged him today | 'talks': the GM has talks open on him | 'desk': he is in an offer on the desk
+ *   | 'out': the GM put his name out | 'called': they rang unprompted | 'july': no extension, free in July | 'years': older, with years left).
+ *  Slots: {last} {need} {because} (a whole sentence on why his club would move him) {Club} {left} (years after this one, in words) {at} (a time). */
+export const ROOM_WHY_POOL = pool('dr.why', [
+  [{ how: 'list' }, [
+    `He's on your list. {because}`,
+    `You have {last} on your own list. {because}`,
+    `One of the names you've been tracking. {because}`,
+    `{last} is a name you saved. {because}`,
+    `You've had an eye on him: he's on your list. {because}`,
+  ]],
+  [{ how: 'need' }, [
+    `You're short {need}, and he is one. {because}`,
+    `You need {need}. {because}`,
+    `He'd fill the hole: you're looking for {need}. {because}`,
+    `{last} is {need}, the thing you're missing. {because}`,
+    `You have a job open for {need}. {because}`,
+  ]],
+  [{ how: 'block' }, [
+    `His club is taking calls. {because}`,
+    `He's on the block. {because}`,
+    `{last} can be had today. {because}`,
+    `They've put his name out. {because}`,
+    `{Club} are listening on him. {because}`,
+  ]],
+  [{ how: 'on' }, [
+    `You asked to be told before {last} went anywhere.`,
+    `You're on him today. This is the warning you asked for.`,
+    `You flagged {last}, and somebody else got further.`,
+    `He's one of the names you're on today.`,
+    `You said stay on him, so here it is.`,
+  ]],
+  [{ how: 'talks' }, [
+    `You have talks open on {last}.`,
+    `You've been talking to {club} about him.`,
+    `He's in the deal you've been working on with {club}.`,
+    `{club} already have your number on {last}. Now they have another one.`,
+    `You opened this one: you asked {club} about him.`,
+  ]],
+  [{ how: 'desk' }, [
+    `He's part of an offer on your phone right now.`,
+    `{last} is in an offer you haven't answered.`,
+    `An offer on your desk has {last} coming here.`,
+    `He's been offered to you. That offer is still open.`,
+    `You could have him today: he's in an offer on your phone.`,
+  ]],
+  [{ how: 'out' }, [
+    `You put his name out at {at}. This came back.`,
+    `You told the league {last} was available at {at}.`,
+    `They're answering you: his name went out at {at}.`,
+    `His name has been out there since {at}, and {club} bit.`,
+    `You shopped {last} at {at}. {Club} called.`,
+  ]],
+  [{ how: 'called' }, [
+    `You didn't put his name out today. They called.`,
+    `{Club} rang about him on their own.`,
+    `{Club} asked. You haven't shopped him today.`,
+    `They picked up the phone. You never offered {last} around today.`,
+    `This one came to you: {club} phoned about {last}.`,
+  ]],
+  [{ how: 'july' }, [
+    `No extension is signed, and the window shuts at three.`,
+    `He hasn't signed an extension. You have until three to get something for him.`,
+    `{last} has no deal past June, and today is the last day to move him.`,
+    `There's no extension with {last}, so it's today or July.`,
+    `His contract runs out in June with nothing signed behind it.`,
+  ]],
+  [{ how: 'years' }, [
+    `He's {age}, with {left} still to pay after this season.`,
+    `{last} is {age} and signed for {left} more after this one.`,
+    `At {age}, he has {left} left once this season is done.`,
+    `You owe him {left} after this one, and he's {age}.`,
+    `{age} years old, {left} to go after this season.`,
+  ]],
 ])
 
 /** The GM took neither side and left it open. ctx: reg. Said by the assistant GM. */
@@ -740,5 +865,5 @@ export const DEAL_POOLS: Record<string, ContentVariant[]> = { DEAL_BUY_POOL, DEA
 
 /** Every pool here, for the integrity tests and the prose audit's coverage. */
 export const DEADLINE_ROOM_POOLS: Record<string, ContentVariant[]> = {
-  ...ROOM_REASON_POOLS, ROOM_REACT_POOL, ROOM_WAIT_POOL, ROOM_RESULT_POOL, ROOM_JULY_POOL, ROOM_LATER_POOL, ...AIR_POOLS, ...DEAL_POOLS,
+  ...ROOM_REASON_POOLS, ROOM_REACT_POOL, ROOM_WHY_POOL, ROOM_WAIT_POOL, ROOM_RESULT_POOL, ROOM_JULY_POOL, ROOM_LATER_POOL, ...AIR_POOLS, ...DEAL_POOLS,
 }

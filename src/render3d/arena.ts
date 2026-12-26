@@ -339,13 +339,14 @@ export class Arena {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     colors: CrowdColours,
-    private readonly art: ArenaArt | null = null
+    private readonly art: ArenaArt | null = null,
+    environment?: THREE.WebGLRenderTarget
   ) {
     this.homeColor = colors.home
     this.awayColor = colors.away
     this.crowdColours = colors
     this.blobTex = srgb(new THREE.CanvasTexture(buildBlobCanvas())) as THREE.CanvasTexture
-    this.envRT = this.buildEnvironment()
+    this.envRT = environment ?? Arena.buildEnvironment(renderer)
     this.surface = new IceSurface(this.renderer.capabilities.getMaxAnisotropy())
     const marks = new THREE.CanvasTexture(buildGlassMarksCanvas())
     marks.wrapS = marks.wrapT = THREE.RepeatWrapping
@@ -471,7 +472,7 @@ export class Arena {
   }
 
   // ── image-based lighting: an abstract arena (dark bowl, bright rig) ──────
-  private buildEnvironment(): THREE.WebGLRenderTarget {
+  static buildEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
     const env = new THREE.Scene()
     env.background = new THREE.Color(0x06080c)
     const bowl = new THREE.Mesh(
@@ -502,7 +503,7 @@ export class Arena {
     const jb = new THREE.Mesh(new THREE.BoxGeometry(26, 14, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.9, 1.1) }))
     jb.position.y = 58
     env.add(jb)
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    const pmrem = new THREE.PMREMGenerator(renderer)
     const rt = pmrem.fromScene(env, 0.035, 0.5, 600)
     pmrem.dispose()
     env.traverse((o) => {

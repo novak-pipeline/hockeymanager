@@ -18,7 +18,7 @@
  *  - AT THE MOMENT. The goal call is cued AT the goal's absT with zero delay and
  *    the highest priority; everything else in a goal sequence is delayed behind it.
  */
-import type { GameStream, GoalEvent } from '@domain'
+import type { GameEvent, GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
 import { aboutWhom, rookieOf, runningOrder, showGraphics } from './pregameScript'
@@ -236,6 +236,21 @@ const PREGAME_MOMENT_KINDS = new Set(['bannerNight', 'debut', 'jerseyRetirement'
 /** The faceoff plate goes up this long before the drop and is down again this long before it (s). */
 export const LINES_UP_S = 4.7
 export const LINES_DOWN_S = 0.6
+/** The men sent off at this whistle (fights aside), in the order they were called; a man called twice once, with all of it. */
+function callsAt(stream: GameStream, at: number): Array<{ first: GameEvent; playerId: string; infraction: string; minutes: number }> {
+  const men: Array<{ first: GameEvent; playerId: string; infraction: string; minutes: number }> = []
+  for (const e of stream) {
+    if (e.type !== 'penalty' || e.infraction === 'fighting' || Math.abs(playAbsT(e) - at) > 0.01) continue
+    const had = men.find((m) => m.playerId === e.player)
+    if (!had) men.push({ first: e, playerId: e.player, infraction: e.infraction, minutes: e.minutes })
+    else {
+      if (!had.infraction.split(' and ').includes(e.infraction)) had.infraction += ` and ${e.infraction}`
+      had.minutes += e.minutes
+    }
+  }
+  return men
+}
+
 /** With less than this to read it in, no plate (the opening draw of a period comes about 2 s into the picture). */
 const LINES_MIN_S = 2.5
 
@@ -307,13 +322,14 @@ export function directBroadcast(
   }
   const moment = (
     list: PresentationCue[], clock: CueClock, at: number, holdMs: number,
-    m: MomentCue['moment'], s: BroadcastStoryline, caption: string, delayMs = 0,
+    m: MomentCue['moment'], s: BroadcastStoryline, caption: string, delayMs = 0, tribute?: MomentCue['tribute'],
   ): void => {
     const cue: MomentCue = {
       channel: 'moment', id: nextId(`mom:${m}`), clock, at, holdMs, moment: m, side: s.side,
       caption, storylineId: s.id,
       ...(s.playerId ? { playerId: s.playerId } : {}),
       ...(delayMs ? { delayMs } : {}),
+      ...(tribute ? { tribute } : {}),
     }
     list.push(cue)
     overlay(list, clock, at, holdMs, 2, {
@@ -512,7 +528,11 @@ export function directBroadcast(
           }
         } else {
           say(game, 'game', at, 'penalty', `pen:${at}`, { playerId: ev.player, priority: 2 })
-          if (presentationOn) overlay(game, 'game', at, 6500, 3, { kind: 'penaltyCall', playerId: ev.player, infraction: ev.infraction, minutes: ev.minutes }, 300)
+          // One plate and one shot a whistle, about the call that stopped play: the replay after it is of that foul.
+          const men = callsAt(stream, at)
+          if (men[0]!.first !== ev) break
+          const [lead, ...also] = men.map(({ playerId, infraction, minutes }) => ({ playerId, infraction, minutes }))
+          if (presentationOn) overlay(game, 'game', at, 6500, 3, { kind: 'penaltyCall', ...lead!, ...(also.length ? { also } : {}) }, 300)
           if (presentationOn && !compact) shot(game, 'game', at, 2500, 'penaltyBox', { delayMs: 1500, playerId: ev.player })
         }
         break
@@ -557,12 +577,20 @@ export function directBroadcast(
         for (const pend of pendingFirstStoppage) {
           const key = pend.s.id
           if (firstWhistleDone.has(key) || ev.period !== 1 || at < pend.afterAbsT) continue
+          // (a penalty has the camera and the card: the tribute waits for a whistle of its own)
+          if (pend.s.kind === 'homecoming' && (ev.reason === 'penalty' || ev.reason === 'goal')) continue
           firstWhistleDone.add(key)
           const pid = pend.s.playerId!
           if (pend.s.kind === 'homecoming') {
-            if (presentationOn) {
+            const there = pend.s.tenure
+            if (presentationOn && !there) {
+              // nothing on record to show: the ovation without a video
+              shot(game, 'game', at, 5000, 'crowd')
+              moment(game, 'game', at, 5000, 'standingOvation', pend.s, `Standing ovation for ${nameOf(pid)}`)
+            } else if (presentationOn && there) {
               shot(game, 'game', at, 8000, 'jumbotron', { side: pend.s.side, playerId: pid })
-              moment(game, 'game', at, 8000, 'tributeVideo', pend.s, `Tribute video — ${nameOf(pid)} returns to ${pend.s.formerTeamName ?? 'his old building'}`)
+              moment(game, 'game', at, 8000, 'tributeVideo', pend.s, `Tribute video — ${nameOf(pid)} returns to ${pend.s.formerTeamName ?? 'his old building'}`, 0,
+                { ...there, name: nameOf(pid), goalie: ctx.players[pid]?.position === 'G' })
               shot(game, 'game', at, 5000, 'crowd', { delayMs: 8000 })
               moment(game, 'game', at, 5000, 'standingOvation', pend.s, `Standing ovation for ${nameOf(pid)}`, 8000)
             }

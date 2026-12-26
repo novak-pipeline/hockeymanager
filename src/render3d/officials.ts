@@ -16,7 +16,7 @@
  * Every spot is then pushed clear of the skaters (`clearSpot`) and kept inside the boards.
  */
 import { clampToRink } from './math'
-import { wayRound, type OnIce } from './wayRound'
+import { crewWay, type Ahead } from './crewWay'
 
 export type OfficialRole = 'L1' | 'L2' | 'R1' | 'R2'
 export interface Spot { x: number; z: number }
@@ -32,6 +32,8 @@ export const OFFICIALS = {
   /** A linesman stands this far outside his blue line (ft), the trailing referee this far out from it. */
   lineOut: 1.5,
   trailOut: 6,
+  /** While a man is on his way to the box, nobody on those boards stands or passes nearer its door than this (ft). */
+  doorFt: 10,
   /** Neutral zone: each referee this far either side of the puck (ft), never past these. */
   hangX: 26,
   hangMax: 62,
@@ -88,6 +90,18 @@ function offDot(s: Spot, dot: Spot, r: number): Spot {
 }
 
 /**
+ * Where he goes along the box side's boards while a man is on his way in at `doorX`: as far as he was sent, but not up to that door nor past
+ * it. He waits on the side he is on, and steps aside if he is standing there; with the man still far off (`left` ft to go) he goes on past first.
+ */
+export function clearOfDoor(me: Spot, to: Spot, doorX: number, left: number): Spot {
+  if (me.z > -30 || to.z > -30) return to
+  const side = me.x < doorX ? -1 : 1
+  const past = Math.abs(me.x - doorX) + OFFICIALS.doorFt
+  if ((to.x - doorX) * side <= -OFFICIALS.doorFt && past * 1.5 < left) return to
+  return (to.x - doorX) * side < OFFICIALS.doorFt ? { x: doorX + side * OFFICIALS.doorFt, z: to.z } : to
+}
+
+/**
  * A spot pushed clear of the skaters (`bodies`, upright) and of anyone lying on the ice (`lying`), then kept
  * inside the boards. A few relaxation passes: the push from one man never puts him on another.
  */
@@ -137,7 +151,7 @@ export function simFacingOf(a: number): number {
 export const PACE = { aheadS: 1.5, push: 8, hurry: 15, dodge: 26, coast: 6.5, slow: 8.5, top: 23, restFt: 2.5, tripS: 3.6, roomFt: 9 } as const
 
 /** His own way over the ice: where he is, how fast, whether he is off to a new spot, and the way he stands turned. */
-export interface Walk { x: number; z: number; vx: number; vz: number; going: boolean; run: boolean; face: number; turning: boolean }
+export interface Walk { x: number; z: number; vx: number; vz: number; going: boolean; run: boolean; face: number; turning: boolean; way?: { x: number; z: number } | null }
 export const newWalk = (x: number, z: number, face: number): Walk => ({ x, z, vx: 0, vz: 0, going: false, run: false, face, turning: false })
 
 /** The puck's x as the crew reads it: a zone he has set up for holds until the puck is well out of it (no to and fro on the line). */
@@ -158,7 +172,7 @@ export function cruiseFor(d: number, inS?: number): number {
  * One step toward (tx, tz) the way a man on skates gets there: he pushes off, cruises and coasts in, and never turns on
  * the spot at speed. Standing, he does not chase a spot that has only moved a little (`rest` ft).
  */
-export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: boolean, rest: number, dt: number, others: ReadonlyArray<Spot & { lone?: boolean }> = [], players: ReadonlyArray<OnIce> = []): void {
+export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: boolean, rest: number, dt: number, others: ReadonlyArray<Spot & { lone?: boolean }> = [], players: ReadonlyArray<Ahead> = []): void {
   if (!(dt > 0)) return
   const dx = tx - w.x
   const dz = tz - w.z
@@ -186,9 +200,10 @@ export function walkTo(w: Walk, tx: number, tz: number, cruise: number, hurry: b
   }
   // (a player who is about to skate into him: out of his way in good time, off a stand too. Counted only from where the player was,
   // and only while the official was moving himself, he was skated through)
-  const by = players.length ? wayRound({ x: w.x, z: w.z, vx: w.vx + ex, vz: w.vz + ez }, players) : null
-  const out = by !== null && Math.hypot(by.x, by.z) > 0.5
-  if (out) { ex += by.x; ez += by.z }
+  const by = players.length ? crewWay(w, w.vx + ex, w.vz + ez, players, w.way) : null
+  const out = by !== null
+  w.way = by
+  if (by) { ex = by.x - w.vx; ez = by.z - w.vz }
   const e = Math.hypot(ex, ez)
   const most = (out ? PACE.dodge : hurry ? PACE.hurry : want > v ? PACE.push : coast * 1.5) * dt
   const k = e > most ? most / e : 1

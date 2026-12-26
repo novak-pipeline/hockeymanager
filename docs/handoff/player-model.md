@@ -34,7 +34,7 @@ for the swing. Chosen: (c).
 - Visor: the shader mirrors ice, boards' line, dark stands and four banks of lamps (`wholeVisor`). They are drawn by formula, not
   taken from the real arena. Gloves: grain, wear and shaded seams (`wholeGear`), by formula too.
 - Speed: pants patches worked out once a column; men further than 55 ft from the camera swing every other frame.
-- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause is not found yet.
+- `sleeve-through.mjs` counts shaft and glove through the hung sleeves (live swing left out). Since the sleeves were cut it counts only the part of the glove that belongs inside: 28 arms of 2,384 with more than 15% of it out (older counts used the part from 2.1 to 2.4 ft and don't compare). Tapering that part more (0.35 and up) gave 27, so it was left out: the cause was that the glove's hidden edge ended at his elbow and came out there when he bent it (now it reaches half as far, `UP` in cuff.py: still 28 arms, but about two thirds as much of the glove on the worst ones). The open end now rests on the glove's cuff (`REST`, `KEEP`) instead of standing round it 65 cm wide. Files: owner-round13.
 
 ## Round 2, second part - in the game
 - **Speed.** Far cloth takes turns (over 55 ft every 2nd picture, over 110 ft every 4th), his bones are worked out once a picture
@@ -166,7 +166,9 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
   `wip/pm/w9/cover.py`; below about 0.25 is fine. The chain, with work folder `wip/pm/w9`:
   `arms.mjs` (two games, about 4 minutes, draws nothing) -> `sleeve_poses.py ... 30` -> `sleeves.py prep` -> `sleeve_sim.py`
   with `HANG="150 0 7"` -> `trunk.py poses 30`, `prep plain` -> `sleeve_sim.py` with `HANG="130 0 7"` -> `bake.sh`.
-- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `relight.mjs`.
+- Order of a bake: `sleeves.py bake`, `trunk.py bake ... plain`, `pits.py`, `trunk.py still`, `cuff.py`, `belly.py`, `relight.mjs`.
+- A lump beside the head for a few pictures (seed 12, p18, 34.02): poses are chosen by where the arm points, not by its twist, and the two hardest-folded ones (6, 31) moved the cloth 1.6 ft to undo their own. `cuff.py` now holds every move under half a foot (`FOLD`, `FURTHEST`) and leaves pose 31 out (`PLAIN`; the number belongs to THIS hanging). Arms standing more than 0.35 ft further out than the plain sleeve: 84 -> 0 of 21,290 in play. Files: owner-round14.
+- `belly.py`: men leaning on the boards bend 68 degrees and their front went through itself (torn bands). It takes the slack out of the one hung pose that is badly crossed (27: 135 triangles, now 0). Doing the same to all strongly bent poses was tried and dropped: skaters use those in play and lost half their crest. Files: owner-round13b.
 - `pits.py`: sleeve and trunk are hung apart and added up in the shader; under the arm the sum went through itself. It takes the sum in 900
   real poses, irons it there, and fits the stored poses to that. It also sews his armhole's seam, which is open by a hair.
 - `trunk.py`: the sewn crest is stiff (`CREST`), no fold runs through it.
@@ -226,3 +228,28 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 
 ## From job 4 (24 December 2026)
 - `wholeVisor` and `wholeGear`: the lamps and the building that visor and shell mirror are multiplied by `mirror.level`, so they go dark with the lamps (`renderer.setHouse`). At 1 nothing changes.
+
+## Bare wrists in a fight (25 December 2026)
+- What was wrong: a fighter's sleeves stood open and you looked into an empty tube. Two causes: his cuff number (`fightGear.ts` `CUFF` 0.45, kept under 0.5 so he is not taken for a goalie) closed the sleeve less than half way, and the bare fist ended at the wrist with no arm behind it.
+- Now `sleeves.ts` reads a number under 0.5 as twice that, with a lengthening of its own (`SNUG.fighter`), and `forearmsOn` puts a bare forearm up the sleeve: a child of the fists, so it comes and goes with them, one small draw more per fighter.
+- Seen on seed 42, 799.1 to 807.6, p35, from both sides and in the game's own picture. Officials, goalies, play and celebrations look the same as before. No new owner files.
+
+## Folded arms (25 December 2026, owner-round15)
+- What was wrong: on tightly folded arms the sleeve was a wrung rag beside the arm and the glove's edge stood up out of it as two prongs. In five of the 32 hung poses (6, 7, 12, 22, 31) the arm had come out of the sleeve while the cloth was hung: straight out from the forearm there was no cloth on most sides.
+- `cuff.py` now finds such poses itself (`beside`, share `BESIDE`) and gives them the plain sleeve; the hand-written list is gone. After a new hanging read its line "hung beside the arm, left out".
+- Counted over 2,398 arms (`sleeve-through.mjs`, seeds 5 and 21): glove more than 15% out 23 -> 20, the worst arm 40% -> 23%, shaft through a sleeve 0 -> 0. What is left is edge inside the cuff that no close picture showed.
+- Weak: those arms have no hung folds, so from the front the sleeve is smoother than its neighbours.
+
+## Bare fists seen close (25 December 2026)
+- `officialHands.ts`: the fist is cut finer (48 instead of 36 steps), its fingers are apart, it has knuckles, the thumb lies across the first two fingers, and the clefts are painted dark and red by how closed in the skin lies there. The open, pointing and puck hands are unchanged.
+- `handSkin.ts` (new): the skin of a fighter's fists and forearms, reckoned in the shader from the attribute `hand` (the point in the hand's own space): uneven tone, red knuckles, grain, cords on the back, a thumbnail. No pictures. Fine detail fades as it gets too small to draw.
+- Officials still wear the plain skin; they would need the attribute on `handShape` and this material.
+
+## Sleeves that changed shape from one picture to the next (25 December 2026)
+- What was wrong: `sleeveShares` looked the four nearest hung poses up afresh every picture, with nothing kept from the one before. When an arm crossed from one pose's ground into another's, the cloth went over at once, up to half a foot in a sixtieth.
+- `sleeves.ts` `SleeveMemory`: a share for every hung pose and arm, which follows the lookup in two steps of `SETTLE` (0.04 s) each. One step of 0.07 s was tried first: the jumps got shorter but no rarer, because it set off at full speed.
+- `Swing.step` gives the time (`FollowSkeleton.pass`) in EVERY picture, also for far men whose swing waits its turn. Men without a `Swing` keep the plain lookup. A cut, a seek (`forgetBody`), or being out of sight forgets (`FollowSkeleton.forget`), and the next picture has the right shape at once, also with the game held.
+
+## The hem of men far off (25 December 2026)
+- What was wrong: to save time a man's swinging cloth is worked out only every second (55 ft) or fourth picture (110 ft). In between it stood still, then jumped by up to 0.39 ft. The broadcast camera stands that far off with a long lens, so that was most men.
+- `swing.ts` still takes its turns, but the drawn weights glide to each result (`goal`, `glide`) over as many pictures as the last turn took; his cloth is that much late (at most four pictures). Near men are drawn as before.

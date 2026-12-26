@@ -44,7 +44,19 @@ for (const seed of opt('seeds', '3').split(',')) for (const q of opt('q', 'prega
       for (const z of [-0.3, 0, 0.3, 0.55]) y = Math.min(y, e[13] - e[5] * s + e[9] * z)
       return { y, x: e[12] - e[4] * s, z: e[14] - e[6] * s }
     }
-    const low = (rig) => { rig.root.updateMatrixWorld(true); let y = Math.min(steel(rig, 'L').y, steel(rig, 'R').y); if (rig.goalie) for (const n of ['shin_L', 'shin_R']) y = Math.min(y, rig.bones[n].matrixWorld.elements[13] - 0.35); return y }
+    /** A goalie rests on his pads as often as on his steel, and a pad's edge is no bone: the lowest point of his legs as drawn. */
+    const legsOf = new WeakMap(), legsLow = (rig) => {
+      const o = rig.mesh, P = o.geometry.attributes.position, J = o.geometry.attributes.skinIndex, W = o.geometry.attributes.skinWeight, leg = ['shin_L', 'shin_R', 'foot_L', 'foot_R']
+      let on = legsOf.get(o.geometry)
+      if (!on) { on = []; for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (leg.includes(o.skeleton.bones[J.getComponent(i, k)]?.name)) w += W.getComponent(i, k); if (w > 0.5) on.push(i) } legsOf.set(o.geometry, on) }
+      o.updateMatrixWorld(true); o.skeleton.update()
+      const S = o.skeleton.boneMatrices, v = rig.root.position.clone(), a = v.clone(); let y = 9
+      for (const i of on) { v.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix); a.set(0, 0, 0)
+        for (let k = 0; k < 4; k++) { const w = W.getComponent(i, k), m = J.getComponent(i, k) * 16; if (w) { a.x += w * (S[m] * v.x + S[m + 4] * v.y + S[m + 8] * v.z + S[m + 12]); a.y += w * (S[m + 1] * v.x + S[m + 5] * v.y + S[m + 9] * v.z + S[m + 13]); a.z += w * (S[m + 2] * v.x + S[m + 6] * v.y + S[m + 10] * v.z + S[m + 14]) } }
+        y = Math.min(y, a.applyMatrix4(o.bindMatrixInverse).applyMatrix4(o.matrixWorld).y) }
+      return on.length ? y : null
+    }
+    const low = (rig) => { const g = rig.goalie ? legsLow(rig) : null; if (g !== null) return g; rig.root.updateMatrixWorld(true); let y = Math.min(steel(rig, 'L').y, steel(rig, 'R').y); return y }
     // the boots as DRAWN: the bought body hangs on our bones by its own rules (follow.ts)
     const drawnLow = (rig) => {
       const k = rig.mesh.skeleton; if (!k.now || !k.id?.get('LeftFoot')) return null

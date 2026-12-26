@@ -221,9 +221,15 @@ export class MotionBlurPass extends Pass {
     return it
   }
 
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt: number): void {
+  /** The men as this pass draws them, for a first draw ahead of the game, and where it draws them. */
+  firstDraw(): { men: THREE.Scene; into: THREE.WebGLRenderTarget } {
+    this.follow()
+    this.forget()
+    return { men: this.movers, into: this.vel }
+  }
+
+  private follow(): void {
     for (const it of this.items.values()) it.clone.visible = false
-    const drawn: Item[] = []
     for (const r of this.roots()) {
       if (!r.visible) continue
       r.traverseVisible((o) => {
@@ -241,9 +247,12 @@ export class MotionBlurPass extends Pass {
         // (a man just shown has no last frame: nothing to streak from)
         if (it.fresh) this.keep(it)
         it.clone.visible = true
-        drawn.push(it)
       })
     }
+  }
+
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt: number): void {
+    this.follow()
     this.shared.uScale.value = dt > 1e-4 ? Math.min(1.5, (MOTION_BLUR.shutterS * this.strength) / dt) : 0
     this.shared.uMaxMove.value = MOTION_BLUR.teleportFts * Math.max(dt, 1 / 240)
     const clear = renderer.getClearColor(new THREE.Color())

@@ -234,6 +234,23 @@ when it is under its man.** With the play at one end the net at the other end le
 Filmed with the first version: the switches from every preset and back; seed 27, 301.7 s on (the hunter's moment), net and goalie whole.
 The black strip under the picture in the films from the match screen is the playback bar's row, hidden by the film script; it is there in every preset.
 
+## The high end view in the Director (Max, 25 December 2026: "doesnt use it that much")
+
+Counted over three full games (seeds 5, 11, 23), looks a game in live play, before -> after: normal 0 -> 15 to 17 (5 or 6 a period, 3.5 to 3.8% of
+live play), calm 0 -> 6 to 10, lively 22 or 23 -> 16 to 20. In replays 4 of 15 goals and 1 of 18 big saves and hits; before, none.
+- Why it was missing: at the calm and normal paces `plan()` took no live cutaway at all (`liveCuts: false`), so it was on 0 times in live play. At lively
+  it shared its places with the goalie's eyes. No replay clip ever asked for it; it was only the last way out of `planOpening`.
+- Now `endLooks()` in `director.ts`, after the stoppages so that nothing there changes: a clear rush, a power play set up, a point shot with three
+  men in front, a spell of 10 s, a draw in the zone (straight on from its close shot, through the drop). 5 or 6 a period at normal, 2 or 3 at calm,
+  3 to 8 at lively (there it takes the place of another live cut near it); at most 7% of live play (4% at calm). 6 s or more on screen, 5 for a rush or a draw, up to 14 for a power play.
+- In on a man who keeps the puck; out before the puck leaves the zone, or 1 s after the other side has it. Between two: 45 s of play or more, another
+  kind of cut, another reason. The numbers are `PACE.ends`, `END_LOOK`, `END_WANT`.
+- Known lean: a look is only taken when the play stays long enough, so a draw seen from the end is more often one that stays in the zone.
+- Replays: about a third of the goals and big saves (`endAngles`, never two running): the build-up of a goal, the save itself. It is the live end view's camera (net at the bottom), not the old aim of `endZoneHigh`, which could lose the net.
+- Its framing (`directorCams.ts`, `endzone`): a lens turned aside sees the net steeper and is aimed at a point farther off; both are in the sum now
+  (the net's foot was under the bottom edge with the puck at a point by the boards).
+- It adds 0.1 to 0.35 s of work when a match opens.
+
 ## The goal show, a shot for it (from job 4, 24 December 2026)
 
 After a home goal the building goes to the club's colour (`goalShow.ts`: full from 0.5 s to 5.7 s after the goal, gone at 7.5 s).
@@ -263,3 +280,8 @@ Second defenceman beside the inside hash mark in his own end. 112 games each way
 wins 49.6 / 50.0%. It changes every game, and `director.test.ts` "a live cutaway holds the puck" then fails (goalie, no pose).
 
 Editing a source file reloads the page under a running probe: do not edit while one runs.
+
+## After a fight (2026-12-25)
+`ledToTheBox` (rink3dRenderer) keeps the wide camera on the two men from the moment they are parted until both are gone
+or the draw is 4 s off; the match screen plays that walk (`FIGHT_TAIL_S` in playbackDirector, counted from `boxAt`).
+When filming, ask the port which tree it serves first (`curl :PORT/main.ts`): the jobs share the machine.

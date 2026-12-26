@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig, BONE_NAMES } from './athlete'
-import { CUFF, bareFists, lyingGlove } from './fightGear'
+import { CUFF, bareFists, forearmsOn, lyingGlove } from './fightGear'
 import type { AthleteTemplate } from './gltfAthlete'
 
 // A left arm in bind pose, straight out along +x: gauntlet, knuckles, fingers; palm down, thumb ahead.
@@ -32,6 +32,22 @@ describe('gear in a fight', () => {
   })
 
   it('his cuff is not a goalie\'s (sleeves.ts goalieHere: 0.5 to 0.9) nor an official\'s', () => { expect(CUFF).toBeLessThan(0.5) })
+
+  it('a forearm runs from inside each fist up the sleeve, faces outward, and leaves the hand for the arm', () => {
+    const bones = ['Hand', 'LowerArm', 'LowerArm_twist_01', 'IndexProximal', 'LittleProximal'], spot = [[2.3, 5, 0], [1.55, 5, 0], [1.9, 5, 0], [2.7, 5, 0.1], [2.7, 5, -0.1]]
+    const names = ['Left', 'Right'].flatMap((s) => bones.map((b) => s + b)), joints = [1, -1].flatMap((s) => spot.map(([x, y, z]) => [s * x!, y!, z!] as [number, number, number]))
+    const g = forearmsOn({ names, joints })!, P = g.getAttribute('position'), N = g.getAttribute('normal'), W = g.getAttribute('skinWeight'), I = g.getIndex()!, half = P.count / 2
+    const v = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, k: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(a, k)
+    for (let k = 0; k < half; k++) {
+      const x = P.getX(k)
+      expect(P.getX(half + k)).toBeCloseTo(-x, 5)
+      expect(W.getX(k) + W.getY(k)).toBeCloseTo(1, 5)
+      if (x > 2.35) expect(W.getX(k)).toBe(1)
+      if (x < 2.05) expect(W.getX(k)).toBe(0)
+    }
+    for (let k = 0; k < I.count; k += 3) { const [a, b, c] = [0, 1, 2].map((j) => I.getX(k + j)) as [number, number, number], p = v(P, a); expect(v(P, b).sub(p).cross(v(P, c).sub(p)).dot(v(N, a))).toBeGreaterThan(0) }
+    expect(forearmsOn({ names: ['LeftHand'], joints: [[0, 0, 0]] })).toBeNull()
+  })
 
   it('fists on and off leave him exactly as he was, however often it is asked', () => {
     const rig = new AthleteRig(false, 0, new THREE.MeshStandardMaterial()), gloved = rig.mesh.geometry

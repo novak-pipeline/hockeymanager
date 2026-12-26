@@ -67,3 +67,15 @@ Drawn top wrist bent sideways, seed 3: over 80 degrees 1.37 -> .84% at goals (ni
 ## The scorer's empty arm
 In the drag his trunk comes down over his empty arm and the forearm was .3 ft inside him for more than a second. `clearFree` (loneArm.ts) opens it
 to its own side by the least that clears him: 1.17% of samples at goals -> 0.
+
+## The glove beside the stick
+Three causes, all in the last word. The whole stick was eased, and each wrist after it at half its push: a glove trailed a hard swing by up to a
+foot. A glove only half on it had a speed along the shaft (beside a stick that swings round, its place there runs at any speed): as it took hold it
+ran on past the knob and pulled the stick feet after it. And the top glove sat so close to its shoulder that the elbow stood up by the chin
+(`HANGS`, athlete.ts). Now only the shift toward the short arm is eased, a glove goes along with the shaft (`Eased.carry`), and the whole of its
+push has one limit (`LAST_WORD.glove`). The shaft's ROLL is not carried: it jumps where one clip takes over from another, and carried it threw
+both wrists half a foot in one picture (hand jerks 0.2 -> 19 a minute: always run `jank-meter.mjs` after a change here, not only `stick-snap.mjs`).
+
+**A bench man's arm on its way down from the boards** (`PASS` in benchArms.ts): turned to watch, his inner arm has no room on the boards and is drawn part of the way down to hanging. Only the two ends of that way were clear of him; half way his glove was in his belly (all five leaning men of a side at once). It now goes out to its own side until it is clear.
+The bench man's arms were solved for boards BEHIND him: the renderer gave the way across them with the wrong sign (since 1634d4a2), and the tests, which make their own boards, had it right. The hand in his belly and the elbow like a wing both came from that. With the sign right the two forearms met on the ledge, one through the other, on men turned one way (in the game they always stand turned .65 to .82 to one side or the other). So the arm nearer the boards carries him and the other hangs behind the ledge (`ASIDE`, `BEHIND`), getting there on an arc round his shoulder.
+And the drawn glove hung .1 to .4 ft over the ledge while our wrist was on it: a glove that holds nothing is drawn at the end of the drawn man's own arm. One that rests on something has to say so (`rig.place`), as the bottle and the shoulder pat do.

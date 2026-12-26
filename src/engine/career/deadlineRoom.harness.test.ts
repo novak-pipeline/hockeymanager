@@ -15,6 +15,15 @@ import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
 import type { RoomChoice } from './deadlineRoom'
 
+/** 'pay' is no answer on the page: the GM opens the package on the trade desk and sends it. */
+const take = (c: Career, choice: RoomChoice): { ok: boolean; message?: string } => {
+  const q = c.getDeadlineDay()!.room!.question!
+  if (choice !== 'pay') return c.answerDeadlineQuestion(q.id, choice)
+  const give = q.packages?.[0]?.give
+  const r = give && c.proposeTrade({ partnerTeamId: q.teamId, givePlayerIds: give.playerIds, givePickIds: give.pickIds, receivePlayerIds: [q.playerId], receivePickIds: [] } as never)
+  return { ok: r?.verdict === 'accept', ...(r ? { message: r.message } : {}) }
+}
+
 describe.runIf(process.env.DR_RUN === '1')('deadline room measurement', () => {
   it('walks deadline days and counts', () => {
     const out: string[] = []
@@ -46,7 +55,7 @@ describe.runIf(process.env.DR_RUN === '1')('deadline room measurement', () => {
           const snap = c.exportSnapshot('t', '2026-07-02T00:00:00.000Z')
           const ends = q.options.map((o) => {
             const b = Career.fromSnapshot(structuredClone(snap))
-            b.answerDeadlineQuestion(q.id, o.id)
+            take(b, o.id)
             let seen = 0
             for (let k = 0; k < 20 && !b.getDeadlineDay()!.clock!.closed; k++) { b.advanceDeadlineClock('block'); const v = b.getDeadlineDay()!; seen += v.incoming.filter((x) => JSON.stringify(x).includes(q.playerId)).length + (v.warnings ?? []).length }
             const i = b as unknown as { userTeam: { roster: string[] }; picks: Array<{ ownerTeamId: string; originalTeamId: string; year: number; round: number }>; userTeamId: string }
@@ -58,7 +67,7 @@ describe.runIf(process.env.DR_RUN === '1')('deadline room measurement', () => {
           kinds[q.kind] = (kinds[q.kind] ?? 0) + 1
           const pick = (s + g) % q.options.length
           const choice = q.options[process.env.DR_FIRST ? 0 : pick]!.id as RoomChoice
-          const r = c.answerDeadlineQuestion(q.id, choice)
+          const r = take(c, choice)
           answered++
           if (r.ok) landed++
           out.push(`   GM: ${choice} -> ${r.ok ? 'ok' : `NO: ${r.message}`}`)
@@ -108,7 +117,7 @@ describe.runIf(!!process.env.DR_SAVE)('deadline saves for the photo walk', () =>
       if (process.env.DR_YEAR2 !== '1') continue
       while (!c.getDeadlineDay()!.clock!.closed) {
         const q = c.getDeadlineDay()!.room!.question
-        if (q) c.answerDeadlineQuestion(q.id, q.options[0]!.id)
+        if (q) take(c, q.options[0]!.id)
         c.advanceDeadlineClock('block')
       }
       runAutopilot(c, { seasons: 1, source: 'deadlineRoom' })
