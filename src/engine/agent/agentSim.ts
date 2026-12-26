@@ -109,7 +109,7 @@ import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { ACTION_FLOOR, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
+import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
 import { LEVEL, levelDefOffset, levelOffset, rDef, rLevel, type CarrierAction, type Side, type World } from './world'
@@ -2746,6 +2746,20 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     flight!.tried.set(c, now)
     hitKey = true
   }
+  /** The price of a stick foul (constraints.ts FOUL_COST): held up, off balance, and off the puck where the stick took it. */
+  const pays = (c: Body, infraction: string): void => {
+    const cost = FOUL_COST.kinds[infraction]
+    if (!FOUL_COST.on || !cost || c.stun > 0) return
+    c.stun = cost.s
+    setAct(c, 'stagger', cost.s)
+    heldBy.set(c, { until: now + cost.s, drag: cost.drag })
+    if (cost.puck !== undefined && w.carrier === c) {
+      loosen(c.vx * cost.puck, c.vy * cost.puck, null)
+      flight!.tried.set(c, now)
+    }
+    hitKey = true
+  }
+  const heldBy = new Map<Body, { until: number; drag: number }>()
   const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null, atOnce = false): void => {
     if (delayed) return
     const b = drawnBy
@@ -2756,6 +2770,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       delayed = { offender, side: s, infraction, drawnBy, ...fouled }
       delayFrom = now
       if (tm) tm.delayedCalls++
+      if (b) pays(b, infraction)
       return
     }
     if (tm) tm.dbg['delay:none'] = (tm.dbg['delay:none'] ?? 0) + 1
@@ -3620,6 +3635,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               ? { ...raw, tx: tx + sh.ox, ty: ty + sh.oy, speed: raw.speed * sh.sf }
               : raw
           stepBody(b, cmd, DT)
+          const held = heldBy.get(b)
+          if (held) {
+            const v = speedOf(b)
+            if (now >= held.until || v < 0.1) heldBy.delete(b)
+            else {
+              const k = Math.max(0, 1 - (held.drag * DT) / v)
+              b.vx *= k
+              b.vy *= k
+            }
+          }
           // NET_FRONT: in front of a net nobody slides sideways faster than a skate allows -
           // the part of his speed ACROSS his facing bleeds off (he has to turn to go that way)
           if (NET_FRONT.on && b.stun <= 0 && !bout && Math.abs(Math.abs(b.x) - (GOAL_X - 9)) < 10 && Math.abs(b.y) < 14) {
