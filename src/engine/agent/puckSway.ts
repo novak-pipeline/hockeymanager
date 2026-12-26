@@ -171,7 +171,7 @@ function sway(fs: FrameEvent[], stops: readonly [number, number][], gained: numb
     let k = ease((t - gained - PUCK_SWAY.gainS) / PUCK_SWAY.easeS)
     for (const [a, b] of shield >= 1 ? quiet : [...quiet, ...leaned, ...crossing]) k *= t < a ? ease((a - t) / PUCK_SWAY.easeS) : t <= b ? 0 : ease((t - b) / PUCK_SWAY.easeS)
     // (only a puck he has settled in front of him; and not in the goalmouth, where a foot is a goal)
-    if (Math.abs(ahead - CARRY_AHEAD_FT) > 1.2 || Math.abs(lat - CARRY_FORE_FT) > 1.4 || (Math.abs(px) > GOAL_X - 5 && Math.abs(py) < 6)) k = 0
+    if (Math.abs(ahead - CARRY_AHEAD_FT) > 1.2 || Math.abs(lat - CARRY_FORE_FT) > 1.4 || (Math.abs(px) > GOAL_X - 9 && Math.abs(py) < 7)) k = 0
     const want = k * (lerp(PUCK_SWAY.mid, CARRY_FORE_FT, shield) + held + lerp(PUCK_SWAY.wide, PUCK_SWAY.fast, quick) * (1 - shield) * Math.sin(phase) - lat)
     // (across him, sway and the sim's own handling together, no faster than hands go; back to nothing it always gets)
     let next = k === 0 ? 0 : clamp(want, off - PUCK_SWAY.maxV * dt, off + PUCK_SWAY.maxV * dt)
