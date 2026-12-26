@@ -69,7 +69,7 @@ function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector
  * Both gloves on the shaft (`heel` to knob along `dir`, blade's toe toward `toe`; root space, already the way he shoots):
  * each palm at its spot, the glove lined up with the shaft and turned only as far as a wrist does, the elbow bent out and down.
  */
-export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}, round = false): void {
+export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}, round = false, poles: Partial<Record<Side, THREE.Vector3>> = {}): void {
   const B = rig.bones
   const inv = rig.root.matrixWorld.clone().invert()
   const up = toe.clone().addScaledVector(dir, -toe.dot(dir)).normalize()
@@ -77,7 +77,7 @@ export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vecto
     const t = spots[h]
     if (t === undefined) continue
     const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
-    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6, round)
+    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, poles[h] ?? elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6, round)
     setRootQuat(rig, B[`upperarm_${h}`], qu, w)
     setRootQuat(rig, B[`forearm_${h}`], qf, w)
     setRootQuat(rig, B[`hand_${h}`], qh, w)
@@ -484,7 +484,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
  * Getting up (getupPose.ts): the body as keyed, the stick in the top hand where it is keyed (root axes, left shot), the low hand
  * on the ice taking his weight and then, by `both`, back on the shaft.
  */
-export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number; rail?: number }, w: number, was?: DownEase, dt = 0): void {
+export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: number[]; toe: number[]; prop: number[]; both: number; rail?: number; elbow?: number[] }, w: number, was?: DownEase, dt = 0): void {
   if (w <= 0.001 || rig.goalie) return
   const B = rig.bones
   const m = rig.mirrorW > 0.5 ? -1 : 1
@@ -522,7 +522,9 @@ export function keyDown(rig: AthleteRig, p: DownBody & { grip: number[]; shaft: 
     if (p.both > 0) spots[low] = gripOnShaft(heel, dir, sh(low), L - 1.37, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
     // (up on the rail his shoulder is right over that glove: an elbow told to hang down has no side to go to, and went to both. It points out)
     const wide = p.rail === undefined ? {} : { L: 1.6, R: 1.6 }
-    gripShaft(rig, heel, dir, toe, spots, w, chest, wide, p.rail !== undefined)
+    // (a glove back at his hip is behind his shoulder when he leans: from there "down" is forwards, and the elbow went in front with the forearm bent to his back)
+    const poles = p.elbow ? { [top]: V().set(-m * p.elbow[0]!, p.elbow[1]!, p.elbow[2]!).applyAxisAngle(Y, chest) } : {}
+    gripShaft(rig, heel, dir, toe, spots, w, chest, wide, p.rail !== undefined, poles)
   }
   if (p.both < 1) {
     // the free glove flat on the ice under his weight, the elbow out and back

@@ -17,9 +17,18 @@ export interface ArmTruth {
   flex: number; side: number
   /** How deep the forearm's middle is in his trunk (ft). */
   inside: number
+  /** The upper arm behind his trunk (deg off the plane of his chest; under 0 = in front). */
+  behind: number
+  /**
+   * Which way the forearm bends off the upper arm, seen from his chest (deg): 0 = to the front, 90 = straight in or out, 180 = to his back.
+   * `back` cannot see it: the drawn upper arm is turned so that its crease fits the bend, whatever the bend (Max, 25 Dec: both pictures).
+   */
+  crease: number
 }
 /** What a man's arm does at most, a glove on it. */
 export const ARM_MAX = { elbow: 145, twist: 80, flex: 60, side: 25, inside: 0.05 } as const
+/** An upper arm further back than this (deg) with the elbow bent more than that is folded behind his back (Max, 25 Dec); a thigh out to the side no further than `thigh`. */
+export const FOLDED = { behind: 30, elbow: 35, crease: 115, thigh: 45 } as const
 
 const DEG = 180 / Math.PI, V = (): THREE.Vector3 => new THREE.Vector3()
 const TRUNK = { a: 0.72, b: 0.5, z: 0.02 }
@@ -49,7 +58,11 @@ export function armTruth(b: ArmBones, h: 1 | -1): ArmTruth {
   const inv = b.chest.clone().invert()
   const inside = Math.max(0, trunkDepth(inv, b.E, b.W))
   // v: up the forearm, off the hand's own line. The hand points where the forearm does when it is (0, -1, 0).
-  return { elbow, back: elbow > 8 && f.clone().addScaledVector(u, -u.dot(f)).normalize().dot(crease) < -0.5, twist: t * h * DEG, flex: v.x * h * bend, side: -v.z * bend, inside }
+  const behind = -Math.asin(Math.max(-1, Math.min(1, u.clone().transformDirection(inv).z))) * DEG
+  // (off the upper arm: where the forearm goes, and where the front of his chest is)
+  const front = new THREE.Vector3(0, 0, 1).transformDirection(b.chest), across = front.clone().addScaledVector(u, -front.dot(u)), bent = f.clone().addScaledVector(u, -f.dot(u))
+  const bends = across.length() < 0.35 || bent.length() < 0.1 ? 0 : bent.angleTo(across) * DEG
+  return { elbow, behind, crease: bends, back: elbow > 8 && f.clone().addScaledVector(u, -u.dot(f)).normalize().dot(crease) < -0.5, twist: t * h * DEG, flex: v.x * h * bend, side: -v.z * bend, inside }
 }
 /** How far over what a man can do, 0 = none; 1 = a whole limit over. For putting the worst first. */
 export const armOver = (a: ArmTruth): number =>
