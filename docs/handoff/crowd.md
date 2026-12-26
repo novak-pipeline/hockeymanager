@@ -178,3 +178,13 @@ long lens were lost in noise. Low, quiet PC: wide .03 / .02, net .06 / .06.
 picture still does not: skin is one colour with painted features, hands are coarse. Keep those out of focus.
 
 **Left as they are:** sleeves of folded arms crumple on thin people; a lock on the chest seen from the side is one flat strip with a point.
+
+## The near stand from the main camera (2026-12-25, Max: "completely black silhouette faces")
+
+Those rows are seen from behind and above. Two causes: their backs only had the fill light (the lamps stood over the ice, in front of them), and the hair colours were
+nearly black. `fanLight` (people.ts) has a third term, the lamps behind them (`BEHIND`), on crowns and shoulders; hair, black caps, coats and suits are the colour they
+have under a lamp. The far side, seen from the front, does not change.
+
+Measure: `near-stand.mjs <prefix> [--q=homeClub=VAN]` (stills left, right and middle; dark tenth / middle / bright tenth of the near heads, the ice).
+Gold club, share of near heads that are black: left .17 -> .11, right .06 -> .03, middle .28 -> .21 (what is left is chair backs and dark sweaters); ice 186 to 194 as before.
+Left dark on purpose: the walkway between the boards and the first row, and the chair backs.

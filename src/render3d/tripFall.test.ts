@@ -19,6 +19,8 @@ describe('a tripped man goes down', () => {
     expect(fell.length).toBeGreaterThan(0)
     const frames = stream.filter((e) => e.type === 'frame')
     const cues = extractActionCues(stream)
+    // (every foul on a man says when it was: never after its call)
+    for (const p of stream) if (p.type === 'penalty' && p.drawnBy && p.infraction !== 'fighting' && p.infraction !== 'roughing') expect(p.fouled!.playT).toBeLessThanOrEqual(p.playT! + 0.011)
     for (const p of fell) {
       const at = p.fell!.playT
       const near = frames.filter((f) => f.playT !== undefined && f.playT >= at - 0.05 && f.playT <= at + 1.8)

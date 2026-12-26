@@ -316,16 +316,17 @@ float fanWalk(inout vec3 a, vec3 fwd, float h, vec4 more) {
 }`
 
 // winter-coat darks dominate a real crowd; a few whites / brights for texture
-const NEUTRAL_TOPS = [0x1c1f26, 0x23262d, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x7c2a34, 0x3d5a40, 0x1f2f4f, 0x5c4630, 0xc9c8c0, 0x9aa0a8, 0x35303c, 0x7a6a55]
-const COATS = [0x1b1d22, 0x202a3d, 0x3a3f33, 0x2d2f34, 0x5a4a38, 0x4a2430, 0x59606a, 0x8d8577, 0x27343a]
+const NEUTRAL_TOPS = [0x292d36, 0x2e323b, 0x2b3a55, 0x4d5159, 0x6b6f76, 0x7c2a34, 0x3d5a40, 0x1f2f4f, 0x5c4630, 0xc9c8c0, 0x9aa0a8, 0x35303c, 0x7a6a55]
+const COATS = [0x292c33, 0x28344b, 0x3a3f33, 0x2d2f34, 0x5a4a38, 0x4a2430, 0x59606a, 0x8d8577, 0x27343a]
 const CHECKS = [0x7a2a2a, 0x2c4260, 0x3b5a44, 0x6b5a3c, 0x54575e]
 const PANTS = [0x1a1c22, 0x23262e, 0x2c3442, 0x3b3d42, 0x1e2633, 0x4a4036, 0x333d4f, 0x454f5e]
-const HAIR = [0x2a1d14, 0x1a1614, 0x5a3b22, 0x8a6a45, 0xbfae95, 0x3b2a1f, 0x1e1712, 0x6b3a20]
-const HAIR_BROWN = [0x2a1d14, 0x121212, 0x3b2a1f, 0x1e1712, 0x4a3020]
-const HAIR_DARK = [0x0f0d0c, 0x14100e, 0x1e1712]
+// (hair as it looks under lamps, not its darkest strand: the near stand is seen from behind, all hair, and was a row of black balls)
+const HAIR = [0x54402f, 0x453830, 0x74502f, 0x977650, 0xc4b294, 0x5f4735, 0x4a3a2e, 0x80492b]
+const HAIR_BROWN = [0x4c3a2b, 0x3f342d, 0x59432f, 0x46372c, 0x654630]
+const HAIR_DARK = [0x38302b, 0x3d342d, 0x43382f]
 const GREY_HAIR = [0x8b8a87, 0xb9b6ae, 0x6d6d6d]
-const HEADWEAR = [0x1a1a1a, 0x2b3a55, 0x8b1e2d, 0x8f8d86, 0x3d5a40]
-const SUITS = [0x16181d, 0x1b2233, 0x2b2d33]
+const HEADWEAR = [0x303238, 0x2b3a55, 0x8b1e2d, 0x8f8d86, 0x3d5a40]
+const SUITS = [0x23262d, 0x26304a, 0x33363d]
 
 /** The visitors' block: the far left corner of the lower bowl, from the glass up, where the wide camera sees it. */
 export const visitorsAt = (x: number, y: number, z: number): boolean => z > 24 && y > 7 && y < 27 && x < -52 && x + z * 0.5 > -72
@@ -392,7 +393,7 @@ export class Wardrobe {
       shirt = shirt.clone().multiplyScalar(k).lerp(this.grey.setScalar(0.9 * k * Math.max(shirt.r, shirt.g, shirt.b)), washed)
       hat.multiplyScalar(Math.min(0.66 + 0.6 * rng(), 0.9 / Math.max(hat.r, hat.g, hat.b, 0.01)))
     }
-    return { shirt, trim, skin, hair, hat, pants: this.of(v.suit ? 0x16181d : pick(PANTS)) }
+    return { shirt, trim, skin, hair, hat, pants: this.of(v.suit ? 0x20232a : pick(PANTS)) }
   }
 }
 

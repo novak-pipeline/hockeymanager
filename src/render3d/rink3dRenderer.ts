@@ -214,7 +214,7 @@ import { WALL_POSE, extractWallTies, wallBlade, wallFacing, bulkApart, wallKick,
 import { FootLock, followSpring } from './footLock'
 import { INJURY_POSE, bentAt, extractInjuries, fallOf, injuryAt, type InjuryScene } from './injuryScene'
 import { LOW_GLOVE, PUSH, besideHim, byHim, forRig, himPose, mixBody } from './injuryPose'
-import { HIT_BODY, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShift, throwOf, type HitBeat, type HitBend } from './hitBody'
+import { HIT_BODY, MEET, bendEnd, bendRig, checkClearance, hitBend, hitterBend, joltOf, meetShare, meetShift, meetTime, throwOf, type HitBeat, type HitBend } from './hitBody'
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
@@ -608,9 +608,7 @@ const FACEOFF_HOLD_MIN_S = 2.5
 /** A helmet camera is left when one hand or body covers this much of its picture. */
 const LENS_COVER_MAX = 0.1
 const FACEOFF_DROP_S = 8 / 30
-/** A hit's contact is drawn over ±this (game s) around the engine's hit time … */
-const HIT_CONTACT_S = 0.25
-/** … with each man this far from the contact point (shoulder to shoulder ≈ 2.4 ft). */
+/** At a hit's contact each man is drawn this far from the contact point (shoulder to shoulder ≈ 2.4 ft). */
 const HIT_SHOULDER_FT = 1.2        // lifetime of the goal cue (celebration cam)
 /**
  * Post-goal sequence timing (s of game time from the goal), on the engine's own beats (agentSim.ts GOAL_HUG_S
@@ -1722,8 +1720,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         r.rideStat.free > 0 ? { low: r.rightHanded ? 'R' : 'L', k: Math.min(1, r.rideStat.free) } : null)
       if (share > 0) arms.forEach((a) => { r.bones[a.n].quaternion.slerp(a.q, share); r.bones[a.n].position.lerp(a.p, share) })
     }
-    if (this.coreShare(pose) > 0) this.core.restore(r)
+    // (not over a hit: the physics starts from the pose he was drawn in, and the skating pose laid back over it held his legs and trunk out of his fall)
+    if (this.coreShare(pose) > 0 && !this.hitPhys?.isActive(r)) this.core.restore(r)
+    // (while a blow has his arms the two gloves do not say which way the stick points: they came together and it jumped round him)
+    const blow = this.hitPhys?.share(r) ?? 0, st = r.bones.stick
+    if (blow > 0) { this.gV.copy(st.position); this.gQ.copy(st.quaternion) }
     r.fitHeldStick()
+    if (blow > 0) {
+      st.position.lerp(this.gV, blow); st.quaternion.slerp(this.gQ, blow)
+      r.bones.stick_blade.position.copy(st.position)
+      st.updateMatrixWorld(true); r.bones.stick_blade.updateMatrixWorld(true)
+    }
     r.settleTwist()
   }
   // (a scorer's clip puts his skates and his knee where they go: the lock threw the front one 1.6 ft for a frame)
@@ -1896,31 +1903,72 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /**
    * Contact at a hit (W2, owner: "he wasn't even hit by anyone when he falls
    * over"): the engine resolves the collision between two 4 Hz frames, so the
-   * interpolated bodies can be 5+ ft apart at the moment it says they met. Over
-   * ±0.25 game-s the two men are drawn INTO the engine's own contact point —
-   * a fact from the stream, not an invention.
+   * interpolated bodies can be 5+ ft apart at the moment it says they met. The
+   * two men are drawn INTO the engine's own contact point — a fact from the
+   * stream, not an invention — as early as it takes to skate there (meetTime:
+   * in a fixed quarter of a second the hitter was shot at his man at 40 ft/s).
    */
   private contactAt(id: string, t: number, tx: number, tz: number): { x: number; z: number } {
+    let sum = 0, none = 1, dx = 0, dz = 0
     for (const h of this.hits) {
-      if (h.t < t - HIT_CONTACT_S) continue
-      if (h.t > t + HIT_CONTACT_S) break
-      if (h.by !== id && h.on !== id) continue
-      const phase = Math.min(1, (HIT_CONTACT_S - Math.abs(t - h.t)) / (HIT_CONTACT_S - 0.07))
-      const w = phase * phase * (3 - 2 * phase)
-      if (this.hitBody && h.push) {
-        // the man hit where the engine has him, the hitter behind him along the push: shoulder into him, never past him
-        const back = h.by === id ? HIT_BODY.apartFt : 0
-        return { x: tx + (h.x - h.push.x * back - tx) * w, z: tz + (h.z - h.push.z * back - tz) * w }
-      }
-      // each man on his own side of the contact point, shoulder to shoulder
-      const dx = tx - h.x
-      const dz = tz - h.z
-      const d = Math.hypot(dx, dz) || 1
-      const cx = h.x + (dx / d) * HIT_SHOULDER_FT
-      const cz = h.z + (dz / d) * HIT_SHOULDER_FT
-      return { x: tx + (cx - tx) * w, z: tz + (cz - tz) * w }
+      if (h.t < t - MEET.holdS - MEET.mostS) continue
+      if (h.t > t + MEET.holdS + MEET.mostS) break
+      if ((h.by !== id && h.on !== id) || !h.by) continue
+      const T = this.meetTimes(h, id)
+      const w = meetShare(t - h.t, T.in, T.out)
+      if (w <= 0) continue
+      // (on his way in he keeps his own stride, only shifted: drawn towards a fixed place he had his own way to it on top of the shift.
+      // Once they have met he is where they met, and let go from there)
+      const s = t < h.t ? T.off : this.meetOff(h, id, { x: tx, z: tz })
+      // (two hits close together: whichever is nearer its contact has him, all of him at the contact itself)
+      const k = w / (1.0001 - w)
+      sum += k; none *= 1 - w
+      dx += s.x * k; dz += s.z * k
     }
-    return { x: tx, z: tz }
+    return sum > 0 ? { x: tx + (dx / sum) * (1 - none), z: tz + (dz / sum) * (1 - none) } : { x: tx, z: tz }
+  }
+  /** Where a man of a hit is drawn at its contact, when the stream has him at (tx, tz). */
+  private meetSpot(h: HitBeat, id: string, tx: number, tz: number): { x: number; z: number } {
+    if (this.hitBody && h.push) {
+      // the man hit where the engine has him, the hitter behind him along the push: shoulder into him, never past him
+      const back = h.by === id ? HIT_BODY.apartFt : 0
+      return { x: h.x - h.push.x * back, z: h.z - h.push.z * back }
+    }
+    // each man on his own side of the contact point, shoulder to shoulder
+    const dx = tx - h.x
+    const dz = tz - h.z
+    const d = Math.hypot(dx, dz) || 1
+    return { x: h.x + (dx / d) * HIT_SHOULDER_FT, z: h.z + (dz / d) * HIT_SHOULDER_FT }
+  }
+  /** How long the two sides of a contact take this man, worked out once a hit. */
+  private readonly meets = new WeakMap<HitBeat, Partial<Record<string, { in: number; out: number; off: { x: number; z: number } }>>>()
+  private meetOff(h: HitBeat, id: string, p: { x: number; z: number }): { x: number; z: number } {
+    const s = this.meetSpot(h, id, p.x, p.z)
+    return { x: s.x - p.x, z: s.z - p.z }
+  }
+  private meetTimes(h: HitBeat, id: string): { in: number; out: number; off: { x: number; z: number } } {
+    let all = this.meets.get(h)
+    if (!all) this.meets.set(h, (all = {}))
+    const had = all[id]
+    if (had) return had
+    const tl = this.timeline
+    if (!tl) return { in: MEET.leastS, out: MEET.leastS, off: { x: 0, z: 0 } }
+    const at = (t: number): { x: number; z: number } | null => {
+      const s = tl.sampleAt(t)
+      if (!s) return null
+      for (const [ids, pos] of [[s.homeIds, s.home], [s.awayIds, s.away]] as const) {
+        const p = pos[(ids as readonly unknown[] | undefined)?.indexOf(id) ?? -1]
+        if (p) return { x: normXtoWorld(p.x), z: normYtoWorld(p.y) }
+      }
+      return null
+    }
+    const met = at(h.t)
+    const off = met ? this.meetOff(h, id, met) : { x: 0, z: 0 }
+    return (all[id] = {
+      off,
+      in: meetTime((d) => at(h.t - d), () => off, h.by === id ? MEET.pullFt : Infinity),
+      out: meetTime((d) => at(h.t + d), (p) => this.meetOff(h, id, p), Infinity),
+    })
   }
 
   /**
@@ -1938,12 +1986,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       phys.begin(tgt.rig, (tgt.playerId as string | null) ?? null, {
         ...(up && tgt.rig.stick ? { hold: tgt.rig.mirrorW > 0.5 ? ('L' as const) : ('R' as const) } : {}),
         ...(h.cue.trip && up ? { trip: true, kick: 0.55 } : {}),
+        // (a stick in the face: his head goes, not his chest)
+        ...(h.cue.foul === 'high-sticking' ? { punch: true } : {}),
         force: h.hardness, dirX: h.dirX, dirZ: h.dirZ, x: h.x, z: h.z,
         ...(beat && this.hitBody && h.knockdown ? { kick: throwOf(beat) } : {}),
         knockdown: h.knockdown, boards: h.pinned, holdS: h.holdS, vx: tgt.vx, vz: tgt.vz,
         other: (h.hitter as unknown as PlayerPose | null)?.rig ?? null, onGather: up ? this.willGetUp(tgt, h.holdS, h.clip, 0.94 + 0.12 * Math.abs(Math.sin(h.cue.absT * 91.7))) : h.face, // PHYSICS-HITS hook: the falling body cannot pass through the hitter; the get-up is turned to the way he lies
       })
     }
+    // (the pose he starts from has his stick turned off the boards already: turned by as much again, it jumped 3 ft for a picture)
+    if (phys?.isActive(tgt.rig)) tgt.wallTurn = tgt.wallTurnV = 0
     const hitter = h.hitter as unknown as PlayerPose | null
     if (phys && hitter && hitter.rig.visible && !h.battle) phys.followThrough(hitter.rig, h.dirX, h.dirZ, h.hardness * (beat && this.hitBody ? 1 - joltOf(beat) : 1))
     const b = nearestBoards(h.x, h.z)
@@ -5259,8 +5311,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.calls = officialCalls(stream)
     this.caller = null
     this.call = null
+    // (a stick foul bends the man fouled like a hit nobody made: no second man in it)
     this.hits = cues
-      .filter((c) => c.kind === 'hit' && c.actorId && c.targetId)
+      .filter((c) => c.kind === 'hit' && (c.actorId || c.foul) && c.targetId)
       .map((c) => ({ t: c.absT, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), by: c.actorId, on: c.targetId!, force: Math.min(1, Math.max(0, c.force ?? 0.4)), knockdown: c.knockdown === true, pinned: c.pinned === true, battle: c.hitKind === 'battle', ...(c.push ? { push: c.push } : {}) }))
     this.injuries = extractInjuries(stream)
     this.tieStream = stream
@@ -9547,10 +9600,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return k
   }
 
-  /** A badly hurt man's stick stays on the ice where he went down. */
+  /** A badly hurt man's stick stays on the ice where he went down (out of his hands only once the loose one lies where it was: injuryStick). */
   private hurtStickless(pose: PlayerPose): boolean {
     const I = this.injuryFall
-    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS
+    return !!I && I.s.serious && (pose.playerId as string | null) === I.s.id && this.clockPos > I.s.t0 + INJURY_POSE.stickS && (this.hurtStick.visible || this.clockPos > I.s.off)
   }
   private readonly hurtStick = ((): THREE.Mesh => {
     const m = new THREE.Mesh(propStickGeometry(true), new THREE.MeshStandardMaterial({ roughness: 0.6 }))
@@ -9693,7 +9746,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       k.position.set(c.x, drawn ? Math.max(0.05, e[13]! + (e[5]! / l) * half) : 0.05, c.z)
       k.rotation.set(0, yaw, 0)
       I.fell = drawn ? k.position.y : 0.05
-      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stickColor)
+      ;(k.material as THREE.MeshStandardMaterial).color.setHex(him.rig.stick?.look.shaft ?? him.rig.stickColor)
       if (!k.parent) this.scene.add(k)
       k.visible = true
     }
