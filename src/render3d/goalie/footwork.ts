@@ -15,12 +15,14 @@ export interface Track {
   ready: Float32Array
   /** How deep he is in his crouch: 0 = up and easy, 1 = all the way down in it. Without it, as ready as he is. */
   deep?: Float32Array
+  /** How near he is to standing straight, the puck at the other end: 0..1. */
+  tall?: Float32Array
   /** When he has to end up just where the path says (s). */
   exact?: Array<{ from: number; to: number }>
 }
 export interface Spot { x: number; z: number; yaw: number; w: number }
 export type StepKind = 'shuffle' | 'push' | 'cut' | 'pivot' | 'skate' | 'jump'
-export interface Step { a: number; b: number; from: Spot; to: Spot; kind: StepKind; /** +1 = to his left. */ side: 1 | -1; /** Straight-line ground covered (ft). */ d: number; /** He comes round on his knees in it: a push of one skate about the other knee. */ knees?: true }
+export interface Step { a: number; b: number; from: Spot; to: Spot; kind: StepKind; /** +1 = to his left. */ side: 1 | -1; /** Straight-line ground covered (ft). */ d: number; /** He comes round on his knees in it: a push of one skate about the other knee. */ knees?: true; /** Skating: his heading all along it, `SKATE.dt` apart (rad, not wrapped). */ head?: Float32Array }
 
 export const FOOTWORK = {
   /** He lets the play get this far off him before he moves (ft), set and easy; and this far round (rad). */
@@ -53,6 +55,29 @@ export function sample(a: Float32Array, tr: Track, t: number): number {
   return i < 0 ? a[0]! : a[i]! + (a[i + 1]! - a[i]!) * (f - i)
 }
 
+/** Skating, he faces the way he goes: turning to it at most this fast (rad/s), getting that fast in so much time (s), and over this much ground in .3 s (ft). */
+const SKATE = { dt: 1 / 60, rate: 7, start: 0.1, near: 0.11, going: 1.1, square: 0.6 } as const
+/**
+ * His heading from `a` to `b`: to the way he goes once he is moving, and square to the play again as he gets there, always by the short way
+ * and no faster than a man turns. Read off the path itself he spun round in two pictures where it turned back, and changed over from one
+ * way round to the other when he went home all but straight backwards.
+ */
+function heading(tr: Track, a: number, b: number, from: number, to: number): Float32Array {
+  const n = Math.max(2, Math.ceil((b - a) / SKATE.dt) + 1), out = new Float32Array(n), h = (b - a) / (n - 1)
+  let yaw = from, w = 0
+  for (let i = 0; i < n; i++) {
+    out[i] = yaw
+    const t = a + i * h, at = Math.min(b, t + 0.15), vx = sample(tr.x, tr, at + 0.15) - sample(tr.x, tr, at - 0.15), vz = sample(tr.z, tr, at + 0.15) - sample(tr.z, tr, at - 0.15)
+    const aim = t > b - SKATE.square ? to : Math.hypot(vx, vz) > SKATE.going ? Math.atan2(vx, vz) : sample(tr.yaw, tr, t)
+    const want = clamp(wrap(aim - yaw) / SKATE.near, -SKATE.rate, SKATE.rate), most = (SKATE.rate / SKATE.start) * h
+    w += clamp(want - w, -most, most); yaw += w * h
+  }
+  // (what is left at the end, over the last of it)
+  const left = wrap(to - out[n - 1]!)
+  for (let i = 0; i < n; i++) out[i] = out[i]! + left * smooth((a + i * h - (b - SKATE.square)) / SKATE.square)
+  return out
+}
+
 /** `low` = when he is down on his knees. */
 export function planSteps(tr: Track, low: ReadonlyArray<{ from: number; to: number }> = []): Step[] {
   const F = FOOTWORK, out: Step[] = [], end = (tr.n - 1) * tr.dt
@@ -73,12 +98,15 @@ export function planSteps(tr: Track, low: ReadonlyArray<{ from: number; to: numb
     }
     // somewhere to go: he skates there
     const far = spot(Math.min(end, t + 1))
-    if (Math.hypot(far.x - cur.x, far.z - cur.z) > 7.5) {
+    const away = Math.hypot(far.x - cur.x, far.z - cur.z)
+    // (the other net is not somewhere he skates to: he waits for the new period)
+    if (away > 25) { t += tr.dt; continue }
+    if (away > 7.5) {
       let b = t + 1
       while (b < end && Math.hypot(sample(tr.x, tr, b + 0.3) - sample(tr.x, tr, b), sample(tr.z, tr, b + 0.3) - sample(tr.z, tr, b)) > 0.9) b += 0.1
       b = Math.min(end, b)
       const to = spot(b)
-      out.push({ a: t, b, from: cur, to, kind: 'skate', side: 1, d: Math.hypot(to.x - cur.x, to.z - cur.z) })
+      out.push({ a: t, b, from: cur, to, kind: 'skate', side: 1, d: Math.hypot(to.x - cur.x, to.z - cur.z), head: heading(tr, t, b, cur.yaw, to.yaw) })
       cur = to; t = b
       continue
     }
@@ -130,11 +158,8 @@ function bodyAt(steps: readonly Step[], tr: Track, t: number): Spot {
   if (s.kind === 'skate') {
     // the path itself, taken up from where he stood over the first stride
     const w = 1 - smooth((t - s.a) / 0.45), px = sample(tr.x, tr, t), pz = sample(tr.z, tr, t)
-    const ahead = Math.min(s.b, t + 0.15), vx = sample(tr.x, tr, ahead + 0.15) - sample(tr.x, tr, ahead - 0.15), vz = sample(tr.z, tr, ahead + 0.15) - sample(tr.z, tr, ahead - 0.15)
-    const go = Math.atan2(vx, vz), face = sample(tr.yaw, tr, t)
-    // he looks where he is going once he is moving, and is square again as he gets there
-    const turned = smooth((t - s.a) / 0.4) * (1 - smooth((t - s.b + 0.6) / 0.6)) * smooth(Math.hypot(vx, vz) / 1.8)
-    return { x: px + (s.from.x - tr.x[Math.floor(s.a / tr.dt)]!) * w, z: pz + (s.from.z - tr.z[Math.floor(s.a / tr.dt)]!) * w, yaw: face + wrap(go - face) * turned, w: s.from.w + (s.to.w - s.from.w) * u }
+    const h = s.head!, q = u * (h.length - 1), i = Math.min(h.length - 2, Math.floor(q))
+    return { x: px + (s.from.x - tr.x[Math.floor(s.a / tr.dt)]!) * w, z: pz + (s.from.z - tr.z[Math.floor(s.a / tr.dt)]!) * w, yaw: h[i]! + (h[i + 1]! - h[i]!) * (q - i), w: s.from.w + (s.to.w - s.from.w) * u }
   }
   const g = gone(u)
   return { x: s.from.x + (s.to.x - s.from.x) * g, z: s.from.z + (s.to.z - s.from.z) * g, yaw: s.from.yaw + wrap(s.to.yaw - s.from.yaw) * smooth(u * 1.15), w: s.from.w + (s.to.w - s.from.w) * u }

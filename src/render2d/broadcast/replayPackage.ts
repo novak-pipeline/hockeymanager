@@ -10,7 +10,8 @@
  *     always shows the goal).
  *  2. STOPPAGE replays: a big save or a big hit, once, single angle and short,
  *     at the whistle that follows it (never in live play: the viewer holds the
- *     live moment and returns to it).
+ *     live moment and returns to it). A penalty whose foul is on the tape (a hit, a trip) always gets it again, once the
+ *     referee has made his sign.
  *  3. The INTERMISSION reel: a period's top moments (goals first, then big
  *     saves, hits, fights, big chances), from the comprehensive highlight
  *     importance plus a boost the caller may give a moment (the story layer,
@@ -51,7 +52,7 @@ export interface ReplayClip {
   angleLabel: string
   /** Who it is about, for the caption (scorer / goalie+shooter / hitter+hit / fighters). */
   who: string[]
-  /** "GOAL", "PPG", "SAVE", "HIT", "FIGHT", "OFF THE POST", "BREAKAWAY". */
+  /** "GOAL", "PPG", "SAVE", "HIT" (or the foul: "CHARGING"), "FIGHT", "OFF THE POST", "BREAKAWAY". */
   tag: string
   period: number
   /** Period clock (s elapsed) of the moment. */
@@ -92,9 +93,65 @@ export const STOPPAGE_REPLAY_DELAY_S = 1.6
 export function penaltySignalS(gapS: number): number {
   return gapS >= 11 ? 3.4 : 2.45
 }
+/** The picture stays on a foul this long after the contact, before any cut to the referee (owner: "it'll cut to the ref before you even realise what happened"). */
+export const FOUL_SHOWN_S = 1.5
+/** ... and this long after the whistle when the contact was longer ago, or is not on the tape (a hook or a slash: the stream has the call only). */
+const CALL_BEAT_S = 0.6
+/** The fouls that are a hit in the stream. */
+const HIT_FOULS = new Set(['boarding', 'charging', 'elbowing', 'interference'])
+
+export interface PenaltyCall {
+  /** The whistle. */
+  at: number
+  player: string
+  /** The contact it was given for, when it is on the tape. */
+  foul: { at: number; on: string; pos: { x: number; y: number }; force: number } | null
+  /** No cut to the referee before this. */
+  cutAt: number
+  /** His sign: from (a little before the cut: his arm is up when we get to him), and how long. */
+  signAt: number
+  signS: number
+  /** The next draw. */
+  dropAt: number
+}
+
+const keptCalls = new WeakMap<GameStream, { n: number; calls: Map<GameEvent, PenaltyCall> }>()
+/** Every penalty of the game: what it was for, and when the picture may leave that for the referee. */
+export function penaltyCalls(stream: GameStream): ReadonlyMap<GameEvent, PenaltyCall> {
+  const had = keptCalls.get(stream)
+  if (had && had.n === stream.length) return had.calls
+  const tl = timeline(stream)
+  const calls = new Map<GameEvent, PenaltyCall>()
+  tl.forEach(({ at, ev }, i) => {
+    if (ev.type !== 'penalty') return
+    let foul: PenaltyCall['foul'] = null
+    if (ev.fell && ev.drawnBy) foul = { at: ev.fell.playT, on: ev.drawnBy, pos: ev.fell.pos, force: 1 }
+    else if (HIT_FOULS.has(ev.infraction)) {
+      for (let j = i - 1; j >= 0 && tl[j]!.ev.type !== 'faceoff'; j--) {
+        const h = tl[j]!.ev
+        if (h.type !== 'hit' || h.by !== ev.player || h.on !== ev.drawnBy) continue
+        foul = { at: tl[j]!.at, on: h.on, pos: h.pos, force: h.force ?? 0 }
+        break
+      }
+    }
+    const dropAt = tl.find((x, j) => j > i && x.ev.type === 'faceoff')?.at ?? Infinity
+    const hold = Math.max(CALL_BEAT_S, foul ? FOUL_SHOWN_S - (at - foul.at) : 0)
+    // (in a short stoppage he starts sooner, so that the man's way to the box keeps its time, 3 s if it can be and never under
+    // 2.4: director.ts; but not so soon that nothing is left of his sign when the picture gets to him)
+    // (the replay's wipe takes 0.4 s of it)
+    const gap = dropAt - at - (foul ? 0.4 : 0)
+    const wait = Math.max(0, Math.min(hold - 0.5, dropAt - at - 9.46, Math.max(hold - 1.04, gap - 10.06)))
+    calls.set(ev, { at, player: ev.player, foul, cutAt: at + hold, signAt: at + wait, signS: penaltySignalS(gap - wait), dropAt })
+  })
+  keptCalls.set(stream, { n: stream.length, calls })
+  return calls
+}
+
 /** The whistle must come within this long of the moment. */
 export const STOPPAGE_REPLAY_WINDOW_S = 20
-/** At most this many stoppage replays a game (the best ones). */
+/** A bump this light shows nothing a second time. */
+const FOUL_REPLAY_FORCE = 0.2
+/** At most this many stoppage replays a game (the best ones; the fouls come on top). */
 export const STOPPAGE_REPLAYS_MAX = 6
 
 const ANGLE_LABEL: Record<ReplayAngleId, string> = {
@@ -280,20 +337,21 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
   }
   // Seat each at the next whistle, if one comes soon and nothing bigger got there first.
   const byWhistle = new Map<number, StoppageReplay>()
+  const calls = [...penaltyCalls(stream).values()]
   for (const c of cands) {
     let wAt: number | null = null
-    let penalty = false
     let spoiled = false
     for (const x of tl) {
       if (x.at < c.at) continue
       if (x.at - c.at > STOPPAGE_REPLAY_WINDOW_S) break
       if (x.ev.type === 'goal' || x.ev.type === 'periodEnd' || x.ev.type === 'gameEnd') { spoiled = true; break }
-      if (x.ev.type === 'whistle') { if (x.ev.reason === 'goal') spoiled = true; else wAt = x.at; penalty = x.ev.reason === 'penalty'; break }
+      if (x.ev.type === 'whistle') { if (x.ev.reason === 'goal') spoiled = true; else wAt = x.at; break }
     }
     if (spoiled || wAt === null) continue
     // a fight at this stoppage is the show
     const fo = tl.find((x) => x.at > wAt! && x.ev.type === 'faceoff')
-    const delay = penalty ? penaltySignalS((fo?.at ?? Infinity) - wAt) : STOPPAGE_REPLAY_DELAY_S
+    const call = calls.find((q) => Math.abs(q.at - wAt!) < 0.5)
+    const delay = call ? call.signAt + call.signS - wAt : STOPPAGE_REPLAY_DELAY_S
     if (tl.some((x) => x.at >= wAt! && (!fo || x.at <= fo.at) && x.ev.type === 'fight')) continue
     // the replay has to be over before the puck drops: a short stoppage gets none (a 1.5 s one after a penalty call
     // had its replay start after the faceoff, over live play)
@@ -304,7 +362,24 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
   const picked = [...byWhistle.values()]
     .sort((a, b) => b.score - a.score)
     .slice(0, STOPPAGE_REPLAYS_MAX)
-    .sort((a, b) => a.startAt - b.startAt)
+  // The foul a penalty was given for: always, and before anything else at that whistle.
+  for (const [ev, c] of penaltyCalls(stream)) {
+    if (ev.type !== 'penalty' || !c.foul || c.foul.force < FOUL_REPLAY_FORCE) continue
+    const startAt = c.signAt + c.signS
+    // (the live moment is held while it runs: it needs no time of the stoppage, only to come in well before the draw)
+    if (startAt + 3 > c.dropAt || tl.some((x) => x.ev.type === 'fight' && x.at >= c.at - 0.5 && x.at <= c.dropAt)) continue
+    const at = c.foul.at
+    const same = picked.findIndex((r) => Math.abs(r.whistleAt - c.at) < 0.5)
+    if (same >= 0) picked.splice(same, 1)
+    picked.push({
+      startAt, whistleAt: c.at, score: 2,
+      clip: {
+        from: afterTheDrop(stream, at - 1.6, at), to: at + 1.6, speed: 0.45, angle: 'tight', at, net: sgn(c.foul.pos.x), side: sgn(c.foul.pos.y), subject: c.foul.on,
+        kind: 'bigHit', angleLabel: ANGLE_LABEL.tight, who: [c.player, c.foul.on], tag: ev.infraction.toUpperCase(), period: ev.period, t: ev.t,
+      },
+    })
+  }
+  picked.sort((a, b) => a.startAt - b.startAt)
   // (some of the saves from high over the end: how the chance came about, instead of the goalie close)
   const saves = picked.filter((r) => r.clip.kind === 'bigSave')
   const high = endAngles(saves.map((r) => r.clip.at))
