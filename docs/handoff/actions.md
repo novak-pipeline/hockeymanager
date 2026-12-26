@@ -34,6 +34,17 @@ last writer, and `swingW` must be continuous. Their `BodyAsk` gets `hips`, a sig
 
 He also jabs the finger three times, nods, and drops the arm as the passer gets there. There is no shout: no jaw work was done.
 
+## A man turns to where he passes (C3, Max, 25 Dec)
+
+It was the passes, not the shots (those turn the body 0.9 s ahead already; 60 of them within 28 to 74 degrees at the chest). A pass only turned his shoulders, 40
+degrees at most, while his skates kept the sim's facing. `passFacing` in `passMoves.ts`: from 1 s before the pass he comes round, the way he is nearer to, until his skates
+stand within 62 degrees of its line (28 ft and longer) to 85 (13 ft); shorter ones and drops he may leave behind him. At most 150 degrees/s, as for a shot.
+
+Check: `face-puck.mjs --hard=13 --shots=0 --passes=60 --seed=95` (`--turn=0` = without). Untuned seeds 95 and 140, 120 passes: chest more than 60 degrees off 32 to 5,
+more than 90 16 to 2, hips more than 100 41 to 20. Second before the pass, blade to puck .445 to .328 ft (seed 140), .314 to .245 (seed 7).
+Weak: the hips lag the skates by up to 60 degrees when a stride or crossover has them turned; on seed 140 puck jumps 29 to 34 and elbows over the shoulder 2.0 to 2.4%
+(seed 7: 31 to 14 and 2.1 to 1.6%). A man who gets the puck under a second before he sends it 180 degrees back does not make it all the way (seed 95 12.15 p12).
+
 ## Celebration arms: what bent them backwards (Max, 25 Dec, the third time; four causes)
 
 The check is `scripts/dev/render3d-harness/celly-limits.mjs` (every man of the scoring side, both hands, from the goal to the bench, read off the bare

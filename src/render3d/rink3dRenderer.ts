@@ -197,7 +197,7 @@ import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
 import { armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
-import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass } from './passMoves'
+import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass, PASS_FACE, passFacing } from './passMoves'
 import { ManWear, sweatAt } from './manWear'
 import { noMirror, takeArena } from './arenaMirror'
 import { START_BODY, startWeight, strokeAt, strokeBody, type Stroke, type StrokeKind } from './strokeBody'
@@ -8269,6 +8269,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           }
           break
         }
+      }
+      if (PASS_FACE.on && target !== null && !shotTurn && pose.playerId !== null) {
+        const to = passFacing(this.passes.get(pose.playerId as string) ?? [], this.clockPos, pose.angle, target)
+        if (to !== null) { target = to; shotTurn = true }
       }
       // a hit reaction / check faces the other man (choreo.ts) — through the same spring, never a snap
       if (this.gather && this.goalSeq && pose.playerId && this.goalSeq.t > 0.35 && this.goalSeq.t < (this.gather.glide ? 5.19 : 3.55)) {
