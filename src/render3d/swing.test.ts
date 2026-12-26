@@ -75,4 +75,16 @@ describe('the swinging cloth', () => {
     skate(m, s, 31, 60)
     expect(whole(m) && moves(m)).toBe(true)
   })
+  it('moves in every picture far off too, where it is worked out only in every fourth, and never by much more than its share', () => {
+    const m = man(), s = Swing.fit(m.rig)!, steps: number[] = []
+    let was = m.sk.swing.slice()
+    for (let i = 0; i < 200; i++) {
+      m.move(3 * Math.sin(i * 0.08)); s.step(DT, i % 4 !== 0)
+      steps.push(Math.max(...m.sk.swing.map((v, k) => Math.abs(v - was[k]!))))
+      was = m.sk.swing.slice()
+    }
+    const late = steps.slice(20), turns = [0, 1, 2, 3].map((k) => late.filter((_, i) => i % 4 === k).reduce((a, b) => a + b, 0))
+    expect(Math.min(...turns)).toBeGreaterThan(0)
+    expect(Math.max(...turns) / Math.min(...turns)).toBeLessThan(1.05)
+  })
 })

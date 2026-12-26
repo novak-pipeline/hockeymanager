@@ -156,3 +156,15 @@
 @media (min-width: 1600px) { .md-sheet { max-width: 1560px; } }
 /* a side's colour as WORDS is lifted toward white: straight red on navy was 2.9:1 */
 .md-goal .abbr, .md-ink { color: color-mix(in srgb, var(--ink, #fff) 58%, #fff) !important; }
+
+/* ── the play-by-play (LiveFeed): its own scroller, on the newest line unless you scroll up ── */
+.md-side-body:has(> .md-feed) { overflow: hidden; padding: 0; }
+.md-feed { position: relative; height: 100%; flex: 1; min-height: 0; }
+.md-feed-box { height: 100%; overflow-y: auto; padding: 6px 12px 10px; }
+.md-feed-line { padding: 5px 4px; border-bottom: 1px solid rgba(42, 34, 64, 0.4); font-size: 12px; line-height: 1.4; color: var(--muted); }
+.md-feed-line .t { color: var(--muted); font-size: 10px; font-weight: 400; margin-right: 4px; }
+.md-feed-line.i2 { color: var(--text); }
+.md-feed-line.i3 { color: #ffd700; font-weight: 700; background: rgba(255, 215, 0, 0.06); }
+.md-feed-empty { color: var(--muted); font-size: 12px; padding: 8px 4px; }
+.md-feed-live { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 5px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg3); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); }
+.md-feed-live:hover { border-color: var(--accent); }

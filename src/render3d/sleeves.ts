@@ -61,6 +61,42 @@ export function sleeveShares(poses: number[][], arm: ArrayLike<number>, out: { [
   for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = all * (sum > 1e-9 ? (share(i) - last) / sum : i ? 0 : 1) }
 }
 
+/** How soon a sleeve has gone over to the shape its arm asks for (s, twice over: it sets off gently). Looked up afresh every picture it went over as fast as the arm crossed from one hung pose to the next: half a foot in a sixtieth. */
+export const SETTLE = 0.04
+/**
+ * What one arm's cloth is on its way through: a share for every hung pose, which follows `sleeveShares`. `at` in `out` holds the four
+ * shares asked for, and gets the four largest it has, less the fifth, so that here too one comes in or drops out at nothing.
+ */
+export class SleeveMemory {
+  private readonly has: Float64Array
+  private readonly half: Float64Array
+  private known = false
+  constructor(poses: number) { this.has = new Float64Array(poses); this.half = new Float64Array(poses) }
+  /** (emptied, not only marked: an invalid number would stay for good) */
+  forget(): void { this.known = false; this.has.fill(0); this.half.fill(0) }
+  /** `dt` = the time since the last picture; 0 = the same picture once more. */
+  go(out: { [i: number]: number }, at: number, dt: number): void {
+    const { has, half } = this, on = this.known ? 1 - Math.exp(-dt / SETTLE) : 1
+    this.known = true
+    let all = 0
+    for (let k = 0; k < has.length; k++) half[k]! *= 1 - on
+    for (let i = 0; i < 4; i++) half[out[at + i]!]! += on * out[at + 4 + i]!
+    for (let k = 0; k < has.length; k++) has[k]! += (half[k]! - has[k]!) * on
+    best.fill(0); which.fill(0)
+    for (let k = 0; k < has.length; k++) {
+      const v = has[k]!
+      all += v
+      let i = 4
+      if (v <= best[4]!) continue
+      for (; i > 0 && best[i - 1]! < v; i--) { best[i] = best[i - 1]!; which[i] = which[i - 1]! }
+      best[i] = v; which[i] = k
+    }
+    let sum = 0
+    for (let i = 0; i < 4; i++) sum += best[i]! - best[4]!
+    for (let i = 0; i < 4; i++) { out[at + i] = which[i]!; out[at + 4 + i] = sum > 1e-9 ? (all * (best[i]! - best[4]!)) / sum : i ? 0 : all }
+  }
+}
+
 const X = new THREE.Vector3(), Q = new THREE.Quaternion(), arm = new Float64Array(9)
 /** Reads one arm: his shoulder, elbow and wrist, how his chest is turned, and which way is down, all in one space. `s` = 1 left, -1 right. */
 export function readArm(s: number, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, chest: THREE.Quaternion, down: THREE.Vector3): Float64Array {

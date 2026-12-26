@@ -194,6 +194,12 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
   )
 }
 
+/** A club's colours from the shared map (id or abbreviation); undefined until it is known. */
+export function useClubColors(teamId: string | undefined): { primary: number; secondary: number; tertiary?: number | undefined } | undefined {
+  const map = useContext(TeamColorsContext)
+  return teamId ? map.get(teamId) : undefined
+}
+
 /** Crest that reads colours from the shared provider — no per-instance fetch.
  *  `teamId` may be a team id OR an abbreviation (both are indexed). */
 export function TeamCrest({ teamId, abbr, className, style }: Omit<CrestViewProps, 'colors'>): JSX.Element {
