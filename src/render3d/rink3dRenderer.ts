@@ -33,6 +33,7 @@ import { playAbsT } from '@domain'
 import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
 import { eased, tapsFor, winner, WINNER, type Tap } from './goalie/after'
 import type { Shape } from './goalie/shapes'
+import { eyesOn, type Eyes } from './goalie/eyes'
 import { gloveMiddle, poseGoalie } from './goalie/goalieRig'
 import { DRINK_OUT, DRINK_S, drinkStand, poseDrink } from './goalie/drink'
 import { BOTTLE, bottleGeometry, bottleMaterial, HOLDER, holderGeometry, jetGeometry, lightBottleGeometry } from './bottle'
@@ -776,6 +777,8 @@ interface PlayerPose {
   butterflyTimer: number
   /** Goalie: how far (rad) his head is turned off his chest to the puck (the look over the shoulder), eased. */
   goalieLook?: number
+  /** A planned goalie's eyes (goalie/eyes.ts). */
+  eyes?: Eyes
   butterfly: number        // smoothed 0..1 butterfly blend
   armsTimer: number        // scorer celebration
   staggerTimer: number     // hit reaction
@@ -4754,6 +4757,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
     p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
     p.rig.forget()
+    if (p.rig.mesh.skeleton instanceof FollowSkeleton) p.rig.mesh.skeleton.forget()
     this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig); this.bodyWord.drop(p.rig)
     this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
   }
@@ -10602,7 +10606,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The planned goalie on his bones. False = this rig has no plan (the old way draws him). */
-  private poseNight(pose: PlayerPose, puck: { x: number; y: number; z: number }): boolean {
+  private poseNight(pose: PlayerPose, puck: { x: number; y: number; z: number }, simDt: number): boolean {
     const show = this.pre?.night(pose.team, this.clockPos)
     const n = show?.night ?? this.nightOf(pose.team)
     if (!n) return false
@@ -10615,7 +10619,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.goalieLook = 0
     pose.rig.visible = Math.abs(stand.x) > 45
     if (!pose.rig.visible) return true
-    const sees = toLocal(stand, puck.x, puck.y, puck.z)
+    const { eyes, at: sees } = eyesOn(pose.eyes, puck, toLocal(stand, puck.x, puck.y, puck.z), simDt)
+    pose.eyes = eyes
     if (ga?.kind === 'bottle') this.poseDrink(pose, stand, shape, ga.s, sees)
     else poseGoalie(pose.rig, { x: stand.x, z: stand.z, yaw: stand.yaw, shape, puck: sees })
     if (ga && ga.kind !== 'bottle') this.goalieDejected(pose, ga.s, ga.kind, stand.yaw, ga.zSide)
@@ -10689,7 +10694,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     simDt: number,
     simFacing?: number
   ): void {
-    if (this.poseNight(pose, { x: normXtoWorld(puck.x), y: this.puckMesh.position.y, z: normYtoWorld(puck.y) })) return
+    // (the puck as it is drawn: the sim's lies where the whistle left it until the faceoff, and he looked there while the linesman dropped it)
+    if (this.poseNight(pose, { x: this.puck.x, y: this.puckMesh.position.y, z: this.puck.z }, simDt)) return
     const wx = normXtoWorld(nx)
     const wz = normYtoWorld(ny)
     if (dt > 0) {
