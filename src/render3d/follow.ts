@@ -11,6 +11,7 @@ import { PRESS_SLOTS } from './press'
 import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
 import { readArm, readTrunk, SleeveMemory, sleeveShares, SLEEVE_SLOTS } from './sleeves'
+import { readCrease } from './creases'
 import type { ArmBones } from './armTruth'
 
 export interface Follow {
@@ -22,6 +23,8 @@ export interface Follow {
   fast: Record<string, [BoneName, number[]]>
   /** The arm poses his sleeves were hung in (sleeves.ts). */
   hung?: number[][]
+  /** Which of them are the plain sleeve: creases are reckoned there (creases.ts). */
+  plain?: boolean[]
   /** And the ways his trunk bends that the folds of his back and chest were hung in. */
   folds?: number[][]
   /** His gloves are not closed round our stick (a goalie's blocker and catcher). */
@@ -521,6 +524,13 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (const l of this.limbs) if (l.arm) sleeveShares(hung, readArm(l.s, this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), chest, D), out, at + (l.s > 0 ? 0 : 8), true)
     this.memory?.forEach((m, i) => m.go(out, at + i * 8, this.due))
     this.due = 0
+    const smooth = this.follow.plain
+    if (smooth) for (const l of this.limbs) if (l.arm) {
+      const o = at + (l.s > 0 ? 0 : 8)
+      let plain = 1
+      for (let i = 0; i < 4; i++) if (!smooth[out[o + i]!]) plain -= out[o + 4 + i]!
+      readCrease(this.carried(l.root, l.root, A), this.carried(l.mid, l.mid, G), this.carried(l.end, l.end, C), this.turn[l.root]!, this.bare[l.s > 0 ? 0 : 1]!, plain, out, at + (l.s > 0 ? 28 : 30))
+    }
     if (!this.follow.folds) return
     const joint = (n: string, v: THREE.Vector3): THREE.Vector3 => { const i = this.id.get(n)!; return this.carried(i, i, v) }
     sleeveShares(this.follow.folds, readTrunk(joint('Hips', A), joint('UpperChest', G), this.turn[this.id.get('Hips')!]!, chest, D, [joint('LeftUpperArm', C), joint('LeftLowerArm', E), joint('RightUpperArm', F), joint('RightLowerArm', H)]), out, at + 16)

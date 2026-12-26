@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three'
 import { PRESS_SLOTS } from './press'
+import { CREASE_GLSL } from './creases'
 import { swingGlsl } from './swing'
 import { TROUSER_GLSL } from './trousers'
 
@@ -15,13 +16,15 @@ export interface Sleeves {
   at: Uint16Array
   /** Each pose: upper arm, forearm (unit, chest's frame, as a left arm) and down (as DOWN_COUNTS). */
   poses: number[][]
+  /** Which poses have no hung cloth but the plain sleeve. */
+  plain: boolean[]
   /** Cloth point by cloth point, pose by pose: how far it moves (ft, before his bones; w: -1 deep in a fold, 1 high on one), and which way it faces. */
   tex: THREE.DataTexture
   /** The folds of back and chest: rows and poses likewise, `first` = where they start in the picture. */
   trunk?: { at: Uint16Array; poses: number[][]; first: number }
 }
 
-/** vec4s after the pressed cloth's: left poses, left shares, right poses, right shares, then the trunk's poses and shares, how worn he is (manWear.ts), and one spare. */
+/** vec4s after the pressed cloth's: left poses, left shares, right poses, right shares, then the trunk's poses and shares, how worn he is (manWear.ts), and the creases of either arm (creases.ts). */
 export const SLEEVE_SLOTS = 8
 const DOWN_COUNTS = 0.4, ARMS_COUNT = 0.3
 /** How near a pose has to be to count (feature space), squared and doubled. */
@@ -37,7 +40,9 @@ export function readSleeves(buf: ArrayBuffer): Sleeves {
   data.set(new Uint16Array(buf, half, count))
   const tex = new THREE.DataTexture(data, WIDE, data.length / 4 / WIDE, THREE.RGBAFormat, THREE.HalfFloatType)
   tex.needsUpdate = true
-  return { at: new Uint16Array(buf, from, head.points), poses: head.at, tex, ...(t ? { trunk: { at: new Uint16Array(buf, half + count * 2, head.points), poses: t.at, first } } : {}) }
+  // (a pose the bake left out has no fold in any point)
+  const plain = head.at.map((_, k) => { for (let i = 0; i < head.cloth; i++) if (data[(i * head.poses + k) * 8 + 3]! & 0x7fff) return false; return true })
+  return { at: new Uint16Array(buf, from, head.points), poses: head.at, plain, tex, ...(t ? { trunk: { at: new Uint16Array(buf, half + count * 2, head.points), poses: t.at, first } } : {}) }
 }
 
 const best = new Float64Array(5), which = new Int32Array(5)
@@ -129,12 +134,18 @@ export function sleeveGlsl(slot: number, s: Pick<Sleeves, 'poses' | 'trunk'>): {
 attribute float sleeve;
 attribute float trunk;
 varying float vFold;
+varying vec3 vCrease;
 uniform highp sampler2D tSleeves;
 ${swingGlsl((slot + SLEEVE_SLOTS / 4) * 4, slot * 4 - PRESS_SLOTS + 2)}
 ${TROUSER_GLSL}
+${CREASE_GLSL}
 vec4 sleeveTexel(int i) { return texelFetch(tSleeves, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
 float goalieHere() { float hard_ = swingAt(boneTexture, ${(slot + SLEEVE_SLOTS / 4) * 4}).w; return step(0.5, hard_) * step(hard_, 0.9); }
 void hangTrunk(mat4 T, inout vec3 move, inout vec3 nrm) {
+  // (the creases of a bent arm in the plain sleeve: creases.ts)
+  vec2 crook_ = position.x > 0.0 ? T[3].xy : T[3].zw;
+  vCrease = vec3(cos(crook_.x), sin(crook_.x), sleeve < 0.5 ? 0.0 : crook_.y * step(0.8, abs(position.x)));
+  move += nrm * creaseAt(position, vCrease);
   // (no hollow under a goalie's collar bones either: the block of his chest protector fills it)
   vFold *= 1.0 - goalieHere() * smoothstep(4.6, 4.9, position.y) * smoothstep(1.4, 1.1, abs(position.x));
   if (trunk < 0.5) return;
@@ -198,6 +209,6 @@ export function sleeveDepth(s: Sleeves, slot: number): THREE.MeshDepthMaterial {
     shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  if (sleeve >= 0.0 && (uv2.x < 0.6665 || position.y < 1.9)) transformed += swingCloth(boneTexture, position, sleeveN);').replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\nattribute vec2 uv2;\n${g.pars}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n  vec3 sleeveN = vec3(0.0, 1.0, 0.0), sleeveMove; hangSleeve(getBoneMatrix(${slot.toFixed(1)}), sleeveMove, sleeveN); hangTrunk(getBoneMatrix(${(slot + 1).toFixed(1)}), sleeveMove, sleeveN); ${legs(slot, 'sleeveN')} transformed += sleeveMove;`)
   }
-  m.customProgramCacheKey = () => `sleeve-depth4-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
+  m.customProgramCacheKey = () => `sleeve-depth5-${slot}-${s.poses.length}-${s.trunk?.poses.length ?? 0}`
   return m
 }
