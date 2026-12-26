@@ -37,7 +37,7 @@ interface Pending {
   resolve: (res: WorkerResponse) => void
   timer: ReturnType<typeof setTimeout>
   /** News on the way to the answer ('watchOpening'): the request stays open. */
-  onOpening?: (o: { share: number; context?: BroadcastContext }) => void
+  onOpening?: (o: { share: number; context?: BroadcastContext; clubs?: import('@engine/career/career').MatchClubs }) => void
 }
 
 /** Per-request deadline; expiry resolves `{ type: 'error', message: 'timeout' }`. */
@@ -72,7 +72,7 @@ export class SimClient {
       if (data.type === 'error' && data.stack) onCrash?.({ message: data.message, stack: data.stack })
       const entry = this.pending.get(data.id)
       if (data.type === 'watchOpening') {
-        entry?.onOpening?.({ share: data.share, ...(data.context ? { context: data.context } : {}) })
+        entry?.onOpening?.({ share: data.share, ...(data.context ? { context: data.context } : {}), ...(data.clubs ? { clubs: data.clubs } : {}) })
         return
       }
       if (entry) {

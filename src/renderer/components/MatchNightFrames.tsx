@@ -7,12 +7,13 @@
  * its own presentation (MatchViewer); these frames give the common simmed path
  * its ritual — opponent + storyline + keys before, receipts after.
  */
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import type { MatchDayPreviewView, MatchupScoutView, PostgameReceiptView } from '@engine/career/views'
 import { col } from '../i18n/columns'
 import { t } from '../i18n'
 import { outdoorLine } from '../lib/soulText'
 import { useClient } from '../hooks/useSim'
+import { noteWatched, readyModels } from '../lib/earlyPicture'
 import { fmtDate } from './format'
 
 const label: CSSProperties = {
@@ -92,6 +93,7 @@ export function PregameFrame({
   onClose: () => void
 }): JSX.Element {
   const p = preview
+  useEffect(() => { const t = setTimeout(readyModels, 400); return () => clearTimeout(t) }, []) // (the card is drawn first)
   return (
     <div style={{ padding: 'var(--sp-4)', display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)', overflowY: 'auto' }}>
       {/* header */}
@@ -164,7 +166,7 @@ export function PregameFrame({
           </button>
         )}
         <button className="btn btn-ghost" aria-label="Watch the game live" onClick={onWatch} disabled={busy}>Watch on the ice</button>
-        <button className="btn btn-primary" aria-label="Play the game" onClick={onPlay} disabled={busy}>
+        <button className="btn btn-primary" aria-label="Play the game" onClick={() => { noteWatched(false); onPlay() }} disabled={busy}>
           {busy ? 'Processing…' : 'Continue — play the game'}
         </button>
       </div>

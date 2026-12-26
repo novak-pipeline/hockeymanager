@@ -249,3 +249,7 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 - What was wrong: `sleeveShares` looked the four nearest hung poses up afresh every picture, with nothing kept from the one before. When an arm crossed from one pose's ground into another's, the cloth went over at once, up to half a foot in a sixtieth.
 - `sleeves.ts` `SleeveMemory`: a share for every hung pose and arm, which follows the lookup in two steps of `SETTLE` (0.04 s) each. One step of 0.07 s was tried first: the jumps got shorter but no rarer, because it set off at full speed.
 - `Swing.step` gives the time (`FollowSkeleton.pass`) in EVERY picture, also for far men whose swing waits its turn. Men without a `Swing` keep the plain lookup. A cut, a seek (`forgetBody`), or being out of sight forgets (`FollowSkeleton.forget`), and the next picture has the right shape at once, also with the game held.
+
+## The hem of men far off (25 December 2026)
+- What was wrong: to save time a man's swinging cloth is worked out only every second (55 ft) or fourth picture (110 ft). In between it stood still, then jumped by up to 0.39 ft. The broadcast camera stands that far off with a long lens, so that was most men.
+- `swing.ts` still takes its turns, but the drawn weights glide to each result (`goal`, `glide`) over as many pictures as the last turn took; his cloth is that much late (at most four pictures). Near men are drawn as before.

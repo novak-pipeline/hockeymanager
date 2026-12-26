@@ -173,7 +173,7 @@ import { OverheadPath } from './camera/overhead'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightCutNow, fightHidden, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
+import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightAxisStep, fightCutNow, fightHidden, fightNormal, fightSideKept, FIGHT_TURN, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
@@ -364,6 +364,9 @@ const BENCH_FAR_SHARE = 0.2
 
 /** From straight above a name plate stands this far clear of the man (px; his ring is 15 round him). */
 const OVERHEAD_PLATE_PX = 16
+
+/** The wide camera goes at most this far from the man fouled towards the referee who calls it (ft; the picture is about 80 wide). */
+const FOUL_PULL_FT = 22
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -5773,7 +5776,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The fight close-up's eased line between the two men and the side it shoots from (cutTarget). */
-  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
+  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; n?: { x: number; z: number }; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
@@ -5815,17 +5818,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const fc = this.fightCam
         if (!fc) this.fightCam = { ux, uz, side: undefined, wall: now }
         else {
-          // the pair's line has no head or tail: ease toward whichever end is nearer
-          if (ux * fc.ux + uz * fc.uz < 0) { ux = -ux; uz = -uz }
-          const k = 1 - Math.exp(-Math.max(0, now - fc.wall) / FIGHT_AXIS_TAU_S)
-          const nx = fc.ux + (ux - fc.ux) * k
-          const nz = fc.uz + (uz - fc.uz) * k
-          const n = Math.hypot(nx, nz) || 1
-          fc.ux = nx / n
-          fc.uz = nz / n
+          const dt = Math.max(0, now - fc.wall)
+          const to = fightAxisStep({ x: fc.ux, z: fc.uz }, { x: ux, z: uz }, 1 - Math.exp(-dt / FIGHT_AXIS_TAU_S), FIGHT_TURN.axis * dt)
+          fc.ux = to.x
+          fc.uz = to.z
           fc.wall = now
         }
         const c = this.fightCam!
+        const n = fightNormal(c.ux, c.uz)
+        c.side = fightSideKept(c.side, c.n, n)
+        c.n = n
         const mx = (ax + pb.worldX.pos) / 2
         const mz = (az + pb.worldZ.pos) / 2
         // everyone else on the ice keeps clear of the lens (owner reel 2026-11b #81: a
@@ -5837,8 +5839,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         c.want = want.lens
         if (!c.lens) c.lens = { ...want.lens }
         else {
-          const k = 1 - Math.exp(-Math.max(0, now - (c.lensWall ?? now)) / FIGHT_LENS_TAU_S)
-          c.lens.arc += (want.lens.arc - c.lens.arc) * k
+          const dt = Math.max(0, now - (c.lensWall ?? now))
+          const k = 1 - Math.exp(-dt / FIGHT_LENS_TAU_S)
+          c.lens.arc += Math.max(-FIGHT_TURN.arc * dt, Math.min(FIGHT_TURN.arc * dt, (want.lens.arc - c.lens.arc) * k))
           c.lens.back += (want.lens.back - c.lens.back) * k
           c.lens.lift += (want.lens.lift - c.lens.lift) * k
         }
@@ -11130,11 +11133,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (group) return group
     let dead: { x: number; z: number } | null = this.goalSeq && goalPhaseAt(this.goalSeq.t) !== 'done' ? null : this.whistleAim()
     // a scrum after the whistle: the broadcast looks at it (not at the faceoff dot) while it is on, a little tighter
-    // (a penalty: the man fouled first, the referee when that has been seen)
-    const foul = dead ? this.calls.find((c) => c.look && this.clockPos >= c.whistle! && this.clockPos < c.look.until) : undefined
-    if (foul) {
-      const p = this.allPoses().find((q) => q.playerId === foul.look!.at && q.rig.visible)
-      if (p) dead = { x: p.worldX.pos, z: p.worldZ.pos }
+    // (a penalty: the man fouled first, then over towards the referee making his sign, but never so far that he is lost: it swung
+    // off a man lying on the ice to a referee at the other end of the zone)
+    const foul = dead ? this.calls.find((c) => c.look && this.clockPos >= c.whistle! && this.clockPos < Math.max(c.look.until, c.look.at ? c.t + signalDuration(c) : 0)) : undefined
+    const down = foul && this.allPoses().find((q) => q.playerId === foul.look!.at && q.rig.visible)
+    if (foul && (down || this.clockPos < foul.look!.until)) {
+      if (down) {
+        dead = { x: down.worldX.pos, z: down.worldZ.pos }
+        if (this.clockPos >= foul.look!.until && this.caller) {
+          const dx = this.caller.worldX.pos - dead.x, dz = this.caller.worldZ.pos - dead.z
+          const k = Math.min(0.5, FOUL_PULL_FT / Math.max(1, Math.hypot(dx, dz)))
+          dead = { x: dead.x + dx * k, z: dead.z + dz * k }
+        }
+      }
     } else if (dead && this.call && this.caller && this.call.kind !== 'line') {
       dead = { x: this.caller.worldX.pos, z: this.caller.worldZ.pos }
     }

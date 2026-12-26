@@ -62,7 +62,15 @@ export interface RoomResult {
   text: string
 }
 
-export interface RoomPackage { label: string; give: { playerIds: string[]; pickIds: string[] } }
+export interface RoomPackage {
+  label: string
+  give: { playerIds: string[]; pickIds: string[] }
+  /** Who in the room will not put his name to this one (speaker ids): his own read of it is an overpay. Additive. */
+  against?: string[]
+}
+
+/** What the assistant GM says of a deal at the trade desk: 'steep' and 'over' we pay too much, 'blocked' it cannot be done as it stands. */
+export type DeskRead = 'good' | 'fair' | 'over' | 'steep' | 'blocked'
 
 export interface RoomQuestion {
   id: string
@@ -171,6 +179,12 @@ export interface RoomFacts {
   letter?: 'captain' | 'alternate'
   /** What they have put on the table for him. */
   ret?: string
+  /** The assistant GM's own read of this deal at the trade desk: he says the same thing in here. */
+  desk?: DeskRead
+  /** What they offer, in words, whatever it is worth ({ret} is only set when it is a fair return). */
+  got?: string
+  /** How far over the cap it puts us, in words. */
+  overCap?: string
   ready?: { last: string; age: number; points: number; games: number }
 }
 
@@ -250,6 +264,33 @@ export function roomReasons(f: RoomFacts): Reason[] {
     }
     if (f.letter) add('letter', 'against', { hc: 4, ac: 2 }, L.ROOM_LETTER_POOL, { captain: f.letter === 'captain' })
   }
+  return f.desk ? deskStand(out, f, f.desk, base, buying) : out
+}
+
+/**
+ * One man, one opinion. The assistant GM reads every deal at the trade desk, so
+ * his seat in here follows that read: an overpay there is a no here, for that
+ * reason; a deal he likes there he does not argue down here. What he may not
+ * say is left to the others, who are free to disagree with him.
+ */
+function deskStand(reasons: Reason[], f: RoomFacts, desk: DeskRead, base: Reason['slots'], buying: boolean): Reason[] {
+  const mine = (r: Reason): boolean => {
+    if (desk === 'good') return r.side === 'for'
+    // An even deal: he does not call it dear, and he does not call it a steal.
+    if (desk === 'fair') return r.key !== 'price' && r.key !== 'cheap' && r.key !== 'return'
+    return r.side === 'against'
+  }
+  const out = reasons.map((r): Reason => {
+    if (r.by.agm === undefined || mine(r)) return r
+    const { agm: _agm, ...by } = r.by
+    // Somebody still counts the picks when he does not.
+    return { ...r, by: r.key === 'price' ? { ...by, sc: 3, ac: 1 } : by }
+  })
+  if (desk === 'over' || desk === 'steep') {
+    const slots = { ...base, got: f.got ?? '', Got: cap(f.got ?? '') }
+    if (buying ? f.price : f.got) out.push({ key: 'overpay', side: 'against', by: { agm: 9 }, pool: L.ROOM_OVERPAY_POOL, ctx: { buying, steep: desk === 'steep' }, slots })
+  }
+  if (desk === 'blocked' && f.overCap) out.push({ key: 'overCap', side: 'against', by: { agm: 9 }, pool: L.ROOM_OVER_CAP_POOL, ctx: {}, slots: { ...base, over: f.overCap, Over: f.overCap } })
   return out
 }
 
