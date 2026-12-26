@@ -1746,6 +1746,8 @@ export class AthleteRig {
 
   /** This glove is AT something (0..1, until the next pose): the drawn man's keeps its place there (follow.ts). */
   place(h: 'L' | 'R', w: number): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.placed[h] = w }
+  /** One picture's game time for the drawn man (follow.ts): his hands take a while to let go of a stick. */
+  tick(dt: number, who: string | null): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.tick(dt, who) }
   /** How tall and broad he is (build.ts). Only the new body can wear it. */
   build: Build = MIDDLE
   /** Snow on his boots and clothes, sweat on his face (manWear.ts), 0 to 1. */

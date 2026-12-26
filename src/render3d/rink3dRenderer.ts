@@ -4741,7 +4741,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     p.stopCooldown = p.stopAccum = p.stopFrom = p.butterfly = 0
     p.stridePhase = (seedOf(p.playerId ?? '') * 1.7) % (Math.PI * 2)
     p.rig.forget()
-    if (p.rig.mesh.skeleton instanceof FollowSkeleton) p.rig.mesh.skeleton.forget()
+    if (p.rig.mesh.skeleton instanceof FollowSkeleton) p.rig.mesh.skeleton.afresh()
     this.core.drop(p.rig); this.tieStance.drop(p.rig); this.lastWord.drop(p.rig); this.bodyWord.drop(p.rig)
     this.feet.reset(p.rig); this.inertializer.reset(p.rig); this.cellyIn.reset(p.rig)
   }
@@ -7072,6 +7072,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null, this.oneSolve ? this.bodyWord : null)
     this.lastWordFor.clear()
+    for (const p of this.allPoses()) p.rig.tick(simDt, p.playerId)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
       const focal = (this.renderer.domElement.clientHeight || 720) / (2 * Math.tan((this.camera.fov * Math.PI) / 360))
