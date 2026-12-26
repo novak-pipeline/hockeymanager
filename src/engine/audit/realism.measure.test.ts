@@ -206,6 +206,14 @@ it.skipIf(!MODE || MODE === 'read')('realism ledger', () => {
         }
       }
       for (const [k, v] of Object.entries(tm.dbg)) if (k.startsWith('open:')) rec[k] = v
+      // the defending side's stick, and the arm that goes up (docs/handoff/defending.md)
+      rec.delayed = tm.delayedCalls
+      rec.delayGoals = tm.dbg['delay:goals'] ?? 0
+      rec.sticks = rec.sticksWon = rec.stickCalls = 0
+      for (const e of out.stream) {
+        if (e.type === 'pokeCheck') { rec.sticks++; if (e.success) rec.sticksWon++ }
+        if (e.type === 'penalty' && (e.infraction === 'tripping' || e.infraction === 'slashing' || e.infraction === 'hooking')) rec.stickCalls++
+      }
     }
     rec.g = g
     appendFileSync(process.env.RL_OUT!, JSON.stringify(rec, (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)) + '\n')
@@ -242,6 +250,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['faceoffs / game', k('faceoff'), () => 1], ['icings / game', k('icing'), () => 1], ['goalie freezes / game', k('freeze'), () => 1], ['penalties / team', k('penalty'), two],
     ['top line min', k('toiTopF'), two], ['top pair min', k('toiTopD'), two], ['OZ share', k('oz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)], ['NZ share', k('nz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)],
     ['slot looks / game', k('looks'), () => 1], ['  shot', k('lookShot'), k('looks')], ['  passed back', k('lookBack'), k('looks')], ['  wasted', k('lookWasted'), k('looks')],
+    ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1],
   ]
   const lines = [`${'games'.padEnd(32)}${groups.map((g) => String(g.length).padEnd(20)).join('')}`]
   for (const [name, a, b] of rows) lines.push(name.padEnd(32) + groups.map((g) => ratio(g, a, b).padEnd(20)).join(''))
