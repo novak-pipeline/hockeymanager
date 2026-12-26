@@ -70,7 +70,7 @@ const milestone: BroadcastStoryline = {
 }
 const homecoming: BroadcastStoryline = {
   id: 'homecoming:a1', kind: 'homecoming', side: 'away', playerId: 'a1', title: 'HOMECOMING',
-  detail: 'Kaprizov returns', priority: 80, formerTeamName: 'Harbour Kings',
+  detail: 'Kaprizov returns', priority: 80, formerTeamName: 'Harbour Kings', tenure: { games: 612, goals: 150, assists: 210, years: '2017 to 2026' },
 }
 
 describe('presentation director', () => {
@@ -112,6 +112,15 @@ describe('presentation director', () => {
     const trib = moments(plan.game).filter((m) => m.moment === 'tributeVideo')
     expect(trib).toHaveLength(1)
     expect(trib[0]!.at).toBe(400) // the 400s whistle, first after 6:00
+    expect(trib[0]!.tribute).toMatchObject({ games: 612, years: '2017 to 2026', goalie: false })
+    // A penalty's whistle has the camera already: he waits for the next one.
+    const called = stream().map((e) => (e.type === 'whistle' && e.period === 1 && e.t === 400 ? { ...e, reason: 'penalty' as const } : e))
+    expect(moments(directBroadcast(called, ctx([homecoming]), { presentation: 'full' }).game).filter((m) => m.moment === 'tributeVideo').every((m) => m.at > 400)).toBe(true)
+    // Nothing on record to show him with: the ovation, and no board for a video that is not there.
+    const { tenure: _none, ...bare } = homecoming
+    const plain = directBroadcast(stream(), ctx([bare]), { presentation: 'full' })
+    expect(moments(plain.game).map((m) => m.moment)).toEqual(['standingOvation'])
+    expect(plain.game.some((c) => c.channel === 'shot' && c.shot === 'jumbotron')).toBe(false)
     // His goal against the old club is the revenge call.
     expect(commentary(plan.game).some((c) => c.moment === 'goal.revenge' && c.name?.playerId === 'a1')).toBe(true)
   })

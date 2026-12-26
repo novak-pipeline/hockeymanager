@@ -174,8 +174,13 @@ function handle(req: WorkerRequest): WorkerResponse {
       return dashboard(req.id)
     case 'watch': {
       const c = must()
-      const game = c.watchNext()
-      return { id: req.id, type: 'watch', view: c.view(), game }
+      c.watchOpening = (o) => self.postMessage({ id: req.id, type: 'watchOpening', ...o } satisfies WorkerResponse)
+      try {
+        const game = c.watchNext()
+        return { id: req.id, type: 'watch', view: c.view(), game }
+      } finally {
+        c.watchOpening = null
+      }
     }
     case 'devWatchFixture': {
       const c = must()

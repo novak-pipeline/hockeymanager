@@ -22,6 +22,8 @@ export function transitionShare(age: number, dt: number, span: number): number {
 export const GENTLE = { on: true }
 
 export class LiveBlend {
+  /** Since the skating core has had him whole (s): the blend is on its way out. */
+  out = 0
   private readonly rotations = joints.map(() => new Quaternion())
   private readonly prior = joints.map(() => new Quaternion())
   private readonly hips = new Vector3()

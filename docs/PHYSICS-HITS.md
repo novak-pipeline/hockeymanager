@@ -201,3 +201,27 @@ Tools: `injury.measure.test.ts` (rate, causes, timing), `injury-strip.mjs`.
 - `hit-meter.mjs` "force against the head's travel" is NOT to be trusted for men who stay up: its no-reaction control run drifts (3 ft on a 0.07 hit). Use tiltDeg and the film.
 
 Seed 5, before / after: jank 11.77 / 11.56, forearm through torso 0.34% / 0.17%, stick through torso 0.72% / 0.84%.
+
+## The moment of contact, and fouls (2026-12-25)
+
+- **The man hit flashed into another pose for one picture.** The physics started from the clip's pose, not from the one he was drawn in. The bodies, the hips, the
+  hands and the stick now start from the drawn pose (`rd.from`) and go over to the clip while the blow has him.
+- **The hitter was shot at his man (40 ft/s).** The contact pull (`contactAt`) starts earlier and is held to a skater's speed, about 30 ft/s.
+- **The stick whipped round him in mid stagger.** It turned with the nearest glove, then was refitted to the line between two gloves that had come together. It now
+  hangs from the top glove and points the way he held it; `fitHeldStick` counts for nothing while the physics has his arms (`HitPhysics.share`).
+- **A badly hurt man's stick** falls from where he held it, in its own colour.
+- **Fouls.** `PenaltyEvent.fouled` = when and where the foul was (the call comes later). `FOUL_LOOK` (choreo.ts) makes a push on the man fouled by kind: hauled back by a
+  hook or a hold, knocked on by a cross-check, head back from a high stick. No contact pull: the offender only pokes.
+
+All hits of two games, before / now:
+
+| | seed 21 | seed 58 |
+|---|---|---|
+| hits with a one-picture pose (a joint .5 ft away and back within 4 pictures) | 3 of 26 / 0 of 31 | 8 of 41 / 2 of 41 |
+| the largest of them | 3.27 / .48 ft | 1.80 / .69 ft |
+| the hitter's top speed, half of the hits above | 40.0 / 28.8 ft/s | 40.0 / 30.3 ft/s |
+
+Still weak: a few hitters come in at 35 to 44 ft/s (the play has them far apart a moment before). From the main camera a high stick or a hook is small.
+
+Tool: `hit-hand.mjs` (these numbers; `--at=<s> --film=<prefix>` for stills, `--fouls=1` for stick fouls, `--trace=a,b` for what each drawing step does to the stick). A
+man who drops his stick reads as a jump there: the held one is hidden.

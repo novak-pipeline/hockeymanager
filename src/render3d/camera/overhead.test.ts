@@ -105,7 +105,7 @@ describe('the building seen from the overhead camera', () => {
       set: (o, k: string, v) => { o[k] = v; return true },
     })
     vi.stubGlobal('document', { createElement: () => ({ width: 1, height: 1, getContext: () => pen }) })
-    const bare = Arena.prototype as unknown as { buildEnvironment: () => unknown }
+    const bare = Arena as unknown as { buildEnvironment: () => unknown }
     vi.spyOn(bare, 'buildEnvironment').mockReturnValue({ texture: new THREE.Texture(), dispose: () => {} })
     const file = readFileSync(join(__dirname, '..', 'assets', 'people.bin'))
     const people = (await parsePeople(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer))!

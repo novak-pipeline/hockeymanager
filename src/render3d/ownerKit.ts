@@ -345,6 +345,11 @@ export class OwnerKitPainter {
 
   /** Start a game: these outfits go on the shared sheet. Without it every man's cell holds his whole outfit, as before. */
   shareSheet(outfits: ReadonlyArray<readonly [Role, Kit]>, maxTexture: number): void {
+    for (const _ of this.sheetSteps(outfits, maxTexture)) { /* all at once */ }
+  }
+
+  /** The same, an outfit at a time (half a second each): yields how many are painted. */
+  *sheetSteps(outfits: ReadonlyArray<readonly [Role, Kit]>, maxTexture: number): Generator<number> {
     const px = SHEET_PX * 2 <= maxTexture ? SHEET_PX : SHEET_PX / 2
     if (!this.sheet) {
       const canvas = document.createElement('canvas')
@@ -357,7 +362,11 @@ export class OwnerKitPainter {
     const keys = outfits.map(([role, kit]) => this.outfitKey(role, kit))
     if (keys.join('|') === this.sheet.outfits.join('|')) return
     const ctx = this.sheet.canvas.getContext('2d', { willReadFrequently: true })!
-    outfits.forEach(([role, kit], q) => { if (this.sheet!.outfits[q] !== keys[q]) ctx.putImageData(this.outfit(role, kit, px), (q % 2) * px, (q >> 1) * px) })
+    for (const [q, [role, kit]] of outfits.entries()) {
+      if (this.sheet.outfits[q] === keys[q]) continue
+      ctx.putImageData(this.outfit(role, kit, px), (q % 2) * px, (q >> 1) * px)
+      yield q + 1
+    }
     this.designs.clear()
     this.clubCells.clear()
     this.manCells.clear()

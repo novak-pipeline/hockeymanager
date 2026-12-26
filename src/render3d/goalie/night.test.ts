@@ -40,6 +40,21 @@ describe('the goalie\'s night', () => {
     }
   })
 
+  it('skating home he turns one way round: his heading never changes over in a picture', () => {
+    let skates = 0, most = 0, at = 0
+    for (const n of nights) for (const s of n.steps) {
+      if (s.kind !== 'skate') continue
+      skates++
+      for (let t = s.a - 0.1; t < s.b + 0.1; t += 1 / 120) {
+        const a = standAt(n.steps, n.track, t).yaw, b = standAt(n.steps, n.track, t + 1 / 120).yaw, w = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * 120
+        if (w > most) { most = w; at = t }
+      }
+    }
+    console.log('skates', skates, 'fastest turn rad/s', most.toFixed(1), 'at', at.toFixed(2))
+    expect(skates).toBeGreaterThan(5)
+    expect(most).toBeLessThan(20)
+  })
+
   it('comes round on his knees by pushing off a planted skate, not like a turntable', () => {
     let turns = 0
     const slip: number[] = []
@@ -118,6 +133,21 @@ describe('the goalie\'s night', () => {
       expect(up / live).toBeGreaterThan(0.2)
     }
     expect(seen).toBeGreaterThan(saves.length * 0.8)
+  })
+
+  it('stands nearly straight with the puck at the other end, and never while a shot is on its way', () => {
+    const shots = stream.filter((e) => e.type === 'shot')
+    for (const n of nights) {
+      const tr = n.track, hip = (t: number): number => nightAt(n, t).shape.hip[1]
+      let most = 0, straight = 0
+      for (let i = 0; i < tr.n; i++) if (tr.tall![i]! > 0.98) { straight++; most = Math.max(most, hip(i * tr.dt)) }
+      expect(straight * tr.dt).toBeGreaterThan(60)
+      expect(most).toBeGreaterThan(3.15)
+      for (const a of n.acts) {
+        const shot = a.what === 'save' ? shots.filter((e) => playAbsT(e) < a.t).at(-1) : undefined
+        if (shot && a.t - playAbsT(shot) <= 2) expect(tr.tall![Math.round(playAbsT(shot) / tr.dt)]!, `the shot at ${playAbsT(shot).toFixed(2)}`).toBeLessThan(0.15)
+      }
+    }
   })
 
   it('never makes the same save twice running', () => {

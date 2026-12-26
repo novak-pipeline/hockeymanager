@@ -63,6 +63,21 @@ describe('SimClient', () => {
     expect(res).toMatchObject({ type: 'error', message: 'timeout' })
   })
 
+  it('hears how far a watched game is before the answer, and only then resolves', async () => {
+    const { client, worker } = make()
+    const heard: number[] = []
+    const promise = client.watch((o) => heard.push(o.share))
+    const id = worker.sent[0]!.id
+    worker.reply({ id, type: 'watchOpening', share: 0.1 })
+    worker.reply({ id, type: 'watchOpening', share: 0.6 })
+    let done = false
+    void promise.then(() => { done = true })
+    await Promise.resolve()
+    expect([heard, done]).toEqual([[0.1, 0.6], false])
+    worker.reply({ id, type: 'watch', view: {} as never, game: null })
+    expect((await promise).type).toBe('watch')
+  })
+
   it('ignores a late response arriving after the timeout', async () => {
     vi.useFakeTimers()
     const { client, worker } = make()

@@ -144,6 +144,28 @@ describe('the day on a 32-club league', () => {
     }
   })
 
+  it('a call that ends without his answer says what became of it', () => {
+    const c = copy(base)
+    const rang = new Map<string, string>()
+    const look = (): void => { for (const o of c.tradeOffers) rang.set(o.offerId, o.partnerTeamId as string) }
+    look()
+    for (let i = 0; i < 6; i++) { c.advanceDeadlineClock('block', { force: true }); look() }
+    // One he turned down himself is his own answer, not a call that went away.
+    const mine = c.tradeOffers[0]
+    if (mine) c.rejectTrade(mine.offerId)
+    const from = c.deadlineClock.minute
+    c.advanceDeadlineClock('buzzer', { force: true })
+    look()
+    const ends = c.getDeadlineDay().phoneEnds ?? []
+    expect(c.tradeOffers).toEqual([])
+    expect(ends.length).toBeGreaterThanOrEqual(rang.size - (mine ? 1 : 0))
+    for (const e of ends) expect(e.text).toMatch(/^[A-Z][^{}—]+[.?!"”]$/)
+    expect(ends.some((e: any) => e.fresh)).toBe(true)
+    const clock: DeadlineClockState = c.deadlineClock
+    for (const [i, e] of [...ends].reverse().entries()) expect(e.fresh).toBe(clock.phoneEnds![i]!.minute > from)
+    expect(copy(c).getDeadlineDay().phoneEnds).toEqual(ends)
+  })
+
   it('an offer for a depth man can be taken, and he goes', () => {
     const c = copy(base)
     for (let i = 0; i < 13; i++) {

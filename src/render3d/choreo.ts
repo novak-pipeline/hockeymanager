@@ -70,6 +70,8 @@ export interface ActionCue {
   force?: number
   /** hit (agent engine, 2026-12-23): nobody hit him, he was tripped: he goes down forward along `push`, his own way */
   trip?: boolean
+  /** hit: a stick foul on him (FOUL_LOOK): nobody ran into him */
+  foul?: string
   hitKind?: 'boards' | 'openIce' | 'finish' | 'battle'
   /** hit (agent engine, additive): the physics put him on the ice (true) / kept him up (false) */
   knockdown?: boolean
@@ -268,6 +270,17 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       const v = Math.hypot(vel.x, vel.y)
       out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false })
       out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: Math.min(1, v / 32), knockdown: true, pinned: false, trip: true, ...(v > 0.5 ? { push: { x: vel.x / v, z: vel.y / v } } : {}) })
+    } else if (isEvent(ev, 'penalty') && ev.fouled && ev.drawnBy) {
+      // the foul itself, at its own moment (the call comes at the whistle)
+      const { playT, pos, vel } = ev.fouled, look = FOUL_LOOK[ev.infraction]
+      const hit = out.find((c) => c.kind === 'hit' && c.targetId === ev.drawnBy && Math.abs(c.absT - playT) < 0.15)
+      // (a check that was a foul is never a rub: he feels it)
+      if (hit) { if (hit.force !== undefined) hit.force = Math.max(hit.force, FOUL_HIT) }
+      else if (look) {
+        const v = Math.hypot(vel.x, vel.y)
+        out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false, fromBehind: true })
+        out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: look.force, hitKind: 'openIce', knockdown: false, pinned: false, receiverS: look.s, foul: ev.infraction, ...(v > 1 ? { push: { x: (-vel.x / v) * look.back, z: (-vel.y / v) * look.back } } : {}) })
+      }
     } else if (isEvent(ev, 'pass') && ev.completed) {
       out.push({ kind: 'pass', absT: playAbsT(ev), nx: ev.a.x, ny: ev.a.y, actorId: ev.from, targetId: ev.to })
     } else if ((ev as { type: string }).type === 'deke') {
@@ -306,6 +319,22 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
     return true
   })
 }
+
+/**
+ * What a stick foul does to the man fouled, as it is drawn: how hard he is thrown (0..1) and for how long (s), whether he is hauled back
+ * against his own way (1) or sent on along it (-1). (The other man stays where the play has him: a few feet off, as far as his stick reaches.)
+ */
+export const FOUL_LOOK: Record<string, { force: number; s: number; back: 1 | -1 }> = {
+  hooking: { force: 0.9, s: 1.3, back: 1 },
+  holding: { force: 0.85, s: 1.2, back: 1 },
+  'holding the stick': { force: 0.65, s: 1, back: 1 },
+  slashing: { force: 0.65, s: 1, back: -1 },
+  'high-sticking': { force: 0.9, s: 1.2, back: 1 },
+  'cross-checking': { force: 0.95, s: 1.3, back: -1 },
+  interference: { force: 0.85, s: 1.2, back: -1 },
+}
+/** The least a check that was called a foul is drawn with. */
+const FOUL_HIT = 0.65
 
 /** Slowest a shot clip is stretched to cover a long wind-up (beyond this the swing reads as slow motion). */
 const SHOT_SWING_MIN_RATE = 0.55
