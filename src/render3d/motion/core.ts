@@ -303,11 +303,11 @@ export class SkatingCore {
     return { support: down.length === 1 ? down[0]! : 'both', push: pushing, need: s.need[0], move }
   }
 
-  /** How hard he digs in to stop (0..1), and the beat of his stride for the hands (-1..1, + = the blade-side leg out). */
+  /** How hard he digs in to stop (0..1), and the beat of his stride for the hands (-1..1, + = the blade-side leg out), now or `ahead` s on: the hands lead the skate. That comes in with the push (a push is not known before it starts). */
   brake(rig: AthleteRig): number { return this.men.get(rig)?.stop[0] ?? 0 }
-  beat(rig: AthleteRig): number {
+  beat(rig: AthleteRig, ahead = 0): number {
     const s = this.men.get(rig)
-    return s ? SIDES.reduce((a, h) => a + (s.legs[h].u >= 0 ? sideOf(h) * s.legs[h].amp * (track(pushOf(s, s.legs[h].kind).twist, s.legs[h].u) / 0.36) : 0), 0) : 0
+    return s ? SIDES.reduce((a, h) => a + (s.legs[h].u >= 0 ? sideOf(h) * s.legs[h].amp * (track(pushOf(s, s.legs[h].kind).twist, Math.min(1, s.legs[h].u + (ahead * Math.min(1, s.legs[h].u / 0.15)) / s.legs[h].secs)) / 0.36) : 0), 0) : 0
   }
   /** Where his hips are off his spot (ft, authored frame): the settled hold hangs from them. */
   readonly hipAt = V()

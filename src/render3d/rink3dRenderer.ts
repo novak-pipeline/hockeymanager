@@ -86,6 +86,8 @@ import { LastWord, type PassWord, keepHold, type Kept } from './motion/lastWord'
 import { skatesOnIce, TieStance } from './motion/tieStance'
 import { BodyWord } from './motion/bodyWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
+import { ARM_DRIVE, loosely } from './armDrive'
+import { ELBOW_WAY } from './elbowWay'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER, BOARD_H } from './arena'
 import { ManLighting } from './manLight'
@@ -1319,6 +1321,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
   }
+  /** Harness ?armswing=1: the hands of a man without the puck go with his push (armDrive.ts), his top elbow the way round his chest (elbowWay.ts). Off: not yet clearly better from the broadcast camera. */
+  get armSwing(): boolean { return this.armSwings }
+  set armSwing(on: boolean) { this.armSwings = on; ELBOW_WAY.on = on }
+  private armSwings = false
+  private readonly looseArms = new WeakMap<PlayerPose, Spring>()
   /** Harness ?tips=0: a tip is the old clip, wherever the puck goes by. */
   tipMoves = true
   /** The engine's puck now, off his root in his own frame (ft; x to his stick side), within reach of a stick. */
@@ -8840,6 +8847,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (load < 0.002) load = 0
     }
     pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78) * (1 - core) + this.core.beat(pose.rig) * core
+    const push = Math.sin(pose.stridePhase + 0.78) * (1 - core) + this.core.beat(pose.rig, ARM_DRIVE.leadS) * core
+    const arms = this.looseArms.get(pose) ?? [push, 0]
+    this.looseArms.set(pose, arms)
+    if (dt === 0) { arms[0] = push; arms[1] = 0 }
+    pose.rig.armBeat = loosely(arms, push, simDt)
     const stop = pose.rig.brakeSpring
     if (!pose.rig.brake) pose.rig.brakeEntrySpeed = speed
     if (!load) stop[0] = stop[1] = 0
@@ -8984,7 +8996,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
@@ -9078,6 +9090,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return {
       w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
       aim: bladeAim(s.own.hand, s.look[0], s.engaged, drive, pose.rig.rightHanded ? -1 : 1),
+      swing: this.armSwing ? Math.max(0, s.arms[0]) : 0, swingOwn: s.own.foot,
       raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
       chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
     }

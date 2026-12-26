@@ -424,10 +424,40 @@ Strips, base over new: `K:/Hockey Game/build/next-level/3/trunk-1225/`.
 **Weak:**
 - Seed 12's forearm is 0.4 worse than the base (still under the old code): p15 at 115.65 is new, 6 pictures as he hands back. What is left at the release is clear in the pose and drawn late by `LastWord.step`.
 - Seed 12, p41 at 96.25: low glove off the shaft for 39 pictures, up to 1.08 ft (8 before) in the two-minute run; played from 2.5 s before, it stays on (0.05 ft). A loose glove not taken back: job 6's 13fed501
-  is about that. To be looked at again on the two together.
+  is about that. Correction: the 2.5 s start only helps at an even 60. At the choppy pace it came off (up to 0.83 ft, 0.24 to 0.34 s after the pass) wherever the run started. Job 6 no longer sees it
+  (96.13 to 96.90) with the glove work merged; not checked by job 3.
 - p19 at 131.4 holds his top elbow at shoulder height for two pictures in the wind-up.
 - Low glove events are fewer (12 -> 8) but longer (56 -> 89 pictures), nearly all of it p41.
 - One reception still has the shaft in him: seed 12 p13 around 116.35, 7 pictures, the same before.
+
+## The arms of a man without the puck (26 Dec; in the code, switched OFF: `?armswing=1`, or `armSwing` on the renderer)
+
+Base `2ddff9f3`. `armDrive.ts`: how much a man swings (`armDrive`), his arms' own loose swing after the push (`loosely`), and what it does to the hold (`pump`).
+
+- It follows the skating core's push (`core.beat`, agreed with job 2), never a clock. On NHL film the hand on the pushing side goes forward; our top hand went the wrong way, that term is faded out.
+- Nothing in a glide, on the puck, or as a pass comes (gone in about 0.13 s then, over a push or two otherwise). Size and manner differ per man.
+- The shoulders: only the renderer's `arms` input to the core changes. Job 2 agreed at most 1.0 (`turnMost`), not the 1.25 first asked for; to be measured again when their seat change is merged.
+- `elbowWay.ts` (in `followArm`, job 6 agreed to this one step): the top elbow turned to its goal the shortest way, and where that led through his chest the limit put it back every picture. Seed 12 p18
+  38.1 to 40.0: wrist held at 67 degrees for two seconds, 116 pictures over 60 degrees -> 0.
+
+Top glove forward and back within 0.6 s (ft), old -> now; the film of real games shows 1.0 to 1.3:
+
+| | cruising | speeding up | top speed | wrists bent past 60 degrees | arm in trunk |
+|---|---|---|---|---|---|
+| seed 12 from 20, 20 s (tuned on) | 0.32 -> 0.76 | 0.29 -> 0.88 | 0.34 -> 1.15 | 1.9 -> 2.3% | 0.1 -> 0.5% |
+| seed 31 from 400, 20 s (not tuned on) | 0.23 -> 0.66 | 0.27 -> 0.57 | 0.26 -> 1.07 | 1.0 -> 1.9% | 0.0 -> 0.1% |
+
+"Old" is `?armswing=0` on the same code, so it has the elbow step too. Lurches on seed 31 at 60, 45 s: 0.9 -> 0.9 a minute without the puck.
+
+On 14aced94 with the shoulder turn down from .65 to .4 (`ARM_DRIVE.turn`; it cost lurches and hardly added swing), seed 31 from 400: top glove cruising 0.23 -> 0.62, speeding up 0.27 -> 0.55, top speed
+0.26 -> 1.07; bent 1.1 -> 1.9%. At the choppy pace lurches a minute without the puck: seed 95 from 300 1.6 -> 1.6, seed 31 1.4 -> 1.7 (one more in 3.5 man-minutes). With .65: hand jerks 14 -> 13, lurches
+at 60 0.9 -> 0.9. Film: `build/next-level/3/r15/armswing-close.jpg` (clear) and `armswing-broadcast.jpg` (three men, hardly to be seen): that is why it is off.
+
+**Still to do before it is switched on:** the size (aim 0.8 to 1.0 cruising) without more lurches; hand and elbow jerks (jank meter), everything at the choppy pace, crossovers, a man whose two pushes overlap; job 6's list for the elbow (seed 12 p42 21.68 to 22.42,
+p18 33.4 to 33.55, seeds 3 and 7 at both paces) against `2ddff9f3` itself; the elbow step on its own against the base.
+
+**Weak:** cruising and speeding up are below the aim on seed 31 (0.8 to 1.0). Seed 12 p24 23.6 to 24.0: wrist at 71 degrees; what his wrist asks of the elbow lies in the middle of his chest, no way round helps.
+A trial on the step that shares wrist bend with the elbow did not help him and is left out.
 
 ## Sticks at a faceoff (Max, 27 Dec: "stick glitch sometimes detaches / floats during faceoffs")
 Two causes, both measured on the drawn gloves with `faceoff-sticks.mjs` (every draw, all ten men, from the walk to the dot until 2 s after the drop, and after
