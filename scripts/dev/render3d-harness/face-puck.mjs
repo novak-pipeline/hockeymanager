@@ -11,7 +11,7 @@ p.setDefaultTimeout(0); p.on('pageerror', (e) => console.log('ERR', String(e).sl
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5206}/?hud=0&w=480&h=270&seed=${opt('seed', 7)}&engine=agent&model=owner&kits=1&style=tvBroadcast&cam=broadcast&blur=0&t=0.0002&${opt('q', '')}`)
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0); await p.waitForTimeout(3000)
-if (opt('turn', '1') === '0') await p.evaluate(async (d) => { (await import('/@fs/' + encodeURI(d) + '/src/render3d/rink3dRenderer.ts')).PASS_FACE.on = false }, process.cwd().replace(/\\/g, '/'))
+if (opt('turn', '1') === '0') await p.evaluate(async (d) => { (await import('/@fs/' + encodeURI(d) + '/src/render3d/passMoves.ts')).PASS_FACE.on = false }, process.cwd().replace(/\\/g, '/'))
 const rows = await p.evaluate(async ({ shots, passes, hard, from }) => {
   const R = window.__r3d, out = [], V = R.camera.position.constructor
   R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}; R.composer.render = () => {}
