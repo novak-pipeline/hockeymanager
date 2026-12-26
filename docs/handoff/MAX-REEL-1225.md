@@ -47,3 +47,17 @@ whole. most of my notes are nit picking things". Players are named by number, ne
 - E4 131: trade calls vanished while skipping ahead: say what became of them.
 - E5 205: a 32-year-old star for one first-round pick "seems like a lowball, not that big of a deal".
 - E6 most trades came in the last hours: "I think this is good". Likes: headset look, news feed, layout.
+
+## States (26 December, 12:45)
+
+In the base (f76262bb, green): C1/C2 celebration arms, C3 passers face the pass, C5 near fans (a little better, not finished),
+C6 the camera stays on the foul and the fouled man shows it (small from the main camera: closer replay is in work), all of D and E.
+
+In the long test (79ce67d6 = d9d7e7a1 + c38e9ed7), 60 games on seeds 1100-1159: goals 2.96 a team, shots 30.9, save % .912, power play 23%.
+- A1/A2 open in the box he shoots: above 35 ft 19% -> 38%. Not yet "always".
+- A3 half wall to the slot 15% -> 28%, to the point 70% -> 59%; back door still under 1%.
+- A4/A5 point man holds it 3 s 37 -> 9 a game, sends it deep 2.5 -> 19.
+- A7 passes to nobody 16.3 -> 12.4. A8 held 3 s with a man on him 18.8 -> 9.6.
+- B1 stick checks 153 -> 277. B2 own-zone faceoff as drawn. B4 carried into his own crease 7.5 -> 0.
+- Open: A6 offsides (2.8 against the NHL's 4.35; the clip still to be looked at), B3 two men on one carrier (12.7 -> 11.6), slot shots 18.5
+  against 12.3, C4 carriers' stance (job 2).
