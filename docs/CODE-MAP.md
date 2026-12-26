@@ -1066,7 +1066,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
 - `fightPose.ts` (1220) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, GLOVES_OFF_S, limbQuats, lyingPoints, BARE, bareVertex +4
 - `fitBoot.ts` (72) — · fitBoot, levelBoot
-- `follow.ts` (596) A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). · Follow, FollowSkeleton
+- `follow.ts` (606) A skater on his OWN bones that go after ours (docs/SKATER-REWORK.md). · Follow, FollowSkeleton
 - `footLock.ts` (512) Skates on the ice (docs/3D-ANIM-HANDOFF.md "Animation smoothness", phase 2 steps 2 and 3). · FOOT_LOCK, skateContact, followSpring, FootLock
 - `footShade.ts` (134) The shade a man stands in. · FootShadeSpec, LAMP_ROWS, FootAt, FootShade
 - `getupPose.ts` (79) Getting up, keyed by hand (WORK-QUEUE 1d): the way a skater does it. · GetupKind, GETUP, GetupPose, KNEELING, getupPose
@@ -1153,7 +1153,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `signalMotion.ts` (152) Shoulder-relative targets in feet, timed from the start of the call. · callerCost, signalDuration, signal
 - `skateEffort.ts` (97) Skating effort: the legs work when the BODY is working (docs/3D-STUDY-2026-12.md). · EFFORT, SkateEffort, newSkateEffort, stepSkateEffort, effortRateHz
 - `skaterHabits.ts` (256) What a skater does with himself when he is not in an action clip: how tall he stands, how he carries his stick, which way he looks, when he pushes… · HABITS, HabitInput, HabitState, ownNumber, newHabits, engagement +7
-- `sleeves.ts` (204) The new skater's loose sleeves (docs/SKATER-REWORK.md). · Sleeves, SLEEVE_SLOTS, readSleeves, STRANGE, sleeveShares, SETTLE +5
+- `sleeves.ts` (215) The new skater's loose sleeves (docs/SKATER-REWORK.md). · Sleeves, SLEEVE_SLOTS, readSleeves, STRANGE, sleeveShares, SETTLE +5
 - `softShadow.ts` (47) The men's shadows on the ice, softened the way a big light bank softens them (WORK-QUEUE 1f; Max: "just no overly distracting shadows"): sharp and… · SOFT_SHADOW, softShadowParams, SOFT_SHADOW_PARS
 - `springs.ts` (24) A critically damped follow: [value, rate]. · Spring, followStep
 - `standLight.ts` (77) The light on the building: steps, seats, aisles, walls, roof steel. · StandLook, StandLight
@@ -1178,7 +1178,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `wayRound.ts` (88) Round other people, early. · OnIce, WAY_ROUND, wayRound, leaveStep, doorSpot
 - `wholeCoach.ts` (119) The coaches with the new head (docs/SKATER-REWORK.md): TODAY's man in a suit without his own head and hands, the bought skater's head and neck on… · HAIR, wholeCoach
 - `wholeGoalie.ts` (167) The new skater dressed as a goalie (docs/SKATER-REWORK.md): his head, sweater, pants and socks (wholeSkater.ts), let out for the padding under them,… · GOALIE_FIT, pick, Part, join, wholeGoalie, ease
-- `wholeSkater.ts` (275) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
+- `wholeSkater.ts` (282) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
 
 ## src/render3d/camera
 
