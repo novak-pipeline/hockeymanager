@@ -43,7 +43,7 @@ const SHOPPED_COLS = sortColumns<ShoppedPlayerView>()([
   { key: 'club', label: 'Club', value: (p) => p.teamName },
   { key: 'term', label: 'Term', value: (p) => p.yearsRemaining, title: 'Years left. Rentals first when ascending' },
   { key: 'why', label: 'Why', value: (p) => p.reasonLabel ?? '', title: 'Why his club is shopping him' },
-  { key: 'asking', label: 'Asking', value: (p) => p.asking, title: 'What his GM would take from you. Offer exactly this and it is a deal' },
+  { key: 'asking', label: 'Asking', value: (p) => p.asking, title: 'What his GM would take from you' },
   { key: 'value', label: 'Worth', value: (p) => p.value, align: 'right', title: 'His trade value as your staff read it' },
 ])
 
@@ -180,9 +180,14 @@ function recordOf(i: { right: number; wrong: number } | undefined): string {
 const SIDES: Record<string, [string, string]> = { buy: ['Pay', "Don't pay"], closing: ['Pay', 'Let him go'], sell: ['Shop him', 'Keep him'], offer: ['Take it', 'Keep him'] }
 const first = (n: string): string => n.split(' ')[0] ?? n
 
-function Question(props: { q: DeadlineQuestionView; room: DeadlineRoomView; busy: boolean; onAnswer: (c: RoomChoice) => void }): JSX.Element {
+function Question(props: {
+  q: DeadlineQuestionView; room: DeadlineRoomView; busy: boolean; onAnswer: (c: RoomChoice) => void
+  /** To the trade desk with a package laid out (or none): nothing is sent from here. */
+  onOpen: (give?: { playerIds: string[]; pickIds: string[] }) => void
+}): JSX.Element {
   const { q, room } = props
   const [picked, setPicked] = useState<string | null>(moment.stake[q.id] ?? null)
+  const packages = q.packages ?? []
   const sides = SIDES[q.kind]!
   const mine = useTeamColors(useUserTeamId() ?? '')?.primary
   const his = useTeamColors(q.kind === 'buy' || q.kind === 'closing' ? q.teamId : useUserTeamId() ?? '')?.primary
@@ -198,6 +203,7 @@ function Question(props: { q: DeadlineQuestionView; room: DeadlineRoomView; busy
         <div style={{ minWidth: 0 }}>
           <div className="dd-by">Your room needs an answer by {q.byLabel}</div>
           <h3>{q.headline}</h3>
+          {q.why && <div className="dd-whyhim">{q.why}</div>}
           <div className="dd-facts"><PlayerLink playerId={q.player.playerId} name={q.player.name} />: {q.facts.join('. ')}.</div>
         </div>
       </div>
@@ -210,15 +216,21 @@ function Question(props: { q: DeadlineQuestionView; room: DeadlineRoomView; busy
       </div>
       <StakeChoice
         label={q.headline}
-        options={q.options.map((o) => {
+        options={q.options.flatMap((o) => {
           const behind = o.side === 'none' ? [] : q.takes.filter((t) => t.stance === o.side).map((t) => first(t.name))
-          return { id: o.id, label: o.label, stake: o.stake, result: o.result, ...(behind.length ? { backers: behind } : {}) }
+          const row = { id: o.id as string, label: o.label, stake: o.stake, result: o.result, ...(behind.length ? { backers: behind } : {}) }
+          // Each package his club would listen to is a suggestion of its own.
+          if (o.id !== 'pay') return [row]
+          if (packages.length === 0) return [{ ...row, stake: 'Whatever you put together' }]
+          return packages.map((p, i) => ({ ...row, ...(p.against ? { backers: q.takes.filter((t) => t.stance === o.side && !p.against!.includes(t.speakerId)).map((t) => first(t.name)) } : {}), id: `pay:${i}`, label: packages.length > 1 ? `${o.label}: package ${i + 1}` : o.label, stake: p.label }))
         })}
+        {...(picked?.startsWith('pay') ? { confirmLabel: 'Open on the trade desk' } : {})}
         selected={picked}
         onSelect={(id) => { moment.stake[q.id] = id; setPicked(id) }}
-        onConfirm={(id) => props.onAnswer(id as RoomChoice)}
+        onConfirm={(id) => (id.startsWith('pay') ? props.onOpen(packages[Number(id.split(':')[1] ?? 0)]?.give) : props.onAnswer(id as RoomChoice))}
         busy={props.busy}
       />
+      {q.kind === 'offer' && <button className="btn btn-sm" style={{ justifySelf: 'start' }} disabled={props.busy} onClick={() => props.onOpen()}>Open their offer on the trade desk</button>}
       {/* A tall screen has room for what was already decided today, or a year ago. */}
       <div className="dd-earlier">
         {room.past.map((p) => <PastCall key={p.id} q={p} />)}
@@ -416,7 +428,7 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
           </div>
         </div>
         <button className="btn btn-sm btn-primary" disabled={busy || !!offer.blockedReason} title={offer.blockedReason} onClick={() => void act('accept')}>Accept</button>
-        <button className="btn btn-sm" disabled={busy} onClick={() => nav.navigate('trades', { counterOffer: offer.offerId })} title="Open the trade builder with this offer laid out. It stays on your phone meanwhile.">Counter</button>
+        <button className="btn btn-sm" disabled={busy} onClick={() => nav.navigate('trades', { counterOffer: offer.offerId })} title="Open the trade builder with this offer laid out. It stays on your phone meanwhile.">Open</button>
         <button className="btn btn-sm btn-ghost" disabled={busy} onClick={() => void act('decline')}>Pass</button>
       </div>
       {offer.reason && <div className="dd-reason">{offer.calledAt && <time>{offer.calledAt}</time>}{offer.reason}</div>}
@@ -428,17 +440,52 @@ function OfferCall(props: { offer: TradeOfferView; onAction: () => void }): JSX.
 
 function Phone(props: { dd: DeadlineDayView; live: boolean; onAction: () => void }): JSX.Element {
   const { dd } = props
-  if (dd.incoming.length === 0) return <div className="dd-none">{props.live ? 'No calls. Put a name out and clubs call back as the clock runs.' : 'The phone has stopped.'}</div>
-  return <>{dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={props.onAction} />)}</>
+  const ended = dd.phoneEnds ?? []
+  return (
+    <>
+      {dd.incoming.length === 0 && <div className="dd-none">{!props.live ? 'The phone has stopped.' : ended.length > 0 ? 'Nobody on the line right now.' : 'No calls. Put a name out and clubs call back as the clock runs.'}</div>}
+      {dd.incoming.map((o) => <OfferCall key={o.offerId} offer={o} onAction={props.onAction} />)}
+      {ended.length > 0 && <div className="dd-ended">Calls that ended</div>}
+      {ended.map((e, i) => <div key={i} className={`dd-wire${e.fresh ? ' is-mine' : ''}`}><time>{e.label}</time><div>{e.text}</div></div>)}
+    </>
+  )
 }
 
 const term = (p: { rental: boolean; yearsRemaining: number; salary: number }): string =>
   `${p.rental ? 'Expiring' : `${p.yearsRemaining} years`}, ${fmtMoney(p.salary)}`
 
+/** How many faces stand above the list. */
+const BIG_NAMES = 6
+
+/** The biggest names on the block, by how good he is as the GM's own scouts see him (the list sorts by trade value, which is another thing). */
+export function bigNames(rows: readonly ShoppedPlayerView[]): ShoppedPlayerView[] {
+  return [...rows].sort((a, b) => b.overall - a.overall || b.salary - a.salary || (a.playerId < b.playerId ? -1 : 1)).slice(0, BIG_NAMES)
+}
+
+function BigName(props: { p: ShoppedPlayerView; live: boolean; onCall: () => void }): JSX.Element {
+  const { p } = props
+  const colour = useTeamColors(p.teamId)?.primary
+  return (
+    <div className={`dd-face${p.watching ? ' is-on' : ''}`} title={p.reasonLine}>
+      {props.live
+        ? <button aria-label={`Call about ${p.name}`} title="Open the trade desk with him asked for" onClick={props.onCall}><PlayerFace faceId={p.faceId} name={p.name} size={52} teamColor={colour} /></button>
+        : <PlayerFace faceId={p.faceId} name={p.name} size={52} teamColor={colour} />}
+      <b><PlayerLink playerId={p.playerId} name={p.name} /></b>
+      <span>{p.position}, {p.teamAbbr}</span>
+    </div>
+  )
+}
+
 function Market(props: { dd: DeadlineDayView; live: boolean; onWatch: (id: string, on: boolean) => void; onCall: (p: ShoppedPlayerView) => void }): JSX.Element {
   const sort = useTableSort(props.dd.shopped, SHOPPED_COLS, { key: null })
   if (props.dd.shopped.length === 0) return <div className="dd-none">Nobody has put a name out.</div>
   return (
+    <>
+    {props.dd.shopped.length > BIG_NAMES && (
+      <div className="dd-faces" role="group" aria-label="The biggest names on the market">
+        {bigNames(props.dd.shopped).map((p) => <BigName key={p.playerId} p={p} live={props.live} onCall={() => props.onCall(p)} />)}
+      </div>
+    )}
     <table className="table dd-market">
       <thead><tr><SortHeaders columns={SHOPPED_COLS} sortKey={sort.sortKey} dir={sort.dir} onSort={sort.sortBy} /><th /></tr></thead>
       <tbody>
@@ -463,6 +510,7 @@ function Market(props: { dd: DeadlineDayView; live: boolean; onWatch: (id: strin
         ))}
       </tbody>
     </table>
+    </>
   )
 }
 
@@ -609,7 +657,9 @@ export function DeadlineDayScreen(): JSX.Element {
   const tabs: Array<[Tab, string]> = [
     ['league', 'Around the league'], ['phone', 'Your phone'], ['market', 'The market'], ['names', 'Your names'], ['wire', 'The wire'],
   ]
-  const shown = tabs.filter(([t]) => t !== aside && (live || (t !== 'phone' && t !== 'names')))
+  const ended = dd.phoneEnds ?? []
+  const gone = ended.filter((e) => e.fresh)
+  const shown = tabs.filter(([t]) => t !== aside && (live || (t === 'phone' ? ended.length > 0 : t !== 'names')))
   const fallback: Tab = cast.deals.length > 0 || !live ? 'league' : question && dd.incoming.length > 1 ? 'phone' : 'market'
   const tab = moment.tab && shown.some(([t]) => t === moment.tab) ? moment.tab : fallback
   // Left to the assistant, the day is a summary: nothing interrupts it.
@@ -653,6 +703,12 @@ export function DeadlineDayScreen(): JSX.Element {
       {dd.glance && <Glance g={dd.glance} live={live} onTab={(t) => { moment.tab = t; redraw() }} />}
       <div className="dd-strips">
         <Warnings warnings={warnings} onMove={callAbout} />
+        {gone.length > 0 && (
+          <div className="dd-strip is-note">
+            <div>{gone[0]!.label}: {gone[0]!.text}{gone.length > 1 && <span className="muted"> And {gone.length - 1} more {gone.length === 2 ? 'call' : 'calls'} ended.</span>}</div>
+            {gone.length > 1 && aside !== 'phone' && tab !== 'phone' && <button className="btn btn-sm" onClick={() => { moment.tab = 'phone'; redraw() }}>See them</button>}
+          </div>
+        )}
         {clock.stoppedFor === 'lastCall' && dd.incoming.length > 0 && <div className="dd-strip"><div>The clock stopped at {clock.label}. Offers on your phone run out at the buzzer.</div></div>}
       </div>
       <div className="dd-main">
@@ -673,7 +729,8 @@ export function DeadlineDayScreen(): JSX.Element {
         </div>
         <div className="dd-right">
           {question
-            ? <Question key={question.id} q={question} room={room} busy={answering || actions.busy} onAnswer={(c) => void answer(question.id, c)} />
+            ? <Question key={question.id} q={question} room={room} busy={answering || actions.busy} onAnswer={(c) => void answer(question.id, c)}
+                onOpen={(give) => { if (question.offerId) nav.navigate('trades', { counterOffer: question.offerId }); else callAbout(question.playerId, question.teamId, give) }} />
             : <Idle room={room} dd={dd} clock={clock} />}
           {aside && (
             <div className={`dd-panel${aside === 'deals' ? ' dd-day-deals' : ''}`} style={{ flex: 1 }}>

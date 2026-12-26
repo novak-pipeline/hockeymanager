@@ -41,6 +41,40 @@ describe('the arms on the bench', () => {
     }
     expect(on).toBeGreaterThan(0)
   })
+  it('on the boards, turned to watch, he leans on one arm and the other hangs at his side, its elbow low', () => {
+    for (const turned of [-1.1, -0.8, 0.8, 1.1]) for (const gap of [0.4, 0.7]) {
+      const across = new THREE.Vector3(Math.sin(turned), 0, Math.cos(turned)), S = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+      r.root.updateMatrixWorld(true)
+      for (const h of ['L', 'R'] as const) S[h].setFromMatrixPosition(r.bones[`upperarm_${h}`].matrixWorld)
+      poseBenchArms(r, BENCH_ARMS.boards, { at: across.clone().multiplyScalar(gap + Math.max(S.L.dot(across), S.R.dot(across))).setY(S.L.y - 1), across })
+      const [on, off] = turned > 0 ? (['L', 'R'] as const) : (['R', 'L'] as const), a = read(r, on), b = read(r, off)
+      expect(a.W.y - S[on].y, `${turned} ${gap}`).toBeGreaterThan(-1.1)
+      expect(b.W.y - S[off].y, `${turned} ${gap}`).toBeLessThan(-1.5)
+      expect(b.E.y - S[off].y, `${turned} ${gap}`).toBeLessThan(-0.75)
+      // (on his side of the boards, not through the ledge: its middle to elbow and wrist)
+      const mid = gap + Math.max(S.L.dot(across), S.R.dot(across))
+      expect(mid - b.W.dot(across), `${turned} ${gap}`).toBeGreaterThan(0.6)
+      expect(mid - b.E.dot(across), `${turned} ${gap}`).toBeGreaterThan(0.6)
+      expect(Math.abs(b.E.x - S[off].x), `${turned} ${gap}`).toBeLessThan(0.4)
+    }
+  })
+  it('on the boards as he stands in the game (leaned over, his shoulders not level), the arms are clear of each other and one glove is on top', () => {
+    const q0 = r.bones.spine.quaternion.clone()
+    for (const turned of [-0.82, -0.65, 0.65, 0.82]) for (const tilt of [-0.4, 0, 0.4]) {
+      const across = new THREE.Vector3(Math.sin(turned), 0, Math.cos(turned)), S = { L: new THREE.Vector3(), R: new THREE.Vector3() }
+      r.bones.spine.quaternion.copy(q0).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.38, 0, tilt)))
+      r.root.updateMatrixWorld(true)
+      for (const h of ['L', 'R'] as const) S[h].setFromMatrixPosition(r.bones[`upperarm_${h}`].matrixWorld)
+      const at = across.clone().multiplyScalar(0.4 + Math.max(S.L.dot(across), S.R.dot(across))).setY((S.L.y + S.R.y) / 2 - 0.65)
+      poseBenchArms(r, BENCH_ARMS.boards, { at, across })
+      const arm = (h: 'L' | 'R'): THREE.Vector3[] => { const b = read(r, h), tip = b.W.clone().addScaledVector(b.W.clone().sub(b.E).normalize(), 0.45); return Array.from({ length: 21 }, (_, i) => b.E.clone().lerp(tip, i / 20)) }
+      const L = arm('L'), R = arm('R'), apart = Math.min(...L.flatMap((p) => R.map((q) => p.distanceTo(q))))
+      expect(apart, `apart ${turned} ${tilt}`).toBeGreaterThan(0.45)
+      const lead = turned > 0 ? 'L' : 'R'
+      expect(Math.abs(read(r, lead).W.y - at.y), `on top ${turned} ${tilt}`).toBeLessThan(0.1)
+    }
+    r.bones.spine.quaternion.copy(q0); r.root.updateMatrixWorld(true)
+  })
   it('on the boards, as he turns to watch the play, no glove flips from one place to another', () => {
     const jumps: string[] = []
     for (const gap of [0.4, 0.55, 0.7]) for (const h of ['L', 'R'] as const) {

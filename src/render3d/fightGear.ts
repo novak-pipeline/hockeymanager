@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { AthleteRig } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
+import { handSkin } from './handSkin'
 import { shortHand } from './officialHands'
 import { rigSection } from './rigSections'
 import { snugCuffs } from './swing'
@@ -27,7 +28,7 @@ export const wearsWhole = (rig: AthleteRig): boolean => !!(rig.mesh.skeleton as 
 /** Both fists in one mesh, where his gloves are in his bind pose, each hung on HIS hand: they go where the gloves went, to the inch. */
 export function fistsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry {
   const shape = shortHand('fist'), P = shape.getAttribute('position'), N = shape.getAttribute('normal'), C = shape.getAttribute('color'), n = P.count
-  const pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), col = new Float32Array(n * 6), bone = new Uint16Array(n * 8), weight = new Float32Array(n * 8)
+  const pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), col = new Float32Array(n * 6), own = new Float32Array(n * 8), bone = new Uint16Array(n * 8), weight = new Float32Array(n * 8)
   const v = new THREE.Vector3(), M = new THREE.Matrix4(), S = new THREE.Matrix4()
   ;(['Left', 'Right'] as const).forEach((side, s) => {
     const joint = (name: string): THREE.Vector3 => new THREE.Vector3(...f.joints[f.names.indexOf(side + name)]!)
@@ -39,6 +40,7 @@ export function fistsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry
     const hand = BONE_NAMES.length + f.names.indexOf(side + 'Hand')
     for (let i = 0; i < n; i++) {
       const from = s ? i - (i % 3) + (2 - (i % 3)) : i, to = s * n + i
+      own.set([P.getX(from), P.getY(from), P.getZ(from), 1], to * 4)
       v.fromBufferAttribute(P, from).applyMatrix4(M).toArray(pos, to * 3)
       v.fromBufferAttribute(N, from).transformDirection(M).toArray(nor, to * 3)
       v.fromBufferAttribute(C, from).toArray(col, to * 3)
@@ -49,6 +51,7 @@ export function fistsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  g.setAttribute('hand', new THREE.BufferAttribute(own, 4))
   g.setAttribute('skinIndex', new THREE.BufferAttribute(bone, 4))
   g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4))
   return g
@@ -59,7 +62,7 @@ const AROUND = 16
 
 /** Both forearms, from inside the fist to well up the sleeve: the fist ends at the wrist, and a loose cuff showed an empty sleeve. */
 export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry | null {
-  const pos: number[] = [], nor: number[] = [], col: number[] = [], bone: number[] = [], weight: number[] = [], index: number[] = []
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], own: number[] = [], bone: number[] = [], weight: number[] = [], index: number[] = []
   const at = (name: string): number => f.names.indexOf(name), p = new THREE.Vector3(), q = new THREE.Vector3()
   for (const side of ['Left', 'Right']) {
     const names = ['Hand', 'LowerArm', 'LowerArm_twist_01', 'IndexProximal', 'LittleProximal'].map((n) => at(side + n))
@@ -74,6 +77,7 @@ export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeome
         p.copy(wrist).addScaledVector(down, out).addScaledVector(thumb, c * wide).addScaledVector(palm, s * deep)
         q.copy(thumb).multiplyScalar(c / wide).addScaledVector(palm, s / deep).normalize()
         pos.push(p.x, p.y, p.z); nor.push(q.x, q.y, q.z); col.push(1, 1, 1)
+        own.push(c * wide / SIZE, (OUT - out) / SIZE, (side === 'Left' ? s : -s) * deep / SIZE, 0) // (the hand's own space goes on up the arm)
         bone.push(BONE_NAMES.length + names[0]!, BONE_NAMES.length + names[2]!, 0, 0); weight.push(hand, 1 - hand, 0, 0)
         if (!r) continue
         const j = first + r * AROUND + k, l = first + r * AROUND + ((k + 1) % AROUND)
@@ -85,6 +89,7 @@ export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeome
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  g.setAttribute('hand', new THREE.Float32BufferAttribute(own, 4))
   g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(bone, 4))
   g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weight, 4))
   g.setIndex(index)
@@ -100,7 +105,7 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
     const f = (rig.mesh.skeleton as Follows).follow!
     let shape = shapes.get(f)
     if (!shape) shapes.set(f, (shape = { fists: fistsOn(f), arms: forearmsOn(f) }))
-    const skin = b?.skin ?? new THREE.MeshStandardMaterial({ roughness: 0.77, vertexColors: true })
+    const skin = b?.skin ?? handSkin()
     b?.cut.dispose()
     let fists = b?.fists
     if (!fists) {

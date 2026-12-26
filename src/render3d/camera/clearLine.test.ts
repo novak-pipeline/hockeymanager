@@ -4,7 +4,7 @@ import type { CamPose } from './project'
 import type { GameStream } from '@domain'
 import { officialCalls } from '../officialSignals'
 import { callerCost, signal, signalDuration } from '../signalMotion'
-import { penaltySignalS, stoppageReplays } from '../../render2d/broadcast/replayPackage'
+import { penaltyCalls, penaltySignalS, stoppageReplays } from '../../render2d/broadcast/replayPackage'
 import { describe, expect, it } from 'vitest'
 import { behindHim, ClearLine, inTheWay, nearLens, LATER_S, onHisWay, type Mover } from './clearLine'
 import { boxDoorStand, clearSide, faceSide, lowDotPose, pastLinesman, keepsTheLine, SEATED, seatedFor, seatedPush, seatedStand, sideDotPose, signFacing, StandCamera } from './directorCams'
@@ -115,10 +115,13 @@ describe('a clear line to the man the shot is about', () => {
         { type: 'faceoff', period: 1, t: 50 + gap, pos: { x: 0, y: 0 } },
       ] as unknown as GameStream
       const call = officialCalls(ev).find((q) => q.kind === 'penalty')!
-      expect(signalDuration(call)).toBe(penaltySignalS(gap))
-      expect(signal(call, 50.001 + penaltySignalS(gap), false)).toBeNull()
+      // (his sign starts a moment after the whistle: the foul is looked at first; what is left of the stoppage decides its length)
+      const late = [...penaltyCalls(ev).values()][0]!.signAt - 50
+      expect(late).toBeLessThan(0.2)
+      expect(signalDuration(call)).toBe(penaltySignalS(gap - late))
+      expect(signal(call, 50.001 + late + signalDuration(call), false)).toBeNull()
       expect(signal(call, 51.7, false)!.weight).toBe(1)
-      for (const r of stoppageReplays(ev)) expect(r.startAt).toBeGreaterThanOrEqual(50 + signalDuration(call))
+      for (const r of stoppageReplays(ev)) expect(r.startAt).toBeGreaterThanOrEqual(call.t + signalDuration(call))
       if (gap > 12) expect(stoppageReplays(ev)).toHaveLength(1)
     }
   })

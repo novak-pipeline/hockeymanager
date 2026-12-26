@@ -1189,6 +1189,10 @@ function ProposeTab(props: {
               Countering <b>{seededName}</b>'s offer — every player and pick they proposed is already
               on the board. Adjust what you like and send it back.
             </>
+          ) : props.seed!.myPlayerIds.length + props.seed!.myPickIds.length > 0 ? (
+            <>
+              A suggested deal with <b>{seededName}</b> is on the board below. Nothing has been sent. Change it, then send it yourself.
+            </>
           ) : (
             <>
               Enquiring with <b>{seededName}</b> — the man you clicked is already asked for.
@@ -1364,7 +1368,9 @@ function ProposeTab(props: {
           </button>
           {hasSelections && (
             <span className="muted" style={{ fontSize: 11 }}>
-              They'll take a day or two to weigh it — expect an acceptance, a counter, or a pass by inbox.
+              {data.deadlineLive
+                ? 'It is deadline day: they answer at once.'
+                : "They'll take a day or two to weigh it — expect an acceptance, a counter, or a pass by inbox."}
             </span>
           )}
         </div>

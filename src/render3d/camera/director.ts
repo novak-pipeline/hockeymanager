@@ -23,7 +23,7 @@
  */
 import type { GameStream } from '@domain'
 import { MatchTimeline, type PosSnapshot } from '@render2d/timeline'
-import { penaltySignalS, stoppageReplays, type StoppageReplay } from '@render2d/broadcast/replayPackage'
+import { stoppageReplays, type StoppageReplay } from '@render2d/broadcast/replayPackage'
 import { mulberry32 } from '../rng'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { HelmetCamera } from './helmet'
@@ -33,7 +33,7 @@ import { comingStand } from './comingHome'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
 import { BENCH_RIDE, bowlX, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
-import { READ, readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
+import { foulBeat, READ, readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
 
 /** The full-screen shot of the crowd after a goal: off for good while the crowd stays dark (judged twice: 2 s of nearly black picture; the last time 2026-12-24 on the new crowd). */
 const CROWD_SHOT: boolean = false
@@ -342,7 +342,7 @@ export class Director {
           if (!free(from, to, w.rest) || g.fights.some((q) => from < q.to && to > q.from)) continue
           // never out of it and into a whistle: a stoppage inside the last second keeps it on until then
           const stop = g.stops.find((q) => q.from > from && q.from < to + 1)
-          if (stop) to = Math.min(Math.max(to, stop.from + (stop.why === 'goal' ? 1.11 : 0.4)), stop.from + 1.11)
+          if (stop) to = stop.pens.length ? stop.from + foulBeat(stop) : Math.min(Math.max(to, stop.from + (stop.why === 'goal' ? 1.11 : 0.4)), stop.from + 1.11)
           out.push({ from, to, view: v.view, why: v.why ?? w.why, live: true })
           break
         }
@@ -400,12 +400,13 @@ export class Director {
       else if (penalty) {
         const until = P.liveCuts ? stopBy : Math.min(st.to - DRAW_SHOT.to - 4.1 - 1e-6, st.from + PENALTY_SHOWN_S)
         // (all of the referee's signal, before the man himself or a replay)
-        const signed = penalty.t + penaltySignalS(st.to - penalty.t)
+        const signed = penalty.signed
         // (a replay's wipe comes in over him: the next shot flashed up under it; the man still gets his 2.4 s)
         const wiped = this.replays.some((r) => Math.abs(r.whistleAt - st.from) < 0.5) ? Math.max(0, Math.min(WIPE_COVER_S, until - 2.4 - 1e-3 - signed)) : 0
         const b = Math.min(signed + wiped, stopBy)
         // (from outside: out of his own helmet the raised arm covered the lens, and the shot was cut away after 0.3 s)
-        put(penalty.t, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
+        // (never on the whistle: first the foul itself, FOUL_SHOWN_S)
+        put(penalty.cutAt, b, { cam: 'man', end: 1, x: 0, z: 0, who: REF_EYES }, 'penalty: the referee\'s arm and signal')
         // (a second or two of nothing before the draw's shot: he is held until it)
         const played = st.to - st.from < PENALTY_SHOWN_S + BEFORE_DROP_S + 3
         const last = played ? until : Math.min(until, stopBy)
@@ -633,7 +634,7 @@ export class Director {
       let to = f.to
       // (into the whistle, not out of it and then a whistle; what comes after a penalty or a fight has its own shot from the first moment)
       const stop = g.stops.find((q) => q.from > a && q.from < to + 1)
-      if (stop) to = stop.from + (stop.why === 'goal' ? 1.11 : stop.pens.length || stop.fight || stop.why === 'periodEnd' ? 0 : Math.min(0.4, Math.max(0, stop.to - stop.from)))
+      if (stop) to = stop.from + (stop.why === 'goal' ? 1.11 : stop.pens.length ? foulBeat(stop) : stop.fight || stop.why === 'periodEnd' ? 0 : Math.min(0.4, Math.max(0, stop.to - stop.from)))
       if (to - a >= c.min) return { from: a, to }
     }
     return null
