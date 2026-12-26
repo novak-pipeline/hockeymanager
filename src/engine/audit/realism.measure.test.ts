@@ -13,6 +13,7 @@ import type { GameEvent, Player, PlayerId, Position, Team } from '@domain'
 import { generateLeague } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { analyzeGame } from '@engine/analysis/analyze'
+import { attackRead } from '@engine/analysis/attackRead'
 import { oddPlay } from '@engine/analysis/oddPlay'
 import { lookSplit, slotLooks } from '@engine/analysis/slotLook'
 import { judgeSpecialTeams } from '@engine/analysis/specialTeams'
@@ -167,6 +168,41 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
   r.lookShot = s.by.shot
   r.lookBack = s.by['pass back']
   r.lookWasted = s.wasted
+  // what the attack decides (Max's reel, 2026-12-25, part A)
+  const ar = attackRead(out.stream)
+  for (const k of ['bx', 'bxShot', 'bxGood', 'bxOther', 'bxOut', 'bxLost', 'bxHigh', 'bxHighShot', 'bxClear', 'bxClearShot', 'bxS', 'hw', 'hwPoint', 'hwSlot', 'hwDoor', 'hwSlotOk', 'hwDoorOk', 'pt', 'ptDeep', 'ptShot', 'ptLost', 'ptIn']) r[k] = 0
+  for (const b of ar.box) {
+    inc('bx'); inc('bxS', b.holdS)
+    inc(({ shot: 'bxShot', 'good pass': 'bxGood', 'other pass': 'bxOther', 'carried out': 'bxOut', lost: 'bxLost' })[b.end])
+    if (b.high) { inc('bxHigh'); if (b.end === 'shot') inc('bxHighShot') }
+    if (b.clear) { inc('bxClear'); if (b.end === 'shot') inc('bxClearShot') }
+  }
+  r.feeds = r.feedsFree = 0
+  for (const h of ar.wall) if (!h.pp && h.to === 'slot') { r.feeds++; if (h.room >= 9) r.feedsFree++ }
+  for (const h of ar.wall) if (!h.pp) {
+    inc('hw')
+    if (h.to === 'point') inc('hwPoint')
+    if (h.to === 'slot') { inc('hwSlot'); if (h.ok) inc('hwSlotOk') }
+    if (h.to === 'back door') { inc('hwDoor'); if (h.ok) inc('hwDoorOk') }
+  }
+  for (const p of ar.point) { inc('pt'); if (p.end !== 'pass') inc(({ deep: 'ptDeep', shot: 'ptShot', lost: 'ptLost', 'carried in': 'ptIn' })[p.end]) }
+  r.sentDeep = ar.sentDeep
+  r.passOk = ar.completed
+  r.passPicked = ar.picked
+  r.passNobody = ar.nobody.length
+  r.passPast = ar.nobody.filter((n) => n.past).length
+  r.holds3 = ar.holds.length
+  r.holds3stood = ar.holds.filter((h) => h.stood).length
+  r.dzMid = ar.dzMiddle
+  r.dzMidLost = ar.dzMiddleLost
+  r.offCarried = ar.offsideCarried
+  r.offOther = ar.offsideOther
+  // where the unblocked shots come from (analysis of the NHL's play-by-play, 60 games of 2023-24, a team-game: slot 12.3, wide 8.3, 30-55 ft 16.1, out 7.4)
+  r.sfSlot = r.sfWide = r.sfMid = r.sfOut = 0
+  for (const e of out.stream) if (e.type === 'shot' || e.type === 'missedShot') {
+    const dx = 89 - Math.abs(e.from.x) * 100, dy = Math.abs(e.from.y) * 42.5, d = Math.hypot(dx, dy)
+    inc(d >= 55 ? 'sfOut' : d >= 30 ? 'sfMid' : dy <= dx ? 'sfSlot' : 'sfWide')
+  }
   return r
 }
 
@@ -250,7 +286,17 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['faceoffs / game', k('faceoff'), () => 1], ['icings / game', k('icing'), () => 1], ['goalie freezes / game', k('freeze'), () => 1], ['penalties / team', k('penalty'), two],
     ['top line min', k('toiTopF'), two], ['top pair min', k('toiTopD'), two], ['OZ share', k('oz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)], ['NZ share', k('nz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)],
     ['slot looks / game', k('looks'), () => 1], ['  shot', k('lookShot'), k('looks')], ['  passed back', k('lookBack'), k('looks')], ['  wasted', k('lookWasted'), k('looks')],
-    ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1],
+    ['open in the box / game', k('bx'), () => 1], ['  shot', k('bxShot'), k('bx')], ['  a better pass', k('bxGood'), k('bx')], ['  another pass', k('bxOther'), k('bx')], ['  carried out', k('bxOut'), k('bx')], ['  lost', k('bxLost'), k('bx')],
+    ['  shot, lane clear', k('bxClearShot'), k('bxClear')], ['  above 35 ft / game', k('bxHigh'), () => 1], ['  shot, above 35 ft', k('bxHighShot'), k('bxHigh')], ['  held, s', k('bxS'), k('bx')],
+    ['shots from the slot / team', k('sfSlot'), two], ['  in close but wide', k('sfWide'), two], ['  30-55 ft', k('sfMid'), two], ['  55 ft and out', k('sfOut'), two],
+    ['half-wall passes / game (EV)', k('hw'), () => 1], ['  to the point', k('hwPoint'), k('hw')], ['  to the slot', k('hwSlot'), k('hw')], ['  back door', k('hwDoor'), k('hw')], ['  slot ones completed', k('hwSlotOk'), k('hwSlot')], ['  back door completed', k('hwDoorOk'), k('hwDoor')],
+    ['held 3 s at the line / game', k('pt'), () => 1], ['  then deep', k('ptDeep'), k('pt')], ['  then a shot', k('ptShot'), k('pt')], ['  then lost', k('ptLost'), k('pt')],
+    ['sent deep from the line / game', k('sentDeep'), () => 1],
+    ['dump-ins, clears apart', (r) => (r.entDump ?? 0) - (r.entClear ?? 0), (r) => (r.entries ?? 0) - (r.entClear ?? 0)],
+    ['offsides carried / game', k('offCarried'), () => 1], ['offsides, other / game', k('offOther'), () => 1],
+    ['passes / game', k('passes'), () => 1], ['  completed', k('passOk'), k('passes')], ['  picked off', k('passPicked'), k('passes')], ['  to nobody / game', k('passNobody'), () => 1], ['  run past him / game', k('passPast'), () => 1],
+    ['held 3 s, a man on him / game', k('holds3'), () => 1], ['  hardly moving', k('holds3stood'), k('holds3')], ['own middle, covered / game', k('dzMid'), () => 1], ['  not completed', k('dzMidLost'), k('dzMid')],
+    ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1], ['half wall to the slot (EV) / game', k('feeds'), () => 1], ['  to a man with 9 ft of room', k('feedsFree'), k('feeds')],
   ]
   const lines = [`${'games'.padEnd(32)}${groups.map((g) => String(g.length).padEnd(20)).join('')}`]
   for (const [name, a, b] of rows) lines.push(name.padEnd(32) + groups.map((g) => ratio(g, a, b).padEnd(20)).join(''))
