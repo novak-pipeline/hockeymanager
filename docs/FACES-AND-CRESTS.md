@@ -444,5 +444,5 @@ head is put together from plain traits the data already has or the modder writes
 colour, beard, and heavy or lean from height and weight, on one of a dozen general head shapes picked by his id. That is no likeness of a
 real person, and none is claimed. Missing traits: chosen by id, the same man for good.
 
-**The eight** are in `cast.py` (`PILOT`): ages 19 to 38, tones 0 to 7, five with beard or moustache, a goalie, lean to very big. Run `make-pool.py run --pilot`, then
+**The eight** are in `cast.py` (`PILOT`): ages 19 to 38, tones 0 to 7, four with beard or moustache and two with stubble, a goalie, lean to very big. Run `make-pool.py run --pilot`, then
 `fronts --who p1,p2,p3,p4,p5,p6,p7,p8`. The full pool waits until Max likes them.
