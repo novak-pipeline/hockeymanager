@@ -1,5 +1,5 @@
 /** The club one level under the farm, played through a career on the shipped fictional league. */
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Player, PlayerId, Team } from '@domain'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import { ratedOverall } from '@engine/ratings/composites'
@@ -16,9 +16,14 @@ interface Inside {
   worldSim: { gp: Map<PlayerId, number> }
 }
 
+// Off in the game (Career.secondAffiliates); these tests keep it working.
+beforeAll(() => { Career.secondAffiliates = true })
+afterAll(() => { Career.secondAffiliates = false })
+
 describe('the club one level under the farm', () => {
   const data = generateFictionalWorld({ seed: 77 })
   const user = data.teams.get(data.league.teams[4]!)!
+  Career.secondAffiliates = true // the career is built before any hook runs
   const career = new Career(data, 77, user.id)
   const inside = career as unknown as Inside
   const farm = data.teams.get(user.affiliateId!)!
@@ -128,5 +133,18 @@ describe('the farm dresses its best men', () => {
     expect(inside.lowerIdeas().some((x) => x.move === 'down' && x.p.id === best.id)).toBe(false)
     inside.freshenFarmLines()
     expect(farm.lines.defensePairs.flat()).toContain(best.id)
+  }, 120_000)
+})
+
+describe('in the game as it ships', () => {
+  it('no club has a second affiliate, and nobody can be sent a level under the farm', () => {
+    Career.secondAffiliates = false
+    const data = generateFictionalWorld({ seed: 79 })
+    const user = data.teams.get(data.league.teams[1]!)!
+    const career = new Career(data, 79, user.id)
+    expect(data.league.teams.every((id) => data.teams.get(id)!.lowerAffiliateId === undefined)).toBe(true)
+    const kid = data.teams.get(user.affiliateId!)!.roster[0]!
+    expect(career.sendLower(kid as string).ok).toBe(false)
+    Career.secondAffiliates = true
   }, 120_000)
 })

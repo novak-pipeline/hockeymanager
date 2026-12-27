@@ -1,5 +1,7 @@
 # The second affiliate: a club one level under the farm
 
+**Off since 27 December 2026 (Max): `Career.secondAffiliates` is false in the game. The tests keep it working.**
+
 Asked for by Max on 27 December 2026: "affiliate clubs (one below our AHL team)". The rules and their sources are in
 `docs/FARM-SYSTEM.md`, "One level below the farm".
 

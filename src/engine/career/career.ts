@@ -4501,8 +4501,14 @@ export class Career {
 
   /* ──────────── one level below the farm (engine/league/lowerFarm.ts) ──────────── */
 
+  /**
+   * Off since 27 December 2026: Max doesn't want clubs sharing a second affiliate, or think one is needed. With it off
+   * no club has one, and everything below sleeps. The tests turn it on, so it still works if he wants it back.
+   */
+  static secondAffiliates = false
+
   private lowerComp(): Competition | undefined {
-    return lowerLeague(this.data.league.competitions)
+    return Career.secondAffiliates ? lowerLeague(this.data.league.competitions) : undefined
   }
 
   private isLowerMan(p: Player | undefined): p is Player & { lowerFarm: NonNullable<Player['lowerFarm']> } {
@@ -4521,7 +4527,12 @@ export class Career {
    * the calendar it has.
    */
   private setUpLowerFarms(): void {
-    const comp = this.lowerComp()
+    const comp = lowerLeague(this.data.league.competitions)
+    if (!Career.secondAffiliates) {
+      for (const id of this.data.league.teams) delete this.data.teams.get(id)?.lowerAffiliateId
+      if (comp) this.spreadFarmCalendars(comp)
+      return
+    }
     if (!comp) return
     const bigs = this.data.league.teams.map((id) => this.data.teams.get(id)).filter((t): t is Team => !!t && !!t.affiliateId)
     const lowers = comp.teamIds.map((id) => this.data.teams.get(id)).filter((t): t is Team => !!t)

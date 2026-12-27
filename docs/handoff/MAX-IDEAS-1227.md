@@ -96,4 +96,11 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - "and remove the messages from mom": DONE ccb4a139, older saves lose the thread.
 - "allow players to select different jersey designs as well in the jersey editor, like different paterns": DONE 2ebe6cec (28 patterns, 16 designs, picked from pictures).
 - "did you sort out the proper history and bio writing / hall of fame stuff": bios, plaques and record book are in the game since the morning. Read on Max's save: true and readable; "has won ... in 2030" fixed. Left: great players from before the save have club records only.
-- Second affiliate: c7a23046 merged, Farm tab looked at in summer and in season on the save. Found there: farm coaches never changed a drawn lineup, so a better man sent down never played; now weekly (freshenFarmLines). Slot shooting: c29d3c36, not to merge before its gate.
+- Second affiliate: c7a23046 merged, Farm tab looked at in summer and in season on the save. Found there: farm coaches never changed a drawn lineup, so a better man sent down never played; now weekly (freshenFarmLines). Slot shooting: c29d3c36, not to merge before its gate. Switched off the same evening, see the end.
+
+## Max's answers, 27 December evening
+
+- **Second affiliate: OFF** (`Career.secondAffiliates`). Clubs shouldn't share one, and Max doubts one is needed at all. What matters: prospects go to college if they choose, and maybe the GM gets a little more say. Today: each summer his drafted kids weigh several schools and clubs, the GM tells each which he prefers (In the System), the kid decides. More say = open idea, not decided.
+- Kept from that work: farm coaches dress their best men weekly, farm leagues play over the whole season.
+- **Steam page: not "The Lift".** Polished hero images made with an AI model, with real gameplay pictures alongside. Rules: text-only prompts or our own original art, never the bought model or its renders, no real players, names or logos; tick Steam's AI disclosure.
+- **Google GNM test approved** (54 MB head model, 33 MB face reader, in K:/facegen-lab/gnm). After the pilot of eight.
