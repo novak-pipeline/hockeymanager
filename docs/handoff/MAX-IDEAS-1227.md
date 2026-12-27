@@ -42,10 +42,15 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - [ ] M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
 - [ ] M5 "any other things players may want to do": suggestions for Max to pick from, not built.
 
-## Who has what (night of 27 December; brief: scratchpad BRIEF.md; base 63c2ce12)
-- RUNNING: L1-L5 agent a1b84997; C1-C4 a9b71255; P1-P3 a9d19120; H1 a99bf146; S1 job 3 (a0707e84). Jobs 8 (hats) and 5 (cameras) are finishing theirs; jobs 9 and 10 run on.
-- NEXT, as these finish: T1 phone and texts · M2 fantasy draft, M4 what league rules lack, M3 promotion and relegation · O1 office · M1 custom jersey mods with O3 classic look · O2 sounds (plan and list of what is missing first; never played on this PC).
-- Merge each when green (chain.sh; engine changes also suite8.sh), then the normal game while Max's game is closed.
+## State at 06:25, 27 December
+- Full test set of the first batch (9e02511a): green but for three tests that were wrong or out of time, all put right (World Juniors: a real old fault, fixed).
+- RUNNING: the full set on **d5e28916** (everything ticked above, hats, cameras, near fans, carrier's stance, trades, units by position). Green and Max's game closed:
+  fresh backup of the saves, `merge --ff-only d5e28916` in the main checkout, build, smokeMain, gpu-fallback.json absent. Then tell Max what is in.
+- Agents: a99bf146 H1 history (finishing) · a33444c2 M2 M4 M3 modes · af0dc51c T1 phone · a9d19120 second round on the Cup and the banner · a0707e84 S1 sticks at the draw ·
+  a17ed569 lurches · adfe3476 stick-foul cost (98b32b1a, waits for its last tests; check that its test's line for slashes is fair) · a40b5bad offsides and slot (last 60 games).
+- NEXT: O1 office · M1 jerseys with O3 classic look · O2 sounds. The 5-hour usage was at 79 % at 06:22 (new window 07:20): start nothing new before that.
+- Asked Max (their save): the doubled first-round pick, keep or remove; reopen the GM's contract talk or leave it. Also: is 782 right for a legend's Silver Holo; the pace of sets.
+- Small: the lottery's order list cuts off "from ..." in rows 2 to 9; the yearly recap names no lottery winner when the pick was traded; playoff nights spread (about four series a night).
 
 ## Card ideas for Max to pick from (C4, not built)
 A framed card on the Office wall · a rookie card packed away and opened again in ten years · players react to their own card, sign one if they like you ·
