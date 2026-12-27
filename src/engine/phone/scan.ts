@@ -206,6 +206,8 @@ export function phoneDay(st: PhoneState, host: PhoneHost, world: () => PhoneWorl
   const gap = since(st, '*', host.today)
   if (gap < GAP_SOON) return
   const w = world()
+  // He is back on the ice: his text from the press box needs no answer any more.
+  for (const t of st.talks) if (t.story === 'hurt' && t.state === 'mine' && w.men.some((m) => m.id === t.f.playerId && !m.hurt)) { t.state = 'done'; t.options = [] }
   if (!w.men.some((m) => m.id === st.favourite) && !st.gone.some((g) => g.id === st.favourite && dayGap(g.on, host.today) <= 10)) pickFavourite(st, w)
   const take = (c: Candidate): boolean => {
     if (!allowed(st, c.story) || !may(st, c, host.today)) return false

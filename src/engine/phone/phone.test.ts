@@ -144,6 +144,14 @@ describe('phone talks', () => {
     expect(topicsFor(st, hurt, 'gm:t9')).toEqual([])
     expect(contacts(st, hurt).every((c) => c.topics.length > 0)).toBe(true)
   })
+  it('closes a text from the press box once the man plays again', () => {
+    const st = { ...emptyPhone(), lastTick: START, reach: 'urgent' as const }
+    const t = receive(st, host(START), 'hurt', 'player:1', base)!
+    phoneDay(st, host(addDays(START, 1)), () => world(addDays(START, 1), { men: [man('1', { hurt: { what: 'x', days: 2, total: 12 } })] }))
+    expect(t.state).toBe('mine')
+    phoneDay(st, host(addDays(START, 2)), () => world(addDays(START, 2)))
+    expect(t.state).toBe('done')
+  })
   it('says when something was said', () => {
     expect(whenSaid('2030-11-02', '2031-01-20')).toBe('in November')
     expect(whenSaid('2030-01-02', '2031-01-20')).toBe('last year')

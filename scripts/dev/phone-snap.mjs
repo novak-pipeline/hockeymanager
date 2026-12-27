@@ -45,11 +45,24 @@ try {
   await win.waitForSelector('.title-menu', { timeout: 90000 })
   await win.click('.title-item:has-text("Load career")')
   await win.locator('.savemgr-row button:has-text("Load")').first().click({ timeout: 20000 })
-  await win.waitForSelector('text=Continue', { timeout: 300000 })
+  await win.locator('nav button, aside button').filter({ hasText: /^Phone/ }).first().waitFor({ timeout: 300000 })
   await win.waitForTimeout(6000)
   await snap('home')
   await win.keyboard.press('Escape')
-  await win.locator('button:has-text("Phone"), a:has-text("Phone")').first().click({ timeout: 8000 })
+  await win.waitForTimeout(2500)
+  await snap('home-strip')
+  if (await win.locator('.phone-strip').count()) {
+    // Pick up, say the first thing twice: the strip carries the whole call.
+    for (const step of ['picked-up', 'said-1', 'said-2']) {
+      const b = win.locator('.phone-strip button').first()
+      if (!await b.count()) break
+      await b.click({ timeout: 4000 }).catch(() => {})
+      await win.waitForTimeout(1500)
+      await snap(`strip-${step}`)
+    }
+    await win.keyboard.press('Escape')
+  }
+  await win.locator('nav button, aside button').filter({ hasText: /^Phone/ }).first().click({ timeout: 8000 })
   await win.waitForSelector('[data-testid="phone-screen"]', { timeout: 20000 })
   await snap('phone')
   const rows = win.locator('.phone-rows button')

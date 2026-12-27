@@ -54,9 +54,9 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'home', label: t('nav.home'), icon: 'home', section: 'overview', screen: 'dashboard', match: ['dashboard', 'staffMeeting'],
       subTabs: [{ id: 'dashboard', label: t('nav.overview') }, { id: 'staffMeeting', label: t('nav.staffMeeting') }] },
     { id: 'inbox', label: t('nav.inbox'), icon: 'inbox', section: 'overview', screen: 'inbox', match: ['inbox'], badge: 'unread' },
-    { id: 'phone', label: t('nav.phone'), icon: 'phone', section: 'overview', screen: 'phone', match: ['phone'], badge: 'phone' },
     ...summer,
     ...spring,
+    { id: 'phone', label: t('nav.phone'), icon: 'phone', section: 'overview', screen: 'phone', match: ['phone'], badge: 'phone' },
     // Playtest #9 — the Feed used to be a SUB-TAB of the Inbox, which framed it
     // as exactly the thing it must not be: a second inbox. It isn't your mail;
     // it's the league talking, and you browse it because you want to, not

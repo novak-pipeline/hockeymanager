@@ -141,7 +141,7 @@ export const STORIES: Story[] = [
     { id: 'thanks', tone: 'straight', say: L.ROOM_ME_THANKS, reply: L.ROOM_RE_THANKS },
   ] } } },
   { id: 'kid', medium: 'text', weight: 'work', lapse: 8, every: 25, everyMan: 40, steps: { start: { say: [{ pool: L.KID_OPEN }], options: KID_OPTIONS }, after: { options: KID_OPTIONS.filter((o) => o.id !== 'why') } } },
-  { id: 'kidAsk', medium: 'text', weight: 'work', lapse: 8, every: 0, everyMan: 21, mine: { label: 'Ask him for a name', say: L.KID_ASK, wait: 1 }, steps: { start: { say: [{ pool: (f) => L.KID_OPEN.filter((x) => !/You want to hear/.test(x.text) && (!!f.playing || !/rink|tomorrow/.test(x.text))) }], options: KID_OPTIONS }, after: { options: KID_OPTIONS.filter((o) => o.id !== 'why') } } },
+  { id: 'kidAsk', medium: 'text', weight: 'work', lapse: 8, every: 0, everyMan: 21, mine: { label: 'Ask for a name', say: L.KID_ASK, wait: 1 }, steps: { start: { say: [{ pool: (f) => L.KID_OPEN.filter((x) => !/You want to hear/.test(x.text) && (!!f.playing || !/rink|tomorrow/.test(x.text))) }], options: KID_OPTIONS }, after: { options: KID_OPTIONS.filter((o) => o.id !== 'why') } } },
   { id: 'ownWin', medium: 'text', weight: 'work', lapse: 5, every: 45, everyMan: 45, steps: { start: { say: [{ pool: L.OWNWIN_OPEN }], options: [
     { id: 'share', tone: 'warm', say: L.OWNWIN_ME_SHARE, reply: L.OWNWIN_RE_SHARE, fx: () => [{ k: 'room', d: 2 }] },
     { id: 'calm', tone: 'straight', say: L.OWNWIN_ME_HUMBLE, reply: L.OWNWIN_RE_HUMBLE, fx: () => [{ k: 'board', patience: 1 }] },
@@ -152,7 +152,7 @@ export const STORIES: Story[] = [
     { id: 'own', tone: 'warm', say: L.OWNLOSS_ME_OWN, reply: L.OWNLOSS_RE_OWN, fx: () => [{ k: 'board', patience: 1 }, { k: 'room', d: 1 }] },
     { id: 'blame', tone: 'cold', say: L.OWNLOSS_ME_BLAME, reply: L.OWNLOSS_RE_BLAME, fx: () => [{ k: 'board', confidence: -1 }] },
   ] } } },
-  { id: 'how', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 30, mine: { label: 'Ask if he is happy with the club', say: L.HOW_ME, wait: 1, fx: () => [{ k: 'board', patience: 1 }] }, steps: { start: { say: [{ pool: L.HOW_RE }], options: [] } } },
+  { id: 'how', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 30, mine: { label: 'Ask about the state of the club', say: L.HOW_ME, wait: 1, fx: () => [{ k: 'board', patience: 1 }] }, steps: { start: { say: [{ pool: L.HOW_RE }], options: [] } } },
   { id: 'skid', medium: 'text', weight: 'answer', lapse: 4, every: 21, everyMan: 21, steps: { start: { say: [{ by: 'coach', pool: L.SKID_COACH }, { by: 'agm', pool: L.SKID_AGM }, { by: 'coach', pool: L.SKID_COACH2 }], options: [
     { id: 'rest', tone: 'warm', by: 'coach', say: L.SKID_ME_REST, reply: L.SKID_RE_REST, fx: () => [{ k: 'practice', focus: 'recovery' }, { k: 'room', d: 1 }] },
     { id: 'work', tone: 'push', by: 'coach', say: L.SKID_ME_WORK, reply: L.SKID_RE_WORK, fx: () => [{ k: 'practice', focus: 'defense' }, { k: 'room', d: -1 }] },

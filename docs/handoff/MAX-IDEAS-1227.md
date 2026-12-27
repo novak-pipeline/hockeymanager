@@ -16,7 +16,7 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 ## Money and people
 - [ ] L4 "if a team wins a cup players will expect a bit more money (within reason) next contract. winning should raise players market value a bit"
 - [ ] L5 "player that plans on retiring reach out to you first, with option to give them a job but its not guaranteed they will want one in retirement"
-- [ ] T1 "phone call / texting revamp"
+- [x] T1 "phone call / texting revamp": docs/PHONE.md; one season measured on the save copy and on the fictional league
 
 ## Playoffs and the Cup
 - [ ] P1 "playoff polish / special things, ceremony, handshakes after a series (even if only viewing key moments)"
