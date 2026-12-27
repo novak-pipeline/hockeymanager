@@ -189,3 +189,17 @@ describe('ActionLayer', () => {
     expect(L.bodyBusy()).toBe(0)
   })
 })
+
+it('a hold he has had all along is on him whole from the first picture, and lets go as any other', () => {
+  const clips = new Map(['hold_two', 'hold_carry'].map(n => [n, constClip(n, [], 0, 1)]))
+  const faded = new ActionLayer(clips), had = new ActionLayer(clips)
+  faded.play('hold_two')
+  had.play('hold_two', { settled: true })
+  expect(faded.skatingHold()).toBe(0)
+  expect(had.skatingHold()).toBe(1)
+  had.update(1 / 60)
+  expect(had.skatingHold()).toBe(1)
+  had.stop()
+  had.update(CLIPS.hold_two!.fadeOut / 2)
+  expect(had.skatingHold()).toBeCloseTo(0.5)
+})
