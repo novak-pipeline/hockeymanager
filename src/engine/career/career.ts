@@ -484,7 +484,7 @@ import {
 } from './staffRoom'
 import { buildPoAsk, PO_ASK_MAX, poMemories, poOpening, poReactions, settlePo, soreLoser, type PoCall, type PoFacts, type PoLine, type PoMoment, type PoPicture } from './playoffRoom'
 import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '../league/matchup'
-import { INJURY_NOUN_BY_DESCRIPTION } from '../league/condition'
+import { INJURY_NOUN_BY_DESCRIPTION, TIRED_FATIGUE } from '../league/condition'
 import { spoken, type PitchEvidence, type TakeCallback } from './meetingTakes'
 import {
   SCOUT_ASK_MAX, SCOUT_CALLS_KEPT, buildLookAsk, buildProAsk, buildSplitAsk, ord, scoutCallRecord, scoutOpening, scoutReads, settleLook, settlePro, settleSplit, splitEnds,
@@ -7250,7 +7250,7 @@ export class Career {
           const t = this.totals.get(p.id); const gp = this.gp.get(p.id) ?? 0
           if (gp > 0) add('season', p.position === 'G' ? `${plural(gp, 'game')}, ${plural(t?.saves ?? 0, 'save')}` : `${plural(gp, 'game')}, ${plural(t?.goals ?? 0, 'goal')}, ${plural(t?.assists ?? 0, 'assist')}`)
           const left = p.contract.yearsRemaining
-          if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}`)
+          if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year${p.contract.twoWay && !onNhlPay(p) ? ' in the minors' : ''}, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}`)
           if (p.injuryStatus) add('injury', `${capFirst(Career.hurtWords(p.injuryStatus.kind))}, ${injurySpell(p.injuryStatus.gamesRemaining)}`)
         }
         const g = this.gamesForUs(p)
@@ -13823,9 +13823,11 @@ export class Career {
         }
       }
     }
-    if (this.practiceState.scratched.length === 0) return
-    const scratched = new Set(this.practiceState.scratched)
     const team = this.userTeam
+    // A man the GM rests sits too: the directive used to be a label, and he played every night of it.
+    const resting = team.roster.filter((id) => this.data.players.get(id)?.resting === true)
+    if (this.practiceState.scratched.length + resting.length === 0) return
+    const scratched = new Set<string>([...this.practiceState.scratched, ...(resting as string[])])
     const isFwd = (p: Player): boolean => p.position === 'C' || p.position === 'W'
     const isDef = (p: Player): boolean => p.position === 'D'
 
@@ -14929,16 +14931,16 @@ export class Career {
     // off the shelf automatically, with a note to the GM's desk.
     for (const id of this.userTeam.roster) {
       const p = this.data.players.get(id)
-      if (p?.resting && p.fatigue <= 8) {
+      // One day off takes most of it out of him: without the game, a rest ended before he had missed anything.
+      const sat = p?.restGp === undefined ? undefined : this.userGamesPlayed() - p.restGp
+      if (p?.resting && p.fatigue <= 8 && sat !== 0) {
         p.resting = false
+        delete p.restGp
         // One fixed sentence used to arrive every time (six times verbatim in a
         // season when the staff kept resting the same man): a pool, and the
         // length of the rest.
-        const since = p.restSince
         delete p.restSince
-        const sat = since === undefined ? 0 : this.data.league.schedule.filter((g) => g.result && g.day > since && g.day <= day &&
-          ((g.homeTeamId as string) === (this.userTeamId as string) || (g.awayTeamId as string) === (this.userTeamId as string))).length
-        const gamesWord = sat === 0 ? 'a few days' : sat === 1 ? 'one game' : `${sat} games`
+        const gamesWord = sat === undefined ? 'a few days' : sat === 1 ? 'one game' : `${sat} games`
         const written = writeBeat({
           pool: REST_RETURN_POOL, ctx: {}, slots: { name: p.name, gamesWord },
           key: `rest|${id as string}|${this.year}|${day}`, ledger: this.contentLedger, year: this.year, day,
@@ -19389,7 +19391,7 @@ export class Career {
       const a = man(pa), b = man(pb)
       if (a.gp < 15) continue
       out.push({
-        facts: { ...common, kind: 'dress', a, b, spot: (pa.position === 'D' ? PAIR : LINE)[tier]!, ...withSer(a, b), ...idle(a.id), ...((pb.fatigue ?? 0) >= 45 && (pa.fatigue ?? 0) <= 20 ? { tired: true } : {}) },
+        facts: { ...common, kind: 'dress', a, b, spot: (pa.position === 'D' ? PAIR : LINE)[tier]!, ...withSer(a, b), ...idle(a.id), ...((pb.fatigue ?? 0) >= TIRED_FATIGUE && (pa.fatigue ?? 0) <= TIRED_FATIGUE / 2 ? { tired: true } : {}) },
         actions: pair('line', a, b, tier), weight: 0.45 + late + (ratedOverall(pa) - ratedOverall(pb)) * 0.03,
       })
     }
@@ -44754,13 +44756,14 @@ export class Career {
     const restedLately = new Set(this.staffCalls.filter((c) => c.kind === 'rest' && c.year === this.year && this.currentDay - c.day < 35).map((c) => c.aId))
     for (const id of [...lines.forwards.flat(), ...lines.defensePairs.flat()]) {
       const p = ok(id)
-      if (!p || (p.fatigue ?? 0) < 45 || restedLately.has(p.id as string)) continue
+      if (!p || (p.fatigue ?? 0) < TIRED_FATIGUE || restedLately.has(p.id as string)) continue
       const since = dayToDateISO(this.year, Math.max(0, this.currentDay - 13))
       const games = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.date >= since && e.toi > 0).length
       out.push({
         facts: { ...common, kind: 'rest', a: man(p), spot: '', run: { games, days: 14 } },
         actions: { for: { type: 'rest', playerId: p.id as string }, against: none },
-        weight: 0.35 + (p.fatigue - 45) / 60 + (this.modelledInjuryRisk(p) >= 60 ? 0.2 : 0),
+        // The men who play the most are the ones a coach thinks about.
+        weight: 0.45 + Math.min(0.3, (p.fatigue - TIRED_FATIGUE) / 30) + (man(p).min >= (p.position === 'D' ? 22 : 18) ? 0.15 : 0) + (this.modelledInjuryRisk(p) >= 60 ? 0.2 : 0),
       })
     }
 
@@ -58763,8 +58766,8 @@ ${owner}`, {
     }
     if (p.injuryStatus) return { ok: false, resting: false, message: `${p.name} is already injured.` }
     p.resting = !p.resting
-    if (p.resting) p.restSince = this.currentDay
-    else { delete p.resting; delete p.restSince }
+    if (p.resting) { p.restSince = this.currentDay; p.restGp = this.userGamesPlayed() }
+    else { delete p.resting; delete p.restSince; delete p.restGp }
     return { ok: true, resting: p.resting === true }
   }
 
