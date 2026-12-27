@@ -119,9 +119,9 @@ export interface ReplayCameraOptions {
 }
 
 /** How wide the tight picture is on a stick foul (ft): the two men and the stick between them. */
-const NEAR_FT = 13.5
+const NEAR_FT = 14.2
 /** And how much higher it looks (ft): a man of 6 ft 9 on his skates lost his head over the top edge, with a quarter of the picture empty under his feet. */
-const NEAR_UP_FT = 1.1
+const NEAR_UP_FT = 1
 
 /** A net in the way of a low lens counts like two men (its posts). */
 const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))

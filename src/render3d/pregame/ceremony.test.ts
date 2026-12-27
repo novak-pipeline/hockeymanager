@@ -52,14 +52,15 @@ describe('the show', () => {
       // (every half second a picture, and no gap between two of them)
       s.shots!.forEach((q, i) => { if (i) expect(q.from).toBeCloseTo(s.shots![i - 1]!.to) })
       for (let t = 20; t < s.secs; t += 0.5) {
-        const q = s.shots!.find((c) => t >= c.from && t < c.to), p = q?.cam(0, 0)
-        if (q && /^(lights|anthem)/.test(q.name)) out.push(`${t} ${q.name} ${Math.sign(p!.px)}`)
+        const q = s.shots!.find((c) => t >= c.from && t < c.to)
+        // (the same picture: the same shot, from within 25 degrees and a third of the same height)
+        if (q && /^(lights|anthem|board|intro)/.test(q.name)) { const m = q.cam(t - s.parts.find((o) => t >= o.from && t < o.to)!.from, (t - q.from) / (q.to - q.from)); out.push(`${t} ${q.name} ${Math.round(Math.atan2(m.pz - m.lz, m.px - m.lx) / 0.44)} ${Math.round(Math.log(m.py) * 3)}`) }
       }
       return out
     }
     const nights = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => of(s * 7919)), same: number[] = []
     nights.forEach((a, i) => nights.slice(i + 1).forEach((b) => same.push(a.filter((k) => b.includes(k)).length / a.length)))
-    expect(same.reduce((a, b) => a + b, 0) / same.length).toBeLessThan(0.5) // (0.65 or 1 for any two before: only the side of the bowl changed)
+    expect(same.reduce((a, b) => a + b, 0) / same.length).toBeLessThan(0.5) // (light show, introductions and anthem)
     expect(Math.max(...same)).toBeLessThan(0.95)
   })
 

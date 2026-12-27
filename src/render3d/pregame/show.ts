@@ -8,7 +8,7 @@ import { planHalf, SHOOTING } from './warmup'
 import { mulberry32 } from '../rng'
 import type { Show, ShowPart } from './stage'
 import { callAt, runningOrder, SHOW_SECS, type PartTime, type ShowLength, BOWL_TO, COUNT_S, MATES_AT } from '@render2d/broadcast/pregameScript'
-import { BLUE_FT, planCeremony, type Spot0 } from './ceremony'
+import { BLUE_FT, crewAtCeremony, planCeremony, type Spot0 } from './ceremony'
 import { beside, move, trackOf, type ShowShot3 } from './shots'
 import { crossed, gateShot, clubShot, depthOf, goalieShot, manShot, netShot, type Men, type OnIce } from './scout'
 import { aheadOfHim, countThenBowl, underTheBoard } from '../camera/showMoves'
@@ -212,17 +212,22 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       const [intros, anthem, go] = SHOW_SECS.full.ceremony!, seed = Math.floor(rng() * 1e9)
       const cer = (side: 'home' | 'away'): HalfPlan => planCeremony({ side, end: clubs[side].end, start: clubs[side].start, goalie: clubs[side].net, gate: clubs[side].gate, intros, anthem, go, seed: seed + (side === 'home' ? 0 : 1), announced: side === 'home' })
       const H = cer('home')
-      const V = cer('away'), all = menOf([H, V], clubs, false)
+      const V = cer('away'), men = menOf([H, V], clubs, false), crew = crewAtCeremony(), all: Men = (s) => [...men(s), ...crew]
       parts.push({ name: 'ceremony', from: o.from, to: o.to, officials: true, home: H, away: V })
       const e = clubs.home.end, N = H.ids.length, x = e * BLUE_FT
       const calls = H.ids.map((id, i) => ({ id, at: callAt(i, N, intros) }))
+      // (tonight's way with the introductions: from a stand then along with him, the same turned about, or low through a long lens then
+      // from above; from his one side or his other; and the first of them under the scoreboard two nights of three)
+      const stand = { dist: [15, 18, 21], high: [5, 8], stay: true, fov: 30 }, along = { dist: [11, 14], high: [4.6], fov: 34 }
+      const pairOf = [[stand, along], [along, stand], [{ dist: [24, 28, 32], high: [3, 4], stay: true, fov: 19 }, { dist: [20, 24], high: [8, 10], stay: true, fov: 28 }]][Math.floor(night() * 3)]!
+      const by = night() < 0.5 ? 1 as const : -1 as const, under = night() < 0.67
       for (const [i, c] of calls.entries()) {
         yield
         const from = i === 0 ? 0 : c.at - 0.35, to = i + 1 < N ? calls[i + 1]!.at - 0.35 : intros
         // (from wherever nobody already on the line, or on his way to it, is between him and the lens)
-        const cam = manShot(all, trackOf(H, c.id, 0.4), c.id, i === 0 ? c.at + 0.95 : from, to, look, i % 2 === 0 ? { dist: [15, 18, 21], high: [5, 8], stay: true, fov: 30, yaw: faceOf(H, c.id) } : { dist: [11, 14], high: [4.6], fov: 34, yaw: faceOf(H, c.id) }).cam
+        const cam = manShot(all, trackOf(H, c.id, 0.4), c.id, i === 0 && under ? c.at + 0.95 : from, to, look, { ...pairOf[i % 2]!, yaw: faceOf(H, c.id), side: by }).cam
         // (the first of them is seen on the scoreboard too: that is where the building looks)
-        const board = i === 0 ? c.at + 0.95 : from
+        const board = i === 0 && under ? c.at + 0.95 : from
         if (board > from) shots.push({ from: o.from + from, to: o.from + board, name: 'board-intro', cam: underTheBoard(clubs.home.end), about: c.id })
         shots.push({ from: o.from + board, to: o.from + to, name: `intro-${i}`, cam, about: c.id, rule: 'man' })
       }
