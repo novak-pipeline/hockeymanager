@@ -170,6 +170,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `scene-snap.mjs` (64) Photo walk for decision scenes: loads a save written by src/engine/career/sceneSnapSave.harness.test.ts and photographs the open scene in the Inbox.
 - `scouting-fun-snap.mjs` (141) Photo walk for the scouting loop (docs/SCOUTING-FUN.md) in the BUILT app, at 1920x1080: a draft kid's Scout tab with our scouts' clues, backing him,…
 - `scouting-snap.mjs` (93) Photo walk for the scouting read (docs/SCOUTING-ACCURACY.md): launch the real built app off a throwaway user-data folder, load a draft-day save, and…
+- `show-guard.mjs` (51) A show that fails never costs the game: errors are thrown on purpose inside the planning and inside the drawing of banner night, the handshake line…
 - `skin-swatches.mjs` (88) Run with Node 24. Read the local roster and facepack, export only drawing swatches to scratch.
 - `soul-snap.mjs` (116) Photo walk for the hockey soul leftovers (docs/HOCKEY-SOUL.md), in the built app at 1366x768: the outdoor chip on Home, Schedule and Calendar, the…
 - `staff-deals-snap.mjs` (128) STAFF DEALS (docs/STAFF-CONTRACTS.md): photograph the Staff Deals screen and the places that link to it in the BUILT app, on the fictional league,…
@@ -515,7 +516,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (5111) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
+- `agentSim.ts` (5125) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
 - `brain.ts` (3640) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +91
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (255) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +7
@@ -1183,7 +1184,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (11654) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (11676) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1303,7 +1304,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1774) — · App
-- `MatchViewer.tsx` (2657) — · MatchViewer
+- `MatchViewer.tsx` (2659) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
 

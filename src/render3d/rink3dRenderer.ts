@@ -5203,6 +5203,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const o of this.officials()) o.rig.visible = true
     if (this.clockPos < 0) this.clockPos = 0
   }
+  /**
+   * A show that fails (banner night, the Cup) never costs the game: it is taken down, however much of it stands, and the men are at
+   * the opening faceoff. After a game the scenes are over.
+   */
+  dropShow(e: unknown): void {
+    console.error('[render3d] show dropped, the game goes on:', e)
+    const pre = this.pre
+    try { this.endPregame() } catch (again) { console.error('[render3d] while taking it down:', again) }
+    if (pre) this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
+    this.chores.length = 0
+    this.showFailed = !!pre?.show.after
+    if (this.timeline) try { this.seekFraction(pre?.show.after ? 1 : 0) } catch (again) { console.error('[render3d] back to the game:', again) }
+    if (pre?.show.after) { this.playing = false; this.emit() }
+  }
+  private showFailed = false
   private rising: RisingBanner | null = null
   private risingFor: unknown = null
   /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
@@ -5225,6 +5240,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   startAfterShow(show: Show): void {
     if (!this.timeline || !show.after) return
+    this.showFailed = false
     this.endHornLook()
     this.celebration = null
     this.goalSeq = null
@@ -5253,7 +5269,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderAt(this.clockPos)
     this.emit()
   }
-  get afterShowOver(): boolean { const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
+  get afterShowOver(): boolean { if (this.showFailed) return true; const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
   private preCam = ''
   /** The building goes down with the show (setHouse), and the club's colour goes round the stands: a breath of it, the seats are dark and the phones are what is seen there. */
   private preHouse(k: number, club: THREE.Color, turn: number, b: number, ice: number): void {
@@ -6871,6 +6887,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private animLoop(time: number): void {
+    try { this.drawFrame(time) } catch (e) {
+      if (!this.pre) throw e
+      this.dropShow(e)
+    }
+  }
+  private drawFrame(time: number): void {
     const t0 = performance.now()
     const dtMs = this.lastFrameTime === 0 ? 16 : time - this.lastFrameTime
     this.lastFrameTime = time
@@ -6908,7 +6930,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
 
-    else this.chores.shift()?.()
+    else try { this.chores.shift()?.() } catch (e) { this.chores.length = 0; console.error('[render3d] could not prepare the show:', e) }
     this.replayChore()
 
     // Animation time only advances while the game clock does — a paused game
