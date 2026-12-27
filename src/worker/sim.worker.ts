@@ -141,6 +141,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       const data = freshSummerLeague()
       applyCareerRules(data, req.rules)
       fantasy = { draft: new FantasyDraft(data, asTeamId(req.teamId), req.settings, pendingSeed), data, teamId: req.teamId }
+      if (req.resume && !fantasy.draft.resume(req.resume)) {
+        fantasy = null
+        throw new Error('This draft was made from another version of the player database.')
+      }
       return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(true) }
     }
     case 'fantasyAct': {

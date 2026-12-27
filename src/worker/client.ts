@@ -135,8 +135,8 @@ export class SimClient {
   }
 
   /** Open a fantasy draft for the club; the answer carries the whole board. */
-  fantasyStart(teamId: string, settings: import('@engine/league/fantasyDraft').FantasySettings, rules?: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
-    return this.send({ type: 'fantasyStart', teamId, settings, ...(rules ? { rules } : {}) }, 120_000)
+  fantasyStart(teamId: string, settings: import('@engine/league/fantasyDraft').FantasySettings, rules?: import('@data/careerRules').CareerRules, resume?: import('@engine/league/fantasyDraft').FantasyResume): Promise<WorkerResponse> {
+    return this.send({ type: 'fantasyStart', teamId, settings, ...(rules ? { rules } : {}), ...(resume ? { resume } : {}) }, 120_000)
   }
   fantasyAct(act: import('@engine/league/fantasyDraft').FantasyAct): Promise<WorkerResponse> {
     return this.send({ type: 'fantasyAct', act }, 120_000)
