@@ -395,19 +395,22 @@ export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, 
  */
 export const LINE_HOLD = { on: true, nearFt: 9, outV: 4, manFt: 16, reachFt: 5, brakeK: 1, hold: 0.6, holdK: 0.45 }
 /**
- * EARLY_RUN (2026-12-25): a forward driving their line with the puck coming `aheadFt` or more behind him (the carrier `x0` ft up ice and at `carryV` ft/s or more)
- * now and then goes a step before it: `p` of the time for a man who reads the game badly, down to `p` x (1 - `readK`) for the best reader,
- * once a possession of the puck. The carrier sees him go `see` of the time, more with his vision (`seeK`), and holds up; if not he comes on
- * and it is offside unless he can still stop (agentSim's EARLY_MATE). Gone is gone: he is committed for `goS`. Nobody ever mistimed it, and offsides were below the NHL's.
+ * EARLY_RUN (2026-12-25): a forward who would get to their line `minS` to `leadS` before the puck a carrier brings (at `carryV` ft/s or more, `soonS`
+ * or less from it) should slow for it, and now and then does not: `p` of the time for a man who reads the game badly, down to `p` x
+ * (1 - `readK`) for the best reader, once a possession of the puck. The carrier sees him go `see` of the time, more with his vision
+ * (`seeK`), and holds up; if not he comes on and it is offside unless he can still stop (agentSim's EARLY_MATE). Gone is gone: he is
+ * committed for `goS`. Nobody ever mistimed it, and offsides were below the NHL's.
  */
-export const EARLY_RUN = { on: true, x0: 0, carryV: 12, nearFt: 24, aheadFt: 4, p: 0.9, readK: 0.7, see: 0.2, seeK: 0.5, goS: 1 }
+export const EARLY_RUN = { on: true, carryV: 12, soonS: 2, minS: 0.3, leadS: 1.4, p: 1, readK: 0.4, see: 0, seeK: 0.3, goS: 1.8 }
 /** EARLY_RUN: `b` has gone in a step before the puck `c` brings. */
 export function goesEarly(w: World, a: number, b: Body, c: Body): boolean {
   if (!EARLY_RUN.on || c === b) return false
   if ((w.early?.get(b) ?? -1) > w.t) return true
-  const goes = b.player.position !== 'D' && !w.delayedOffside && c.x * a > EARLY_RUN.x0 && c.vx * a > EARLY_RUN.carryV &&
-    b.x * a > BLUE_X - EARLY_RUN.nearFt && b.x * a < BLUE_X && (b.x - c.x) * a > EARLY_RUN.aheadFt && b.vx * a > 2 &&
-    stableDraw(w.carrierSince, (b.player.id as string) + ':early') < EARLY_RUN.p * (1 - EARLY_RUN.readK * (r01(b.player.ratings.mental.anticipation) + r01(b.player.ratings.mental.offensiveIQ)) * 0.5)
+  if (b.player.position === 'D' || w.delayedOffside || c.vx * a < EARLY_RUN.carryV || b.x * a >= BLUE_X || c.x * a >= BLUE_X || b.vx * a < 4) return false
+  const puckS = (BLUE_X - c.x * a) / (c.vx * a)
+  const lead = puckS - (BLUE_X - b.x * a) / Math.max(b.vx * a, b.caps.top * 0.7)
+  if (puckS > EARLY_RUN.soonS || lead < EARLY_RUN.minS || lead > EARLY_RUN.leadS) return false
+  const goes = stableDraw(w.carrierSince, (b.player.id as string) + ':early') < EARLY_RUN.p * (1 - EARLY_RUN.readK * (r01(b.player.ratings.mental.anticipation) + r01(b.player.ratings.mental.offensiveIQ)) * 0.5)
   if (goes) (w.early ??= new Map()).set(b, w.t + EARLY_RUN.goS)
   return goes
 }
@@ -416,7 +419,7 @@ export function goesEarly(w: World, a: number, b: Body, c: Body): boolean {
  * ft inside). There was none: any pass that landed inside from outside was ruled out. The passer reads whether his man is still onside when
  * the puck crosses, and misreads it by up to `err` ft, less with his vision (`readK`); too early is a real offside.
  */
-export const ENTRY_PASS = { on: true, maxIn: 16, v: 8, openFt: 6, err: 10, readK: 0.7 }
+export const ENTRY_PASS = { on: true, maxIn: 16, v: 8, openFt: 4, err: 22, readK: 0.5 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
  * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
@@ -3456,7 +3459,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     }
     // Delayed offside against us: everyone in the zone skates out to tag up.
     if (w.delayedOffside === me && b.x * a > BLUE_X - 1) {
-      t = { x: a * (BLUE_X - 4), y: b.y }
+      // (NO_TAG: this one is after the puck)
+      t = w.noTag === b ? { x: clamp(puck.x, -92, 92), y: puck.y } : { x: a * (BLUE_X - 4), y: b.y }
       urgency = 1
     }
     // Onside discipline: while the puck is outside the zone, attackers stay

@@ -23,7 +23,7 @@ export const READ = {
 
 export type BoxEnd = 'shot' | 'good pass' | 'other pass' | 'carried out' | 'lost'
 export type WallTo = 'point' | 'slot' | 'back door' | 'low' | 'up the wall' | 'far side'
-export interface BoxLook { id: string; end: BoxEnd; playT: number; holdS: number; high: boolean; clear: boolean; pp: boolean }
+export interface BoxLook { id: string; end: BoxEnd; playT: number; holdS: number; high: boolean; clear: boolean; pp: boolean; back?: boolean }
 
 export interface AttackRead {
   box: BoxLook[]
@@ -180,6 +180,8 @@ export function attackRead(stream: GameStream): AttackRead {
         // a clearly better chance: nearer the net or across it, open, with a way to the net
         const better = inBox(to) && nearest(to, now.opp) > READ.openFt && clearLane(to, now.opp) && net(to) < net(his) - 3
         const door = to.x > 72 && to.x < 88 && Math.abs(to.y) < 14 && nearest(to, now.opp) > 4 && net(to) < net(his) - 8
+        // (`back`: away from the net, the pass Max calls out)
+        look.back = !better && !door && to.x < his.x - 3
         endLook(better || door ? 'good pass' : 'other pass', at)
       }
       if (from.x > READ.wallX0 && from.x < READ.wallX1 && Math.abs(from.y) > READ.wallY && !now.empty) r.wall.push({ to: wallTo(from, to), ok: e.completed, pp: now.pp, playT: at, by: e.from as string, lane: laneGap(from, to, now.opp), room: nearest(to, now.opp) })

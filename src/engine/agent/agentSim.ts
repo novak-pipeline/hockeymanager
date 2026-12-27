@@ -387,7 +387,13 @@ const OFFSIDE_READ = 0.985
  * step too early (over the line less than `lateS` ago): he holds up `read` of the time, more with his vision (`readK`). He used to
  * hold up 98.5% of the time at any speed, and offsides were half the NHL's. A slow carrier, or a mate standing in there, is as before.
  */
-export const EARLY_MATE = { on: true, v0: 12, v1: 20, lateS: 1, read: 0.3, readK: 0.35 }
+export const EARLY_MATE = { on: true, v0: 12, v1: 20, lateS: 1.2, read: 0.05, readK: 0.25 }
+/**
+ * NO_TAG (2026-12-27): the puck is dumped or shot in with a man over the line ahead of it. He tags up; one who has just gone in early (EARLY_RUN)
+ * now and then does not (`p`, less the better he reads the game, `readK`): he goes after the puck and the linesman blows it `s0` to
+ * `s1` s later. Every man always tagged up.
+ */
+export const NO_TAG = { on: true, p: 0.9, readK: 0.6, s0: 0.5, s1: 1.2 }
 /**
  * The blue line is 1 ft wide (centred on BLUE_X) and belongs to the zone the
  * puck is in (rule 83.1): the puck enters a zone, or leaves it, only when it
@@ -803,6 +809,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // leaves (over the line's far edge), so a puck riding the line is not a new
   // entry every substep. Re-read from the puck after every whistle.
   const overAt = new Map<Body, number>()
+  /** NO_TAG: when the linesman blows the delayed offside. */
+  let noTagAt = Infinity
   const zoneIn = new Map<Side, boolean>()
   let zoneKnown = false
   // The side that last PROPELLED the puck: a carrier, passer or shooter, and
@@ -3784,6 +3792,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const ds = w.delayedOffside
         // over when the puck leaves the zone or every attacker has cleared it (tag-up)
         if (!zoneIn.get(ds) || !anyOffside(ds)) w.delayedOffside = null
+        else if (now >= noTagAt && deadAt === null) {
+          noTagAt = Infinity
+          callOffside(ds, false)
+          continue
+        }
       }
 
       // Puck.
@@ -4274,6 +4287,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       return true
     }
     w.delayedOffside = s
+    noTagAt = Infinity
+    w.noTag = null
+    if (NO_TAG.on) for (const b of s.skaters) {
+      if (b.x * s.a <= BLUE_X + 1 || now - (overAt.get(b) ?? -99) > EARLY_MATE.lateS || !w.early?.has(b)) continue
+      const u = stableDraw(now, (b.player.id as string) + ':tag') / (NO_TAG.p * (1 - NO_TAG.readK * r01(b.player.ratings.mental.anticipation)))
+      const at = now + NO_TAG.s0 + (NO_TAG.s1 - NO_TAG.s0) * u
+      if (u < 1 && at < noTagAt) {
+        noTagAt = at
+        w.noTag = b
+      }
+    }
     if (tm) tm.delayedOffsides++
     return false
   }

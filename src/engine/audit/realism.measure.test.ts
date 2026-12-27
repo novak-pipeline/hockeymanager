@@ -197,6 +197,8 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
   r.dzMidLost = ar.dzMiddleLost
   r.offCarried = ar.offsideCarried
   r.offOther = ar.offsideOther
+  r.bxBack = ar.box.filter((b) => b.back).length
+  r.bxClearBack = ar.box.filter((b) => b.back && b.clear).length
   r.zoneOut = ar.out.length
   r.zoneOutMan = ar.out.filter((o) => o.man < 12).length
   r.zoneOutOff = ar.out.filter((o) => o.off).length
@@ -290,7 +292,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['top line min', k('toiTopF'), two], ['top pair min', k('toiTopD'), two], ['OZ share', k('oz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)], ['NZ share', k('nz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)],
     ['slot looks / game', k('looks'), () => 1], ['  shot', k('lookShot'), k('looks')], ['  passed back', k('lookBack'), k('looks')], ['  wasted', k('lookWasted'), k('looks')],
     ['open in the box / game', k('bx'), () => 1], ['  shot', k('bxShot'), k('bx')], ['  a better pass', k('bxGood'), k('bx')], ['  another pass', k('bxOther'), k('bx')], ['  carried out', k('bxOut'), k('bx')], ['  lost', k('bxLost'), k('bx')],
-    ['  shot, lane clear', k('bxClearShot'), k('bxClear')], ['  above 35 ft / game', k('bxHigh'), () => 1], ['  shot, above 35 ft', k('bxHighShot'), k('bxHigh')], ['  held, s', k('bxS'), k('bx')],
+    ['  shot, lane clear', k('bxClearShot'), k('bxClear')], ['  passed back', k('bxBack'), k('bx')], ['  passed back, lane clear', k('bxClearBack'), k('bxClear')], ['  above 35 ft / game', k('bxHigh'), () => 1], ['  shot, above 35 ft', k('bxHighShot'), k('bxHigh')], ['  held, s', k('bxS'), k('bx')],
     ['shots from the slot / team', k('sfSlot'), two], ['  in close but wide', k('sfWide'), two], ['  30-55 ft', k('sfMid'), two], ['  55 ft and out', k('sfOut'), two],
     ['half-wall passes / game (EV)', k('hw'), () => 1], ['  to the point', k('hwPoint'), k('hw')], ['  to the slot', k('hwSlot'), k('hw')], ['  back door', k('hwDoor'), k('hw')], ['  slot ones completed', k('hwSlotOk'), k('hwSlot')], ['  back door completed', k('hwDoorOk'), k('hwDoor')],
     ['held 3 s at the line / game', k('pt'), () => 1], ['  then deep', k('ptDeep'), k('pt')], ['  then a shot', k('ptShot'), k('pt')], ['  then lost', k('ptLost'), k('pt')],

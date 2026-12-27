@@ -100,6 +100,8 @@ export interface World {
   carrierSince: number
   /** EARLY_RUN (brain.ts): who has gone in a step before the puck, and until when he is committed. */
   early?: Map<Body, number>
+  /** NO_TAG (agentSim.ts): the man who goes after the puck instead of tagging up, a delayed offside. */
+  noTag?: Body | null
   /** Since when the current carrier has had the puck within 30 ft of the net he attacks (-1: not in close). */
   nearSince: number
   nearBy: Body | null
