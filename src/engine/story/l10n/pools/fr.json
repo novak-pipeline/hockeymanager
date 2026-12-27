@@ -89,6 +89,24 @@
       "about two months": "environ deux mois",
       "about three months": "environ trois mois",
       "four months or more": "quatre mois ou plus"
+    },
+    "place": {
+      "1st": "1",
+      "2nd": "2",
+      "3rd": "3",
+      "4th": "4",
+      "5th": "5",
+      "6th": "6",
+      "7th": "7",
+      "8th": "8",
+      "9th": "9",
+      "10th": "10",
+      "11th": "11",
+      "12th": "12",
+      "13th": "13",
+      "14th": "14",
+      "15th": "15",
+      "16th": "16"
     }
   },
   "variants": {
@@ -1087,6 +1105,111 @@
       "text": "{name} n'a pas terminé le match",
       "text2": "{name} s'est blessé contre {opp}. Le diagnostic : {injury}, et l'estimation : {time}.",
       "src": "8311cf15"
+    },
+    "fo.welcome.fantasy": {
+      "text": "Bienvenue au bureau de direction : {team}",
+      "text2": "Votre club est repêché et le personnel a rempli le club-école derrière lui. Tout le monde est sous contrat, il n’y a donc personne à prolonger en juin. Les {count} joueurs que personne n’a choisis arrivent sur le marché le 1er juillet. Viennent ensuite le camp de développement, puis le camp d’entraînement en septembre.",
+      "src": "4762e0ee"
+    },
+    "fo.fantasy.recap": {
+      "text": "{first} part premier, les {n} clubs repêchent à partir de zéro",
+      "text2": "{firstClub} a commencé par {first}. {secondClub} a pris {second}, {thirdClub} a pris {third}. Selon nos calculs, {best} a repêché le meilleur club et {worst} le plus faible. {team} est au rang {rank} sur {n}.",
+      "src": "e8fa031c"
+    },
+    "fo.fantasy.recap.best": {
+      "text": "{first} part premier, les {n} clubs repêchent à partir de zéro",
+      "text2": "{firstClub} a commencé par {first}. {secondClub} a pris {second}, {thirdClub} a pris {third}. Selon nos calculs, {team} a repêché le meilleur des {n} clubs et {worst} le plus faible.",
+      "src": "41d68645"
+    },
+    "fo.fantasy.recap.worst": {
+      "text": "{first} part premier, les {n} clubs repêchent à partir de zéro",
+      "text2": "{firstClub} a commencé par {first}. {secondClub} a pris {second}, {thirdClub} a pris {third}. Selon nos calculs, {best} a repêché le meilleur club. {team} arrive au dernier rang sur {n}.",
+      "src": "59ac3528"
+    },
+    "fo.fantasy.later": {
+      "text": "Une saison après le repêchage : {team} au rang {now} sur {n}",
+      "text2": "L’été dernier, nous avions {team} au rang {was} sur {n} d’après le repêchage. Le classement dit {now}. Le meilleur choix après la troisième ronde était {steal} : {stealClub} l’a eu au rang {stealAt}, et il a terminé avec {points} points.",
+      "src": "dd7b0a90"
+    },
+    "fo.tier.league": {
+      "text": "Ils montent : {up}",
+      "text2": "{down} descendent en Division Two et perdent les recettes qui viennent avec la Division One. {up} prennent leurs places à l’automne.",
+      "src": "8753d654"
+    },
+    "fo.tier.open.one": {
+      "text": "{team} commence en Division One",
+      "text2": "La ligue joue cette année en deux divisions de seize. Nous sommes dans la première. Huit clubs font ses séries et jouent pour le championnat. Les trois derniers descendent en Division Two, où les recettes et le budget sont plus petits.",
+      "src": "016107cb"
+    },
+    "fo.tier.open.two": {
+      "text": "{team} commence en Division Two",
+      "text2": "La ligue joue cette année en deux divisions de seize. Nous sommes dans la seconde. Les deux premiers du classement montent, le vainqueur de nos séries aussi. Le championnat se joue en Division One.",
+      "src": "8bf9c5e8"
+    },
+    "fo.tier.up": {
+      "text": "{team} monte",
+      "text2": "Le rang {place} en Division Two a suffi. La saison prochaine se joue en Division One, avec un aréna plus plein, un plus gros budget et quinze clubs qui comptent nous battre. La direction sera contente si on y reste un an.",
+      "src": "7e7429ad"
+    },
+    "fo.tier.title": {
+      "text": "{team} remporte les séries de Division Two et monte",
+      "text2": "Nous étions au rang {place} du classement et nous avons gagné les séries, et le vainqueur monte toujours. La saison prochaine se joue en Division One. L’argent sera meilleur, les adversaires aussi.",
+      "src": "66ff093b"
+    },
+    "fo.tier.down": {
+      "text": "{team} est relégué",
+      "text2": "Le rang {place} en Division One n’a pas suffi. La saison prochaine se joue en Division Two. Attendez-vous à environ un quart de moins aux guichets et 15 % de moins du propriétaire. Le plafond salarial est le même dans les deux divisions, personne n’a donc à partir pour cette raison. Trois clubs remontent chaque année.",
+      "src": "dbf5e4b1"
+    },
+    "fo.tier.eve.down": {
+      "text": "Il reste un match, et une victoire nous sauve",
+      "text2": "Nous sommes au rang {place} en Division One avec {pts} points et nous finissons contre {opp}. Si nous gagnons, personne ne peut nous pousser dans les trois derniers. Si nous perdons, cela ne dépend plus de nous. Encore dans la course : {rivals}.",
+      "src": "e0d1aada"
+    },
+    "fo.tier.eve.down.help": {
+      "text": "Il reste un match, et une victoire pourrait ne pas suffire",
+      "text2": "Nous sommes au rang {place} en Division One avec {pts} points et nous finissons contre {opp}. Il nous faut la victoire et un faux pas ailleurs. Les clubs à surveiller : {rivals}.",
+      "src": "a51bb2be"
+    },
+    "fo.tier.eve.up": {
+      "text": "Il reste un match, et une victoire nous fait monter",
+      "text2": "Nous sommes au rang {place} en Division Two avec {pts} points et nous finissons contre {opp}. Si nous gagnons, nous sommes dans les deux premiers quoi que fassent les autres. Si nous perdons, il reste les séries. Encore dans la course : {rivals}.",
+      "src": "e7e548ec"
+    },
+    "fo.tier.eve.up.help": {
+      "text": "Il reste un match, et les deux premiers sont à portée",
+      "text2": "Nous sommes au rang {place} en Division Two avec {pts} points et nous finissons contre {opp}. Il nous faut la victoire et un faux pas devant nous. Sinon, l’autre chemin passe par les séries. Les clubs à surveiller : {rivals}.",
+      "src": "ab514252"
+    },
+    "fo.tier.night": {
+      "text": "Relégués : {down}",
+      "text2": "{down} terminent dans les trois derniers de Division One et descendent. {safe} se sauve avec {safePts} points, {last} descend avec {lastPts}. {up} montent comme deux premiers de Division Two. Une autre place ira au vainqueur de ses séries.",
+      "src": "be03c96d"
+    },
+    "fo.tier.night.level": {
+      "text": "Relégués : {down}",
+      "text2": "{down} terminent dans les trois derniers de Division One et descendent. {safe} et {last} ont fini à égalité, et le bris d’égalité garde {safe} en haut. {up} montent comme deux premiers de Division Two. Une autre place ira au vainqueur de ses séries.",
+      "src": "bc8c69b6"
+    },
+    "fo.tier.title.up": {
+      "text": "{team} remporte les séries de Division Two",
+      "text2": "Nous montions déjà. Maintenant nous montons comme le club qui a battu tous les autres en Division Two, et la troisième place va au club suivant du classement.",
+      "src": "7213fc8e"
+    },
+    "fo.tier.board.down": {
+      "text": "{owner} : ce club n’a rien à faire en Division Two",
+      "text2": "{gm}, personne au conseil n’avait prévu cela. Nous gagnerons moins et dépenserons moins l’an prochain, et je dois l’expliquer à des gens qui ont acheté leurs sièges pour la Division One. Je veux remonter dans un an. Venez au bilan de la saison avec un plan. {owner}",
+      "src": "2735af08"
+    },
+    "fo.tier.board.down.seen": {
+      "text": "{owner} : nous descendons, et nous recommençons",
+      "text2": "{gm}, j’ai vu cette formation en septembre et je connaissais le risque. Ça fait mal quand même ce soir. Le budget sera plus petit. Servez-vous de l’année pour bâtir un club qui restera en haut quand il y sera. {owner}",
+      "src": "01af3253"
+    },
+    "fo.tier.board.up": {
+      "text": "{owner} : merci pour ce soir",
+      "text2": "{gm}, j’attendais d’écrire cette lettre. Le budget monte avec le club, et la tâche aussi. Trois clubs descendront de Division One au printemps prochain et je ne veux pas en être. Profitez-en d’abord. {owner}",
+      "src": "7611b813"
     }
   }
 }

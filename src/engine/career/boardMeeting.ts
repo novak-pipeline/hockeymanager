@@ -24,6 +24,7 @@ import type { Rng } from '@engine/shared/rng'
 import type { BoardState, Mandate } from '@engine/league/board'
 import { FIRED_OPTIONS, firedOutcome, firingLines, type FiringFacts } from './gmFiring'
 import { planOverdue } from '@engine/league/rebuildPlan'
+import { raisedBar, softerBar, spokenRank } from '@engine/league/tiers'
 import { LAND_GOODWILL, cardsForTime, landedCards, refusalOf, ownerSays, type BoardCard, type BoardRoomView, type BoardSpringView } from './boardRoom'
 
 /* ────────────────────────── scene model ────────────────────────── */
@@ -132,7 +133,9 @@ export interface BoardMeetingFacts {
 
 /* ────────────────────────── dialogue helpers ────────────────────────── */
 
-const ord = (n: number): string => {
+/** Every number said here is a club's place. */
+const ord = (place: number): string => {
+  const n = spokenRank(place)
   if (n % 100 >= 11 && n % 100 <= 13) return `${n}th`
   return `${n}${['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 }
@@ -269,7 +272,7 @@ function ownerVoice(demeanor: string | undefined, _rng: Rng, year = 0, seedKey =
 
 /** A finish as a bar to clear: "8th or better", and plain "first overall" at the top, where nothing is better. */
 export function finishBar(rank: number): string {
-  return rank <= 1 ? 'first overall' : `${ord(rank)} or better`
+  return rank <= 1 ? 'first overall' : spokenRank(rank) === 1 ? 'first' : `${ord(rank)} or better`
 }
 
 /** One notch softer than the current mandate (for the ask-patience path). */
@@ -318,7 +321,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     {
       id: 'promiseMore',
       label: 'Promise more — and ask for backing',
-      detail: `Stake your credibility on finishing ${finishBar(Math.max(1, facts.board.targetRank - 3))}. The board extends patience now — but miss it and the fall is twice as far.`,
+      detail: `Stake your credibility on finishing ${finishBar(raisedBar(facts.board.targetRank))}. The board extends patience now — but miss it and the fall is twice as far.`,
     },
   ]
   // No owner puts up money for a club that is already over the ceiling.
@@ -326,7 +329,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     objectiveOptions.push({
       id: 'promiseMoney',
       label: 'Promise more, and ask for money',
-      detail: `Stake your credibility on finishing ${finishBar(Math.max(1, facts.board.targetRank - 3))}. The owner pays for hockey-operations projects this season instead of giving you time.`,
+      detail: `Stake your credibility on finishing ${finishBar(raisedBar(facts.board.targetRank))}. The owner pays for hockey-operations projects this season instead of giving you time.`,
     })
   }
   if (softer) {
@@ -507,7 +510,7 @@ export function resolveBoardMeeting(
     case 'promiseMore':
     case 'promiseMoney': {
       const money = choices['objective'] === 'promiseMoney'
-      const target = Math.max(1, facts.board.targetRank - 3)
+      const target = raisedBar(facts.board.targetRank)
       if (money) fx.perk = scene.agenda.some((x) => x.id === 'wc-invest') ? 'scouting+development' : 'development'
       else fx.patienceDelta += 10
       fx.confidenceDelta += 4
@@ -527,7 +530,7 @@ export function resolveBoardMeeting(
         if (forTime >= cardsForTime(facts.board.patience, facts.posture === 'rebuild')) {
           fx.granted = true
           fx.mandateOverride = { mandate: softer.mandate, text: softer.text }
-          fx.targetRankOverride = Math.min(facts.teamCount, facts.board.targetRank + 4)
+          fx.targetRankOverride = softerBar(facts.board.targetRank, facts.teamCount)
           fx.confidenceDelta -= 3
           fx.promises.push({
             kind: 'youthGames',
@@ -537,7 +540,7 @@ export function resolveBoardMeeting(
             dueYear: facts.year,
           })
           say('granted')
-          summaryBits.push(`The owner came down to ${finishBar(Math.min(facts.teamCount, facts.board.targetRank + 4))}. Two kids have to play forty games for it.`)
+          summaryBits.push(`The owner came down to ${finishBar(softerBar(facts.board.targetRank, facts.teamCount))}. Two kids have to play forty games for it.`)
         } else {
           fx.granted = false
           fx.patienceDelta -= 8

@@ -37,7 +37,8 @@ describe('post-whistle scrums', () => {
     const data = generateLeague({ seed: 99 })
     const res = (id: PlayerId): Player => data.players.get(id)!
     const t = data.league.teams
-    const all = [7, 8, 9, 13].flatMap((i) => judgeScrums(agentSimGame(data.teams.get(t[i]!)!, data.teams.get(t[i + 1]!)!, res, { seed: 5000 + i }).stream))
+    // (twelve games, no picking: four gave ~130 men-frames, where one pair caught on either side of the cage moved the share by 0.1)
+    const all = Array.from({ length: 12 }, (_, i) => i).flatMap((i) => judgeScrums(agentSimGame(data.teams.get(t[i]!)!, data.teams.get(t[i + 1]!)!, res, { seed: 5000 + i }).stream))
     const men = all.flatMap((s) => s.men)
     expect(all.length).toBeGreaterThan(5)
     expect(men.filter((m) => m.gone).length).toBe(0)
@@ -45,5 +46,5 @@ describe('post-whistle scrums', () => {
     expect(gaps.filter((g) => g >= 2 && g <= 4.05).length / gaps.length).toBeGreaterThan(0.85)
     const path = men.map((m) => m.settledPath).sort((p, q) => p - q)
     expect(path[path.length >> 1]!).toBeLessThan(5)
-  }, 120000)
+  }, 900000)
 })

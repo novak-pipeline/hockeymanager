@@ -43,6 +43,7 @@ import { Notice } from './components/ui'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
+import { PhoneScreen } from './screens/PhoneScreen'
 import { MatchCenterScreen } from './screens/MatchCenterScreen'
 import { PlayerProfileScreen } from './screens/PlayerProfileScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
@@ -94,6 +95,7 @@ import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
 import { FantasyDraftScreen } from './screens/FantasyDraftScreen'
 import type { FantasyDraftView, FantasySettings } from '@engine/league/fantasyDraft'
+import { dropKeptDraft, keepDraft, readKeptDraft, resumeOf, type KeptDraft } from './lib/draftKeep'
 import { SaveManager, newSaveSlot } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
 import { HighlightsHost } from './components/playback/HighlightPlayer'
@@ -113,7 +115,7 @@ import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
 import { PackOpeningHost } from './components/cards/PackOpening'
 import { CardsScreen } from './screens/CardsScreen'
-import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
+import { officeArtStatus, officeUnavailableNote, loadOfficeArt, type OfficeArtStatus } from './lib/officeArt'
 import { t, useLanguage } from './i18n'
 import { preloadMatchModels } from '@render3d'
 import { CREATED } from '@render3d/opening'
@@ -186,6 +188,7 @@ export function App(): JSX.Element {
   /** Open the next career with a fantasy draft, on these settings (null = the clubs keep their players). */
   const [fantasy, setFantasy] = useState<FantasySettings | null>(null)
   const [draftRoom, setDraftRoom] = useState<{ team: TeamInfo; first: FantasyDraftView; opts?: { boardCanFire: boolean; ironman: boolean } } | null>(null)
+  const [kept, setKept] = useState<KeptDraft | null>(() => readKeptDraft())
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
@@ -249,33 +252,34 @@ export function App(): JSX.Element {
     })
   }
 
-  const createLeague = async (): Promise<void> => {
-    if (!client || busy) return
+  /** Build the league the career starts from and hand back its clubs; null when it could not be (the reason is said). */
+  const buildLeague = async (modId: string, seed: number): Promise<TeamInfo[] | null> => {
+    if (!client || busy) return null
     setBusy(true)
-    setLoading(selectedModId
+    setLoading(modId
       ? { title: t('loading.modTitle'), detail: t('loading.modDetail') }
       : { title: t('loading.buildTitle'), detail: t('loading.buildDetail') })
     // The career remembers its mods (database + faces/kits running now); every save carries the list.
-    setCareerMods(modsForNewCareer(await runningMods(), selectedModId))
+    setCareerMods(modsForNewCareer(await runningMods(), modId))
     let res
-    if (selectedModId) {
+    if (modId) {
       // Load the real-roster mod database then send it to the worker.
-      const modData = await readModDatabase(selectedModId)
+      const modData = await readModDatabase(modId)
       if (!modData) {
-        toast(`Failed to load mod "${selectedModId}"`, 'error')
+        toast(`Failed to load mod "${modId}"`, 'error')
         setBusy(false)
         setLoading(null)
-        return
+        return null
       }
       // An edited league can be saved half-finished. It is refused here, with a count, not halfway into a season.
-      if (availableMods.find((m) => m.id === selectedModId)?.edited) {
+      if (availableMods.find((m) => m.id === modId)?.edited) {
         let bad = 1
         try { bad = new RosterEdit(modData as ModDatabase).issues().filter((i) => i.level === 'error').length } catch { /* unreadable counts as one */ }
         if (bad > 0) {
           toast(t('setup.broken', { count: bad }), 'error')
           setBusy(false)
           setLoading(null)
-          return
+          return null
         }
       }
       ;[res] = await Promise.all([client.newLeagueFromMod(modData, seed), beat()])
@@ -284,16 +288,57 @@ export function App(): JSX.Element {
     }
     setBusy(false)
     setLoading(null)
-    if (res.type === 'teamList') {
-      if ((rules.games !== undefined || rules.tiers !== undefined) && !canSetGames(res.teams)) {
+    if (res.type === 'error') toast(res.message, 'error')
+    return res.type === 'teamList' ? [...res.teams].sort((a, b) => b.strength - a.strength) : null
+  }
+
+  const createLeague = async (): Promise<void> => {
+    const list = await buildLeague(selectedModId, seed)
+    if (list) {
+      let clubs = list
+      if ((rules.games !== undefined || rules.tiers !== undefined) && !canSetGames(list)) {
         toast(t('setup.gamesDropped'))
         setRules(({ games: _games, tiers: _tiers, ...rest }) => rest)
+      } else if (rules.tiers !== undefined && !fantasy && client) {
+        // The picker shows who starts in which division; after a fantasy draft that is not known yet.
+        const res = await client.previewRules(rules)
+        if (res.type === 'teamList') clubs = [...res.teams].sort((a, b) => b.strength - a.strength)
       }
-      setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
+      setTeams(clubs)
       setPhase('picking')
-    } else if (res.type === 'error') {
-      toast(res.message, 'error')
     }
+  }
+
+  /** Take up the draft that was left: the same league from the same seed, played back to the same pick. */
+  const resumeDraft = async (d: KeptDraft): Promise<void> => {
+    if (!client) return
+    const list = await buildLeague(d.modId, d.seed)
+    const team = list?.find((x) => x.teamId === d.team.teamId)
+    if (!list || !team) return
+    setBusy(true)
+    setLoading({ title: t('fd.loading'), detail: t('fd.loadingDetail'), team: { name: team.name, abbr: team.abbreviation, colors: team.colors } })
+    const [res] = await Promise.all([client.fantasyStart(d.team.teamId, d.settings, d.rules, d.resume), beat()])
+    setBusy(false)
+    setLoading(null)
+    if (res.type !== 'fantasyDraft') {
+      if (res.type === 'error' && await askChoice({ title: t('fd.lostTitle'), body: t('fd.lostBody'), confirmLabel: t('fd.lostDrop'), cancelLabel: t('fd.lostKeep') })) { dropKeptDraft(); setKept(null) }
+      return
+    }
+    setSeed(d.seed)
+    setSelectedModId(d.modId)
+    setRules(d.rules)
+    setFantasy(d.settings)
+    setMentor(d.mentor)
+    setTeams(list)
+    setDraftRoom({ team, first: res.draft, ...(d.opts ? { opts: d.opts } : {}) })
+    setPhase('fantasy')
+  }
+  const keepStep = (v: FantasyDraftView): void => {
+    if (!draftRoom || !fantasy || (v.picks.length === 0 && v.queue.length === 0)) return
+    const { team, first, opts } = draftRoom
+    const d: KeptDraft = { v: 1, seed, modId: selectedModId, team: { teamId: team.teamId, name: team.name, abbreviation: team.abbreviation, colors: team.colors }, settings: v.settings, rules, ...(opts ? { opts } : {}), mentor, resume: resumeOf(v, first.pool ?? '') }
+    keepDraft(d)
+    setKept(d)
   }
 
   /** Open a save from disk — Continue on the title screen, or any row in the
@@ -334,6 +379,7 @@ export function App(): JSX.Element {
 
   const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }, drafted = false): Promise<void> => {
     if (!client || busy) return
+    if (fantasy && !drafted && kept && !(await askChoice({ title: t('fd.replaceTitle'), body: t('fd.replaceBody', { team: kept.team.name }), confirmLabel: t('fd.replace'), cancelLabel: t('common.back') }))) return
     setBusy(true)
     if (fantasy && !drafted) {
       setLoading({ title: t('fd.loading'), detail: t('fd.loadingDetail'), team: { name: team.name, abbr: team.abbreviation, colors: team.colors } })
@@ -361,6 +407,7 @@ export function App(): JSX.Element {
     // Call ids are per-career counters that restart at zero, so a seen-set left
     // over from the last career would silently swallow this one's phone calls.
     resetPhoneSeen()
+    if (drafted) { dropKeptDraft(); setKept(null) }
     setUserTeam(team)
     setPhase('shell')
   }
@@ -372,6 +419,7 @@ export function App(): JSX.Element {
           {phase === 'title' && (
             <TitleScreen
               resume={resumeInfo}
+              openDraft={kept ? { team: kept.team.name, sub: t('title.draftSub', { team: kept.team.name, made: kept.resume.mine.length, rounds: kept.settings.rounds }), onResume: () => void resumeDraft(kept) } : null}
               saveCount={saves.length}
               savesLoading={!savesRead}
               busy={busy}
@@ -415,7 +463,8 @@ export function App(): JSX.Element {
               first={draftRoom.first}
               busy={busy}
               onDone={() => void pickTeam(draftRoom.team, draftRoom.opts, true)}
-              onBack={() => { setDraftRoom(null); setPhase('picking') }}
+              onStep={keepStep}
+              onBack={(left) => { setDraftRoom(null); if (left) toast(t('fd.kept')); setPhase(left ? 'title' : 'picking') }}
             />
           )}
           {phase === 'rules' && (
@@ -453,6 +502,7 @@ export function App(): JSX.Element {
               mentor={mentor}
               setMentor={setMentor}
               fantasy={fantasy !== null}
+              divisions={rules.tiers !== undefined}
               onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
@@ -609,7 +659,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
   /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
-   * away. `officeMounted` keeps the room warm for a minute after it is closed (no reload on a quick
+   * away. `officeMounted` keeps the room warm for three minutes after it is closed (no reload on a quick
    * return); `officePhone` releases the call overlay when the GM picks up in the office. */
   const [officeStatus, setOfficeStatus] = useState<OfficeArtStatus | null>(null)
   const [officeOpen, setOfficeOpen] = useState(false)
@@ -633,8 +683,10 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     setOfficeOpen(false)
     setOfficePhone(false)
     if (officeTimer.current !== null) clearTimeout(officeTimer.current)
-    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 60_000)
+    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 180_000)
   }, [])
+  // a game takes the graphics card for itself: the closed room is let go at once
+  useEffect(() => { if (watched && !officeOpen) setOfficeMounted(false) }, [watched, officeOpen])
 
   // The shell-level dashboard fetch feeds the top nav; it refetches on every
   // refresh bump like any screen. Errors here are non-fatal.
@@ -642,6 +694,13 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     () => client.getDashboard(),
     (r) => (r.type === 'dashboard' ? r.dashboard : null)
   )
+  // the office's files (35 MB) come off the disk while the GM reads the desk, not after the click
+  const officeInReach = officeStatus === 'ready' && !!dashboard
+  useEffect(() => {
+    if (!officeInReach) return
+    const t = window.setTimeout(() => { void loadOfficeArt().catch(() => undefined) }, 1500)
+    return () => clearTimeout(t)
+  }, [officeInReach])
   dashboardRef.current = dashboard ?? null
 
   // Press conferences (docs/MEDIA-BEAT.md): the modal polls the engine itself;
@@ -1744,6 +1803,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'phone':
+      return <PhoneScreen />
     case 'cards':
       return <CardsScreen />
     case 'mediaCircuit':

@@ -276,6 +276,85 @@ export const RACE_EVENTS: DecisionEvent[] = [
   },
 ]
 
+/* ────────────────────────── two divisions ────────────────────────── */
+
+/**
+ * The night the club goes up or down (docs/LEAGUE-MODES.md §4). The captain, or the oldest healthy man, comes to the
+ * office. Raised once, by name.
+ *
+ * Slots: {name} {last} {team}.
+ */
+export const TIER_EVENTS: DecisionEvent[] = [
+  {
+    id: 'ev.tier.down',
+    speaker: 'player',
+    scene:
+      `{last} is still in half his gear. The rink is almost empty and the room behind him is quiet. ` +
+      `"So we're a Division Two team. Some of the guys are already asking their agents what that means. ` +
+      `What do I tell them?"`,
+    options: [
+      {
+        id: 'straight-back',
+        label: `"Tell them we're coming straight back up. With them."`,
+        effects: { morale: 6, roomMorale: 5, promise: 'iceTime', promiseKeep: 'stays' },
+        outcome:
+          `{last} went back in and said it in your words. He took it as a promise that he is part of it, ` +
+          `and he will remember that in the summer if his name comes up in a trade.`,
+      },
+      {
+        id: 'nobody-safe',
+        label: `"Tell them we finished in the last three. Every job is open."`,
+        effects: { morale: -4, roomMorale: -4, roomRespect: 6, residue: 'wasDismissed' },
+        outcome:
+          `Nobody argued with it. The veterans thought it was fair and did not enjoy hearing it. {last} ` +
+          `noticed that you made no exception for him.`,
+      },
+      {
+        id: 'mine',
+        label: `"Tell them I built it. That one is on me."`,
+        effects: { roomMorale: 4, roomRespect: 3, board: -2, leakChance: 0.35 },
+        outcome:
+          `The room went home a little lighter. The owner heard about it too, and he has written down ` +
+          `who said it was his fault.`,
+      },
+    ],
+  },
+  {
+    id: 'ev.tier.up',
+    speaker: 'player',
+    scene:
+      `You can hear the music from the hallway. {last} has a towel around his neck and he closes the door ` +
+      `behind him. "Division One. Half that room has never played there. They want to know ` +
+      `if they're going, or if you're going to buy a new team for it."`,
+    options: [
+      {
+        id: 'earned-it',
+        label: `"They earned it. They get first crack at it."`,
+        effects: { morale: 6, roomMorale: 7, promise: 'iceTime', promiseKeep: 'stays' },
+        outcome:
+          `The music got louder a minute later. {last} heard his own name in that answer, and he expects to be ` +
+          `here when the first Division One game is played.`,
+      },
+      {
+        id: 'both',
+        label: `"Some of them. We need help to stay there, and they know it."`,
+        effects: { roomRespect: 5, roomMorale: -2 },
+        outcome:
+          `He nodded. Every man in that room has already done the count of who can play a level up. ` +
+          `They would rather hear it from you in April than from a newspaper in July.`,
+      },
+      {
+        id: 'tonight',
+        label: `"Ask me in a week. Get back in there."`,
+        effects: { roomMorale: 5, roomRespect: -1 },
+        outcome:
+          `{last} laughed and went. The question is still there for the summer, and he will be the one ` +
+          `who brings it back.`,
+      },
+    ],
+  },
+]
+
 /* ────────────────────────── the code ────────────────────────── */
 
 /**
@@ -330,4 +409,5 @@ export const CLUB_SCENES: DecisionEvent[] = [
   ...FARM_TRIP_EVENTS,
   ...RACE_EVENTS,
   ...CODE_EVENTS,
+  ...TIER_EVENTS,
 ]

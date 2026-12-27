@@ -136,6 +136,13 @@ export function outcomeDelta(o: DealOutcome): number {
   return 4
 }
 
+/** A word on the phone: a small move, no deal and no walk on the record. */
+export function nudgeAgent(state: AgentRapportState, agentKey: string, delta: number): void {
+  let slot = state.agents.find((r) => r.agentKey === agentKey)
+  if (!slot) { slot = { agentKey, rapport: 0, deals: 0, walks: 0 }; state.agents.push(slot) }
+  slot.rapport = clamp(slot.rapport + delta, RAPPORT_MIN, RAPPORT_MAX)
+}
+
 export interface AgentOutcomeResult {
   agentKey: string
   delta: number

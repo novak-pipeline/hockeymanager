@@ -23,6 +23,7 @@ import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye'
 import { BriefcaseIcon } from '@phosphor-icons/react/dist/csr/Briefcase'
 import { CoinsIcon } from '@phosphor-icons/react/dist/csr/Coins'
 import { CardsThreeIcon } from '@phosphor-icons/react/dist/csr/CardsThree'
+import { PhoneIcon } from '@phosphor-icons/react/dist/csr/Phone'
 import { HockeyIcon } from '@phosphor-icons/react/dist/csr/Hockey'
 import { SignatureIcon } from '@phosphor-icons/react/dist/csr/Signature'
 
@@ -37,6 +38,7 @@ import { SignatureIcon } from '@phosphor-icons/react/dist/csr/Signature'
 const GLYPH: Record<IconKey, PhIcon> = {
   home: HouseIcon,
   inbox: TrayIcon,
+  phone: PhoneIcon,
   feed: ChatsCircleIcon,
   squad: UsersThreeIcon,
   squadPlanner: KanbanIcon,

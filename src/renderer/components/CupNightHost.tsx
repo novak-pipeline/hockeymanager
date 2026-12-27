@@ -30,7 +30,7 @@ export function CupNightHost(props: { suppressed: boolean; theme: CSSProperties 
   }, [client, night, onDone])
   if (!night || props.suppressed) return null
   return (
-    <div className="match-fullbleed" style={{ ...props.theme, position: 'fixed', inset: 0, zIndex: 400, overflow: 'auto' }}>
+    <div className="match-fullbleed cup-night" style={{ ...props.theme, position: 'fixed', inset: 0, zIndex: 400, overflow: 'auto' }}>
       <MatchViewer game={night.game} broadcast={night.context} onClose={close} cupOnly />
     </div>
   )

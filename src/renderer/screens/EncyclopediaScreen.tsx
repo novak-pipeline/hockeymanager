@@ -14,7 +14,7 @@ import type { CareerRules } from '@data/careerRules'
 import { t, useT, type MessageKey } from '../i18n'
 import { useClient } from '../hooks/useSim'
 import { ruleLines } from './LeagueRulesScreen'
-import { ENCYCLOPEDIA_TOPICS, isEncyclopediaTopic, type EncyclopediaTopic } from '../lib/encyclopedia'
+import { ENCYCLOPEDIA_TOPICS, isEncyclopediaTopic, rulesFor, type EncyclopediaTopic } from '../lib/encyclopedia'
 
 /** One article body: paragraphs split on blank lines; inside one, a run of "• " lines is a list and any other
  *  line is its own paragraph (a lead-in line followed by its list). */
@@ -35,9 +35,6 @@ function Body(props: { text: string }): JSX.Element {
   return <>{out}</>
 }
 
-/** Topics a career's own league rules can contradict: they open with what this career does instead. */
-const RULE_TOPICS: ReadonlySet<EncyclopediaTopic> = new Set(['cap', 'rfaUfa', 'elc', 'draft'])
-
 export function EncyclopediaScreen(): JSX.Element {
   useT()
   const sim = useClient()
@@ -49,6 +46,10 @@ export function EncyclopediaScreen(): JSX.Element {
   }, [sim])
   const nav = useNav()
   const topic: EncyclopediaTopic = isEncyclopediaTopic(nav.params.topic) ? nav.params.topic : 'cap'
+  const lines = ruleLines(rulesFor(topic, own))
+  // Rules that make a whole article untrue replace it.
+  const noWaivers = topic === 'waivers' && own?.waivers === 'off'
+  const divisions = topic === 'season' && own?.tiers !== undefined
   const bodyRef = useRef<HTMLElement>(null)
   useEffect(() => { bodyRef.current?.scrollTo?.({ top: 0 }) }, [topic])
   return (
@@ -70,11 +71,11 @@ export function EncyclopediaScreen(): JSX.Element {
         </nav>
         <article className="ency-article panel" ref={bodyRef}>
           <h2 className="ency-h">{t(`ency.${topic}.title` as MessageKey)}</h2>
-          <p className="ency-lede">{t(`ency.${topic}.lede` as MessageKey)}</p>
-          {own && RULE_TOPICS.has(topic) && (
-            <div className="ency-own"><strong>{t('rules.own')}</strong>{ruleLines(own).map((l) => <div key={l}>{l}</div>)}</div>
+          <p className="ency-lede">{noWaivers ? t('ency.waivers.offLede') : own?.draftRounds !== undefined && topic === 'draft' ? t('ency.draft.ownLede', { n: own.draftRounds }) : t(`ency.${topic}.lede` as MessageKey)}</p>
+          {lines.length > 0 && (
+            <div className="ency-own"><strong>{t('rules.own')}</strong>{lines.map((l) => <div key={l}>{l}</div>)}{!noWaivers && <div className="muted">{t('ency.ownNote')}</div>}</div>
           )}
-          <Body text={t(`ency.${topic}.body` as MessageKey)} />
+          {!noWaivers && <Body text={`${divisions ? `${t('ency.season.divisions')}\n\n` : ''}${t(`ency.${topic}.body` as MessageKey)}`} />}
         </article>
       </div>
     </section>

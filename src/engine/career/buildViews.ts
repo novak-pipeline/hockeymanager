@@ -376,7 +376,8 @@ export function buildStandingsView(ctx: ViewCtx): StandingsView {
     rows: overallRows.filter((r) => ctx.teams.get(r.teamId as TeamId)!.conferenceId === c.id),
     ...(TIER_LINES[c.id] ? { lines: TIER_LINES[c.id]! } : {}),
   }))
-  const divisions = ctx.divisions.map((d) => ({
+  // Two divisions (promotion and relegation) stand where the conferences are; the groups of eight only draw up the schedule.
+  const divisions = ctx.conferences.some((c) => TIER_LINES[c.id]) ? [] : ctx.divisions.map((d) => ({
     name: d.name,
     conferenceName:
       confName.get(ctx.conferences.find((c) => c.divisionIds.includes(d.id))?.id ?? '') ?? '',
@@ -1408,7 +1409,7 @@ function assignmentLabel(
     }
     case 'division': {
       const d = ctx.divisions.find((div) => div.id === target.divisionId)
-      return d ? `Watching ${d.name} division` : 'Watching division'
+      return d ? `Watching ${d.name}${d.id.startsWith('tier') ? '' : ' division'}` : 'Watching division'
     }
     case 'competition': {
       if (target.competitionId === 'nhl') return 'Covering the league'

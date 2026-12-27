@@ -89,6 +89,24 @@
       "about two months": "noin kaksi kuukautta",
       "about three months": "noin kolme kuukautta",
       "four months or more": "neljä kuukautta tai enemmän"
+    },
+    "place": {
+      "1st": "1",
+      "2nd": "2",
+      "3rd": "3",
+      "4th": "4",
+      "5th": "5",
+      "6th": "6",
+      "7th": "7",
+      "8th": "8",
+      "9th": "9",
+      "10th": "10",
+      "11th": "11",
+      "12th": "12",
+      "13th": "13",
+      "14th": "14",
+      "15th": "15",
+      "16th": "16"
     }
   },
   "variants": {
@@ -1084,6 +1102,111 @@
       "text": "{name} ei pelannut ottelua loppuun",
       "text2": "{name} loukkaantui, vastassa {opp}. Diagnoosi: {injury}. Hän on poissa {time}.",
       "src": "8311cf15"
+    },
+    "fo.welcome.fantasy": {
+      "text": "Tervetuloa seurajohtoon: {team}",
+      "text2": "Joukkueesi on varattu ja henkilökunta on täydentänyt farmin sen taakse. Kaikilla on sopimus, joten kesäkuussa ei ole ketään jatkettavana. {count} pelaajaa, joita kukaan ei valinnut, tulee markkinoille 1. heinäkuuta. Sen jälkeen on kehitysleiri ja syyskuussa harjoitusleiri.",
+      "src": "4762e0ee"
+    },
+    "fo.fantasy.recap": {
+      "text": "{first} lähti ensimmäisenä, kun {n} seuraa varasi tyhjästä",
+      "text2": "{firstClub} aloitti pelaajalla {first}. {secondClub} otti pelaajan {second}, {thirdClub} pelaajan {third}. Laskelmamme mukaan vahvimman joukkueen varasi {best} ja heikoimman {worst}. {team} on sijalla {rank} / {n}.",
+      "src": "e8fa031c"
+    },
+    "fo.fantasy.recap.best": {
+      "text": "{first} lähti ensimmäisenä, kun {n} seuraa varasi tyhjästä",
+      "text2": "{firstClub} aloitti pelaajalla {first}. {secondClub} otti pelaajan {second}, {thirdClub} pelaajan {third}. Laskelmamme mukaan {n} joukkueesta vahvimman varasi {team} ja heikoimman {worst}.",
+      "src": "41d68645"
+    },
+    "fo.fantasy.recap.worst": {
+      "text": "{first} lähti ensimmäisenä, kun {n} seuraa varasi tyhjästä",
+      "text2": "{firstClub} aloitti pelaajalla {first}. {secondClub} otti pelaajan {second}, {thirdClub} pelaajan {third}. Laskelmamme mukaan vahvimman joukkueen varasi {best}. {team} on viimeinen {n} seurasta.",
+      "src": "59ac3528"
+    },
+    "fo.fantasy.later": {
+      "text": "Kausi varaustilaisuudesta: {team} sijalla {now} / {n}",
+      "text2": "Viime kesänä {team} oli varausten perusteella sijalla {was} / {n}. Taulukossa sija on {now}. Paras varaus kolmannen kierroksen jälkeen oli {steal}: {stealClub} sai hänet numerolla {stealAt}, ja hän päätti kauden {points} pisteeseen.",
+      "src": "dd7b0a90"
+    },
+    "fo.tier.league": {
+      "text": "Nousijat: {up}",
+      "text2": "{down} putoavat Division Twohon ja menettävät Division Onen lipputulot. {up} ottavat heidän paikkansa syksyllä.",
+      "src": "8753d654"
+    },
+    "fo.tier.open.one": {
+      "text": "{team} aloittaa Division Onessa",
+      "text2": "Liiga pelaa tänä vuonna kahdessa kuudentoista seuran divisioonassa. Olemme ylemmässä. Kahdeksan pääsee sen pudotuspeleihin ja pelaa mestaruudesta. Kolme viimeistä putoaa Division Twohon, jossa lipputulot ja budjetti ovat pienempiä.",
+      "src": "016107cb"
+    },
+    "fo.tier.open.two": {
+      "text": "{team} aloittaa Division Twossa",
+      "text2": "Liiga pelaa tänä vuonna kahdessa kuudentoista seuran divisioonassa. Olemme alemmassa. Taulukon kaksi ensimmäistä nousee, samoin pudotuspeliemme voittaja. Mestaruudesta pelataan Division Onessa.",
+      "src": "8bf9c5e8"
+    },
+    "fo.tier.up": {
+      "text": "{team} nousee",
+      "text2": "Sija {place} Division Twossa riitti. Ensi kausi pelataan Division Onessa: täydempi halli, isompi budjetti ja viisitoista seuraa, jotka odottavat voittavansa meidät. Hallitukselle riittää, että pysymme siellä vuoden.",
+      "src": "7e7429ad"
+    },
+    "fo.tier.title": {
+      "text": "{team} voitti Division Twon pudotuspelit ja nousee",
+      "text2": "Olimme taulukossa sijalla {place} ja voitimme pudotuspelit, ja voittaja nousee aina. Ensi kausi pelataan Division Onessa. Rahaa tulee enemmän, ja vastustajat paranevat.",
+      "src": "66ff093b"
+    },
+    "fo.tier.down": {
+      "text": "{team} putoaa",
+      "text2": "Sija {place} Division Onessa ei riittänyt. Ensi kausi pelataan Division Twossa. Lipputulot laskevat noin neljänneksen ja omistajan budjetti 15 %. Palkkakatto on sama molemmissa, joten kenenkään ei tarvitse lähteä sen takia. Kolme seuraa nousee takaisin joka vuosi.",
+      "src": "dbf5e4b1"
+    },
+    "fo.tier.eve.down": {
+      "text": "Yksi ottelu jäljellä, ja voitto pitää meidät sarjassa",
+      "text2": "Olemme Division Onen sijalla {place}, {pts} pistettä, ja viimeinen vastustaja on {opp}. Voitolla kukaan ei voi pudottaa meitä kolmen viimeisen joukkoon. Tappiolla asia ei ole enää meidän käsissämme. Mukana yhä: {rivals}.",
+      "src": "e0d1aada"
+    },
+    "fo.tier.eve.down.help": {
+      "text": "Yksi ottelu jäljellä, eikä voitto välttämättä riitä",
+      "text2": "Olemme Division Onen sijalla {place}, {pts} pistettä, ja viimeinen vastustaja on {opp}. Tarvitsemme voiton ja jonkun muun kompastumisen. Seurattavat seurat: {rivals}.",
+      "src": "a51bb2be"
+    },
+    "fo.tier.eve.up": {
+      "text": "Yksi ottelu jäljellä, ja voitto nostaa meidät",
+      "text2": "Olemme Division Twon sijalla {place}, {pts} pistettä, ja viimeinen vastustaja on {opp}. Voitolla olemme kahden joukossa, tekivät muut mitä tahansa. Tappion jälkeen jää vielä pudotuspelien tie. Mukana yhä: {rivals}.",
+      "src": "e7e548ec"
+    },
+    "fo.tier.eve.up.help": {
+      "text": "Yksi ottelu jäljellä, ja kaksi ensimmäistä on ulottuvilla",
+      "text2": "Olemme Division Twon sijalla {place}, {pts} pistettä, ja viimeinen vastustaja on {opp}. Tarvitsemme voiton ja kompastumisen edellämme. Muuten toinen tie ylös kulkee pudotuspelien kautta. Seurattavat seurat: {rivals}.",
+      "src": "ab514252"
+    },
+    "fo.tier.night": {
+      "text": "Putoajat: {down}",
+      "text2": "{down} jäävät Division Onen kolmen viimeisen joukkoon ja putoavat. {safe} säilyy, pisteitä {safePts}; {last} putoaa, pisteitä {lastPts}. {up} nousevat Division Twon kahtena parhaana. Vielä yksi paikka menee sen pudotuspelien voittajalle.",
+      "src": "be03c96d"
+    },
+    "fo.tier.night.level": {
+      "text": "Putoajat: {down}",
+      "text2": "{down} jäävät Division Onen kolmen viimeisen joukkoon ja putoavat. {safe} ja {last} päätyivät tasapisteisiin, ja järjestyssääntö ratkaisi. Sarjassa säilyy {safe}. {up} nousevat Division Twon kahtena parhaana. Vielä yksi paikka menee sen pudotuspelien voittajalle.",
+      "src": "bc8c69b6"
+    },
+    "fo.tier.title.up": {
+      "text": "{team} voitti Division Twon pudotuspelit",
+      "text2": "Nousu oli jo varma. Nyt nousemme seurana, joka voitti kaikki muut Division Twossa, ja kolmas paikka menee taulukon seuraavalle.",
+      "src": "7213fc8e"
+    },
+    "fo.tier.board.down": {
+      "text": "{owner}: tämän seuran paikka ei ole Division Twossa",
+      "text2": "{gm}, kukaan hallituksessa ei varautunut tähän. Ensi vuonna tulee vähemmän rahaa ja sitä käytetään vähemmän, ja minun pitää selittää se ihmisille, jotka ostivat paikkansa Division Onea varten. Haluan takaisin vuodessa. Tule kausikatsaukseen suunnitelman kanssa. {owner}",
+      "src": "2735af08"
+    },
+    "fo.tier.board.down.seen": {
+      "text": "{owner}: putoamme ja aloitamme alusta",
+      "text2": "{gm}, näin tämän joukkueen syyskuussa ja tiesin riskin. Tänään se sattuu silti. Budjetti pienenee. Käytä vuosi sellaisen joukkueen rakentamiseen, joka pysyy ylhäällä, kun se sinne pääsee. {owner}",
+      "src": "01af3253"
+    },
+    "fo.tier.board.up": {
+      "text": "{owner}: kiitos tästä illasta",
+      "text2": "{gm}, olen odottanut tämän kirjeen kirjoittamista. Budjetti kasvaa seuran mukana, ja niin kasvaa työkin. Ensi keväänä Division Onesta putoaa kolme seuraa, enkä halua olla yksi niistä. Nauti ensin. {owner}",
+      "src": "7611b813"
     }
   }
 }

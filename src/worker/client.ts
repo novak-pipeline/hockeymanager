@@ -134,9 +134,13 @@ export class SimClient {
     }, 300_000)
   }
 
+  /** The clubs as these rules leave them; answers with a teamList. */
+  previewRules(rules: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
+    return this.send({ type: 'previewRules', rules }, 120_000)
+  }
   /** Open a fantasy draft for the club; the answer carries the whole board. */
-  fantasyStart(teamId: string, settings: import('@engine/league/fantasyDraft').FantasySettings, rules?: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
-    return this.send({ type: 'fantasyStart', teamId, settings, ...(rules ? { rules } : {}) }, 120_000)
+  fantasyStart(teamId: string, settings: import('@engine/league/fantasyDraft').FantasySettings, rules?: import('@data/careerRules').CareerRules, resume?: import('@engine/league/fantasyDraft').FantasyResume): Promise<WorkerResponse> {
+    return this.send({ type: 'fantasyStart', teamId, settings, ...(rules ? { rules } : {}), ...(resume ? { resume } : {}) }, 120_000)
   }
   fantasyAct(act: import('@engine/league/fantasyDraft').FantasyAct): Promise<WorkerResponse> {
     return this.send({ type: 'fantasyAct', act }, 120_000)
@@ -871,6 +875,15 @@ export class SimClient {
   shopAround(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'shopAround', playerId })
   }
+
+  getPhone(): Promise<WorkerResponse> { return this.send({ type: 'getPhone' }) }
+  getPhoneThread(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'getPhoneThread', threadId }) }
+  getPhoneBook(): Promise<WorkerResponse> { return this.send({ type: 'getPhoneBook' }) }
+  phoneAnswer(talkId: string, optionId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneAnswer', talkId, optionId }) }
+  phoneStart(threadId: string, story: string): Promise<WorkerResponse> { return this.send({ type: 'phoneStart', threadId, story }) }
+  phoneCall(talkId: string, act: 'take' | 'letGo'): Promise<WorkerResponse> { return this.send({ type: 'phoneCall', talkId, act }) }
+  phoneRead(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneRead', threadId }) }
+  setPhoneRules(reach: 'all' | 'work' | 'urgent', agmTakesCalls: boolean): Promise<WorkerResponse> { return this.send({ type: 'setPhoneRules', reach, agmTakesCalls }) }
 
   getTradeTexts(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getTradeTexts', teamId })
