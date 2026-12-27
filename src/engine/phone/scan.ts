@@ -8,6 +8,7 @@ import type { Rng } from '@engine/shared/rng'
 import { injurySpell } from '@engine/story/injuryTime'
 import { prosaicList, plural, stableSeed } from '@engine/story/prose'
 import { agmTook, openTalkIn, receive, settle, type PhoneHost } from './desk'
+import { TIRED_FATIGUE } from '@engine/league/condition'
 import { closeStale } from './stale'
 import { storyOf } from './stories'
 import { addDays, dayGap, whenSaid, type PhoneFacts, type PhoneState } from './types'
@@ -125,7 +126,7 @@ function may(st: PhoneState, c: { story: string; threadId: string; key?: string 
 
 /** In a season a skater lives between 0 and about 25: eight a game, minus twelve a day off. Two nights in a row at the
  *  end of a full week leaves him up here. */
-export const TIRED_AT = 13
+export const TIRED_AT = TIRED_FATIGUE
 const TIRED_GAMES = 4
 
 /** Something big is on: the phone may be livelier (docs/PHONE.md). */

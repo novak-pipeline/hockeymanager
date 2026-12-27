@@ -426,6 +426,8 @@ export interface Player {
   resting?: boolean
   /** Match day the current rest began, for the return note ("sat 3 games"). Additive. */
   restSince?: number
+  /** Club games played when it began: he sits at least one before he is back. Additive. */
+  restGp?: number
 
   /**
    * Match-rust counter: games still needed to shake off the ring rust after a
