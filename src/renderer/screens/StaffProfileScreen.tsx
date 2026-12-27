@@ -9,6 +9,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { useNav } from '../components/NavContext'
 import { ScreenStateNotices } from '../components/ui'
 import { StaffNotes } from '../components/StaffNotes'
+import { StaffPlayingDays } from '../components/StaffPlayingDays'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { DEMEANOR_COLOR, STAFF_ATTR_GROUPS, staffAttrColor } from './TeamScreen'
 import './staffMeeting.css'
@@ -44,6 +45,7 @@ export function StaffProfileScreen({ staffId }: { staffId: string }): JSX.Elemen
           <div>
             <h3>Notes</h3>
             <StaffNotes notes={notes} />
+            {m.former && <StaffPlayingDays former={m.former} />}
           </div>
           {about && (
             <div>

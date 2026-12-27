@@ -94,6 +94,9 @@ const WEAK = 6
 /* ── IDENTITY. Slots: {name} {last} {roleLabel} {clubShort} {clubCity}
       {specialty} ── */
 
+/** A coach's area inside a sentence: 'the power play', 'the defensemen', 'goaltending'. */
+const benchArea = (x: string): string => x.toLowerCase().replace(/^(power play|penalty kill|forwards|defensemen)/, 'the $1')
+
 const IDENTITY_POOL: ContentVariant[] = [
   { id: 'sb.id.coach.fiery', conditions: { role: 'headCoach', demeanor: 'fiery', hasClub: true },
     text: `{last} coaches the {clubShort}, and the room knows within a week which version of him showed up to the rink.` },
@@ -142,11 +145,11 @@ const IDENTITY_POOL: ContentVariant[] = [
   { id: 'sb.id.assistant', conditions: { role: 'assistantCoach', hasClub: true },
     text: `{name} is an assistant coach with the {clubShort}.` },
   { id: 'sb.id.assistant.spec', conditions: { role: 'assistantCoach', hasClub: true, hasSpecialty: true },
-    text: `{specialty} is {last}'s to run on the {clubShort} staff.` },
+    text: `{last} runs {specialty} on the {clubShort} staff.` },
   { id: 'sb.id.assistant.spec2', conditions: { role: 'assistantCoach', hasClub: true, hasSpecialty: true },
     text: `{last} takes {specialty} for the {clubShort}. Nobody outside that room hears his name.` },
   { id: 'sb.id.assistant.spec3', conditions: { role: 'assistantCoach', hasClub: true, hasSpecialty: true },
-    text: `On the {clubShort} bench, {specialty} is {last}'s corner of it.` },
+    text: `{last} looks after {specialty} on the {clubShort} bench.` },
   { id: 'sb.id.assistant2', conditions: { role: 'assistantCoach', hasClub: true },
     text: `{last} works the {clubShort} bench as an assistant.` },
   { id: 'sb.id.assistant3', conditions: { role: 'assistantCoach', hasClub: true },
@@ -301,7 +304,7 @@ export function buildStaffBiography(
       roleLabel: facts.roleLabel.toLowerCase(),
       clubShort: club,
       clubCity: facts.clubCity ?? club,
-      specialty: facts.specialty ?? '',
+      specialty: facts.role === 'assistantCoach' ? benchArea(facts.specialty ?? '') : facts.specialty ?? '',
     },
   })
 

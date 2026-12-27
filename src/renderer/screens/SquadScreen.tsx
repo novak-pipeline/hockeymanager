@@ -1,5 +1,5 @@
 import { Fragment, useState, useMemo } from 'react'
-import type { AhlSquadView, DashboardView, SquadView } from '../../worker/protocol'
+import type { AhlSquadView, DashboardView, LowerFarmView, SquadView } from '../../worker/protocol'
 import type { SquadRowView, ArchetypeInfo } from '../../engine/career/views'
 import type { SquadStatus } from '../../domain/player'
 import { PlayerLink, useNav } from '../components/NavContext'
@@ -13,6 +13,7 @@ import { Dropdown, type DropdownOption } from '../components/Dropdown'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { PlayerFace } from '../components/PlayerFace'
 import { InTheSystemPanel } from '../components/InTheSystemPanel'
+import { LowerFarmPanel, useLowerMove } from '../components/LowerFarmPanel'
 import { ClubStatusBadge } from '../components/ClubStatusBadge'
 import { askChoice } from '../components/ChoiceDialog'
 import { useUiStore, toast } from '../components/store'
@@ -722,6 +723,11 @@ function AhlSquadPanel({
     }) as T
   }
 
+  const client = useClient()
+  const { data: lower } = useScreenData<LowerFarmView>(() => client.getLowerFarm(), (r) => (r.type === 'lowerFarm' ? r.lowerFarm : null))
+  const lowerMove = useLowerMove()
+  const gates = new Map((lower?.farmGates ?? []).map((g) => [g.playerId, g]))
+
   if (error) return <Notice kind="warn">{error}</Notice>
   if (loading && !data) return <Notice kind="info">Loading…</Notice>
   if (!data || !data.hasAffiliate) {
@@ -738,6 +744,7 @@ function AhlSquadPanel({
 
   return (
     <div className="stack">
+      {lower && <LowerFarmPanel view={lower} />}
       <Panel title={`${data.teamName} — ${data.rosterCount} players`}>
         <p className="muted small" style={{ margin: '0 0 var(--sp-2)' }}>
           Use Recall to move a player up to the big club. Two-way contracts can be sent down from the Big Club tab.
@@ -756,7 +763,7 @@ function AhlSquadPanel({
                 <th>{col('Inj')}</th>
                 <AhlSortTh label="Contract" k="salary" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
                 <AhlSortTh label="Farm GP" k="gp" cur={sortKey} asc={sortAsc} onSort={onSort} align="right" />
-                <th style={{ width: 80 }}>{col('Action')}</th>
+                <th style={{ width: 130 }}>{col('Action')}</th>
               </tr>
             </thead>
             <tbody>
@@ -811,6 +818,17 @@ function AhlSquadPanel({
                           >
                             Recall ↑
                           </button>
+                          {lower?.hasClub && (
+                            <button
+                              className="btn btn-ghost btn-sm"
+                              style={{ fontSize: 11, padding: '2px 6px' }}
+                              disabled={lowerMove.busy || !gates.get(row.playerId)?.ok}
+                              title={`${lower.name}: ${gates.get(row.playerId)?.why ?? ''}`}
+                              onClick={() => void lowerMove.move(row.playerId, 'down')}
+                            >
+                              Send ↓
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}

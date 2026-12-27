@@ -63,6 +63,20 @@ function hemSamples(shape: HemShape | undefined): number[] {
 const beam = (hex: number, x0: number, y0: number, x1: number, y1: number, w: number): SweaterShape => ({ hex, pts: [[x0, y0 - w / 2], [x1, y1 - w / 2], [x1, y1 + w / 2], [x0, y0 + w / 2]] })
 const box = (hex: number, x0: number, y0: number, x1: number, y1: number): SweaterShape => ({ hex, pts: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] })
 
+/** The plain panel a number and a name are sewn on, where the pattern runs over the back. */
+const plate = (k: ResolvedKit, front: boolean): SweaterShape[] => (front ? [] : [box(k.body, -0.66, 0.25, 0.66, 0.92)])
+const mix = (a: number, b: number, f: number): number => [16, 8, 0].reduce((o, s) => o | (Math.round(((a >> s) & 255) * (1 - f) + ((b >> s) & 255) * f) << s), 0)
+/** Splinters off the hem: foot from, foot to, tip x, tip height. */
+const SHARDS: ReadonlyArray<readonly [number, number, number, number]> = [[-1.1, -0.55, -0.96, 0.62], [-0.85, -0.3, -0.62, 0.36], [-0.5, 0, -0.34, 0.22], [-0.15, 0.3, 0.1, 0.16], [0.15, 0.6, 0.38, 0.27], [0.4, 0.95, 0.7, 0.42], [0.65, 1.15, 0.97, 0.7]]
+const STARS: ReadonlyArray<readonly [number, number, number]> = [[-0.82, 0.12, 0.15], [-0.42, 0.18, 0.11], [0, 0.1, 0.14], [0.4, 0.19, 0.1], [0.8, 0.11, 0.15], [-0.62, 0.32, 0.09], [0.62, 0.31, 0.1], [-0.86, 0.47, 0.08], [0.86, 0.46, 0.08], [0.2, 0.28, 0.07], [-0.2, 0.29, 0.07]]
+/** Blots on a loose grid, the same ones every time. */
+const CAMO = Array.from({ length: 70 }, (_, i) => {
+  const r = (n: number): number => { const v = Math.sin((i + 1) * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v) }
+  const x = -0.95 + (i % 7) * 0.316 + (r(1) - 0.5) * 0.26, y = 0.04 + Math.floor(i / 7) * 0.105 + (r(2) - 0.5) * 0.08
+  const pts = Array.from({ length: 9 }, (_, j): [number, number] => { const a = (j / 9) * Math.PI * 2, q = 0.5 + r(3 + j) * 0.9; return [x + Math.cos(a) * 0.19 * q, y + Math.sin(a) * 0.046 * q] })
+  return { second: i % 2 === 1, pts }
+})
+
 function patternShapes(k: ResolvedKit, view: SweaterView, cmH: number): SweaterShape[] {
   const p = k.pattern
   if (!p) return []
@@ -114,6 +128,75 @@ function patternShapes(k: ResolvedKit, view: SweaterView, cmH: number): SweaterS
         { hex: t, pts: [[s * 0.2, 1.05], [s * 1, 0.6], [s * 1.05, 1.05]] as Array<[number, number]> },
         { hex: c, pts: [[s * 0.27, 1.05], [s * 1, 0.655], [s * 1.05, 1.05]] as Array<[number, number]> },
       ]) : []
+    case 'twinBands':
+      return front ? [0.28, 0.79].flatMap((y) => [box(t, -1, y, 1, y + 0.075), box(c, -1, y + 0.015, 1, y + 0.06)]) : []
+    case 'jaggedBand': {
+      if (!front) return []
+      const xs = Array.from({ length: 17 }, (_, i) => -1 + i / 8)
+      const saw = (hex: number, lo: number, hi: number): SweaterShape => {
+        const at = (y: number): Array<[number, number]> => xs.map((x, i) => [x, y + (i % 2 ? 0.05 : -0.02)])
+        return { hex, pts: [...at(lo), ...at(hi).reverse()] }
+      }
+      return [saw(t, 0.36, 0.75), saw(c, 0.395, 0.715)]
+    }
+    case 'centreStripe':
+      return front ? [box(t, -0.42, 0, 0.42, 1), box(c, -0.35, 0, 0.35, 1)] : []
+    // the man's own left stays his left: the back is the front turned round
+    case 'halves':
+      return [front ? box(c, 0, 0, 1, 1) : box(c, -1, 0, 0, 1), box(t, -0.025, 0, 0.025, 1), ...plate(k, front)]
+    case 'quarters': {
+      const s = front ? 1 : -1
+      return [box(c, 0, 0.5, s, 1), box(c, -s, 0, 0, 0.5), ...plate(k, front)]
+    }
+    case 'diagonal':
+      return front ? [{ hex: t, pts: [[-1, 0], [-1, 0.16], [1, 1.1], [1, 0]] }, { hex: c, pts: [[-1, 0], [-1, 0.1], [1, 1.04], [1, 0]] }] : [box(t, -1, 0, 1, 0.16), box(c, -1, 0, 1, 0.1)]
+    case 'bars':
+      return [...[-0.857, -0.286, 0.286, 0.857].map((x) => box(c, x - 0.143, 0, x + 0.143, 1)), ...plate(k, front)]
+    case 'hoops': {
+      const out: SweaterShape[] = [], step = 6 / cmH
+      for (let y = step; y < 1; y += step) out.push(box(c, -1, y, 1, y + 1.3 / cmH))
+      return [...out, ...plate(k, front)]
+    }
+    case 'fade': {
+      const n = 24, top = front ? 0.62 : 0.3
+      return Array.from({ length: n }, (_, i) => box(mix(c, k.body, (i + 0.5) / n), -1, (top * i) / n, 1, (top * (i + 1)) / n + 0.002))
+    }
+    case 'slashes':
+      return front ? [0.1, 0.22, 0.34].map((y, i) => beam(i === 1 ? t : c, -1, y - 0.2, 1, y + 0.2, 0.075)) : []
+    case 'shards': {
+      const h = front ? 1 : 0.42
+      return SHARDS.map(([a, b, x, y], i) => ({ hex: i % 3 === 1 ? t : c, pts: [[a, 0], [x, y * h], [b, 0]] }))
+    }
+    case 'claws': {
+      const deep = front ? 0.3 : 0.7
+      return [-1, 1].flatMap((s) => [0.24, 0.38, 0.52, 0.66].map((y, i): SweaterShape => ({ hex: i % 2 ? t : c, pts: [[s, y - 0.045], [s * (deep + (i % 2) * 0.12), y - 0.12], [s, y + 0.055]] })))
+    }
+    case 'bolt': {
+      if (!front) return []
+      const pts: Array<[number, number]> = [[-0.75, 1.05], [0.05, 1.05], [-0.2, 0.77], [0.62, 0.81], [0.2, 0.43], [0.68, 0.46], [-0.2, -0.03], [0, 0.31], [-0.55, 0.28], [-0.25, 0.62], [-0.95, 0.58]]
+      const [mx, my] = [-0.1, 0.5]
+      return [{ hex: t, pts: pts.map(([x, y]) => [mx + (x - mx) * 1.14, my + (y - my) * 1.05]) }, { hex: c, pts }]
+    }
+    case 'cross':
+      return front ? [box(t, -0.62, 0, -0.18, 1), box(t, -1, 0.47, 1, 0.67), box(c, -0.53, 0, -0.27, 1), box(c, -1, 0.51, 1, 0.63)] : []
+    case 'diamonds': {
+      if (!front) return []
+      const gem = (hex: number, x: number, w: number, h: number): SweaterShape => ({ hex, pts: [[x - w, CREST_Y], [x, CREST_Y + h], [x + w, CREST_Y], [x, CREST_Y - h]] })
+      return [-0.8, -0.4, 0, 0.4, 0.8].flatMap((x) => [gem(t, x, 0.2, 0.17), gem(c, x, 0.15, 0.125)])
+    }
+    case 'checker': {
+      const out: SweaterShape[] = [], n = 14, h = 0.07
+      for (let r = 0; r < 3; r++) for (let i = r % 2; i < n; i += 2) out.push(box(c, -1 + (2 * i) / n, r * h, -1 + (2 * (i + 1)) / n, (r + 1) * h))
+      return [...out, box(t, -1, 3 * h, 1, 3 * h + 0.018)]
+    }
+    case 'stars':
+      return STARS.filter(([, y]) => front || y < 0.22).map(([x, y, r], i) => ({
+        hex: i % 3 === 2 ? t : c,
+        // (a half's width is about 29 cm, its height 75: the stars stay regular)
+        pts: Array.from({ length: 10 }, (_, j): [number, number] => { const a = (j * Math.PI) / 5, q = j % 2 ? r * 0.42 : r; return [x + Math.sin(a) * q, y + (Math.cos(a) * q * 29) / cmH] }),
+      }))
+    case 'camo':
+      return [...CAMO.map((b) => ({ hex: b.second ? t : c, pts: b.pts })), ...plate(k, front)]
   }
 }
 

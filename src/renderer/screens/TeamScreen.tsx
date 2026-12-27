@@ -577,6 +577,8 @@ type StaffFilter = (typeof STAFF_FILTERS)[number]
 /** A name on the GM's own payroll opens that man's page. */
 function StaffName({ m, mine }: { m: StaffView['scouts'][number]; mine: boolean }): JSX.Element {
   const nav = useNav()
+  // Another club's man who used to play: his player page.
+  if (!mine && m.former) return <PlayerLink playerId={m.former.playerId} name={m.name} />
   if (!mine || m.roleLabel === 'Owner') return <>{m.name}</>
   return (
     <button type="button" className="player-link" onClick={(e) => { e.stopPropagation(); if (m.roleLabel === 'Scout') nav.navigate('scoutProfile', { scoutId: m.id }); else nav.navigate('staffProfile', { staffId: m.id }) }}>{m.name}</button>

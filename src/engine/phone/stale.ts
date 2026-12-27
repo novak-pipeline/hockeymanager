@@ -55,11 +55,10 @@ export const STALE: Record<string, Rule> = {
   // The next game has been played, or the series is over: the score in his text is old.
   poCapt: (f, w) => over(!man(f, w) || w.series?.state !== 'live' || w.series.us !== f.us || w.series.them !== f.them),
   poOwn: (f, w) => over(!!w.series && w.series.opp !== f.opp && w.series.us + w.series.them > 0),
-  how: never, home: never,
+  how: never,
   down: (f, w) => { const m = man(f, w); return over(!m || !m.hurt) },
   neph: mine,
   favGone: (f, w) => over(w.own(pid(f))),
-  mom: (f, w) => (f.when === 'xmas' && (w.today.slice(5) > '12-26' || w.today.slice(5) < '12-01') ? { pool: L.OVER_XMAS } : 'open'),
   old: (f, w) => over(!w.whereIs(pid(f))?.retired),
 }
 
