@@ -330,3 +330,40 @@ Open: `need` still takes the drawn speed, not the engine's; a skate can still ju
   drive: 329 of 331 were climbing the boards (job 6 found it; job 8 has it). The real goalies: 0.
 - **Restart the harness server after every merge.** With HARNESS_NO_HMR=1 it went on serving an old climb.ts next to new files, and two
   verdicts were given on that mix.
+
+## Round 11 (25 and 26 December): how low he sits, and gears for the man with the puck
+
+All in `core.ts`, numbers in `CORE`; each can be switched off by a number, so before and after come from one tree
+(`--set='{"gear":[0,0,0,0.6,1]}'`, `--habits='{..}'` in lurch, man-film, jank-meter, clip-through and surge; `set-numbers.mjs`).
+
+- `rest`, `sit`: riding on his skates between pushes he comes up a little, and his hips have a soft floor at 0.6 of his leg.
+- `trailTo`: a skate left behind no longer pulls his hips down once that leg has begun its push.
+- `fast`: his back goes further down at top speed, slowly followed. When it followed the speed at once it came and went in every turn.
+- `gear`, `gearFt`, `gearEasy` with `HABITS.pressFt`, `carry`, `carryOwn`: alone on the puck he stands up over it, with a man inside 6 ft
+  he gets down, and he goes down to gain speed. He gets up slowly and only while his legs are easy; he keeps his stance through a pass.
+- `carriage`: the "upright" man carried himself upright (12 to 17 degrees) whatever was near him, because his style was added after
+  his posture. Now it shows while he is at ease. Job 12 found it.
+
+**Tried, and out again:** legs answering a new ask for speed at once (c2d64e75): two to five more lurches in a minute of play on seeds
+31 and 58, also when kept to slow skating. So a man setting off after a hard brake still rides some way with his feet together
+(seed 117 p41 3024.8, seed 83 p38 278.4).
+
+**The gears sit close to the lurch limit.** Half as much again of standing up took men with the puck from 1.8 to 12.5 lurches a minute
+(seed 58). Check any change to `gear` at a choppy pace too: the first version was clean at 60 and 14.3 a minute choppy.
+
+Merged with 14aced94, before -> after (same tree, the numbers switched off for "before"):
+
+| | before | after |
+|---|---|---|
+| lurches, 60 a second (207 from 180, 311 from 50, 58 from 1386; 60 s each) | 49 | 48 |
+| the same, choppy | 50 | 53 |
+| of those with the puck, 60 / choppy (1.6 man-minutes) | 6 / 7 | 8 / 10 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 2.98 1.03 11.93 9.69 5.22 6.90 | 2.98 0.93 11.74 9.60 4.57 5.87 |
+| the same, seed 23 | 1.83 0.41 9.04 8.53 3.66 7.93 | 1.52 0.51 9.14 8.53 3.76 7.93 |
+| surges a minute, seed 207 (180, 1500): with the puck / without | 8.26 / 5.19 | 8.26 / 5.24 |
+| skaters' frames with stick through thigh / shin, forearm through thigh, seed 58 | 0.33 / 0.19 / 0.36% | 0.27 / 0.13 / 0.34% |
+| time nearly upright (under 20 degrees), seed 311 from 104 and 224, everybody | 33% | 17% |
+| the same, job 12's men: 311 p31, 207 p39, 311 p14 | 96, 90, 93% | 2, 6, 37% |
+
+Still weak: p39 and p14 stand lower but hardly change with the play (their own middle lean 29 and 27 degrees alone and pressed). Alone and
+pressed carriers on seed 58 differ by 5 degrees and 0.09 of a leg (0.3 ft); more than that lurched. The push after a hard brake is open.

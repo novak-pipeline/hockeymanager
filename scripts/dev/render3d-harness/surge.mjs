@@ -3,6 +3,7 @@
 // sped up harder than skates push (the engine's own most, less the faster he goes); a LURCH is speed up and down again (2 ft/s each way)
 // within a second and a quarter. Nothing drawn, silent, one browser.
 //   R3D_PORT=5210 node scripts/dev/render3d-harness/surge.mjs [--seed=3] [--men=p42:2540.9:2543.9,p15:2656.1:2659.1] [--spots=300,1500] [--secs=60] [--off=carryBack,carrySide] [--chop=1] [--q=back=0.5]
+import { setNumbers } from './set-numbers.mjs'
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright-core')
 const opt = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
@@ -13,8 +14,10 @@ try {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } })
   p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
   await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-  await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&arena=0&w=320&h=200&seed=${opt('seed', 3)}&engine=agent&model=owner&${opt('q', '')}`, { timeout: 180000 })
+  await p.addInitScript(() => performance.setResourceTimingBufferSize(5000))
+await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&arena=0&w=320&h=200&seed=${opt('seed', 3)}&engine=agent&model=owner&${opt('q', '')}`, { timeout: 180000 })
   await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 300000 }); await p.waitForTimeout(1500)
+await setNumbers(p)
   await p.evaluate(({ off, chop }) => {
     const R = window.__r3d; R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.adaptQuality = () => {}
     for (const k of off) { if (typeof R[k] !== 'boolean') throw new Error(`no switch ${k}`); R[k] = false }
