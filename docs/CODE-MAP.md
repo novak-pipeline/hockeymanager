@@ -42,7 +42,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/blender/office
 
 - `bake_export.py` (211) Bake lightmaps (Cycles DIFFUSE direct+indirect, no albedo) for the SHELL / FURN / PROPS groups of office.blend, render an equirect env map for… · opt, bsdf, light_state, deselect
-- `build.mjs` (104) Build The Office art locally, fully headless: fetch the CC0 Poly Haven assets, draw the 2D art, build the room in Blender, Cycles-bake the lightmaps…
+- `build.mjs` (106) Build The Office art locally, fully headless: fetch the CC0 Poly Haven assets, draw the 2D art, build the room in Blender, Cycles-bake the lightmaps…
 - `build_arena.py` (346) Arena backdrop for the office window. · mat, obj_from, outline, perimeter_samples, loft, tiers +1
 - `build_items.py` (910) The Office's item library (docs/OFFICE-10X-PLAN.md P2): every collectible model, built by script. · mat, root, link, finish, obj, lathe +36
 - `build_office.py` (885) The Office (GM's office, The Show) — procedural build + CC0 Poly Haven props. · nodes_of, bsdf_of, flat, emissive, textured, image_mat +21
@@ -152,7 +152,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `mods-snap.mjs` (170) Mods screen snapshot: lays out fictional fixture mods (the examples plus broken, missing-dependency, conflicting and pre-manifest folders) in a…
 - `music-check.mjs` (139) Music player check — launch the REAL built app with the soundtrack folder, start a career, and prove the player works end to end: it shows, a track…
 - `numbers-snap.mjs` (116) STORIES IN THE NUMBERS (docs/STORIES-IN-NUMBERS-DESIGN.md): photograph the Data Hub front page, a report, the Feed column, the inbox mail and the…
-- `office-snap.mjs` (69) office-snap.mjs - photo walk of The Office in the real built app, one start per career: every view the player gets, how long the room takes to open…
+- `office-snap.mjs` (96) office-snap.mjs - photo walk of The Office in the real built app, one start per career: every view the player gets, how long the room takes to open…
 - `open-freeze.mjs` (49) —
 - `pack-film.mjs` (91) Film a pack opening with made-up cards, silent and offscreen: no save and no build needed.
 - `perf-check.mjs` (218) Performance on an average PC (docs/PERF.md): the BUILT app, a mid-season save, and three numbers — how long a simulated day takes from the click…
@@ -1058,7 +1058,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `animCatalog.ts` (491) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
 - `animLayer.ts` (510) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
-- `arena.ts` (1674) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
+- `arena.ts` (1692) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (63) The arena's art: the people (people.ts; ours, in git and in the build) and two CC0 bowl textures that are optional (npm run build:arena; read… · ArenaArt, loadArenaArt
 - `arenaFit.ts` (545) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +13
 - `arenaMirror.ts` (42) What a visor mirrors (docs/handoff/player-model.md): one picture of the empty building all round, taken from centre ice once the arena is up, so the… · ArenaMirror, noMirror, takeArena, ARENA_MIRROR
@@ -1174,7 +1174,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `palette.ts` (200) Kit palette — derives a believable hockey uniform from ONE team color. · Kit, kitFromArt, rgb, fromRgb, luminance, shade +7
 - `passMoves.ts` (185) Passes that read from the stands (docs/handoff/actions.md): the blade draws the puck back, sweeps it at the man he passes to and points after it,… · PassMove, PASS_MOVES, PASS_SPOT, BACKHAND_FROM, PlannedPass, passMoveFor +14
 - `penaltyBox.ts` (90) Schedule box occupancy once, on playback time, from the stopped game clock. · Stay, boxSchedule, crossing, SIT_DOWN, boxPose, TO_BOX +1
-- `people.ts` (545) The people in the building (assets/people.bin, modelled and draped by scripts/blender/arena/people.py): sixteen fans in 39 poses, as tables the… · PEOPLE_POSES, PeoplePose, poseIx, Top, Person, PeopleArt +21
+- `people.ts` (552) The people in the building (assets/people.bin, modelled and draped by scripts/blender/arena/people.py): sixteen fans in 39 poses, as tables the… · PEOPLE_POSES, PeoplePose, poseIx, Top, Person, PeopleArt +22
 - `pointCelly.ts` (286) The point (owner, 2026-12-24: "make them actually point with their finger and be looking at who assisted on it. · POINT, CARRY, pointOut, pointBody, pointArm, elbowOf +10
 - `pose.ts` (304) Procedural athlete kinematics — pure math (no THREE) so every number that drives the 3D skaters is unit-testable. · V3, RIG, LegPose, BodyPose, legDrop, ROLL +12
 - `postureTruth.ts` (213) Posture truth: how a DRAWN skater stands and holds his stick, measured from the posed bones in world space (never from what the code meant to do). · PostureSample, POSTURE, twistAbout, measurePosture
@@ -1286,11 +1286,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `officeBoards.ts` (305) The Office — what the screens, the whiteboard, the paper and the framed sweater say (round 5). · Crest, ClubColours, BoardStanding, TvBoard, WhiteBoardText, MonitorText +10
 - `officeCity.ts` (215) The Office — the street window (round 5): the club's city across the street, by the day's light and weather. · skyline, OfficeCity
 - `officeGlide.ts` (116) The Office — fixed composed shots and the glides between them (no avatar, no free walking). · Vec3, OfficeShot, OfficeShotName, OFFICE_SHOTS, blenderToThree, shotToThree +8
-- `officeItems.ts` (959) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +9
+- `officeItems.ts` (962) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +9
 - `officeMood.ts` (88) The Office — what kind of day it is in the room (docs/THE-OFFICE.md, round 5). · OfficeLight, OfficeSky, OfficeTone, MoodInput, OfficeMood, SKID_AT +3
 - `officePins.ts` (69) The Office — what in the room can be pressed, from which view, and where its label hangs (round 5). · OfficePinId, OfficePinDef, OFFICE_PINS, DOCK, pinsFrom, dockStep +1
-- `officeViewer.ts` (1521) The Office — real-time viewer for the baked GM-office GLB. · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, OfficeLightFiles, PlacedItem, OfficeLook +3
-- `officeWindow.ts` (190) The Office — the view through the window: the club's real arena at true scale (docs/OFFICE-10X-PLAN.md P3). · ARENA_ORIGIN, officeToArena, arenaToOffice, WindowState, GLASS_CLIP, crowdOf +1
+- `officeViewer.ts` (1758) The Office — real-time viewer for the baked GM-office GLB. · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, OfficeLightFiles, PlacedItem, OfficeLook +3
+- `officeWindow.ts` (201) The Office — the view through the window: the club's real arena at true scale (docs/OFFICE-10X-PLAN.md P3). · ARENA_ORIGIN, officeToArena, arenaToOffice, WindowState, GLASS_CLIP, crowdOf +1
 
 ## src/render3d/pregame
 
@@ -1309,7 +1309,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1783) — · App
+- `App.tsx` (1798) — · App
 - `MatchViewer.tsx` (2663) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
@@ -1346,9 +1346,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NavContext.tsx` (294) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +4
 - `NavIcon.tsx` (79) — · NavIcon
 - `NeedsBoard.tsx` (203) Offseason 3.0 — the NEEDS board (the primary offseason surface). · NeedsBoard, CandidateRow
-- `OfficeHub.tsx` (701) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
-- `OfficeHub.tsx` (701) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
-- `OfficeHub.tsx` (701) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
+- `OfficeHub.tsx` (743) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
 - `OpeningNightCard.tsx` (74) OPENING NIGHT CARD (EXCELLENCE B1.2, engine/career/openingNight.ts): the hook the first session ends on. · OpeningNightCard, OpeningNightLive
 - `PhoneCallOverlay.tsx` (318) PhoneCallOverlay — the "living phone". · resetPhoneSeen, seenSet, CallLogEntry, readCallLog, PhoneCallOverlay, openPhoneLink
 - `PhoneTextOverlay.tsx` (134) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
@@ -1469,7 +1467,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `useGamepadNav.ts` (215) Controller support (docs/STEAM-DECK.md §Controls), through the browser Gamepad API: no install, no native module. · scope, back, clickRel, useGamepadNav, usePadActive, useKeyboardReach
 - `useShortcuts.ts` (52) The career's global keyboard shortcuts (lib/shortcuts.ts GLOBAL_SHORTCUTS): the "?" overlay, F1 for the GM encyclopedia, Ctrl+S, Alt+Left, [ ] and {… · useShortcuts
-- `useSim.ts` (84) — · SimContext, useClient, ScreenData, useScreenData
+- `useSim.ts` (94) — · SimContext, useClient, ScreenData, useScreenData
 
 ## src/renderer/i18n
 
@@ -1514,7 +1512,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `matchSoundscape.ts` (116) Runs a game's sound plan against the viewer's clock (DOM-free; MatchSfx is the sink). · SoundSink, SoundscapeView, SOUND_JUMP_S, MatchSoundscape
 - `mods.ts` (239) Renderer-side helpers for the mod bridge exposed by the preload script. · ModListEntry, ModRow, ModCatalog, PrepareReport, listMods, readModDatabase +16
 - `musicPlayer.ts` (291) The music player: one <audio> element playing the soundtrack between games. · MusicState, music
-- `officeArt.ts` (108) The Office's baked art, read through the main-process bridge (src/main/officeArt.ts). · OfficeArt, OfficeArtStatus, officeArtStatus, officeUnavailableNote, loadOfficeArt
+- `officeArt.ts` (112) The Office's baked art, read through the main-process bridge (src/main/officeArt.ts). · OfficeArt, OfficeArtStatus, officeArtStatus, officeUnavailableNote, loadOfficeArt
 - `padNav.ts` (126) Controller navigation, the pure part (docs/STEAM-DECK.md §Controls): reading a gamepad into actions (edges and held-direction repeat) and choosing… · Dir, PadAction, Box, pickSpatial, PadFrame, STICK_THRESHOLD +6
 - `phoneCalls.ts` (215) phoneCalls.ts — who is on the line, and what they actually SAY. · SceneSpeaker, PhoneCall, spokenFromScene, callFromInteraction, pickCall, hashStr
 - `phoneTexts.ts` (41) phoneTexts.ts — the text thread open on the GM's phone, if any. · OpenTexts, openPhoneTexts, closePhoneTexts, currentPhoneTexts, subscribePhoneTexts

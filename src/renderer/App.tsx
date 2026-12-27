@@ -112,6 +112,7 @@ import { reportCrash, setCrashScreen } from './lib/crashReport'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
+import { loadArenaArt } from '@render3d/arenaArt'
 import { PackOpeningHost } from './components/cards/PackOpening'
 import { CardsScreen } from './screens/CardsScreen'
 import { officeArtStatus, officeUnavailableNote, loadOfficeArt, type OfficeArtStatus } from './lib/officeArt'
@@ -152,6 +153,14 @@ function writeWatchMode(v: WatchMode): void {
  * and calendar actions to every screen.
  */
 export function App(): JSX.Element {
+  // the office's files (35 MB) come off the disk while the title screen is up, not after the GM opens the door
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadArenaArt().catch(() => undefined)
+      void loadOfficeArt().then((a) => Promise.all([a?.lightFiles?.('day'), a?.lightFiles?.('evening')])).catch(() => undefined)
+    }, 700)
+    return () => clearTimeout(t)
+  }, [])
   // Language is an app setting; reading it here re-renders the whole tree when
   // Settings switches it, so the change applies without a restart.
   const uiLang = useLanguage()
@@ -618,6 +627,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   setCrashScreen(watched ? 'match' : officeOpen ? 'office' : nav.screen)
   const [officeMounted, setOfficeMounted] = useState(false)
   const [officePhone, setOfficePhone] = useState(false)
+  /** Memory enough to keep the room standing between visits, and to make it before the first (not on a Deck). */
+  const [roomy] = useState(() => ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8 && !(window as unknown as { hockey?: { deck?: () => boolean } }).hockey?.deck?.())
+  const quiet = !watched && !opening && !processing && !busy && !simRun?.running
   const officeTimer = useRef<number | null>(null)
   useEffect(() => { void officeArtStatus().then(setOfficeStatus) }, [])
   const openOffice = useCallback((): void => {
@@ -634,10 +646,10 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     setOfficeOpen(false)
     setOfficePhone(false)
     if (officeTimer.current !== null) clearTimeout(officeTimer.current)
-    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 180_000)
-  }, [])
+    if (!roomy) officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 180_000)
+  }, [roomy])
   // a game takes the graphics card for itself: the closed room is let go at once
-  useEffect(() => { if (watched && !officeOpen) setOfficeMounted(false) }, [watched, officeOpen])
+  useEffect(() => { if ((watched || opening) && !officeOpen) setOfficeMounted(false) }, [watched, opening, officeOpen])
 
   // The shell-level dashboard fetch feeds the top nav; it refetches on every
   // refresh bump like any screen. Errors here are non-fatal.
@@ -645,13 +657,14 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     () => client.getDashboard(),
     (r) => (r.type === 'dashboard' ? r.dashboard : null)
   )
-  // the office's files (35 MB) come off the disk while the GM reads the desk, not after the click
   const officeInReach = officeStatus === 'ready' && !!dashboard
+  // and the room itself is made while the GM reads: hidden, a step at a time, whenever the game has nothing to do
+  const officeWarms = officeInReach && roomy && quiet && !officeMounted
   useEffect(() => {
-    if (!officeInReach) return
-    const t = window.setTimeout(() => { void loadOfficeArt().catch(() => undefined) }, 1500)
+    if (!officeWarms) return
+    const t = window.setTimeout(() => setOfficeMounted(true), 800)
     return () => clearTimeout(t)
-  }, [officeInReach])
+  }, [officeWarms])
   dashboardRef.current = dashboard ?? null
 
   // Press conferences (docs/MEDIA-BEAT.md): the modal polls the engine itself;
@@ -1512,7 +1525,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         {officeMounted && !watched && (
           <OfficeBoundary onError={() => { toast('The office hit a problem — back at the desk.', 'error'); setOfficeOpen(false); setOfficeMounted(false) }}>
             <OfficeHub
+              key={dashboard?.userTeam.teamId ?? ''}
               active={officeOpen}
+              quiet={quiet}
               dashboard={dashboard}
               onClose={closeOffice}
               onNavigate={navigate}

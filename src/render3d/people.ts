@@ -436,11 +436,53 @@ export function cardSheet(n: number): { seatedRows: number; tallRows: number; fe
 }
 
 export interface PeopleCards { mask: THREE.WebGLRenderTarget; form: THREE.WebGLRenderTarget; people: number }
+/** Smooth edges are made a strip at a time and handed over: the big picture itself never needs four samples a pixel. */
+const CARD_STRIPS = 4
+/** What the cards are painted with. Its program takes a while to build: whoever has time builds it first (renderer.compileAsync, the office). */
+export function cardMaterial(people: number, uniforms: Record<string, THREE.IUniform> = {}): THREE.RawShaderMaterial {
+  const SH = Math.ceil(cardSheet(people).H / CARD_STRIPS)
+  return new THREE.RawShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
+    uniforms,
+    vertexShader: `precision highp float; precision highp int;
+in vec3 position; in float aRegion; in vec4 aCell; in float aYaw;
+uniform vec3 uHeads[${PEOPLE_POSES.length}];
+uniform float uStrip;
+out vec3 vRest; out vec3 vN; out float vSky; flat out float vRegion;
+${TABLES}
+${HEAD_TURN}
+void main() {
+  int k = int(aCell.z + 0.5);
+  vec3 p = poseAt(k); vec4 n = normalAt(k);
+  turnHead(p, n.xyz, uHeads[k], position, aRegion, aYaw);
+  float c = cos(aCell.w), s = sin(aCell.w), e = ${((CARD.elevDeg * Math.PI) / 180).toFixed(4)};
+  mat3 yaw = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
+  mat3 tip = mat3(1.0, 0.0, 0.0, 0.0, cos(e), sin(e), 0.0, -sin(e), cos(e));
+  p = tip * yaw * p; vN = tip * yaw * n.xyz; vSky = n.w; vRest = position; vRegion = aRegion;
+  float u = (aCell.x + clamp(p.x / ${CARD.w.toFixed(2)} + 0.5, 0.0, 1.0)) / ${CARD.cols}.0;
+  float down = (aCell.y - max(p.y + ${CARD.anchorV.toFixed(2)}, 0.0)) * ${CARD.pxPerFt.toFixed(1)}; // pixels from the top of the sheet
+  gl_Position = vec4(u * 2.0 - 1.0, 1.0 - 2.0 * (down / ${SH}.0 - uStrip), -p.z / 12.0, 1.0);
+}`,
+    fragmentShader: `precision highp float; precision highp int;
+in vec3 vRest; in vec3 vN; in float vSky; flat in float vRegion;
+uniform vec4 uKind; uniform int uMode;
+out vec4 o;
+${PAINT}
+void main() {
+  vec4 m; float trim, ink, hat, glow;
+  paintPerson(vRest, vRegion, uKind, 1.0, 0.0, m, trim, ink, hat, glow);
+  // a sign's lettering, as much as shows from the far side
+  if (vRegion > 8.5 && vRegion < 9.5) { vec2 q = vec2((vRest.x - 5.0) / 0.24, (vRest.y + 0.22) / 0.42); vec2 f = fract(q); if (abs(vRest.x - 5.0) < 0.95 && vRest.y > -0.2 && f.x > 0.24 && f.y > 0.24 && f.y < 0.96 && !(f.x > 0.5 && f.x < 0.78 && abs(f.y - 0.6) < 0.16)) ink = 0.85; }
+  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+  o = uMode == 0 ? vec4(m.xyz, 1.0) : vec4(n.xy * 0.5 + 0.5, vSky * (1.0 - 0.8 * clamp(ink, 0.0, 1.0)), trim * min(m.x, 1.0) * (1.0 - step(2.5, m.x + m.y + m.z)));
+}`,
+  })
+}
+
 /** Draw every person in every card pose from every side: `mask` = sweater, skin, hair weights (all three = white) and coverage; `form` = normal x, y (as seen), sky, trim. */
 export function bakePeopleCards(renderer: THREE.WebGLRenderer, tables: PeopleTables): PeopleCards {
   const { people, scale } = tables.art, sheet = cardSheet(people.length), { W, H } = sheet
-  // smooth edges are made a strip at a time and handed over: the big picture itself never needs four samples a pixel
-  const STRIPS = 4, SH = Math.ceil(H / STRIPS)
+  const STRIPS = CARD_STRIPS, SH = Math.ceil(H / STRIPS)
   const target = (): THREE.WebGLRenderTarget => new THREE.WebGLRenderTarget(W, H, {
     generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 4, depthBuffer: false, stencilBuffer: false,
   })
@@ -460,42 +502,7 @@ export function bakePeopleCards(renderer: THREE.WebGLRenderer, tables: PeopleTab
     g.setAttribute('aCell', new THREE.InstancedBufferAttribute(new Float32Array(info), 4))
     g.setAttribute('aYaw', new THREE.InstancedBufferAttribute(new Float32Array(yaw), 1))
     g.instanceCount = yaw.length
-    const m = new THREE.RawShaderMaterial({
-      glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-      uniforms: { tPos: { value: tables.pos }, tNrm: { value: tables.nrm }, uScale: { value: scale }, uPerson: { value: [p.base, p.verts] }, uKind: { value: kindOf(p) }, uHeads: { value: p.heads }, uMode, uStrip },
-      vertexShader: `precision highp float; precision highp int;
-in vec3 position; in float aRegion; in vec4 aCell; in float aYaw;
-uniform vec3 uHeads[${PEOPLE_POSES.length}];
-uniform float uStrip;
-out vec3 vRest; out vec3 vN; out float vSky; flat out float vRegion;
-${TABLES}
-${HEAD_TURN}
-void main() {
-  int k = int(aCell.z + 0.5);
-  vec3 p = poseAt(k); vec4 n = normalAt(k);
-  turnHead(p, n.xyz, uHeads[k], position, aRegion, aYaw);
-  float c = cos(aCell.w), s = sin(aCell.w), e = ${((CARD.elevDeg * Math.PI) / 180).toFixed(4)};
-  mat3 yaw = mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
-  mat3 tip = mat3(1.0, 0.0, 0.0, 0.0, cos(e), sin(e), 0.0, -sin(e), cos(e));
-  p = tip * yaw * p; vN = tip * yaw * n.xyz; vSky = n.w; vRest = position; vRegion = aRegion;
-  float u = (aCell.x + clamp(p.x / ${CARD.w.toFixed(2)} + 0.5, 0.0, 1.0)) / ${CARD.cols}.0;
-  float down = (aCell.y - max(p.y + ${CARD.anchorV.toFixed(2)}, 0.0)) * ${CARD.pxPerFt.toFixed(1)}; // pixels from the top of the sheet
-  gl_Position = vec4(u * 2.0 - 1.0, 1.0 - 2.0 * (down / ${SH}.0 - uStrip), -p.z / 12.0, 1.0);
-}`,
-      fragmentShader: `precision highp float; precision highp int;
-in vec3 vRest; in vec3 vN; in float vSky; flat in float vRegion;
-uniform vec4 uKind; uniform int uMode;
-out vec4 o;
-${PAINT}
-void main() {
-  vec4 m; float trim, ink, hat, glow;
-  paintPerson(vRest, vRegion, uKind, 1.0, 0.0, m, trim, ink, hat, glow);
-  // a sign's lettering, as much as shows from the far side
-  if (vRegion > 8.5 && vRegion < 9.5) { vec2 q = vec2((vRest.x - 5.0) / 0.24, (vRest.y + 0.22) / 0.42); vec2 f = fract(q); if (abs(vRest.x - 5.0) < 0.95 && vRest.y > -0.2 && f.x > 0.24 && f.y > 0.24 && f.y < 0.96 && !(f.x > 0.5 && f.x < 0.78 && abs(f.y - 0.6) < 0.16)) ink = 0.85; }
-  vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-  o = uMode == 0 ? vec4(m.xyz, 1.0) : vec4(n.xy * 0.5 + 0.5, vSky * (1.0 - 0.8 * clamp(ink, 0.0, 1.0)), trim * min(m.x, 1.0) * (1.0 - step(2.5, m.x + m.y + m.z)));
-}`,
-    })
+    const m = cardMaterial(people.length, { tPos: { value: tables.pos }, tNrm: { value: tables.nrm }, uScale: { value: scale }, uPerson: { value: [p.base, p.verts] }, uKind: { value: kindOf(p) }, uHeads: { value: p.heads }, uMode, uStrip })
     mats.push(m); geos.push(g)
     const mesh = new THREE.Mesh(g, m)
     mesh.frustumCulled = false

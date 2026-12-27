@@ -340,7 +340,9 @@ export class Arena {
     private readonly renderer: THREE.WebGLRenderer,
     colors: CrowdColours,
     private readonly art: ArenaArt | null = null,
-    environment?: THREE.WebGLRenderTarget
+    environment?: THREE.WebGLRenderTarget,
+    /** true: the seats are built and the people wait for `raiseCrowd` (an empty house needs none: the office's window) */
+    private readonly crowdLater = false
   ) {
     this.homeColor = colors.home
     this.awayColor = colors.away
@@ -1419,6 +1421,22 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     this.seats = { mesh: seats, light }
     this.paintSeats()
     this.group.add(seats)
+    this.seatPeople = () => this.buildPeople(fans, art)
+    if (!this.crowdLater) this.raiseCrowd()
+  }
+
+  private seatPeople: (() => void) | null = null
+  /** Let the people in, if they are still at the doors (`crowdLater`). Returns whether anybody came. */
+  raiseCrowd(): boolean {
+    const go = this.seatPeople
+    if (!go) return false
+    this.seatPeople = null
+    go()
+    if (this.homeLogo || this.awayLogo) this.near?.setCrests(this.homeLogo, this.awayLogo)
+    return true
+  }
+
+  private buildPeople(fans: FanSeat[], art: ArenaArt): void {
     // everybody has a card; whoever is near the camera is drawn as a real body instead (crowdBodies.ts)
     const tables = new PeopleTables(art.people), cards = bakePeopleCards(this.renderer, tables)
     this.cards = cards

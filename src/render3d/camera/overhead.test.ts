@@ -92,7 +92,7 @@ describe('the overhead camera over a whole game', () => {
 })
 
 describe('the building seen from the overhead camera', () => {
-  let arena: Arena
+  let arena: Arena, late: Arena
   beforeAll(async () => {
     const pen: unknown = new Proxy({} as Record<string, unknown>, {
       get: (o, k: string) => o[k] ?? ((...a: number[]) => {
@@ -111,6 +111,7 @@ describe('the building seen from the overhead camera', () => {
     const people = (await parsePeople(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer))!
     const card = { capabilities: { getMaxAnisotropy: () => 1 } } as unknown as THREE.WebGLRenderer
     arena = new Arena(card, { home: 0x7a1f2b, away: 0xffffff }, { people, concrete: null, metal: null })
+    late = new Arena(card, { home: 0x7a1f2b, away: 0xffffff }, { people, concrete: null, metal: null }, undefined, true)
     arena.group.updateMatrixWorld(true)
   }, 60000)
   afterAll(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
@@ -129,6 +130,16 @@ describe('the building seen from the overhead camera', () => {
     }
     return [...out]
   }
+
+  it('can be built with the people still at the doors (the office window), and is the same house once they are in', () => {
+    const count = (a: Arena): number => { let n = 0; a.group.traverse((o) => { if (o instanceof THREE.InstancedMesh) n += o.count; else if (o instanceof THREE.Mesh) n++ }); return n }
+    const full = count(arena)
+    expect(count(late)).toBeLessThan(full)
+    expect(late.raiseCrowd()).toBe(true)
+    expect(count(late)).toBe(full)
+    expect(late.raiseCrowd()).toBe(false) // (only once)
+    expect(arena.raiseCrowd()).toBe(false) // (a match has them from the start)
+  })
 
   // (from the old height: the camera is under the roof now)
   it('would hide the ice from above the roof: this test can see it', () => {
