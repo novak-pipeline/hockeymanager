@@ -247,6 +247,10 @@ None of this has been done. In order:
   `rules.maxTermOwnClub` and `rules.maxTermFreeAgent` (whole years, 1 to 10). They hold for every season of the career.
   Absent, a database at the real cap of its season follows the real rules year by year ($850,000 and 8/7 years in the
   summer of 2026, 7/6 once 2026-27 opens); one with a cap of its own keeps 8/7 and a minimum that moves with its cap.
+- A database can ask for an old broadcast: `rules.era` is `film` (black and white), `earlyColour`, `videotape`, or `byYear`,
+  which follows the season's first year (film before 1967, early colour before 1980, tape before 1998, then today's
+  picture). Watched games then open that way by themselves; Settings > Display > Old broadcasts turns it off or picks another.
+  Any other word is refused with a message. Dress the clubs of the period with `uniforms` in a kits mod.
 - A database with no `rules.salaryCap` opens at the game's default, $95.5M (it was $88M before 2026-12-21).
 - The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
   `rules.salaryCap` in its database.json would settle that.

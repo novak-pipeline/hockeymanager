@@ -13,6 +13,8 @@ import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RI
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
+import type { ClassicEra } from '../domain/classicEra'
+import { paintedFascia, plainBoards, STREET } from './classic/oldArena'
 import { buildBenchBannerCanvas, buildBlobCanvas, buildBoxWallCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
 import { panelColour, Scoreboard, type BoardClubs, type BoardGuest, type BoardScorer } from './scoreboard'
 import { IceWear, type SheetSource } from './iceWear'
@@ -230,7 +232,7 @@ export class Arena {
   setCenterLogo(img: (CanvasImageSource & { width: number; height: number }) | null): void {
     if (!this.iceMap) return
     this.iceLogo = img
-    this.iceMap.image = buildIceCanvas({ centerLogo: img, clean: this.cleanIce })
+    this.iceMap.image = buildIceCanvas({ centerLogo: img, clean: this.cleanIce, plain: this.old !== null })
     this.iceMap.needsUpdate = true
   }
 
@@ -275,7 +277,7 @@ export class Arena {
       this.homeLogo = logos.home
       this.setCenterLogo(logos.home)
       if (this.dasherTex) {
-        this.dasherTex.image = buildDasherCanvas(logos.home)
+        this.dasherTex.image = this.boardsCanvas(logos.home)
         this.dasherTex.needsUpdate = true
       }
     }
@@ -283,10 +285,15 @@ export class Arena {
     this.repaintClubArt()
   }
 
+  /** What the fans' clothes are chosen from: the clubs' colours, or the coats and shirts of the years before everybody wore a sweater. */
+  private crowdWear(): CrowdColours { return this.old && this.old !== 'videotape' ? { ...this.crowdColours, ...STREET } : this.crowdColours }
+  private boardsCanvas(logo?: LogoImage | null): HTMLCanvasElement { return this.old && this.old !== 'videotape' ? plainBoards(this.old) : buildDasherCanvas(logo) }
+  private ribbonCanvas(): HTMLCanvasElement { return this.old ? paintedFascia(this.homeColor) : buildRibbonCanvas(this.homeColor, this.homeLogo) }
+
   /** Ribbon, bench banners, accents and the video board — after a logo or colour change. */
   private repaintClubArt(): void {
     if (this.ribbonTex) {
-      this.ribbonTex.image = buildRibbonCanvas(this.homeColor, this.homeLogo)
+      this.ribbonTex.image = this.ribbonCanvas()
       this.ribbonTex.needsUpdate = true
     }
     for (const b of this.benchBanners) {
@@ -340,7 +347,9 @@ export class Arena {
     private readonly renderer: THREE.WebGLRenderer,
     colors: CrowdColours,
     private readonly art: ArenaArt | null = null,
-    environment?: THREE.WebGLRenderTarget
+    environment?: THREE.WebGLRenderTarget,
+    /** A classic look (classic/oldArena.ts): the building of its years. null = today's. */
+    private readonly old: ClassicEra | null = null
   ) {
     this.homeColor = colors.home
     this.awayColor = colors.away
@@ -539,7 +548,7 @@ export class Arena {
       uv.setXY(i, (pos.getX(i) + L) / (2 * L), 1 - (pos.getZ(i) + Wd) / (2 * Wd))
     }
     const aniso = this.renderer.capabilities.getMaxAnisotropy()
-    const map = srgb(new THREE.CanvasTexture(buildIceCanvas()))
+    const map = srgb(new THREE.CanvasTexture(buildIceCanvas({ plain: this.old !== null })))
     this.iceMap = map
     map.anisotropy = aniso
     const rough = new THREE.CanvasTexture(buildIceRoughnessCanvas())
@@ -660,7 +669,7 @@ ${ICE_SURFACE_REFLECT}
 
   // ── boards, glass, stanchions ──────────────────────────────────────────
   private buildBoards(): void {
-    const dasher = srgb(new THREE.CanvasTexture(buildDasherCanvas())) as THREE.CanvasTexture
+    const dasher = srgb(new THREE.CanvasTexture(this.boardsCanvas())) as THREE.CanvasTexture
     this.dasherTex = dasher
     this.surface.uniforms.tBoards.value = dasher
     this.surface.uniforms.uSurface.value.z = DASHER_PERIOD_FT
@@ -1289,7 +1298,7 @@ ${NEAR_WINDOW}`)
     if (!art) this.group.add(sweptMesh([{ o: 64.95, y: 30.2 }, { o: 64.95, y: 30.9 }], trim, 0, 64))
 
     // LED ribbon on the club-level fascia (emissive, scrolls)
-    const ribbonTex = srgb(new THREE.CanvasTexture(buildRibbonCanvas(this.homeColor, this.homeLogo))) as THREE.CanvasTexture
+    const ribbonTex = srgb(new THREE.CanvasTexture(this.ribbonCanvas())) as THREE.CanvasTexture
     ribbonTex.wrapS = THREE.RepeatWrapping
     this.ribbonTex = ribbonTex
     this.goalRibbon = srgb(new THREE.CanvasTexture(buildGoalRibbonCanvas('#000000', ''))) as THREE.CanvasTexture
@@ -1423,7 +1432,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     const tables = new PeopleTables(art.people), cards = bakePeopleCards(this.renderer, tables)
     this.cards = cards
     const cast = art.people.people, wear = (top: string): number => Math.max(0, cast.findIndex((p) => p.spec.top === top))
-    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdColours, 1, [...rinksideStaff(wear), ...stairWalkers(cast.flatMap((p, i) => (p.spec.kid || p.spec.top === 'suit' ? [] : [i])))])
+    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdWear(), 1, [...rinksideStaff(wear), ...stairWalkers(cast.flatMap((p, i) => (p.spec.kid || p.spec.top === 'suit' ? [] : [i])))])
     this.group.add(this.impostors.mesh)
     this.near = new CrowdBodies(this.impostors.people, tables, this.impostors.uniforms, this.impostors.mesh.geometry.getAttribute('aBody') as THREE.InstancedBufferAttribute)
     this.dressNear()
@@ -1554,7 +1563,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
 
   // ── center-hung video board ─────────────────────────────────────────────
   private buildJumbotron(): void {
-    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy(), this.stands, this.renderer)
+    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy(), this.stands, this.renderer, this.old === 'film' || this.old === 'earlyColour')
     this.board.group.position.set(0, 62, 0)
     this.ceiling.add(this.board.group)
   }
@@ -1583,11 +1592,12 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
   private updateShow(time: number, s: ArenaState): void {
     const g = goalShow(s.sinceGoal ?? Infinity, s.goalSide === 'home'), c = this.clubLight
     if (this.ribbonTex && this.goalRibbon && this.ribbonMat) {
-      const map = g.on > 0.5 ? this.goalRibbon : this.ribbonTex
+      const map = g.on > 0.5 && !this.old ? this.goalRibbon : this.ribbonTex
       this.ribbonMat.map = map
       map.offset.x = g.on > 0.5 ? (time * 0.055) % 1 : (time * 0.02) % 1
       // (it dips as one picture gives way to the other, then swells a little once a second and a half)
-      this.ribbonMat.color.setScalar(1.6 * this.houseNow.signs * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
+      if (this.old) this.ribbonMat.color.setScalar(0.5 * this.houseNow.signs)
+      else this.ribbonMat.color.setScalar(1.6 * this.houseNow.signs * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
     }
     for (const m of this.accentMats) m.emissiveIntensity = 2.3 * this.houseNow.signs * (1 + 0.7 * g.on)
     this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on).multiplyScalar(this.houseNow.signs)
@@ -1631,7 +1641,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     this.homeColor = colors.home
     this.awayColor = colors.away
     this.repaintClubArt()
-    this.impostors?.setColors(colors)
+    this.impostors?.setColors(this.crowdWear())
     this.dressNear()
     this.paintSeats()
     if (this.benchFans) {

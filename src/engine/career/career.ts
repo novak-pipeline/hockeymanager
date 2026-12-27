@@ -19,6 +19,7 @@ import { DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpell, playoffNightsIn } from
 import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
+import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { LeagueData } from '@data/generate'
 import { buildSchedule, buildWeightedSchedule, budgetForCap } from '@data/generate'
@@ -1760,11 +1761,13 @@ export interface NextGame {
 const LIVE_STORY_REST_GAMES = 6
 
 /** The two clubs of a watched game as the 3D picture dresses them: known before the game is played. */
-export type MatchClubs = Pick<WatchedGame, 'homeName' | 'awayName' | 'homeAbbr' | 'awayAbbr' | 'homeColors' | 'awayColors' | 'homeIdentity' | 'awayIdentity' | 'night'>
+export type MatchClubs = Pick<WatchedGame, 'homeName' | 'awayName' | 'homeAbbr' | 'awayAbbr' | 'homeColors' | 'awayColors' | 'homeIdentity' | 'awayIdentity' | 'night' | 'era'>
 
 export interface WatchedGame {
   /** Which game it is, for the choice of sweaters (render2d/clubArt/gameKits.ts). Additive. */
   night?: { key: string; playoff: boolean }
+  /** The old broadcast its database asks for, and the year the season starts (domain/classicEra.ts). Additive. */
+  era?: { wish: EraWish; year: number }
   homeName: string
   awayName: string
   homeAbbr: string
@@ -17289,9 +17292,10 @@ export class Career {
   }
 
   /** The night of the game being watched, when it is these two clubs'. */
-  private nightOf(home: TeamId, away: TeamId): Pick<WatchedGame, 'night'> {
-    const b = this.lastBroadcast
-    return b && b.homeTeamId === (home as string) && b.awayTeamId === (away as string) ? { night: { key: b.gameKey, playoff: b.playoff } } : {}
+  private nightOf(home: TeamId, away: TeamId): Pick<WatchedGame, 'night' | 'era'> {
+    const b = this.lastBroadcast, wish = this.data.league.era
+    const era = wish ? { era: { wish, year: this.year } } : {}
+    return b && b.homeTeamId === (home as string) && b.awayTeamId === (away as string) ? { night: { key: b.gameKey, playoff: b.playoff }, ...era } : era
   }
 
   private static matchClubs(h: Team, a: Team): MatchClubs {

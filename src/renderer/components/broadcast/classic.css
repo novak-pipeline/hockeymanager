@@ -1,0 +1,47 @@
+/*
+ * The TV graphics of the old looks (lib/classicLook.ts): the same pieces and words as broadcast.css, set the way each period
+ * could make them. Only under .classic-*, so nothing here touches today's package.
+ *   film: white lettering laid over the picture, no boxes. earlyColour: a character generator's yellow and white, hard shadow.
+ *   videotape: shaded blue panels with a bright rim. No slants anywhere, and a replay comes and goes through black.
+ */
+.classic .match-canvas { border-radius: 2px !important; }
+.classic .bc-layer { border-radius: 2px; --bc-gold: #f0d35a; --bc-shadow: none; }
+
+.classic .bc-scorebug { filter: none; height: calc(38 * var(--u)); top: calc(26 * var(--u)); left: calc(38 * var(--u)); }
+.classic .bc-scorebug > div, .classic .bc-scorebug > div > *,
+.classic .bc-lt .panel, .classic .bc-lt .tag, .classic .bc-lines .side::before, .classic .bc-lines .side.r::before,
+.classic .bc-show .side::before { transform: none; }
+.classic .bc-wipe > i { border: 0; animation-name: bc-wipe-fade; background: #050505; box-shadow: none; }
+.classic .bc-wipe .crest { display: none; }
+
+/* white on the picture, in the capitals of a printed card */
+.classic-film .bc-layer { filter: grayscale(1); --bc-cond: 'Century Gothic', 'Futura', 'Trebuchet MS', sans-serif; --bc-panel: transparent; --bc-panel-2: transparent; --bc-gold: transparent; --bc-ink: #f2f0ea; --bc-edge: transparent; --bc-on: #f2f0ea; --bc-muted: #dcd9d0; color: #f2f0ea; }
+.classic-film .bc-layer :is(.bc-scorebug, .bc-lt, .bc-lines, .bc-tag, .bc-show, .bc-caption, .bc-live, .bc-replay) { text-shadow: 0 0 calc(3 * var(--u)) rgba(0, 0, 0, 0.95), calc(1 * var(--u)) calc(2 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.9); }
+.classic-film .bc-scorebug .team, .classic-film .bc-scorebug .replay, .classic-film .bc-lt .panel::before { background: none; box-shadow: none; border: 0; }
+.classic-film .bc-scorebug .sog, .classic-film .bc-lt .tag { display: none; }
+.classic-film .bc-lt .panel, .classic-film .bc-lines .side::before, .classic-film .bc-lines .side.r::before { background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); box-shadow: none; }
+
+/* a character generator: two colours and a black edge */
+.classic-earlyColour .bc-layer { --bc-cond: 'Trebuchet MS', 'Arial', sans-serif; --bc-panel: transparent; --bc-panel-2: transparent; --bc-edge: transparent; --bc-ink: #f6e27a; --bc-gold: transparent; --bc-muted: #f6e27a; }
+.classic-earlyColour .bc-layer :is(.bc-scorebug, .bc-lt, .bc-lines, .bc-tag, .bc-show, .bc-caption, .bc-live, .bc-replay) { text-shadow: calc(2 * var(--u)) calc(2 * var(--u)) 0 #000, calc(-1 * var(--u)) calc(-1 * var(--u)) 0 #000, calc(2 * var(--u)) 0 0 #000; }
+.classic-earlyColour .bc-scorebug .team, .classic-earlyColour .bc-scorebug .replay { background: none; box-shadow: none; color: #fff; }
+.classic-earlyColour .bc-scorebug .team .score, .classic-earlyColour .bc-lt .name .last { color: #f6e27a; }
+.classic-earlyColour .bc-scorebug .sog, .classic-earlyColour .bc-lt .tag { display: none; }
+.classic-earlyColour .bc-lt .panel { background: rgba(28, 22, 60, 0.72); border: calc(2 * var(--u)) solid #f3efe2; box-shadow: none; }
+.classic-earlyColour .bc-lt .panel::before { border-right-color: #f3efe2; background: var(--bc-team); }
+.classic-earlyColour .bc-lines .side::before, .classic-earlyColour .bc-lines .side.r::before { background: rgba(28, 22, 60, 0.6); }
+
+/* shaded panels, a rim of light, a drop shadow with an edge */
+.classic-videotape .bc-layer { --bc-cond: 'Arial Narrow', 'Arial', sans-serif; --bc-panel: linear-gradient(#3c5aa8, #14245c); --bc-panel-2: linear-gradient(#5b6478, #2a3040); --bc-gold: #ffd93b; }
+.classic-videotape .bc-scorebug > div, .classic-videotape .bc-lt .panel, .classic-videotape .bc-lines .side::before { border: calc(2 * var(--u)) solid; border-color: #dfe7ff #5a6688 #39446a #c3cdec; box-shadow: calc(4 * var(--u)) calc(4 * var(--u)) 0 rgba(0, 0, 0, 0.55); }
+.classic-videotape .bc-scorebug .clock, .classic-videotape .bc-scorebug .sog { background: var(--bc-panel); }
+.classic-videotape .bc-lt .panel { background: linear-gradient(#3c5aa8, #14245c); }
+.classic-videotape .bc-lines .side::before, .classic-videotape .bc-lines .side.r::before { background: linear-gradient(#3c5aa8, #14245c); }
+.classic-videotape .bc-scorebug, .classic-videotape .bc-lt { font-style: italic; text-shadow: calc(2 * var(--u)) calc(2 * var(--u)) 0 rgba(0, 0, 0, 0.75); }
+
+/* the 2D rink has no passes of its own: the same periods, laid over it (--ck = the strength) */
+.classic.flat .match-canvas { position: relative; }
+.classic.flat .match-canvas canvas { filter: sepia(calc(0.16 * var(--ck))) saturate(calc(1 + 0.2 * var(--ck))) blur(calc(0.4px * var(--ck))); }
+.classic-film.flat .match-canvas canvas { filter: grayscale(1) contrast(calc(1 + 0.12 * var(--ck))) blur(calc(0.6px * var(--ck))); }
+.classic-videotape.flat .match-canvas canvas { filter: saturate(calc(1 + 0.12 * var(--ck))) blur(calc(0.4px * var(--ck))); }
+.classic.flat .match-canvas::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: calc(0.5 * var(--ck)); background: repeating-linear-gradient(rgba(0, 0, 0, 0.09) 0 1px, transparent 1px 3px); }

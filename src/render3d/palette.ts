@@ -10,6 +10,7 @@ import type { TeamKitArt } from '@render2d/rendererContract'
 import { trimColours } from '@render2d/clubArt/kit'
 import { distinct, isLoud } from './clubCrowd'
 import type { SewnLogo } from './sewnLogo'
+import type { OldKit } from './classic/oldGear'
 
 export interface Kit {
   /** Sweater body color. */
@@ -34,6 +35,8 @@ export interface Kit {
   art?: TeamKitArt
   /** The club's own logo picture, cut out and sewn (sewnLogo.ts): worn instead of the crest. Put on when it has loaded. */
   logo?: SewnLogo | undefined
+  /** The old gear of a classic look (classic/oldGear.ts); absent = today's. */
+  old?: OldKit | undefined
 }
 
 /**
@@ -180,6 +183,7 @@ export function gearAccent(kit: Kit, goalie: boolean): number {
 
 /** The new skater's glove cuff and backhand (fingers in the club's glove colour, palm dark): the first club colour that reads against his sleeve and his fingers. */
 export function gloveColour(kit: Kit): number {
+  if (kit.old?.accent !== undefined) return kit.old.accent
   const road = luminance(kit.jersey) > 0.85
   const apart = (c: number, d: number): boolean => Math.abs(luminance(c) - luminance(d)) > 0.18
   const all = [kit.trim, kit.trim2, kit.number, kit.numberOutline]
@@ -188,6 +192,7 @@ export function gloveColour(kit: Kit): number {
 
 /** A goalie's mask: the club's colour, with lines in the first of its trims that reads on it. */
 export function maskColours(kit: Kit): { base: number; line: number } {
+  if (kit.old?.mask) return kit.old.mask
   const base = kit.helmet
   const line = [kit.trim, kit.trim2, kit.number, WHITE].find((c) => Math.abs(luminance(c) - luminance(base)) > 0.25)
   return { base, line: line ?? (luminance(base) > 0.5 ? 0x141414 : WHITE) }

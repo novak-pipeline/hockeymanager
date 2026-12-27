@@ -20,6 +20,14 @@ import { wholeCloth, wholeGear, wholeVisor } from './wholeSkater'
 export interface PreviewMan { art: TeamKitArt; number: number; name: string; /** the club's own logo picture (a mod's), worn instead of the crest */ logo?: string | null }
 type Dress = (kit: Kit, man: PreviewMan) => void
 
+/** Arms at his sides, no stick: the crest, both sleeves and the hem in plain sight. */
+function stand(rig: AthleteRig): void {
+  const B = rig.bones
+  rig.apply(0, 0, 0, skaterPose(0, 0, 0), { mode: 'carry' }, null, null)
+  B.stick.scale.setScalar(0.001)
+  for (const [h, side] of [['L', 1], ['R', -1]] as const) { B[`upperarm_${h}`].rotation.set(0, 0, 0.25 * side); B[`forearm_${h}`].rotation.set(-0.35, 0, 0); B[`hand_${h}`].quaternion.identity() }
+}
+
 export class UniformPreview {
   private readonly scene = new THREE.Scene()
   private readonly camera = new THREE.PerspectiveCamera(20, 1, 1, 100)
@@ -108,7 +116,7 @@ export class UniformPreview {
     if (this.dead) return
     rig.mesh.castShadow = rig.mesh.receiveShadow = true
     this.man.add(rig.root)
-    rig.apply(0, 0, 0, skaterPose(0, 0, 0), { mode: 'carry' }, null, null)
+    stand(rig)
     this.man.updateMatrixWorld(true)
     this.draw()
   }

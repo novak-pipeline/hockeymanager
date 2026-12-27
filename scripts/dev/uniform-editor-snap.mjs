@@ -24,7 +24,7 @@ let code = 0
 const check = (ok, what) => { say(ok ? 'ok  ' : 'FAIL', what); if (!ok) code = 1 }
 
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root,
+  args: [root, '--mute-audio'], cwd: root,
   env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1' },
 })
 const win = await app.firstWindow()

@@ -90,7 +90,7 @@ export function wholeGoalie(man: AthleteTemplate, bare: AthleteTemplate): Athlet
 
 export const ease = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
 /** The triangle from point i lies on a single spot of the sheet. */
-const plain = (uv: THREE.BufferAttribute, i: number): boolean => uv.getX(i) === uv.getX(i + 1) && uv.getY(i) === uv.getY(i + 1) && uv.getX(i) === uv.getX(i + 2)
+export const plain = (uv: THREE.BufferAttribute, i: number): boolean => uv.getX(i) === uv.getX(i + 1) && uv.getY(i) === uv.getY(i + 1) && uv.getX(i) === uv.getX(i + 2)
 
 /** Moves the sweater out along its own surface: points that share a place move together, or the seams would open. */
 function letOut(position: Float32Array, normal: Float32Array, own: Float32Array, count: number, neck: number): void {

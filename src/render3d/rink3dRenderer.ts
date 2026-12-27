@@ -118,6 +118,9 @@ import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
+import { FootagePass, type ClassicLook } from './classic/footage'
+import { bareSkull, growHair, oldKit, oldMen, woodenGoalieStick, woodenStick } from './classic/oldGear'
+import { OLD_STICKS } from './stickMesh'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -299,13 +302,15 @@ export interface Render3dOptions {
   steadyPace?: boolean
   /** Told how far the opening is, 0..1 (opening.ts). */
   onOpening?: (share: number, step: OpeningStep) => void
+  /** The night as an old broadcast (classic/footage.ts, classic/oldGear.ts); absent = today's picture, no pass, nothing changed. */
+  classic?: ClassicLook
   /** True once nobody wants this match any more: the opening stops and create() throws OpeningCancelled. */
   cancelled?: () => boolean
 }
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
+export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled' | 'classic'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -895,6 +900,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private lensPass: LensBlurPass | null = null
   private contactPass: ContactShadePass | null = null
   private blurK = 0
+  private classic: ClassicLook | null = null
+  private footage: FootagePass | null = null
+  /** How strong the old picture's faults are, 0..1 (nothing without a classic look). */
+  set classicStrength(k: number) { if (this.footage) this.footage.strength = k }
   /** Motion blur on the movers (motionBlur.ts): 0 = off, 1 = the usual light touch. */
   set motionBlur(strength: number) {
     this.blurK = Math.max(0, strength)
@@ -2397,6 +2406,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     parent.appendChild(renderer.domElement)
 
     const inst = new Rink3dRenderer(renderer)
+    inst.classic = opts.classic ?? null
+    OLD_STICKS.look = opts.classic?.gear ? woodenStick : null
     // each big step gives the page a turn, and says how far it is (opening.ts)
     const step = async (name: OpeningStep, part: number): Promise<void> => {
       opts.onOpening?.(openingShare(name, part), name)
@@ -2480,6 +2491,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const had = [this.homeKit, this.awayKit]
     this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home', colors.homeClub)
     this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away', colors.awayClub)
+    if (this.classic?.gear) { this.homeKit = oldKit(this.homeKit, this.classic.era); this.awayKit = oldKit(this.awayKit, this.classic.era) }
     // (the same club again keeps its logo; another club must not wear it)
     ;[this.homeKit, this.awayKit].forEach((k, i) => { const { logo, ...was } = had[i]!; if (logo && JSON.stringify(was) === JSON.stringify(k)) k.logo = logo })
     this.updateOwnerAccents()
@@ -2574,7 +2586,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (own.fresh) painter.addNew(newLayout(own.layout.skater))
       this.ownerPainter = painter
       this.ownerTex = { skater: sk, goalie: gk }
-      this.owner = own
+      this.owner = this.classic?.gear ? oldMen(own, this.classic.era) : own
     } catch (e) {
       console.warn('[render3d] owner athlete textures failed, using the Blender athletes', e)
       this.owner = null
@@ -2592,6 +2604,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
     const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names, this.arenaMirror.level) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit), goalieGear(kit))
+    const skull = bareSkull(this.owner?.fresh?.template)
+    if (whole && skull) growHair(m, skull)
+    if (goalie && !whole && !fresh && this.classic?.gear) woodenGoalieStick(m)
     m.userData.team = team
     m.userData.goalie = goalie
     m.userData.fresh = !!fresh || !!whole
@@ -2622,7 +2637,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     const environment = Arena.buildEnvironment(this.renderer)
     await turn(0.12)
-    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt, environment)
+    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt, environment, this.classic?.gear ? this.classic.era : null)
     this.scene.add(this.arena.group)
     // the arena never moves: bake its matrices once
     this.arena.group.updateMatrixWorld(true)
@@ -2783,6 +2798,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.bloom.setSize(w * pr * 0.5, h * pr * 0.5)
     this.composer.addPass(new OutputPass())
     if (this.art) this.composer.addPass(this.art.gradePass())
+    // (last of all: an old camera sees the finished picture)
+    if (this.classic) this.composer.addPass(this.footage = new FootagePass(this.classic.era, this.classic.strength, w, h))
   }
 
   private readonly manLight = new ManLighting()
@@ -6991,6 +7008,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (close && !this.blurPass.enabled) this.blurPass.forget()
       this.blurPass.enabled = close
     }
+    if (this.footage) this.footage.time = this.wallTime
     if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
     else this.composer.render(dt)
     FollowSkeleton.end()

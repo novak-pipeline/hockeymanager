@@ -14,6 +14,7 @@
  */
 
 import { isSkinTone } from '../domain/skinTone'
+import { ERA_WISHES, isEraWish, type EraWish } from '../domain/classicEra'
 import {
   asLeagueId,
   asPlayerId,
@@ -494,6 +495,11 @@ export interface ModRules {
    * 'Rookie of the Year', 'Best Goaltender'). Absent → the fictional DB's own names.
    */
   trophyNames?: Record<string, string>
+  /**
+   * Watched games are shown as an old broadcast (src/domain/classicEra.ts): 'film', 'earlyColour', 'videotape', or 'byYear' to
+   * follow the career's own seasons. The player can turn it off in Settings. Absent: today's picture.
+   */
+  era?: EraWish
 }
 
 export interface ModDatabase {
@@ -915,6 +921,10 @@ export function validateModDatabase(x: unknown): ModDatabase {
       if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 10)
         fail(`ModDatabase.rules.${key} must be a whole number from 1 to 10, got ${JSON.stringify(n)}`)
       rules = { ...(rules ?? {}), [key]: n }
+    }
+    if (raw['era'] !== undefined) {
+      if (!isEraWish(raw['era'])) fail(`ModDatabase.rules.era must be one of ${ERA_WISHES.join(', ')}, got ${JSON.stringify(raw['era'])}`)
+      rules = { ...(rules ?? {}), era: raw['era'] }
     }
     if (raw['trophyNames'] !== undefined) {
       const tn = raw['trophyNames']
@@ -2137,6 +2147,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
     name: mod.meta.leagueName ?? mod.meta.name,
     ...(mod.rules?.trophyNames && Object.keys(mod.rules.trophyNames).length ? { trophyNames: { ...mod.rules.trophyNames } } : {}),
     ...(mod.rules?.gamesPerSeason !== undefined ? { gamesPerSeason: mod.rules.gamesPerSeason } : {}),
+    ...(mod.rules?.era ? { era: mod.rules.era } : {}),
     ...(ownContractRules ? { ownContractRules } : {}),
     conferences,
     divisions,

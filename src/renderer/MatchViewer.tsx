@@ -63,6 +63,9 @@ import { FEED_KEEP, LiveFeed } from './components/matchday/LiveFeed'
 import { WarmCards } from './components/broadcast/WarmCards'
 import { MatchLoading, openingFromContext } from './components/broadcast/MatchLoading'
 import { discColours, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
+import { classicTonight, STRENGTHS, writeClassic } from './lib/classicLook'
+import { t } from './i18n'
+import './components/broadcast/classic.css'
 import { WATCH_MODES } from './lib/watchModes'
 import { breathe, CREATED, type OpeningStep } from '@render3d/opening'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
@@ -332,6 +335,10 @@ export function MatchViewer(props: {
   intermissionDecisions?: IntermissionDecisionPort
 }): JSX.Element {
   const { game } = props
+  /** The old broadcast this game is shown as (lib/classicLook.ts); null = today's. Settled when the game opens. */
+  const [classic] = useState(() => classicTonight(game))
+  const [oldK, setOldK] = useState(classic?.strength ?? 0)
+  const narrow = !!classic?.narrow
 
   // DOM refs
   const hostRef     = useRef<HTMLDivElement>(null)
@@ -802,7 +809,7 @@ export function MatchViewer(props: {
     if (rendererMode === '3d') setOpening(shareNow())
     const promise =
       rendererMode === '3d'
-        ? takePicture(host, colors3d, {
+        ? takePicture(host, colors3d, classic, {
             cancelled: () => disposed,
             onOpening: (share, step) => { if (!disposed) setOpening({ share: share * CREATED, step }) },
           })
@@ -2223,6 +2230,7 @@ export function MatchViewer(props: {
           </>}
           <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
           <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
+          {classic && <BarChoice label={t('classic.strength')} value={String(oldK)} options={STRENGTHS.map((k, i) => ({ id: String(k), label: t((['classic.light', 'classic.normal', 'classic.full'] as const)[i]!) }))} onPick={(v) => { const k = Number(v); setOldK(k); writeClassic({ strength: k }); const r = rendererRef.current; if (r instanceof Rink3dRenderer) r.classicStrength = k }} />}
           <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
           <BarChoice label="Extra goal angles" value={replayAngles ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== replayAngles) handleReplayAnglesToggle() }} />
           <BarChoice label="Period highlights at the intermission" value={periodReelOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== periodReelOn) handlePeriodReelToggle() }} />
@@ -2234,7 +2242,7 @@ export function MatchViewer(props: {
   )),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [phase, game, bctx, barAt, Math.floor(furthestRef.current.t * 10), view?.playing, ended, replayActive, ffClock !== null, clip, barPanel, sfxEnabled, nudge, rendererMode,
-    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full, pacing])
+    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full, pacing, oldK])
 
   // ── Render ────────────────────────────────────────────────────────────────────
   const openFrom = props.openingFrom ?? 0
@@ -2273,11 +2281,12 @@ export function MatchViewer(props: {
       <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
-        <div style={{ position: 'relative', flex: 1, minWidth: 0, containerType: 'inline-size' }}>
+        <div className={classic ? `classic classic-${classic.era}${rendererMode === '3d' ? '' : ' flat'}` : undefined} style={{ position: 'relative', flex: 1, minWidth: 0, containerType: 'inline-size',
+          ...(classic ? { '--ck': oldK } as React.CSSProperties : {}), ...(narrow ? { maxWidth: full ? 'calc((100vh - 64px) * 4 / 3)' : 'calc((100vh - 215px) * 4 / 3)', margin: '0 auto' } : {}) }}>
           <div ref={hostRef} className="match-canvas" onClick={handlePick} style={{
-            width: '100%', aspectRatio: '2.35 / 1',
+            width: '100%', aspectRatio: narrow ? '4 / 3' : '2.35 / 1',
             // (the 3D picture takes the height the window has, up to 16:9; the 2D rink is drawn 2.35 wide)
-            ...(rendererMode === '3d' ? { minHeight: 'min(calc(100vh - 215px), 56.25cqw)' } : {}),
+            ...(rendererMode === '3d' && !narrow ? { minHeight: 'min(calc(100vh - 215px), 56.25cqw)' } : {}),
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
 

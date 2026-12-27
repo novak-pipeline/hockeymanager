@@ -346,7 +346,8 @@ function Pick<T extends string>(p: { label: string; v: T; list: readonly T[]; sa
 const SLOTS = ['primary', 'secondary', 'tertiary', 'white', 'black', 'base'] as const
 function Colour(p: { label: string; v: KitColour | undefined; pal: ClubPalette; body: number; onChange: (c: KitColour) => void; onNone?: () => void; noBase?: boolean }): JSX.Element {
   const hex = (c: KitColour): string => cssHex(hexOfRole(c, p.pal, p.body)), own = p.v?.startsWith('#') === true
-  const slots = SLOTS.filter((c) => (c !== 'base' || !p.noBase) && (c !== 'tertiary' || p.pal.tertiary !== undefined))
+  // (two names for one colour show once, unless the second is the one in use)
+  const slots = SLOTS.filter((c) => (c !== 'base' || !p.noBase) && (c !== 'tertiary' || p.pal.tertiary !== undefined)).filter((c, i, all) => c === p.v || c === 'base' || !all.some((o, k) => (k < i || o === p.v) && o !== c && o !== 'base' && hex(o) === hex(c)))
   return (
     <div className="ue-row" role="group" aria-label={p.label}>
       <span>{p.label}</span>
