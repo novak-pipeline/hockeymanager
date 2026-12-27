@@ -4,6 +4,7 @@
  * rollover (src/data/careerRules.ts); the career keeps them in its save.
  */
 import { useRef } from 'react'
+import { DEFAULT_FANTASY, FANTASY_CHOICES, type FantasySettings } from '@engine/league/fantasyDraft'
 import { CAREER_RULE_CHOICES, CAREER_RULE_KEYS, type CareerRuleKey, type CareerRules } from '@data/careerRules'
 import { Icons } from '../components/icons'
 import { MenuBackdrop, useMenuNav } from '../components/MenuKit'
@@ -22,6 +23,9 @@ export function LeagueRulesScreen(props: {
   /** False when the chosen league has another shape than the real one, which the season length needs. */
   canSetGames: boolean
   onBack: () => void
+  /** The fantasy draft's settings, or null when the clubs keep their players. */
+  fantasy: FantasySettings | null
+  setFantasy: (f: FantasySettings | null) => void
 }): JSX.Element {
   useT()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -31,15 +35,38 @@ export function LeagueRulesScreen(props: {
     props.setRules(v === undefined ? rest : { ...rest, [k]: v })
   }
   const custom = Object.keys(props.rules).length > 0
+  const fan = props.fantasy
   return (
     <div className="menu-root menu-flow re-root" ref={rootRef}>
       <MenuBackdrop scene="fe-board" tone="work" />
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack} data-nav><Icon size={16}><Icons.Back /></Icon> {t('common.back')}</button>
-        <h1 className="ms-title">{t('rules.title')}</h1>
+        <h1 className="ms-title">{t('modes.title')}</h1>
         <span className="nc-top-spacer" />
       </header>
       <main className="ms-panel lr-panel mk-enter d1">
+        <h2 className="lr-head">{t('fd.title')}</h2>
+        <div className="lr-row">
+          <div><div className="lr-name">{t('fd.set.on')}</div><div className="lr-note">{t('fd.set.onNote')}</div></div>
+          <div className="mk-chips" role="radiogroup" aria-label={t('fd.set.on')}>
+            {[false, true].map((on) => (
+              <button key={String(on)} className={`mk-chip${on === (fan !== null) ? ' on' : ''}`} role="radio" aria-checked={on === (fan !== null)} data-nav data-testid={`fantasy-${on ? 'on' : 'off'}`}
+                onClick={() => props.setFantasy(on ? fan ?? DEFAULT_FANTASY : null)}>{t(on ? 'fd.set.yes' : 'fd.set.no')}</button>
+            ))}
+          </div>
+        </div>
+        {fan && (Object.keys(FANTASY_CHOICES) as Array<keyof FantasySettings>).map((k) => (
+          <div className="lr-row lr-sub" key={k}>
+            <div><div className="lr-name">{t(`fd.set.${k}` as MessageKey)}</div><div className="lr-note">{t(`fd.set.${k}Note` as MessageKey)}</div></div>
+            <div className="mk-chips" role="radiogroup" aria-label={t(`fd.set.${k}` as MessageKey)}>
+              {FANTASY_CHOICES[k].map((v) => (
+                <button key={v} className={`mk-chip${fan[k] === v ? ' on' : ''}`} role="radio" aria-checked={fan[k] === v} data-nav data-testid={`fantasy-${k}-${v}`}
+                  onClick={() => props.setFantasy({ ...fan, [k]: v })}>{k === 'rounds' ? String(v) : t(`fd.set.${k}.${v}` as MessageKey)}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <h2 className="lr-head">{t('rules.title')}</h2>
         <p className="lr-intro">{t('rules.intro')}</p>
         {CAREER_RULE_KEYS.map((k) => {
           const off = k === 'games' && !props.canSetGames

@@ -13,6 +13,37 @@ export const FO_WELCOME_SUMMER: ContentVariant = {
   text2: `The draft is behind the league and the summer is yours: run development camp, re-sign the men you want to keep, work July 1, and pick your 23 out of training camp. The season will judge all of it.`,
 }
 
+/* ── a career that opens with a fantasy draft (engine/league/fantasyDraft.ts) ── */
+/** The welcome when the club was drafted. slots: {team} {count} */
+export const FO_WELCOME_FANTASY: ContentVariant = {
+  id: 'fo.welcome.fantasy',
+  text: `Welcome to the {team} front office`,
+  text2: `Your club is drafted and the staff has filled out the farm behind it. Everyone is under contract, so there is nobody to re-sign this June. The {count} players no club picked go on the market July 1. After that it's development camp, then training camp in September.`,
+}
+/** The papers on the draft. slots: {n} {first} {firstClub} {second} {secondClub} {third} {thirdClub} {best} {worst} {team} {rank} */
+export const FO_FANTASY_RECAP: ContentVariant = {
+  id: 'fo.fantasy.recap',
+  text: `{first} goes first as all {n} clubs draft from scratch`,
+  text2: `{firstClub} opened with {first}. {secondClub} took {second}, {thirdClub} took {third}. By our count {best} drafted the strongest club and {worst} the weakest. We have {team} at number {rank} of {n}.`,
+}
+/** The same when the GM's club came out best, or worst. */
+export const FO_FANTASY_RECAP_BEST: ContentVariant = {
+  id: 'fo.fantasy.recap.best',
+  text: `{first} goes first as all {n} clubs draft from scratch`,
+  text2: `{firstClub} opened with {first}. {secondClub} took {second}, {thirdClub} took {third}. By our count {team} drafted the strongest club of the {n}, and {worst} the weakest.`,
+}
+export const FO_FANTASY_RECAP_WORST: ContentVariant = {
+  id: 'fo.fantasy.recap.worst',
+  text: `{first} goes first as all {n} clubs draft from scratch`,
+  text2: `{firstClub} opened with {first}. {secondClub} took {second}, {thirdClub} took {third}. By our count {best} drafted the strongest club. {team} come out last of the {n}.`,
+}
+/** The first season's end. slots: {team} {was} {now} {n} {steal} {stealClub} {stealAt} {points} */
+export const FO_FANTASY_LATER: ContentVariant = {
+  id: 'fo.fantasy.later',
+  text: `One season after the draft: {team} finish number {now} of {n}`,
+  text2: `Last summer we had {team} at number {was} of {n} on what they drafted. The table has them at number {now}. The best pick after round three was {steal}: {stealClub} got him at number {stealAt}, and he finished with {points} points.`,
+}
+
 /* ── free agency ── slots: {count} {names} {more} */
 export const FO_FA_OPEN: ContentVariant = {
   id: 'fo.fa.open',
@@ -141,6 +172,7 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 
 /** Every variant above, as one pool — for the translation check and the coverage table. */
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
+  FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
   ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),

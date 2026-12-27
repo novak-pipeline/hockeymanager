@@ -204,4 +204,6 @@ export interface League {
   ownContractRules?: { minSalary?: number; maxTermOwnClub?: number; maxTermFreeAgent?: number }
   /** The league rules chosen when the career started (src/data/careerRules.ts). Absent = the real rules. Optional/additive. */
   careerRules?: import('@data/careerRules').CareerRules
+  /** The career opened with a fantasy draft (engine/league/fantasyDraft.ts): who went where. Optional/additive. */
+  fantasyDraft?: import('@engine/league/fantasyDraft').FantasyRecord
 }

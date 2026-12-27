@@ -501,6 +501,7 @@ import {
 } from './preDraftMeeting'
 import { say, proseList } from '@engine/story/l10n/say'
 import {
+  FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
 } from './frontOfficeMail'
@@ -16731,8 +16732,10 @@ export class Career {
    *  July 1 free agency, development camp, then training camp and the roster
    *  cuts before opening night. Your first draft comes at the end of your
    *  first season — with the class the real world is waiting on. */
-  startAtOffseason(): void {
+  startAtOffseason(drafted?: { freeAgents: PlayerId[] }): void {
     if (this.phase !== 'regularSeason' || this.currentDay > 0) return
+    // After a fantasy draft the men no club picked are the market; nobody is cut loose to fill it.
+    if (drafted) this.faPool.push(...drafted.freeAgents.filter((id) => !this.faPool.includes(id)))
     this.phase = 'offseason'
     this.offseason = { year: this.year, stage: 'resign', draft: null, faDay: 0, resignDay: 0 }
     this.installEconomy() // the summer's deals are next season's: its minimum applies
@@ -16754,7 +16757,7 @@ export class Career {
     this.openQualifyingOffers()
     // Stock the open market from day one — the FA desk should never be empty
     // when the user arrives at July 1.
-    this.stockFreeAgentMarket(true)
+    if (!drafted) this.stockFreeAgentMarket(true)
     this.openProspectSummer()
     const ai = aiResignDay({
       teams: this.data.teams,
@@ -16820,9 +16823,58 @@ export class Career {
     // for the summer.
     if (this.openingCapNoteId) this.news = this.news.filter((n) => n.id !== this.openingCapNoteId)
     this.openingCapNoteId = this.postOpeningCapNote()
-    const welcome = say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
+    const welcome = drafted
+      ? say(FO_WELCOME_FANTASY, { team: this.userTeam.name, count: String(drafted.freeAgents.length) })
+      : say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
+    if (drafted) this.openFantasyDraftSummer()
     this.pushNews('league', welcome.headline, welcome.body, { teamId: this.userTeamId as string })
     this.mailContractRules()
+  }
+
+  /** The first summer after a fantasy draft: the first-rounders that were on the board change hands, and the papers
+   *  write the draft up. */
+  private openFantasyDraftSummer(): void {
+    const d = this.data.league.fantasyDraft
+    if (!d) return
+    if (d.firsts) {
+      for (const p of this.picks) {
+        const to = p.round === 1 && p.year === d.firstsYear ? d.firsts[p.originalTeamId as string] : undefined
+        if (to && this.data.teams.has(asTeamId(to))) p.ownerTeamId = asTeamId(to)
+      }
+    }
+    const [a, b, c] = d.picks
+    if (!a || !b || !c || d.table.length < 3) return
+    const club = (id: string): string => this.data.teams.get(asTeamId(id))?.name ?? id
+    const rank = d.table.findIndex((t) => t.teamId === (this.userTeamId as string)) + 1
+    const n = d.table.length
+    const recap = say(rank === 1 ? FO_FANTASY_RECAP_BEST : rank === n ? FO_FANTASY_RECAP_WORST : FO_FANTASY_RECAP, {
+      n: String(n), first: a.name, firstClub: club(a.teamId), second: b.name, secondClub: club(b.teamId), third: c.name, thirdClub: club(c.teamId),
+      best: club(d.table[0]!.teamId), worst: club(d.table[n - 1]!.teamId), team: this.userTeam.name, rank: String(rank),
+    })
+    this.pushNews('league', recap.headline, recap.body, { teamId: this.userTeamId as string, playerId: a.playerId, reach: 'ownClub' })
+  }
+
+  /** The end of the first season after a fantasy draft: what the papers said, what the table says, and the best pick
+   *  made after the third round. Once. */
+  private fantasyDraftLookBack(finalRank: number): void {
+    const d = this.data.league.fantasyDraft
+    if (!d || d.lookedBack !== undefined || this.year <= d.year) return
+    d.lookedBack = this.year
+    const n = d.table.length
+    const was = d.table.findIndex((t) => t.teamId === (this.userTeamId as string)) + 1
+    let best: { pick: (typeof d.picks)[number]; points: number } | null = null
+    for (const pick of d.picks) {
+      if (pick.overall <= 3 * n || pick.position === 'G') continue
+      const st = this.totals.get(asPlayerId(pick.playerId))
+      const points = st ? st.goals + st.assists : 0
+      if (points > (best?.points ?? 0)) best = { pick, points }
+    }
+    if (!best || was === 0 || finalRank <= 0) return
+    const later = say(FO_FANTASY_LATER, {
+      team: this.userTeam.name, was: String(was), now: String(finalRank), n: String(n), steal: best.pick.name,
+      stealClub: this.data.teams.get(asTeamId(best.pick.teamId))?.name ?? '', stealAt: String(best.pick.overall), points: String(best.points),
+    })
+    this.pushNews('league', later.headline, later.body, { teamId: this.userTeamId as string, playerId: best.pick.playerId, reach: 'ownClub' })
   }
 
   /** A summer takeover starts after June 1, so no unsigned pick may still carry that date: his rights run to the next
@@ -18751,6 +18803,7 @@ export class Career {
             finalRank: userFinalRank,
             n: this.data.league.teams.length,
           })
+          this.fantasyDraftLookBack(userFinalRank)
           // E3: the front-office carousel — AI owners judge their GMs on the
           // same night the user's board judges him.
           this.runGmCarousel(sorted)

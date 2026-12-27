@@ -120,7 +120,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules; fantasy?: boolean }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -130,7 +130,16 @@ export class SimClient {
       ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
       ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
       ...(opts?.rules ? { rules: opts.rules } : {}),
+      ...(opts?.fantasy ? { fantasy: true } : {}),
     }, 300_000)
+  }
+
+  /** Open a fantasy draft for the club; the answer carries the whole board. */
+  fantasyStart(teamId: string, settings: import('@engine/league/fantasyDraft').FantasySettings, rules?: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
+    return this.send({ type: 'fantasyStart', teamId, settings, ...(rules ? { rules } : {}) }, 120_000)
+  }
+  fantasyAct(act: import('@engine/league/fantasyDraft').FantasyAct): Promise<WorkerResponse> {
+    return this.send({ type: 'fantasyAct', act }, 120_000)
   }
 
   /** The game's own league of a seed, as a mod database (the roster editor's starting point). */
