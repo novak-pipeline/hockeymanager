@@ -253,3 +253,10 @@ Bake takes whichever poses are done, so 3 or 4 are enough for a first look.
 ## The hem of men far off (25 December 2026)
 - What was wrong: to save time a man's swinging cloth is worked out only every second (55 ft) or fourth picture (110 ft). In between it stood still, then jumped by up to 0.39 ft. The broadcast camera stands that far off with a long lens, so that was most men.
 - `swing.ts` still takes its turns, but the drawn weights glide to each result (`goal`, `glide`) over as many pictures as the last turn took; his cloth is that much late (at most four pictures). Near men are drawn as before.
+
+## Creases in the bent plain sleeve (26 December 2026)
+- What was wrong: the five poses without hung cloth (see "Folded arms") wear the plain sleeve, and bent it was a smooth pipe.
+- `creases.ts` (new): one height over the resting cloth, folds fanning out over the crook of the elbow and drag lines round its tip and up towards the shoulder. The vertices move by it (also in shadow and motion blur), the pixels take light and shade from it. No new owner files.
+- Strength = how far the elbow is bent (`CREASED`) times how much of the plain sleeve he wears after `SleeveMemory`, so it comes and goes with that fade. `follow.ts` writes way and strength of both arms into the last free vec4 of the sleeves' slots: there is no spare one left. `readSleeves` finds the plain poses itself (no fold in any point).
+- Do not let the wander of the drag lines grow: at 0.8 the lines closed into a ring on the back of the upper arm.
+- Weak: from the Director's cameras the difference is small; arms with hung cloth are unchanged.

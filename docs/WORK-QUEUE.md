@@ -4,6 +4,13 @@ Worked top-down without waiting for a nudge. When a job finishes: verify it, mer
 Budget: at most 2 Claude agents + Astra at once, background work at idle/below-normal priority (the owner plays on this PC).
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
+## In the normal game since 2026-12-26 evening (Max: "ok can you put all the new stuff into the normal build")
+- [x] Skaters at their own height in 3D, 5 ft 8 to 6 ft 9 (5206e4c2; check with scripts/dev/render3d-harness/heights.mjs). Max: goalies stay one size; height does not go into hits, only weight does.
+`improve-loop` = the team base at 0ef05c04 (branch `before-new-3d-1226` is the version before it; saves backed up in K:\hockey-saves-backup).
+In: the new 3D (first and second pass, anti-jank so far), Max's recorded notes of 25 December except what is open below, the shooting and defending
+decisions, sleeve creases, a fast save list. Goalies: no slide in from mid-rink at a new period, no slipping knee push (both found by the full test set).
+Open, first: the "Open" line in docs/handoff/MAX-REEL-1225.md. The agents are stopped (Max, 26 December: "stop") until Max says to carry on.
+
 ## Now (Max, 2026-12-23): 3D graphics and the new player model first
 - [x] Face light in the arena: light back up off the ice, no bloom (Max: "looks much better", "remove that glow").
 - [ ] New model: skaters, officials, benches and goalies MERGED 2026-12-24 (289a4c9e, off by default; stick through body 0 in 5,945, today's 10; about 1 to 2 ms slower). RUNNING, FIRST: sleeves (Max 2026-12-24: "the new models arms / sleeves still look weird": ball shoulders, skin-tight forearms; now real cloth folds per pose). Then on by default, packed for the licence, coaches, goalie arms, lighter mesh at distance.
