@@ -780,6 +780,10 @@ export interface DashboardView {
     abbreviation: string
     rank: number
     conferenceRank: number
+    /** Promotion and relegation: conferenceRank is his place in a division of sixteen. Optional/additive. */
+    twoDivisions?: boolean
+    /** Two divisions: the place of the first club in `divisionStandings`, which holds the eight around him. */
+    firstShown?: number
     standing: StandingRowView
   }
   nextGame: NextGameView | null
@@ -4740,6 +4744,9 @@ export interface CareerSnapshot {
     queuedArrival?: string
     /** Season in which the affiliate's playoff trip was already offered. */
     farmTripYear?: number | null
+    /** Promotion and relegation: the seasons the GM's own move, and the eve of the last night, were told. */
+    tierTold?: number
+    tierEve?: number
     /** Season the GM actually travelled to watch the farm's run. */
     farmTripAttended?: number | null
     /** Last resolved farm bracket (E1). */
@@ -5427,6 +5434,13 @@ export interface OfficeView {
   puckCase?: string[]
   /** the club's banners in its arena's rafters (titles by season year, retired numbers), as on game night */
   rafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
+  /** the club, for the crest, the city through the street window and its weather. Additive. */
+  teamId?: string
+  city?: string
+  /** the sweater framed on the lounge wall: the newest retired number, else the captain's. Additive. */
+  jersey?: { number: number; name: string; why: 'retired' | 'captain'; playerId?: string }
+  /** the paper on the coffee table: the newest story on the desk about the club, as the GM's inbox carries it. Additive. */
+  paper?: { outlet: string; headline: string; newsId: string; date: string }
 }
 
 export interface SaveSlotInfo {
@@ -7160,6 +7174,8 @@ export interface LeagueLeadersView {
   savePct: LeagueLeaderEntry[]
   goalsAgainstAvg: LeagueLeaderEntry[]
   wins: LeagueLeaderEntry[]
+  /** Promotion and relegation: the division these men play in, the GM's own. Optional/additive. */
+  division?: string
 }
 
 /* ────────────────────────── board (owner expectations) view ────────────────────────── */
@@ -7401,7 +7417,7 @@ export interface ClubSeasonView {
   divRank: number
   points: number
   record: string
-  playoff: 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion'
+  playoff: 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion' | 'lastFour' | 'd2round1' | 'd2semi' | 'd2final' | 'd2title'
   playoffLabel: string
   captainName?: string
 }

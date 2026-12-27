@@ -9,6 +9,8 @@
 // mounts, its centre), facing +X, +Y up, in metres. The viewer rotates it to the slot's yaw and
 // lights it with that slot's baked light probe (envMap), plus a soft contact shadow.
 import * as THREE from 'three'
+import { CUP, theCup } from '../cup/props'
+import { deep, drawSweater } from './officeBoards'
 
 export interface ItemSpec {
   id: string
@@ -544,14 +546,17 @@ function pennantTexture(spec: ItemSpec, upsideDown: boolean): THREE.CanvasTextur
   })
 }
 
-function jerseyTexture(spec: ItemSpec): THREE.CanvasTexture {
-  return canvasTex(512, 512, (g) => {
-    const p = hex(spec.colors?.primary ?? 0x14213d), s = hex(spec.colors?.secondary ?? 0xe0a526)
-    g.fillStyle = p; g.fillRect(0, 0, 512, 512)
-    g.fillStyle = s; g.fillRect(0, 330, 512, 34); g.fillRect(0, 380, 512, 14)
-    g.fillStyle = '#f7f4ea'; g.textAlign = 'center'; g.textBaseline = 'middle'
-    g.font = `800 200px ${ENGRAVE}`
-    g.fillText(spec.badge && spec.badge.length <= 3 ? spec.badge : '', 256, 210)
+/** A retired sweater in its case: the back of it, name and number, from the plaque's own words. */
+function jerseyTexture(spec: ItemSpec, aspect: number): THREE.CanvasTexture {
+  const H = 1024, W = Math.round(H * aspect)
+  return canvasTex(W, H, (g) => {
+    const bg = g.createRadialGradient(W / 2, H * 0.4, 40, W / 2, H / 2, H * 0.72); bg.addColorStop(0, '#33363d'); bg.addColorStop(1, '#15171b')
+    g.fillStyle = bg; g.fillRect(0, 0, W, H)
+    const w = Math.min(W * 0.94, H * 0.78), h = w * 1.08
+    const number = spec.badge && spec.badge.length <= 3 ? spec.badge : (/#(\d{1,2})/.exec(spec.plaque)?.[1] ?? '')
+    const name = spec.kind === 'retiredNumber' ? spec.plaque.split(' · ').find((x) => !/\d/.test(x) && !/NUMBER|RETIRED|RAFTERS/i.test(x))?.split(' ').pop() ?? '' : ''
+    g.save(); g.translate((W - w) / 2, (H - h) * 0.38)
+    drawSweater(g, w, h, { number, name }, spec.colors ?? { primary: 0x14213d, secondary: 0xe0a526 }); g.restore()
   })
 }
 
@@ -566,8 +571,6 @@ function lathe(profile: Array<[number, number]>, mat: THREE.Material, segs = 48)
   return mesh(new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), segs), mat)
 }
 
-const CUP_PROFILE: Array<[number, number]> = [[0, 0], [0.15, 0], [0.15, 0.05], [0.142, 0.052], [0.142, 0.1], [0.134, 0.102], [0.134, 0.15], [0.126, 0.152], [0.126, 0.2],
-  [0.118, 0.202], [0.118, 0.25], [0.1, 0.255], [0.06, 0.27], [0.045, 0.3], [0.045, 0.34], [0.07, 0.35], [0.08, 0.37], [0.11, 0.39], [0.125, 0.42], [0.128, 0.44], [0.12, 0.44], [0.11, 0.42], [0, 0.41]]
 const LOVING_CUP: Array<[number, number]> = [[0, 0], [0.075, 0], [0.075, 0.06], [0.06, 0.065], [0.06, 0.07], [0.035, 0.08], [0.018, 0.12], [0.016, 0.17], [0.03, 0.19],
   [0.07, 0.22], [0.095, 0.28], [0.1, 0.32], [0.104, 0.33], [0.096, 0.33], [0.09, 0.3], [0, 0.25]]
 
@@ -597,10 +600,15 @@ function puckStand(spec: ItemSpec, kit: Kit, gold: boolean): THREE.Group {
   return g
 }
 
-function cupModel(spec: ItemSpec, kit: Kit, scale = 1): THREE.Group {
-  const g = new THREE.Group()
-  const c = lathe(CUP_PROFILE, kit.silver, 64); c.scale.setScalar(scale); g.add(c)
-  const pl = plate(spec.plaque, 0.16 * scale, 0.032 * scale, kit); pl.position.set(0.152 * scale, 0.03 * scale, 0); g.add(pl)
+/** The championship cup: the one the captain lifts on the ice (cup/props.ts), on a plinth with its plate. */
+function cupModel(spec: ItemSpec, kit: Kit): THREE.Group {
+  const g = new THREE.Group(), cup = theCup({ silver: kit.silver, gold: kit.gold, dark: kit.plinth })
+  const plinth = mesh(new THREE.BoxGeometry(0.21, 0.045, 0.21), kit.plinth); plinth.position.y = 0.0225
+  cup.scale.setScalar(0.4 / CUP.high)
+  cup.rotation.y = Math.PI / 2 // (its handles to either side as seen from the room)
+  cup.position.y = 0.045
+  const pl = plate(spec.plaque, 0.17, 0.028, kit); pl.position.set(0.1055, 0.0225, 0)
+  g.add(plinth, cup, pl)
   return g
 }
 
@@ -650,12 +658,18 @@ function frameModel(content: THREE.Texture, w: number, h: number, kit: Kit, opts
   return g
 }
 
+/** From a leaning slot's origin to the wall behind it (build_office.py: top_* and wide), less a hair of air. */
+export const LEAN_ROOM = 0.05
+
 /** Place a frame by mount: wall (centred), lean (base at origin, tilted back), stand (easel). */
-function mountFrame(fr: THREE.Group, h: number, mount: string): THREE.Group {
+function mountFrame(fr: THREE.Group, h: number, mount: string, d = 0.0125): THREE.Group {
   const g = new THREE.Group()
   if (mount === 'wall' || mount === 'hang') { fr.position.x = 0.015; g.add(fr); return g }
   const tilt = mount === 'flat' ? 0.32 : 0.14
   fr.position.set(-Math.sin(tilt) * h / 2, Math.cos(tilt) * h / 2, 0)
+  // a slot's back wall stands LEAN_ROOM behind its origin: a tall frame leaned back from there went through it, and the
+  // wall's grey covered the top half of the picture. Its foot comes forward until the top edge just touches.
+  if (mount === 'lean') fr.position.x += Math.max(0, Math.sin(tilt) * h + Math.cos(tilt) * d - LEAN_ROOM)
   fr.rotation.z = tilt
   g.add(fr)
   return g
@@ -681,18 +695,8 @@ function sweaterModel(spec: ItemSpec, kit: Kit, w: number, h: number): THREE.Gro
   const box = new THREE.Group()
   const back = mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.9 }))
   back.rotation.y = Math.PI / 2; back.position.x = -0.03; box.add(back)
-  const s = new THREE.Shape()
-  const sw = w * 0.36, sh = h * 0.42
-  s.moveTo(-sw * 0.55, sh); s.lineTo(-sw * 1.25, sh * 0.55); s.lineTo(-sw * 1.05, sh * 0.25); s.lineTo(-sw * 0.6, sh * 0.45); s.lineTo(-sw * 0.6, -sh); s.lineTo(sw * 0.6, -sh)
-  s.lineTo(sw * 0.6, sh * 0.45); s.lineTo(sw * 1.05, sh * 0.25); s.lineTo(sw * 1.25, sh * 0.55); s.lineTo(sw * 0.55, sh); s.quadraticCurveTo(0, sh * 0.82, -sw * 0.55, sh)
-  const tex = jerseyTexture(spec)
-  const geo = new THREE.ShapeGeometry(s)
-  const pos = geo.attributes['position']!
-  const uv = new Float32Array(pos.count * 2)
-  for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) + sw * 1.25) / (sw * 2.5); uv[i * 2 + 1] = (pos.getY(i) + sh) / (2 * sh) }
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  const jersey = mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide }))
-  jersey.rotation.y = Math.PI / 2; jersey.position.x = -0.02; box.add(jersey)
+  const cloth = mesh(new THREE.PlaneGeometry(w - 0.052, h - 0.052), new THREE.MeshStandardMaterial({ map: jerseyTexture(spec, w / h), roughness: 0.85 }))
+  cloth.rotation.y = Math.PI / 2; cloth.position.x = -0.022; box.add(cloth)
   const fr = frameModel(canvasTex(4, 4, (c) => { c.fillStyle = '#000'; c.fillRect(0, 0, 4, 4) }), w, h, kit, { depth: 0.07, matBorder: 0 })
   fr.children.filter((c) => (c as THREE.Mesh).geometry instanceof THREE.PlaneGeometry && c !== fr.children[fr.children.length - 1]).forEach((c) => { c.visible = false })
   box.add(fr)
@@ -774,7 +778,8 @@ export function cardboardBox(kit: Kit, w: number, d: number, h: number, label: s
 export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): THREE.Group {
   const [, sw, sh] = spec.size
   const m = spec.model
-  const fromLib = lib ? fromLibrary(spec, lib) : null
+  // (the Cup is the game's own and has one source, whatever a library file has under that name)
+  const fromLib = m === 'cup' ? cupModel(spec, kit) : lib ? fromLibrary(spec, lib) : null
   if (fromLib) {
     // Fit the slot. In the trophy wall's niches (slots 0.4 m tall or more) an item is scaled up to stand
     // about four fifths of the niche's height, so each niche reads as dressed, not as a small thing on a
@@ -790,8 +795,6 @@ export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): T
   switch (m) {
     case 'puck': case 'puckGold':
       return puckStand(spec, kit, m === 'puckGold')
-    case 'cup':
-      return cupModel(spec, kit, spec.mount === 'stand' && sh < 0.5 ? 0.9 : 1)
     case 'trophy':
       return lovingCup(spec, kit, kit.gold, Math.min(1, sh / 0.42))
     case 'miniTrophy':
@@ -809,7 +812,7 @@ export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): T
     case 'stick':
       return stickModel(spec, kit, Math.min(1.5, sw - 0.3))
     case 'sweater':
-      return mountFrame(sweaterModel(spec, kit, Math.min(0.5, sw * 0.9), Math.min(0.55, sh * 0.95)), Math.min(0.55, sh * 0.95), spec.mount)
+      return mountFrame(sweaterModel(spec, kit, Math.min(0.5, sw * 0.9), Math.min(0.55, sh * 0.95)), Math.min(0.55, sh * 0.95), spec.mount, 0.035)
     case 'letter':
       if (spec.mount === 'flat') return letterModel(spec, kit, false)
       break
@@ -873,19 +876,20 @@ export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): T
  * collectible (it is the club's, and it steps aside the day a Cup arrives). Origin at the bottom back
  * edge, front +X.
  */
-export function crestBoard(clubName: string, colors: { primary: number; secondary: number }, kit: Kit): THREE.Group {
+export function crestBoard(clubName: string, colors: { primary: number; secondary: number }, kit: Kit, crest: THREE.CanvasTexture | null = null): THREE.Group {
   const g = new THREE.Group()
   const W = 0.86, H = 0.4, T = 0.024
   const board = new THREE.Mesh(new THREE.BoxGeometry(T, H, W), kit.walnut)
   board.position.set(T / 2, H / 2, 0)
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.004, H - 0.06, W - 0.06), new THREE.MeshStandardMaterial({ color: 0x0b1020, roughness: 0.6 }))
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.004, H - 0.06, W - 0.06), new THREE.MeshStandardMaterial({ color: crest ? deep(colors.primary, 0.2) : 0x0b1020, roughness: 0.6 }))
   panel.position.set(T + 0.002, H / 2, 0)
-  const crestTex = canvasTex(512, 512, (c) => { c.clearRect(0, 0, 512, 512); drawCrest(c, 256, 256, 250, hex(colors.primary), hex(colors.secondary)) })
+  const crestTex = crest ?? canvasTex(512, 512, (c) => { c.clearRect(0, 0, 512, 512); drawCrest(c, 256, 256, 250, hex(colors.primary), hex(colors.secondary)) })
   // the cap's UVs run round the turned cylinder a quarter turn off: stand the crest upright
-  crestTex.center.set(0.5, 0.5); crestTex.rotation = Math.PI / 2
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.012, 64), [kit.brass, new THREE.MeshStandardMaterial({ map: crestTex, roughness: 0.4, metalness: 0.2 }), kit.brass])
-  disc.rotation.z = -Math.PI / 2
-  disc.rotation.x = Math.PI / 2
+  if (!crest) { crestTex.center.set(0.5, 0.5); crestTex.rotation = Math.PI / 2 }
+  // a real crest has its own outline: it is mounted on the panel as it is, not set in a disc
+  const disc = crest ? new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.25), new THREE.MeshStandardMaterial({ map: crest, transparent: true, alphaTest: 0.3, roughness: 0.45, metalness: 0.1 })) : new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.012, 64), [kit.brass, new THREE.MeshStandardMaterial({ map: crestTex, roughness: 0.4, metalness: 0.2 }), kit.brass])
+  if (crest) disc.rotation.y = Math.PI / 2
+  else { disc.rotation.z = -Math.PI / 2; disc.rotation.x = Math.PI / 2 }
   disc.position.set(T + 0.01, H * 0.6, 0)
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.05), new THREE.MeshStandardMaterial({ map: (() => { const t = engravedPlate(clubName.toUpperCase(), 0.42 / 0.05); t.flipY = true; return t })(), metalness: 0.8, roughness: 0.32 }))
   plate.rotation.y = Math.PI / 2

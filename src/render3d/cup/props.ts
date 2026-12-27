@@ -37,8 +37,9 @@ function mirrored(): THREE.CanvasTexture {
 /** Silver and gold. */
 const metal = (color: number): THREE.MeshMatcapMaterial => new THREE.MeshMatcapMaterial({ color, matcap: mirrored(), side: THREE.DoubleSide })
 
-export function theCup(): THREE.Group {
-  const g = new THREE.Group(), silver = metal(0xf4f6fa), dark = new THREE.MeshStandardMaterial({ color: 0x15202e, roughness: 0.38, metalness: 0.25 }), gold = metal(0xf6c14a)
+/** The one Cup of the game, on the ice and on a shelf (office/officeItems.ts gives its own metals: it has a room to mirror). */
+export function theCup(as?: { silver: THREE.Material; gold: THREE.Material; dark: THREE.Material }): THREE.Group {
+  const g = new THREE.Group(), silver = as?.silver ?? metal(0xf4f6fa), dark = as?.dark ?? new THREE.MeshStandardMaterial({ color: 0x15202e, roughness: 0.38, metalness: 0.25 }), gold = as?.gold ?? metal(0xf6c14a)
   g.name = 'cup'
   // the foot: eight sides, dark, a gold line round it
   const foot = lathe([[0.001, 0], [0.4, 0], [0.4, 0.05], [0.36, 0.09], [0.33, 0.3], [0.29, 0.34], [0.001, 0.34]], dark, 8)

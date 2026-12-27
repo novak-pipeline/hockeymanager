@@ -7,17 +7,22 @@ import type { ShowPart } from '../pregame/stage'
 import type { ShowShot3 } from '../pregame/shots'
 import type { Shape } from '../goalie/shapes'
 import { DT } from '../pregame/mover'
+import type { HeadLook } from './heads'
 import { ease, type Body, type Spot, type V3 } from './man'
 
 export type Side = 'home' | 'away'
 /** A man as he is drawn now: where, how fast (ft/s), and where he is in his stride (-1..1). */
 export interface Now extends Spot { v: number; beat: number }
 export interface PropAt { p: V3; yaw: number; tilt: number }
-export interface Props { cup?: PropAt; award?: PropAt; table?: Spot }
+export interface Props { cup?: PropAt; award?: PropAt; table?: Spot; /** The photographer's light: how much of it now (0..1), and the way from him to the men. */ flash?: { p: V3; k: number } }
 export interface Act {
   /** `at`: any man of the stretch as he is drawn now (null = he is not in it). */
   body: (id: string, s: number, me: Now, at: (id: string) => Spot | null) => Body
   goalie?: Partial<Record<Side, (s: number) => { at: Spot; shape: Shape }>>
+  /** Who has whom in his arms: these pairs, and nobody else, stand closer than two men do. */
+  holds?: ReadonlyArray<readonly [string, string]>
+  /** What he has on his head, and on his face. */
+  head?: (id: string) => HeadLook
   props?: (s: number, at: (id: string) => Spot | null) => Props
 }
 export type Path = (s: number) => Spot

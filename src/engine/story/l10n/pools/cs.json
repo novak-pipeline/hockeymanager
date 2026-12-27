@@ -89,6 +89,24 @@
       "about two months": "asi dva měsíce",
       "about three months": "asi tři měsíce",
       "four months or more": "čtyři měsíce i déle"
+    },
+    "place": {
+      "1st": "1",
+      "2nd": "2",
+      "3rd": "3",
+      "4th": "4",
+      "5th": "5",
+      "6th": "6",
+      "7th": "7",
+      "8th": "8",
+      "9th": "9",
+      "10th": "10",
+      "11th": "11",
+      "12th": "12",
+      "13th": "13",
+      "14th": "14",
+      "15th": "15",
+      "16th": "16"
     }
   },
   "variants": {
@@ -1086,6 +1104,111 @@
       "text": "{name} zápas nedohrál",
       "text2": "{name} odstoupil zraněný proti týmu {opp}. Diagnóza: {injury}, odhad: {time}.",
       "src": "8311cf15"
+    },
+    "fo.welcome.fantasy": {
+      "text": "Vítejte ve vedení klubu {team}",
+      "text2": "Váš klub je nadraftovaný a štáb za ním doplnil farmu. Smlouvu mají všichni, v červnu tedy není s kým prodlužovat. Hráči, které si nikdo nevybral ({count}), jdou na trh 1. července. Pak přijde rozvojový kemp a v září přípravný kemp.",
+      "src": "4762e0ee"
+    },
+    "fo.fantasy.recap": {
+      "text": "{first} jde první, všech {n} klubů draftuje od nuly",
+      "text2": "{firstClub} začali hráčem {first}. {secondClub} vzali: {second}, {thirdClub}: {third}. Podle našich počtů nejsilnější klub nadraftovali {best} a nejslabší {worst}. {team} máme na místě {rank} z {n}.",
+      "src": "e8fa031c"
+    },
+    "fo.fantasy.recap.best": {
+      "text": "{first} jde první, všech {n} klubů draftuje od nuly",
+      "text2": "{firstClub} začali hráčem {first}. {secondClub} vzali: {second}, {thirdClub}: {third}. Podle našich počtů nejsilnější z {n} klubů nadraftovali {team} a nejslabší {worst}.",
+      "src": "41d68645"
+    },
+    "fo.fantasy.recap.worst": {
+      "text": "{first} jde první, všech {n} klubů draftuje od nuly",
+      "text2": "{firstClub} začali hráčem {first}. {secondClub} vzali: {second}, {thirdClub}: {third}. Podle našich počtů nejsilnější klub nadraftovali {best}. {team} vycházejí jako poslední z {n}.",
+      "src": "59ac3528"
+    },
+    "fo.fantasy.later": {
+      "text": "Sezona po draftu: {team} na místě {now} z {n}",
+      "text2": "Loni v létě jsme měli {team} podle draftu na místě {was} z {n}. Tabulka říká {now}. Nejlepší volba po třetím kole byl {steal}: {stealClub} ho dostali jako číslo {stealAt} a sezonu skončil s {points} body.",
+      "src": "dd7b0a90"
+    },
+    "fo.tier.league": {
+      "text": "Postupují: {up}",
+      "text2": "{down} sestupují do Division Two a přijdou o návštěvy, které k Division One patří. {up} na podzim zaujmou jejich místa.",
+      "src": "8753d654"
+    },
+    "fo.tier.open.one": {
+      "text": "{team} začínají v Division One",
+      "text2": "Liga letos hraje ve dvou divizích po šestnácti. My jsme v té vyšší. Osm klubů jde do play-off a hraje o titul. Poslední tři sestupují do Division Two, kde jsou menší návštěvy i rozpočet.",
+      "src": "016107cb"
+    },
+    "fo.tier.open.two": {
+      "text": "{team} začínají v Division Two",
+      "text2": "Liga letos hraje ve dvou divizích po šestnácti. My jsme v té nižší. První dva v tabulce postupují a vítěz našeho play-off také. O titul se hraje v Division One.",
+      "src": "8bf9c5e8"
+    },
+    "fo.tier.up": {
+      "text": "{team} postupují",
+      "text2": "Místo {place} v Division Two stačilo. Příští sezona je v Division One: plnější hala, větší rozpočet a patnáct klubů, které počítají s tím, že nás porazí. Vedení bude spokojené, když se tam rok udržíme.",
+      "src": "7e7429ad"
+    },
+    "fo.tier.title": {
+      "text": "{team} vyhráli play-off Division Two a postupují",
+      "text2": "V tabulce jsme skončili na místě {place} a vyhráli play-off, a vítěz postupuje vždycky. Příští sezona je v Division One. Peněz bude víc a soupeři budou lepší.",
+      "src": "66ff093b"
+    },
+    "fo.tier.down": {
+      "text": "{team} sestupují",
+      "text2": "Místo {place} v Division One nestačilo. Příští sezona je v Division Two. Počítejte asi se čtvrtinou méně na vstupném a s rozpočtem od majitele o 15 % nižším. Platový strop je v obou divizích stejný, kvůli němu tedy nikdo odejít nemusí. Tři kluby se každý rok vracejí nahoru.",
+      "src": "dbf5e4b1"
+    },
+    "fo.tier.eve.down": {
+      "text": "Zbývá jeden zápas a výhra nás zachrání",
+      "text2": "V Division One jsme na místě {place} s {pts} body a končíme proti týmu {opp}. Když vyhrajeme, mezi poslední tři nás už nikdo nedostane. Když prohrajeme, nerozhodujeme my. Ve hře jsou ještě: {rivals}.",
+      "src": "e0d1aada"
+    },
+    "fo.tier.eve.down.help": {
+      "text": "Zbývá jeden zápas a výhra nemusí stačit",
+      "text2": "V Division One jsme na místě {place} s {pts} body a končíme proti týmu {opp}. Potřebujeme vyhrát a potřebujeme, aby někdo jiný zaváhal. Sledujte: {rivals}.",
+      "src": "a51bb2be"
+    },
+    "fo.tier.eve.up": {
+      "text": "Zbývá jeden zápas a výhra znamená postup",
+      "text2": "V Division Two jsme na místě {place} s {pts} body a končíme proti týmu {opp}. Když vyhrajeme, jsme mezi prvními dvěma, ať ostatní dělají cokoli. Když prohrajeme, zbývá cesta přes play-off. Ve hře jsou ještě: {rivals}.",
+      "src": "e7e548ec"
+    },
+    "fo.tier.eve.up.help": {
+      "text": "Zbývá jeden zápas a první dvě místa jsou na dosah",
+      "text2": "V Division Two jsme na místě {place} s {pts} body a končíme proti týmu {opp}. Potřebujeme vyhrát a potřebujeme zaváhání před námi. Jinak vede druhá cesta nahoru přes play-off. Sledujte: {rivals}.",
+      "src": "ab514252"
+    },
+    "fo.tier.night": {
+      "text": "Sestupují: {down}",
+      "text2": "{down} končí mezi posledními třemi v Division One a sestupují. {safe} se zachránili s {safePts} body, {last} padají s {lastPts}. {up} postupují jako první dva z Division Two. Další místo dostane vítěz jejího play-off.",
+      "src": "be03c96d"
+    },
+    "fo.tier.night.level": {
+      "text": "Sestupují: {down}",
+      "text2": "{down} končí mezi posledními třemi v Division One a sestupují. {safe} a {last} skončili se stejným počtem bodů a rozhodla další kritéria. Zůstávají {safe}. {up} postupují jako první dva z Division Two. Další místo dostane vítěz jejího play-off.",
+      "src": "bc8c69b6"
+    },
+    "fo.tier.title.up": {
+      "text": "{team} vyhráli play-off Division Two",
+      "text2": "Postup jsme už měli. Teď jdeme nahoru jako klub, který v Division Two porazil všechny ostatní, a třetí místo připadne dalšímu klubu v tabulce.",
+      "src": "7213fc8e"
+    },
+    "fo.tier.board.down": {
+      "text": "{owner}: tenhle klub nepatří do Division Two",
+      "text2": "{gm}, s tímhle ve vedení nikdo nepočítal. Příští rok vybereme méně a méně utratíme a já to musím vysvětlit lidem, kteří si kupovali místa na Division One. Do roka chci být zpátky. Na hodnocení sezony přijďte s plánem. {owner}",
+      "src": "2735af08"
+    },
+    "fo.tier.board.down.seen": {
+      "text": "{owner}: sestupujeme a začínáme znovu",
+      "text2": "{gm}, tenhle kádr jsem viděl v září a riziko jsem znal. Dnes to stejně bolí. Rozpočet bude menší. Využijte ten rok a postavte tým, který se nahoře udrží, až se tam dostane. {owner}",
+      "src": "01af3253"
+    },
+    "fo.tier.board.up": {
+      "text": "{owner}: díky za dnešní večer",
+      "text2": "{gm}, na tenhle dopis jsem čekal. S klubem roste rozpočet i úkol. Příští jaro z Division One sestoupí tři kluby a já mezi nimi být nechci. Nejdřív si to užijte. {owner}",
+      "src": "7611b813"
     }
   }
 }

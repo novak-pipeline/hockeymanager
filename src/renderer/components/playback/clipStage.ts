@@ -6,8 +6,7 @@
  * Also: poster frames (one picture of a clip, drawn once and cached) and pausing the drawing off-screen.
  */
 import { MatchTimeline, RinkRenderer, type MatchView, type PlayerLabels, type RinkColors } from '@render2d'
-import { teamKitArt } from '@render2d/clubArt/kit'
-import { liveIdentity } from '@render2d/clubArt/liveIdentity'
+import { discColour, dressGame } from '@render2d/clubArt/gameKits'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import type { HighlightClip } from '../../../worker/protocol'
 import { render3dPrefs } from '../../lib/matchGraphics'
@@ -32,18 +31,17 @@ export function clipArt(clip: HighlightClip): { colors: RinkColors; colors3d: Ri
     const size = clip.sizes?.[pid]
     labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(clip.letters?.[pid] ? { letter: clip.letters[pid] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(clip.builds?.[pid] ? { build: clip.builds[pid] } : {}) }
   }
-  const colors: RinkColors = { home: dark(clip.home.colors.primary, clip.home.colors.secondary), away: AWAY_WHITE }
-  const homeIdentity = liveIdentity(clip.home.identity, clip.home.name)
-  const awayIdentity = liveIdentity(clip.away.identity, clip.away.name)
+  const worn = dressGame(clip.home, clip.away, clip.night), usual = dark(clip.home.colors.primary, clip.home.colors.secondary)
+  const colors: RinkColors = { home: discColour(worn.home, usual, 'home'), away: discColour(worn.away, AWAY_WHITE, 'away') }
   const colors3d: RinkColors = {
-    home: colors.home,
+    home: usual,
     away: dark(clip.away.colors.primary, clip.away.colors.secondary),
     homeName: clip.home.name,
     awayName: clip.away.name,
     homeClub: [clip.home.colors.primary, clip.home.colors.secondary],
     awayClub: [clip.away.colors.primary, clip.away.colors.secondary],
-    ...(homeIdentity ? { homeKit: teamKitArt(homeIdentity, clip.home.colors, 'home', clip.home.abbr) } : {}),
-    ...(awayIdentity ? { awayKit: teamKitArt(awayIdentity, clip.away.colors, 'away', clip.away.abbr) } : {}),
+    ...(worn.home ? { homeKit: worn.home.art } : {}),
+    ...(worn.away ? { awayKit: worn.away.art } : {}),
   }
   return { colors, colors3d, labels }
 }

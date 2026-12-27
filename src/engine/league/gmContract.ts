@@ -83,6 +83,9 @@ export interface GMExtensionOffer {
   proveIt?: boolean
   /** Times he has asked for something else. */
   asks: number
+  /** The day it was made, and what it said before any bargaining. Absent on older saves. */
+  on?: string
+  first?: { salary: number; years: number }
   /** The owner's last answer. */
   reply?: string
 }

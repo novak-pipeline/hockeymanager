@@ -8,9 +8,8 @@ import type { HalfPlan } from './warmup'
 import type { LightState, Spot } from './lightShow'
 import { move, type ShowShot3 } from './shots'
 import { DT } from './mover'
+import { BANNER_H, bannerSheet, hangCloth } from '../rafterBanner'
 
-/** How big a banner is, ft (arena.ts hangs them the same). */
-export const BANNER_W = 11, BANNER_H = BANNER_W * (416 / 256)
 /** Where the banner is and how brightly it is lit. */
 export interface BannerNow { x: number; y: number; z: number; /** Its slow swing about the bar it hangs from (rad). */ swing: number; k: number }
 /** Its place in the rafters. */
@@ -67,37 +66,26 @@ export function bannerLight(s: number, secs: number, end: -1 | 1, slot: Slot, cl
   return { dark: 1, bowl: top ? 0.72 : 0.97, picture: 0, s: s + 3, spots }
 }
 
-/** Cloth, not paper: under a lamp even a black banner has folds in it. */
-function cloth(paint: HTMLCanvasElement): HTMLCanvasElement {
-  const c = document.createElement('canvas'), w = (c.width = paint.width), h = (c.height = paint.height), x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, w, 0), d = x.createLinearGradient(0, 0, 0, h)
-  x.drawImage(paint, 0, 0)
-  for (let i = 0; i <= 24; i++) g.addColorStop(i / 24, `rgba(255,250,240,${(0.065 + 0.035 * Math.sin(i * 1.15) + 0.02 * Math.sin(i * 2.9)).toFixed(3)})`)
-  x.fillStyle = g; x.fillRect(0, 0, w, h)
-  d.addColorStop(0, 'rgba(255,250,240,0.1)'); d.addColorStop(0.5, 'rgba(255,250,240,0)'); d.addColorStop(1, 'rgba(0,0,0,0.18)')
-  x.fillStyle = d; x.fillRect(0, 0, w, h)
-  return c
-}
-
 /** The one banner that moves; the rafters show it as one of theirs when it has got there. */
 export class RisingBanner {
   readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
-  constructor(canvas: HTMLCanvasElement) {
-    const map = new THREE.CanvasTexture(cloth(canvas))
+  constructor(canvas: HTMLCanvasElement, time: { value: number }) {
+    const map = new THREE.CanvasTexture(canvas)
     map.colorSpace = THREE.SRGBColorSpace
     map.anisotropy = 8
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(BANNER_W, BANNER_H), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false }))
+    this.mesh = new THREE.Mesh(bannerSheet(), hangCloth(new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false }), time, 0))
     this.mesh.name = 'rising-banner'
     this.mesh.visible = false
   }
-  /** The same banner with the club's crest on it, when that has loaded late. */
-  repaint(canvas: HTMLCanvasElement): void { this.mesh.material.map!.image = cloth(canvas); this.mesh.material.map!.needsUpdate = true }
+  /** The same banner with the club's crest on it, or its letters, when those have loaded late. */
+  repaint(canvas: HTMLCanvasElement): void { this.mesh.material.map!.image = canvas; this.mesh.material.map!.needsUpdate = true }
   place(b: BannerNow | null): void {
     this.mesh.visible = !!b
     if (!b) return
     // (it swings from its top edge)
     this.mesh.rotation.set(b.swing, Math.PI, 0)
     this.mesh.position.set(b.x, b.y + (BANNER_H / 2) * (1 - Math.cos(b.swing)), b.z + (BANNER_H / 2) * Math.sin(b.swing))
-    this.mesh.material.color.setScalar(0.06 + 0.94 * b.k)
+    this.mesh.material.color.setScalar(0.05 + 0.62 * b.k) // (under the ice, however hard the lamps are on it)
     this.mesh.updateMatrix(); this.mesh.updateMatrixWorld(true)
   }
   end(): void { this.mesh.removeFromParent(); this.mesh.geometry.dispose(); this.mesh.material.map?.dispose(); this.mesh.material.dispose() }

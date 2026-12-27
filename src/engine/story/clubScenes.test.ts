@@ -11,6 +11,7 @@ import {
   DRAFT_CALL_EVENTS,
   FARM_TRIP_EVENTS,
   RACE_EVENTS,
+  TIER_EVENTS,
   CODE_EVENTS,
 } from './clubScenes'
 import type { DecisionOption } from './decisionEvents'
@@ -36,7 +37,7 @@ describe('club scenes — library integrity', () => {
     expect(RACE_EVENTS.length).toBeGreaterThan(0)
     expect(CODE_EVENTS.length).toBeGreaterThan(0)
     expect(CLUB_SCENES).toHaveLength(
-      DRAFT_CALL_EVENTS.length + ARRIVAL_EVENTS.length + FARM_TRIP_EVENTS.length + RACE_EVENTS.length + CODE_EVENTS.length
+      DRAFT_CALL_EVENTS.length + ARRIVAL_EVENTS.length + FARM_TRIP_EVENTS.length + RACE_EVENTS.length + CODE_EVENTS.length + TIER_EVENTS.length
     )
   })
 
@@ -103,6 +104,8 @@ describe('club scenes — library integrity', () => {
       'ev.race.clinched',
       'ev.race.eliminated',
       'ev.code.rematch',
+      'ev.tier.up',
+      'ev.tier.down',
     ]) {
       expect(CLUB_SCENES.some((e) => e.id === id), id).toBe(true)
     }

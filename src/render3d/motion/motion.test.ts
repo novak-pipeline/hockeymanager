@@ -163,6 +163,17 @@ describe('the skating core', () => {
       expect(Math.max(...rows.slice(2).map((r, k) => Math.abs(r.hip - 2 * rows[k + 1]!.hip + rows[k]!.hip) * 3600 * 0.3048))).toBeLessThan(25)
     }
   })
+  it('a hard stop takes his hips down and the first push brings them up, neither at a jump; and that push comes at once', () => {
+    for (const id of ['p1', 'p2', 'p4', 'p6', 'p11', 'p17']) for (const curve of [0, 1.2]) {
+      const go = 2.55, r = skate(id, 4.4, (t, v) => (t < 1.4 ? 0 : t < go ? (v > 5 ? -20 : 0) : 15 * (1 - v / 29)), (t) => (t > 1.4 && t < 2 ? curve : 0), { v0: 25 })
+      const near = r.filter((q) => q.t > 1.3 && q.t < 3.6)
+      // (one skate out of his reach used to pull him down onto his knees, and let him go again)
+      expect(Math.min(...near.map((q) => q.hip)), `${id} ${curve} depth`).toBeGreaterThan(2)
+      for (let k = 24; k < near.length; k++) expect(Math.abs(near[k]!.hip - near[k - 24]!.hip), `${id} ${curve} ${near[k]!.t.toFixed(2)}`).toBeLessThan(0.55)
+      const push = r.find((q) => q.t > go && (q.move === 'stride' || q.move === 'start'))
+      expect(push?.t ?? 9, `${id} ${curve} first push`).toBeLessThan(go + 0.5)
+    }
+  })
   it('two men given the same skate are not in step', () => {
     const other = skate('p9', 5, (t, v) => (t < 0.3 ? 0 : 14 * (1 - v / 29)))
     const d = rush.map((r, i) => Math.abs(r.knee.L - other[i]!.knee.L)).slice(120)

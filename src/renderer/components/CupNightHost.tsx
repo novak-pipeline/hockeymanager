@@ -8,7 +8,7 @@ import { MatchViewer } from '../MatchViewer'
 import { useClient } from '../hooks/useSim'
 import { useUiStore } from './store'
 
-export function CupNightHost(props: { suppressed: boolean; theme: CSSProperties | undefined; onDone: () => void }): JSX.Element | null {
+export function CupNightHost(props: { suppressed: boolean; theme: CSSProperties | undefined; onDone: (mail?: string) => void }): JSX.Element | null {
   const client = useClient(), version = useUiStore((s) => s.version)
   const [night, setNight] = useState<CupNight | null>(null)
   const seen = useRef(new Set<number>())
@@ -26,11 +26,11 @@ export function CupNightHost(props: { suppressed: boolean; theme: CSSProperties 
     seen.current.add(night.season)
     void client.markCupNightSeen().catch(() => { /* asked again after a restart */ })
     setNight(null)
-    onDone()
+    onDone(night.mail)
   }, [client, night, onDone])
   if (!night || props.suppressed) return null
   return (
-    <div className="match-fullbleed" style={{ ...props.theme, position: 'fixed', inset: 0, zIndex: 400, overflow: 'auto' }}>
+    <div className="match-fullbleed cup-night" style={{ ...props.theme, position: 'fixed', inset: 0, zIndex: 400, overflow: 'auto' }}>
       <MatchViewer game={night.game} broadcast={night.context} onClose={close} cupOnly />
     </div>
   )

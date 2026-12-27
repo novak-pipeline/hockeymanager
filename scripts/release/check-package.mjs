@@ -25,7 +25,9 @@ const need = {
   'the updater library': join(app, 'node_modules/electron-updater/package.json'),
   'the menu backdrops': join(app, 'assets/scenes/fe-ice.png'),
   'the office': join(res, 'art/office/office.glb'),
-  'the office light': join(res, 'art/office/office_env.hdr'),
+  'the office by day': join(res, 'art/office/lm_day_SHELL.webp'),
+  'the office in the evening': join(res, 'art/office/lm_evening_SHELL.webp'),
+  'the office items': join(res, 'art/office/office_items.glb'),
   'the arena crowd': join(res, 'art/arena/crowd_mask.png'),
   'the sounds': join(res, 'art/sfx/manifest.json')
 }

@@ -244,14 +244,17 @@ every way of watching, and is skipped with the button, Space or Escape.
   the GM's club is in. No draw is made for it and the sim's numbers do not move. Who gets the Cup after the captain: men whose career on
   file has no Cup first, then the most career games, then the oldest.
 - **A series** ends in the handshake (`src/render3d/cup/handshake.ts`): two lines, bare hands, a word or a hug here and there, the goalies
-  last, the two captains. About 22 s.
+  last, the two captains. About 26 s.
 - **The Cup** (`cup/cupNight.ts`): won, the mob, a short handshake, the playoff MVP with his numbers, the captain, three more men, the team
-  picture, about 63 s. Lost, 22 s: his own men watching from their blue line, the handshake, the Cup going up past their backs.
+  picture, about 59 s. Lost, 22 s: his own men watching from their blue line, the handshake, the Cup going up past their backs.
 - **A final not seen to its end in 3D** (simulated, 2D, left early): the night is kept in the save (`hockeySoul.cupNight`) and played once
   over the shell (`CupNightHost.tsx`), then the mail about it opens.
 - **The Cup and the award are ours** (`cup/props.ts`): a fluted two-handled bowl on an eight-sided foot, and a gold puck in a wreath.
 - **Banner night** (`src/render3d/pregame/bannerNight.ts`): the next home opener, after the lights, in all three lengths. The banner hangs with
   the club's others in every later game, skipped or not.
+- **Heads** (`cup/heads.ts`): hair, beards, champions' caps and smiles on the bought skater. The fallback skater keeps his helmet on.
+- **A show that fails** is dropped and the game goes on (`dropShow`): banner night to the opening faceoff, the scenes after a game to the
+  final screen, the Cup night closes. Test: `scripts/dev/show-guard.mjs`. It cannot catch the page or the graphics process dying.
 
 How to look: `?after=series|won|lost[&won=away][&mvp=g]` and `?pregame=banner&titles=3` on the render test page;
 `?after=series|won|lost|night` and `?banner=1` on the broadcast test page. `scripts/dev/render3d-harness/cup-hands.mjs` measures how far

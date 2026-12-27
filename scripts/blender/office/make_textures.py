@@ -150,3 +150,15 @@ def ease(src, dst, contrast, scale=1.0, sat=1.0):
 ease(f'{A}/walnut_veneer/walnut_veneer_Diffuse_2k.jpg', f'{G}/walnut_dark.jpg', contrast=0.82, scale=0.62, sat=0.92)
 ease(f'{A}/herringbone_parquet/herringbone_parquet_Diffuse_2k.jpg', f'{G}/parquet_clean.jpg', contrast=0.72, sat=0.9)
 print('material pass ok')
+
+# ---- round 5: neutral maps the game tints in the club's colours, and a warmer oak floor ----
+tint(f'{A}/plastered_wall_04/plastered_wall_04_Diffuse_2k.jpg', f'{G}/accent_paint.jpg', (118, 120, 124), sat=0.0, lift=0.55, contrast=0.5)
+if _os.path.exists(f'{A}/velour_velvet/velour_velvet_Diffuse_1k.jpg'):
+    tint(f'{A}/velour_velvet/velour_velvet_Diffuse_1k.jpg', f'{G}/velvet_neutral.jpg', (150, 150, 152), sat=0.0, lift=0.18, contrast=1.15)
+_c12 = f'{LAB}/assets/ambientcg/Carpet012/Carpet012_2K-JPG_Color.jpg'
+if _os.path.exists(_c12):
+    im = ImageOps.autocontrast(ImageOps.grayscale(Image.open(_c12)), cutoff=1).point(lambda v: int(70 + v * 0.36))
+    Image.merge('RGB', [im] * 3).resize((1024, 1024), Image.LANCZOS).save(f'{G}/rug_neutral.jpg', quality=93)
+ease(f'{A}/herringbone_parquet/herringbone_parquet_Diffuse_2k.jpg', f'{G}/parquet_oak.jpg', contrast=0.8, scale=0.74, sat=1.12)
+Image.new('RGB', (64, 64), (96, 98, 104)).save(f'{G}/crest_rug.png')
+print('round 5 maps ok')

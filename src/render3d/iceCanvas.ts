@@ -308,7 +308,7 @@ function boardSnow(ctx: CanvasRenderingContext2D, alpha: number): void {
 }
 
 /** Paint the full rink color texture. */
-export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width: number; height: number }) | null; clean?: boolean } = {}): HTMLCanvasElement {
+export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width: number; height: number }) | null; clean?: boolean; /** no advertising in the ice (the old broadcasts) */ plain?: boolean } = {}): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
@@ -368,7 +368,7 @@ export function buildIceCanvas(opts: { centerLogo?: (CanvasImageSource & { width
   ctx.arc(X(0), Z(-RINK_HALF_W), 10 * PX, 0, Math.PI)
   ctx.stroke()
 
-  underIce(ctx, [-12.5, 12.5].flatMap((x) => [-31, 31].map((z) => [x, z, 8] as const)), UNDER_ICE.ads, iceAds)
+  if (!opts.plain) underIce(ctx, [-12.5, 12.5].flatMap((x) => [-31, 31].map((z) => [x, z, 8] as const)), UNDER_ICE.ads, iceAds)
 
   // ── "painted under the ice": a thin frost veil softens all paint ─────────
   ctx.fillStyle = 'rgba(232,233,234,0.17)'

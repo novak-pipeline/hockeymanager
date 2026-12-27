@@ -6,7 +6,7 @@ import bpy, json, os, sys
 import numpy as np
 
 LAB = os.environ.get('OFFICE_LAB', 'K:/office-lab').replace('\\', '/')
-OUT = f'{LAB}/export'
+OUT = f'{LAB}/export-r5' # (the items stay in export/: build_items.py)
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 QUALITY = int(argv[argv.index('--webp-quality') + 1]) if '--webp-quality' in argv else 90
 
@@ -29,11 +29,35 @@ for img in list(bpy.data.images):
         converted += 1
 print(f'converted {converted} images to 8-bit', flush=True)
 
+# Round 5: no prop needs more than a 1k map (the walls, floor and walnut keep 2k): opening the room was mostly picture upload.
+BIG = ('parquet', 'walnut', 'wall_paint', 'accent_paint', 'velvet', 'rug')
+for img in bpy.data.images:
+    if img.users == 0 or max(img.size[:]) <= 1024 or any(k in img.name for k in BIG): continue
+    k = 1024 / max(img.size[:])
+    img.scale(max(1, int(img.size[0] * k)), max(1, int(img.size[1] * k)))
+
 sc = bpy.context.scene
 for o in list(sc.objects):
     if o.type in ('LIGHT', 'CAMERA'):
         bpy.data.objects.remove(o)
 os.makedirs(OUT, exist_ok=True)
+# Round 5: the keys, books, light fittings and pads were a hundred and fifty draws a pass; one mesh per kind is six.
+import re
+kinds = {}
+for o in list(sc.objects):
+    k = re.match(r'(Key_|Phone_key_|book_encyclopedia_set_01_|DL_.*_disc|DL_.*_ring|CoveLED_|office_notepads_|ShelfLED_channel_|Door_pull|potted_plant_0\d|sofa_02_)', o.name) if o.type == 'MESH' else None
+    if k and not o.get('hotspot'):
+        kinds.setdefault(re.sub(r'DL_.*_', 'DL_', k.group(1)) + ('b' if '.001' in o.name else ''), []).append(o)
+for k, objs in kinds.items():
+    if len(objs) < 2: continue
+    for o in sc.objects: o.select_set(False)
+    for o in objs:
+        w = o.matrix_world.copy(); o.parent = None; o.matrix_world = w
+        if o.data.users > 1: o.data = o.data.copy()
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    print(f'joined {len(objs)} {k}', flush=True)
 bpy.ops.export_scene.gltf(filepath=f'{OUT}/office.glb', export_format='GLB', export_extras=True, export_lights=False,
                           export_cameras=False, export_apply=True, export_yup=True,
                           # WebP (EXT_texture_webp, native in three.js' GLTFLoader): the PNG-lightmap GLB was ~90 MB;
@@ -42,7 +66,7 @@ bpy.ops.export_scene.gltf(filepath=f'{OUT}/office.glb', export_format='GLB', exp
                           export_texcoords=True, export_normals=True, export_animations=False)
 mpath = f'{OUT}/manifest.json'
 manifest = json.load(open(mpath)) if os.path.exists(mpath) else {}
-manifest['version'] = 2
+manifest['version'] = 3
 manifest['glbBytes'] = os.path.getsize(f'{OUT}/office.glb')
 json.dump(manifest, open(mpath, 'w'), indent=1)
 print(f'exported office.glb {manifest["glbBytes"] / 1e6:.1f} MB', flush=True)

@@ -6,6 +6,7 @@
  */
 import type { HemShape } from '@domain/clubIdentity'
 import type { ResolvedKit } from './kit'
+import { sheetLook } from './customUniforms'
 
 export type SweaterView = 'front' | 'back'
 
@@ -138,6 +139,7 @@ export function bodyShapes(k: ResolvedKit, view: SweaterView, cmH: number): Swea
 
 /** The sleeve's own cloth: its colour, and the second colour of a checked one. */
 export function sleeveCloth(k: ResolvedKit): { hex: number; check?: number } {
+  if (k.sleeveHex !== undefined) return { hex: k.sleeveHex }
   if (k.pattern?.style === 'raglan') return { hex: k.pattern.hex }
   if (k.pattern?.style === 'checkSleeves') return { hex: k.pattern.hex, check: k.pattern.trim }
   return { hex: k.body }
@@ -159,4 +161,9 @@ export function paintBody(ctx: CanvasRenderingContext2D, k: ResolvedKit, view: S
     ctx.closePath()
     ctx.fill()
   }
+  // a painted sheet's front or back over it
+  const look = sheetLook(k.sheet)
+  if (!look) return
+  const [x0, y0] = map(-1, 1), [x1, y1] = map(1, 0)
+  ctx.drawImage(look[view], x0, y0, x1 - x0, y1 - y0)
 }

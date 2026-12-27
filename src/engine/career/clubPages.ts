@@ -40,7 +40,12 @@ export function playoffFinishOf(teamId: string, po: PlayoffsState | null): Playo
   }
   if (reached === 0) return 'missed'
   // Division Two's playoffs are for its own title and the last place up.
-  if (po.tiers && !po.rounds[0]!.series.slice(0, po.rounds[0]!.series.length / 2).some((s) => (s.highSeedTeamId as string) === teamId || (s.lowSeedTeamId as string) === teamId)) return reached >= total ? 'semi' : 'round1'
+  if (po.tiers) {
+    const first = po.rounds[0]!.series.slice(0, po.rounds[0]!.series.length / 2).some((s) => (s.highSeedTeamId as string) === teamId || (s.lowSeedTeamId as string) === teamId)
+    if (first) return reached >= total ? 'final' : reached === total - 1 && total > 1 && reached > 1 ? 'lastFour' : 'round1'
+    if (reached >= total) return po.rounds[total - 1]!.series.some((s) => (s.winnerTeamId as string | null) === teamId) ? 'd2title' : 'd2final'
+    return reached > 1 ? 'd2semi' : 'd2round1'
+  }
   if (reached >= total) return 'final'
   if (reached === total - 1) return 'semi'
   if (reached === 1) return 'round1'
@@ -54,6 +59,11 @@ export const PLAYOFF_LABEL: Record<PlayoffFinish, string> = {
   semi: 'Conference final',
   final: 'Lost the Final',
   champion: 'Won the Cup',
+  lastFour: 'Semifinal',
+  d2round1: 'Division Two first round',
+  d2semi: 'Division Two semifinal',
+  d2final: 'Lost the Division Two final',
+  d2title: 'Won Division Two',
 }
 
 /* ─────────────────────────────── status cards ─────────────────────────────── */

@@ -24,6 +24,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { type MatchTimeline, type PosSnapshot } from '@render2d/timeline'
+import { madePicture, readyPictures } from '@render2d/clubArt/customUniforms'
 import type { MatchRenderer, MatchView, RinkColors, PlayerLabels } from '@render2d/rendererContract'
 import type { GameEvent, GameStream, PlayerId } from '@domain'
 import { boxSchedule, boxPose, crossing, toBox, type Stay } from './penaltyBox'
@@ -119,6 +120,9 @@ import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
 import { Swing, snugCuffs } from './swing'
+import { FootagePass, type ClassicLook } from './classic/footage'
+import { bareSkull, growHair, oldKit, oldMen, woodenGoalieStick, woodenStick } from './classic/oldGear'
+import { OLD_STICKS } from './stickMesh'
 import { OwnerKitPainter, buildOwnerAtlasCanvas, clothesMaterial, gearMaterial, loadClothesNormal, loadTexture, visorMaterial } from './ownerKit'
 
 /** A player's slot in a jersey atlas (canvas px, top-left origin). */
@@ -189,6 +193,7 @@ import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
 import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
 import { RisingBanner } from './pregame/bannerNight'
+import { bannerFontReady } from './rafterBanner'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
@@ -300,13 +305,15 @@ export interface Render3dOptions {
   steadyPace?: boolean
   /** Told how far the opening is, 0..1 (opening.ts). */
   onOpening?: (share: number, step: OpeningStep) => void
+  /** The night as an old broadcast (classic/footage.ts, classic/oldGear.ts); absent = today's picture, no pass, nothing changed. */
+  classic?: ClassicLook
   /** True once nobody wants this match any more: the opening stops and create() throws OpeningCancelled. */
   cancelled?: () => boolean
 }
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
+export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled' | 'classic'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -896,6 +903,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private lensPass: LensBlurPass | null = null
   private contactPass: ContactShadePass | null = null
   private blurK = 0
+  private classic: ClassicLook | null = null
+  private footage: FootagePass | null = null
+  /** How strong the old picture's faults are, 0..1 (nothing without a classic look). */
+  set classicStrength(k: number) { if (this.footage) this.footage.strength = k }
   /** Motion blur on the movers (motionBlur.ts): 0 = off, 1 = the usual light touch. */
   set motionBlur(strength: number) {
     this.blurK = Math.max(0, strength)
@@ -2405,6 +2416,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     parent.appendChild(renderer.domElement)
 
     const inst = new Rink3dRenderer(renderer)
+    inst.classic = opts.classic ?? null
+    OLD_STICKS.look = opts.classic?.gear ? woodenStick : null
     // each big step gives the page a turn, and says how far it is (opening.ts)
     const step = async (name: OpeningStep, part: number): Promise<void> => {
       opts.onOpening?.(openingShare(name, part), name)
@@ -2426,6 +2439,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     await step('models', 0)
     if (o.athletes === 'owner' || o.athletes === 'auto') await inst.loadOwner()
     await step('models', 0.6)
+    // (a made uniform's painted sheets, unpacked before the sweaters are painted)
+    if (colors) await readyPictures([colors.homeKit?.kit, colors.awayKit?.kit])
     inst.assets = o.athletes !== 'procedural' ? await loadAthleteAssets() : null
     // hit physics needs the authored clips' hit reactions to blend over
     // (dev A/B: the viewer-truth runner can switch it off to measure the clip-only baseline)
@@ -2486,6 +2501,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const had = [this.homeKit, this.awayKit]
     this.homeKit = colors.homeKit ? kitFromArt(colors.homeKit) : kitFor(colors.home, 'home', colors.homeClub)
     this.awayKit = colors.awayKit ? kitFromArt(colors.awayKit) : kitFor(colors.away, 'away', colors.awayClub)
+    if (this.classic?.gear) { this.homeKit = oldKit(this.homeKit, this.classic.era); this.awayKit = oldKit(this.awayKit, this.classic.era) }
     // (the same club again keeps its logo; another club must not wear it)
     ;[this.homeKit, this.awayKit].forEach((k, i) => { const { logo, ...was } = had[i]!; if (logo && JSON.stringify(was) === JSON.stringify(k)) k.logo = logo })
     this.updateOwnerAccents()
@@ -2580,7 +2596,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (own.fresh) painter.addNew(newLayout(own.layout.skater))
       this.ownerPainter = painter
       this.ownerTex = { skater: sk, goalie: gk }
-      this.owner = own
+      this.owner = this.classic?.gear ? oldMen(own, this.classic.era) : own
     } catch (e) {
       console.warn('[render3d] owner athlete textures failed, using the Blender athletes', e)
       this.owner = null
@@ -2598,6 +2614,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
     const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names, this.arenaMirror.level) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit), goalieGear(kit))
+    const skull = bareSkull(this.owner?.fresh?.template)
+    if (whole && skull) growHair(m, skull)
+    if (goalie && !whole && !fresh && this.classic?.gear) woodenGoalieStick(m)
     m.userData.team = team
     m.userData.goalie = goalie
     m.userData.fresh = !!fresh || !!whole
@@ -2628,7 +2647,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     const environment = Arena.buildEnvironment(this.renderer)
     await turn(0.12)
-    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt, environment)
+    this.arena = new Arena(this.renderer, this.arenaColours(), this.arenaArt, environment, this.classic?.gear ? this.classic.era : null)
     this.scene.add(this.arena.group)
     // the arena never moves: bake its matrices once
     this.arena.group.updateMatrixWorld(true)
@@ -2789,6 +2808,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.bloom.setSize(w * pr * 0.5, h * pr * 0.5)
     this.composer.addPass(new OutputPass())
     if (this.art) this.composer.addPass(this.art.gradePass())
+    // (last of all: an old camera sees the finished picture)
+    if (this.classic) this.composer.addPass(this.footage = new FootagePass(this.classic.era, this.classic.strength, w, h))
   }
 
   private readonly manLight = new ManLighting()
@@ -4691,6 +4712,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       for (const p of this.allPoses()) p.rig.kit = p.team === 'home' ? this.homeKit : this.awayKit
       for (const f of this.benchFigs()) if (f.rig.kit !== COACH_KIT) f.rig.kit = f.team === 'home' ? this.homeKit : this.awayKit
       this.batch.applyColors()
+      // (another club's painted sheet may still be packed: its men are painted again when it is open)
+      const kits = [colors.homeKit?.kit, colors.awayKit?.kit]
+      if (kits.some((k) => k?.sheet && !madePicture(k.sheet))) void readyPictures(kits).then(() => {
+        if (!this.renderer.domElement.isConnected || this.colors !== colors) return
+        this.ownerPainter?.forget()
+        for (const p of this.allPoses()) this.paintSlot(p)
+      })
     }
     if (labels) {
       this.labels = labels
@@ -4876,7 +4904,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
       this.standBack, this.standNow, this.standSide, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
-      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
+      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands, this.looseArms,
     ]
     for (const m of byPose) m.delete(p)
     for (const k of BODY_PAST) delete p[k]
@@ -5203,17 +5231,32 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const o of this.officials()) o.rig.visible = true
     if (this.clockPos < 0) this.clockPos = 0
   }
+  /**
+   * A show that fails (banner night, the Cup) never costs the game: it is taken down, however much of it stands, and the men are at
+   * the opening faceoff. After a game the scenes are over.
+   */
+  dropShow(e: unknown): void {
+    console.error('[render3d] show dropped, the game goes on:', e)
+    const pre = this.pre
+    try { this.endPregame() } catch (again) { console.error('[render3d] while taking it down:', again) }
+    if (pre) this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
+    this.chores.length = 0
+    this.showFailed = !!pre?.show.after
+    if (this.timeline) try { this.seekFraction(pre?.show.after ? 1 : 0) } catch (again) { console.error('[render3d] back to the game:', again) }
+    if (pre?.show.after) { this.playing = false; this.emit() }
+  }
+  private showFailed = false
   private rising: RisingBanner | null = null
-  private risingFor: unknown = null
+  private risingFor: { crest: unknown; font: boolean } | null = null
   /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
   private preBanner(): void {
     const show = this.pre!.show, at = show.banner?.(this.clockPos + show.secs) ?? null
     this.arena.holdNewTitle(!!at)
     if (!at && !this.rising) return
     const seen = at === 'out' ? null : at
-    const b = this.arena.newTitle()
-    if (!this.rising && b) { this.rising = new RisingBanner(b.paint()); this.risingFor = this.arena.homeCrest; this.scene.add(this.rising.mesh) }
-    else if (this.rising && b && this.risingFor !== this.arena.homeCrest) { this.risingFor = this.arena.homeCrest; this.rising.repaint(b.paint()) }
+    const b = this.arena.newTitle(), crest = this.arena.homeCrest, font = bannerFontReady(), as = this.risingFor
+    if (!this.rising && b) { this.rising = new RisingBanner(b.paint(), this.arena.clothTime); this.risingFor = { crest, font }; this.scene.add(this.rising.mesh) }
+    else if (this.rising && b && (as?.crest !== crest || as.font !== font)) { this.risingFor = { crest, font }; this.rising.repaint(b.paint()) }
     this.rising?.place(seen)
   }
   private preLight: LightShow | null = null
@@ -5225,6 +5268,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   startAfterShow(show: Show): void {
     if (!this.timeline || !show.after) return
+    this.showFailed = false
     this.endHornLook()
     this.celebration = null
     this.goalSeq = null
@@ -5253,7 +5297,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderAt(this.clockPos)
     this.emit()
   }
-  get afterShowOver(): boolean { const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
+  get afterShowOver(): boolean { if (this.showFailed) return true; const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
   private preCam = ''
   /** The building goes down with the show (setHouse), and the club's colour goes round the stands: a breath of it, the seats are dark and the phones are what is seen there. */
   private preHouse(k: number, club: THREE.Color, turn: number, b: number, ice: number): void {
@@ -6871,6 +6915,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private animLoop(time: number): void {
+    try { this.drawFrame(time) } catch (e) {
+      if (!this.pre) throw e
+      this.dropShow(e)
+    }
+  }
+  private drawFrame(time: number): void {
     const t0 = performance.now()
     const dtMs = this.lastFrameTime === 0 ? 16 : time - this.lastFrameTime
     this.lastFrameTime = time
@@ -6908,7 +6958,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
 
-    else this.chores.shift()?.()
+    else try { this.chores.shift()?.() } catch (e) { this.chores.length = 0; console.error('[render3d] could not prepare the show:', e) }
     this.replayChore()
 
     // Animation time only advances while the game clock does — a paused game
@@ -6990,6 +7040,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (close && !this.blurPass.enabled) this.blurPass.forget()
       this.blurPass.enabled = close
     }
+    if (this.footage) this.footage.time = this.wallTime
     if (wearer) renderFromHelmet(wearer, () => this.composer.render(dt))
     else this.composer.render(dt)
     FollowSkeleton.end()

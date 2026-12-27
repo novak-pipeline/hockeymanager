@@ -8,7 +8,7 @@ export interface ClubPalette {
   tertiary?: number | undefined
 }
 
-/** A role on the palette as 0xRRGGBB (`base` resolves to `body`, default the primary). */
+/** A role on the palette, or a colour of its own ("#rrggbb"), as 0xRRGGBB (`base` resolves to `body`, default the primary). */
 export function hexOfRole(role: KitColour, p: ClubPalette, body?: number): number {
   switch (role) {
     case 'primary': return p.primary
@@ -17,6 +17,7 @@ export function hexOfRole(role: KitColour, p: ClubPalette, body?: number): numbe
     case 'white': return 0xffffff
     case 'black': return 0x111111
     case 'base': return body ?? p.primary
+    default: { const n = parseInt(role.slice(1), 16); return Number.isNaN(n) ? p.primary : n & 0xffffff }
   }
 }
 

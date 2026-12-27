@@ -64,6 +64,8 @@ export interface StickLook {
 
 /** Off = the plain shaft before 2026-12-23 (harness ?wear=0). */
 export const STICK_WEAR = { on: true }
+/** The sticks of a classic look (classic/oldGear.ts), set by the match that wants them; null = today's. */
+export const OLD_STICKS: { look: ((slot: number) => StickLook) | null } = { look: null }
 
 const BLACK = 0x15171a
 const WHITE = 0xe9e9e6
@@ -71,6 +73,7 @@ const GREY = 0x4a4f57
 
 /** Team-neutral looks, picked by slot (deterministic): mostly black shafts, some white / grey. */
 export function stickLook(slot: number): StickLook {
+  if (OLD_STICKS.look) return OLD_STICKS.look(slot)
   const k = (slot * 7 + 3) % 10
   const shaft = k < 6 ? BLACK : k < 8 ? WHITE : GREY
   const accent = shaft === WHITE ? [BLACK, 0x9a1f24, 0x1d4f9a][slot % 3]! : [WHITE, 0x9a1f24, 0xc9a227, 0x6e7781][slot % 4]!

@@ -1,3 +1,4 @@
+import displayFace from '../../../src/renderer/assets/fonts/BarlowCondensed-ExtraBold.ttf?url'
 import { ROUND } from '@render3d/roundCloth'
 import { DOWN_CLEAR } from '@render3d/downClear'
 import { SOFT_CLIPS } from '@render3d/gltfAthlete'
@@ -152,6 +153,8 @@ const r = await Impl.create(host, colors, {
   ...(q.get('mocap') === '1' ? { mocap: true } : {}),
   // ?style=current|cleanBroadcast|cartoony: the art-direction look test (src/render3d/artStyle.ts)
   ...(/^(auto|high|medium|low)$/.test(q.get('quality') ?? '') ? { quality: q.get('quality') as 'auto' | 'high' | 'medium' | 'low' } : {}),
+  // ?classic=film|earlyColour|videotape[&strength=0..1][&gear=0]: an old broadcast (src/render3d/classic)
+  ...(q.has('classic') ? { classic: { era: q.get('classic') as 'film', strength: Number(q.get('strength') ?? 0.7), gear: q.get('gear') !== '0' } } : {}),
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)
@@ -309,6 +312,8 @@ win.__r3d = r
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
+  // (the app has its display letters from its style sheet)
+  document.fonts.add(new FontFace('Barlow Condensed', `url(${displayFace})`, { weight: '800' }))
   const raise = q.has('titles') || only === 'banner'
   if (raise) r.setRafterBanners(Array.from({ length: Number(q.get('titles') ?? 3) }, (_, i) => ({ kind: 'title' as const, year: 2030 - i * 3 })))
   // (tonight's times, as the match screen has them; the cards share the warm-up out between them)

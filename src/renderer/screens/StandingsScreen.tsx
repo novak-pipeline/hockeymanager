@@ -55,9 +55,14 @@ export function StandingsScreen(): JSX.Element {
     () => client.getAhlStandings(),
     (r) => (r.type === 'ahlStandings' ? r.standings : null)
   )
-  const [tab, setTab] = useState<TabId>('overall')
+  const [picked, setTab] = useState<TabId | null>(null)
+  // Two divisions are two tables: open on them, not on all thirty-two clubs in one list.
+  const tab: TabId = picked ?? (data?.conferences.some((c) => c.lines) ? 'conference' : 'overall')
   // per-conference subtab when on "conference" view
-  const [confIdx, setConfIdx] = useState(0)
+  const [confPicked, setConfIdx] = useState<number | null>(null)
+  const userTeamId = useUserTeamId()
+  const own = data?.conferences.findIndex((c) => c.lines && c.rows.some((r) => r.teamId === userTeamId)) ?? 0
+  const confIdx = confPicked ?? Math.max(0, own)
   // per-division subtab when on "division" view
   const [divIdx, setDivIdx] = useState(0)
 
@@ -104,12 +109,15 @@ function StandingsBody(props: {
 }): JSX.Element {
   const { data, tab, setTab, confIdx, setConfIdx, divIdx, setDivIdx, ahlData, ahlLoading, ahlError } = props
 
+  // Promotion and relegation: the two divisions stand where the conferences are.
+  const two = data.conferences.some((c) => c.lines)
+
   return (
     <div className="stack">
       <div className="tabs">
-        {(['overall', 'conference', 'division', 'ahl'] as TabId[]).map((t) => (
+        {(['overall', 'conference', ...(two ? [] : ['division']), 'ahl'] as TabId[]).map((t) => (
           <button key={t} className={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
-            {tabLabel(t)}
+            {tabLabel(two && t === 'conference' ? 'division' : t)}
           </button>
         ))}
       </div>

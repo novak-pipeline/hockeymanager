@@ -84,7 +84,7 @@ describe('decisionEvents — library integrity', () => {
     const player = { name: 'Sidney Crosby', age: 38, personality: {} } as never as import('@domain').Player
     const slots = decisionSlots(player, 1287, 'Pittsburgh', {
       pts: '31', goals: '12', sgp: '40', pim: '52', capHit: '$4.5 million', mate: 'Bryan Rust', nation: 'Sweden',
-      said: 'You finish it here. My word.', when: 'in November', toi: '4', rank: '11th',
+      said: 'You finish it here. My word.', when: 'in November', toi: '4', rank: '11th', table: 'conference',
     })
     for (const e of DECISION_EVENTS) {
       expect(e.scene.length, e.id).toBeGreaterThan(80) // a scene, not a toast

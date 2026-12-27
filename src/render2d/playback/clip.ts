@@ -58,6 +58,8 @@ export interface SavedReplay extends ReplayMeta {
   /** Skating, strength and height (domain/bodyBuild.ts); older clips lack it. */
   builds?: Record<string, { skating: number; strength: number; tall: number }>
   hands: Record<string, 'L' | 'R'>
+  /** Which game it is from, for the choice of sweaters (clubArt/gameKits.ts); older replays lack it. */
+  night?: { key: string; playoff: boolean }
   /** Who wears the C and the A's; older replays lack it. */
   letters?: Record<string, 'C' | 'A'>
   stream: GameStream
