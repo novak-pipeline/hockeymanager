@@ -288,7 +288,7 @@ interface Man {
   /** The most height the skates allowed his hips last frame (ft). */
   top: number
   crossDir: number
-  /** The same as his back and his height have it, and how much of his bend is his seat's rather than his posture's. */
+  /** The same as his back and his height have it, and `backW` as his back has it. */
   crossed: Spring
   bends: Spring
   fresh: boolean
@@ -460,7 +460,7 @@ export class SkatingCore {
     const half = shape('half') + S.wide * (0.4 + 0.6 * go) + i.ask.width * 0.5 + s.stance.half * (1 - go)
     const stagger = shape('stagger') * (1 - striding) + s.stance.stagger * (1 - go)
 
-    const seatBend = work * (1 - back) * (1 - eased), bends = CORE.bendS ? spring(s.bends, seatBend, CORE.bendS) : seatBend
+    const bends = work * (1 - clamp(CORE.bendS ? spring(s.bends, back, CORE.bendS) : back, 0, 1)) * (1 - eased)
 
     // ── the pushes under way ──
     let sway = 0, weave = 0, rise = 0, open = 0, twist = 0
