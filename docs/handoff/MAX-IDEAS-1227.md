@@ -89,3 +89,11 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - 27 Dec, later: "lets delay the soccer league style features for now": no more work on promotion/relegation (draft order without a lottery, no-draft academies, buying and selling players). What is already in stays as an optional rule. Do not start it again until Max asks.
 - "the goalies pants (beneath pads) look like they need to be fixed they look too skinny": done, 49d726c5.
 - Steam page: may lead with the 3D game, YES ("yes the 3d is good enough to show now, but we need variations with the faces on the models / the face generator for new gens / fictional players sorted"). Faces are the top job; the final Steam pictures and trailer wait for them.
+
+## Max, 27 December ~17:00
+
+- "i dont like how calls from players just take you to the inbox and make you pick one of 4 responses" (keeps: "i like the new page for it / texting"): running, phone round two (agent af0dc5, docs/PHONE.md).
+- "and remove the messages from mom": DONE ccb4a139, older saves lose the thread.
+- "allow players to select different jersey designs as well in the jersey editor, like different paterns": running (coordinator): more patterns, chosen from pictures instead of a list.
+- "did you sort out the proper history and bio writing / hall of fame stuff": bios, plaques and record book are in the game since the morning. Seen on Max's save and still to fix: a bio's retirement year and the season line disagree by a year for men who stop in summer; "He stopped playing" bios with nothing in between; "has won ... in 2030"; great players from before the save have club records only.
+- Second affiliate: c7a23046 merged into the base; screens still to be looked at. Slot shooting: c29d3c36, not to merge before its gate.

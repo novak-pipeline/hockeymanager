@@ -1240,6 +1240,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       if (!res.ok) throw new Error(res.reason)
       return res.note ? { id: req.id, type: 'ok', note: res.note } : { id: req.id, type: 'ok' }
     }
+    case 'getLowerFarm':
+      return { id: req.id, type: 'lowerFarm', lowerFarm: must().getLowerFarmView() }
+    case 'sendLower':
+    case 'recallLower': {
+      const res = req.type === 'sendLower' ? must().sendLower(req.playerId) : must().recallLower(req.playerId)
+      if (!res.ok) throw new Error(res.reason)
+      return { id: req.id, type: 'ok', note: res.note }
+    }
     case 'signEmergencyRoster': {
       const res = must().signEmergencyRoster()
       if (!res.ok) throw new Error(res.message)

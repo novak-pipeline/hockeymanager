@@ -1517,6 +1517,8 @@ export interface PlayerActionFacts {
   onNhlRoster: boolean
   /** On the user's AHL affiliate. */
   onFarm: boolean
+  /** The club one level under the farm: he is there (and can come back), or may he go. Absent when neither fits. */
+  lowerFarm?: { club: string; there: boolean; open: boolean; reason?: string }
   /** Club-less, in the free-agent pool. */
   freeAgent: boolean
   /** Another NHL club that holds him (directly or on its AHL affiliate): the
@@ -4469,6 +4471,38 @@ export interface AhlStandingsView {
  * Reuses SquadRowView; the teamName is the affiliate's name.
  * Response to 'getAhlSquad'.
  */
+/** One of the GM's men at the club one level under his farm (engine/league/lowerFarm.ts). */
+export interface LowerFarmRow extends PlayerBadge {
+  gp: number
+  goals: number
+  assists: number
+  savePct?: number
+  wins?: number
+  /** More than a point a game over his last five, or .930 for a goalie over three or more. */
+  hot: boolean
+  sinceISO: string
+  injury?: string
+}
+
+/** The club one level under the farm and the GM's men there. */
+export interface LowerFarmView {
+  hasClub: boolean
+  teamId: string
+  name: string
+  league: string
+  place: string
+  /** The other big clubs that send men there. */
+  sharedWith: string[]
+  record: { wins: number; losses: number; otl: number; points: number; rank: number; of: number } | null
+  seasonOver: boolean
+  max: number
+  rows: LowerFarmRow[]
+  /** What the assistant GM would do, each one click away. */
+  ideas: Array<{ playerId: string; name: string; position: Position; age: number; move: 'down' | 'up'; why: string }>
+  /** Every man on the farm: may he go today, and why not. */
+  farmGates: Array<{ playerId: string; ok: boolean; why: string }>
+}
+
 export interface AhlSquadView {
   /** AHL affiliate team name, e.g. "Springfield Falcons AHL". */
   teamName: string
@@ -5161,6 +5195,8 @@ export interface CareerSnapshot {
    *  (moodDesk.ts). Optional/additive. */
   moodDesk?: import('./moodDesk').MoodDeskState
   /** This week's read of each club's need, as the insiders hold it. Optional/additive. */
+  /** What the AGM has said about men for the club one level under the farm. Optional/additive. */
+  lowerAdvice?: { year: number; day: number; told: string[] }
   wireNeeds?: Array<[string, { key: string; need: { label: string; group: 'F' | 'D' | 'G' } | null }]>
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
@@ -7311,6 +7347,8 @@ export interface ClubInfoView {
   divisionRank: number
   record: { wins: number; losses: number; overtimeLosses: number; points: number; gamesPlayed: number }
   affiliate: { teamId: string; name: string; abbreviation: string } | null
+  /** The club one level under the farm it sends men to. Optional/additive. */
+  lowerAffiliate?: { teamId: string; name: string; league: string }
   /** Board vision / objectives. */
   mandate: string
   mandateText: string

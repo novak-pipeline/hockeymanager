@@ -359,6 +359,14 @@ export interface Player {
    *  minors are closed to him, so if he doesn't stick with the big club he goes
    *  back here. */
   juniorReturnTeamId?: TeamId
+  /**
+   * Sent one level under the farm this season (engine/league/lowerFarm.ts):
+   * whose man he is, the club he went to, and the day. `active` while he is
+   * there; it stays, inactive, until the next season opens, so his numbers
+   * there keep their club. `log`: his last games there (points, or shots and
+   * saves). Optional/additive.
+   */
+  lowerFarm?: { org: TeamId; club: TeamId; day: number; active: boolean; log?: Array<{ p: number; sa: number; sv: number }> }
   /** He let his rights run out on a club once and is eligible to be redrafted. */
   draftReentry?: boolean
   /**

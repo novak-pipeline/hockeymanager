@@ -325,6 +325,10 @@ import {
 import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, writeReportCard, writeReview, type DraftDesk } from '@engine/story/draftGradeWriter'
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
+import {
+  beatsLastFarmMan, byNeed, FARM_KEEP, farmExtras, grpOf, linkLowerClubs, LOWER_GAME_WEIGHT, LOWER_LOG, LOWER_MAX_MEN, LOWER_POINTS_PAR,
+  lowerGate, lowerLeague, needsGames, runningHot, seatAssigned, spreadSchedule, switchLowerClub, type LowerFacts,
+} from '@engine/league/lowerFarm'
 import { AMATEUR_SEASON_CLOSE, chlBound, prospectMoves, type AmateurKind, type ClubSeason, type MoveWindow, type ProspectMoveRead } from '@engine/league/prospectMoves'
 import {
   applyPlanChange, buildPlanBoard, PLAN_SLOTS, planGroupOf,
@@ -511,6 +515,8 @@ import {
   TIER_DOWN, TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_TITLE, TIER_UP,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
+  FO_LOWER_SEND, FO_LOWER_UP, FO_LOWER_SHORT, FO_LOWER_ADVISE_GOALIE, FO_LOWER_ADVISE_KID, FO_LOWER_ADVISE_KID_B, FO_LOWER_ADVISE_KID_C, FO_LOWER_ADVISE_UP, FO_LOWER_HOME, FO_LOWER_HOME_ONE,
+  FO_LOWER_SWITCH, FO_LOWER_SWITCH_OTHER,
 } from './frontOfficeMail'
 import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLINE_POOL, BOARD_REVIEW_POOL, BOARD_SKIPPED_REVIEW_POOL } from './boardMail'
 import {
@@ -1496,6 +1502,7 @@ import {
 } from './buildViews'
 import {
   dayToDateISO,
+  type LowerFarmView,
   type AgmReportView,
   type AgmRankedPlayerView,
   type DataHubView,
@@ -2758,6 +2765,7 @@ export class Career {
     // objects on each competition; player gp/totals are restored from the
     // snapshot below for loaded careers.
     this.worldSim = initWorldSimState(this.data.league.competitions ?? [])
+    this.setUpLowerFarms()
     this.normalizeContracts() // #185: strip illegal NTCs (runs for new + loaded)
     this.fromSave = restored
     this.installEconomy() // wage index + performance-sensitive asks (economy.ts)
@@ -3244,6 +3252,7 @@ export class Career {
   /** True when `playerId` sits on a wider-world amateur (non-pro) team — i.e. a
    *  junior/college/European prospect, not a signed pro on an NHL/AHL roster. */
   private isAmateurWorldPlayer(playerId: PlayerId): boolean {
+    if (this.data.players.get(playerId)?.lowerFarm?.active) return false // a pro on loan one level under the farm
     for (const c of this.data.league.competitions ?? []) {
       if (isProLeagueAbbrev(c.abbrev)) continue
       for (const tid of c.teamIds) {
@@ -4490,6 +4499,312 @@ export class Career {
     })
   }
 
+  /* ──────────── one level below the farm (engine/league/lowerFarm.ts) ──────────── */
+
+  private lowerComp(): Competition | undefined {
+    return lowerLeague(this.data.league.competitions)
+  }
+
+  private isLowerMan(p: Player | undefined): p is Player & { lowerFarm: NonNullable<Player['lowerFarm']> } {
+    return !!p?.lowerFarm?.active
+  }
+
+  /** The men a big club has down there today. */
+  private lowerMen(org: Team): Player[] {
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    return (club?.roster ?? []).map((id) => this.data.players.get(id)).filter((p): p is Player => this.isLowerMan(p) && p.lowerFarm.org === org.id)
+  }
+
+  /**
+   * Tie every big club to a club one level under its farm (new careers, and saves from before there were any), and lay
+   * the farm-level leagues over the whole season instead of a game a day from opening night. A season under way keeps
+   * the calendar it has.
+   */
+  private setUpLowerFarms(): void {
+    const comp = this.lowerComp()
+    if (!comp) return
+    const bigs = this.data.league.teams.map((id) => this.data.teams.get(id)).filter((t): t is Team => !!t && !!t.affiliateId)
+    const lowers = comp.teamIds.map((id) => this.data.teams.get(id)).filter((t): t is Team => !!t)
+    const here = new Set(comp.teamIds)
+    if (bigs.some((t) => !t.lowerAffiliateId || !here.has(t.lowerAffiliateId))) {
+      const given = new Map(bigs.flatMap((t) => (t.lowerAffiliateId && here.has(t.lowerAffiliateId) ? [[t.id, t.lowerAffiliateId] as const] : [])))
+      const links = linkLowerClubs(bigs, lowers, given)
+      for (const t of bigs) t.lowerAffiliateId = links.get(t.id)!
+    }
+    this.spreadFarmCalendars(comp)
+  }
+
+  private spreadFarmCalendars(comp: Competition): void {
+    // The last nights stay clear, so both leagues are done when the big league is.
+    const days = this.matchDays.slice(0, Math.max(2, this.matchDays.length - 3))
+    spreadSchedule(comp.schedule, days)
+    if (this.data.league.ahlSchedule) spreadSchedule(this.data.league.ahlSchedule, days)
+  }
+
+  /** Summer: now and then a big club changes its partner down there. Its own stream, so nothing else moves. */
+  private maybeSwitchLowerClub(): void {
+    const comp = this.lowerComp()
+    if (!comp) return
+    const rng = new Rng(deriveSeed(this.seed, Career.LOWER_NS, this.year))
+    if (!rng.chance(0.35)) return
+    const bigs = this.data.league.teams.map((id) => this.data.teams.get(id)!).filter((t) => t.lowerAffiliateId)
+    const lowers = comp.teamIds.map((id) => this.data.teams.get(id)!).filter(Boolean)
+    const sw = switchLowerClub(bigs, lowers, new Map(bigs.map((t) => [t.id, t.lowerAffiliateId!])), rng.next())
+    if (!sw) return
+    const big = this.data.teams.get(sw.big)!
+    const from = this.data.teams.get(sw.from)!, to = this.data.teams.get(sw.to)!
+    big.lowerAffiliateId = to.id
+    const mine = big.id === this.userTeamId
+    const mail = say(mine ? FO_LOWER_SWITCH : FO_LOWER_SWITCH_OTHER, { team: big.name, from: from.name, to: to.name, league: comp.name })
+    this.pushNews('league', mail.headline, mail.body, mine ? { teamId: to.id as string, salience: 55 } : { teamId: big.id as string, channel: 'wire', salience: 20 })
+  }
+
+  private static readonly LOWER_NS = 0x10e7
+
+  private lowerFacts(p: Player, org: Team): LowerFacts | null {
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    const farm = org.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+    const comp = this.lowerComp()
+    if (!club || !farm || !comp) return null
+    const men = this.lowerMen(org)
+    const group = grpOf(p)
+    return {
+      name: p.name, age: p.age, group,
+      entryLevel: this.signedEntryLevel(p),
+      bigDeal: onNhlPay(p),
+      bigGames: this.careerTotalsOf(p.id).gamesPlayed,
+      noMove: holdsNoMove(p),
+      injured: p.injuryStatus !== null,
+      juniorAge: p.age < 20 && (p.juniorReturnTeamId !== undefined || this.teenAhlSlot?.playerId === (p.id as string)),
+      unsigned: this.pickOnPaper(p),
+      farmHealthy: farm.roster.filter((id) => { const m = this.data.players.get(id); return !!m && !m.injuryStatus && grpOf(m) === group }).length,
+      club: club.name, farm: farm.name,
+      men: men.length, goalies: men.filter((m) => m.position === 'G').length,
+      inSeason: this.phase === 'regularSeason',
+      gamesLeft: comp.schedule.some((g) => !g.result && g.day > this.currentDay),
+    }
+  }
+
+  /** Move him from the farm to the club below it and give him a spot in its lineup. */
+  private placeLower(p: Player, org: Team, farm: Team, club: Team): void {
+    farm.roster = farm.roster.filter((id) => id !== p.id)
+    club.roster.push(p.id)
+    p.lowerFarm = { org: org.id, club: club.id, day: this.currentDay, active: true }
+    repairLines(farm, this.data.players)
+    this.seatLower(club)
+  }
+
+  /** Every healthy assigned man has a spot in the lineup he was sent to play in. */
+  private seatLower(club: Team): void {
+    const man = (id: PlayerId): Player | undefined => this.data.players.get(id)
+    const ours = (id: PlayerId): boolean => this.isLowerMan(man(id))
+    repairLines(club, this.data.players)
+    for (const p of club.roster.map(man)) if (this.isLowerMan(p) && canDress(p)) seatAssigned(club, p, man, ours)
+  }
+
+  private bringHome(p: Player, farm: Team): void {
+    const club = this.data.teams.get(p.lowerFarm!.club)
+    if (club) {
+      club.roster = club.roster.filter((id) => id !== p.id)
+      repairLines(club, this.data.players)
+    }
+    if (!farm.roster.includes(p.id)) farm.roster.push(p.id)
+    p.lowerFarm = { ...p.lowerFarm!, active: false }
+    repairLines(farm, this.data.players)
+  }
+
+  /** The GM sends a man from his farm to the club one level under it. */
+  sendLower(playerId: string): { ok: true; note: string } | { ok: false; reason: string } {
+    const org = this.userTeam
+    const farm = this.userFarm
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!farm || !club || !p) return { ok: false, reason: 'You have no club at that level.' }
+    if (!farm.roster.includes(p.id)) return { ok: false, reason: `Only a man on the farm can go to ${club.name}. Send him to the farm first.` }
+    const gate = lowerGate(this.lowerFacts(p, org)!)
+    if (!gate.ok) return { ok: false, reason: `${gate.why}.` }
+    this.placeLower(p, org, farm, club)
+    const mail = say(FO_LOWER_SEND, { name: p.name, club: club.name, pos: p.position, age: String(p.age), farm: farm.abbreviation })
+    this.pushNews('contract', mail.headline, mail.body, { playerId, teamId: club.id as string })
+    this.noteLowerMove(`${farm.abbreviation} assign ${p.name} to ${club.name}.`)
+    return { ok: true, note: `${p.name} is off to ${club.name}.` }
+  }
+
+  /** And brings him back to the farm. The road to the big club goes through there. */
+  recallLower(playerId: string): { ok: true; note: string } | { ok: false; reason: string } {
+    const farm = this.userFarm
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!farm || !this.isLowerMan(p) || p.lowerFarm.org !== this.userTeamId) return { ok: false, reason: 'He is not with your club down there.' }
+    const club = this.data.teams.get(p.lowerFarm.club)
+    this.bringHome(p, farm)
+    const mail = say(FO_LOWER_UP, { name: p.name, club: club?.name ?? '', pos: p.position, age: String(p.age), farm: farm.name })
+    this.pushNews('contract', mail.headline, mail.body, { playerId, teamId: farm.id as string })
+    this.noteLowerMove(`${farm.abbreviation} recall ${p.name} from ${club?.name ?? 'the club below'}.`)
+    return { ok: true, note: `${p.name} is back with ${farm.name}.` }
+  }
+
+  private noteLowerMove(summary: string): void {
+    this.transactionLedger = recordTransaction(this.transactionLedger, {
+      day: this.currentDay, year: this.year, kind: 'release', teamIds: [this.userTeamId as string], summary,
+    }).ledger
+  }
+
+  /** Their last few games, for who is running hot. */
+  private logLowerGame(home: Team, away: Team, res: GameOutcome): void {
+    for (const id of [...home.roster, ...away.roster]) {
+      const p = this.data.players.get(id)
+      if (!this.isLowerMan(p)) continue
+      const s = res.playerStats.get(id)
+      if (!s || s.toi <= 0) continue
+      p.lowerFarm.log = [...(p.lowerFarm.log ?? []), { p: s.goals + s.assists, sa: s.shotsAgainst, sv: s.saves }].slice(-LOWER_LOG)
+    }
+  }
+
+  /**
+   * Daily: a farm that can't dress a team gets its men back from below, the GM's included. Weekly: AI clubs send the
+   * goalie who never dresses and the scratched kids, and bring up whoever has outgrown the level; the GM's assistant
+   * says when one of his is stuck.
+   */
+  private tickLowerFarms(day: number, weekly: boolean): void {
+    const comp = this.lowerComp()
+    if (!comp || this.phase !== 'regularSeason') return
+    const man = (id: PlayerId): Player | undefined => this.data.players.get(id)
+    for (const tid of this.data.league.teams) {
+      const org = this.data.teams.get(tid)
+      const farm = org?.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+      const club = org?.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+      if (!org || !farm || !club) continue
+      const isUser = tid === this.userTeamId
+      const down = this.lowerMen(org)
+      for (const g of ['G', 'D', 'F'] as const) {
+        let fit = farm.roster.filter((id) => { const m = man(id); return !!m && canDress(m) && grpOf(m) === g }).length
+        for (const p of down.filter((m) => grpOf(m) === g && canDress(m)).sort((a, b) => ratedOverall(b) - ratedOverall(a))) {
+          if (fit >= FARM_KEEP[g]) break
+          this.bringHome(p, farm)
+          fit++
+          if (isUser) {
+            const mail = say(FO_LOWER_SHORT, { name: p.name, club: club.name, farm: farm.name, need: g === 'G' ? 'goalies' : g === 'D' ? 'defencemen' : 'forwards' })
+            this.pushNews('contract', mail.headline, mail.body, { playerId: p.id as string, teamId: farm.id as string })
+          }
+        }
+      }
+      if (!weekly) continue
+      if (isUser) { this.adviseLower(day, org, farm, club); continue }
+      for (const p of this.lowerMen(org)) if (canDress(p) && p.position !== 'G' && beatsLastFarmMan(p, farm, man)) this.bringHome(p, farm)
+      let sent = 0
+      for (const p of farmExtras(farm, man).filter((m) => needsGames(m) && !beatsLastFarmMan(m, farm, man)).sort(byNeed)) {
+        if (sent >= 2) break
+        if (!lowerGate(this.lowerFacts(p, org)!).ok) continue
+        this.placeLower(p, org, farm, club)
+        sent++
+      }
+    }
+    if (weekly) for (const id of comp.teamIds) {
+      const club = this.data.teams.get(id)
+      if (club?.roster.some((pid) => this.isLowerMan(man(pid)))) this.seatLower(club)
+    }
+  }
+
+  /** What the assistant GM would do about the GM's men on the farm and below it, best case first. */
+  private lowerIdeas(): Array<{ p: Player; move: 'down' | 'up'; why: string }> {
+    const org = this.userTeam
+    const farm = this.userFarm
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    if (!farm || !club || this.phase !== 'regularSeason') return []
+    const man = (id: PlayerId): Player | undefined => this.data.players.get(id)
+    const last = (p: Player | undefined): string => p?.name.split(' ').slice(-1)[0] ?? ''
+    const out: Array<{ p: Player; move: 'down' | 'up'; why: string }> = []
+    for (const p of this.lowerMen(org)) {
+      if (!canDress(p) || !runningHot(p.lowerFarm!.log, p.position === 'G')) continue
+      const log = p.lowerFarm!.log!
+      const sa = log.reduce((n, g) => n + g.sa, 0)
+      if (p.position === 'G' ? !beatsLastFarmMan(p, farm, man) : ratedOverall(p) + 2 < Math.min(...farm.lines.forwards.flat().concat(farm.lines.defensePairs.flat()).map(man).filter((m): m is Player => !!m && grpOf(m) === grpOf(p)).map(ratedOverall))) continue
+      out.push({ p, move: 'up', why: p.position === 'G'
+        ? `He has stopped ${(log.reduce((n, g) => n + g.sv, 0) / sa).toFixed(3).replace(/^0/, '')} of his shots over his last ${log.length} starts there`
+        : `He has ${log.reduce((n, g) => n + g.p, 0)} points in his last ${log.length} games there` })
+    }
+    const [g1, g2] = farm.lines.goalies.map(man)
+    for (const p of farmExtras(farm, man).filter(needsGames).sort(byNeed)) {
+      const f = this.lowerFacts(p, org)
+      if (!f || !lowerGate(f).ok) continue
+      out.push({ p, move: 'down', why: p.position === 'G'
+        ? `${last(g1)} and ${last(g2)} have the two goalie spots on the farm, so he never dresses`
+        : `He is outside the farm's lineup, with ${f.farmHealthy} healthy ${f.group === 'D' ? 'defencemen for six' : 'forwards for twelve'} spots` })
+    }
+    return out
+  }
+
+  /** One mail about one man, once a season for him and at most every three weeks. */
+  private adviseLower(day: number, org: Team, farm: Team, club: Team): void {
+    if (day < 14 || (this.lowerAdvice && this.lowerAdvice.year === this.year && day - this.lowerAdvice.day < 21)) return
+    const told = this.lowerAdvice?.year === this.year ? this.lowerAdvice.told : []
+    const idea = this.lowerIdeas().find((x) => !told.includes(`${x.move}:${x.p.id as string}`))
+    if (!idea) return
+    this.lowerAdvice = { year: this.year, day, told: [...told, `${idea.move}:${idea.p.id as string}`] }
+    const agm = this.getTeamStaff(org.id as string).assistantGM
+    const variant = idea.move === 'up' ? FO_LOWER_ADVISE_UP : idea.p.position === 'G' ? FO_LOWER_ADVISE_GOALIE : [FO_LOWER_ADVISE_KID, FO_LOWER_ADVISE_KID_B, FO_LOWER_ADVISE_KID_C][told.length % 3]!
+    const mail = say(variant, { name: idea.p.name, club: club.name, farm: farm.name, age: String(idea.p.age) })
+    this.pushNews('contract', mail.headline, mail.body, {
+      playerId: idea.p.id as string, teamId: farm.id as string, salience: 55,
+      speaker: agm.name, ...(agm.faceId !== undefined ? { speakerFaceId: agm.faceId } : {}),
+    })
+  }
+
+  private lowerAdvice: { year: number; day: number; told: string[] } | null = null
+
+  /** That league is done: everybody goes back to his farm, before any summer business. */
+  private endLowerSeason(): void {
+    const comp = this.lowerComp()
+    if (!comp) return
+    const mine: string[] = []
+    for (const tid of this.data.league.teams) {
+      const org = this.data.teams.get(tid)
+      const farm = org?.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+      if (!org || !farm) continue
+      for (const p of this.lowerMen(org)) {
+        this.bringHome(p, farm)
+        if (tid === this.userTeamId) mine.push(p.name)
+      }
+    }
+    if (mine.length === 0) return
+    const mail = say(mine.length === 1 ? FO_LOWER_HOME_ONE : FO_LOWER_HOME, { names: joinList(mine), farm: this.userFarm?.name ?? '', league: comp.name })
+    this.pushNews('contract', mail.headline, mail.body, { teamId: (this.userTeam.affiliateId as string | undefined) ?? (this.userTeamId as string), salience: 40 })
+  }
+
+  /** The club one level under the farm, as the Roster page shows it. */
+  getLowerFarmView(): LowerFarmView {
+    const org = this.userTeam
+    const comp = this.lowerComp()
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    const farm = this.userFarm
+    if (!comp || !club || !farm) return { hasClub: false, teamId: '', name: '', league: '', place: '', sharedWith: [], record: null, seasonOver: false, max: LOWER_MAX_MEN, rows: [], ideas: [], farmGates: [] }
+    const table = orderWorldStandings([...(this.worldSim.standings.get(comp.id)?.values() ?? [])])
+    const at = table.findIndex((s) => s.teamId === club.id)
+    const st = table[at]
+    const seen = (p: Player): PlayerBadge => badge(p, this.fogCtx())
+    return {
+      hasClub: true, teamId: club.id as string, name: club.name, league: comp.name, place: club.city,
+      sharedWith: this.data.league.teams.map((id) => this.data.teams.get(id)!).filter((t) => t.id !== org.id && t.lowerAffiliateId === club.id).map((t) => t.name),
+      record: st ? { wins: st.wins, losses: st.losses, otl: st.overtimeLosses, points: st.points, rank: at + 1, of: table.length } : null,
+      seasonOver: this.phase !== 'regularSeason' || !comp.schedule.some((g) => !g.result && g.day > this.currentDay),
+      max: LOWER_MAX_MEN,
+      rows: this.lowerMen(org).sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1)).map((p) => {
+        const t = this.worldSim.totals.get(p.id) as WorldStatLine | undefined
+        return {
+          ...seen(p),
+          gp: this.worldSim.gp.get(p.id) ?? 0, goals: t?.goals ?? 0, assists: t?.assists ?? 0,
+          ...(p.position === 'G' ? { savePct: t && t.shotsAgainst > 0 ? t.saves / t.shotsAgainst : 0, wins: t?.w ?? 0 } : {}),
+          hot: runningHot(p.lowerFarm!.log, p.position === 'G'),
+          sinceISO: dayToDateISO(this.year, p.lowerFarm!.day),
+          ...(p.injuryStatus ? { injury: p.injuryStatus.description } : {}),
+        }
+      }),
+      ideas: this.lowerIdeas().slice(0, 3).map((x) => ({ playerId: x.p.id as string, name: x.p.name, position: x.p.position, age: x.p.age, move: x.move, why: x.why })),
+      farmGates: farm.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+        .map((p) => ({ playerId: p.id as string, ...lowerGate(this.lowerFacts(p, org)!) })),
+    }
+  }
+
   /** What he is doing this season in every league he has played in it. */
   private liveSeasonsOf(p: Player): CareerSeason[] {
     const pid = p.id
@@ -4517,16 +4832,18 @@ export class Career {
     if (farm > 0) {
       out.push({
         year: this.year, top: false, league: 'farm', source: 'live', ...line(this.ahlTotals.get(pid), farm),
-        ...place(team?.tier === 'ahl' ? (team.id as string) : (team?.affiliateId as string | undefined)), wins: 0, losses: 0, shutouts: 0,
+        ...place(team?.tier === 'ahl' ? (team.id as string) : p.lowerFarm?.active ? (this.data.teams.get(p.lowerFarm.org)?.affiliateId as string | undefined) : (team?.affiliateId as string | undefined)), wins: 0, losses: 0, shutouts: 0,
       })
     }
     const world = this.worldSim.gp.get(pid) ?? 0
     if (world > 0) {
       const t = this.worldSim.totals.get(pid) as WorldStatLine | undefined
-      const comp = team ? (this.data.league.competitions ?? []).find((c) => c.teamIds.includes(team.id)) : undefined
+      // Back on the farm, his games one level down still belong to that club.
+      const where = team?.tier === 'world' ? team : p.lowerFarm ? this.data.teams.get(p.lowerFarm.club) : undefined
+      const comp = where ? (this.data.league.competitions ?? []).find((c) => c.teamIds.includes(where.id)) : undefined
       out.push({
         year: this.year, top: false, league: comp?.name ?? 'Other leagues', source: 'live', ...line(t, world),
-        ...place(team?.tier === 'world' ? (team.id as string) : null), wins: t?.w ?? 0, losses: (t?.l ?? 0) + (t?.otl ?? 0), shutouts: t?.so ?? 0,
+        ...place((where?.id as string | undefined) ?? null), wins: t?.w ?? 0, losses: (t?.l ?? 0) + (t?.otl ?? 0), shutouts: t?.so ?? 0,
       })
     }
     return out
@@ -15425,6 +15742,7 @@ export class Career {
     }
     // ── wider world: sim other leagues' games on this match day ──────────
     this.tickWorld(nextDay)
+    this.tickLowerFarms(nextDay, Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7))
     // ── AI coaches re-jig their lines weekly so combinations evolve with form,
     //    morale and health (the user's only while his coach runs them). ───────────
     if (Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7)) {
@@ -15774,6 +16092,7 @@ export class Career {
     const gap = SENIOR_BREAK_DAYS[kind]
     for (const g of this.data.league.schedule) if (g.day >= SENIOR_EVENT_DAY) g.day += gap
     this.refreshMatchDays()
+    this.setUpLowerFarms() // the break moved the nights the leagues below play on
   }
 
   private repairWorldRosters(comps: Competition[]): void {
@@ -15904,6 +16223,7 @@ export class Career {
     // Archive every player's season in this league into his career history —
     // AFTER the rookie award read the old history.
     this.archiveWorldLines(comp, teamOfPid)
+    const lowerYours = comp.id === this.lowerComp()?.id ? new Set(this.lowerMen(this.userTeam).map((p) => p.id as string)) : new Set<string>()
     if (canonicalLeagueKey(comp.abbrev, comp.name) === 'NCAA') {
       this.markCollegeExits(comp)
       this.openCollegeMarket(comp, champ?.name)
@@ -15912,7 +16232,7 @@ export class Career {
     if (champ) {
       const yours = champ.roster
         .map((id) => this.data.players.get(id))
-        .filter((p): p is Player => !!p && (p.rightsTeamId as string | undefined) === (this.userTeamId as string))
+        .filter((p): p is Player => !!p && ((p.rightsTeamId as string | undefined) === (this.userTeamId as string) || lowerYours.has(p.id as string)))
       const major = ['KHL', 'SHL', 'LIIGA', 'NL', 'OHL', 'WHL', 'QMJHL', 'NCAA', 'DEL', 'EXTRALIGA', 'MHL', 'USHL'].includes(canonicalLeagueKey(comp.abbrev, comp.name))
       if (major || yours.length > 0) {
         const lines = [
@@ -15942,6 +16262,7 @@ export class Career {
         userInvolved: champ.roster.some((id) => (this.data.players.get(id)?.rightsTeamId as string | undefined) === (this.userTeamId as string)),
       })
     }
+    if (comp.id === this.lowerComp()?.id) this.endLowerSeason()
   }
 
   /** A one-time line about the world leagues, fresh across the season (shared ledger). */
@@ -16099,7 +16420,8 @@ export class Career {
       const t = this.worldSim.totals.get(pid) as WorldStatLine | undefined
       if (!p || !t) continue
       if ((p.careerHistory ?? []).some((r) => r.year === this.year && r.gamesPlayed === gp)) continue
-      const w = where.get(pid as string)
+      const low = p.lowerFarm ? this.data.teams.get(p.lowerFarm.club) : undefined
+      const w = where.get(pid as string) ?? (low ? { team: low, comp: this.lowerComp()! } : undefined)
       this.pushWorldLine(p, w?.team.name ?? '—', w?.comp.name ?? 'Other leagues', gp, t)
     }
   }
@@ -17264,6 +17586,7 @@ export class Career {
       rng: this.rngFor(7401, day), // prospects in other leagues can be injured too
       onGame: (g) => {
         if (board) this.logProspectGoals(day, board, g)
+        this.logLowerGame(g.home, g.away, g.result)
         tonight.push({ key: `${g.home.id as string}|${g.away.id as string}`, comp: g.competition, home: g.home, away: g.away, res: g.result })
       },
     })
@@ -17315,6 +17638,9 @@ export class Career {
         for (const pid of team.roster) m.set(pid as string, comp.strength)
       }
     }
+    // A man brought back up keeps what he did one level down.
+    const lower = this.lowerComp()
+    if (lower) for (const p of this.data.players.values()) if (p.lowerFarm) m.set(p.id as string, lower.strength)
     return m
   }
 
@@ -17343,6 +17669,16 @@ export class Career {
     if (t) args.nhl = t
     if (at) args.ahl = at
     if (wt) args.world = wt
+    // Sent one level under the farm: he is judged against men, at that level's own scoring. Matching his par there is
+    // the most it says for him, so running up points against weaker men never beats holding a job on the farm.
+    if (p.lowerFarm && wt && args.worldGp > 0) {
+      if (p.position === 'G') args.world = { ...wt, saves: Math.min(wt.saves, wt.shotsAgainst * expectedPointsFor(0, 'G', p.role)) }
+      else {
+        const par = proParPoints(overall(p.composites, p.position), p.position) * args.worldGp
+        args.worldStrength = 1
+        args.world = { ...wt, goals: Math.min(par, (wt.goals + wt.assists) / LOWER_POINTS_PAR), assists: 0 }
+      }
+    }
     return combinedDevProduction(args)
   }
 
@@ -17358,7 +17694,7 @@ export class Career {
     const nhlShare = nhlGp / Math.max(1, nhlGp + (this.ahlGp.get(id) ?? 0))
     const expected = proParPoints(ovr, p.position) * (1 + (this.proParScale - 1) * nhlShare)
     const strength = worldStrength.get(id as string)
-    if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH) return expected
+    if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH || p.lowerFarm) return expected
     const proGames = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0)
     return (this.worldSim.gp.get(id) ?? 0) > proGames ? juniorParPoints(ovr, p.position) : expected
   }
@@ -17383,7 +17719,7 @@ export class Career {
    *  whose club's games are not simulated gets the same credit as a pick with no club:
    *  an empty game log there means nobody kept one, not that he sat out. */
   private combinedDevGames(id: PlayerId, unattached?: ReadonlySet<string>, clubGames?: ReadonlyMap<string, number>): number {
-    const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0) + this.wjDevGames(id as string)
+    const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0) * (this.data.players.get(id)?.lowerFarm ? LOWER_GAME_WEIGHT : 1) + this.wjDevGames(id as string)
     if (games === 0 && unattached?.has(id as string)) return UNATTACHED_DEV_GAMES
     const schedule = clubGames?.get(id as string)
     return schedule !== undefined && schedule < SIMULATED_SCHEDULE_MIN ? Math.max(games, UNATTACHED_DEV_GAMES) : games
@@ -19576,6 +19912,7 @@ export class Career {
     this.warnExpiringFarmDeals()
     // Any world league not yet crowned is crowned now (a short NHL spring).
     this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
+    this.endLowerSeason()
     // The kids who came up for the stretch go back to junior for the summer.
     this.endLateSeasonMoves()
     // The summer's spending is managed against NEXT season's cap — advance the
@@ -23566,6 +23903,9 @@ export class Career {
       this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
       this.archiveRemainingWorldLines()
     }
+    this.endLowerSeason()
+    for (const p of this.data.players.values()) if (p.lowerFarm) delete p.lowerFarm
+    this.maybeSwitchLowerClub()
     // Club status: log every club's season, then let the finished season's
     // history earn standings and retire numbers.
     this.closeClubSeason(sorted)
@@ -23669,6 +24009,7 @@ export class Career {
     // Reset the wider world for the new season (standings, stats, game results).
     if (this.data.league.competitions) {
       resetWorldSim(this.worldSim, this.data.league.competitions)
+      this.setUpLowerFarms()
       // World Renewal: junior age-outs, college commits, the new youth cohort.
       this.renewWorld()
       // Nobody is still away at last season's tournaments.
@@ -26205,7 +26546,7 @@ export class Career {
   private systemProspects(): Player[] {
     const nhl = this.userTeam
     const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
-    const mine = new Set<string>([...nhl.roster, ...(ahl?.roster ?? [])].map((id) => id as string))
+    const mine = new Set<string>([...nhl.roster, ...(ahl?.roster ?? []), ...this.lowerMen(nhl).map((p) => p.id)].map((id) => id as string))
     const out: Player[] = []
     for (const p of this.data.players.values()) {
       if ((p.rightsTeamId as string | undefined) !== (this.userTeamId as string) || p.retiredYear !== undefined) continue
@@ -29953,6 +30294,7 @@ export class Career {
         if (p && c && live(c) && (c.entryLevel || onNhlPay(p))) ids.add(pid as string)
       }
     }
+    for (const p of this.lowerMen(team)) if (live(p.contract) && (p.contract.entryLevel || onNhlPay(p))) ids.add(p.id as string)
     for (const p of this.data.players.values()) {
       if ((p.rightsTeamId as string | undefined) === (teamId as string) && this.signedEntryLevel(p)) {
         ids.add(p.id as string)
@@ -43492,6 +43834,15 @@ export class Career {
       ...(tradeClosedReason !== undefined ? { tradeClosedReason } : {}),
       onNhlRoster,
       onFarm,
+      ...(() => {
+        const low = this.userTeam.lowerAffiliateId ? this.data.teams.get(this.userTeam.lowerAffiliateId) : undefined
+        if (!p || !low) return {}
+        if (this.isLowerMan(p) && p.lowerFarm.org === this.userTeamId) return { lowerFarm: { club: low.name, there: true, open: true } }
+        const facts = onFarm ? this.lowerFacts(p, this.userTeam) : null
+        if (!facts) return {}
+        const gate = lowerGate(facts)
+        return { lowerFarm: { club: low.name, there: false, open: gate.ok, ...(gate.ok ? {} : { reason: gate.why }) } }
+      })(),
       freeAgent,
       ...(tradePartnerId !== undefined ? { tradePartnerId } : {}),
       draftProspect: profile.honours.nhlDraftEligible && !profile.honours.nhlDrafted && !profile.isOwn,
@@ -43622,6 +43973,8 @@ export class Career {
     if (tid === undefined) return false
     if ((tid as string) === (this.userTeamId as string)) return true
     const affId = this.userTeam.affiliateId
+    const p = this.data.players.get(id)
+    if (this.isLowerMan(p) && p.lowerFarm.org === this.userTeamId) return true
     return affId !== undefined && (tid as string) === (affId as string)
   }
 
@@ -43630,6 +43983,7 @@ export class Career {
     const affId = this.userTeam.affiliateId
     const ahl = affId !== undefined ? this.data.teams.get(affId) : undefined
     if (ahl) for (const id of ahl.roster) ids.add(id as string)
+    for (const p of this.lowerMen(this.userTeam)) ids.add(p.id as string)
     return ids
   }
 
@@ -43757,6 +44111,7 @@ export class Career {
       for (const id of t.roster) out.set(id as string, tid as string)
       const aff = t.affiliateId ? this.data.teams.get(t.affiliateId) : undefined
       if (aff) for (const id of aff.roster) if (!out.has(id as string)) out.set(id as string, tid as string)
+      for (const p of this.lowerMen(t)) out.set(p.id as string, tid as string)
     }
     return out
   }
@@ -57673,6 +58028,7 @@ ${owner}`, {
     const ahl = team.affiliateId ? this.data.teams.get(team.affiliateId) : undefined
     if (ahl?.roster.includes(pid)) return true
     const p = this.data.players.get(pid)
+    if (this.isLowerMan(p) && p.lowerFarm.org === orgTeamId) return true
     return !!p && (p.rightsTeamId as string | undefined) === (orgTeamId as string)
   }
 
@@ -59929,6 +60285,7 @@ ${owner}`, {
     const divisionRank = this.divisionStanding(tid, sorted).rank
     const st = this.standings.get(tid)
     const affiliateTeam = team.affiliateId ? this.data.teams.get(team.affiliateId) : undefined
+    const lowerTeam = team.lowerAffiliateId ? this.data.teams.get(team.lowerAffiliateId) : undefined
     const board = isUser ? this.getBoard() : null
     const rivalries = this.getRivalries().rivalries
       .filter((r) => r.teamAId === (tid as string) || r.teamBId === (tid as string))
@@ -59955,6 +60312,7 @@ ${owner}`, {
       affiliate: affiliateTeam
         ? { teamId: affiliateTeam.id as unknown as string, name: affiliateTeam.name, abbreviation: affiliateTeam.abbreviation }
         : null,
+      ...(lowerTeam ? { lowerAffiliate: { teamId: lowerTeam.id as string, name: lowerTeam.name, league: this.lowerComp()?.name ?? '' } } : {}),
       mandate: board?.mandate ?? '',
       mandateText: board?.mandateText ?? '',
       targetRank: board?.targetRank ?? 0,
@@ -60447,6 +60805,7 @@ ${owner}`, {
       unitsShaped: true,
       moodDesk: structuredClone(this.moodDesk),
       wireNeeds: structuredClone([...this.wireNeedMemo]),
+      ...(this.lowerAdvice ? { lowerAdvice: structuredClone(this.lowerAdvice) } : {}),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
       staffDesk: structuredClone(this.staffDesk),
       boardState: structuredClone(this.boardState),
@@ -60909,6 +61268,7 @@ ${owner}`, {
     career.coachOwnsLines = snapshot.coachOwnsLines ?? !snapshot.gmBoard
     // The insiders' weekly read of each club's need: without it a reload mid-week re-read it and the desk changed its story.
     career.wireNeedMemo = new Map(structuredClone(snapshot.wireNeeds ?? []))
+    career.lowerAdvice = snapshot.lowerAdvice ? structuredClone(snapshot.lowerAdvice) : null
     career.moodDesk = snapshot.moodDesk ? { ...emptyMoodDesk(career.year), ...structuredClone(snapshot.moodDesk) } : emptyMoodDesk(career.year)
     career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
     career.callupNote = snapshot.callupNote ?? null
