@@ -11,7 +11,7 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - [x] C1 (in the base) "Card value shouldn't go down if a player declines over time" (Crosby 2028-29 Silver Holo: 69, was 230 the day it was printed).
   "especially if they had a great career, it should be based on their career (how much they won, points)"
 - [ ] S1 "stick glitch sometimes detaches / floats during faceoffs"
-- [ ] H1 "Hall of fame, history, actual historical stats from this database, information, and the bio writing all needs work"
+- [x] (in the base) H1 "Hall of fame, history, actual historical stats from this database, information, and the bio writing all needs work"
 
 ## Money and people
 - [x] (in the base) L4 "if a team wins a cup players will expect a bit more money (within reason) next contract. winning should raise players market value a bit"
@@ -50,6 +50,8 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
   a17ed569 lurches · adfe3476 stick-foul cost (98b32b1a, waits for its last tests; check that its test's line for slashes is fair) · a40b5bad offsides and slot (last 60 games).
 - NEXT: O1 office · M1 jerseys with O3 classic look · O2 sounds. The 5-hour usage was at 79 % at 06:22 (new window 07:20): start nothing new before that.
 - Asked Max (their save): the doubled first-round pick, keep or remove; reopen the GM's contract talk or leave it. Also: is 782 right for a legend's Silver Holo; the pace of sets.
+- H1 in the base (252a5bf9). O1 office started 07:20 (a6220fec). The suite on d5e28916 fails three beatGateAudit tests: the test's walker did not know the board's offer; fixed in 34a1f9a8 (9 passed), so they do not hold d5e28916 back.
+- Asked Max: add the 2025-26 season to the mod database (about 1,300 public NHL pages; back up database.json; patch the save on a copy first).
 - Small: the lottery's order list cuts off "from ..." in rows 2 to 9; the yearly recap names no lottery winner when the pick was traded; playoff nights spread (about four series a night).
 
 ## Card ideas for Max to pick from (C4, not built)
