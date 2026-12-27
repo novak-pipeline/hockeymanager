@@ -136,7 +136,7 @@ export function shaking(id: string, s: number, me: Spot, him: Spot, k: number, w
   const cr = Math.cos(him.yaw), sr = Math.sin(him.yaw), ux = dx / dist, uz = dz / dist, off = 0.2 * (0.5 - 0.5 * Math.cos(TAU * 1.55 * s)) * (1 - ease(0.8, 1, word) * 0.4)
   const pats: NonNullable<Arm['world']> = { p: [him.x - cr * (0.98 + off) - ux * 0.05, 4.5, him.z + sr * (0.98 + off) - uz * 0.05], k: word, palm: [cr, -0.15, -sr], fingers: [ux, 0.45, uz] }
   // (over the top of the clasp, across the back of his wrist: his elbow is out, so the forearm comes in from the side and the hand lies on along it)
-  const m = mine.palm, both: NonNullable<Arm['world']> = { p: [mine.p[0] + m[0] * 0.13 + ux * 0.16, mine.p[1] + 0.14, mine.p[2] + m[2] * 0.13 + uz * 0.16], k: word, palm: [-m[0] * 0.72, -0.68, -m[2] * 0.72], fingers: [ux * 0.75 - m[0] * 0.6, 0.05, uz * 0.75 - m[2] * 0.6] }
+  const m = mine.palm, both: NonNullable<Arm['world']> = { p: [mine.p[0] + m[0] * 0.13 + ux * 0.27, mine.p[1] + 0.16, mine.p[2] + m[2] * 0.13 + uz * 0.27], k: word, palm: [-m[0] * 0.72, -0.68, -m[2] * 0.72], fingers: [ux * 0.75 - m[0] * 0.6, 0.05, uz * 0.75 - m[2] * 0.6] }
   const L: Arm = word > 0 ? { ...b.L, out: toward(b.L.out, [0.8, -0.6, 0.1], word), world: pat ? pats : both } : b.L
   return {
     ...b, L, R, hands: { L: pat && word > 0.3 ? 'open' : 'soft', R: k > 0.55 ? 'clasp' : k > 0.05 ? 'open' : 'soft' },

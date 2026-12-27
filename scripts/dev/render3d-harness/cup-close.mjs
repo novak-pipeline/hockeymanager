@@ -26,7 +26,7 @@ await p.evaluate(({ W, H, fps }) => {
   // (sharp from front to back, and whoever stands before the hand is cut away)
   if (R.lensPass) R.lensPass.enabled = false
   let near = 0.5
-  const draw = (...a) => { const c = R.camera, was = c.near; c.near = near; c.updateProjectionMatrix(); plain(...a); c.near = was; c.updateProjectionMatrix() }
+  const draw = (...a) => { if (R.lensPass) R.lensPass.enabled = false; const c = R.camera, was = c.near; c.near = near; c.updateProjectionMatrix(); plain(...a); c.near = was; c.updateProjectionMatrix() }
   const step = () => { R.composer.render = () => {}; R.setDebugCamera(null); R.animLoop((now += 1000 / fps)); R.composer.render = draw }
   const V = R.camera.position.constructor
   window.__goto = (part, t) => { const q = S.parts.find((x) => x.name === part || x.name.startsWith(part)); if (!q) return false; const to = q.from + t - S.secs; while (R.clockPos < to - 1e-6) step(); return true }
@@ -38,7 +38,7 @@ await p.evaluate(({ W, H, fps }) => {
     if (view === 'side') { d.y = 0.25; d.applyAxisAngle(new V(0, 1, 0), 1.2).normalize() }
     if (view === 'other') { d.y = 0.25; d.applyAxisAngle(new V(0, 1, 0), Math.PI) }
     if (view === 'top') { d.multiplyScalar(0.45); d.y = 1; d.normalize() }
-    const D = 5.2; near = D - ft * 0.42
+    const D = 5.2; near = type === 'image/png' ? D - ft * 0.42 : 0.5
     const q = mid.clone().addScaledVector(d, D)
     R.setDebugCamera({ px: q.x, py: q.y, pz: q.z, lx: mid.x, ly: mid.y, lz: mid.z, fov: (2 * Math.atan(ft / 2 / D) * 180) / Math.PI })
     R.animLoop(now); g.drawImage(R.renderer.domElement, 0, 0, W, H)
@@ -52,7 +52,7 @@ if (film) {
   const [part, from, secs, who] = film.split(':')
   await p.evaluate(([a, t]) => window.__goto(a, t), [part, Number(from)])
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', args[0]], { stdio: ['pipe', 'inherit', 'inherit'] })
-  for (let i = 0; i < Number(secs) * fps; i++) ff.stdin.write(Buffer.from(await p.evaluate(([who, ft, view]) => { window.__step(); const m = window.__mid(who), k = 0.75, o = window.__m ?? m; m.lerp(o, k); window.__m = m.clone(); return window.__shoot(m, ft, view, 'image/jpeg') }, [who, Number(opt('ft', 2.4)), opt('view', 'lens')]), 'base64'))
+  for (let i = 0; i < Number(secs) * fps; i++) ff.stdin.write(Buffer.from(await p.evaluate(([who, ft, view]) => { window.__step(); let m = window.__mid(who); if (!m.lengthSq()) m = window.__m?.clone() ?? window.__goalieHands()[1].mid; const o = window.__m ?? m; m.lerp(o, o.distanceTo(m) > 4 ? 0 : 0.75); window.__m = m.clone(); return window.__shoot(m, ft, view, 'image/jpeg') }, [who, Number(opt('ft', 2.4)), opt('view', 'lens')]), 'base64'))
   ff.stdin.end(); await new Promise((r) => ff.on('close', r)); console.log('wrote', args[0])
 } else {
   mkdirSync(args[0], { recursive: true })

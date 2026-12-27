@@ -16,8 +16,9 @@ export interface HandshakeInput { home: Club; away: Club; winner: Side; captains
 /**
  * Feet between two men of a line (and how far off that he may be), and the time from one hand to the next (s). Both lines go in the same
  * steps: with even gaps every pair along them meets at the same time, so they all but stand for the shake and glide on to the next man.
+ * The goalie is last and so much further back (`goalie`): there is arm's length to his blocker when they stand.
  */
-export const LINE = { gap: 4.9, loose: 0.17, beat: 1.8, still: 0.93 } as const
+export const LINE = { gap: 4.9, loose: 0.17, beat: 1.8, still: 0.93, goalie: 1.75 } as const
 const TAU = 2 * Math.PI
 
 /** Two men stop for a word: from when, how long, and whether it comes with a pat on the chest or a hand on the arm. */
@@ -61,7 +62,7 @@ export function handshakeStretches(o: HandshakeInput): Stretch[] {
   // (not one of them keeps his distance to the inch, so the hands do not all meet on one beat)
   const place = { home: men.home.map((_, i) => i * LINE.gap + (rng() * 2 - 1) * LINE.loose), away: men.away.map((_, i) => i * LINE.gap + (rng() * 2 - 1) * LINE.loose) }
   const lane = new Map([...men.home, ...men.away].map((id) => [id, (rng() * 2 - 1) * 0.07]))
-  const goalieAt = (side: Side, way: number): Spot => ({ x: dir(side) * (way - (men[side].length * LINE.gap + 0.8)), z: -dir(side) * SHAKE.lane, yaw: (dir(side) * Math.PI) / 2 })
+  const goalieAt = (side: Side, way: number): Spot => ({ x: dir(side) * (way - (men[side].length * LINE.gap + LINE.goalie)), z: -dir(side) * SHAKE.lane, yaw: (dir(side) * Math.PI) / 2 })
   /** A stretch of the lines passing: `way0` ft each line's first man is past centre ice when it opens (below 0: still short of it). */
   const passing = (name: string, secs: number, way0: number, words: Word[], shots: Stretch['shots']): Stretch => {
     const { way, waits } = progress(way0, words)
