@@ -100,6 +100,13 @@ export const CORE = {
   againSeat: 0.12,
   /** 1 = in a stop his skates stand no further from his hips than his legs reach at the height he is at; a leg out of reach pulled him down to his knees. */
   stopReach: 1,
+  /** How slowly his back and his height answer a crossover, and his back a turn to skate backward (half-life, s): one step across is not worth getting up for. 0 = at once. */
+  crossS: 0.3,
+  bendS: 0.25,
+  /** The deepest he sits in a stop, and how softly he comes to it (as `sit`); 0 = no end to it: a stop, a deke and a man on him all let him down. */
+  stopSit: [0.62, 0.12],
+  /** 1 = a clip that keeps some of his own bend (plugs.ts `bend`) does so; 0 = every clip stands him at its own angle. */
+  clipBend: 1,
   idleS: 0.9,
   /** The quickest a skate turns on the ice and in the air (rad/s). */
   turnIce: 13,
@@ -281,6 +288,9 @@ interface Man {
   /** The most height the skates allowed his hips last frame (ft). */
   top: number
   crossDir: number
+  /** The same as his back and his height have it, and how much of his bend is his seat's rather than his posture's. */
+  crossed: Spring
+  bends: Spring
   fresh: boolean
 }
 /** The movement of a push: his own, but for the first steps, which are everybody's. */
@@ -308,6 +318,8 @@ export interface CoreInput {
   ask: Required<BodyAsk>
   /** The clip's share of his trunk (0..1). */
   trunk: number
+  /** How much of the clip's bend forward is his own instead (0..1). */
+  bend?: number
   /** How free his shoulders are to turn against his hips: 0.2 on the puck, 0.45 with both hands on the stick, 1 with one off it. */
   arms?: number
   /** 0..1 the core's share of him. */
@@ -366,7 +378,7 @@ export class SkatingCore {
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
         vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), gear: s0(), easy: s0(), fast: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
-        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), low: s0(), hips: [s0(), s0()], again: 0, hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
+        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), low: s0(), crossed: s0(), bends: s0(), hips: [s0(), s0()], again: 0, hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
     const m: 1 | -1 = rig.rightHanded ? -1 : 1
@@ -418,10 +430,13 @@ export class SkatingCore {
     }
     Y.at = doing
     const picked: Shape = { half: spring(Y.half, Y.to.half, 0.16), stagger: spring(Y.stagger, Y.to.stagger, 0.16), drop: spring(Y.drop, Y.to.drop, 0.16), lean: spring(Y.lean, Y.to.lean, 0.16) }
+    const crossed = CORE.crossS ? spring(s.crossed, Math.abs(s.crossDir), CORE.crossS) : Math.abs(s.crossDir)
     const shape = (k: keyof Shape): number => {
       let x = mix(SHAPES.stand[k], SHAPES.glide[k] + S.glide[k] + picked[k], go)
       x = mix(x, k === 'half' ? GAITS[S.gait].half : SHAPES.stride[k], k === 'drop' || k === 'lean' ? settled : striding)
-      x += GAITS[S.gait].turn[k] * Math.abs(s.crossDir) * go * (1 - back)
+      // (an upright man gets up in a crossover only while he is at ease, like the rest of his carriage)
+      const slow = k === 'drop' || k === 'lean'
+      x += GAITS[S.gait].turn[k] * (slow ? crossed * (CORE.crossS ? calm : 1) : Math.abs(s.crossDir)) * go * (1 - back)
       x = mix(x, SHAPES.back[k] + GAITS[S.gait].back[k], back * go)
       x = mix(x, SHAPES.carve[k] + S.turn[k] + picked[k] * 0.7, carve)
       x += gait.pivot.seat[k] * pivot
@@ -445,6 +460,8 @@ export class SkatingCore {
     const half = shape('half') + S.wide * (0.4 + 0.6 * go) + i.ask.width * 0.5 + s.stance.half * (1 - go)
     const stagger = shape('stagger') * (1 - striding) + s.stance.stagger * (1 - go)
 
+    const seatBend = work * (1 - back) * (1 - eased), bends = CORE.bendS ? spring(s.bends, seatBend, CORE.bendS) : seatBend
+
     // ── the pushes under way ──
     let sway = 0, weave = 0, rise = 0, open = 0, twist = 0
     for (const h of SIDES) {
@@ -465,7 +482,7 @@ export class SkatingCore {
     const idle = (1 - go) * (Math.sin(s.t * 0.8) * 0.6 + Math.sin(s.t * 0.31 + 1.3) * 0.4)
     const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? s.legs[h].amp * Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
     const beat = spring(s.beat, CORE.beat[0] * settled * (1 - back) * pushing, 0.03, EASE.rad)
-    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), mine), work * (1 - back) * (1 - eased)) + shape('lean') + S.lean * calm * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * s.fast[0] * go + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
+    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), mine), bends) + shape('lean') + S.lean * calm * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * s.fast[0] * go + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
     // his weight over his skates: the further his back goes forward, the further his hips go behind
     const H = 3
     const hx = wx + spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.13 * idle + i.ask.side, 0.065, EASE.ft)
@@ -476,7 +493,8 @@ export class SkatingCore {
     const low = lowHip - (shape('drop') + S.low * calm * (0.35 + 0.65 * go) * (1 - 0.8 * work * own)) * (1 - up) - CORE.gear[2] * pressed
     const sits = (CORE.sinkS ? spring(s.low, low, CORE.sinkS, EASE.ft) : low) + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ)
     const spare = sits - legFt * CORE.sit[0], held = sits - spare + (spare + Math.hypot(spare, CORE.sit[1])) / 2
-    const carried = d.skate + mix(held, sits, clamp(stop, 0, 1))
+    const room = sits - legFt * CORE.stopSit[0], braced = CORE.stopSit[0] ? sits - room + (room + Math.hypot(room, CORE.stopSit[1])) / 2 : sits
+    const carried = d.skate + mix(held, braced, clamp(stop, 0, 1))
     let hy = spring(s.hy, Math.min(s.top, carried), 0.06, EASE.ft)
     hy = Math.min(hy, legFt * 0.985 + d.skate)
 
@@ -594,6 +612,9 @@ export class SkatingCore {
     const clipQ = [was[0]!.clone()]
     for (let n = 1; n < 5; n++) clipQ.push(clipQ[n - 1]!.clone().multiply(was[n]!))
     const t = clamp(spring(s.trunk, clamp(i.trunk, 0, 1), 0.055), 0, 1)
+    // (how far a clip is bent over is one angle for every man: laid on one who is down in his seat it stood him up and let him down again)
+    const bend = clamp(i.bend ?? 0, 0, 1) * CORE.clipBend
+    if (bend > 0) for (let n = 1; n < 4; n++) { _e.setFromQuaternion(clipQ[n]!, 'YXZ'); _e.x += (lean * [0, 0.92, 1.1, 0.62][n]! - _e.x) * bend; clipQ[n]!.setFromEuler(_e) }
     const abs: THREE.Quaternion[] = [_hq.clone()]
     const set = (n: number, pitch: number, turn: number, roll: number, own = 0): void => { abs[n] = Q().setFromEuler(_e.set(pitch, turn, roll, 'YXZ')).multiply(_tq.setFromAxisAngle(_up, own)).slerp(clipQ[n]!, n < 3 ? t : t * 0.6) }
     set(1, lean * 0.92, mix(pelvis, chestYaw, 0.45), tilt * 0.6, counter * 0.3)

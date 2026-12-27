@@ -47,7 +47,7 @@ describe('styles and plugs', () => {
 })
 
 /** One man on a path: speed and turn per second in, what his body did out. */
-function skate(id: string, secs: number, a: (t: number, v: number) => number, turn: (t: number) => number = () => 0, o: { v0?: number; facing?: number; right?: boolean; hz?: number } = {}) {
+function skate(id: string, secs: number, a: (t: number, v: number) => number, turn: (t: number) => number = () => 0, o: { v0?: number; facing?: number; right?: boolean; hz?: number; posture?: number } = {}) {
   const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
   if (o.right) { rig.rightHanded = true; rig.mirrorW = 1 }
   const core = new SkatingCore()
@@ -60,7 +60,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
     v = Math.max(0, v + a(t, v) / hz); dir += turn(t) / hz
     x += Math.sin(dir) * v / hz; z += Math.cos(dir) * v / hz
     rig.root.position.set(x, 0, z); rig.root.rotation.set(0, dir + (o.facing ?? 0), 0)
-    const i: CoreInput = { id, dt: k ? 1 / hz : 0, cut: k === 0, vx: Math.sin(dir) * v, vz: Math.cos(dir) * v, posture: 0.5, look: 0, set: false, ask: noAsk(), trunk: 0, own: 1 }
+    const i: CoreInput = { id, dt: k ? 1 / hz : 0, cut: k === 0, vx: Math.sin(dir) * v, vz: Math.cos(dir) * v, posture: o.posture ?? 0.5, look: 0, set: false, ask: noAsk(), trunk: 0, own: 1 }
     core.pose(rig, i)
     if (o.right) rig.mirrorPose(1)
     rig.root.updateMatrixWorld(true)
@@ -172,6 +172,14 @@ describe('the skating core', () => {
       for (let k = 24; k < near.length; k++) expect(Math.abs(near[k]!.hip - near[k - 24]!.hip), `${id} ${curve} ${near[k]!.t.toFixed(2)}`).toBeLessThan(0.55)
       const push = r.find((q) => q.t > go && (q.move === 'stride' || q.move === 'start'))
       expect(push?.t ?? 9, `${id} ${curve} first push`).toBeLessThan(go + 0.5)
+    }
+  })
+  it('one crossover does not stand him up: his back goes with it slowly, whatever his style', () => {
+    const upright = Array.from({ length: 60 }, (_, i) => `p${i}`).filter((id) => styleFor(id).name === 'upright').slice(0, 4)
+    expect(upright.length).toBe(4)
+    for (const id of [...upright, 'p1', 'p2', 'p4']) {
+      const lean = skate(id, 4, (t, v) => 12 * (1 - v / 24), (t) => (t > 2.6 && t < 3.1 ? 1.4 : 0), { v0: 16, posture: 0.1 }).filter((q) => q.t > 2.5 && q.t < 3.6).map((q) => q.lean)
+      expect(Math.max(...lean) - Math.min(...lean), id).toBeLessThan(0.18)
     }
   })
   it('two men given the same skate are not in step', () => {

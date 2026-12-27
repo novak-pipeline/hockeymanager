@@ -9223,12 +9223,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.coreOwn.set(pose, eased)
     if (eased <= 0) { this.core.drop(rig); this.coreNow.set(pose, 0); return 0 }
     const ask = noAsk()
-    let clip = 0, trunk = 0, set = false
+    let clip = 0, trunk = 0, bend = 0, set = false
     for (const a of pose.layer?.acting() ?? []) {
       const plug = a.w > 0 ? plugFor(a.name) : null
       if (!plug) continue
       if (plug.legs === 'clip') { clip = Math.max(clip, a.w); continue }
       trunk = Math.max(trunk, a.w * (plug.trunk ?? 1))
+      bend = Math.max(bend, plug.bend ?? 0)
       if (plug.legs === 'set') set = true
       if (plug.ask) addAsk(ask, plug.ask(a.t, a.contact, a.args), a.w)
     }
@@ -9241,7 +9242,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, bend, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
