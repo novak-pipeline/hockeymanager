@@ -5266,6 +5266,9 @@ export class Career {
       const action = this.worldActions.find((a) => a.id === r.actionId)
       const player = this.data.players.get(asPlayerId(r.playerId))
       if (!action || !player) continue
+      // He has moved on since (Max, 2026-12-27: a man traded a week earlier stood
+      // in the office asking about the rumors). Only the room still talks about him.
+      if (r.kind !== 'roomRipple' && !this.orgHolds(player.id, this.userTeamId)) continue
       // Chronicle callback: how did YOU come to own this man? Citing it in the
       // leak ("the man you traded a rival for in 2024") is the signature move —
       // and it costs nothing when there's no history, the block just vanishes.
@@ -6069,6 +6072,35 @@ export class Career {
         if (i.status === 'open' || keep.length < Career.INTERACTION_HISTORY_LIMIT) keep.push(i)
       }
       this.interactions = keep.slice(0, Career.INTERACTION_HISTORY_LIMIT)
+    }
+  }
+
+  /** A man who left the club has nothing more to ask its GM: his open talk ends,
+   *  at no cost to anyone. A scene may be about another club's man, so it ends
+   *  only when he was traded after it was raised. */
+  private closeDepartedTalks(): void {
+    for (const i of this.interactions) {
+      if (i.status !== 'open' || i.teamId !== (this.userTeamId as string)) continue
+      const p = this.data.players.get(asPlayerId(i.playerId))
+      const feudArc = this.feud.arcs.find((a) => a.interactionId === i.id && a.status === 'raised')
+      const other = feudArc ? this.data.players.get(asPlayerId(feudArc.bId)) : undefined
+      const gone = p && !this.orgHolds(p.id, this.userTeamId) ? p
+        : other && !this.orgHolds(other.id, this.userTeamId) ? other : undefined
+      if (!gone) continue
+      if (i.scene && !feudArc) {
+        const raised = dayToDateISO(i.year, i.day)
+        if (!gone.lastTradedISO || gone.lastTradedISO < raised) continue
+      }
+      i.status = 'resolved'
+      i.chosenOptionId = 'departed'
+      i.resolvedDay = this.currentDay
+      i.outcome = `${gone.name} left the club before you had the talk.`
+      this.decisionEventFor.delete(i.id)
+      if (feudArc) {
+        const n = this.feudNames(feudArc)
+        const [left, stayed] = gone === p ? [n.a, n.b] : [n.b, n.a]
+        this.endFeud(feudArc, 'resolved', `${left} is gone, and the trouble with ${stayed} left with him.`, this.currentDay)
+      }
     }
   }
 
@@ -8670,6 +8702,7 @@ export class Career {
     }
 
     /* ── player→GM concerns for the user club (story-first core) ── */
+    this.closeDepartedTalks()
     this.expireStaleInteractions(day)
     tickMoodDesk(this.moodDesk, this.moodHost(), wonByTeam.has(this.userTeamId as string))
     this.maybeRaiseInteractions(day)
@@ -48783,6 +48816,7 @@ export class Career {
     receive: TradePackage,
     opts: { theirOffer?: boolean } = {},
   ): void {
+    this.closeDepartedTalks()
     const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
     const got = this.packageValue(receive.players.map((p) => p.id), receive.picks)
     // A deal the other club priced itself (its offer, or its counter) is no
@@ -58854,6 +58888,8 @@ ${owner}`, {
         if (fresh && fresh.board.length >= 3) career.preDraftScene = fresh
       }
     }
+    // A save from before 2026-12-27 can hold a talk with a man already traded.
+    career.closeDepartedTalks()
     return career
   }
 

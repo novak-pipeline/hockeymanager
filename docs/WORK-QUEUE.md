@@ -5,6 +5,7 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## In the normal game since 2026-12-26 evening (Max: "ok can you put all the new stuff into the normal build")
+- [x] (in the base, goes to the normal game at the next update) Max 2026-12-27: "i'm getting calls from players i already traded away a week ago". A shopped man's delayed reaction never checked he was still at the club. Now visits, leaks and agent calls about him stop when he leaves, and a talk already open ends at no cost, also in old saves.
 - [ ] RUNNING (trade values) Max 2026-12-27, on PHI-BUF and DAL-SJS at the deadline: "trade value on stuff like this seems iffy". Found: a 22-year-old top-four shutdown defenceman (75) signed five more years is worth 14.7, less than his club's own first-round pick (18.3), and went WITH that first for a rental. Kaiser for Bolduc is even (7.1 / 6.3).
 - [ ] RUNNING (job 8, a6d1e316eb6aef883) Max 2026-12-26: "also add if someone gets a hat trick they throw a bunch of hats on the ice, and ensure if a hat trick is posted on the feed it shows a cut of all 3 goals and then the hats".
 - [x] Skaters at their own height in 3D, 5 ft 8 to 6 ft 9 (5206e4c2; check with scripts/dev/render3d-harness/heights.mjs). Max: goalies stay one size; height does not go into hits, only weight does.
