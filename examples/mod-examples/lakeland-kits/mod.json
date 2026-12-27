@@ -1,12 +1,12 @@
 {
   "manifestVersion": 1,
   "id": "lakeland-kits",
-  "title": "Lakeland Third Jerseys",
+  "title": "Lakeland Uniforms",
   "author": "Dynasty Hockey Manager",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "gameVersion": ">=0.0.1 <2.0.0",
   "kind": "kits",
-  "description": "New colours for two Lakeland clubs: Northport in black and gold, Westpoint in teal. Needs the Lakeland Hockey League.",
+  "description": "Uniforms for two Lakeland clubs: Northport in black and gold with a cream third sweater, Westpoint in teal with a painted storm sweater. Needs the Lakeland Hockey League.",
   "dependencies": [
     {
       "id": "lakeland-league",

@@ -234,6 +234,16 @@ export type ModProblem =
   | { code: 'depLoadsAfter'; dep: string }
   | { code: 'conflict'; other: string }
   | { code: 'unsafeFiles'; files: string[] }
+  /** Parts of kits.json's uniforms that are left out (src/main/uniforms.ts); the club wears its own there. */
+  | { code: 'uniform'; notes: UniformNote[] }
+
+/** One thing wrong with a uniform in a mod: which club ('' = the whole file), where in it, and what. */
+export interface UniformNote {
+  club: string
+  where: string
+  code: 'shape' | 'colour' | 'choice' | 'number' | 'tooMany' | 'path' | 'unknown' | 'json' | 'missing' | 'tooBig' | 'notPng' | 'pixels' | 'square'
+  got?: string
+}
 
 export type ModStatus = 'active' | 'disabled' | 'held'
 
@@ -296,7 +306,7 @@ export function resolveMods(ordered: ResolveInput[], gameVersion: string): Resol
   const index = new Map(ordered.map((m, i) => [m.id, i]))
   const status = new Map<string, ModStatus>()
   const problems = new Map<string, ModProblem[]>()
-  const blocking = (p: ModProblem): boolean => p.code !== 'depLoadsAfter' && p.code !== 'unsafeFiles'
+  const blocking = (p: ModProblem): boolean => p.code !== 'depLoadsAfter' && p.code !== 'unsafeFiles' && p.code !== 'uniform'
 
   for (const m of ordered) {
     const ps: ModProblem[] = [...(m.problems ?? [])]

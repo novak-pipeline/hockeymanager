@@ -5,7 +5,7 @@
  * (<userData>/mods-state.json) and take effect for the next career or load.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ModKind, ModProblem } from '@domain/modManifest'
+import type { ModKind, ModProblem, UniformNote } from '@domain/modManifest'
 import { formatBytes } from '@domain/modManifest'
 import {
   getModCatalog, getModPreview, openModsFolder, prepareModUpload, setModState,
@@ -28,6 +28,9 @@ function titleOf(rows: ModRow[], id: string): string {
   return rows.find((r) => r.id === id)?.manifest?.title ?? id
 }
 
+/** One thing left out of a made uniform. */
+const uniformNote = (n: UniformNote): string => t(`mods.u.${n.code}`, { where: [n.club, n.where].filter(Boolean).join(', '), got: n.got ?? '' })
+
 /** One problem in plain words. */
 export function problemText(p: ModProblem, rows: ModRow[]): string {
   switch (p.code) {
@@ -41,10 +44,11 @@ export function problemText(p: ModProblem, rows: ModRow[]): string {
     case 'depLoadsAfter': return t('mods.p.depLoadsAfter', { dep: titleOf(rows, p.dep) })
     case 'conflict': return t('mods.p.conflict', { other: titleOf(rows, p.other) })
     case 'unsafeFiles': return t('mods.p.unsafeFiles', { count: p.files.length, files: p.files.slice(0, 3).join(', ') })
+    case 'uniform': return t('mods.p.uniform', { what: [...p.notes.slice(0, 3).map(uniformNote), ...(p.notes.length > 3 ? [t('mods.u.more', { n: p.notes.length - 3 })] : [])].join(' ') })
   }
 }
 
-const isWarningOnly = (p: ModProblem): boolean => p.code === 'depLoadsAfter' || p.code === 'unsafeFiles'
+const isWarningOnly = (p: ModProblem): boolean => p.code === 'depLoadsAfter' || p.code === 'unsafeFiles' || p.code === 'uniform'
 
 function contentsLine(m: ModRow): string {
   const c = m.contents
@@ -53,13 +57,14 @@ function contentsLine(m: ModRow): string {
   if (c.faces) bits.push(t('mods.c.faces', { count: c.faces }))
   if (c.logos) bits.push(t('mods.c.logos', { count: c.logos }))
   if (c.kits) bits.push(t('mods.c.kits'))
+  if (c.uniforms) bits.push(t('mods.c.uniforms', { count: c.uniforms }))
   if (c.skinTones) bits.push(t('mods.c.skinTones'))
   if (c.audio) bits.push(t('mods.c.audio', { count: c.audio }))
   bits.push(formatBytes(c.bytes))
   return bits.join(' · ')
 }
 
-export function ModsScreen(props: { onBack: () => void; backLabel: string; onChanged?: () => void }): JSX.Element {
+export function ModsScreen(props: { onBack: () => void; backLabel: string; onChanged?: () => void; onUniforms?: () => void }): JSX.Element {
   useT()
   const rootRef = useRef<HTMLDivElement>(null)
   const [cat, setCat] = useState<ModCatalog | null>(null)
@@ -153,6 +158,7 @@ export function ModsScreen(props: { onBack: () => void; backLabel: string; onCha
           </div>
           <div className="mods-actions">
             <button className="btn" onClick={() => void load(true)} data-nav><Icon size={14}><Icons.Restart /></Icon> {t('mods.refresh')}</button>
+            {props.onUniforms && <button className="btn" onClick={props.onUniforms} data-nav data-testid="mods-uniforms">{t('mods.openUniforms')}</button>}
             <button className="btn" onClick={() => void openModsFolder('mods')} data-nav>{t('mods.openFolder')}</button>
           </div>
         </div>

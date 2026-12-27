@@ -6,6 +6,7 @@
 import type { CollarStyle, HemShape, KitSpec, NumberFont, ShoulderStyle, SweaterPattern } from '@domain/clubIdentity'
 import { colourDistance, hexOfRole, lum, mostLegible, reads, type ClubPalette } from './colour'
 import { crestArt } from './crest'
+import { sheetLook } from './customUniforms'
 import type { CrestSpec } from '@domain/clubIdentity'
 
 const crestArtSmall = (abbr: string, palette: ClubPalette, crest: CrestSpec) => crestArt({ abbr, palette, crest }, 'small')
@@ -31,22 +32,36 @@ export interface ResolvedKit {
   numbers: { font: NumberFont; fill: number; outline?: number }
   pants: number
   helmet: number
+  /* A made uniform's extras (domain/uniform.ts); absent = as ever. */
+  cuffs?: number
+  gloves?: number
+  name?: { font?: NumberFont; fill: number; outline?: number }
+  patch?: KitSpec['patch']
+  /** Its painted sheet (customUniforms.ts), and the sleeve colour read off it. */
+  sheet?: string
+  sleeveHex?: number
 }
 
-export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
-  const body = hexOfRole(spec.base, p)
-  const r = (c: KitSpec['base']): number => hexOfRole(c, p, body)
-  const bands = (b: KitSpec['hem']): ResolvedBand[] => b.map((x) => ({ hex: r(x.colour), width: x.width }))
-  let fill = r(spec.numbers.fill)
-  let outline = spec.numbers.outline ? r(spec.numbers.outline) : undefined
-  // a number must read from the stands: if the fill sits too close to the body, swap in the outline
-  // (or the most distinct of white / black) and outline it with the old fill
-  if (!reads(fill, body, 0.3)) {
-    const swap = outline !== undefined && reads(outline, body, 0.3) ? outline : mostLegible(body, [0xffffff, 0x111111, p.secondary, p.primary])
+/** Letters that must read from the stands: when the fill sits too close to the cloth, the outline (or the most distinct of
+ *  white, black and the club's colours) takes its place and the old fill goes round it. */
+function readable(fill: number, outline: number | undefined, cloth: number, p: ClubPalette): { fill: number; outline?: number } {
+  if (!reads(fill, cloth, 0.3)) {
+    const swap = outline !== undefined && reads(outline, cloth, 0.3) ? outline : mostLegible(cloth, [0xffffff, 0x111111, p.secondary, p.primary])
     outline = fill
     fill = swap
   }
   if (outline !== undefined && colourDistance(outline, fill) < 40) outline = undefined
+  return { fill, ...(outline !== undefined ? { outline } : {}) }
+}
+
+export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
+  const look = sheetLook(spec.sheet)
+  const body = look?.body ?? hexOfRole(spec.base, p)
+  const r = (c: KitSpec['base']): number => hexOfRole(c, p, body)
+  const bands = (b: KitSpec['hem']): ResolvedBand[] => b.map((x) => ({ hex: r(x.colour), width: x.width }))
+  const cloth = look?.underNumber ?? body
+  const numbers = readable(r(spec.numbers.fill), spec.numbers.outline ? r(spec.numbers.outline) : undefined, cloth, p)
+  const name = spec.name && readable(spec.name.fill ? r(spec.name.fill) : numbers.fill, spec.name.outline ? r(spec.name.outline) : numbers.outline, cloth, p)
   const pattern = spec.pattern ? { style: spec.pattern.style, hex: r(spec.pattern.colour), trim: r(spec.pattern.trim ?? spec.pattern.colour) } : undefined
   let sleeve = bands(spec.sleeve)
   // contrast sleeves: a stripe in the sleeve's own colour would vanish, so it turns to the body's
@@ -56,13 +71,19 @@ export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
     hem: bands(spec.hem),
     ...(spec.hemShape && spec.hemShape !== 'straight' ? { hemShape: spec.hemShape } : {}),
     ...(pattern ? { pattern } : {}),
-    sleeve,
+    sleeve: look?.sleeve != null ? [] : sleeve,
     shoulders: { style: spec.shoulders.style, hex: r(spec.shoulders.colour ?? 'secondary') },
     collar: { style: spec.collar.style, hex: r(spec.collar.colour) },
-    socks: { base: r(spec.socks.base), stripes: bands(spec.socks.stripes) },
-    numbers: { font: spec.numbers.font, fill, ...(outline !== undefined ? { outline } : {}) },
-    pants: r(spec.pants),
+    socks: { base: look?.socks ?? r(spec.socks.base), stripes: look?.socks != null ? [] : bands(spec.socks.stripes) },
+    numbers: { font: spec.numbers.font, ...numbers },
+    pants: look?.pants ?? r(spec.pants),
     helmet: r(spec.helmet),
+    ...(spec.cuffs ? { cuffs: r(spec.cuffs) } : {}),
+    ...(spec.gloves ? { gloves: r(spec.gloves) } : {}),
+    ...(name ? { name: { ...(spec.name!.font ? { font: spec.name!.font } : {}), ...name } } : {}),
+    ...(spec.patch && spec.patch !== 'crest' ? { patch: spec.patch } : {}),
+    ...(spec.sheet ? { sheet: spec.sheet } : {}),
+    ...(look?.sleeve != null ? { sleeveHex: look.sleeve } : {}),
   }
 }
 
@@ -72,7 +93,7 @@ export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
  */
 export function shoulderNumber(k: ResolvedKit, onYoke = true): { fill: number; outline?: number } {
   const p = k.pattern
-  const cloth = onYoke && k.shoulders.style !== 'none' ? k.shoulders.hex : p?.style === 'raglan' || p?.style === 'checkSleeves' ? p.hex : k.body
+  const cloth = k.sleeveHex !== undefined ? k.sleeveHex : onYoke && k.shoulders.style !== 'none' ? k.shoulders.hex : p?.style === 'raglan' || p?.style === 'checkSleeves' ? p.hex : k.body
   const { fill, outline } = k.numbers
   if (Math.abs(lum(fill) - lum(cloth)) >= 0.35) return outline !== undefined ? { fill, outline } : { fill }
   const pick = mostLegible(cloth, [k.body, ...(outline !== undefined ? [outline] : []), 0xffffff, 0x111111])

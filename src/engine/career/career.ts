@@ -1760,9 +1760,11 @@ export interface NextGame {
 const LIVE_STORY_REST_GAMES = 6
 
 /** The two clubs of a watched game as the 3D picture dresses them: known before the game is played. */
-export type MatchClubs = Pick<WatchedGame, 'homeName' | 'awayName' | 'homeAbbr' | 'awayAbbr' | 'homeColors' | 'awayColors' | 'homeIdentity' | 'awayIdentity'>
+export type MatchClubs = Pick<WatchedGame, 'homeName' | 'awayName' | 'homeAbbr' | 'awayAbbr' | 'homeColors' | 'awayColors' | 'homeIdentity' | 'awayIdentity' | 'night'>
 
 export interface WatchedGame {
+  /** Which game it is, for the choice of sweaters (render2d/clubArt/gameKits.ts). Additive. */
+  night?: { key: string; playoff: boolean }
   homeName: string
   awayName: string
   homeAbbr: string
@@ -8395,7 +8397,9 @@ export class Career {
   getHighlightClip(momentId: string): HighlightClip | null {
     const cached = this.highlightClips.get(momentId)
     if (cached !== undefined) return cached
-    const clip = this.buildHighlightClip(momentId)
+    const clip = this.buildHighlightClip(momentId), m = clip && this.momentById(momentId)
+    // (the sweaters of that night: the same key the watched game has)
+    if (clip && m) clip.night = { key: `${m.year}:${m.day}:${m.homeTeamId}:${m.awayTeamId}`, playoff: m.playoff }
     // a miss is remembered too, so asking again does not search again
     this.highlightClips.set(momentId, clip)
     if (this.highlightClips.size > 24) this.highlightClips.delete(this.highlightClips.keys().next().value!)
@@ -17217,7 +17221,7 @@ export class Career {
     if (!tell) return {}
     const b = this.lastBroadcast
     const h = b && this.data.teams.get(asTeamId(b.homeTeamId)), a = b && this.data.teams.get(asTeamId(b.awayTeamId))
-    tell({ share: 0.1, ...(b ? { context: b } : {}), ...(h && a ? { clubs: Career.matchClubs(h, a) } : {}) })
+    tell({ share: 0.1, ...(b ? { context: b } : {}), ...(h && a ? { clubs: { ...Career.matchClubs(h, a), ...this.nightOf(h.id, a.id) } } : {}) })
     return { onPeriod: (p) => tell({ share: 0.1 + 0.25 * p }) }
   }
 
@@ -17284,6 +17288,12 @@ export class Career {
     return out
   }
 
+  /** The night of the game being watched, when it is these two clubs'. */
+  private nightOf(home: TeamId, away: TeamId): Pick<WatchedGame, 'night'> {
+    const b = this.lastBroadcast
+    return b && b.homeTeamId === (home as string) && b.awayTeamId === (away as string) ? { night: { key: b.gameKey, playoff: b.playoff } } : {}
+  }
+
   private static matchClubs(h: Team, a: Team): MatchClubs {
     return {
       homeName: h.name,
@@ -17319,6 +17329,7 @@ export class Career {
     }
     return {
       ...Career.matchClubs(h, a),
+      ...this.nightOf(h.id, a.id),
       userIsHome,
       homePlayerIds: h.roster.map((id) => id as string),
       playerNames,

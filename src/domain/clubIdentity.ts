@@ -16,7 +16,9 @@
  */
 
 /** A colour slot on a kit. `base` = the kit's body colour (used for gaps). */
-export type KitColour = 'primary' | 'secondary' | 'tertiary' | 'white' | 'black' | 'base'
+export type KitRole = 'primary' | 'secondary' | 'tertiary' | 'white' | 'black' | 'base'
+/** A slot, or a colour of its own as "#rrggbb" (uniforms made by players and modders, domain/uniform.ts). */
+export type KitColour = KitRole | `#${string}`
 
 export interface StripeBand {
   colour: KitColour
@@ -93,6 +95,16 @@ export interface KitSpec {
   numbers: { font: NumberFont; fill: KitColour; outline?: KitColour }
   pants: KitColour
   helmet: KitColour
+  /* What a made uniform may set besides (domain/uniform.ts); absent = as the game has always dressed them. */
+  /** The band at the very edge of the sleeve. */
+  cuffs?: KitColour
+  gloves?: KitColour
+  /** The name bar's own letters; absent = the block face in the number's colours. */
+  name?: { font?: NumberFont; fill?: KitColour; outline?: KitColour }
+  /** What is sewn on the shoulders: the club's crest (absent), nothing, or a picture (an id in customUniforms.ts). */
+  patch?: 'crest' | 'none' | `image:${string}`
+  /** A painted sheet laid over the whole outfit (an id in customUniforms.ts). */
+  sheet?: string
 }
 
 /** How the third (alternate) sweater departs from the home look. */

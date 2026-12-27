@@ -62,8 +62,62 @@ the Mods screen says so. `mods/nhl-ehm/mod.json` was written 2026-12-20 (git-ign
 ```
 
 Keys are a club's `externalId` or abbreviation (affiliates by `externalId`). Running kits mods are applied, in
-load order, to a database mod when a career is built from it. Full kit specs (stripes, yokes, crests) are not in
-this format yet: see §6.
+load order, to a database mod when a career is built from it.
+
+### Uniforms
+
+The easy way is the game's own editor: Mods, then Uniform editor (or a club's page, Change the sweaters). It writes the
+files below into `<userData>/mods/my-uniforms/`, which can be zipped and shared like any other mod.
+
+A club in `kits.json` may carry a `uniforms` block. Here the key may also be the club's **full name**, which works in every
+league, the game's own included. Unlike the colours above, uniforms are put on when the game draws a club, so they show in
+careers that are already running and come off when the mod is switched off.
+
+```json
+{ "teams": { "Northport Glaciers": { "uniforms": {
+  "home": {
+    "base": "primary",
+    "hem":    [{ "colour": "secondary", "width": 5 }, { "colour": "white", "width": 2 }],
+    "sleeve": [{ "colour": "#FCAF17", "width": 5 }],
+    "shoulders": { "style": "yoke", "colour": "secondary" },
+    "collar": { "style": "laceUp", "colour": "secondary" },
+    "numbers": { "font": "serif", "fill": "white", "outline": "secondary" }
+  },
+  "third": { "sheet": "sheets/northport-third.png" },
+  "thirdNights": "often"
+} } } }
+```
+
+`home`, `away` and `third` are each optional, and so is every line in them: what is left out stays as the club has it.
+
+| Part | What it takes |
+|---|---|
+| `base`, `pants`, `helmet`, `cuffs`, `gloves` | a colour |
+| `hem`, `sleeve` | up to 8 stripes from the edge up: `{ "colour", "width" }`, width in cm (0.1 to 30); `[]` for none |
+| `hemShape` | `straight` `wave` `peaks` `zigzag` `arch` `vee` `slant` `steps` `scallops` |
+| `pattern` | `{ "style", "colour", "trim" }` with style `chestBand` `sash` `chevron` `crossBelts` `sidePanels` `pinstripes` `blanket` `rays` `raglan` `checkSleeves`; `null` takes the club's own off |
+| `shoulders` | `{ "style", "colour" }`: `none` `yoke` `contrastShoulders` `capeYoke` |
+| `collar` | `{ "style", "colour" }`: `crew` `vNeck` `laceUp` `crossover` `vNeckInsert` |
+| `socks` | `{ "base", "stripes" }` |
+| `numbers` | `{ "font", "fill", "outline" }`: `block` `serif` `rounded` `angular` `condensed` |
+| `name` | the same three, each optional: what is missing follows the number |
+| `patch`, `patchImage` | `"crest"` or `"none"`; or a PNG of 32 to 1024 pixels a side |
+| `sheet` | a painted sheet: square PNG, 512 to 4096 pixels a side, 4 MB at most |
+| `thirdNights` | beside the three sweaters: `never`, `some` (about one home game in six), `often` (one in three) |
+
+A **colour** is `#RRGGBB`, or one of the club's own (`primary`, `secondary`, `tertiary`), `white`, `black`, or `base` (the
+sweater's own colour). A picture's path is inside the mod folder: letters, digits, `-`, `_` and `.`, forward slashes.
+
+**Painted sheets.** `examples/mod-examples/uniform-template.png` shows where each garment lies, which way up, and in red
+what the game sews on by itself (crest, number, name, patches). Paint over it on a layer of its own and save that layer. Clear
+areas keep the kit's colours, so set those to match: helmet and gloves are never on the sheet. The flat drawings (portraits,
+2D rink, cards) take the sheet's main colours and its front and back.
+
+**What the game decides.** A number or name that would not read against its cloth is given a colour that does. When the two
+clubs would be hard to tell apart, the visitors change. The third sweater is never worn in the playoffs.
+
+**When a file is broken** the Mods screen says which club, which part and why; that part is left out and the rest is worn.
+Files are only ever read as text or pictures: sizes are checked before a picture is opened, and nothing in a mod is run.
 
 ### Load order and what runs
 
@@ -179,10 +233,8 @@ None of this has been done. In order:
 ## 6. Not done yet
 
 - The Workshop itself (§5).
-- Full kit specs in kits.json (stripes, yoke, collar, crest shapes from `src/domain/clubIdentity.ts`); kits mods
-  change primary/secondary colours and logo ids today.
-- Kits for the fictional world (kits.json applies to mod databases; the fictional league's identities come from the
-  generator).
+- Crest shapes in kits.json (a club's crest is changed with a logo picture today).
+- The `primary`/`secondary`/`logoId` lines of kits.json apply to mod databases only; `uniforms` work in every league.
 - An era database is treated like a database (own label and tag). Its season's cap goes in the database's own
   `rules.salaryCap` (ModRules); other era rules (no cap at all, old playoff formats) are not modelled.
 - A database opens in its own season: `rules.startYear` (a calendar year), else the first year of `meta.season`

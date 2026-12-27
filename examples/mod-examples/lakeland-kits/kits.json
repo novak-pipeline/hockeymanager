@@ -2,11 +2,181 @@
   "teams": {
     "lhl-team-1": {
       "primary": "#111111",
-      "secondary": "#FCAF17"
+      "secondary": "#FCAF17",
+      "uniforms": {
+        "home": {
+          "base": "primary",
+          "hem": [
+            {
+              "colour": "secondary",
+              "width": 5
+            },
+            {
+              "colour": "white",
+              "width": 2
+            },
+            {
+              "colour": "secondary",
+              "width": 5
+            }
+          ],
+          "sleeve": [
+            {
+              "colour": "secondary",
+              "width": 5
+            },
+            {
+              "colour": "white",
+              "width": 2
+            },
+            {
+              "colour": "secondary",
+              "width": 5
+            }
+          ],
+          "shoulders": {
+            "style": "yoke",
+            "colour": "secondary"
+          },
+          "collar": {
+            "style": "laceUp",
+            "colour": "secondary"
+          },
+          "cuffs": "secondary",
+          "socks": {
+            "base": "primary",
+            "stripes": [
+              {
+                "colour": "secondary",
+                "width": 8
+              },
+              {
+                "colour": "white",
+                "width": 3
+              },
+              {
+                "colour": "secondary",
+                "width": 8
+              }
+            ]
+          },
+          "numbers": {
+            "font": "serif",
+            "fill": "white",
+            "outline": "secondary"
+          },
+          "name": {
+            "font": "block",
+            "fill": "secondary"
+          },
+          "pants": "primary",
+          "helmet": "primary",
+          "gloves": "primary"
+        },
+        "away": {
+          "base": "white",
+          "hem": [
+            {
+              "colour": "primary",
+              "width": 8
+            },
+            {
+              "colour": "secondary",
+              "width": 4
+            }
+          ],
+          "sleeve": [
+            {
+              "colour": "primary",
+              "width": 8
+            },
+            {
+              "colour": "secondary",
+              "width": 4
+            }
+          ],
+          "shoulders": {
+            "style": "yoke",
+            "colour": "primary"
+          },
+          "collar": {
+            "style": "laceUp",
+            "colour": "primary"
+          },
+          "cuffs": "primary",
+          "numbers": {
+            "font": "serif",
+            "fill": "primary",
+            "outline": "secondary"
+          }
+        },
+        "third": {
+          "base": "#E9DFC4",
+          "pattern": {
+            "style": "chestBand",
+            "colour": "#7A1F1F",
+            "trim": "#2B2B2B"
+          },
+          "hem": [],
+          "sleeve": [
+            {
+              "colour": "#7A1F1F",
+              "width": 6
+            },
+            {
+              "colour": "#2B2B2B",
+              "width": 3
+            },
+            {
+              "colour": "#7A1F1F",
+              "width": 6
+            }
+          ],
+          "shoulders": {
+            "style": "none"
+          },
+          "collar": {
+            "style": "crew",
+            "colour": "#7A1F1F"
+          },
+          "socks": {
+            "base": "#7A1F1F",
+            "stripes": [
+              {
+                "colour": "#E9DFC4",
+                "width": 6
+              }
+            ]
+          },
+          "numbers": {
+            "font": "block",
+            "fill": "#2B2B2B"
+          },
+          "pants": "#4A3626",
+          "helmet": "#7A1F1F",
+          "gloves": "#4A3626",
+          "patch": "none"
+        },
+        "thirdNights": "often"
+      }
     },
     "WPT": {
       "primary": "#007A78",
-      "secondary": "#F2F2F2"
+      "secondary": "#F2F2F2",
+      "uniforms": {
+        "third": {
+          "base": "#0B3B4A",
+          "hem": [],
+          "sleeve": [],
+          "numbers": {
+            "font": "angular",
+            "fill": "#F2F2F2"
+          },
+          "pants": "#0B3B4A",
+          "helmet": "#0B3B4A",
+          "sheet": "sheets/westpoint-third.png"
+        }
+      }
     }
   }
 }

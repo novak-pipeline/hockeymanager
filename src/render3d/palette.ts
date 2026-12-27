@@ -53,7 +53,7 @@ export function kitFromArt(art: TeamKitArt): Kit {
     numberOutline: k.numbers.outline ?? (luminance(k.numbers.fill) > 0.5 ? shade(k.body, 0.5) : WHITE),
     pants: k.pants,
     helmet: k.helmet,
-    gloves: k.pants === 0xffffff ? k.helmet : k.pants,
+    gloves: k.gloves ?? (k.pants === 0xffffff ? k.helmet : k.pants),
     socks: k.socks.base,
     art,
   }

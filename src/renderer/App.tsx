@@ -11,6 +11,8 @@ import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, sav
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { RosterEditorScreen } from './screens/RosterEditorScreen'
+import { UniformEditorScreen } from './screens/UniformEditorScreen'
+import { loadUniforms } from './lib/uniforms'
 import { LeagueRulesScreen } from './screens/LeagueRulesScreen'
 import { canSetGames, type CareerRules } from '@data/careerRules'
 import { RosterEdit } from '@data/rosterEdit'
@@ -123,7 +125,7 @@ import { ENGINE_SHARE, MatchLoading, openingFromContext, openingFromDashboard, t
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
-type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'rules' | 'fantasy' | 'shell'
+type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'uniforms' | 'rules' | 'fantasy' | 'shell'
 
 /** The front end's loading card stays up at least this long, so a fast hop
  *  reads as a beat (the contract going through) rather than a flicker. */
@@ -228,6 +230,7 @@ export function App(): JSX.Element {
     })
     // Discover available mods (non-blocking; silently empty on browser/no-mod)
     void listMods().then((mods) => setAvailableMods(mods))
+    void loadUniforms()
     // Read the saves so the title screen can offer Continue (a dev reload or a
     // restart drops you back into your game, not a blank new one) and so Load
     // has a list to show.
@@ -243,6 +246,7 @@ export function App(): JSX.Element {
 
   /** The Mods screen changed what runs: re-read the database list, drop a pick that is gone. */
   const refreshMods = (): void => {
+    void loadUniforms()
     void listMods().then((mods) => {
       setAvailableMods(mods)
       setSelectedModId((id) => (id && !mods.some((m) => m.id === id) ? '' : id))
@@ -443,8 +447,10 @@ export function App(): JSX.Element {
               onBack={() => setPhase(modsBack)}
               backLabel={modsBack === 'setup' ? t('common.back') : t('common.mainMenu')}
               onChanged={refreshMods}
+              onUniforms={() => setPhase('uniforms')}
             />
           )}
+          {phase === 'uniforms' && <UniformEditorScreen backLabel={t('mods.title')} onBack={() => setPhase('mods')} />}
           {phase !== 'shell' && <ChoiceDialogHost />}
           {phase === 'picking' && (
             <ClubPickerScreen

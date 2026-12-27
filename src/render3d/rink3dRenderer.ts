@@ -24,6 +24,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { type MatchTimeline, type PosSnapshot } from '@render2d/timeline'
+import { madePicture, readyPictures } from '@render2d/clubArt/customUniforms'
 import type { MatchRenderer, MatchView, RinkColors, PlayerLabels } from '@render2d/rendererContract'
 import type { GameEvent, GameStream, PlayerId } from '@domain'
 import { boxSchedule, boxPose, crossing, toBox, type Stay } from './penaltyBox'
@@ -2417,6 +2418,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     await step('models', 0)
     if (o.athletes === 'owner' || o.athletes === 'auto') await inst.loadOwner()
     await step('models', 0.6)
+    // (a made uniform's painted sheets, unpacked before the sweaters are painted)
+    if (colors) await readyPictures([colors.homeKit?.kit, colors.awayKit?.kit])
     inst.assets = o.athletes !== 'procedural' ? await loadAthleteAssets() : null
     // hit physics needs the authored clips' hit reactions to blend over
     // (dev A/B: the viewer-truth runner can switch it off to measure the clip-only baseline)
@@ -4682,6 +4685,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       for (const p of this.allPoses()) p.rig.kit = p.team === 'home' ? this.homeKit : this.awayKit
       for (const f of this.benchFigs()) if (f.rig.kit !== COACH_KIT) f.rig.kit = f.team === 'home' ? this.homeKit : this.awayKit
       this.batch.applyColors()
+      // (another club's painted sheet may still be packed: its men are painted again when it is open)
+      const kits = [colors.homeKit?.kit, colors.awayKit?.kit]
+      if (kits.some((k) => k?.sheet && !madePicture(k.sheet))) void readyPictures(kits).then(() => {
+        if (!this.renderer.domElement.isConnected || this.colors !== colors) return
+        this.ownerPainter?.forget()
+        for (const p of this.allPoses()) this.paintSlot(p)
+      })
     }
     if (labels) {
       this.labels = labels

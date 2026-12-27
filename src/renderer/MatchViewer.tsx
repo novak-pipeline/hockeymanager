@@ -5,7 +5,7 @@ import {
   generateCommentary,
   type CommentaryLine,
 } from '@render2d'
-import type { MatchRenderer, RinkColors, PlayerLabels } from '@render2d'
+import type { MatchRenderer, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
 import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
 import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
@@ -62,7 +62,7 @@ import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/Sto
 import { FEED_KEEP, LiveFeed } from './components/matchday/LiveFeed'
 import { WarmCards } from './components/broadcast/WarmCards'
 import { MatchLoading, openingFromContext } from './components/broadcast/MatchLoading'
-import { darkJersey, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
+import { discColours, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
 import { WATCH_MODES } from './lib/watchModes'
 import { breathe, CREATED, type OpeningStep } from '@render3d/opening'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
@@ -292,8 +292,6 @@ function findGoalEventAt(
   return best
 }
 
-/** The away team always wears white (slightly off-white for contrast on ice). */
-const AWAY_WHITE = 0xf4f5f7
 /** Absolute game seconds → "P2 12:34" countdown label (for the FF clock spin). */
 function _absToClock(absT: number): string {
   const period = absT < 3600 ? Math.floor(absT / 1200) + 1 : 4
@@ -654,7 +652,7 @@ export function MatchViewer(props: {
       const p = bctx.players[id]
       if (!p?.faceId) continue
       // (a man back in his old building is on its board in its sweater)
-      const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
+      const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName, game.homeAbbr)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName, game.awayAbbr)] as const
       void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
     }
   }, [game, bctx])
@@ -770,10 +768,7 @@ export function MatchViewer(props: {
     // tell apart on the ice. If the home club's primary is itself very light,
     // fall back to its secondary (or a default navy) so home stays distinct
     // from the white away side.
-    const colors: RinkColors = {
-      home: darkJersey(game.homeColors.primary, game.homeColors.secondary),
-      away: AWAY_WHITE,
-    }
+    const colors = discColours(game)
     const colors3d = matchColours(game)
 
     kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }

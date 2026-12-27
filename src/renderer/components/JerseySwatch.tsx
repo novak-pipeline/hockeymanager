@@ -9,6 +9,7 @@ import type { ClubIdentity, KitSpec } from '@domain/clubIdentity'
 import { crestArt, type CrestArt } from '@render2d/clubArt/crest'
 import { crestKeyline, NUMBER_FONTS, resolveKit, type ResolvedBand, type ResolvedKit } from '@render2d/clubArt/kit'
 import { bodyShapes, sleeveCloth, CHECK_CM } from '@render2d/clubArt/pattern'
+import { sheetLook } from '@render2d/clubArt/customUniforms'
 import { cssHex, type ClubPalette } from '@render2d/clubArt/colour'
 
 /* ── sweaters ─────────────────────────────────────────────────────────────── */
@@ -31,8 +32,8 @@ const SLEEVE_OFFSET = 7
 /** Swatch body: side seams at x 31 / 89, hem at y 104, collar at y 14. */
 const bodyPath = (pts: Array<[number, number]>): string => `M${pts.map(([x, y]) => `${(60 + x * 29).toFixed(2)} ${(104 - y * 90).toFixed(2)}`).join(' L')} Z`
 
-function sleeveBandPolys(bands: ResolvedBand[]): Array<{ d: string; hex: number }> {
-  let t = SLEEVE_OFFSET
+function sleeveBandPolys(bands: ResolvedBand[], from = SLEEVE_OFFSET): Array<{ d: string; hex: number }> {
+  let t = from
   const [ux, uy] = AXIS
   const nx = -uy
   const ny = ux
@@ -121,6 +122,8 @@ export function JerseySwatch({ kit, view = 'front', crest, number = 17, gear = f
   const font = NUMBER_FONTS[kit.numbers.font]
   const cloth = sleeveCloth(kit)
   const keyline = crestKeyline(kit)
+  const painted = sheetLook(kit.sheet)
+  const sleeve = [...(kit.cuffs !== undefined ? sleeveBandPolys([{ hex: kit.cuffs, width: 11 }], -3) : []), ...sleeveBandPolys(kit.sleeve)]
   const H = gear ? 140 : 110
   return (
     <svg viewBox={`0 0 120 ${H}`} width={size} height={(size * H) / 120} role="img" aria-label={title ?? 'sweater'} style={{ display: 'block', ...style }}>
@@ -140,13 +143,14 @@ export function JerseySwatch({ kit, view = 'front', crest, number = 17, gear = f
         <rect x={0} y={0} width={120} height={110} fill={cssHex(kit.body)} />
         <g clipPath={`url(#${clipBody})`}>
           {bodyShapes(kit, view, 90 / CM).map((b, i) => <path key={i} d={bodyPath(b.pts)} fill={cssHex(b.hex)} />)}
+          {painted && <image href={view === 'back' ? painted.backUrl : painted.frontUrl} x={31} y={14} width={58} height={90} preserveAspectRatio="none" />}
         </g>
         <g clipPath={`url(#${clipSl})`}>
           {cloth.hex !== kit.body && <rect x={0} y={0} width={120} height={110} fill={cssHex(cloth.hex)} />}
           {cloth.check !== undefined && <rect x={0} y={0} width={120} height={110} fill={`url(#jcheck${uid})`} />}
-          {sleeveBandPolys(kit.sleeve).map((b, i) => <path key={i} d={b.d} fill={cssHex(b.hex)} />)}
+          {sleeve.map((b, i) => <path key={i} d={b.d} fill={cssHex(b.hex)} />)}
           <g transform="translate(120 0) scale(-1 1)">
-            {sleeveBandPolys(kit.sleeve).map((b, i) => <path key={i} d={b.d} fill={cssHex(b.hex)} />)}
+            {sleeve.map((b, i) => <path key={i} d={b.d} fill={cssHex(b.hex)} />)}
           </g>
         </g>
         {shoulders && <path d={shoulders} fill={cssHex(kit.shoulders.hex)} />}

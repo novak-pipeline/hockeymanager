@@ -4,8 +4,7 @@
  * the first second. One picture at a time, drawn off the page and moved into the match screen when that opens; let go if it never does.
  */
 import type { RinkColors } from '@render2d'
-import { teamKitArt } from '@render2d/clubArt/kit'
-import { liveIdentity } from '@render2d/clubArt/liveIdentity'
+import { discColour, dressGame, type Dressed } from '@render2d/clubArt/gameKits'
 import { preloadMatchModels, Rink3dRenderer } from '@render3d'
 import { OpeningCancelled, type OpeningStep } from '@render3d/opening'
 import type { MatchClubs } from '@engine/career/career'
@@ -30,12 +29,23 @@ export function darkJersey(primary: number, secondary: number): number {
   return DEFAULT_HOME_DARK
 }
 
+const sweatersOf = (g: MatchClubs): { home?: Dressed; away?: Dressed } => dressGame(
+  { name: g.homeName, abbr: g.homeAbbr, colors: g.homeColors, identity: g.homeIdentity },
+  { name: g.awayName, abbr: g.awayAbbr, colors: g.awayColors, identity: g.awayIdentity }, g.night)
+
+const AWAY_WHITE = 0xf4f5f7
+/** The 2D rink's two discs: a dark home side and white visitors, or the sweaters themselves on a night they wear others. */
+export function discColours(g: MatchClubs): RinkColors {
+  const { home, away } = sweatersOf(g)
+  return { home: discColour(home, darkJersey(g.homeColors.primary, g.homeColors.secondary), 'home'), away: discColour(away, AWAY_WHITE, 'away') }
+}
+
 /**
  * What both clubs wear in the 3D picture. It dresses the away side itself (white sweater, team-colour stripes and
  * numbers — palette.kitFor): it needs the away CLUB's colour, not white, or away kits came out all-white.
  */
 export function matchColours(g: MatchClubs): RinkColors {
-  const home = liveIdentity(g.homeIdentity, g.homeName), away = liveIdentity(g.awayIdentity, g.awayName)
+  const { home, away } = sweatersOf(g)
   const club = (c: MatchClubs['homeColors']): number[] => [c.primary, c.secondary, ...(c.tertiary !== undefined ? [c.tertiary] : [])]
   return {
     home: darkJersey(g.homeColors.primary, g.homeColors.secondary),
@@ -44,9 +54,9 @@ export function matchColours(g: MatchClubs): RinkColors {
     awayName: g.awayName,
     homeClub: club(g.homeColors),
     awayClub: club(g.awayColors),
-    // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
-    ...(home ? { homeKit: teamKitArt(home, g.homeColors, 'home', g.homeAbbr) } : {}),
-    ...(away ? { awayKit: teamKitArt(away, g.awayColors, 'away', g.awayAbbr) } : {}),
+    // clubs with an identity wear their own sweaters, the ones the night asks for (gameKits.ts)
+    ...(home ? { homeKit: home.art } : {}),
+    ...(away ? { awayKit: away.art } : {}),
   }
 }
 
