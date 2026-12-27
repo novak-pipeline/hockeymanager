@@ -11,7 +11,12 @@ import { withWeb } from './goalieWeb'
 import { stiffPads } from './goaliePads'
 
 /** How far his sweater's body and sleeves are let out over the padding (ft), the hem more, or he is a barrel; how much of the front hem hangs from his belly instead of his hips (share); and what is drawn in: his upper arms, or they are a strongman's; his legs inside the pads, his skull inside the mask, his forearms inside blocker and catcher (shares). */
-export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.95, breast: 0.85, sleeve: 0, arm: 0, hips: 0.2, thigh: 0.42, shin: 0.45, sock: 0.92, skull: 0.3, cuff: 0.12 }
+export const GOALIE_FIT = { body: 0.045, hem: 0.05, belly: 0.95, breast: 0.85, sleeve: 0, arm: 0, hips: 0.2, shin: 0.45, sock: 0.92, skull: 0.3, cuff: 0.12 }
+
+/** His pants are a goalie's: thick, square and wide, open over the tops of the pads. How far each side of a leg stands out from
+ *  its middle against a skater's (outside, inside, front, back), the seat's width,
+ *  and all round at the open end (`knee`), which tucks in behind the pad or it comes out through its face in a butterfly. */
+export const GOALIE_PANTS = { out: 1.6, in: 1.08, front: 0.9, back: 1.4, seat: 1.14, knee: 0.6 }
 
 /** Which points of a run of triangles to keep, by a test on all three corners. */
 export function pick(start: number, count: number, keep: (i: number) => boolean): number[] {
@@ -143,17 +148,20 @@ function drawIn(position: Float32Array, own: Float32Array, cloth: number, head: 
       for (const c of [1, 2]) position[i * 3 + c]! += (elbow[c]! + (wrist[c]! - elbow[c]!) * t - position[i * 3 + c]!) * by
       continue
     }
-    const y = position[i * 3 + 1]!, side = Math.sign(position[i * 3]!) || 1
-    // at the hips toward the middle of him, or in his crouch the front of the pants comes out over the hem
-    const seat = GOALIE_FIT.hips * ease(2.5, 3.2, y)
-    position[i * 3]! *= 1 - seat * 0.6
-    position[i * 3 + 2]! += (-0.06 - position[i * 3 + 2]!) * seat
+    const y = position[i * 3 + 1]!, side = Math.sign(position[i * 3]!) || 1, x = position[i * 3]! * side, z = position[i * 3 + 2]!, isSock = own[i * 2 + 1]! < 0.5
+    if (!isSock && y > 1.7) {
+      const P = GOALIE_PANTS, leg = 1 - ease(2.6, 3.3, y), seat = 1 - leg, full = ease(1.8, 2.6, y), by = (to: number): number => P.knee + (to - P.knee) * full
+      // (at the hips the front goes back a little, or in his crouch the pants come out over the hem)
+      const wide = (x - 0.36) * by(x > 0.36 ? P.out : P.in) + 0.36, deep = (z + 0.06) * by(z > -0.06 ? P.front : P.back) - 0.06
+      position[i * 3] = side * (wide * leg + x * P.seat * seat)
+      position[i * 3 + 2] = deep * leg + (z > -0.06 ? z + (-0.06 - z) * GOALIE_FIT.hips : z) * seat
+      continue
+    }
     // lower down toward the middle of his leg
     // (the top of his sock well inside his pants: the pad no longer covers his knee, and white came through them when it bent)
-    const sock = own[i * 2 + 1]! < 0.5 ? (GOALIE_FIT.sock - GOALIE_FIT.shin) * ease(1.45, 1.75, y) : 0
-    const by = sock > 0 ? GOALIE_FIT.shin + sock : y > 1.7 ? GOALIE_FIT.thigh * (1 - ease(2.5, 3.3, y)) : GOALIE_FIT.shin
+    const by = GOALIE_FIT.shin + (isSock ? (GOALIE_FIT.sock - GOALIE_FIT.shin) * ease(1.45, 1.75, y) : 0)
     position[i * 3]! += (side * 0.36 - position[i * 3]!) * by
-    position[i * 3 + 2]! += (-0.06 - position[i * 3 + 2]!) * by
+    position[i * 3 + 2]! += (-0.06 - z) * by
   }
   for (let i = head.start; i < head.start + head.count; i++) {
     const y = position[i * 3 + 1]!, z = position[i * 3 + 2]!

@@ -76,3 +76,16 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - Steam store page: YES (running).
 - Handshakes do not clasp, hands in celebrations twisted or backwards: running (Cup agent, round three).
 - 3D faces / face generation: Max asks when. NEXT free agent slot, before the expansion mode: pilot of eight men whose 3D face is the face on the portrait; then the pool.
+
+## Max while playing, 27 December ~15:00
+
+- "afilliate clubs (one below our ahl team)": running (agent a33444, docs/handoff/ECHL-AFFILIATES.md).
+- "right now for in the system it suggests only one college for every prosepect": DONE. It was the same school for everybody: one school a league, and the strongest always won. Each kid now hears from two to four schools of his own; a summer already saved is widened on loading, the GM's pick stays.
+- "That takes your outstanding performance bonuses past the $9.3M cushion, i cant give entry level deals because of t his": DONE. Bonuses never block a signing now, the offer warns; the bill (what big-club kids earn past the ceiling) already lands on next season.
+- "and we need work on retired players transitioning to staff": running (agent a6786d, docs/handoff/RETIREES-TO-STAFF.md).
+- The doubled pick: the save's draft was run (autosave 14:57) before the heal could go in, so the extra picks were used. Nothing to heal any more.
+- 2025-26 season for the mod: numbers fetched (K:/nhl-data/landings-2026-12), scripts/dev/mod-refresh/history2025.py writes it; ready in K:/nhl-data/mod-2025/database.json, goes in after a check in the game.
+- "crosby retired but i didnt see the penguins retire his number": the club waited for the rollover to say it. It now comes with the retirement (and on loading a summer save), his last season in the numbers; banner at the home opener as before.
+- 27 Dec, later: "lets delay the soccer league style features for now": no more work on promotion/relegation (draft order without a lottery, no-draft academies, buying and selling players). What is already in stays as an optional rule. Do not start it again until Max asks.
+- "the goalies pants (beneath pads) look like they need to be fixed they look too skinny": done, 49d726c5.
+- Steam page: may lead with the 3D game, YES ("yes the 3d is good enough to show now, but we need variations with the faces on the models / the face generator for new gens / fictional players sorted"). Faces are the top job; the final Steam pictures and trailer wait for them.

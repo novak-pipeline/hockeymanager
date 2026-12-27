@@ -66,6 +66,22 @@ describe('the rules', () => {
   })
 })
 
+describe('college recruiting', () => {
+  it('a kid hears from more than one school, and no school is on every list', () => {
+    const lists = all.map(({ p, from }) => offersFor({ p, from, clubs, signed: false }).filter((o) => o.kind === 'college')).filter((x) => x.length > 0)
+    expect(lists.length).toBeGreaterThan(20)
+    expect(lists.filter((x) => x.length >= 2).length / lists.length).toBeGreaterThan(0.85)
+    for (const x of lists) { expect(x.length).toBeLessThanOrEqual(4); expect(new Set(x.map((o) => o.teamId)).size).toBe(x.length) }
+    const top = new Map<string, number>(), some = new Map<string, number>()
+    for (const x of lists) {
+      top.set(x[0]!.teamId, (top.get(x[0]!.teamId) ?? 0) + 1)
+      for (const o of x) some.set(o.teamId, (some.get(o.teamId) ?? 0) + 1)
+    }
+    expect(Math.max(...some.values()) / lists.length).toBeLessThan(0.4)
+    expect(Math.max(...top.values()) / lists.length).toBeLessThan(0.3)
+  })
+})
+
 describe('the GM has a say, not a vote', () => {
   it('turns a close call and not a clear one', () => {
     const close = [offer('a', 1.0), offer('b', 0.8)]
@@ -103,6 +119,17 @@ describe('a summer in a career', () => {
     expect(c.adviseProspect(plan.playerId, second.teamId).ok).toBe(true)
     const again: any = Career.fromSnapshot(JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-07-02T00:00:00.000Z'))))
     expect(again.prospectSummer.plans[0].advice).toBe(second.teamId)
+
+    // A save from when one school rang everybody: each kid gets his own list, the GM's pick stays on it.
+    const old: any = JSON.parse(JSON.stringify(c.exportSnapshot('t', '2026-07-02T00:00:00.000Z')))
+    const school = clubs.find((x) => x.kind === 'college')!
+    const kid = old.prospectSummer.plans.find((x: any) => x.offers.some((o: any) => o.kind === 'college'))
+    kid.offers = [...kid.offers.filter((o: any) => o.kind !== 'college'), { ...offer(school.team.id as string, 9), kind: 'college' }]
+    kid.advice = school.team.id
+    const wide: any = Career.fromSnapshot(old)
+    const now = wide.prospectSummer.plans.find((x: any) => x.playerId === kid.playerId)
+    expect(now.offers.filter((o: any) => o.kind === 'college').length).toBeGreaterThan(1)
+    expect(now.offers.some((o: any) => o.teamId === kid.advice)).toBe(true)
 
     // The season turns.
     const size = (key: string): number => comps.filter((k: any) => canonicalLeagueKey(k.abbrev, k.name) === key)
