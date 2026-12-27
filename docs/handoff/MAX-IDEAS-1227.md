@@ -8,7 +8,7 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - [ ] L2 "also the team that won had traded away their pick to me so it should be me (from that team)."
 - [ ] L3 "the board extended my contract without even talking to me or giving the player the option to decline or negotiate their contract"
   (the mail: "The board has extended your contract: 3 more years at $2.3 million a season. Your clauses carry over.")
-- [ ] C1 "Card value shouldn't go down if a player declines over time" (Crosby 2028-29 Silver Holo: 69, was 230 the day it was printed).
+- [x] C1 (in the base) "Card value shouldn't go down if a player declines over time" (Crosby 2028-29 Silver Holo: 69, was 230 the day it was printed).
   "especially if they had a great career, it should be based on their career (how much they won, points)"
 - [ ] S1 "stick glitch sometimes detaches / floats during faceoffs"
 - [ ] H1 "Hall of fame, history, actual historical stats from this database, information, and the bio writing all needs work"

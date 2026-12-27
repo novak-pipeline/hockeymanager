@@ -14,6 +14,7 @@ import { useClient } from '../../hooks/useSim'
 import { HIGHLIGHT_CAMERAS, readHighlightCamera, writeHighlightCamera, type HighlightCamera } from '../../lib/matchCamera'
 import { Icon } from '../primitives'
 import { Icons } from '../icons'
+import { partsLength } from '@engine/highlights/parts'
 import { ClipStage } from './clipStage'
 import { HelmetOptions } from './MyReplays'
 import { t } from '../../i18n'
@@ -127,7 +128,7 @@ function ClipView({ clip, onLooped }: { clip: HighlightClip; onLooped?: (() => v
   const [err, setErr] = useState<string | null>(null)
   const looped = useRef(onLooped)
   looped.current = onLooped
-  const len = Math.max(0.1, clip.to - clip.from)
+  const len = Math.max(0.1, clip.parts?.length ? partsLength(clip.parts) : clip.to - clip.from)
   const camRef = useRef(cam)
   camRef.current = cam
 

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three'
 import { FAN_GLSL, moreOf, type CrowdPerson, WALKER, STAIRS } from './crowdImpostor'
-import { FAN_LIGHT, HEAD_TURN, kindOf, lightIndex, OUT_FT, PAINT, PEOPLE_POSES, personGeometry, poseIx, type PeopleTables, type PersonColours, TABLES } from './people'
+import { FAN_LIGHT, FAN_SKIN, HAIR_LIFT, HEAD_TURN, kindOf, lightIndex, OUT_FT, PAINT, PEOPLE_POSES, personGeometry, poseIx, type PeopleTables, type PersonColours, TABLES } from './people'
 import { drawLogo, type LogoImage } from './textures'
 
 /**
@@ -284,8 +284,31 @@ const VERTEX = `
   gl_Position = projectionMatrix * mvPosition;
   if (!held || here < 0.02 || (aMore.x < 0.0 && (fanGone(aMore) || nearRowHidden(a, fwd, uCamPos)))) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`
 
+/**
+ * What a face has only when the lens is near it (nothing of this is on a head under about 45 px, so nothing flickers far off): the forms
+ * the mesh is too coarse for, as heights (ft), and skin that is not one colour. p: the resting head (people.ts), y 5.1 at the chin to 5.8.
+ */
+const FACE_NEAR = `
+float dent(vec2 p, vec2 at, vec2 size) { vec2 q = (p - at) / size; return exp(-dot(q, q)); }
+float soft3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  #define H3(o) fract(sin(dot(i + o, vec3(12.99, 78.23, 37.72))) * 43758.55)
+  return mix(mix(mix(H3(vec3(0,0,0)), H3(vec3(1,0,0)), f.x), mix(H3(vec3(0,1,0)), H3(vec3(1,1,0)), f.x), f.y), mix(mix(H3(vec3(0,0,1)), H3(vec3(1,0,1)), f.x), mix(H3(vec3(0,1,1)), H3(vec3(1,1,1)), f.x), f.y), f.z); }
+float faceForm(vec3 r, float man) {
+  vec2 p = vec2(abs(r.x), r.y);
+  float h = -0.010 * dent(p, vec2(0.05, 5.545), vec2(0.022, 0.03));                          // beside the root of the nose
+  h += 0.007 * dent(p, vec2(0.098, 5.533), vec2(0.045, 0.017)) + 0.006 * man * dent(p, vec2(0.1, 5.592), vec2(0.06, 0.014)); // the lid's ball, the brow
+  h -= 0.006 * dent(p, vec2(0.1, 5.492), vec2(0.05, 0.012));                                 // under the eye
+  h += 0.006 * dent(p, vec2(0.03, 5.408), vec2(0.014, 0.012));                               // the wings of the nose
+  h += 0.006 * dent(p, vec2(0.018, 5.334), vec2(0.036, 0.009)) + 0.008 * dent(p, vec2(0.0, 5.298), vec2(0.044, 0.011)) - 0.006 * dent(p, vec2(0.0, 5.3165), vec2(0.07, 0.0045)); // lips
+  h -= 0.004 * dent(p, vec2(0.0, 5.362), vec2(0.008, 0.016)) + 0.006 * dent(p, vec2(0.0, 5.272), vec2(0.045, 0.01)); // the groove over them, the fold over the chin
+  h -= 0.004 * exp(-pow((p.x - 0.072 - 0.4 * (5.4 - p.y)) / 0.011, 2.0)) * smoothstep(5.27, 5.31, p.y) * smoothstep(5.43, 5.39, p.y); // nose to mouth
+  return h * step(0.05, r.z);
+}`
+
 const FRAGMENT_HEAD = `#include <common>
 ${FAN_LIGHT}
+${FAN_SKIN}
+${FACE_NEAR}
 uniform vec4 uKind;
 uniform float uBright;
 uniform vec3 uTint;
@@ -333,14 +356,36 @@ const FRAGMENT = `{
   vec3 f = vRest * 6.0 + vec3(vWho.y * 9.0);
   float wave = f.y * 1.7 + 1.6 * sin(f.x * 0.8 + 1.3 * sin(f.y * 0.5)) + f.z, crease = cos(wave) * (0.55 + 0.45 * sin(f.x * 0.7 - f.y * 0.4 + 2.0));
   n = normalize(n + cloth * crease * vec3(0.10, 0.17, 0.08));
-  vec3 eye = normalize(vEye), lit = fanLight(n, sky, vFwd, vHigh, vHow.z, vHow.w, 1.0 - abs(dot(n, eye)));
+  // a face near the lens: its forms, its skin, the wet of its eyes
+  float bare = clamp(m.y, 0.0, 1.0) * (1.0 - clamp((m.x + m.z) * 2.0, 0.0, 1.0)), fine = length(fwidth(vRest)), close = smoothstep(0.018, 0.007, fine);
+  bool face = vRegion > 5.5 && vRegion < 6.5;
+  float gloss = 0.0;
+  if (close > 0.0) {
+    float mottle = soft3(vRest * 38.0 + vWho.y * 50.0) * 0.6 + soft3(vRest * 95.0) * 0.4 - 0.5;
+    base *= 1.0 + close * bare * mottle * vec3(0.10, 0.17, 0.17);
+    // (worked out under brows, beard and eyes too: a slope is the difference with the pixel beside it, and one that was left out made black specks there)
+    if (face) {
+      float form = faceForm(vRest, girl > 0.5 ? 0.0 : 1.0) + 0.0012 * soft3(vRest * 150.0) * smoothstep(0.006, 0.0025, fine);
+      vec3 dx = -dFdx(vEye), dy = -dFdy(vEye), r1 = cross(dy, n), r2 = cross(n, dx);
+      float det = dot(dx, r1);
+      n = normalize(abs(det) * n - close * bare * (det < 0.0 ? -1.0 : 1.0) * (dFdx(form) * r1 + dFdy(form) * r2));
+      gloss = close * (0.5 * dent(vec2(abs(vRest.x), vRest.y), vec2(0.0, 5.43), vec2(0.03, 0.05)) + 0.35 * dent(vRest.xy, vec2(0.0, 5.68), vec2(0.13, 0.05)) + 0.3 * dent(vec2(abs(vRest.x), vRest.y), vec2(0.13, 5.46), vec2(0.05, 0.03)) + 0.35 * dent(vRest.xy, vec2(0.0, 5.3), vec2(0.04, 0.008)));
+    }
+  }
+  vec3 eye = normalize(vEye), lit = fanSkin(fanLight(n, sky, vFwd, vHigh, vHow.z, vHow.w, 1.0 - abs(dot(n, eye))), bare + ${HAIR_LIFT} * m.z * (1.0 - clamp(m.x + m.y, 0.0, 1.0)), n, vFwd, sky);
   // under lamps: cloth deeper where it turns from them; skin with blood in the shade's edge and a soft shine on brow, nose and cheek
   float up = dot(n, normalize(vFwd * 0.55 + vec3(0.0, 0.83, 0.0)));
   lit *= mix(1.0, 0.72 + 0.42 * smoothstep(-0.5, 0.8, up), cloth);
-  float bare = clamp(m.y, 0.0, 1.0);
   lit *= mix(vec3(1.0), vec3(1.10, 0.97, 0.93), bare * smoothstep(-0.7, 0.0, up) * (1.0 - smoothstep(0.0, 0.7, up)));
   float shine = pow(max(dot(n, normalize(normalize(vFwd * 0.55 + vec3(0.0, 0.83, 0.0)) + eye)), 0.0), 14.0) * sky;
-  diffuseColor.rgb = (base * lit + bare * shine * 0.10 * uHouse.x * (1.0 - uPre.x)) * uTint * uBright * vHow.y;
+  float wet = 0.0;
+  if (face && close > 0.0 && vGaze.z < 0.5 && vRest.z > 0.08) {
+    // (the lamps in his eye: one small point, on the side they hang)
+    float half1 = vRest.x < 0.0 ? -1.0 : 1.0;
+    vec2 e = vec2(abs(vRest.x) - 0.098 - 0.019 * vGaze.x * half1, vRest.y - 5.5305 - 0.006 * vGaze.y);
+    wet = close * (1.0 - smoothstep(0.0025, 0.0055, length(e - vec2(0.005 * half1 * vSide, 0.006))));
+  }
+  diffuseColor.rgb = (base * lit + wet * 0.55 * uHouse.x * (1.0 - uPre.x) + bare * shine * (0.10 + 0.22 * gloss) * uHouse.x * (1.0 - uPre.x)) * uTint * uBright * vHow.y;
   // the phone's screen, and its light when the house is down
   diffuseColor.rgb += glow * vec3(0.32, 0.38, 0.46) + (vRegion > 7.5 && vRegion < 8.5 ? (1.0 - glow) * step(0.01, uPhones) * vec3(1.6, 1.7, 1.8) * step(length(vRest.xy - vec2(4.07, 0.17)), 0.05) : vec3(0.0));
 }`

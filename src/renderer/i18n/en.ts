@@ -780,6 +780,8 @@ export const en = {
   'highlights.loading': 'Cutting the tape…',
   'highlights.reenacted': 'Re-created from the game sheet: the men and the moment are right, the play is the engine\'s.',
   'highlights.realTape': 'From the game you watched.',
+  'highlights.goalOf': 'Goal {n} of {of}',
+  'highlights.hats': 'The hats',
   'highlights.noTape': 'No tape of this one. A man on the sheet has left the league, or no re-creation matched the sheet.',
   'highlights.play': 'Play',
   'highlights.pause': 'Pause',

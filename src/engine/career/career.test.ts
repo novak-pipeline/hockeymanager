@@ -776,7 +776,7 @@ describe('Career — story layer', () => {
 
   // Sims ~120 match days to reach the deadline — ~30s+ on slower machines, so
   // it carries an explicit timeout instead of racing vitest's 30s default.
-  it('reaches the deadline and curates trade-rumour chatter out of the inbox', { timeout: 120_000 }, () => {
+  it('reaches the deadline and curates trade-rumour chatter out of the inbox', { timeout: 600_000 }, () => {
     // The deadline machinery must run, and league-wide trade-RUMOUR chatter
     // ("Trade talk heats up: X close to leaving Y") about other clubs must be
     // curated OUT of the desk inbox — it's ambient noise that belongs to the

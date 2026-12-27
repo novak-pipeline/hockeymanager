@@ -20,7 +20,7 @@
  * archive), and injuries suffered. Pure given inputs + seeds.
  */
 import type { IntlDecline, IntlEventKind, IntlEventRecord, IntlPlayerLine, IntlRecordGame, Player, PlayerId, Team, TeamId, TeamTactics } from '@domain'
-import { asTeamId } from '@domain'
+import { asPlayerId, asTeamId } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { repairLines } from '@engine/league/lineup'
 import { quickSimGame } from '@engine/quick/quickSim'
@@ -85,7 +85,7 @@ function nationalTeam(nation: string, roster: Player[], players: Map<PlayerId, P
     conferenceId: 'intl',
     divisionId: 'intl',
     roster: roster.map((p) => p.id),
-    lines: { forwards: [], defensePairs: [], goalies: [roster[0]!.id, roster[0]!.id], powerPlayUnits: [], penaltyKillUnits: [] },
+    lines: { forwards: [], defensePairs: [], goalies: [asPlayerId(''), asPlayerId('')], powerPlayUnits: [], penaltyKillUnits: [] },
     tactics: structuredClone(tactics),
     finances: { budget: 0, salaryCap: 0, capUsed: 0, revenue: 0 },
     staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] },

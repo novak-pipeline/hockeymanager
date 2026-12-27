@@ -7,7 +7,7 @@ import { BANNER_H, bannerAt, bannerHalf, bannerShots } from './bannerNight'
 const slot = { x: 95, y: 76, z: 100.5 }, LENGTHS: ShowLength[] = ['full', 'short', 'key']
 describe('banner night', () => {
   it.each(LENGTHS)('%s: it is part of every way of watching, in the dark after the lights', (l) => {
-    const names = runningOrder(l, false, true).map((p) => p.name)
+    const names = runningOrder(l, false, undefined, true).map((p) => p.name)
     expect(names[names.indexOf('banner') - 1]).toBe('lights')
     expect(runningOrder(l, false).map((p) => p.name)).toEqual(names.filter((n) => n !== 'banner'))
   })

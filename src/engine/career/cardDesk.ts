@@ -14,7 +14,7 @@ import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
 import type { PlayoffLine } from '@engine/story/hockeySoul'
 import {
-  FINISH_NAMES, TIER_NAMES, cardTrend, cardValue, finishOf, isRookieCard, cupGoalNote, debutNote, draftNote, findSpikes, foilNote, grantPack, markValues,
+  FINISH_NAMES, TIER_NAMES, bookValue, cardTrend, notePeaks, finishOf, isRookieCard, cupGoalNote, debutNote, draftNote, findSpikes, foilNote, grantPack, markValues,
   playoffNote, queueInsert, weightedOrder,
   type Card, type CardLine, type CardState, type CardWorld, type LegendPrint, type PackOrder, type PackTheme, type SealedPack, type ThemePick,
 } from './cardPacks'
@@ -229,9 +229,10 @@ function officePacks(d: CardDesk, items: readonly CollectibleItem[], mail: CardM
 function spikes(d: CardDesk, awards: ReadonlyArray<{ pid: string; award: string }>): CardMail[] {
   const { state: s, world: w } = d
   if (s.cards.length === 0) return []
+  notePeaks(s, w)
   const hits = findSpikes(s, w)
   if (hits.length === 0) return []
-  const top = Math.max(...s.cards.map((c) => cardValue(c, w.stature(c.pid), w.year)))
+  const top = Math.max(...s.cards.map((c) => bookValue(c, w)))
   return hits.map(({ card, from, to }) => {
     const award = awards.find((a) => a.pid === card.pid)?.award
     const live = w.facts(card.pid)
@@ -367,7 +368,7 @@ export function cardView(b: BinderSource, c: Card): CardView {
   const w = b.desk.world
   const leg = c.leg
   const legend = c.print === 'legend' || leg !== undefined || (c.print === 'auto' && c.age === undefined)
-  const value = cardValue(c, w.stature(c.pid), w.year)
+  const value = bookValue(c, w)
   const team = c.tid ? b.team(c.tid) : null
   const set = setOf(c)
   const lines: CardLineView[] = []

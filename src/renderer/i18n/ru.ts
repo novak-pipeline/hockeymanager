@@ -774,6 +774,8 @@ export const ru: PartialMessages = {
   'highlights.loading': 'Монтируем запись…',
   'highlights.reenacted': 'Воссоздано по протоколу матча: люди и момент верны, сам розыгрыш — от движка.',
   'highlights.realTape': 'Из матча, который вы смотрели.',
+  'highlights.goalOf': 'Гол {n} из {of}',
+  'highlights.hats': 'Кепки на льду',
   'highlights.noTape': 'Записи этого момента нет. Кто-то из протокола ушёл из лиги, или ни одна реконструкция не совпала с протоколом.',
   'highlights.play': 'Играть',
   'highlights.pause': 'Пауза',

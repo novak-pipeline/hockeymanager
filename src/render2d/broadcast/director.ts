@@ -342,9 +342,8 @@ export function directBroadcast(
   let show: BroadcastPlan['show']
   if (opts.presentation !== 'off' && opts.staged) {
     const length = opts.presentation === 'full' ? 'full' as const : 'short' as const, rookie = rookieOf(ctx), banner = bannerOf(ctx)
-    const cards = showGraphics(ctx, stream, length, stableSeed(ctx.gameKey))
-    show = { length, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), ...(banner ? { banner: true as const } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
-    const order = runningOrder(length, rookie !== null, !!banner)
+    const night = stableSeed(ctx.gameKey), cards = showGraphics(ctx, stream, length, night), order = runningOrder(length, rookie !== null, night, !!banner)
+    show = { length, order, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), ...(banner ? { banner: true as const } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
     say(pregame, 'pregame', 400, 'open.welcome', 'welcome', { priority: 2, maxLatencyMs: 2500 })
     for (const g of cards) overlay(pregame, 'pregame', Math.round(g.at * 1000), Math.round(g.hold * 1000), 2, g.data)
     pregameMs = Math.round((order[order.length - 1]?.to ?? 0) * 1000)

@@ -83,7 +83,7 @@ import {
   officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
-import { emptyCards, markCardsSeen, normalizeCards, openPack, type CardState } from './cardPacks'
+import { emptyCards, markCardsSeen, normalizeCards, openPack, repriceCards, type CardState } from './cardPacks'
 import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
@@ -101,7 +101,8 @@ import { agentSimGame } from '@engine/agent/agentSim'
 import { tenureOf, type TenureSeason } from '@engine/story/tenure'
 import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
 import { captionFor, top5Body, type CaptionNames } from '@engine/highlights/captions'
-import { reenact, type ReenactWant } from '@engine/highlights/reenact'
+import { reenact, type Reenacted, type ReenactWant } from '@engine/highlights/reenact'
+import { cutGoal, partsOf, periodSeconds, type Cut, type GoalTape } from '@engine/highlights/parts'
 import { PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, nextProspectPost, prospectGoals } from '@engine/highlights/prospects'
 import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
 import {
@@ -412,6 +413,7 @@ import {
 import {
   buildClubPosts,
   buildVoicePosts,
+  type VoicePost,
   clubAuthorFor,
   detectGmMoments,
   gmAuthorFor,
@@ -7776,6 +7778,13 @@ export class Career {
       year: this.year,
       day,
     })
+    // a hat trick somebody talks about comes with its clip: the same one the highlights account has
+    const clipOf = (post: VoicePost): string | undefined => {
+      if (!post.facts.kind.endsWith('.hatTrick') || post.playerId === undefined) return undefined
+      const e = events.find((x) => x.kind === 'hatTrick' && x.playerId === post.playerId)
+      const day0 = e?.day ?? day
+      return [...this.highlightDesk.moments].reverse().find((m) => m.playerId === post.playerId && m.tonight === 3 && m.year === this.year && Math.abs(m.day - day0) <= 1)?.id
+    }
     for (const post of [...posts, ...clubPosts]) {
       // A club account is an organisation, not a person: it is *supposed* to
       // post every transaction. Only the human voices go quiet for a fortnight.
@@ -7785,6 +7794,7 @@ export class Career {
       if (recentTexts.has(post.text)) continue
       recentByAuthor.set(post.authorId, day)
       recentTexts.add(post.text)
+      const clip = clipOf(post)
       this.feedPosts.unshift({
         id: `fp${this.feedCounter++}`,
         day,
@@ -7792,6 +7802,7 @@ export class Career {
         category: 'league',
         headline: `@${post.handle}`,
         body: post.text,
+        ...(clip ? { highlight: { kind: 'moment' as const, momentIds: [clip] } } : {}),
         read: true, // voices are feed flavour — the underlying event already mailed the GM
         ...(post.teamId !== undefined ? { teamId: post.teamId } : {}),
         ...(post.playerId !== undefined ? { playerId: post.playerId } : {}),
@@ -7994,7 +8005,7 @@ export class Career {
       if (ms[0]!.tape === 'real') {
         for (const m of ms) {
           const at = this.momentPlayT(res.stream, m)
-          if (at !== null) deskAddTape(desk, m.id, cutTape(res.stream, at, m.kind))
+          if (at !== null) deskAddTape(desk, m.id, m.goals ? this.hatTape(res.stream, m) ?? cutTape(res.stream, at, m.kind) : cutTape(res.stream, at, m.kind))
         }
       } else {
         deskAddGame(desk, gameKey, {
@@ -8016,6 +8027,30 @@ export class Career {
       desk.lastTop5 = key
     }
     this.attachMilestoneClips(today)
+  }
+
+  /** A hat trick off a watched game's tape: the third goal with the hats, and his others beside it. */
+  private hatTape(stream: GameStream, m: HighlightMoment): DeskTape | null {
+    const cuts = (m.goals ?? []).flatMap((g) => {
+      const at = this.momentPlayT(stream, { ...m, period: g.period, t: g.t })
+      return at === null ? [] : [{ n: g.n, ...cutGoal(stream, at, g.n, { hats: g.n === 3 }) }]
+    })
+    const third = cuts.find((c) => c.n === 3)
+    if (!third) return null
+    return { stream: third.stream, from: third.from, to: third.to, at: third.at, others: cuts.filter((c) => c !== third) }
+  }
+
+  /** His goals of a hat-trick night as one clip: those there is a tape of, in order, the hats after the third. */
+  private hatClip(m: HighlightMoment, caption: string, reenacted: boolean, cuts: ReadonlyArray<{ n: number } & Cut>): HighlightClip | null {
+    const tapes = cuts.flatMap((c): GoalTape[] => {
+      const g = m.goals?.find((x) => x.n === c.n)
+      return g ? [{ n: c.n, cut: c, period: g.period, t: g.t, periodS: periodSeconds(g.period, m.playoff), homeSide: m.homeSide, scoreAfter: g.scoreAfter }] : []
+    })
+    const main = cuts.find((c) => c.n === 3) ?? cuts[0]
+    if (!main || tapes.length === 0) return null
+    const { stream, from, to, at } = main
+    const clip = this.clipFrom(m.id, caption, reenacted, m.homeTeamId, m.awayTeamId, { stream, from, to, at }, m.playerId, cuts.flatMap((c) => (c === main ? [] : [c.stream])))
+    return { ...clip, parts: partsOf(tapes) }
   }
 
   /** Where a moment sits on its game's playback timeline (the event at its period and clock). */
@@ -8150,14 +8185,15 @@ export class Career {
   }
 
   /** The tape, names and kits a clip needs, from a cut. `homeIds` decides the sides when frames do not. */
-  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, subjectId?: string): HighlightClip {
+  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, subjectId?: string, more: readonly GameStream[] = []): HighlightClip {
     const home = new Set<string>()
-    for (const e of cut.stream) {
+    const all = more.length ? [cut.stream, ...more].flat() : cut.stream
+    for (const e of all) {
       if (e.type !== 'frame') continue
       for (const s of e.home) home.add(s.player as string)
       home.add(e.homeGoalie.player as string)
     }
-    const men = menOnTape(cut.stream)
+    const men = menOnTape(all)
     const names: Record<string, string> = {}
     const numbers: Record<string, number> = {}
     const hands: Record<string, 'L' | 'R'> = {}
@@ -8206,10 +8242,32 @@ export class Career {
     return clip
   }
 
-  private buildHighlightClip(momentId: string): HighlightClip | null {
+  /** The goals of a hat trick re-created so far, until its clip is put together (null: that one would not come). */
+  private readonly hatCuts = new Map<string, ({ n: number; fromPoint?: boolean } & Cut) | null>()
+
+  /**
+   * Re-creating a hat trick takes a few seconds, a goal at a time: does the next one and says whether there are more to do,
+   * so that whoever asks (the worker) can answer other questions in between. Then getHighlightClip.
+   */
+  warmHighlight(momentId: string): boolean {
+    const m = this.highlightClips.has(momentId) ? undefined : this.momentById(momentId)
+    if (!m?.goals || m.tape !== 'reenact') return false
+    const left = (): number => m.goals!.filter((x) => !this.hatCuts.has(`${m.id}:${x.n}`)).length
+    const was = left()
+    if (was === 0) return false
+    this.buildHighlightClip(momentId, true)
+    return left() < was && left() > 0
+  }
+
+  private momentById(momentId: string): HighlightMoment | undefined {
     const desk = this.highlightDesk
-    const m = desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
+    return desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
       ?? desk.kept?.moments.find((x) => x.id === momentId)
+  }
+
+  private buildHighlightClip(momentId: string, oneGoal = false): HighlightClip | null {
+    const desk = this.highlightDesk
+    const m = this.momentById(momentId)
     if (!m) return null
     // a prospect's caption reads his place on today's board, not the one when the goal went in
     let said = m
@@ -8221,7 +8279,9 @@ export class Career {
     const caption = this.leagueWords(captionFor(said, this.highlightNames()))
     let clip: HighlightClip | null = null
     const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
-    if (real) {
+    if (real?.others) {
+      clip = this.hatClip(m, caption, false, [{ n: 3, stream: real.stream, from: real.from, to: real.to, at: real.at }, ...real.others])
+    } else if (real) {
       clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real, m.playerId)
     } else if (m.tape === 'reenact') {
       const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey)
@@ -8248,9 +8308,27 @@ export class Career {
       const dressed = (l: Lines): PlayerId[] => [...new Set([...l.forwards.flat(), ...l.defensePairs.flat(), ...l.goalies].filter(Boolean))]
       const menH = dressed(g.home), menA = dressed(g.away)
       const thatNight = (t: Team, mine: PlayerId[], theirs: PlayerId[]): PlayerId[] => [...new Set([...mine, ...t.roster.filter((x) => !theirs.includes(x))])]
-      const r = reenact({ ...home, lines: g.home, roster: thatNight(home, menH, menA) }, { ...away, lines: g.away, roster: thatNight(away, menA, menH) }, this.resolve, want, {
-        seed: deriveSeed(this.seed, stableSeed(m.id)), goalies, playoff: g.playoff,
-      })
+      const again = (w: ReenactWant, id: string, loadFrom?: number): Reenacted | null =>
+        reenact({ ...home, lines: g.home, roster: thatNight(home, menH, menA) }, { ...away, lines: g.away, roster: thatNight(away, menA, menH) }, this.resolve, w, {
+          seed: deriveSeed(this.seed, stableSeed(id)), goalies, playoff: g.playoff, ...(loadFrom === undefined ? {} : { loadFrom }),
+        })
+      if (m.goals && want.kind === 'goal') {
+        // a hat trick: each of his goals from its own line on the sheet; one that will not come is left out
+        const base = want
+        for (const x of m.goals) {
+          const key = `${m.id}:${x.n}`
+          if (this.hatCuts.has(key)) continue
+          const r = again({ ...base, period: x.period, strength: x.strength, assists: x.assists }, key, 0) // (help from the first try: three to wait for, and it took a third of the tries: 82 against 225 for 16 goals)
+          this.hatCuts.set(key, r && { n: x.n, ...cutGoal(r.stream, r.at, x.n, { hats: x.n === 3, sheet: x }), ...(r.fromPoint ? { fromPoint: true } : {}) })
+          if (oneGoal) return null
+        }
+        const cuts = m.goals.flatMap((x) => this.hatCuts.get(`${m.id}:${x.n}`) ?? [])
+        for (const x of m.goals) this.hatCuts.delete(`${m.id}:${x.n}`)
+        const hat = this.hatClip(m, caption, true, cuts)
+        if (hat && cuts.some((c) => c.fromPoint)) hat.pointShot = true
+        return hat
+      }
+      const r = again(want, m.id)
       if (!r) return null
       clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind), m.playerId)
       if (r.fromPoint && clip) clip.pointShot = true
@@ -21079,6 +21157,7 @@ export class Career {
       ahlTotals: this.ahlTotals, ahlGp: this.ahlGp, worldTotals: this.worldSim.totals, worldGp: this.worldSim.gp,
       homeLeague: this.historyLeagueLabel(),
       career: (pid) => this.careerTotalsOf(pid),
+      goalieCareerWins: (p) => this.goalieCareerOf(p).wins, playoffMvps: this.playoffMvpCounts(),
       imported: (p) => this.importedCareerOf(p),
       read: (p, key) => {
         const id = p.id as string
@@ -21091,6 +21170,7 @@ export class Career {
       awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
       retired: this.recordsState.retiredLegends,
     })
+    repriceCards(this.cards, world)
     const nameOf = (pid: string): string => this.data.players.get(asPlayerId(pid))?.name ?? this.cards.cards.find((c) => c.pid === pid)?.name ?? 'a retired player'
     const man = (pid: string): { pid: string; name: string } => ({ pid, name: nameOf(pid) })
     const drafts = new Map<number, Array<{ pid: string; name: string }>>()
@@ -21114,6 +21194,14 @@ export class Career {
         parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
       },
     }
+  }
+
+  /** Player id → playoff MVP awards, from the chronicle of the finals this save has played. */
+  private playoffMvpCounts(): Map<string, number> {
+    const out = new Map<string, number>()
+    const won = ` ${this.trophyNames().playoffMvp}`
+    for (const e of this.chronicle.events) if (e.kind === 'award' && e.playerIds[0] && e.headline.endsWith(won)) out.set(e.playerIds[0], (out.get(e.playerIds[0]) ?? 0) + 1)
+    return out
   }
 
   /** Player id → the club the all-time book lists him with. */

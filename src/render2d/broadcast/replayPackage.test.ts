@@ -4,7 +4,7 @@ import { deadWindowsOf } from '../../render3d/camera/stoppages'
 import { generateLeague } from '@data/generate'
 import { fullSimGame } from '@engine/full/fullSim'
 import {
-  EXTRA_ANGLE, GOAL_REPLAY, REEL_MAX_CLIPS, STOPPAGE_REPLAY_DELAY_S, SLOW_MO, bigGoals, endAngles, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays,
+  EXTRA_ANGLE, GOAL_REPLAY, REEL_MAX_CLIPS, STOPPAGE_REPLAY_DELAY_S, SLOW_MO, bigGoals, endAngles, goalReplayPackage, penaltyCalls, periodReel, replaySpeedAt, stoppageReplays,
 } from './replayPackage'
 
 const ev = (e: Record<string, unknown>): GameEvent => e as unknown as GameEvent
@@ -133,6 +133,27 @@ describe('replay package — stoppage replays', () => {
     const hitOnly = stoppageReplays(stream(faceoff(1, 0), hit(1, 50, 0.9, true), whistle(1, 60), faceoff(1, 80), end(1)))
     expect(hitOnly[0]!.clip.angle).toBe('tight')
     expect(hitOnly[0]!.clip.subject).toBe('a3')
+  })
+})
+
+describe('replay package — a stick foul', () => {
+  const pen = (infraction: string, more: Record<string, unknown>): GameEvent => ev({ type: 'penalty', period: 1, t: 106, player: 'a3', drawnBy: 'h2', infraction, minutes: 2, ...more })
+  const game = (p: GameEvent): GameStream => stream(faceoff(1, 0), whistle(1, 106, 'penalty'), p, faceoff(1, 120), end(1))
+  const fouled = { playT: 104, pos: { x: 0.3, y: 0.2 }, vel: { x: 20, y: 0 } }
+
+  it('is replayed at its own moment on the man fouled, with the man who did it', () => {
+    for (const kind of ['hooking', 'high-sticking', 'slashing', 'cross-checking']) {
+      const [r] = stoppageReplays(game(pen(kind, { fouled })))
+      expect(r!.clip, kind).toMatchObject({ at: 104, angle: 'tight', subject: 'h2', by: 'a3', tag: kind.toUpperCase() })
+      expect(r!.clip.from).toBeLessThan(103)
+      expect(r!.clip.to).toBeGreaterThan(105.3) // (his stumble lasts up to 1.3 s: choreo.ts)
+    }
+  })
+
+  it('the wide camera has the man fouled, and nothing is made up when the stream does not say when', () => {
+    const g = game(pen('hooking', { fouled }))
+    expect([...penaltyCalls(g).values()][0]!.foul).toMatchObject({ at: 104, on: 'h2' })
+    expect([...penaltyCalls(game(pen('hooking', {}))).values()][0]!.foul).toBeNull()
   })
 })
 

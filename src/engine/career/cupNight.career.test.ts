@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { PlayoffsState } from '@domain'
 import { Career, type WatchedGame } from './career'
+import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 
 type Inner = { enterPlayoffs(): void; playoffs: PlayoffsState | null; playPlayoffDay(watch: boolean): WatchedGame | null | undefined }
 /** A seventh game tonight for the GM's club; `last`: it is the final. */
@@ -53,4 +54,12 @@ describe('after the last game of a series', () => {
     expect(watched.after?.cup).toBeUndefined()
     expect(career.getCupNight()).toBeNull()
   }, 240_000)
+
+  it('banner night names the year the title was won, as the banner in the rafters does', () => {
+    const data = generateLeague({ seed: 11 }), user = data.league.teams[0]!, career = new Career(data, 11, user)
+    const inner = career as unknown as { year: number; recordsState: { seasons: Array<{ year: number; championTeamId?: string }> }; buildBroadcastContext(h: string, a: string, day: number, po: boolean): BroadcastContext | null }
+    inner.recordsState.seasons.find((s) => s.year === inner.year - 1)!.championTeamId = user as string // (a new league has a past of its own)
+    const card = inner.buildBroadcastContext(user as string, data.league.teams[1]! as string, 1, false)!.storylines.find((l) => l.kind === 'bannerNight')
+    expect(card?.detail).toContain(`the ${inner.year} championship banner`)
+  }, 120_000)
 })
