@@ -100,8 +100,6 @@ export const CORE = {
   againSeat: 0.12,
   /** 1 = in a stop his skates stand no further from his hips than his legs reach at the height he is at; a leg out of reach pulled him down to his knees. */
   stopReach: 1,
-  /** Pushing hard backward he keeps this share of the seat he has pushing hard forward: turning round is no reason to get up. */
-  backSeat: 1,
   idleS: 0.9,
   /** The quickest a skate turns on the ice and in the air (rad/s). */
   turnIce: 13,
@@ -442,7 +440,7 @@ export class SkatingCore {
     // (only ever up: on the puck his posture alone is lower than an easy seat)
     // (an upright man's own height and back only while he is at ease: with the play on him he gets down like the rest)
     const calm = S.name === 'upright' ? mix(CORE.carriage[0], 1, clamp(s.easy[0], 0, 1)) : 1, mine = own * calm
-    const ready = Math.min(postureHip(p, legFt), legFt * 0.965), deep = clamp(s.hips[0][0], 0, 1), seated = legFt * mix(mix(0.84, 0.72, deep), mix(gait.hip[0], gait.hip[1], deep), mine), sat = go * s.hips[1][0] * (1 - stop) * (1 - back * (1 - CORE.backSeat))
+    const ready = Math.min(postureHip(p, legFt), legFt * 0.965), deep = clamp(s.hips[0][0], 0, 1), seated = legFt * mix(mix(0.84, 0.72, deep), mix(gait.hip[0], gait.hip[1], deep), mine), sat = go * s.hips[1][0] * (1 - stop) * (1 - back)
     const lowHip = mix(ready, seated, sat) + up * sat * Math.max(0, ready - seated)
     const half = shape('half') + S.wide * (0.4 + 0.6 * go) + i.ask.width * 0.5 + s.stance.half * (1 - go)
     const stagger = shape('stagger') * (1 - striding) + s.stance.stagger * (1 - go)
@@ -475,7 +473,7 @@ export class SkatingCore {
     const pelvis = s.pelvis[0] + open * legsGive * (1 - carve) - LEAD.hips * s.turn[0] + stop * way.pelvis * (1 - plough * 0.8) * s.stopSide + clamp(i.ask.hips, -1.05, 1.05)
     // (his seat, his stride, his own habit, a deke or a pass and the lean each let him down, and nothing held the sum: he ended up kneeling.
     // Near the deepest a skater sits, what more they ask counts for less and less. A stop is its own seat.)
-    const low = lowHip - (shape('drop') - CORE.backSeat * work * back * (SHAPES.back.drop - SHAPES.stride.drop) + S.low * calm * (0.35 + 0.65 * go) * (1 - 0.8 * work * own)) * (1 - up) - CORE.gear[2] * pressed
+    const low = lowHip - (shape('drop') + S.low * calm * (0.35 + 0.65 * go) * (1 - 0.8 * work * own)) * (1 - up) - CORE.gear[2] * pressed
     const sits = (CORE.sinkS ? spring(s.low, low, CORE.sinkS, EASE.ft) : low) + rise * legsGive - i.ask.drop - 0.12 * Math.hypot(leanX, leanZ)
     const spare = sits - legFt * CORE.sit[0], held = sits - spare + (spare + Math.hypot(spare, CORE.sit[1])) / 2
     const carried = d.skate + mix(held, sits, clamp(stop, 0, 1))
