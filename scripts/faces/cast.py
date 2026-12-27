@@ -39,7 +39,7 @@ EARS = ["ears that stick out", "small flat ears", "large ears", "ordinary ears",
 MOUTH = ["thin lips", "full lips", "a wide mouth", "a small mouth", "a crooked mouth", "a long upper lip"]
 SKIN = ["clear skin", "freckles", "slightly uneven skin", "a mole on the cheek", "ruddy cheeks", "clear skin", "clear skin", "clear skin"]
 BUILD = ["lean build with a thin neck", "average athletic build", "heavy build with a thick neck", "wiry build", "very big and broad-shouldered", "stocky build with sloping shoulders"]
-MOOD = ["neutral expression", "neutral expression", "serious expression", "a slight closed-mouth smile", "relaxed and friendly", "tired but calm", "a hint of a smirk", "calm, level look", "a small friendly smile"]
+MOOD = ["neutral expression", "neutral expression", "serious expression", "a slight closed-mouth smile", "relaxed and friendly, lips together", "tired but calm", "a hint of a smirk", "calm, level look", "a small friendly smile with closed lips"]
 
 STRAIGHT = ["short back and sides", "a buzz cut", "a crew cut", "medium-length hair swept back", "shaggy hair over the ears", "shoulder-length hair tucked behind the ears", "a side parting",
             "messy short hair", "a mullet, short in front and long at the back", "a short fringe", "curly hair", "wavy medium-length hair", "a brush cut", "slicked-back hair"]
@@ -118,7 +118,7 @@ PILOT = [
 
 def negative(m):
     """What must not show: for nearly everyone that includes any scar at all."""
-    return NEG if m["scarred"] else NEG + ", scar, scars, broken nose"
+    return NEG + ", open mouth, teeth" + ("" if m["scarred"] else ", scar, scars, broken nose")  # (the 3D head has closed lips)
 
 
 def master_prompt(m):
@@ -127,7 +127,7 @@ def master_prompt(m):
     years = "A fresh young adult face, smooth skin." if age < 22 else "Young, unlined skin." if age < 32 else "First fine lines at the eyes and forehead."
     return (f"Roster headshot of an ordinary-looking {who}, {m['origin']}, a professional ice hockey player nobody would call a model. {years} {m['face'].capitalize()}, {m['nose']}, {m['eyes']} eyes, "
             f"{m['brows']}, {m['ears']}, {m['mouth']}, {TONE_WORDS[m['wanted_tone']]}, {m['skin']}. {m['colour'].capitalize()} hair, {m['hair']['28']}. {m['fuzz']['28'].capitalize()}. "
-            f"{m['build'].capitalize()}. {m['mood'].capitalize()}. {SET.capitalize()}. An {PHOTO}.").replace("eyes, brown eyes", "brown eyes")
+            f"{m['build'].capitalize()}. {m['mood'].capitalize()}, mouth closed. {SET.capitalize()}. An {PHOTO}.").replace("eyes, brown eyes", "brown eyes")
 
 
 KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye colour, nose, mouth, ears and skin tone, no new marks or scars. Keep the same pose, framing, size in the frame, lighting, grey backdrop and "

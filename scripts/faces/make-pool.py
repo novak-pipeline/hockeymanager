@@ -377,7 +377,7 @@ def fronts(args):
                 break
             if i % 6 == 0:
                 wait_for_room(server.proc.pid, 3)
-            job = {"prompt": cast.VIEWS[view], "negative": cast.negative(m).replace("tilted head", "tilted head, smile, open mouth"), "refs": [orig(m, age)], "seed": m["seed"] + 7000 + age, "cfg": CFG, **FRONT}
+            job = {"prompt": f"{cast.VIEWS[view]} His facial hair stays as it is: {m['fuzz']['28']}.", "negative": cast.negative(m).replace("tilted head", "tilted head, smile, open mouth"), "refs": [orig(m, age)], "seed": m["seed"] + 7000 + age, "cfg": CFG, **FRONT}
             took = make(job, dst)
             write_json(dst[:-4] + ".json", {**job, "refs": [os.path.basename(r) for r in job["refs"]], "seconds": round(took, 1)})
             print(f"{m['id']} at {age}, {view}: {took:.0f} s", flush=True)
