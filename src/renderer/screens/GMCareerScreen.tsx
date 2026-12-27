@@ -7,7 +7,7 @@ import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { bumpRefresh, toast } from '../components/store'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
-import { ApproachesPanel, ContractPanel, FarewellPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, LegacyPanel, NamePanel, fmtM } from '../components/GMCareerPanels'
+import { ApproachesPanel, ContractPanel, ExtensionPanel, FarewellPanel, IdentityPanel, InterviewDialog, JobSecurityPanel, LegacyPanel, NamePanel, fmtM } from '../components/GMCareerPanels'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 
@@ -178,6 +178,7 @@ export function GMCareerScreen(): JSX.Element {
       )}
 
       {!profile.data?.retired && market.data?.available && <JobMarketPanel market={market.data} onRefetch={refetchAll} onInterview={setInterview} />}
+      {profile.data?.extension && <ExtensionPanel key={`${profile.data.extension.kind}-${profile.data.extension.salary}`} extension={profile.data.extension} onChanged={refetchAll} />}
       {profile.data && <NamePanel profile={profile.data} />}
       {profile.data && <ContractPanel profile={profile.data} />}
       {profile.data && <IdentityPanel profile={profile.data} />}

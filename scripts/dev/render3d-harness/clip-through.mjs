@@ -3,6 +3,7 @@
 // shaft and each forearm are segments. A frame counts when a segment is more than --deep ft
 // inside a capsule. Grouped by what he is doing (clips playing) and which part hits which.
 //   R3D_PORT=5183 node scripts/dev/render3d-harness/clip-through.mjs [--secs=30] [--deep=0.12] [--from=0.3] [--seed=3] [--model=owner]
+import { setNumbers } from './set-numbers.mjs'
 import { chromium } from 'playwright-core'
 const flags = process.argv.slice(2)
 const flag = (k, d) => { const f = flags.find((a) => a.startsWith(`--${k}=`)); return f ? f.slice(k.length + 3) : d }
@@ -11,8 +12,10 @@ const ats = flag('at', '').split(',').filter(Boolean).map(Number)
 const secs = Number(flag('secs', 30)), deep = Number(flag('deep', 0.12))
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] })
 const page = await b.newPage({ viewport: { width: 900, height: 600 } })
+await page.addInitScript(() => performance.setResourceTimingBufferSize(5000))
 await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5175}/?hud=0&arena=0&seed=${flag('seed', 3)}&engine=agent&model=${flag("model", "owner")}&t=${flag("from", 0.3)}&play=1&${flag("q", "")}`)
 await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
+await setNumbers(page)
 await page.waitForTimeout(2000)
 const res = await page.evaluate(async ({ secs, deep, ats }) => {
   const R = window.__r3d

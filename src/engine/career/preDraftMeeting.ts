@@ -25,6 +25,7 @@
  */
 import type { MeetingLine, MeetingSpeaker } from './boardMeeting'
 import type { ContentVariant } from '@engine/story/contentEngine'
+import { possessive } from '@engine/story/prose'
 import { sayFresh } from './staffMeetingLines'
 import { SINK_PLACES, SPLIT_AGAINST, SPLIT_FOR, SPLIT_FRAME } from './scoutSplits'
 import { roundWord, type WarRoomRecord } from './scoutFinds'
@@ -112,6 +113,8 @@ export interface PreDraftInput {
   picks: PreDraftPick[]
   /** How the lottery treated us, when we were in it. */
   lottery?: { from: number; to: number } | null
+  /** A drawn ball whose pick we hold by trade: where it picks, and whose record it was. */
+  lotteryPick?: { to: number; club: string }
   board: PreDraftProspect[]
   /** Under-24 count in the system per group, and how short of target. */
   depth: Record<DraftGroupW, number>
@@ -362,7 +365,8 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
     speakerId: hs.id,
     text: picks.length === 0
       ? say(OPEN_NOPICK, {}, 'open', {})
-      : say(OPEN_POOL, { lot: lotCtx }, 'open', {
+      : say(OPEN_POOL, { lot: input.lotteryPick ? 'traded' : lotCtx }, 'open', {
+          to2: input.lotteryPick ? ord(input.lotteryPick.to) : '', club: input.lotteryPick?.club ?? '', clubs: input.lotteryPick ? possessive(input.lotteryPick.club) : '',
           first: ord(firstPick), from: lot ? ord(lot.from) : '', to: lot ? ord(lot.to) : '',
           n: String(picks.length), year: String(input.draftYear),
         }),
@@ -1053,6 +1057,9 @@ const OPEN_POOL: ContentVariant[] = [
   { id: 'pd.op.up.1', conditions: { lot: 'up' }, text: `The balls bounced our way: {from} to {to}. That changes who we're talking about this morning. Here's the board.` },
   { id: 'pd.op.up.2', conditions: { lot: 'up' }, text: `We jumped from {from} to {to} in the lottery. Let's make it count. Final board, top down.` },
   { id: 'pd.op.up.3', conditions: { lot: 'up' }, text: `{to} overall instead of {from}. I've re-cut the board around that. Here it is.` },
+  { id: 'pd.op.tr.1', conditions: { lot: 'traded' }, text: `{clubs} ball came up and the pick is ours. {to2} overall. I've had the board open since. Here it is.` },
+  { id: 'pd.op.tr.2', conditions: { lot: 'traded' }, text: `Whoever talked us into taking {clubs} first gets a dinner. It's {to2} overall. Final board, top down.` },
+  { id: 'pd.op.tr.3', conditions: { lot: 'traded' }, text: `We pick {to2} because {club} had a bad year and we held their first. Let's use it. Here's the board.` },
   { id: 'pd.op.dn.1', conditions: { lot: 'down' }, text: `The lottery cost us, {from} to {to}. Some of the names we liked are gone. Here's who's left at our spot.` },
   { id: 'pd.op.dn.2', conditions: { lot: 'down' }, text: `We slid from {from} to {to}. That's the hand. Here's the board for it.` },
   { id: 'pd.op.dn.3', conditions: { lot: 'down' }, text: `{to} now, not {from}. We work with it. Final board.` },

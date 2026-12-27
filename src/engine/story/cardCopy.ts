@@ -4,7 +4,8 @@
  * in (the game-writing skill): no hidden ratings, nothing the sim did not produce. Lines that fire
  * often come from a small pool, picked by a stable key so a reload never changes them.
  */
-import type { CardFacts, LegendCandidate, PackTheme } from '@engine/career/cardPacks'
+import type { CardFacts, CardLine, LegendCandidate, PackTheme } from '@engine/career/cardPacks'
+import type { CardSetKind, Reach } from '@engine/career/cardSets'
 import { plural, possessive, prosaicList, stableSeed } from './prose'
 import { ordinalOf } from './officeCopy'
 
@@ -15,7 +16,7 @@ const season = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, 
 
 export const PACK_NAMES: Record<PackTheme, string> = {
   opening: 'Opening Night', draft: 'Draft Class', playoff: 'Playoff', cup: 'Champions', milestone: 'Milestone',
-  challenge: 'Office Challenge', awards: 'Awards Night', wrapped: 'Year in Review', legends: 'Legends', mission: 'Collector',
+  challenge: 'Office Challenge', awards: 'Awards Night', wrapped: 'Year in Review', legends: 'Legends', mission: 'Collector', set: 'Reserve',
 }
 
 /** What the wrapper promises, one line. */
@@ -30,6 +31,59 @@ export const PACK_BLURB: Record<PackTheme, string> = {
   wrapped: 'The season’s leaders and winners.',
   legends: 'Three legends of the game. One of them is signed.',
   mission: 'Four from around the league, one of yours.',
+  set: 'For finishing a set. One of the five has a rare finish.',
+}
+
+/* ────────────────────────── curated sets ────────────────────────── */
+
+const COUNT = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+
+export function setText(a: { kind: CardSetKind; y: number; n: number; club?: string; cup?: string }): { name: string; blurb: string } {
+  const n = COUNT[a.n] ?? String(a.n), yr = season(a.y)
+  switch (a.kind) {
+    case 'champions': return { name: `The ${a.y + 1} ${a.club}`, blurb: `The top scorers, the best on defence and the goalie of the ${a.club} the year they won the ${a.cup}.` }
+    case 'rookies': return { name: `Rookies of ${yr}`, blurb: `The ${n} best first seasons in the league that year.` }
+    case 'awards': return { name: `Awards night ${a.y + 1}`, blurb: `The big winners of ${yr}.` }
+    case 'topline': return { name: `The top line, ${yr}`, blurb: `The first line of the ${a.club} as it stood when the season closed.` }
+    case 'draft': return { name: `Top of the ${a.y + 1} draft`, blurb: `The first ${n} names called${a.n === 5 ? '' : ' that you can still collect'}.` }
+    case 'club': return { name: `${a.club} through the years`, blurb: 'Men from the club’s record book beside the best on the roster when you opened this set.' }
+  }
+}
+
+/** What a man did that season, for his place in a set. */
+export function seasonWords(l: CardLine): string {
+  if (l.w !== undefined) return `${plural(l.w, 'win')} in ${plural(l.gp, 'game')}`
+  return `${plural(l.g ?? 0, 'goal')}, ${plural((l.g ?? 0) + (l.a ?? 0), 'point')}`
+}
+
+/** Where a missing man may still come from. */
+export function reachHint(r: Reach, yr: string): string {
+  switch (r) {
+    case 'own': return 'One of yours. Every pack has a card from your club.'
+    case 'club': return 'In the league. Any pack can have him.'
+    case 'farm': return 'On a farm club. He turns up less often than a regular.'
+    case 'prospect': return 'Still in junior or overseas. He is rarer than a regular.'
+    case 'legend': return 'A legend. Look for him in Legends packs, and now and then in any other.'
+    case 'late': return `No longer in the league. Chase this set and he can come as a late printing from ${yr}.`
+    case 'gone': return 'No card of him can be printed any more. The set does not need him.'
+    case 'sealed': case 'owned': return ''
+  }
+}
+
+export function lateNote(set: string): string { return `Printed late, for the set ${set}.` }
+
+/** The story of a one of one: how it came to be, and what he has done since. */
+export function storyOfOne(a: { earned: boolean; pack: string; season: string; goalie: boolean; retired: boolean; games?: number; points?: number; shutouts?: number; club?: string; then?: string }): string[] {
+  const out = [a.earned
+    ? `Printed the night the Cup was won, ${a.season}. It is the only card in the game that luck has no part in.`
+    : `One card in 1,500 comes off the press like this. Yours was in ${/^[AEIO]/.test(a.pack) ? 'an' : 'a'} ${a.pack} pack, ${a.season}.`]
+  if (a.games !== undefined && a.games > 0) {
+    const what = a.goalie ? (a.shutouts ? ` and ${plural(a.shutouts, 'shutout')}` : '') : ` and ${plural(a.points ?? 0, 'point')}`
+    out.push(`${plural(a.games, 'game')}${what} since it was printed.`)
+  }
+  if (a.retired) out.push('He has retired.')
+  else if (a.club && a.then && a.club !== a.then) out.push(`He plays for the ${a.club} now.`)
+  return out
 }
 
 /* ────────────────────────── why it was earned ────────────────────────── */

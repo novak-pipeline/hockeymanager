@@ -33,7 +33,7 @@
 import type { DraftPick, Handedness, Player, PlayerId, Position, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
-import { payTolerance, talentShift, wageIndex } from './economy'
+import { cupLiftFor, payTolerance, talentShift, wageIndex } from './economy'
 import { clubNeeds, needFitMultiplier, type ClubNeed } from './clubNeeds'
 import { LEAGUE_RULES } from '@data/leagueRules'
 import { clubGamesInDays } from './seasonLength'
@@ -295,7 +295,7 @@ export function controlShare(player: Player, ovr: number): number {
   }
   // Paid for the player he is becoming, as in contractBurden.
   const grow = player.age <= 25 ? Math.max(0, ratedPotential(player) - ovr) * 0.6 : 0
-  const rich = netHit(player) / Math.max(fairSalaryFor(ovr + grow) * payTolerance(), 1e6)
+  const rich = netHit(player) / Math.max(fairSalaryFor(ovr + grow) * cupLiftFor(player) * payTolerance(), 1e6)
   return Math.min(1, seasons / CONTROL_FULL_SEASONS) * clamp((1.2 - rich) / 0.2, 0, 1)
 }
 
@@ -342,7 +342,10 @@ function computeOnIceValue(player: Player, ratedOvr: number): number {
   let value = (now * sure + (valueFromOverall(effective) - now) * curve) * POSITION_MULT[player.position]
   value += controlBase(value) * CONTROL_PREMIUM * regular * controlShare(player, ovr)
 
-  const fair = fairSalaryFor(ovr)
+  // A champion is paid a little more and thought of a little more (economy.ts `cupLift`).
+  const ring = cupLiftFor(player)
+  value *= ring
+  const fair = fairSalaryFor(ovr) * ring
   const surplusRatio = (fair - netHit(player)) / Math.max(fair, 1e6)
   // A restricted man's last year still carries his rights into the next deal.
   const horizon = rental ? 1 : clamp(Math.max(player.contract.yearsRemaining, 2), 1, 4)
@@ -442,7 +445,10 @@ export function describePlayerValue(
     if (potOvr - ovr >= 4) drivers.push({ label: potOvr - ovr >= 10 ? 'Lots of upside left' : 'Upside left', tone: 'up' })
   }
 
-  const fair = fairSalaryFor(ovr)
+  const ring = cupLiftFor(player)
+  if (ring >= 1.05) drivers.push({ label: 'Carried a champion', tone: 'up' })
+  else if (ring >= 1.02) drivers.push({ label: 'Won a championship lately', tone: 'up' })
+  const fair = fairSalaryFor(ovr) * ring
   const yrs = player.contract.yearsRemaining
   const termTag = yrs > 1 ? ` · ${yrs}yr` : ''
   if (netHit(player) <= fair * 0.85) drivers.push({ label: `Team-friendly deal${termTag}`, tone: 'up' })
@@ -1094,7 +1100,7 @@ export function positionalFitMultiplier(player: Player, lens: ClubLens, placemen
  */
 export function contractLensMultiplier(player: Player, lens: ClubLens, placement?: AssetPlacement): number {
   const yrs = player.contract.yearsRemaining
-  const fair = fairSalaryFor(effectiveOverall(player, ratedOverall(player)))
+  const fair = fairSalaryFor(effectiveOverall(player, ratedOverall(player))) * cupLiftFor(player)
   const richness = netHit(player) / Math.max(fair, 1e6) // >1 = paid above the curve
   let m = 1
 
@@ -1193,11 +1199,12 @@ export function contractBurden(
   ovr = effectiveOverall(player, ovr)
   // Only the seasons AFTER this one are a real mortgage for an expiring deal.
   const weight = yrs === 1 ? 0.35 : 1
+  const ring = cupLiftFor(player)
   let dead = 0
   let lost = 0
   for (let y = 0; y < Math.min(yrs, BURDEN_HORIZON); y++) {
     if (y > 0) lost += seasonDecline(player.age + y)
-    const over = salary - fairSalaryFor(ovr + grow - lost) * payTolerance() * Math.pow(BURDEN_MARKET_GROWTH, y)
+    const over = salary - fairSalaryFor(ovr + grow - lost) * ring * payTolerance() * Math.pow(BURDEN_MARKET_GROWTH, y)
     if (over > 0) dead += over * weight * Math.pow(BURDEN_YEAR_DISCOUNT, y)
   }
   // Bounded: past ~a 1st and a prospect, no club takes the deal at any price.

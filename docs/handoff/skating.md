@@ -319,3 +319,55 @@ Skates, after that:
 (`real-body.mjs`); a copy of the tree needs the owner folder in vite's `fs.allow`.
 
 Open: `need` still takes the drawn speed, not the engine's; a skate can still jump when it is planted or let go (seed 12 p41 57.43, p1 25.78).
+
+### Later the same day
+
+- The nod of the trunk with a push is as big as the push (`l.amp` in `pushing`): job 11 made easy pushes smaller, and the nod had stayed full.
+  Quick leans 1.06 -> 0.80 a man-minute on the tuned replays, nothing worse on seed 64. Hard to see.
+- With the climb over the boards (e8d6f00f) hand jerks are higher on every seed (64: 3.5 -> 6.2, 5: 1.3 -> 6.3, 23: 1.0 -> 2.8, 11: 1.0 -> 4.6 a minute).
+  Nearly all of it is 196.6 then 191.9 at the switch from arriving to play. Compare skating with `jank-meter.mjs --joint=hand`, which names each one.
+- Clip-through, seed 58: skaters 0.97 -> 0.71% of their frames. What the meter calls "goalie" (2 of 735 -> 332 of 1599) are men the core does not
+  drive: 329 of 331 were climbing the boards (job 6 found it; job 8 has it). The real goalies: 0.
+- **Restart the harness server after every merge.** With HARNESS_NO_HMR=1 it went on serving an old climb.ts next to new files, and two
+  verdicts were given on that mix.
+
+## Round 11 (25 and 26 December): how low he sits, and gears for the man with the puck
+
+All in `core.ts`, numbers in `CORE`; each can be switched off by a number, so before and after come from one tree
+(`--set='{"gear":[0,0,0,0.6,1]}'`, `--habits='{..}'` in lurch, man-film, jank-meter, clip-through and surge; `set-numbers.mjs`).
+
+- `rest`, `sit`: riding on his skates between pushes he comes up a little, and his hips have a soft floor at 0.6 of his leg.
+- `trailTo`: a skate left behind no longer pulls his hips down once that leg has begun its push.
+- `fast`: his back goes further down at top speed, slowly followed. When it followed the speed at once it came and went in every turn.
+- `gear`, `gearFt`, `gearEasy` with `HABITS.pressFt`, `carry`, `carryOwn`: alone on the puck he stands up over it, with a man inside 6 ft
+  he gets down, and he goes down to gain speed. He gets up slowly and only while his legs are easy; he keeps his stance through a pass.
+- `carriage`: the "upright" man carried himself upright (12 to 17 degrees) whatever was near him, because his style was added after
+  his posture. Now it shows while he is at ease. Job 12 found it.
+
+**Tried, and out again:** legs answering a new ask for speed at once (c2d64e75): two to five more lurches in a minute of play on seeds
+31 and 58, also when kept to slow skating. So a man setting off after a hard brake still rides some way with his feet together
+(seed 117 p41 3024.8, seed 83 p38 278.4).
+
+**The gears sit close to the lurch limit.** Half as much again of standing up took men with the puck from 1.8 to 12.5 lurches a minute
+(seed 58). Check any change to `gear` at a choppy pace too: the first version was clean at 60 and 14.3 a minute choppy.
+
+With the real heights (base 448389ea; 93ba0f44 changed nothing here: seed 58 came out the same to the figure), before -> after
+(same tree, the numbers switched off for "before"):
+
+| | before | after |
+|---|---|---|
+| lurches, 60 a second (207:180, 311:50, 58:1386, 8:1000, 31:400, 113:600; 60 s each) | 117 | 93 |
+| the same, choppy | 121 | 91 |
+| of those with the puck, 60 / choppy (1.8 man-minutes) | 12 / 14 | 9 / 9 |
+| surges a minute, seed 207 (180, 1500): with the puck / without | 2.67 / 6.36 | 2.67 / 6.43 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 2.69 0.78 9.53 12.66 2.13 6.28 | 3.03 0.45 9.30 13.11 2.47 7.40 |
+| the same, seed 23 | 1.11 0.81 8.80 5.97 5.56 4.25 | 1.31 0.81 8.90 5.97 5.46 3.94 |
+| skaters' frames, seed 58: stick through thigh / shin, forearm through thigh / shin / torso | 0.31 0.06 0.34 0.12 0.07% | 0.20 0.05 0.28 0.13 0.10% |
+| carriers' hips (share of the leg) alone / pressed / attacking, seed 77 | 0.73 0.71 0.68 | 0.79 0.68 0.69 |
+| the same, seed 58 | 0.87 0.76 0.76 (one upright man, p20, is half of "alone") | 0.82 0.73 0.75 |
+
+Pictures: `build/next-level/2/film/c4/`: `C4-carrier-gears-before-now.mp4` (from the broadcast camera's place, lens in to 11 degrees; seed 58 p20
+from 110.1, seed 77 p43 from 134.9), `p20-old-over-new.jpg`, `stances.jpg` (one man alone, speeding up and pressed, at 173, 185 and 206 cm).
+
+Still weak: the back hardly takes part in the change (2 to 6 degrees; a deeper bend under pressure went up again in every pass clip), so from the
+broadcast camera it is the knees that tell. Hand and elbow jerks are a little up on seed 64. The push after a hard brake is open.

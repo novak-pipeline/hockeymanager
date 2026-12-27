@@ -97,6 +97,8 @@ try {
   await shot('09-detail')
   await win.keyboard.press('ArrowRight'); await win.waitForTimeout(350); await shot('10-detail-next'); await win.keyboard.press('Escape')
   await win.selectOption('select[aria-label="Sort by"]', 'trend'); await win.waitForTimeout(300); await shot('11-by-trend')
+  await win.click('.bn-tab:has-text("Sets")'); await win.waitForTimeout(400); await shot('12-sets')
+  await win.locator('.bn-set:not(.done) button:has-text("Chase this set")').first().click(); await win.waitForSelector('.bn-set.chased'); await win.waitForTimeout(300); await shot('12-sets-chased')
   await win.click('.bn-tab:has-text("Missions")'); await win.waitForTimeout(300); await shot('12-missions')
   await win.click('.bn-tab:has-text("Office archive")'); await win.waitForTimeout(300); await shot('13-archive')
   await win.click('.bn-tab:has-text("Cards (")')
