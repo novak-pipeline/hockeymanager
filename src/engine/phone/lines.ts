@@ -289,6 +289,14 @@ export const KID_OPEN = P('kid.open',
   'Cold rink, bad coffee, good player. {name}, {club}. {Reason}',
   'You want to hear when I like one. {name}, {club}. {Reason}',
   '{name}. I\'d go back tomorrow to see him again. {Reason}',
+  'Have you heard of {name}? {Pos}, {club}. {Reason}',
+  'Quiet rink tonight. One of them could play. {name}, {club}. {Reason}',
+  '{name}, {age}, {club}. I like him more than I thought I would. {Reason}',
+  'I stayed at the rink to the last whistle for {name}, {club}. {Reason}',
+  'Put {name} in your notebook. {Reason} {Pos}, {club}.',
+  'There is a {pos} at {club} I want you to know about. {name}. {Reason}',
+  'I went to {club} for somebody else and wrote down {name}. {Reason}',
+  '{Reason} That\'s {name}, {pos}, {club}.',
 )
 export const KID_ASK = P('kid.ask', 'Who should I know about?', 'Who do you like that nobody else talks about?', 'Give me one name.')
 export const KID_RE_FULL = P('kid.re.full', 'Your list is full. Take somebody off it and he goes on.', 'No room on the list. Drop a name and tell me.', 'I would, but the list is full. Who comes off?')

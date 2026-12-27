@@ -71,8 +71,11 @@ function say(st: PhoneState, host: PhoneHost, pool: ContentVariant[], f: PhoneFa
   const thread = threadOf(st, threadId)
   const used = thread.used ?? []
   const ledger = { ledger: st.ledger, year: 0, day: host.day }
-  const got = pickFresh(pool.filter((x) => !used.includes(x.id)), f, key, slots, ledger) ?? pickFresh(pool, f, key, slots, ledger)
-  if (got) thread.used = [...used, got.id].slice(-24)
+  // All of them used here: the one he said longest ago comes back first. The ledger is shared by every thread, so its own
+  // turn-taking can hand one scout the same line each time.
+  let got: ContentVariant | null = null
+  for (let from = 0; !got && from <= used.length; from++) got = pickFresh(pool.filter((x) => !used.includes(x.id, from)), f, key, slots, ledger)
+  if (got) thread.used = [...used, got.id].slice(-48)
   if (st.ledger.length > 500) st.ledger.splice(0, st.ledger.length - 400)
   if (!got) return ''
   const text = renderTemplate(got.text, slots)
