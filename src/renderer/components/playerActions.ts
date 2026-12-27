@@ -151,11 +151,11 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
     if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })
     if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
     if (r.status === 'open' && r.roles.length > 0) {
-      out.push({ id: 'staffJob', label: 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
+      out.push({ id: 'staffJob', label: r.mayRefuse ? 'Call him about a job' : 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
     } else {
       out.push({
         id: 'staffJob', label: 'Offer a staff job', group: 'staff',
-        disabledReason: r.onYourStaff ? 'He is on your staff' : r.job ? `He works as ${r.job}` : 'He is done with the game',
+        disabledReason: r.onYourStaff ? 'He is on your staff' : r.job ? `He works as ${r.job}` : r.said ? 'You called him already this season' : 'He is done with the game',
       })
     }
     return out

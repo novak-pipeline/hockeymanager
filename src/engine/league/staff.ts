@@ -14,6 +14,8 @@ import type { Player, PlayerId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import { FIRST_NAMES, LAST_NAMES } from '@data/names'
+import { retireeReads } from './retireeJobs'
+import { aptitude, secondJudgment, secondRating, seasonsToward, type SecondJob, type SecondStint } from './retireeCareer'
 
 /* ─────────────────────────── types ─────────────────────────── */
 
@@ -591,26 +593,45 @@ export function retireeLeans(p: Player): NonNullable<StaffMember['leans']> {
 /** A man is ready to run a bench of his own this many seasons after his last as a player. */
 export const HEAD_COACH_WAIT = 3
 
+/** What the club knows of his career when it hires him. */
+export interface RetireeRecord {
+  /** The league's middle for a personality trait. */
+  baseline: number
+  captainYears: number
+  clubs: number
+  /** The staff jobs he has had, and the season it is now. */
+  path: readonly SecondStint[]
+  season: number
+}
+
+/** How he comes across, from who he was as a player. */
+function retireeDemeanor(p: Player, r: ReturnType<typeof retireeReads>): NonNullable<StaffMember['demeanor']> {
+  const pulls: Array<[NonNullable<StaffMember['demeanor']>, number]> = [
+    ['fiery', 0.95 - r.temper], ['motivator', r.room], ['analytical', r.sense * 0.95], ['pragmatic', r.pro * 0.85], ['calm', r.temper * 0.9],
+  ]
+  return pulls.map(([d, x]): [NonNullable<StaffMember['demeanor']>, number] => [d, x + stableFloat(p.id as string, d.length * 131) * 0.35])
+    .sort((x, y) => y[1] - x[1])[0]![0]
+}
+
 /**
- * Promote a retired player into a staff role.
- * Their former playing overall + personality shapes their staff quality:
- *  - A high-overall, high-professionalism/determination ex-player makes a better coach/scout.
- *  - judgment is drawn from their former mental attributes (anticipation, vision, composure).
+ * A retired player as a staff member. How good he is comes from who he was (retireeCareer.ts: the room, the eye, the drive)
+ * and from the seasons he has put in since, never from how well he skated at 38. His eye comes from how he read the game.
  */
 export function hireRetiredPlayer(args: {
   player: Player
   role: StaffMember['role']
   rng: Rng
+  record?: RetireeRecord
 }): StaffMember {
   const { player, role, rng } = args
-
-  // Derive rating from playing overall + personality
-  const playingOverall = ratedOverall(player)
-  const personalityBonus =
-    (player.personality.professionalism + player.personality.determination) / 2 - 10
-  // Elite players bring cachet; average ones need more genuine coaching talent
-  const baseRating = Math.round(playingOverall * 0.6 + personalityBonus + rng.normal(0, 5))
-  const rating = Math.max(40, Math.min(90, baseRating))
+  const rec: RetireeRecord = args.record ?? { baseline: 10.5, captainYears: 0, clubs: 1, path: [], season: 0 }
+  const job: SecondJob = role === 'headCoach' || role === 'assistantCoach' || role === 'assistantGM' ? role : 'scout'
+  const reads = retireeReads({
+    personality: player.personality, ...(player.leadership !== undefined ? { leadership: player.leadership } : {}),
+    hockeySense: (player.ratings.mental.anticipation + player.ratings.mental.vision) / 2,
+  }, rec.baseline)
+  const seasons = seasonsToward(rec.path, rec.season, job)
+  const rating = secondRating(player.id as string, job, aptitude(reads, job, rec), seasons)
 
   // Judgment from mental attributes + leadership personality traits
   const mentalAvg =
@@ -621,7 +642,7 @@ export function hireRetiredPlayer(args: {
   const leadershipBonus =
     (player.personality.determination + player.personality.professionalism) / 4
   const baseJudgment = Math.round(mentalAvg * 0.8 + leadershipBonus + rng.normal(0, 6))
-  const judgment = Math.max(30, Math.min(95, baseJudgment))
+  const judgment = secondJudgment(baseJudgment, job, seasons)
   const specialty = retireeSpecialty(player, role)
 
   return {
@@ -633,6 +654,7 @@ export function hireRetiredPlayer(args: {
     formerPlayerId: player.id as string,
     ...(specialty !== undefined ? { specialty } : {}),
     leans: retireeLeans(player),
+    demeanor: retireeDemeanor(player, reads),
     ...(player.faceId !== undefined ? { faceId: player.faceId } : {}),
   }
 }

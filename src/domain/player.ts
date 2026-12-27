@@ -505,6 +505,7 @@ export type MoraleMemoryKind =
   | 'calledOut'          // the GM would not back him in public
   | 'hometown'           // he plays for the club he grew up near
   | 'heardOut'           // the GM sat down with him and it went well
+  | 'oldMate'            // the GM hired a man he used to play with
 
 /** One remembered event. JSON-safe; lives in the save with the player. */
 export interface MoraleMemory {
