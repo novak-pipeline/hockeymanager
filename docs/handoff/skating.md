@@ -371,3 +371,31 @@ from 110.1, seed 77 p43 from 134.9), `p20-old-over-new.jpg`, `stances.jpg` (one 
 
 Still weak: the back hardly takes part in the change (2 to 6 degrees; a deeper bend under pressure went up again in every pass clip), so from the
 broadcast camera it is the knees that tell. Hand and elbow jerks are a little up on seed 64. The push after a hard brake is open.
+
+## Round 12 (27 December): a pass no longer stands him up
+
+The rocking off and on the puck had a cause outside the core: `keyRig` lays every take, pass and stick tap over the skater with a back at one
+authored angle (`keyUpper` in `swingRig.ts`), so a man bent over at 50 degrees was stood up to 20 and let down again within half a second
+(seed 207 p29 199.8 and 190.6, p0 222.2). `atOwnLean` gives that pose his own bend for `CORE.passLean` (0.8) of the way; turn, side bend, arms and
+blade stay the pose's. `--set='{"passLean":0}'` is the old way. Shots, the shield at the boards and face-offs keep their own backs.
+Test: `passHold.test.ts` "his back in a pass".
+
+**Tried first, and no use:** taking the lean out of the pass CLIP in the core. The core did as told and `keyRig` stood him up after it.
+`why.mjs` (in `build/next-level/2`) prints the drawn back beside what the core asked for: start there when they differ.
+
+| | Round 11 | with this |
+|---|---|---|
+| lurches, 60 a second (the six windows of Round 11) | 93 | 58 |
+| the same, choppy | 91 | 56 |
+| of those with the puck, 60 / choppy (1.8 man-minutes) | 9 / 9 | 6 / 6 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 3.20 0.22 13.26 11.71 3.20 5.08 | 3.20 0.22 13.26 10.83 3.20 4.86 |
+| the same, seed 23 | 1.31 0.81 8.90 5.97 5.46 3.94 | 1.31 0.81 8.90 5.46 5.46 4.15 |
+| stick through thigh, forearm through thigh, seed 58 | 0.37 0.37% | 0.37 0.37% |
+| the same, seed 207 | 0.27 0.32% | 0.28 0.32% |
+
+Jerks and clip-through: one tree, switched off and on. The lurches of Round 11 were counted before base 93ba0f44 came in; that merge changed the
+game of seed 64 (its jerks cannot be put beside the table above), and left seed 58 as it was.
+Film: `build/next-level/2/film/pass-lean/passes-own-lean-before-now.mp4` (each at full speed, then at a quarter).
+
+What is left: hips dropping 0.2 to 0.46 ft into a hard stop (207 p36 208.32, 31 p35 404.95) and coming up 0.3 to 0.5 ft as he turns or sets off
+(31 p30 450.53, 58 p7 1429.15), and the poke check (58 p25 1419.82).

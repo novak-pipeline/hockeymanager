@@ -80,6 +80,8 @@ export const CORE = {
   /** ...and he only gets up while his legs are easy: from the first effort (0..1, slowly followed) less, at the second not at all. */
   gearEasy: [0.35, 0.75],
   gearFt: [1, 4],
+  /** Of the bend of his back in a take and in a pass: this much is his own, the rest the pose's (swingRig.ts atOwnLean). */
+  passLean: 0.8,
   /** An upright man carries himself upright while he is at ease. With the play on him this share of it is left; this slowly (half-life, s), between these postures. */
   carriage: [0.2, 0.8, 0.2, 0.6],
   /** How far his back goes down into each push (rad), and by when in the push it is up again (0..1 of the stride). */

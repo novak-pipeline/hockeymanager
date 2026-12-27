@@ -81,7 +81,7 @@ import { manShare, markFade } from './camera/markFade'
 import { seedOf } from './motion/style'
 import { START_V_S, startSpeeds } from './startSpeed'
 import { CLIMB, climbAt, climbMove, climbPose, type ClimbMove, type ClimbWay } from './climb'
-import { SkatingCore } from './motion/core'
+import { CORE, SkatingCore } from './motion/core'
 import { LastWord, type PassWord, keepHold, type Kept } from './motion/lastWord'
 import { skatesOnIce, TieStance } from './motion/tieStance'
 import { BodyWord } from './motion/bodyWord'
@@ -198,7 +198,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
 import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
-import { downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
+import { atOwnLean, downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { softShadowParams } from './softShadow'
@@ -1160,7 +1160,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const p = takePose(Math.max(-1.2, Math.min(1.2, aim)), TAP_SPOT, 0.35, w, takeHands(id))
       p.trunk[1] = 0.66
       p.look[1] = 0.05
-      keyRig(rig, p, w, { ...p.blade, lift: tapLift(u, k.cue.dur), wide: 0 }, 1, true, { now, dt: this.idleDt, of: 'take' })
+      keyRig(rig, atOwnLean(rig, p, CORE.passLean), w, { ...p.blade, lift: tapLift(u, k.cue.dur), wide: 0 }, 1, true, { now, dt: this.idleDt, of: 'take' })
       rig.settleTwist()
     } else {
       keyRig(rig, kneesPose(u), w)
@@ -9076,7 +9076,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.rig.settleTwist()
       this.idles.delete(pose)
     } else if (taking) {
-      keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take', next: this.takeSoon.get(pose) })
+      const next = this.takeSoon.get(pose)
+      keyRig(pose.rig, atOwnLean(pose.rig, taking, CORE.passLean), taking.w, { ...taking.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take', next: next && { ...next, p: atOwnLean(pose.rig, next.p, CORE.passLean) } })
       pose.rig.settleTwist()
       this.idles.delete(pose)
     }
@@ -9105,7 +9106,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (this.shotRoom || (this.shotRoom === null && /^back/.test(sw.move))) clearHold(pose.rig, this.clockPos, simDt, 2)
       pose.rig.settleTwist()
     } else if (pap && !kept) {
-      keyRig(pose.rig, pap, pap.w, { ...pap.blade, wide: 0.3 }, 1, true, { now: this.clockPos, dt: simDt, of: 'pass', next: this.passSoon.get(pose) })
+      const next = this.passSoon.get(pose)
+      keyRig(pose.rig, atOwnLean(pose.rig, pap, CORE.passLean), pap.w, { ...pap.blade, wide: 0.3 }, 1, true, { now: this.clockPos, dt: simDt, of: 'pass', next: next && { ...next, p: atOwnLean(pose.rig, next.p, CORE.passLean) } })
       pose.rig.settleTwist()
     } else if (!taking && pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig)) {
       const sh = this.shieldFor(pose)
