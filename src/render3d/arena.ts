@@ -13,7 +13,8 @@ import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RI
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
 import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
-import { buildBenchBannerCanvas, buildBlobCanvas, buildBoxWallCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
+import { BANNER_W, bannerCloth, bannerSheet, hangCloth, paintRafterBanner, whenBannerFont, type BannerCloth } from './rafterBanner'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildBoxWallCanvas, buildDasherCanvas, buildNetCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
 import { panelColour, Scoreboard, type BoardClubs, type BoardGuest, type BoardScorer } from './scoreboard'
 import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
@@ -1468,6 +1469,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
    */
   setRafterBanners(banners: RafterBanner[]): void {
     this.rafterBanners = banners
+    if (banners.length) whenBannerFont(() => this.paintRafters())
     this.paintRafters()
   }
 
@@ -1478,10 +1480,17 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     if (this.rafterBanners.some((b) => b.kind === 'title') && this.rafters.children[0]) this.rafters.children[0].visible = !held
   }
   private titleHeld = false
+  /** The building's clock, for what hangs in its air. */
+  readonly clothTime = { value: 0 }
   /** The newest title as it is painted and where it hangs (null = this building has none to hang). */
   newTitle(): { x: number; y: number; z: number; paint: () => HTMLCanvasElement } | null {
     const b = this.rafterBanners.find((q) => q.kind === 'title'), at = this.rafters.children[0]?.position
-    return b && at ? { x: at.x, y: at.y, z: at.z, paint: () => buildRafterBannerCanvas(b, this.homeColor, kitFor(this.homeColor, 'home').trim, this.homeLogo) } : null
+    return b && at ? { x: at.x, y: at.y, z: at.z, paint: () => paintRafterBanner(b, this.bannerCloth(), this.homeLogo, this.names.home) } : null
+  }
+
+  private bannerCloth(): BannerCloth {
+    const { homeAccent, homeClub } = this.crowdColours
+    return bannerCloth(this.homeColor, [...(homeClub ?? []), ...(homeAccent === undefined ? [] : [homeAccent])])
   }
 
   private paintRafters(): void {
@@ -1497,18 +1506,18 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     if (!this.art || !this.rafterBanners.length) return
     // two rows either side of the video board, over the far upper bowl, facing the gantry:
     // the titles (newest first) to the left as the camera sees them, the numbers to the right
-    const kit = kitFor(this.homeColor, 'home')
-    const W = 11
+    const cloth = this.bannerCloth()
+    const W = BANNER_W
     const gap = 3
-    const geo = new THREE.PlaneGeometry(W, W * (416 / 256))
+    const geo = bannerSheet()
     const titles = this.rafterBanners.filter((b) => b.kind === 'title').slice(0, 6)
     const numbers = this.rafterBanners.filter((b) => b.kind === 'number').slice(0, 6)
     const hang = (list: RafterBanner[], centreX: number): void => {
       const span = list.length * W + (list.length - 1) * gap
       list.forEach((b, i) => {
-        const tex = srgb(new THREE.CanvasTexture(buildRafterBannerCanvas(b, this.homeColor, kit.trim, this.homeLogo))) as THREE.CanvasTexture
+        const tex = srgb(new THREE.CanvasTexture(paintRafterBanner(b, cloth, this.homeLogo, this.names.home))) as THREE.CanvasTexture
         tex.anisotropy = 4
-        const mat = this.stands.surface({ map: tex, color: new THREE.Color(1.7, 1.7, 1.72), side: THREE.DoubleSide }, 'plain')
+        const mat = hangCloth(this.stands.surface({ map: tex, color: new THREE.Color(1.7, 1.7, 1.72), side: THREE.DoubleSide }, 'plain'), this.clothTime, i + (centreX > 0 ? 0 : 7))
         const mesh = new THREE.Mesh(geo.clone(), mat)
         // the camera looks toward +z: screen-left is +x, so the list runs from +x to -x
         mesh.position.set(centreX + span / 2 - W / 2 - i * (W + gap), 76, RINK_HALF_W + 58)
@@ -1609,6 +1618,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
   /** Per-frame: crowd motion, ribbon scroll, video board. */
   update(time: number, s: ArenaState): void {
     this.crowdUniforms.uTime.value = time
+    this.clothTime.value = time
     this.crowdUniforms.uExcite.value = s.excite
     this.updateShow(time, s)
     this.house?.update(time)

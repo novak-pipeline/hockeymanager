@@ -1,3 +1,4 @@
+import displayFace from '../../../src/renderer/assets/fonts/BarlowCondensed-ExtraBold.ttf?url'
 import { ROUND } from '@render3d/roundCloth'
 import { DOWN_CLEAR } from '@render3d/downClear'
 import { SOFT_CLIPS } from '@render3d/gltfAthlete'
@@ -309,6 +310,8 @@ win.__r3d = r
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
+  // (the app has its display letters from its style sheet)
+  document.fonts.add(new FontFace('Barlow Condensed', `url(${displayFace})`, { weight: '800' }))
   const raise = q.has('titles') || only === 'banner'
   if (raise) r.setRafterBanners(Array.from({ length: Number(q.get('titles') ?? 3) }, (_, i) => ({ kind: 'title' as const, year: 2030 - i * 3 })))
   // (tonight's times, as the match screen has them; the cards share the warm-up out between them)

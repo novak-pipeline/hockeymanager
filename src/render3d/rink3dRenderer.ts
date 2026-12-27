@@ -187,6 +187,7 @@ import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
 import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
 import { RisingBanner } from './pregame/bannerNight'
+import { bannerFontReady } from './rafterBanner'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
@@ -5195,16 +5196,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.clockPos < 0) this.clockPos = 0
   }
   private rising: RisingBanner | null = null
-  private risingFor: unknown = null
+  private risingFor: { crest: unknown; font: boolean } | null = null
   /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
   private preBanner(): void {
     const show = this.pre!.show, at = show.banner?.(this.clockPos + show.secs) ?? null
     this.arena.holdNewTitle(!!at)
     if (!at && !this.rising) return
     const seen = at === 'out' ? null : at
-    const b = this.arena.newTitle()
-    if (!this.rising && b) { this.rising = new RisingBanner(b.paint()); this.risingFor = this.arena.homeCrest; this.scene.add(this.rising.mesh) }
-    else if (this.rising && b && this.risingFor !== this.arena.homeCrest) { this.risingFor = this.arena.homeCrest; this.rising.repaint(b.paint()) }
+    const b = this.arena.newTitle(), crest = this.arena.homeCrest, font = bannerFontReady(), as = this.risingFor
+    if (!this.rising && b) { this.rising = new RisingBanner(b.paint(), this.arena.clothTime); this.risingFor = { crest, font }; this.scene.add(this.rising.mesh) }
+    else if (this.rising && b && (as?.crest !== crest || as.font !== font)) { this.risingFor = { crest, font }; this.rising.repaint(b.paint()) }
     this.rising?.place(seen)
   }
   private preLight: LightShow | null = null
