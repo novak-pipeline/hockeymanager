@@ -112,6 +112,13 @@ export function collegeOffer(p: Player, from: ProgramClub): boolean {
   return hash01(p.id as string, 41) < chance
 }
 
+/** Schools a kid hears from at most: a kid with a real ceiling is chased by more of them. */
+const schoolsCalling = (p: Player): number => 2 + (ratedPotential(p) >= 62 ? 1 : 0) + (hash01(p.id as string, 42) < 0.4 ? 1 : 0)
+
+/** Does this school recruit him? A coach watches some rinks and not others, so
+ *  two kids never hear from the same list. */
+const schoolCalls = (p: Player, team: Team): boolean => hash01(`${p.id as string}|${team.id as string}`, 43) < 0.3
+
 /** Every amateur and European men's club a prospect could play for in season `year`. */
 export function programClubs(competitions: Competition[], teams: Map<TeamId, Team>, players: Map<PlayerId, Player>, year: number): ProgramClub[] {
   const out: ProgramClub[] = []
@@ -217,7 +224,9 @@ function weigh(p: Player, club: ProgramClub, from: ProgramClub, taste: Record<Ch
     home: taste.home * home,
     settled: stay ? taste.settled : 0,
   }
-  const score = parts.level + parts.ice + parts.school + parts.home + parts.settled
+  // The campus, the coach, who else is going: which school is a matter of taste.
+  const campus = club.kind === 'college' ? -0.5 * hash01(`${p.id as string}|${club.team.id as string}`, 22) : 0
+  const score = parts.level + parts.ice + parts.school + parts.home + parts.settled + campus
     + (hash01(`${p.id as string}|${club.team.id as string}`, 21) - 0.5) * 0.12
   return {
     teamId: club.team.id as string, club: club.team.name, league: club.comp.abbrev, leagueKey: club.key, kind: club.kind,
@@ -227,7 +236,8 @@ function weigh(p: Player, club: ProgramClub, from: ProgramClub, taste: Record<Ch
 
 /**
  * What is on his table: the place he has (when he may go back to it) and the
- * best offer from each league that wants him, best to him first. Only clubs he
+ * best offer from each league that wants him (from college, every school that
+ * wants him, up to four), best to him first. Only clubs he
  * would dress for, with a bed free. `taken` counts kids already on their way.
  */
 export function offersFor(args: {
@@ -238,21 +248,25 @@ export function offersFor(args: {
   const taste = tastes(p)
   const g = groupOf(p.position)
   const best = new Map<string, ProgramOffer>()
+  const schools: ProgramOffer[] = []
   // Clubs take a kid for what he is and a little for what he will be.
   const seen = ratedOverall(p) + Math.max(0, ratedPotential(p) - ratedOverall(p)) * 0.12
   const college = collegeOffer(p, from)
   for (const club of clubs) {
     if (club === from || !mayPlay(p, club, from, signed)) continue
-    if (seen < club.bar[g] - BAR_SLACK[club.kind] || (club.kind === 'college' && !college)) continue
+    if (seen < club.bar[g] - BAR_SLACK[club.kind] || (club.kind === 'college' && (!college || !schoolCalls(p, club.team)))) continue
     if (club.returning + (args.taken?.get(club.team.id as string) ?? 0) >= club.max) continue
     const o = weigh(p, club, from, taste)
     if (o.rank > SPOTS[g]) continue
     // Major junior is one door: three leagues, but he is only drafted into one.
     const door = club.kind === 'chl' ? 'chl' : club.key
+    if (club.kind === 'college') schools.push(o)
     const was = best.get(door)
     if (!was || o.score > was.score) best.set(door, o)
   }
   const out = [...best.values()].sort((a, b) => b.score - a.score || (a.teamId < b.teamId ? -1 : 1)).slice(0, args.max ?? 3)
+  const byScore = (a: ProgramOffer, b: ProgramOffer): number => b.score - a.score || (a.teamId < b.teamId ? -1 : 1)
+  if (out.some((o) => o.kind === 'college')) out.push(...schools.sort(byScore).slice(1, schoolsCalling(p)))
   if (p.age <= from.ageLimit) out.push(weigh(p, from, from, taste))
   return out.sort((a, b) => b.score - a.score || (a.teamId < b.teamId ? -1 : 1))
 }

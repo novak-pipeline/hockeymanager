@@ -26345,6 +26345,26 @@ export class Career {
       { teamId: this.userTeamId as string, action: { label: 'See the offers', screen: 'squad', tab: 'system' } })
   }
 
+  /** A summer saved when every kid heard from one school only, and all of them from the same one:
+   *  each hears from his own schools now. The one the GM already pointed him to stays on the list. */
+  private widenCollegeOffers(): void {
+    const summer = this.prospectSummer
+    const comps = this.data.league.competitions
+    if (!summer || summer.year !== this.year || this.phase !== 'offseason' || !comps) return
+    const lone = summer.plans.filter((x) => x.offers.filter((o) => o.kind === 'college').length === 1)
+    if (lone.length === 0) return
+    const clubs = programClubs(comps, this.data.teams, this.data.players, this.year + 1)
+    const homes = new Map(this.choosers(clubs).map((x) => [x.p.id as string, x] as const))
+    for (const plan of lone) {
+      const at = homes.get(plan.playerId)
+      if (!at) continue
+      const schools = offersFor({ p: at.p, from: at.from, clubs, signed: this.signedEntryLevel(at.p) }).filter((o) => o.kind === 'college')
+      if (schools.length === 0) continue
+      const kept = plan.offers.filter((o) => o.kind !== 'college' || (o.teamId === plan.advice && !schools.some((x) => x.teamId === o.teamId)))
+      plan.offers = [...kept, ...schools].sort((a, b) => b.score - a.score || (a.teamId < b.teamId ? -1 : 1))
+    }
+  }
+
   private prospectAdviceTrust(p: Player): number {
     const home = this.prospectHomeOf(p)
     return adviceTrust(p, home ? this.prospectStanceFor(p, home) : 'ready')
@@ -32016,9 +32036,6 @@ export class Career {
       const minor = offer.minorSalary ?? 0
       if (minor < elcMinorFloor() || minor > elcMinorCeiling()) out.push(`The minor-league wage has to sit between ${m(elcMinorFloor())} and ${m(elcMinorCeiling())}.`)
       if (offer.clause !== 'none') out.push('A first contract carries no trade protection.')
-      const exposure = this.perfBonusExposure() + (offer.perfBonus ?? 0)
-      const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
-      if (exposure > cushion) out.push(`That takes your outstanding performance bonuses past the ${m(Math.round(cushion))} cushion.`)
       return out
     }
     const tooLong = kind === 'freeAgent' ? this.marketTermBreach(offer.years) : this.ownTermBreach(offer.years)
@@ -32041,6 +32058,23 @@ export class Career {
     }
     if ((offer.perfBonus ?? 0) > 0) out.push('Performance bonuses are for first contracts.')
     return out
+  }
+
+  /**
+   * Outstanding bonuses never stop a signing (the rule charges them, it does not
+   * forbid them): what the kids on the big club earn past the ceiling lands on
+   * next season's cap (settlePerformanceBonuses). Said once the club is past the
+   * size of the bonus cushion, so the bill is no surprise.
+   */
+  private bonusWarningLine(offer: ContractOffer): string | undefined {
+    const adds = offer.perfBonus ?? 0
+    if (adds <= 0) return undefined
+    const exposure = this.perfBonusExposure() + adds
+    const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
+    if (exposure <= cushion) return undefined
+    const m = (n: number): string => `$${(n / 1e6).toFixed(1)}M`
+    return `Your first contracts would carry up to ${m(exposure)} a season in performance bonuses, more than the ${m(cushion)} cushion. ` +
+      `You can still sign him. Only what kids on the big club earn is paid, and whatever doesn't fit under the cap counts against next season.`
   }
 
   /** Performance bonuses the club could owe in a season, on deals already signed. */
@@ -32221,7 +32255,7 @@ export class Career {
     const band = offerBand({ player, state, offer, clubFit: this.clubFitFor(player, state.kind) })
     const last = player.name.split(' ').slice(-1)[0] ?? player.name
     const read = offerReadLine(band, `${playerId}-${state.rounds.length}`, { last, agent: agentFor(player).name })
-    const veteranRule = this.veteranRuleLine(state.kind, player, offer)
+    const veteranRule = state.kind === 'entryLevel' ? this.bonusWarningLine(offer) : this.veteranRuleLine(state.kind, player, offer)
     return { band, read, problems, salary: offer.salary, years: offer.years, ...(veteranRule ? { veteranRule } : {}) }
   }
 
@@ -60716,6 +60750,7 @@ ${owner}`, {
     career.prospectSeasonOverNoted = new Set(snapshot.prospectSeasonOverNoted ?? [])
     career.campBrokeYear = snapshot.campBrokeYear ?? null
     career.prospectSummer = snapshot.prospectSummer ? structuredClone(snapshot.prospectSummer) : null
+    career.widenCollegeOffers()
     career.elcWarned = new Set(snapshot.elcWarned ?? [])
     career.campPromises = (snapshot.campPromises ?? []).map((c) => ({ ...c }))
     career.agentRapport = normalizeAgentRapport(snapshot.agentRapport)
