@@ -250,3 +250,7 @@ The linesman who drops the puck stands at centre ice from the start of the cerem
 6. Wrists at the opening draw, up to 153 degrees (job 12): 207, 60.9-61.5, p10 seen on film, p11 the next to look at. Owner of the wrists is job 6.
 7. Two shows have the same part times and nearly the same shots at the same seconds (207, 311).
 8. Smaller: officials pass within 5 to 6 ft for a moment about once in 20 s; nobody fetches the puck from the net after a goal; p41's rail arm, 58, 62.3 (205 m/s2); men coming on together 1.3 ft apart, 42, 447.9.
+
+### Banner night, and the same stage after the game (2026-12-27)
+`runningOrder` has a part `banner` after the lights when the home club won last spring (`pregame/bannerNight.ts`; 15, 9 and 8 s). A `Show` with
+`after` runs when the game is over (`src/render3d/cup/`, docs/PLAYOFFS.md, section 6); its parts carry an `act` that poses the men.

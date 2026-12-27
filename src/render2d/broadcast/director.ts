@@ -21,7 +21,7 @@
 import type { GameEvent, GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
-import { aboutWhom, rookieOf, runningOrder, showGraphics } from './pregameScript'
+import { aboutWhom, bannerOf, rookieOf, runningOrder, showGraphics } from './pregameScript'
 import { injuryCardLine, injuryFacts } from '@engine/story/injuryWords'
 import { fightCardFacts, fightReasonFacts, fightReasonLine, fightResultLine } from './fightCard'
 import { BOOTH_LINES, linesFor, nameSlotPosition, type BoothLine, type BoothMoment } from './commentaryLibrary'
@@ -341,10 +341,10 @@ export function directBroadcast(
   let pregameMs = 0
   let show: BroadcastPlan['show']
   if (opts.presentation !== 'off' && opts.staged) {
-    const length = opts.presentation === 'full' ? 'full' as const : 'short' as const, rookie = rookieOf(ctx)
+    const length = opts.presentation === 'full' ? 'full' as const : 'short' as const, rookie = rookieOf(ctx), banner = bannerOf(ctx)
     const cards = showGraphics(ctx, stream, length, stableSeed(ctx.gameKey))
-    show = { length, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
-    const order = runningOrder(length, rookie !== null)
+    show = { length, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), ...(banner ? { banner: true as const } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
+    const order = runningOrder(length, rookie !== null, !!banner)
     say(pregame, 'pregame', 400, 'open.welcome', 'welcome', { priority: 2, maxLatencyMs: 2500 })
     for (const g of cards) overlay(pregame, 'pregame', Math.round(g.at * 1000), Math.round(g.hold * 1000), 2, g.data)
     pregameMs = Math.round((order[order.length - 1]?.to ?? 0) * 1000)

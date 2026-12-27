@@ -183,6 +183,7 @@ import { planAfter, type AfterInput } from './cup/plan'
 import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
 import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
+import { RisingBanner } from './pregame/bannerNight'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
@@ -5040,6 +5041,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.scene.add(this.preLight.group)
       this.setSoftShadows(false)
     }
+    this.risingFor = null
     this.preSpeed = this.speed
     this.speed = 1
     while (this.chores.length) this.chores.shift()!() // (started before they were done: better now than in the picture)
@@ -5051,7 +5053,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Tonight's show, from the game that is loaded: both clubs' own men (`rookie` = the man in his first game), their first
    * frame of play, the club's colours. Null when there is no game to go in front of.
    */
-  planPregame(o: { seed: number; length: ShowLength; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
+  planPregame(o: { seed: number; length: ShowLength; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; banner?: true; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
     const had = this.foreseen.get(JSON.stringify(o))
     if (had) return had
     const inp = this.preInput(o)
@@ -5070,8 +5072,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const men = [...start.map((p) => p.id), ...rest.filter((id) => told.has(id)), ...rest.filter((id) => !told.has(id))]
       return { ids: men.slice(0, 14), goalie: gid, end, gate: { x: BENCH_GATE[side].x, z: BENCH_GATE[side].z }, start, net: { id: gid, x: normXtoWorld(g.x), z: normYtoWorld(g.y), yaw: -end * Math.PI / 2 } }
     }
-    const c = this.arenaColours()
-    return { home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } }
+    const c = this.arenaColours(), up = o.banner ? this.arena.newTitle() ?? { x: 53, y: 76, z: 100.5 } : null // (a building without banners has the evening all the same)
+    return { ...(up ? { banner: { x: up.x, y: up.y, z: up.z } } : {}), home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } }
   }
   /**
    * The show for these terms, worked out a piece a frame while the picture stands still; the same goes for what the game's own
@@ -5118,6 +5120,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
     this.speed = this.preSpeed
     if (this.prePucks) this.prePucks.mesh.count = 0
+    if (this.rising) { this.rising.end(); this.rising = null }
+    this.arena.holdNewTitle(false) // (skipped or seen, it hangs there)
     if (this.preLight) { this.preLight.end(); this.preLight = null; this.setSoftShadows(true) }
     this.arena.setCrowdPregame(null)
     this.preBoard()
@@ -5125,6 +5129,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.snapCameraSprings()
     for (const o of this.officials()) o.rig.visible = true
     if (this.clockPos < 0) this.clockPos = 0
+  }
+  private rising: RisingBanner | null = null
+  private risingFor: unknown = null
+  /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
+  private preBanner(): void {
+    const show = this.pre!.show, at = show.banner?.(this.clockPos + show.secs) ?? null
+    this.arena.holdNewTitle(!!at)
+    if (!at && !this.rising) return
+    const seen = at === 'out' ? null : at
+    const b = this.arena.newTitle()
+    if (!this.rising && b) { this.rising = new RisingBanner(b.paint()); this.risingFor = this.arena.homeCrest; this.scene.add(this.rising.mesh) }
+    else if (this.rising && b && this.risingFor !== this.arena.homeCrest) { this.risingFor = this.arena.homeCrest; this.rising.repaint(b.paint()) }
+    this.rising?.place(seen)
   }
   private preLight: LightShow | null = null
   /** The scenes after a game (cup/): the men without sticks and gloves, the Cup. */
@@ -7006,7 +7023,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private updateArena(dt: number): void {
     if (!this.timeline) return
-    if (this.pre) { this.preLight?.setCrest(this.arena.homeCrest); this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs)); this.preBoard() }
+    if (this.pre) { this.preLight?.setCrest(this.arena.homeCrest); this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs)); this.preBoard(); this.preBanner() }
     else this.tributeBoard()
     const score = this.boardHold?.score ?? this.timeline.scoreAt(this.clockPos)
     const clock = this.boardHold?.clock ?? this.timeline.displayClockAt(this.clockPos)

@@ -10,6 +10,7 @@ import { planNight, type Night } from '../goalie/night'
 import type { ActionCue } from '../choreo'
 import { DT } from './mover'
 import type { LightState } from './lightShow'
+import type { BannerNow } from './bannerNight'
 import type { ShowShot3 } from './shots'
 import type { BoardNow } from './boardShow'
 import type { CamPose, Ndc } from '../camera/project'
@@ -29,6 +30,8 @@ export interface Show {
   light?: (s: number) => LightState
   /** What the scoreboard shows (null = its own score picture). */
   board?: (s: number) => BoardNow | null
+  /** Banner night: where the new banner is ('out' = not to be seen yet and its place in the rafters free, null = it hangs with the others). */
+  banner?: (s: number) => BannerNow | 'out' | null
   /** The home club's colours, for the lamps. */
   colours?: { home: number; homeAccent: number }
   /** It runs after the game, not before it (cup/): the board keeps the final score and nothing follows it. Its last `hold` seconds are the picture that stays. */
@@ -44,6 +47,7 @@ export function crowdUp(show: Show, s: number): number {
   const ramp = (a: number, b: number): number => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
   if (p?.name === 'rookie') return 0.35 * ramp(0.5, 2)
   if (p?.name === 'lights') return 0.25 + 0.3 * ramp(0, 3)
+  if (p?.name === 'banner') return 0.4 + 0.5 * ramp(0.6, 5)
   if (p?.name !== 'ceremony') return 0
   const [intros, anthem] = SHOW_SECS.full.ceremony!
   return 0.6 * (1 - ramp(intros - 0.8, intros + 0.8)) + 0.5 * ramp(intros + anthem - 0.6, intros + anthem + 1) * (1 - ramp(p.to - p.from - 2.5, p.to - p.from))

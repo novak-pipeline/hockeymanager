@@ -39516,7 +39516,7 @@ export class Career {
         homeName: home.name,
         homeIsDefendingChampion,
         homeOpener,
-        ...(lastSeason && homeIsDefendingChampion ? { championshipYear: lastSeason.year } : {}),
+        ...(lastSeason && homeIsDefendingChampion ? { championshipYear: titleYear(lastSeason.year) } : {}),
         jerseyRetirements: this.clubStatus.ceremonies
           .filter((c) => c.teamId === (homeId as string) && c.year === this.year)
           .map((c) => ({ playerId: c.playerId, name: c.name, number: c.number })),

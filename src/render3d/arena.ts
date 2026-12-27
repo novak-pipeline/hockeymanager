@@ -1471,6 +1471,19 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     this.paintRafters()
   }
 
+  /** Banner night: the newest title is not up there yet (its place stays free), or it is. */
+  holdNewTitle(held: boolean): void {
+    if (this.titleHeld === held) return
+    this.titleHeld = held
+    if (this.rafterBanners.some((b) => b.kind === 'title') && this.rafters.children[0]) this.rafters.children[0].visible = !held
+  }
+  private titleHeld = false
+  /** The newest title as it is painted and where it hangs (null = this building has none to hang). */
+  newTitle(): { x: number; y: number; z: number; paint: () => HTMLCanvasElement } | null {
+    const b = this.rafterBanners.find((q) => q.kind === 'title'), at = this.rafters.children[0]?.position
+    return b && at ? { x: at.x, y: at.y, z: at.z, paint: () => buildRafterBannerCanvas(b, this.homeColor, kitFor(this.homeColor, 'home').trim, this.homeLogo) } : null
+  }
+
   private paintRafters(): void {
     for (const c of [...this.rafters.children]) {
       this.rafters.remove(c)
@@ -1506,6 +1519,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     hang(titles, 46 + (titles.length * (W + gap)) / 2)
     hang(numbers, -46 - (numbers.length * (W + gap)) / 2)
     geo.dispose()
+    if (this.titleHeld && titles.length) this.rafters.children[0]!.visible = false
     for (const c of this.rafters.children) c.updateMatrix()
     this.rafters.updateMatrixWorld(true)
   }
