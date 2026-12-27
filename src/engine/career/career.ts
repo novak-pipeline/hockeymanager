@@ -32073,8 +32073,8 @@ export class Career {
     const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
     if (exposure <= cushion) return undefined
     const m = (n: number): string => `$${(n / 1e6).toFixed(1)}M`
-    return `Your first contracts would carry up to ${m(exposure)} a season in performance bonuses, more than the ${m(cushion)} cushion. ` +
-      `You can still sign him. Only what kids on the big club earn is paid, and whatever doesn't fit under the cap counts against next season.`
+    return `You can sign him. If all your young players hit every bonus, you'd owe ${m(exposure)}. ` +
+      `Any of that you can't fit under this season's cap comes off next season's. Players in the minors or juniors don't earn bonuses.`
   }
 
   /** Performance bonuses the club could owe in a season, on deals already signed. */

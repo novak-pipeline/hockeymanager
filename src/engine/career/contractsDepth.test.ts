@@ -355,7 +355,7 @@ describe('exploit guards at the table', () => {
     c(career).perfBonusExposure = () => 50_000_000
     const read = career.readNegotiationOffer(p.id as string, offer)
     expect(read.problems).toEqual([])
-    expect(read.veteranRule).toMatch(/You can still sign him/)
+    expect(read.veteranRule).toMatch(/^You can sign him/)
     expect(career.submitNegotiationOffer(p.id as string, offer).signed).toBe(true)
   })
 
