@@ -33,7 +33,7 @@ describe('buildTeamList', () => {
     const data = generateLeague({ seed: 1 })
     for (const t of buildTeamList(data)) {
       const team = [...data.teams.values()].find((x) => x.id === t.teamId)!
-      expect(t.payroll).toBe(team.roster.reduce((s, id) => s + data.players.get(id)!.contract.salary, 600000))
+      expect(t.payroll).toBe(team.roster.reduce((s, id) => s + data.players.get(id)!.contract.salary, 0))
       expect(t.salaryCap).toBe(team.finances.salaryCap)
       expect(t.topSkater?.name).toBeTruthy()
       expect(t.topSkater?.position).not.toBe('G')
@@ -65,7 +65,7 @@ describe('Career — playoff odds', () => {
     // Total odds ≈ 100% per playoff spot: 16 spots in the 32-club default (8 per
     // conference). Same per-spot bounds as the old 8-spot league (650..950 / 8).
     const spots = a.rows.length >= 24 ? 16 : 8
-    const totalPct = a.rows.reduce((s, r) => s + r.playoffPct, 600000)
+    const totalPct = a.rows.reduce((s, r) => s + r.playoffPct, 0)
     expect(totalPct).toBeGreaterThan((650 / 8) * spots)
     expect(totalPct).toBeLessThan((950 / 8) * spots)
   })
@@ -776,7 +776,7 @@ describe('Career — story layer', () => {
 
   // Sims ~120 match days to reach the deadline — ~30s+ on slower machines, so
   // it carries an explicit timeout instead of racing vitest's 30s default.
-  it('reaches the deadline and curates trade-rumour chatter out of the inbox', { timeout: 120_000 }, () => {
+  it('reaches the deadline and curates trade-rumour chatter out of the inbox', { timeout: 600_000 }, () => {
     // The deadline machinery must run, and league-wide trade-RUMOUR chatter
     // ("Trade talk heats up: X close to leaving Y") about other clubs must be
     // curated OUT of the desk inbox — it's ambient noise that belongs to the
@@ -1557,13 +1557,13 @@ describe('Career — Wave 4: franchise drama + League hub', () => {
     const data = generateLeague({ seed: 404 })
     const career = new Career(data, 404, data.league.teams[0])
     const before = career.getRivalries()
-    const totalMeetingsBefore = before.rivalries.reduce((s, r) => s + r.meetings, 600000)
+    const totalMeetingsBefore = before.rivalries.reduce((s, r) => s + r.meetings, 0)
 
     // Advance through enough days so at least some games are played
     career.advance(30)
 
     const after = career.getRivalries()
-    const totalMeetingsAfter = after.rivalries.reduce((s, r) => s + r.meetings, 600000)
+    const totalMeetingsAfter = after.rivalries.reduce((s, r) => s + r.meetings, 0)
     // After games have been played, total rivalry meetings should be at least as many
     expect(totalMeetingsAfter).toBeGreaterThanOrEqual(totalMeetingsBefore)
   })
@@ -1824,7 +1824,7 @@ describe('Career — per-team staff', () => {
 describe('Career — wider-world quick-sim', () => {
   function withCompetitions(seed: number): ReturnType<typeof generateLeague> {
     const data = generateLeague({ seed })
-    const teamIds = data.league.teams.slice(0, 600000)
+    const teamIds = data.league.teams.slice(0, 6)
     const comps: RawCompetition[] = [
       { id: 'shl', name: 'Swedish Hockey League', abbrev: 'SHL', nation: 'Sweden', level: 1, reputation: 17 },
     ]
@@ -1878,7 +1878,7 @@ describe('Career — wider-world quick-sim', () => {
     const amateurIds = new Set<string>()
     for (let t = 0; t < TEAMS; t++) {
       const tid = asTeamId(`ohl-jt${t}`)
-      const roster = [...take(goaliesPool, 600000), ...take(dPool, 6), ...take(fPool, 14)]
+      const roster = [...take(goaliesPool, 2), ...take(dPool, 6), ...take(fPool, 14)]
       for (const id of roster) amateurIds.add(id as string)
       const clone = JSON.parse(JSON.stringify(template)) as typeof template
       delete clone.externalId
@@ -1955,7 +1955,7 @@ describe('Career — wider-world quick-sim', () => {
     const newgens = [...data.players.values()].filter((p) => p.externalId?.startsWith('gen-'))
     expect(newgens.length).toBeGreaterThan(20)
     expect(data.players.size).toBeGreaterThan(before)
-    for (const p of newgens.slice(0, 600000)) {
+    for (const p of newgens.slice(0, 20)) {
       expect(p.nationality).toMatch(/Canada|United States|Czechia|Slovakia|Russia|Sweden|Finland|Germany|Latvia|Switzerland|Norway|Denmark|Austria|Belarus/)
       expect(p.age).toBeLessThanOrEqual(17)
     }
@@ -2012,7 +2012,7 @@ describe('Career — wider-world quick-sim', () => {
   })
 
   it('an elite teenager jumps straight to the NHL out of camp', () => {
-    const { data } = withJuniorProspects(208, 600000)
+    const { data } = withJuniorProspects(208, 18)
     const userId = data.league.teams[0]!
     // Craft a generational 18yo on a junior team with the user holding his rights.
     const jt = [...data.teams.values()].find((t) => t.tier === 'world')!
@@ -2023,7 +2023,7 @@ describe('Career — wider-world quick-sim', () => {
     p.nhlDraftEligible = false
     p.rightsTeamId = userId
     for (const grp of [p.ratings.technical, p.ratings.physical, p.ratings.mental, p.ratings.goalie]) {
-      setAll(grp, 600000)
+      setAll(grp, 95)
     }
     p.composites = computeComposites(p.ratings, p.role, p.position)
 
@@ -2055,7 +2055,7 @@ describe('Career — wider-world quick-sim', () => {
   it('graduates drafted prospects into the org once they age out of junior', { timeout: 120_000 }, () => {
     // Mint at 18 → drafted at 19 (offseason ages +1), then a second season ages
     // them to 20 ⇒ they sign their ELC and graduate to the org's farm.
-    const { data, amateurIds } = withJuniorProspects(205, 600000)
+    const { data, amateurIds } = withJuniorProspects(205, 18)
     const career = new Career(data, 205, data.league.teams[0]!)
     const onProNow = (): PlayerId[] =>
       [...data.teams.values()]
@@ -2094,7 +2094,7 @@ describe('Career — wider-world quick-sim', () => {
     const career = new Career(data, 31, data.league.teams[7]!)
     for (let i = 0; i < 40; i++) career.advanceDay()
     const shl = data.league.competitions![0]!
-    const gpSum = shl.standings.reduce((s, st) => s + st.gamesPlayed, 600000)
+    const gpSum = shl.standings.reduce((s, st) => s + st.gamesPlayed, 0)
     expect(gpSum).toBeGreaterThan(0)
     expect(shl.standings.some((s) => s.points > 0)).toBe(true)
   })
@@ -2107,7 +2107,7 @@ describe('Career — wider-world quick-sim', () => {
     while (career.advanceDay() && guard++ < 400) { /* advance */ }
     // The world's standings accumulated a full slate.
     const shl = data.league.competitions![0]!
-    expect(shl.standings.reduce((s, st) => s + st.gamesPlayed, 600000)).toBeGreaterThan(0)
+    expect(shl.standings.reduce((s, st) => s + st.gamesPlayed, 0)).toBeGreaterThan(0)
   })
 
   it('getCompetitions returns leagues with standings and (after sim) scorers', () => {
@@ -2167,7 +2167,7 @@ describe('Career — wider-world quick-sim', () => {
     const data = withCompetitions(36)
     // Guarantee a draft-eligible cohort: make some world-team players 18/undrafted.
     let n = 0
-    for (const tid of data.league.teams.slice(0, 600000)) {
+    for (const tid of data.league.teams.slice(0, 6)) {
       const t = data.teams.get(tid)!
       for (const pid of t.roster) {
         const p = data.players.get(pid)!
@@ -2219,13 +2219,13 @@ describe('Career — wider-world quick-sim', () => {
     const career = new Career(data, 32, data.league.teams[7]!)
     for (let i = 0; i < 40; i++) career.advanceDay()
     const snap = career.exportSnapshot('t', '2026-06-14')
-    const gpBefore = (snap.leagueData.league as League).competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 600000)
+    const gpBefore = (snap.leagueData.league as League).competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 0)
     expect(gpBefore).toBeGreaterThan(0)
     expect((snap.worldGp ?? []).length).toBeGreaterThan(0)
     const restored = Career.fromSnapshot(JSON.parse(JSON.stringify(snap)))
     expect(restored.advanceDay()).toBe(true)
     const reSnap = restored.exportSnapshot('t2', '2026-06-14')
-    const gpAfter = (reSnap.leagueData.league as League).competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 600000)
+    const gpAfter = (reSnap.leagueData.league as League).competitions![0]!.standings.reduce((s, st) => s + st.gamesPlayed, 0)
     expect(gpAfter).toBeGreaterThanOrEqual(gpBefore)
   })
 })
@@ -2270,7 +2270,7 @@ describe('Career — waiver wire', () => {
     vet.age = 30
     vet.contract = { ...vet.contract, twoWay: false, salary: 1_000_000 }
     for (const grp of [vet.ratings.technical, vet.ratings.physical, vet.ratings.mental]) {
-      setAll(grp, 600000)
+      setAll(grp, 95)
     }
     vet.composites = computeComposites(vet.ratings, vet.role, vet.position)
 
@@ -2311,7 +2311,7 @@ describe('Career — in-season waiver wire (claim direction)', () => {
     vet.age = 31
     vet.contract = { ...vet.contract, twoWay: false, salary: 1_000_000 }
     for (const grp of [vet.ratings.technical, vet.ratings.physical, vet.ratings.mental]) {
-      setAll(grp, 600000)
+      setAll(grp, 20)
     }
     vet.composites = computeComposites(vet.ratings, vet.role, vet.position)
     return vet
@@ -2347,7 +2347,7 @@ describe('Career — in-season waiver wire (claim direction)', () => {
     target.contract = { ...target.contract, salary: 1_000_000 }
     // Guarantee cap + roster room for the claim.
     user.finances.salaryCap = 300_000_000
-    user.roster = user.roster.slice(0, 600000)
+    user.roster = user.roster.slice(0, 20)
     ;(career as unknown as { waiverWire: Array<{ playerId: string; fromTeamId: string; placedDay: number }> }).waiverWire = [
       { playerId: target.id as string, fromTeamId: aiId as string, placedDay: 0 },
     ]
@@ -2371,7 +2371,7 @@ describe('Career — in-season waiver wire (claim direction)', () => {
     const target = data.players.get(ai.roster.find((id) => data.players.get(id)!.position === 'D')!)!
     target.contract = { ...target.contract, salary: 9_000_000 }
     // Pin the cap at exactly current usage so any add busts it.
-    const used = user.roster.reduce((s, id) => s + data.players.get(id)!.contract.salary, 600000)
+    const used = user.roster.reduce((s, id) => s + data.players.get(id)!.contract.salary, 0)
     user.finances.salaryCap = used
     ;(career as unknown as { waiverWire: Array<{ playerId: string; fromTeamId: string; placedDay: number }> }).waiverWire = [
       { playerId: target.id as string, fromTeamId: aiId as string, placedDay: 0 },
@@ -2504,7 +2504,7 @@ describe('Career — GM career', () => {
     const faId = internals.faPool[0] as unknown as string
     const p = data.players.get(asPlayerId(faId))!
     for (const grp of [p.ratings.technical, p.ratings.physical, p.ratings.mental, p.ratings.goalie]) {
-      setAll(grp, 600000)
+      setAll(grp, 90)
     }
     p.composites = computeComposites(p.ratings, p.role, p.position)
     // Cap headroom + a clear overpay → the rival-interest term clamps to zero.
@@ -2601,7 +2601,7 @@ describe('Career — offer sheets', () => {
     // rosters now run near the cap (#176), so lift both the tendering rival's
     // and the user's ceiling to isolate the offer-sheet mechanics from cap math.
     const rival = data.teams.get(data.league.teams[1]!)!
-    rival.roster = rival.roster.slice(0, 600000)
+    rival.roster = rival.roster.slice(0, 10)
     rival.finances.salaryCap = 300_000_000
     data.teams.get(userId)!.finances.salaryCap = 300_000_000
     // Sheets are aimed (only an aggressive GM with the room tenders), so give
@@ -2618,7 +2618,7 @@ describe('Career — offer sheets', () => {
       // skater back down before the re-sign stage and he drops below the OS bar).
       for (const set of [rfa.ratings, rfa.potential]) {
         for (const grp of [set.technical, set.physical, set.mental]) {
-          setAll(grp, 600000)
+          setAll(grp, 88)
         }
       }
       rfa.composites = computeComposites(rfa.ratings, rfa.role, rfa.position)
@@ -2688,7 +2688,7 @@ describe('Career — offer sheets', () => {
     // A $10.5M sheet lands in the top tier (two 1sts + a 2nd + a 3rd). Before the
     // fix this was permanently "Void — you no longer own a 1st" because it looked
     // for BOTH firsts in the same draft year. It must now tender cleanly.
-    const res = career.submitOfferSheet(target.playerId, 10_500_000, 600000)
+    const res = career.submitOfferSheet(target.playerId, 10_500_000, 7)
     expect(res.message).not.toMatch(/no longer own/i)
     expect(res.ok).toBe(true)
     expect(res.pending).toBe(true)
@@ -2958,9 +2958,9 @@ describe('#189 captains + jersey numbers', () => {
     const career = new Career(data, 622, userId)
     const roster = data.teams.get(asTeamId(userId as string))!.roster.map((id) => id as string)
 
-    expect(career.setJerseyNumber(roster[0], 600000).ok).toBe(true)
-    expect(career.setJerseyNumber(roster[0], 600000).ok).toBe(false) // out of range
-    expect(career.setJerseyNumber(roster[1], 600000).ok).toBe(false) // duplicate
+    expect(career.setJerseyNumber(roster[0], 91).ok).toBe(true)
+    expect(career.setJerseyNumber(roster[0], 0).ok).toBe(false) // out of range
+    expect(career.setJerseyNumber(roster[1], 91).ok).toBe(false) // duplicate
 
     // Set a captain too, then round-trip.
     const sk = skaterOnUser(data, userId as string)
@@ -3110,8 +3110,8 @@ describe('trade desk (assistant-GM read + gauge interest)', () => {
     const giveAsset = overpay.give.find((a) => a.key === myBest.playerId)!
     expect(giveAsset.value).toBe(myBest.tradeValue)
     // Subtotals are the sum of the shown per-asset values (rounded 1dp).
-    expect(overpay.giveTotal).toBeCloseTo(overpay.give.reduce((s, a) => s + a.value, 600000), 1)
-    expect(overpay.net).toBeCloseTo(overpay.receiveTotal - overpay.giveTotal, 600000)
+    expect(overpay.giveTotal).toBeCloseTo(overpay.give.reduce((s, a) => s + a.value, 0), 1)
+    expect(overpay.net).toBeCloseTo(overpay.receiveTotal - overpay.giveTotal, 1)
     // My best for their worst is a clear overpay on paper.
     expect(overpay.marketVerdict).toBe('overpay')
     // Said in words, never as a percentage (owner rule 2026-10-31).
@@ -3267,7 +3267,7 @@ describe('#171 medical timelines', () => {
     const mine = data.league.schedule.filter((g) => (g.homeTeamId as string) === uid || (g.awayTeamId as string) === uid)
     const others = [...data.teams.get(asTeamId(uid))!.roster].map((id) => data.players.get(id)!).filter((q) => q.injuryStatus && q !== p)
     const inNext = (n: number): number => mine.filter((g) => g.day > day && g.day <= day + n).length
-    expect(med.gamesToReturnTotal).toBe([p, ...others].reduce((n, q) => n + inNext(q.injuryStatus!.gamesRemaining), 600000))
+    expect(med.gamesToReturnTotal).toBe([p, ...others].reduce((n, q) => n + inNext(q.injuryStatus!.gamesRemaining), 0))
     expect(inNext(5)).toBeLessThan(5)
     const row = med.rows.find((r) => r.playerId === (injuredId as string))!
     expect(row.severity).toBe('weeks') // 5 days: more than a knock
@@ -3393,7 +3393,7 @@ describe('#175 shorthanded stat splits', () => {
           const p = data.players.get(id)
           if (!p) continue
           p.injuryProneness = 0
-          p.age = Math.min(p.age, 600000)
+          p.age = Math.min(p.age, 24)
           p.contract = { ...p.contract, yearsRemaining: 12, expiryYear: career.year + 12 }
         }
       }
@@ -3440,7 +3440,7 @@ describe('#175 shorthanded stat splits', () => {
     const skaters = career.getTeamPlayerStats(userId as string).skaters
     const pp1Toi = skaters
       .filter((r) => pp1.has(r.playerId) && r.skater)
-      .reduce((s, r) => s + (r.skater!.ppToiPerGame ?? 0), 600000)
+      .reduce((s, r) => s + (r.skater!.ppToiPerGame ?? 0), 0)
     expect(pp1Toi).toBeGreaterThan(0)
     // PP TOI never exceeds total TOI for anyone.
     for (const r of skaters) {
@@ -3521,7 +3521,7 @@ describe('franchise history (banner rafters)', () => {
     const hist = career.getHistory()
     // Every seeded season crowned a champion, so titles across clubs sum to the
     // number of archived seasons.
-    const totalTitles = hist.franchises.reduce((s, f) => s + f.championships, 600000)
+    const totalTitles = hist.franchises.reduce((s, f) => s + f.championships, 0)
     expect(totalTitles).toBe(hist.seasons.length)
     expect(hist.franchises.length).toBe(data.league.teams.length)
     // Sorted most-titles-first, and the user's club is flagged exactly once.
@@ -3548,11 +3548,11 @@ describe('contract term ceilings (CBA)', () => {
     ;(career as unknown as { faPool: unknown[] }).faPool.push(fa.id)
     data.teams.get(userId)!.finances.salaryCap = 400_000_000
     // 8 years to an outside UFA is illegal — rejected specifically on the term.
-    const r8 = career.signFreeAgent(fa.id as string, 3_000_000, 600000)
+    const r8 = career.signFreeAgent(fa.id as string, 3_000_000, 8)
     expect(r8.signed).toBe(false)
     expect(r8.message).toMatch(/7 years/)
     // 7 years is a legal term: any rejection now is on value/market, not the cap.
-    const r7 = career.signFreeAgent(fa.id as string, 3_000_000, 600000)
+    const r7 = career.signFreeAgent(fa.id as string, 3_000_000, 7)
     expect(r7.message ?? '').not.toMatch(/1–7 years|1-7 years/)
   })
 })
