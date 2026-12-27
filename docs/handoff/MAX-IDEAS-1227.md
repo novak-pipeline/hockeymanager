@@ -94,6 +94,6 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 
 - "i dont like how calls from players just take you to the inbox and make you pick one of 4 responses" (keeps: "i like the new page for it / texting"): running, phone round two (agent af0dc5, docs/PHONE.md).
 - "and remove the messages from mom": DONE ccb4a139, older saves lose the thread.
-- "allow players to select different jersey designs as well in the jersey editor, like different paterns": running (coordinator): more patterns, chosen from pictures instead of a list.
+- "allow players to select different jersey designs as well in the jersey editor, like different paterns": DONE 2ebe6cec (28 patterns, 16 designs, picked from pictures).
 - "did you sort out the proper history and bio writing / hall of fame stuff": bios, plaques and record book are in the game since the morning. Read on Max's save: true and readable; "has won ... in 2030" fixed. Left: great players from before the save have club records only.
-- Second affiliate: c7a23046 merged into the base; screens still to be looked at. Slot shooting: c29d3c36, not to merge before its gate.
+- Second affiliate: c7a23046 merged, Farm tab looked at in summer and in season on the save. Found there: farm coaches never changed a drawn lineup, so a better man sent down never played; now weekly (freshenFarmLines). Slot shooting: c29d3c36, not to merge before its gate.

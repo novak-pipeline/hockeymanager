@@ -4724,7 +4724,8 @@ export class Career {
         : `He has ${log.reduce((n, g) => n + g.p, 0)} points in his last ${log.length} games there` })
     }
     const [g1, g2] = farm.lines.goalies.map(man)
-    for (const p of farmExtras(farm, man).filter(needsGames).sort(byNeed)) {
+    // (a man who is better than one who dresses belongs in the farm lineup, not a level down)
+    for (const p of farmExtras(farm, man).filter((m) => needsGames(m) && !beatsLastFarmMan(m, farm, man)).sort(byNeed)) {
       const f = this.lowerFacts(p, org)
       if (!f || !lowerGate(f).ok) continue
       out.push({ p, move: 'down', why: p.position === 'G'
@@ -14301,6 +14302,24 @@ export class Career {
   }
 
   /**
+   * Weekly: the farm coaches dress their best men. Nobody else sets these boards, and they used to be drawn once and only
+   * mended for injuries, so a man sent down or signed later never got in ahead of a clearly weaker one.
+   */
+  private freshenFarmLines(): void {
+    for (const teamId of this.data.league.teams) {
+      const id = this.data.teams.get(teamId)?.affiliateId
+      const farm = id ? this.data.teams.get(id) : undefined
+      if (!farm) continue
+      this.autoUpgradeLines(farm)
+      const pair = farm.lines.goalies
+      const bench = farm.roster.map((x) => this.data.players.get(x)).filter((p): p is Player => !!p && p.position === 'G' && canDress(p) && !pair.includes(p.id))
+        .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+      const second = pair[1] ? this.data.players.get(pair[1]) : undefined
+      if (bench && second && ratedOverall(bench) > ratedOverall(second) + 3) pair[1] = bench.id
+    }
+  }
+
+  /**
    * Keep every NHL team's coach roster-fit current as rosters evolve (trades,
    * call-ups, injuries) so the small on-ice coach-fit edge tracks reality rather
    * than the season-opening snapshot. Measures the tactics actually in use.
@@ -15749,6 +15768,7 @@ export class Career {
       this.reviewAiFarmPromotions(nextDay)
       this.returnJuniorBoundTeens()
       this.reoptimizeAiLines(nextDay)
+      this.freshenFarmLines()
       this.generateWaiverPlacements(nextDay)
     }
     // ── owner meddling: occasionally (~every 6 weeks, and not always), the owner

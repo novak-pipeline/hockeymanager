@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Player, PlayerId, Team } from '@domain'
 import { generateFictionalWorld } from '@data/fictionalWorld'
+import { ratedOverall } from '@engine/ratings/composites'
 import { lowerLeague } from '@engine/league/lowerFarm'
 import { Career } from './career'
 
@@ -107,4 +108,25 @@ describe('the club one level under the farm', () => {
     const old = Career.fromSnapshot(snap)
     expect(old.getClubInfo().lowerAffiliate?.name).toBe(club.name)
   }, 60_000)
+})
+
+describe('the farm dresses its best men', () => {
+  it('a better man left out gets in within the week, and nobody advises sending him a level down', () => {
+    const data = generateFictionalWorld({ seed: 78 })
+    const user = data.teams.get(data.league.teams[2]!)!
+    const career = new Career(data, 78, user.id)
+    const inside = career as unknown as { freshenFarmLines(): void; lowerIdeas(): Array<{ p: Player; move: string }> }
+    const farm = data.teams.get(user.affiliateId!)!
+    const d = farm.lines.defensePairs.flat().map((id) => data.players.get(id)!).sort((a, b) => ratedOverall(b) - ratedOverall(a))
+    const best = d[0]!
+    const spare = farm.roster.map((id) => data.players.get(id)!).find((p) => p.position === 'D' && !farm.lines.defensePairs.flat().includes(p.id))
+      ?? (() => { const club = data.teams.get(user.lowerAffiliateId!)!; const x = club.roster.map((id) => data.players.get(id)!).filter((p) => p.position === 'D').sort((a, b) => ratedOverall(a) - ratedOverall(b))[0]!; club.roster = club.roster.filter((id) => id !== x.id); farm.roster.push(x.id); return x })()
+    // the best man sits, the spare has his place
+    farm.lines.defensePairs = farm.lines.defensePairs.map((r) => r.map((id) => (id === best.id ? spare.id : id))) as typeof farm.lines.defensePairs
+    best.age = 20
+    expect(ratedOverall(best)).toBeGreaterThan(ratedOverall(spare) + 3)
+    expect(inside.lowerIdeas().some((x) => x.move === 'down' && x.p.id === best.id)).toBe(false)
+    inside.freshenFarmLines()
+    expect(farm.lines.defensePairs.flat()).toContain(best.id)
+  }, 120_000)
 })
