@@ -43,6 +43,7 @@ import { Notice } from './components/ui'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
+import { PhoneScreen } from './screens/PhoneScreen'
 import { MatchCenterScreen } from './screens/MatchCenterScreen'
 import { PlayerProfileScreen } from './screens/PlayerProfileScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
@@ -92,6 +93,8 @@ import { music } from './lib/musicPlayer'
 import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
+import { FantasyDraftScreen } from './screens/FantasyDraftScreen'
+import type { FantasyDraftView, FantasySettings } from '@engine/league/fantasyDraft'
 import { SaveManager, newSaveSlot } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
 import { HighlightsHost } from './components/playback/HighlightPlayer'
@@ -121,7 +124,7 @@ import { ENGINE_SHARE, MatchLoading, openingFromContext, openingFromDashboard, t
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
-type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'rules' | 'shell'
+type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'rules' | 'fantasy' | 'shell'
 
 /** The front end's loading card stays up at least this long, so a fast hop
  *  reads as a beat (the contract going through) rather than a flicker. */
@@ -181,6 +184,9 @@ export function App(): JSX.Element {
   const [editorBack, setEditorBack] = useState<'title' | 'setup'>('title')
   /** The league rules the next career starts with ({} = the real ones). */
   const [rules, setRules] = useState<CareerRules>({})
+  /** Open the next career with a fantasy draft, on these settings (null = the clubs keep their players). */
+  const [fantasy, setFantasy] = useState<FantasySettings | null>(null)
+  const [draftRoom, setDraftRoom] = useState<{ team: TeamInfo; first: FantasyDraftView; opts?: { boardCanFire: boolean; ironman: boolean } } | null>(null)
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
@@ -280,9 +286,9 @@ export function App(): JSX.Element {
     setBusy(false)
     setLoading(null)
     if (res.type === 'teamList') {
-      if (rules.games !== undefined && !canSetGames(res.teams)) {
+      if ((rules.games !== undefined || rules.tiers !== undefined) && !canSetGames(res.teams)) {
         toast(t('setup.gamesDropped'))
-        setRules(({ games: _games, ...rest }) => rest)
+        setRules(({ games: _games, tiers: _tiers, ...rest }) => rest)
       }
       setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
       setPhase('picking')
@@ -327,15 +333,26 @@ export function App(): JSX.Element {
     }
   }
 
-  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }): Promise<void> => {
+  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }, drafted = false): Promise<void> => {
     if (!client || busy) return
     setBusy(true)
+    if (fantasy && !drafted) {
+      setLoading({ title: t('fd.loading'), detail: t('fd.loadingDetail'), team: { name: team.name, abbr: team.abbreviation, colors: team.colors } })
+      const [res] = await Promise.all([client.fantasyStart(team.teamId, fantasy, rules), beat()])
+      setBusy(false)
+      setLoading(null)
+      if (res.type === 'fantasyDraft') {
+        setDraftRoom({ team, first: res.draft, ...(opts ? { opts } : {}) })
+        setPhase('fantasy')
+      } else if (res.type === 'error') toast(res.message, 'error')
+      return
+    }
     setLoading({
       title: t('loading.welcome', { team: team.name }),
       detail: t('loading.welcomeDetail'),
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}), ...(Object.keys(rules).length > 0 ? { rules } : {}) }), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(drafted ? { fantasy: true } : {}), ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}), ...(Object.keys(rules).length > 0 ? { rules } : {}) }), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -389,12 +406,25 @@ export function App(): JSX.Element {
               onEditRosters={() => { setEditorBack('setup'); setPhase('editor') }}
               rules={rules}
               onRules={() => setPhase('rules')}
+              fantasy={fantasy !== null}
+            />
+          )}
+          {phase === 'fantasy' && draftRoom && (
+            <FantasyDraftScreen
+              client={client}
+              team={draftRoom.team}
+              first={draftRoom.first}
+              busy={busy}
+              onDone={() => void pickTeam(draftRoom.team, draftRoom.opts, true)}
+              onBack={() => { setDraftRoom(null); setPhase('picking') }}
             />
           )}
           {phase === 'rules' && (
             <LeagueRulesScreen
               rules={rules}
               setRules={setRules}
+              fantasy={fantasy}
+              setFantasy={setFantasy}
               canSetGames={!selectedModId || availableMods.find((m) => m.id === selectedModId)?.teamCount === 32}
               onBack={() => setPhase('setup')}
             />
@@ -423,6 +453,7 @@ export function App(): JSX.Element {
               busy={busy}
               mentor={mentor}
               setMentor={setMentor}
+              fantasy={fantasy !== null}
               onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
@@ -1714,6 +1745,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'phone':
+      return <PhoneScreen />
     case 'cards':
       return <CardsScreen />
     case 'mediaCircuit':

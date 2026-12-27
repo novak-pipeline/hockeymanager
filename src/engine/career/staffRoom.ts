@@ -11,6 +11,7 @@
  */
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { stableSeed } from '@engine/story/prose'
+import { pointsShare } from '@engine/league/customRules'
 import { castArgument, payoffLines, sayRoom, speakRoom, type Reason, type RoomLine, type RoomPerson } from './deadlineRoom'
 import { FARM_POOL, WAIVERS_POOL } from './meetingTakeLines'
 import { registerOf, spoken, type Stance, type TakeBias, type TakeCallback } from './meetingTakes'
@@ -537,8 +538,8 @@ export function callVerdict(c: Pick<StaffCall, 'kind' | 'sided' | 'bId' | 'a' | 
       return s.gp < CALL_MIN_GP ? 'mixed' : say((rate(s.toi, s.gp) >= 12 * 60 ? 1 : rate(s.toi, s.gp) < 9.5 * 60 ? -1 : 0) + (s.pm >= 1 ? 1 : s.pm <= -3 ? -1 : 0))
     case 'plan': return s.hurt ? 'mixed' : say(s.grew >= 0.4 ? 1 : s.grew <= 0 ? -1 : 0)
     case 'system': {
-      const now = s.clubPts / Math.max(1, s.clubGp * 2)
-      const then = c.club.pts / Math.max(1, c.club.gp * 2)
+      const now = pointsShare(s.clubPts, s.clubGp)
+      const then = pointsShare(c.club.pts, c.club.gp)
       return say(now >= then + 0.05 ? 1 : now <= then - 0.08 ? -1 : 0)
     }
     default: return 'mixed'

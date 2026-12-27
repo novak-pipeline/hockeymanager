@@ -17,6 +17,7 @@ export function SideNav(props: { dashboard: DashboardView | null }): JSX.Element
   const phase = props.dashboard?.phase ?? 'regularSeason'
   const unread = props.dashboard?.unreadNews ?? 0
   const deskCalls = props.dashboard?.offseasonDecisions ?? 0
+  const texts = props.dashboard?.phoneUnread ?? 0
   const packs = props.dashboard?.cardPacks ?? 0
   const items = buildNav(phase)
 
@@ -39,6 +40,7 @@ export function SideNav(props: { dashboard: DashboardView | null }): JSX.Element
                 {item.badge === 'unread' && unread > 0 && (
                   <span className="sidebar-badge">{unread > 9 ? '9+' : unread}</span>
                 )}
+                {item.badge === 'phone' && texts > 0 && <span className="sidebar-badge">{texts > 9 ? '9+' : texts}</span>}
                 {item.badge === 'cards' && packs > 0 && (
                   <span className="sidebar-badge" title={t('nav.packs', { count: packs })}>{packs > 9 ? '9+' : packs}</span>
                 )}

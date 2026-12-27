@@ -59,4 +59,6 @@ export interface PlayoffsState {
   /** 1-based round currently in progress. */
   currentRound: number
   championTeamId: TeamId | null
+  /** Promotion and relegation: two brackets that never meet. The last round holds both finals, Division One's first. */
+  tiers?: true
 }

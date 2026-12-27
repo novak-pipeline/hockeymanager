@@ -103,13 +103,13 @@ import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
 import { carryToBackhand, swayCarriedPuck } from './puckSway'
-import { DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { ACTION_FLOOR, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
+import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
 import { LEVEL, levelDefOffset, levelOffset, rDef, rLevel, type CarrierAction, type Side, type World } from './world'
@@ -196,8 +196,12 @@ export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
  * puck's own clearance. `outV`: how fast a man who picked it up in there comes out (ft/s).
  */
 export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
-/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`). */
-export const DELAYED_CALL = { on: true, pull: true }
+/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`).
+ * `controlS`: the foul itself often knocks the puck loose beside the man who did it, and his side had it a quarter second later; or a man
+ * going into a hit picks the puck up on the way (0 to 0.05 s before the foul). A touch, not control: it is whistled at once only if they had
+ * the puck this long before the foul, and not sooner than this after it. From then on any touch by them ends it, and so does a shot.
+ */
+export const DELAYED_CALL = { on: true, pull: true, controlS: 0.35 }
 /**
  * THE STICK OF THE MAN ON HIM (Max, 2026-12-25; docs/handoff/defending.md). `tryMoving` / `tryStill`: chance a quarter second that a man in reach
  * goes for it, times (`base` + his stick, 0..1). `winK`: how often it comes off, against the old scale (many more tries, about as many pucks
@@ -384,10 +388,16 @@ const POKE_RELOAD_S = ACTION_FLOOR.stick.poke.recover
 const OFFSIDE_READ = 0.985
 /**
  * EARLY_MATE (2026-12-25): a man coming at the line at speed (from `v0`, all of it at `v1` ft/s) cannot stop dead on it when a mate has gone in a
- * step too early (within `lateFt` of the line and still going in): he holds up `read` of the time, more with his vision (`readK`). He used to
+ * step too early (over the line less than `lateS` ago): he holds up `read` of the time, more with his vision (`readK`). He used to
  * hold up 98.5% of the time at any speed, and offsides were half the NHL's. A slow carrier, or a mate standing in there, is as before.
  */
-export const EARLY_MATE = { on: true, v0: 12, v1: 20, lateFt: 12, read: 0.4, readK: 0.35 }
+export const EARLY_MATE = { on: true, v0: 12, v1: 20, lateS: 1.2, read: 0.05, readK: 0.25 }
+/**
+ * NO_TAG (2026-12-27): the puck is dumped or shot in with a man over the line ahead of it. He tags up; one who has just gone in early (EARLY_RUN)
+ * now and then does not (`p`, less the better he reads the game, `readK`): he goes after the puck and the linesman blows it `s0` to
+ * `s1` s later. Every man always tagged up.
+ */
+export const NO_TAG = { on: true, p: 0.65, readK: 0.6, s0: 0.5, s1: 1.2 }
 /**
  * The blue line is 1 ft wide (centred on BLUE_X) and belongs to the zone the
  * puck is in (rule 83.1): the puck enters a zone, or leaves it, only when it
@@ -431,6 +441,8 @@ export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, 
  * - `block*`: a blocked shot comes off the shins at an angle, wide of the man who shot it (it came straight back at him).
  */
 export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.175, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
+/** A bench door nearer than this to a fight stays shut until the two are led off (ft; the others' ring starts at 20). */
+const BOUT_ROOM_FT = 20
 /** Two men who have hold of each other in a fight are never further apart than this (ft). */
 const BOUT_HOLD_FT = 5.4
 /** The goalie's chest never turns further than this off straight up the ice (cos of 65 degrees): the puck behind the net is a look over the shoulder. */
@@ -802,6 +814,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // zone. It enters when it crosses the line and stays in until it COMPLETELY
   // leaves (over the line's far edge), so a puck riding the line is not a new
   // entry every substep. Re-read from the puck after every whistle.
+  const overAt = new Map<Body, number>()
+  /** NO_TAG: when the linesman blows the delayed offside. */
+  let noTagAt = Infinity
   const zoneIn = new Map<Side, boolean>()
   let zoneKnown = false
   // The side that last PROPELLED the puck: a carrier, passer or shooter, and
@@ -1143,6 +1158,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (b === w.carrier) continue // he gets rid of it first
         if ((downUntil.get(b) ?? -1) > now) continue // gets up first
         if (inScrum(b) || withHurt(b)) continue // he has business at the net first (or with the man who is hurt)
+        // (a fight right by the door: nobody comes over the boards into it, the change waits until they are led off)
+        if (bout && Math.hypot(gate.x - bout.spot.x, gate.y - bout.spot.y) < BOUT_ROOM_FT) continue
         const dg = Math.hypot(b.x - gate.x, b.y - gate.y)
         // They've turned it over and are coming: a man still far from the
         // door stays on and plays (a change is abandoned, not completed into
@@ -1458,7 +1475,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (tm) tm.dbg['jaw'] = (tm.dbg['jaw'] ?? 0) + 1
       }
     }
-    ev({ t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) })
+    const whistle: GameEvent = { t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) }
+    ev(whistle)
     const relined = atStop()
     if (tm && reason) tm.stoppages[reason]++
     deadAt = { x: puck.x, y: puck.y }
@@ -1479,7 +1497,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // THE CODE: somebody answers for the dirty hit at this whistle.
     const answered = settleTheCode()
     if (!answered && !boutDue && !bout && !hurt) postWhistleScrum()
-    if (boutDue) startBout()
+    if (boutDue) {
+      // (the gloves are off: the shoving at the net is off with them, nobody is left holding thin air)
+      if (scrumOn) {
+        for (const q of scrumOn.men) acts.delete(q)
+        scrumOn = null
+        delete whistle.scrum
+        if (tm) tm.dbg['scrumFreeze'] = (tm.dbg['scrumFreeze'] ?? 1) - 1
+      }
+      startBout()
+    }
     // Tired lines change at the whistle (after a fight: when the fighters are led off, endBout).
     for (const s of sides) {
       if (bout) break
@@ -1878,8 +1905,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       callOffside(s, false)
       return
     }
-    // Delayed penalty: the offending side touched it — whistle.
-    if (delayed && delayed.side === s) {
+    // Delayed penalty: the offending side has it — whistle (in the first moments after the foul the frame loop does it, DELAYED_CALL.controlS).
+    if (delayed && delayed.side === s && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) {
       stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
       return
     }
@@ -2037,6 +2064,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
 
   const shoot = (c: Body, s: Side, oneTimer: boolean, beatGoalie = false, windupS?: number): void => {
+    // (the arm is up against his own side: they had the puck, so it is dead)
+    if (delayed && delayed.side === s) {
+      stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
+      return
+    }
     const opp = oppOf(s)
     const a = s.a
     const from = { x: puck.x, y: puck.y }
@@ -2746,16 +2778,31 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     flight!.tried.set(c, now)
     hitKey = true
   }
+  /** The price of a stick foul (constraints.ts FOUL_COST): held up, off balance, and off the puck where the stick took it. */
+  const pays = (c: Body, infraction: string): void => {
+    const cost = FOUL_COST.kinds[infraction]
+    if (!FOUL_COST.on || !cost || c.stun > 0) return
+    c.stun = cost.s
+    setAct(c, 'stagger', cost.s)
+    heldBy.set(c, { until: now + cost.s, drag: cost.drag })
+    if (cost.puck !== undefined && w.carrier === c) {
+      loosen(c.vx * cost.puck, c.vy * cost.puck, null)
+      flight!.tried.set(c, now)
+    }
+    hitKey = true
+  }
+  const heldBy = new Map<Body, { until: number; drag: number }>()
   const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null, atOnce = false): void => {
     if (delayed) return
     const b = drawnBy
     const fouled = b ? { fouled: { playT: P(), pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, vel: { x: Math.round(b.vx * 10) / 10, y: Math.round(b.vy * 10) / 10 } } } : {}
     // Delayed call (rule 15.2): play goes on until the offenders have the puck under control. A puck nobody has stops nothing: the hit
     // that knocked it loose used to be whistled in the same instant (33 of 45 fouls on a man with the puck, 2026-12-25).
-    if (!atOnce && (DELAYED_CALL.on ? w.control !== s : w.control && w.control !== s)) {
+    if (!atOnce && (DELAYED_CALL.on ? w.control !== s || now - w.possSince < DELAYED_CALL.controlS - 1e-9 : w.control && w.control !== s)) {
       delayed = { offender, side: s, infraction, drawnBy, ...fouled }
       delayFrom = now
       if (tm) tm.delayedCalls++
+      if (b) pays(b, infraction)
       return
     }
     if (tm) tm.dbg['delay:none'] = (tm.dbg['delay:none'] ?? 0) + 1
@@ -3620,6 +3667,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               ? { ...raw, tx: tx + sh.ox, ty: ty + sh.oy, speed: raw.speed * sh.sf }
               : raw
           stepBody(b, cmd, DT)
+          const held = heldBy.get(b)
+          if (held) {
+            const v = speedOf(b)
+            if (now >= held.until || v < 0.1) heldBy.delete(b)
+            else {
+              const k = Math.max(0, 1 - (held.drag * DT) / v)
+              b.vx *= k
+              b.vy *= k
+            }
+          }
           // NET_FRONT: in front of a net nobody slides sideways faster than a skate allows -
           // the part of his speed ACROSS his facing bleeds off (he has to turn to go that way)
           if (NET_FRONT.on && b.stun <= 0 && !bout && Math.abs(Math.abs(b.x) - (GOAL_X - 9)) < 10 && Math.abs(b.y) < 14) {
@@ -3740,6 +3797,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
+      const against = (delayed as { side: Side } | null)?.side // (the compiler cannot see that the calls above set it)
+      if (against && !pending && deadAt === null && w.carrier && w.control === against && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) stopPlay(dzDot(against, puck.y), 'defensive', against, 'penalty', 'penalty', against)
       if (deadAt !== null) continue
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).
@@ -3778,10 +3837,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (flight?.passEv) flight.passEv.releaseS = Math.round(late * 100) / 100
         }
       }
+      if (zoneKnown) watchLine()
       if (w.delayedOffside) {
         const ds = w.delayedOffside
         // over when the puck leaves the zone or every attacker has cleared it (tag-up)
         if (!zoneIn.get(ds) || !anyOffside(ds)) w.delayedOffside = null
+        else if (now >= noTagAt && deadAt === null) {
+          noTagAt = Infinity
+          callOffside(ds, false)
+          continue
+        }
       }
 
       // Puck.
@@ -3822,6 +3887,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (recv !== c) {
           puck.x = bp.x
           puck.y = bp.y
+        }
+        // LINE_HOLD: his feet go over their line, the puck stays in at his stick's end while he digs in
+        if (LINE_HOLD.on && zoneKnown && !deke) {
+          const s = w.control!
+          const edge = BLUE_X - ZONE_EDGE_FT + 0.2
+          const adv = c.x * s.a
+          if (zoneIn.get(s) && c !== s.goalie && puck.x * s.a < edge && adv > BLUE_X - LINE_HOLD.reachFt && s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X) &&
+            stableDraw(w.carrierSince, (c.player.id as string) + ':hold') < LINE_HOLD.hold + LINE_HOLD.holdK * r01(c.player.ratings.technical.stickhandling)) {
+            puck.x = s.a * edge
+            if (c.vx * s.a < 0) c.vx += s.a * Math.min(-c.vx * s.a, c.caps.brake * LINE_HOLD.brakeK * DT)
+          }
         }
         // (nor does the puck on his blade go in there, or in through the cage; one he found in there only comes out)
         if (OWN_CREASE.on && c !== w.control!.goalie) {
@@ -4206,11 +4282,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     return false
   }
 
+  /** EARLY_MATE: when each man went over their line ahead of the puck (one who was in there when the puck came out: long ago). */
+  function watchLine(): void {
+    for (const s of sides) {
+      const inside = zoneIn.get(s)
+      for (const b of s.skaters) {
+        if (b.x * s.a <= BLUE_X) overAt.delete(b)
+        else if (inside) overAt.set(b, -99)
+        else if (!overAt.has(b)) overAt.set(b, now)
+      }
+    }
+  }
   /** EARLY_MATE: the chance he holds up at the line with a mate offside. */
   function holdUp(s: Side, c: Body): number {
     if (!EARLY_MATE.on) return OFFSIDE_READ
     const fast = clamp((c.vx * s.a - EARLY_MATE.v0) / (EARLY_MATE.v1 - EARLY_MATE.v0), 0, 1)
-    if (fast <= 0 || s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X + 1 && (b.x * s.a > BLUE_X + EARLY_MATE.lateFt || b.vx * s.a < 2))) return OFFSIDE_READ
+    if (fast <= 0 || s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X + 1 && now - (overAt.get(b) ?? -99) > EARLY_MATE.lateS)) return OFFSIDE_READ
     return OFFSIDE_READ + (EARLY_MATE.read + EARLY_MATE.readK * r01(c.player.ratings.mental.vision) - OFFSIDE_READ) * fast
   }
 
@@ -4250,6 +4337,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       return true
     }
     w.delayedOffside = s
+    noTagAt = Infinity
+    w.noTag = null
+    if (NO_TAG.on) for (const b of s.skaters) {
+      if (b.x * s.a <= BLUE_X + 1 || now - (overAt.get(b) ?? -99) > EARLY_MATE.lateS || !w.early?.has(b)) continue
+      const u = stableDraw(now, (b.player.id as string) + ':tag') / (NO_TAG.p * (1 - NO_TAG.readK * r01(b.player.ratings.mental.anticipation)))
+      const at = now + NO_TAG.s0 + (NO_TAG.s1 - NO_TAG.s0) * u
+      if (u < 1 && at < noTagAt) {
+        noTagAt = at
+        w.noTag = b
+      }
+    }
     if (tm) tm.delayedOffsides++
     return false
   }

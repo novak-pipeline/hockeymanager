@@ -311,6 +311,14 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  * instead must be a sure one (`sureComp`). 46 is his box, 99 turns it off. HOUSE pays for it.
  */
 export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 1.35, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65 }
+/**
+ * SLOT_BACK (Max, 2026-12-26: "still so many times a player will get a great position in the slot and pass it backwards instead of just
+ * shooting"). With a clear lane as he decided he shot it nine times in ten; 14 times a game it went back out because a body had just slid into
+ * the lane (SLOT_LOOK is off then), or the power play had taken the shot away (PP_LANE). In the slot with room, a pass away from the net is
+ * worth `backK` x (1 - his reading of the game) of itself, and with `lane` of the way open he shoots where he would have passed it back
+ * (with `carryLane` of it, where he would have skated out).
+ */
+export const SLOT_BACK = { on: true, backK: 0.5, lane: 0.3, carryLane: 0.4 }
 /** The area a good look is had from (SLOT_LOOK), whatever is in the lane. */
 function slotArea(x: number, y: number, a: number): boolean {
   const q = fromNet(x, y, a)
@@ -370,7 +378,7 @@ export const POINT_OUT = { on: true, pressFt: 7, lowAdv: 52, pointAdv: 50, openF
  * He judges who can be there when the man shoots (`shotS` after the pass lands), not who is there now, and does not feed one who has more than
  * `leadFt` to go. Even strength only: the power play has its own plays (`pp`).
  */
-export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 4, doorComp: 0.4, doorX: 70, doorY: 16, seeBase: -0.1, seeK: 1.3, k: 1.15, leadFt: 14, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
+export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 3, doorComp: 0.3, doorX: 70, doorY: 16, seeBase: -0.1, seeK: 1.25, k: 1.15, leadFt: 10, doorK: 1.3, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
 /**
  * POINT_DEEP (Max's reel, 2026-12-25: the point man "looking looking looking and then nothing"): held at their line (`x1` ft up ice at most) for
  * `afterS`..`afterS + spanS` s, sooner in a dump-and-chase team and with a man inside `pressFt`, he stops walking it. A pass that is on goes, and off
@@ -387,18 +395,39 @@ export const POINT_DEEP = { on: true, x1: 46, afterS: 1.4, spanS: 1.8, shotY: 28
  */
 export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, base: 0.05, sysK: 0.7, senseK: 0.25, handsK: 0.5, tired: 0.45, changeK: 0.35, k: 1.1 }
 /**
- * EARLY_RUN (2026-12-25): a forward driving their line with the puck coming behind him (the carrier `x0` ft up ice and at `carryV` ft/s or more)
- * now and then goes a step before it: `p` of the time for a man who reads the game badly, down to `p` x (1 - `readK`) for the best reader,
- * once a possession of the puck. The carrier sees him go `see` of the time, more with his vision (`seeK`), and holds up; if not he comes on
- * and it is offside unless he can still stop (agentSim's EARLY_MATE). Nobody ever mistimed it, and offsides were below the NHL's.
+ * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
+ * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
+ * were taking him out, most often with a puck he had only just got. Now he leaves the puck in: it stays on the inside of the line while he is no
+ * more than `reachFt` over it and digs in (`brakeK` x his stop), `hold` of the time, more with his hands (`holdK`). And with a man within
+ * `manFt` and his feet going out (`outV` ft/s, within `nearFt` of the line) the point man sends it deep at once (POINT_DEEP).
  */
-export const EARLY_RUN = { on: true, x0: 5, carryV: 14, nearFt: 14, p: 0.35, readK: 0.7, see: 0.2, seeK: 0.5 }
+export const LINE_HOLD = { on: true, nearFt: 9, outV: 4, manFt: 16, reachFt: 5, brakeK: 1, hold: 0.6, holdK: 0.45 }
+/**
+ * EARLY_RUN (2026-12-25): a forward who would get to their line `minS` to `leadS` before the puck a carrier brings (at `carryV` ft/s or more, `soonS`
+ * or less from it) should slow for it, and now and then does not: `p` of the time for a man who reads the game badly, down to `p` x
+ * (1 - `readK`) for the best reader, once a possession of the puck. The carrier sees him go `see` of the time, more with his vision
+ * (`seeK`), and holds up; if not he comes on and it is offside unless he can still stop (agentSim's EARLY_MATE). Gone is gone: he is
+ * committed for `goS`. Nobody ever mistimed it, and offsides were below the NHL's.
+ */
+export const EARLY_RUN = { on: true, carryV: 12, soonS: 2, minS: 0.3, leadS: 1.4, p: 1, readK: 0.4, see: 0, seeK: 0.3, goS: 1.8 }
 /** EARLY_RUN: `b` has gone in a step before the puck `c` brings. */
 export function goesEarly(w: World, a: number, b: Body, c: Body): boolean {
-  return EARLY_RUN.on && c !== b && b.player.position !== 'D' && !w.delayedOffside && c.x * a > EARLY_RUN.x0 && c.vx * a > EARLY_RUN.carryV &&
-    b.x * a > BLUE_X - EARLY_RUN.nearFt && b.vx * a > 4 &&
-    stableDraw(w.carrierSince, (b.player.id as string) + ':early') < EARLY_RUN.p * (1 - EARLY_RUN.readK * (r01(b.player.ratings.mental.anticipation) + r01(b.player.ratings.mental.offensiveIQ)) * 0.5)
+  if (!EARLY_RUN.on || c === b) return false
+  if ((w.early?.get(b) ?? -1) > w.t) return true
+  if (b.player.position === 'D' || w.delayedOffside || c.vx * a < EARLY_RUN.carryV || b.x * a >= BLUE_X || c.x * a >= BLUE_X || b.vx * a < 4) return false
+  const puckS = (BLUE_X - c.x * a) / (c.vx * a)
+  const lead = puckS - (BLUE_X - b.x * a) / Math.max(b.vx * a, b.caps.top * 0.7)
+  if (puckS > EARLY_RUN.soonS || lead < EARLY_RUN.minS || lead > EARLY_RUN.leadS) return false
+  const goes = stableDraw(w.carrierSince, (b.player.id as string) + ':early') < EARLY_RUN.p * (1 - EARLY_RUN.readK * (r01(b.player.ratings.mental.anticipation) + r01(b.player.ratings.mental.offensiveIQ)) * 0.5)
+  if (goes) (w.early ??= new Map()).set(b, w.t + EARLY_RUN.goS)
+  return goes
 }
+/**
+ * ENTRY_PASS (2026-12-26): the pass over their blue line to a man hitting it in stride (`v` ft/s in, `openFt` of room, taken no more than `maxIn`
+ * ft inside). There was none: any pass that landed inside from outside was ruled out. The passer reads whether his man is still onside when
+ * the puck crosses, and misreads it by up to `err` ft, less with his vision (`readK`); too early is a real offside.
+ */
+export const ENTRY_PASS = { on: true, maxIn: 16, v: 8, openFt: 4, err: 22, readK: 0.5 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
  * PRESS_CLOSE (Match logic 3): the long touches left after WALL_PRESS were free men - no checker within 10 ft - skating
@@ -1533,6 +1562,14 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (room < (door ? WALL_FEED.doorFt : WALL_FEED.openFt) || comp < (door ? WALL_FEED.doorComp : WALL_FEED.comp)) return false
       return stableDraw(w.carrierSince, (c.player.id as string) + (f.r.player.id as string) + ':feed') < (WALL_FEED.seeBase + WALL_FEED.seeK * (r01(m.vision) + r01(m.offensiveIQ)) * 0.5) * tilt.seam
     }
+    // ENTRY_PASS: a man onside now who hits their line in stride as the puck gets there, as the passer reads it
+    const entryPass = (f: (typeof infos)[number]): boolean => {
+      const x = f.r.x * a, X = f.R.x * a
+      if (!ENTRY_PASS.on || x > BLUE_X || X > BLUE_X + ENTRY_PASS.maxIn || f.r.vx * a < ENTRY_PASS.v || f.open < ENTRY_PASS.openFt) return false
+      const over = x + f.r.vx * a * (f.d0 / f.speed) * ((BLUE_X - adv) / Math.max(X - adv, 1)) - BLUE_X
+      const off = ENTRY_PASS.err * (1 - ENTRY_PASS.readK * r01(m.vision)) * stableDraw(w.carrierSince, (c.player.id as string) + (f.r.player.id as string) + ':entry')
+      return over < off
+    }
     for (const f of infos) {
       // (W3 S8: the drop pass is a pass back by design)
       const dropTo = ppEntryPlan === 'drop' && me.roles.get(f.r) === 'PPE_DROP' && adv > -BLUE_X - 10 && adv < BLUE_X - 4
@@ -1552,7 +1589,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // On a breakaway only a clearly forward pass (the 2-on-0 feed) is a play.
       if (alone && (f.R.x - c.x) * a < 4) continue
       // Offside: never feed a man already over the line ahead of the puck.
-      if (f.R.x * a > BLUE_X && adv < BLUE_X - 0.5) continue
+      if (f.R.x * a > BLUE_X && adv < BLUE_X - 0.5 && !entryPass(f)) continue
       // (read by the PUCK: backed up over the line with his body still inside and the puck out, he slid it straight back in on top of
       // mates who were now offside - most of the 13 delayed offsides a game)
       if (f.R.x * a > BLUE_X - 1 && w.puck.x * a < BLUE_X - 0.6 && me.skaters.some((b) => b !== c && b.x * a > BLUE_X + 1)) continue
@@ -1723,8 +1760,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
 
   // POINT_DEEP: long enough at the line, he shoots it, moves it or sends it deep
   let shootNow = false
-  if (POINT_DEEP.on && !me.powerPlay && !opp.pulled && !breakaway && adv > BLUE_X && adv < POINT_DEEP.x1) {
-    const due = POINT_DEEP.afterS + POINT_DEEP.spanS * stableDraw(w.carrierSince, (c.player.id as string) + ':deep') - POINT_DEEP.dumpS * ((me.tactics.dumping ?? 0.5) - 0.5) * 2 - (chkD < POINT_DEEP.pressFt ? POINT_DEEP.pressS : 0)
+  // LINE_HOLD: his feet are taking him out with a man coming: no time to look, it goes deep (or to the net) now
+  const leaving = LINE_HOLD.on && adv < BLUE_X + LINE_HOLD.nearFt && c.vx * a < -LINE_HOLD.outV && chkD < LINE_HOLD.manFt
+  if (POINT_DEEP.on && !me.powerPlay && !opp.pulled && !breakaway && adv < POINT_DEEP.x1 && (adv > BLUE_X || (LINE_HOLD.on && w.puck.x * a > BLUE_X - 1 && adv > BLUE_X - LINE_HOLD.reachFt))) {
+    const due = leaving ? 0 : POINT_DEEP.afterS + POINT_DEEP.spanS * stableDraw(w.carrierSince, (c.player.id as string) + ':deep') - POINT_DEEP.dumpS * ((me.tactics.dumping ?? 0.5) - 0.5) * 2 - (chkD < POINT_DEEP.pressFt ? POINT_DEEP.pressS : 0)
     if (heldS > due) {
       const sy = c.y >= 0 ? 1 : -1
       const spots = [{ at: { x: a * POINT_DEEP.bumpX, y: sy * POINT_DEEP.bumpY }, k: POINT_DEEP.bumpK }]
@@ -1930,7 +1969,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   if (feeds.length > 0) {
     let top = 0
     for (const o of opts) if (o.act.kind !== 'shoot' && !feeds.includes(o)) top = Math.max(top, o.ev)
-    for (const o of feeds) o.ev = Math.max(o.ev, top * WALL_FEED.k)
+    // (the far post first: he is alone with the net open)
+    for (const o of feeds) o.ev = Math.max(o.ev, top * (o.act.kind === 'pass' && o.act.at.x * a > WALL_FEED.doorX && o.act.at.y * c.y < 0 && Math.abs(o.act.at.y) < WALL_FEED.doorY ? WALL_FEED.doorK : WALL_FEED.k))
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   if (SLOT_LOOK.on && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
@@ -1966,6 +2006,27 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     opts.length = 0
     opts.push(...scored)
     strict = true
+  } else if (SLOT_BACK.on && adv > BLUE_X && !opp.pulled && !breakaway && !overdue && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a) && w.puck.x * a < GOAL_X - 1) {
+    // SLOT_BACK: a body in the way, but he is still in the slot with room: it does not go back out
+    const from = fromNet(c.x, c.y, a).d
+    const lane = laneOpen(opps, c.x, c.y, a)
+    let back = 0
+    for (const o of opts) {
+      // (nor does he skate it back out himself, with most of the way open)
+      if (o.act.kind === 'carry' && lane >= SLOT_BACK.carryLane && fromNet(o.act.cmd.tx, o.act.cmd.ty, a).d > from + 2) {
+        back = Math.max(back, o.ev)
+        if (o.ev > 0) o.ev *= SLOT_BACK.backK * (1 - reading)
+      }
+      if (o.act.kind !== 'pass' || (o.act.at.x - c.x) * a > -3 || fromNet(o.act.at.x, o.act.at.y, a).d < from) continue
+      back = Math.max(back, o.ev)
+      if (o.ev > 0) o.ev *= SLOT_BACK.backK * (1 - reading)
+    }
+    // (the power play may wait for its lane: PP_LANE)
+    if (back > 0 && lane >= SLOT_BACK.lane && !me.powerPlay) {
+      const shot = opts.find((o) => o.act.kind === 'shoot')
+      if (shot) shot.ev = Math.max(shot.ev, back)
+      else opts.push({ ev: back, act: { kind: 'shoot' } })
+    }
   }
   const choose = (act: CarrierAction): CarrierAction => {
     noteCarry(w, c, act)
@@ -3428,7 +3489,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     }
     // Delayed offside against us: everyone in the zone skates out to tag up.
     if (w.delayedOffside === me && b.x * a > BLUE_X - 1) {
-      t = { x: a * (BLUE_X - 4), y: b.y }
+      // (NO_TAG: this one is after the puck)
+      t = w.noTag === b ? { x: clamp(puck.x, -92, 92), y: puck.y } : { x: a * (BLUE_X - 4), y: b.y }
       urgency = 1
     }
     // Onside discipline: while the puck is outside the zone, attackers stay

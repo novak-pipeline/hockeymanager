@@ -271,7 +271,7 @@ function checkStandings(ctx: Ctx): void {
   if (!s) return
   let leagueW = 0, leagueLOtl = 0, gf = 0, ga = 0
   for (const row of s.overall) {
-    if (row.points !== 2 * row.wins + row.overtimeLosses) issue(ctx, 'major', 'standings', `${row.abbreviation} points ${row.points} ≠ 2*W(${row.wins})+OTL(${row.overtimeLosses})`)
+    if (!ctx.career.careerRules()?.points && row.points !== 2 * row.wins + row.overtimeLosses) issue(ctx, 'major', 'standings', `${row.abbreviation} points ${row.points} ≠ 2*W(${row.wins})+OTL(${row.overtimeLosses})`)
     if (row.wins + row.losses + row.overtimeLosses !== row.gamesPlayed) issue(ctx, 'major', 'standings', `${row.abbreviation} W+L+OTL ${row.wins + row.losses + row.overtimeLosses} ≠ GP ${row.gamesPlayed}`)
     leagueW += row.wins; leagueLOtl += row.losses + row.overtimeLosses
     gf += row.goalsFor; ga += row.goalsAgainst

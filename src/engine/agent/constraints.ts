@@ -98,6 +98,24 @@ export const PUCK_SPEED = { shot: 161, pass: 95, carried: 55, gainFt: 3 } as con
  */
 export const TRIP_FALL = { on: true, downS: 1.9, puckK: 0.9 }
 
+/**
+ * What the other stick fouls cost the man fouled (Max, 2026-12-25: a foul must be seen). For `s` he is held (`drag`, ft/s2 off his speed) and has no
+ * say in where he goes; with `puck` he loses it, and it runs on at that much of his speed. He stays on his feet: a trip is what takes them. No
+ * random draws of its own; a check that was a foul has its own price (physics.ts).
+ */
+export const FOUL_COST: { on: boolean; kinds: Record<string, { s: number; drag: number; puck?: number }> } = {
+  on: true,
+  kinds: {
+    hooking: { s: 0.6, drag: 14 },
+    holding: { s: 0.7, drag: 14 },
+    'holding the stick': { s: 0.5, drag: 6, puck: 0.9 },
+    slashing: { s: 0.4, drag: 4, puck: 0.9 },
+    'high-sticking': { s: 0.8, drag: 8, puck: 0.9 },
+    'cross-checking': { s: 0.8, drag: 8, puck: 0.9 },
+    interference: { s: 0.7, drag: 8, puck: 0.9 },
+  },
+}
+
 export const ACTION_FLOOR = {
   shot: {
     /** Committed → release, with the puck on the blade (the set and the load). One-timers and tips are catch-and-release. */

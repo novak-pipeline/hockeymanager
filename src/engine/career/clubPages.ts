@@ -39,6 +39,8 @@ export function playoffFinishOf(teamId: string, po: PlayoffsState | null): Playo
     }
   }
   if (reached === 0) return 'missed'
+  // Division Two's playoffs are for its own title and the last place up.
+  if (po.tiers && !po.rounds[0]!.series.slice(0, po.rounds[0]!.series.length / 2).some((s) => (s.highSeedTeamId as string) === teamId || (s.lowSeedTeamId as string) === teamId)) return reached >= total ? 'semi' : 'round1'
   if (reached >= total) return 'final'
   if (reached === total - 1) return 'semi'
   if (reached === 1) return 'round1'
@@ -139,8 +141,7 @@ export function honoursOf(
   }
   // The record book reaches further back (seeded / imported past).
   for (const s of archive) {
-    // Seasons played in the save are kept by the autumn they began; the past before it, by the spring.
-    const won = s.userTeamRank > 0 ? s.year + 1 : s.year
+    const won = titleYear(s.year)
     if (s.championTeamId === teamId || (s.championTeamId === null && s.championName === teamName)) {
       cups.add(won); finals.add(won)
     }

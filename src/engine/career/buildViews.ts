@@ -357,6 +357,12 @@ export function standingRowView(ctx: ViewCtx, s: Standing): StandingRowView {
   }
 }
 
+/** Promotion and relegation (engine/league/tiers.ts): eight to each division's playoffs, two straight up, three down. */
+const TIER_LINES: Record<string, Array<{ after: number; is: 'up' | 'playoffs' | 'down' }>> = {
+  tier1: [{ after: 8, is: 'playoffs' }, { after: 13, is: 'down' }],
+  tier2: [{ after: 2, is: 'up' }, { after: 8, is: 'playoffs' }],
+}
+
 export function buildStandingsView(ctx: ViewCtx): StandingsView {
   const rows = new Map<string, StandingRowView>()
   const overallRows = ctx.standingsSorted.map((s) => {
@@ -368,6 +374,7 @@ export function buildStandingsView(ctx: ViewCtx): StandingsView {
   const conferences = ctx.conferences.map((c) => ({
     name: c.name,
     rows: overallRows.filter((r) => ctx.teams.get(r.teamId as TeamId)!.conferenceId === c.id),
+    ...(TIER_LINES[c.id] ? { lines: TIER_LINES[c.id]! } : {}),
   }))
   const divisions = ctx.divisions.map((d) => ({
     name: d.name,

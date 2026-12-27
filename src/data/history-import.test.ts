@@ -52,10 +52,10 @@ describe('seedRecordsFromHistory', () => {
     expect(state.career.points[0]?.value).toBe(1850)
 
     // Champions from the overlapping competition, sorted, with resolved team ids.
-    expect(state.seasons.map((s) => s.year)).toEqual([2023, 2024])
-    expect(state.seasons.find((s) => s.year === 2023)?.championName).toBe('Alpha Aces')
-    expect(state.seasons.find((s) => s.year === 2023)?.championTeamId).toBe('t0')
-    expect(state.seasons.find((s) => s.year === 2023)?.presidentsTeamName).toBe('Beta Bears')
+    expect(state.seasons.map((s) => s.year)).toEqual([2022, 2023]) // a title is dated by its spring, a season by its autumn
+    expect(state.seasons.find((s) => s.year === 2022)?.championName).toBe('Alpha Aces')
+    expect(state.seasons.find((s) => s.year === 2022)?.championTeamId).toBe('t0')
+    expect(state.seasons.find((s) => s.year === 2022)?.presidentsTeamName).toBe('Beta Bears')
 
     // The elite career scorer becomes a Hall-of-Fame legend.
     const legend = state.retiredLegends.find((l) => l.name === 'Great One')
@@ -123,7 +123,7 @@ describe('Career record-book seeding', () => {
     }
     const career = new Career(data, 909, data.league.teams[0]!) as any
     expect(career.recordsState.singleSeason.points[0].value).toBe(215)
-    expect(career.recordsState.seasons.some((s: any) => s.year === 2020 && s.championTeamId === (t0.id as string))).toBe(true)
+    expect(career.recordsState.seasons.some((s: any) => s.year === 2019 && s.championTeamId === (t0.id as string))).toBe(true)
   })
 
   it('falls back to fabricated history for a generated league', () => {
@@ -151,7 +151,7 @@ describe('real imported DB', () => {
     // Gretzky's 215-point season is the all-time single-season points mark.
     expect(state.singleSeason.points[0]?.value).toBe(215)
     // A real, recent champion appears in the season archive.
-    expect(state.seasons.some((s) => s.year === 2024 && /Panthers/.test(s.championName ?? ''))).toBe(true)
+    expect(state.seasons.some((s) => s.year === 2023 && /Panthers/.test(s.championName ?? ''))).toBe(true)
   })
 })
 
