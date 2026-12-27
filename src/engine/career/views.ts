@@ -704,6 +704,8 @@ export interface DashboardView {
   scoutMeetingDue?: boolean
   /** The pre-draft war room is sitting (a soft gate on awards night). Optional/additive. */
   preDraftMeetingPending?: boolean
+  /** The board's new contract for the GM is unanswered on the last press before the draft. Additive. */
+  gmContractPending?: boolean
   /** Roles gate (T): camp has broken and the season's squad roles are not set.
    *  Continue stops on Roster Planner > Roles. Optional/additive. */
   squadRolesPending?: boolean
@@ -1161,6 +1163,10 @@ export interface PlayerProfileView extends PlayerBadge {
     skater: SkaterSeasonLine | null
     goalie: GoalieSeasonLine | null
   }>
+
+  /** The career table on one join of every book (careerRecordView.ts): seasons with their leagues, totals in this
+   *  league only, clubs, playoffs, and the seasons no book has. */
+  careerRecord?: CareerRecordView
 
   /** Career honours — pre-career honours imported from the source DB (no year)
    *  plus trophies won during this career (with a year). Shown as trophy badges
@@ -3841,6 +3847,23 @@ export interface GMProfileView {
   betweenJobs?: 'fired' | 'resigned' | null
   /** Offers from clubs with an open seat (offseason, until the draft). */
   approaches?: Array<{ teamId: string; teamName: string; teamAbbr: string; projectedRank: number; salary: number; years: number }>
+  /** The board's new contract for him, on the table until the draft opens. Additive. */
+  extension?: {
+    /** early = a year still to run; final = the old deal has run out. */
+    kind: 'early' | 'final'
+    owner: string
+    salary: number
+    years: number
+    currentSalary: number
+    clauses: { coachFinalSay: boolean; budgetFloor: number | null; noMeddling: boolean }
+    bonuses: { playoffs: number; perRound: number; cup: number; exceeded: number }
+    /** How many more times he may ask for something else (0 = take it or leave it). */
+    asksLeft: number
+    reply?: string
+    deadline: string
+    ifLeft: string
+    ifDeclined: string
+  }
   /** Whether resigning is possible right now, and what it costs. */
   resign?: { allowed: boolean; reason?: string; yearsLeft: number; forfeit: number }
   /** Whether retiring is possible right now (offseason only). Additive. */
@@ -4046,7 +4069,7 @@ export interface OffseasonView {
 
 /** One thing on the offseason desk that is waiting on the GM. */
 export interface OffseasonDecisionView {
-  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff'
+  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff' | 'gmContract' | 'retiring'
   /** "2 qualifying offers undecided". */
   label: string
   count: number
@@ -4667,6 +4690,8 @@ export interface CareerSnapshot {
     shAssists?: Array<[string, number]>
     /** Per-season goalie shutouts — optional so older saves load (absent → empty). */
     shutouts?: Array<[string, number]>
+    /** What each man has done for each club this season, in the order he joined them. Absent on older saves. */
+    clubs?: Array<[string, import('@engine/story/careerRecord').ClubShare[]]>
   }
   /**
    * Scouting fog-of-war state (added after v1 froze; optional so older saves
@@ -4756,6 +4781,8 @@ export interface CareerSnapshot {
     cupSummer: string[]
     ebugYear: number
     cupTraditionsDone: boolean
+    /** The night the Cup was won or lost, not watched yet. Additive. */
+    cupNight?: import('../story/afterGame').CupNight
   }
   /** docs/PLAYOFFS.md — the spring's series lines, previews sent, the one
    *  rivalry mail per series, and the memories our springs left. Optional/additive. */
@@ -5256,6 +5283,24 @@ export interface CardView {
   /** where he is now, when that is known */
   today?: string
   isNew: boolean
+  /** [what, the day it was printed, today]: only on cards from an earlier season (additive) */
+  since?: Array<[string, string, string]>
+  /** a one of one's own story, a line at a time (additive) */
+  story?: string[]
+}
+
+/** One man of a collection: the card you have of him, or how he can still turn up. */
+export interface CardSlotView {
+  playerId: string
+  name: string
+  pos: string
+  /** what put him in the set */
+  why?: string
+  /** your newest card of him */
+  cardId?: string
+  hint?: string
+  /** no card of him can be printed any more; not needed */
+  gone?: true
 }
 
 export interface CardPackView {
@@ -5281,6 +5326,15 @@ export interface CardMissionView {
   missing: string[]
   done: boolean
   doneLabel?: string
+  /** the men of it, when it is a list of names (additive) */
+  slots?: CardSlotView[]
+  /** a curated set from a real season */
+  curated?: true
+  /** the GM is chasing it / nothing is picked and the printer leans to it */
+  chased?: true
+  lean?: true
+  /** finished, and its pack comes next season */
+  owed?: true
 }
 
 /** Response to 'getCardReport': this career's cards for the All Careers binder. */
@@ -5304,6 +5358,8 @@ export interface CardBinderView {
   careerId?: string
   /** packs earned this season */
   packsThisSeason: number
+  /** card ids on the showcase page, in order (additive) */
+  showcase?: string[]
 }
 
 /* ────────────────────────── The Office (docs/THE-OFFICE.md) — additive ────────────────────────── */
@@ -6200,11 +6256,19 @@ export interface HistoryView {
     assists: RecordEntry[]
     points: RecordEntry[]
     gamesPlayed: RecordEntry[]
+    wins?: RecordEntry[]
+    shutouts?: RecordEntry[]
   }
+  /** 'club' = the career boards measure what a man did for one club (all an imported book knows). Additive. */
+  careerScope?: 'club'
+  /** Whole careers, every club, of every man the save holds a record of. Additive. */
+  careersOnFile?: Record<'points' | 'goals' | 'assists' | 'gamesPlayed' | 'wins' | 'shutouts', RecordEntry[]>
+  /** Seasons no book has: neither the database nor the save (start years). Additive. */
+  missingSeasons?: number[]
   /** One archive per completed season, oldest first. */
   seasons: SeasonArchive[]
   /** Every award handed out, newest season last. */
-  awards: AwardRecord[]
+  awards: Array<AwardRecord & { /** The trophy's own name in this league. Additive. */ awardName?: string }>
   /** Retired greats; hallOfFame=true once inducted. */
   legends: LegendRecord[]
   /** Per-franchise championship pedigree (banner rafters), most titles first. */
@@ -6231,6 +6295,14 @@ export interface HallMemberView {
   yearsOnBallot?: number
   /** Where he works today, when a staff in the game has him. */
   nowWith?: string
+  /** His page: numbers, clubs, honours and why he is in. Absent for a man the save holds no seasons of. */
+  plaque?: {
+    why: string
+    numbers: Array<{ label: string; value: string }>
+    clubs: Array<{ teamId?: string; club: string; years: string; line: string }>
+    honours: string[]
+    best?: string
+  }
 }
 
 export interface HallBallotRow {
@@ -6613,6 +6685,8 @@ export interface LotteryClubView {
   /** True chance of leaving the lottery with the first / second overall pick, percent. */
   oddsFirst?: number
   oddsSecond?: number
+  /** The club that holds this one's first-round pick, when it was traded: it makes the selection. Additive. */
+  owner?: { teamId: string; name: string; abbr: string; colors: { primary: number; secondary: number }; isUser: boolean }
 }
 
 /** The draft lottery, as the sim drew it. The show only reveals this. */
@@ -6637,6 +6711,8 @@ export interface DraftLotteryView {
   userOutside?: { name: string; abbr: string; slot: number; ownsPick: boolean }
   /** The class's top-ranked prospect on the public lists. */
   topProspect?: { playerId: string; name: string; position: string; club?: string }
+  /** The result has not been shown to the GM yet. Additive. */
+  unseen?: boolean
 }
 
 /** One prospect at the scouting combine. */
@@ -6710,6 +6786,8 @@ export interface TentpoleView {
     /** First overall at index 0 (team abbreviations). */
     orderAbbrs: string[]
     movedUp: { teamAbbr: string; from: number; to: number } | null
+    /** Who makes each of those picks (same order), when a club traded its own. Additive. */
+    ownerAbbrs?: string[]
   } | null
   /** Pre-draft combine results, once run. */
   combine: CombineRowView[] | null
@@ -7666,3 +7744,67 @@ export interface MediaCircuitView {
 /* ────────────────────────── achievements (docs/STEAM-DECK.md), additive ────────────────────────── */
 
 export type { AchievementsViewData as AchievementsView, AchievementViewRow, AchievementCategory } from './achievements'
+
+/** One season on a man's career table (careerRecordView.ts). */
+export interface CareerRecordRowView {
+  year: number
+  league: string
+  /** Played in the league this save manages. */
+  top: boolean
+  club?: string
+  teamId?: string
+  live?: true
+  gamesPlayed: number
+  goals: number
+  assists: number
+  points: number
+  plusMinus: number
+  penaltyMinutes: number
+  wins: number
+  losses: number
+  shutouts: number
+  savePct: number | null
+  gaa: number | null
+  /** Only for seasons the save played. */
+  toiPerGame?: number
+  ppPoints?: number
+  shPoints?: number
+  avgRating?: number
+  /** Two clubs or more that season, in the order he joined them. */
+  split?: Array<{ teamId: string; club: string; gamesPlayed: number; goals: number; assists: number; points: number; wins: number; shutouts: number }>
+  /** Trophies and titles of that season, by the league's own names. */
+  honours?: string[]
+}
+
+export interface CareerPlayoffRowView {
+  year: number
+  teamId: string
+  club: string
+  gamesPlayed: number
+  goals: number
+  assists: number
+  points: number
+  plusMinus: number
+  penaltyMinutes: number
+  wins: number
+  losses: number
+  shutouts: number
+  savePct: number | null
+  gameWinners: number
+}
+
+export interface CareerRecordView {
+  /** The top league's name on this table. */
+  league: string
+  /** Newest first. */
+  rows: CareerRecordRowView[]
+  /** The top league only. Absent when he has never played in it. */
+  totals?: { seasons: number; gamesPlayed: number; goals: number; assists: number; points: number; plusMinus: number; penaltyMinutes: number; wins: number; losses: number; shutouts: number; savePct: number | null }
+  /** His clubs in the top league, in order. */
+  clubs: Array<{ teamId?: string; club: string; from: number; to: number; seasons: number; gamesPlayed: number; goals: number; points: number; wins: number; shutouts: number }>
+  /** Seasons inside his career that no book has (start years). */
+  missing: number[]
+  /** This save's playoffs, newest first; the database has none. */
+  playoffs: CareerPlayoffRowView[]
+  playoffTotals?: { springs: number; gamesPlayed: number; goals: number; assists: number; points: number; wins: number; shutouts: number }
+}

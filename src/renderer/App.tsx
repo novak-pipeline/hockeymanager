@@ -98,6 +98,7 @@ import { HighlightsHost } from './components/playback/HighlightPlayer'
 import { useMyReplays } from './lib/replays'
 import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
+import { CupNightHost } from './components/CupNightHost'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
 import { useA11y } from './lib/accessibility'
@@ -1484,6 +1485,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         <PackOpeningHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
+        {/* The night the Cup was won (or lost), once, when the final was not watched to its end in 3D; then the mail about it. */}
+        <CupNightHost suppressed={!!watched || !!processing} theme={appTheme} onDone={() => navigate('inbox')} />
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
         {savesOpen && (
           <SaveManager

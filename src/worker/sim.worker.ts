@@ -258,6 +258,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'offseason', offseason: must().getOffseason() }
     case 'getDraftLottery':
       return { id: req.id, type: 'draftLottery', lottery: must().getDraftLottery() }
+    case 'revealLottery': {
+      const c = must()
+      c.revealLottery()
+      return { id: req.id, type: 'draftLottery', lottery: c.getDraftLottery() }
+    }
     case 'getCombine':
       return { id: req.id, type: 'combine', combine: must().getCombine() }
     case 'combineInterview': {
@@ -316,6 +321,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markWrappedSeen':
       must().markWrappedSeen(req.year)
       return { id: req.id, type: 'ok' }
+    case 'getCupNight':
+      return { id: req.id, type: 'cupNight', night: must().getCupNight() }
+    case 'markCupNightSeen':
+      must().markCupNightSeen()
+      return { id: req.id, type: 'ok' }
     case 'getOffice':
       return { id: req.id, type: 'office', office: must().getOfficeView() }
     case 'markOfficeSeen': {
@@ -343,6 +353,16 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markCardsSeen': {
       const c = must()
       c.markCardsSeen(req.cardIds)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
+    case 'chaseCardSet': {
+      const c = must()
+      c.chaseCardSet(req.setId)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
+    case 'setCardShowcase': {
+      const c = must()
+      c.setCardShowcase(req.cardIds)
       return { id: req.id, type: 'cards', cards: c.getCardsView() }
     }
     case 'getTeamDynamics':
@@ -820,6 +840,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().interviewGMJob(req.teamId, req.answers)
       if (!r.ok) return { id: req.id, type: 'error', message: r.message }
       return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    }
+    case 'answerGMExtension': {
+      const r = must().answerGMExtension(req.action, req.ask)
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
     }
     case 'resignGM': {
       const r = must().resignGM()

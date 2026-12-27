@@ -5,8 +5,9 @@ import type { SeasonArchive } from '@engine/story/records'
 import type { ClubSeasonRow } from '@engine/story/clubStatus'
 
 const leaders = { points: null, goals: null, wins: null }
-const past = (year: number, champion: string, runnerUpName?: string): SeasonArchive => ({
-  year, championTeamId: null, championName: champion, presidentsTeamName: null, userTeamRank: 0, leaders,
+/** A past season by the spring its title was won in; the archive files it by the autumn it began. */
+const past = (spring: number, champion: string, runnerUpName?: string): SeasonArchive => ({
+  year: spring - 1, championTeamId: null, championName: champion, presidentsTeamName: null, userTeamRank: 0, leaders,
   ...(runnerUpName ? { runnerUpName } : {}),
 })
 
@@ -19,7 +20,7 @@ describe('club honours', () => {
 
   it('a title won in the save carries the spring, like the ones before it, and is counted once', () => {
     const row: ClubSeasonRow = { year: 2026, rank: 3, divRank: 1, points: 104, wins: 50, losses: 28, otl: 4, playoff: 'champion' }
-    const played: SeasonArchive = { ...past(2026, 'Alpha'), championTeamId: 'a', userTeamRank: 12 }
+    const played: SeasonArchive = { ...past(2027, 'Alpha'), championTeamId: 'a', userTeamRank: 12 }
     const h = honoursOf('a', 'Alpha', [row], [past(2008, 'Alpha'), played])
     expect(h.cups).toEqual([2027, 2008])
     expect(h.divisions).toEqual([2027])

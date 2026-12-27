@@ -2,7 +2,8 @@
 
 Hockey card packs: a rare reward for things the career did. Earn a pack, open it, keep the cards in a
 binder. Built 2026-12-15 (first complete version); round two the same day: rare finishes, true Rookie Cards,
-legends, the All Careers binder.
+legends, the All Careers binder. 27 December: book value by career, curated sets, a new wrapper and opening,
+front page.
 
 ## Rules (owner, settled)
 
@@ -32,7 +33,8 @@ legends, the All Careers binder.
 | Draft Class | the draft is over | up to three of your picks, the top of the class |
 | Year in Review | Season Wrapped is written | two award winners or scoring leaders |
 | Legends | a number retired; one of your former players goes into the Hall; some missions | three legends, the man it was earned for first; one is signed |
-| Collector | some missions | league + yours |
+| Collector | some missions, a set of three or four men | league + yours |
+| Reserve | a curated set of five men or more | two men of the set if they still play; one of the five has a rare finish for certain |
 
 Specials: **debut** Rookie Card (your pick's first game in the league), **award foil**, **1 of 1** (the goal that
 won your Cup, read from the game's own goal events), **signed** legends, and a signed card of your top pick
@@ -40,7 +42,30 @@ for finishing a draft class. A special goes into the next pack earned (two at mo
 
 **Missions** (`cardMissions.ts`): one of each tier, a full lineup in your colours, a card from every club,
 every player of each draft class of yours, ten men of a title roster, every 50-goal scorer and every rookie
-of the year since you took the job. Any edition counts. The printer leans toward men a mission still needs.
+of the year since you took the job. Any edition counts. The printer leans toward men a mission still needs. **Year by
+year**: four different seasons of one man earn his signed card, so a second and a third card of him have a use.
+
+## Curated sets (`cardSets.ts`)
+
+Named men out of what really happened, written down once in the summer and never changed. Two a summer
+(`SETS_PER_SUMMER`): the champions (three forwards, two defencemen, the goalie), and in turn the award winners, the best
+rookies, your own top line or the first five picks of the draft. More would pile up faster than packs can fill them. One more opens with every club you run: men from its record book beside its best today. A career
+that never had sets starts with its last two closed seasons. Your own Cup team, draft classes, 50-goal men and rookie
+winners are shown beside them; those were missions before.
+
+- **Always completable.** `reachOf` says how each missing man can still come: in the league, on a farm, in junior, as a
+  legend, or, once he has left the league, as a **late printing** from the set's own season (his line, club, age and
+  level of that year). A man nobody can print any more is not needed. The pocket shows the reason in words,
+  and says nothing about packs that are still sealed.
+- **The chase.** The GM picks one set. A pack with room then puts in one of its missing men 3 times in 4, and a second
+  half as often, in place of league cards (`CHASE_ODDS`); with none picked, 3 in 10 for the set nearest its end. The place has its own seed, and
+  packs already earned do not change.
+- **Pay.** Two set packs a season at most (`SET_PACKS_PER_SEASON`); others wait in `CardState.due` for the next season.
+
+## Front page, and a card then and now
+
+Six cards of the GM's choice stand above the grid (`CardState.showcase`). Up close, a card from an earlier season shows
+the man the day it was printed beside today, your other cards of him, and a one of one tells its own story.
 
 ## Finishes
 
@@ -61,6 +86,14 @@ edge, an award foil satin stock.
 In the opening each finish has its own tell while the card is face down: the spectrum runs round a Holo's edge, the
 cover cracks in three blows, it is gilded from the bottom up, or the lights go out and something red beats behind it.
 With reduced motion there are no tells, no drift and no tilt.
+
+**The opening.** Pull along the top edge to tear the foil, or click and it tears itself: light comes out, the five cards
+slide up out of the wrapper and fan out. A Gold or better climbs a ladder from Silver, one step at a time, and a rare
+finish goes past the top of it to its tell. A Diamond, a rare finish or an earned one of one has his name across the
+sheet and a ring off the ice. Each card says which set it fills. With reduced motion the pack simply opens.
+
+**The wrapper** (`PackWrapper.tsx`) is crimped foil: one crease texture drawn once, the stock and the emblem by kind of
+pack, the club's crest and colours. `--tear` (0 to 1) runs along the strip.
 
 **Cost.** Finishes are CSS layers hung off one light (`--lx`, `--ly`); textures are drawn on a canvas once. Only a
 card up close or on the opening stage drifts on its own, and a thumbnail moves when hovered. A page of 60 cards that
@@ -156,24 +189,27 @@ the awards are in and every 28 days of the season.
 | Career → what the printer reads | `src/engine/career/cardWorld.ts` |
 | Triggers, the binder view, the All Careers report | `src/engine/career/cardDesk.ts` |
 | All Careers: rules and merge (pure) / file / renderer side / tab | `src/domain/cardCollection.ts` / `src/main/cardCollection.ts` / `src/renderer/lib/cardCollection.ts` / `AllCareers.tsx` |
-| Missions | `src/engine/career/cardMissions.ts` |
+| Missions / curated sets, the chase | `src/engine/career/cardMissions.ts` / `cardSets.ts` |
 | Text | `src/engine/story/cardCopy.ts` |
 | Hooks | `career.ts`, "Card packs" section: `cardsDay`, season end, `cardsYearClose` |
-| Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
-| Card, cover, wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` |
+| Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `chaseCardSet`, `setCardShowcase`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
+| Card and cover / wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` / `PackWrapper.tsx`, `wrapper.css` |
 | Finishes | `CardFinish.tsx` (layers), `finish.css` (light and looks), `finishArt.ts` (textures) |
 | **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: mod face, else `DrawnPlayer.tsx`. The face/jersey compositor replaces the body of `CardPortrait` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
-| Binder | `CardBinder.tsx`, `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
+| Binder | `CardBinder.tsx`, `CardSets.tsx` (album pages), `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
 | Sound | `src/renderer/lib/cardSounds.ts`: existing match sounds at the match volume settings |
 
 ## Tools
 
 - `CARD_COUNTS=<out.txt> npx vitest run src/engine/career/cardPacks.harness.test.ts`: packs per season, tier
   mix, values and mail over several careers. `CARD_SAVE=<dir>` also writes a save for the capture,
-  `CARD_STACK=12` strengthens the club in the playoffs to see a Cup year.
+  `CARD_STACK=12` strengthens the club in the playoffs to see a Cup year, `CARD_OPEN=1 CARD_CHASE=1` opens
+  everything each summer, chases a set and prints how far each one is.
 - `node scripts/dev/cards-snap.mjs --userdata=<dir> --out=<dir> [--clip] [--theme=Champions] [--office] [--reduced]`:
   opens a pack in the built app, browses the binder, saves, loads and compares.
+- `node scripts/dev/pack-film.mjs --out=<dir> --shots=wraps,binder,3,holo,prism,gold,one,cup [--theme=set] [--clip] [--reduced]`:
+  the wrappers, the binder and the opening with made-up cards, silent, no save or build needed.
 - `node scripts/dev/card-sheet.mjs --out=<dir> --views=finishes,rookie,legend,backs,portraits,grid [--fps]`: made-up cards
   side by side, for judging a look without a save.
 - `node scripts/dev/card-finishes-snap.mjs --userdata=<dir> --out=<dir> --names="Save A,Save B" [--clip]`: finishes, Rookie

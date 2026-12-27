@@ -126,6 +126,8 @@ export interface SeasonStats {
   /** Season average match rating (EHM "Avr", 0–10), accumulated from game one.
    *  Absent on imported pre-career seasons (no in-game ratings exist for them). */
   avgRating?: number
+  /** Two clubs or more that season: what he did for each, in the order he joined them. Absent = one club. */
+  clubs?: Array<{ teamId: string; gamesPlayed: number; goals: number; assists: number; wins: number; shutouts: number }>
 }
 
 export interface Player {

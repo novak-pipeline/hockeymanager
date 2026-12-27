@@ -181,9 +181,12 @@ import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
 import { ShowPucks } from './pregame/pucks'
+import { OnIce as AfterMen, type DrawnMan } from './cup/onIce'
+import { planAfter, type AfterInput } from './cup/plan'
 import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
 import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
+import { RisingBanner } from './pregame/bannerNight'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
 import { bodyPose, restUntil, standPose } from './pregame/bodies'
@@ -1113,7 +1116,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The show: a man who stands and waits has both hands on the stick and the blade on the ice (his playing hold is made for a crouch: up tall it sticks out in the air). */
   private preStand(pose: PlayerPose): void {
     const id = pose.playerId as string | null, now = this.clockPos, pre = this.pre!
-    if (id === null || pose.official || pose.rig.goalie) return
+    if (id === null || pose.official || pose.rig.goalie || pre.show.after) return
     let k = this.stands.get(pose)
     // (before the drop each man goes down into his playing crouch in his own time, so nothing changes when the game starts)
     const free = now < restUntil(id) && Math.hypot(pose.vx, pose.vz) < 1.6 && this.lastSnap?.carrier !== id && this.pickup === null && !pre.body(id, now) && !pose.layer?.playing.some((n) => !HABIT_CLIP.test(n) || SWING_CLIP.test(n))
@@ -5089,6 +5092,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!this.prePucks) this.scene.add((this.prePucks = new ShowPucks(this.puckMesh.geometry, this.puckMesh.material as THREE.Material, PUCK_H / 2)).mesh)
     this.pre = pre
     this.timeline = pre.timeline
+    if (show.after) this.scene.add((this.afterMen = new AfterMen(show.after.look)).group)
     if (show.light) {
       this.setHouse({ stands: 1, signs: 1, rig: 1 }) // (the dimmer notes every lamp as built before the show moves any)
       const banks: THREE.SpotLight[] = []
@@ -5099,6 +5103,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.scene.add(this.preLight.group)
       this.setSoftShadows(false)
     }
+    this.risingFor = null
     this.preSpeed = this.speed
     this.speed = 1
     while (this.chores.length) this.chores.shift()!() // (started before they were done: better now than in the picture)
@@ -5110,7 +5115,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Tonight's show, from the game that is loaded: both clubs' own men (`rookie` = the man in his first game), their first
    * frame of play, the club's colours. Null when there is no game to go in front of.
    */
-  planPregame(o: { seed: number; length: ShowLength; order?: ShowInput['order']; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
+  planPregame(o: { seed: number; length: ShowLength; order?: ShowInput['order']; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; banner?: true; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
     const had = this.foreseen.get(JSON.stringify(o))
     if (had) return had
     const inp = this.preInput(o)
@@ -5129,8 +5134,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const men = [...start.map((p) => p.id), ...rest.filter((id) => told.has(id)), ...rest.filter((id) => !told.has(id))]
       return { ids: men.slice(0, 14), goalie: gid, end, gate: { x: BENCH_GATE[side].x, z: BENCH_GATE[side].z }, start, net: { id: gid, x: normXtoWorld(g.x), z: normYtoWorld(g.y), yaw: -end * Math.PI / 2 } }
     }
-    const c = this.arenaColours()
-    return { home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.order ? { order: o.order } : {}), ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } }
+    const c = this.arenaColours(), up = o.banner ? this.arena.newTitle() ?? { x: 53, y: 76, z: 100.5 } : null // (a building without banners has the evening all the same)
+    return { ...(up ? { banner: { x: up.x, y: up.y, z: up.z } } : {}), home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.order ? { order: o.order } : {}), ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } }
   }
   /**
    * The show for these terms, worked out a piece a frame while the picture stands still; the same goes for what the game's own
@@ -5174,9 +5179,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const pre = this.pre
     if (!pre) return
     this.pre = null
+    this.afterMen?.end()
+    this.afterMen = null
     this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
     this.speed = this.preSpeed
     if (this.prePucks) this.prePucks.mesh.count = 0
+    if (this.rising) { this.rising.end(); this.rising = null }
+    this.arena.holdNewTitle(false) // (skipped or seen, it hangs there)
     if (this.preLight) { this.preLight.end(); this.preLight = null; this.setSoftShadows(true) }
     this.arena.setCrowdPregame(null)
     this.preBoard()
@@ -5185,7 +5194,57 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const o of this.officials()) o.rig.visible = true
     if (this.clockPos < 0) this.clockPos = 0
   }
+  private rising: RisingBanner | null = null
+  private risingFor: unknown = null
+  /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
+  private preBanner(): void {
+    const show = this.pre!.show, at = show.banner?.(this.clockPos + show.secs) ?? null
+    this.arena.holdNewTitle(!!at)
+    if (!at && !this.rising) return
+    const seen = at === 'out' ? null : at
+    const b = this.arena.newTitle()
+    if (!this.rising && b) { this.rising = new RisingBanner(b.paint()); this.risingFor = this.arena.homeCrest; this.scene.add(this.rising.mesh) }
+    else if (this.rising && b && this.risingFor !== this.arena.homeCrest) { this.risingFor = this.arena.homeCrest; this.rising.repaint(b.paint()) }
+    this.rising?.place(seen)
+  }
   private preLight: LightShow | null = null
+  /** The scenes after a game (cup/): the men without sticks and gloves, the Cup. */
+  private afterMen: AfterMen | null = null
+  /**
+   * The handshake line, the Cup: a show that runs when the game is over, from this moment on. The clock stays at the end for everybody
+   * else; when `afterShowOver` says so the last picture stays up.
+   */
+  startAfterShow(show: Show): void {
+    if (!this.timeline || !show.after) return
+    this.endHornLook()
+    this.celebration = null
+    this.goalSeq = null
+    this.gather = null
+    this.fake = null
+    this.hitPhys?.reset()
+    this.getups = new WeakMap()
+    this.startPregame(show)
+  }
+  /** The show for the end of this game: both clubs' dressed men and the goalies who finished it. Null when there is no game. */
+  planAfterShow(o: Omit<AfterInput, 'home' | 'away'> & { dressed: { home: string[]; away: string[] } }): Show | null {
+    const f = this.timeline?.sampleAt(this.timeline.duration)
+    if (!f?.homeGoalieId || !f.awayGoalieId) return null
+    const { dressed, ...rest } = o, goalies = [f.homeGoalieId as string, f.awayGoalieId as string]
+    const club = (side: 'home' | 'away'): AfterInput['home'] => ({ ids: dressed[side].filter((id) => !goalies.includes(id)).slice(0, SKATER_RIGS_PER_TEAM - 1), goalie: goalies[side === 'home' ? 0 : 1]! })
+    return planAfter({ ...rest, home: club('home'), away: club('away') })
+  }
+  /** Who is in goal at the end. */
+  goalieIds(): { home: string; away: string } { const f = this.timeline?.sampleAt(this.timeline.duration); return { home: (f?.homeGoalieId ?? '') as string, away: (f?.awayGoalieId ?? '') as string } }
+  /** Skipped, or run out: its last picture stays up. */
+  settleAfterShow(): void {
+    if (!this.pre?.show.after) return
+    this.clockPos = -0.1
+    this.playing = false
+    this.preCut()
+    this.renderAt(this.clockPos)
+    this.emit()
+  }
+  get afterShowOver(): boolean { const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
   private preCam = ''
   /** The building goes down with the show (setHouse), and the club's colour goes round the stands: a breath of it, the seats are dark and the phones are what is seen there. */
   private preHouse(k: number, club: THREE.Color, turn: number, b: number, ice: number): void {
@@ -6762,7 +6821,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (a picture of the pregame that is about a man is sharp on him, wherever in it he is)
     const about = this.pre?.about(this.clockPos)
     // (a cut to named men is sharp on what it is aimed at: two fighters stand either side of the middle, and it was sharp on a man far behind, between them)
-    const aimed = !by && !this.replayCam && !!this.shot?.cut?.players?.length
+    const aimed = (!by && !this.replayCam && !!this.shot?.cut?.players?.length) || !!this.pre?.show.after
     for (const p of aimed ? [] : this.allPoses()) {
       if (!p.rig.visible || (p.mode !== 'play' && p.playerId !== about)) continue
       if (about && p.playerId === about) { d = see(p.worldX.pos, 3.5, p.worldZ.pos).d; break }
@@ -6775,7 +6834,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let near = Math.max(4, d), far = near
     const pk = this.puckMesh.position
     // (in a replay the puck in the net is what the shot is about)
-    const at = this.puckMesh.visible && (this.replayCam !== null || (!this.goalSeq && this.deadAt(this.clockPos) === null)) ? see(pk.x, pk.y, pk.z) : null
+    const at = this.puckMesh.visible && !this.pre?.show.after && (this.replayCam !== null || (!this.goalSeq && this.deadAt(this.clockPos) === null)) ? see(pk.x, pk.y, pk.z) : null
     if (at && at.off < Infinity) { near = Math.min(near, at.d); far = Math.max(far, at.d) }
     // (the bench is only a few feet behind him, inside the room the lens normally keeps sharp)
     if (ride) { near = d + LENS.roomFt - 2; far = d - LENS.roomFt + 1.2 }
@@ -6821,7 +6880,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const part = this.pre.partAt(this.clockPos)
       this.dressAhead()
       this.clockPos += dt
-      if (this.clockPos >= 0) {
+      if (this.pre.show.after) {
+        // (nothing follows it: the last picture stays)
+        if (this.clockPos >= -0.1) { this.clockPos = -0.1; this.playing = false }
+        else if (this.pre.partAt(this.clockPos) !== part) { this.preCut(); put = true }
+      } else if (this.clockPos >= 0) {
         // (after the ceremony every man already stands where play begins; after a short show it is a cut)
         this.endPregame()
         if (!part.officials) { this.clockPos = 0; this.preCut(); put = true }
@@ -7078,7 +7141,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private updateArena(dt: number): void {
     if (!this.timeline) return
-    if (this.pre) { this.preLight?.setCrest(this.arena.homeCrest); this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs)); this.preBoard() }
+    if (this.pre) { this.preLight?.setCrest(this.arena.homeCrest); this.preLight?.update(this.pre.show.light!(this.clockPos + this.pre.show.secs)); this.preBoard(); this.preBanner() }
     else this.tributeBoard()
     const score = this.boardHold?.score ?? this.timeline.scoreAt(this.clockPos)
     const clock = this.boardHold?.clock ?? this.timeline.displayClockAt(this.clockPos)
@@ -7107,15 +7170,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.arena.hasIceWear && !this.pre) this.arena.updateIceWear(this.sheet, this.clockPos)
     if (this.arena.hasArt) {
       // a big hit holds the fans up for about a second and a half, then they sit
+      const moodAt = this.pre?.show.after ? this.timeline.duration : this.clockPos
       if (this.playing) this.crowdHit.strength = Math.max(0, this.crowdHit.strength - dt * Math.min(this.speed, 4) * 0.45)
       this.arena.updateCrowd(this.crowdTime, {
         homeCheer: 0,
         awayCheer: 0,
-        goal: this.crowdMoods ? this.crowdMoods.goalAt(this.clockPos) : { s: this.sinceGoal, side: this.goalSide },
+        goal: this.crowdMoods ? this.crowdMoods.goalAt(moodAt) : { s: this.sinceGoal, side: this.goalSide },
         excite: mood,
         hit: { x: this.crowdHit.x, z: this.crowdHit.z, strength: this.crowdHit.strength, radius: 70, by: this.crowdHit.by },
         puck: this.puckMesh.position,
-        ...(this.crowdMoods ? { mood: this.crowdMoods.at(this.clockPos) } : {}),
+        ...(this.crowdMoods ? { mood: this.crowdMoods.at(moodAt) } : {}),
       })
     }
   }
@@ -7264,6 +7328,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null, this.oneSolve ? this.bodyWord : null)
     this.lastWordFor.clear()
+    if (this.pre && this.afterMen) {
+      const s = this.clockPos + this.pre.show.secs, part = this.pre.partAt(this.clockPos)
+      this.afterMen.frame(part, s - part.from, s, this.allPoses() as unknown as DrawnMan[], (m) => this.core.beat(m.rig))
+    }
     for (const p of this.allPoses()) p.rig.tick(simDt, p.playerId)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px
     {
@@ -9106,7 +9174,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
@@ -10789,8 +10857,22 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return this.nights[team]
   }
 
+  /** A goalie in the scenes after a game: where his path has him, or out of the picture. */
+  private poseAfter(pose: PlayerPose): true {
+    const part = this.pre!.partAt(this.clockPos), g = part.act?.goalie?.[pose.team]?.(this.clockPos + this.pre!.show.secs - part.from)
+    pose.rig.visible = !!g
+    if (!g) return true
+    pose.worldX = snapSpring(g.at.x)
+    pose.worldZ = snapSpring(g.at.z)
+    pose.angle = g.at.yaw
+    pose.goalieLook = 0
+    poseGoalie(pose.rig, { ...g.at, shape: g.shape, puck: [0, 4, 12] })
+    pose.labelOn = false
+    return true
+  }
   /** The planned goalie on his bones. False = this rig has no plan (the old way draws him). */
   private poseNight(pose: PlayerPose, puck: { x: number; y: number; z: number }, simDt: number): boolean {
+    if (this.pre?.show.after) return this.poseAfter(pose)
     const show = this.pre?.night(pose.team, this.clockPos)
     const n = show?.night ?? this.nightOf(pose.team)
     if (!n) return false
@@ -11522,6 +11604,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private emit(): void {
     if (!this.listener || !this.timeline) return
     // (the last look after the horn: for everybody else the clock stands at the horn)
+    if (this.pre?.show.after) {
+      const clock = this.timeline.displayClockAt(-1)
+      this.listener({ period: clock.period, clock: clock.text, homeScore: this.timeline.homeFinal, awayScore: this.timeline.awayFinal, playing: this.playing, progress: 1, ended: this.afterShowOver })
+      return
+    }
     const last = this.horn?.won ? this.horn : null
     const at = this.horn && !last ? Math.min(this.clockPos, this.horn.at - 0.001) : Math.min(this.clockPos, this.timeline.duration)
     const score = this.timeline.scoreAt(at)

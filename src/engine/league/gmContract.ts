@@ -62,7 +62,33 @@ export interface GMMoneyState {
   walkedOut: Array<{ teamId: string; year: number }>
   /** League rank of the club's roster when he took over, by teamId (for turnarounds). */
   inheritedRank: Record<string, number>
+  /** The board's new deal for him, on the table until the draft opens. Optional for saves. */
+  extension?: GMExtensionOffer | null
+  /** He turned the board's offer down and is working out the last year of his deal. */
+  lastYear?: { teamId: string; year: number } | null
 }
+
+/** A new contract the board has put in front of its own GM. */
+export interface GMExtensionOffer {
+  teamId: string
+  /** The league year of the review it came out of. */
+  year: number
+  /** early = a year still to run on his deal; final = the deal has run out. */
+  kind: 'early' | 'final'
+  salary: number
+  years: number
+  /** The clauses he has now; the offer carries them over. */
+  clauses: GMClauses
+  /** He gambled on his last year and lost: one year, take it or leave it. */
+  proveIt?: boolean
+  /** Times he has asked for something else. */
+  asks: number
+  /** The owner's last answer. */
+  reply?: string
+}
+
+/** The owner says no this many times, then the offer on the table is the offer. */
+export const EXTENSION_ASKS = 3
 
 export function emptyGMMoney(): GMMoneyState {
   return { contract: null, earnings: [], turnarounds: [], winningClubs: [], cupClubs: [], walkedOut: [], inheritedRank: {} }
@@ -150,13 +176,25 @@ export function negotiateContract(args: {
   reputation: number
   legacy?: number
   ownerName: string
+  /** Clauses he already has: keeping one costs nothing, giving one back buys room. */
+  held?: GMClauses
+  /** Extra room: a man who has just won for this owner. */
+  goodwill?: number
 }): NegotiationResult {
   const { offer, ask } = args
   const mult = Math.max(0.8, Math.min(1.5, ask.salaryMult))
   const years = Math.max(1, Math.min(5, Math.round(ask.years)))
   const clean: ContractAsk = { ...ask, salaryMult: mult, years }
-  const cost = askCost(clean, offer.years)
-  const allowance = askAllowance(args.reputation, args.legacy ?? 0)
+  const held = args.held
+  const cost = askCost({
+    ...clean,
+    coachFinalSay: clean.coachFinalSay && !held?.coachFinalSay,
+    budgetFloor: clean.budgetFloor && (held?.budgetFloor ?? null) === null,
+    noMeddling: clean.noMeddling && !held?.noMeddling,
+  }, offer.years) - (held
+    ? (held.coachFinalSay && !clean.coachFinalSay ? 2 : 0) + (held.budgetFloor !== null && !clean.budgetFloor ? 1 : 0) + (held.noMeddling && !clean.noMeddling ? 2 : 0)
+    : 0)
+  const allowance = askAllowance(args.reputation, args.legacy ?? 0) + (args.goodwill ?? 0)
   const salary = round50k(offer.salary * mult)
   const clauses: GMClauses = {
     coachFinalSay: clean.coachFinalSay,
@@ -216,6 +254,8 @@ export function paySeason(m: GMMoneyState, s: SeasonPayInput): GMEarning[] {
  *  (resigning, taking another job) forfeits it. Closes the contract. */
 export function closeContract(m: GMMoneyState, year: number, reason: 'fired' | 'resigned' | 'moved' | 'expired'): GMEarning | null {
   const c = m.contract
+  m.extension = null
+  m.lastYear = null
   if (!c) return null
   m.contract = null
   if (reason !== 'fired' || c.yearsLeft <= 0) {
@@ -231,14 +271,33 @@ export function closeContract(m: GMMoneyState, year: number, reason: 'fired' | '
   return e
 }
 
-/** The extension the board offers when the deal runs out and he is still wanted. */
-export function extendContract(m: GMMoneyState, year: number, offer: { salary: number; years: number }): void {
+/** What the board puts in front of its own GM, read off the season just played.
+ *  `gambled` = he turned down a deal a year ago and worked out his last year. */
+export function extensionTerms(a: {
+  base: { salary: number; years: number }
+  current: number
+  verdict: string
+  wonCup: boolean
+  gambled: boolean
+}): { salary: number; years: number; proveIt: boolean } {
+  const bad = a.verdict === 'missed' || a.verdict === 'failed'
+  if (a.gambled && bad) return { salary: round50k(Math.min(a.current, Math.max(a.base.salary, a.current * 0.8))), years: 1, proveIt: true }
+  if (bad) return { salary: round50k(Math.max(a.base.salary, a.current * 0.9)), years: a.verdict === 'failed' ? 1 : Math.min(2, a.base.years), proveIt: false }
+  const raise = (a.wonCup ? 1.15 : a.verdict === 'exceeded' ? 1.08 : 1) * (a.gambled ? 1.1 : 1)
+  return { salary: round50k(Math.max(a.base.salary, a.current) * raise), years: Math.min(5, a.base.years + (a.wonCup ? 1 : 0)), proveIt: false }
+}
+
+/** Sign the GM's new deal with his own club: it runs from next season and replaces what was left. */
+export function signExtension(m: GMMoneyState, year: number, deal: { salary: number; years: number; clauses: GMClauses }): void {
   const c = m.contract
   if (!c) return
-  c.salary = Math.max(c.salary, offer.salary)
-  c.years = offer.years
-  c.yearsLeft = offer.years
+  c.salary = deal.salary
+  c.years = deal.years
+  c.yearsLeft = deal.years
   c.signedYear = year
+  c.clauses = { ...deal.clauses }
+  m.extension = null
+  m.lastYear = null
 }
 
 export function totalEarnings(m: GMMoneyState): number {
@@ -351,11 +410,14 @@ export function approachesFor(args: {
   vacancies: Array<{ teamId: string; teamName: string; teamAbbr: string; projectedRank: number; budgetRank: number }>
   teamsInLeague: number
   year: number
+  /** His deal is running out and he has not signed: he is easier to call. */
+  expiring?: boolean
 }): GMApproach[] {
   const { reputation: rep } = args
-  const hot = rep >= 60 || (rep >= 50 && args.madePlayoffs)
+  const ease = args.expiring ? 10 : 0
+  const hot = rep >= 60 - ease || (rep >= 50 - ease && args.madePlayoffs)
   if (!hot || args.vacancies.length === 0) return []
-  const max = rep >= 75 ? 2 : 1
+  const max = (rep >= 75 ? 2 : 1) + (args.expiring ? 1 : 0)
   return [...args.vacancies]
     .sort((a, b) => a.projectedRank - b.projectedRank)
     // An elite club wants an elite name; a rebuilding one takes the hot one.

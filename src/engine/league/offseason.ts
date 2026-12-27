@@ -914,7 +914,10 @@ export function processRetirements(args: {
   /** Men who have just committed to play on: an extension starting this summer. They still
    *  roll, so the draw order is unchanged, but they do not retire on a deal they never played. */
   stayingOn?: ReadonlySet<string>
-}): { retired: PlayerId[] } {
+  /** Men who tell their club first: drawn like everybody else, but named in `held` and left where they are
+   *  until the career layer has settled it (retirementTalk.ts). */
+  hold?: (p: Player) => boolean
+}): { retired: PlayerId[]; held: PlayerId[] } {
   const { players, teams, rng } = args
 
   const teamOf = new Map<PlayerId, Team>()
@@ -923,6 +926,7 @@ export function processRetirements(args: {
   }
 
   const retired: PlayerId[] = []
+  const held: PlayerId[] = []
   const retire = (p: Player): void => {
     retired.push(p.id)
     // First-class retirement marker: frozen from future aging/dev passes and
@@ -950,9 +954,12 @@ export function processRetirements(args: {
             injuryProneness: p.injuryProneness,
           })
         : 0
-    if (rng.chance(Math.max(byAge, washout)) && !args.stayingOn?.has(p.id as string)) retire(p)
+    if (rng.chance(Math.max(byAge, washout)) && !args.stayingOn?.has(p.id as string)) {
+      if (args.hold?.(p)) held.push(p.id)
+      else retire(p)
+    }
   }
-  return { retired }
+  return { retired, held }
 }
 
 /* ────────────────────────── draft classes ────────────────────────── */

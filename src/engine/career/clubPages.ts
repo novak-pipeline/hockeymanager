@@ -139,8 +139,7 @@ export function honoursOf(
   }
   // The record book reaches further back (seeded / imported past).
   for (const s of archive) {
-    // Seasons played in the save are kept by the autumn they began; the past before it, by the spring.
-    const won = s.userTeamRank > 0 ? s.year + 1 : s.year
+    const won = titleYear(s.year)
     if (s.championTeamId === teamId || (s.championTeamId === null && s.championName === teamName)) {
       cups.add(won); finals.add(won)
     }

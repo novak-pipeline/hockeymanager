@@ -8,6 +8,8 @@
  *
  * ?story=demo adds harness-only storylines (labelled as such in the console) so
  * every ceremony can be screenshotted on one game. Never used by the app.
+ * ?after=series|won|lost makes the game the last of a series (made-up names on the Cup's way), ?after=night opens the Cup's night alone, as after a
+ * simulated final; ?banner=1 makes it banner night.
  * ?days=60 plays that much of the season first (so the numbers on the graphics are real ones), ?fixture=8 then watches
  * that seed between the user's club and the next (no result kept), ?at=231 starts there. scripts/dev/broadcast-film.mjs
  * films it.
@@ -19,6 +21,7 @@ import { MotionConfig } from 'framer-motion'
 import { generateLeague } from '@data/generate'
 import { Career } from '@engine/career/career'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
+import { afterGameTitle, endOfGame } from '@engine/story/afterGame'
 import { MatchViewer } from '../MatchViewer'
 import { MatchTimeline } from '@render2d'
 import { Rink3dRenderer } from '@render3d'
@@ -86,6 +89,19 @@ function Harness(): JSX.Element {
       console.warn('[harness] ?story=demo — storylines below are FABRICATED for screenshots:', demo)
       c = { ...c, storylines: [...demo, ...c.storylines] }
     }
+    const after = params.get('after')
+    if (after && g) {
+      const tl = new MatchTimeline(g.stream, (id) => g!.homePlayerIds.includes(id)), winner = tl.homeFinal > tl.awayFinal ? 'home' as const : 'away' as const, home = new Set<string>(g.homePlayerIds)
+      const of = (side: 'home' | 'away'): string[] => Object.values(c.players).filter((p) => p.side === side && p.position !== 'G').map((p) => p.id), w = of(winner), end = tl.sampleAt(tl.duration)!
+      const facts = [['Age', '34'], ['Career GP', '1,012']] as Array<[string, string]>, club = winner === 'home' ? c.homeName : c.awayName
+      g = { ...g, after: { winner, dressed: { home: of('home'), away: of('away') }, captains: { home: of('home')[1]!, away: of('away')[1]! }, ...afterGameTitle(club, 4, 2, after === 'series' ? 'Second round' : 'The Final'),
+        ...(after !== 'series' ? { cup: { year: 2030, ours: after === 'lost' ? 'lost' as const : 'won' as const, captain: { id: w[1]!, kicker: 'His first Cup', facts }, mvp: { id: w[2]!, side: winner, award: 'Playoff MVP', facts: [['GP', '22'], ['Goals', '11'], ['Points', '27']] as Array<[string, string]> }, lap: [w[4]!, w[6]!, w[9]!].map((id) => ({ id, kicker: 'His first Cup', facts })) } } : {}) } }
+      if (after === 'night') g = { ...g, stream: endOfGame(g.stream, { home: String(end.homeGoalieId ?? [...home][0]), away: String(end.awayGoalieId) }) }
+    }
+    if (params.get('banner') && g) {
+      g = { ...g, homeRafters: { titles: [2029, 2024], retired: [] } }
+      c = { ...c, storylines: [{ id: 'banner:home', kind: 'bannerNight', side: 'home', title: 'BANNER NIGHT', detail: `${c.homeName} raise the 2030 championship banner`, priority: 100 }, ...c.storylines] }
+    }
     try { localStorage.setItem('hockeyMatchRenderer', params.get('r') === '3d' ? '3d' : '2d') } catch { /* ignore */ }
     // Expose goal positions (as scrubber fractions) for the screenshot script.
     const tl = new MatchTimeline(g!.stream, (id) => g!.homePlayerIds.includes(id))
@@ -105,7 +121,7 @@ function Harness(): JSX.Element {
   ;(window as unknown as { __bcOpen: (on: boolean) => void }).__bcOpen = setOpen
   return (
     <div style={{ padding: 16, background: 'var(--bg0, #0b0e14)', minHeight: '100vh' }}>
-      {open && <MatchViewer game={game} broadcast={ctx} onClose={() => location.reload()}
+      {open && <MatchViewer game={game} broadcast={ctx} cupOnly={new URLSearchParams(location.search).get('after') === 'night'} onClose={() => { Object.assign(window, { __bcClosed: true }); setOpen(false) }}
         startAtAbsT={Number(new URLSearchParams(location.search).get('at') ?? 0)} />}
     </div>
   )

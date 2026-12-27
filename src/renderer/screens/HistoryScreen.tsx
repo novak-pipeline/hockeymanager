@@ -1,25 +1,30 @@
 import { useMemo, useState } from 'react'
 import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
+import { YEAR_UNKNOWN } from '@engine/story/recordYears'
 import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView, SeasonStoryView, TradeTreeNodeView, TradeTreeView } from '@engine/career/views'
-import type { AwardRecord, LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
+import type { LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 
+type AwardRecord = HistoryView['awards'][number]
+
 const SEASON_COLS = sortColumns<SeasonArchive>()([
   { key: 'year', label: 'Season', value: (s) => s.year, style: { width: 72 } },
   { key: 'champion', label: 'Champion', value: (s) => s.championName ?? null },
-  { key: 'presidents', label: "Presidents'", value: (s) => s.presidentsTeamName ?? null },
+  { key: 'final', label: 'Runner-up', value: (s) => s.runnerUpName ?? null },
+  { key: 'mvp', label: 'Playoff MVP', value: (s) => s.playoffMvp?.name ?? null },
+  { key: 'presidents', label: 'Best Record', value: (s) => s.presidentsTeamName ?? null },
   { key: 'points', label: 'Points Leader', value: (s) => s.leaders.points?.value ?? null },
   { key: 'goals', label: 'Goals Leader', value: (s) => s.leaders.goals?.value ?? null },
   { key: 'wins', label: 'Wins Leader', value: (s) => s.leaders.wins?.value ?? null },
   {
     key: 'userTeamRank',
     label: 'Your Rank',
-    value: (s) => s.userTeamRank,
+    value: (s) => (s.userTeamRank > 0 ? s.userTeamRank : null),
     align: 'right',
     initialDir: 'asc',
     title: 'Where your club finished — your best years first',
@@ -34,7 +39,7 @@ const AWARD_COLS = sortColumns<AwardRecord>()([
 ])
 import { useClient, useScreenData } from '../hooks/useSim'
 import { col } from '../i18n/columns'
-import { useT } from '../i18n'
+import { useT, type MessageKey } from '../i18n'
 import { seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 
 /* ── tab ids ── */
@@ -42,8 +47,8 @@ type TabId = 'records' | 'seasons' | 'awards' | 'legends' | 'hall' | 'franchises
 
 const TABS: Array<{ id: TabId; label: string; labelKey?: 'history.tab.chronicle' | 'history.tab.trades' }> = [
   { id: 'chronicle', label: 'Chronicle', labelKey: 'history.tab.chronicle' },
-  { id: 'records', label: 'Records' },
   { id: 'seasons', label: 'Seasons' },
+  { id: 'records', label: 'Records' },
   { id: 'awards',  label: 'Awards' },
   { id: 'legends', label: 'Legends' },
   { id: 'hall',    label: 'The Hall' },
@@ -69,7 +74,7 @@ function rankColor(rank: number): string {
 /** Format a RecordEntry value: save pct to .000, integers plain */
 function fmtValue(stat: string, value: number): string {
   if (stat === 'savePct') return value.toFixed(3)
-  return String(value)
+  return value.toLocaleString('en-US')
 }
 
 /* ═══════════════════════════════════════════════════════════════
@@ -83,7 +88,7 @@ export function HistoryScreen(): JSX.Element {
     (r) => (r.type === 'history' ? r.history : null),
   )
   const nav = useNav()
-  const [tab, setTab] = useState<TabId>(nav.params.tab === 'chronicle' ? 'chronicle' : 'records')
+  const [tab, setTab] = useState<TabId>(TABS.some((x) => x.id === nav.params.tab) ? nav.params.tab as TabId : 'seasons')
   const t = useT()
 
   return (
@@ -135,7 +140,7 @@ export function HistoryScreen(): JSX.Element {
       {data && (
         <>
           {tab === 'records' && <RecordsTab data={data} />}
-          {tab === 'seasons' && <SeasonsTab seasons={data.seasons} />}
+          {tab === 'seasons' && <SeasonsTab data={data} />}
           {tab === 'awards'  && <AwardsTab awards={data.awards} />}
           {tab === 'legends' && <LegendsTab legends={data.legends} />}
           {tab === 'hall' && data.hall && <HallTab hall={data.hall} />}
@@ -153,93 +158,70 @@ export function HistoryScreen(): JSX.Element {
    RECORDS TAB
    ═══════════════════════════════════════════════════════════════ */
 
+type BoardStat = 'goals' | 'assists' | 'points' | 'gamesPlayed' | 'wins' | 'shutouts' | 'savePct'
+const BOARD_LABEL: Record<BoardStat, MessageKey> = {
+  goals: 'history.board.goals', assists: 'history.board.assists', points: 'history.board.points', gamesPlayed: 'history.board.games',
+  wins: 'history.board.wins', shutouts: 'history.board.shutouts', savePct: 'history.board.savePct',
+}
+
 function RecordsTab(props: { data: HistoryView }): JSX.Element {
   const { data } = props
-
-  const singleSeasonBoards: Array<{ label: string; stat: string; entries: RecordEntry[] }> = [
-    { label: 'Goals (Single Season)',   stat: 'goals',   entries: data.singleSeason.goals },
-    { label: 'Assists (Single Season)', stat: 'assists', entries: data.singleSeason.assists },
-    { label: 'Points (Single Season)',  stat: 'points',  entries: data.singleSeason.points },
-    { label: 'Wins (Single Season)',    stat: 'wins',    entries: data.singleSeason.wins },
-    { label: 'Shutouts (Single Season)', stat: 'shutouts', entries: data.singleSeason.shutouts ?? [] },
-    { label: 'Save % (Single Season)',  stat: 'savePct', entries: data.singleSeason.savePct },
-  ]
-
-  const careerBoards: Array<{ label: string; stat: string; entries: RecordEntry[] }> = [
-    { label: 'Goals (Career)',        stat: 'goals',       entries: data.career.goals },
-    { label: 'Assists (Career)',      stat: 'assists',     entries: data.career.assists },
-    { label: 'Points (Career)',       stat: 'points',      entries: data.career.points },
-    { label: 'Games Played (Career)', stat: 'gamesPlayed', entries: data.career.gamesPlayed },
-  ]
-
-  const hasAnySingleSeason = singleSeasonBoards.some((b) => b.entries.length > 0)
-  const hasAnyCareer = careerBoards.some((b) => b.entries.length > 0)
+  const t = useT()
+  type Set_ = { title: string; note?: string; boards: Array<[BoardStat, RecordEntry[]]> }
+  const c = data.career
+  const file = data.careersOnFile
+  const sets: Record<'season' | 'career' | 'club', Set_> = {
+    season: {
+      title: t('history.records.season'),
+      boards: [['points', data.singleSeason.points], ['goals', data.singleSeason.goals], ['assists', data.singleSeason.assists],
+        ['wins', data.singleSeason.wins], ['shutouts', data.singleSeason.shutouts ?? []], ['savePct', data.singleSeason.savePct]],
+    },
+    career: {
+      title: t('history.records.career'),
+      ...(data.missingSeasons?.length ? { note: t('history.records.missing', { seasons: data.missingSeasons.map(seasonLabel).join(', ') }) } : {}),
+      boards: file ? [['points', file.points], ['goals', file.goals], ['assists', file.assists], ['gamesPlayed', file.gamesPlayed], ['wins', file.wins], ['shutouts', file.shutouts]] : [],
+    },
+    club: {
+      title: data.careerScope === 'club' ? t('history.records.oneClub') : t('history.records.allTime'),
+      ...(data.careerScope === 'club' ? { note: t('history.records.oneClubNote') } : {}),
+      boards: [['points', c.points], ['goals', c.goals], ['assists', c.assists], ['gamesPlayed', c.gamesPlayed], ['wins', c.wins ?? []], ['shutouts', c.shutouts ?? []]],
+    },
+  }
+  const [pick, setPick] = useState<keyof typeof sets>('season')
+  const set = sets[pick]
+  const full = set.boards.filter(([, entries]) => entries.length > 0)
 
   return (
     <div className="stack">
-      {/* Section: Single Season */}
-      <BoardSectionHeader label="Single-Season Records" />
-      {!hasAnySingleSeason && (
-        <Notice kind="info">No single-season records yet — complete a season to populate these boards.</Notice>
-      )}
-      <div className="grid grid-3" style={{ gap: 'var(--sp-4)' }}>
-        {singleSeasonBoards.map((board) => (
-          <RecordBoard key={board.label} label={board.label} stat={board.stat} entries={board.entries} />
+      <div className="tabs">
+        {(Object.keys(sets) as Array<keyof typeof sets>).map((k) => (
+          <button key={k} data-testid={`records-${k}`} className={`tab${pick === k ? ' active' : ''}`} onClick={() => setPick(k)}>{sets[k].title}</button>
         ))}
       </div>
-
-      {/* Section: Career */}
-      <BoardSectionHeader label="Career Records" />
-      {!hasAnyCareer && (
-        <Notice kind="info">No career records yet — players must retire before appearing here.</Notice>
-      )}
+      {set.note && <div className="muted small">{set.note}</div>}
+      {full.length === 0 && <Notice kind="info">{t('history.records.empty')}</Notice>}
       <div className="grid grid-3" style={{ gap: 'var(--sp-4)' }}>
-        {careerBoards.map((board) => (
-          <RecordBoard key={board.label} label={board.label} stat={board.stat} entries={board.entries} />
-        ))}
+        {full.map(([stat, entries]) => <RecordBoard key={stat} label={t(BOARD_LABEL[stat])} stat={stat} entries={entries} since={pick === 'season' ? data.seasons.find((s) => s.userTeamRank > 0)?.year : undefined} />)}
       </div>
     </div>
   )
 }
 
-function BoardSectionHeader(props: { label: string }): JSX.Element {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 'var(--sp-3)',
-        margin: 'var(--sp-3) 0 var(--sp-2)',
-      }}
-    >
-      <span
-        style={{
-          flex: 'none',
-          width: 3,
-          height: 18,
-          borderRadius: 2,
-          background: GOLD,
-          opacity: 0.8,
-        }}
-      />
-      <span
-        style={{
-          fontSize: 11,
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          letterSpacing: 1,
-          color: GOLD,
-          opacity: 0.85,
-        }}
-      >
-        {props.label}
-      </span>
-    </div>
-  )
+/**
+ * The mark this record beat: the best on the board from an earlier season. Only for a record set in this save: an
+ * imported book has one mark a club, so who held an older record before is not in it.
+ */
+function markBefore(entries: RecordEntry[], since: number | undefined): RecordEntry | null {
+  const top = entries[0]
+  if (!top || since === undefined || top.year < since) return null
+  return entries.slice(1).find((e) => e.year < top.year && e.year > YEAR_UNKNOWN) ?? null
 }
 
-function RecordBoard(props: { label: string; stat: string; entries: RecordEntry[] }): JSX.Element {
+
+function RecordBoard(props: { label: string; stat: string; entries: RecordEntry[]; since: number | undefined }): JSX.Element {
   const { label, stat, entries } = props
+  const t = useT()
+  const old = markBefore(entries, props.since)
 
   return (
     <div
@@ -280,6 +262,7 @@ function RecordBoard(props: { label: string; stat: string; entries: RecordEntry[
         </div>
       ) : (
         <div>
+          {old && <div className="muted small" style={{ padding: '6px var(--sp-4) 0' }}>{t('history.records.before', { name: old.playerName, value: fmtValue(stat, old.value), season: seasonLabel(old.year) })}</div>}
           {entries.slice(0, 10).map((entry, idx) => (
             <RecordRow
               key={`${entry.playerId}-${entry.year}-${idx}`}
@@ -331,7 +314,7 @@ function RecordRow(props: { rank: number; entry: RecordEntry; stat: string }): J
       <div style={{ flex: 1, minWidth: 0 }}>
         <PlayerLink playerId={entry.playerId} name={entry.playerName} />
         <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 1 }}>
-          {entry.teamAbbr} · {seasonLabel(entry.year)}
+          {[entry.teamAbbr, entry.year > YEAR_UNKNOWN ? seasonLabel(entry.year) : ''].filter(Boolean).join(' · ')}
         </div>
       </div>
 
@@ -355,100 +338,96 @@ function RecordRow(props: { rank: number; entry: RecordEntry; stat: string }): J
    SEASONS TAB
    ═══════════════════════════════════════════════════════════════ */
 
-function SeasonsTab(props: { seasons: SeasonArchive[] }): JSX.Element {
-  const { seasons } = props
-
-  if (seasons.length === 0) {
-    return (
-      <Notice kind="info">No completed seasons yet. Finish a season to archive it here.</Notice>
-    )
-  }
-
+function SeasonsTab(props: { data: HistoryView }): JSX.Element {
+  const { data } = props
+  const t = useT()
   // Newest first by default; any header click takes over.
-  const newestFirst = useMemo(() => [...seasons].reverse(), [seasons])
+  const newestFirst = useMemo(() => [...data.seasons].reverse(), [data.seasons])
   const { sorted, sortKey, dir, sortBy } = useTableSort(newestFirst, SEASON_COLS, { key: null })
+  const [year, setYear] = useState<number | null>(null)
+  const open = data.seasons.find((s) => s.year === year) ?? newestFirst[0]
+  if (!open) return <Notice kind="info">{t('history.seasons.empty')}</Notice>
+  const holes = data.missingSeasons ?? []
 
   return (
-    <Panel>
-      <div className="table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <SortHeaders columns={SEASON_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((season) => (
-              <SeasonRow key={season.year} season={season} />
+    <div className="stack">
+      <SeasonDetail season={open} awards={data.awards} />
+      <Panel title={t('history.seasons.all')}>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <SortHeaders columns={SEASON_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} />
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((s) => <SeasonRow key={s.year} season={s} active={s.year === open.year} onOpen={() => setYear(s.year)} />)}
+            </tbody>
+          </table>
+        </div>
+        {holes.length > 0 && <div className="muted small" style={{ marginTop: 8 }}>{t('history.seasons.missing', { seasons: holes.map(seasonLabel).join(', ') })}</div>}
+      </Panel>
+    </div>
+  )
+}
+
+/** One season told: the Final, the man of the spring, who led the league and who won what. */
+function SeasonDetail(props: { season: SeasonArchive; awards: AwardRecord[] }): JSX.Element {
+  const { season: s } = props
+  const t = useT()
+  const won = props.awards.filter((a) => a.year === s.year && a.award !== 'Playoff MVP' && a.award !== 'Stanley Cup')
+  const fact = (label: string, body: React.ReactNode): JSX.Element => (
+    <div key={label}>
+      <div className="muted small">{label}</div>
+      <div>{body}</div>
+    </div>
+  )
+  const leaders: Array<[MessageKey, RecordEntry | null]> = [['history.board.points', s.leaders.points], ['history.board.goals', s.leaders.goals], ['history.board.wins', s.leaders.wins]]
+  return (
+    <Panel title={seasonLabel(s.year)}>
+      <div data-testid="season-detail">
+        <div style={{ fontSize: 18, fontWeight: 700, color: GOLD, marginBottom: 10 }}>
+          {s.championName === null ? t('history.seasons.noChampion')
+            : s.runnerUpName ? t(s.finalScore ? 'history.seasons.finalScore' : 'history.seasons.final', { champion: s.championName, runnerUp: s.runnerUpName, score: s.finalScore ?? '' })
+              : t('history.seasons.champion', { champion: s.championName })}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 'var(--sp-3)' }}>
+          {s.playoffMvp && fact(t('history.seasons.playoffMvp'), <><PlayerLink playerId={s.playoffMvp.playerId} name={s.playoffMvp.name} /><span className="muted small"> {s.playoffMvp.teamAbbr}{s.playoffMvp.line ? ` · ${s.playoffMvp.line}` : ''}</span></>)}
+          {s.presidentsTeamName && fact(t('history.seasons.bestRecord'), s.presidentsTeamName)}
+          {leaders.map(([k, e]) => e && fact(t('history.seasons.led', { stat: t(k) }), <><PlayerLink playerId={e.playerId} name={e.playerName} /><span className="muted small"> {e.teamAbbr} · {e.value}</span></>))}
+          {s.userTeamRank > 0 && fact(t('history.seasons.you'), <>{t('history.seasons.rank', { rank: s.userTeamRank })}{s.userResult ? <span className="muted small"> · {s.userResult}</span> : null}</>)}
+        </div>
+        {won.length > 0 && (
+          <div style={{ marginTop: 'var(--sp-3)', paddingTop: 'var(--sp-3)', borderTop: '1px solid var(--line)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '4px 16px' }}>
+            {won.map((a) => (
+              <div key={`${a.award}-${a.playerId}`} className="small">
+                <span className="muted">{a.awardName ?? a.award}: </span><PlayerLink playerId={a.playerId} name={a.playerName} /> <span className="muted">{a.teamAbbr}{a.value ? ` · ${a.value}` : ''}</span>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
+        )}
       </div>
     </Panel>
   )
 }
 
-function SeasonRow(props: { season: SeasonArchive }): JSX.Element {
+function SeasonRow(props: { season: SeasonArchive; active: boolean; onOpen: () => void }): JSX.Element {
   const { season } = props
-  const isChampion = season.championName !== null
-  const championStyle = isChampion
-    ? { background: `rgba(212,160,23,0.10)`, borderLeft: `3px solid ${GOLD}` }
-    : {}
-
   return (
-    <tr style={championStyle}>
-      {/* Year */}
-      <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-        {seasonLabel(season.year)}
-      </td>
-
-      {/* Champion */}
+    <tr onClick={props.onOpen} style={{ cursor: 'pointer', ...(props.active ? { background: 'rgba(212,160,23,0.12)' } : {}) }}>
+      <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{seasonLabel(season.year)}</td>
       <td>
-        {season.championName ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
-            <Icon size={14} color="var(--amber)"><Icons.Trophy /></Icon>
-            <span style={{ color: GOLD, fontWeight: 600 }}>{season.championName}</span>
-          </span>
-        ) : (
-          <span className="muted">—</span>
-        )}
+        {season.championName
+          ? <span style={{ color: GOLD, fontWeight: 600 }}>{season.championName}</span>
+          : <span className="muted">—</span>}
       </td>
-
-      {/* Presidents' */}
-      <td>
-        {season.presidentsTeamName ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--sp-2)' }}>
-            <Icon size={14} color="var(--cyan)"><Icons.Award /></Icon>
-            <span style={{ color: 'var(--cyan)', fontSize: 12 }}>{season.presidentsTeamName}</span>
-          </span>
-        ) : (
-          <span className="muted">—</span>
-        )}
-      </td>
-
-      {/* Leaders */}
+      <td className="small">{season.runnerUpName ? <>{season.runnerUpName}{season.finalScore ? <span className="muted"> {season.finalScore}</span> : null}</> : <span className="muted">—</span>}</td>
+      <td className="small">{season.playoffMvp ? <PlayerLink playerId={season.playoffMvp.playerId} name={season.playoffMvp.name} /> : <span className="muted">—</span>}</td>
+      <td className="small">{season.presidentsTeamName ?? <span className="muted">—</span>}</td>
       <td><LeaderCell entry={season.leaders.points} /></td>
       <td><LeaderCell entry={season.leaders.goals} /></td>
       <td><LeaderCell entry={season.leaders.wins} /></td>
-
-      {/* Your rank */}
-      <td className="num">
-        <span
-          style={{
-            fontWeight: 700,
-            color: season.userTeamRank === 1
-              ? GOLD
-              : season.userTeamRank <= 8
-              ? 'var(--green)'
-              : season.userTeamRank <= 12
-              ? 'var(--amber)'
-              : 'var(--muted)',
-            fontVariantNumeric: 'tabular-nums',
-          }}
-        >
-          #{season.userTeamRank}
-        </span>
-      </td>
+      <td className="num" style={{ fontWeight: 700 }}>{season.userTeamRank > 0 ? `#${season.userTeamRank}` : <span className="muted">—</span>}</td>
     </tr>
   )
 }
@@ -471,12 +450,13 @@ function LeaderCell(props: { entry: RecordEntry | null }): JSX.Element {
    ═══════════════════════════════════════════════════════════════ */
 
 const AWARD_ICONS: Record<string, AppIcon> = {
-  MVP:           Icons.Star,
-  'Top Scorer':  Icons.Hot,
-  'Best Goalie': Icons.Shield,
-  'Top Rookie':  Icons.Sparkle,
-  'Best Defender': Icons.Health,
-  Champion:      Icons.Trophy,
+  'Most Valuable Player': Icons.Star,
+  'Playoff MVP': Icons.Trophy,
+  'Art Ross Trophy': Icons.Hot,
+  'Top Goal Scorer': Icons.Hot,
+  'Best Goaltender': Icons.Shield,
+  'Rookie of the Year': Icons.Sparkle,
+  'Best Defenseman': Icons.Health,
 }
 
 function awardIcon(award: string): AppIcon {
@@ -495,6 +475,8 @@ function AwardsTab(props: { awards: AwardRecord[] }): JSX.Element {
   // Group by award name, sorted by award name
   const byAward = new Map<string, AwardRecord[]>()
   for (const a of awards) {
+    // One row per man on the winning club is a roster, not an award: the Seasons tab has the champions.
+    if (a.award === 'Stanley Cup') continue
     const list = byAward.get(a.award) ?? []
     list.push(a)
     byAward.set(a.award, list)
@@ -541,7 +523,7 @@ function AwardBoard(props: { awardName: string; entries: AwardRecord[] }): JSX.E
             letterSpacing: 0.5,
           }}
         >
-          {awardName}
+          {entries[0]?.awardName ?? awardName}
         </span>
         <span
           className="chip"
@@ -614,6 +596,41 @@ function HallName(props: { playerId?: string | undefined; name: string }): JSX.E
     : <span style={{ fontWeight: 600 }}>{props.name}</span>
 }
 
+/** One member's page: his numbers, his clubs, what he won, and why he is in. */
+function Plaque(props: { member: HallMemberView }): JSX.Element | null {
+  const { member: m } = props
+  const t = useT()
+  const p = m.plaque
+  if (!p) return null
+  const head = (label: string): JSX.Element => <div className="muted small" style={{ marginBottom: 4 }}>{label}</div>
+  return (
+    <div className="panel" data-testid="hall-plaque" style={{ padding: 'var(--sp-4)', border: `1px solid ${GOLD_BORDER}`, background: `linear-gradient(135deg, ${GOLD_DIM} 0%, var(--bg1) 55%)` }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 22, fontWeight: 800 }}><HallName playerId={m.playerId} name={m.name} /></span>
+        <span style={{ color: GOLD, fontWeight: 600 }}>{m.classYear > 0 ? t('history.hall.class', { year: m.classYear }) : t('history.hall.beforeSave')}</span>
+        {m.position && <span className="muted">{m.position}</span>}
+        {m.nowWith && <span className="muted small">{m.nowWith}</span>}
+      </div>
+      <p style={{ margin: '8px 0 12px', maxWidth: 760, lineHeight: 1.5 }}>{p.why}</p>
+      <div className="row" style={{ gap: 'var(--sp-4)', flexWrap: 'wrap', marginBottom: 12 }}>
+        {p.numbers.map((x) => <div key={x.label} className="stat"><div className="stat-value" style={{ fontSize: 20 }}>{x.value}</div><div className="stat-label">{x.label}</div></div>)}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 'var(--sp-4)' }}>
+        {p.clubs.length > 0 && (
+          <div>
+            {head(t('history.hall.clubs'))}
+            {p.clubs.map((c) => (
+              <div key={c.club} className="small">{c.teamId ? <TeamLink teamId={c.teamId} name={c.club} /> : c.club} <span className="muted">{c.years} · {c.line}</span></div>
+            ))}
+          </div>
+        )}
+        {p.honours.length > 0 && <div>{head(t('history.hall.honours'))}{p.honours.map((h) => <div key={h} className="small">{h}</div>)}</div>}
+        {p.best && <div>{head(t('history.hall.best'))}<div className="small">{p.best}</div></div>}
+      </div>
+    </div>
+  )
+}
+
 function HallBallotTable(props: { rows: HallBallotRow[]; eligibleLabel: (r: HallBallotRow) => string }): JSX.Element {
   return (
     <div className="table-wrap">
@@ -646,6 +663,9 @@ function HallTab(props: { hall: HallView }): JSX.Element {
     [hall.members, category, q],
   )
   const { sorted, sortKey, dir, sortBy } = useTableSort(members, HALL_MEMBER_COLS, { key: 'year', dir: 'desc' })
+  const t = useT()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const open = hall.members.find((m) => m.id === openId && m.plaque) ?? hall.members.find((m) => m.plaque)
   const pending = hall.pendingClass
   const counts = hall.members.reduce<Record<string, number>>((acc, m) => { acc[m.category] = (acc[m.category] ?? 0) + 1; return acc }, {})
 
@@ -695,6 +715,8 @@ function HallTab(props: { hall: HallView }): JSX.Element {
         </Panel>
       </div>
 
+      {open && <Plaque member={open} />}
+
       <Panel title={`Members (${hall.members.length})`}>
         <div className="row-between" style={{ gap: 'var(--sp-2)', marginBottom: 'var(--sp-2)' }}>
           <div className="muted small">
@@ -720,8 +742,9 @@ function HallTab(props: { hall: HallView }): JSX.Element {
                 <thead><tr><SortHeaders columns={HALL_MEMBER_COLS} sortKey={sortKey} dir={dir} onSort={sortBy} /></tr></thead>
                 <tbody>
                   {sorted.map((m) => (
-                    <tr key={m.id}>
-                      <td className="num">{m.classYear}</td>
+                    <tr key={m.id} data-testid={m.plaque ? 'hall-has-plaque' : undefined} onClick={m.plaque ? () => setOpenId(m.id) : undefined}
+                      style={{ ...(m.plaque ? { cursor: 'pointer' } : {}), ...(m.id === open?.id ? { background: 'rgba(212,160,23,0.12)' } : {}) }}>
+                      <td className="num">{m.classYear > 0 ? m.classYear : <span className="muted small" title={t('history.hall.beforeSave')}>—</span>}</td>
                       <td><HallName playerId={m.playerId} name={m.name} /></td>
                       <td className="small">{HALL_CATEGORY_LABEL[m.category]}</td>
                       <td className="small">{m.position ?? ''}</td>
@@ -789,6 +812,7 @@ function LegendsTab(props: { legends: LegendRecord[] }): JSX.Element {
 
 function LegendCard(props: { legend: LegendRecord }): JSX.Element {
   const { legend } = props
+  const t = useT()
 
   return (
     <div
@@ -833,7 +857,7 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
               renders it as plain text. */}
           <PlayerLink playerId={legend.playerId} name={legend.name} className="legend-name" />
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-            Retired {titleYear(legend.retiredYear)}
+            {legend.retiredYear > YEAR_UNKNOWN ? `Retired ${titleYear(legend.retiredYear)}` : t('history.hall.beforeSave')}
           </div>
         </div>
         {legend.hallOfFame && (
@@ -866,9 +890,10 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
           gap: 'var(--sp-2)',
         }}
       >
-        <LegendStat label="Goals" value={legend.careerGoals} gold={legend.hallOfFame} />
-        <LegendStat label="Points" value={legend.careerPoints} gold={legend.hallOfFame} />
-        <LegendStat label="Games" value={legend.careerGames} gold={false} />
+        {legend.position === 'G'
+          ? <><LegendStat label="Wins" value={legend.careerWins ?? 0} gold={legend.hallOfFame} /><LegendStat label="Shutouts" value={legend.careerShutouts ?? 0} gold={legend.hallOfFame} /></>
+          : <><LegendStat label="Goals" value={legend.careerGoals} gold={legend.hallOfFame} /><LegendStat label="Points" value={legend.careerPoints} gold={legend.hallOfFame} /></>}
+        {legend.careerGames > 0 && <LegendStat label="Games" value={legend.careerGames} gold={false} />}
       </div>
     </div>
   )
