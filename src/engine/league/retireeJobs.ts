@@ -15,7 +15,7 @@
  */
 import type { Personality } from '@domain'
 import type { ContentVariant } from '@engine/story/contentEngine'
-import { renderStable } from '@engine/story/prose'
+import { renderStable, stableSeed } from '@engine/story/prose'
 import type { StaffMember } from './staff'
 
 export type RetireeTrack = 'coach' | 'scout' | 'frontOffice' | 'out'
@@ -37,6 +37,8 @@ export interface RetireeFacts {
   clubs: number
   /** Seasons wearing the C. */
   captainYears: number
+  /** Seasons since his last as a player. Absent: he has just stopped. */
+  yearsOut?: number
 }
 
 export interface RetireePlan {
@@ -47,6 +49,8 @@ export interface RetireePlan {
   wants: string
   /** One honest sentence for the profile. */
   reason: string
+  /** Seasons he wants at home before he works again, counted from his last game. */
+  away: number
 }
 
 export const RETIREE_ROLE_LABEL: Record<RetireeRole, string> = {
@@ -81,6 +85,32 @@ export function medianDrive(all: Personality[]): number {
   return xs[Math.floor(xs.length / 2)]!
 }
 
+/** Who he is, each read on 0 to 1: his traits against the league's own middle, his standing in a room, his eye for the game. */
+export interface RetireeReads { room: number; sense: number; ambition: number; pro: number; temper: number }
+export function retireeReads(f: Pick<RetireeFacts, 'personality' | 'leadership' | 'hockeySense'>, baseline: number): RetireeReads {
+  const unit = (v: number): number => Math.max(0, Math.min(1, v))
+  const trait = (v: number): number => unit((v - baseline) / 8 + 0.5)
+  const p = f.personality
+  return {
+    room: unit(((f.leadership ?? (p.professionalism + p.determination) * 2.5) - 30) / 60),
+    sense: unit((f.hockeySense - 35) / 55),
+    ambition: trait(p.ambition), pro: trait(p.professionalism), temper: trait(p.temperament),
+  }
+}
+
+/** A career everybody in the league knows. */
+export const bigName = (f: Pick<RetireeFacts, 'careerGames' | 'careerPoints' | 'position'>): boolean =>
+  f.careerPoints >= 800 || f.careerGames >= 1100 || (f.position === 'G' && f.careerGames >= 650)
+
+/** Seasons at home first. Long careers and big names wait; a driven man is back at the rink in the fall. */
+export function seasonsAway(f: RetireeFacts, baseline: number): number {
+  const n = (stableSeed(`away|${f.playerId}`) % 100) / 100 * 3 + (f.careerGames >= 1000 ? 0.7 : 0) + (bigName(f) ? 0.8 : 0)
+    - Math.max(0, (retireeDrive(f.personality) - baseline) / 3)
+  return Math.max(0, Math.min(4, Math.round(n)))
+}
+
+const YEARS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+
 const REASON_POOL: ContentVariant[] = [
   { id: 'ret.coach.captain.a', conditions: { why: 'captain' }, text: `{captainYears} seasons with the C. He wants to stay on the bench side of the boards.` },
   { id: 'ret.coach.captain.b', conditions: { why: 'captain' }, text: `He ran a room for {captainYears} seasons as captain and wants to run one from behind the bench.` },
@@ -100,6 +130,9 @@ const REASON_POOL: ContentVariant[] = [
   { id: 'ret.office.driven.a', conditions: { why: 'driven' }, text: `He wants a desk with a say in it, and he has made that known.` },
   { id: 'ret.office.driven.b', conditions: { why: 'driven' }, text: `He wants the front office and a say in who plays.` },
   { id: 'ret.office.driven.c', conditions: { why: 'driven' }, text: `He is not done competing, and he wants to do it from the front office.` },
+  { id: 'ret.back.a', conditions: { why: 'back' }, text: `He said he was done with hockey. That was {yearsOut} seasons ago, and now he is asking around.` },
+  { id: 'ret.back.b', conditions: { why: 'back' }, text: `{YearsOut} seasons at home. He would like to work in the game again.` },
+  { id: 'ret.back.c', conditions: { why: 'back' }, text: `He stayed away from the rink for {yearsOut} seasons and has changed his mind about it.` },
   { id: 'ret.out.long.a', conditions: { why: 'long' }, text: `{gp} games was enough. He has told people he is done with hockey.` },
   { id: 'ret.out.long.b', conditions: { why: 'long' }, text: `He gave the game {gp} games and does not want a job in it.` },
   { id: 'ret.out.long.c', conditions: { why: 'long' }, text: `After {gp} games he is not taking calls about work.` },
@@ -115,8 +148,9 @@ const REASON_POOL: ContentVariant[] = [
 export function retireePlan(f: RetireeFacts, baseline: number): RetireePlan {
   const p = f.personality
   // A washed-out kid or a man who barely played: nobody is calling.
+  const away = seasonsAway(f, baseline)
   if (f.careerGames < RETIREE_MIN_GAMES) {
-    return { track: 'out', roles: [], wants: 'Out of the game', reason: renderStable(REASON_POOL, { why: 'short' }, `retiree|${f.playerId}`, {}) }
+    return { track: 'out', away, roles: [], wants: 'Out of the game', reason: renderStable(REASON_POOL, { why: 'short' }, `retiree|${f.playerId}`, {}) }
   }
   const lead = f.leadership ?? (p.professionalism + p.determination) * 2.5
 
@@ -126,27 +160,31 @@ export function retireePlan(f: RetireeFacts, baseline: number): RetireePlan {
   if (f.careerGames >= 1300) stay -= 2
   else if (f.careerGames >= 1000) stay -= 1
   if (f.age >= 41) stay -= 1
+  // Some men who were sure they were finished miss it after a few winters.
+  const yearsOut = f.yearsOut ?? 0
+  const missed = Math.max(0, Math.min(1.6, (yearsOut - 2) * 0.4))
+  const cameRound = stay < 0 && stay + missed >= 0
+  stay += missed
 
   const slots = {
     gp: f.careerGames.toLocaleString('en-US'),
     clubs: String(f.clubs),
     captainYears: String(f.captainYears),
+    yearsOut: YEARS[yearsOut] ?? String(yearsOut),
+    YearsOut: (YEARS[yearsOut] ?? String(yearsOut)).replace(/^./, (c) => c.toUpperCase()),
   }
-  const say = (why: string): string => renderStable(REASON_POOL, { why }, `retiree|${f.playerId}`, slots)
+  const say = (why: string): string => renderStable(REASON_POOL, { why: cameRound ? 'back' : why }, `retiree|${f.playerId}`, slots)
 
   if (stay < 0) {
     const why = f.careerGames >= 800 ? 'long' : 'noDrive'
-    return { track: 'out', roles: [], wants: TRACK_LABEL.out, reason: say(why) }
+    return { track: 'out', away, roles: [], wants: TRACK_LABEL.out, reason: say(why) }
   }
 
-  // Which job: each read on 0-1, personality against the league's own baseline.
-  const trait = (v: number): number => Math.max(0, Math.min(1, (v - baseline) / 8 + 0.5))
-  const room = Math.max(0, Math.min(1, (lead - 30) / 60))
-  const sense = Math.max(0, Math.min(1, (f.hockeySense - 35) / 55))
-  const ambition = trait(p.ambition)
-  const coach = room * 0.55 + trait(p.professionalism) * 0.25 + trait(p.temperament) * 0.2 + Math.min(0.3, f.captainYears * 0.1)
+  // Which job.
+  const { room, sense, ambition, pro, temper } = retireeReads(f, baseline)
+  const coach = room * 0.55 + pro * 0.25 + temper * 0.2 + Math.min(0.3, f.captainYears * 0.1) + (f.position === 'G' ? 0.12 : 0)
   const scout = sense * 0.6 + (1 - ambition) * 0.4 + (f.clubs >= 4 ? 0.15 : 0) + (f.position === 'G' ? 0.05 : 0)
-  const office = ambition * 0.55 + trait(p.professionalism) * 0.2 + sense * 0.25 + (f.careerGames >= 900 ? 0.05 : 0)
+  const office = ambition * 0.55 + pro * 0.2 + sense * 0.25 + (f.careerGames >= 900 ? 0.05 : 0)
 
   if (coach >= scout && coach >= office) {
     // A first job behind an NHL bench goes to a man the room already answered to.
@@ -154,13 +192,14 @@ export function retireePlan(f: RetireeFacts, baseline: number): RetireePlan {
     const why = f.captainYears >= 2 ? 'captain' : lead >= 70 ? 'room' : 'pro'
     return {
       track: 'coach',
+      away,
       roles: benchReady ? ['assistantCoach', 'headCoach'] : ['assistantCoach'],
       wants: TRACK_LABEL.coach,
       reason: say(why),
     }
   }
   if (scout >= office) {
-    return { track: 'scout', roles: ['scout'], wants: TRACK_LABEL.scout, reason: say(f.clubs >= 4 ? 'road' : 'eye') }
+    return { track: 'scout', away, roles: ['scout'], wants: TRACK_LABEL.scout, reason: say(f.clubs >= 4 ? 'road' : 'eye') }
   }
-  return { track: 'frontOffice', roles: ['assistantGM', 'scout'], wants: TRACK_LABEL.frontOffice, reason: say('driven') }
+  return { track: 'frontOffice', away, roles: ['assistantGM', 'scout'], wants: TRACK_LABEL.frontOffice, reason: say('driven') }
 }

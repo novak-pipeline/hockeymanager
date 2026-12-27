@@ -133,6 +133,7 @@ const MEMORY_TAIL: Record<MoraleMemoryKind, string> = {
   roleForced: 'He still thinks the new role is a demotion.',
   friendTraded: 'He misses him around the room.',
   friendKept: 'He was glad to hear it.',
+  oldMate: 'He likes having him around.',
   captainNamed: 'He takes it seriously.',
   passedOver: 'It still bothers him.',
   letterTaken: 'He has not made his peace with it.',

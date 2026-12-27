@@ -5179,6 +5179,9 @@ export interface CareerSnapshot {
   coachMarket?: CoachMarketEntry[]
   /** Staff deals: open talks, budget, men between jobs. Absent on saves from before them. */
   staffDesk?: import('./staffDeals').StaffDesk
+  /** Former players on staffs: every job they have had, and what they said when the GM rang. Absent on older saves (read off the staffs on load). */
+  secondCareers?: import('@engine/league/retireeCareer').SecondCareer[]
+  oldPlayerCalls?: import('@engine/league/retireeCareer').OldPlayerCall[]
   /**
    * Owner/board expectations state (franchise drama). Optional for backward compat.
    */
@@ -5593,6 +5596,8 @@ export interface ScoutProfileView {
   credit?: ScoutCreditView
   /** What the GM has learned from the arguments he has settled with him. Additive. */
   notes?: StaffNotesView
+  /** He used to play. Additive. */
+  former?: StaffFormerPlayerView
 }
 
 /** A scout's eye, in words. */
@@ -6368,6 +6373,33 @@ export interface RetireeProfileView {
   roles: Array<{ role: RetireeRoleId; label: string; replaces?: string; shutReason?: string }>
   /** Where he stands with the Hall. Absent for a man it never considers. */
   hallStatus?: string
+  /** The jobs he has had since, the latest first: "Scout, Boston, 2031-32 to 2034-35". Additive. */
+  path?: string[]
+  /** What he said the last time the GM rang him, this season. Additive. */
+  said?: string
+  /** He has not asked for work: a call, and he may say no. Additive. */
+  mayRefuse?: true
+}
+
+/** A staff man who used to play: his career on the ice and what he has done since. */
+export interface StaffFormerPlayerView {
+  playerId: string
+  position: string
+  games: number
+  points: number
+  lastSeason: string
+  /** Clubs he played for in this league, the one with the most games first. */
+  clubs: string[]
+  /** Games for the GM's club. */
+  forUs: number
+  captainYears: number
+  /** Seasons on a staff before this one, and the jobs, latest first. */
+  seasonsOnStaff: number
+  path: string[]
+  /** Men on the GM's roster who played with him. */
+  mates: Array<{ playerId: string; name: string }>
+  /** The best card of him in the GM's collection, when there is one. */
+  card?: CardView
 }
 
 export type RetireeRoleId = 'headCoach' | 'assistantCoach' | 'assistantGM' | 'scout'
@@ -6859,6 +6891,8 @@ export interface StaffRowView {
   stars?: number
   /** Pay and term (our own staff only). Additive. */
   deal?: { pay: number; term: string; open: boolean }
+  /** He used to play. Additive. */
+  former?: StaffFormerPlayerView
 }
 
 export type StaffDealRole = import('./staffDeals').StaffRole
