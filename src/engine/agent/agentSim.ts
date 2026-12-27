@@ -1253,6 +1253,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
    * (a penalty whistle on the hit does not make him vanish mid-fall).
    */
   const downUntil = new Map<Body, number>()
+  /** The carrier whose puck stayed in at their line a substep ago (LINE_HOLD). */
+  let lineHeld = null as Body | null
   /** The scrum on now (scrum.ts): its men stay in it, and on the ice, until it breaks up. */
   let scrumOn = null as ScrumPlan<Body> | null
   /** The man hurt now (injury.ts), from the moment he goes down until he is through the bench door. */
@@ -3889,6 +3891,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           puck.y = bp.y
         }
         // LINE_HOLD: his feet go over their line, the puck stays in at his stick's end while he digs in
+        let holding = false
         if (LINE_HOLD.on && zoneKnown && !deke) {
           const s = w.control!
           const edge = BLUE_X - ZONE_EDGE_FT + 0.2
@@ -3896,9 +3899,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (zoneIn.get(s) && c !== s.goalie && puck.x * s.a < edge && adv > BLUE_X - LINE_HOLD.reachFt && s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X) &&
             stableDraw(w.carrierSince, (c.player.id as string) + ':hold') < LINE_HOLD.hold + LINE_HOLD.holdK * r01(c.player.ratings.technical.stickhandling)) {
             puck.x = s.a * edge
+            holding = true
             if (c.vx * s.a < 0) c.vx += s.a * Math.min(-c.vx * s.a, c.caps.brake * LINE_HOLD.brakeK * DT)
           }
         }
+        // (he lets it go over the line after all: it slides to his blade like a puck he takes, it jumped 7 ft to it)
+        if (!holding && lineHeld === c && recv !== c && Math.hypot(bp.x - wasAt.x, bp.y - wasAt.y) > 1) {
+          puck.x = wasAt.x
+          puck.y = wasAt.y
+          if (!recvGlide(c, bp, puck, DT, S10_DEV.glide)) recv = c
+        }
+        lineHeld = holding ? c : null
         // (nor does the puck on his blade go in there, or in through the cage; one he found in there only comes out)
         if (OWN_CREASE.on && c !== w.control!.goalie) {
           const sg = -w.control!.a
