@@ -366,13 +366,17 @@ const SLOT_STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [0.7, 0.7]
  * Two in three of ours from there came with a man on him or no lane. From `minFt` to `maxFt` of the net at even strength, with a man within
  * `roomFt`, less than `lane` of the way open, or from `screenFt` with nobody of ours in front of the goalie, a shot is worth `k` of itself: he
  * holds it, moves it or puts it deep (in the slot with room he still takes his step, and shoots with `stepLane` of the way open). A one-timer stays, and so does the point (beyond `maxFt`).
+ * `slot`: never a good look from the slot (SLOT_LOOK). A collapsed shell has bodies all round the lane, so with the line to the net clear and
+ * 10 ft of room the shot still read as weak: he skated about with it until he was closed down and passed it back (17 of 82 passes back, 8 games).
  */
-export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 6, lane: 0.5, screenFt: 42, netFt: 14, k: 0.1, stepLane: 0.35 }
+export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 6, lane: 0.5, screenFt: 42, netFt: 14, k: 0.1, stepLane: 0.35, slot: true }
 /**
  * SHOT_OFF: past the net after a deke he has his back to it, in tight the shot is off at once, and with SLOT_LOOK leaving him nothing but the
  * shot he chose it again and again and stood there with the puck (VT16's camping). For `s` seconds he skates it or moves it (a pass from in tight comes first, by `passK`).
+ * `turnS`: with room in the slot, and this long into his touch at most, he turns to the net instead (gliding on, `turnV` of his top speed) and
+ * does not pass it back out: the pass that came first went 10-40 ft away from an open net (9 of the same 82).
  */
-export const SHOT_OFF = { on: true, s: 0.8, passK: 0.1 }
+export const SHOT_OFF = { on: true, s: 0.8, passK: 0.1, turnS: 2.5, turnV: 0.45 }
 /** The area a good look is had from (SLOT_LOOK), whatever is in the lane. */
 function slotArea(x: number, y: number, a: number): boolean {
   const q = fromNet(x, y, a)
@@ -2031,15 +2035,19 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   if (FAR_SHOT.on && adv > BLUE_X && !me.powerPlay && !opp.pulled && !me.pulled && !breakaway && !overdue && !(moment > 0) && dNetMe > FAR_SHOT.minFt && dNetMe < FAR_SHOT.maxFt) {
     weakFar = myRoom < FAR_SHOT.roomFt || laneOpen(opps, c.x, c.y, a) < FAR_SHOT.lane ||
       (dNetMe > FAR_SHOT.screenFt && !slotArea(c.x, c.y, a) && !me.skaters.some((b) => b !== c && Math.hypot(b.x - a * GOAL_X, b.y) < FAR_SHOT.netFt))
+    if (weakFar && FAR_SHOT.slot && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) weakFar = false
     if (weakFar) for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= FAR_SHOT.k
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   const shotOff = SHOT_OFF.on && !!w.shotOff && w.shotOff.by === c && w.t - w.shotOff.t < SHOT_OFF.s && opts.some((o) => o.act.kind !== 'shoot')
   if (shotOff) {
-    const rest = opts.filter((o) => o.act.kind !== 'shoot')
+    const from = fromNet(c.x, c.y, a).d
+    const turn = heldS < SHOT_OFF.turnS && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a)
+    const rest = opts.filter((o) => o.act.kind !== 'shoot' && !(turn && o.act.kind === 'pass' && fromNet(o.act.at.x, o.act.at.y, a).d > from + SLOT_LOOK.betterFt))
     // (in tight he gives it up now, if there is anybody to give it to: skating it out from there takes longer than he has)
     const best = Math.max(0, ...rest.map((o) => o.ev))
     if (dNetMe < INCLOSE.radius) for (const o of rest) if (o.act.kind === 'pass') o.ev += best + SHOT_OFF.passK
+    if (turn) rest.push({ ev: best + SHOT_OFF.passK, act: { kind: 'carry', protect: false, cmd: { tx: c.x + c.vx * 0.6, ty: (c.y + c.vy * 0.6) * 0.8, speed: c.caps.top * SHOT_OFF.turnV, arrive: false, urgency: 1, faceX: a * GOAL_X, faceY: 0 } } })
     opts.length = 0
     opts.push(...rest)
   } else if (SLOT_LOOK.on && !weakFar && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
