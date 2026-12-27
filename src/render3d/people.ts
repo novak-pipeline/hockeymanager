@@ -259,13 +259,14 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
   else if (region < 2.5) {
     // locks: light and dark strands running back from the forehead and down
     mat.z = 1.0;
-    float a = atan(r.x - 0.04, 0.38 - r.z), k = 0.5 + 0.5 * sin(a * 47.0 + 3.0 * r.y), l = 0.5 + 0.5 * sin(a * 113.0 - 5.0 * r.y + 1.7);
+    float a = atan(r.x - 0.04, 0.38 - r.z); a += 0.03 * sin(r.y * 9.0 + a * 13.0) + 0.012 * sin(r.y * 23.0 - a * 31.0); // (no two strands run side by side for long)
+    float k = 0.5 + 0.5 * sin(a * 47.0 + 3.0 * r.y), l = 0.5 + 0.5 * sin(a * 113.0 - 5.0 * r.y + 1.7);
     // (long hair falls from its parting to both sides)
     if (kind.z > 2.5) {
       float up = smoothstep(5.6, 5.76, r.y), z = r.z * 1.4 + 0.25 * r.y;
       k = mix(k, 0.5 + 0.5 * sin(z * 61.0 + 0.8 * sin(ax * 7.0)), up); l = mix(l, 0.5 + 0.5 * sin(z * 137.0 + 1.7), up);
     }
-    ink = 0.42 * k * k + 0.24 * l * l - 0.04; // (below 0 = a light strand)
+    ink = 0.27 * k * k + 0.2 * l * l - 0.04; // (below 0 = a light strand)
   }
   else if (region < 3.5) { mat.w = 1.0; ink = 0.3 * step(abs(ax - 0.52), 0.012) * step(r.y, 2.9); }
   else if (region < 4.5) { mat.w = 1.0; ink = r.y < 0.07 ? -0.6 : 0.55; }
@@ -330,6 +331,8 @@ void paintPerson(vec3 r, float region, vec4 kind, float jersey, float luck, out 
     }
     mat = mix(mat, vec4(0.0, 0.0, 1.0, 0.0), hair);
     ink *= 1.0 - hair;
+    // (a flat cap lies lower than his skull: what comes through it is cap)
+    if (kind.z > 2.2 && kind.z < 2.4 && r.y > 5.76) { mat = vec4(0.0, 0.0, 1.0, 0.0); hat = 1.0; ink = 0.0; }
   }
 }
 /** What he is made of, painted: his colours by region. */
@@ -374,6 +377,19 @@ vec3 fanLight(vec3 n, float sky, vec3 fwd, float high, float outFt, float luck, 
   return lit * (1.0 - uPre.x) + uPre.yzw * rim * 2.2 + uShow.rgb * vShow * (0.3 + 0.7 * k) * sky * mix(0.35, 1.0, fall);
 }`
 
+/**
+ * Skin beside cloth: it is lit from inside too, so a face under a cap or turned from the lamps keeps its colour (the sheet of ice is one big soft lamp in
+ * front of him). Hair, beards and hats get a good part of it too: they are most of a head, and were the black balls in the near rows. `bare`: how much of
+ * this spot is skin (HAIR_LIFT times that for hair). For the cards and the bodies alike, or a man would change as he comes near.
+ */
+export const SKIN_LIFT = 0.6
+export const HAIR_LIFT = 0.7
+export const FAN_SKIN = `
+vec3 fanSkin(vec3 lit, float bare, vec3 n, vec3 fwd, float sky) {
+  float to = 0.45 + 0.55 * max(dot(n, normalize(fwd - vec3(0.0, 0.15, 0.0))), 0.0);
+  return lit + vec3(1.05, 0.98, 0.93) * (bare * ${SKIN_LIFT} * to * (0.4 + 0.6 * sky) * uHouse.x * (1.0 - uPre.x));
+}`
+
 /** His head, and a little of the shoulders, turned to his left by `turn` (rad) about the middle of his head. */
 export const HEAD_TURN = `
 void turnHead(inout vec3 p, inout vec3 n, vec3 head, vec3 rest, float region, float turn) {
@@ -389,8 +405,8 @@ void turnHead(inout vec3 p, inout vec3 n, vec3 head, vec3 rest, float region, fl
 export const OUT_FT = `
 float outOfRink(vec2 p) { vec2 q = max(abs(p) - vec2(72.0, 14.5), 0.0); return length(q) - 28.0; }`
 
-/** What he wears; a beard (1), a man's chin (0) or a smooth one (-1); hair on his scalp: none, all of it, a ring of it (2), long and parted (3); a woman + twice her age (0 grown, 1 old, 2 a child, 3 in middle age). */
-export const kindOf = (p: Person): THREE.Vector4 => new THREE.Vector4(TOP_IX[p.spec.top], p.spec.beard ? 1 : p.spec.fem || p.spec.kid ? -1 : 0, p.spec.hair === 'bald' ? 0 : p.spec.hair === 'horseshoe' ? 2 : p.spec.hair === 'long' || p.spec.hair === 'bob' ? 3 : 1, (p.spec.fem ? 1 : 0) + (p.spec.old ? 2 : p.spec.kid ? 4 : p.spec.mid ? 6 : 0))
+/** What he wears; a beard (1), a man's chin (0) or a smooth one (-1); hair on his scalp: none, all of it, a ring of it (2; 2.3 under a flat cap), long and parted (3); a woman + twice her age (0 grown, 1 old, 2 a child, 3 in middle age). */
+export const kindOf = (p: Person): THREE.Vector4 => new THREE.Vector4(TOP_IX[p.spec.top], p.spec.beard ? 1 : p.spec.fem || p.spec.kid ? -1 : 0, p.spec.hair === 'bald' ? 0 : p.spec.hair === 'horseshoe' ? (p.spec.hat === 'flat' ? 2.3 : 2) : p.spec.hair === 'long' || p.spec.hair === 'bob' ? 3 : 1, (p.spec.fem ? 1 : 0) + (p.spec.old ? 2 : p.spec.kid ? 4 : p.spec.mid ? 6 : 0))
 
 // ── the bowl's cards ─────────────────────────────────────────────────────────────────────────
 /** A pose on the cards, and how far his head is turned in it (rad, to his left). */
