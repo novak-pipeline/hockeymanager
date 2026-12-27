@@ -5927,7 +5927,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * camera shows it from end-zone high, then from behind the net.
    */
   /** Returns the stretch the clip should keep to (absolute s) when the camera's plan found one: a save with nobody skating across him. */
-  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; finishS?: number; from?: number; fromEnd?: boolean } = {}): { from: number; to: number } | null {
+  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; /** The man who fouled the subject with his stick. */ by?: string; finishS?: number; from?: number; fromEnd?: boolean } = {}): { from: number; to: number } | null {
     this.replaySubject = null
     // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
     if (this.replayCam) this.dirLastT = -1
@@ -5956,7 +5956,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const all = [...q.home.map((m, i) => ({ m, id: q.homeIds?.[i] })), ...q.away.map((m, i) => ({ m, id: q.awayIds?.[i] })), { m: q.homeGoalie, id: undefined }, { m: q.awayGoalie, id: undefined }]
           .map((k) => ({ x: normXtoWorld(k.m.x), z: normYtoWorld(k.m.y), id: k.id as string | undefined }))
         const him = all.find((k) => k.id === subject)
-        return him ? { him, men: all.filter((k) => k !== him) } : null
+        const by = opts.by ? all.find((k) => k.id === opts.by) : undefined
+        return him ? { him, men: all.filter((k) => k !== him), ...(by ? { by } : {}) } : null
       }, goalAbsT)
       : undefined
     const save = opts.mode === 'save'
@@ -5968,7 +5969,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
       }, goalAbsT, net)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), ...(opts.by ? { near: true } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
     this.replaySubject = opts.subject ?? null
     return save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null
   }

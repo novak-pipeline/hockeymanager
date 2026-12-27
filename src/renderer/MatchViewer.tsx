@@ -1488,7 +1488,7 @@ export function MatchViewer(props: {
     // extra angles, a save from behind the net, a hit tight on the man hit
     const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
       ? { from: clip.from, ...(clip.fromEnd ? { fromEnd: true } : {}) } // (the build-up, then behind the net through the shot and into the net, without a stop)
-      : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
+      : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}), ...(clip.by ? { by: clip.by } : {}) })
     const from = Math.max(clip.from, keep?.from ?? 0)
     replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)
     r.seekFraction(Math.max(0, from) / dur)

@@ -112,9 +112,14 @@ export interface ReplayCameraOptions {
   netZ?: readonly [number, number]
   /** Where the tight camera stands (planTight); left out, off the man's first place. */
   tightStand?: Spot
+  /** 'tight' on a stick foul: closer, or a hook or a high stick cannot be read. */
+  near?: boolean
   /** A save: where the camera stands and where the goalie makes it (planSave). */
   save?: SaveStand
 }
+
+/** How wide the tight picture is on a stick foul (ft): the two men and the stick between them. */
+const NEAR_FT = 13.5
 
 /** A net in the way of a low lens counts like two men (its posts). */
 const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))
@@ -224,8 +229,9 @@ export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[
 /**
  * Where to stand for a hit's replay: low, about 27 ft off where it happens, from the side where neither the goalie, a net nor
  * another man is in front of it from the run-up to the fall. The broadcast side when that is clear.
+ * `by`: the man who fouled him with his stick: seen from beside the two, not along the stick with one behind the other.
  */
-export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[] } | null, hitAbsT: number): Spot | undefined {
+export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[]; by?: Spot } | null, hitAbsT: number): Spot | undefined {
   const hit = at(hitAbsT)
   if (!hit) return undefined
   const D = REPLAY_CAM.tight.z
@@ -245,7 +251,12 @@ export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[] }
       sum += inTheWay(c, s.him, [...s.men, ...NETS]) * (t > hitAbsT - 0.3 ? 1.5 : 0.8)
       n++
     }
-    const cost = (n ? sum / n : 0) + 0.0022 * Math.abs(a) + (Math.abs(a) > 90 ? 0.12 : 0)
+    let along = 0
+    if (hit.by) {
+      const [bx, bz] = [hit.by.x - hit.him.x, hit.by.z - hit.him.z]
+      along = Math.abs(bx * (c.x - hit.him.x) + bz * (c.z - hit.him.z)) / (Math.max(1, Math.hypot(bx, bz)) * D)
+    }
+    const cost = (n ? sum / n : 0) + 0.4 * along * along + 0.0022 * Math.abs(a) + (Math.abs(a) > 90 ? 0.12 : 0)
     if (cost < low) { low = cost; best = c }
   }
   return best
@@ -395,6 +406,7 @@ export class ReplayCamera {
   readonly finishS: number
   readonly netZ: readonly [number, number]
   readonly tightStand: Spot | undefined
+  readonly near: boolean
   readonly save: SaveStand | undefined
   private clock = 0
   readonly railSide: 1 | -1
@@ -419,6 +431,7 @@ export class ReplayCamera {
     this.fromEnd = opts.fromEnd === true || this.mode === 'endZoneHigh'
     this.netZ = opts.netZ ?? [0, 0]
     this.tightStand = opts.tightStand
+    this.near = opts.near === true
     this.save = opts.save
     this.finishS = opts.finishS ?? REPLAY_CAM.behindNetS
   }
@@ -592,7 +605,7 @@ export class ReplayCamera {
     // the shot is wide enough to hold the puck and the men around it
     const s = this.stand(a)
     const D = Math.hypot(ax - s.x, s.y, az - s.z)
-    const w = a === 'close' ? R.widthFt : Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? 18 : a === 'save' ? 16 : 24)
+    const w = a === 'close' ? R.widthFt : Math.max(apart, R.widthFt * Math.min(1.6, Math.max(0.6, D / 60)), a === 'tight' ? (this.near ? NEAR_FT : 18) : a === 'save' ? 16 : 24)
     this.cut = false
     if (this.angle !== a || jumped) {
       this.angle = a
