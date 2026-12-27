@@ -113,7 +113,9 @@ export function emptyPhone(): PhoneState {
 
 /** Old and half-written saves: fill what is missing, keep it bounded. */
 export function hydratePhone(raw: Partial<PhoneState> | undefined): PhoneState {
-  return { ...emptyPhone(), ...(raw ?? {}) }
+  const st: PhoneState = { ...emptyPhone(), ...(raw ?? {}) }
+  // (your mother no longer writes: Max, 2026-12-27; older saves lose her thread)
+  return { ...st, threads: st.threads.filter((t) => t.id !== 'family:mom'), talks: st.talks.filter((t) => t.threadId !== 'family:mom') }
 }
 
 /* ── the calendar, on ISO dates only (three phase clocks agree on those) ── */

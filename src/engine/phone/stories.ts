@@ -205,12 +205,6 @@ export const STORIES: Story[] = [
     { id: 'new', tone: 'joke', say: L.FAVGONE_ME_NEW, reply: L.FAVGONE_RE_NEW, when: (f) => !!f.newFav, fx: () => [{ k: 'family', d: 4 }] },
     { id: 'biz', tone: 'cold', say: L.FAVGONE_ME_BIZ, reply: L.FAVGONE_RE_BIZ, fx: () => [{ k: 'family', d: -6 }] },
   ] } } },
-  { id: 'mom', medium: 'text', weight: 'home', lapse: 6, every: 60, everyMan: 60, steps: { start: { say: [{ pool: L.MOM_OPEN }], options: [
-    { id: 'call', tone: 'warm', say: L.MOM_ME_CALL, reply: L.MOM_RE_CALL, wait: 1, fx: () => [{ k: 'family', d: 6 }] },
-    { id: 'come', tone: 'warm', say: L.MOM_ME_COME, reply: L.MOM_RE_COME, fx: () => [{ k: 'family', d: 9 }] },
-    { id: 'work', tone: 'cold', say: L.MOM_ME_WORK, reply: L.MOM_RE_WORK, fx: () => [{ k: 'family', d: -5 }] },
-  ] } } },
-  { id: 'home', medium: 'text', weight: 'home', lapse: 3, every: 0, everyMan: 14, mine: { label: 'Text home', say: L.HOME_ME, wait: 0, fx: () => [{ k: 'family', d: 5 }] }, steps: { start: { say: [{ pool: L.HOME_RE }], options: [] } } },
   { id: 'old', medium: 'text', weight: 'home', lapse: 8, every: 60, everyMan: 120, steps: { start: { say: [{ pool: L.OLD_OPEN }], options: [
     { id: 'come', tone: 'warm', say: L.OLD_ME_COME, reply: L.OLD_RE_COME, fx: (f) => [{ k: 'room', d: 1 }, { k: 'friendsOf', playerId: id(f), d: 2 }] },
     { id: 'joke', tone: 'joke', say: L.OLD_ME_JOKE, reply: L.OLD_RE_JOKE, fx: (f) => [{ k: 'friendsOf', playerId: id(f), d: 1 }] },

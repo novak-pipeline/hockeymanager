@@ -7169,7 +7169,7 @@ export class Career {
         case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}`, faces: [staff.headCoach, staff.assistantGM].map((m) => ({ name: m.name, ...face(m) })) }
         case 'scout': { const m = staff.scouts.find((s) => (s.id as string) === id); return m ? { name: m.name, role: 'scout', sub: 'Scout', ...face(m) } : null }
         case 'agent': return { name: id, role: 'agent', sub: 'Player agent' }
-        case 'family': return id === 'mom' ? { name: 'Mom', role: 'family', sub: 'Home' } : { name: 'Your nephew', role: 'family', sub: 'Home' }
+        case 'family': return id === 'mom' ? null : { name: 'Your nephew', role: 'family', sub: 'Home' }
         case 'gm': {
           const t = this.data.teams.get(asTeamId(id))
           return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation, color: t.colors.primary } : null

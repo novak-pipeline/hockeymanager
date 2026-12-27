@@ -215,8 +215,6 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   }
   const fav = w.men.find((m) => m.id === st.favourite)
   if (fav && goodNight(fav, t)) out.push({ story: 'neph', threadId: 'family:nephew', key: `neph:${fav.last!.date}`, f: manFacts(fav) })
-  const md = t.slice(5)
-  if (md >= '12-16' && md <= '12-23') out.push({ story: 'mom', threadId: 'family:mom', key: `xmas:${t.slice(0, 4)}`, f: { when: 'xmas' } })
   // What everybody is talking about comes before an ordinary week.
   return [...out.filter((c) => BIG.has(c.story)), ...out.filter((c) => !BIG.has(c.story))]
 }
@@ -312,11 +310,10 @@ export function phoneDay(st: PhoneState, host: PhoneHost, world: () => PhoneWorl
   }
   const open = plain.filter((c) => allowed(st, c.story) && may(st, c, host.today, hot !== null))
   if (open.length > 0 && take(open[rng.int(Math.min(3, open.length))]!)) return
-  // Nothing happened: the trade you made, a boy a scout likes, home.
+  // Nothing happened: the trade you made, a boy a scout likes.
   const quiet: Array<() => Candidate | null> = [
     () => { const x = w.trade(); const gm = x && w.gms.find((q) => q.teamId === x.teamId); return x && gm ? { story: 'look', threadId: `gm:${gm.teamId}`, key: `look:${x.id}`, f: { ...gmFacts(gm), ...x } } : null },
     () => { const s = w.scouts[rng.int(Math.max(1, w.scouts.length))]; const k = s && w.playing ? w.kid(s.id, rng) : null; return s && k ? { story: 'kid', threadId: `scout:${s.id}`, key: `kid:${k.id}`, f: kidFacts(k) } : null },
-    () => ({ story: 'mom', threadId: 'family:mom', f: { when: 'any', playing: w.playing } }),
   ]
   const start = rng.int(quiet.length)
   for (let i = 0; i < quiet.length; i++) {
@@ -390,7 +387,6 @@ export function topicsFor(st: PhoneState, w: PhoneWorld, threadId: string): Topi
     const k = w.kid(id, w.rng(stableSeed(threadId) % 9973))
     if (k) add('kidAsk', { ...kidFacts(k), playing: w.playing })
   } else if (kind === 'owner') add('how', { mood: w.board.mood, mandate: w.board.mandate })
-  else if (threadId === 'family:mom') add('home', {})
   return out
 }
 
@@ -400,7 +396,7 @@ function fedLately(st: PhoneState, today: string): boolean {
 
 /** Everyone in the phone book with something to say to today. */
 export function contacts(st: PhoneState, w: PhoneWorld): Array<{ threadId: string; topics: Topic[] }> {
-  const ids = ['coach', 'owner', 'family:mom', ...w.scouts.map((s) => `scout:${s.id}`), ...w.men.map((m) => `player:${m.id}`),
+  const ids = ['coach', 'owner', ...w.scouts.map((s) => `scout:${s.id}`), ...w.men.map((m) => `player:${m.id}`),
     ...st.gone.filter((g) => g.how === 'traded' && g.games >= 60).map((g) => `player:${g.id}`),
     ...new Set(w.men.map((m) => `agent:${m.agent}`)), ...w.gms.map((g) => `gm:${g.teamId}`)]
   return [...new Set(ids)].map((threadId) => ({ threadId, topics: topicsFor(st, w, threadId) })).filter((c) => c.topics.length > 0)
