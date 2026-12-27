@@ -11,7 +11,7 @@ import { rememberMorale } from '@engine/league/moraleMemory'
 import { talkKindOf, talkOptionsFor } from '@engine/league/moodReactions'
 import { answerCall, takeCall } from '@engine/phone/playerCall'
 import { SCENE_CALLS } from '@engine/phone/sceneCalls'
-import { ASK_POOL, BEAT_POOL, CLOSE_POOL, HOLD_POOL, SAY, TOLD_POOL } from '@engine/phone/playerCallLines'
+import { ASK_POOL, BEAT_POOL, CLOSE_POOL, HOLD_POOL, LATER_POOL, SAY, TOLD_POOL } from '@engine/phone/playerCallLines'
 import { DECISION_EVENTS, decisionOptions } from '@engine/story/decisionEvents'
 import { CLUB_SCENES } from '@engine/story/clubScenes'
 import { Career } from './career'
@@ -219,7 +219,7 @@ describe('a player calls', () => {
 })
 
 describe('the words', () => {
-  const pools = { ...Object.fromEntries(Object.entries(ASK_POOL).map(([k, v]) => [`ask.${k}`, v])), TOLD_POOL, HOLD_POOL, CLOSE_POOL, ...Object.fromEntries(Object.entries(BEAT_POOL).map(([k, v]) => [`beat.${k}`, v])) }
+  const pools = { ...Object.fromEntries(Object.entries(ASK_POOL).map(([k, v]) => [`ask.${k}`, v])), TOLD_POOL, HOLD_POOL, CLOSE_POOL, LATER_POOL, ...Object.fromEntries(Object.entries(BEAT_POOL).map(([k, v]) => [`beat.${k}`, v])) }
   it('no sibling stands alone: every condition has at least three lines', () => {
     for (const [name, pool] of Object.entries(pools)) {
       const by = new Map<string, number>()

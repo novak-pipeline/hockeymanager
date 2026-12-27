@@ -30,6 +30,8 @@ export type PlayerActionId =
   | 'askNtcWaive'
   | 'recall'
   | 'sendDown'
+  | 'sendLower'
+  | 'recallLower'
   | 'squadRole'
   | 'captain'
   | 'alternate'
@@ -42,6 +44,7 @@ export type PlayerActionId =
   | 'interview'
   | 'meeting'
   | 'staffJob'
+  | 'callOldPlayer'
 
 export interface PlayerAction {
   id: PlayerActionId
@@ -149,11 +152,13 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
     if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })
     if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
     if (r.status === 'open' && r.roles.length > 0) {
-      out.push({ id: 'staffJob', label: 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
+      // He is not looking, so it is a talk on the phone, and he may say no.
+      if (r.mayRefuse) out.push({ id: 'callOldPlayer', label: 'Call him about a job', group: 'staff', hint: r.reason })
+      else out.push({ id: 'staffJob', label: 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
     } else {
       out.push({
         id: 'staffJob', label: 'Offer a staff job', group: 'staff',
-        disabledReason: r.onYourStaff ? 'He is on your staff' : r.job ? `He works as ${r.job}` : 'He is done with the game',
+        disabledReason: r.onYourStaff ? 'He is on your staff' : r.job ? `He works as ${r.job}` : r.said ? 'You called him already this season' : 'He is done with the game',
       })
     }
     return out
@@ -262,6 +267,15 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
 
   /* ── roster ── */
   if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to the big club', group: 'roster' })
+  // One level under the farm: down from the farm, and back up to it.
+  if (f?.lowerFarm) {
+    out.push(f.lowerFarm.there
+      ? { id: 'recallLower', label: 'Bring up to the farm', group: 'roster', hint: `He is with ${f.lowerFarm.club}` }
+      : {
+          id: 'sendLower', label: `Send to ${f.lowerFarm.club}`, group: 'roster',
+          ...(f.lowerFarm.open ? { hint: 'One level down, no waivers. He gets his games there and you can bring him back any day' } : { disabledReason: f.lowerFarm.reason ?? 'He can\'t go there today' }),
+        })
+  }
   if (f?.onNhlRoster) {
     out.push(f.juniorTicket
       // Under twenty and signed out of major junior: the farm is shut to him.

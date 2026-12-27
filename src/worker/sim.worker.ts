@@ -707,6 +707,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getRetireeMarket':
       return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
+    case 'callOldPlayer': {
+      const r = must().callOldPlayer(req.playerId)
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(r.threadId!) }
+    }
     case 'hireRetiree': {
       const r = must().hireRetiree(req.playerId, req.role)
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
@@ -1239,6 +1244,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().sendDown(req.playerId)
       if (!res.ok) throw new Error(res.reason)
       return res.note ? { id: req.id, type: 'ok', note: res.note } : { id: req.id, type: 'ok' }
+    }
+    case 'getLowerFarm':
+      return { id: req.id, type: 'lowerFarm', lowerFarm: must().getLowerFarmView() }
+    case 'sendLower':
+    case 'recallLower': {
+      const res = req.type === 'sendLower' ? must().sendLower(req.playerId) : must().recallLower(req.playerId)
+      if (!res.ok) throw new Error(res.reason)
+      return { id: req.id, type: 'ok', note: res.note }
     }
     case 'signEmergencyRoster': {
       const res = must().signEmergencyRoster()

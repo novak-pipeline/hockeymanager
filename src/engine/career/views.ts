@@ -1517,6 +1517,8 @@ export interface PlayerActionFacts {
   onNhlRoster: boolean
   /** On the user's AHL affiliate. */
   onFarm: boolean
+  /** The club one level under the farm: he is there (and can come back), or may he go. Absent when neither fits. */
+  lowerFarm?: { club: string; there: boolean; open: boolean; reason?: string }
   /** Club-less, in the free-agent pool. */
   freeAgent: boolean
   /** Another NHL club that holds him (directly or on its AHL affiliate): the
@@ -4469,6 +4471,38 @@ export interface AhlStandingsView {
  * Reuses SquadRowView; the teamName is the affiliate's name.
  * Response to 'getAhlSquad'.
  */
+/** One of the GM's men at the club one level under his farm (engine/league/lowerFarm.ts). */
+export interface LowerFarmRow extends PlayerBadge {
+  gp: number
+  goals: number
+  assists: number
+  savePct?: number
+  wins?: number
+  /** More than a point a game over his last five, or .930 for a goalie over three or more. */
+  hot: boolean
+  sinceISO: string
+  injury?: string
+}
+
+/** The club one level under the farm and the GM's men there. */
+export interface LowerFarmView {
+  hasClub: boolean
+  teamId: string
+  name: string
+  league: string
+  place: string
+  /** The other big clubs that send men there. */
+  sharedWith: string[]
+  record: { wins: number; losses: number; otl: number; points: number; rank: number; of: number } | null
+  seasonOver: boolean
+  max: number
+  rows: LowerFarmRow[]
+  /** What the assistant GM would do, each one click away. */
+  ideas: Array<{ playerId: string; name: string; position: Position; age: number; move: 'down' | 'up'; why: string }>
+  /** Every man on the farm: may he go today, and why not. */
+  farmGates: Array<{ playerId: string; ok: boolean; why: string }>
+}
+
 export interface AhlSquadView {
   /** AHL affiliate team name, e.g. "Springfield Falcons AHL". */
   teamName: string
@@ -5172,6 +5206,8 @@ export interface CareerSnapshot {
    *  (moodDesk.ts). Optional/additive. */
   moodDesk?: import('./moodDesk').MoodDeskState
   /** This week's read of each club's need, as the insiders hold it. Optional/additive. */
+  /** What the AGM has said about men for the club one level under the farm. Optional/additive. */
+  lowerAdvice?: { year: number; day: number; told: string[] }
   wireNeeds?: Array<[string, { key: string; need: { label: string; group: 'F' | 'D' | 'G' } | null }]>
   /** How the user's lines are managed each matchday. Optional (back-compat). */
   lineManagementMode?: 'coach' | 'fillGaps'
@@ -5190,6 +5226,9 @@ export interface CareerSnapshot {
   coachMarket?: CoachMarketEntry[]
   /** Staff deals: open talks, budget, men between jobs. Absent on saves from before them. */
   staffDesk?: import('./staffDeals').StaffDesk
+  /** Former players on staffs: every job they have had, and what they said when the GM rang. Absent on older saves (read off the staffs on load). */
+  secondCareers?: import('@engine/league/retireeCareer').SecondCareer[]
+  oldPlayerCalls?: import('@engine/league/retireeCareer').OldPlayerCall[]
   /**
    * Owner/board expectations state (franchise drama). Optional for backward compat.
    */
@@ -5604,6 +5643,8 @@ export interface ScoutProfileView {
   credit?: ScoutCreditView
   /** What the GM has learned from the arguments he has settled with him. Additive. */
   notes?: StaffNotesView
+  /** He used to play. Additive. */
+  former?: StaffFormerPlayerView
 }
 
 /** A scout's eye, in words. */
@@ -6379,6 +6420,33 @@ export interface RetireeProfileView {
   roles: Array<{ role: RetireeRoleId; label: string; replaces?: string; shutReason?: string }>
   /** Where he stands with the Hall. Absent for a man it never considers. */
   hallStatus?: string
+  /** The jobs he has had since, the latest first: "Scout, Boston, 2031-32 to 2034-35". Additive. */
+  path?: string[]
+  /** What he said the last time the GM rang him, this season. Additive. */
+  said?: string
+  /** He has not asked for work: a call, and he may say no. Additive. */
+  mayRefuse?: true
+}
+
+/** A staff man who used to play: his career on the ice and what he has done since. */
+export interface StaffFormerPlayerView {
+  playerId: string
+  position: string
+  games: number
+  points: number
+  lastSeason: string
+  /** Clubs he played for in this league, the one with the most games first. */
+  clubs: string[]
+  /** Games for the GM's club. */
+  forUs: number
+  captainYears: number
+  /** Seasons on a staff before this one, and the jobs, latest first. */
+  seasonsOnStaff: number
+  path: string[]
+  /** Men on the GM's roster who played with him. */
+  mates: Array<{ playerId: string; name: string }>
+  /** The best card of him in the GM's collection, when there is one. */
+  card?: CardView
 }
 
 export type RetireeRoleId = 'headCoach' | 'assistantCoach' | 'assistantGM' | 'scout'
@@ -6870,6 +6938,8 @@ export interface StaffRowView {
   stars?: number
   /** Pay and term (our own staff only). Additive. */
   deal?: { pay: number; term: string; open: boolean }
+  /** He used to play. Additive. */
+  former?: StaffFormerPlayerView
 }
 
 export type StaffDealRole = import('./staffDeals').StaffRole
@@ -7322,6 +7392,8 @@ export interface ClubInfoView {
   divisionRank: number
   record: { wins: number; losses: number; overtimeLosses: number; points: number; gamesPlayed: number }
   affiliate: { teamId: string; name: string; abbreviation: string } | null
+  /** The club one level under the farm it sends men to. Optional/additive. */
+  lowerAffiliate?: { teamId: string; name: string; league: string }
   /** Board vision / objectives. */
   mandate: string
   mandateText: string

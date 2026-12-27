@@ -31,6 +31,7 @@ export type InteractionKind =
   | 'feud'         // friction with a teammate
   | 'tradeRequest' // formally wants out
   | 'retiring'     // he is done playing and tells the GM first (retirementTalk.ts)
+  | 'oldHand'      // a former player of the club rings for a job (retireeCareer.ts)
   | 'roleChange'   // the GM asked him to play a new role and he wants a word (docs/ROLES.md)
 
 export type ResponseTone = 'promise' | 'supportive' | 'firm' | 'dismissive'
@@ -222,6 +223,7 @@ const SPEAK_CHANCE: Record<InteractionKind, number> = {
   feud: 0.18,
   retiring: 0, // never raised on the dice: the summer decides who stops
   roleChange: 0, // never raised on the dice: only when the GM asks for a new role
+  oldHand: 0, // never raised on the dice: July 1 decides who rings
 }
 
 /** Days a player stays quiet after any resolved/raised concern. */

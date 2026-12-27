@@ -119,7 +119,7 @@ export function callFromInteraction(
 ): PhoneCall | null {
   if (it.inPerson) return null
   const base = { id: it.id, spoken: it.spoken ?? it.message, actionLabel: '', actionTarget: 'phone' as const, talkId: it.talkId ?? `pi:${it.id}`, threadId: it.threadId ?? `player:${it.playerId}` }
-  if (!it.scene) return { ...base, callerName: it.playerName, callerRole: 'Player', ...(it.faceId ? { faceId: it.faceId } : {}) }
+  if (!it.scene) return { ...base, callerName: it.playerName, callerRole: it.kind === 'oldHand' ? 'Former player' : 'Player', ...(it.faceId ? { faceId: it.faceId } : {}) }
   const spoken = it.spoken ?? spokenFromScene(it.message)
   if (!spoken) return null // narration: nobody is on the line
   return { ...base, ...sceneCaller(it.speaker ?? 'player', it, staff), spoken, ...(it.office ? { door: true as const } : {}) }
@@ -192,7 +192,8 @@ export function pickCall(args: {
 
   for (const it of inbox?.interactions ?? []) {
     // A man hanging them up is not angry, so his talk is filed as mild; it is a call all the same.
-    if ((it.severity !== 'serious' && it.kind !== 'retiring') || seen.has(it.id)) continue
+    // (an old player asking for work rings too)
+    if ((it.severity !== 'serious' && it.kind !== 'retiring' && it.kind !== 'oldHand') || seen.has(it.id) || it.byGm) continue
     const call = callFromInteraction(it, staff)
     if (call) return call
   }

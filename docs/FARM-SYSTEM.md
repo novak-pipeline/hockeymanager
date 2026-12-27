@@ -180,6 +180,34 @@ of each is in `src/engine/league/prospectMoves.ts`, its seasons' calendar in
   (no deal for next season, unsigned, junior-age). Planning only: nothing is
   signed or moved until the GM makes the move.
 
+## One level below the farm (27 December 2026)
+
+Rules in `src/engine/league/lowerFarm.ts`, moves in `career.ts` (`sendLower`, `recallLower`, `tickLowerFarms`), the block
+in `LowerFarmPanel.tsx`, places in `src/data/placeCoords.ts`, mod field `ModTeam.lowerAffiliate`.
+
+What the real rules say, in our own words:
+
+- **Who can be sent.** A man on an entry-level deal can be assigned to the ECHL without being asked. Others have a say.
+  (CBA article 9.5 as explained at flamesnation.ca, "CBA School: Article 9"; the CBA text itself was not checked.)
+- **Waivers.** They stand between the NHL and the minors, not between the AHL and the ECHL. (pensionplanpuppets.com, waivers
+  explainer; Wikipedia, "Waivers (NHL)".)
+- **Contracts.** He is on loan: same deal, same pay, and still one of the 50. Only men returned to junior, and a few in
+  Europe, come off that list.
+- **Teenagers.** Drafted out of major junior, a man under 20 can play in neither the AHL nor the ECHL.
+- **Affiliations.** In 2025-26 thirty of 32 clubs had one and nobody shared; the season before, two shared; for 2026-27
+  it is 29. A few change every summer. (prohockeyrumors.com, "AHL, ECHL affiliations for 2025-26"; echl.com FAQ.)
+
+What the game does with them:
+
+- 32 big clubs, 20 below, in both worlds. Every big club has one: twelve clubs serve two and eight serve one. In reality
+  there are about as many clubs as teams; here sharing is the price of nobody being left without.
+- At most five men and one goalie per big club, so a shared club still has a lineup of its own.
+- "Having a say" is: past the entry-level deal, 80 big-league games, or 28 and on a big-league deal, and he says no.
+- The farm keeps 12 forwards, 6 defencemen and 2 goalies who can play. Short of that, a man comes back by himself.
+- Development: a game there is worth 0.7 of a farm game. His points are read against what men of his rating score there
+  (3.3 times the pro par, measured), and the reading stops at par: he can fall short, he can't run it up.
+- He has to come back to the farm before he can be called up or traded.
+
 ## Where they play next (work queue 11f, 2026-12-23)
 
 Every summer, once the draft is done, each drafted kid who still has a choice weighs where to play next season

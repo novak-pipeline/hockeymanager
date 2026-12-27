@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { validateModDatabase, loadModDatabase, type ModDatabase, type ModTeam, type ModPlayer } from './modSchema'
+import { Career } from '@engine/career/career'
 import { quickSimGame } from '@engine/quick/quickSim'
 
 /* ─────────────────────────── Fixture helpers ─────────────────────────── */
@@ -825,6 +826,26 @@ describe('loadModDatabase — wider-world competitions (#95)', () => {
       expect(data.league.teams).not.toContain(t.id)
       expect(t.roster.length).toBeGreaterThan(0)
     }
+  })
+
+  it('ties a big club to the club one level under the farm that the mod names, and the career ties the rest', () => {
+    const db = makeFixtureMod(4)
+    db.competitions = [{ id: 'lower', name: 'East Coast Hockey League', abbrev: 'ECHL', nation: 'USA', level: 3, reputation: 5, teams: [makeTeam(70), makeTeam(71)] }]
+    const named = db.conferences[1]!.divisions[0]!.teams[1]!
+    named.lowerAffiliate = 'ext-team-71'
+    db.conferences[0]!.divisions[0]!.teams[0]!.lowerAffiliate = 'not-in-this-mod'
+    const data = loadModDatabase(validateModDatabase(db), { seed: 7 })
+    const by = (ext: string): string => [...data.teams.values()].find((t) => t.externalId === ext)!.id as string
+    const link = (ext: string): string | undefined => data.teams.get(by(ext) as never)!.lowerAffiliateId as string | undefined
+    expect(link(named.externalId)).toBe(by('ext-team-71'))
+    expect(link('ext-team-0')).toBeUndefined()
+    new Career(data, 7, data.league.teams[0]!)
+    expect(link(named.externalId)).toBe(by('ext-team-71'))
+    const all = data.league.teams.map((id) => data.teams.get(id)!.lowerAffiliateId as string)
+    expect(all.filter((x) => x === by('ext-team-70'))).toHaveLength(2)
+    expect(all.filter((x) => x === by('ext-team-71'))).toHaveLength(2)
+    named.lowerAffiliate = 5 as never
+    expect(() => validateModDatabase(db)).toThrow(/lowerAffiliate/)
   })
 
   it('NHL-only mods (no competitions) leave League.competitions undefined', () => {

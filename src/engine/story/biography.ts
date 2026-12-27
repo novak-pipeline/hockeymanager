@@ -536,8 +536,8 @@ const KNOWN_PAST_POOL: ContentVariant[] = [
 
 /* ── HONOURS ── */
 const AWARD_POOL: ContentVariant[] = [
-  ...line('award', 'one', ['He won {awardList}.', 'He took home {awardList}.', 'He has won {awardList}.']),
-  ...line('award', null, ['He has won {awardList}.', 'He has taken home {awardList}.', 'His honours are {awardList}.', 'He won {awardList}.']),
+  ...line('award', 'one', ['He won {awardList}.', 'He took home {awardList}.', 'He was given {awardList}.']),
+  ...line('award', null, ['He took home {awardList}.', 'His honours are {awardList}.', 'He won {awardList}.']),
 ]
 
 const CUP_POOL: ContentVariant[] = [

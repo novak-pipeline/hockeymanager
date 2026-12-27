@@ -22,12 +22,26 @@ export const ASK_POOL: Record<string, ContentVariant[]> = {
   form: L('ask.form', {}, 'How do you feel on the ice?', 'Is it getting into your game?', 'How has it been out there for you?'),
   plan: L('ask.plan', {}, 'Have you thought about what comes next?', 'What do you want to do after this?', 'What does September look like for you now?'),
   sure: L('ask.sure', {}, 'Are you sure about this?', 'Is there one more in you?', 'How settled is this in your head?'),
+  rather: L('ask.rather', {}, 'Which job do you see yourself in?', 'What would you want to do here?', 'What kind of work are you after?'),
+  mates: L('ask.mates', {}, 'Who do you still know in our room?', 'Anybody left here from your day?', 'You\'d know some of these guys, wouldn\'t you?'),
+  else: L('ask.else', {}, 'Have you asked anybody else?', 'Who else have you called?', 'Is anyone else in on this?'),
+  home: L('ask.home', {}, 'How is life without hockey?', 'What are you doing with yourself these days?', 'How\'s home?'),
   bother: L('ask.bother', {}, 'What bothers you about it?', 'What is it you don\'t like?', 'How strongly do you feel about this?'),
 }
 
 /* ═════════════ what he answers ═════════════ */
 
 export const TOLD_POOL: ContentVariant[] = [
+  // a man who used to play for you
+  ...L('rather.coach', { ask: 'rather', state: 'coach' }, 'On the bench. I want to work with players.', 'Coaching. I\'ll run the cones if that\'s what you have.', 'I want to teach. The rest I can learn.'),
+  ...L('rather.scout', { ask: 'rather', state: 'scout' }, 'Scouting. Give me a car and a schedule.', 'I like watching players and arguing about them. So, scouting.', 'I\'d rather be in a cold rink with a notebook than behind a desk.'),
+  ...L('rather.office', { ask: 'rather', state: 'office' }, 'Your side of it, one day. I know I don\'t start there.', 'The office. I want to know how a team gets built.', 'Management, in the end. I\'ll scout to get there.'),
+  ...L('mates.many', { ask: 'mates', many: 'yes' }, '{Mates}. I played with both of them.', '{Mates} are still there. That would be strange, telling them what to do.', 'I shared a room with {mates}. They\'d give me a hard time.'),
+  ...L('mates.one', { ask: 'mates', many: 'no' }, '{Mates}. He\'s about the last one left.', 'Only {mates}. The rest moved on.', '{Mates} and I were in the same room. That\'s all that\'s left of it.'),
+  ...L('else', { ask: 'else' }, 'No. You\'re the first.', 'Nobody yet. If you say no, I\'ll start down the list.', 'Not yet. I wanted to try here before I tried the others.'),
+  ...L('home.out', { ask: 'home', state: 'out' }, 'Quiet. I like it that way.', 'Good. I told everybody I was finished, and I sleep fine.', 'It\'s good. I don\'t miss the bus.'),
+  ...L('home.rest', { ask: 'home', state: 'rest' }, 'I\'m still getting used to it. I promised myself some time.', 'It\'s good. I\'m in no rush to do anything.', 'Slow. I think I like slow, for now.'),
+  ...L('home.want', { ask: 'home', state: 'want' }, 'Too quiet. I\'ve been looking for something to do.', 'I\'ve painted everything there is to paint.', 'I\'m restless, if I\'m honest.'),
   // his minutes, by what the game log says
   ...L('why.sat', { ask: 'why', about: 'ice', state: 'sat' },
     'I\'ve sat out {missed} of the last {window}. I\'m healthy. That\'s what happened.',
@@ -342,6 +356,18 @@ export const SAY: Record<string, Say> = {
     'job:scout': ['Come and scout for us. You see the game well.', 'I have a scouting job for you, if you want to stay in it.'],
     'job:assistantGM': ['Come upstairs. I want you as my assistant GM.', 'I need an assistant GM and I think it\'s you.'],
   },
+  oldHand: {
+    'job:assistantCoach': ['Come and coach for me. Assistant, behind our bench.', 'I want you on the coaching staff. Will you do it?'],
+    'job:scout': ['Come and scout for us. You see the game well.', 'I have a scouting job for you, if you want it.'],
+    'job:assistantGM': ['Come upstairs. I want you as my assistant GM.', 'I need an assistant GM and I think it\'s you.'],
+    later: ['I have nothing for you right now.', 'There\'s no job here at the moment. I\'m sorry.'],
+  },
+  oldAsk: {
+    'job:assistantCoach': ['Come and coach for me. Assistant, behind our bench.', 'I want you on the coaching staff. Will you do it?'],
+    'job:scout': ['Come and scout for us. You see the game well.', 'I have a scouting job for you, if you want it.'],
+    'job:assistantGM': ['Come upstairs. I want you as my assistant GM.', 'I need an assistant GM and I think it\'s you.'],
+    later: ['I only wanted to hear how you were doing.', 'No reason. I was thinking about the old team and rang you.'],
+  },
   roleChange: {
     explain: ['Let me tell you what that line needs and why I thought of you.', 'It\'s not a demotion. That line is missing one thing, and you have it.'],
     insist: ['I\'m not asking. That\'s your job from tonight.', 'You\'re playing it. That\'s an order.'],
@@ -413,6 +439,8 @@ export const HOLD_POOL: ContentVariant[] = [
     pro: ['I\'d welcome that. When?', 'That\'s a good idea. When were you thinking?', 'I\'ll come prepared. What day?'],
     plain: ['OK. Will you be there too? When is it?', 'Sure. When?', 'That would help, I think. When?'],
   }),
+  ...L('job', { step: 'job' }, 'How long are we talking about?', 'All right. For how long?', 'Good. One year, or do you want me to unpack?', 'And how many years is that?'),
+  ...L('nojob', { step: 'nojob' }, 'Nothing at all? Or nothing right now?', 'OK. Should I keep you in mind, or start calling around?', 'All right. Is that a no for good?'),
   ...L('bye', { step: 'bye' }, 'Thanks. That means a lot. It went fast.', 'I\'m going to miss it. The guys most of all.', 'Thank you. I didn\'t think this would be a hard call to make.', 'You\'ll have me crying in the car. Thank you.'),
   ...L('agent.yes', { step: 'agent', yes: 'yes' }, 'That\'s good news. When do I hear from you?', 'I\'ll tell him tonight. What\'s the next step?', 'Good. I like talking to you. When do we sit down?', 'He\'ll be happy. When can I expect your call?'),
   ...L('agent.no', { step: 'agent', yes: 'no' }, 'He won\'t like that. Is that what I tell him?', 'I\'ll pass it on. Are you sure that\'s the message?', 'That\'s a shame. Is that your last word on it?', 'All right. Do you want to think about how that sounds to him?'),
@@ -457,6 +485,10 @@ export const BEAT_POOL: Record<string, ContentVariant[]> = {
   reopen: L('b.reopen', {}, 'For now. Call me again in a month.', 'It\'s where we are today. That can change.', 'Tell him the door isn\'t locked.'),
   stake: L('b.stake', {}, 'Then it\'s on me.', 'Then you know who to call.', 'Then I was wrong, and I\'ll say so.'),
   calm: L('b.calm', {}, 'Then we try something else. I\'m not going to panic.', 'One thing at a time. We\'re not there yet.', 'We look at it again when we know more.'),
+  one: L('b.one', {}, 'One season. Then we both know if it works.', 'A year to start with. Show me and we talk again.', 'One. I\'d say the same to anybody new at a job.'),
+  full: L('b.full', {}, '{Term}. I want you to have time to learn it.', '{Term}. Unpack.', '{Term}, so you can do it properly.'),
+  nothing: L('b.nothing', {}, 'Call around. I don\'t want to hold you up.', 'For good, I think. Go and find somebody who needs you.', 'Don\'t wait for me. You\'ll find something.'),
+  ring: L('b.ring', {}, 'Nothing right now. If a chair opens, I have your number.', 'Right now. But take a job if you\'re offered one.', 'Not today. I\'ll think of you when something comes up.'),
   stories: L('b.stories', {}, 'Come by the rink before you go. The guys will want to see you.', 'Say goodbye to the room yourself. They should hear it from you.', 'Come in once more before you clear out. There are people who want to shake your hand.'),
   door: L('b.door', {}, 'You always have a seat here. Any game you like.', 'Call me when you miss it. You will.', 'You\'re welcome here whenever you want. I mean that.'),
   spell: L('b.spell', {}, 'A few weeks. Then we look at it together.', 'Try it for ten games and tell me what you think.', 'Until the end of the month. Then you tell me how it feels.'),
@@ -474,13 +506,19 @@ export const CLOSE_POOL: ContentVariant[] = [
   ...L('c.firm.bad', { tone: 'firm', went: 'bad' }, 'OK. I don\'t like it, but I heard you.', 'Fine.', 'That\'s not what I called for. All right.', 'I guess that\'s my answer.'),
   ...L('c.cold.good', { tone: 'dismissive', went: 'good' }, 'All right. Had to ask.', 'Fine. Forget I called.', 'OK. No hard feelings.', 'Message received. See you at practice.'),
   ...L('c.cold.bad', { tone: 'dismissive', went: 'bad' }, 'I won\'t bother you with it again.', 'Yeah. OK. Bye.', 'Good to know where I stand.', 'Unbelievable. Fine.'),
+  ...L('c.hired', { went: 'hired' }, 'Done. Thank you. I won\'t make you regret it.', 'I\'ll be there. It\'ll be good to walk back in.', 'Deal. I have to go and tell my family.'),
+  ...L('c.refused', { went: 'refused' }, 'Say hello to everybody for me.', 'It was good to hear your voice, though.', 'Good luck this season. I\'ll be watching.'),
+  ...L('c.nojob', { went: 'nojob' }, 'OK. Thanks for picking up.', 'Fair enough. I had to try you first.', 'All right. No hard feelings.'),
+  ...L('c.hello', { went: 'hello' }, 'That was nice of you. Call any time.', 'Glad you did. Say hello to the guys.', 'You made my day. Take care.'),
   ...L('c.out', { went: 'out' }, 'Then trade me. I mean it. You\'ll hear from my agent.', 'I\'m done here. Find me another team.', 'That\'s it for me. I want a trade, and I\'ll put it in writing.'),
 ]
-export const LATER_POOL = M('later', {}, {
+export const LATER_POOL: ContentVariant[] = [...M('later', {}, {
   hot: ['{Days}. Then I stop waiting.', 'You have until {day}. I\'m serious.', 'OK. {Day}, and not a day after.'],
   pro: ['Take your time. I\'d like to hear by {day}, if you can.', 'Of course. {Day} is fine.', 'That\'s fair. Call me by {day}.'],
   plain: ['OK. I\'ll be around. {Day}, maybe?', 'Sure. Just don\'t forget. By {day}?', 'All right. I\'ll keep my phone on until {day}.'],
-})
+}), ...L('later.old', { manner: 'old' }, 'Take your time. I\'ll wait until the season starts.', 'No rush. If I don\'t hear by opening night, I\'ll ask around.', 'Sure. I\'m not doing anything before the season opens.')]
+/** An old player picks up when you ring him. */
+export const OLD_HELLO = L('hello', {}, 'I know this number. What did I do?', 'Well, look who it is. How\'s the team?', 'Hey. I was sure you\'d lost my number.', 'Hello, boss. Do I still call you that?')
 /** He was promised a call and it never came. */
 export const NO_CALL_POOL = L('nocall', {}, 'You said you\'d call.', 'I kept my phone on until {day}.', 'It\'s past {day}. I guess that\'s my answer.')
 /** The scene in your office: how the man is doing, told by your assistant. */

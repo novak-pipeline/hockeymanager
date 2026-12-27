@@ -28,6 +28,7 @@ import type { BeatView } from '@engine/story/beatDesk'
 export type {
   AgmReportView,
   AhlSquadView,
+  LowerFarmView,
   LeagueTeamRow,
   LeagueTeamsView,
   AhlStandingsView,
@@ -229,6 +230,7 @@ export { RADAR_AXES } from '@engine/career/views'
 import type {
   AgmReportView,
   AhlSquadView,
+  LowerFarmView,
   AhlStandingsView,
   BoardView,
   BoxScoreView,
@@ -529,6 +531,8 @@ export type WorkerRequestBody =
   | { type: 'offerStaffJob'; candidateId: string; salary: number; years: number; replacesId?: string }
   | { type: 'getRetireeMarket' }
   | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
+  /** Ring a retired man who played for you: opens the call on the phone. */
+  | { type: 'callOldPlayer'; playerId: string }
   | { type: 'getLeagueStatTable'; teamId?: string }
   | { type: 'getAgenda' }
   | { type: 'markForMeeting'; playerId: string; topic: string }
@@ -832,6 +836,10 @@ export type WorkerRequestBody =
   | { type: 'callUp'; playerId: string }
   /** Assign an NHL player to the user's AHL affiliate. */
   | { type: 'sendDown'; playerId: string }
+  /** The club one level under the farm: the GM's men there, and moving one there or back to the farm. */
+  | { type: 'getLowerFarm' }
+  | { type: 'sendLower'; playerId: string }
+  | { type: 'recallLower'; playerId: string }
   /** Auto-apply the coach's recommended NHL roster (call-ups + send-downs). */
   | { type: 'setCoachRoster' }
   | { type: 'signEmergencyCover' }
@@ -892,6 +900,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'mediaCircuit'; mediaCircuit: MediaCircuitView }
   | { type: 'roleBoard'; roleBoard: RoleBoardView; assigned?: number }
   /** Work queue L. Additive. */
+  | { type: 'lowerFarm'; lowerFarm: LowerFarmView }
   | { type: 'prospectSystem'; prospectSystem: import('@engine/career/prospectSystem').ProspectSystemView }
   | { type: 'rosterPlan'; rosterPlan: import('@engine/career/prospectSystem').RosterPlanView }
   | { type: 'player'; player: PlayerProfileView }

@@ -785,6 +785,10 @@ export class SimClient {
     return this.send({ type: 'getRetireeMarket' })
   }
 
+  callOldPlayer(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'callOldPlayer', playerId })
+  }
+
   hireRetiree(playerId: string, role: RetireeRoleId): Promise<WorkerResponse> {
     return this.send({ type: 'hireRetiree', playerId, role })
   }
@@ -1424,6 +1428,18 @@ export class SimClient {
   }
 
   /** Assign an NHL player to the user's AHL affiliate. */
+  getLowerFarm(): Promise<WorkerResponse> {
+    return this.send({ type: 'getLowerFarm' })
+  }
+
+  sendLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'sendLower', playerId })
+  }
+
+  recallLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'recallLower', playerId })
+  }
+
   sendDown(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'sendDown', playerId })
   }
