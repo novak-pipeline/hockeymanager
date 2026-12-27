@@ -63,3 +63,4 @@ a team photo card after a Cup with the whole roster on the back · "moment" card
 biggest risers · another card look for each decade · a rival GM who collects and writes about his finds.
 For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whether 782 is right for a legend's Silver Holo.
 - **Found 27 Dec, for the list:** a game tires every man about the same, ice time does not count (a top-pair man is no more tired than a fourth liner). Needs its own measured job with recalibration. Third batch so far: sticks on passes (406b96a2), rest a man for real (262cc674).
+- **27 Dec 12:50:** second batch (6f9995d0) is in Max's normal game: full set green after two fixes, smoke check clean. Third batch in test (fcb76411): sounds (O2, waits for Max's ears), fast office, tiredness limits and real rest, sticks on passes.
