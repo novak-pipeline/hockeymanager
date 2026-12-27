@@ -22,7 +22,7 @@ window.__drawnHands = (R) => {
       const flex = deg(Math.asin(Math.max(-1, Math.min(1, D.dot(new V().crossVectors(T, fore).multiplyScalar(h === 'L' ? -1 : 1).normalize()))))), side_ = deg(Math.asin(Math.max(-1, Math.min(1, D.dot(T.clone().addScaledVector(fore, -T.dot(fore)).normalize())))))
       const t = T.clone().addScaledVector(fore, -T.dot(fore)).normalize(), turn = deg(Math.atan2(new V().crossVectors(crook, t).dot(fore), crook.dot(t))) * (h === 'L' ? -1 : 1)
       const hold = p.rig.root.userData.holds?.[h]
-      out.push({ id: p.playerId, h, mid, palm: P, thumb: T, down: D, S, E, W: C, turn, flex, side: side_, bend, hold: hold && { off: mid.distanceTo(new V(...hold.p)), face: hold.palm ? deg(P.angleTo(new V(...hold.palm))) : 0, what: hold.what ?? '' }, pose: p })
+      out.push({ id: p.playerId, h, mid, palm: P, thumb: T, down: D, S, E, W: C, turn, flex, side: side_, bend, hold: hold && { off: mid.distanceTo(new V(...hold.p)), face: hold.palm ? deg(P.angleTo(new V(...hold.palm))) : 0, closed: !!hold.closed }, pose: p })
     }
   }
   return out
