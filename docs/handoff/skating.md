@@ -436,3 +436,28 @@ Film: `build/next-level/2/film/brake/hard-stops-before-now.mp4` (seed 31 p38 436
 
 What is left: the back, not the hips: 17 of the 21 are trunk only, 7 to 10 degrees (31 p17 436.97 and 424.07, p18 428.55; the poke check 31 p39 415.58).
 A deke that begins in a stop still drops the hips 0.3 to 0.4 ft (31 p12 414.38, 401 p30 348.62). Head and blade jerks on seed 64 are a little up.
+
+## Round 14 (27 December): back lurches, and a deke that begins in a stop. NOT CLEARED, stopped half measured (Max was playing)
+
+Causes: the crossover's share of the lean followed `crossDir`, which flips in a frame (an upright man rose 16 degrees for one step); the turn to
+backward swapped the seat's bend for the posture's at once; poke, pass and deke clips laid their own bend on every man; in a stop the drops of the stop,
+the deke and the pressed gear added up with no floor. Numbers in `CORE`, each 0 = the old way: `crossS`, `bendS`, `stopSit` ([0, 0.12]), `clipBend`
+(`bend` per clip in `plugs.ts`). The old way: `--set='{"crossS":0,"bendS":0,"stopSit":[0,0.12],"clipBend":0}'`.
+
+**Tried and taken out:** `bendS` on the whole seat (work too): stick through thigh, seed 503 at 300 and 2500, 0.43% against 0.31% without it.
+
+Base 2d9325f3, one tree, off and on (code of 7d056879):
+
+| | before | now |
+|---|---|---|
+| lurches, 60 / choppy (31:400 501:700 207:180 502:1200 58:1386 503:2600) | 24 / 28 | 11 / 12 |
+| of those on seeds 501 502 503 (never used for tuning lurches), 60 / choppy | 12 / 14 | 6 / 7 |
+| all clip-through pairs added, seed 503 | 0.88% | 0.95% |
+| the same, seeds 504 / 207 / 58 | 1.46 / 1.06 / 0.64% | 1.47 / 0.98 / 0.70% |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 3.32 0.09 11.95 11.57 2.85 7.49 | 3.41 0.28 11.76 12.43 2.85 7.78 |
+
+Seed 503 was used to choose the `bendS` change, so for clip-through only 504 is unseen.
+
+To do: (1) name the extra blade and foot jerks on seed 64 (`--joint=blade`, off and on, then one number at a time); (2) seed 503 p40 at 311 s, 16 of the
+extra frames, came in some runs and not in others: repeat off and on before calling it chance; (3) seed 23 jerks; (4) `film14.sh`, look at the strips;
+nothing of this round has been looked at yet. Tools: `r14b.sh`, `iso.sh` (one number off at a time), `whox.py` (two clip-who files beside each other).
