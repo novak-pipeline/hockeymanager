@@ -38,6 +38,8 @@ export const cardSound = {
   tear: (): void => play('skate_stop', 0.9),
   deal: (): void => play('stick_receive', 0.5),
   flip: (): void => play('stick_pass', 0.6),
+  /** one step up the ladder while a big card is charging */
+  rung: (n: number): void => play('stick_receive', 0.45 + n * 0.15),
   crack: (): void => { play('skate_stop', 0.8); play('crowd_swell', 0.6, true) },
   charge: (): void => play('crowd_swell', 0.7, true),
   gold: (): void => play('crowd_roar', 0.7, true),

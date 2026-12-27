@@ -1,0 +1,60 @@
+/* The sealed pack (PackWrapper.tsx): foil, crimps, emblem, and the strip that tears off. */
+@property --tear { syntax: '<number>'; inherits: true; initial-value: 0; }
+.pk {
+  --pw: 270px;
+  --foil-1: color-mix(in srgb, var(--line) 52%, #000);
+  --foil-2: var(--line);
+  --foil-3: color-mix(in srgb, var(--line) 72%, #fff);
+  --ink: var(--s);
+  --crimp: #c4d0da;
+  position: relative;
+  width: var(--pw);
+  aspect-ratio: 5 / 7.6;
+  font-size: calc(var(--pw) / 27);
+  font-family: var(--rs-font-display);
+  color: #fff;
+  text-align: center;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1.4em 1.5em rgba(0, 0, 0, 0.6));
+}
+.pk-club, .pk-ice { --crimp: color-mix(in srgb, var(--line) 30%, #cfd9e2); }
+.pk-gold { --foil-1: #8a5c0a; --foil-2: #d9a326; --foil-3: #ffedae; --ink: #5a3903; --crimp: #f3d98f; }
+.pk-old { --foil-1: #2e1c0c; --foil-2: #6d4a22; --foil-3: #b98d4e; --ink: #f0d9a4; --crimp: #d8bd86; }
+.pk-black { --foil-1: #06070b; --foil-2: #171a24; --foil-3: #49506a; --ink: #f2f6ff; --crimp: #39405a; }
+.pk-velvet { --foil-1: #1a0a2a; --foil-2: #46206e; --foil-3: #9a6fd0; --ink: #ffd772; --crimp: #cdb7ea; }
+.pk-steel { --foil-1: #3a4654; --foil-2: #8c9bab; --foil-3: #eef4f9; --ink: var(--line); --crimp: #dfe7ee; }
+.pk-ice { --foil-1: color-mix(in srgb, var(--line) 34%, #5b7f99); --foil-2: #b9dcec; --foil-3: #fbfeff; --ink: var(--line); }
+
+.pk-half { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(98deg, var(--foil-1), var(--foil-2) 16%, var(--foil-3) 30%, var(--foil-2) 44%, var(--foil-1) 68%, var(--foil-2) 86%, var(--foil-1)); }
+/* both ends are cut with pinking shears; the tear runs under the top crimp */
+.pk-body { clip-path: polygon(0 4.4em, 5% 4.6em, 9% 4.35em, 14% 4.75em, 21% 4.3em, 27% 4.62em, 34% 4.4em, 41% 4.8em, 48% 4.35em, 55% 4.6em, 61% 4.3em, 67% 4.72em, 73% 4.38em, 80% 4.66em, 87% 4.32em, 94% 4.64em, 100% 4.4em, 100% 100%, 97% calc(100% - 0.5em), 94% 100%, 91% calc(100% - 0.5em), 88% 100%, 85% calc(100% - 0.5em), 82% 100%, 79% calc(100% - 0.5em), 76% 100%, 73% calc(100% - 0.5em), 70% 100%, 67% calc(100% - 0.5em), 64% 100%, 61% calc(100% - 0.5em), 58% 100%, 55% calc(100% - 0.5em), 52% 100%, 49% calc(100% - 0.5em), 46% 100%, 43% calc(100% - 0.5em), 40% 100%, 37% calc(100% - 0.5em), 34% 100%, 31% calc(100% - 0.5em), 28% 100%, 25% calc(100% - 0.5em), 22% 100%, 19% calc(100% - 0.5em), 16% 100%, 13% calc(100% - 0.5em), 10% 100%, 7% calc(100% - 0.5em), 4% 100%, 1.5% calc(100% - 0.5em), 0 100%); }
+.pk-strip { clip-path: polygon(0 0.5em, 1.5% 0, 4% 0.5em, 7% 0, 10% 0.5em, 13% 0, 16% 0.5em, 19% 0, 22% 0.5em, 25% 0, 28% 0.5em, 31% 0, 34% 0.5em, 37% 0, 40% 0.5em, 43% 0, 46% 0.5em, 49% 0, 52% 0.5em, 55% 0, 58% 0.5em, 61% 0, 64% 0.5em, 67% 0, 70% 0.5em, 73% 0, 76% 0.5em, 79% 0, 82% 0.5em, 85% 0, 88% 0.5em, 91% 0, 94% 0.5em, 97% 0, 100% 0.5em, 100% 4.44em, 94% 4.68em, 87% 4.36em, 80% 4.7em, 73% 4.42em, 67% 4.76em, 61% 4.34em, 55% 4.64em, 48% 4.39em, 41% 4.84em, 34% 4.44em, 27% 4.66em, 21% 4.34em, 14% 4.79em, 9% 4.39em, 5% 4.64em, 0 4.44em); }
+/* the strip: what still holds, and what has peeled */
+.pk-strip.hold { -webkit-mask-image: linear-gradient(90deg, transparent calc(var(--tear) * 100%), #000 calc(var(--tear) * 100% + 0.5px)); mask-image: linear-gradient(90deg, transparent calc(var(--tear) * 100%), #000 calc(var(--tear) * 100% + 0.5px)); }
+.pk-strip.peel { -webkit-mask-image: linear-gradient(90deg, #000 calc(var(--tear) * 100%), transparent calc(var(--tear) * 100% + 0.5px)); mask-image: linear-gradient(90deg, #000 calc(var(--tear) * 100%), transparent calc(var(--tear) * 100% + 0.5px)); transform-origin: calc(var(--tear) * 100%) 4.5em; transform: rotate(calc(var(--tear) * 24deg)) skewX(calc(var(--tear) * -7deg)); }
+
+.pk-art { position: absolute; left: 0; right: 0; top: 2.7em; bottom: 2.7em; overflow: hidden; }
+.pk-art svg { position: absolute; left: 50%; top: 40%; width: 98%; transform: translate(-50%, -50%); overflow: visible; }
+.pk-art svg * { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linejoin: round; }
+.pk-art svg { opacity: 0.5; }
+.pk-art svg .leaf { fill: var(--ink); stroke: none; }
+.pk-art svg .beam { fill: var(--ink); stroke: none; opacity: 0.35; }
+.pk-gold .pk-art svg, .pk-steel .pk-art svg, .pk-ice .pk-art svg { opacity: 0.62; }
+/* a sweater's hem stripes along the bottom */
+.pk-stripe { position: absolute; left: 0; right: 0; bottom: 0; height: 2.3em; background: linear-gradient(180deg, var(--s) 0 22%, transparent 22% 34%, var(--p) 34% 78%, transparent 78% 88%, var(--s) 88%); opacity: 0.92; }
+.pk-black .pk-stripe { background: linear-gradient(90deg, #ff4f86, #ffa63a, #fff35c, #49f59a, #36cfff, #6a74ff, #e860ff); height: 0.9em; opacity: 0.85; }
+.pk .pk-crest { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 3.7em; width: 3.1em; height: 3.1em; box-sizing: border-box; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; box-shadow: 0 0 0 0.09em rgba(255, 255, 255, 0.85), 0 0 0 0.2em rgba(0, 0, 0, 0.35), 0 0.3em 0.9em rgba(0, 0, 0, 0.55); }
+.pk-name { position: absolute; left: 0; right: 0; bottom: 6.1em; padding: 0.75em 0.5em 0.7em; background: linear-gradient(180deg, rgba(6, 9, 15, 0.86), rgba(6, 9, 15, 0.95)); clip-path: polygon(0 12%, 100% 0, 100% 88%, 0 100%); }
+.pk-name b { display: block; padding-top: 0.08em; font-size: 4.1em; line-height: 0.92; font-weight: 800; text-transform: uppercase; background: linear-gradient(180deg, #fff 30%, #c5d2de 52%, #fff 58%, #dfe7ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pk-gold .pk-name b, .pk-old .pk-name b, .pk-velvet .pk-name b { background-image: linear-gradient(180deg, #fff3c4 26%, #e0a82e 52%, #fff0b4 60%, #f5cf70); }
+.pk-name b.long { font-size: 3.25em; }
+.pk-name b.xlong { font-size: 2.55em; line-height: 1.05; }
+.pk-name span { display: block; margin-top: 0.25em; font-size: 1.45em; font-weight: 700; letter-spacing: 0.06em; }
+/* the foil: folds, the swell of the cards inside, and one light */
+.pk-crinkle, .pk-swell, .pk-foil, .pk-crimp { position: absolute; inset: 0; display: block; pointer-events: none; }
+.pk-crinkle { background: var(--fx-foil) center / 100% 100%; mix-blend-mode: hard-light; opacity: 0.5; }
+.pk-swell { background: linear-gradient(90deg, rgba(0, 0, 0, 0.5), transparent 9%, transparent 91%, rgba(0, 0, 0, 0.55)), linear-gradient(180deg, rgba(0, 0, 0, 0.45) 2.7em, transparent 6.4em, transparent calc(100% - 6em), rgba(0, 0, 0, 0.5) calc(100% - 2.7em)), radial-gradient(60% 42% at 34% 34%, rgba(255, 255, 255, 0.2), transparent); }
+.pk-foil { background: linear-gradient(112deg, transparent 32%, rgba(255, 255, 255, 0.75) 45%, rgba(255, 255, 255, 0.12) 52%, rgba(255, 255, 255, 0.4) 56%, transparent 66%) var(--mx, 70%) 0 / 280% 100%; mix-blend-mode: soft-light; }
+.pk-black .pk-foil { background: linear-gradient(112deg, transparent 26%, rgba(255, 79, 134, 0.8) 36%, rgba(255, 243, 92, 0.8) 43%, rgba(73, 245, 154, 0.8) 50%, rgba(54, 207, 255, 0.8) 57%, rgba(232, 96, 255, 0.8) 64%, transparent 74%) var(--mx, 62%) 0 / 260% 100%; mix-blend-mode: screen; opacity: 0.42; }
+.pk-crimp { height: 2.7em; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.5) 0 0.14em, rgba(0, 0, 0, 0.3) 0.3em 0.4em, transparent 0.5em 0.56em), linear-gradient(180deg, color-mix(in srgb, var(--crimp) 70%, #fff), var(--crimp) 40%, color-mix(in srgb, var(--crimp) 55%, #000)); box-shadow: 0 0.12em 0.35em rgba(0, 0, 0, 0.55); }
+.pk-crimp.foot { top: auto; bottom: 0; box-shadow: 0 -0.12em 0.35em rgba(0, 0, 0, 0.55); }
