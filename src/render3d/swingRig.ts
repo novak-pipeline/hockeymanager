@@ -202,6 +202,17 @@ function keyUpper(rig: AthleteRig, p: Pick<KeyedBody, 'trunk' | 'look'>, w: numb
   rig.root.updateMatrixWorld(true)
 }
 
+/**
+ * A take or a pass turns his shoulders; how far he is bent over stays mostly his own (`share`, 0 = the pose's). Laid on every man at one
+ * angle, it stood a man who skates bent over up straight and let him down again, twenty degrees in a fifth of a second.
+ */
+export function atOwnLean<P extends Upper>(rig: AthleteRig, p: P, share: number): P {
+  if (share <= 0) return p
+  const up = V().set(0, 1, 0).applyQuaternion(rig.bones.chest.getWorldQuaternion(Q()).premultiply(rig.root.getWorldQuaternion(Q()).invert()))
+  const own = Math.acos(Math.max(-1, Math.min(1, up.y)))
+  return { ...p, trunk: [p.trunk[0]!, p.trunk[1]! + (own - p.trunk[1]!) * share, p.trunk[2]!] }
+}
+
 /** What a pose laid out costs with his arms so: feet of forearm and shaft inside him, and of a palm off the shaft (armRoom.ts). */
 function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk all along it (a pass, a reception) */ beside = false): (r: Room) => number {
   const m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R', L = rig.dims.stickLen - RIDE.knobFt

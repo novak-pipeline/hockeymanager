@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { AthleteRig, RIDE } from './athlete'
 import { ARM_ROOM, bodyOf, shaftDepth } from './armRoom'
 import { PASS_MOVES, PASS_SPOT, passPose, passSpan, type PassMove } from './passMoves'
-import { keyRig } from './swingRig'
+import { atOwnLean, keyRig } from './swingRig'
 
 const v = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z)
 /** A left shot in his carry: the blade on the ice (or `up` over it) ahead on his stick's side, both gloves on the shaft. `low`: how far he leans from the hips as he skates (rad). */
@@ -116,5 +116,22 @@ describe('the stick through a pass', () => {
     for (const k of [0.1, 0.33, 0.5, 0.71, 0.97]) expect(shaftDepth(b, at(0.1, mid, -5 * k), at(0.1, mid, 5 * (1 - k)), 0.05), `${k}`).toBeGreaterThan(0.4)
     expect(shaftDepth(b, at(1.2, mid, -2), at(1.2, mid, 3), 0.05)).toBe(0)
     expect(shaftDepth(b, at(0, b.hi + 0.1, -2), at(0, b.hi + 0.1, 3), 0.05)).toBe(0)
+  })
+})
+
+describe('his back in a pass', () => {
+  it('a man bent over stays bent over: a pass turns his shoulders, it does not stand him up', () => {
+    const bend = (r: AthleteRig): number => Math.acos(v(0, 1, 0).applyQuaternion(r.bones.chest.getWorldQuaternion(new THREE.Quaternion())).y)
+    for (const move of Object.keys(PASS_MOVES) as PassMove[]) {
+      const [t0, t1] = passSpan(move)
+      let up = 0
+      for (let u = t0; u < t1; u += 0.05) {
+        const { r } = carrying(0, 1), own = bend(r), p = passPose(move, u, 0.4, { x: PASS_SPOT.x, z: PASS_SPOT.z })
+        if (!p) continue
+        keyRig(r, atOwnLean(r, p, 0.8), p.w, { ...p.blade, wide: 0.3 }, 1, true, { now: (clock += 10), dt: 1 / 60, of: 'pass', next: undefined })
+        up = Math.max(up, own - bend(r))
+      }
+      expect(up, move).toBeLessThan(0.2)
+    }
   })
 })
