@@ -293,6 +293,7 @@ import { confidenceAfterNight, confidenceFactor, confidenceLevel, confidenceNetC
 import { addMark, BIG_GAME_EDGE, COMEBACK_MISSED, COMEBACK_PLAYED, hasMark, playoffMen, seasonsInARow, SOLD_SEASONS, type PlayerMark } from '@engine/league/lastingMarks'
 import { pickOutdoorGames, type OutdoorPick } from '@engine/league/outdoorGames'
 import { GOALIE_MIND_POOL, MARK_POOL, OUR_RETIREE_JOB_POOL, OUTDOOR_NAMED_POOL, OUTDOOR_RESULT_POOL } from '@engine/story/soulPools'
+import { afterGameTitle, carrierCard, endOfGame, lapOrder, mvpFacts, type AfterGame, type AfterSide, type Champion, type CupNight } from '@engine/story/afterGame'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
 import {
   emptyConsequences, restoreConsequences, countFire, dealMargin, trustDelta, fleecesRemembered, grudgePremium, standingDelta,
@@ -1771,6 +1772,8 @@ export interface WatchedGame {
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
   /** Played outside. Additive. */
   outdoor?: OutdoorView
+  /** The game ended a series: what the scenes after it need (render3d/cup). Additive. */
+  after?: AfterGame
   stream: GameStream
 }
 
@@ -17401,6 +17404,11 @@ export class Career {
             series.winnerTeamId === this.userTeamId || loserTeamId === this.userTeamId,
         })
       }
+      if (series?.winnerTeamId && isUser) {
+        const after = this.afterGame(series, home, away, res)
+        if (watched) watched.after = after
+        if (after.cup) this.cupNight = this.cupNightOf(after, home, away, res, day)
+      }
       if (series?.winnerTeamId) this.markSeriesNight(series, res, decider)
       if (series?.winnerTeamId && isUser) {
         if (series.winnerTeamId === this.userTeamId) this.officeSeries(series, day)
@@ -17530,6 +17538,64 @@ export class Career {
       if (lastSeries && po.championTeamId !== this.userTeamId) this.askAboutTheExit(champ.name)
     }
     return watched
+  }
+
+  /* ──────────── after the last horn of a series (docs/PLAYOFFS.md, section 6) ──────────── */
+
+  /** The night the Cup was won or lost, waiting to be watched (null = none, or seen). */
+  private cupNight: CupNight | null = null
+
+  /** The Cup night still to be watched: this spring's only. */
+  getCupNight(): CupNight | null {
+    return this.cupNight?.season === this.year ? structuredClone(this.cupNight) : null
+  }
+  /** The GM watched it or skipped it. */
+  markCupNightSeen(): void {
+    this.cupNight = null
+  }
+
+  /** Tonight ended a series of ours: who played, the captains, and after the final the Cup's own facts. */
+  private afterGame(series: PlayoffSeries, home: Team, away: Team, res: GameOutcome): AfterGame {
+    const po = this.playoffs!, winner: AfterSide = series.winnerTeamId === home.id ? 'home' : 'away'
+    const played = (id: string): boolean => (res.playerStats.get(asPlayerId(id))?.toi ?? 0) > 0
+    const men = (t: Team): string[] => [...new Set([...this.dressedIds(t), ...t.roster.map((id) => id as string)])].filter((id) => played(id) && this.data.players.get(asPlayerId(id))?.position !== 'G')
+    const dressed = { home: men(home), away: men(away) }
+    const capOf = (t: Team, side: AfterSide): string | undefined => [this.lockerRooms.get(t.id)?.captainId, t.captainId as string | undefined].find((id): id is string => !!id && dressed[side].includes(id))
+    const capHome = capOf(home, 'home'), capAway = capOf(away, 'away')
+    const won = winner === 'home' ? home : away, [a, b] = [series.highSeedWins, series.lowSeedWins]
+    const isFinal = series.round === po.rounds.length
+    const out: AfterGame = {
+      winner, dressed, captains: { ...(capHome ? { home: capHome } : {}), ...(capAway ? { away: capAway } : {}) },
+      ...afterGameTitle(this.clubShort(won.id), Math.max(a, b), Math.min(a, b), po.rounds[series.round - 1]?.name ?? 'Playoffs'),
+    }
+    if (!isFinal) return out
+    const champion = (id: string): Champion => {
+      const p = this.data.players.get(asPlayerId(id))!, inSave = this.recordsState.awards.filter((x) => x.playerId === id && x.award === 'Stanley Cup').length
+      // (an imported man's Cups are in his record; anybody whose past is not known has none claimed for him)
+      const known = p.stanleyCups !== undefined || this.careerKnownFor(p)
+      return { id, age: p.age, ...(this.careerKnownFor(p) ? { games: this.careerTotalsOf(p.id).gamesPlayed } : {}), ...(known ? { cups: (p.stanleyCups ?? 0) + inSave } : {}) }
+    }
+    const cap = out.captains[winner], cs = connSmythe([...this.playoffLinesAcc.values()], won.id as string)
+    const best = cs && (cs.winner.teamId === (home.id as string) || cs.winner.teamId === (away.id as string)) && played(cs.winner.id) ? cs.winner : null
+    out.cup = {
+      year: titleYear(this.year), ours: won.id === this.userTeamId ? 'won' : 'lost',
+      ...(cap ? { captain: carrierCard(champion(cap)) } : {}),
+      ...(best ? { mvp: { id: best.id, side: best.teamId === (home.id as string) ? 'home' as const : 'away' as const, award: this.trophyNames().playoffMvp, facts: mvpFacts(best) } } : {}),
+      lap: lapOrder(dressed[winner].map(champion), cap).slice(0, 6).map(carrierCard),
+    }
+    return out
+  }
+
+  /** ... kept until it has been watched, however the final itself was played. The rosters are tonight's: the summer starts in this same step. */
+  private cupNightOf(after: AfterGame, home: Team, away: Team, res: GameOutcome, day: number): CupNight | null {
+    const last = [...res.stream].reverse().find((e) => e.type === 'frame')
+    const inGoal = (t: Team): string => t.roster.map((id) => id as string).filter((id) => this.data.players.get(asPlayerId(id))?.position === 'G')
+      .sort((x, y) => (res.playerStats.get(asPlayerId(y))?.toi ?? 0) - (res.playerStats.get(asPlayerId(x))?.toi ?? 0))[0] ?? ''
+    const goalies = last?.type === 'frame' ? { home: last.homeGoalie.player as string, away: last.awayGoalie.player as string } : { home: inGoal(home), away: inGoal(away) }
+    const context = this.buildBroadcastContext(home.id, away.id, day, true)
+    if (!context) return null
+    const { liveStory: _, ...facts } = context
+    return { season: this.year, game: { ...this.buildWatched(home.id, away.id, endOfGame(res.stream, goalies)), after }, context: { ...facts, storylines: [] } }
   }
 
   /* ──────────── series stories (docs/PLAYOFFS.md §1) ──────────── */
@@ -58180,6 +58246,7 @@ ${owner}`, {
         cupSummer: [...this.cupSummer],
         ebugYear: this.ebugYear,
         cupTraditionsDone: this.cupTraditionsDone,
+        ...(this.cupNight ? { cupNight: structuredClone(this.cupNight) } : {}),
       },
       playoffStatBook: structuredClone(this.playoffStatBook),
       playoffStory: {
@@ -58509,6 +58576,7 @@ ${owner}`, {
       career.cupSummer = [...(hs?.cupSummer ?? [])]
       career.ebugYear = hs?.ebugYear ?? -1
       career.cupTraditionsDone = hs?.cupTraditionsDone ?? false
+      career.cupNight = hs?.cupNight ? structuredClone(hs.cupNight) : null
     }
     {
       // docs/PLAYOFFS.md: absent on saves from before the playoff overhaul.

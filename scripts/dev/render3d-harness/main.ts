@@ -312,6 +312,13 @@ if (q.has('pregame')) {
   Object.assign(window, { __show: show, __pregame: () => r.startPregame(show), __raycaster: () => new THREE.Raycaster() /* pregame-feet.mjs: the floor under a man */ })
   r.startPregame(show)
 }
+// ?after=series|won|lost[&won=away][&mvp=g][&show=<seed>]: what follows the last horn of a series (src/render3d/cup)
+if (q.has('after')) {
+  const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
+  const d = { home: dressed(home), away: dressed(away) }
+  const show = r.planAfterShow({ dressed: d, winner: (q.get('won') ?? 'home') as 'home', captains: { home: d.home[1]!, away: d.away[0]! }, seed: Number(q.get('show') ?? seed), colours: { home: [colors.home, 0xffffff], away: [colors.away, 0xffffff] }, ...(q.get('after') !== 'series' ? { cup: { ours: q.get('after') as 'won', lap: (q.get('won') === 'away' ? d.away : d.home).slice(4, 8), mvp: q.get('mvp') === 'g' ? { id: r.goalieIds()[q.get('won') === 'away' ? 'away' : 'home'], side: (q.get('won') ?? 'home') as 'home' } : { id: (q.get('won') === 'away' ? d.away : d.home)[2]!, side: (q.get('won') ?? 'home') as 'home' } } } : {}) })
+  Object.assign(window, { __show: show, __pregame: () => r.startAfterShow(show!) })
+}
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
 if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)

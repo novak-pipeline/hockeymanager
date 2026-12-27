@@ -19,6 +19,7 @@ import { MotionConfig } from 'framer-motion'
 import { generateLeague } from '@data/generate'
 import { Career } from '@engine/career/career'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
+import { afterGameTitle, endOfGame } from '@engine/story/afterGame'
 import { MatchViewer } from '../MatchViewer'
 import { MatchTimeline } from '@render2d'
 import { Rink3dRenderer } from '@render3d'
@@ -105,7 +106,7 @@ function Harness(): JSX.Element {
   ;(window as unknown as { __bcOpen: (on: boolean) => void }).__bcOpen = setOpen
   return (
     <div style={{ padding: 16, background: 'var(--bg0, #0b0e14)', minHeight: '100vh' }}>
-      {open && <MatchViewer game={game} broadcast={ctx} onClose={() => location.reload()}
+      {open && <MatchViewer game={game} broadcast={ctx} cupOnly={new URLSearchParams(location.search).get('after') === 'night'} onClose={() => { Object.assign(window, { __bcClosed: true }); setOpen(false) }}
         startAtAbsT={Number(new URLSearchParams(location.search).get('at') ?? 0)} />}
     </div>
   )

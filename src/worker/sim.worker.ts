@@ -316,6 +316,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markWrappedSeen':
       must().markWrappedSeen(req.year)
       return { id: req.id, type: 'ok' }
+    case 'getCupNight':
+      return { id: req.id, type: 'cupNight', night: must().getCupNight() }
+    case 'markCupNightSeen':
+      must().markCupNightSeen()
+      return { id: req.id, type: 'ok' }
     case 'getOffice':
       return { id: req.id, type: 'office', office: must().getOfficeView() }
     case 'markOfficeSeen': {

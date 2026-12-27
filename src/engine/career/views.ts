@@ -4756,6 +4756,8 @@ export interface CareerSnapshot {
     cupSummer: string[]
     ebugYear: number
     cupTraditionsDone: boolean
+    /** The night the Cup was won or lost, not watched yet. Additive. */
+    cupNight?: import('../story/afterGame').CupNight
   }
   /** docs/PLAYOFFS.md — the spring's series lines, previews sent, the one
    *  rivalry mail per series, and the memories our springs left. Optional/additive. */

@@ -373,6 +373,9 @@ export type WorkerRequestBody =
   | { type: 'getYearbook' }
   /** The GM watched or skipped the pending sequence. */
   | { type: 'markWrappedSeen'; year: number }
+  /** The night the Cup was won or lost, if it has not been watched (additive; render3d/cup). */
+  | { type: 'getCupNight' }
+  | { type: 'markCupNightSeen' }
   /* ── The Office (additive; docs/THE-OFFICE.md) ── */
   /** The GM's office: collectibles, slots, challenges, the room's state. */
   | { type: 'getOffice' }
@@ -899,6 +902,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'inbox'; inbox: InboxView }
   | { type: 'teamLegends'; legends: TeamLegendsView }
   | { type: 'wrapped'; wrapped: WrappedYear | null }
+  | { type: 'cupNight'; night: import('@engine/story/afterGame').CupNight | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
   | { type: 'office'; office: OfficeView }
   | { type: 'achievements'; achievements: AchievementsView }

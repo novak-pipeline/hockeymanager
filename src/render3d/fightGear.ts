@@ -4,7 +4,7 @@ import type { AthleteRig } from './athlete'
 import type { AthleteTemplate } from './gltfAthlete'
 import { BONE_NAMES } from './athlete'
 import { handSkin } from './handSkin'
-import { shortHand } from './officialHands'
+import { shortHand, type Fingers } from './officialHands'
 import { rigSection } from './rigSections'
 import { snugCuffs } from './swing'
 import type { WholeTex } from './wholeSkater'
@@ -26,8 +26,8 @@ type Follows = { follow?: { names: string[]; joints: Array<[number, number, numb
 export const wearsWhole = (rig: AthleteRig): boolean => !!(rig.mesh.skeleton as Follows).follow
 
 /** Both fists in one mesh, where his gloves are in his bind pose, each hung on HIS hand: they go where the gloves went, to the inch. */
-export function fistsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeometry {
-  const shape = shortHand('fist'), P = shape.getAttribute('position'), N = shape.getAttribute('normal'), C = shape.getAttribute('color'), n = P.count
+export function fistsOn(f: NonNullable<Follows['follow']>, hand: Fingers = 'fist'): THREE.BufferGeometry {
+  const shape = shortHand(hand), P = shape.getAttribute('position'), N = shape.getAttribute('normal'), C = shape.getAttribute('color'), n = P.count
   const pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), col = new Float32Array(n * 6), own = new Float32Array(n * 8), bone = new Uint16Array(n * 8), weight = new Float32Array(n * 8)
   const v = new THREE.Vector3(), M = new THREE.Matrix4(), S = new THREE.Matrix4()
   ;(['Left', 'Right'] as const).forEach((side, s) => {
@@ -95,7 +95,7 @@ export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeome
   g.setIndex(index)
   return g
 }
-const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; arms: THREE.BufferGeometry | null }>()
+const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; soft?: THREE.BufferGeometry; arms: THREE.BufferGeometry | null }>()
 
 /** His gloves off, fists on (or back). Made once a man; everything goes back exactly as it was. */
 export function bareFists(rig: AthleteRig, on: boolean): void {
@@ -126,10 +126,19 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
     }
     had.set(rig, (b = { gloved: rig.mesh.geometry, cut: rigSection(rig, false), fists, skin }))
   }
+  if (on) b.fists.geometry = shapes.get((rig.mesh.skeleton as Follows).follow!)!.fists
   b.skin.color.setHex(rig.skin)
   rig.mesh.geometry = on ? b.cut : b.gloved
   b.fists.visible = on
   snugCuffs(rig, on ? CUFF : 0)
+}
+
+/** His bare hands closed, or half open (after a game: cup/). Nothing while his gloves are on. */
+export function closeHands(rig: AthleteRig, closed: boolean): void {
+  const b = had.get(rig)
+  if (!b?.fists.visible) return
+  const f = (rig.mesh.skeleton as Follows).follow!, shape = shapes.get(f)!
+  b.fists.geometry = closed ? shape.fists : (shape.soft ??= fistsOn(f, 'soft'))
 }
 
 const GLOVE = /Arm|Hand|Index|Middle|Ring|Little|Thumb/

@@ -397,6 +397,15 @@ export class SimClient {
     return this.send({ type: 'markWrappedSeen', year })
   }
 
+  /** The Cup night not watched yet (null = none). */
+  getCupNight(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCupNight' })
+  }
+
+  markCupNightSeen(): Promise<WorkerResponse> {
+    return this.send({ type: 'markCupNightSeen' })
+  }
+
   /** The Office (docs/THE-OFFICE.md): collectibles, challenges, the room's state. */
   getOffice(): Promise<WorkerResponse> {
     return this.send({ type: 'getOffice' })
