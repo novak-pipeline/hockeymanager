@@ -344,6 +344,9 @@ function wrap(g: CanvasRenderingContext2D, text: string, maxW: number): string[]
 function fitText(g: CanvasRenderingContext2D, text: string, font: (px: number) => string, maxW: number, px: number): number {
   let s = px
   g.font = font(s)
+  // a line's width goes with its size: step straight to just above the size that fits, then down as before
+  const w = g.measureText(text).width
+  if (w > maxW) { s = Math.max(Math.min(s, 10), s - 2 * Math.max(0, Math.floor((s * (1 - maxW / w)) / 2) - 2)); g.font = font(s) }
   while (g.measureText(text).width > maxW && s > 8) { s -= 2; g.font = font(s) }
   return s
 }

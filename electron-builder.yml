@@ -50,7 +50,7 @@ extraResources:
   # the room (baked by day and in the evening), then the things that stand in it
   - from: K:/office-lab/export-r5
     to: art/office
-    filter: [office.glb, manifest.json, 'env_*.hdr', 'lm_*.webp', probes/*.hdr]
+    filter: [office.glb, office_first.bin, manifest.json, 'env_*.hdr', 'lm_*.webp', probes/*.hdr]
   - from: K:/office-lab/export
     to: art/office
     filter: [office_items.glb]

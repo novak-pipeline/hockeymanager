@@ -49,6 +49,8 @@ const STEPS = [
       '--webp-quality', opt('--webp-quality', '90'), '--probe-samples', opt('--probe-samples', '192'),
     ]),
   },
+  // small copies of the pictures for a door opened early; after every export (they carry the .glb's size)
+  { name: 'first', skipIf: null, run: () => py('first_look.py', [join(LAB, 'export-r5'), join(LAB, 'export')]) },
   // re-export the GLB from office_baked.blend without re-baking (the bake step already exports)
   { name: 'export', manual: true, skipIf: null, run: () => bl(join(LAB, 'office_baked.blend'), 'export_glb.py', ['--webp-quality', opt('--webp-quality', '90')]) },
 ]
@@ -66,7 +68,7 @@ function sh(cmd, argv) {
   }
   return out
 }
-const py = (script) => sh(PYTHON, ['-I', join(here, script)])
+const py = (script, argv = []) => sh(PYTHON, ['-I', join(here, script), ...argv])
 function bl(blend, script, extra) {
   if (!blender) throw new Error('Blender not found. Set BLENDER=/path/to/blender (5.1+).')
   const pre = blend ? ['-b', blend] : ['-b', '--factory-startup']

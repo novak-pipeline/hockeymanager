@@ -9,6 +9,7 @@
  * blob: for fetch and images), so re-entering the office does not re-read 30 MB from disk.
  */
 import type { OfficeLightFiles, OfficeManifest } from '@render3d/office/officeViewer'
+import { readFirstLook, type FirstLook } from './firstLook'
 import type { OfficeLight } from '@render3d/office/officeMood'
 
 interface OfficeBridge {
@@ -30,6 +31,8 @@ export interface OfficeArt {
   lightFiles?: (light: OfficeLight) => Promise<OfficeLightFiles>
   /** the item library (scripts/blender/office/build_items.py); absent on older art builds */
   itemsUrl?: string
+  /** small copies of the pictures, for a door opened before the room is ready; empty on older art builds */
+  firstLook?: FirstLook
 }
 
 export type OfficeArtStatus = 'ready' | 'missing' | 'noBridge'
@@ -58,7 +61,7 @@ export function loadOfficeArt(): Promise<OfficeArt | null> {
   cached ??= (async () => {
     const b = bridge()
     if (!b) return null
-    const [mBytes, glb, items] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_items.glb')])
+    const [mBytes, glb, items, first] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_items.glb'), b.file('office_first.bin')])
     if (!mBytes || !glb) return null
     const manifest = JSON.parse(new TextDecoder().decode(mBytes)) as OfficeManifest
     const ids = Object.keys(manifest.probes ?? {}).filter((id) => /^[a-z0-9_]{1,40}$/.test(id))
@@ -73,6 +76,7 @@ export function loadOfficeArt(): Promise<OfficeArt | null> {
     const base = {
       manifest,
       glbUrl: toUrl(glb, 'model/gltf-binary'),
+      firstLook: readFirstLook(first, { room: glb.byteLength, items: items?.byteLength ?? 0 }),
       ...(items ? { itemsUrl: toUrl(items, 'model/gltf-binary') } : {}),
     }
     if (!manifest.states) {

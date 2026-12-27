@@ -16,6 +16,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { cardMaterial } from '../people'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { blenderToThree, glideAt, glideDuration, shotToThree, verticalFov, type OfficeShot, type OfficeShotName, type Vec3 } from './officeGlide'
@@ -108,7 +109,12 @@ export interface OfficeViewerOptions {
    * The club's real arena through the window (the match renderer's arena at true scale, real
    * parallax). Absent = the baked matte painting (the Phase 1 look).
    */
-  windowArena?: { colors: { home: number; away: number }; art: ArenaArt | null }
+  windowArena?: { colors: { home: number; away: number }; art: ArenaArt | null; level?: number }
+  /** Waited on between the steps of opening the room. Made ahead of time, it takes its turns when the game is idle; absent = no waiting. */
+  pace?: () => Promise<void>
+  /** True once somebody stands at the door: the pictures not unpacked yet come as their small copies, and settle() brings the full ones. */
+  hurry?: () => boolean
+  firstLook?: { room?: Array<Uint8Array | null>; items?: Array<Uint8Array | null> }
   /** The item library (office_items.glb, build_items.py). Absent = the procedural kit, no puck case. */
   itemsUrl?: string
 }
@@ -262,7 +268,9 @@ export class OfficeViewer {
 
   private constructor(readonly host: HTMLElement, private opts: OfficeViewerOptions) {
     this.look = { ...DEFAULT_LOOK, ...opts.look }
+    this.windowLevel = opts.windowArena?.level ?? 1
     this.renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: opts.preserveDrawingBuffer ?? false, powerPreference: 'high-performance' })
+    this.renderer.debug.checkShaderErrors = false // asking the driver for its error log stops the window until the program is built
     this.renderer.setPixelRatio(opts.pixelRatio ?? Math.min(2, window.devicePixelRatio || 1))
     this.renderer.setSize(opts.width, opts.height)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -280,8 +288,7 @@ export class OfficeViewer {
 
   static async create(host: HTMLElement, opts: OfficeViewerOptions): Promise<OfficeViewer> {
     const v = new OfficeViewer(host, opts)
-    await v.load()
-    v.buildPost()
+    try { await v.load() } catch (e) { v.dispose(); throw e }
     v.buildHotspots()
     return v
   }
@@ -290,12 +297,43 @@ export class OfficeViewer {
     const t0 = performance.now()
     const states = this.opts.manifest.states
     this.lightNow = this.opts.light && states?.[this.opts.light] ? this.opts.light : 'day'
-    const lightFiles = states && this.opts.lightFiles ? this.opts.lightFiles(this.lightNow) : null
-    const [gltf, items] = await Promise.all([
-      new GLTFLoader().loadAsync(this.opts.glbUrl),
-      this.opts.itemsUrl ? new GLTFLoader().loadAsync(this.opts.itemsUrl).catch(() => null) : Promise.resolve(null),
+    // the models, the lightmaps and the panoramas are unpacked side by side, and the bowl is built while they are
+    const light = states && this.opts.lightFiles ? this.opts.lightFiles(this.lightNow).then((f) => this.decodeLight(f)) : null
+    light?.catch(() => undefined)
+    const models = Promise.all([
+      this.roomLoader('room').loadAsync(this.opts.glbUrl),
+      this.opts.itemsUrl ? this.roomLoader('items').loadAsync(this.opts.itemsUrl).catch(() => null) : Promise.resolve(null),
     ])
+    models.catch(() => undefined)
+    await this.pace()
+    const tw = performance.now()
+    // (the seats first and the people a step later: together they stopped the page for half a second)
+    const level = this.windowLevel
+    this.windowLevel = Math.min(level, 0.55)
+    if (this.opts.windowArena) this.buildWindow(this.opts.windowArena)
+    this.timings.arena = performance.now() - tw
+    this.buildPost()
+    const post = this.compilePost(), fans = this.opts.windowArena?.art?.people?.people.length
+    if (fans) this.cardPaint = cardMaterial(fans)
+    const cards = this.cardPaint ? this.compileSeen(NOTHING, this.camera, [], [new THREE.Mesh(new THREE.BufferGeometry(), this.cardPaint)]) : null
+    if (this.windowView) {
+      await this.pace()
+      await cards
+      await this.drained()
+      this.windowLevel = level
+      this.windowView.setState({ level }) // (a full house walks in)
+      await this.pace()
+      this.windowView.sync(this.camera)
+      this.arenaReady = this.compileSeen(this.windowView.scene, this.windowView.camera, [GLASS_CLIP])
+      this.arenaReady.catch(() => undefined)
+    }
+    this.windowLevel = level
+    await post
+    await this.drained()
+    this.dryRun()
+    const [gltf, items] = await models
     this.timings.models = performance.now() - t0
+    await this.pace()
     if (items) this.lib = itemLibrary(items.scene)
     this.scene.background = new THREE.Color(0x050506)
     gltf.scene.traverse((o) => {
@@ -327,9 +365,7 @@ export class OfficeViewer {
     })
     this.scene.add(gltf.scene)
     this.room = gltf.scene
-    const tw = performance.now()
-    if (this.opts.windowArena) this.buildWindow(this.opts.windowArena)
-    this.timings.arena = performance.now() - tw
+    if (this.windowView) this.glazeWindow()
     if (states) this.buildStreet(this.opts.city ?? '')
     // The shelf LED strips are 9 mm tall: from the desk they land on a single pixel row and stair-step
     // into dashes along their slight slope. Draw them ~16 mm (top edge kept tight under the shelf) so
@@ -346,7 +382,7 @@ export class OfficeViewer {
     for (const sl of this.opts.manifest.slots ?? []) this.slotDefs.set(sl.id, sl)
     if (this.lib?.has('case_bay')) for (const sl of this.caseSlots()) this.slotDefs.set(sl.id, sl)
     const tl = performance.now()
-    if (lightFiles) await this.applyLightFiles(await lightFiles)
+    if (light) await this.applyLight(await light)
     else {
       if (this.opts.envUrl) await this.readEnv(this.opts.envUrl)
       await this.readProbes(this.opts.probeUrls ?? {})
@@ -362,26 +398,31 @@ export class OfficeViewer {
   }
 
   private async readEnv(url: string): Promise<void> {
-    const hdr = await new HDRLoader().loadAsync(url)
+    this.setEnv(await new HDRLoader().loadAsync(url), new THREE.PMREMGenerator(this.renderer))
+  }
+  private setEnv(hdr: THREE.DataTexture, pmrem: THREE.PMREMGenerator): void {
     hdr.mapping = THREE.EquirectangularReflectionMapping
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
     ;(this.scene.environment as THREE.Texture | null)?.dispose()
     this.scene.environment = pmrem.fromEquirectangular(hdr).texture
     hdr.dispose(); pmrem.dispose()
   }
 
   /** The per-slot light probes: a small equirect of the baked room from where each item will stand. */
-  private async readProbes(urls: Record<string, string>): Promise<void> {
-    if (!Object.keys(urls).length) return
+  private async readProbes(urls: Record<string, string>): Promise<void> { await this.setProbes(await this.decodeProbes(urls)) }
+  private decodeProbes(urls: Record<string, string>): Promise<Array<readonly [string, THREE.DataTexture] | null>> {
     const loader = new HDRLoader()
-    const read = await Promise.all(Object.entries(urls).map(async ([id, url]) => {
+    return Promise.all(Object.entries(urls).map(async ([id, url]) => {
       try { return [id, await loader.loadAsync(url)] as const } catch { return null } // a missing probe falls back to the room panorama
     }))
+  }
+  private async setProbes(read: Array<readonly [string, THREE.DataTexture] | null>): Promise<void> {
+    if (!read.length) return
     const pm = new THREE.PMREMGenerator(this.renderer)
     const old = [...this.probeEnv.values()]
     this.probeEnv.clear()
     for (const r of read) {
       if (!r) continue
+      await this.pace()
       r[1].mapping = THREE.EquirectangularReflectionMapping
       this.probeEnv.set(r[0], pm.fromEquirectangular(r[1]).texture)
       r[1].dispose()
@@ -399,17 +440,24 @@ export class OfficeViewer {
     this.batchDue = true
   }
 
-  private async applyLightFiles(f: OfficeLightFiles): Promise<void> {
+  private async decodeLight(f: OfficeLightFiles): Promise<DecodedLight> {
     const loader = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-    const [maps] = await Promise.all([
+    const [maps, env, probes] = await Promise.all([
       Promise.all(Object.entries(f.lm).map(async ([g, url]) => {
         const t = new THREE.Texture(await loader.loadAsync(url))
         t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; t.needsUpdate = true
         return [g, t] as const
       })),
-      this.readEnv(f.envUrl),
-      this.readProbes(f.probeUrls),
+      new HDRLoader().loadAsync(f.envUrl),
+      this.decodeProbes(f.probeUrls),
     ])
+    return { maps, env, probes }
+  }
+
+  private async applyLight({ maps, env: panorama, probes }: DecodedLight): Promise<void> {
+    await this.pace()
+    this.setEnv(panorama, new THREE.PMREMGenerator(this.renderer))
+    await this.setProbes(probes)
     const scale = this.opts.manifest.states?.[this.lightNow]?.scale ?? {}
     const old = new Set<THREE.Texture>()
     for (const e of this.lmMats) {
@@ -434,7 +482,7 @@ export class OfficeViewer {
   async setMood(m: OfficeMood): Promise<void> {
     if (m.light !== this.lightNow && this.opts.manifest.states?.[m.light] && this.opts.lightFiles) {
       this.lightNow = m.light
-      await this.applyLightFiles(await this.opts.lightFiles(m.light))
+      await this.applyLight(await this.decodeLight(await this.opts.lightFiles(m.light)))
     }
     this.city?.setMood(m)
     const sunny = m.sun > 0 && !!this.sun
@@ -554,6 +602,12 @@ export class OfficeViewer {
    */
   private buildWindow(w: NonNullable<OfficeViewerOptions['windowArena']>): void {
     this.windowView = new OfficeWindowArena(this.renderer, w.colors, w.art)
+    this.windowView.setState({ level: Math.min(this.windowLevel, 0.55) })
+    this.windowView.setBrightness(this.look.window)
+  }
+
+  /** The room's side of the glass: the painted view goes, the panes come. */
+  private glazeWindow(): void {
     for (const m of this.matteMeshes) m.visible = false
     this.scene.background = null
     const tint = new THREE.MeshBasicMaterial({ name: 'glass_tint', color: 0x1c2624, transparent: true, opacity: 0.16, depthWrite: false })
@@ -1112,20 +1166,19 @@ export class OfficeViewer {
   /** Round 5 art has the lounge wall, the coffee table and the desk corner these stand on. */
   private get dressed(): boolean { return !!this.opts.manifest.states }
 
-  /** The framed sweater on the lounge wall: the newest retired number, else the captain's. */
+  /** The framed sweater on the lounge wall: the newest retired number, else the captain's, else the club's own with its crest. */
   setSweater(j: { number: number; name: string; why: 'retired' | 'captain' } | null): void {
     if (!this.dressed || !this.club) return
-    if (!j) { this.setDecor('sweater', null, 'wall_s'); return }
     const W = 0.86, H = 0.96, D = 0.06
     const g = new THREE.Group()
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m }
     for (const [w, h, x, y] of [[W, 0.03, 0, H / 2 - 0.015], [W, 0.03, 0, -H / 2 + 0.015], [0.03, H - 0.06, -W / 2 + 0.015, 0], [0.03, H - 0.06, W / 2 - 0.015, 0]] as const) add(new THREE.BoxGeometry(w, h, D), this.kit.blackFrame, x, y, D / 2)
-    const last = j.name.trim().split(/\s+/).pop() ?? j.name
-    const cloth = sweaterTexture({ number: String(j.number), name: last }, this.club)
+    const last = j ? j.name.trim().split(/\s+/).pop() ?? j.name : ''
+    const cloth = sweaterTexture({ number: j ? String(j.number) : '', name: last }, this.club, this.crest)
     // the case has its own small light over the cloth, as framed sweaters do
     add(new THREE.PlaneGeometry(W - 0.06, H - 0.06), new THREE.MeshStandardMaterial({ map: cloth, roughness: 0.85, emissive: 0xffffff, emissiveMap: cloth, emissiveIntensity: 0.22 }), 0, 0, 0.018)
     add(new THREE.PlaneGeometry(W - 0.06, H - 0.06), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.04, transparent: true, opacity: 0.05, depthWrite: false, envMapIntensity: 0.8 }), 0, 0, D - 0.006)
-    const pl = engravedPlate(`${j.why === 'retired' ? 'NUMBER RETIRED' : 'CAPTAIN'} · ${j.name.toUpperCase()}`, 0.24 / 0.036); pl.flipY = true
+    const pl = engravedPlate(j ? `${j.why === 'retired' ? 'NUMBER RETIRED' : 'CAPTAIN'} · ${j.name.toUpperCase()}` : this.club.name.toUpperCase(), 0.24 / 0.036); pl.flipY = true
     add(new THREE.BoxGeometry(0.24, 0.036, 0.003), new THREE.MeshStandardMaterial({ map: pl, roughness: 0.3, metalness: 0.75 }), 0, -H / 2 + 0.062, 0.024)
     // the lounge wall faces the desk: a frame's front (+z) turns to look that way
     g.position.set(...blenderToThree([-0.33, -2.998, 1.58])); g.rotation.y = Math.PI
@@ -1272,24 +1325,197 @@ export class OfficeViewer {
    */
   async warm(): Promise<void> {
     const t0 = performance.now()
-    const r = this.renderer
-    // a program is made for the target it draws to: the composer's, not the screen's
-    r.setRenderTarget(this.composer.readBuffer)
-    const jobs: Promise<unknown>[] = [r.compileAsync(this.scene, this.camera)]
-    if (this.windowView) {
-      const prev = r.clippingPlanes
-      r.clippingPlanes = [GLASS_CLIP]
-      jobs.push(r.compileAsync(this.windowView.scene, this.windowView.camera))
-      r.clippingPlanes = prev
-    }
-    r.setRenderTarget(null)
-    await Promise.all(jobs)
+    this.joinStill()
+    await Promise.all([this.compileSeen(this.scene, this.camera), this.arenaReady])
     this.timings.shaders = performance.now() - t0
     const t1 = performance.now()
-    const home = this.shotName
-    for (const s of ['lounge', home] as OfficeShotName[]) if (this.hasShot(s)) { this.setShot(s); this.frame(); await new Promise((d) => setTimeout(d, 0)) }
+    if (this.opts.pace) await this.uploadTextures(this.seenFrom(this.scene, this.camera))
+    this.timings.textures = performance.now() - t1
+    this.timings.madeAhead = this.renderer.info.programs?.length ?? 0
+    await this.drained()
+    this.frame()
     this.timings.firstFrames = performance.now() - t1
-    this.timings.programs = r.info.programs?.length ?? 0
+    this.timings.programs = this.renderer.info.programs?.length ?? 0
+  }
+
+  private settling = false
+  /**
+   * What the opening view did not need, made ready behind it (or while the room waits to be opened), so the first walk to
+   * the lounge does not stop to build something. A texture or a program at a time, when the game is idle.
+   */
+  async settle(): Promise<void> {
+    if (this.settling) return
+    this.settling = true
+    try {
+      await this.sharpen()
+      this.joinStill()
+      const all = this.seenFrom(this.scene, null)
+      await this.compileSeen(this.scene, this.camera, [], all)
+      if (this.windowView) await this.compileSeen(this.windowView.scene, this.windowView.camera, [GLASS_CLIP], this.seenFrom(this.windowView.scene, null))
+      await this.uploadTextures(all)
+      await this.pace()
+      if (this.gone || this.glide || !this.hasShot('lounge')) return
+      // drawn and drawn over at once: nobody sees it, the walls behind the camera are on the card
+      const home = this.shotName, head = { ...this.head }
+      this.setShot('lounge'); this.frame(); this.setShot(home); this.head = head; this.applyShot(this.current); this.frame()
+      this.timings.settledPrograms = this.renderer.info.programs?.length ?? 0
+    } finally { this.settling = false }
+  }
+
+  /** The programs of the picture's finish (contact shadow, bloom, grade): the same for every room, so made while its files unpack. */
+  private compilePost(): Promise<void> {
+    const quad = new THREE.PlaneGeometry(2, 2), mats = new Set<THREE.Material>()
+    for (const p of this.composer.passes) for (const v of (Object.values(p) as unknown[]).flat()) if ((v as THREE.Material | null)?.isMaterial) mats.add(v as THREE.Material)
+    return this.compileSeen(NOTHING, this.camera, [], [...mats].map((m) => new THREE.Mesh(quad, m)))
+  }
+
+  /** One picture of two small boxes and a sun: whatever else the first real frame would stop to build (the shadow's own programs) is built here. */
+  private dryRun(): void {
+    const g = new THREE.Group(), sun = new THREE.DirectionalLight(0xffffff, 1), box = new THREE.BoxGeometry(0.1, 0.1, 0.1)
+    for (const side of [THREE.FrontSide, THREE.DoubleSide]) { const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ side })); m.castShadow = true; m.frustumCulled = false; g.add(m) }
+    sun.castShadow = true; sun.shadow.mapSize.set(16, 16)
+    g.add(sun)
+    const map = this.renderer.shadowMap, arena = this.arenaPass?.enabled
+    if (this.opts.manifest.states) { map.enabled = true; map.type = THREE.PCFShadowMap; map.autoUpdate = false; map.needsUpdate = true }
+    if (this.arenaPass) this.arenaPass.enabled = false
+    this.scene.add(g)
+    this.composer.render()
+    this.scene.remove(g)
+    if (this.arenaPass) this.arenaPass.enabled = arena ?? true
+    sun.shadow.dispose(); sun.dispose(); box.dispose()
+  }
+
+  /** Kept while the room stands: the program that paints the far crowd stays built for the day the house fills. */
+  private cardPaint: THREE.Material | null = null
+  private gone = false
+  private arenaReady: Promise<void> = Promise.resolve()
+  /**
+   * A turn, once the graphics card has done what it was given. The first use of a program asks the card a question, and the
+   * page stands still until everything queued before it is finished: here it waits without holding the page.
+   */
+  private async drained(): Promise<void> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext, mark = this.opts.hurry?.() === false ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null
+    if (mark) {
+      gl.flush()
+      for (let i = 0; i < 200 && !this.gone && !this.opts.hurry?.() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED; i++) await new Promise((r) => setTimeout(r, 16))
+      gl.deleteSync(mark)
+    }
+    await this.pace()
+  }
+  private pace(): Promise<void> { return this.opts.pace?.() ?? Promise.resolve() }
+
+  /** The meshes a camera would draw; no camera: every one that is not hidden, wherever it stands. */
+  private seenFrom(scene: THREE.Scene, camera: THREE.PerspectiveCamera | null): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [], f = new THREE.Frustum()
+    scene.updateMatrixWorld()
+    if (camera) { camera.updateMatrixWorld(); f.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)) }
+    scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh
+      if (!(m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as unknown as THREE.Sprite).isSprite) || !m.material || !m.layers.test(this.camera.layers)) return
+      if (!Array.isArray(m.material) && !m.material.visible) return
+      if (!camera || !m.frustumCulled || !m.isMesh || f.intersectsObject(m)) out.push(m)
+    })
+    return out
+  }
+
+  /**
+   * The programs for what is seen, built side by side by the driver while the page goes on. three's own compile takes the
+   * whole scene, hidden things too, and does not hear of clipping planes until something has been drawn with them: the bowl
+   * was built twice, the second time in the first frame, one program after the other.
+   */
+  private async compileSeen(scene: THREE.Scene, camera: THREE.PerspectiveCamera, planes: THREE.Plane[] = [], meshes = this.seenFrom(scene, camera)): Promise<void> {
+    if (!meshes.length) return
+    const r = this.renderer, prev = r.clippingPlanes, list = { traverse: (f: (o: THREE.Object3D) => void) => meshes.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene
+    // a program is made for the target it draws to: the composer's, not the screen's
+    r.setRenderTarget(this.composer.readBuffer)
+    r.clippingPlanes = planes
+    r.render(NOTHING, camera)
+    const done = r.compileAsync(list, camera, scene)
+    r.clippingPlanes = prev
+    r.setRenderTarget(null)
+    await done
+  }
+
+  /** Pictures shown as their small copies for now, and how to get the full ones. */
+  private small = new Map<THREE.Source<unknown>, () => Promise<ImageBitmap>>()
+
+  /**
+   * A model loader that unpacks a file's pictures straight from its bytes: three gives each a temporary address first, and
+   * ninety of those stopped the page for most of a second. With somebody at the door it takes the small copies.
+   */
+  private roomLoader(file: 'room' | 'items'): GLTFLoader {
+    return new GLTFLoader().register((parser) => {
+      interface Source { bufferView?: number; mimeType?: string }
+      const p = parser as unknown as { json: { images?: Source[] }; sourceCache: Record<number, Promise<THREE.Texture>>; loadImageSource(i: number, loader: unknown): Promise<THREE.Texture>; getDependency(t: string, i: number): Promise<ArrayBuffer> }
+      const usual = p.loadImageSource.bind(p)
+      p.loadImageSource = (i, loader) => {
+        const def = p.json.images?.[i], view = def?.bufferView
+        if (i in p.sourceCache || view === undefined || typeof createImageBitmap === 'undefined') return usual(i, loader)
+        const unpack = (bytes: BlobPart, type = def?.mimeType ?? ''): Promise<ImageBitmap> => createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+        const full = (): Promise<ImageBitmap> => p.getDependency('bufferView', view).then((b) => unpack(b))
+        const copy = this.opts.hurry?.() ? this.opts.firstLook?.[file]?.[i] : null
+        return p.sourceCache[i] = (copy ? unpack(copy as unknown as BlobPart, 'image/webp') : full()).then((bitmap) => {
+          const t = new THREE.Texture(bitmap)
+          t.needsUpdate = true; t.userData.mimeType = def?.mimeType
+          if (copy) this.small.set(t.source, full)
+          return t
+        })
+      }
+      return { name: 'office_bitmaps' }
+    })
+  }
+
+  /** The full pictures in place of the small copies the room was first shown in: what is on the screen first, one a turn. */
+  private async sharpen(): Promise<void> {
+    if (!this.small.size) return
+    const worn = new Map<THREE.Source<unknown>, Set<THREE.Texture>>()
+    for (const m of [...this.seenFrom(this.scene, this.camera), ...this.seenFrom(this.scene, null)]) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) for (const v of Object.values(mat) as unknown[]) {
+      const t = v as THREE.Texture | null
+      if (!t?.isTexture || !this.small.has(t.source)) continue
+      let set = worn.get(t.source); if (!set) worn.set(t.source, set = new Set())
+      set.add(t)
+    }
+    // (a picture nothing wears yet, an item still in the library, comes last: it may be put up tomorrow)
+    for (const s of this.small.keys()) if (!worn.has(s)) worn.set(s, new Set())
+    const todo = [...worn], open = todo.slice(0, 4).map(([s]) => this.small.get(s)!())
+    for (let i = 0; i < todo.length; i++) {
+      const [source, textures] = todo[i]!
+      const bitmap = await open[i]!
+      if (i + 4 < todo.length) { const next = this.small.get(todo[i + 4]![0])!(); next.catch(() => undefined); open.push(next) }
+      do await nextFrame(); while (this.glide && !this.gone) // (not in the middle of a walk)
+      await this.pace()
+      if (this.gone) return
+      const was = source.data as ImageBitmap
+      // the card's copy has a fixed size: it is given back before the larger one goes up, all in one step
+      for (const t of textures) t.dispose()
+      source.data = bitmap
+      source.needsUpdate = true
+      for (const t of textures) this.renderer.initTexture(t)
+      this.small.delete(source)
+      was.close()
+    }
+    this.restSig = '' // (a room at rest draws again)
+  }
+
+  /** Put the pictures these meshes wear on the graphics card, one a turn. */
+  private async uploadTextures(meshes: THREE.Mesh[]): Promise<void> {
+    const seen = new Set<THREE.Texture>()
+    for (const m of meshes) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) for (const t of Object.values(mat) as unknown[]) {
+      const tex = t as THREE.Texture | null
+      if (tex?.isTexture && tex.image && !tex.isRenderTargetTexture) seen.add(tex)
+    }
+    for (const t of seen) {
+      await this.pace()
+      if (this.gone) return
+      this.renderer.initTexture(t)
+    }
+  }
+
+  /** Join what stands still (officeBatch.ts), if anything was put up or taken down since. */
+  private joinStill(): void {
+    if (!this.batchDue) return
+    this.batchDue = false
+    batchStill([this.itemRoot, this.dressRoot, this.plateOverlays], this.batches)
   }
 
   private restSig = ''
@@ -1328,7 +1554,7 @@ export class OfficeViewer {
       }
     }
     // not in the middle of a move: joining the wall takes a few hundredths of a second
-    if (this.batchDue && !this.glide) { this.batchDue = false; batchStill([this.itemRoot, this.dressRoot, this.plateOverlays], this.batches) }
+    if (!this.glide) this.joinStill()
     this.sway.x += (this.sway.wantX - this.sway.x) * 0.06
     this.sway.y += (this.sway.wantY - this.sway.y) * 0.06
     if (!g && Math.abs(this.sway.x - this.swayDrawn.x) + Math.abs(this.sway.y - this.swayDrawn.y) > 1e-5) { this.applyShot(this.current); this.swayDrawn = { x: this.sway.x, y: this.sway.y } }
@@ -1376,6 +1602,7 @@ export class OfficeViewer {
   }
 
   resize(width: number, height: number): void {
+    if (width === this.opts.width && height === this.opts.height) return
     this.opts.width = width; this.opts.height = height
     this.renderer.setSize(width, height)
     this.composer.setSize(width, height)
@@ -1384,6 +1611,7 @@ export class OfficeViewer {
   }
 
   dispose(): void {
+    this.gone = true
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
@@ -1395,6 +1623,7 @@ export class OfficeViewer {
       }
     })
     for (const t of this.probeEnv.values()) t.dispose()
+    this.cardPaint?.dispose()
     this.windowView?.dispose()
     this.city?.dispose()
     this.sun?.shadow.dispose()
@@ -1428,6 +1657,14 @@ function glassSmudgeTexture(): THREE.CanvasTexture {
   t.repeat.set(3, 1.5)
   return t
 }
+
+/** One picture a frame, so the camera can move while they arrive (a hidden page has no frames: a timer then). */
+function nextFrame(): Promise<void> { return new Promise((r) => { if (document.hidden) setTimeout(r, 16); else requestAnimationFrame(() => r()) }) }
+
+/** An empty scene: drawing it tells the renderer which clipping planes are in force. */
+const NOTHING = new THREE.Scene()
+
+interface DecodedLight { maps: ReadonlyArray<readonly [string, THREE.Texture]>; env: THREE.DataTexture; probes: Array<readonly [string, THREE.DataTexture] | null> }
 
 /** A render pass drawn with global clipping planes (the arena: nothing on the room's side of the glass). */
 class ClippedRenderPass extends RenderPass {

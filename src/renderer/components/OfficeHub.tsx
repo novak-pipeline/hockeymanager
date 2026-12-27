@@ -38,6 +38,7 @@ import { fmtDate } from './format'
 import { toast } from './store'
 import { clubLogoUrl, useClubIdentity } from './Crest'
 import { useA11y } from '../lib/accessibility'
+import { takeTurn } from '../lib/idlePace'
 import { CardBinder } from './cards/CardBinder'
 import { titleYear } from '@engine/shared/seasonLabel'
 
@@ -90,6 +91,8 @@ export function OfficeHub(props: {
   onNavigate: (screen: ScreenId, params?: NavParams) => void
   /** someone is on the line and the GM picked up in the office: release the call overlay */
   onTakeCall: () => void
+  /** The game is not working (no day being played, no match on): a room nobody is in may use the time. */
+  quiet: boolean
 }): JSX.Element {
   const client = useClient()
   const hostRef = useRef<HTMLDivElement>(null)
@@ -115,17 +118,25 @@ export function OfficeHub(props: {
   const a11y = useA11y()
   const still = a11y.reducedMotion || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 
-  const { data: office, refetch: refetchOffice } = useScreenData<OfficeView>(() => client.getOffice(), (r) => (r.type === 'office' ? r.office : null))
+  // a room nobody is in sleeps while the game works, and reads the career again a moment after it is done
+  const [calm, setCalm] = useState(true)
+  useEffect(() => {
+    if (!props.quiet) { setCalm(false); return }
+    const id = window.setTimeout(() => setCalm(true), 2500)
+    return () => clearTimeout(id)
+  }, [props.quiet])
+  const asleep = !props.active && !(props.quiet && calm)
+  const { data: office, refetch: refetchOffice } = useScreenData<OfficeView>(() => client.getOffice(), (r) => (r.type === 'office' ? r.office : null), asleep)
   const refetchRef = useRef(refetchOffice)
   refetchRef.current = refetchOffice
   // the same callers the phone overlay ranks — the office only changes where the ring is heard
-  const { data: inbox } = useScreenData<InboxView>(() => client.getInbox(), (r) => (r.type === 'inbox' ? r.inbox : null))
-  const { data: ownerReq } = useScreenData<OwnerRequestView | null>(() => client.getOwnerRequest(), (r) => (r.type === 'ownerRequest' ? r.ownerRequest : null))
-  const { data: staff } = useScreenData<StaffView>(() => client.getTeamStaff(), (r) => (r.type === 'teamStaff' ? r.staff : null))
-  const { data: trades } = useScreenData<TradesView>(() => client.getTrades(), (r) => (r.type === 'trades' ? r.trades : null))
+  const { data: inbox } = useScreenData<InboxView>(() => client.getInbox(), (r) => (r.type === 'inbox' ? r.inbox : null), asleep)
+  const { data: ownerReq } = useScreenData<OwnerRequestView | null>(() => client.getOwnerRequest(), (r) => (r.type === 'ownerRequest' ? r.ownerRequest : null), asleep)
+  const { data: staff } = useScreenData<StaffView>(() => client.getTeamStaff(), (r) => (r.type === 'teamStaff' ? r.staff : null), asleep)
+  const { data: trades } = useScreenData<TradesView>(() => client.getTrades(), (r) => (r.type === 'trades' ? r.trades : null), asleep)
   // the whiteboard on the door wall carries the club's current lines
-  const { data: tactics } = useScreenData<TacticsView>(() => client.getTactics(), (r) => (r.type === 'tactics' ? r.tactics : null))
-  const { data: phone } = useScreenData<PhoneView>(() => client.getPhone(), (r) => (r.type === 'phone' ? r.phone : null))
+  const { data: tactics } = useScreenData<TacticsView>(() => client.getTactics(), (r) => (r.type === 'tactics' ? r.tactics : null), asleep)
+  const { data: phone } = useScreenData<PhoneView>(() => client.getPhone(), (r) => (r.type === 'phone' ? r.phone : null), asleep)
   const call = useMemo(() => pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, phone, seen: seenSet(), atTradeDesk: false }), [inbox, ownerReq, staff, trades, phone])
 
   const d = props.dashboard
@@ -145,6 +156,14 @@ export function OfficeHub(props: {
   const cityRef = useRef('')
   cityRef.current = office?.city ?? ''
   const known = !!mood
+  const openRef = useRef({ hurry: props.active, quiet: props.quiet })
+  openRef.current = { hurry: props.active, quiet: props.quiet }
+  const turns = useMemo(() => ({ hurry: () => openRef.current.hurry, quiet: () => openRef.current.quiet }), [])
+  const officeRef = useRef(office)
+  officeRef.current = office
+  const levelRef = useRef(1)
+  // full and bright only before a home game; otherwise the bowl waits with the house lights down
+  levelRef.current = nextHome || (!!office?.gameDay && !d) ? 1 : 0.55
 
   /* ── create the viewer once, when the day is known (art cached for the session) ── */
   useEffect(() => {
@@ -165,12 +184,15 @@ export function OfficeHub(props: {
           ...(art.envUrl ? { envUrl: art.envUrl } : {}), ...(art.lightFiles ? { lightFiles: art.lightFiles } : {}),
           ...(art.itemsUrl ? { itemsUrl: art.itemsUrl } : {}),
           width: window.innerWidth, height: window.innerHeight,
-          windowArena: { colors: { home: 0x1f3a6b, away: 0x8a8f99 }, art: arenaArt },
+          windowArena: { colors: { home: officeRef.current?.clubColors?.primary ?? 0x1f3a6b, away: 0x8a8f99 }, art: arenaArt, level: levelRef.current },
+          pace: () => takeTurn(turns),
+          hurry: turns.hurry, ...(art.firstLook ? { firstLook: art.firstLook } : {}),
         })
         if (disposed) { v.dispose(); return }
         v.renderer.domElement.style.display = 'block'
         performance.mark('office-built')
         viewerRef.current = v
+        hung.current.clear()
         setReady(true)
       } catch (e) {
         if (disposed) return
@@ -201,7 +223,7 @@ export function OfficeHub(props: {
   // every time the office opens, it reads the career fresh and starts at the establishing shot
   useEffect(() => {
     if (!props.active) return
-    refetchRef.current()
+    if (props.active && lit) refetchRef.current()
     setFading(false)
     setPanel('none'); setCard(null)
     if (viewerRef.current) { viewerRef.current.setShot('hero'); setShot('hero'); viewerRef.current.arriveNow() }
@@ -209,55 +231,67 @@ export function OfficeHub(props: {
 
   useEffect(() => { if (viewerRef.current) { viewerRef.current.still = still; if (still) viewerRef.current.setPointer(0, 0) } }, [still, ready])
 
+  const crestKey = office ? JSON.stringify([office.clubName, office.clubColors, clubId?.identity, d?.userTeam.abbreviation]) : ''
   const [crest, setCrest] = useState<HTMLCanvasElement | null | undefined>(undefined) // undefined = still being drawn
   useEffect(() => {
     if (!office) return
     let live = true
     void crestPicture(office.clubName, clubId, d?.userTeam.abbreviation ?? '', office.clubColors).then((c) => { if (live) setCrest(c) })
     return () => { live = false }
-  }, [office?.clubName, clubId, d?.userTeam.abbreviation])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crestKey])
 
-  useEffect(() => { if (mood && ready) void viewerRef.current?.setMood(mood).catch(() => toast('The office lights did not change.', 'info')) }, [mood, ready])
+  useEffect(() => { if (mood && ready) hang('mood', mood, (m) => { void viewerRef.current?.setMood(m).catch(() => toast('The office lights did not change.', 'info')) }) }, [mood, ready])
 
   /* ── dress the room from the career ── */
+  // only what changed since it was hung: making every print and plate again was most of the wait at the door
+  const hung = useRef(new Map<string, { as: string; crest: unknown }>())
+  const hanging = useRef<Promise<void>>(Promise.resolve())
+  function hang<T>(what: string, v: T, put: (v: T) => void, wears = false): void {
+    const as = JSON.stringify(wears ? [v, office?.clubName, office?.clubColors] : [v]), was = hung.current.get(what), c = wears ? crest : null
+    if (was && was.as === as && was.crest === c) return
+    hung.current.set(what, { as, crest: c })
+    // one thing a turn while nobody is in the room; all at once when somebody is
+    const room = viewerRef.current
+    hanging.current = hanging.current.then(() => takeTurn(turns)).then(() => { if (viewerRef.current === room) put(v) }).catch((e: unknown) => console.warn('the office:', e))
+  }
   useEffect(() => {
     const v = viewerRef.current
-    if (!v || !ready || !office) return
+    if (!v || !ready || !office || crest === undefined) return
     const placed: PlacedItem[] = office.items.filter((i) => i.slotId).map((i) => ({
       id: i.id, slotId: i.slotId!, model: i.model, kind: i.kind, plaque: i.plaque, card: i.card, seasonLabel: i.seasonLabel,
       ...(i.badge ? { badge: i.badge } : {}), ...(i.variant ? { variant: i.variant } : {}), ...(i.colors ?? office.clubColors ? { colors: i.colors ?? office.clubColors! } : {}),
       ...(i.sticker ? { sticker: { gold: i.sticker.gold, text: i.sticker.text } } : {}),
     }))
-    v.setClub(office.clubColors ? { name: office.clubName, primary: office.clubColors.primary, secondary: office.clubColors.secondary } : null, crest ?? null)
-    v.setItems(placed)
-    v.setNameplates(office.nameplates)
-    v.setBoxes(office.evolution.boxes)
-    v.setDynasty(office.evolution.dynasty)
-    v.setSweater(office.jersey ?? null)
-    v.setPaper(office.paper ? { ...office.paper, date: fmtDate(office.paper.date) } : null)
-    // full and bright only before a home game; otherwise the bowl waits with the house lights down
-    v.setWindowLevel(nextHome || (office.gameDay && !d) ? 1 : 0.55)
+    if (office.clubColors) hang('arena', { home: office.clubColors.primary, away: 0x8a8f99 }, (c) => v.setArenaColors(c))
+    hang('club', office.clubColors ? { name: office.clubName, primary: office.clubColors.primary, secondary: office.clubColors.secondary } : null, (c) => v.setClub(c, crest ?? null), true)
+    hang('items', placed, (x) => v.setItems(x), true)
+    hang('plates', office.nameplates, (x) => v.setNameplates(x))
+    hang('boxes', office.evolution.boxes, (x) => v.setBoxes(x))
+    hang('dynasty', office.evolution.dynasty, (x) => v.setDynasty(x))
+    hang('sweater', office.jersey ?? null, (x) => v.setSweater(x), true)
+    hang('paper', office.paper ? { ...office.paper, date: fmtDate(office.paper.date) } : null, (x) => v.setPaper(x), true)
+    hang('level', levelRef.current, (x) => v.setWindowLevel(x))
     v.setWarmth(office.playoffs)
-    if (office.clubColors) v.setArenaColors({ home: office.clubColors.primary, away: 0x8a8f99 })
     const r = office.rafters
     if (r) {
-      v.setRafterBanners([
+      hang('rafters', [
         ...r.titles.map((year) => ({ kind: 'title' as const, year: titleYear(year) })),
         ...r.retired.slice().sort((a, b) => a.number - b.number).map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
-      ])
+      ], (x) => v.setRafterBanners(x))
     }
   }, [office, ready, crest, nextHome])
 
   useEffect(() => {
     const v = viewerRef.current
-    if (!v || !ready) return
+    if (!v || !ready || crest === undefined) return
     v.ringing = !!call
-    v.setPhoneDisplay(call ? call.callerName : d ? fmtDate(d.date) : '', call ? `Incoming · ${call.callerRole}` : (phone?.rows?.[0] ? `Last: ${phone.rows[0].name}` : 'No missed calls'))
+    hang('phone', [call ? call.callerName : d ? fmtDate(d.date) : '', call ? `Incoming · ${call.callerRole}` : (phone?.rows?.[0] ? `Last: ${phone.rows[0].name}` : 'No missed calls')] as const, ([top, bottom]) => v.setPhoneDisplay(top, bottom))
     v.setDoorGlow(meetingWaiting)
     if (d) {
       const st = d.userTeam.standing
       const played = d.phase === 'regularSeason' || d.phase === 'playoffs'
-      v.setMonitor({
+      hang('monitor', {
         club: d.userTeam.name,
         date: fmtDate(d.date),
         next: d.nextGame ? `${d.nextGame.home ? 'vs' : '@'} ${d.nextGame.opponentName}, ${fmtDate(d.nextGame.date)}` : 'No game scheduled',
@@ -265,9 +299,9 @@ export function OfficeHub(props: {
         record: st && played ? `${st.wins}–${st.losses}–${st.overtimeLosses}, ${st.points} pts` : '',
         unread: d.unreadNews,
         mail: (inbox?.items ?? []).slice(0, 5).map((n) => ({ headline: n.headline, read: n.read })),
-      })
-      v.setMail(d.unreadNews)
-      v.setTv(tvOf(d, mood?.tone === 'cupSummer'))
+      }, (x) => v.setMonitor(x), true)
+      hang('mail', d.unreadNews, (x) => v.setMail(x))
+      hang('tv', tvOf(d, mood?.tone === 'cupSummer'), (x) => v.setTv(x), true)
     }
   }, [call, d, meetingWaiting, ready, inbox, crest, office, mood, phone])
 
@@ -282,7 +316,7 @@ export function OfficeHub(props: {
         : 'Next year\'s lines'
     const race = d?.week?.race
     const ahead = gamesAhead(d)
-    v.setWhiteboard({
+    hang('board', {
       heading,
       // the week's plan keeps the games already played: the board is about the ones to come
       games: ahead.map((g) => ({ day: new Date(`${g.dateISO}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }), opp: g.opponentAbbr, home: g.home })),
@@ -290,7 +324,7 @@ export function OfficeHub(props: {
       forwards: tactics.lines.forwards.map(row),
       defence: tactics.lines.defensePairs.map(row),
       goalies: tactics.lines.goalies.map((g) => lastName(g.player?.name)).filter(Boolean),
-    })
+    }, (x) => v.setWhiteboard(x))
   }, [tactics, d, ready])
 
   /* ── moving between shots ── */
@@ -318,7 +352,7 @@ export function OfficeHub(props: {
 
   /* ── the pins: real buttons hung on real things, moved with the camera each frame ── */
   const pins = pinsFrom(shot).filter((p) => (!p.to || !viewerRef.current || viewerRef.current.hasShot(p.to))
-    && (p.id !== 'paper' || !!office?.paper) && (p.id !== 'sweater' || !!office?.jersey) && (p.id !== 'case' || (office?.puckCase?.length ?? 0) > 0)
+    && (p.id !== 'paper' || !!office?.paper) && (p.id !== 'case' || (office?.puckCase?.length ?? 0) > 0)
     && (p.id !== 'tvResult' || !!d?.lastResult) && (p.id !== 'boardGames' || !!d?.nextGame))
   const pinsRef = useRef(pins)
   pinsRef.current = pins
@@ -343,9 +377,17 @@ export function OfficeHub(props: {
     if (!v || !dressed) return
     let live = true
     v.resize(window.innerWidth, window.innerHeight)
-    void v.warm().catch(() => undefined).then(() => { if (live) { performance.mark('office-lit'); setLit(true) } })
+    void hanging.current.then(() => v.warm()).catch(() => undefined).then(() => { if (live) { performance.mark('office-lit'); setLit(true) } })
     return () => { live = false }
   }, [dressed])
+  // the rest of the room (behind the camera, and what a new day hung) is made ready once the first view stands
+  useEffect(() => {
+    const v = viewerRef.current
+    if (!v || !lit) return
+    const id = window.setTimeout(() => { void hanging.current.then(() => v.settle()).catch(() => undefined) }, props.active ? 250 : 0)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lit, office, tactics])
 
   // DEV ONLY (the viewer probe flag, never in a packaged build): lets the capture script take the
   // composed shots without guessing pixel positions.
@@ -474,9 +516,9 @@ export function OfficeHub(props: {
     tv: { label: 'TV', note: lr ? `${lr.awayAbbr} ${lr.awayGoals}, ${lr.homeAbbr} ${lr.homeGoals}` : 'the table' },
     tvResult: { label: 'Around the league', act: () => go('leagueScoreboard') },
     tvTable: { label: 'Standings', act: () => go('standings') },
-    sweater: office?.jersey
+    sweater: office && office.jersey
       ? { label: `No. ${office.jersey.number}, ${lastName(office.jersey.name)}`, note: office.jersey.why === 'retired' ? 'retired' : 'your captain', act: () => (office.jersey!.playerId ? go('player', { playerId: office.jersey!.playerId }) : go('teamHistory')) }
-      : { label: 'Sweater' },
+      : { label: 'The club sweater', note: 'name a captain', act: () => go('leadership') },
     paper: { label: office?.paper?.outlet ?? 'The paper', note: 'read the story', act: () => { if (office?.paper) go('inbox', { newsId: office.paper.newsId }) } },
     street: { label: 'The street' },
   }
