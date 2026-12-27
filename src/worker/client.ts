@@ -299,6 +299,10 @@ export class SimClient {
     return this.send({ type: 'getDraftLottery' })
   }
 
+  revealLottery(): Promise<WorkerResponse> {
+    return this.send({ type: 'revealLottery' })
+  }
+
   getCombine(): Promise<WorkerResponse> {
     return this.send({ type: 'getCombine' })
   }
@@ -989,6 +993,10 @@ export class SimClient {
 
   interviewGMJob(teamId: string, answers: Record<string, string>): Promise<WorkerResponse> {
     return this.send({ type: 'interviewGMJob', teamId, answers })
+  }
+
+  answerGMExtension(action: 'sign' | 'ask' | 'decline' | 'rollover', ask?: NonNullable<GMJobTerms['ask']>): Promise<WorkerResponse> {
+    return this.send({ type: 'answerGMExtension', action, ...(ask ? { ask } : {}) })
   }
 
   resignGM(): Promise<WorkerResponse> {

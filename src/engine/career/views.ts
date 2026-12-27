@@ -704,6 +704,8 @@ export interface DashboardView {
   scoutMeetingDue?: boolean
   /** The pre-draft war room is sitting (a soft gate on awards night). Optional/additive. */
   preDraftMeetingPending?: boolean
+  /** The board's new contract for the GM is unanswered on the last press before the draft. Additive. */
+  gmContractPending?: boolean
   /** Roles gate (T): camp has broken and the season's squad roles are not set.
    *  Continue stops on Roster Planner > Roles. Optional/additive. */
   squadRolesPending?: boolean
@@ -3841,6 +3843,23 @@ export interface GMProfileView {
   betweenJobs?: 'fired' | 'resigned' | null
   /** Offers from clubs with an open seat (offseason, until the draft). */
   approaches?: Array<{ teamId: string; teamName: string; teamAbbr: string; projectedRank: number; salary: number; years: number }>
+  /** The board's new contract for him, on the table until the draft opens. Additive. */
+  extension?: {
+    /** early = a year still to run; final = the old deal has run out. */
+    kind: 'early' | 'final'
+    owner: string
+    salary: number
+    years: number
+    currentSalary: number
+    clauses: { coachFinalSay: boolean; budgetFloor: number | null; noMeddling: boolean }
+    bonuses: { playoffs: number; perRound: number; cup: number; exceeded: number }
+    /** How many more times he may ask for something else (0 = take it or leave it). */
+    asksLeft: number
+    reply?: string
+    deadline: string
+    ifLeft: string
+    ifDeclined: string
+  }
   /** Whether resigning is possible right now, and what it costs. */
   resign?: { allowed: boolean; reason?: string; yearsLeft: number; forfeit: number }
   /** Whether retiring is possible right now (offseason only). Additive. */
@@ -4046,7 +4065,7 @@ export interface OffseasonView {
 
 /** One thing on the offseason desk that is waiting on the GM. */
 export interface OffseasonDecisionView {
-  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff'
+  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff' | 'gmContract' | 'retiring'
   /** "2 qualifying offers undecided". */
   label: string
   count: number
@@ -6642,6 +6661,8 @@ export interface LotteryClubView {
   /** True chance of leaving the lottery with the first / second overall pick, percent. */
   oddsFirst?: number
   oddsSecond?: number
+  /** The club that holds this one's first-round pick, when it was traded: it makes the selection. Additive. */
+  owner?: { teamId: string; name: string; abbr: string; colors: { primary: number; secondary: number }; isUser: boolean }
 }
 
 /** The draft lottery, as the sim drew it. The show only reveals this. */
@@ -6666,6 +6687,8 @@ export interface DraftLotteryView {
   userOutside?: { name: string; abbr: string; slot: number; ownsPick: boolean }
   /** The class's top-ranked prospect on the public lists. */
   topProspect?: { playerId: string; name: string; position: string; club?: string }
+  /** The result has not been shown to the GM yet. Additive. */
+  unseen?: boolean
 }
 
 /** One prospect at the scouting combine. */
@@ -6739,6 +6762,8 @@ export interface TentpoleView {
     /** First overall at index 0 (team abbreviations). */
     orderAbbrs: string[]
     movedUp: { teamAbbr: string; from: number; to: number } | null
+    /** Who makes each of those picks (same order), when a club traded its own. Additive. */
+    ownerAbbrs?: string[]
   } | null
   /** Pre-draft combine results, once run. */
   combine: CombineRowView[] | null
