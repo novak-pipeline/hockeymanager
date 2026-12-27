@@ -197,8 +197,9 @@ export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
  */
 export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
 /** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`).
- * `controlS`: the foul itself often knocks the puck loose beside the man who did it, and his side had it a quarter second later: a touch, not control. The
- * whistle waits until this long after the foul; a shot by them ends it at once.
+ * `controlS`: the foul itself often knocks the puck loose beside the man who did it, and his side had it a quarter second later; or a man
+ * going into a hit picks the puck up on the way (0 to 0.05 s before the foul). A touch, not control: it is whistled at once only if they had
+ * the puck this long before the foul, and not sooner than this after it. From then on any touch by them ends it, and so does a shot.
  */
 export const DELAYED_CALL = { on: true, pull: true, controlS: 0.35 }
 /**
@@ -2774,7 +2775,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const fouled = b ? { fouled: { playT: P(), pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, vel: { x: Math.round(b.vx * 10) / 10, y: Math.round(b.vy * 10) / 10 } } } : {}
     // Delayed call (rule 15.2): play goes on until the offenders have the puck under control. A puck nobody has stops nothing: the hit
     // that knocked it loose used to be whistled in the same instant (33 of 45 fouls on a man with the puck, 2026-12-25).
-    if (!atOnce && (DELAYED_CALL.on ? w.control !== s : w.control && w.control !== s)) {
+    if (!atOnce && (DELAYED_CALL.on ? w.control !== s || now - w.possSince < DELAYED_CALL.controlS - 1e-9 : w.control && w.control !== s)) {
       delayed = { offender, side: s, infraction, drawnBy, ...fouled }
       delayFrom = now
       if (tm) tm.delayedCalls++

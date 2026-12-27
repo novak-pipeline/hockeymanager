@@ -23,7 +23,8 @@ describe('a stick foul costs the man fouled', () => {
         // (a whistle or a hit in the same breath: another matter)
         if (!a || !b || b.t - a.t < 0.05 || b.t < at + cost.s - 0.25 || v0 < 12) continue
         held++
-        if (Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t) < v0 - 2) slowed++
+        // (against what this foul costs, by the middle of that step: a slash takes 1.6 ft/s in all, a hook eight)
+        if (Math.hypot(b.x - a.x, b.y - a.y) / (b.t - a.t) < v0 - 0.7 * cost.drag * ((a.t + b.t) / 2 - at)) slowed++
         if (cost.puck === undefined) continue
         if (near.slice(1).some((f) => f.puckCarrier === p.drawnBy)) kept++
         else stripped++
