@@ -26,25 +26,26 @@ type Follows = { follow?: { names: string[]; joints: Array<[number, number, numb
 export const wearsWhole = (rig: AthleteRig): boolean => !!(rig.mesh.skeleton as Follows).follow
 
 /** Both fists in one mesh, where his gloves are in his bind pose, each hung on HIS hand: they go where the gloves went, to the inch. */
-export function fistsOn(f: NonNullable<Follows['follow']>, hand: Fingers = 'fist'): THREE.BufferGeometry {
-  const shape = shortHand(hand), P = shape.getAttribute('position'), N = shape.getAttribute('normal'), C = shape.getAttribute('color'), n = P.count
+export function fistsOn(f: NonNullable<Follows['follow']>, hand: Fingers = 'fist', right = hand): THREE.BufferGeometry {
+  const n = shortHand(hand).getAttribute('position').count
   const pos = new Float32Array(n * 6), nor = new Float32Array(n * 6), col = new Float32Array(n * 6), own = new Float32Array(n * 8), bone = new Uint16Array(n * 8), weight = new Float32Array(n * 8)
   const v = new THREE.Vector3(), M = new THREE.Matrix4(), S = new THREE.Matrix4()
   ;(['Left', 'Right'] as const).forEach((side, s) => {
+    const shape = shortHand(s ? right : hand), P = shape.getAttribute('position'), N = shape.getAttribute('normal'), C = shape.getAttribute('color')
     const joint = (name: string): THREE.Vector3 => new THREE.Vector3(...f.joints[f.names.indexOf(side + name)]!)
     const wrist = joint('Hand'), down = joint('MiddleProximal').sub(wrist).normalize(), thumb = joint('IndexProximal').sub(joint('LittleProximal'))
     thumb.addScaledVector(down, -thumb.dot(down)).normalize()
     // (the shape is a left hand: fingers down -y, thumb to +x, palm to +z; the right one is its mirror, so its triangles turn round)
     const x = s ? thumb.negate() : thumb, y = down.clone().negate()
     M.makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)).setPosition(wrist.addScaledVector(down, OUT)).multiply(S.makeScale(s ? -SIZE : SIZE, SIZE, SIZE))
-    const hand = BONE_NAMES.length + f.names.indexOf(side + 'Hand')
+    const bone0 = BONE_NAMES.length + f.names.indexOf(side + 'Hand')
     for (let i = 0; i < n; i++) {
       const from = s ? i - (i % 3) + (2 - (i % 3)) : i, to = s * n + i
       own.set([P.getX(from), P.getY(from), P.getZ(from), 1], to * 4)
       v.fromBufferAttribute(P, from).applyMatrix4(M).toArray(pos, to * 3)
       v.fromBufferAttribute(N, from).transformDirection(M).toArray(nor, to * 3)
       v.fromBufferAttribute(C, from).toArray(col, to * 3)
-      bone[to * 4] = hand; weight[to * 4] = 1
+      bone[to * 4] = bone0; weight[to * 4] = 1
     }
   })
   const g = new THREE.BufferGeometry()
@@ -95,7 +96,7 @@ export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeome
   g.setIndex(index)
   return g
 }
-const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; soft?: THREE.BufferGeometry; arms: THREE.BufferGeometry | null }>()
+const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; soft?: THREE.BufferGeometry; pointL?: THREE.BufferGeometry; pointR?: THREE.BufferGeometry; arms: THREE.BufferGeometry | null }>()
 
 /** His gloves off, fists on (or back). Made once a man; everything goes back exactly as it was. */
 export function bareFists(rig: AthleteRig, on: boolean): void {
@@ -133,12 +134,12 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
   snugCuffs(rig, on ? CUFF : 0)
 }
 
-/** His bare hands closed, or half open (after a game: cup/). Nothing while his gloves are on. */
-export function closeHands(rig: AthleteRig, closed: boolean): void {
+/** His bare hands closed, or half open, or one of them with a finger out (after a game: cup/). Nothing while his gloves are on. */
+export function closeHands(rig: AthleteRig, closed: boolean, point?: 'L' | 'R'): void {
   const b = had.get(rig)
   if (!b?.fists.visible) return
   const f = (rig.mesh.skeleton as Follows).follow!, shape = shapes.get(f)!
-  b.fists.geometry = closed ? shape.fists : (shape.soft ??= fistsOn(f, 'soft'))
+  b.fists.geometry = point === 'L' ? (shape.pointL ??= fistsOn(f, 'point', 'soft')) : point === 'R' ? (shape.pointR ??= fistsOn(f, 'soft', 'point')) : closed ? shape.fists : (shape.soft ??= fistsOn(f, 'soft'))
 }
 
 const GLOVE = /Arm|Hand|Index|Middle|Ring|Little|Thumb/

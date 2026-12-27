@@ -41,6 +41,8 @@ export interface Body {
   whole: number
   /** His hands are closed (round a handle, up in the air). */
   fists?: boolean
+  /** ... or this one has a finger out. */
+  point?: 'L' | 'R'
 }
 /** How high the ankle is over a blade flat on the ice. */
 export const ANKLE = 0.77
@@ -61,7 +63,7 @@ export function mixBody(a: Body, b: Body, k: number): Body {
   const kneeL = opt(a.kneeL, b.kneeL, k), kneeR = opt(a.kneeR, b.kneeR, k)
   return {
     hip: mixN(a.hip, b.hip, k), trunk: mixN(a.trunk, b.trunk, k), look: mixN(a.look, b.look, k), footL: mixN(a.footL, b.footL, k), footR: mixN(a.footR, b.footR, k),
-    ...(kneeL ? { kneeL } : {}), ...(kneeR ? { kneeR } : {}), L: mixArm(a.L, b.L, k), R: mixArm(a.R, b.R, k), whole: mix(a.whole, b.whole, k), ...((k < 0.5 ? a : b).fists ? { fists: true } : {}),
+    ...(kneeL ? { kneeL } : {}), ...(kneeR ? { kneeR } : {}), L: mixArm(a.L, b.L, k), R: mixArm(a.R, b.R, k), whole: mix(a.whole, b.whole, k), ...((k < 0.5 ? a : b).fists ? { fists: true } : {}), ...((k < 0.5 ? a : b).point ? { point: (k < 0.5 ? a : b).point! } : {}),
   }
 }
 export const ease = (a: number, b: number, x: number): number => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
