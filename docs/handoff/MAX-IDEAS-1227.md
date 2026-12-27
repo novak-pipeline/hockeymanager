@@ -19,9 +19,9 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - [ ] T1 "phone call / texting revamp"
 
 ## Playoffs and the Cup
-- [ ] P1 "playoff polish / special things, ceremony, handshakes after a series (even if only viewing key moments)"
-- [ ] P2 "actual cinematic that plays if you win the cup, showing playoff mvp as well, celebrations"
-- [ ] P3 "home opener of next season you'll raise your new banner"
+- [x] (in the base) P1 "playoff polish / special things, ceremony, handshakes after a series (even if only viewing key moments)"
+- [x] (in the base) P2 "actual cinematic that plays if you win the cup, showing playoff mvp as well, celebrations"
+- [x] (in the base) P3 "home opener of next season you'll raise your new banner"
 
 ## Cards
 - [x] (in the base) C2 "more polish / features for the card binder, curated sets players can collect towards completing, receiving rare bonus packs if they complete it."
