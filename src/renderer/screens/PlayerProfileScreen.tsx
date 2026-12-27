@@ -1681,6 +1681,7 @@ function TabPositions({ d }: { d: PlayerProfileView }): JSX.Element {
 }
 
 function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
+  const nav = useNav()
   const units = useUnits()
   const h = d.honours
   const hasIntl = h.intlApps > 0
@@ -1694,6 +1695,11 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Nationality" value={d.bio.nationality} />
         <InfoRow label="Birthplace" value={d.bio.birthplace} />
         <InfoRow label="Jersey number" value={d.bio.jerseyNumber !== undefined ? `#${d.bio.jerseyNumber}` : undefined} />
+        {d.isOwn && !d.retiree && !d.unsignedPick && (
+          <button type="button" className="btn btn-xs btn-ghost" style={{ marginBottom: 5 }} onClick={() => nav.navigate('leadership')}>
+            Change his number →
+          </button>
+        )}
         <InfoRow label="Height" value={d.bio.heightCm !== undefined ? fmtHeight(d.bio.heightCm, units) : undefined} />
         <InfoRow label="Weight" value={d.bio.weightKg !== undefined ? fmtWeight(d.bio.weightKg, units) : undefined} />
         {!d.bio.nationality && !d.bio.birthplace && !d.bio.heightCm && !d.bio.weightKg && (
