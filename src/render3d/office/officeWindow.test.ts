@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { ARENA_ORIGIN, GLASS_CLIP, arenaToOffice, officeToArena } from './officeWindow'
+import { ARENA_ORIGIN, GLASS_CLIP, arenaToOffice, crowdOf, officeToArena } from './officeWindow'
 
 describe('the window looks onto the arena at true scale', () => {
   it('office metres and arena feet round-trip', () => {
@@ -27,5 +27,14 @@ describe('the window looks onto the arena at true scale', () => {
   it('everything on the room side of the glass is clipped', () => {
     expect(GLASS_CLIP.distanceToPoint(new THREE.Vector3(-190, 45, 0))).toBeLessThan(0) // the upper bowl over the suite
     expect(GLASS_CLIP.distanceToPoint(new THREE.Vector3(0, 0, 0))).toBeGreaterThan(0) // centre ice
+  })
+
+  it('on a day without a game the people go home and the seats stay', () => {
+    const geo = new THREE.BoxGeometry(1, 1, 1)
+    const seats = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial(), 9000)
+    const fans = new THREE.InstancedMesh(geo, new THREE.ShaderMaterial(), 9000)
+    const rail = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial(), 40)
+    const bowl = new THREE.Group().add(seats, fans, rail)
+    expect(crowdOf(bowl, seats)).toEqual([fans])
   })
 })

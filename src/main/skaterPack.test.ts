@@ -71,7 +71,7 @@ describe('the sealed skater', () => {
 describe('the package check', () => {
   const run = (): string => { const r = spawnSync(process.execPath, ['scripts/release/check-package.mjs', join(dir, 'res')], { encoding: 'utf8' }); return `${r.status} ${r.stdout}${r.stderr}` }
   it('passes with the sealed skater, and fails when he is loose, unsealed or missing', () => {
-    for (const f of ['app/THIRD-PARTY-NOTICES.txt', 'app/out/renderer/index.html', 'app/out/renderer/assets/skater_clothes_d-abc.jpg', 'app/node_modules/electron-updater/package.json', 'app/assets/scenes/fe-ice.png', 'art/office/office.glb', 'art/office/office_env.hdr', 'art/arena/crowd_mask.png', 'art/sfx/manifest.json']) put(`res/${f}`)
+    for (const f of ['app/THIRD-PARTY-NOTICES.txt', 'app/out/renderer/index.html', 'app/out/renderer/assets/skater_clothes_d-abc.jpg', 'app/node_modules/electron-updater/package.json', 'app/assets/scenes/fe-ice.png', 'art/office/office.glb', 'art/office/lm_day_SHELL.webp', 'art/office/lm_evening_SHELL.webp', 'art/office/office_items.glb', 'art/arena/crowd_mask.png', 'art/sfx/manifest.json']) put(`res/${f}`)
     expect(run()).toMatch(/^1[^]*missing: the new skater/)
     put('res/art/skater/skater.pak', sealPack(files, randomBytes(32)))
     expect(run()).toMatch(/^0/)

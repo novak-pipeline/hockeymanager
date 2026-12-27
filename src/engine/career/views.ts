@@ -5427,6 +5427,13 @@ export interface OfficeView {
   puckCase?: string[]
   /** the club's banners in its arena's rafters (titles by season year, retired numbers), as on game night */
   rafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
+  /** the club, for the crest, the city through the street window and its weather. Additive. */
+  teamId?: string
+  city?: string
+  /** the sweater framed on the lounge wall: the newest retired number, else the captain's. Additive. */
+  jersey?: { number: number; name: string; why: 'retired' | 'captain'; playerId?: string }
+  /** the paper on the coffee table: the newest story on the desk about the club, as the GM's inbox carries it. Additive. */
+  paper?: { outlet: string; headline: string; newsId: string; date: string }
 }
 
 export interface SaveSlotInfo {
