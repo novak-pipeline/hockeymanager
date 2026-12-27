@@ -56,6 +56,9 @@ export const VISUAL_OFFSET_MAX_FT = 1.0
 export const FALL_TETHER_FT = 3.0
 /** Blend into the ragdoll / back out to the animation (game s). */
 const BLEND_IN_S = 0.05
+/** The joints the bodies do not have (gloves, skates, shoulders, neck) go from how they were drawn at the blow to the clip's in this long. */
+const ENDS_S = 0.25
+const ENDS: readonly BoneName[] = ['neck', 'shoulder_L', 'shoulder_R', 'hand_L', 'hand_R', 'foot_L', 'foot_R']
 export const BLEND_OUT_S = 0.3
 /** KNOCKDOWN: the motors gather him toward the get-up pose over this long before the hand-back. */
 export const GATHER_S = 0.5
@@ -289,6 +292,10 @@ interface Ragdoll {
   cur: Shown
   /** The local rotation each bone was last drawn with (the core's drawn turn rate is capped). */
   lastLocal: THREE.Quaternion[]
+  /** How he was drawn at the blow, where the bodies do not say it: his hips off the rig root, the ENDS' local rotations, the stick (its turn against the rig root, and where along it his top palm is). */
+  from: { hips: THREE.Vector3; ends: THREE.Quaternion[]; stick: THREE.Quaternion; palm: THREE.Vector3 }
+  /** Nothing drawn yet: the first picture starts from the drawn pose, not from the clip's. */
+  fresh: boolean
 }
 
 interface Shown {
@@ -367,6 +374,12 @@ export class HitPhysics {
   /** Ragdolls running right now. */
   get active(): number {
     return this.slots.filter((s) => s.rd !== null).length
+  }
+
+  /** How much of him is the physics' (0..1): the hold is not fitted to his gloves meanwhile. */
+  share(rig: AthleteRig): number {
+    const rd = this.slots.find((s) => s.rd?.rig === rig)?.rd
+    return rd ? ragdollWeight(Math.max(BLEND_IN_S, rd.t), rd.imp.holdS) : 0
   }
 
   isActive(rig: AthleteRig): boolean {
@@ -685,7 +698,14 @@ export class HitPhysics {
       const local = palm.clone().sub(_v3.set(st.x, st.y, st.z)).applyQuaternion(_q.clone().invert())
       world.createImpulseJoint(R.JointData.spherical({ x: palm.x - fore.x, y: palm.y - fore.y, z: palm.z - fore.z }, { x: 0, y: Math.max(0, Math.min(rig.dims.stickLen, local.y)), z: 0 }), bodies[i]!, stickBody, true)
     }
+    const from = {
+      hips: B.hips.getWorldPosition(new THREE.Vector3()).sub(rig.root.position),
+      ends: ENDS.map((n) => B[n].quaternion.clone()),
+      stick: rig.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(B.stick.getWorldQuaternion(new THREE.Quaternion())),
+      palm: B.stick.worldToLocal(topPalm(rig, new THREE.Vector3())),
+    }
     const rd: Ragdoll = {
+      from, fresh: true,
       rig, playerId, imp, free, t: 0, acc: 0, sinceStep: 0, bodies, q0, parent, inertia, otherBody, stickBody, targets,
       rootX: rig.root.position.x, rootZ: rig.root.position.z,
       slide, slid: false, told: false, nearBoards, offset: new THREE.Vector3(),
@@ -730,9 +750,8 @@ export class HitPhysics {
         st.stickPos.x += cx; st.stickPos.z += cz
       }
     }
-    // the grip hand's animated frame (the stick rides with it)
-    const grip = gripHand(rig)
-    const handBefore = grip ? grip.matrixWorld.clone() : null
+    // where along the clip's stick his top palm is
+    const clipPalm = B.stick.scale.x < 0.01 ? null : B.stick.worldToLocal(topPalm(rig, new THREE.Vector3()))
     let stepped = 0
     if (simDt > 0) {
       const h = 1 / RAGDOLL_HZ
@@ -785,7 +804,7 @@ export class HitPhysics {
       }
       stepped = n / RAGDOLL_HZ
     }
-    this.writeBack(rd, handBefore, grip, simDt > 0 ? Math.max(simDt, stepped) : 0)
+    this.writeBack(rd, clipPalm, simDt > 0 ? Math.max(simDt, stepped) : 0)
   }
 
   /** Read the bodies into a drawn-state record (the frame draws between the last two). */
@@ -941,18 +960,30 @@ export class HitPhysics {
   }
 
   /** Blend the simulated bodies over the animated bones (parents first). */
-  private writeBack(rd: Ragdoll, handBefore: THREE.Matrix4 | null, grip: THREE.Bone | null, simDt: number): void {
+  private writeBack(rd: Ragdoll, clipPalm: THREE.Vector3 | null, simDt: number): void {
     const rig = rd.rig
     const B = rig.bones
     // the frame draws between the last two physics steps (the step is fixed; frames are not)
     const a = Math.min(1, Math.max(0, rd.acc * RAGDOLL_HZ))
-    const W = ragdollWeight(Math.max(0, rd.t - (1 - a) / RAGDOLL_HZ), rd.imp.holdS)
+    const at = Math.max(0, rd.t - (1 - a) / RAGDOLL_HZ)
+    // The bodies START in the pose he was last drawn in, so there is nothing to blend in from: faded in over the clip, the first pictures
+    // of every hit showed the clip's own pose (another stance, the stick on the other side), and then the drawn one again.
+    const W = ragdollWeight(Math.max(BLEND_IN_S, at), rd.imp.holdS)
+    const ends = 1 - smooth(0, ENDS_S, at)
+    if (ends > 0) ENDS.forEach((n, i) => B[n].quaternion.slerp(rd.from.ends[i]!, ends))
     // the hips' visual offset: only as much as the blend shows; a powered body's is clamped
     const hips = _v3.lerpVectors(rd.prev.hips, rd.cur.hips, a)
     const hipsT = rd.targets[0]!.pos
     _v.set(hips.x - hipsT.x, hips.y - hipsT.y, hips.z - hipsT.z)
     const hz = Math.hypot(_v.x, _v.z)
     if (!rd.free) {
+      // (a man on his feet goes on with his root, not a physics step behind it: from where his hips were on it to where the blow takes them)
+      const k = 1 - Math.min(1, at / BLEND_IN_S)
+      if (k > 0) {
+        _v.x += (rig.root.position.x + rd.from.hips.x - hipsT.x - _v.x) * k
+        _v.z += (rig.root.position.z + rd.from.hips.z - hipsT.z - _v.z) * k
+      }
+      const hz = Math.hypot(_v.x, _v.z)
       if (hz > VISUAL_OFFSET_MAX_FT) { _v.x *= VISUAL_OFFSET_MAX_FT / hz; _v.z *= VISUAL_OFFSET_MAX_FT / hz }
       _v.y = Math.max(-VISUAL_OFFSET_MAX_FT * 1.5, Math.min(VISUAL_OFFSET_MAX_FT * 0.5, _v.y))
     }
@@ -990,6 +1021,7 @@ export class HitPhysics {
       const anim = rd.animLocal[i]!
       const delta = _q.copy(anim).invert().multiply(bone.quaternion)
       const prev = rd.delta[i]!
+      if (rd.fresh) prev.copy(anim).invert().multiply(rd.lastLocal[i]!)
       const ang = prev.angleTo(delta)
       const max = (CORE.has(seg.bone) ? coreRate : limbRate) * simDt
       // (limbs in free fall are the physics itself, continuous by construction: only their blends are limited)
@@ -1012,6 +1044,7 @@ export class HitPhysics {
       rd.residual = Math.max(rd.residual, 2 * Math.acos(Math.min(1, Math.abs(delta.w))))
       prev.copy(delta)
     }
+    rd.fresh = false
     if (W > 0) this.guard(rd)
     // the stick rides with the hand that holds it; a man who is down has let go of it
     if (rd.stickBody && B.stick.scale.x > 0.01) {
@@ -1021,17 +1054,24 @@ export class HitPhysics {
       _m2.copy(sb.matrixWorld).invert()
       const p = _v2.lerpVectors(rd.prev.stickPos, rd.cur.stickPos, a)
       p.y = Math.max(0.03, p.y)
-      // (out of his hands in a beat, back in them with the blend that stands him up)
-      const sw = Math.min(W, rd.imp.hold ? 1 : Math.min(1, rd.t / 0.12))
+      // (it starts where it was drawn too; back in his hands with the blend that stands him up)
+      const sw = W
       _v.lerp(p, sw)
       _q.slerp(_q2.copy(rd.prev.stickRot).slerp(rd.cur.stickRot, a), sw)
       _m.compose(_v, _q, _s).multiply(_m2)
       this.moveStick(B, _m)
       if (rd.imp.hold && sw > 0) this.gloveOnStick(rig, rd.imp.hold, sw)
-    } else if (handBefore && grip) {
-      grip.updateWorldMatrix(true, false)
-      _m.copy(grip.matrixWorld).multiply(_m2.copy(handBefore).invert())
-      this.moveStick(B, _m)
+    } else if (clipPalm) {
+      // It hangs from his top glove, wherever the blow takes that, and points the way he was drawn holding it, then the way the clip does. It does
+      // not turn with the glove: a forearm thrown up swung the blade right round him, through the ice, in a tenth of a second.
+      B.stick.updateWorldMatrix(true, false)
+      B.stick.matrixWorld.decompose(_v, _q, _s)
+      _m2.copy(B.stick.matrixWorld).invert()
+      rig.root.getWorldQuaternion(_q2).multiply(rd.from.stick)
+      const turned = _q.slerp(_q2, ends).clone()
+      this.turnGlove(rig, rig.topHand === B.hand_L ? 'L' : 'R', _v.set(0, 1, 0).applyQuaternion(turned), W)
+      const along = _v2.copy(clipPalm).lerp(rd.from.palm, ends).multiply(_s).applyQuaternion(turned)
+      this.moveStick(B, _m.compose(topPalm(rig, _v).sub(along), turned, _s).multiply(_m2))
     }
     rig.root.updateMatrixWorld(true)
   }
@@ -1040,26 +1080,30 @@ export class HitPhysics {
   private gloveOnStick(rig: AthleteRig, h: 'L' | 'R', w: number): void {
     const B = rig.bones
     const hand = B[`hand_${h}`]
-    const axis = rig.gripAxis[h]
     B.stick.updateWorldMatrix(true, false)
-    hand.updateWorldMatrix(true, false)
     const up = _v.setFromMatrixColumn(B.stick.matrixWorld, 1).normalize().clone()
-    if (axis) {
-      hand.getWorldQuaternion(_q)
-      const now = _v2.copy(axis as THREE.Vector3).applyQuaternion(_q).normalize()
-      const turn = _q2.setFromUnitVectors(now, up)
-      const ang = 2 * Math.acos(Math.min(1, Math.abs(turn.w)))
-      const k = (ang > 1.2 ? 1.2 / ang : 1) * w
-      const by = new THREE.Quaternion().slerp(turn, k).multiply(_q)
-      hand.parent!.getWorldQuaternion(_qp)
-      hand.quaternion.copy(_qp.invert().multiply(by))
-      hand.updateWorldMatrix(false, false)
-    }
+    this.turnGlove(rig, h, up, w)
     const palm = hand.localToWorld(rig.gripPalm[h].clone())
     const e = B.stick.matrixWorld.elements
     const off = palm.sub(_v2.set(e[12]!, e[13]!, e[14]!))
     off.addScaledVector(up, -off.dot(up)).multiplyScalar(w)
     this.moveStick(B, _m.makeTranslation(off.x, Math.max(off.y, 0.03 - e[13]!), off.z))
+  }
+
+  /** Turn a glove so its grip lies along `up` (world), as far as a wrist goes. */
+  private turnGlove(rig: AthleteRig, h: 'L' | 'R', up: THREE.Vector3, w: number): void {
+    const hand = rig.bones[`hand_${h}`], axis = rig.gripAxis[h]
+    hand.updateWorldMatrix(true, false)
+    if (!axis) return
+    hand.getWorldQuaternion(_q)
+    const now = _v2.copy(axis as THREE.Vector3).applyQuaternion(_q).normalize()
+    const turn = _q2.setFromUnitVectors(now, up)
+    const ang = 2 * Math.acos(Math.min(1, Math.abs(turn.w)))
+    const k = (ang > 1.2 ? 1.2 / ang : 1) * w
+    const by = new THREE.Quaternion().slerp(turn, k).multiply(_q)
+    hand.parent!.getWorldQuaternion(_qp)
+    hand.quaternion.copy(_qp.invert().multiply(by))
+    hand.updateWorldMatrix(false, false)
   }
 
   /** Move the stick (shaft + blade, one rigid thing) by a world transform. */
@@ -1154,18 +1198,9 @@ function quatToRotVec(q: THREE.Quaternion, out: THREE.Vector3): THREE.Vector3 {
   return out.set((x / s) * a, (y / s) * a, (z / s) * a)
 }
 
-/** The hand nearer the stick's shaft (the one that keeps it). */
-function gripHand(rig: AthleteRig): THREE.Bone | null {
-  const B = rig.bones
-  if (!B.stick || B.stick.scale.x < 0.01) return null
-  B.stick.getWorldPosition(_v)
-  B.stick.getWorldQuaternion(_q)
-  const dir = _v2.set(0, 1, 0).applyQuaternion(_q)
-  const len = rig.dims.stickLen
-  const d = (hand: THREE.Bone): number => {
-    const p = hand.getWorldPosition(new THREE.Vector3()).sub(_v)
-    const t = Math.max(0, Math.min(len, p.dot(dir)))
-    return p.addScaledVector(dir, -t).length()
-  }
-  return d(B.hand_L) <= d(B.hand_R) ? B.hand_L : B.hand_R
+/** Where the top glove has the stick (world). */
+function topPalm(rig: AthleteRig, out: THREE.Vector3): THREE.Vector3 {
+  const hand = rig.topHand
+  hand.updateWorldMatrix(true, false)
+  return hand.localToWorld(out.copy(rig.gripPalm[hand === rig.bones.hand_L ? 'L' : 'R']))
 }

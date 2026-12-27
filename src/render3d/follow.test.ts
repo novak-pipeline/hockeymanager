@@ -74,6 +74,33 @@ describe('a skater on his own bones', () => {
       expect(m.sk.stretch.arm).toBeLessThan(1.02) // (the other arm hangs straight, at the stop)
     }
   })
+  it('lets go of a stick over a while, takes a new man as he stands, and has each pose by itself where nobody ticks', () => {
+    const B0 = new THREE.Vector3(0.4, 3.6, 1), fist = new THREE.Vector3(-0.0716, -0.5299, -0.0094)
+    // his glove when the stick is drawn a foot out of his hand from one picture to the next, `n` pictures on
+    const run = (ticks: boolean, hz = 60, who = (_: number): string => 'a', cut = -1): THREE.Vector3[] => {
+      const m = man(), at: THREE.Vector3[] = []
+      m.bones.hand_L!.position.copy(B0)
+      for (let i = 0; i < hz; i++) {
+        m.bones.stick!.position.copy(B0).add(fist).add(new THREE.Vector3(i < 3 ? 0 : 1.2, -1.5, 0))
+        m.mesh.updateMatrixWorld(true)
+        if (ticks) m.sk.tick(1 / hz, who(i))
+        if (i === cut) m.sk.afresh()
+        else if (cut === -2) m.sk.forget() // (as his cloth does)
+        m.sk.update()
+        at.push(joint(m, 'LeftHand', 'LeftHand'))
+      }
+      return at
+    }
+    const most = (at: THREE.Vector3[]): number => Math.max(...at.slice(1).map((p, i) => p.distanceTo(at[i]!)))
+    const whole = run(false), eased = run(true)
+    expect(most(whole)).toBeGreaterThan(0.4)
+    expect(most(eased)).toBeLessThan(12.1 / 60) // (PULL_FTS)
+    expect(eased.at(-1)!.distanceTo(whole.at(-1)!)).toBeLessThan(0.01) // (and it gets there)
+    expect(run(true, 120)[2 + 12]!.distanceTo(eased[2 + 6]!)).toBeLessThan(0.02) // (the same way at any pace)
+    expect(most(run(true, 60, (i) => (i < 3 ? 'a' : 'b')))).toBeCloseTo(most(whole), 3)
+    expect(most(run(true, 60, undefined, 3))).toBeCloseTo(most(whole), 3) // (a cut)
+    expect(most(run(true, 60, undefined, -2))).toBeCloseTo(most(eased), 3)
+  })
   it('stands on our skates, and goes where the man goes', () => {
     const m = man()
     m.mesh.position.set(12, 0, -7); m.mesh.rotation.y = 1.1

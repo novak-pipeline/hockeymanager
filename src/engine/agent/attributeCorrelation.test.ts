@@ -62,7 +62,8 @@ describe('agent engine attribute correlations', () => {
       }
       return a
     }
-    const games = Number(process.env.CORR_GAMES ?? 48)
+    // (96: over 48 the passing link swings by more than its margin; over 192 it is 0.48)
+    const games = Number(process.env.CORR_GAMES ?? 96)
     for (let i = 0; i < games; i++) {
       const out = agentSimGame(team(i), team(i + 3), resolve, { seed: 9100 + i })
       let holder: PlayerId | null = null
@@ -114,5 +115,5 @@ describe('agent engine attribute correlations', () => {
     expect(rTake).toBeGreaterThanOrEqual(0.3)
     expect(rGive).toBeLessThanOrEqual(-0.3)
     expect(rPass).toBeGreaterThanOrEqual(0.3)
-  }, 900000)
+  }, 1800000)
 })

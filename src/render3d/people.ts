@@ -339,6 +339,8 @@ vec3 personColour(vec4 m, float trim, float ink, float hat, vec3 shirt, vec3 str
   return ink >= 0.0 ? c * (1.0 - ink) : mix(c, vec3(0.62), -ink);
 }`
 
+/** The lamps behind a fan, against the ones over the ice. */
+const BEHIND = 0.9
 /**
  * The light on a fan. The lamps hang over the ice, so it comes from above and in front of him: hats, shoulders and
  * forearms catch it, laps and the row behind fall away; near the ice the sheet throws some back up under his chin. n: the
@@ -362,9 +364,12 @@ vec3 fanLight(vec3 n, float sky, vec3 fwd, float high, float outFt, float luck, 
   // down among the seats it is darker, softly: his own knees and the row in front keep the light off
   float fall = mix(uHouse.w, 1.0, smoothstep(0.4, 3.4, high));
   float lucky = (0.86 + 0.28 * luck) * mix(0.72, 1.0, near);
+  // the lamps on this side of the roof, behind him: on the crown of his head and across his shoulders. It is all there is to see of
+  // the fans between the main camera and the ice; without it they were black
+  float behind = smoothstep(-0.35, 0.9, dot(n, normalize(vec3(0.0, 0.8, 0.0) - fwd * 0.6))) * open;
   // the sheet and the lamps over it, along his shoulders and the top of his head
   float rim = pow(edge, 1.8) * smoothstep(-0.1, 0.7, n.y + 0.45 * dot(n, fwd));
-  vec3 lit = (vec3(1.0, 0.98, 0.94) * uHouse.x * k * lucky + vec3(0.92, 0.97, 1.0) * uHouse.y * b + vec3(0.93, 0.97, 1.03) * uHouse.z * (0.25 + 0.75 * sky) * (0.8 + 0.2 * n.y)) * fall
+  vec3 lit = (vec3(1.0, 0.98, 0.94) * uHouse.x * k * lucky + vec3(0.92, 0.97, 1.0) * uHouse.y * b + vec3(0.93, 0.97, 1.03) * uHouse.z * (0.25 + 0.75 * sky) * (0.8 + 0.2 * n.y) + vec3(1.0, 0.98, 0.95) * uHouse.x * ${BEHIND} * behind) * fall
     + vec3(0.9, 0.96, 1.05) * rim * (0.1 + 0.5 * near) * uHouse.x * 0.5;
   return lit * (1.0 - uPre.x) + uPre.yzw * rim * 2.2 + uShow.rgb * vShow * (0.3 + 0.7 * k) * sky * mix(0.35, 1.0, fall);
 }`

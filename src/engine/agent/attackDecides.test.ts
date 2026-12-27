@@ -1,0 +1,53 @@
+/**
+ * What the attack decides (Max's recorded notes of 2026-12-25, docs/handoff/MAX-REEL-1225.md, part A), counted from the picture by
+ * analysis/attackRead.ts: the point man does not stand on it at their line ("looking looking looking and then nothing"), he shoots, moves it
+ * or sends it deep; an open man above the hash marks shoots; the half wall looks for the slot. Every bound fails with the rules off.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Player, PlayerId } from '@domain'
+import { generateLeague } from '@data/generate'
+import { type AttackRead, attackRead } from '@engine/analysis/attackRead'
+import { agentSimGame } from './agentSim'
+import { POINT_DEEP, SLOT_LOOK, WALL_FEED } from './brain'
+
+const GAMES = 3
+const data = generateLeague({ seed: 99 })
+const res = (id: PlayerId): Player => data.players.get(id)!
+const team = (i: number) => data.teams.get(data.league.teams[i % data.league.teams.length]!)!
+const reads = (): AttackRead[] => Array.from({ length: GAMES }, (_, g) => attackRead(agentSimGame(team(g), team(g + 1), res, { seed: 6100 + g }).stream))
+const longHolds = (rs: AttackRead[]): number => rs.reduce((n, r) => n + r.point.length, 0) / GAMES
+const sentDeep = (rs: AttackRead[]): number => rs.reduce((n, r) => n + r.sentDeep, 0) / GAMES
+
+const highShot = (rs: AttackRead[]): number => {
+  const l = rs.flatMap((r) => r.box).filter((b) => b.high && b.clear)
+  return l.filter((b) => b.end === 'shot').length / l.length
+}
+const toSlot = (rs: AttackRead[]): number => {
+  const w = rs.flatMap((r) => r.wall).filter((h) => !h.pp)
+  return w.filter((h) => h.to === 'slot').length / Math.max(1, w.length)
+}
+
+describe('what the attack decides', () => {
+  const box = SLOT_LOOK.boxAdv
+  afterEach(() => { POINT_DEEP.on = true; WALL_FEED.on = true; SLOT_LOOK.boxAdv = box })
+
+  it('the point man moves it, or sends it deep when nothing is on', () => {
+    const rs = reads()
+    expect(longHolds(rs)).toBeLessThan(18)
+    expect(sentDeep(rs)).toBeGreaterThan(7)
+    // open in Max's box above 35 ft he shoots, and the half wall finds the slot
+    expect(highShot(rs)).toBeGreaterThan(0.28)
+    expect(toSlot(rs)).toBeGreaterThan(0.22)
+  }, 600_000)
+
+  it('the judge sees the old play: with the rule off the same bounds fail', () => {
+    POINT_DEEP.on = false
+    WALL_FEED.on = false
+    SLOT_LOOK.boxAdv = 99
+    const rs = reads()
+    expect(longHolds(rs)).toBeGreaterThan(18)
+    expect(sentDeep(rs)).toBeLessThan(7)
+    expect(highShot(rs)).toBeLessThan(0.28)
+    expect(toSlot(rs)).toBeLessThan(0.22)
+  }, 600_000)
+})

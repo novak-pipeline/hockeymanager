@@ -259,16 +259,19 @@ export async function listSaves(): Promise<SaveListEntry[]> {
   const next: HeaderCache['entries'] = {}
   let changed = false
   const entries: SaveListEntry[] = []
-  for (const file of files) {
-    if (!file.endsWith('.json')) continue
+  // When the autosaves move down one, each keeps its time and size under its new name, so only the newest is read. (The
+  // copy's time is set back by hand and can be off by a fraction of a millisecond.)
+  const autosaves = Object.entries(cached).filter(([k]) => isAutosaveSlot(k)).map(([, v]) => v)
+  const moved = (stat: { mtimeMs: number; size: number }): SaveHeader | undefined =>
+    autosaves.find((k) => k.sizeBytes === stat.size && Math.abs(k.mtimeMs - stat.mtimeMs) < 2)?.header
+  const row = async (file: string): Promise<void> => {
     const slot = file.slice(0, -'.json'.length)
-    if (!SLOT_PATTERN.test(slot)) continue
     try {
       const path = join(dir, file)
       const stat = await fs.stat(path)
-      const hit = cached[slot]
-      const fresh = hit !== undefined && hit.mtimeMs === stat.mtimeMs && hit.sizeBytes === stat.size
-      const header = fresh ? hit.header : await readHeader(path)
+      const own = cached[slot]
+      const fresh = own !== undefined && own.mtimeMs === stat.mtimeMs && own.sizeBytes === stat.size
+      const header = fresh ? own.header : (isAutosaveSlot(slot) ? moved(stat) : undefined) ?? await readHeader(path)
       if (!fresh) changed = true
       next[slot] = { mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header }
       entries.push({ slot, mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header })
@@ -278,9 +281,13 @@ export async function listSaves(): Promise<SaveListEntry[]> {
         const stat = await fs.stat(join(dir, file))
         entries.push({ slot, mtimeMs: stat.mtimeMs, sizeBytes: stat.size, header: {}, damaged: true })
       } catch { /* gone */ }
-      continue
     }
   }
+  // Four at a time: each unread save is ~85 MB unpacked, in a thread of its own.
+  const queue = files.filter((f) => f.endsWith('.json') && SLOT_PATTERN.test(f.slice(0, -'.json'.length)))
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let f = queue.shift(); f !== undefined; f = queue.shift()) await row(f)
+  }))
   if (changed || Object.keys(cached).some((k) => !(k in next))) {
     const tmp = `${headerCachePath()}.${process.pid}.tmp`
     await fs.writeFile(tmp, JSON.stringify({ version: HEADER_CACHE_VERSION, entries: next })).then(() => fs.rename(tmp, headerCachePath())).catch(() => { /* only a cache */ })

@@ -10,8 +10,8 @@ export interface Build {
   wide: number
 }
 export const MIDDLE: Build = { tall: 1, wide: 1 }
-/** The middle skater (cm, kg), and how far from him anyone is drawn. */
-const MAN = { cm: 185.5, kg: 90.5 }, MOST = { tall: 0.06, wide: 0.08 }
+/** The middle skater (cm, kg), and how far from him anyone is drawn: 165 to 208 cm, so every skater in the league stands at his own height. */
+const MAN = { cm: 185.5, kg: 90.5 }, MOST = { tall: 0.12, wide: 0.1 }
 const within = (v: number, most: number): number => 1 + Math.max(-most, Math.min(most, v - 1))
 
 /** A man whose size nobody wrote down gets one of his own, the same every time. */

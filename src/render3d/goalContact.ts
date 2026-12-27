@@ -2,7 +2,8 @@
 import { Quaternion, Vector3 } from 'three'
 import type { AthleteRig } from './athlete'
 import { lane, rise } from './goalGather'
-import { braceRig } from './netFront'
+import { limbQuats } from './fightPose'
+import { solveTwoBone } from './pose'
 import { crouchRig } from './faceoffPose'
 import { keepGrip } from './goalFinish'
 import { easeArm } from './scorerGesture'
@@ -47,7 +48,7 @@ export function standScorer(r: AthleteRig, t: number, knee: boolean) {
   const was = line(), held = palm().sub(was.heel)
   const along = held.dot(was.axis)
   const gripped = 1 - rise((held.addScaledVector(was.axis, -along).length() - .25) / .4)
-  braceRig(r, -.36, 0, 0, w)
+  standOver(r, w)
   crouchRig(r, { lean: .28, twist: 0, look: .06, drop: 0, widen: 0 }, w * .85)
   r.root.updateMatrixWorld(true)
   keepGrip(r, true, true)
@@ -58,12 +59,49 @@ export function standScorer(r: AthleteRig, t: number, knee: boolean) {
   easeArm(r, low, now.heel.addScaledVector(now.axis, along).sub(palm().sub(wrist)), gripped)
 }
 
+/** Standing for the hug: how far the hips come up at most, each skate out from the middle and fore or aft of the hips (ft), and how much of a straight leg he may use. */
+export const STAND = { up: .42, wide: .46, split: .14, leg: .975 }
+/**
+ * Up over his skates by `w`, the skates brought in under him flat on the ice. (His hips went up over wherever his stride had the skates: a leg out to
+ * the side stayed out, straight, and one that could not reach hung in the air with the whole man over his shadow.)
+ */
+export function standOver(r: AthleteRig, w: number) {
+  if (w <= .001 || r.goalie) return
+  const B = r.bones, d = r.dims
+  r.root.updateMatrixWorld(true)
+  const inv = r.root.matrixWorld.clone().invert(), turn = r.root.getWorldQuaternion(new Quaternion())
+  const at = (b: keyof typeof B) => new Vector3().setFromMatrixPosition(B[b].matrixWorld).applyMatrix4(inv)
+  const hips = at('hips')
+  const legs = (['L', 'R'] as const).map((h) => {
+    const side = h === 'L' ? 1 : -1, ankle = at(`foot_${h}`)
+    const foot = B[`foot_${h}`].getWorldQuaternion(new Quaternion()).premultiply(turn.clone().invert())
+    ankle.lerp(new Vector3(hips.x + side * STAND.wide, d.skate, hips.z + side * STAND.split), w)
+    foot.slerp(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), side * .14), w)
+    return { h, side, ankle, foot, hip: at(`thigh_${h}`) }
+  })
+  const reach = STAND.leg * (d.thigh + d.shin)
+  // (as high as the shorter of his two legs lets him)
+  const up = Math.min(STAND.up * w, ...legs.map(({ ankle, hip }) => ankle.y + Math.sqrt(Math.max(0, reach ** 2 - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2)) - hip.y))
+  B.hips.position.y += Math.max(-1, up)
+  r.root.updateMatrixWorld(true)
+  for (const { h, side, ankle, foot } of legs) {
+    const hip = at(`thigh_${h}`), hint = new Vector3(side * .3, 0, 1).normalize()
+    const s = solveTwoBone(hip, ankle, d.thigh, d.shin, hip.clone().add(ankle).multiplyScalar(.5).addScaledVector(hint, 3))
+    const thigh = new Quaternion(), shin = new Quaternion()
+    limbQuats(hip, new Vector3().copy(s.elbow as Vector3), new Vector3().copy(s.hand as Vector3), hint, -1, thigh, shin)
+    for (const [bone, q] of [[B[`thigh_${h}`], thigh], [B[`shin_${h}`], shin], [B[`foot_${h}`], foot]] as const) {
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(turn).multiply(q))
+      bone.updateMatrixWorld(true)
+    }
+  }
+}
+
 /** Nobody hugs from a skating squat: hips up over planted skates, chest up, eyes on the scorer. */
 export function standTall(r: AthleteRig, k: number, t: number) {
   const delay = delayOf(k)
   const w = rise((t - 2.95 - delay) / .8) * (1 - rise((t - 5 - delay * .35) / .8))
   if (!w) return
-  braceRig(r, -.42, 0, 0, w)
+  standOver(r, w)
   crouchRig(r, { lean: .3, twist: 0, look: .12, drop: 0, widen: 0 }, w * .85)
 }
 
@@ -79,6 +117,12 @@ export function greetPlace(r: AthleteRig, scorer: AthleteRig, yaw: number, k: nu
   r.root.position.addScaledVector(offset, u)
   r.root.updateMatrixWorld(true)
 }
+
+/**
+ * The stick arm of a man greeting the scorer: the glove out from his hips on its side, towards the scorer, and over them (ft), and how far round
+ * from straight away from the scorer the shaft lies (rad).
+ */
+export const GREET_STICK = { wide: 1.3, on: .3, up: -.45, trail: 2.1 }
 
 /** Step 2, from wherever he was actually drawn: gloves onto the scorer, stick trailed outside. */
 export function greet(r: AthleteRig, scorer: AthleteRig, yaw: number, k: number, t: number) {
@@ -99,7 +143,7 @@ export function greet(r: AthleteRig, scorer: AthleteRig, yaw: number, k: number,
       // The stick glove rides at his own outside hip, so the knob never pokes the back he is patting.
       const hip = new Vector3().setFromMatrixPosition(B.hips.matrixWorld)
       const wide = sh.clone().sub(new Vector3().setFromMatrixPosition(B.chest.matrixWorld)).setY(0).normalize()
-      easeArm(r, h, hip.addScaledVector(wide, 1).addScaledVector(out, .12).setY(hip.y + .3), weight)
+      easeArm(r, h, hip.addScaledVector(wide, GREET_STICK.wide).addScaledVector(out, -GREET_STICK.on).setY(hip.y + GREET_STICK.up), weight)
       continue
     }
     const near = sh.distanceToSquared(left) < sh.distanceToSquared(right) ? left : right
@@ -125,7 +169,7 @@ export function greet(r: AthleteRig, scorer: AthleteRig, yaw: number, k: number,
   }
   // Trail the rigid shaft outside the huddle, pivoting at the retained glove.
   const side = top === 'L' ? 1 : -1
-  aimShaft(r, top, theta + side * (k === 1 ? 1.34 : 1.06), weight)
+  aimShaft(r, top, theta + side * (k === 1 ? 1.34 : GREET_STICK.trail), weight)
 }
 
 const UP = new Vector3(0, 1, 0)

@@ -78,53 +78,69 @@ function heading(tr: Track, a: number, b: number, from: number, to: number): Flo
   return out
 }
 
+/** When the path changes ends (a new period): it goes over in a picture or two, and nothing between the two nets is a place he is in. */
+export function endsChange(tr: Track): Array<{ from: number; to: number }> {
+  const out: Array<{ from: number; to: number }> = [], most = 100 * tr.dt
+  for (let i = 1; i < tr.n; i++) {
+    if (Math.hypot(tr.x[i]! - tr.x[i - 1]!, tr.z[i]! - tr.z[i - 1]!) < most) continue
+    const last = out[out.length - 1]
+    if (last && (i - 1) * tr.dt - last.to < 1e-6) last.to = i * tr.dt
+    else out.push({ from: (i - 1) * tr.dt, to: i * tr.dt })
+  }
+  return out
+}
+
 /** `low` = when he is down on his knees. */
 export function planSteps(tr: Track, low: ReadonlyArray<{ from: number; to: number }> = []): Step[] {
   const F = FOOTWORK, out: Step[] = [], end = (tr.n - 1) * tr.dt
   const spot = (t: number): Spot => { const r = sample(tr.deep ?? tr.ready, tr, t); return { x: sample(tr.x, tr, t), z: sample(tr.z, tr, t), yaw: sample(tr.yaw, tr, t), w: F.half[0] + (F.half[1] - F.half[0]) * r } }
-  let cur = spot(0), t = 0
+  const changes = endsChange(tr)
+  let cur = spot(0), t = 0, c = 0
   while (t < end) {
+    // a new period, the other net: he is simply there. Every step before it is over by then (planned across it, he slid in from the middle)
+    while (c < changes.length && t >= changes[c]!.from - 1e-6) {
+      const at = changes[c++]!.to, to = spot(at)
+      out.push({ a: at - 1e-3, b: at, from: cur, to, kind: 'jump', side: 1, d: 0 })
+      cur = to; t = at
+    }
+    const until = Math.min(end, changes[c]?.from ?? end)
+    if (until - t < F.min + F.look) { t += tr.dt; continue }
     const r = sample(tr.ready, tr, t), next = spot(t + F.look)
     const off = Math.hypot(next.x - cur.x, next.z - cur.z), turn = Math.abs(wrap(next.yaw - cur.yaw))
     const sharp = tr.exact?.some((e) => t >= e.from && t < e.to)
     const tol = sharp ? F.sharp[0] : F.tol[1] + (F.tol[0] - F.tol[1]) * r, tolTurn = sharp ? F.sharp[1] : F.turn[1] + (F.turn[0] - F.turn[1]) * r
     if (off < tol && turn < tolTurn) { t += tr.dt; continue }
-    // a new period, the other net: he is simply there
-    if (off > 25) {
-      const to = spot(t + F.look)
-      out.push({ a: t, b: t + 1e-3, from: cur, to, kind: 'jump', side: 1, d: 0 })
-      cur = to; t += tr.dt
-      continue
-    }
     // somewhere to go: he skates there
-    const far = spot(Math.min(end, t + 1))
+    const far = spot(Math.min(until, t + 1))
     const away = Math.hypot(far.x - cur.x, far.z - cur.z)
-    // (the other net is not somewhere he skates to: he waits for the new period)
-    if (away > 25) { t += tr.dt; continue }
     if (away > 7.5) {
-      let b = t + 1
-      while (b < end && Math.hypot(sample(tr.x, tr, b + 0.3) - sample(tr.x, tr, b), sample(tr.z, tr, b + 0.3) - sample(tr.z, tr, b)) > 0.9) b += 0.1
-      b = Math.min(end, b)
+      let b = Math.min(until, t + 1)
+      while (b < until && Math.hypot(sample(tr.x, tr, b + 0.3) - sample(tr.x, tr, b), sample(tr.z, tr, b + 0.3) - sample(tr.z, tr, b)) > 0.9) b += 0.1
+      b = Math.min(until, b)
       const to = spot(b)
       out.push({ a: t, b, from: cur, to, kind: 'skate', side: 1, d: Math.hypot(to.x - cur.x, to.z - cur.z), head: heading(tr, t, b, cur.yaw, to.yaw) })
       cur = to; t = b
       continue
     }
-    let b = t + 0.35, to = spot(b), d = 0, fore = false
+    let b = Math.min(until, t + 0.35), to = spot(b), d = 0, fore = false
     for (let i = 0; i < 4; i++) {
       d = Math.hypot(to.x - cur.x, to.z - cur.z)
       const lat = Math.abs((to.x - cur.x) * Math.cos(cur.yaw) - (to.z - cur.z) * Math.sin(cur.yaw))
       fore = d > 0.2 && lat < d * 0.55
-      b = t + clamp((F.base + F.perFt * d) * (fore ? 1.5 : 1) * (1.45 - 0.45 * r), F.min, F.max)
-      to = spot(Math.min(end, b))
+      b = Math.min(until, t + clamp((F.base + F.perFt * d) * (fore ? 1.5 : 1) * (1.45 - 0.45 * r), F.min, F.max))
+      to = spot(b)
     }
     // (down on his knees he comes round a push at a time, not like a turntable)
     let round = wrap(to.yaw - cur.yaw)
-    const knees = Math.abs(round) > F.knees.from && low.some((e) => t >= e.from && t < e.to)
+    // (only with time to finish it before he gets up: rising in the middle of one, the planted skate slid off to his stance)
+    const takes = F.knees.base + Math.min(Math.abs(round), F.knees.most) / F.knees.rate
+    const knees = Math.abs(round) > F.knees.from && low.some((e) => t >= e.from && t + takes <= e.to)
     if (knees) {
       round = clamp(round, -F.knees.most, F.knees.most)
       b = Math.max(b, t + F.knees.base + Math.abs(round) / F.knees.rate)
-      to = { ...spot(Math.min(end, b)), yaw: cur.yaw + round }
+      // (no time left for it before the new period)
+      if (b > until) { t += tr.dt; continue }
+      to = { ...spot(b), yaw: cur.yaw + round }
       d = Math.hypot(to.x - cur.x, to.z - cur.z)
     }
     const lat = (to.x - cur.x) * Math.cos(cur.yaw) - (to.z - cur.z) * Math.sin(cur.yaw)
