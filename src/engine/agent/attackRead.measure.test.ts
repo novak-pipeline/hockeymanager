@@ -39,7 +39,7 @@ it.skipIf(!process.env.AR_MEASURE)('open in the box: why it was not shot', () =>
     for (const l of r.box) {
       const mine = reads.filter((q) => q.id === l.id && q.t >= l.playT - 0.3 && q.t <= l.playT + l.holdS + 0.01)
       const q = mine[mine.length - 1]
-      const key = (e: BoxEnd): string => `${l.high ? 'above 35 ft' : 'inside 35 ft'}, ${l.clear ? 'clear' : 'body in the lane'}, ${e}`
+      const key = (e: BoxEnd): string => `${l.high ? 'above 35 ft' : 'inside 35 ft'}, ${l.clear ? 'clear' : 'body in the lane'}, ${e}${l.back ? ' BACK' : ''}`
       const w = (why[key(l.end)] ??= { n: 0, c: {} })
       const add = (k: string): void => void (w.c[k] = (w.c[k] ?? 0) + 1)
       w.n++

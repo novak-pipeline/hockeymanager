@@ -311,6 +311,14 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  * instead must be a sure one (`sureComp`). 46 is his box, 99 turns it off. HOUSE pays for it.
  */
 export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 1.35, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65 }
+/**
+ * SLOT_BACK (Max, 2026-12-26: "still so many times a player will get a great position in the slot and pass it backwards instead of just
+ * shooting"). With a clear lane as he decided he shot it nine times in ten; 14 times a game it went back out because a body had just slid into
+ * the lane (SLOT_LOOK is off then), or the power play had taken the shot away (PP_LANE). In the slot with room, a pass away from the net is
+ * worth `backK` x (1 - his reading of the game) of itself, and with `lane` of the way open he shoots where he would have passed it back
+ * (with `carryLane` of it, where he would have skated out).
+ */
+export const SLOT_BACK = { on: true, backK: 0.5, lane: 0.3, carryLane: 0.4 }
 /** The area a good look is had from (SLOT_LOOK), whatever is in the lane. */
 function slotArea(x: number, y: number, a: number): boolean {
   const q = fromNet(x, y, a)
@@ -370,7 +378,7 @@ export const POINT_OUT = { on: true, pressFt: 7, lowAdv: 52, pointAdv: 50, openF
  * He judges who can be there when the man shoots (`shotS` after the pass lands), not who is there now, and does not feed one who has more than
  * `leadFt` to go. Even strength only: the power play has its own plays (`pp`).
  */
-export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 4, doorComp: 0.4, doorX: 70, doorY: 16, seeBase: -0.1, seeK: 1.3, k: 1.15, leadFt: 14, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
+export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 3, doorComp: 0.3, doorX: 70, doorY: 16, seeBase: -0.1, seeK: 1.25, k: 1.15, leadFt: 10, doorK: 1.3, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
 /**
  * POINT_DEEP (Max's reel, 2026-12-25: the point man "looking looking looking and then nothing"): held at their line (`x1` ft up ice at most) for
  * `afterS`..`afterS + spanS` s, sooner in a dump-and-chase team and with a man inside `pressFt`, he stops walking it. A pass that is on goes, and off
@@ -1961,7 +1969,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   if (feeds.length > 0) {
     let top = 0
     for (const o of opts) if (o.act.kind !== 'shoot' && !feeds.includes(o)) top = Math.max(top, o.ev)
-    for (const o of feeds) o.ev = Math.max(o.ev, top * WALL_FEED.k)
+    // (the far post first: he is alone with the net open)
+    for (const o of feeds) o.ev = Math.max(o.ev, top * (o.act.kind === 'pass' && o.act.at.x * a > WALL_FEED.doorX && o.act.at.y * c.y < 0 && Math.abs(o.act.at.y) < WALL_FEED.doorY ? WALL_FEED.doorK : WALL_FEED.k))
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   if (SLOT_LOOK.on && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
@@ -1997,6 +2006,27 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     opts.length = 0
     opts.push(...scored)
     strict = true
+  } else if (SLOT_BACK.on && adv > BLUE_X && !opp.pulled && !breakaway && !overdue && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a) && w.puck.x * a < GOAL_X - 1) {
+    // SLOT_BACK: a body in the way, but he is still in the slot with room: it does not go back out
+    const from = fromNet(c.x, c.y, a).d
+    const lane = laneOpen(opps, c.x, c.y, a)
+    let back = 0
+    for (const o of opts) {
+      // (nor does he skate it back out himself, with most of the way open)
+      if (o.act.kind === 'carry' && lane >= SLOT_BACK.carryLane && fromNet(o.act.cmd.tx, o.act.cmd.ty, a).d > from + 2) {
+        back = Math.max(back, o.ev)
+        if (o.ev > 0) o.ev *= SLOT_BACK.backK * (1 - reading)
+      }
+      if (o.act.kind !== 'pass' || (o.act.at.x - c.x) * a > -3 || fromNet(o.act.at.x, o.act.at.y, a).d < from) continue
+      back = Math.max(back, o.ev)
+      if (o.ev > 0) o.ev *= SLOT_BACK.backK * (1 - reading)
+    }
+    // (the power play may wait for its lane: PP_LANE)
+    if (back > 0 && lane >= SLOT_BACK.lane && !me.powerPlay) {
+      const shot = opts.find((o) => o.act.kind === 'shoot')
+      if (shot) shot.ev = Math.max(shot.ev, back)
+      else opts.push({ ev: back, act: { kind: 'shoot' } })
+    }
   }
   const choose = (act: CarrierAction): CarrierAction => {
     noteCarry(w, c, act)

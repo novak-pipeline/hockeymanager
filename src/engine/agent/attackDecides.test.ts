@@ -8,7 +8,7 @@ import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { type AttackRead, attackRead } from '@engine/analysis/attackRead'
 import { agentSimGame } from './agentSim'
-import { POINT_DEEP, SLOT_LOOK, WALL_FEED } from './brain'
+import { LINE_HOLD, POINT_DEEP, SLOT_BACK, SLOT_LOOK, WALL_FEED } from './brain'
 
 const GAMES = 3
 const data = generateLeague({ seed: 99 })
@@ -27,9 +27,17 @@ const toSlot = (rs: AttackRead[]): number => {
   return w.filter((h) => h.to === 'slot').length / Math.max(1, w.length)
 }
 
+/** Skated back out over their line with mates still in there (clip A6), a game. */
+const backOut = (rs: AttackRead[]): number => rs.reduce((n, r) => n + r.out.length, 0) / GAMES
+/** Open looks in the box passed away from the net. */
+const passedBack = (rs: AttackRead[]): number => {
+  const l = rs.flatMap((r) => r.box)
+  return l.filter((b) => b.back).length / Math.max(1, l.length)
+}
+
 describe('what the attack decides', () => {
   const box = SLOT_LOOK.boxAdv
-  afterEach(() => { POINT_DEEP.on = true; WALL_FEED.on = true; SLOT_LOOK.boxAdv = box })
+  afterEach(() => { POINT_DEEP.on = true; WALL_FEED.on = true; LINE_HOLD.on = true; SLOT_BACK.on = true; SLOT_LOOK.boxAdv = box })
 
   it('the point man moves it, or sends it deep when nothing is on', () => {
     const rs = reads()
@@ -38,16 +46,23 @@ describe('what the attack decides', () => {
     // open in Max's box above 35 ft he shoots, and the half wall finds the slot
     expect(highShot(rs)).toBeGreaterThan(0.28)
     expect(toSlot(rs)).toBeGreaterThan(0.22)
+    // the puck stays in at their line, and a man in the slot does not pass it back out
+    expect(backOut(rs)).toBeLessThan(6)
+    expect(passedBack(rs)).toBeLessThan(0.08)
   }, 600_000)
 
   it('the judge sees the old play: with the rule off the same bounds fail', () => {
     POINT_DEEP.on = false
     WALL_FEED.on = false
     SLOT_LOOK.boxAdv = 99
+    LINE_HOLD.on = false
+    SLOT_BACK.on = false
     const rs = reads()
     expect(longHolds(rs)).toBeGreaterThan(18)
     expect(sentDeep(rs)).toBeLessThan(7)
     expect(highShot(rs)).toBeLessThan(0.28)
     expect(toSlot(rs)).toBeLessThan(0.22)
+    expect(backOut(rs)).toBeGreaterThan(6)
+    expect(passedBack(rs)).toBeGreaterThan(0.08)
   }, 600_000)
 })
