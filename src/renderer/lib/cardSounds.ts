@@ -1,47 +1,22 @@
 /**
- * Sounds for opening a pack: the match's own recordings through the match's own player, at the
- * volumes set in Settings. Nothing is added; with no recordings installed it plays the same built-in
- * fallbacks the match does.
+ * Sounds for opening a pack, through the player all sounds away from the ice share (momentSounds.ts),
+ * at the volumes set in Settings.
  */
-import { MatchSfx } from './sfx'
-import { readMatchAudio } from './matchAudio'
-import type { SfxKey } from './sfxPlan'
+import { momentSound, openMomentSounds } from './momentSounds'
 
-let sfx: MatchSfx | null = null
-
-/** Call from the click that starts the opening (browsers only allow sound from a gesture). */
+/** Call when the pack comes up, and again from the click that tears it (browsers only allow sound from a gesture). */
 export function cardSoundsStart(): void {
-  const p = readMatchAudio()
-  if (p.master <= 0) return
-  try {
-    if (!sfx) {
-      sfx = new MatchSfx()
-      void sfx.loadRecorded().catch(() => { /* built-in fallbacks */ })
-    }
-    sfx.setPrefs(p)
-    sfx.resume()
-  } catch { sfx = null }
-}
-
-export function cardSoundsStop(): void {
-  const s = sfx
-  sfx = null
-  // let the last cheer ring out
-  if (s) window.setTimeout(() => s.dispose(), 4000)
-}
-
-const play = (key: SfxKey, gain: number, crowd = false): void => {
-  try { sfx?.play(key, gain, 0, 0, crowd ? 'crowd' : 'fx', 0) } catch { /* sound never blocks an opening */ }
+  openMomentSounds(['pack_tear', 'card_flip', 'ball_pop', 'lights_out', 'crowd_swell', 'crowd_cheer', 'crowd_roar', 'reveal', 'horn_goal'])
 }
 
 export const cardSound = {
-  tear: (): void => play('skate_stop', 0.9),
-  deal: (): void => play('stick_receive', 0.5),
-  flip: (): void => play('stick_pass', 0.6),
+  tear: (): void => momentSound('pack_tear', 1),
+  deal: (): void => momentSound('card_flip', 0.6),
+  flip: (): void => momentSound('card_flip', 1),
   /** one step up the ladder while a big card is charging */
-  rung: (n: number): void => play('stick_receive', 0.45 + n * 0.15),
-  crack: (): void => { play('skate_stop', 0.8); play('crowd_swell', 0.6, true) },
-  charge: (): void => play('crowd_swell', 0.7, true),
-  gold: (): void => play('crowd_roar', 0.7, true),
-  diamond: (): void => { play('horn_goal', 0.6); play('crowd_roar', 1, true) },
+  rung: (n: number): void => momentSound('ball_pop', 0.5 + n * 0.15),
+  crack: (): void => { momentSound('lights_out', 0.7); momentSound('crowd_swell', 0.7, true) },
+  charge: (): void => momentSound('crowd_swell', 0.8, true),
+  gold: (): void => { momentSound('card_flip', 1); momentSound('reveal', 0.8); momentSound('crowd_cheer', 0.8, true) },
+  diamond: (): void => { momentSound('horn_goal', 0.55); momentSound('crowd_roar', 0.9, true) },
 }

@@ -198,7 +198,7 @@ the awards are in and every 28 days of the season.
 | **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: mod face, else `DrawnPlayer.tsx`. The face/jersey compositor replaces the body of `CardPortrait` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
 | Binder | `CardBinder.tsx`, `CardSets.tsx` (album pages), `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
-| Sound | `src/renderer/lib/cardSounds.ts`: existing match sounds at the match volume settings |
+| Sound | `src/renderer/lib/cardSounds.ts`: the pack's own tear, flip and reveal, crowd and horn for the big ones, at the match volume settings (docs/SOUNDS.md) |
 
 ## Tools
 

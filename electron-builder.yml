@@ -57,7 +57,7 @@ extraResources:
   - from: K:/arena-lab/export
     to: art/arena
     filter: [manifest.json, crowd_mask.png, crowd_shade.png, '*.jpg']
-  - from: K:/sfx-lab/export
+  - from: K:/sfx-lab/export-r2
     to: art/sfx
     filter: [manifest.json, '*.ogg']
   # The bought skater, sealed (scripts/release/sealSkater.ts makes it in every build). Never his loose files.

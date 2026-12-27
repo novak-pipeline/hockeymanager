@@ -10,7 +10,8 @@
     "check", "fight_punch", "fight_scuffle",
     "whistle", "puck_drop", "horn_period", "horn_goal",
     "organ",
-    "crowd_roar", "crowd_swell", "crowd_groan", "crowd_boo",
-    "bed_calm", "bed_murmur", "bed_hot", "bed_room", "bed_chant"
+    "crowd_roar", "crowd_cheer", "crowd_swell", "crowd_groan", "crowd_boo", "crowd_away", "crowd_clap",
+    "bed_calm", "bed_murmur", "bed_hot", "bed_room", "bed_chant", "bed_roar", "bed_boo",
+    "phone_ring", "phone_text", "lights_out", "drum_air", "ball_pop", "reveal", "pack_tear", "card_flip", "hat_land"
   ]
 }
