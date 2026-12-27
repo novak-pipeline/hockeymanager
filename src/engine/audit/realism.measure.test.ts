@@ -197,6 +197,9 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
   r.dzMidLost = ar.dzMiddleLost
   r.offCarried = ar.offsideCarried
   r.offOther = ar.offsideOther
+  r.zoneOut = ar.out.length
+  r.zoneOutMan = ar.out.filter((o) => o.man < 12).length
+  r.zoneOutOff = ar.out.filter((o) => o.off).length
   // where the unblocked shots come from (analysis of the NHL's play-by-play, 60 games of 2023-24, a team-game: slot 12.3, wide 8.3, 30-55 ft 16.1, out 7.4)
   r.sfSlot = r.sfWide = r.sfMid = r.sfOut = 0
   for (const e of out.stream) if (e.type === 'shot' || e.type === 'missedShot') {
@@ -293,7 +296,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['held 3 s at the line / game', k('pt'), () => 1], ['  then deep', k('ptDeep'), k('pt')], ['  then a shot', k('ptShot'), k('pt')], ['  then lost', k('ptLost'), k('pt')],
     ['sent deep from the line / game', k('sentDeep'), () => 1],
     ['dump-ins, clears apart', (r) => (r.entDump ?? 0) - (r.entClear ?? 0), (r) => (r.entries ?? 0) - (r.entClear ?? 0)],
-    ['offsides carried / game', k('offCarried'), () => 1], ['offsides, other / game', k('offOther'), () => 1],
+    ['offsides carried / game', k('offCarried'), () => 1], ['offsides, other / game', k('offOther'), () => 1], ['carried back out, mates in / game', k('zoneOut'), () => 1], ['  a man within 12 ft', k('zoneOutMan'), k('zoneOut')], ['  offside after', k('zoneOutOff'), k('zoneOut')],
     ['passes / game', k('passes'), () => 1], ['  completed', k('passOk'), k('passes')], ['  picked off', k('passPicked'), k('passes')], ['  to nobody / game', k('passNobody'), () => 1], ['  run past him / game', k('passPast'), () => 1],
     ['held 3 s, a man on him / game', k('holds3'), () => 1], ['  hardly moving', k('holds3stood'), k('holds3')], ['own middle, covered / game', k('dzMid'), () => 1], ['  not completed', k('dzMidLost'), k('dzMid')],
     ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1], ['half wall to the slot (EV) / game', k('feeds'), () => 1], ['  to a man with 9 ft of room', k('feedsFree'), k('feeds')],

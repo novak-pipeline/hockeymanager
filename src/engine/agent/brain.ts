@@ -387,17 +387,29 @@ export const POINT_DEEP = { on: true, x1: 46, afterS: 1.4, spanS: 1.8, shotY: 28
  */
 export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, base: 0.05, sysK: 0.7, senseK: 0.25, handsK: 0.5, tired: 0.45, changeK: 0.35, k: 1.1 }
 /**
+ * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
+ * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
+ * were taking him out, most often with a puck he had only just got. Now he leaves the puck in: it stays on the inside of the line while he is no
+ * more than `reachFt` over it and digs in (`brakeK` x his stop), `hold` of the time, more with his hands (`holdK`). And with a man within
+ * `manFt` and his feet going out (`outV` ft/s, within `nearFt` of the line) the point man sends it deep at once (POINT_DEEP).
+ */
+export const LINE_HOLD = { on: true, nearFt: 9, outV: 4, manFt: 16, reachFt: 5, brakeK: 1, hold: 0.6, holdK: 0.45 }
+/**
  * EARLY_RUN (2026-12-25): a forward driving their line with the puck coming behind him (the carrier `x0` ft up ice and at `carryV` ft/s or more)
  * now and then goes a step before it: `p` of the time for a man who reads the game badly, down to `p` x (1 - `readK`) for the best reader,
  * once a possession of the puck. The carrier sees him go `see` of the time, more with his vision (`seeK`), and holds up; if not he comes on
- * and it is offside unless he can still stop (agentSim's EARLY_MATE). Nobody ever mistimed it, and offsides were below the NHL's.
+ * and it is offside unless he can still stop (agentSim's EARLY_MATE). Gone is gone: he is committed for `goS`. Nobody ever mistimed it, and offsides were below the NHL's.
  */
-export const EARLY_RUN = { on: true, x0: 5, carryV: 14, nearFt: 14, p: 0.35, readK: 0.7, see: 0.2, seeK: 0.5 }
+export const EARLY_RUN = { on: true, x0: 5, carryV: 14, nearFt: 14, p: 0.6, readK: 0.7, see: 0.2, seeK: 0.5, goS: 1 }
 /** EARLY_RUN: `b` has gone in a step before the puck `c` brings. */
 export function goesEarly(w: World, a: number, b: Body, c: Body): boolean {
-  return EARLY_RUN.on && c !== b && b.player.position !== 'D' && !w.delayedOffside && c.x * a > EARLY_RUN.x0 && c.vx * a > EARLY_RUN.carryV &&
+  if (!EARLY_RUN.on || c === b) return false
+  if ((w.early?.get(b) ?? -1) > w.t) return true
+  const goes = b.player.position !== 'D' && !w.delayedOffside && c.x * a > EARLY_RUN.x0 && c.vx * a > EARLY_RUN.carryV &&
     b.x * a > BLUE_X - EARLY_RUN.nearFt && b.vx * a > 4 &&
     stableDraw(w.carrierSince, (b.player.id as string) + ':early') < EARLY_RUN.p * (1 - EARLY_RUN.readK * (r01(b.player.ratings.mental.anticipation) + r01(b.player.ratings.mental.offensiveIQ)) * 0.5)
+  if (goes) (w.early ??= new Map()).set(b, w.t + EARLY_RUN.goS)
+  return goes
 }
 export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHouse: true }
 /**
@@ -1723,8 +1735,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
 
   // POINT_DEEP: long enough at the line, he shoots it, moves it or sends it deep
   let shootNow = false
-  if (POINT_DEEP.on && !me.powerPlay && !opp.pulled && !breakaway && adv > BLUE_X && adv < POINT_DEEP.x1) {
-    const due = POINT_DEEP.afterS + POINT_DEEP.spanS * stableDraw(w.carrierSince, (c.player.id as string) + ':deep') - POINT_DEEP.dumpS * ((me.tactics.dumping ?? 0.5) - 0.5) * 2 - (chkD < POINT_DEEP.pressFt ? POINT_DEEP.pressS : 0)
+  // LINE_HOLD: his feet are taking him out with a man coming: no time to look, it goes deep (or to the net) now
+  const leaving = LINE_HOLD.on && adv < BLUE_X + LINE_HOLD.nearFt && c.vx * a < -LINE_HOLD.outV && chkD < LINE_HOLD.manFt
+  if (POINT_DEEP.on && !me.powerPlay && !opp.pulled && !breakaway && adv < POINT_DEEP.x1 && (adv > BLUE_X || (LINE_HOLD.on && w.puck.x * a > BLUE_X - 1 && adv > BLUE_X - LINE_HOLD.reachFt))) {
+    const due = leaving ? 0 : POINT_DEEP.afterS + POINT_DEEP.spanS * stableDraw(w.carrierSince, (c.player.id as string) + ':deep') - POINT_DEEP.dumpS * ((me.tactics.dumping ?? 0.5) - 0.5) * 2 - (chkD < POINT_DEEP.pressFt ? POINT_DEEP.pressS : 0)
     if (heldS > due) {
       const sy = c.y >= 0 ? 1 : -1
       const spots = [{ at: { x: a * POINT_DEEP.bumpX, y: sy * POINT_DEEP.bumpY }, k: POINT_DEEP.bumpK }]

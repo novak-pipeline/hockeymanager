@@ -45,6 +45,8 @@ export interface AttackRead {
   dzMiddleLost: number
   offsideCarried: number
   offsideOther: number
+  /** He skates the puck back out over their line with a mate still in there; `man`: ft to the nearest of theirs; `off`: an offside inside 6 s. */
+  out: Array<{ playT: number; by: string; man: number; off: boolean }>
 }
 
 interface Man { id: string; x: number; y: number }
@@ -78,13 +80,14 @@ export function wallTo(from: { x: number; y: number }, to: { x: number; y: numbe
 }
 
 export function attackRead(stream: GameStream): AttackRead {
-  const r: AttackRead = { box: [], wall: [], passes: 0, completed: 0, picked: 0, nobody: [], holds: [], point: [], sentDeep: 0, dzMiddle: 0, dzMiddleLost: 0, offsideCarried: 0, offsideOther: 0 }
+  const r: AttackRead = { box: [], wall: [], passes: 0, completed: 0, picked: 0, nobody: [], holds: [], point: [], sentDeep: 0, dzMiddle: 0, dzMiddleLost: 0, offsideCarried: 0, offsideOther: 0, out: [] }
   let live = false
   let now = null as Now | null
   let look = null as (BoxLook & { t0: number }) | null
   let flight = null as { e: PassEvent; at: number; a: number; from: { x: number; y: number }; to: { x: number; y: number } } | null
   let hold = null as { id: string; t0: number; ft: number; last: Man } | null
   let point = null as { id: string; t0: number } | null
+  let inside = null as string | null
   let gone = null as { by: string; at: number; long: boolean } | null
   const endLook = (end: BoxEnd, at: number): void => {
     if (!look) return
@@ -113,6 +116,7 @@ export function attackRead(stream: GameStream): AttackRead {
     if (id !== null) endFlight(at, puck)
     const home = id === null ? null : f.home.some((s) => s.player === id)
     if (home === null || !live) {
+      inside = null
       // (off his stick with no pass and no shot: sent deep, or lost)
       if (gone && (!live || at - gone.at > 2.5)) { point = gone.long ? { id: gone.by, t0: gone.at - READ.holdS } : null; if (point) endPoint(live && now && puck.x * now.a > 75 ? 'deep' : 'lost', gone.at); gone = null }
       if (!live) { look = null; hold = null; point = null; now = null; return }
@@ -129,6 +133,10 @@ export function attackRead(stream: GameStream): AttackRead {
     const man = (s: FrameEvent['home'][number]): Man => ({ id: s.player as string, x: s.pos.x * 100 * a, y: s.pos.y * 42.5 * a })
     const me = (home ? f.home : f.away).map(man), opp = (home ? f.away : f.home).map(man), c = me.find((m) => m.id === id)!
     now = { c, me, opp, a, pp: me.length > opp.length, empty, puck }
+    const px = puck.x * a
+    if (inside === id && px < 24 && me.some((m) => m.id !== id && m.x > 26)) r.out.push({ playT: at, by: id!, man: nearest(c, opp), off: false })
+    if (px > 26) inside = id
+    else if (px < 24 || inside !== id) inside = null
     if (look && look.id !== id) endLook('lost', at)
     if (look && !inBox(c)) endLook('carried out', at)
     if (!look && !empty && inBox(c) && nearest(c, opp) > READ.openFt) look = { id: id!, end: 'lost', playT: at, t0: at, holdS: 0, high: net(c) > 35, clear: clearLane(c, opp), pp: now.pp }
@@ -144,7 +152,7 @@ export function attackRead(stream: GameStream): AttackRead {
     if (e.type === 'frame') frame(e, at)
     else if (e.type === 'faceoff') { live = true; flight = null }
     else if (e.type === 'whistle' || e.type === 'periodEnd') {
-      if (e.type === 'whistle' && e.reason === 'offside') { if (e.detail === 'offsideCarried') r.offsideCarried++; else r.offsideOther++ }
+      if (e.type === 'whistle' && e.reason === 'offside') { if (e.detail === 'offsideCarried') r.offsideCarried++; else r.offsideOther++; const o = r.out[r.out.length - 1]; if (o && at - o.playT < 6) o.off = true }
       if (look) endLook('lost', at)
       endHold(at)
       if (live) flight = null
