@@ -4,7 +4,7 @@
 //   npm run build:sfx                   (everything; fetch skips files already downloaded)
 //   npm run build:sfx -- --from process (re-cut + re-check from the downloads)
 //   npm run build:sfx -- --only check
-//   npm run build:sfx -- --demo         (also render the 60 s demo mix, see demo.py)
+//   npm run build:sfx -- --demo         (also make the listening page, see listen.mjs)
 //
 // The audio never enters git. It lands in $SFX_LAB (default K:/sfx-lab): src/ (downloads),
 // export/ (what the game reads at runtime through src/main/sfxArt.ts), ASSETS.md (the source
@@ -64,11 +64,10 @@ function chromiumDecode() {
   sh(bin, [join(here, 'electron-decode.cjs')], { env: eenv })
 }
 
-/** The demo needs a game's cue plan from the TS planner (vitest harness), then a python mix. */
+/** The listening page: the game's moments, played by the game's own code into files (listen.mjs). */
 function demo() {
-  const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx'
-  sh(`${npx} vitest run src/renderer/lib/sfxDemo.harness.test.ts --no-file-parallelism`, [], { shell: true, env: { ...env, SFX_DEMO: '1' } })
-  py('demo.py')
+  const r = spawnSync(process.execPath, [join(here, 'listen.mjs')], { env, stdio: 'inherit' })
+  if (r.status !== 0) throw new Error('the listening page was not made')
 }
 
 const names = STEPS.map((s) => s.name)
@@ -93,7 +92,7 @@ try {
   console.error('The game is unaffected: without the export it plays its procedural sounds.')
   process.exit(1)
 }
-const exp = join(LAB, 'export')
+const exp = join(LAB, process.env.SFX_EXPORT || 'export-r2')
 if (existsSync(exp)) {
   const files = readdirSync(exp)
   const mb = files.reduce((a, f) => a + statSync(join(exp, f)).size, 0) / 1e6
