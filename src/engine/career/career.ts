@@ -5267,6 +5267,9 @@ export class Career {
       const action = this.worldActions.find((a) => a.id === r.actionId)
       const player = this.data.players.get(asPlayerId(r.playerId))
       if (!action || !player) continue
+      // He has moved on since (Max, 2026-12-27: a man traded a week earlier stood
+      // in the office asking about the rumors). Only the room still talks about him.
+      if (r.kind !== 'roomRipple' && !this.orgHolds(player.id, this.userTeamId)) continue
       // Chronicle callback: how did YOU come to own this man? Citing it in the
       // leak ("the man you traded a rival for in 2024") is the signature move —
       // and it costs nothing when there's no history, the block just vanishes.
@@ -6070,6 +6073,35 @@ export class Career {
         if (i.status === 'open' || keep.length < Career.INTERACTION_HISTORY_LIMIT) keep.push(i)
       }
       this.interactions = keep.slice(0, Career.INTERACTION_HISTORY_LIMIT)
+    }
+  }
+
+  /** A man who left the club has nothing more to ask its GM: his open talk ends,
+   *  at no cost to anyone. A scene may be about another club's man, so it ends
+   *  only when he was traded after it was raised. */
+  private closeDepartedTalks(): void {
+    for (const i of this.interactions) {
+      if (i.status !== 'open' || i.teamId !== (this.userTeamId as string)) continue
+      const p = this.data.players.get(asPlayerId(i.playerId))
+      const feudArc = this.feud.arcs.find((a) => a.interactionId === i.id && a.status === 'raised')
+      const other = feudArc ? this.data.players.get(asPlayerId(feudArc.bId)) : undefined
+      const gone = p && !this.orgHolds(p.id, this.userTeamId) ? p
+        : other && !this.orgHolds(other.id, this.userTeamId) ? other : undefined
+      if (!gone) continue
+      if (i.scene && !feudArc) {
+        const raised = dayToDateISO(i.year, i.day)
+        if (!gone.lastTradedISO || gone.lastTradedISO < raised) continue
+      }
+      i.status = 'resolved'
+      i.chosenOptionId = 'departed'
+      i.resolvedDay = this.currentDay
+      i.outcome = `${gone.name} left the club before you had the talk.`
+      this.decisionEventFor.delete(i.id)
+      if (feudArc) {
+        const n = this.feudNames(feudArc)
+        const [left, stayed] = gone === p ? [n.a, n.b] : [n.b, n.a]
+        this.endFeud(feudArc, 'resolved', `${left} is gone, and the trouble with ${stayed} left with him.`, this.currentDay)
+      }
     }
   }
 
@@ -8671,6 +8703,7 @@ export class Career {
     }
 
     /* ── player→GM concerns for the user club (story-first core) ── */
+    this.closeDepartedTalks()
     this.expireStaleInteractions(day)
     tickMoodDesk(this.moodDesk, this.moodHost(), wonByTeam.has(this.userTeamId as string))
     this.maybeRaiseInteractions(day)
@@ -17224,6 +17257,13 @@ export class Career {
     return ahl.roster.some((r) => (r as string) === (id as string)) ? 1.08 : 1
   }
 
+  /** The night the pending playoff games are played. The NHL's rhythm on the calendar (Max, 2026-12-21: 'all of the
+   *  playoff games on back to back nights'): a series every other night, two clear days before game 1 of a round.
+   *  Every screen that names the next game asks here, so it never says tomorrow for a game two days off. */
+  private nextPlayoffDay(games: ReadonlyArray<{ gameNumber: number }>): number {
+    return this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+  }
+
   /** One playoff "day": every unfinished series in the round plays one game. */
   private playPlayoffDay(watchUser: boolean): WatchedGame | null | undefined {
     const po = this.playoffs
@@ -17239,9 +17279,7 @@ export class Career {
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
     const played = new Set<PlayerId>()
-    // The NHL's playoff rhythm on the calendar (Max, 2026-12-21: 'all of the playoff games on back to back nights'):
-    // a series every other night, and two clear days before game 1 of a round.
-    const day = this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+    const day = this.nextPlayoffDay(games)
     const beatOutcomes: GameOutcome[] = []
     const decidedTonight: PlayoffSeries[] = []
 
@@ -39453,7 +39491,7 @@ export class Career {
         (x) => x.homeTeamId === this.userTeamId || x.awayTeamId === this.userTeamId
       )
       if (!pending) return null
-      day = this.currentDay + 1
+      day = this.nextPlayoffDay(pendingGames(this.playoffs))
       home = pending.homeTeamId === this.userTeamId
       oppId = home ? pending.awayTeamId : pending.homeTeamId
       playoff = true
@@ -40635,9 +40673,10 @@ export class Career {
         const gi = gameIntensity(this.rivalriesState, this.userTeamId as string, opp.id as string)
         const os = this.standings.get(opp.id)
         const oppCoach = this.getTeamStaff(opp.id as string).headCoach
+        const nextDay = this.nextPlayoffDay(pendingGames(this.playoffs))
         nextGame = {
-          day: this.currentDay + 1,
-          date: dayToDateISO(this.year, this.currentDay + 1),
+          day: nextDay,
+          date: dayToDateISO(this.year, nextDay),
           opponentTeamId: opp.id as string,
           opponentName: opp.name,
           opponentAbbr: opp.abbreviation,
@@ -48790,6 +48829,7 @@ export class Career {
     receive: TradePackage,
     opts: { theirOffer?: boolean } = {},
   ): void {
+    this.closeDepartedTalks()
     const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
     const got = this.packageValue(receive.players.map((p) => p.id), receive.picks)
     // A deal the other club priced itself (its offer, or its counter) is no
@@ -53804,7 +53844,7 @@ ${owner}`, {
       if (next) {
         const home = next.homeTeamId === uid
         const opp = this.data.teams.get(home ? next.awayTeamId : next.homeTeamId)
-        const day = this.currentDay + 1
+        const day = this.nextPlayoffDay(pendingGames(po))
         view.entries.push({
           kind: 'game', dateISO: dayToDateISO(this.year, day), day, gameId: `${next.seriesId}-g${next.gameNumber}`,
           opponentAbbr: opp?.abbreviation ?? '?', opponentName: `${opp?.name ?? '?'} · Game ${next.gameNumber}`, home,
@@ -58861,6 +58901,8 @@ ${owner}`, {
         if (fresh && fresh.board.length >= 3) career.preDraftScene = fresh
       }
     }
+    // A save from before 2026-12-27 can hold a talk with a man already traded.
+    career.closeDepartedTalks()
     return career
   }
 
