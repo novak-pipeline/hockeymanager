@@ -284,9 +284,9 @@ export function App(): JSX.Element {
     setBusy(false)
     setLoading(null)
     if (res.type === 'teamList') {
-      if (rules.games !== undefined && !canSetGames(res.teams)) {
+      if ((rules.games !== undefined || rules.tiers !== undefined) && !canSetGames(res.teams)) {
         toast(t('setup.gamesDropped'))
-        setRules(({ games: _games, ...rest }) => rest)
+        setRules(({ games: _games, tiers: _tiers, ...rest }) => rest)
       }
       setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
       setPhase('picking')

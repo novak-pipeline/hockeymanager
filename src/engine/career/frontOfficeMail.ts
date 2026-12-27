@@ -44,6 +44,38 @@ export const FO_FANTASY_LATER: ContentVariant = {
   text2: `Last summer we had {team} at number {was} of {n} on what they drafted. The table has them at number {now}. The best pick after round three was {steal}: {stealClub} got him at number {stealAt}, and he finished with {points} points.`,
 }
 
+/* ── promotion and relegation ── slots: {up} {down} · {team} {place} */
+export const TIER_LEAGUE: ContentVariant = {
+  id: 'fo.tier.league',
+  text: `Going up: {up}`,
+  text2: `{down} drop into Division Two and lose the gate that comes with Division One. {up} take their places in the autumn.`,
+}
+export const TIER_OPEN_ONE: ContentVariant = {
+  id: 'fo.tier.open.one',
+  text: `{team} start in Division One`,
+  text2: `The league plays in two divisions of sixteen this year. We are in the top one. Eight make its playoffs and play for the championship. The last three go down to Division Two, where the gate and the budget are smaller.`,
+}
+export const TIER_OPEN_TWO: ContentVariant = {
+  id: 'fo.tier.open.two',
+  text: `{team} start in Division Two`,
+  text2: `The league plays in two divisions of sixteen this year. We are in the lower one. The first two in the table go up, and so does the winner of our playoffs. The championship is played for in Division One.`,
+}
+export const TIER_UP: ContentVariant = {
+  id: 'fo.tier.up',
+  text: `{team} are going up`,
+  text2: `{place} in Division Two was enough. Next season is in Division One, with a fuller building, a bigger budget and fifteen clubs that expect to beat us. The board will be happy to stay there for a year.`,
+}
+export const TIER_TITLE: ContentVariant = {
+  id: 'fo.tier.title',
+  text: `{team} win the Division Two playoffs and go up`,
+  text2: `We finished {place} in the table and won the playoffs, and the winner always goes up. Next season is in Division One. The money gets better and so does everybody we play.`,
+}
+export const TIER_DOWN: ContentVariant = {
+  id: 'fo.tier.down',
+  text: `{team} are relegated`,
+  text2: `{place} in Division One was not enough. Next season is in Division Two. Expect about a quarter off the gate and 15% off the owner's budget. The salary cap is the same in both divisions, so nobody has to go for cap reasons. Three clubs come back up every year.`,
+}
+
 /* ── free agency ── slots: {count} {names} {more} */
 export const FO_FA_OPEN: ContentVariant = {
   id: 'fo.fa.open',
@@ -173,6 +205,7 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 /** Every variant above, as one pool — for the translation check and the coverage table. */
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
   FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
+  TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_UP, TIER_TITLE, TIER_DOWN,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
   ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),

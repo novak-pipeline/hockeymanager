@@ -46,25 +46,25 @@ Left out: ties (a game has no way to end level), a hard cap switched off entirel
 value is indexed to the ceiling, so "no cap" is a very high ceiling with the economy still read off the real one),
 and rules that only the texts would know about.
 
-## 4. Promotion and relegation
+## 4. Promotion and relegation (first version, off unless chosen)
 
 The farm clubs belong to their parents and the European leagues have no money model, so neither can feed the big
-league. The sound way is to **split the 32 clubs into two divisions of 16**.
+league. The sound way is to **split the 32 clubs into two divisions of 16** (`src/engine/league/tiers.ts`).
 
-- **Start:** the 16 strongest clubs are Division One. The two divisions take the places of the two conferences, which
-  is what schedules, standings, wild cards and brackets already group by.
-- **Season:** the schedule is weighted by group as today, so most games are inside a division.
-- **Playoffs:** each division plays its own bracket. Division One's winner takes the championship; Division Two's
-  final is for the second-tier title.
-- **Moves:** the bottom three of Division One go down and the top three of Division Two come up, at the rollover,
-  before next season's schedule is made.
-- **Money and people:** Division Two clubs draw less at the gate and get a smaller owner budget; the ceiling is the
-  same. The board's bar is read against the club's own division. Fans, the room and the owner react to going up or down.
+- **Start:** the 16 strongest clubs are Division One. The divisions take the places of the two conferences, which is
+  what schedules, standings and brackets already group by. Most games are inside a division; clubs still meet the other.
+- **Every rank is a place in the pyramid:** Division One is 1 to 16, Division Two 17 to 32, whatever the points say.
+- **Playoffs:** the best eight of each division play down to a winner. Division One's wins the championship.
+- **Moves:** the bottom three of Division One go down. The top two of Division Two come up, and its playoff winner
+  with them (third place if he is up already). They move at the rollover, before the new schedule is made.
+- **Money and people:** a Division Two club takes 75% of the gate, 80% of the sponsors, 60% of the broadcast money and
+  85% of the owner's budget. The cap is the same. The board's bar is set inside the club's own division: go up, stay
+  up, or make the playoffs. Fans, the room and free agents react to where the club plays.
 
-**What assumes 32 clubs in one league or the real calendar** (and so has to be checked before this is offered openly):
-the bracket's four rounds to one Cup, playoff odds, clinching and elimination, the draft lottery (the 16 that miss),
-awards and all-league votes, history and records by conference, travel (a division spans the map), the texts that name
-a conference or a wild card, and the All-Star and outdoor events.
+**Missing before it is offered as finished:** awards, history and the record book know one league, not two; the draft
+lottery takes the eight clubs of each division that missed the playoffs, Division Two's with the best odds;
+AI clubs do not plan for relegation at the deadline; some texts still say conference; travel spans the map; the club
+picker does not show who starts where.
 
 **Buying players for money** is a separate piece of work. The cap league has no transfer market: contracts move by
 trade, and a club's cash and its cap room are different things. It would need a cash balance per club that can run

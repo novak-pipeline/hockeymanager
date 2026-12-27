@@ -6,6 +6,7 @@
  * They cover the big league only: the farm league, the feeder leagues and national teams keep their own formats.
  */
 import type { League, Team, TeamId } from '@domain'
+import { applyTiers } from '@engine/league/tiers'
 import { buildWeightedSchedule, type LeagueData, type ScheduleTeam } from './generate'
 
 export interface CareerRules {
@@ -31,6 +32,8 @@ export interface CareerRules {
   waivers?: 'off'
   /** No contract carries a no-trade or no-move clause. */
   noTradeClauses?: 'off'
+  /** Two divisions of sixteen, three clubs up and three down every summer. */
+  tiers?: 'three'
 }
 
 export type CareerRuleKey = keyof CareerRules
@@ -48,6 +51,7 @@ export const CAREER_RULE_CHOICES = {
   waivers: ['off'],
   deadline: ['early', 'late'],
   draftRounds: [4, 5],
+  tiers: ['three'],
 } as const satisfies { [K in CareerRuleKey]: ReadonlyArray<NonNullable<CareerRules[K]>> }
 
 export const CAREER_RULE_KEYS = Object.keys(CAREER_RULE_CHOICES) as CareerRuleKey[]
@@ -82,7 +86,7 @@ export function applyCareerRules(data: LeagueData, raw: unknown): void {
   const rules = cleanCareerRules(raw)
   if (!rules) return
   const { league } = data
-  if (rules.games !== undefined && !canSetGames(seats(data))) delete rules.games
+  if (!canSetGames(seats(data))) { delete rules.games; delete rules.tiers }
   if (Object.keys(rules).length === 0) return
   league.careerRules = rules
   if (rules.maxTerm !== undefined) {
@@ -102,4 +106,5 @@ export function applyCareerRules(data: LeagueData, raw: unknown): void {
     })
     league.schedule = buildWeightedSchedule(clubs, league.season.year, { gamesPerSeason: rules.games })
   }
+  if (rules.tiers !== undefined) applyTiers(data)
 }

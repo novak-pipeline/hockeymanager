@@ -10,6 +10,7 @@ import type { PlayerId, Standing, TeamId } from '@domain'
 import { deriveSeed } from '@engine/shared/rng'
 import { mergePlayerStats, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { quickSimGame } from './quickSim'
+import { tierOf } from '@engine/league/tiers'
 
 export interface SeasonSimResult {
   standings: Standing[]
@@ -80,6 +81,9 @@ function applyResult(
  *  goal differential. */
 export function sortStandings(standings: Standing[]): Standing[] {
   return [...standings].sort((a, b) => {
+    // Promotion and relegation: the whole of Division One stands above Division Two (0 for everyone otherwise).
+    const tier = tierOf(a.teamId) - tierOf(b.teamId)
+    if (tier !== 0) return tier
     if (b.points !== a.points) return b.points - a.points
     if (b.regulationOtWins !== a.regulationOtWins) return b.regulationOtWins - a.regulationOtWins
     if (b.wins !== a.wins) return b.wins - a.wins

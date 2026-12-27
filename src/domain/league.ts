@@ -122,6 +122,9 @@ export interface League {
   gamesPerSeason?: number
   conferences: Conference[]
   divisions: Division[]
+  /** Promotion and relegation (src/engine/league/tiers.ts): the two conferences are divisions, one above the other.
+   *  Only in a career that chose it. Optional/additive. */
+  tiers?: import('@engine/league/tiers').LeagueTiers
   teams: TeamId[]
   /** All players, including free agents and prospects. */
   players: PlayerId[]

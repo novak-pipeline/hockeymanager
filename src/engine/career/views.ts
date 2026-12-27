@@ -1719,7 +1719,8 @@ export interface ScheduleView {
 export interface StandingsView {
   /** League-wide table, best first. */
   overall: StandingRowView[]
-  conferences: Array<{ name: string; rows: StandingRowView[] }>
+  /** `lines` only under promotion and relegation: the places after which the table is ruled off, and what each means. */
+  conferences: Array<{ name: string; rows: StandingRowView[]; lines?: Array<{ after: number; is: 'up' | 'playoffs' | 'down' }> }>
   divisions: Array<{ name: string; conferenceName: string; rows: StandingRowView[] }>
 }
 

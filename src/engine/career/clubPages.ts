@@ -39,6 +39,8 @@ export function playoffFinishOf(teamId: string, po: PlayoffsState | null): Playo
     }
   }
   if (reached === 0) return 'missed'
+  // Division Two's playoffs are for its own title and the last place up.
+  if (po.tiers && !po.rounds[0]!.series.slice(0, po.rounds[0]!.series.length / 2).some((s) => (s.highSeedTeamId as string) === teamId || (s.lowSeedTeamId as string) === teamId)) return reached >= total ? 'semi' : 'round1'
   if (reached >= total) return 'final'
   if (reached === total - 1) return 'semi'
   if (reached === 1) return 'round1'

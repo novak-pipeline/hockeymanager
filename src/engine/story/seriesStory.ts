@@ -81,6 +81,8 @@ export interface SeriesFacts {
   seasonLeaders: Record<string, { id: string; name: string; pts: number }>
   /** The Final: the prize is the Cup, not the next round. */
   final?: boolean
+  /** What this series is for, when it is neither the Cup nor a next round. */
+  prize?: string
 }
 
 /* ────────────────────────────── state ────────────────────────────── */
@@ -449,10 +451,10 @@ export function writeSeriesGameNote(f: SeriesFacts, usId: string, nr: NoRepeat |
     parts.push(pickNote(NEXT_POOL, { stakes: f.toWin === 4 ? 'game7' : 'game5' }, { us: us.name, them: them.name, n: String(s.next.n), where, w: String(w), l: String(l) }, `nx|${key}`, nr))
   } else if (!s.finished && f.toWin !== 4) {
     const at = w === f.toWin - 1 ? 'close' : l === f.toWin - 1 ? 'edge' : w === l ? 'level' : w > l ? 'up' : 'down'
-    parts.push(pickNote(SHORT_STATE_POOL, { at }, { us: us.name, them: them.name, w: String(w), l: String(l), prize: f.final ? 'the Cup' : 'the next round' }, `st|${key}`, nr))
+    parts.push(pickNote(SHORT_STATE_POOL, { at }, { us: us.name, them: them.name, w: String(w), l: String(l), prize: f.prize ?? (f.final ? 'the Cup' : 'the next round') }, `st|${key}`, nr))
   } else if (!s.finished) {
     // The state lines already carry a chance to close or an elimination game.
-    parts.push(pickNote(STATE_POOL, { w, l }, { us: us.name, them: them.name, prize: f.final ? 'the Cup' : 'the next round' }, `st|${key}`, nr))
+    parts.push(pickNote(STATE_POOL, { w, l }, { us: us.name, them: them.name, prize: f.prize ?? (f.final ? 'the Cup' : 'the next round') }, `st|${key}`, nr))
   }
   const note = seriesNotes(f)[0]
   if (note) parts.push(pickNote(NOTE_POOL, { kind: note.kind }, note.slots, `nt|${key}|${note.kind}`, nr))

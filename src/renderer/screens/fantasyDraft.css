@@ -10,13 +10,13 @@
 .fd-board, .fd-side { min-height: 0; border: 1px solid var(--mk-hair-2); border-radius: 8px; background: rgba(var(--rs-navy-rgb), 0.72); }
 .fd-board { display: flex; flex-direction: column; }
 .fd-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px; }
-.fd-search { width: 190px; }
+.fd-filters .fd-search { width: 190px; }
 .fd-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--mk-dim); cursor: pointer; }
-.fd-row { display: grid; grid-template-columns: 42px minmax(150px, 1.5fr) 40px 78px 78px 76px 44px minmax(120px, 1fr) 168px; gap: 10px; align-items: center; padding: 5px 12px; border-top: 1px solid rgba(var(--rs-ice-rgb), 0.06); font-size: 13px; font-variant-numeric: tabular-nums; }
+.fd-row { display: grid; grid-template-columns: 38px minmax(130px, 1.5fr) 36px 74px 74px 70px 42px minmax(100px, 1fr) 162px; gap: 10px; align-items: center; padding: 5px 12px; border-top: 1px solid rgba(var(--rs-ice-rgb), 0.06); font-size: 13px; font-variant-numeric: tabular-nums; }
 .fd-list .fd-row { min-height: 38px; }
 .fd-list .fd-row:hover { background: rgba(var(--rs-ice-rgb), 0.05); }
-.fd-list { flex: 1; min-height: 0; overflow-y: scroll; }
-.fd-head { overflow-y: scroll; scrollbar-gutter: stable; background: rgba(var(--rs-navy-rgb), 0.6); }
+.fd-list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: scroll; }
+.fd-head { overflow-x: hidden; overflow-y: scroll; scrollbar-gutter: stable; background: rgba(var(--rs-navy-rgb), 0.6); }
 .fd-h { all: unset; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--mk-dim); white-space: nowrap; }
 .fd-h.on { color: var(--mk-ink); }
 .fd-h:focus-visible { box-shadow: var(--rs-focus-ring); }
@@ -46,8 +46,11 @@
 .fd-queue .mk-chip { padding: 2px 8px; }
 .fd-picks li { display: grid; grid-template-columns: 32px 38px 1fr; gap: 8px; padding: 3px 0; border-top: 1px solid rgba(var(--rs-ice-rgb), 0.06); }
 .fd-picks li.me { color: var(--rs-frost); }
+/* A database without last season's numbers has no such column. */
+.fd-nolast .fd-row { grid-template-columns: 38px minmax(130px, 1fr) 36px 90px 90px 76px 48px 170px; }
+.fd-nolast .fd-row > :nth-child(8) { display: none; }
 @media (max-width: 1280px) {
   .fd-body { grid-template-columns: minmax(0, 1fr) 280px; }
-  .fd-row { grid-template-columns: 36px minmax(130px, 1.4fr) 36px 74px 74px 70px 38px 160px; }
+  .fd-row, .fd-nolast .fd-row { grid-template-columns: 36px minmax(130px, 1.4fr) 36px 74px 74px 70px 38px 160px; }
   .fd-row > :nth-child(8) { display: none; }
 }

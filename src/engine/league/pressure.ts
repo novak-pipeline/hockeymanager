@@ -114,6 +114,8 @@ export function updatePressure(args: {
   currentRank: number
   targetRank: number
   teamsInLeague: number
+  /** Promotion and relegation: the bar inside the club's own division, which is who it plays for its points. */
+  division?: { rank: number; size: number }
   gamesPlayed: number
   totalGames: number
   points: number
@@ -139,7 +141,7 @@ export function updatePressure(args: {
   state.lastCheckGames = gamesPlayed
 
   const actualPct = pointsShare(points, gamesPlayed)
-  const expectedPct = expectedPointsPct(targetRank, n)
+  const expectedPct = args.division ? expectedPointsPct(args.division.rank, args.division.size) : expectedPointsPct(targetRank, n)
   const paceGap = actualPct - expectedPct // ±0.15 is a huge miss either way
 
   let formBonus = 0

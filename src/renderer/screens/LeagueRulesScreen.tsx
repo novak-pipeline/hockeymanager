@@ -69,7 +69,7 @@ export function LeagueRulesScreen(props: {
         <h2 className="lr-head">{t('rules.title')}</h2>
         <p className="lr-intro">{t('rules.intro')}</p>
         {CAREER_RULE_KEYS.map((k) => {
-          const off = k === 'games' && !props.canSetGames
+          const off = (k === 'games' || k === 'tiers') && !props.canSetGames
           return (
             <div className="lr-row" key={k}>
               <div>

@@ -148,7 +148,7 @@ export function FantasyDraftScreen(props: {
       </header>
 
       <main className="fd-body">
-        <section className="fd-board">
+        <section className={`fd-board${board.some((r) => lastLine(r) !== '') ? '' : ' fd-nolast'}`}>
           <div className="fd-filters">
             <div className="mk-chips" role="radiogroup" aria-label={t('fd.show')}>
               {(['all', 'C', 'W', 'D', 'G', ...(v.settings.prospects === 'pool' ? ['prospect'] : []), ...(v.settings.picks === 'pool' ? ['pick'] : [])] as Show[]).map((k) => (
