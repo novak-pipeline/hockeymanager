@@ -846,6 +846,15 @@ export class SimClient {
     return this.send({ type: 'shopAround', playerId })
   }
 
+  getPhone(): Promise<WorkerResponse> { return this.send({ type: 'getPhone' }) }
+  getPhoneThread(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'getPhoneThread', threadId }) }
+  getPhoneBook(): Promise<WorkerResponse> { return this.send({ type: 'getPhoneBook' }) }
+  phoneAnswer(talkId: string, optionId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneAnswer', talkId, optionId }) }
+  phoneStart(threadId: string, story: string): Promise<WorkerResponse> { return this.send({ type: 'phoneStart', threadId, story }) }
+  phoneCall(talkId: string, act: 'take' | 'letGo'): Promise<WorkerResponse> { return this.send({ type: 'phoneCall', talkId, act }) }
+  phoneRead(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneRead', threadId }) }
+  setPhoneRules(reach: 'all' | 'work' | 'urgent', agmTakesCalls: boolean): Promise<WorkerResponse> { return this.send({ type: 'setPhoneRules', reach, agmTakesCalls }) }
+
   getTradeTexts(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getTradeTexts', teamId })
   }

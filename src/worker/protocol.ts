@@ -568,6 +568,15 @@ export type WorkerRequestBody =
   /** The assistant GM shops one of the GM's men round the league. Additive. */
   | { type: 'shopAround'; playerId: string }
   | { type: 'getTradeTexts'; teamId: string }
+  // The phone (docs/PHONE.md): threads, one conversation, the phone book, and what you do on it.
+  | { type: 'getPhone' }
+  | { type: 'getPhoneThread'; threadId: string }
+  | { type: 'getPhoneBook' }
+  | { type: 'phoneAnswer'; talkId: string; optionId: string }
+  | { type: 'phoneStart'; threadId: string; story: string }
+  | { type: 'phoneCall'; talkId: string; act: 'take' | 'letGo' }
+  | { type: 'phoneRead'; threadId: string }
+  | { type: 'setPhoneRules'; reach: 'all' | 'work' | 'urgent'; agmTakesCalls: boolean }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }
   /** Playtest A6: the one-click escape from the trade-offer gate — the AGM
@@ -970,6 +979,9 @@ export type WorkerResponse = { id: number } & (
   /** Result of shopping a player: how many offers came in + a summary line. */
   | { type: 'shopResult'; count: number; message: string }
   | { type: 'tradeTexts'; thread: TradeTextThreadView }
+  | { type: 'phone'; phone: import('@engine/phone/view').PhoneView }
+  | { type: 'phoneThread'; thread: import('@engine/phone/view').PhoneConversation | null }
+  | { type: 'phoneBook'; book: import('@engine/phone/view').PhoneBookRow[] }
   /** A free agent's agent's read on the market (may deflect). */
   | { type: 'agentRead'; text: string }
   /** Result of tabling a standing offer to a free agent. */

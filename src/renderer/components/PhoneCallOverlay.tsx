@@ -27,6 +27,11 @@ import { PlayerFace } from './PlayerFace'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { pickCall, type PhoneCall } from '../lib/phoneCalls'
+import type { PhoneConversation, PhoneView } from '@engine/phone/view'
+import type { PhoneLink } from '@engine/phone/types'
+import { fallbackReactionLine } from '@engine/story/reactionVoice'
+import { bumpRefresh, toast } from './store'
+import { t, useT } from '../i18n'
 
 const SEEN_KEY = 'hockey.phone.seen'
 
@@ -138,7 +143,14 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     () => client.getTrades(),
     (r) => (r.type === 'trades' ? r.trades : null),
   )
-  const [answered, setAnswered] = useState(false)
+  const { data: phone } = useScreenData<PhoneView>(
+    () => client.getPhone(),
+    (r) => (r.type === 'phone' ? r.phone : null),
+  )
+  useT()
+  // The line is open: this caller stays on the strip until somebody hangs up, whatever refreshes behind it.
+  const [line, setLine] = useState<OpenLine | null>(null)
+  const [busy, setBusy] = useState(false)
   const [dismissed, setDismissed] = useState<string[]>([])
   // Bumped when the cooldown expires so the next caller can come through.
   const [, setCooldownTick] = useState(0)
@@ -147,8 +159,8 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
   const call = useMemo<PhoneCall | null>(() => {
     const seen = seenSet()
     for (const id of dismissed) seen.add(id)
-    return pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, seen, atTradeDesk })
-  }, [inbox, ownerReq, staff, trades, dismissed, atTradeDesk])
+    return pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, phone, seen, atTradeDesk })
+  }, [inbox, ownerReq, staff, trades, phone, dismissed, atTradeDesk])
 
   // An offer the GM has read on the desk has been put to him: its call never
   // rings afterwards either (that was the duplicate on top of the open scene).
@@ -166,22 +178,14 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     return () => clearTimeout(t)
   }, [quiet])
 
-  const live = quiet || props.hold ? null : call
+  const live = line ? line.call : quiet || props.hold ? null : call
   const onLive = props.onLive
   const isLive = live !== null
   useEffect(() => { onLive?.(isLive) }, [onLive, isLive])
 
-  // A different caller means a different call: never leave the card sitting in
-  // the "on the line" state showing a man who was never answered (and who would
-  // then never ring or speak).
-  const shownId = useRef<string | null>(null)
-  if (shownId.current !== (live?.id ?? null)) {
-    shownId.current = live?.id ?? null
-    if (answered) setAnswered(false)
-  }
-
   // Ring while it's unanswered.
   const ringStopRef = useRef<(() => void) | null>(null)
+  const answered = line !== null
   useEffect(() => {
     ringStopRef.current?.()
     if (!live || answered) { ringStopRef.current = null; return }
@@ -189,23 +193,71 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     return () => { ringStopRef.current?.(); ringStopRef.current = null }
   }, [live?.id, answered])
 
+  // Keep the last thing said in view.
+  const talkRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { const el = talkRef.current; if (el) el.scrollTop = el.scrollHeight }, [line])
+
   if (!live) return null
 
-  const answer = (): void => {
-    setAnswered(true)
-  }
-  const hangUp = (act: boolean): void => {
-    markSeen(live.id)
-    logCall({ id: live.id, callerName: live.callerName, callerRole: live.callerRole, answered, at: Date.now() })
-    setAnswered(false)
-    setDismissed((d) => [...d, live.id])
-    quietUntil.current = Date.now() + COOLDOWN_MS
-    if (act) nav.navigate(live.actionTarget)
-    props.onDone?.(act)
+  const answer = async (): Promise<void> => {
+    if (live.talkId) {
+      const r = await client.phoneCall(live.talkId, 'take')
+      if (r.type === 'phoneThread' && r.thread) setLine({ call: live, ...onTheLine(r.thread) })
+      return
+    }
+    setLine({
+      call: live, said: [{ me: false, text: live.spoken }],
+      options: live.owner ? [{ id: 'yes', label: t('phone.ownerYes') }, { id: 'no', label: t('phone.ownerNo') }] : live.options ?? [],
+    })
   }
 
+  const reply = async (o: { id: string; label: string }): Promise<void> => {
+    if (!line || busy) return
+    setBusy(true)
+    const add = (more: Said[], options: OpenLine['options']): void => setLine({ ...line, said: [...line.said, { me: true, text: o.label }, ...more], options })
+    if (line.talkId) {
+      const r = await client.phoneAnswer(line.talkId, o.id)
+      if (r.type === 'phoneThread' && r.thread) setLine({ call: line.call, ...onTheLine(r.thread) })
+    } else if (live.owner) {
+      const r = await client.respondOwnerRequest(o.id === 'yes')
+      if (r.type === 'error') toast(r.message ?? '', 'error')
+      else add([{ me: false, text: r.type === 'ok' && r.note ? r.note : t(o.id === 'yes' ? 'phone.ownerGlad' : 'phone.ownerNoted'), note: r.type === 'ok' && !!r.note }], [])
+    } else if (live.interactionId) {
+      const r = await client.respondToInteraction(live.interactionId, o.id)
+      if (r.type === 'error') toast(r.message ?? '', 'error')
+      else {
+        const spoken = r.type === 'ok' && r.reaction ? fallbackReactionLine(r.reaction) : ''
+        const note = r.type === 'ok' ? r.note ?? '' : ''
+        // A talk that goes on (a retiring man you asked to stay): the same call, the next question.
+        const box = await client.getInbox()
+        const still = box.type === 'inbox' ? box.inbox.interactions?.find((x) => x.id === live.interactionId) : undefined
+        const own = `${live.callerName}: `
+        add([
+          ...(spoken ? [{ me: false, text: spoken }] : []),
+          ...(note ? [note.startsWith(own) ? { me: false, text: note.slice(own.length).replace(/^["“]|["”]$/g, '') } : { me: false, text: note, note: true }] : []),
+        ], still ? still.options.map((x) => ({ id: x.id, label: x.label })) : [])
+      }
+    }
+    setBusy(false)
+    bumpRefresh()
+  }
+
+  const hangUp = (act?: PhoneLink | 'go'): void => {
+    markSeen(live.id)
+    logCall({ id: live.id, callerName: live.callerName, callerRole: live.callerRole, answered, at: Date.now() })
+    if (live.talkId && !answered) void client.phoneCall(live.talkId, 'letGo').then(() => bumpRefresh())
+    if (line?.threadId) void client.phoneRead(line.threadId).then(() => bumpRefresh())
+    setLine(null)
+    setDismissed((d) => [...d, live.id])
+    quietUntil.current = Date.now() + COOLDOWN_MS
+    if (act === 'go') nav.navigate(live.actionTarget)
+    else if (act) openPhoneLink(nav, act)
+    props.onDone?.(act !== undefined)
+  }
+
+  const canSay = line?.options ?? []
   return (
-    <div className={`phone-strip phone-card${answered ? '' : ' phone-ringing'}${props.floating ? ' phone-strip-floating' : ''}`} data-testid="phone-call">
+    <div className={`phone-strip phone-card${answered ? ' phone-strip-talk' : ' phone-ringing'}${props.floating ? ' phone-strip-floating' : ''}`} data-testid="phone-call">
       <div className={answered ? '' : 'phone-face'}>
         <PlayerFace faceId={live.faceId} name={live.callerName} size={44} />
       </div>
@@ -213,24 +265,53 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
         <div className="phone-strip-name">{live.callerName}</div>
         <div className="muted small">
           {answered
-            ? `${live.callerRole} · on the line`
-            : <><Icon size={14}><Icons.Phone /></Icon> Incoming call · {live.callerRole}</>}
+            ? `${live.callerRole} · ${canSay.length > 0 ? t('phone.onLine') : t('phone.callOver')}`
+            : <><Icon size={14}><Icons.Phone /></Icon> {t('phone.incoming')} · {live.callerRole}</>}
         </div>
       </div>
-      {answered ? <div className="phone-strip-said">“{live.spoken}”</div> : <div style={{ flex: 1 }} />}
+      {line ? (
+        <div className="phone-strip-call">
+          <div ref={talkRef} className="phone-strip-lines" aria-live="polite">
+            {line.said.map((m, i) => <div key={i} className={m.note ? 'phone-line-note' : m.me ? 'phone-line-me' : 'phone-line'}>{m.text}</div>)}
+          </div>
+          {canSay.length > 0 && (
+            <div className="phone-strip-say">
+              {canSay.map((o) => <button key={o.id} className="btn btn-sm" disabled={busy} onClick={() => void reply(o)}>{o.label}</button>)}
+            </div>
+          )}
+        </div>
+      ) : <div style={{ flex: 1 }} />}
       <div className="phone-strip-actions">
-        {answered ? (
+        {line ? (
           <>
-            <button className="btn btn-sm btn-primary" onClick={() => hangUp(true)}>{live.actionLabel}</button>
-            <button className="btn btn-sm btn-ghost" onClick={() => hangUp(false)}>Hang up</button>
+            {line.link && canSay.length === 0 && <button className="btn btn-sm btn-primary" onClick={() => hangUp(line.link)}>{line.link.label}</button>}
+            {!line.talkId && !live.interactionId && canSay.length === 0 && live.actionLabel && !live.owner && <button className="btn btn-sm btn-primary" onClick={() => hangUp('go')}>{live.actionLabel}</button>}
+            <button className="btn btn-sm btn-ghost" onClick={() => hangUp()}>{canSay.length > 0 ? t('phone.later') : t('phone.hangUp')}</button>
           </>
         ) : (
           <>
-            <button className="btn btn-sm btn-primary" onClick={answer}>Answer</button>
-            <button className="btn btn-sm btn-ghost" onClick={() => hangUp(false)}>Decline</button>
+            <button className="btn btn-sm btn-primary" onClick={() => void answer()}>{t('phone.answer')}</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => hangUp()}>{t('phone.letRing')}</button>
           </>
         )}
       </div>
     </div>
   )
+}
+
+interface Said { me: boolean; text: string; note?: boolean }
+interface OpenLine { call: PhoneCall; said: Said[]; options: Array<{ id: string; label: string }>; talkId?: string; threadId?: string; link?: PhoneLink }
+
+/** The part of the thread that belongs to the call on the line. */
+function onTheLine(c: PhoneConversation): Omit<OpenLine, 'call'> {
+  const from = c.msgs.map((m) => m.call).lastIndexOf('taken')
+  return {
+    said: c.msgs.slice(from + 1).filter((m) => m.text).map((m) => ({ me: m.by === 'me', text: m.text, ...(m.note ? { note: true } : {}) })),
+    options: c.options.map((o) => ({ id: o.id, label: o.text })), threadId: c.threadId,
+    ...(c.talkId ? { talkId: c.talkId } : {}), ...(c.link ? { link: c.link } : {}),
+  }
+}
+
+export function openPhoneLink(nav: ReturnType<typeof useNav>, l: PhoneLink): void {
+  nav.navigate(l.screen, { ...(l.playerId ? { playerId: l.playerId } : {}), ...(l.teamId ? { teamId: l.teamId } : {}) })
 }

@@ -24,6 +24,7 @@ interface PaletteRow {
 /** Screens worth jumping to by name (label → nav target). */
 const SCREEN_TARGETS: Array<{ label: string; screen: ScreenId; keywords: string }> = [
   { label: 'Dashboard', screen: 'dashboard', keywords: 'home office' },
+  { label: 'Phone', screen: 'phone', keywords: 'text call messages agent family gm' },
   { label: 'Inbox', screen: 'inbox', keywords: 'news mail messages' },
   { label: 'Roster', screen: 'squad', keywords: 'squad players lineup' },
   { label: 'Tactics', screen: 'tactics', keywords: 'lines systems strategy' },

@@ -1,0 +1,73 @@
+/**
+ * Phone snapshot: loads a save copy in the BUILT app and photographs the phone screen
+ * (threads, a conversation, the phone book, a small window) and the ringing strip.
+ *
+ *   npx electron-vite build
+ *   node scripts/dev/phone-snap.mjs --save=<career.json> --out=<dir>
+ *
+ * SAFETY (same as trade-texts-snap.mjs): HOCKEY_USER_DATA=<out>/userdata, off-screen, muted;
+ * the real saves folder is fingerprinted before launch and checked afterwards.
+ */
+import { _electron } from 'playwright-core'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const arg = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
+const OUT = arg('out', join(root, '.cache', 'phone'))
+const SAVE = arg('save', '')
+if (!SAVE) { console.error('--save=<career.json> is needed'); process.exit(2) }
+if (!existsSync(join(root, 'out', 'main', 'index.js'))) { console.error('no build (npx electron-vite build)'); process.exit(2) }
+const REAL = join(process.env.APPDATA ?? '', 'hockey-manager', 'saves')
+const fingerprint = () => JSON.stringify((existsSync(REAL) ? readdirSync(REAL) : []).map((f) => [f, createHash('sha1').update(readFileSync(join(REAL, f))).digest('hex')]))
+const before = fingerprint()
+const userData = join(OUT, `userdata-${Date.now()}`)
+mkdirSync(join(userData, 'saves'), { recursive: true })
+copyFileSync(SAVE, join(userData, 'saves', 'autosave.json'))
+
+const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root, env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1' } })
+let code = 0, n = 0
+const errors = []
+try {
+  const win = await app.firstWindow()
+  win.on('pageerror', (e) => errors.push(e.message))
+  win.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  const size = (w, h) => app.evaluate(({ BrowserWindow }, [a, b]) => { for (const x of BrowserWindow.getAllWindows()) { x.webContents.setAudioMuted(true); x.setSize(a, b) } }, [w, h])
+  const snap = async (slug) => {
+    await win.waitForTimeout(700)
+    await win.screenshot({ path: join(OUT, `${String(++n).padStart(2, '0')}-${slug}.png`) })
+    const over = await win.evaluate(() => { const s = document.querySelector('.phone-screen'); const m = s?.closest('main') ?? document.scrollingElement; return m ? m.scrollHeight - m.clientHeight : -1 })
+    console.log(`  ${slug}: page overflow ${over}px`)
+  }
+  await size(1760, 1000)
+  await win.waitForSelector('.title-menu', { timeout: 90000 })
+  await win.click('.title-item:has-text("Load career")')
+  await win.locator('.savemgr-row button:has-text("Load")').first().click({ timeout: 20000 })
+  await win.waitForSelector('text=Continue', { timeout: 300000 })
+  await win.waitForTimeout(6000)
+  await snap('home')
+  await win.keyboard.press('Escape')
+  await win.locator('button:has-text("Phone"), a:has-text("Phone")').first().click({ timeout: 8000 })
+  await win.waitForSelector('[data-testid="phone-screen"]', { timeout: 20000 })
+  await snap('phone')
+  const rows = win.locator('.phone-rows button')
+  for (const i of [0, 1, 3, 6]) if (i < await rows.count()) { await rows.nth(i).click(); await win.waitForTimeout(1500); await snap(`thread-${i}`) }
+  const say = win.locator('.phone-say')
+  if (await say.count()) { await say.first().click(); await win.waitForTimeout(2500); await snap('answered') }
+  await win.locator('.phone-list-head .btn-primary').click()
+  await win.waitForTimeout(1500)
+  await snap('book')
+  await size(1280, 720)
+  await snap('book-small')
+  await rows.nth(0).click()
+  await snap('thread-small')
+} catch (e) { console.error('FAILED', e?.message?.split('\n').slice(0, 3).join(' ')); code = 1 } finally {
+  await app.close().catch(() => {})
+  console.log(`  console errors: ${errors.length}`, errors.slice(0, 5))
+  const same = before === fingerprint()
+  console.log(same ? '  real saves untouched' : '  REAL SAVES CHANGED')
+  if (!same) code = 3
+}
+process.exit(code)

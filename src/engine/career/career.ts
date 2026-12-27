@@ -759,6 +759,12 @@ import {
 import { formFriendships, spreadMood } from '@engine/league/moodSpread'
 import { roomPull, soreMen } from '@engine/league/roomTrust'
 import { readRoom } from './moodReasons'
+import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
+import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRoster as phoneWatchRoster, type PhoneMan, type PhoneWorld, type Voice as PhoneVoice } from '@engine/phone/scan'
+import { emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
+import { KID_DOUBT } from '@engine/phone/lines'
+import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSource, type PhoneView } from '@engine/phone/view'
+import { traitShape } from './scoutEye'
 import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
   applyInteractionResponse,
@@ -1187,6 +1193,7 @@ import {
   standingOf,
   rapportTilt,
   agentRapportNote,
+  nudgeAgent,
   applyDealOutcome,
   type AgentRapportState,
 } from '@engine/league/agentRapport'
@@ -6465,6 +6472,385 @@ export class Career {
         `His camp is holding an early-signing number roughly ${off}% under his market ask, until this season ends.`)
     }
     return refusal
+  }
+
+  /* ───── the phone (docs/PHONE.md): one phone, a thread per person ───── */
+
+  private phone: PhoneState = emptyPhone()
+  private static readonly PHONE_NS = 9480
+
+  /** One step of the calendar: replies arrive, somebody may get in touch. Its own dice, and nothing here moves the club until the GM answers. */
+  private tickPhone(): void {
+    const today = this.todayISO()
+    if (this.phone.lastTick === today) return
+    const uid = this.userTeamId as string
+    const gone = (id: string): Player | undefined => this.data.players.get(asPlayerId(id))
+    this.withTeamIndex(() => {
+      phoneWatchRoster(this.phone, {
+        today,
+        now: this.userTeam.roster.map((id) => ({ id: id as string, games: 0 })),
+        org: (id) => this.orgHolds(asPlayerId(id), this.userTeamId),
+        retired: (id) => gone(id)?.retiredYear !== undefined,
+        elsewhere: (id) => { const t = this.holderOrgOf(asPlayerId(id)) as string | null; return t !== null && t !== uid },
+        gamesOf: (id) => { const p = gone(id); return p ? this.gamesForUs(p) : 0 },
+      })
+      phoneDay(this.phone, this.phoneHost(), () => this.phoneWorld())
+    })
+    const back = this.phone.practiceBack
+    if (back && back.on <= today) {
+      this.practiceState = { ...this.practiceState, teamFocus: back.focus as PracticeFocus }
+      delete this.phone.practiceBack
+    }
+  }
+
+  private phoneVoice(p: Player): PhoneVoice {
+    const q = p.personality
+    if (q.professionalism >= 15 && q.temperament < 14) return 'quiet'
+    if (q.ambition + q.temperament >= 27) return 'loud'
+    return (['quiet', 'loud', 'dry'] as const)[stableSeed(`voice|${p.id as string}`) % 3]!
+  }
+
+  private phoneHost(): PhoneHost {
+    return {
+      today: this.todayISO(), year: this.year, day: this.currentDay,
+      hand: (threadId) => {
+        const [kind, id] = threadId.split(':') as [string, string | undefined]
+        if (kind === 'player' || kind === 'friend') {
+          const age = this.data.players.get(asPlayerId(id ?? ''))?.age ?? 28
+          return age <= 23 ? 'kid' : age <= 31 ? 'player' : 'vet'
+        }
+        // The family's pools are written the way they type.
+        return kind === 'family' ? undefined : 'boss'
+      },
+      apply: (e, f) => this.applyPhoneEffect(e, f),
+    }
+  }
+
+  /** One choice, through the levers the screens use. */
+  private applyPhoneEffect(e: PhoneEffect, f: PhoneFacts): { facts?: PhoneFacts; note?: string } | void {
+    const clampM = (n: number): number => Math.max(0, Math.min(100, Math.round(n)))
+    const man = 'playerId' in e ? this.data.players.get(asPlayerId(e.playerId)) : undefined
+    const room = this.lockerRooms.get(this.userTeamId)
+    switch (e.k) {
+      case 'morale': if (man) man.morale = clampM(man.morale + e.d); return
+      case 'form': if (man) man.form = Math.max(-5, Math.min(5, man.form + e.d)); return
+      case 'room': if (room) room.roomMorale = clampM(room.roomMorale + e.d); return
+      case 'friendsOf': {
+        const close = (room?.relationships ?? []).filter((r) => r.kind !== 'feud' && ((r.a as string) === e.playerId || (r.b as string) === e.playerId))
+          .map((r) => ((r.a as string) === e.playerId ? r.b : r.a)).filter((id) => this.userTeam.roster.includes(asPlayerId(id as string)))
+        if (close.length === 0) { if (room) room.roomMorale = clampM(room.roomMorale + Math.sign(e.d)); return }
+        for (const id of close) { const p = this.data.players.get(asPlayerId(id as string)); if (p) p.morale = clampM(p.morale + e.d) }
+        return
+      }
+      case 'gm': if (e.d !== 0) this.adjustRelationship(e.teamId, e.d); return
+      case 'contact': this.noteContact(asTeamId(e.teamId), 'gauge'); return
+      case 'agent': if (e.name) nudgeAgent(this.agentRapport, e.name, e.d); return
+      case 'board':
+        if (e.confidence) this.boardState.confidence = clampM(this.boardState.confidence + e.confidence)
+        if (e.patience) this.boardState.patience = clampM(this.boardState.patience + e.patience)
+        return
+      case 'sit': {
+        if (!man) return
+        const r = this.performDecisionAct('scratch', man)
+        return { note: r.ok ? `${man.name} sits the next game.` : r.message }
+      }
+      case 'watch': {
+        const r = this.watchPlayer(e.playerId)
+        const name = this.data.players.get(asPlayerId(e.playerId))?.name ?? ''
+        return r.ok ? { note: `${name} is on your watch list.` } : { facts: { full: true } }
+      }
+      case 'practice': {
+        const was = this.phone.practiceBack?.focus ?? this.practiceState.teamFocus
+        this.phone.practiceBack = { on: addDaysISO(this.todayISO(), 6), focus: was }
+        this.practiceState = { ...this.practiceState, teamFocus: e.focus }
+        return { note: e.focus === 'recovery' ? 'Practice is light for six days.' : 'Practice is about the defensive end for six days.' }
+      }
+      case 'offer': {
+        if (!man || !this.tradingOpen() || !this.orgHolds(man.id, this.userTeamId)) return { facts: { offered: false } }
+        const to = asTeamId(e.teamId)
+        if (!this.playerWaivesTo(man, to)) return { facts: { offered: false }, note: `${man.name} would have to waive his no-trade clause first.` }
+        const r = this.shopPlayer(e.playerId, { immediate: true, discreet: true, onThePhone: to, allow: (t) => t === to })
+        return { facts: { offered: r.count > 0 } }
+      }
+      case 'backed': if (man) this.rememberFor(man, 'backed', (_c, since) => `You told him the door is open (${since})`); return
+      case 'leak': if (man && String(f.tight) !== 'true') this.recordWorldAction('shopped', e.playerId, 'quiet'); return
+      case 'press':
+        if (man) this.pushNews('contract', `${possessive(man.name)} camp and the club are apart`, `${e.agent} says the two sides have talked about a new deal for ${man.name} and the club called the number too high.`, { playerId: e.playerId, teamId: this.userTeamId as string })
+        return
+      case 'family': return
+    }
+  }
+
+  private static readonly PHONE_MANDATE: Record<string, string> = {
+    cupOrBust: 'the Cup', contend: 'a long spring', makePlayoffs: 'the playoffs', competeRespectably: 'a team that is hard to beat',
+    developYouth: 'our kids in the lineup', rebuild: 'a team for the next ten years', cutCosts: 'a smaller payroll',
+  }
+  private static phonePos(p: Player): string {
+    return p.position === 'G' ? 'goalie' : p.position === 'D' ? 'defenceman' : p.position === 'C' ? 'centre' : 'winger'
+  }
+
+  /** The club as the phone sees it. Built only when somebody could get in touch or the GM has it open. */
+  private phoneWorld(): PhoneWorld {
+    const uid = this.userTeamId
+    const today = this.todayISO()
+    const team = this.userTeam
+    const staff = this.getTeamStaff(uid as string)
+    const men = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const topIds = new Set([...men].sort((a, b) => playerValue(b) - playerValue(a)).slice(0, 6).map((p) => p.id as string))
+    const playing = this.phase === 'regularSeason' || this.phase === 'playoffs'
+    const ours = this.data.league.schedule.filter((g) => g.homeTeamId === uid || g.awayTeamId === uid)
+    const done = ours.filter((g) => g.result)
+    const score = (g: (typeof ours)[number]): { us: number; them: number; opp: TeamId } => {
+      const home = g.homeTeamId === uid
+      return { us: home ? g.result!.homeGoals : g.result!.awayGoals, them: home ? g.result!.awayGoals : g.result!.homeGoals, opp: home ? g.awayTeamId : g.homeTeamId }
+    }
+    let run: PhoneWorld['run'] = null
+    for (let i = done.length - 1; i >= 0; i--) {
+      const x = score(done[i]!)
+      const kind = x.us > x.them ? 'W' as const : 'L' as const
+      if (!run) run = { kind, n: 1, from: dayToDateISO(this.year, done[i]!.day) }
+      else if (run.kind === kind) run = { kind, n: run.n + 1, from: dayToDateISO(this.year, done[i]!.day) }
+      else break
+    }
+    const season = this.phase === 'regularSeason'
+    const lastG = season ? done[done.length - 1] : undefined
+    const conf = this.ctx().standingsSorted.filter((s) => this.data.teams.get(s.teamId)?.conferenceId === team.conferenceId)
+    const moneyWords = (n: number): string => (n >= 1e6 ? `$${(Math.round(n / 1e5) / 10).toFixed(1).replace(/\.0$/, '')} million` : `$${Math.round(n / 1e3)},000`)
+    const man = (p: Player): PhoneMan => {
+      const log = this.playerGameLog.get(p.id) ?? []
+      const l = season ? log[log.length - 1] : undefined
+      let dry = 0
+      if (season && p.position !== 'G') for (let i = log.length - 1; i >= 0 && log[i]!.goals + log[i]!.assists === 0; i--) dry++
+      const persona = agentFor(p)
+      return {
+        id: p.id as string, name: p.name, age: p.age, pos: Career.phonePos(p), goalie: p.position === 'G', voice: this.phoneVoice(p),
+        determined: p.personality.determination >= 13, morale: p.morale, fatigue: p.fatigue ?? 0, top: topIds.has(p.id as string), games: this.gamesForUs(p), agent: persona.name,
+        ...(p.injuryStatus ? { hurt: { what: Career.hurtWords(p.injuryStatus.kind), days: p.injuryStatus.gamesRemaining, total: p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining } } : {}),
+        ...(l ? { last: { date: l.date, opp: this.data.teams.get(asTeamId(l.opponentId))?.name ?? l.opponentAbbr, goals: l.goals, assists: l.assists, saves: l.saves, shotsAgainst: l.shotsAgainst, won: l.gf > l.ga } } : {}),
+        dry,
+        ask: () => {
+          if (!this.extensionEligibilityFor(p.id as string).eligible) return null
+          const a = this.ownAsk(p)
+          return { ask: moneyWords(a.salary), years: plural(a.years, 'year').replace(/^\d+/, (n) => numberWord(Number(n))), combative: persona.combative >= 0.55, leaker: persona.leaker >= 0.65 }
+        },
+      }
+    }
+    const nhl = this.data.league.teams.filter((t) => t !== uid)
+    const personaOf = (tid: TeamId): ReturnType<typeof talkPersona> => talkPersona(this.gmPersonaFor(tid))
+    const fits = (n: { kind: string; spot?: string }, p: Player): boolean => n.kind === 'player' && (
+      n.spot === 'G' ? p.position === 'G' : n.spot === 'C' ? p.position === 'C' : n.spot === 'W' ? p.position === 'W' : p.position === 'D')
+    const bs = this.boardState
+    const mood = bs.confidence
+    return {
+      today, playing, trading: this.tradingOpen(),
+      club: { nick: clubNickname(team), city: team.city, games: done.length, place: `${ordinal(conf.findIndex((s) => s.teamId === uid) + 1)} in the conference` },
+      names: { coach: staff.headCoach.name, agm: staff.assistantGM.name, ...(team.captainId ? { captain: this.data.players.get(team.captainId)?.name ?? '' } : {}) },
+      men: men.map(man), run: season ? run : null,
+      ...(lastG ? { lastGame: { date: dayToDateISO(this.year, lastG.day), teamId: score(lastG).opp as string, us: score(lastG).us, them: score(lastG).them } } : {}),
+      next: season ? ours.filter((g) => !g.result).slice(0, 2).map((g) => ({ date: dayToDateISO(this.year, g.day), teamId: (g.homeTeamId === uid ? g.awayTeamId : g.homeTeamId) as string })) : [],
+      gms: nhl.map((tid) => {
+        const g = this.gmPersonaFor(tid); const t = this.data.teams.get(tid)!
+        return { teamId: tid as string, name: g.name, club: t.name, city: t.city, persona: personaOf(tid), rel: this.relationshipWith(tid as string), tight: g.loyalty + g.patience >= 1 }
+      }),
+      board: { mood: mood >= 66 ? 'high' : mood >= 42 ? 'mid' : 'low', mandate: Career.PHONE_MANDATE[bs.mandate] ?? 'wins' },
+      roomMorale: this.lockerRooms.get(uid)?.roomMorale ?? 60,
+      kept: this.playerPromises.filter((q) => q.status === 'kept').map((q) => ({ id: q.id, playerId: q.playerId, text: q.text, on: dayToDateISO(q.madeYear ?? q.year, Math.max(0, q.day)) })),
+      scouts: staff.scouts.map((s) => ({ id: s.id as string, name: s.name })),
+      feeler: (rng) => {
+        for (let i = 0; i < 5; i++) {
+          const tid = nhl[rng.int(nhl.length)]!
+          if (this.relationshipWith(tid as string) < 35) continue
+          const need = (this.tradeLensFor(tid, []).needs ?? []).find((n) => n.kind === 'player')
+          if (!need) continue
+          const answer = men.filter((p) => fits(need, p) && ratedOverall(p) >= (need.bar ?? 0) && p.age <= (need.maxAge ?? 99) && p.injuryStatus === null &&
+            p.tradeStatus !== 'untouchable' && this.playerWaivesTo(p, tid))
+            // He asks for the man who fills the hole, not for the best man you have.
+            .sort((a, b) => ratedOverall(a) - ratedOverall(b)).slice(0, 4)
+          if (answer.length > 0) return { teamId: tid as string, playerId: answer[rng.int(answer.length)]!.id as string, need: need.label }
+        }
+        return null
+      },
+      freeAgent: (rng) => {
+        const need = (this.userTradeLens().needs ?? []).find((n) => n.kind === 'player')
+        if (!need) return null
+        const pool = this.faPool.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.retiredYear === undefined && fits(need, p) && ratedOverall(p) >= (need.bar ?? 0) - 4)
+          .sort((a, b) => playerValue(b) - playerValue(a)).slice(0, 4)
+        const p = pool[rng.int(Math.max(1, pool.length))]
+        return p ? { id: p.id as string, name: p.name, age: p.age, pos: Career.phonePos(p), agent: agentFor(p).name, ask: moneyWords(askTerms(p, this.year).salary) } : null
+      },
+      kid: (scoutId, rng) => {
+        const m = staff.scouts.find((s) => (s.id as string) === scoutId)
+        if (!m) return null
+        const eye = scoutEyeOf(m, this.scoutNationOf(scoutId))
+        const seen = (this.scouting.scoutHistory ?? []).find(([sid]) => sid === scoutId)?.[1] ?? []
+        // A name you follow, or heard from another scout already, is not news.
+        const heard = new Set([...(this.scouting.watchList ?? []).map((w) => w.playerId), ...this.phone.talks.filter((t) => t.story === 'kid' || t.story === 'kidAsk').map((t) => String(t.f.playerId))])
+        const picks = seen.filter((id) => !heard.has(id)).map((id) => this.data.players.get(asPlayerId(id))).filter((p): p is Player => !!p && p.draftOverall === undefined && !p.nhlDrafted && this.inComingDraft(p))
+          .flatMap((p) => {
+            const t = this.teamOf(p.id)
+            const club = t ? this.data.teams.get(t) : undefined
+            if (!club) return []
+            const read = scoutEyeRead(eye, p, null)
+            return read.mode === 'love+' ? [{ p, club, read }] : []
+          }).sort((a, b) => b.read.lean - a.read.lean || ((a.p.id as string) < (b.p.id as string) ? -1 : 1)).slice(0, 8)
+        // Nor is a reason he has already given for another boy, while he has a fresh one.
+        const told = new Set(this.phone.talks.filter((t) => t.threadId === `scout:${scoutId}`).map((t) => String(t.f.reason)))
+        const fresh = picks.filter((k) => !told.has(eyeReason(eye, k.read, k.p, null)))
+        const from = fresh.length > 0 ? fresh : picks
+        const x = from[rng.int(Math.max(1, from.length))]
+        if (!x) return null
+        const shape = traitShape(x.p)
+        const weak = (Object.keys(shape) as Array<keyof typeof shape>).sort((a, b) => shape[a] - shape[b])[0]!
+        const doubt = shape[weak] <= -4 && (x.p.position !== 'G' || weak === 'size') ? renderStable(KID_DOUBT, { lens: weak }, `doubt|${scoutId}|${x.p.id as string}`, {}) : undefined
+        return { id: x.p.id as string, name: x.p.name, age: x.p.age, pos: Career.phonePos(x.p), club: x.club.name, reason: eyeReason(eye, x.read, x.p, null), ...(doubt ? { doubt } : {}) }
+      },
+      trade: () => {
+        const stat = (id: string, t: TradeRecord): string | null => {
+          const p = this.data.players.get(asPlayerId(id)); const pr = t.prod[id]
+          if (!p || !pr || pr.gp < 12) return null
+          return p.position === 'G' ? `${plural(pr.wins, 'win')} in ${pr.gp} games` : `${plural(pr.pts, 'point')} in ${pr.gp} games`
+        }
+        for (const t of [...this.cq.trades].reverse()) {
+          const mine = t.got.playerIds.find((id) => stat(id, t) && this.orgHolds(asPlayerId(id), uid))
+          const his = t.gave.playerIds.find((id) => stat(id, t) && this.orgHolds(asPlayerId(id), asTeamId(t.partnerId)))
+          if (!mine || !his || this.phone.done.includes(`look:${t.id}`)) continue
+          const nm = (id: string): string => this.data.players.get(asPlayerId(id))!.name.split(' ').slice(1).join(' ')
+          return { id: t.id, teamId: t.partnerId, ours: nm(mine), ourStat: stat(mine, t)!, theirs: nm(his), theirStat: stat(his, t)! }
+        }
+        return null
+      },
+      needOf: (teamId) => {
+        const tid = asTeamId(teamId)
+        const v = this.clubNeedsView(tid, this.tradeLensFor(tid, []))
+        const n = v.needs[0]
+        return n ? { need: n.label, ...(v.wouldMove[0] ? { mover: v.wouldMove[0].name } : {}) } : null
+      },
+      whereIs: (id) => {
+        const p = this.data.players.get(asPlayerId(id))
+        if (!p) return null
+        const org = p.retiredYear === undefined ? this.holderOrgOf(p.id) : null
+        const t = org ? this.data.teams.get(org) : undefined
+        const s = this.seasonLineOf(p.id)
+        return {
+          name: p.name, retired: p.retiredYear !== undefined, voice: this.phoneVoice(p), agent: agentFor(p).name,
+          ...(t ? { teamId: org as string, club: t.name, city: t.city } : {}),
+          ...(t && season && s.gp >= 5 && p.position !== 'G' ? { stat: `${plural(s.pts, 'point')} in ${s.gp} games` } : {}),
+        }
+      },
+      rng: (salt) => this.rngFor(Career.PHONE_NS, stableSeed(today) % 100_000, salt),
+    }
+  }
+
+  private static hurtWords(kind: string): string {
+    return kind === 'concussion' ? 'concussion' : kind === 'illness' ? 'illness' : kind === 'upperBody' ? 'upper body thing' : 'lower body thing'
+  }
+
+  /** Who a thread is with, as the phone shows him. */
+  private phoneSource(): PhoneSource {
+    const staff = this.getTeamStaff(this.userTeamId as string)
+    const face = (m: { faceId?: string }): { faceId?: string } => (m.faceId ? { faceId: m.faceId } : {})
+    const contact = (threadId: string): PhoneContact | null => {
+      const kind = threadId.split(':')[0]!
+      const id = threadId.slice(kind.length + 1)
+      switch (kind) {
+        case 'coach': return { name: staff.headCoach.name, role: 'coach', sub: 'Head coach', ...face(staff.headCoach) }
+        case 'agm': return { name: staff.assistantGM.name, role: 'agm', sub: 'Assistant GM', ...face(staff.assistantGM) }
+        case 'owner': return { name: staff.owner.name, role: 'owner', sub: 'Owner', ...face(staff.owner) }
+        case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}` }
+        case 'scout': { const m = staff.scouts.find((s) => (s.id as string) === id); return m ? { name: m.name, role: 'scout', sub: 'Scout', ...face(m) } : null }
+        case 'agent': return { name: id, role: 'agent', sub: 'Player agent' }
+        case 'family': return id === 'mom' ? { name: 'Mom', role: 'family', sub: 'Home' } : { name: 'Your nephew', role: 'family', sub: 'Home' }
+        case 'gm': {
+          const t = this.data.teams.get(asTeamId(id))
+          return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation } : null
+        }
+        case 'player': case 'friend': {
+          const p = this.data.players.get(asPlayerId(id))
+          if (!p) return null
+          const here = this.orgHolds(p.id, this.userTeamId)
+          const org = here || p.retiredYear !== undefined ? null : this.holderOrgOf(p.id)
+          return {
+            name: p.name, role: p.retiredYear !== undefined ? 'friend' : here ? 'player' : 'former', playerId: id, ...face(p),
+            sub: p.retiredYear !== undefined ? 'Retired' : here ? capFirst(Career.phonePos(p)) : org ? this.data.teams.get(org)?.name ?? '' : 'Free agent',
+          }
+        }
+      }
+      return null
+    }
+    const extras = (threadId: string): PhoneExtra[] => {
+      const kind = threadId.split(':')[0]!
+      const id = threadId.slice(kind.length + 1)
+      if (kind === 'gm' || kind === 'agm') {
+        const key = kind === 'agm' ? AGM_THREAD : id
+        return this.tradeEnquiries.filter((e) => e.teamId === key).flatMap((e, i) => {
+          const min = String(10 + (i % 40)).padStart(2, '0')
+          return [{ by: 'me', text: e.me, at: `${e.dateISO}T10:${min}` }, { by: '', text: e.them, at: `${e.dateISO}T10:${min}` }]
+        })
+      }
+      if (kind === 'player' || kind === 'friend') {
+        // The calls he already made about himself, with what you said and how it went.
+        return this.interactions.filter((i) => i.playerId === id && i.status === 'resolved' && !i.inPerson && !i.scene).flatMap((i) => {
+          const at = `${dayToDateISO(i.year, Math.max(0, i.day))}T12:00`
+          const mine = i.options.find((o) => o.id === i.chosenOptionId)
+          return [{ by: '', text: i.message, at }, ...(mine ? [{ by: 'me', text: mine.label, at }] : []), ...(i.outcome ? [{ by: '', text: i.outcome, at, note: true as const }] : [])]
+        })
+      }
+      return []
+    }
+    return { contact, extras }
+  }
+
+  getPhone(): PhoneView {
+    const extra = [
+      ...this.tradeEnquiries.map((e) => (e.teamId === AGM_THREAD ? 'agm' : `gm:${e.teamId}`)),
+      ...this.interactions.filter((i) => i.status === 'resolved' && !i.inPerson && !i.scene).map((i) => `player:${i.playerId}`),
+    ]
+    return buildPhoneView(this.phone, this.phoneSource(), extra)
+  }
+
+  getPhoneThread(threadId: string): PhoneConversation | null {
+    return this.withTeamIndex(() => phoneConversation(this.phone, this.phoneSource(), threadId, phoneTopics(this.phone, this.phoneWorld(), threadId)))
+  }
+
+  /** The phone book: everybody there is something to say to today. */
+  getPhoneBook(): PhoneBookRow[] {
+    return this.withTeamIndex(() => {
+      const src = this.phoneSource()
+      return phoneContacts(this.phone, this.phoneWorld()).flatMap((c) => {
+        const who = src.contact(c.threadId)
+        return who ? [{ ...who, threadId: c.threadId, topics: c.topics.map((t) => ({ story: t.story, label: t.label })) }] : []
+      })
+    })
+  }
+
+  phoneAnswer(talkId: string, optionId: string): PhoneConversation | null {
+    const t = phoneAnswerTalk(this.phone, this.phoneHost(), talkId, optionId)
+    return t ? this.getPhoneThread(t.threadId) : null
+  }
+
+  phoneStart(threadId: string, story: string): PhoneConversation | null {
+    const topic = this.withTeamIndex(() => phoneTopics(this.phone, this.phoneWorld(), threadId)).find((t) => t.story === story)
+    if (topic) phoneBegin(this.phone, this.phoneHost(), story, threadId, topic.f)
+    return this.getPhoneThread(threadId)
+  }
+
+  /** Take a call, return one, or let it ring out. */
+  phoneCall(talkId: string, act: 'take' | 'letGo'): PhoneConversation | null {
+    const t = act === 'take' ? phonePickUp(this.phone, this.phoneHost(), talkId) : phoneLetGo(this.phone, this.phoneHost(), talkId)
+    return t ? this.getPhoneThread(t.threadId) : null
+  }
+
+  phoneRead(threadId: string): void { phoneMarkRead(this.phone, threadId) }
+
+  setPhoneRules(reach: PhoneState['reach'], agmTakesCalls: boolean): PhoneView {
+    this.phone.reach = reach
+    this.phone.agmTakesCalls = agmTakesCalls
+    return this.getPhone()
+  }
+
+  private phoneBadge(): { phoneUnread?: number } {
+    const n = this.phone.threads.filter((t) => t.msgs.some((m) => m.by !== 'me' && !m.note && m.call !== 'taken' && m.n > t.read)).length
+    return n > 0 ? { phoneUnread: n } : {}
   }
 
   /** One regular-season match day of storylines. */
@@ -16573,6 +16959,8 @@ export class Career {
     this.watchStorylineArrivals()
     // The public numbers column and our analyst's reports.
     numbersDay(this.numbersHost())
+    // The phone: answers that are due, and who gets in touch today (docs/PHONE.md).
+    this.tickPhone()
     return moved
   }
 
@@ -34835,6 +35223,8 @@ export class Career {
       discreet?: boolean
       /** Only these clubs answer (a limited no-trade list). */
       allow?: (teamId: TeamId) => boolean
+      /** One GM asked on the phone: other clubs' offers for him stay, and the answer is given on the line, not in the mail. */
+      onThePhone?: TeamId
       why?: (reason: ShopPass) => void
     } = {},
   ): { count: number; message: string } {
@@ -34854,7 +35244,8 @@ export class Career {
     if (this.deadlineClock && !this.deadlineClock.closed && !opts.immediate) return this.shopOnDeadline(player)
     // Clear stale offers that were shopping THIS player before re-soliciting.
     this.tradeOffers = this.tradeOffers.filter(
-      (o) => !(o.userGivesPlayerIds.length === 1 && (o.userGivesPlayerIds[0] as string) === playerId)
+      (o) => !(o.userGivesPlayerIds.length === 1 && (o.userGivesPlayerIds[0] as string) === playerId) ||
+        (opts.onThePhone !== undefined && o.partnerTeamId !== opts.onThePhone)
     )
     const solicit = (targetKept: number): StoredTradeOffer[] => solicitOffersForPlayer({
       target: player,
@@ -34899,6 +35290,7 @@ export class Career {
     // leak — and if they do, expect him in your office (docs/NARRATIVE-ENGINE.md).
     // A discreet round by the assistant GM does not: shopping a man once is free.
     if (!opts.discreet) this.recordWorldAction('shopped', playerId, 'quiet')
+    if (opts.onThePhone !== undefined) return { count: offers.length, message: '' }
     if (offers.length === 0) {
       this.pushNews(
         'trade',
@@ -41526,6 +41918,7 @@ export class Career {
       divisionName: division?.name ?? '',
       unreadNews: this.curatedInboxNews().filter((n) => !n.read).length,
       ...(this.cardState && this.cardState.packs.length > 0 ? { cardPacks: this.cardState.packs.length } : {}),
+      ...this.phoneBadge(),
       topScorers: scorers.map(({ id, pts, g, a }) => ({
         ...badge(this.resolve(id)),
         points: pts,
@@ -58758,6 +59151,7 @@ ${owner}`, {
       ...(this.ownerRequest ? { ownerRequest: { ...this.ownerRequest } } : {}),
       feudState: structuredClone(this.feud),
       storylines: structuredClone(this.storylines),
+      phone: structuredClone(this.phone),
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
@@ -59079,6 +59473,8 @@ ${owner}`, {
     if (snapshot.feudState) career.feud = structuredClone(snapshot.feudState)
     // Storylines + mentor: additive. An old save has no storylines and the mentor off
     // (he is past his first season), docs/MENTOR.md.
+    // The phone: additive. An old save starts with an empty one.
+    career.phone = hydratePhone(snapshot.phone ? structuredClone(snapshot.phone) : undefined)
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()

@@ -16,6 +16,7 @@ import { useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
 import { Icon } from './primitives'
 import { Icons } from './icons'
+import { t } from '../i18n'
 import { closePhoneTexts, currentPhoneTexts, subscribePhoneTexts } from '../lib/phoneTexts'
 
 /** How long he "types" before a fresh reply lands. */
@@ -42,8 +43,8 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
   useEffect(() => {
     if (!open?.fresh) { setTyping(false); return }
     setTyping(true)
-    const t = window.setTimeout(() => setTyping(false), TYPING_MS)
-    return () => clearTimeout(t)
+    const timer = window.setTimeout(() => setTyping(false), TYPING_MS)
+    return () => clearTimeout(timer)
   }, [open?.nonce, open?.fresh])
 
   // Keep the newest message in view.
@@ -118,6 +119,7 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
                 {offer.options.length === 1 ? 'Build that offer' : `Offer ${o.label}`}
               </button>
         ))}
+        <button className="btn btn-sm" onClick={() => { closePhoneTexts(); nav.navigate('phone', { threadId: thread.teamId === 'agm' ? 'agm' : `gm:${thread.teamId}` }) }}>{t('phone.open')}</button>
         <button className="btn btn-sm btn-ghost" title="Put the phone down" onClick={() => closePhoneTexts()}>
           <Icon size={14}><Icons.Close /></Icon>
         </button>
