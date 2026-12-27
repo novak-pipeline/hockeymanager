@@ -229,15 +229,16 @@ export const HOUSE = {
  * LATE_MAN (Max: men who get free in the slot). Half the open looks at even strength came to a man who was still outside the box a second
  * before, with a marker 15 ft off him or none while two or three of ours had nobody. A man of theirs coming in (`v` ft/s toward our net or
  * more) who will be in the house in `aheadS` is somebody's too: his man waits for him at the edge of it (`edge` ft up ice). And with the
- * puck in the house the man nearest to it goes at it (`near`), not the one who was on it before.
+ * puck in the house the man nearest to it goes at it (`near`), not the one who was on it before. A team that collapses waits deeper
+ * (`shellEdge`, and SLOT_MAN's `shellAdv`): the coaches' systems must not read alike (VT15).
  */
-export const LATE_MAN = { on: true, aheadS: 2.5, v: 5, edge: 44, near: true }
+export const LATE_MAN = { on: true, aheadS: 2.5, v: 5, edge: 44, shellEdge: 58, near: true }
 /**
  * SLOT_MAN (Max: "slot = shoot" means the slot has to be held): in 46 looks a game nobody of ours was within 9 ft, though the man had a
  * marker on his way. With nobody of ours within `holdFt` of the middle (`adv` ft up ice), the nearest man without somebody in the house to
  * mind holds it, a point man let go if need be; he goes at one of theirs in there whom nobody has (`takeFt`).
  */
-export const SLOT_MAN = { on: true, adv: 56, shadeK: 0.25, holdFt: 7, reachFt: 40, takeFt: 24, freeFt: 7 }
+export const SLOT_MAN = { on: true, adv: 56, shellAdv: 68, shadeK: 0.25, holdFt: 7, reachFt: 40, takeFt: 24, freeFt: 7 }
 /**
  * FAR_POST (Max: the back-door pass): with the puck on the half wall or low on the side (`wallY` off the middle, `x0` to `x1` ft up ice) the
  * net-front man slips to the far post (`x`, `y`), stick down, as often as he reads it (`base` + `k` x his offensive sense). Even strength.
@@ -351,7 +352,7 @@ export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, la
  * worth `backK` x (1 - his reading of the game) of itself, and with `lane` of the way open he shoots where he would have passed it back
  * (with `carryLane` of it, where he would have skated out).
  */
-export const SLOT_BACK = { on: true, backK: 0.5, lane: 0.3, carryLane: 0.4 }
+export const SLOT_BACK = { on: true, backK: 0.5, passK: 0.4, lane: 0.3, carryLane: 0.4 }
 /**
  * SLOT_STEP (Max: "slot = shoot"): two in three of the looks he skated out of had a body in the lane. For `s` seconds he may take one step or
  * pull it across (`ft`) to a spot with a lane, worth `k` times his best other choice; from there, or with no such spot and `lane` of the way
@@ -367,6 +368,11 @@ const SLOT_STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [0.7, 0.7]
  * holds it, moves it or puts it deep (in the slot with room he still takes his step, and shoots with `stepLane` of the way open). A one-timer stays, and so does the point (beyond `maxFt`).
  */
 export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 6, lane: 0.5, screenFt: 42, netFt: 14, k: 0.1, stepLane: 0.35 }
+/**
+ * SHOT_OFF: past the net after a deke he has his back to it, in tight the shot is off at once, and with SLOT_LOOK leaving him nothing but the
+ * shot he chose it again and again and stood there with the puck (VT16's camping). For `s` seconds he skates it or moves it (a pass from in tight comes first, by `passK`).
+ */
+export const SHOT_OFF = { on: true, s: 0.8, passK: 0.1 }
 /** The area a good look is had from (SLOT_LOOK), whatever is in the lane. */
 function slotArea(x: number, y: number, a: number): boolean {
   const q = fromNet(x, y, a)
@@ -2028,7 +2034,15 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     if (weakFar) for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= FAR_SHOT.k
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
-  if (SLOT_LOOK.on && !weakFar && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
+  const shotOff = SHOT_OFF.on && !!w.shotOff && w.shotOff.by === c && w.t - w.shotOff.t < SHOT_OFF.s && opts.some((o) => o.act.kind !== 'shoot')
+  if (shotOff) {
+    const rest = opts.filter((o) => o.act.kind !== 'shoot')
+    // (in tight he gives it up now, if there is anybody to give it to: skating it out from there takes longer than he has)
+    const best = Math.max(0, ...rest.map((o) => o.ev))
+    if (dNetMe < INCLOSE.radius) for (const o of rest) if (o.act.kind === 'pass') o.ev += best + SHOT_OFF.passK
+    opts.length = 0
+    opts.push(...rest)
+  } else if (SLOT_LOOK.on && !weakFar && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
     const me0 = fromNet(c.x, c.y, a)
     const here = Math.max(dangerAt(opps, c.x, c.y, a), 0.01)
     const shot = opts.find((o) => o.act.kind === 'shoot')
@@ -2079,7 +2093,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       } else away = SLOT_STEP.on && act.kind === 'dump'
       if (!away) continue
       back = Math.max(back, o.ev)
-      if (o.ev > 0) o.ev *= SLOT_BACK.backK * (1 - reading)
+      // (`passK`: the pass back the way it came, the one Max calls out, less still: FAR_SHOT took the shot through a body away and it went back)
+      if (o.ev > 0) o.ev *= SLOT_BACK.backK * (1 - reading) * (act.kind === 'pass' && (act.at.x - c.x) * a <= -3 ? SLOT_BACK.passK : 1)
     }
     // SLOT_STEP: one step, or a pull, to where the puck gets through
     let step: Option | null = null
@@ -3294,7 +3309,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
   let slotAt: XY | null = null
   if (SLOT_MAN.on && covering && table !== NZ_DEFENSE && !me.powerPlay && !opp.pulled && puck.x * a < -BLUE_X) {
     const up = HIGH_MAN.on && HIGH_MAN.meet && -puck.x * a < HIGH_MAN.edge && Math.abs(puck.y) < HIGH_MAN.y
-    const at = up ? { x: -a * HIGH_MAN.edge, y: puck.y * HIGH_MAN.shade } : { x: -a * SLOT_MAN.adv, y: puck.y * SLOT_MAN.shadeK }
+    const at = up ? { x: -a * HIGH_MAN.edge, y: puck.y * HIGH_MAN.shade } : { x: -a * (dzPlan === 'collapse' ? SLOT_MAN.shellAdv : SLOT_MAN.adv), y: puck.y * SLOT_MAN.shadeK }
     const held = me.skaters.some((m) => m !== me.slotMan && Math.hypot(m.x + m.vx * 0.4 - at.x, m.y + m.vy * 0.4 - at.y) < SLOT_MAN.holdFt)
     if (!held) {
       let bd = SLOT_MAN.reachFt
@@ -3314,7 +3329,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       slotAt = at
       let od = SLOT_MAN.takeFt
       for (const o of opp.skaters) {
-        if (o === threat || opp.leaving.has(o) || -o.x * a < LATE_MAN.edge || Math.abs(o.y) > HOUSE.halfW) continue
+        if (o === threat || opp.leaving.has(o) || -o.x * a < (dzPlan === 'collapse' ? LATE_MAN.shellEdge : LATE_MAN.edge) || Math.abs(o.y) > HOUSE.halfW) continue
         if (me.skaters.some((m) => m !== slotMan && Math.hypot(m.x - o.x, m.y - o.y) < SLOT_MAN.freeFt)) continue
         const d = Math.hypot(o.x - at.x, o.y - at.y)
         if (d < od) {
@@ -3436,7 +3451,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         if (collapse.has(b)) urgency = 1
         if (house.has(b)) {
           // (where he is going, not where he was; never past the post)
-          const mx = LATE_MAN.on ? -a * Math.max(-(mk.x + mk.vx * HOUSE.leadS) * a, LATE_MAN.edge) : mk.x + mk.vx * HOUSE.leadS
+          const mx = LATE_MAN.on ? -a * Math.max(-(mk.x + mk.vx * HOUSE.leadS) * a, dzPlan === 'collapse' ? LATE_MAN.shellEdge : LATE_MAN.edge) : mk.x + mk.vx * HOUSE.leadS
           const my = mk.y + mk.vy * HOUSE.leadS
           const dm = Math.max(Math.hypot(ownNetX - mx, my), 1)
           const g = Math.min(HOUSE.gapFt, dm * 0.4)

@@ -104,6 +104,8 @@ export interface World {
   early?: Map<Body, number>
   /** NO_TAG (agentSim.ts): the man who goes after the puck instead of tagging up, a delayed offside. */
   noTag?: Body | null
+  /** His shot was called off, he could not face the net (brain.ts SHOT_OFF): when. */
+  shotOff?: { by: Body; t: number } | null
   /** Since when the current carrier has had the puck within 30 ft of the net he attacks (-1: not in close). */
   nearSince: number
   nearBy: Body | null

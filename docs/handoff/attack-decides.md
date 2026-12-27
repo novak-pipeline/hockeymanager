@@ -76,7 +76,7 @@ The point man's part alone (30 games, seeds 900-929): goals 3.03, shots on goal 
 - About 40% of the offsides are still the carrier skating in with a man ahead of him.
 - The misses across the rink have not been looked at one by one.
 
-## Round 2, the slot (27 December): NOT ready, misses its targets
+## Round 2, the slot (27 December): too many shots on its own; settled in round 3 below
 
 New rules: `SLOT_STEP` (one step or a pull, then the shot), `SLOT_LOOK.carryK` 2.2, `LATE_MAN` and `SLOT_MAN` (somebody has the late man, and
 somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 60 games, seeds 2500-2559, each played with the rules off and on
@@ -119,3 +119,54 @@ when it is sent, 16 of those with nobody within 15 ft.
 
 Six versions were compared, so one or two stars are expected by chance. Shots on goal did not move in any. Not looked at: whether the
 carrier rocks or a man chases out of position with these rules on (no version was good enough to film).
+
+## Round 3, what goes in (27 December)
+
+The gate, set by the coordinator: no more shots on goal than the base on the same seeds. The slot rules of round 2 stay on; `SLOT_SIDE` and
+`HIGH_MAN` stay in the code, off. New:
+
+- `FAR_SHOT`: at even strength a weak shot from 30-55 ft (a man on him or in the lane, no screen, nobody at the net) is mostly not taken. It pays
+  for the extra shots from the slot.
+- `SHOT_OFF`: a shot called off because he cannot turn to the net is not tried again for 0.8 s; in tight he passes first. Without it a man
+  could stand in one spot trying it ("carrier makes plays", limit 0; it was not a holding rule). 40 games: none left.
+- `SLOT_BACK.passK`: the pass back the way it came is priced lower.
+- `LATE_MAN.shellEdge` / `SLOT_MAN.shellAdv`: a team told to collapse covers the slot deeper than the others. With one depth for all, VT15
+  failed (0.118 against 0.12).
+
+Same seeds, rules off and on; ± is the noise (95%) of the paired difference; * = outside it. The 60 games were played before `SHOT_OFF` and
+`passK`, the 40 before the shell depths, the last 20 on the final code.
+
+| | 60 games (3000-3059) off -> on | 40 games (3100-3139) off -> on |
+|---|---|---|
+| goals a team | 3.05 -> 2.87 (-0.18 ± 0.44) | 2.86 -> 2.64 (-0.22 ± 0.42) |
+| **shots on goal a team (the gate)** | 31.9 -> 32.0 (+0.13 ± 1.59) | 31.7 -> 32.0 (+0.22 ± 1.48) |
+| save % | 91.1 -> 91.6 | 91.6 -> 92.4 |
+| faceoffs | 57.5 -> 54.2 (-3.3 ± 2.5 *) | 58.4 -> 54.6 (-3.8 ± 2.4 *) |
+| goalie freezes | 18.4 -> 17.3 (-1.1 ± 1.6) | 19.1 -> 17.3 (-1.8 ± 1.6 *) |
+| icings / offsides | 7.6 -> 7.4 / 4.57 -> 4.03 | 7.7 -> 7.2 / 4.67 -> 4.63 |
+| hits a team | 28.4 -> 27.7 | 28.4 -> 28.3 |
+| slot shots a team (NHL 12.3) | 19.1 -> 19.2 | 19.1 -> 19.9 (± 1.1) |
+| open chances a game | 134 -> 127 * | 140 -> 125 * |
+| ... shot | 51.7 -> 57.8% * | 50.8 -> 58.2% * |
+| ... carried out | 20.3 -> 13.5% * | 21.2 -> 13.5% * |
+| ... passed back | 4.1 -> 5.1% * | 4.5 -> 5.1% (6.4 -> 6.3 a game) |
+
+The 20 games on the final code (3100-3119) came out identical to the same 20 before the shell depths: no club in the test league plays the
+collapse, so none of these numbers cover a collapsing club.
+
+Pooled 100 games (the 60 and the 40): goals 2.98 -> 2.78 a team (-0.20 ± 0.31), shots on goal 31.8 -> 32.0 (+0.17 ± 1.1), draws 57.9 -> 54.4
+(-3.5 ± 1.8 *), penalties 8.9 -> 8.0 a game (-0.9 ± 0.85 *), freezes 18.7 -> 17.3 (-1.4 ± 1.2 *).
+
+### Where the goals and the draws go
+
+- Draws, measured: freezes -1.4 a game, penalties -0.9, goals -0.4, offsides -0.3, icings -0.3. That adds up to -3.3 of the -3.5. Only the freezes and the
+  penalties are outside noise by themselves.
+- Goals, measured but inside noise: -0.40 a game for both teams, of which -0.14 on the power play (0.85 fewer power plays a game *). Shots on goal are
+  level, so the rest is a higher save %.
+- Goals, a guess and not tested: he shoots from where he gets it instead of skating nearer, with tighter cover in front. Fewer passes across
+  before the shot would also do it.
+
+### Still open, a separate job
+
+- The base itself is about 1 shot on goal a team over the NHL's 30.9 (30.0 in this job's own count), and slot shots are far over: 19 against 12.3.
+  These rules do not change that.
