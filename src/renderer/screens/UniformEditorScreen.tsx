@@ -127,7 +127,7 @@ function Editor({ club, clubs, set, pictures, onSaved, onDirty }: {
   hist.current ??= new History(draftOf(own, set))
   const h = hist.current
   const [saved, setSaved] = useState(h.now)
-  const [key, setKey] = useState<UniformKey>('home')
+  const [key, setWhich] = useState<UniformKey>('home')
   const [, again] = useState(0)
   const redraw = (): void => again((n) => n + 1)
   /** Picture files by name: the ones saved before, and those picked now. */
@@ -220,7 +220,7 @@ function Editor({ club, clubs, set, pictures, onSaved, onDirty }: {
       <section className="ue-stage">
         <div className="ue-tabs" role="tablist">
           {UNIFORM_KEYS.map((k) => (
-            <button key={k} role="tab" aria-selected={k === key} className={`ue-tab${k === key ? ' on' : ''}`} onClick={() => setKey(k)} data-testid={`ue-${k}`}>
+            <button key={k} role="tab" aria-selected={k === key} className={`ue-tab${k === key ? ' on' : ''}`} onClick={() => setWhich(k)} data-testid={`ue-${k}`}>
               <JerseySwatch kit={worn(k)} crest={crest} size={46} title={word('kit', k)} /><span>{word('kit', k)}</span>
             </button>
           ))}
