@@ -225,6 +225,7 @@ import { GLIDE, GoalGlide } from './goalGlide'
 import { clearOwn, clearShafts, greet, greetPlace, standScorer, standTall } from './goalContact'
 import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END } from './goalGather'
 import { hash01 } from './animCatalog'
+import { FOUL_STICKS, foulPose } from './foulStick'
 import { bareHands, fingers, handShapes } from './officialHands'
 import { lyingGear, lyingGlove } from './fightGear'
 import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
@@ -367,6 +368,8 @@ const OVERHEAD_PLATE_PX = 16
 
 /** The wide camera goes at most this far from the man fouled towards the referee who calls it (ft; the picture is about 80 wide). */
 const FOUL_PULL_FT = 22
+/** About how fast an official goes to his next place (ft/s), for a lens that has to know where he will be. */
+const CREW_FTS = 14
 
 // ── Camera follow tuning (calm broadcast) ───────────────────────────────────
 // Pipeline: puck → soft dead-band → slow EMA → focus speed limit → critically
@@ -1199,6 +1202,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const n = takePose(k.aim, own, takeGo(Math.max(0, eta - L), since === null ? null : since + L, h), smooth01(k.w), h, k.back ?? false)
     this.takeSoon.set(pose, { p: n, w: n.w, blade: { ...n.blade, wide: 0 } })
     return takePose(k.aim, own, takeGo(eta, since, h), smooth01(k.w), h, k.back ?? false)
+  }
+  /** The stick fouls, by when (foulStick.ts). */
+  private foulSticks: Array<{ t: number; by: string; on: string; kind: string }> = []
+  /** The stick of a man who fouls somebody with it: at the man, not along the ice. */
+  private foulFor(pose: PlayerPose): PassPose | null {
+    const id = pose.playerId as string | null, now = this.clockPos
+    if (id === null || !this.foulSticks.length) return null
+    const k = this.foulSticks.find((q) => q.by === id && Math.abs(now - q.t) < 1.05)
+    const him = k && this.allPoses().find((q) => q.playerId === k.on && q.rig.visible)
+    if (!k || !him) return null
+    const c = Math.cos(pose.angle), s = Math.sin(pose.angle), m = pose.rig.rightHanded ? -1 : 1
+    const dx = him.worldX.pos - pose.worldX.pos, dz = him.worldZ.pos - pose.worldZ.pos
+    return foulPose(k.kind, now - k.t, { x: m * (dx * c - dz * s), z: dx * s + dz * c })
   }
   private readonly takeSoon = new WeakMap<PlayerPose, { p: PassPose; w: number; blade: PassPose['blade'] & { wide: number } }>()
   private readonly passSoon = new WeakMap<PlayerPose, { p: PassPose; w: number; blade: PassPose['blade'] & { wide: number } }>()
@@ -5347,6 +5363,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.scrums = sb.scrums
       this.jaws = sb.jaws
     }
+    this.foulSticks = cues.filter((c) => c.kind === 'poke' && c.foul && FOUL_STICKS[c.foul] && c.targetId).map((c) => ({ t: c.absT, by: c.actorId, on: c.targetId!, kind: c.foul! }))
     this.lunges = cues.filter((c) => c.kind === 'poke' && c.fromBehind).map((c) => ({ t: c.absT, id: c.actorId }))
     if (viewerProbeEnabled()) {
       // DEV (viewer-truth runner): every hit with what the sim said about it, so the
@@ -5967,6 +5984,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
     }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect, opts.from === undefined ? undefined : goalAbsT - opts.from, opts.fromEnd)
     const subject = opts.subject
+    // (the crew too, by the rule that sends them: a linesman stood in front of a hook from its first moment to its last)
+    const crewFrom = goalAbsT - 1.6, crew: Array<Array<{ x: number; z: number }>> = []
+    if (opts.mode === 'tight') {
+      let zone = 0
+      for (let t = crewFrom; t <= goalAbsT + 1.7; t += 0.15) {
+        const ahead = this.timeline.sampleAt(Math.min(goalAbsT + 1.7, t + PACE.aheadS))
+        zone = readZone(zone, normXtoWorld(ahead?.puck.x ?? 0))
+        const to = Object.values(officialSpots(zone, null)), was = crew.at(-1)
+        crew.push(was ? was.map((p, i) => {
+          const d = Math.hypot(to[i]!.x - p.x, to[i]!.z - p.z), k = Math.min(1, (CREW_FTS * 0.15) / (d || 1))
+          return { x: p.x + (to[i]!.x - p.x) * k, z: p.z + (to[i]!.z - p.z) * k }
+        }) : to)
+      }
+    }
     const tight = opts.mode === 'tight' && subject
       ? planTight((t) => {
         const q = this.timeline?.sampleAt(t)
@@ -5975,7 +6006,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           .map((k) => ({ x: normXtoWorld(k.m.x), z: normYtoWorld(k.m.y), id: k.id as string | undefined }))
         const him = all.find((k) => k.id === subject)
         const by = opts.by ? all.find((k) => k.id === opts.by) : undefined
-        return him ? { him, men: all.filter((k) => k !== him), ...(by ? { by } : {}) } : null
+        return him ? { him, men: [...all.filter((k) => k !== him), ...(crew[Math.max(0, Math.min(crew.length - 1, Math.round((t - crewFrom) / 0.15)))] ?? [])], ...(by ? { by } : {}) } : null
       }, goalAbsT)
       : undefined
     const save = opts.mode === 'save'
@@ -8884,12 +8915,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     // (a pass he is still taking lies under the shot or pass he makes of it: dropped as that began, his chest jumped in one frame)
     const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
-    if (taking) {
+    const fouls = pose.mode === 'play' && !pose.official && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig) ? this.foulFor(pose) : null
+    if (fouls) {
+      keyRig(pose.rig, fouls, fouls.w, { ...fouls.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take' })
+      pose.rig.settleTwist()
+      this.idles.delete(pose)
+    } else if (taking) {
       keyRig(pose.rig, taking, taking.w, { ...taking.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take', next: this.takeSoon.get(pose) })
       pose.rig.settleTwist()
       this.idles.delete(pose)
     }
-    if (swp && sw) {
+    if (fouls) { /* (his arms are at it) */ } else if (swp && sw) {
       let hit = this.swingHit.get(pose)
       const C = contactOf(sw.move)
       if (/^tip/.test(sw.move) && (sw.at < 0 || hit?.t !== sw.t)) {
