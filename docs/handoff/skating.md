@@ -351,19 +351,23 @@ All in `core.ts`, numbers in `CORE`; each can be switched off by a number, so be
 **The gears sit close to the lurch limit.** Half as much again of standing up took men with the puck from 1.8 to 12.5 lurches a minute
 (seed 58). Check any change to `gear` at a choppy pace too: the first version was clean at 60 and 14.3 a minute choppy.
 
-Merged with 14aced94, before -> after (same tree, the numbers switched off for "before"):
+With the real heights (base 448389ea; 93ba0f44 changed nothing here: seed 58 came out the same to the figure), before -> after
+(same tree, the numbers switched off for "before"):
 
 | | before | after |
 |---|---|---|
-| lurches, 60 a second (207 from 180, 311 from 50, 58 from 1386; 60 s each) | 49 | 48 |
-| the same, choppy | 50 | 53 |
-| of those with the puck, 60 / choppy (1.6 man-minutes) | 6 / 7 | 8 / 10 |
-| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 2.98 1.03 11.93 9.69 5.22 6.90 | 2.98 0.93 11.74 9.60 4.57 5.87 |
-| the same, seed 23 | 1.83 0.41 9.04 8.53 3.66 7.93 | 1.52 0.51 9.14 8.53 3.76 7.93 |
-| surges a minute, seed 207 (180, 1500): with the puck / without | 8.26 / 5.19 | 8.26 / 5.24 |
-| skaters' frames with stick through thigh / shin, forearm through thigh, seed 58 | 0.33 / 0.19 / 0.36% | 0.27 / 0.13 / 0.34% |
-| time nearly upright (under 20 degrees), seed 311 from 104 and 224, everybody | 33% | 17% |
-| the same, job 12's men: 311 p31, 207 p39, 311 p14 | 96, 90, 93% | 2, 6, 37% |
+| lurches, 60 a second (207:180, 311:50, 58:1386, 8:1000, 31:400, 113:600; 60 s each) | 117 | 93 |
+| the same, choppy | 121 | 91 |
+| of those with the puck, 60 / choppy (1.8 man-minutes) | 12 / 14 | 9 / 9 |
+| surges a minute, seed 207 (180, 1500): with the puck / without | 2.67 / 6.36 | 2.67 / 6.43 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 2.69 0.78 9.53 12.66 2.13 6.28 | 3.03 0.45 9.30 13.11 2.47 7.40 |
+| the same, seed 23 | 1.11 0.81 8.80 5.97 5.56 4.25 | 1.31 0.81 8.90 5.97 5.46 3.94 |
+| skaters' frames, seed 58: stick through thigh / shin, forearm through thigh / shin / torso | 0.31 0.06 0.34 0.12 0.07% | 0.20 0.05 0.28 0.13 0.10% |
+| carriers' hips (share of the leg) alone / pressed / attacking, seed 77 | 0.73 0.71 0.68 | 0.79 0.68 0.69 |
+| the same, seed 58 | 0.87 0.76 0.76 (one upright man, p20, is half of "alone") | 0.82 0.73 0.75 |
 
-Still weak: p39 and p14 stand lower but hardly change with the play (their own middle lean 29 and 27 degrees alone and pressed). Alone and
-pressed carriers on seed 58 differ by 5 degrees and 0.09 of a leg (0.3 ft); more than that lurched. The push after a hard brake is open.
+Pictures: `build/next-level/2/film/c4/`: `C4-carrier-gears-before-now.mp4` (from the broadcast camera's place, lens in to 11 degrees; seed 58 p20
+from 110.1, seed 77 p43 from 134.9), `p20-old-over-new.jpg`, `stances.jpg` (one man alone, speeding up and pressed, at 173, 185 and 206 cm).
+
+Still weak: the back hardly takes part in the change (2 to 6 degrees; a deeper bend under pressure went up again in every pass clip), so from the
+broadcast camera it is the knees that tell. Hand and elbow jerks are a little up on seed 64. The push after a hard brake is open.
