@@ -21,13 +21,20 @@ function gameSeven(seed: number, last: boolean): Career {
 describe('after the last game of a series', () => {
   it('a simulated final is kept with everything its night needs, through a save, until it is seen', () => {
     const got = new Set<string>()
+    let told = 0
     for (const seed of [5, 6, 7, 8]) {
       const career = gameSeven(seed, true)
       expect(career.getCupNight()).toBeNull()
       ;(career as unknown as Inner).playPlayoffDay(false)
       const night = Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-12-27')))).getCupNight()!
       // the mail that opens after it is the one about the Cup, and it is in the inbox
-      expect(career.getInbox().items.find((n) => n.id === night.mail)?.category).toBe('playoffs')
+      const mail = career.getInbox().items.find((n) => n.id === night.mail)!
+      expect(mail.category).toBe('playoffs')
+      // whoever the mail says had the Cup is who the scene shows with it
+      const said = (id: string): string => night.game.playerNames[id]!, c0 = night.game.after!.cup!
+      const lifted = /(\S+ \S+) (?:took the Cup|lifted it first)/.exec(mail.body)?.[1], given = /handed it to (.+?) next/.exec(mail.body)?.[1]
+      if (lifted && c0.captain) expect(said(c0.captain.id)).toContain(lifted)
+      if (given) { expect(given).toBe(said(c0.lap[0]!.id)); told++ } else if (lifted) told++
       const { game } = night, a = game.after!, cup = a.cup!
       got.add(cup.ours)
       expect(cup.ours === 'won').toBe(a.winner === 'home') // (he is at home tonight)
@@ -48,6 +55,7 @@ describe('after the last game of a series', () => {
       expect(career.getCupNight()).toBeNull()
     }
     expect([...got].length).toBeGreaterThan(0)
+    expect(told).toBeGreaterThan(0)
   }, 240_000)
 
   it('an earlier round ends in a handshake and no Cup', () => {
