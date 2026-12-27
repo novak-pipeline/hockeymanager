@@ -152,6 +152,8 @@ const r = await Impl.create(host, colors, {
   ...(q.get('mocap') === '1' ? { mocap: true } : {}),
   // ?style=current|cleanBroadcast|cartoony: the art-direction look test (src/render3d/artStyle.ts)
   ...(/^(auto|high|medium|low)$/.test(q.get('quality') ?? '') ? { quality: q.get('quality') as 'auto' | 'high' | 'medium' | 'low' } : {}),
+  // ?classic=film|earlyColour|videotape[&strength=0..1][&gear=0]: an old broadcast (src/render3d/classic)
+  ...(q.has('classic') ? { classic: { era: q.get('classic') as 'film', strength: Number(q.get('strength') ?? 0.7), gear: q.get('gear') !== '0' } } : {}),
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
 if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)

@@ -165,6 +165,7 @@ export function paintArtSlot(atlas: HTMLCanvasElement, slot: number, art: TeamKi
     ctx.globalAlpha = 1
   }
   bandsUp(k.sleeve, f0 + SLEEVE_BASE * (f1 - f0), ((f1 - f0) * S) / SLEEVE_CM)
+  if (k.cuffs !== undefined) bandsUp([{ hex: k.cuffs, width: SLEEVE_BASE * SLEEVE_CM }], f0, ((f1 - f0) * S) / SLEEVE_CM)
   if (sh.style === 'yoke' || sh.style === 'contrastShoulders') {
     ctx.fillStyle = css(sh.hex)
     const f = sh.style === 'yoke' ? 0.82 : 0.86

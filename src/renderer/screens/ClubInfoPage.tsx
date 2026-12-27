@@ -7,14 +7,18 @@
  * last few seasons. Every card hides itself when the club has nothing to put
  * in it (no empty "no data yet" boxes), and every name opens the thing.
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   ClubInfoView,
   ClubRecordRowView,
   ClubStatusCardView,
+  LeagueTeamsView,
 } from '../../engine/career/views'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
-import { useT } from '../i18n'
+import { t, useT } from '../i18n'
+import { uniformsBridge } from '../lib/uniforms'
+import { UniformEditorScreen } from './UniformEditorScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { CrestView, useClubIdentity } from '../components/Crest'
 import { KitTrio } from '../components/JerseySwatch'
@@ -193,15 +197,30 @@ function surname(name: string): string {
 
 function KitsPanel({ teamId, abbr }: { teamId: string; abbr: string }): JSX.Element | null {
   const id = useClubIdentity(teamId)
-  if (!id) return null
+  const [open, setOpen] = useState(false)
+  if (!id && !uniformsBridge()) return null
   return (
     <Panel title="Sweaters">
-      <KitTrio identity={id.identity} palette={id.colors} abbr={abbr} size={76} />
-      <p className="ci-kit-note" style={{ margin: '10px 0 0', fontSize: 12.5, lineHeight: 1.45, opacity: 0.8 }}>
-        Founded {id.identity.founded}. {id.identity.note}
-      </p>
+      {id && <KitTrio identity={id.identity} palette={id.colors} abbr={abbr} size={76} />}
+      {id?.identity.note && (
+        <p className="ci-kit-note" style={{ margin: '10px 0 0', fontSize: 12.5, lineHeight: 1.45, opacity: 0.8 }}>
+          Founded {id.identity.founded}. {id.identity.note}
+        </p>
+      )}
+      {uniformsBridge() && <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => setOpen(true)} data-testid="ci-uniforms">{t('ci.editSweaters')}</button>}
+      {open && <UniformDesk teamId={teamId} onBack={() => setOpen(false)} />}
     </Panel>
   )
+}
+
+/** The uniform editor over the game, with the career's own clubs in it. */
+function UniformDesk({ teamId, onBack }: { teamId: string; onBack: () => void }): JSX.Element | null {
+  const client = useClient()
+  const { data } = useScreenData<LeagueTeamsView>(() => client.getLeagueTeams(), (r) => (r.type === 'leagueTeams' ? r.teams : null))
+  if (!data) return null
+  const rows = [...data.nhl, ...data.ahl]
+  const clubs = rows.map((r) => ({ name: r.name, abbr: r.abbreviation, colors: r.colors ?? { primary: 0x1a2a4a, secondary: 0xffffff }, identity: r.identity }))
+  return createPortal(<div style={{ position: 'fixed', inset: 0, zIndex: 60 }}><UniformEditorScreen clubs={clubs} start={rows.find((r) => r.teamId === teamId)?.name} backLabel={t('common.back')} onBack={onBack} /></div>, document.body)
 }
 
 /* ── hero ── */
