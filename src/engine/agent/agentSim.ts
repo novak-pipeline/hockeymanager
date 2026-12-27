@@ -109,7 +109,7 @@ import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { ACTION_FLOOR, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
+import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
 import { LEVEL, levelDefOffset, levelOffset, rDef, rLevel, type CarrierAction, type Side, type World } from './world'
@@ -196,8 +196,12 @@ export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
  * puck's own clearance. `outV`: how fast a man who picked it up in there comes out (ft/s).
  */
 export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
-/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`). */
-export const DELAYED_CALL = { on: true, pull: true }
+/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`).
+ * `controlS`: the foul itself often knocks the puck loose beside the man who did it, and his side had it a quarter second later; or a man
+ * going into a hit picks the puck up on the way (0 to 0.05 s before the foul). A touch, not control: it is whistled at once only if they had
+ * the puck this long before the foul, and not sooner than this after it. From then on any touch by them ends it, and so does a shot.
+ */
+export const DELAYED_CALL = { on: true, pull: true, controlS: 0.35 }
 /**
  * THE STICK OF THE MAN ON HIM (Max, 2026-12-25; docs/handoff/defending.md). `tryMoving` / `tryStill`: chance a quarter second that a man in reach
  * goes for it, times (`base` + his stick, 0..1). `winK`: how often it comes off, against the old scale (many more tries, about as many pucks
@@ -1887,8 +1891,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       callOffside(s, false)
       return
     }
-    // Delayed penalty: the offending side touched it — whistle.
-    if (delayed && delayed.side === s) {
+    // Delayed penalty: the offending side has it — whistle (in the first moments after the foul the frame loop does it, DELAYED_CALL.controlS).
+    if (delayed && delayed.side === s && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) {
       stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
       return
     }
@@ -2046,6 +2050,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
 
   const shoot = (c: Body, s: Side, oneTimer: boolean, beatGoalie = false, windupS?: number): void => {
+    // (the arm is up against his own side: they had the puck, so it is dead)
+    if (delayed && delayed.side === s) {
+      stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
+      return
+    }
     const opp = oppOf(s)
     const a = s.a
     const from = { x: puck.x, y: puck.y }
@@ -2755,16 +2764,31 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     flight!.tried.set(c, now)
     hitKey = true
   }
+  /** The price of a stick foul (constraints.ts FOUL_COST): held up, off balance, and off the puck where the stick took it. */
+  const pays = (c: Body, infraction: string): void => {
+    const cost = FOUL_COST.kinds[infraction]
+    if (!FOUL_COST.on || !cost || c.stun > 0) return
+    c.stun = cost.s
+    setAct(c, 'stagger', cost.s)
+    heldBy.set(c, { until: now + cost.s, drag: cost.drag })
+    if (cost.puck !== undefined && w.carrier === c) {
+      loosen(c.vx * cost.puck, c.vy * cost.puck, null)
+      flight!.tried.set(c, now)
+    }
+    hitKey = true
+  }
+  const heldBy = new Map<Body, { until: number; drag: number }>()
   const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null, atOnce = false): void => {
     if (delayed) return
     const b = drawnBy
     const fouled = b ? { fouled: { playT: P(), pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, vel: { x: Math.round(b.vx * 10) / 10, y: Math.round(b.vy * 10) / 10 } } } : {}
     // Delayed call (rule 15.2): play goes on until the offenders have the puck under control. A puck nobody has stops nothing: the hit
     // that knocked it loose used to be whistled in the same instant (33 of 45 fouls on a man with the puck, 2026-12-25).
-    if (!atOnce && (DELAYED_CALL.on ? w.control !== s : w.control && w.control !== s)) {
+    if (!atOnce && (DELAYED_CALL.on ? w.control !== s || now - w.possSince < DELAYED_CALL.controlS - 1e-9 : w.control && w.control !== s)) {
       delayed = { offender, side: s, infraction, drawnBy, ...fouled }
       delayFrom = now
       if (tm) tm.delayedCalls++
+      if (b) pays(b, infraction)
       return
     }
     if (tm) tm.dbg['delay:none'] = (tm.dbg['delay:none'] ?? 0) + 1
@@ -3629,6 +3653,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               ? { ...raw, tx: tx + sh.ox, ty: ty + sh.oy, speed: raw.speed * sh.sf }
               : raw
           stepBody(b, cmd, DT)
+          const held = heldBy.get(b)
+          if (held) {
+            const v = speedOf(b)
+            if (now >= held.until || v < 0.1) heldBy.delete(b)
+            else {
+              const k = Math.max(0, 1 - (held.drag * DT) / v)
+              b.vx *= k
+              b.vy *= k
+            }
+          }
           // NET_FRONT: in front of a net nobody slides sideways faster than a skate allows -
           // the part of his speed ACROSS his facing bleeds off (he has to turn to go that way)
           if (NET_FRONT.on && b.stun <= 0 && !bout && Math.abs(Math.abs(b.x) - (GOAL_X - 9)) < 10 && Math.abs(b.y) < 14) {
@@ -3749,6 +3783,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
+      const against = (delayed as { side: Side } | null)?.side // (the compiler cannot see that the calls above set it)
+      if (against && !pending && deadAt === null && w.carrier && w.control === against && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) stopPlay(dzDot(against, puck.y), 'defensive', against, 'penalty', 'penalty', against)
       if (deadAt !== null) continue
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).

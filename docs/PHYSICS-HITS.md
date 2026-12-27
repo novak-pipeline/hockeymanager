@@ -221,6 +221,16 @@ All hits of two games, before / now:
 | the largest of them | 3.27 / .48 ft | 1.80 / .69 ft |
 | the hitter's top speed, half of the hits above | 40.0 / 28.8 ft/s | 40.0 / 30.3 ft/s |
 
+- **A foul costs him something in the play too** (`FOUL_COST`, constraints.ts; `pays` in agentSim.ts): held up for .4 to .8 s with no say in where he goes, and off the
+  puck when a stick took it (not for a hook or a hold). Only on a delayed call and never on top of a hit; no random draws; `FOUL_COST.on` turns it off.
+- **A touch is not control** (`DELAYED_CALL.controlS`, 0.35 s). A foul was sometimes whistled in the same instant (2 in 32 games, with the cost off too): the hitter had picked the
+  loose puck up 0 to 0.05 s before, on his way into the hit. And after a foul his side often had it a quarter second later. Now it is whistled at once only if they had the puck that
+  long before the foul, and not sooner than that after it.
+- 60 games on new seeds (810030 to 810089), neither / both: goals a team 2.98 / 2.93 (+/-.3), shots 31.8 / 31.5, save % .913 / .912, penalties 4.21 / 4.22, delayed calls a game
+  6.73 / 6.82: inside the noise.
+- **Tall on short** (2026-12-27): six hits looked at close, up to 16 cm apart (179 and 195 cm): shoulder meets shoulder or chest, nobody goes through anybody. Nothing changed. Not seen:
+  the very ends, 173 against 206.
+
 Still weak: a few hitters come in at 35 to 44 ft/s (the play has them far apart a moment before). From the main camera a high stick or a hook is small.
 
 Tool: `hit-hand.mjs` (these numbers; `--at=<s> --film=<prefix>` for stills, `--fouls=1` for stick fouls, `--trace=a,b` for what each drawing step does to the stick). A
