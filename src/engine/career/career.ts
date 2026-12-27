@@ -559,20 +559,30 @@ import type {
   PlayerClubStatusView,
   RivalryView,
   TradeTreeView,
+  CareerRecordView,
 } from './views'
 import {
   archiveSeason,
   emptyRecords,
   registerRetirements,
   retirementStory,
+  PLAYOFF_MVP,
+  openGoalieBoards,
+  putCareerMarks,
   RECORD_BOOK_MIN_ENTRIES,
+  seasonsToStartYears,
+  YEAR_UNKNOWN,
   seedRecordsHistory,
   seedRecordsFromHistory,
+  type CareerBoardKey,
+  type CareerMarks,
   type RecordsState,
   type SeasonLine,
+  type SpringFacts,
 } from '@engine/story/records'
 import {
   ensureHall,
+  healPlaceholderHall,
   hallDateWords,
   builderScore,
   hallBallot,
@@ -612,6 +622,10 @@ import {
   isTrueRookieSeason,
   type ImportedCareer,
 } from '@engine/story/careerLedger'
+import { buildCareerRecord, playoffRowsOf } from './careerRecordView'
+import { buildBookPlaque, buildPlaque } from '@engine/story/hallPlaque'
+import { leagueInWords, placeWords } from '@engine/story/placeWords'
+import { careerSeasons, clubSpells, gapsIn, missingSeasons, sumSeasons, type CareerRecordCtx, type CareerSeason, type ClubShare } from '@engine/story/careerRecord'
 import {
   detectStorylines,
   type BroadcastContext,
@@ -2214,6 +2228,8 @@ export class Career {
    *  Empty for the generated league / mods without competitions. */
   private worldSim: WorldSimState = { standings: new Map(), gp: new Map(), totals: new Map(), leagueAvg: new Map() }
   private readonly goalieWins = new Map<PlayerId, number>()
+  /** This season's games by club, in the order he joined them (story/careerRecord.ts ClubShare). */
+  private readonly seasonClubs = new Map<string, ClubShare[]>()
   private readonly goalieLosses = new Map<PlayerId, number>()
   /** Per-season shutouts, credited to the winning goalie who allowed 0 goals
    *  (one per game). Accumulated per game like goalieWins; cleared at rollover. */
@@ -2866,6 +2882,7 @@ export class Career {
         const ours = new Set(this.data.league.teams.map((id) => this.data.teams.get(id)?.name).filter((n): n is string => !!n))
         this.clubStatus.importedRecords = this.data.importedHistory.clubRecords.filter((r) => ours.has(r.club)).map((r) => ({ ...r }))
       }
+      this.healRecordBook(true)
       this.evaluateClubStatusNow(true)
       this.openingCapNoteId = this.postOpeningCapNote()
     }
@@ -4122,37 +4139,116 @@ export class Career {
     gamesPlayed: number
     shutouts: number
   } {
-    let goals = 0
-    let assists = 0
-    let gamesPlayed = 0
-    let shutouts = 0
+    // The one join of the three books (story/careerRecord.ts): the database's seasons, the filed ones, the live one.
     const p = this.data.players.get(pid)
-    if (p) {
-      // The career we never watched but the database DID record. Without this a
-      // 39-year-old import reads as a man who has never played a game.
-      const imported = this.importedCareerOf(p)
-      if (imported) {
-        goals += imported.goals
-        assists += imported.assists
-        gamesPlayed += imported.gamesPlayed
-        shutouts += imported.shutouts
-      }
-      for (const s of p.stats) {
-        if (s.league === 'ahl') continue // NHL career totals only — the farm line is separate
-        goals += s.ev.goals + s.pp.goals + s.pk.goals
-        assists += s.ev.assists + s.pp.assists + s.pk.assists
-        gamesPlayed += s.gamesPlayed
-        shutouts += s.shutouts
-      }
+    return sumSeasons(p ? this.careerOf(p).filter((s) => s.top) : [])
+  }
+
+  /** True once this season's lines are filed and the ages have turned, until the new season opens. */
+  private seasonIsFiled(): boolean {
+    const last = this.recordsState.seasons[this.recordsState.seasons.length - 1]
+    return last !== undefined && last.year === this.year && last.userTeamRank > 0
+  }
+
+  /** The calendar year of a chronicle event: match days run from October 1, and day 0 is the summer after. */
+  private calendarYearOf(year: number, day: number): number {
+    return day > 0 && day <= 91 ? year : year + 1
+  }
+
+  private careerCtxCache: { key: string; ctx: CareerRecordCtx; missing: number[]; lengths: Map<number, number>; first: number } | null = null
+  private careerCtx(): { ctx: CareerRecordCtx; missing: number[]; lengths: Map<number, number>; first: number } {
+    const key = `${this.year}|${this.data.teams.size}|${this.clubStatus.retiredFrom.length}`
+    if (this.careerCtxCache?.key === key) return this.careerCtxCache
+    const retired = new Map(this.clubStatus.retiredFrom)
+    const byName = new Map<string, string>()
+    for (const t of this.data.teams.values()) if (!byName.has(t.name) || (t.tier ?? 'nhl') === 'nhl') byName.set(t.name, t.id as string)
+    let first = this.year
+    for (const p of this.data.players.values()) for (const s of p.stats) if (s.season < first) first = s.season
+    const ctx: CareerRecordCtx = {
+      label: this.historyLeagueLabel(), year: this.year,
+      nameOf: (id) => this.data.teams.get(asTeamId(id))?.name,
+      teamIdOf: (club) => byName.get(club),
+      topClubOf: (id) => this.nhlClubFor(id),
+      retiredFrom: (id) => retired.get(id),
+      clubIn: (id, year) => this.clubAfterSeason(id, year),
+      live: (p) => this.liveSeasonsOf(p),
     }
-    const t = this.totals.get(pid)
-    if (t) {
-      goals += t.goals
-      assists += t.assists
+    // How long each season was: what the man who missed nothing played (a lockout year has 48 of them).
+    const lengths = new Map<number, number>()
+    const seen = (y: number, gp: number): void => { if (gp > (lengths.get(y) ?? 0)) lengths.set(y, Math.min(82, gp)) }
+    for (const p of this.data.players.values()) {
+      for (const h of p.careerHistory ?? []) if (h.league === ctx.label) seen(h.year, h.gamesPlayed)
+      for (const s of p.stats) if (s.league !== 'ahl') seen(s.season, s.gamesPlayed)
     }
-    gamesPlayed += this.gp.get(pid) ?? 0
-    shutouts += this.shutouts.get(pid) ?? 0
-    return { goals, assists, points: goals + assists, gamesPlayed, shutouts }
+    this.careerCtxCache = { key, ctx, missing: missingSeasons(this.data.players.values(), first), lengths, first }
+    return this.careerCtxCache
+  }
+
+  /** His career, season by season, oldest first (story/careerRecord.ts): the one place to read it from. */
+  private careerOf(p: Player): CareerSeason[] {
+    return careerSeasons(p, this.careerCtx().ctx)
+  }
+
+  /** His career table (careerRecordView.ts). */
+  private careerRecordViewOf(pid: PlayerId): CareerRecordView | null {
+    const p = this.data.players.get(pid)
+    if (!p) return null
+    const id = pid as string
+    const { ctx, missing } = this.careerCtx()
+    const names = this.trophyNames()
+    const rating = this.seasonRatingTotals.get(id)
+    const older = this.playoffStatBook.older?.[id]
+    return buildCareerRecord({
+      goalie: p.position === 'G', rows: careerSeasons(p, ctx), missing, nameOf: ctx.nameOf,
+      topName: this.leagueTag('nhl'), farmName: this.leagueTag('ahl'),
+      honours: this.recordsState.awards.filter((a) => a.playerId === id)
+        .map((a) => ({ year: a.year, award: a.award === 'Stanley Cup' ? names.championship : names.award(a.award) })),
+      playoffs: playoffRowsOf(this.playoffStatBook, id, ctx.nameOf),
+      ...(older ? { olderPlayoffs: { springs: older.springs, gamesPlayed: older.gp, goals: older.g, assists: older.a, wins: older.w, shutouts: older.so } } : {}),
+      ...(rating && rating.n > 0 ? { liveRating: { year: this.year, value: Math.round((rating.sum / rating.n) * 100) / 100 } } : {}),
+    })
+  }
+
+  /** What he is doing this season in every league he has played in it. */
+  private liveSeasonsOf(p: Player): CareerSeason[] {
+    const pid = p.id
+    const out: CareerSeason[] = []
+    const line = (t: { goals: number; assists: number; plusMinus: number; penaltyMinutes: number; saves: number; shotsAgainst: number; goalsAgainst: number } | undefined, gp: number): Omit<CareerSeason, 'year' | 'top' | 'source' | 'wins' | 'losses' | 'shutouts'> => ({
+      gamesPlayed: gp, goals: t?.goals ?? 0, assists: t?.assists ?? 0, points: (t?.goals ?? 0) + (t?.assists ?? 0), plusMinus: t?.plusMinus ?? 0,
+      penaltyMinutes: t?.penaltyMinutes ?? 0, saves: t?.saves ?? 0, shotsAgainst: t?.shotsAgainst ?? 0, goalsAgainst: t?.goalsAgainst ?? 0,
+    })
+    const place = (id: string | null | undefined): { teamId?: string; club?: string } => {
+      const club = id ? this.data.teams.get(asTeamId(id))?.name : undefined
+      return id && club ? { teamId: id, club } : {}
+    }
+    const top = this.gp.get(pid) ?? 0
+    if (top > 0) {
+      const split = this.seasonClubs.get(pid as string)
+      out.push({
+        year: this.year, top: true, source: 'live', ...line(this.totals.get(pid), top), ...place(this.seasonClubOf(pid)),
+        wins: this.goalieWins.get(pid) ?? 0, losses: this.goalieLosses.get(pid) ?? 0, shutouts: this.shutouts.get(pid) ?? 0,
+        ...(split && split.length > 1 && split.reduce((n, c) => n + c.gamesPlayed, 0) === top ? { split } : {}),
+      })
+    }
+    const farm = this.ahlGp.get(pid) ?? 0
+    const cur = farm > 0 || (this.worldSim.gp.get(pid) ?? 0) > 0 ? this.teamOf(pid) : null
+    const team = cur ? this.data.teams.get(cur) : undefined
+    if (farm > 0) {
+      out.push({
+        year: this.year, top: false, league: 'farm', source: 'live', ...line(this.ahlTotals.get(pid), farm),
+        ...place(team?.tier === 'ahl' ? (team.id as string) : (team?.affiliateId as string | undefined)), wins: 0, losses: 0, shutouts: 0,
+      })
+    }
+    const world = this.worldSim.gp.get(pid) ?? 0
+    if (world > 0) {
+      const t = this.worldSim.totals.get(pid) as WorldStatLine | undefined
+      const comp = team ? (this.data.league.competitions ?? []).find((c) => c.teamIds.includes(team.id)) : undefined
+      out.push({
+        year: this.year, top: false, league: comp?.name ?? 'Other leagues', source: 'live', ...line(t, world),
+        ...place(team?.tier === 'world' ? (team.id as string) : null), wins: t?.w ?? 0, losses: (t?.l ?? 0) + (t?.otl ?? 0), shutouts: t?.so ?? 0,
+      })
+    }
+    return out
   }
 
   /* ─────────────────────── career counting milestones ─────────────────────── */
@@ -4613,11 +4709,10 @@ export class Career {
       if (games <= 0) continue
       const p = this.data.players.get(pid)
       if (!p) continue
-      const teamId = this.teamOf(pid)
       lines.push({
         playerId: pid as string,
         name: p.name,
-        teamAbbr: teamId ? this.data.teams.get(teamId)!.abbreviation : 'FA',
+        teamAbbr: this.seasonAbbrOf(pid),
         position: p.position,
         goals: t.goals,
         assists: t.assists,
@@ -4656,7 +4751,7 @@ export class Career {
     for (const [id, t] of this.totals) {
       const p = this.data.players.get(id)
       if (!p) continue
-      const tid = this.teamOf(id)
+      const tid = asTeamId(this.seasonClubOf(id) ?? '')
       lines.push({
         id: id as string,
         position: p.position,
@@ -4665,7 +4760,7 @@ export class Career {
         assists: t.assists,
         saves: t.saves,
         shotsAgainst: t.shotsAgainst,
-        teamPoints: tid ? this.standings.get(tid)?.points ?? 0 : 0,
+        teamPoints: this.standings.get(tid)?.points ?? 0,
         rookie: isTrueRookieSeason({ age: debutAge(p), simSeasons: p.stats.length, imported: this.importedCareerOf(p) }),
       })
     }
@@ -4679,10 +4774,7 @@ export class Career {
     teamAbbr: string
     value: string
   }> {
-    const abbrOf = (id: PlayerId): string => {
-      const t = this.teamOf(id)
-      return t ? this.data.teams.get(t)!.abbreviation : 'FA'
-    }
+    const abbrOf = (id: PlayerId): string => this.seasonAbbrOf(id)
     return this.seasonAwardWinners().map((w) => ({
       award: w.award,
       playerId: w.playerId as string,
@@ -5098,47 +5190,23 @@ export class Career {
     const p = this.data.players.get(pid)
     if (p === undefined) return null
     const pidStr = pid as string
-    const historyLabel = this.historyLeagueLabel()
-    const leagueShort = this.leagueAbbrevForPlayer(p)
+    const leagueShort = 'NHL' // leagueWords() turns it into the fictional league's own words
 
-    const seasons: BioSeason[] = []
-
-    // 1. The career the database recorded before this save began.
-    for (const h of [...(p.careerHistory ?? [])].sort((a, b) => a.year - b.year)) {
-      if (h.gamesPlayed <= 0) continue
-      const shots = h.saves + h.goalsAgainst
-      seasons.push({
-        year: h.year,
-        clubShort: splitClubName(h.club).nickname,
-        league: h.league,
-        // Null label = the histories don't cover our league, so no row can be
-        // claimed as one of ours.
-        top: historyLabel !== null && h.league === historyLabel,
-        gamesPlayed: h.gamesPlayed,
-        goals: h.goals,
-        assists: h.assists,
-        wins: h.wins,
-        shutouts: h.shutouts,
-        ...(shots > 0 ? { savePct: h.saves / shots } : {}),
-      })
-    }
-
-    // 2. The seasons we simmed and archived.
-    for (const s of [...p.stats].sort((a, b) => a.season - b.season)) {
-      const team = this.data.teams.get(s.teamId as TeamId)
-      seasons.push({
-        year: s.season,
-        clubShort: splitClubName(team?.name ?? s.teamId).nickname,
-        league: s.league === 'ahl' ? 'AHL' : leagueShort,
-        top: s.league !== 'ahl',
-        gamesPlayed: s.gamesPlayed,
-        goals: s.ev.goals + s.pp.goals + s.pk.goals,
-        assists: s.ev.assists + s.pp.assists + s.pk.assists,
-        wins: s.wins ?? 0,
-        shutouts: s.shutouts,
-        ...(s.shotsAgainst > 0 ? { savePct: s.saves / s.shotsAgainst } : {}),
-      })
-    }
+    // 1 and 2. His career, from the one join of the database, the filed seasons and this one (story/careerRecord.ts).
+    const { missing, lengths } = this.careerCtx()
+    const filedNow = this.seasonIsFiled()
+    const rows = this.careerOf(p)
+    const nick = (club: string | undefined): string => (club ? splitClubName(club).nickname : '')
+    const fullLeague = (r: CareerSeason): string => (r.league === 'farm' ? `the ${this.leagueTag('ahl')}` : leagueInWords(r.league ?? ''))
+    // A season being played is "now"; one that is over is a season like the rest, filed or not.
+    const over = filedNow || this.phase === 'offseason'
+    const seasons: BioSeason[] = rows.filter((r) => r.source !== 'live' || over).map((r) => ({
+      year: r.year, clubShort: nick(r.club), league: r.top ? leagueShort : r.league ?? '', top: r.top,
+      gamesPlayed: r.gamesPlayed, goals: r.goals, assists: r.assists, wins: r.wins, shutouts: r.shutouts, penaltyMinutes: r.penaltyMinutes,
+      ...(r.shotsAgainst > 0 ? { savePct: r.saves / r.shotsAgainst } : {}),
+      ...(r.top && lengths.has(r.year) ? { length: lengths.get(r.year)! } : {}),
+      ...(r.top ? {} : { leagueWords: fullLeague(r), clubFull: r.club ?? 'his club' }),
+    }))
 
     // 3. Every change of organisation the chronicle witnessed, with its cause.
     const prov = chronicleProvenanceOf(this.chronicle, pidStr)
@@ -5151,45 +5219,43 @@ export class Career {
       if (to === undefined) continue
       const from = clubName(a.fromTeamId)
       moves.push({
-        year: a.year,
+        year: this.calendarYearOf(a.year, this.chronicleDay(a.eventId) ?? 0),
         via: a.via,
         toClubShort: splitClubName(to).nickname,
         ...(from !== undefined ? { fromClubShort: splitClubName(from).nickname } : {}),
       })
     }
 
-    // 4. Honours: won in this save (dated) plus imported championship counts.
-    const awards = this.recordsState.awards
-      .filter((a) => a.playerId === pidStr && a.award !== 'Stanley Cup')
-      .sort((a, b) => a.year - b.year)
-      .map((a) => ({ award: a.award, year: a.year }))
-    const cups =
-      (p.stanleyCups ?? 0) +
-      this.recordsState.awards.filter((a) => a.playerId === pidStr && a.award === 'Stanley Cup').length
+    // 4. Honours, by the trophy's own name and the year on it. Every one of them is won in the winter or the spring.
+    const names = this.trophyNames()
+    const honours = this.recordsState.awards.filter((a) => a.playerId === pidStr).sort((a, b) => a.year - b.year)
+    const awards = honours.filter((a) => a.award !== 'Stanley Cup')
+      .map((a) => ({ award: names.award(a.award), year: titleYear(a.year), ...(a.scope === 'intl' ? { kind: 'intl' as const } : {}) }))
+    const cupsWon = honours.filter((a) => a.award === 'Stanley Cup')
+      .map((a) => ({ year: titleYear(a.year), clubShort: nick([...this.data.teams.values()].find((t) => t.abbreviation === a.teamAbbr && this.nhlClubFor(t.id as string) === (t.id as string))?.name) }))
+      .filter((c) => c.clubShort !== '')
+    const cups = (p.stanleyCups ?? 0) + honours.filter((a) => a.award === 'Stanley Cup').length
 
-    // 5. League marks he holds outright — the top of a record list, not a
-    //    top-three placing, so "the record is his" is literally true.
+    // 5. League marks he holds outright: the top of a record list, not a placing. An imported career board only
+    //    knows what men did for one club, so its leader is nobody's all-time leader.
     const recordsHeld: Array<{ label: string; value: string; year: number }> = []
-    const topOf = (list: RecordsState['career']['goals'], label: string, suffix: string): void => {
+    const topOf = (list: RecordsState['career']['goals'], label: string): void => {
       const first = list[0]
-      if (first !== undefined && first.playerId === pidStr) {
-        recordsHeld.push({ label, value: `${first.value.toLocaleString('en-US')} ${suffix}`, year: first.year })
-      }
+      if (first !== undefined && first.playerId === pidStr) recordsHeld.push({ label, value: first.value.toLocaleString('en-US'), year: first.year })
     }
-    topOf(this.recordsState.singleSeason.goals, 'single-season goals', 'goals')
-    topOf(this.recordsState.singleSeason.points, 'single-season points', 'points')
-    topOf(this.recordsState.career.points, 'career points', 'points')
-    topOf(this.recordsState.career.goals, 'career goals', 'goals')
+    if (this.recordsState.careerScope !== 'club') {
+      topOf(this.recordsState.career.points, 'career points')
+      topOf(this.recordsState.career.goals, 'career goals')
+    }
+    topOf(this.recordsState.singleSeason.points, 'points in a season')
+    topOf(this.recordsState.singleSeason.goals, 'goals in a season')
+    topOf(this.recordsState.singleSeason.wins, 'wins in a season')
 
-    // 6. The season in progress, from whichever sim is actually running him.
+    // 6. The season in progress: the league he has played most of it in.
     const teamId = this.teamOf(pid)
     const team = teamId !== null && teamId !== undefined ? this.data.teams.get(teamId) : undefined
-    const tier = team?.tier
-    const totals = tier === 'ahl' ? this.ahlTotals : tier === 'world' ? this.worldSim.totals : this.totals
-    const gpMap = tier === 'ahl' ? this.ahlGp : tier === 'world' ? this.worldSim.gp : this.gp
-    const curGp = gpMap.get(pid) ?? 0
-    const curTot = totals.get(pid)
-    const club = team !== undefined ? splitClubName(team.name) : undefined
+    const club = team !== undefined ? splitClubName(this.data.teams.get(asTeamId(this.nhlClubFor(team.id as string) ?? '') )?.name ?? team.name) : undefined
+    const live = over ? undefined : rows.filter((r) => r.source === 'live').sort((a, b) => b.gamesPlayed - a.gamesPlayed)[0]
 
     // 7. The people story the chronicle recorded (docs/MEDIA-BEAT.md).
     const clubRecord: NonNullable<BiographyFacts['clubRecord']> = []
@@ -5198,11 +5264,13 @@ export class Career {
       if (e.kind !== 'tradeRequest' && e.kind !== 'shopped' && e.kind !== 'captaincy' && e.kind !== 'feud' && e.kind !== 'confrontation') continue
       // Captaincy: only the man who RECEIVED the C (the first id).
       if (e.kind === 'captaincy' && (e.details?.media !== 'named' || e.playerIds[0] !== pidStr)) continue
+      // Captains named while the world was being made are not news of any year.
+      if (e.year < this.careerCtx().first) continue
       const clubTeam = this.data.teams.get(asTeamId(e.teamIds[0] ?? ''))
       if (!clubTeam) continue
       const otherId = e.kind === 'captaincy' ? e.playerIds[1] : e.kind === 'feud' ? e.playerIds.find((x) => x !== pidStr) : undefined
       const other = otherId ? this.data.players.get(asPlayerId(otherId))?.name : undefined
-      clubRecord.push({ kind: e.kind, year: e.year, clubShort: splitClubName(clubTeam.name).nickname, ...(other ? { other } : {}) })
+      clubRecord.push({ kind: e.kind, year: this.calendarYearOf(e.year, e.day), clubShort: splitClubName(clubTeam.name).nickname, ...(other ? { other } : {}) })
     }
 
     return {
@@ -5212,24 +5280,22 @@ export class Career {
       age: p.age,
       position: p.position,
       ...(p.nationality !== undefined ? { nationality: p.nationality } : {}),
-      ...(p.birthplace !== undefined ? { birthplace: p.birthplace } : {}),
+      ...(p.birthplace !== undefined ? { birthplace: placeWords(p.birthplace) } : {}),
       ...(p.heightCm !== undefined ? { heightCm: p.heightCm } : {}),
       ...(p.weightKg !== undefined ? { weightKg: p.weightKg } : {}),
       currentYear: this.year,
+      // Ages turn when the season is filed, before the year does; a retired man's stops at the one he left with.
+      ...(p.retiredYear !== undefined ? { ageYear: p.retiredYear + 1 } : filedNow ? { ageYear: this.year + 1 } : {}),
+      ...(gapsIn(rows, missing).length > 0 ? { gaps: gapsIn(rows, missing) } : {}),
+      ...(cupsWon.length > 0 ? { cupsWon } : {}),
       leagueShort,
       seasons,
-      ...(curGp > 0 && club !== undefined ? {
+      ...(live ? {
         current: {
-          year: this.year,
-          clubShort: club.nickname,
-          // A prospect on the farm has games this season, but not in THIS
-          // league — and must not be introduced as a man playing in it.
-          top: tier !== 'ahl' && tier !== 'world',
-          gamesPlayed: curGp,
-          goals: curTot?.goals ?? 0,
-          assists: curTot?.assists ?? 0,
-          wins: this.goalieWins.get(pid) ?? 0,
-          shutouts: this.shutouts.get(pid) ?? 0,
+          year: this.year, top: live.top,
+          clubShort: live.top ? club?.nickname ?? nick(live.club) : nick(live.club),
+          gamesPlayed: live.gamesPlayed, goals: live.goals, assists: live.assists, wins: live.wins, shutouts: live.shutouts,
+          ...(live.top ? {} : { leagueWords: fullLeague(live), ...(live.club ? { clubFull: live.club } : {}) }),
         },
       } : {}),
       ...(p.draftYear !== undefined ? {
@@ -5237,7 +5303,7 @@ export class Career {
           year: p.draftYear,
           ...(p.draftRound !== undefined ? { round: p.draftRound } : {}),
           ...(p.draftOverall !== undefined ? { overall: p.draftOverall } : {}),
-          ...(p.draftClub !== undefined ? { club: splitClubName(p.draftClub).nickname } : {}),
+          ...(p.draftClub !== undefined ? { club: splitClubName([...this.data.teams.values()].find((t) => t.abbreviation === p.draftClub && this.nhlClubFor(t.id as string) === (t.id as string))?.name ?? p.draftClub).nickname } : {}),
         },
       } : {}),
       // "We hold no record" must never be read as "he has no career": only a
@@ -5251,9 +5317,9 @@ export class Career {
       moves,
       recordsHeld,
       ...(p.retiredYear !== undefined ? { retiredYear: p.retiredYear } : {}),
-      ...(p.injuryStatus !== null ? {
+      ...(p.injuryStatus !== null && !over && p.retiredYear === undefined ? {
         injury: {
-          description: p.injuryStatus.description,
+          description: p.injuryStatus.description.toLowerCase(),
           days: this.daysOut(p),
         },
       } : {}),
@@ -11833,6 +11899,8 @@ export class Career {
       if (!best) return
       const map = won ? this.goalieWins : this.goalieLosses
       map.set(best.id, (map.get(best.id) ?? 0) + 1)
+      const share = this.seasonClubs.get(best.id as string)?.at(-1)
+      if (won && share?.teamId === (teamId as string)) share.wins++
       // Shutout: the winning goalie allowed no goals (NHL convention — one per
       // game, credited to the winner). Empty-net goals go for his team, not
       // against him, so a clean-sheet win is a genuine shutout.
@@ -11840,6 +11908,7 @@ export class Career {
         const bs = res.playerStats.get(best.id)
         if (bs && bs.goalsAgainst === 0) {
           this.shutouts.set(best.id, (this.shutouts.get(best.id) ?? 0) + 1)
+          if (share?.teamId === (teamId as string)) share.shutouts++
         }
       }
       // Live story: consecutive shutouts. Any appearance that isn't a credited
@@ -11855,6 +11924,63 @@ export class Career {
     }
     credit(res.homeTeamId, homeWon)
     credit(res.awayTeamId, !homeWon)
+  }
+
+  /** One more game for this club on his season (a man traded in March has two lines). */
+  private creditClubGame(pid: string, teamId: string, goals: number, assists: number): void {
+    let shares = this.seasonClubs.get(pid)
+    if (!shares) this.seasonClubs.set(pid, (shares = []))
+    let c = shares[shares.length - 1]
+    if (c?.teamId !== teamId) {
+      // back where he was before: his games there go on, and it is his latest club again
+      const at = shares.findIndex((x) => x.teamId === teamId)
+      c = at >= 0 ? shares.splice(at, 1)[0]! : { teamId, gamesPlayed: 0, goals: 0, assists: 0, wins: 0, shutouts: 0 }
+      shares.push(c)
+    }
+    c.gamesPlayed++
+    c.goals += goals
+    c.assists += assists
+  }
+
+  /** The top-league club he played this season for, the last one when there were two; the summer's moves don't
+   *  change it. Null when nothing says. */
+  private seasonClubOf(pid: PlayerId): string | null {
+    const last = this.seasonClubs.get(pid as string)?.at(-1)?.teamId
+    if (last) return last
+    // a save from before games were counted by club: the summer's own moves, then where he is now
+    const said = this.phase === 'offseason' ? this.clubAfterSeason(pid as string, this.year) : undefined
+    if (said !== undefined) return said
+    const t = this.teamOf(pid)
+    const p = this.data.players.get(pid)
+    return t ? this.nhlClubFor(t) : p?.retiredYear === this.year ? this.clubStatus.retiredFrom.find(([id]) => id === (pid as string))?.[1] ?? null : null
+  }
+
+  /** The abbreviation a season's table and trophies print beside him. */
+  private seasonAbbrOf(pid: PlayerId): string {
+    const t = this.seasonClubOf(pid) ?? this.teamOf(pid)
+    return (t ? this.data.teams.get(asTeamId(t as string))?.abbreviation : undefined) ?? 'FA'
+  }
+
+  /**
+   * For a season filed before games were counted by club: the club he finished it with, read off the summer's moves.
+   * A trade names where he came from. A signing does not: then his club is the one he had joined before, when the
+   * chronicle holds it. Null = he moved and nobody knows from where. Undefined = he did not move.
+   */
+  private clubAfterSeason(pid: string, year: number): string | null | undefined {
+    const acq = chronicleProvenanceOf(this.chronicle, pid)?.acquisitions
+    if (!acq || acq.length === 0) return undefined
+    const i = acq.findIndex((a) => a.year === year && a.via !== 'draft' && this.chronicleDay(a.eventId) === 0)
+    if (i < 0) return undefined
+    const from = acq[i]!.fromTeamId ?? [...acq.slice(0, i)].reverse().find((a) => a.via !== 'draft')?.teamId
+    return from ? this.nhlClubFor(from) : null
+  }
+
+  private chronicleDays: { n: number; days: Map<string, number> } | null = null
+  private chronicleDay(eventId: string | undefined): number | undefined {
+    if (eventId === undefined) return undefined
+    const n = this.chronicle.counter
+    if (this.chronicleDays?.n !== n) this.chronicleDays = { n, days: new Map(this.chronicle.events.map((e) => [e.id, e.day])) }
+    return this.chronicleDays.days.get(eventId)
   }
 
   /** Apply a regular-season outcome to standings/totals/news — engine-agnostic. */
@@ -11884,9 +12010,11 @@ export class Career {
     this.updateStreak(res.homeTeamId as string, res.homeGoals > res.awayGoals)
     this.updateStreak(res.awayTeamId as string, res.awayGoals > res.homeGoals)
     mergePlayerStats(this.totals, res.playerStats)
+    const homeIds = new Set(this.data.teams.get(res.homeTeamId)?.roster ?? [])
     for (const [pid, s] of res.playerStats) {
       if (s.toi > 0) {
         this.gp.set(pid, (this.gp.get(pid) ?? 0) + 1)
+        this.creditClubGame(pid as string, (homeIds.has(pid) ? res.homeTeamId : res.awayTeamId) as string, s.goals, s.assists)
         // Playing a role teaches it (roles.ts learnedFit).
         const rp = this.data.players.get(pid)
         if (rp?.lineRole) creditRoleGame(rp)
@@ -16124,17 +16252,7 @@ export class Career {
 
   /** Goalie career line (NHL: this save + the imported history of our league). */
   private goalieCareerOf(p: Player): { wins: number; shutouts: number } {
-    let wins = 0
-    let shutouts = 0
-    for (const s of p.stats) {
-      if (s.league === 'ahl') continue
-      wins += s.wins ?? 0
-      shutouts += s.shutouts
-    }
-    const label = this.historyLeagueLabel()
-    if (label !== null) for (const h of p.careerHistory ?? []) if (h.league === label) { wins += h.wins; shutouts += h.shutouts }
-    wins += this.goalieWins.get(p.id) ?? 0
-    shutouts += this.shutouts.get(p.id) ?? 0
+    const { wins, shutouts } = sumSeasons(this.careerOf(p).filter((s) => s.top))
     return { wins, shutouts }
   }
 
@@ -16174,19 +16292,9 @@ export class Career {
   /** Position + goalie line for a retirement entry (Hall of Fame is position-aware). */
   private retireeExtras(p: Player): { position: string; careerWins?: number; careerShutouts?: number; peakPoints: number; peakWins: number; importedCups?: number } {
     // His best year, for the Hall: the imported career and the seasons played here.
-    let peakPoints = 0
-    let peakWins = 0
-    const label = this.historyLeagueLabel()
-    for (const h of p.careerHistory ?? []) {
-      if (h.league !== label) continue
-      peakPoints = Math.max(peakPoints, h.goals + h.assists)
-      peakWins = Math.max(peakWins, h.wins)
-    }
-    for (const s of p.stats) {
-      if (s.league === 'ahl') continue
-      peakPoints = Math.max(peakPoints, s.ev.goals + s.pp.goals + s.pk.goals + s.ev.assists + s.pp.assists + s.pk.assists)
-      peakWins = Math.max(peakWins, s.wins ?? 0)
-    }
+    const rows = this.careerOf(p).filter((s) => s.top)
+    const peakPoints = Math.max(0, ...rows.map((s) => s.points))
+    const peakWins = Math.max(0, ...rows.map((s) => s.wins))
     const peak = { peakPoints, peakWins, ...(p.stanleyCups ? { importedCups: p.stanleyCups } : {}) }
     if (p.position !== 'G') return { position: p.position, ...peak }
     const g = this.goalieCareerOf(p)
@@ -17881,7 +17989,7 @@ export class Career {
       finalOpp: this.data.teams.get(oppId)?.name ?? '?',
       captain,
       ...(second ? { second: second.name } : {}),
-      ...(ours ? { gmName: this.ensureGM().name, dressed: byPlayer.size, priorTitles: this.recordsState.seasons.filter((a) => a.championTeamId === (champId as string) && a.year < this.year).map((a) => (a.userTeamRank > 0 ? a.year + 1 : a.year)).sort((a, b) => a - b) } : {}),
+      ...(ours ? { gmName: this.ensureGM().name, dressed: byPlayer.size, priorTitles: this.recordsState.seasons.filter((a) => a.championTeamId === (champId as string) && a.year < this.year).map((a) => titleYear(a.year)).sort((a, b) => a - b) } : {}),
       ...(ourSpring ? { ourSpring } : {}),
     }, { ledger: this.contentLedger, year: this.year, day: this.newsDayOverride ?? this.currentDay })
   }
@@ -18823,6 +18931,8 @@ export class Career {
             userRank: sorted.findIndex((s) => s.teamId === this.userTeamId) + 1,
             seasonLines: this.buildSeasonLines(),
             awards: this.awardsForArchive(),
+            spring: this.springFactsOf(this.year),
+            careerMarks: (id) => this.careerMarksOf(asPlayerId(id)),
           }).newsSeeds
         )
 
@@ -20828,7 +20938,7 @@ export class Career {
     const madePlayoffs = po ? (po.rounds[0]?.series ?? []).some((s) => (s.highSeedTeamId as string) === uid || (s.lowSeedTeamId as string) === uid) : false
     const rosterIds = team.roster.map((id) => id as string)
     const rosterSet = new Set(rosterIds)
-    const thisYearAwards = this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && !/Cup|medal|Olympic|World Championship/.test(a.award))
+    const thisYearAwards = this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && a.award !== PLAYOFF_MVP && !/Cup|medal|Olympic|World Championship/.test(a.award))
     const signingOf = (pid: string): { signYear: number; contractYears: number } | null => {
       for (let i = this.chronicle.events.length - 1; i >= 0; i--) {
         const e = this.chronicle.events[i]!
@@ -21090,7 +21200,7 @@ export class Career {
   }
 
   private cardAwards(): Array<{ pid: string; award: string }> {
-    return this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && !/Cup|medal|Olympic|World Championship/.test(a.award))
+    return this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && a.award !== PLAYOFF_MVP && !/Cup|medal|Olympic|World Championship/.test(a.award))
       .map((a) => ({ pid: a.playerId, award: this.trophyNames().award(a.award) }))
   }
 
@@ -21749,7 +21859,10 @@ export class Career {
       if (games <= 0) continue
       const p = this.data.players.get(pid)
       if (!p) continue
-      const teamId = this.teamOf(pid)
+      // The club he played for, not the one the summer has since taken him to.
+      const teamId = this.seasonClubOf(pid) ?? this.teamOf(pid)
+      const shares = this.seasonClubs.get(pid as string)
+      const counted = shares !== undefined && shares.reduce((n, c) => n + c.gamesPlayed, 0) === games
       const ppG = this.ppGoals.get(pid) ?? 0
       const ppA = this.ppAssists.get(pid) ?? 0
       const shG = this.shGoals.get(pid) ?? 0
@@ -21785,6 +21898,7 @@ export class Career {
         } : {}),
         ...(p.position === 'G' ? { xga: Math.round((t.xgAgainst ?? 0) * 10) / 10 } : { xg: Math.round((t.xg ?? 0) * 10) / 10 }),
         ...(ratingAcc && ratingAcc.n > 0 ? { avgRating: Math.round((ratingAcc.sum / ratingAcc.n) * 100) / 100 } : {}),
+        ...(counted ? { clubs: shares.map((c) => ({ ...c })) } : {}),
       })
     }
     // Farm production is history too: a prospect who spent the year in the AHL
@@ -22137,6 +22251,7 @@ export class Career {
     this.totals.clear()
     this.gp.clear()
     this.goalieWins.clear()
+    this.seasonClubs.clear()
     this.goalieLosses.clear()
     this.shutouts.clear()
     this.shutoutRuns.clear()
@@ -40389,6 +40504,80 @@ export class Career {
     }
   }
 
+  /** How a spring in this save ended, from the chronicle and the playoff stat book. */
+  private springFactsOf(year: number): SpringFacts {
+    const out: SpringFacts = {}
+    const events = this.chronicle.events.filter((e) => e.year === year)
+    const final = events.filter((e) => e.kind === 'playoffSeries').at(-1)
+    const score = /(\d)\s*[–-]\s*(\d)/.exec(final?.headline ?? '')
+    const loser = final?.teamIds[1] ? this.data.teams.get(asTeamId(final.teamIds[1])) : undefined
+    if (loser) out.runnerUpName = loser.name
+    if (score) out.finalScore = `${score[1]}–${score[2]}`
+    const mvp = events.find((e) => e.kind === 'award' && e.day > 0 && e.headline.includes(` wins the ${titleYear(year)} `)) ??
+      events.find((e) => e.kind === 'award' && e.day > 0 && / wins the \d{4} /.test(e.headline))
+    const id = mvp?.playerIds[0]
+    if (mvp && id) {
+      const book = this.playoffStatBook.year === year ? this.playoffStatBook.lines[id] : this.playoffStatBook.past.find((s) => s.year === year)?.lines.find((l) => l.id === id)
+      out.playoffMvp = {
+        playerId: id, name: this.data.players.get(asPlayerId(id))?.name ?? mvp.headline.split(' wins the ')[0]!,
+        teamAbbr: this.data.teams.get(asTeamId(mvp.teamIds[0] ?? ''))?.abbreviation ?? '',
+        ...(book && book.gp > 0 ? { line: book.pos === 'G' ? `${book.w} W, ${`${svPctText(book)} SV%`}` : `${book.g} G, ${book.g + book.a} PTS` } : {}),
+      }
+    }
+    return out
+  }
+
+  /** What he puts on the league's career boards. An imported book only knows what men did for one club, so on that
+   *  board everybody is read the same way (RecordsState.careerScope). */
+  private careerMarksOf(pid: PlayerId): CareerMarks | null {
+    const p = this.data.players.get(pid)
+    if (!p) return null
+    const top = this.careerOf(p).filter((s) => s.top)
+    if (top.length === 0) return null
+    const goalie = p.position === 'G'
+    const abbr = (id: string | undefined): string => (id ? this.data.teams.get(asTeamId(id))?.abbreviation : undefined) ?? ''
+    const spells = this.recordsState.careerScope === 'club'
+      ? clubSpells(top, (id) => this.data.teams.get(asTeamId(id))?.name).map((c) => ({ ...c, assists: c.points - c.goals, teamAbbr: abbr(c.teamId) }))
+      : [{ ...sumSeasons(top), to: top.at(-1)!.year, teamAbbr: abbr([...top].reverse().find((s) => s.teamId)?.teamId) }]
+    const out: CareerMarks = {}
+    for (const c of spells) {
+      const put = (key: CareerBoardKey, value: number): void => {
+        if (value > (out[key]?.value ?? 0)) out[key] = { value, teamAbbr: c.teamAbbr, year: c.to }
+      }
+      put('gamesPlayed', c.gamesPlayed)
+      if (goalie) { put('wins', c.wins); put('shutouts', c.shutouts) } else { put('goals', c.goals); put('assists', c.assists); put('points', c.points) }
+    }
+    return out
+  }
+
+  /** Put right what an older save's record book has wrong. Once: every step leaves a book it would not touch again. */
+  private healRecordBook(fresh = false): void {
+    const r = this.recordsState
+    const before = r.seasonsByStart === true
+    seasonsToStartYears(r)
+    if (!before || fresh) {
+      const imported = [...r.career.points, ...r.career.gamesPlayed].some((e) => e.year === YEAR_UNKNOWN)
+      if (imported) r.careerScope = 'club'
+      openGoalieBoards(r, this.clubStatus.importedRecords ?? [], new Map(this.data.league.teams.map((id) => { const t = this.data.teams.get(id)!; return [t.name, t.abbreviation] as const })))
+      const label = this.historyLeagueLabel()
+      const men = [...this.data.players.values()].filter((p) => p.stats.some((s) => s.league !== 'ahl') || (label !== null && (p.careerHistory ?? []).some((h) => h.league === label)))
+      putCareerMarks(r, men.flatMap((p) => {
+        const marks = this.careerMarksOf(p.id)
+        return marks ? [{ playerId: p.id as string, name: p.name, marks }] : []
+      }))
+      healPlaceholderHall(r, new Set([...this.data.players.values()].map((p) => p.name)))
+    }
+    for (const s of r.seasons) {
+      if (s.userTeamRank === 0 || s.finalScore !== undefined) continue
+      const spring = this.springFactsOf(s.year)
+      Object.assign(s, spring)
+      const mvp = spring.playoffMvp
+      if (mvp && !r.awards.some((a) => a.year === s.year && a.award === PLAYOFF_MVP)) {
+        r.awards.push({ year: s.year, award: PLAYOFF_MVP, playerId: mvp.playerId, playerName: mvp.name, teamAbbr: mvp.teamAbbr, value: mvp.line ?? '' })
+      }
+    }
+  }
+
   /** The league's own trophy names: generic by default, real ones only from a mod's rules. */
   private trophyNames(): OfficeNames {
     return officeNames(this.data.league.name, this.data.league.trophyNames)
@@ -41289,7 +41478,8 @@ export class Career {
     const playerAwards: Array<{ award: string; year?: number }> = this.recordsState.awards
       .filter((a) => a.playerId === (pid as string))
       .sort((a, b) => b.year - a.year)
-      .map((a) => ({ award: awardName(a.award), year: a.year }))
+      // every honour here is won in the winter or the spring: it carries the year on the trophy
+      .map((a) => ({ award: awardName(a.award), year: titleYear(a.year) }))
     const priorCups = this.data.players.get(pid)?.stanleyCups ?? 0
     for (let i = 0; i < priorCups; i++) playerAwards.push({ award: trophyNames.championship })
     // C1: own players are built without a fog context, so the watch flag is set
@@ -41302,6 +41492,8 @@ export class Career {
     const origin = this.tradeOriginLine(playerId, hindsight.length > 0)
     if (origin) profile.tradeOrigin = origin
     if (playerAwards.length > 0) profile.awards = playerAwards
+    const record = this.careerRecordViewOf(pid)
+    if (record) profile.careerRecord = record
     const intl = this.intlTournamentLines(playerId)
     if (intl.length > 0) profile.honours = { ...profile.honours, intlTournaments: intl }
 
@@ -46197,6 +46389,7 @@ export class Career {
     const memberKnown = (m: HallMember): HallMemberView => {
       const pid = known(m.playerId)
       const now = m.category !== 'official' ? staffJob.get(m.name) : undefined
+      const plaque = this.hallPlaqueOf(m)
       return {
         id: m.id, name: m.name, category: m.category, classYear: m.classYear,
         ...(pid !== undefined ? { playerId: pid } : {}),
@@ -46204,6 +46397,7 @@ export class Career {
         ...(m.line !== undefined ? { line: m.line } : {}),
         ...(m.yearsOnBallot !== undefined ? { yearsOnBallot: m.yearsOnBallot } : {}),
         ...(now !== undefined ? { nowWith: now } : {}),
+        ...(plaque ? { plaque } : {}),
       }
     }
     return {
@@ -56390,10 +56584,7 @@ ${owner}`, {
   }
 
   private computeAwards(): Array<{ award: string; winner: ReturnType<typeof badge> & { teamAbbr: string } }> {
-    const abbrOf = (id: PlayerId): string => {
-      const t = this.teamOf(id)
-      return t ? this.data.teams.get(t)!.abbreviation : 'FA'
-    }
+    const abbrOf = (id: PlayerId): string => this.seasonAbbrOf(id)
     return this.seasonAwardWinners().map((w) => ({
       award: w.award,
       winner: { ...badge(this.resolve(w.playerId)), teamAbbr: abbrOf(w.playerId) },
@@ -57606,11 +57797,19 @@ ${owner}`, {
         assists: [...r.career.assists],
         points: [...r.career.points],
         gamesPlayed: [...r.career.gamesPlayed],
+        ...(r.career.wins?.length ? { wins: [...r.career.wins] } : {}),
+        ...(r.career.shutouts?.length ? { shutouts: [...r.career.shutouts] } : {}),
       },
-      seasons: [...r.seasons],
+      ...(r.careerScope ? { careerScope: r.careerScope } : {}),
+      careersOnFile: this.careersOnFile(),
+      ...(this.careerCtx().missing.length > 0 ? { missingSeasons: this.careerCtx().missing } : {}),
+      seasons: r.seasons.map((s) => {
+        const mine = s.userTeamRank > 0 ? this.clubStatus.seasons.find((x) => x[0] === (this.userTeamId as string))?.[1].find((x) => x.year === s.year) : undefined
+        return mine ? { ...s, userResult: PLAYOFF_LABEL[mine.playoff] } : s
+      }),
       // NHL honours only — other leagues' trophies and international medals
       // live on player profiles and the World screen (scope-tagged).
-      awards: r.awards.filter((a) => a.scope === undefined),
+      awards: r.awards.filter((a) => a.scope === undefined).map((a) => ({ ...a, awardName: this.trophyNames().award(a.award) })),
       legends: [...r.retiredLegends],
       franchises: this.buildFranchiseHistory(),
       hall: this.buildHallView(),
@@ -57618,6 +57817,46 @@ ${owner}`, {
       tradeTrees: this.tradeTreeViews(),
       seasonStories: this.seasonStoryViews(),
     }
+  }
+
+  /** The biggest whole careers the save holds: database seasons, filed ones and this one, whatever the club. */
+  private careersOnFile(): NonNullable<HistoryView['careersOnFile']> {
+    const boards: NonNullable<HistoryView['careersOnFile']> = { points: [], goals: [], assists: [], gamesPlayed: [], wins: [], shutouts: [] }
+    const label = this.historyLeagueLabel()
+    for (const p of this.data.players.values()) {
+      if (!p.stats.some((s) => s.league !== 'ahl') && !(label !== null && (p.careerHistory ?? []).some((h) => h.league === label)) && !this.gp.has(p.id)) continue
+      const top = this.careerOf(p).filter((s) => s.top)
+      const t = sumSeasons(top)
+      if (t.gamesPlayed === 0) continue
+      const last = [...top].reverse().find((s) => s.teamId)
+      const base = { playerId: p.id as string, playerName: p.name, teamAbbr: (last?.teamId ? this.data.teams.get(asTeamId(last.teamId))?.abbreviation : undefined) ?? '', year: top[top.length - 1]!.year }
+      const put = (k: keyof typeof boards, value: number): void => { if (value > 0) boards[k].push({ ...base, value }) }
+      put('gamesPlayed', t.gamesPlayed)
+      if (p.position === 'G') { put('wins', t.wins); put('shutouts', t.shutouts) } else { put('points', t.points); put('goals', t.goals); put('assists', t.assists) }
+    }
+    for (const k of Object.keys(boards) as Array<keyof typeof boards>) boards[k] = boards[k].sort((a, b) => b.value - a.value || (a.playerId < b.playerId ? -1 : 1)).slice(0, 10)
+    return boards
+  }
+
+  /** A Hall member's page (story/hallPlaque.ts), from his whole career. */
+  private hallPlaqueOf(m: HallMember): HallMemberView['plaque'] {
+    const p = m.playerId !== undefined ? this.data.players.get(asPlayerId(m.playerId)) : undefined
+    if (m.category !== 'player') return undefined
+    if (!p) return m.preSave ? buildBookPlaque((this.clubStatus.importedRecords ?? []).filter((r) => r.player === m.name)) ?? undefined : undefined
+    const names = this.trophyNames()
+    const top = this.careerOf(p).filter((s) => s.top)
+    const won = this.recordsState.awards.filter((a) => a.playerId === m.playerId && a.scope === undefined)
+    const cupYears = won.filter((a) => a.award === 'Stanley Cup').map((a) => titleYear(a.year)).sort((a, b) => a - b)
+    const legend = this.recordsState.retiredLegends.find((l) => l.playerId === m.playerId)
+    return buildPlaque({
+      id: m.id, position: p.position, rows: top, totals: sumSeasons(top), clubs: clubSpells(top, (id) => this.data.teams.get(asTeamId(id))?.name),
+      honours: won.filter((a) => a.award !== 'Stanley Cup').map((a) => ({ award: names.award(a.award), year: titleYear(a.year) })),
+      mvps: won.filter((a) => a.award === 'Most Valuable Player').length,
+      cups: cupYears.length + (p.stanleyCups ?? 0), cupYears,
+      recordsHeld: legend ? hallCandidateOf(this.recordsState, legend).recordsHeld : [],
+      ...(m.yearsOnBallot !== undefined ? { yearsOnBallot: m.yearsOnBallot } : {}), classYear: m.classYear,
+      gaps: gapsIn(top, this.careerCtx().missing),
+    }) ?? undefined
   }
 
   /** Per-club championship pedigree drawn from the season archive (seeded past +
@@ -58208,6 +58447,7 @@ ${owner}`, {
         goalieWins: serializeMap(this.goalieWins as unknown as Map<string, number>),
         goalieLosses: serializeMap(this.goalieLosses as unknown as Map<string, number>),
         shutouts: serializeMap(this.shutouts as unknown as Map<string, number>),
+        clubs: [...this.seasonClubs].map(([k, v]): [string, ClubShare[]] => [k, v.map((c) => ({ ...c }))]),
         ppGoals: serializeMap(this.ppGoals as unknown as Map<string, number>),
         ppAssists: serializeMap(this.ppAssists as unknown as Map<string, number>),
         shGoals: serializeMap(this.shGoals as unknown as Map<string, number>),
@@ -58550,6 +58790,7 @@ ${owner}`, {
       for (const [k, v] of snapshot.extraStats.shAssists ?? []) career.shAssists.set(asPlayerId(k), v)
       // Shutouts (absent on older saves — start empty).
       for (const [k, v] of snapshot.extraStats.shutouts ?? []) career.shutouts.set(asPlayerId(k), v)
+      for (const [k, v] of snapshot.extraStats.clubs ?? []) career.seasonClubs.set(k, v.map((c) => ({ ...c })))
     }
     // Restore scouting state, or create fresh if old save lacks it.
     if (snapshot.scouting) {
@@ -59050,6 +59291,7 @@ ${owner}`, {
     // A save from before 2026-12-27 can hold a talk with a man already traded.
     career.closeDepartedTalks()
     if (!snapshot.unitsShaped) career.reshapeOldUnits()
+    career.healRecordBook()
     return career
   }
 

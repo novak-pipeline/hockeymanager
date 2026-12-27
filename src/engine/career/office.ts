@@ -45,6 +45,7 @@ const VANILLA_AWARDS: Record<string, string> = {
   'Best Defenseman': 'Best Defenceman',
   'Rookie of the Year': 'Rookie of the Year',
   'Best Goaltender': 'Best Goaltender',
+  'Playoff MVP': 'Playoff MVP Award',
 }
 
 /** "Continental Hockey League" → "Continental Cup"; anything unusual → "Championship Cup". */
@@ -59,7 +60,7 @@ export function officeNames(leagueName: string | undefined, overrides?: Record<s
     championship: o['championship'] ?? cupFromLeagueName(leagueName),
     bestRecord: o['bestRecord'] ?? 'Regular Season Shield',
     playoffMvp: o['playoffMvp'] ?? 'Playoff MVP Award',
-    award: (id) => o[id] ?? VANILLA_AWARDS[id] ?? id,
+    award: (id) => o[id] ?? (id === 'Playoff MVP' ? o['playoffMvp'] : undefined) ?? VANILLA_AWARDS[id] ?? id,
   }
 }
 

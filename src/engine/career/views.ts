@@ -1162,6 +1162,10 @@ export interface PlayerProfileView extends PlayerBadge {
     goalie: GoalieSeasonLine | null
   }>
 
+  /** The career table on one join of every book (careerRecordView.ts): seasons with their leagues, totals in this
+   *  league only, clubs, playoffs, and the seasons no book has. */
+  careerRecord?: CareerRecordView
+
   /** Career honours — pre-career honours imported from the source DB (no year)
    *  plus trophies won during this career (with a year). Shown as trophy badges
    *  on the History tab. Absent when none. */
@@ -4667,6 +4671,8 @@ export interface CareerSnapshot {
     shAssists?: Array<[string, number]>
     /** Per-season goalie shutouts — optional so older saves load (absent → empty). */
     shutouts?: Array<[string, number]>
+    /** What each man has done for each club this season, in the order he joined them. Absent on older saves. */
+    clubs?: Array<[string, import('@engine/story/careerRecord').ClubShare[]]>
   }
   /**
    * Scouting fog-of-war state (added after v1 froze; optional so older saves
@@ -6200,11 +6206,19 @@ export interface HistoryView {
     assists: RecordEntry[]
     points: RecordEntry[]
     gamesPlayed: RecordEntry[]
+    wins?: RecordEntry[]
+    shutouts?: RecordEntry[]
   }
+  /** 'club' = the career boards measure what a man did for one club (all an imported book knows). Additive. */
+  careerScope?: 'club'
+  /** Whole careers, every club, of every man the save holds a record of. Additive. */
+  careersOnFile?: Record<'points' | 'goals' | 'assists' | 'gamesPlayed' | 'wins' | 'shutouts', RecordEntry[]>
+  /** Seasons no book has: neither the database nor the save (start years). Additive. */
+  missingSeasons?: number[]
   /** One archive per completed season, oldest first. */
   seasons: SeasonArchive[]
   /** Every award handed out, newest season last. */
-  awards: AwardRecord[]
+  awards: Array<AwardRecord & { /** The trophy's own name in this league. Additive. */ awardName?: string }>
   /** Retired greats; hallOfFame=true once inducted. */
   legends: LegendRecord[]
   /** Per-franchise championship pedigree (banner rafters), most titles first. */
@@ -6231,6 +6245,14 @@ export interface HallMemberView {
   yearsOnBallot?: number
   /** Where he works today, when a staff in the game has him. */
   nowWith?: string
+  /** His page: numbers, clubs, honours and why he is in. Absent for a man the save holds no seasons of. */
+  plaque?: {
+    why: string
+    numbers: Array<{ label: string; value: string }>
+    clubs: Array<{ teamId?: string; club: string; years: string; line: string }>
+    honours: string[]
+    best?: string
+  }
 }
 
 export interface HallBallotRow {
@@ -7666,3 +7688,67 @@ export interface MediaCircuitView {
 /* ────────────────────────── achievements (docs/STEAM-DECK.md), additive ────────────────────────── */
 
 export type { AchievementsViewData as AchievementsView, AchievementViewRow, AchievementCategory } from './achievements'
+
+/** One season on a man's career table (careerRecordView.ts). */
+export interface CareerRecordRowView {
+  year: number
+  league: string
+  /** Played in the league this save manages. */
+  top: boolean
+  club?: string
+  teamId?: string
+  live?: true
+  gamesPlayed: number
+  goals: number
+  assists: number
+  points: number
+  plusMinus: number
+  penaltyMinutes: number
+  wins: number
+  losses: number
+  shutouts: number
+  savePct: number | null
+  gaa: number | null
+  /** Only for seasons the save played. */
+  toiPerGame?: number
+  ppPoints?: number
+  shPoints?: number
+  avgRating?: number
+  /** Two clubs or more that season, in the order he joined them. */
+  split?: Array<{ teamId: string; club: string; gamesPlayed: number; goals: number; assists: number; points: number; wins: number; shutouts: number }>
+  /** Trophies and titles of that season, by the league's own names. */
+  honours?: string[]
+}
+
+export interface CareerPlayoffRowView {
+  year: number
+  teamId: string
+  club: string
+  gamesPlayed: number
+  goals: number
+  assists: number
+  points: number
+  plusMinus: number
+  penaltyMinutes: number
+  wins: number
+  losses: number
+  shutouts: number
+  savePct: number | null
+  gameWinners: number
+}
+
+export interface CareerRecordView {
+  /** The top league's name on this table. */
+  league: string
+  /** Newest first. */
+  rows: CareerRecordRowView[]
+  /** The top league only. Absent when he has never played in it. */
+  totals?: { seasons: number; gamesPlayed: number; goals: number; assists: number; points: number; plusMinus: number; penaltyMinutes: number; wins: number; losses: number; shutouts: number; savePct: number | null }
+  /** His clubs in the top league, in order. */
+  clubs: Array<{ teamId?: string; club: string; from: number; to: number; seasons: number; gamesPlayed: number; goals: number; points: number; wins: number; shutouts: number }>
+  /** Seasons inside his career that no book has (start years). */
+  missing: number[]
+  /** This save's playoffs, newest first; the database has none. */
+  playoffs: CareerPlayoffRowView[]
+  playoffTotals?: { springs: number; gamesPlayed: number; goals: number; assists: number; points: number; wins: number; shutouts: number }
+}
