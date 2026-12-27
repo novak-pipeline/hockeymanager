@@ -175,3 +175,11 @@ Second pass list, kept for the record:
    only; an AI owner doesn't yet clear room to match the GM's sheet.
 4. In-season emergency recalls can still put a club a call-up over the cap
    with no LTIR bookkeeping behind it.
+
+## What a Cup does to a price (2026-12-27)
+
+Until now every champion asked 4% more for two summers, whatever he did, and the trade market did not know it. Now
+`economy.ts` `cupLift` reads the run: playoff MVP 12%, the starting goalie and the club's top three scorers 8%, the
+next three 5.5%, a regular 3.5%, a man who hardly dressed 1%. All of it the first summer, 60% the next, a quarter the
+third, never more than 15% together. The ask and the market's fair salary for him both carry it, so paying the new ask
+does not read as an overpay (docs/VALUE.md).

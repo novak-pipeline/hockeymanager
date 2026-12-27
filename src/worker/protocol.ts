@@ -525,6 +525,8 @@ export type WorkerRequestBody =
   | { type: 'getOffseason' }
   /** The draft lottery as drawn, for its event screen (null before the draw). */
   | { type: 'getDraftLottery' }
+  /** The lottery show has been watched or skipped: its result goes out (mail, order, pick slots). Answers 'draftLottery'. */
+  | { type: 'revealLottery' }
   /** The scouting combine, for its event screen (null before it is held). */
   | { type: 'getCombine' }
   /** Sit down with a prospect at the combine (rationed). */
@@ -626,6 +628,8 @@ export type WorkerRequestBody =
   | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
+  /** The GM answers the board's contract offer (GMProfileView.extension). 'rollover' = one more year on the old money. */
+  | { type: 'answerGMExtension'; action: 'sign' | 'ask' | 'decline' | 'rollover'; ask?: NonNullable<GMJobTerms['ask']> }
   /** Retire as a general manager (offseason): the farewell, the Hall's verdict, the career ends. */
   | { type: 'retireGM' }
   | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }

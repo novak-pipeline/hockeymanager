@@ -974,48 +974,112 @@ export function runLottery(args: RunLotteryArgs): RunLotteryResult {
   const seedOrder = lotteryOrder(n, w1, w2)
   const order: TeamId[] = seedOrder.map((i) => nonPlayoffTeamIds[i]!)
 
-  const name = (i: number): string => args.nameOf?.(nonPlayoffTeamIds[i]!) ?? (nonPlayoffTeamIds[i] as string)
   const slotOf = (i: number): number => seedOrder.indexOf(i) + 1
   const winner = nonPlayoffTeamIds[w1]!
   const draws: NonNullable<RunLotteryResult['draws']> = [{ teamId: winner, seed: w1 + 1, pick: slotOf(w1) }]
   if (w2 !== null) draws.push({ teamId: nonPlayoffTeamIds[w2]!, seed: w2 + 1, pick: slotOf(w2) })
 
-  const worstRecord = (seed: number): string => (seed === 1 ? 'the worst record' : `the ${ordinal(seed)}-worst record`)
-  const secondLine = w2 === null
-    ? ''
-    : slotOf(w2) < w2 + 1
-      ? ` ${name(w2)} won the second draw and move up from ${ordinal(w2 + 1)} to ${ordinal(slotOf(w2))}.`
-      : ` ${name(w2)} won the second draw and pick ${ordinal(slotOf(w2))}.`
-  const pct = `${odds.draw[w1]}%`
   let movedUp: RunLotteryResult['movedUp'] = null
-  if (slotOf(w1) === 1 && w1 === 0) {
-    newsSeeds.push({
-      category: 'draft',
-      headline: `${year} draft lottery: ${name(w1)} keep the first pick`,
-      body: `${name(w1)} finished with the worst record, held ${pct} of the draw, and the first ball out was theirs.${secondLine}`,
-      teamId: winner as string,
-    })
-  } else if (slotOf(w1) === 1) {
-    newsSeeds.push({
-      category: 'draft',
-      headline: `${name(w1)} win the ${year} draft lottery from ${worstRecord(w1 + 1)}`,
-      body: w2 === 0
-        ? `${name(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${name(0)} had the worst record, won the second draw and will pick ${ordinal(slotOf(0))}.`
-        : `${name(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${name(0)} had the worst record and will pick ${ordinal(slotOf(0))}.${secondLine}`,
-      teamId: winner as string,
-    })
-  } else {
-    newsSeeds.push({
-      category: 'draft',
-      headline: `${name(w1)} win the first lottery draw and move up to ${ordinal(slotOf(w1))}`,
-      body: `A lottery winner moves up ten places at most, so ${name(w1)} go from ${ordinal(w1 + 1)} to ${ordinal(slotOf(w1))} in the ${year} draft and ${name(seedOrder[0]!)} keep the first pick.${secondLine}`,
-      teamId: winner as string,
-    })
-  }
   if (w1 + 1 - slotOf(w1) >= 3) movedUp = { teamId: winner, from: w1 + 1, to: slotOf(w1) }
 
   const pool = nonPlayoffTeamIds.map((teamId, i) => ({ teamId, odds: odds.draw[i]!, first: odds.first[i]!, second: odds.second[i]! }))
+  newsSeeds.push(...lotteryNews({
+    year, seedTeamIds: nonPlayoffTeamIds, orderTeamIds: order, draws, drawOdds: odds.draw,
+    ...(args.nameOf ? { nameOf: args.nameOf } : {}),
+  }))
   return { order, movedUp, newsSeeds, winner, pool, draws }
+}
+
+export interface LotteryNewsArgs {
+  year: number
+  /** The clubs in the draw, worst record first. */
+  seedTeamIds: TeamId[]
+  /** The same clubs by the pick they came out with. */
+  orderTeamIds: TeamId[]
+  /** The draws as made, first draw first (`seed` 1 = worst record). */
+  draws: Array<{ teamId: string; seed: number; pick: number }>
+  /** Share of the draw by seed, percent. */
+  drawOdds: readonly number[]
+  nameOf?: (id: TeamId) => string
+  /** Who holds this club's first-round pick now. Absent or the club itself = it kept it. */
+  ownerOf?: (id: TeamId) => TeamId | undefined
+}
+
+/**
+ * The lottery's news, written from the draw. The ball is the club's whose
+ * record earned it; the pick is the club's that OWNS it, and that club gets
+ * the headline when the pick was traded.
+ */
+export function lotteryNews(args: LotteryNewsArgs): NewsSeed[] {
+  const { year, seedTeamIds, orderTeamIds, draws, drawOdds } = args
+  const d1 = draws[0]
+  if (!d1) return []
+  const d2 = draws[1] ?? null
+  const nm = (id: TeamId | string): string => args.nameOf?.(id as TeamId) ?? (id as string)
+  const holder = (id: TeamId | string): string => (args.ownerOf?.(id as TeamId) ?? id) as string
+  const traded = (id: TeamId | string): boolean => holder(id) !== id
+  const slotOf = (id: string): number => orderTeamIds.findIndex((t) => (t as string) === id) + 1
+  const w1 = d1.teamId
+  const w2 = d2?.teamId ?? null
+  const worst = seedTeamIds[0] as string
+  const first = orderTeamIds[0] as string
+  const worstRecord = (seed: number): string => (seed === 1 ? 'the worst record' : `the ${ordinal(seed)}-worst record`)
+  const pct = `${drawOdds[d1.seed - 1]}%`
+  const secondLine = !d2
+    ? ''
+    : d2.pick < d2.seed
+      ? ` ${nm(d2.teamId)} won the second draw and move up from ${ordinal(d2.seed)} to ${ordinal(d2.pick)}.`
+      : ` ${nm(d2.teamId)} won the second draw and pick ${ordinal(d2.pick)}.`
+  if ([first, w1, worst, ...(w2 ? [w2] : [])].some(traded)) {
+    // A traded pick is in the story: say whose ball it was and who picks.
+    const picks = (id: string): string => traded(id)
+      ? `${nm(holder(id))} own the pick and choose ${ordinal(slotOf(id))}`
+      : `they pick ${ordinal(slotOf(id))}`
+    const said = new Set([w1, ...(w2 ? [w2] : [])])
+    const headline = traded(w1)
+      ? d1.pick === 1
+        ? `${nm(holder(w1))} win the ${year} draft lottery with ${possessive(nm(w1))} pick`
+        : `${nm(holder(w1))} move up to ${ordinal(d1.pick)} with ${possessive(nm(w1))} lottery ball`
+      : d1.pick === 1 && d1.seed === 1
+        ? `${year} draft lottery: ${nm(w1)} keep the first pick`
+        : d1.pick === 1
+          ? `${nm(w1)} win the ${year} draft lottery from ${worstRecord(d1.seed)}`
+          : `${nm(w1)} win the first lottery draw and move up to ${ordinal(d1.pick)}`
+    const lines = [`${possessive(nm(w1))} ball came out first, off ${worstRecord(d1.seed)} and ${pct} of the draw: ${picks(w1)}.`]
+    if (w2) lines.push(`${possessive(nm(w2))} ball won the second draw: ${picks(w2)}.`)
+    for (const id of [first, worst]) {
+      if (said.has(id)) continue
+      said.add(id)
+      lines.push(id === worst
+        ? `${nm(id)} had the worst record: ${picks(id)}.`
+        : `The first pick stays where ${possessive(nm(id))} record put it: ${picks(id)}.`)
+    }
+    return [{ category: 'draft', headline, body: lines.join(' '), teamId: holder(w1) }]
+  }
+  if (d1.pick === 1 && d1.seed === 1) {
+    return [{
+      category: 'draft',
+      headline: `${year} draft lottery: ${nm(w1)} keep the first pick`,
+      body: `${nm(w1)} finished with the worst record, held ${pct} of the draw, and the first ball out was theirs.${secondLine}`,
+      teamId: w1,
+    }]
+  }
+  if (d1.pick === 1) {
+    return [{
+      category: 'draft',
+      headline: `${nm(w1)} win the ${year} draft lottery from ${worstRecord(d1.seed)}`,
+      body: w2 === worst
+        ? `${nm(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${nm(worst)} had the worst record, won the second draw and will pick ${ordinal(slotOf(worst))}.`
+        : `${nm(w1)} went into the lottery with ${pct} of the draw and came out with the first pick. ${nm(worst)} had the worst record and will pick ${ordinal(slotOf(worst))}.${secondLine}`,
+      teamId: w1,
+    }]
+  }
+  return [{
+    category: 'draft',
+    headline: `${nm(w1)} win the first lottery draw and move up to ${ordinal(d1.pick)}`,
+    body: `A lottery winner moves up ten places at most, so ${nm(w1)} go from ${ordinal(d1.seed)} to ${ordinal(d1.pick)} in the ${year} draft and ${nm(first)} keep the first pick.${secondLine}`,
+    teamId: w1,
+  }]
 }
 
 /* ═══════════════════════════════════════════════════ scouting combine */
