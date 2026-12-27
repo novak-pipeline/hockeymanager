@@ -86,6 +86,8 @@ import { LastWord, type PassWord, keepHold, type Kept } from './motion/lastWord'
 import { skatesOnIce, TieStance } from './motion/tieStance'
 import { BodyWord } from './motion/bodyWord'
 import { addAsk, noAsk, plugFor } from './motion/plugs'
+import { ARM_DRIVE, loosely } from './armDrive'
+import { ELBOW_WAY } from './elbowWay'
 import { HABITS, bladeAim, newHabits, ownNumber, postureHip, postureLean, splitLook, stepHabits, strideSurge, type HabitInput, type HabitState } from './skaterHabits'
 import { Arena, NET_X, REFLECT_LAYER, BOARD_H } from './arena'
 import { ManLighting } from './manLight'
@@ -1075,6 +1077,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   drawRoom = { lo: { turn: -1.4, up: -0.4, top: 0, low: 0 }, hi: { turn: 1.4, up: 0, top: 3, low: 3 } }
   /** Whose two-handed hold is kept out of his own body (swingRig.ts clearHold); harness ?hold=0|all. */
   holdRoom: 'faceoff' | 'all' | null = 'faceoff'
+  /** After a jump in time his hands are on the stick from the first picture (false = the hold fades in, for comparing). */
+  holdAtOnce = true
   /** The carrier with a man on him gets low and puts his back between (passMoves.ts shieldPose); harness ?shield=0. */
   shieldMoves = false
   private readonly shields = new WeakMap<PlayerPose, { id: string; now: number; foe: number; w: number }>()
@@ -1344,6 +1348,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
   }
+  /** Harness ?armswing=1: the hands of a man without the puck go with his push (armDrive.ts), his top elbow the way round his chest (elbowWay.ts). Off: not yet clearly better from the broadcast camera. */
+  get armSwing(): boolean { return this.armSwings }
+  set armSwing(on: boolean) { this.armSwings = on; ELBOW_WAY.on = on }
+  private armSwings = false
+  private readonly looseArms = new WeakMap<PlayerPose, Spring>()
   /** Harness ?tips=0: a tip is the old clip, wherever the puck goes by. */
   tipMoves = true
   /** The engine's puck now, off his root in his own frame (ft; x to his stick side), within reach of a stick. */
@@ -4867,7 +4876,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const byPose: Array<{ delete(p: PlayerPose): boolean }> = [
       this.standOff, this.passHit, this.shields, this.senses, this.idles, this.takes, this.takeSoon, this.passSoon, this.swingHit, this.bladeRel, this.touchHeld,
       this.standBack, this.standNow, this.standSide, this.dekeAt, this.coreOwn, this.coreNow, this.habits, this.efforts, this.bodyDyn, this.tapArms, this.lineBend, this.walks, this.crewGoal, this.crewRoom, this.startLow,
-      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands,
+      this.puckSway, this.puckLow, this.skates, this.onFloor, this.groundW, this.lastWordFor, this.stands, this.looseArms,
     ]
     for (const m of byPose) m.delete(p)
     for (const k of BODY_PAST) delete p[k]
@@ -5194,6 +5203,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const o of this.officials()) o.rig.visible = true
     if (this.clockPos < 0) this.clockPos = 0
   }
+  /**
+   * A show that fails (banner night, the Cup) never costs the game: it is taken down, however much of it stands, and the men are at
+   * the opening faceoff. After a game the scenes are over.
+   */
+  dropShow(e: unknown): void {
+    console.error('[render3d] show dropped, the game goes on:', e)
+    const pre = this.pre
+    try { this.endPregame() } catch (again) { console.error('[render3d] while taking it down:', again) }
+    if (pre) this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
+    this.chores.length = 0
+    this.showFailed = !!pre?.show.after
+    if (this.timeline) try { this.seekFraction(pre?.show.after ? 1 : 0) } catch (again) { console.error('[render3d] back to the game:', again) }
+    if (pre?.show.after) { this.playing = false; this.emit() }
+  }
+  private showFailed = false
   private rising: RisingBanner | null = null
   private risingFor: unknown = null
   /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
@@ -5216,6 +5240,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   startAfterShow(show: Show): void {
     if (!this.timeline || !show.after) return
+    this.showFailed = false
     this.endHornLook()
     this.celebration = null
     this.goalSeq = null
@@ -5244,7 +5269,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.renderAt(this.clockPos)
     this.emit()
   }
-  get afterShowOver(): boolean { const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
+  get afterShowOver(): boolean { if (this.showFailed) return true; const a = this.pre?.show.after; return !!a && this.clockPos >= -a.hold }
   private preCam = ''
   /** The building goes down with the show (setHouse), and the club's colour goes round the stands: a breath of it, the seats are dark and the phones are what is seen there. */
   private preHouse(k: number, club: THREE.Color, turn: number, b: number, ice: number): void {
@@ -6862,6 +6887,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   private animLoop(time: number): void {
+    try { this.drawFrame(time) } catch (e) {
+      if (!this.pre) throw e
+      this.dropShow(e)
+    }
+  }
+  private drawFrame(time: number): void {
     const t0 = performance.now()
     const dtMs = this.lastFrameTime === 0 ? 16 : time - this.lastFrameTime
     this.lastFrameTime = time
@@ -6899,7 +6930,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
 
-    else this.chores.shift()?.()
+    else try { this.chores.shift()?.() } catch (e) { this.chores.length = 0; console.error('[render3d] could not prepare the show:', e) }
     this.replayChore()
 
     // Animation time only advances while the game clock does — a paused game
@@ -9025,6 +9056,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (load < 0.002) load = 0
     }
     pose.rig.crossBeat = Math.sin(pose.stridePhase + 0.78) * (1 - core) + this.core.beat(pose.rig) * core
+    const push = Math.sin(pose.stridePhase + 0.78) * (1 - core) + this.core.beat(pose.rig, ARM_DRIVE.leadS) * core
+    const arms = this.looseArms.get(pose) ?? [push, 0]
+    this.looseArms.set(pose, arms)
+    if (dt === 0) { arms[0] = push; arms[1] = 0 }
+    pose.rig.armBeat = loosely(arms, push, simDt)
     const stop = pose.rig.brakeSpring
     if (!pose.rig.brake) pose.rig.brakeEntrySpeed = speed
     if (!load) stop[0] = stop[1] = 0
@@ -9117,7 +9153,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.idles.delete(pose)
       } else this.idleLife(pose)
       // (a centre down over the dot: the shaft past his thigh, not through it)
-      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt, 1, this.holdRoom === 'all' ? undefined : this.drawRoom)) pose.rig.settleTwist()
+      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt, 1, this.holdRoom === 'all' ? undefined : this.drawRoom, true)) pose.rig.settleTwist()
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'
@@ -9176,7 +9212,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
@@ -9270,6 +9306,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return {
       w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
       aim: bladeAim(s.own.hand, s.look[0], s.engaged, drive, pose.rig.rightHanded ? -1 : 1),
+      swing: this.armSwing ? Math.max(0, s.arms[0]) : 0, swingOwn: s.own.foot,
       raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
       chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
     }
@@ -10557,7 +10594,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         for (const n of ['hold_two', 'hold_carry']) if (playing.includes(n)) pose.layer.stop(n)
       } else {
         const want = this.carryHold && carrying && pose.layer.has('hold_carry') ? 'hold_carry' : 'hold_two'
-        if (pose.layer.base !== want) pose.layer.play(want)
+        // (put down somewhere else in the game, which every replay does twice, he has had both hands on it all along. The hold faded in over
+        // an emptied layer: for a third of a second his arms swung free beside a stick that stood in the air)
+        if (pose.layer.base !== want) pose.layer.play(want, { settled: dt === 0 && this.holdAtOnce && pose.layer.base === null })
       }
     }
     const target = chooseGrip(

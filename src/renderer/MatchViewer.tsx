@@ -950,7 +950,7 @@ export function MatchViewer(props: {
           // Stay paused until user picks a mode in the hero overlay
         })
         await turn(1)
-        if (!disposed) { setOpening(null); setReady(true) }
+        if (!disposed) { if (!props.cupOnly) setOpening(null); setReady(true) }
       })
       .catch((e: unknown) => {
         if (disposed) return
@@ -1578,10 +1578,11 @@ export function MatchViewer(props: {
     const a = game.after, r = renderer3dRef.current
     if (!a || !r || afterRef.current !== 'no') return false
     const c = matchColours(game), won = a.winner === 'home' ? game.homeColors : game.awayColors
-    const show = r.planAfterShow({
+    let show: ReturnType<Rink3dRenderer['planAfterShow']> = null
+    try { show = r.planAfterShow({
       winner: a.winner, dressed: a.dressed, captains: a.captains, seed: stableSeed(bctx.gameKey), colours: { home: [c.home as number], away: [c.away as number], [a.winner]: [won.primary, won.secondary, 0xf4f5f7] },
       ...(a.cup ? { cup: { ours: a.cup.ours, lap: a.cup.lap.map((m) => m.id), ...(a.cup.mvp ? { mvp: a.cup.mvp } : {}) } } : {}),
-    })
+    }) } catch (e) { console.error('the scenes after the game could not be planned:', e) }
     if (!show) return false
     afterRef.current = 'on'
     clearBroadcast()
@@ -1589,7 +1590,7 @@ export function MatchViewer(props: {
     showDeskRef.current = { desk: new ShowDesk(afterCards(a, show.parts, { home: game.homeName, away: game.awayName })), end: () => { showDeskRef.current = null } }
     setPhase('after')
     r.setSpeed(1)
-    r.startAfterShow(show)
+    try { r.startAfterShow(show) } catch (e) { r.dropShow(e) }
     if (a.cup) void client?.markCupNightSeen().catch(() => undefined)
     return true
   }
@@ -1646,7 +1647,8 @@ export function MatchViewer(props: {
   /** The 3D view runs its show behind the graphics (render3d/pregame); the 2D view has none and only shows its cards. */
   function startShow(show: NonNullable<BroadcastPlan['show']>): void {
     const r = renderer3dRef.current
-    if (r) r.startPregame(r.planPregame(showTerms(show)))
+    // (a show that cannot start is left out: the cards run, then the puck drops)
+    if (r) try { r.startPregame(r.planPregame(showTerms(show))) } catch (e) { r.dropShow(e) }
   }
   function showTerms(show: NonNullable<BroadcastPlan['show']>): Parameters<Rink3dRenderer['planPregame']>[0] {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
@@ -1702,7 +1704,11 @@ export function MatchViewer(props: {
 
   // (only the scenes after a game: they start by themselves)
   useEffect(() => {
-    if (props.cupOnly && ready && phase === 'hero' && !startAfter()) props.onClose()
+    if (!props.cupOnly || !ready || phase !== 'hero') return
+    if (!startAfter()) { props.onClose(); return }
+    // the loading screen stays until the men have been drawn: no glimpse of the empty rink before them
+    let left = 4, raf = requestAnimationFrame(function next() { if (left-- > 0) raf = requestAnimationFrame(next); else setOpening(null) })
+    return () => cancelAnimationFrame(raf)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
   useEffect(() => { if (props.cupOnly && err) props.onClose() }, [err, props.cupOnly]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -2274,7 +2280,7 @@ export function MatchViewer(props: {
 
       {/* ── The stage: viewport + match panel, the playback bar under them ── */}
       {/* (the intermission and the final screen come up over the page: a full view would hide them) */}
-      <div className={`match-stage${full && phase !== 'intermission' && phase !== 'postgame' ? ' full' : ''}`}>
+      <div className={`match-stage${props.cupOnly || (full && phase !== 'intermission' && phase !== 'postgame') ? ' full' : ''}`}>
       <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
@@ -2414,11 +2420,11 @@ export function MatchViewer(props: {
 
         {/* ── Match panel: stats / ratings / feed, beside the ice so it never
             covers the play (F-6). Works the same over 2D and 3D. ────────── */}
-        {panel !== 'closed' && liveStats && (
+        {!props.cupOnly && panel !== 'closed' && liveStats && (
           <LiveMatchPanel stats={liveStats} index={matchIndex} inks={inks}
             tab={panel} onTab={handlePanel} height={hostSize.h} feed={feed} />
         )}
-        {panel !== 'closed' && !liveStats && (
+        {!props.cupOnly && panel !== 'closed' && !liveStats && (
           <div style={tickerContainerStyle}>
             <div style={tickerHeaderStyle}>
               <span style={{ color: MUTED, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>

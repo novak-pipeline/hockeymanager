@@ -2,6 +2,7 @@
  * The fantasy draft (docs/LEAGUE-MODES.md §2): every club ends legal whatever the settings and however badly the GM
  * picks, the same picks give the same league, and the career that follows runs a whole year and round-trips.
  */
+import { keepDraft, readKeptDraft, resumeOf } from '../../renderer/lib/draftKeep'
 import { describe, expect, it } from 'vitest'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
@@ -67,19 +68,34 @@ describe('fantasy draft', () => {
     checkLegal(d)
   })
 
-  it('takes the queue first, and replays to the same league', () => {
+  it('takes the queue first; left midway and taken up again, it is the same draft', () => {
     const a = world(), b = world()
     const me = a.league.teams[8]!
     const f = new FantasyDraft(a, me, { slot: 'last' }, 5)
-    const wish = f.view(true).board!.slice(60, 64).map((r) => r.id)
+    const { board, pool } = f.view(true)
+    const wish = board!.slice(60, 64).map((r) => r.id)
     f.act({ kind: 'queue', ids: wish })
     f.act({ kind: 'toMe' })
     f.act({ kind: 'auto' })
-    expect(f.mine[0]).toBe(wish[0])
+    expect(f.view().picks.at(-1)!.id).toBe(wish[0])
     f.act({ kind: 'toMe' })
     f.act({ kind: 'auto' })
-    const g = new FantasyDraft(b, me, { slot: 'last' }, 5, f.mine)
-    f.act({ kind: 'queue', ids: [] })
+    // Two more clubs pick, then he leaves: through the disk and back.
+    f.act({ kind: 'one' })
+    f.act({ kind: 'one' })
+    const disk = new Map<string, string>()
+    const store = { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) }
+    keepDraft({ v: 1, seed: 5, modId: '', team: { teamId: me as string, name: 'Us', abbreviation: 'US' }, settings: f.settings, rules: {}, mentor: true, resume: resumeOf(f.view(), pool!) }, store)
+    const kept = readKeptDraft(store)!
+    const g = new FantasyDraft(b, me, kept.settings, kept.seed)
+    expect(g.resume(kept.resume)).toBe(true)
+    expect(g.view()).toEqual(f.view())
+    expect(g.view().queue).toEqual(wish.filter((id) => !f.view().picks.some((p) => p.id === id)))
+    // A board with one man fewer is another draft, and it says so.
+    const c = world()
+    const roster = c.teams.get(c.league.teams[0]!)!.roster
+    roster.splice(0, 1)
+    expect(new FantasyDraft(c, me, kept.settings, kept.seed).resume(kept.resume)).toBe(false)
     f.finish(); g.finish()
     expect(a.league.teams.map((id) => a.teams.get(id)!.roster)).toEqual(b.league.teams.map((id) => b.teams.get(id)!.roster))
   })

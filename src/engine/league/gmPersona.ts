@@ -204,13 +204,17 @@ export interface TableRead {
   /** Games per club the projection is over (82, 84 from 2026-27, a mod's own). The posture thresholds below are
    *  tuned in points over 82 games, so the gaps are read per 82 there; the prose uses the real-season gaps. */
   seasonGames?: number
+  /** Promotion and relegation, Division One: projected points clear of the last three (minus = among them). */
+  dropGap?: number
+  /** Division Two: projected points on third place for the first two, on second place for everyone else (minus = behind). */
+  upGap?: number
 }
 
 export interface LivePosture extends ClubPosture {
   /** −1 (bottom-feeder) … +1 (juggernaut): the blended read the stance came from. */
   score: number
   /** The stance was pushed by the GM's character, not the numbers alone. */
-  personaDriven?: 'allIn' | 'patientRebuild' | 'stickyWindow'
+  personaDriven?: 'allIn' | 'patientRebuild' | 'stickyWindow' | 'stayUp' | 'goUp'
 }
 
 const points = (gap: number): string => `${Math.round(gap)} point${Math.round(gap) === 1 ? '' : 's'}`
@@ -242,6 +246,8 @@ export function deriveLivePosture(args: {
   memory?: PostureMemory
   /** The reigning champion plays in this club's conference. */
   championInConference?: boolean
+  /** Promotion and relegation: the summer after the club went up or down. */
+  moved?: 'up' | 'down'
 }): LivePosture {
   const n = Math.max(2, args.teamCount)
   const strength = 1 - (2 * (args.strengthRank - 1)) / (n - 1)
@@ -287,13 +293,38 @@ export function deriveLivePosture(args: {
     personaDriven = 'stickyWindow'
   }
 
+  // Two divisions. A club fighting the drop keeps its men and looks for help; one cut adrift sells like anybody else.
+  // A club within reach of promotion is a buyer. In the summer the one that came up and the one that went down both
+  // have next season to win, so neither tears down.
+  const drop = gp >= 20 && args.table?.dropGap !== undefined ? args.table.dropGap * per82 : null
+  const rise = gp >= 20 && args.table?.upGap !== undefined ? args.table.upGap * per82 : null
+  if (posture === 'rebuild' && drop !== null && drop <= 8 && drop >= -10) {
+    posture = 'retool'
+    personaDriven = 'stayUp'
+  } else if (posture !== 'contend' && rise !== null && rise >= -6) {
+    posture = 'contend'
+    personaDriven = 'goUp'
+  } else if (posture === 'rebuild' && args.moved) {
+    posture = 'retool'
+    personaDriven = args.moved === 'up' ? 'stayUp' : 'goUp'
+  }
+
   const t = args.table
   const tableNote = t && gp >= 20
     ? Math.round(t.paceGap) === 0 ? 'on pace to finish right at the playoff line'
       : t.paceGap > 0 ? `on pace to clear the playoff line by ${points(t.paceGap)}` : `on pace to miss the playoffs by ${points(-t.paceGap)}`
     : null
   let reason: string
-  if (personaDriven === 'allIn') reason = args.championInConference ? 'going all in to get past the champion' : 'close enough to the top to go all in'
+  if (personaDriven === 'stayUp') {
+    const gap = t?.dropGap ?? 0
+    reason = drop === null ? 'new in Division One and looking for men who can keep them there'
+      : Math.round(gap) > 0 ? `only ${points(gap)} clear of the last three, and looking for help`
+        : Math.round(gap) < 0 ? `${points(-gap)} short of staying up, and looking for help` : 'level with the last three, and looking for help'
+  } else if (personaDriven === 'goUp') {
+    const gap = t?.upGap ?? 0
+    reason = rise === null ? 'down a division and set on coming straight back'
+      : Math.round(gap) >= 0 ? 'on pace to go up, and buying to make sure' : `${points(-gap)} off going up, and buying`
+  } else if (personaDriven === 'allIn') reason = args.championInConference ? 'going all in to get past the champion' : 'close enough to the top to go all in'
   else if (personaDriven === 'patientRebuild') reason = 'staying the course on the rebuild'
   else if (personaDriven === 'stickyWindow') reason = 'the window is open and they are not blinking'
   else if (posture === 'contend') reason = tableNote ?? (args.coreAge >= 30 ? 'a top roster with an aging core — the window is now' : 'a top roster in its prime')

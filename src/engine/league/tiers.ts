@@ -15,6 +15,13 @@ export const TIER_SIZE = 16
 export const TIER_NAMES = ['Division One', 'Division Two'] as const
 const TOP_ID = 'tier1'
 
+/** Division Two's own awards, by the league award each is decided like. */
+export const TIER_TWO_AWARDS: Readonly<Record<string, string>> = {
+  'Most Valuable Player': 'Division Two MVP',
+  'Art Ross Trophy': 'Division Two Top Scorer',
+  'Best Goaltender': 'Division Two Top Goaltender',
+}
+
 export interface LeagueTiers {
   /** Every summer's moves, oldest first: clubs up, clubs down, and who won each division's playoffs. */
   history: Array<{ year: number; up: string[]; down: string[]; winners: [string | null, string | null] }>
@@ -30,6 +37,12 @@ export function setTiers(second: ReadonlySet<TeamId> | null): void {
 }
 /** 0 in Division One, or in a league without divisions; 1 in Division Two. */
 export const tierOf = (id: TeamId | string): 0 | 1 => (below?.has(id as TeamId) ? 1 : 0)
+
+/** A place in the pyramid (1 to 32) as people say it: in Division Two, 19th of the league is third. */
+export const spokenRank = (rank: number): number => (below && rank > TIER_SIZE ? rank - TIER_SIZE : rank)
+/** Three places better, and four worse, than the owner's bar; never into the other division. */
+export const raisedBar = (target: number): number => Math.max(below && target > TIER_SIZE ? TIER_SIZE + 1 : 1, target - 3)
+export const softerBar = (target: number, clubs: number): number => Math.min(below && target <= TIER_SIZE ? TIER_SIZE : clubs, target + 4)
 
 export const secondDivision = (league: League, teams: ReadonlyMap<TeamId, Team>): Set<TeamId> =>
   new Set(league.teams.filter((id) => teams.get(id)?.conferenceId !== TOP_ID))

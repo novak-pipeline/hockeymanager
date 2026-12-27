@@ -15,6 +15,7 @@
  *
  * Pure (no THREE): unit-tested in skaterHabits.test.ts.
  */
+import { ARM_DRIVE, armDrive } from './armDrive'
 import { followStep, type Spring } from './springs'
 
 export const HABITS = {
@@ -104,11 +105,13 @@ export interface HabitInput {
 
 export interface HabitState {
   /** His own numbers, 0..1 (stable per man). */
-  own: { stance: number; hand: number; stick: number; foot: number }
+  own: { stance: number; hand: number; stick: number; foot: number; arm: number }
   posture: Spring
   raise: Spring
   oneHand: Spring
   look: Spring
+  /** How far his arms go with his push (armDrive). */
+  arms: Spring
   /** How much he is in the play, 0..1 (eased only through what it drives). */
   /** On the puck: 1 = alone with it, -1 = a man on him, 0 = off it. */
   gear: number
@@ -135,8 +138,8 @@ export function ownNumber(id: string, salt: number): number {
 
 export function newHabits(id: string): HabitState {
   return {
-    own: { stance: ownNumber(id, 1), hand: ownNumber(id, 2), stick: ownNumber(id, 3), foot: ownNumber(id, 4) },
-    posture: [0.5, 0], raise: [0, 0], oneHand: [0, 0], look: [0, 0], engaged: 1, gear: 0, side: 1, seen: null, glance: 0, fresh: true,
+    own: { stance: ownNumber(id, 1), hand: ownNumber(id, 2), stick: ownNumber(id, 3), foot: ownNumber(id, 4), arm: ownNumber(id, 5) },
+    posture: [0.5, 0], raise: [0, 0], oneHand: [0, 0], look: [0, 0], arms: [0, 0], engaged: 1, gear: 0, side: 1, seen: null, glance: 0, fresh: true,
     up: { on: false, t: 0, ask: 0 }, hand: { on: false, t: 0, ask: 0 },
   }
 }
@@ -215,9 +218,10 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   else if (Math.abs(aim) > 0.2) s.side = Math.sign(aim)
   const look = clamp(aim, -(HABITS.chestMax + HABITS.neckMax), HABITS.chestMax + HABITS.neckMax)
 
+  const arms = armDrive(s.own.arm, i)
   if (s.fresh || dt <= 0) {
     if (s.fresh) {
-      s.posture = [posture, 0]; s.raise = [up, 0]; s.oneHand = [hand, 0]; s.look = [look, 0]
+      s.posture = [posture, 0]; s.raise = [up, 0]; s.oneHand = [hand, 0]; s.look = [look, 0]; s.arms = [arms, 0]
       s.fresh = false
     }
     return s
@@ -226,6 +230,7 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   followStep(s.raise, up, up < s.raise[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
   followStep(s.oneHand, hand, hand < s.oneHand[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
   followStep(s.look, look, HABITS.lookHl, dt, HABITS.lookPush)
+  followStep(s.arms, arms, i.involved ? ARM_DRIVE.calledHl : arms > s.arms[0] ? ARM_DRIVE.upHl : ARM_DRIVE.downHl, dt)
   return s
 }
 

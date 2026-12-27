@@ -441,6 +441,8 @@ export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, 
  * - `block*`: a blocked shot comes off the shins at an angle, wide of the man who shot it (it came straight back at him).
  */
 export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.175, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
+/** A bench door nearer than this to a fight stays shut until the two are led off (ft; the others' ring starts at 20). */
+const BOUT_ROOM_FT = 20
 /** Two men who have hold of each other in a fight are never further apart than this (ft). */
 const BOUT_HOLD_FT = 5.4
 /** The goalie's chest never turns further than this off straight up the ice (cos of 65 degrees): the puck behind the net is a look over the shoulder. */
@@ -1156,6 +1158,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (b === w.carrier) continue // he gets rid of it first
         if ((downUntil.get(b) ?? -1) > now) continue // gets up first
         if (inScrum(b) || withHurt(b)) continue // he has business at the net first (or with the man who is hurt)
+        // (a fight right by the door: nobody comes over the boards into it, the change waits until they are led off)
+        if (bout && Math.hypot(gate.x - bout.spot.x, gate.y - bout.spot.y) < BOUT_ROOM_FT) continue
         const dg = Math.hypot(b.x - gate.x, b.y - gate.y)
         // They've turned it over and are coming: a man still far from the
         // door stays on and plays (a change is abandoned, not completed into
@@ -1249,6 +1253,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
    * (a penalty whistle on the hit does not make him vanish mid-fall).
    */
   const downUntil = new Map<Body, number>()
+  /** The carrier whose puck stayed in at their line a substep ago (LINE_HOLD). */
+  let lineHeld = null as Body | null
   /** The scrum on now (scrum.ts): its men stay in it, and on the ice, until it breaks up. */
   let scrumOn = null as ScrumPlan<Body> | null
   /** The man hurt now (injury.ts), from the moment he goes down until he is through the bench door. */
@@ -1471,7 +1477,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (tm) tm.dbg['jaw'] = (tm.dbg['jaw'] ?? 0) + 1
       }
     }
-    ev({ t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) })
+    const whistle: GameEvent = { t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) }
+    ev(whistle)
     const relined = atStop()
     if (tm && reason) tm.stoppages[reason]++
     deadAt = { x: puck.x, y: puck.y }
@@ -1492,7 +1499,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // THE CODE: somebody answers for the dirty hit at this whistle.
     const answered = settleTheCode()
     if (!answered && !boutDue && !bout && !hurt) postWhistleScrum()
-    if (boutDue) startBout()
+    if (boutDue) {
+      // (the gloves are off: the shoving at the net is off with them, nobody is left holding thin air)
+      if (scrumOn) {
+        for (const q of scrumOn.men) acts.delete(q)
+        scrumOn = null
+        delete whistle.scrum
+        if (tm) tm.dbg['scrumFreeze'] = (tm.dbg['scrumFreeze'] ?? 1) - 1
+      }
+      startBout()
+    }
     // Tired lines change at the whistle (after a fight: when the fighters are led off, endBout).
     for (const s of sides) {
       if (bout) break
@@ -3875,6 +3891,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           puck.y = bp.y
         }
         // LINE_HOLD: his feet go over their line, the puck stays in at his stick's end while he digs in
+        let holding = false
         if (LINE_HOLD.on && zoneKnown && !deke) {
           const s = w.control!
           const edge = BLUE_X - ZONE_EDGE_FT + 0.2
@@ -3882,9 +3899,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (zoneIn.get(s) && c !== s.goalie && puck.x * s.a < edge && adv > BLUE_X - LINE_HOLD.reachFt && s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X) &&
             stableDraw(w.carrierSince, (c.player.id as string) + ':hold') < LINE_HOLD.hold + LINE_HOLD.holdK * r01(c.player.ratings.technical.stickhandling)) {
             puck.x = s.a * edge
+            holding = true
             if (c.vx * s.a < 0) c.vx += s.a * Math.min(-c.vx * s.a, c.caps.brake * LINE_HOLD.brakeK * DT)
           }
         }
+        // (he lets it go over the line after all: it slides to his blade like a puck he takes, it jumped 7 ft to it)
+        if (!holding && lineHeld === c && recv !== c && Math.hypot(bp.x - wasAt.x, bp.y - wasAt.y) > 1) {
+          puck.x = wasAt.x
+          puck.y = wasAt.y
+          if (!recvGlide(c, bp, puck, DT, S10_DEV.glide)) recv = c
+        }
+        lineHeld = holding ? c : null
         // (nor does the puck on his blade go in there, or in through the cage; one he found in there only comes out)
         if (OWN_CREASE.on && c !== w.control!.goalie) {
           const sg = -w.control!.a

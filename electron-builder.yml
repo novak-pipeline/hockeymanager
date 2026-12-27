@@ -47,9 +47,13 @@ files:
 # Built art lives outside the repo (docs/THE-OFFICE.md, scripts/blender/arena, scripts/sfx). The game reads it from
 # resources/art. A missing source only warns here; check-package.mjs is what fails.
 extraResources:
+  # the room (baked by day and in the evening), then the things that stand in it
+  - from: K:/office-lab/export-r5
+    to: art/office
+    filter: [office.glb, manifest.json, 'env_*.hdr', 'lm_*.webp', probes/*.hdr]
   - from: K:/office-lab/export
     to: art/office
-    filter: [office.glb, office_items.glb, office_env.hdr, manifest.json, probes/*.hdr]
+    filter: [office_items.glb]
   - from: K:/arena-lab/export
     to: art/arena
     filter: [manifest.json, crowd_mask.png, crowd_shade.png, '*.jpg']

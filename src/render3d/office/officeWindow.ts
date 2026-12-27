@@ -11,7 +11,7 @@
 import * as THREE from 'three'
 import { Arena } from '../arena'
 import type { ArenaArt } from '../arenaArt'
-import type { RafterBanner } from '../textures'
+import type { LogoImage, RafterBanner } from '../textures'
 
 const FT = 0.3048
 /**
@@ -49,6 +49,20 @@ export interface WindowState {
 
 /** Everything on the room's side of the glass (the upper bowl the suite sits under) is not drawn. */
 export const GLASS_CLIP = new THREE.Plane(new THREE.Vector3(1, 0, 0), -GLASS_X_FT)
+
+/**
+ * What goes home after the game: the instanced fans (procedural) or the impostor sheet (arena art). The seats stay. The
+ * art's seats are as many as its people and were once taken for them: a day without a game showed bare concrete.
+ */
+export function crowdOf(group: THREE.Object3D, seats: THREE.Object3D | null): THREE.InstancedMesh[] {
+  const out: THREE.InstancedMesh[] = []
+  group.traverse((o) => {
+    const im = o as THREE.InstancedMesh
+    if (!im.isInstancedMesh || im.count < 400 || im === seats) return
+    if ((im.material as THREE.Material).type !== 'MeshLambertMaterial') out.push(im)
+  })
+  return out
+}
 
 export class OfficeWindowArena {
   readonly scene = new THREE.Scene()
@@ -98,13 +112,7 @@ export class OfficeWindowArena {
     // The centre-hung video board shows a score and a clock, and there is no game in the office: it
     // stays dark (hidden); the rig's light rows stay.
     for (const ch of this.arena.ceiling.children) if (Math.abs(ch.position.y - 62) < 1 && Math.abs(ch.position.x) < 1) ch.visible = false
-    // the crowd: the instanced fans (procedural) or the impostor sheet (arena art); seats stay
-    this.arena.group.traverse((o) => {
-      const im = o as THREE.InstancedMesh
-      if (!im.isInstancedMesh || im.count < 400) return
-      if ((im.material as THREE.Material).type === 'MeshLambertMaterial') return
-      this.crowd.push(im)
-    })
+    this.crowd.push(...crowdOf(this.arena.group, this.arena.seatMesh))
     const impostor = this.arena.group.getObjectByName('crowd-impostors')
     if (impostor && !this.crowd.includes(impostor)) this.crowd.push(impostor)
     // (and the people in the rows at the glass, people.ts)
@@ -133,6 +141,9 @@ export class OfficeWindowArena {
 
   /** Club colours (home = the GM's club). */
   setColors(colors: { home: number; away: number }): void { this.arena.setColors(colors) }
+
+  /** The club's crest at centre ice and round the building (without it the ice carries the league's roundel). */
+  setCrest(crest: CanvasImageSource): void { this.arena.setLogos({ home: crest as LogoImage }) }
 
   /** The GM's own titles and retired numbers in the rafters (arena art only; none = bare rafters). */
   setBanners(b: RafterBanner[]): void { this.arena.setRafterBanners(b) }

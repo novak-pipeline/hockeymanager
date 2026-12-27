@@ -769,7 +769,7 @@ function mandateBullets(mandate: string, targetRank: number): string[] {
       ]
     case 'contend':
       return [
-        `Finish around ${ordinal(targetRank)} or better in the league.`,
+        `Finish around ${ordinal(targetRank)} or better.`,
         'Qualify for the playoffs — missing out is a major setback.',
         'The board wants to see the team competing on nights that matter.',
       ]

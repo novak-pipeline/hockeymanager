@@ -32,8 +32,21 @@ function ordinal(n: number): string {
 
 const POS: Record<string, string> = { C: 'C', LW: 'LW', RW: 'RW', D: 'D', LD: 'D', RD: 'D', G: 'G' }
 
+/** Where a club starts under promotion and relegation: its place among the clubs of its division. */
+interface Place { at: number; of: number; second: boolean }
+
 /** What the job is, read off where the preseason projection has the club. */
-function situation(rank: number, total: number): { key: string; label: string; brief: string } {
+function situation(rank: number, total: number, place?: Place): { key: string; label: string; brief: string } {
+  if (place) {
+    // Two divisions: the job is read off his place among the sixteen clubs he plays for his points.
+    if (place.second) {
+      return place.at <= 4 ? { key: 'win', label: t('picker.sit.goUp'), brief: t('picker.sit.goUpBrief') }
+        : place.at <= 11 ? { key: 'push', label: t('picker.sit.below'), brief: t('picker.sit.belowBrief') }
+          : { key: 'rebuild', label: t('picker.sit.rebuild'), brief: t('picker.sit.rebuildBrief') }
+    }
+    if (place.at > 12) return { key: 'bubble', label: t('picker.sit.stayUp'), brief: t('picker.sit.stayUpBrief') }
+    return situation(place.at, place.of)
+  }
   const pct = rank / total
   if (pct <= 0.16) {
     return {
@@ -73,6 +86,8 @@ export function ClubPickerScreen(props: {
   setMentor?: (on: boolean) => void
   /** The clubs will be drafted from one pool: nothing about today's rosters says what the job is. */
   fantasy?: boolean
+  /** Promotion and relegation is on: `conference` is the division a club starts in (unknown before a fantasy draft). */
+  divisions?: boolean
 }): JSX.Element {
   const [stage, setStage] = useState<'browse' | 'contract'>('browse')
   const [query, setQuery] = useState('')
@@ -89,6 +104,18 @@ export function ClubPickerScreen(props: {
     () => [...new Set(props.teams.map((t) => t.conference).filter(Boolean))].sort(),
     [props.teams]
   )
+  const divided = props.divisions === true && !props.fantasy
+  const placeOf = useMemo(() => {
+    const m = new Map<string, Place>()
+    if (!divided) return m
+    // The clubs come best first; the first of them is in Division One.
+    const top = conferences[0]
+    for (const c of conferences) {
+      const mates = props.teams.filter((x) => x.conference === c).sort((a, b) => (rankOf.get(a.teamId) ?? 0) - (rankOf.get(b.teamId) ?? 0))
+      mates.forEach((x, i) => m.set(x.teamId, { at: i + 1, of: mates.length, second: c !== top }))
+    }
+    return m
+  }, [divided, conferences, props.teams, rankOf])
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -96,10 +123,10 @@ export function ClubPickerScreen(props: {
       .filter((t) => {
         if (conf !== 'all' && t.conference !== conf) return false
         if (!q) return true
-        return [t.name, t.city, t.abbreviation, t.division].some((s) => s.toLowerCase().includes(q))
+        return [t.name, t.city, t.abbreviation, t.division, ...(divided ? [t.conference] : [])].some((s) => s.toLowerCase().includes(q))
       })
-      .sort((a, b) => (rankOf.get(a.teamId) ?? 0) - (rankOf.get(b.teamId) ?? 0))
-  }, [props.teams, query, conf, rankOf])
+      .sort((a, b) => Number(placeOf.get(a.teamId)?.second ?? false) - Number(placeOf.get(b.teamId)?.second ?? false) || (rankOf.get(a.teamId) ?? 0) - (rankOf.get(b.teamId) ?? 0))
+  }, [props.teams, query, conf, rankOf, divided, placeOf])
 
   const club = props.teams.find((t) => t.teamId === selected) ?? shown[0] ?? null
   const total = props.teams.length
@@ -112,6 +139,8 @@ export function ClubPickerScreen(props: {
         total={total}
         busy={props.busy}
         fantasy={props.fantasy === true}
+        divisions={props.divisions === true}
+        place={placeOf.get(club.teamId)}
         mentor={props.mentor ?? true}
         {...(props.setMentor ? { setMentor: props.setMentor } : {})}
         onSign={(boardCanFire, ironman) => props.onPick(club, { boardCanFire, ironman })}
@@ -134,6 +163,8 @@ export function ClubPickerScreen(props: {
       setQuery={setQuery}
       busy={props.busy}
       fantasy={props.fantasy === true}
+      divisions={props.divisions === true}
+      placeOf={placeOf}
       onSelect={setSelected}
       onChoose={(t) => { setSelected(t.teamId); setStage('contract') }}
       onBack={props.onBack}
@@ -153,6 +184,8 @@ function BrowseStep(props: {
   query: string
   setQuery: (q: string) => void
   fantasy: boolean
+  divisions: boolean
+  placeOf: Map<string, Place>
   busy: boolean
   onSelect: (id: string) => void
   onChoose: (t: TeamInfo) => void
@@ -163,7 +196,8 @@ function BrowseStep(props: {
   useMenuNav(rootRef, { onBack: props.onBack, enabled: !props.busy })
   const { club, total } = props
   const rank = club ? props.rankOf.get(club.teamId) ?? total : 0
-  const sit = club ? situation(rank, total) : null
+  const place = club ? props.placeOf.get(club.teamId) : undefined
+  const sit = club ? situation(rank, total, place) : null
   const dense = props.teams.length > 20
 
   return (
@@ -214,7 +248,7 @@ function BrowseStep(props: {
           <div className={`nc-grid${dense ? ' dense' : ''}`}>
             {props.shown.map((t, i) => {
               const r = props.rankOf.get(t.teamId) ?? 0
-              const s = situation(r, total)
+              const s = situation(r, total, props.placeOf.get(t.teamId))
               const on = club?.teamId === t.teamId
               return (
                 <button
@@ -233,8 +267,8 @@ function BrowseStep(props: {
                 >
                   <ClubCrest name={t.name} abbr={t.abbreviation} colors={t.colors} identity={t.identity} size={dense ? 34 : 48} />
                   <span className="nc-club-name">{t.name}</span>
-                  <span className="nc-club-meta">{t.division || t.city}</span>
-                  {!props.fantasy && <span className={`nc-club-proj s-${s.key}`}>{ordinal(r)}</span>}
+                  <span className="nc-club-meta">{t.division || (props.placeOf.size > 0 ? t.conference : t.city)}</span>
+                  {!props.fantasy && <span className={`nc-club-proj s-${s.key}`}>{ordinal(props.placeOf.get(t.teamId)?.at ?? r)}</span>}
                 </button>
               )
             })}
@@ -257,22 +291,22 @@ function BrowseStep(props: {
                 <div className="nc-brief-id">
                   <h2 className="nc-brief-name">{club.name}</h2>
                   <div className="nc-brief-place">
-                    {club.city}{club.division ? ` · ${t('picker.division', { division: club.division })}` : ''}
+                    {club.city}{place ? ` · ${club.conference}` : club.division ? ` · ${t('picker.division', { division: club.division })}` : ''}
                   </div>
                   {!props.fantasy && <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>}
                 </div>
               </div>
-              <p className="nc-brief-text">{props.fantasy ? t('fd.pickerNote') : sit.brief}</p>
+              <p className="nc-brief-text">{props.fantasy ? t('fd.pickerNote') : sit.brief}{props.fantasy && props.divisions ? ` ${t('picker.divisionsLater')}` : ''}</p>
               {club.identity && (
                 <div className="nc-kits" aria-label="Sweaters">
                   <KitTrio identity={club.identity} palette={club.colors} abbr={club.abbreviation} size={58} />
                 </div>
               )}
               {!props.fantasy && <div className="nc-meter">
-                <div className="nc-meter-label"><span>{t('picker.projection')}</span><strong>{t('picker.rankOf', { rank: ordinal(rank), total })}</strong></div>
+                <div className="nc-meter-label"><span>{t('picker.projection')}</span><strong>{place ? t('picker.placeIn', { rank: ordinal(place.at), total: place.of, division: club.conference }) : t('picker.rankOf', { rank: ordinal(rank), total })}</strong></div>
                 <div className="nc-proj-strip" aria-hidden>
-                  {Array.from({ length: total }, (_, i) => (
-                    <i key={i} className={`s-${situation(i + 1, total).key}${i + 1 === rank ? ' on' : ''}`} />
+                  {Array.from({ length: place?.of ?? total }, (_, i) => (
+                    <i key={i} className={`s-${situation(i + 1, total, place && { ...place, at: i + 1 }).key}${i + 1 === (place?.at ?? rank) ? ' on' : ''}`} />
                   ))}
                 </div>
               </div>}
@@ -328,6 +362,8 @@ function ContractStep(props: {
   total: number
   busy: boolean
   fantasy: boolean
+  divisions: boolean
+  place: Place | undefined
   mentor: boolean
   setMentor?: (on: boolean) => void
   onSign: (boardCanFire: boolean, ironman: boolean) => void
@@ -341,7 +377,7 @@ function ContractStep(props: {
   useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
   useT()
   const { club } = props
-  const sit = situation(props.rank, props.total)
+  const sit = situation(props.rank, props.total, props.place)
   const space = club.payroll !== undefined && club.salaryCap ? club.salaryCap - club.payroll : null
 
   return (
@@ -368,7 +404,7 @@ function ContractStep(props: {
               <div className="nc-offer-kicker">{t('contract.kicker')}</div>
               <h1 className="nc-offer-club">{club.name}</h1>
               <div className="nc-offer-place">
-                {club.city}{club.conference ? ` · ${t('contract.conference', { conference: club.conference })}` : ''}
+                {club.city}{props.place ? ` · ${club.conference}` : club.conference && !props.divisions ? ` · ${t('contract.conference', { conference: club.conference })}` : ''}
               </div>
             </div>
           </header>
@@ -377,7 +413,7 @@ function ContractStep(props: {
             <div><dt>{t('contract.position')}</dt><dd>{t('contract.gm')}</dd></div>
             <div><dt>{t('contract.reportsTo')}</dt><dd>{t('contract.board')}</dd></div>
             <div><dt>{t('contract.starts')}</dt><dd>{t('contract.startsWhen')}</dd></div>
-            {!props.fantasy && <div><dt>{t('picker.projection')}</dt><dd>{t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>}
+            {!props.fantasy && <div><dt>{t('picker.projection')}</dt><dd>{props.place ? t('picker.placeIn', { rank: ordinal(props.place.at), total: props.place.of, division: club.conference }) : t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>}
             <div>
               <dt>{t('contract.canFire')}</dt>
               <dd>
@@ -407,7 +443,7 @@ function ContractStep(props: {
 
           <section className="nc-mandate">
             {!props.fantasy && <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>}
-            <p>{props.fantasy ? t('fd.pickerNote') : sit.brief}</p>
+            <p>{props.fantasy ? t('fd.pickerNote') : sit.brief}{props.fantasy && props.divisions ? ` ${t('picker.divisionsLater')}` : ''}</p>
           </section>
 
           {props.setMentor && (
