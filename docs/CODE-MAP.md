@@ -44,7 +44,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `bake_export.py` (211) Bake lightmaps (Cycles DIFFUSE direct+indirect, no albedo) for the SHELL / FURN / PROPS groups of office.blend, render an equirect env map for… · opt, bsdf, light_state, deselect
 - `build.mjs` (104) Build The Office art locally, fully headless: fetch the CC0 Poly Haven assets, draw the 2D art, build the room in Blender, Cycles-bake the lightmaps…
 - `build_arena.py` (346) Arena backdrop for the office window. · mat, obj_from, outline, perimeter_samples, loft, tiers +1
-- `build_items.py` (910) The Office's item library (docs/OFFICE-10X-PLAN.md P2): every collectible model, built by script. · mat, root, link, finish, obj, lathe +36
+- `build_items.py` (895) The Office's item library (docs/OFFICE-10X-PLAN.md P2): every collectible model, built by script. · mat, root, link, finish, obj, lathe +35
 - `build_office.py` (885) The Office (GM's office, The Show) — procedural build + CC0 Poly Haven props. · nodes_of, bsdf_of, flat, emissive, textured, image_mat +21
 - `denoise_lm.py` (39) OIDN-denoise baked lightmap EXRs through the compositor (Blender 5 API).
 - `export_glb.py` (73) Export the baked office (office_baked.blend, lightmaps already hooked into the emissive slot) as a WebP-compressed GLB, and stamp its size into the…
@@ -365,7 +365,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
 - `lurch.mjs` (85) How often a man's whole body lurches: his trunk's pitch and his hips' height (and how far they are ahead of his skates) against his own average over…
-- `main.ts` (617) —
+- `main.ts` (620) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
 - `man-film.mjs` (70) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
@@ -604,7 +604,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (61057) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (61061) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -1035,7 +1035,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `commentary.ts` (544) Pure, node-testable commentary generator. · CommentaryLine, clockStr, ShotOutcome, shotOutcome, generateCommentary
 - `eventCursor.ts` (114) A monotonic read head over a GameStream. · TimedEvent, EventCursor
-- `hats.ts` (246) HATS ON THE ICE: a man's third goal of the night, and the building throws its hats. · HATS, HatTrick, Hat, HAT_CLOTH, HATS_VIEW_S, hatTricks +5
+- `hats.ts` (249) HATS ON THE ICE: a man's third goal of the night, and the building throws its hats. · HATS, HatTrick, Hat, HAT_CLOTH, HATS_VIEW_S, hatTricks +5
 - `hats2d.ts` (28) The hats of a hat trick on the 2D rink, seen from above: the ones lying there under the men, the ones in the air over them. · drawHats
 - `highlights.ts` (238) Highlight reel builder. · HighlightSegment, HighlightMode, buildHighlights, selectMode, HATS_SHOWN_S, thirdGoals +4
 - `index.ts` (10) Barrel for the 2D renderer.
@@ -1070,7 +1070,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `animCatalog.ts` (491) The animation catalogue: runtime metadata for every Blender-authored clip (scripts/blender/clips.py) and the PURE selection rules that decide which… · ClipMask, ClipHands, ClipMeta, CLIPS, withMocapClips, SKATER_CLIPS +22
 - `animLayer.ts` (510) Layered clip playback on top of the procedural athlete. · STICKHANDLE_HOLD, sampleRot, CUBIC_SAMPLING, samplePos, blendClip, ActionLayer
-- `arena.ts` (1684) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
+- `arena.ts` (1694) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
+- `arena.ts` (1694) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
+- `arena.ts` (1694) The arena: ice, boards/glass, nets, benches, seating bowl + crowd, ribbon boards, center-hung video board, overhead light rig, and the image-based… · NET_RING, BOARD_H, GLASS_H, NET_X, ArenaState, REFLECT_LAYER +1
 - `arenaArt.ts` (63) The arena's art: the people (people.ts; ours, in git and in the build) and two CC0 bowl textures that are optional (npm run build:arena; read… · ArenaArt, loadArenaArt
 - `arenaFit.ts` (545) What stands round the ice besides the wall and the seats: the benches' and boxes' fittings, the timekeepers' table, the photographers' places, the… · OUTLINE, sweptMesh, inAisle, inPortal, Tier, buildAisles +13
 - `arenaMirror.ts` (42) What a visor mirrors (docs/handoff/player-model.md): one picture of the empty building all round, taken from centre ice once the arena is up, so the… · ArenaMirror, noMirror, takeArena, ARENA_MIRROR
@@ -1116,7 +1118,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `elbowWay.ts` (27) Which way round an elbow goes. · ELBOW_WAY, elbowTurn
 - `faceoffPose.ts` (284) How the ten men and the linesman are drawn through a faceoff, on the sim's own times: from the set (the engine's `setPlayT`) to the drop and the… · FaceoffCue, FaceoffRole, FACEOFF_POSE, leaveAt, WING_SET, WingSet +12
 - `fightChoreo.ts` (411) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +18
-- `fightGear.ts` (219) A fight in the bought skater's own gear: his gloves come off and bare fists show, and those same gloves lie on the ice. · CUFF, FIST_REACH, wearsWhole, fistsOn, forearmsOn, bareFists +3
+- `fightGear.ts` (220) A fight in the bought skater's own gear: his gloves come off and bare fists show, and those same gloves lie on the ice. · CUFF, FIST_REACH, wearsWhole, fistsOn, forearmsOn, bareFists +3
 - `fightMotion.ts` (684) A fight as a two-man motion, the pure part (no THREE; the bones are fightPose.ts). · FightSide, Hand, otherSide, smoothstep, PUNCH, GRAB_ANSWER_S +43
 - `fightPhysics.ts` (88) Fights meet the hit physics (hitPhysics.ts; notes: docs/PHYSICS-HITS.md). · FightBlow, BlowActor, PUNCH_HOLD_S, DOWN_KICK, fightBlowImpact, applyFightBlow
 - `fightPose.ts` (1220) Fights in 3D as a two-man interaction (the script and the maths are fightMotion.ts; this writes the bones). · LIMB, GLOVES_OFF_S, limbQuats, lyingPoints, BARE, bareVertex +4
@@ -1194,10 +1196,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `puckPath.ts` (87) The side-to-side path of a carried puck, made smooth. · Sway, PATH, PuckPath
 - `punchPhysics.ts` (481) A punch as a physical impact on the man it lands on (Rapier, visual only; the body checks' ragdoll is hitPhysics.ts, the fight's two-man pose is… · PUNCH_PHYS, rotVec, punchWeight, punchSoftness, Stagger, PunchBody
 - `qualityLadder.ts` (52) What the match picture gives up, step by step, on a machine that cannot hold 55 fps (Rink3dRenderer.setQuality; the automatic quality,… · QualityStep, QUALITY_LADDER, QUALITY_LAST, QUALITY_MODES, QualityMode, QUALITY_MODE_STEP
+- `rafterBanner.ts` (131) The banners in the rafters: one family of cloth. · BANNER_W, BannerCloth, bannerCloth, paintRafterBanner, bannerFontReady, whenBannerFont +2
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (11704) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (11705) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1226,7 +1229,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `swingPose.ts` (103) The slap shot as a whole swing, keyed by hand (WORK-QUEUE 1d). · SwingPose, KeyTable, keyTable, sampleKeys, SWING, swingPose +3
 - `swingRig.ts` (692) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, SURE_ARM, gripShaft, DownEase, downEase +11
 - `takePuck.ts` (62) The moment a man gets the puck: it keeps the speed and the way it came with and settles onto his blade, and the blade reaches for it. · GAIN, Take, startTake, stepTake, keeps, takeReach
-- `textures.ts` (485) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
+- `textures.ts` (448) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +14
 - `tributeBoard.ts` (65) The tribute video on the scoreboard: a man's first night back in his old building. · BoardTribute, tributeScene, tributeLines, tributePicture
 - `trousers.ts` (36) An official wears long black trousers, not hockey shorts over socks. · TROUSERS, trouserLeg, TROUSER_GLSL
 - `uniformPreview.ts` (198) One skater in a uniform, standing under studio lamps, turned by hand: the uniform editor's picture. · PreviewMan, UniformPreview
@@ -1269,14 +1272,15 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d/cup
 
-- `bodies.ts` (108) What the men of the scenes after a game do with their bodies: gliding easy with empty hands, a handshake, cheering, the Cup in both hands. · other, Low, easy, cheering, clapping, spent +6
-- `cupNight.ts` (241) The night the Cup is won. · CupInput, cupStretches
-- `handshake.ts` (106) The end of a series: both clubs in two lines past each other at centre ice, gloves off, a hand for every man and now and then a word; the goalies… · HandshakeInput, LINE, handshakeStretches
-- `man.ts` (138) A man of the scenes after a game (the handshake line, the Cup): his whole body as numbers, how one body turns into another, and the numbers on his… · V3, Spot, Arm, Body, ANKLE, mixBody +6
-- `onIce.ts` (76) The scenes after a game on the men the renderer draws: sticks and gloves gone from the first picture to the last, each man's body put on him after… · DrawnMan, AfterLook, OnIce
-- `part.ts` (58) One unbroken stretch of the scenes after a game, as the show's stage plays it (pregame/stage.ts): where every man is, said as paths, plus what this… · Side, Now, PropAt, Props, Act, Path +5
+- `bodies.ts` (145) What the men of the scenes after a game do with their bodies: gliding easy with empty hands, a handshake, cheering, the Cup in both hands. · other, Low, easy, cheering, clapping, pointing +12
+- `cupNight.ts` (299) The night the Cup is won. · CupInput, cupStretches
+- `handshake.ts` (119) The end of a series: both clubs in two lines past each other at centre ice, gloves off, a hand for every man and now and then a word; the goalies… · HandshakeInput, LINE, lineHead, handshakeStretches
+- `heads.ts` (318) Heads after the last horn: the helmet off or a champions' cap on, hair, the beard of a long spring, a smile. · HeadLook, AS_HE_PLAYS, smiling, hairFor, Heads
+- `man.ts` (140) A man of the scenes after a game (the handshake line, the Cup): his whole body as numbers, how one body turns into another, and the numbers on his… · V3, Spot, Arm, Body, ANKLE, mixBody +6
+- `onIce.ts` (98) The scenes after a game on the men the renderer draws: sticks and gloves gone from the first picture to the last, each man's body put on him after… · DrawnMan, AfterLook, OnIce
+- `part.ts` (63) One unbroken stretch of the scenes after a game, as the show's stage plays it (pregame/stage.ts): where every man is, said as paths, plus what this… · Side, Now, PropAt, Props, Act, Path +5
 - `plan.ts` (35) What follows the last horn of a series, put together: the handshake line, and after a Cup final the Cup. · AfterInput, planAfter
-- `props.ts` (157) What is on the ice after the last game: the Cup, the award of the playoffs' best man, the table they stand on, and what comes down from the roof. · CUP, AWARD, TABLE_FT, theCup, theAward, theTable +1
+- `props.ts` (158) What is on the ice after the last game: the Cup, the award of the playoffs' best man, the table they stand on, and what comes down from the roof. · CUP, AWARD, TABLE_FT, theCup, theAward, theTable +1
 
 ## src/render3d/goalie
 
@@ -1292,7 +1296,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/render3d/motion
 
 - `bodyWord.ts` (228) One owner for the body, pelvis to head and both legs (behind ?body=1; docs/handoff/body-owner.md). · TRUNK_LIM, NECK_LIM, LEG_WORD, BODY_WORD, soft, Bend +6
-- `core.ts` (980) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
+- `core.ts` (1009) The skating core (docs/handoff/skating.md): one authored full-body movement owns a skater's hips, legs, skates, back and head. · CORE, MoveName, CoreInput, Read, SkatingCore
 - `lastWord.ts` (586) The last word on a skater's arms and stick, after every other layer has had its say (skating core only). · LAST_WORD, Eased, Settled, EasedPose, PassWord, Kept +3
 - `moves.ts` (254) The authored skating movements, as key poses in ice space (docs/handoff/skating.md). · TOE_OFF, Track, track, Push, StopWay, PivotWay +8
 - `plugs.ts` (51) How the action clips sit on the skating core (docs/handoff/skating.md, "How an action plugs in"). · BodyAsk, ActionArgs, NO_ARGS, ActionPlug, SKATED, ACTION_PLUGS +3
@@ -1305,7 +1309,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `officeBoards.ts` (305) The Office — what the screens, the whiteboard, the paper and the framed sweater say (round 5). · Crest, ClubColours, BoardStanding, TvBoard, WhiteBoardText, MonitorText +10
 - `officeCity.ts` (215) The Office — the street window (round 5): the club's city across the street, by the day's light and weather. · skyline, OfficeCity
 - `officeGlide.ts` (116) The Office — fixed composed shots and the glides between them (no avatar, no free walking). · Vec3, OfficeShot, OfficeShotName, OFFICE_SHOTS, blenderToThree, shotToThree +8
-- `officeItems.ts` (959) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +9
+- `officeItems.ts` (962) The Office — the item kit for collectibles (docs/THE-OFFICE.md §2, docs/OFFICE-10X-PLAN.md P2). · ItemSpec, ItemLibrary, itemLibrary, libraryName, engravedPlate, clearGlass +9
 - `officeMood.ts` (88) The Office — what kind of day it is in the room (docs/THE-OFFICE.md, round 5). · OfficeLight, OfficeSky, OfficeTone, MoodInput, OfficeMood, SKID_AT +3
 - `officePins.ts` (69) The Office — what in the room can be pressed, from which view, and where its label hangs (round 5). · OfficePinId, OfficePinDef, OFFICE_PINS, DOCK, pinsFrom, dockStep +1
 - `officeViewer.ts` (1521) The Office — real-time viewer for the baked GM-office GLB. · OfficeHotspotBox, OfficeSlotDef, OfficeManifest, OfficeLightFiles, PlacedItem, OfficeLook +3
@@ -1313,7 +1317,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render3d/pregame
 
-- `bannerNight.ts` (105) Banner night: the first home game after a title. · BANNER_W, BannerNow, Slot, bannerHalf, bannerAt, bannerShots +2
+- `bannerNight.ts` (93) Banner night: the first home game after a title. · BannerNow, Slot, bannerHalf, bannerAt, bannerShots, bannerLight +1
 - `boardShow.ts` (99) What the scoreboard shows before the game: the warm-up clock, the last three seconds before the lights, the home crest, and each starter as he is… · BoardNow, BoardArt, BoardFacts, clockText, boardKeyOf, boardPicture
 - `bodies.ts` (33) What a man out of the drill does with his body: a wide stretch, rocking from one leg to the other, or a lean on the boards. · bodyPose, restUntil, standPose
 - `ceremony.ts` (87) The introductions, the anthem and the way to the opening faceoff, as one unbroken stretch: the home starters come out one by one to their blue line,… · Spot0, CeremonyInput, BLUE_FT, planCeremony, crewAtCeremony

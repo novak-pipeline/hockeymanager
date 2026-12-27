@@ -30,7 +30,7 @@ export interface AfterGame {
 }
 
 /** That night, kept until the GM has seen it. */
-export interface CupNight { /** The season it belongs to. */ season: number; game: WatchedGame; context: BroadcastContext }
+export interface CupNight { /** The season it belongs to. */ season: number; game: WatchedGame; context: BroadcastContext; /** The mail about it, opened when the night is over (not in older saves). */ mail?: string }
 
 /** The words over the first picture: who took it and how. */
 export const afterGameTitle = (club: string, wins: number, losses: number, round: string): { title: string; detail: string } => ({ title: `${club} win it ${wins}\u2013${losses}`, detail: round })

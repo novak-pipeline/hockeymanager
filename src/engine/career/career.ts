@@ -18633,7 +18633,8 @@ export class Career {
       const cup = this.cupMail(po, champ.id)
       if (this.cupHandshake) cup.body = `${cup.body}\n\n${this.cupHandshake}`
       this.cupHandshake = ''
-      this.pushNews('playoffs', cup.headline || `${champ.name} win the championship`, cup.body, { teamId: champ.id as string, salience: po.championTeamId === this.userTeamId ? 95 : 70 })
+      const mail = this.pushNews('playoffs', cup.headline || `${champ.name} win the championship`, cup.body, { teamId: champ.id as string, salience: po.championTeamId === this.userTeamId ? 95 : 70 })
+      if (this.cupNight) this.cupNight.mail = mail.id
       // World Chronicle: the championship is forever.
       chronicleEvent(this.chronicle, {
         year: this.year,
@@ -19045,8 +19046,10 @@ export class Career {
     const oppId = final ? (final.highSeedTeamId === champId ? final.lowSeedTeamId : final.highSeedTeamId) : champId
     const w = final ? (final.highSeedTeamId === champId ? final.highSeedWins : final.lowSeedWins) : 4
     const l = final ? (final.highSeedTeamId === champId ? final.lowSeedWins : final.highSeedWins) : 0
-    // The run's top scorer, if he is not the captain: the man the Cup goes to next.
-    const captain = this.captainOf(champId)
+    // The final of ours was filmed (afterGame): the mail names the men who are seen with the Cup there, in that order.
+    const seen = this.cupNight?.season === this.year ? this.cupNight.game.after?.cup : undefined, nameOf = (id?: string): string | undefined => (id ? this.data.players.get(asPlayerId(id))?.name : undefined)
+    const captain = nameOf(seen?.captain?.id) ?? this.captainOf(champId), next = nameOf(seen?.lap.find((m) => m.id !== seen.captain?.id)?.id)
+    // Otherwise the run's top scorer, if he is not the captain: the man the Cup goes to next.
     const lines = Object.values(this.playoffTally).flatMap((t) => Object.values(t.players)).filter((p) => p.teamId === (champId as string))
     const byPlayer = new Map<string, { name: string; pts: number; gp: number }>()
     for (const l0 of lines) {
@@ -19070,7 +19073,7 @@ export class Career {
       games: `${w}-${l}`,
       finalOpp: this.data.teams.get(oppId)?.name ?? '?',
       captain,
-      ...(second ? { second: second.name } : {}),
+      ...(next ?? second ? { second: next ?? second!.name } : {}),
       ...(ours ? { gmName: this.ensureGM().name, dressed: byPlayer.size, priorTitles: this.recordsState.seasons.filter((a) => a.championTeamId === (champId as string) && a.year < this.year).map((a) => titleYear(a.year)).sort((a, b) => a - b) } : {}),
       ...(ourSpring ? { ourSpring } : {}),
     }, { ledger: this.contentLedger, year: this.year, day: this.newsDayOverride ?? this.currentDay })
@@ -42112,7 +42115,8 @@ export class Career {
   private captainOf(teamId: TeamId): string {
     const team = this.data.teams.get(teamId)
     if (!team) return 'the captain'
-    const cap = team.captainId ? this.data.players.get(team.captainId) : undefined
+    // (the man who wears the letter: the room picks one when nobody was named)
+    const id = this.lockerRooms.get(teamId)?.captainId ?? team.captainId, cap = id && team.roster.includes(asPlayerId(id)) ? this.data.players.get(asPlayerId(id)) : undefined
     if (cap) return cap.name
     const best = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.position !== 'G')
       .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]

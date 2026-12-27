@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { BANNER_S, runningOrder, type ShowLength } from '@render2d/broadcast/pregameScript'
 import { planShow, type ShowClub } from './show'
-import { BANNER_H, bannerAt, bannerHalf, bannerShots } from './bannerNight'
+import { bannerAt, bannerHalf, bannerShots } from './bannerNight'
+import { BANNER_H } from '../rafterBanner'
 
 const slot = { x: 95, y: 76, z: 100.5 }, LENGTHS: ShowLength[] = ['full', 'short', 'key']
 describe('banner night', () => {
