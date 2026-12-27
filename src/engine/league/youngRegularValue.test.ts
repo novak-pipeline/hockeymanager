@@ -15,7 +15,7 @@ import { ratedOverall } from '@engine/ratings/composites'
 import { generateLeagueDeal, type LeagueDeal, type MarketClub } from './aiMarket'
 import { buildGmPersona, type GmPersona } from './gmPersona'
 import { buildProductionReads, type ProductionInput } from './productionValue'
-import { evaluateProposal, fairSalaryFor, isYoungRegular, perriPickValue, playerValue, setProductionRead } from './trades'
+import { evaluateProposal, fairSalaryFor, isYoungRegular, perriPickValue, playerValue, setProductionRead, youngForRental } from './trades'
 import { makePick, makePlayer, makeTeam } from './trades.test.fixtures'
 
 afterEach(() => setProductionRead(null))
@@ -175,6 +175,42 @@ describe('never a throw-in', () => {
     const kid = rentalMarket(22)
     expect(isYoungRegular(kid.def, kid.buyer, kid.players)).toBe(true)
     expect(kid.deals.filter((d) => d.buyerPlayerIds?.includes(kid.def.id))).toEqual([])
+  })
+
+  it('the human GM gets the same no, and adding a man never turns a yes into one', () => {
+    const { def, buyer, players } = rentalMarket(22)
+    const room = { ...buyer, finances: { ...buyer.finances, salaryCap: buyer.finances.salaryCap + 40e6 } }
+    const rental = makePlayer('rent-star', 86, { position: 'C', age: 28, years: 1, salary: fairSalaryFor(86) })
+    const signed = makePlayer('signed-d', 80, { position: 'D', age: 27, years: 4, salary: fairSalaryFor(80) })
+    const world = new Map(players).set(rental.id, rental).set(signed.id, signed)
+    const ask = (give: Player[], betweenClubs = false, picks = [] as ReturnType<typeof makePick>[]) => evaluateProposal({
+      give: { players: give, picks }, receive: { players: [def], picks: [] },
+      partnerTeam: room, partnerPlayers: world, rng: new Rng(3), mood: 0, year: 2026,
+      context: { posture: 'contend', deadlineProximity: 1 }, ...(betweenClubs ? { betweenClubs: true } : {}),
+    })
+    // Worth far more than him on paper, and still no: he is gone in July.
+    expect(playerValue(rental)).toBeGreaterThan(playerValue(def) * 1.5)
+    for (const between of [true, false]) expect(ask([rental], between).code).toBe('rental')
+    expect(ask([rental]).counterAskValue).toBeGreaterThan(0)
+    // A signed man of his class or better: judged on the price, as ever, with or without the rental.
+    expect(ask([signed]).verdict).toBe('accept')
+    expect(ask([signed, rental]).verdict).toBe('accept')
+    // A veteran going out for the same rental is nobody's business but the price's.
+    const vet = rentalMarket(30)
+    const e = evaluateProposal({
+      give: { players: [rental], picks: [] }, receive: { players: [vet.def], picks: [] },
+      partnerTeam: { ...vet.buyer, finances: room.finances }, partnerPlayers: new Map(vet.players).set(rental.id, rental), rng: new Rng(3), mood: 0, year: 2026,
+      context: { posture: 'contend', deadlineProximity: 1 },
+    })
+    expect(e.code).not.toBe('rental')
+  })
+
+  it('a signed-for-signed deal never meets the rule, whatever the price', () => {
+    const { def, buyer, players } = rentalMarket(22)
+    for (let v = 60; v <= 92; v += 2) for (const age of [21, 25, 29, 33]) for (const years of [2, 4, 6]) {
+      const him = makePlayer('him', v, { position: 'D', age, years, salary: fairSalaryFor(v) })
+      expect(youngForRental({ leaving: [def], arriving: { players: [him], picks: [] }, team: buyer, players: new Map(players).set(him.id, him), year: 2026 })).toBeNull()
+    }
   })
 
   it('his own club will not send him and a first for a rental', () => {

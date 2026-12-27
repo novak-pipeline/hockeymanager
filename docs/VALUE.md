@@ -216,5 +216,18 @@ pending free agents have a median change of 0%. One season of the fictional leag
 | 2030 | 134 to 124 | 25 to 23 | 13 to 15 | 0.85 to 0.87 |
 | 2031 | 112 to 111 | 27 to 27 | 9 to 11 | 0.88 to 0.89 |
 
-**Still open.** `isYoungRegular` guards deals between clubs. When the GM is the one asking, only the price protects such a
-man, and a contender will still trade him straight up for a good rental.
+By age, the 3% is 77% men of 20 to 25, 8% teenagers, 11% men of 26 to 29 and 4% men of 30 or more (defencemen only, read on
+their defending). With the rule below in the shared judge, season 2029 again has 139 trades, 23 with a 1st.
+
+**The same rule for the GM.** `youngForRental` (`trades.ts`) is the one definition, and `evaluateProposal` applies it to
+every club's answer, code `rental`. When a signed young regular leaves and a pending free agent is part of the return,
+the pieces that last (signed men, prospects, picks) must cover 90% of him, unless they already meet the club's price
+without the rental. With no pending free agent in the return it never applies, so a signed-for-signed deal is judged on
+its price as before, and adding a rental to a deal never turns a yes into a no.
+
+- The refusal names both men and what would change it. The counter (`rentalCounter`, `career.ts`) either asks for one
+  more small piece that lasts, or keeps the young man and offers a prospect, a pick or a lesser regular. It is checked
+  with the club's own answer, and what he offers stays under 95% of the market worth of what he gets. If his cap is the
+  only wall he asks the GM to keep half the rental's salary.
+- No club asks for the GM's signed young regular on top of its rental, or offers one of its own for his.
+- The assistant GM warns when the GM is about to send one for a rental, whatever the price says.
