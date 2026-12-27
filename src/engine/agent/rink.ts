@@ -20,6 +20,8 @@ export const NET_DEPTH = 3.4
 export const BLUE_X = 25
 /** Crease radius (semi-circle), feet. */
 export const CREASE_R = 6
+/** Half the crease's width at the goal line: a foot outside each post. */
+export const CREASE_HALF_W = 4
 
 /**
  * Faceoff dots (feet): center, four neutral-zone, four end-zone — the NHL
@@ -201,4 +203,42 @@ export function netPush(x: number, y: number, sign: number, pad: number): { x: n
   }
   if (dFront <= dBack) return { x: sign * x0, y, nx: -sign, ny: 0 }
   return { x: sign * x1, y, nx: sign, ny: 0 }
+}
+
+/**
+ * HIS OWN CREASE (Max, 2026-12-25: a defenceman "literally skates the puck past the goal line"). The blue paint in front of net `sign`
+ * (8 ft wide, its front an arc 6 ft off the middle of the goal line), grown by `front` and `side` ft. Behind the goal line it is not
+ * the crease: a man may carry the puck round the back of his own net. Returns the nearest way out, or null when (x, y) is clear.
+ */
+export function creasePush(x: number, y: number, sign: number, front: number, side: number): { x: number; y: number; nx: number; ny: number; d: number } | null {
+  const u = GOAL_X - x * sign
+  const hy = CREASE_HALF_W + side
+  const r = Math.hypot(u, y)
+  if (u < 0 || Math.abs(y) >= hy || r >= CREASE_R + front) return null
+  const dSide = hy - Math.abs(y)
+  const dFront = CREASE_R + front - r
+  const sy = y < 0 ? -1 : 1
+  if (dSide <= dFront || r < 0.01) return { x, y: sy * hy, nx: 0, ny: sy, d: dSide }
+  return { x: sign * (GOAL_X - (u / r) * (CREASE_R + front)), y: (y / r) * (CREASE_R + front), nx: (-sign * u) / r, ny: y / r, d: dFront }
+}
+
+/**
+ * The way round the front of net `sign` for a man whose straight line runs through its crease: the point to skate at instead, `off` ft
+ * from the middle of the goal line, on the side of it his line passes. Null when the line is clear.
+ */
+export function routeRoundCrease(x: number, y: number, tx: number, ty: number, sign: number, off: number): { x: number; y: number } | null {
+  const u = GOAL_X - x * sign
+  const tu = GOAL_X - tx * sign
+  if (u < 0 && tu < 0) return null
+  const dx = tu - u
+  const dy = ty - y
+  const l2 = dx * dx + dy * dy
+  const k = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, -(u * dx + y * dy) / l2))
+  const nu = u + dx * k
+  const ny = y + dy * k
+  // (nearest the net where he stands: he is leaving it; behind the goal line: the cage's own business)
+  if (k === 0 || nu < -0.5 || Math.hypot(nu, ny) >= off - 0.5) return null
+  const pu = Math.max(nu, 0.5)
+  const r = Math.max(Math.hypot(pu, ny), 0.01)
+  return { x: sign * (GOAL_X - (pu / r) * off), y: (ny / r) * off }
 }

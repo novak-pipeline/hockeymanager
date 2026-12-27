@@ -30,7 +30,7 @@ export const bendW = (mine: number, other: number): number =>
   s01((mine - LONE.from) / (LONE.full - LONE.from)) * (1 - s01((Math.min(mine, other) - LONE.both[0]) / (LONE.both[1] - LONE.both[0])))
 
 /** The empty arm bent: unit directions of the upper arm and forearm (root frame) in, out. `out`: his side of the body (left = +1). */
-export function bentArm(upper: THREE.Vector3, fore: THREE.Vector3, other: number, side: 1 | -1, a = 1, b = 1, beat = 0): { upper: THREE.Vector3; fore: THREE.Vector3; w: number } {
+export function bentArm(upper: THREE.Vector3, fore: THREE.Vector3, other: number, side: 1 | -1, a = 1, b = 1, beat = 0, lean?: THREE.Quaternion): { upper: THREE.Vector3; fore: THREE.Vector3; w: number } {
   const hand = upper.clone().multiplyScalar(a).addScaledVector(fore, b)
   const mine = hand.y / (a + b)
   // (an arm the clip already bends, a glove at his ear, is left as it is; over his head it never is)
@@ -38,10 +38,13 @@ export function bentArm(upper: THREE.Vector3, fore: THREE.Vector3, other: number
   const w = bendW(mine, other) * Math.max(s01((open - (LONE.open - 25)) / 25), s01((mine - 0.3) / 0.08) * s01((open - 64) / 14), s01((mine - 0.42) / 0.15))
   if (w <= 0) return { upper: upper.clone(), fore: fore.clone(), w }
   // the way the arm was going, level; straight overhead it goes out in front of his shoulder
-  const flat = new THREE.Vector3(hand.x, 0, hand.z).add(new THREE.Vector3(side * 0.35, 0, 0.45)).normalize()
+  // (one thrown out behind him comes round to the front: the fist never goes up behind his back)
+  const flat = new THREE.Vector3(hand.x, 0, Math.max(hand.z, 0)).add(new THREE.Vector3(side * 0.35, 0, 0.45)).normalize()
   // The elbow down by his ribs and the fist by his chin, pumped. (Bent to 85 deg with the elbow at the shoulder it still read as one
   // raised arm: the loose sleeve fills the bend. It is the outline that has to be broken.)
   const u = flat.clone().multiplyScalar(0.5).setY(-0.86 - 0.12 * beat).normalize(), f = flat.clone().multiplyScalar(0.3 + 0.25 * beat).setY(0.95 - 0.35 * beat).normalize()
+  // (by his ribs and his chin as his trunk leans: bent over on a knee, straight up is behind his back, and the forearm went there)
+  if (lean) { u.applyQuaternion(lean); f.applyQuaternion(lean) }
   const U = turnTo(upper, u, w), F = turnTo(fore, f, w)
   // (half way there the glove is already up while the elbow is still opening: the elbow closes as the glove comes to the shoulder)
   const apart = 1 - s01((Math.min(mine, other) - LONE.both[0]) / (LONE.both[1] - LONE.both[0]))
@@ -85,7 +88,7 @@ export function noLoneArm(rig: AthleteRig, t = 0): void {
   const S = at(rig, `upperarm_${low}`, inv), E = at(rig, `forearm_${low}`, inv), W = at(rig, `hand_${low}`, inv)
   const So = at(rig, `upperarm_${top}`, inv), Wo = at(rig, `hand_${top}`, inv)
   const reach = rig.dims.upperArm + rig.dims.forearm
-  const b = bentArm(E.sub(S).normalize(), W.sub(at(rig, `forearm_${low}`, inv)).normalize(), (Wo.y - So.y) / reach, low === 'L' ? 1 : -1, rig.dims.upperArm, rig.dims.forearm, 0.5 - 0.5 * Math.cos(t * 11))
+  const b = bentArm(E.sub(S).normalize(), W.sub(at(rig, `forearm_${low}`, inv)).normalize(), (Wo.y - So.y) / reach, low === 'L' ? 1 : -1, rig.dims.upperArm, rig.dims.forearm, 0.5 - 0.5 * Math.cos(t * 11), new THREE.Quaternion().setFromUnitVectors(Y, Y.clone().transformDirection(rig.bones.chest.matrixWorld).transformDirection(inv)))
   if (b.w > 0.001) { setArm(rig, low, b.upper, b.fore, Math.min(1, b.w * 12)); rig.settleTwist() }
 }
 
@@ -113,6 +116,33 @@ export function clearFree(rig: AthleteRig): void {
   let lo = 0, hi = 1
   for (let i = 0; i < 8; i++) { const k = (lo + hi) / 2; if (deep(k) > -CLEAR.ft) lo = k; else hi = k }
   setArm(rig, low, turnTo(u, u1, hi), turnTo(f, f1, hi), w)
+  rig.settleTwist()
+}
+
+/** An empty arm in a celebration: how far behind his chest the upper arm goes (deg: slows from, never past), and how much of the forearm may point to his back off the line of the upper arm (sine: same). */
+export const SOUND = { behind: [14, 29], back: [0, 0.12] } as const
+/** `x` as it is up to `from`, then slower and slower, never past `most`. */
+export const upTo = (x: number, [from, most]: readonly [number, number]): number => x <= from ? x : from + (most - from) * (1 - Math.exp(-(x - from) / (most - from)))
+/** No empty arm bends to his back (Max, 25 Dec: "all bending backwards"): the shoulder stops where a shoulder does, and an elbow bent the wrong way opens until the arm is nearly straight. */
+export function soundArm(rig: AthleteRig, h: 'L' | 'R', w = 1): void {
+  if (w <= 0) return
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert()
+  const S = at(rig, `upperarm_${h}`, inv), E = at(rig, `forearm_${h}`, inv), f = at(rig, `hand_${h}`, inv).sub(E).normalize(), u = E.sub(S).normalize()
+  const back = new THREE.Vector3(0, 0, -1).transformDirection(rig.bones.chest.matrixWorld).transformDirection(inv)
+  const deg = Math.asin(Math.max(-1, Math.min(1, u.dot(back)))) * 180 / Math.PI
+  const bend = u.angleTo(f), u1 = u.clone(), f1 = f.clone(), axis = new THREE.Vector3().crossVectors(u, back)
+  // (a straight arm may swing back further: it is the folded one that no shoulder does)
+  const by = (upTo(deg, SOUND.behind) - deg) * s01((bend * 180 / Math.PI - 15) / 20)
+  if (by < 0 && axis.lengthSq() > 1e-4) { axis.normalize(); u1.applyAxisAngle(axis, by * Math.PI / 180); f1.applyAxisAngle(axis, by * Math.PI / 180) }
+  const rear = back.clone().addScaledVector(u1, -u1.dot(back)), len = rear.length()
+  if (len > 1e-3) {
+    rear.divideScalar(len)
+    const c = f1.dot(rear), over = (c - upTo(c, SOUND.back)) * s01((len - 0.15) / 0.2)
+    if (over > 0) { f1.addScaledVector(rear, -over); if (f1.dot(u1) < 0.05) f1.addScaledVector(u1, 0.05 - f1.dot(u1)); f1.normalize() }
+  }
+  if (u1.angleTo(u) + f1.angleTo(f) < 0.002) return
+  setArm(rig, h, u1, f1, w)
   rig.settleTwist()
 }
 

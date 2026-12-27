@@ -263,7 +263,8 @@ describe('penalties', () => {
     expect(PENALTY_SHOWN_S).toBe(PENALTY_STOPPAGE_SHOWN_S)
     let n = 0
     let long = 0
-    for (const g of games) {
+    // (twelve games: two hold about eleven calls, too few to tell most from half)
+    for (const g of [1, 2, 4, 5, 6, 7, 8, 9, 10, 12].map(gameOf).concat(games)) {
       const d = new Director(g, 'normal')
       for (const st of d.game.stops) {
         const p = st.pens[0]
@@ -276,9 +277,9 @@ describe('penalties', () => {
         if (him!.to - him!.from >= 3) long++
       }
     }
-    expect(n).toBeGreaterThan(5)
+    expect(n).toBeGreaterThan(40)
     expect(long / n).toBeGreaterThan(0.6)
-  })
+  }, 900000)
 })
 
 describe('the foul a penalty is given for', () => {
