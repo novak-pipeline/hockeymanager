@@ -33,7 +33,7 @@ import { comingStand } from './comingHome'
 import { RINK_HALF_W } from '../iceCanvas'
 import { BENCH_CX } from '../benchPeople'
 import { BENCH_RIDE, bowlX, clearSide, lowDotPose, pastLinesman, ridePose, sideDotPose, StandCamera, type StandKind } from './directorCams'
-import { foulBeat, READ, readGame, type End, type GameRead, type ReadShot, type Side, type Stop } from './directorRead'
+import { foulBeat, READ, readGame, type End, type GameRead, type ReadGoal, type ReadShot, type Side, type Stop } from './directorRead'
 
 /** The full-screen shot of the crowd after a goal: off for good while the crowd stays dark (judged twice: 2 s of nearly black picture; the last time 2026-12-24 on the new crowd). */
 const CROWD_SHOT: boolean = false
@@ -766,7 +766,7 @@ export class Director {
   }
 
   /** After the puck goes in: the renderer's own sequence (the scorer, the huddle, the bench) with a shot or two let into it. */
-  private goalShots(st: Stop, goal: { t: number; scorer: string; goalie: string; side: Side; end: End }, P: PaceNumbers, out: DirectorShot[], a: 'scorer' | 'goalie' | 'bench', b: 'crowd' | 'goalie' | 'bench' | 'scorer', put: (from: number, to: number, view: DirectorView, why: string) => void): void {
+  private goalShots(st: Stop, goal: ReadGoal, P: PaceNumbers, out: DirectorShot[], a: 'scorer' | 'goalie' | 'bench', b: 'crowd' | 'goalie' | 'bench' | 'scorer', put: (from: number, to: number, view: DirectorView, why: string) => void): void {
     const room = st.to - goal.t
     if (room < 9) return
     const wasHis = out.some((s) => s.view.cam === 'helmet' && s.view.who === goal.scorer && s.to > goal.t)
@@ -785,11 +785,13 @@ export class Director {
     // (the ride along the bench has its place first; the shot before it runs right up to it: no blip of the wide camera between)
     const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
     if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
+    // (his third: the hats, from the hug on; then him)
+    const third = goal.third === true
     if (goal.side === 'home') {
       const [from, to] = [goal.t + BOWL_SHOT.from, goal.t + BOWL_SHOT.to]
       put(from, to, { cam: 'bowl', end: goal.end, x: bowlX(goal.end, [0, 0.5, 1].map((u) => this.menAt(from + (to - from) * u))), z: 0, who: goal.scorer }, 'goal: up into the crowd') // (`who`: his name card stays up over it)
     }
-    put(goal.t + s1, ride && ride.from < goal.t + s2 + MIN_S ? ride.from : goal.t + s2, ...view(first, [s1, s2]))
-    if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(second, [s2, s3]))
+    put(goal.t + s1, ride && ride.from < goal.t + s2 + MIN_S ? ride.from : goal.t + s2, ...(third ? [{ cam: 'hats', end: goal.end, x: 0, z: 0, ...(goal.side === 'away' ? { along: 1 } : {}) }, 'goal: a hat trick, the hats'] as [DirectorView, string] : view(first, [s1, s2])))
+    if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(third ? 'scorer' : second, [s2, s3]))
   }
 }

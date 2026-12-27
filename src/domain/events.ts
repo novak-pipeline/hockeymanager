@@ -288,6 +288,9 @@ export type GoalEvent = GameEventBase & {
   /** Additive (agent engine, 2026-12-22): where it went in (see ShotSpot) and how high (ft) it crossed the line. */
   spot?: ShotSpot
   spotZ?: number
+  /** Additive (2026-12-26): which goal of his night it is, this one included. Written on cut tapes only, which have lost the
+   *  ones before it; in a whole game's stream it is counted. */
+  tonight?: number
 }
 
 /** What kind of check it was (additive; agent engine). */
