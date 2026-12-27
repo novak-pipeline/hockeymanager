@@ -7251,7 +7251,7 @@ export class Career {
           if (gp > 0) add('season', p.position === 'G' ? `${plural(gp, 'game')}, ${plural(t?.saves ?? 0, 'save')}` : `${plural(gp, 'game')}, ${plural(t?.goals ?? 0, 'goal')}, ${plural(t?.assists ?? 0, 'assist')}`)
           const left = p.contract.yearsRemaining
           if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year${p.contract.twoWay && !onNhlPay(p) ? ' in the minors' : ''}, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}`)
-          if (p.injuryStatus) add('injury', `${capFirst(Career.hurtWords(p.injuryStatus.kind))}, ${injurySpell(p.injuryStatus.gamesRemaining)}`)
+          if (p.injuryStatus) { const spell = injurySpell(p.injuryStatus.gamesRemaining); add('injury', `${capFirst(Career.hurtWords(p.injuryStatus.kind))}, ${spell}`) }
         }
         const g = this.gamesForUs(p)
         if (g > 0) add('forUs', plural(g, 'game'))
