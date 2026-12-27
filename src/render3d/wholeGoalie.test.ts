@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
 import { WEB } from './goalieWeb'
-import { GOALIE_FIT, wholeGoalie } from './wholeGoalie'
+import { GOALIE_FIT, GOALIE_PANTS, wholeGoalie } from './wholeGoalie'
 
 /** A man of single triangles: each a place, a spot on his own sheet, and a group. */
 function man(tris: Array<{ at: [number, number, number]; uv: [number, number]; group: OwnerGroup; flat?: boolean }>, follow: boolean): AthleteTemplate {
@@ -56,6 +56,11 @@ describe('the new skater as a goalie', () => {
     expect(on(0, 0) + on(0, 1)).toBeCloseTo(1, 5)
     expect(on(3, 1)).toBe(0) // the back
     expect(on(6, 1)).toBe(0) // his pants
+  })
+  it('has pants wider than a skater\'s at the thigh, and tucked in at the knee', () => {
+    const x = (y: number): number => wholeGoalie(man([{ at: [0.8, y, -0.06], uv: [0.8, 0.8], group: 'clothes' }, { at: [0, 5.8, 0.3], uv: [0.2, 0.8], group: 'gear' }], true), today).position.getX(0)
+    expect(x(2.6)).toBeCloseTo(0.36 + 0.44 * GOALIE_PANTS.out, 5)
+    expect(x(1.75)).toBeCloseTo(0.36 + 0.44 * GOALIE_PANTS.knee, 5)
   })
   it('leaves the skater himself alone', () => { expect(bought.position.getZ(0)).toBe(0.5) })
 })
