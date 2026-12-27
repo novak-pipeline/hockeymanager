@@ -93,8 +93,8 @@ somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 
 | save % | 91.0 | 91.1 | hold |
 | back door, share of half-wall passes | 1.7% | 2.7% * | up |
 
-- Three quarters of the chances that used to be skated out are now shots, and only 5% fewer chances come. To hold 31.5 with 62% shot, the
-  chances have to fall to roughly 100 a game.
+- Chances shot rose by 11 points, but only 5% fewer chances come: 80 of them a game end in a shot instead of 70. By that arithmetic, 31.5 shots
+  on goal at 62% shot needs about 115 chances a game, and slot shots near 12.3 far fewer still.
 - Sweeps of 12-18 games that did not bring slot shots under 19: markers noticing sooner, staying longer with a man after winning it, a wider
   reach for the middle man, more room asked of a half-wall feed, heavier sticks in the lane. Batches of 12 swing by 2 slot shots a team: the
   sweep that showed 115 chances a game did not hold up over 60.
