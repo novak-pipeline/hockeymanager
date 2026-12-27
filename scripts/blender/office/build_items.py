@@ -299,21 +299,7 @@ def handles(parent, mat_, z0, z1, r_body0, r_body1, reach, y=0.0, n=2, thick=0.0
             pts.append((0, s * rr, z))
         tube(f'{parent.name}.handle{s}', pts, thick, mat_, parent, segs=12)
 
-def champion_cup(name):
-    """The league's championship cup: a tiered barrel of bands, a collar, a shallow bowl on top."""
-    r = root(name)
-    top = stepped_plinth(r, 0.26, 0.26, 0.03, 0.02)
-    prof = [(0, top), (0.118, top), (0.118, top + 0.006)]
-    z = top + 0.006
-    for i, (rad, h) in enumerate([(0.114, 0.055), (0.104, 0.05), (0.094, 0.045), (0.084, 0.04)]):
-        prof += [(rad + 0.004, z), (rad + 0.004, z + 0.004), (rad, z + 0.006), (rad, z + h - 0.006), (rad + 0.004, z + h - 0.004), (rad + 0.004, z + h)]
-        z += h
-    prof += [(0.06, z + 0.004), (0.045, z + 0.02), (0.04, z + 0.05), (0.046, z + 0.056), (0.03, z + 0.062), (0.03, z + 0.07)]
-    z += 0.07
-    prof += [(0.05, z + 0.004), (0.085, z + 0.018), (0.104, z + 0.032), (0.11, z + 0.042), (0.106, z + 0.044), (0.098, z + 0.036), (0, z + 0.03)]
-    lathe(f'{name}.body', prof, M['silver'], r, segs=32, smooth_angle=50)
-    plate(r, 0.16, 0.026, (0.13, 0, 0.025), thick=0.0015)
-    return r
+# (the championship cup is not here: the game has one design of it, src/render3d/cup/props.ts, and draws it in the office too)
 
 def mvp_trophy(name):
     """MVP: a tall gold urn with two loop handles on a stepped black base."""
@@ -854,7 +840,6 @@ def scanned_trophy(name, src, keep=None, scale=1.0, plinth_h=None):
 puck_stand('puck_stand')
 puck_stand('puck_stand_gold', gold=True)
 puck_dome('puck_dome')
-champion_cup('cup')
 if scanned_trophy('trophy_mvp', 'golden_trophy', plinth_h=0.045) is None: mvp_trophy('trophy_mvp')
 scoring_trophy('trophy_scoring')
 goals_trophy('trophy_goals')
