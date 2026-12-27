@@ -107,3 +107,4 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - **Club legend as adviser: YES**, with real work (a young player, a free agent's decision, an unhappy veteran). Running.
 - **Phone call to a prospect about where he plays: YES.** With the phone job.
 - **Mini PC** (`ssh minipc`, K:\Claude Code\mini-pc\README.md): Node and Git approved; tests and simulations to move there once one run compares well. Never saves, the bought model or real-player data on it.
+- **Spoken AI phone calls: SKIPPED** for the release (asked about Scam With Your Friends: Whisper on the PC, DeepSeek/OpenRouter online). Maybe after release; don't raise it before.
