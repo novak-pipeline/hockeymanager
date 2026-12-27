@@ -473,9 +473,9 @@ export function DashboardScreen(): JSX.Element {
               once there are results to rank; it grows to fill the column.
               Summer gets the market instead. */}
           {d.phase !== 'offseason' && (
-            <Panel title={`${d.divisionName} Division`} className="dash-fill dash-fill-standings">
+            <Panel title={d.userTeam.twoDivisions ? d.divisionName : `${d.divisionName} Division`} className="dash-fill dash-fill-standings">
               <div className="dash-scroll">
-                <MiniTable rows={d.divisionStandings} userTeamId={d.userTeam.teamId} />
+                <MiniTable rows={d.divisionStandings} userTeamId={d.userTeam.teamId} first={d.userTeam.firstShown ?? 1} />
               </div>
             </Panel>
           )}
@@ -579,7 +579,7 @@ function LastResultHero(props: {
 }
 
 /** Compact division standings table with rank chips + user row highlight. */
-function MiniTable(props: { rows: StandingRowView[]; userTeamId: string }): JSX.Element {
+function MiniTable(props: { rows: StandingRowView[]; userTeamId: string; first: number }): JSX.Element {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -599,14 +599,14 @@ function MiniTable(props: { rows: StandingRowView[]; userTeamId: string }): JSX.
           {props.rows.map((row, i) => {
             const isUser = row.teamId === props.userTeamId
             const rankCls =
-              i < 3 ? 'rank-chip top3' : i < 8 ? 'rank-chip top8' : 'rank-chip'
+              i + props.first <= 3 ? 'rank-chip top3' : i + props.first <= 8 ? 'rank-chip top8' : 'rank-chip'
             return (
               <tr
                 key={row.teamId}
                 className={isUser ? 'is-user' : undefined}
               >
                 <td>
-                  <span className={rankCls}>{i + 1}</span>
+                  <span className={rankCls}>{i + props.first}</span>
                 </td>
                 <td>
                   <span className="row" style={{ gap: 5 }}>
@@ -1169,7 +1169,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
           <span className="dash-hero-pts">{s.points} pts</span>
         </div>
         <div className="muted" style={{ fontSize: 11 }}>
-          {played ? `#${d.userTeam.rank} overall · #${d.userTeam.conferenceRank} conf` : 'season ahead'}
+          {played ? d.userTeam.twoDivisions ? `#${d.userTeam.conferenceRank} in ${d.divisionName}` : `#${d.userTeam.rank} overall · #${d.userTeam.conferenceRank} conf` : 'season ahead'}
         </div>
       </div>
 
@@ -1190,7 +1190,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
           <div className="dash-hero-cap" style={{ color: capColor }}>{fmtMoney(capFree)}</div>
         </div>
         {d.predictedRank !== undefined && played && (
-          <ExpectationChip predictedRank={d.predictedRank} currentRank={d.userTeam.rank} />
+          <ExpectationChip predictedRank={d.predictedRank} currentRank={d.userTeam.twoDivisions ? d.userTeam.conferenceRank : d.userTeam.rank} />
         )}
         {d.predictedRank !== undefined && !played && (
           <span className="chip chip-violet">Media pick: {d.predictedRank}{getOrdinalSuffix(d.predictedRank)}</span>

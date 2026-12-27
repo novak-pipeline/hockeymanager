@@ -3,6 +3,8 @@
 import { OfficeViewer, type OfficeManifest, type OfficeLook } from '@render3d/office/officeViewer'
 import { buildTour, tourAt, OFFICE_SHOTS, type OfficeShotName } from '@render3d/office/officeGlide'
 import { loadArenaArt } from '@render3d/arenaArt'
+import type { OfficeLight, OfficeMood, OfficeSky, OfficeTone } from '@render3d/office/officeMood'
+import { crestArt, drawCrest } from '@render2d/clubArt/crest'
 
 const q = new URLSearchParams(location.search)
 const W = Number(q.get('w') || innerWidth), H = Number(q.get('h') || innerHeight)
@@ -12,7 +14,7 @@ const back = document.getElementById('back') as HTMLButtonElement
 if (q.get('clean') === '1') document.body.classList.add('clean')
 
 const LABEL: Record<OfficeShotName, string> = {
-  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room', window: 'The building', lounge: 'The lounge',
+  hero: 'The office', computer: 'Sit down at the desk', phone: 'Pick up the phone', trophies: 'The trophy wall', door: 'Meeting room', window: 'The building', lounge: 'The lounge', board: 'The whiteboard', tv: 'The television',
 }
 const look: Partial<OfficeLook> = {}
 for (const k of ['exposure', 'bake', 'env', 'window', 'bloom', 'vignette', 'specRef', 'ao', 'grade'] as const) if (q.get(k)) look[k] = Number(q.get(k))
@@ -31,17 +33,38 @@ if (arenaWindow && q.get('arenaart') !== '0') {
 }
 const manifest = (await (await fetch('/office-assets/manifest.json')).json()) as OfficeManifest
 const probeUrls: Record<string, string> = {}
-for (const id of Object.keys(manifest.probes ?? {})) probeUrls[id] = `/office-assets/probes/${id}.hdr`
+// ?mood=plain|firstDay|gameNight|skid|cupSummer&light=day|evening&sky=clear|cloud|rain|snow (round 5 art)
+const tone = (q.get('mood') ?? 'plain') as OfficeTone
+const light = (q.get('light') ?? (tone === 'gameNight' || tone === 'skid' ? 'evening' : 'day')) as OfficeLight
+const sky = (q.get('sky') ?? (tone === 'skid' ? 'rain' : 'clear')) as OfficeSky
+const mood: OfficeMood = { light, sky, snowOnRoofs: sky === 'snow', tone, sun: light === 'day' && sky === 'clear' ? 1 : 0 }
+const ids = Object.keys(manifest.probes ?? {})
+if (!manifest.states) for (const id of ids) probeUrls[id] = `/office-assets/probes/${id}.hdr`
 const viewer = await OfficeViewer.create(host, {
-  glbUrl: '/office-assets/office.glb', envUrl: '/office-assets/office_env.hdr', manifest, probeUrls,
+  glbUrl: '/office-assets/office.glb', manifest, probeUrls, light, city: q.get('city') ?? 'Buffalo',
+  ...(manifest.states ? { lightFiles: async (l: OfficeLight) => ({
+    lm: Object.fromEntries(Object.keys(manifest.groups ?? {}).map((g) => [g, `/office-assets/lm_${l}_${g}.webp`])), envUrl: `/office-assets/env_${l}.hdr`,
+    probeUrls: Object.fromEntries(ids.map((id) => [id, `/office-assets/probes/${l}_${id}.hdr`])),
+  }) } : { envUrl: '/office-assets/office_env.hdr' }),
   width: W, height: H, pixelRatio: Number(q.get('pr') || 1), look, preserveDrawingBuffer: true,
   ...(q.get('items') !== '0' ? { itemsUrl: '/office-assets/office_items.glb' } : {}),
-  ...(arenaWindow ? { windowArena: { colors: { home: 0x14213d, away: 0xc8102e }, art: await loadArenaArt() } } : {}),
+  ...(arenaWindow ? { windowArena: { colors: { home: Number(q.get('c1') ?? 0x14213d), away: 0xc8102e }, art: await loadArenaArt() } } : {}),
 })
+const C1 = Number(q.get('c1') ?? 0x14213d), C2 = Number(q.get('c2') ?? 0xe0a526)
+const crest = document.createElement('canvas'); crest.width = crest.height = 512
+drawCrest(crest.getContext('2d')!, crestArt({ abbr: 'GRC', palette: { primary: C1, secondary: C2 } }, 'full'), 0, 0, 512)
+viewer.setClub({ name: 'Granite City Miners', primary: C1, secondary: C2 }, crest)
+await viewer.setMood(mood)
+viewer.setMail(Number(q.get('mail') ?? 9))
+viewer.setSweater({ number: 19, name: 'Tomas Rehak', why: 'retired' })
+viewer.setPaper({ outlet: 'Granite City Puck Report', headline: 'Miners take two points and a long flight home', date: 'Nov 12, 2028' })
+viewer.setMonitor({ club: 'Granite City Miners', date: 'Nov 12, 2028', record: '9–5–1, 19 pts', next: 'vs Port Ellery Gulls, Nov 14', cont: 'Continue to 13 Nov', unread: 9, mail: ['Okafor out ten days with a sprained wrist', 'Port Ellery ask about a second-line centre', 'Morrow wants a word about the third pair', 'Practice report: the power play', 'Farm report'].map((headline, i) => ({ headline, read: i > 2 })) })
+viewer.setTv(tone === 'cupSummer' ? { kicker: 'Champions', title: 'Granite City Miners', sub: 'The Cup is ours', table: [] } : { kicker: 'Last game', result: { away: 'PEG', home: 'GRC', awayGoals: 2, homeGoals: 4, tag: 'FINAL', when: 'Nov 11, 2028' }, next: 'vs Port Ellery Gulls, Nov 14', tableTitle: 'Lakes', table: ['GRC', 'PEG', 'HBR', 'KLD', 'STN', 'MOR', 'VAL', 'DUN'].map((abbr, i) => ({ abbr, gp: 15, pts: 24 - i * 2, me: i === 2 })) })
+viewer.setWhiteboard({ heading: 'vs Port Ellery · Nov 14', games: [['Tue', 'PEG', true], ['Thu', 'HBR', false], ['Sat', 'KLD', true]].map(([day, opp, home]) => ({ day: day as string, opp: opp as string, home: home as boolean })), forwards: [['Ward', 'Rehak', 'Okafor'], ['Strand', 'Kallio', 'Vance'], ['Ostrom', 'Delorme', 'Haugen'], ['Lind', 'Marsh', 'Boyle']], defence: [['Morrow', 'Brisebois'], ['Novak', 'Hale'], ['Reid', 'Sorensen']], goalies: ['Lindqvist', 'Cole'], note: '3 back of KLD' })
 if (q.get('banners') === '1') viewer.setRafterBanners([{ kind: 'title', year: 2028 }, { kind: 'title', year: 2031 }, { kind: 'number', number: 19, name: 'Rehak' }])
 // ?demo=1 — a sample wall (every model in the kit) so the slot lighting can be judged in the harness
 if (q.get('demo') === '1' && viewer.hasSlots()) {
-  const colors = { primary: 0x14213d, secondary: 0xe0a526 }
+  const colors = { primary: C1, secondary: C2 }
   const demo: Array<[string, string, string, string, string?, string?]> = [
     ['centre', 'cup', 'cup', 'CONTINENTAL CUP · 2027–28 CHAMPIONS', '2027–28'],
     ['trophy_00', 'trophy', 'award', 'MOST VALUABLE PLAYER · TOMAS REHAK · 2027–28', undefined, 'mvp'],
@@ -80,7 +103,6 @@ if (q.get('demo') === '1' && viewer.hasSlots()) {
     }),
   ]
   // ?nocup=1: a career without a title (the centre niche shows the club's crest board)
-  viewer.setClub({ name: 'Granite City Miners', primary: 0x14213d, secondary: 0xe0a526 })
   viewer.setItems(rows.filter(([slot]) => !(q.get('nocup') === '1' && slot === 'centre')).map(([slotId, model, kind, plaque, badge, variant], i) => ({
     id: `demo-${i}`, slotId, model, kind, plaque, card: 'You sent C Eli Ward and a 2028 R1 (GRC) to Port Ellery Gulls for D Jonah Okafor. Dale Morrow made the call.',
     seasonLabel: '2027–28', colors, ...(badge ? { badge } : {}), ...(variant ? { variant } : {}), ...(kind === 'bigTrade' ? { sticker: { gold: true, text: 'won' } } : {}),
@@ -148,11 +170,6 @@ if (q.get('kit') !== null) {
     ...(badge ? { badge } : {}), ...(variant ? { variant } : {}),
   })), (Number(q.get('kit')) * Math.PI) / 180)
 }
-
-viewer.setWhiteboard({
-  heading: 'vs Harbour City · Nov 12', forwards: [['Okafor', 'Rehak', 'Ward'], ['Strand', 'Kallio', 'Vance'], ['Haugen', 'Brisebois', 'Delorme'], ['Ostrom', 'Morrow', 'Lind']],
-  defence: [['Lindqvist', 'Moreau'], ['Pike', 'Sandberg'], ['Adeyemi', 'Roy']], goalies: ['Lindqvist', 'Barker'],
-})
 
 declare global { interface Window { __office?: unknown } }
 window.__office = {

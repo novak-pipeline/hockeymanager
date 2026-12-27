@@ -30,7 +30,7 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
   save in 2030 and pulled the 1 of 1 card and it felt awesome, i think people will love it."
 
 ## Office, sound, look
-- [ ] O1 "better polish / experience for the office"
+- [x] (in the base) O1 "better polish / experience for the office"
 - [ ] O2 "sounds effects", "SFX need work"
 - [ ] O3 "old timey footage mode / filter / alternate appearance and gear / presentation for people that will play classic databases"
 

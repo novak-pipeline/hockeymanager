@@ -14,6 +14,7 @@
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { renderTemplate } from '@engine/story/contentEngine'
 import { pickStable, prosaicList } from '@engine/story/prose'
+import { spokenRank } from '@engine/league/tiers'
 
 export interface FiringFacts {
   teamName: string
@@ -122,12 +123,12 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
   const out: FiringLine[] = []
   const why = firingCase(f)
   const rankRun = f.ranks.length >= 2
-    ? prosaicList(f.ranks.map((r) => ordinal(r.rank)))
-    : now !== undefined ? `we finished ${ordinal(now)}` : 'we finished short again'
+    ? prosaicList(f.ranks.map((r) => ordinal(spokenRank(r.rank))))
+    : now !== undefined ? `we finished ${ordinal(spokenRank(now))}` : 'we finished short again'
   const slots: Record<string, string> = {
     rankRun: cap(rankRun),
-    rankNow: now !== undefined ? ordinal(now) : 'where we finished',
-    target: ordinal(f.targetRank),
+    rankNow: now !== undefined ? ordinal(spokenRank(now)) : 'where we finished',
+    target: ordinal(spokenRank(f.targetRank)),
     mandate: f.mandateText,
     streak: word(Math.min(f.missStreak, f.seasons)),
     streakCap: cap(word(Math.min(f.missStreak, f.seasons))),
@@ -138,7 +139,7 @@ export function firingLines(f: FiringFacts, key: string): FiringLine[] {
     planLength: word(f.plan?.length ?? 0),
     planLengthCap: cap(word(f.plan?.length ?? 0)),
     planYear: String(f.plan?.startYear ?? ''),
-    planBase: f.plan ? ordinal(f.plan.baseRank) : '',
+    planBase: f.plan ? ordinal(spokenRank(f.plan.baseRank)) : '',
   }
   const reason = pickStable(REASON_POOL, { why }, `${key}|why`)
   if (reason) out.push({ speakerId: 'owner', part: 'reason', text: renderTemplate(reason.text, slots) })

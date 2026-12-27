@@ -36,8 +36,11 @@ export function FantasyDraftScreen(props: {
   team: TeamInfo
   first: FantasyDraftView
   busy: boolean
+  /** Called with the draft after every act, so it can be kept. */
+  onStep: (v: FantasyDraftView) => void
   onDone: () => void
-  onBack: () => void
+  /** `kept`: picks were made, and the draft waits on the main menu. */
+  onBack: (kept: boolean) => void
 }): JSX.Element {
   useT()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -56,10 +59,8 @@ export function FantasyDraftScreen(props: {
   const mine = v.onClock?.teamId === v.userTeamId
   const locked = working || props.busy
 
-  const leave = async (): Promise<void> => {
-    if (v.picks.length === 0 || await askChoice({ title: t('fd.leaveTitle'), body: t('fd.leaveBody'), confirmLabel: t('fd.leave'), cancelLabel: t('fd.stay'), danger: true })) props.onBack()
-  }
-  useMenuNav(rootRef, { onBack: locked ? undefined : () => void leave(), enabled: !locked })
+  const leave = (): void => props.onBack(v.picks.length > 0 || v.queue.length > 0)
+  useMenuNav(rootRef, { onBack: locked ? undefined : leave, enabled: !locked })
 
   const act = async (...acts: FantasyAct[]): Promise<void> => {
     if (locked) return
@@ -70,6 +71,7 @@ export function FantasyDraftScreen(props: {
         if (res.type === 'error') { toast(res.message, 'error'); return }
         if (res.type !== 'fantasyDraft') return
         setV(res.draft)
+        props.onStep(res.draft)
         if (res.refused) { toast(t(`fd.no.${res.refused satisfies FantasyRefusal}` as MessageKey), 'error'); return }
       }
     } finally { setWorking(false) }
@@ -121,7 +123,7 @@ export function FantasyDraftScreen(props: {
     <div className="menu-root fd-root" ref={rootRef}>
       <MenuBackdrop scene="fe-board" tone="work" />
       <header className="fd-top">
-        <button className="mk-back" onClick={() => void leave()} disabled={locked} data-nav><Icon size={16}><Icons.Back /></Icon> {t('common.back')}</button>
+        <button className="mk-back" onClick={leave} disabled={locked} data-nav><Icon size={16}><Icons.Back /></Icon> {t('common.back')}</button>
         <h1 className="ms-title">{t('fd.title')}</h1>
         <div className="fd-clock" aria-live="polite">
           {v.onClock && now ? (

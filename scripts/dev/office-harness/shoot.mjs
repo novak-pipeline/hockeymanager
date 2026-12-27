@@ -1,5 +1,5 @@
 // Capture stills + a glide clip from the office harness, headless (no window on screen).
-//   node scripts/dev/office-harness/shoot.mjs --out=<dir> [--port=5181] [--w=1920] [--h=1080] [--fps=30] [--no-video] [--look=exposure=1.1,bake=1]
+//   node scripts/dev/office-harness/shoot.mjs --out=<dir> [--port=5181] [--w=1920] [--h=1080] [--fps=30] [--no-video] [--views=hero,tv] [--look=exposure=1.1,bake=1]
 // Stills -> <out>/office_<shot>.png ; clip frames -> <out>/frames/f_00000.png (encode with encode_clip.py).
 import { chromium } from 'playwright-core'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -28,7 +28,8 @@ const grab = async (file) => {
   const b64 = await page.evaluate(() => window.__office.grab().split(',')[1])
   await writeFile(file, Buffer.from(b64, 'base64'))
 }
-for (const s of ['hero', 'computer', 'phone', 'trophies', 'door', 'window', 'lounge']) {
+for (const s of (args.views || 'hero,computer,phone,trophies,door,board,tv,window,lounge').split(',')) {
+  if (!(await page.evaluate((v) => window.__office.viewer.hasShot(v), s))) continue
   await page.evaluate((s) => { window.__office.shot(s); window.__office.shot(s) }, s)
   await grab(`${out}/office_${s}.png`)
   console.log('still', s)
