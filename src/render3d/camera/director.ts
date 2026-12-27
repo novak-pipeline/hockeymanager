@@ -783,15 +783,22 @@ export class Director {
     // (the renderer's own shot of the scorer runs unbroken through his celebration and the hug, to 5.4 s)
     const [s1, s2, s3] = [GOAL_SHOTS.first, GOAL_SHOTS.second, GOAL_SHOTS.end]
     // (the ride along the bench has its place first; the shot before it runs right up to it: no blip of the wide camera between)
-    const ride = BENCH_RIDE.on ? this.benchRide(goal) : null
-    if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
-    // (his third: the hats, from the hug on; then him)
     const third = goal.third === true
+    const hatsAt = goal.t + (goal.side === 'home' ? BOWL_SHOT.from : s1)
+    const found = BENCH_RIDE.on ? this.benchRide(goal) : null
+    const ride = found && third && found.from < hatsAt + MIN_S ? null : found // (the hats come before the ride)
+    if (ride) put(ride.from, ride.to, { cam: 'ride', end: goal.end, x: ride.dir, z: 0, who: goal.scorer }, 'goal: along the bench with the scorer')
+    if (third) {
+      // his third: the hats. At home from the first wave on (the shot up into the crowd is so wide that nobody saw them fall), then him along
+      // his bench. With no such ride the hats stay: his eyes on the way off are a picture of the boards.
+      put(hatsAt, ride ? ride.from : goal.t + s3, { cam: 'hats', end: goal.end, x: 0, z: 0, ...(goal.side === 'away' ? { along: 1 } : {}) }, 'goal: a hat trick, the hats')
+      return
+    }
     if (goal.side === 'home') {
       const [from, to] = [goal.t + BOWL_SHOT.from, goal.t + BOWL_SHOT.to]
       put(from, to, { cam: 'bowl', end: goal.end, x: bowlX(goal.end, [0, 0.5, 1].map((u) => this.menAt(from + (to - from) * u))), z: 0, who: goal.scorer }, 'goal: up into the crowd') // (`who`: his name card stays up over it)
     }
-    put(goal.t + s1, ride && ride.from < goal.t + s2 + MIN_S ? ride.from : goal.t + s2, ...(third ? [{ cam: 'hats', end: goal.end, x: 0, z: 0, ...(goal.side === 'away' ? { along: 1 } : {}) }, 'goal: a hat trick, the hats'] as [DirectorView, string] : view(first, [s1, s2])))
-    if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(third ? 'scorer' : second, [s2, s3]))
+    put(goal.t + s1, ride && ride.from < goal.t + s2 + MIN_S ? ride.from : goal.t + s2, ...view(first, [s1, s2]))
+    if (P.goalShots > 1) put(goal.t + s2, goal.t + s3, ...view(second, [s2, s3]))
   }
 }

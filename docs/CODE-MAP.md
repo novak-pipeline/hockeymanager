@@ -487,7 +487,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardCollection.ts` (135) The All Careers binder (docs/CARD-PACKS.md): every card pulled in any career on this machine, kept in one file that no save owns. · CollectionCardIn, CollectionReport, CollectionCareer, CollectedCard, CardCollection, emptyCollection +3
 - `clubIdentity.ts` (138) Club identity spec: colours, character, crest and the three kits of a club, as plain DATA. · KitColour, StripeBand, ShoulderStyle, CollarStyle, NumberFont, SweaterPattern +7
 - `draft.ts` (123) — · DraftPick, DraftSelection, DraftState, DraftScoutReadRef, OffseasonStage, OffseasonState +1
-- `events.ts` (619) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +39
+- `events.ts` (622) — · GoalStrength, GameEventBase, FaceoffEvent, CarryEvent, PassKind, PassEvent +39
 - `geometry.ts` (25) Rink coordinate system shared by the engine and every renderer. · XY, Zone, RINK_LENGTH_FT, RINK_WIDTH_FT, RINK_ASPECT
 - `ids.ts` (28) Branded ID types. Nominal typing prevents passing a TeamId where a PlayerId is expected even though both are strings at runtime. · PlayerId, TeamId, LeagueId, GameId, SeasonId, asPlayerId +6
 - `index.ts` (17) Barrel for the domain model.
@@ -586,7 +586,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardMissions.ts` (120) Collection missions for the card binder (docs/CARD-PACKS.md): goals the collection fills in on its own as packs arrive. · MissionMan, MissionWorld, MissionReward, MissionDef, CUP_MEN, missionList +2
 - `cardPacks.ts` (537) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +34
 - `cardWorld.ts` (569) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, bankedStature +2
-- `career.ts` (59114) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (59192) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (491) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `consequenceWords.ts` (228) The words on the consequences layer (docs/CONSEQUENCES.md): a burned rival GM's price, the AGM's warning after a lopsided deal, revenge-game… · GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL +10
@@ -706,11 +706,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/highlights
 
 - `captions.ts` (193) The words on a highlight: one caption per moment, in the voice of the league's highlights account (terse, the fact first, the clock and the final… · CaptionNames, clockPhrase, finalLine, captionFor, top5Line, top5Body
-- `desk.ts` (209) THE HIGHLIGHTS DESK — what the career keeps between a game and the clip somebody opens days later. · DESK_LIMITS, TOP5_EVERY_DAYS, HIGHLIGHT_DAILY_CAP, DeskGame, DeskTape, HighlightDeskState +15
-- `moments.ts` (248) HIGHLIGHT MOMENTS — what from tonight's games is worth a clip, and how much. · MomentKind, MOMENT_BASE, BONUS, DAILY_FLOOR, USER_FLOOR, TOP5_SIZE +6
+- `desk.ts` (211) THE HIGHLIGHTS DESK — what the career keeps between a game and the clip somebody opens days later. · DESK_LIMITS, TOP5_EVERY_DAYS, HIGHLIGHT_DAILY_CAP, DeskGame, DeskTape, HighlightDeskState +15
+- `moments.ts` (265) HIGHLIGHT MOMENTS — what from tonight's games is worth a clip, and how much. · MomentKind, MOMENT_BASE, BONUS, DAILY_FLOOR, USER_FLOOR, TOP5_SIZE +7
+- `parts.ts` (216) A CLIP IN PARTS: a hat trick is shown as all of the man's goals, one after the other, and the hats after the third. · ClipPart, PART, Cut, cutGoal, playOn, GoalTape +8
 - `prospects.ts` (107) The draft class on tape: goals scored by the public board's top-ranked draft prospects in their own leagues (the junior and European games the world… · PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, ProspectGameContext, prospectGoals +1
-- `reenact.ts` (281) RE-ENACTMENT — tape for a moment no camera saw. · RE_SCORING, RE_SCORING_D, RE_SCORING_OTHERS, RE_MAX_TRIES, RE_LOAD_FROM, RE_STRETCH_S +5
-- `tape.ts` (112) Highlight tape: the few seconds of a stream a clip shows, cut on a clock that starts at 0, with everything the picture needs (names, numbers, hands,… · TAPE_WINDOW, TapeTeam, HighlightClip, cutTape, menOnTape, tapeHasPicture
+- `reenact.ts` (283) RE-ENACTMENT — tape for a moment no camera saw. · RE_SCORING, RE_SCORING_D, RE_SCORING_OTHERS, RE_MAX_TRIES, RE_LOAD_FROM, RE_STRETCH_S +5
+- `tape.ts` (116) Highlight tape: the few seconds of a stream a clip shows, cut on a clock that starts at 0, with everything the picture needs (names, numbers, hands,… · TAPE_WINDOW, TapeTeam, HighlightClip, cutTape, menOnTape, tapeHasPicture
 
 ## src/engine
 
@@ -989,16 +990,18 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `commentary.ts` (544) Pure, node-testable commentary generator. · CommentaryLine, clockStr, ShotOutcome, shotOutcome, generateCommentary
 - `eventCursor.ts` (114) A monotonic read head over a GameStream. · TimedEvent, EventCursor
-- `highlights.ts` (221) Highlight reel builder. · HighlightSegment, HighlightMode, buildHighlights, selectMode, BIG_SAVE_DANGER, BIG_HIT_FORCE +2
+- `hats.ts` (246) HATS ON THE ICE: a man's third goal of the night, and the building throws its hats. · HATS, HatTrick, Hat, HAT_CLOTH, HATS_VIEW_S, hatTricks +5
+- `hats2d.ts` (28) The hats of a hat trick on the 2D rink, seen from above: the ones lying there under the men, the ones in the air over them. · drawHats
+- `highlights.ts` (238) Highlight reel builder. · HighlightSegment, HighlightMode, buildHighlights, selectMode, HATS_SHOWN_S, thirdGoals +4
 - `index.ts` (10) Barrel for the 2D renderer.
 - `labelLayout.ts` (76) Screen-space name-label de-confliction, shared by both renderers (3D E1 / F-18, 2D F-21). · LabelRequest, PlacedLabel, defaultAlternatives, layoutLabels
 - `liveBoxScore.ts` (349) A box score that fills in as the game runs. · LiveSkaterLine, LiveGoalieLine, LiveTeamBox, LiveBoxScore, LiveBoxScoreBuilder
 - `playByPlay.ts` (225) Play-by-play feed — the gamesheet voice, not the broadcast voice. · PlayWeight, PlayByPlayEntry, periodLabel, buildPlayByPlay
-- `playbackDirector.ts` (281) playbackDirector.ts — Pure, node-testable speed-plan generator for the condensed broadcast watch experience. · PENALTY_STOPPAGE_SHOWN_S, GOAL_STOPPAGE_SHOWN_S, PRE_DROP_S, SKIP_SPEED, SpeedSegment, planFor +4
+- `playbackDirector.ts` (290) playbackDirector.ts — Pure, node-testable speed-plan generator for the condensed broadcast watch experience. · PENALTY_STOPPAGE_SHOWN_S, GOAL_STOPPAGE_SHOWN_S, PRE_DROP_S, SKIP_SPEED, SpeedSegment, planFor +4
 - `rendererContract.ts` (102) — · RinkColors, TeamKitArt, PlayerLabel, PlayerLabels, MatchView, MatchRenderer
-- `rinkRenderer.ts` (443) PixiJS 2D rink renderer (build step #4 — "this proves it's fun"). · RinkRenderer
+- `rinkRenderer.ts` (458) PixiJS 2D rink renderer (build step #4 — "this proves it's fun"). · RinkRenderer
 - `shotSpotWords.ts` (60) Words for where a shot went on the net (WORK-QUEUE W, 2026-12-22): the agent engine names the spot of every shot on goal (`ShotSpot`, from the… · SPOT_LABEL, SAVE_LABEL, GOAL_SPOT_CALL, SAVE_HELD, SAVE_LOOSE
-- `timeline.ts` (657) Playback model for a watched game (build step #4, the renderer half). · absTime, periodBases, PosSnapshot, ClockLabel, MatchTimeline
+- `timeline.ts` (662) Playback model for a watched game (build step #4, the renderer half). · absTime, periodBases, PosSnapshot, ClockLabel, MatchTimeline
 
 ## src/render2d/faces
 
@@ -1015,7 +1018,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render2d/playback
 
-- `clip.ts` (118) A saved replay: the few seconds of the game stream it shows, with everything the picture needs (names, numbers, hands, kits, the camera). · CLIP_VERSION, CLIP_PAD_S, CLIP_MAX_S, CLIP_MIN_S, ClipCamera, ClipTeam +6
+- `clip.ts` (147) A saved replay: the few seconds of the game stream it shows, with everything the picture needs (names, numbers, hands, kits, the camera). · CLIP_VERSION, CLIP_PAD_S, CLIP_MAX_S, CLIP_MIN_S, ClipCamera, ClipTeam +8
 - `marks.ts` (190) The playback bar's events and its axis (owner, 2026-12-15: "go back to events, but they're only revealed when you watch them for the first time so… · MarkKind, PlaybackMark, isMinor, MARK, playbackMarks, revealed +4
 
 ## src/render3d
@@ -1090,6 +1093,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `gripState.ts` (246) Stick grips: how a skater holds his stick, chosen from what the SIM says he is doing (never invented), and blended so a grip never pops. · GRIP_STATES, GripState, GripWeights, GripContext, ONE_HAND_SPEED, chooseGrip +13
 - `gripTruth.ts` (111) Grip truth: how a DRAWN skater is holding his stick, measured from the posed bones (never from what the code meant to do). · GripSample, LANCE, BLADE_OFF_ICE_FT, isOneHanded, isLance, measureGrip
 - `handSkin.ts` (58) Skin for bare hands seen close (a fight): grain, tendons, knuckles, nails and an uneven tone, reckoned from the hand's own shape, no pictures. · handSkin
+- `hatRain.ts` (136) The hats of a hat trick, drawn: caps and toques in one instanced draw, each with its own soft shade on the ice under it. · hatGeometry, HatRain
 - `hitBody.ts` (236) A body check read from the broadcast camera (docs/PHYSICS-HITS.md "Reading from the broadcast camera"): what the two trunks do, over the clips and… · HIT_BODY, HitBeat, MEET, meetShare, meetTime, HitBend +11
 - `hitPhysics.ts` (1207) Physics hit reactions (Rapier, WASM, visual only). · RAGDOLL_MAX, RAGDOLL_HZ, VISUAL_OFFSET_MAX_FT, FALL_TETHER_FT, BLEND_OUT_S, GATHER_S +6
 - `holdCost.ts` (81) What a glove's hold on the shaft costs the arm: the wrist's bend and twist, a wrist out of reach, an arm folded shut. · HoldRules, GLOVE, gloveAt, holdCost
@@ -1145,7 +1149,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (11411) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (11465) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1192,9 +1196,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clearLine.ts` (159) A clear line to the man (or the puck) a close shot is about: who stands between the lens and him, which side to stand on so nobody does, and a slow… · Spot, Mover, inTheWay, NEAR_LENS, nearLens, behindHim +4
 - `comingHome.ts` (59) The scorer on his way to his bench after the hug: a long lens standing by the boards at the bench side, ahead of him, so he comes to it with his… · COMING_HOME, comingStand, comingFov
 - `cuts.ts` (257) W3 S7 — DIRECTOR CUTS, at stoppages only (W3-DESIGN item 7; SPEC §7.4). · CutKind, CameraCutRequest, CameraCutConsumer, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, closeUpPose +12
-- `director.ts` (796) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +13
-- `directorCams.ts` (479) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, clearSide +25
-- `directorRead.ts` (295) What the Director camera knows about the game before it plans a shot (director.ts): the rushes, the spells in one end, the shots, the draws, the… · Side, End, ReadShot, Rush, Spell, Carry +7
+- `director.ts` (805) THE DIRECTOR CAMERA (owner, 2026-12-15: "Director camera where the game can change between camera styles dynamically to make it a fun viewing… · DirectorPace, DIRECTOR_PACES, REF_EYES, LINESMAN_EYES, DirectorView, DirectorShot +13
+- `directorCams.ts` (492) The Director camera's own stands (director.ts picks them, rink3dRenderer draws them): high over the end boards, behind the rush, down on the ice at… · StandKind, StandInput, ENDZONE, CHASE, lowDotPose, clearSide +27
+- `directorRead.ts` (297) What the Director camera knows about the game before it plans a shot (director.ts): the rushes, the spells in one end, the shots, the draws, the… · Side, End, ReadShot, Rush, Spell, Carry +7
 - `helmet.ts` (124) The helmet camera: the game from one man's eyes (owner, 2026-12-15: "select a player and it's like first person"). · HELMET, HelmetInput, HelmetCamera
 - `limits.ts` (80) W3 S7 camera behaviour: a limited follower (docs/fm-study/SPEC.md §7, W3-DESIGN item 7). · AxisLimits, Axis, axisAt, AXIS_SUBSTEP, axisStep
 - `markFade.ts` (20) The yellow rings (under the puck carrier, round the puck) are a help from the wide camera and nothing but "game" in a close shot: how much of them… · manShare, MARK_FADE, markFade
@@ -1386,14 +1390,15 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `ClipPanel.tsx` (73) Save a replay: what it is called, how much of it, and the camera it opens on. · ClipDraft, clipDraftOf, ClipPanel
 - `EventList.tsx` (36) Highlights so far: everything the bar has revealed, newest first, and the way to My Replays. · EventList
-- `HighlightPlayer.tsx` (183) Highlights in the Feed: the clip player. · HighlightAsk, useHighlights, HighlightsHost
+- `HighlightPlayer.tsx` (184) Highlights in the Feed: the clip player. · HighlightAsk, useHighlights, HighlightsHost
 - `InlineClips.tsx` (292) Inline highlight video in The Feed: clips play in the timeline as you scroll, like a social feed, no pop-up. · posterOf, InlineFeed, InlineFeedProvider, useInlineFeed, InlineClip
 - `MarkIcon.tsx` (44) The playback bar's hockey glyphs: our own line drawings on a 24 grid, one colour (currentColor). · MarkIcon
-- `MyReplays.tsx` (293) My Replays: every saved replay on this machine, whatever career it came from. · CLIP_CAMERAS, HelmetMan, HelmetOptions, MyReplaysHost
+- `MyReplays.tsx` (338) My Replays: every saved replay on this machine, whatever career it came from. · CLIP_CAMERAS, HelmetMan, HelmetOptions, MyReplaysHost
 - `PlaybackBar.tsx` (225) The match's playback bar: a thin line with the night's events on it, revealed as they are watched, and one row of controls under it. · PlaybackBarProps, PlaybackBar, BarButton, BarMenu, BarChoice
 - `VolumeControl.tsx` (45) Sound from inside a watched game: mute and master on the bar, crowd and effects a click away. · VolumeControl
-- `clipStage.ts` (229) A highlight clip on a renderer: the full player builds one per clip it shows, The Feed's inline video keeps ONE and moves it from post to post (a… · clipArt, ClipStage
+- `clipStage.ts` (304) A highlight clip on a renderer: the full player builds one per clip it shows, The Feed's inline video keeps ONE and moves it from post to post (a… · clipArt, reelWords, ClipStage
 - `markText.ts` (36) What a mark says when you point at it: the sheet's facts, no sentences. · periodName, surname, markText
+- `reel.ts` (87) A clip in parts (engine/highlights/parts.ts) on a renderer: which part is on, its score and clock in a corner, and the short wipe from one to the… · ReelLook, PartReel
 
 ## src/renderer/dev
 
@@ -1412,14 +1417,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `columns.ts` (115) Table column heads: the shared stat/column vocabulary, keyed by the English head a table declares (`col('GP')` → t('col.gp')), so every sortable… · columnKey, col
 - `continueLabel.ts` (85) The Continue button's label: the engine composes it in English (career.ts dashboard `continueLabel`, matched verbatim by beatGates), so the renderer… · localizeContinueLabel
-- `cs.ts` (1783) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
-- `de.ts` (1790) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
-- `en.ts` (1791) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
-- `fi.ts` (1783) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
-- `fr.ts` (1782) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
+- `cs.ts` (1785) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
+- `de.ts` (1792) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
+- `en.ts` (1793) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
+- `fi.ts` (1785) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
+- `fr.ts` (1784) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
 - `index.ts` (203) I18N — the in-house translation layer (no dependency). · PluralForms, Message, Messages, PartialMessages, Lang, LanguageInfo +15
-- `ru.ts` (1783) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
-- `sv.ts` (1782) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
+- `ru.ts` (1785) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
+- `sv.ts` (1784) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
 
 ## src/renderer/lib
 
@@ -1459,7 +1464,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playerSearchFilters.ts` (324) Recruitment → Search: the filter state, its translation into a worker query, the need → search mapping behind "See more" on the needs board, the… · ContractKey, SortKey, AttrRule, SearchFilters, DEFAULT_FILTERS, num +19
 - `press.ts` (172) Renderer-side press corps bridge and press pump. · PressApi, HockeyBridgeWithPress, getPressSettings, setPressSettings, pollPress
 - `ratingHelp.ts` (120) Rating help: what each player attribute does in the sim and what moves it, for the tooltips on every rating (HelpTip in components/HelpTip.tsx). · FOCUS_OF, FAST, attributeKeyOf, HELP_ATTRIBUTE_KEYS, HELP_RADAR_KEYS, RatingHelp +2
-- `replays.ts` (88) My Replays, renderer side: building a replay from the game being watched, and the bridge to its file (src/main/replays.ts). · replayBridge, ClipAsk, buildReplay, saveReplay, listReplays, readReplay +1
+- `replays.ts` (121) My Replays, renderer side: building a replay from the game being watched, and the bridge to its file (src/main/replays.ts). · replayBridge, ClipAsk, buildReplay, saveReplay, listReplays, readReplay +1
 - `saveRecovery.ts` (55) Save recovery (docs/STEAM-DECK.md §3): telling a damaged save from any other load failure, and finding the newest autosave that still opens so the… · DAMAGED_PREFIX, isAutosaveSlot, isDamagedError, RecoveryEntry, Recovery, findRecovery
 - `saves.ts` (220) Renderer-side save helpers. · AUTOSAVE_KEEP_DEFAULT, AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep, SaveHeader, SaveRecord +9
 - `scatterNames.ts` (41) Where the names go on a scatter chart: each is tried beside, above and below its dot, biggest players first, and a name that would touch a dot,… · ScatterDot, ScatterBox, ScatterName, placeScatterNames
@@ -1558,4 +1563,4 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `client.ts` (1472) — · WorkerLike, WorkerCrash, SimClient
 - `protocol.ts` (1053) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
-- `sim.worker.ts` (1221) / <reference lib="webworker" />
+- `sim.worker.ts` (1227) / <reference lib="webworker" />

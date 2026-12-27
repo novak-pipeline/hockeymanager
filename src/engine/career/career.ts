@@ -8305,9 +8305,9 @@ export class Career {
       const dressed = (l: Lines): PlayerId[] => [...new Set([...l.forwards.flat(), ...l.defensePairs.flat(), ...l.goalies].filter(Boolean))]
       const menH = dressed(g.home), menA = dressed(g.away)
       const thatNight = (t: Team, mine: PlayerId[], theirs: PlayerId[]): PlayerId[] => [...new Set([...mine, ...t.roster.filter((x) => !theirs.includes(x))])]
-      const again = (w: ReenactWant, id: string): Reenacted | null =>
+      const again = (w: ReenactWant, id: string, loadFrom?: number): Reenacted | null =>
         reenact({ ...home, lines: g.home, roster: thatNight(home, menH, menA) }, { ...away, lines: g.away, roster: thatNight(away, menA, menH) }, this.resolve, w, {
-          seed: deriveSeed(this.seed, stableSeed(id)), goalies, playoff: g.playoff,
+          seed: deriveSeed(this.seed, stableSeed(id)), goalies, playoff: g.playoff, ...(loadFrom === undefined ? {} : { loadFrom }),
         })
       if (m.goals && want.kind === 'goal') {
         // a hat trick: each of his goals from its own line on the sheet; one that will not come is left out
@@ -8315,7 +8315,7 @@ export class Career {
         for (const x of m.goals) {
           const key = `${m.id}:${x.n}`
           if (this.hatCuts.has(key)) continue
-          const r = again({ ...base, period: x.period, strength: x.strength, assists: x.assists }, key)
+          const r = again({ ...base, period: x.period, strength: x.strength, assists: x.assists }, key, 0) // (help from the first try: three to wait for, and it took a third of the tries: 82 against 225 for 16 goals)
           this.hatCuts.set(key, r && { n: x.n, ...cutGoal(r.stream, r.at, x.n, { hats: x.n === 3, sheet: x }), ...(r.fromPoint ? { fromPoint: true } : {}) })
           if (oneGoal) return null
         }

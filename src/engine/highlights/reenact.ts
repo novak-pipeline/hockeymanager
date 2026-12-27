@@ -155,7 +155,7 @@ export function reenact(
   away: Team,
   resolve: (id: PlayerId) => Player,
   want: ReenactWant,
-  opts: { seed: number; goalies?: { home?: string; away?: string }; maxTries?: number; playoff?: boolean },
+  opts: { seed: number; goalies?: { home?: string; away?: string }; maxTries?: number; playoff?: boolean; /** Help a forward's finish from this try on (RE_LOAD_FROM). */ loadFrom?: number },
 ): Reenacted | null {
   const sheet = want.kind === 'goal' ? [want.scorer, ...(want.assists ?? [])] : []
   const h0 = withGoalie(home, opts.goalies?.home)
@@ -172,7 +172,7 @@ export function reenact(
   const tries = opts.maxTries ?? RE_MAX_TRIES
   let fallback: { stream: GameStream; hit: NonNullable<ReturnType<typeof findMatch>>; k: number } | null = null
   for (let k = 0; k < tries; k++) {
-    const loaded = want.kind === 'goal' && (scorerIsD || k >= RE_LOAD_FROM)
+    const loaded = want.kind === 'goal' && (scorerIsD || k >= (opts.loadFrom ?? RE_LOAD_FROM))
     const ctx: Ctx = {
       rng: new Rng(deriveSeed(opts.seed, 0x7e5, k)),
       stream: [],

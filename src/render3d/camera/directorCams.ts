@@ -109,7 +109,7 @@ export function bowlPose(end: 1 | -1, x = 0): CamPose {
  * A hat trick (render2d/hats.ts): from high on the near side of centre, over his end of the ice to the far stands, so that the hats
  * are seen leaving the seats, against the glass and coming down on the white; a slow push in, no turn. `few` (the visitors' man): closer.
  */
-export const HATS_SHOT = { x: 14, y: 31, z: -72, look: { x: 62, y: 3, z: 6 }, fov: 40, few: 32, push: 5, inS: 6 } as const
+export const HATS_SHOT = { x: 14, y: 31, z: -72, look: { x: 62, y: 0, z: 2 }, fov: 37, few: 32, push: 5, inS: 6 } as const
 export function hatsPose(end: 1 | -1, few: boolean, s: number): CamPose {
   const H = HATS_SHOT
   const u = Math.max(0, Math.min(1, s / H.inS))
