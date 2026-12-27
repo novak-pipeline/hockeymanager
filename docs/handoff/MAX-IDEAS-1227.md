@@ -4,9 +4,9 @@ Max: "new ideas to add to the list and work on overnight". The words below are M
 is in the team base and measured. A thing Max reported as wrong goes before a new thing.
 
 ## Reported wrong (first)
-- [ ] L1 "i got a message about who won the draft lottery before i even started the draft lottery event."
-- [ ] L2 "also the team that won had traded away their pick to me so it should be me (from that team)."
-- [ ] L3 "the board extended my contract without even talking to me or giving the player the option to decline or negotiate their contract"
+- [x] (in the base) L1 "i got a message about who won the draft lottery before i even started the draft lottery event."
+- [x] (in the base) L2 "also the team that won had traded away their pick to me so it should be me (from that team)."
+- [x] (in the base) L3 "the board extended my contract without even talking to me or giving the player the option to decline or negotiate their contract"
   (the mail: "The board has extended your contract: 3 more years at $2.3 million a season. Your clauses carry over.")
 - [x] C1 (in the base) "Card value shouldn't go down if a player declines over time" (Crosby 2028-29 Silver Holo: 69, was 230 the day it was printed).
   "especially if they had a great career, it should be based on their career (how much they won, points)"
@@ -14,8 +14,8 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - [ ] H1 "Hall of fame, history, actual historical stats from this database, information, and the bio writing all needs work"
 
 ## Money and people
-- [ ] L4 "if a team wins a cup players will expect a bit more money (within reason) next contract. winning should raise players market value a bit"
-- [ ] L5 "player that plans on retiring reach out to you first, with option to give them a job but its not guaranteed they will want one in retirement"
+- [x] (in the base) L4 "if a team wins a cup players will expect a bit more money (within reason) next contract. winning should raise players market value a bit"
+- [x] (in the base) L5 "player that plans on retiring reach out to you first, with option to give them a job but its not guaranteed they will want one in retirement"
 - [ ] T1 "phone call / texting revamp"
 
 ## Playoffs and the Cup
