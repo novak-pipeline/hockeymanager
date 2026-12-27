@@ -5116,6 +5116,8 @@ export interface CareerSnapshot {
    *  board since the coach last built it): in 'coach' mode they are rebuilt
    *  weekly with every other club's. Optional/additive; absent → !gmBoard. */
   coachOwnsLines?: boolean
+  /** The special-teams units have a centre and no three defencemen (specialUnits.ts); absent on saves from before 2026-12-27. */
+  unitsShaped?: boolean
   /** The mood desk: reactions waiting for a word, last game's board and letters
    *  (moodDesk.ts). Optional/additive. */
   moodDesk?: import('./moodDesk').MoodDeskState
