@@ -4,12 +4,14 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import { Career } from './career'
+import { Career, buildTeamList } from './career'
 
 describe('the playoff calendar', () => {
   it('plays every other night, with two days off before a new round', () => {
     const data = generateLeague({ seed: 5, teamCount: 16 })
-    const career = new Career(data, 5, data.league.teams[0])
+    // (the strongest club: the check needs one that is in the playoffs, whatever the dice of the season)
+    const best = buildTeamList(data).sort((a, b) => b.strength - a.strength)[0]!.teamId
+    const career = new Career(data, 5, data.league.teams.find((t) => t === best)!)
     while (career.advanceDay()) { /* the regular season */ }
     expect(career.getDashboard().phase).toBe('playoffs')
     const c = career as unknown as { currentDay: number }

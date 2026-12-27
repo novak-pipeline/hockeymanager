@@ -1578,10 +1578,11 @@ export function MatchViewer(props: {
     const a = game.after, r = renderer3dRef.current
     if (!a || !r || afterRef.current !== 'no') return false
     const c = matchColours(game), won = a.winner === 'home' ? game.homeColors : game.awayColors
-    const show = r.planAfterShow({
+    let show: ReturnType<Rink3dRenderer['planAfterShow']> = null
+    try { show = r.planAfterShow({
       winner: a.winner, dressed: a.dressed, captains: a.captains, seed: stableSeed(bctx.gameKey), colours: { home: [c.home as number], away: [c.away as number], [a.winner]: [won.primary, won.secondary, 0xf4f5f7] },
       ...(a.cup ? { cup: { ours: a.cup.ours, lap: a.cup.lap.map((m) => m.id), ...(a.cup.mvp ? { mvp: a.cup.mvp } : {}) } } : {}),
-    })
+    }) } catch (e) { console.error('the scenes after the game could not be planned:', e) }
     if (!show) return false
     afterRef.current = 'on'
     clearBroadcast()
@@ -1589,7 +1590,7 @@ export function MatchViewer(props: {
     showDeskRef.current = { desk: new ShowDesk(afterCards(a, show.parts, { home: game.homeName, away: game.awayName })), end: () => { showDeskRef.current = null } }
     setPhase('after')
     r.setSpeed(1)
-    r.startAfterShow(show)
+    try { r.startAfterShow(show) } catch (e) { r.dropShow(e) }
     if (a.cup) void client?.markCupNightSeen().catch(() => undefined)
     return true
   }
@@ -1646,7 +1647,8 @@ export function MatchViewer(props: {
   /** The 3D view runs its show behind the graphics (render3d/pregame); the 2D view has none and only shows its cards. */
   function startShow(show: NonNullable<BroadcastPlan['show']>): void {
     const r = renderer3dRef.current
-    if (r) r.startPregame(r.planPregame(showTerms(show)))
+    // (a show that cannot start is left out: the cards run, then the puck drops)
+    if (r) try { r.startPregame(r.planPregame(showTerms(show))) } catch (e) { r.dropShow(e) }
   }
   function showTerms(show: NonNullable<BroadcastPlan['show']>): Parameters<Rink3dRenderer['planPregame']>[0] {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
