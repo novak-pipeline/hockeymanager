@@ -19898,6 +19898,8 @@ export class Career {
       const club = t ? this.nhlClubFor(t) : null
       if (club) this.clubStatus.retiredFrom.push([id as string, club])
     }
+    // His club says it with the retirement, not weeks later when the books close.
+    this.retireLegendNumbers()
 
     // A retiree's next job is his own business and the hiring club's: the GM
     // offers from the profile or the Job Market, AI clubs hire on July 1.
@@ -43882,11 +43884,12 @@ export class Career {
   }
 
   /** Legends (and the longest-serving icons) who retired from their club get
-   *  their number retired there, with a ceremony at next season's home opener. */
-  private retireLegendNumbers(): void {
+   *  their number retired there, with a ceremony at next season's home opener.
+   *  `only`: just this club's. */
+  private retireLegendNumbers(only?: TeamId): void {
     const retiredFrom = new Map(this.clubStatus.retiredFrom)
     for (const r of this.clubStatus.records) {
-      if (r.historical || r.numberRetired !== undefined) continue
+      if (r.historical || r.numberRetired !== undefined || (only && r.teamId !== (only as string))) continue
       if (!(r.tier === 'legend' || (r.tier === 'icon' && r.seasons >= 10))) continue
       const p = this.data.players.get(asPlayerId(r.playerId))
       if (!p || p.retiredYear === undefined || p.jerseyNumber === undefined) continue
@@ -43905,7 +43908,7 @@ export class Career {
       r.numberRetired = num
       this.clubStatus.ceremonies.push({ teamId: r.teamId, year: ceremonyYear, number: num, name: p.name, playerId: r.playerId })
       const own = r.teamId === (this.userTeamId as string)
-      const { headline, body } = numberRetirementNews(r, team.name, num, ceremonyYear)
+      const { headline, body } = numberRetirementNews(this.withLastSeason(r, p), team.name, num, ceremonyYear)
       this.pushNews(own ? 'milestone' : 'league', headline, body, {
         teamId: r.teamId, playerId: r.playerId, ...(own ? {} : { digest: true as const }),
       })
@@ -43914,6 +43917,18 @@ export class Career {
         headline: `${team.abbreviation} retire No. ${num} for ${p.name}`,
         userInvolved: own,
       })
+    }
+  }
+
+  /** His club record with the season just played on it: the books only take it in at the rollover. */
+  private withLastSeason(r: ClubStatusRecord, p: Player): ClubStatusRecord {
+    const gp = this.gp.get(p.id) ?? 0
+    if (gp === 0 || r.lastYear >= this.year) return r
+    const t = this.totals.get(p.id)
+    const goals = t?.goals ?? 0, assists = t?.assists ?? 0
+    return {
+      ...r, seasons: r.seasons + 1, lastYear: this.year, games: r.games + gp, goals: r.goals + goals, assists: r.assists + assists,
+      points: r.points + goals + assists, wins: r.wins + (this.goalieWins.get(p.id) ?? 0), shutouts: r.shutouts + (this.shutouts.get(p.id) ?? 0),
     }
   }
 
@@ -61038,6 +61053,8 @@ ${owner}`, {
     // its history, and a current one refreshes each story line to today's copy.
     // Tiers only ever rise, and nothing is announced.
     career.evaluateClubStatusNow(true)
+    // A summer saved before clubs retired a number with the retirement: yours says it now.
+    if (career.phase === 'offseason') career.retireLegendNumbers(career.userTeamId)
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
     if (!snapshot.juniorCampRule) career.repairSignedJuniors()

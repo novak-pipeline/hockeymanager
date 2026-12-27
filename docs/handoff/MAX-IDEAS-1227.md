@@ -85,3 +85,4 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - "and we need work on retired players transitioning to staff": running (agent a6786d, docs/handoff/RETIREES-TO-STAFF.md).
 - The doubled pick: the save's draft was run (autosave 14:57) before the heal could go in, so the extra picks were used. Nothing to heal any more.
 - 2025-26 season for the mod: numbers fetched (K:/nhl-data/landings-2026-12), scripts/dev/mod-refresh/history2025.py writes it; ready in K:/nhl-data/mod-2025/database.json, goes in after a check in the game.
+- "crosby retired but i didnt see the penguins retire his number": the club waited for the rollover to say it. It now comes with the retirement (and on loading a summer save), his last season in the numbers; banner at the home opener as before.
