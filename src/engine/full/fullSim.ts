@@ -648,8 +648,8 @@ export function pickAssists(rng: Rng, skaters: RSkater[], scorerId: PlayerId): P
  * always, even when a defenceman on the unit has a better faceoff rating (which
  * happens with synthesized/imported ratings). Prefer an actual centreman (the
  * best faceoff man among them if a line dresses two), then whoever sits in the
- * centre slot, and only as a last resort the best faceoff man on the ice
- * (special-teams / OT units may not have a natural centre out there).
+ * centre slot if he is a forward, then the best faceoff man among the forwards;
+ * a defenceman only when there is no forward out there at all.
  */
 export function takerIdxOf(unit: Unit): number {
   let best = -1
@@ -662,11 +662,12 @@ export function takerIdxOf(unit: Unit): number {
       best = i
   }
   if (best >= 0) return best
+  const fwd = (i: number): boolean => unit.skaters[i]?.player.position !== 'D'
   const centreSlot = unit.slots.indexOf(1)
-  if (centreSlot >= 0) return centreSlot
+  if (centreSlot >= 0 && centreSlot < unit.skaters.length && fwd(centreSlot)) return centreSlot
   best = 0
   for (let i = 1; i < unit.skaters.length; i++) {
-    if (unit.skaters[i].player.composites.faceoffWin > unit.skaters[best].player.composites.faceoffWin)
+    if (fwd(i) !== fwd(best) ? fwd(i) : unit.skaters[i].player.composites.faceoffWin > unit.skaters[best].player.composites.faceoffWin)
       best = i
   }
   return best

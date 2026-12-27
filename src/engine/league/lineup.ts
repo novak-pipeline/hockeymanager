@@ -23,6 +23,7 @@ import type { StaffMember } from '@engine/league/staff'
 import { Rng } from '@engine/shared/rng'
 import { CHECKER_ROLES, isFinisher, lineRoleOf, lineSynergy } from '@engine/league/archetypes'
 import { systemFitMultiplier } from '@engine/league/systemFit'
+import { buildUnits, repairUnits } from '@engine/league/specialUnits'
 
 const FORWARD_LINE_COUNT = 4
 /** Overall points a lower-line man must beat the best healthy scratch by to move up into a hole (repairLines). */
@@ -370,54 +371,12 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>, fit: (p:
     changed = true
   }
 
-  // Special teams: rebuild whole groups when any unit is invalid. PP takes the
-  // best offensive skaters, PK the best defensive-zone skaters; the second unit
-  // tops up from the best remaining when the healthy roster runs short.
-  const isHealthySkaterId = (id: PlayerId): boolean => {
-    const p = get(id)
-    return !!p && p.position !== 'G' && fit(p)
-  }
-  const unitInvalid = (unit: PlayerId[] | undefined, size: number): boolean =>
-    !unit ||
-    unit.length !== size ||
-    new Set(unit).size !== size ||
-    unit.some((id) => !isHealthySkaterId(id))
-
-  const rebuildUnits = (size: number, score: (p: Player) => number): PlayerId[][] => {
-    const ranked = healthySkaters.slice().sort((a, b) => score(b) - score(a) || cmpId(a, b))
-    const first = ranked.slice(0, size).map((p) => p.id)
-    const second = ranked.slice(size, size * 2).map((p) => p.id)
-    for (const p of ranked) {
-      if (second.length >= size) break
-      if (!second.includes(p.id)) second.push(p.id)
-    }
-    return [first, second]
-  }
-
-  const unitsEqual = (a: PlayerId[][], b: PlayerId[][]): boolean =>
-    a.length === b.length &&
-    a.every((u, i) => u.length === b[i].length && u.every((id, j) => id === b[i][j]))
-
-  if (
-    lines.powerPlayUnits.length !== SPECIAL_UNIT_COUNT ||
-    lines.powerPlayUnits.some((u) => unitInvalid(u, PP_UNIT_SIZE))
-  ) {
-    const rebuilt = rebuildUnits(PP_UNIT_SIZE, (p) => p.composites.scoring + p.composites.playmaking)
-    if (!unitsEqual(lines.powerPlayUnits, rebuilt)) {
-      lines.powerPlayUnits = rebuilt
-      changed = true
-    }
-  }
-  if (
-    lines.penaltyKillUnits.length !== SPECIAL_UNIT_COUNT ||
-    lines.penaltyKillUnits.some((u) => unitInvalid(u, PK_UNIT_SIZE))
-  ) {
-    const rebuilt = rebuildUnits(PK_UNIT_SIZE, (p) => p.composites.defensiveZone)
-    if (!unitsEqual(lines.penaltyKillUnits, rebuilt)) {
-      lines.penaltyKillUnits = rebuilt
-      changed = true
-    }
-  }
+  // Special teams: from the men dressed (a man out of the lines takes no power-play shift either), each hole filled
+  // like for like (specialUnits.ts).
+  const dressedIds = new Set<PlayerId>([...lines.forwards.flat(), ...lines.defensePairs.flat()])
+  const dressed = healthySkaters.filter((p) => dressedIds.has(p.id))
+  if (repairUnits(lines, 'pp', dressed.length >= PP_UNIT_SIZE ? dressed : healthySkaters, players)) changed = true
+  if (repairUnits(lines, 'pk', dressed.length >= PK_UNIT_SIZE ? dressed : healthySkaters, players)) changed = true
 
   return changed
 }
@@ -682,36 +641,14 @@ export function coachSetLineup(args: {
     dressedGoalies[1]?.id ?? dressedGoalies[0]?.id ?? asPlayerId(''),
   ]
 
-  // Special teams: PP takes top scorers, PK takes top defensive skaters
   const allDressedSkaters = [...dressedForwards, ...dressedDefense]
-  const ppRanked = allDressedSkaters
-    .slice()
-    .sort((a, b) => b.composites.scoring + b.composites.playmaking - (a.composites.scoring + a.composites.playmaking) || (a.id < b.id ? -1 : 1))
-  const pkRanked = allDressedSkaters
-    .slice()
-    .sort((a, b) => b.composites.defensiveZone - a.composites.defensiveZone || (a.id < b.id ? -1 : 1))
-
-  const pp1 = ppRanked.slice(0, 5).map((p) => p.id)
-  const pp2 = ppRanked.slice(5, 10).map((p) => p.id)
-  // Ensure pp2 has 5 — top up from pp1 if short
-  for (const p of ppRanked) {
-    if (pp2.length >= 5) break
-    if (!pp2.includes(p.id)) pp2.push(p.id)
-  }
-
-  const pk1 = pkRanked.slice(0, 4).map((p) => p.id)
-  const pk2 = pkRanked.slice(4, 8).map((p) => p.id)
-  for (const p of pkRanked) {
-    if (pk2.length >= 4) break
-    if (!pk2.includes(p.id)) pk2.push(p.id)
-  }
 
   const lines: Lines = {
     forwards: fwdLines,
     defensePairs: defPairs,
     goalies: goalieSlots,
-    powerPlayUnits: [pp1, pp2],
-    penaltyKillUnits: [pk1, pk2],
+    powerPlayUnits: buildUnits('pp', allDressedSkaters),
+    penaltyKillUnits: buildUnits('pk', allDressedSkaters),
   }
 
   /* ── 6. Run repairLines for legality ── */

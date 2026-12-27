@@ -644,12 +644,12 @@ function faceoff(ctx: Ctx, hOn: OnIce, aOn: OnIce, period: number): void {
   // world/junior rosters) the seedless reduce below throws, so skip the draw
   // rather than crash the game. Full benches are untouched.
   if (hOn.skaters.length === 0 || aOn.skaters.length === 0) return
-  const hC = hOn.skaters.reduce((best, p) =>
-    p.composites.faceoffWin > best.composites.faceoffWin ? p : best
-  )
-  const aC = aOn.skaters.reduce((best, p) =>
-    p.composites.faceoffWin > best.composites.faceoffWin ? p : best
-  )
+  // (a centre, else a forward; a defenceman only when nobody else is out there)
+  const rank = (p: Player): number => (p.position === 'C' ? 2 : p.position === 'D' ? 0 : 1)
+  const taker = (men: Player[]): Player =>
+    men.reduce((best, p) => (rank(p) !== rank(best) ? rank(p) > rank(best) : p.composites.faceoffWin > best.composites.faceoffWin) ? p : best)
+  const hC = taker(hOn.skaters)
+  const aC = taker(aOn.skaters)
   const total = hC.composites.faceoffWin + aC.composites.faceoffWin || 1
   const winner = ctx.rng.chance(hC.composites.faceoffWin / total) ? hC : aC
   ctx.stream.push({
