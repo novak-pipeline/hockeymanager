@@ -9,9 +9,14 @@ import { injurySpell } from '@engine/story/injuryTime'
 import { prosaicList, plural, stableSeed } from '@engine/story/prose'
 import { agmTook, openTalkIn, receive, settle, type PhoneHost } from './desk'
 import { TIRED_FATIGUE } from '@engine/league/condition'
+import { unquote } from '@engine/league/moraleMemory'
 import { closeStale } from './stale'
 import { storyOf } from './stories'
 import { addDays, dayGap, whenSaid, type PhoneFacts, type PhoneState } from './types'
+
+/** What you told him, ready to stand between a line's own quote marks: the promise is kept as the answer you clicked,
+ *  marks and full stop included. */
+const myWords = (text: string): string => unquote(text.replace(/^Promised at the table: /, '')).replace(/\.$/, '')
 
 export type Voice = 'quiet' | 'loud' | 'dry'
 export interface PhoneMan {
@@ -180,7 +185,7 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   }
   for (const k of w.kept) {
     const m = w.men.find((x) => x.id === k.playerId)
-    if (m) out.push({ story: 'kept', threadId: `player:${m.id}`, key: `kept:${k.id}`, f: { ...manFacts(m), promise: k.text, when: whenSaid(k.on, t) } })
+    if (m) out.push({ story: 'kept', threadId: `player:${m.id}`, key: `kept:${k.id}`, f: { ...manFacts(m), promise: myWords(k.text), when: whenSaid(k.on, t) } })
   }
   // The big days bring their own people.
   if (w.deadlineIn !== undefined && w.deadlineIn >= 1 && w.deadlineIn <= 7) {

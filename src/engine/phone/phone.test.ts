@@ -138,6 +138,17 @@ describe('phone talks', () => {
     expect(face.f.said).toBe(said.replace(/\.$/, ''))
     expect(face.f.day).toBe('tomorrow'); expect(face.f.when).toBe('in October')
   })
+  it('quotes a kept promise once, whatever marks it was filed with', () => {
+    const kept = ['"You\'re in my plans. That\'s from me."', '“You dress tomorrow.”', 'Promised at the table: A top-six role'].map((text, i) => ({ id: `pp${i}`, playerId: '1', text, on: START }))
+    const said = reasons(emptyPhone(), world(addDays(START, 9), { kept })).filter((c) => c.story === 'kept').map((c) => c.f.promise)
+    expect(said).toEqual(["You're in my plans. That's from me", 'You dress tomorrow', 'A top-six role'])
+    for (const promise of said) {
+      const st = emptyPhone()
+      receive(st, host(START), 'kept', 'player:1', { ...base, promise, when: 'in November' })
+      const text = st.threads.flatMap((t) => t.msgs).map((m) => m.text).join(' ')
+      expect(text).toContain(promise); expect(text).not.toMatch(/["“”]{2}|\."\./)
+    }
+  })
   it('offers a topic only for a reason, and not while he owes you an answer', () => {
     const st = emptyPhone()
     expect(topicsFor(st, world(START), 'player:1')).toEqual([])
