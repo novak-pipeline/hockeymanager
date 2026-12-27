@@ -104,3 +104,8 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - Kept from that work: farm coaches dress their best men weekly, farm leagues play over the whole season.
 - **Steam page: not "The Lift".** Polished hero images made with an AI model, with real gameplay pictures alongside. Rules: text-only prompts or our own original art, never the bought model or its renders, no real players, names or logos; tick Steam's AI disclosure.
 - **Google GNM test approved** (54 MB head model, 33 MB face reader, in K:/facegen-lab/gnm). After the pilot of eight.
+- **Club legend as adviser: YES**, with real work (a young player, a free agent's decision, an unhappy veteran). Running.
+- **Phone call to a prospect about where he plays: YES.** With the phone job.
+- **Mini PC** (`ssh minipc`, K:\Claude Code\mini-pc\README.md): Node and Git approved; tests and simulations to move there once one run compares well. Never saves, the bought model or real-player data on it.
+- **Spoken AI phone calls: SKIPPED** for the release (asked about Scam With Your Friends: Whisper on the PC, DeepSeek/OpenRouter online). Maybe after release; don't raise it before.
+- **The phone, Max's direction (27 Dec):** trades stay the way they are (no trading on the line); the phone must not make the game more complex; warm messages from players stay ("I like how players will send you messages about how they're happy for the time here"); a call never opens the inbox; no family members on it. My wider plan (tips to distrust, overlapping calls) was turned down: don't bring it back.

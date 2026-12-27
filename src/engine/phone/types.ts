@@ -5,7 +5,7 @@
  */
 import type { ContentUse } from '@engine/story/contentEngine'
 
-export type PhoneRole = 'player' | 'former' | 'agent' | 'gm' | 'coach' | 'agm' | 'scout' | 'owner' | 'family' | 'friend' | 'group'
+export type PhoneRole = 'player' | 'former' | 'agent' | 'gm' | 'coach' | 'agm' | 'scout' | 'owner' | 'friend' | 'group'
 
 /** One message. `by`: 'me', a person's name (a group chat), or '' for the man the thread is with. */
 export interface PhoneMsg {
@@ -39,7 +39,6 @@ export type PhoneEffect =
   | { k: 'gm'; teamId: string; d: number }
   | { k: 'agent'; name: string; d: number }
   | { k: 'board'; confidence?: number; patience?: number }
-  | { k: 'family'; d: number }
   | { k: 'sit'; playerId: string }
   | { k: 'watch'; playerId: string }
   | { k: 'practice'; focus: 'recovery' | 'defense' }
@@ -105,8 +104,6 @@ export interface PhoneState {
   practiceBack?: { on: string; focus: string }
   /** The days somebody got in touch, the last two weeks of them: the week's cap reads this. */
   came?: string[]
-  /** The nephew's favourite player. */
-  favourite?: string
 }
 
 export function emptyPhone(): PhoneState {
@@ -116,8 +113,8 @@ export function emptyPhone(): PhoneState {
 /** Old and half-written saves: fill what is missing, keep it bounded. */
 export function hydratePhone(raw: Partial<PhoneState> | undefined): PhoneState {
   const st: PhoneState = { ...emptyPhone(), ...(raw ?? {}) }
-  // (your mother no longer writes: Max, 2026-12-27; older saves lose her thread)
-  return { ...st, threads: st.threads.filter((t) => t.id !== 'family:mom'), talks: st.talks.filter((t) => t.threadId !== 'family:mom') }
+  // (no family on the phone: Max, 2026-12-27; older saves lose those threads)
+  return { ...st, threads: st.threads.filter((t) => !t.id.startsWith('family:')), talks: st.talks.filter((t) => !t.threadId.startsWith('family:')) }
 }
 
 /* ── the calendar, on ISO dates only (three phase clocks agree on those) ── */
