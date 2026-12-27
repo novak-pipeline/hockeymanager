@@ -291,6 +291,16 @@ describe('biography — the faults of the 2029 save', () => {
     }
   })
 
+  it('does not make a rookie of a veteran whose past is older than the book', () => {
+    const seasons = [season({ year: 2025, clubShort: 'Ironsides', goals: 8, assists: 15 }), season({ year: 2026, clubShort: 'Sandhogs', gamesPlayed: 40, goals: 0, assists: 4 })]
+    for (const o of [{ currentYear: 2027 }, { currentYear: 2027, retiredYear: 2026 }]) {
+      for (const text of each({ age: 35, historyKnown: false, seasons, ...o })) {
+        expect(text).not.toMatch(/drafted|big league waited|NHL waited|first (NHL|taste)|broke in|came into|got to the|gave him his start|career line|only club|one season with/)
+      }
+    }
+    expect(each({ age: 35, historyKnown: false, seasons, currentYear: 2027, retiredYear: 2026 }).every((x) => /2025-26/.test(x) && /122 games and 27 points/.test(x))).toBe(true)
+  })
+
   it('says a season was up only when it was', () => {
     const jr = (year: number, goals: number) => season({ year, clubShort: 'Chemici', top: false, league: 'Tipsport Extraliga', leagueWords: 'the Czech Extraliga', clubFull: 'Litvinov Chemici', gamesPlayed: 32, goals, assists: 2 })
     for (const text of each({ age: 22, seasons: [jr(2028, 5), jr(2029, 1)] })) expect(text).not.toMatch(/up from|beat/)

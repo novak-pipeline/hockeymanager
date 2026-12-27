@@ -700,6 +700,12 @@ const RETIRED_POOL: ContentVariant[] = [
     'He stopped in {retiredYear}, at {retiredAge}, with {careerWins} wins in {careerGp} games.',
     'His last season was {finalSeason}, {finalWinsWord} in {finalGames}. He finished with {careerWins} wins and {careerShutouts}.',
   ]),
+  // His career is older than the book: say what the book has, and that it starts late.
+  ...line('retired', 'late', [
+    'He retired in {retiredYear}, at {retiredAge}. The book on him only opens in {bookSeason}: {bookLine} from there.',
+    'He stopped in {retiredYear}, at {retiredAge}. What came before {bookSeason} is not on file; since then it was {bookLine}.',
+    'He played until {retiredYear}. Nobody kept his numbers before {bookSeason}, and he had {bookLine} after that.',
+  ]),
   ...line('retired', 'few', [
     'He retired in {retiredYear} at {retiredAge}, with {careerGamesWord} in the {leagueShort}.', 'He stopped in {retiredYear}, at {retiredAge}. {careerGamesWord} was all the {leagueShort} he got.',
   ]),
@@ -916,7 +922,7 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
   const producer = becameProducer(facts.position, tops, totals)
   const stops = clubStops(tops)
   /** Every season has a club to its name and none is missing: only then may a sentence say "never" or "all". */
-  const whole = gaps.length === 0 && tops.every((s) => s.clubShort)
+  const whole = facts.historyKnown && gaps.length === 0 && tops.every((s) => s.clubShort)
   const ageIn = (year: number): number => Math.max(15, facts.age - Math.max(0, (facts.ageYear ?? facts.currentYear) - year))
   const cur = facts.current !== undefined && facts.current.gamesPlayed > 0 ? facts.current : undefined
   const playingInLeague = cur !== undefined && cur.top
@@ -955,10 +961,12 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
   const nation = (facts.nationality ?? '').length > 0
   // Said only of a man who is not playing right now: a man in mid-season has a season to open on.
   const unknown = !facts.historyKnown && facts.age >= 25 && !playingInLeague && tops.length === 0
-  const settled = totals.seasons >= 4 && totals.gamesPlayed >= 150
+  /** He was a grown player before the first season anybody filed: no debut, no "only club", no whole career. */
+  const older = !facts.historyKnown && tops.length > 0
+  const settled = !older && totals.seasons >= 4 && totals.gamesPlayed >= 150
   say('origin', ORIGIN_POOL,
     unknown ? 'unknown'
-      : retired && tops.length > 0 ? (place ? 'retired' : nation ? 'nationRetired' : null)
+      : retired && tops.length > 0 && !older ? (place ? 'retired' : nation ? 'nationRetired' : null)
         : !place ? (nation ? 'nation' : null)
           : settled ? (goalie ? 'goalie' : (facts.heightCm ?? 185) <= 175 ? 'small' : 'vet')
             : (facts.heightCm ?? 185) >= 196 && facts.weightKg !== undefined ? 'big' : 'young',
@@ -998,17 +1006,19 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
   if (tops.length > 0) {
     const debut = tops[0]!
     const debutAge = ageIn(debut.year)
-    if (debut.clubShort && debut !== justDone) {
+    // A short career whose first season was its best tells that season once.
+    const sameSeason = peak?.year === debut.year && tops.length <= 3 && !(justDone && justDone.year === peak.year) && (tops.length > 1 || cur)
+    if (debut.clubShort && debut !== justDone && !older && !sameSeason) {
       say('debut', DEBUT_POOL, debut.gamesPlayed <= 12 ? 'look' : debutAge <= 19 ? 'teen' : debutAge >= 25 ? 'late' : null, 1,
         debutAge <= 19 || debutAge >= 25 ? 60 : totals.seasons <= 5 ? 50 : 30, seasonSlots(debut, 'debut'))
     }
-    if (br && br.s.clubShort) {
+    if (br && br.s.clubShort && !older) {
       const breakAge = ageIn(br.s.year)
       say('breakout', BREAKOUT_POOL, goalie ? 'goalie' : peak && peak.year === br.s.year ? 'best' : breakAge >= 26 ? 'late' : null, 1,
         peak && peak.year === br.s.year ? 78 : 58, { ...seasonSlots(br.s, 'break'), priorBest: String(br.priorBest) })
     }
     // The same season told twice is the mail-merge tell. The last one is told as "now".
-    if (peak && peak.clubShort && br?.s.year !== peak.year && !(justDone && justDone.year === peak.year) && (tops.length > 1 || cur)) {
+    if (peak && peak.clubShort && br?.s.year !== peak.year && !(justDone && justDone.year === peak.year) && (tops.length > 1 || cur) && !(older && tops.length < 4)) {
       const pts = points(peak)
       say('peak', PEAK_POOL,
         goalie ? (peak.savePct !== undefined ? 'goalieSv' : 'goalie')
@@ -1056,7 +1066,7 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
       say('movement', MOVEMENT_POOL, via, 1, 64, { lastMoveYear: String(lastMove.year), lastMoveClub: lastMove.toClubShort, lastMoveFrom: lastMove.fromClubShort ?? '' })
     }
   }
-  if (stops.length >= 2 && !beats.some((b) => b.key === 'movement')) {
+  if (stops.length >= 2 && !older && !beats.some((b) => b.key === 'movement')) {
     if (holed && stops.length <= 3 && named && stops.every((s, i) => i === 0 || s.from >= stops[i - 1]!.to)) {
       say('movement', MOVEMENT_POOL, retired ? 'trailYearsRetired' : 'trailYears', 1, 62, { trail: list(stops.map((s) => `the ${s.club} (${s.from}–${s.to + 1})`)) })
     } else if (!holed && stops.length <= 4 && named) {
@@ -1115,7 +1125,12 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
     if (tops.length === 0) say('retired', RETIRED_POOL, facts.historyKnown && gaps.length === 0 ? 'outside' : null, 3, 95, slots)
     else {
       const pool = fin ? RETIRED_POOL : RETIRED_POOL.filter((v) => !v.text.includes('{final'))
-      say('retired', pool, totals.gamesPlayed < 10 ? 'few' : goalie ? 'goalie' : 'skater', 3, 95, { ...slots, ...(fin ? seasonSlots(fin, 'final') : {}) })
+      if (older) {
+        say('retired', RETIRED_POOL, 'late', 3, 95, {
+          ...slots, bookSeason: bioSeasonLabel(tops[0]!.year),
+          bookLine: `${count(totals.gamesPlayed, 'game')} and ${goalie ? count(totals.wins, 'win') : count(totals.points, 'point')}`,
+        })
+      } else say('retired', pool, totals.gamesPlayed < 10 ? 'few' : goalie ? 'goalie' : 'skater', 3, 95, { ...slots, ...(fin ? seasonSlots(fin, 'final') : {}) })
     }
   } else {
     const latest = justDone ?? [...tops].reverse().find((s) => s.gamesPlayed >= lengthOf(s) * 0.5)
@@ -1130,7 +1145,7 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
         curWinsWord: count(cur.wins, 'win'), curPtsWord: count(pts, 'point'), curLeague: cur.leagueWords ?? '', curClubFull: cur.clubFull ?? '',
       })
     } else if (justDone && justDone.clubShort && !beats.some((b) => b.key === 'decline')) {
-      const best = peak?.year === justDone.year && tops.length > 2 && br?.s.year !== justDone.year
+      const best = peak?.year === justDone.year && !older && tops.length > 2 && br?.s.year !== justDone.year
       if (br?.s.year !== justDone.year) say('now', NOW_POOL, goalie ? (best ? 'doneBestGoalie' : justDone.wins === 0 ? 'doneBlankGoalie' : 'doneGoalie') : best ? 'doneBest' : points(justDone) === 0 ? 'doneBlank' : 'done', 3, 92, seasonSlots(justDone, 'last'))
     } else if (tops.length > 0 && totals.gamesPlayed >= 200 && !justDone) {
       say('totals', TOTALS_POOL, goalie ? 'goalie' : null, 3, 60)

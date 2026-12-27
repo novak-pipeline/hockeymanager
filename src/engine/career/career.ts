@@ -5257,6 +5257,8 @@ export class Career {
     const club = team !== undefined ? splitClubName(this.data.teams.get(asTeamId(this.nhlClubFor(team.id as string) ?? '') )?.name ?? team.name) : undefined
     const live = over ? undefined : rows.filter((r) => r.source === 'live').sort((a, b) => b.gamesPlayed - a.gamesPlayed)[0]
 
+    const ageYear = p.retiredYear !== undefined ? p.retiredYear + 1 : filedNow ? this.year + 1 : this.year
+
     // 7. The people story the chronicle recorded (docs/MEDIA-BEAT.md).
     const clubRecord: NonNullable<BiographyFacts['clubRecord']> = []
     for (const e of this.chronicle.events) {
@@ -5285,7 +5287,7 @@ export class Career {
       ...(p.weightKg !== undefined ? { weightKg: p.weightKg } : {}),
       currentYear: this.year,
       // Ages turn when the season is filed, before the year does; a retired man's stops at the one he left with.
-      ...(p.retiredYear !== undefined ? { ageYear: p.retiredYear + 1 } : filedNow ? { ageYear: this.year + 1 } : {}),
+      ageYear,
       ...(gapsIn(rows, missing).length > 0 ? { gaps: gapsIn(rows, missing) } : {}),
       ...(cupsWon.length > 0 ? { cupsWon } : {}),
       leagueShort,
@@ -5307,8 +5309,9 @@ export class Career {
         },
       } : {}),
       // "We hold no record" must never be read as "he has no career": only a
-      // man the database actually covers can be spoken about in the negative.
-      historyKnown: hasImportedHistory(p) || p.stats.length > 0,
+      // man the database actually covers can be spoken about in the negative,
+      // or one who came in while this world was already running.
+      historyKnown: hasImportedHistory(p) || (p.stats.length > 0 && (p.draftYear !== undefined || p.age - (ageYear - this.careerCtx().first) <= 20)),
       awards,
       cups,
       ...(p.intlApps !== undefined && p.intlApps > 0 ? {
