@@ -190,6 +190,10 @@ export function emptyCards(year: number, officeSeen = 0): CardState {
 export function normalizeCards(raw: Partial<CardState> | undefined, year: number): CardState {
   const s: CardState = { ...emptyCards(raw?.startYear ?? year), ...(raw ?? {}), version: 1 }
   if (raw && raw.guide === undefined) delete s.guide
+  // "A. Man, A. Man broke the franchise record for career goals record (50)", from before the headline was read right
+  const said = (t: string): string => t.replace(/([^.,(]+), \1 broke (.+?) record( \(|,)/g, '$1 broke $2$3')
+  for (const c of [...s.cards, ...s.inserts, ...s.packs.flatMap((p) => p.cards)]) c.note = said(c.note)
+  for (const p of s.packs) p.reason = said(p.reason)
   return s
 }
 

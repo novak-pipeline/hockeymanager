@@ -198,7 +198,8 @@ function markText(it: CollectibleItem): string {
   const f = it.facts
   const date = f['date'] ? `, ${String(f['date'])}` : ''
   if (it.kind === 'milestonePuck' && f['nth'] && f['stat']) return `${String(f['name'])}, ${String(f['nth'])} career ${String(f['stat'])}${date}`
-  if (it.kind === 'recordBroken' && f['name'] && f['label']) return `${String(f['name'])}, ${String(f['label'])} record${f['value'] ? ` (${String(f['value'])})` : ''}${date}`
+  // an older save kept the whole headline as the label
+  if (it.kind === 'recordBroken' && f['name'] && f['label']) return `${String(f['label']).includes(' broke ') ? String(f['label']) : `${String(f['name'])}, ${String(f['label'])} record`}${f['value'] ? ` (${String(f['value'])})` : ''}${date}`
   if (it.kind === 'firstGoal' && f['name']) return `${String(f['name'])}, first career goal${date}`
   if (it.kind === 'divisionTitle' && f['division']) return `${String(f['division'])} champions, ${String(f['season'])}`
   if (it.kind === 'bestRecord' && f['trophy']) return `${String(f['trophy'])}, ${String(f['season'])}`
@@ -510,7 +511,9 @@ export function binderView(b: BinderSource): CardBinderView {
   const missions = list.map((m: MissionDef) => {
     const done = s.missions[m.id]
     const own = s.due?.includes(m.id) ? { owed: true as const } : {}
-    const slots = m.men?.map((x) => {
+    // when any ten will do, the ones you have come first
+    const men = m.men && m.need < m.men.length && !m.curated ? [...m.men].sort((x, y) => Number(y.reach === 'owned') - Number(x.reach === 'owned')) : m.men
+    const slots = men?.map((x) => {
       const mine = newest.get(x.pid)
       const from = x.reach === 'sealed' ? sourceOf(w, x.pid, m.y, m.draft) : x.reach
       const hint = mine ? '' : reachHint(x.reach === 'sealed' && from === 'gone' ? 'late' : from, seasonOf(m.y))
