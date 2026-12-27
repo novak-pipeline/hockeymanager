@@ -178,7 +178,7 @@ describe('the skating core', () => {
     const upright = Array.from({ length: 60 }, (_, i) => `p${i}`).filter((id) => styleFor(id).name === 'upright').slice(0, 4)
     expect(upright.length).toBe(4)
     for (const id of [...upright, 'p1', 'p2', 'p4']) {
-      const lean = skate(id, 4, (t, v) => 12 * (1 - v / 24), (t) => (t > 2.6 && t < 3.1 ? 1.4 : 0), { v0: 16, posture: 0.1 }).filter((q) => q.t > 2.5 && q.t < 3.6).map((q) => q.lean)
+      const lean = skate(id, 4, (_t, v) => 12 * (1 - v / 24), (t) => (t > 2.6 && t < 3.1 ? 1.4 : 0), { v0: 16, posture: 0.1 }).filter((q) => q.t > 2.5 && q.t < 3.6).map((q) => q.lean)
       expect(Math.max(...lean) - Math.min(...lean), id).toBeLessThan(0.18)
     }
   })
