@@ -129,6 +129,8 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** 0..1: this glove is AT something (a shoulder, a bottle): it keeps its place when his arm is shorter than ours. */
   readonly placed = { L: 0, R: 0 }
   private readonly placedWas = { L: 0, R: 0 }
+  /** This empty hand is posed to the inch, wrist and all (cup/man.ts): it is drawn just so, and his elbow goes where that wrist is easy. */
+  readonly posed = { L: false, R: false }
   /** His hands are meshes on OUR hand bones (officialHands.ts), so his cuffs stay there. */
   bareHands = false
   /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
@@ -329,6 +331,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private wrist(l: Limb, h: FollowSkeleton['seats'][number], c: THREE.Vector3): void {
     const w = h.free * (1 - this.finger[l.s > 0 ? 'L' : 'R'])
     if (w <= 0) {
+      if (this.posed[l.s > 0 ? 'L' : 'R']) return
       // (a stick carried in one hand lies loose in the fist: it lies a little across it before the wrist folds sideways)
       const lone = this.follow.loose ? 0 : this.seats[l.s > 0 ? 1 : 0]!.free
       if (lone <= 0) return
@@ -364,7 +367,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     const stick = this.empty ? undefined : this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
     h.q.copy(q)
     h.m.makeRotationFromQuaternion(q).setPosition(p)
-    h.free = this.follow.loose || this.bareHands ? 0 : 1
+    h.free = this.follow.loose || this.bareHands || (this.empty && this.posed[h.s > 0 ? 'L' : 'R']) ? 0 : 1
     if (stick === undefined) return
     A.copy(GRIP); D.copy(AXIS); A.x *= h.s; D.x *= h.s
     R.copy(q).invert()

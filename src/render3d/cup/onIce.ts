@@ -5,7 +5,8 @@
 import * as THREE from 'three'
 import type { AthleteRig } from '../athlete'
 import { bareHands } from '../fightPose'
-import { closeHands } from '../fightGear'
+import { holdHands } from '../fightGear'
+import type { Fingers } from '../officialHands'
 import type { ShowPart } from '../pregame/stage'
 import { AS_HE_PLAYS, Heads } from './heads'
 import { wear, type Spot } from './man'
@@ -58,7 +59,8 @@ export class OnIce {
       this.strip(m.rig)
       const me: Now = { ...at(id)!, v: Math.hypot(m.vx, m.vz), beat: beatOf(m) }
       const body = act.body(id, s, me, at)
-      closeHands(m.rig, body.fists ?? false, body.point)
+      const hand = (h: 'L' | 'R'): Fingers => body.hands?.[h] ?? (body.point === h ? 'point' : body.fists ? 'fist' : 'soft')
+      holdHands(m.rig, hand('L'), hand('R'))
       this.heads.wear(m.rig, id, act.head?.(id) ?? AS_HE_PLAYS)
       wear(m.rig, body)
     }
@@ -86,7 +88,7 @@ export class OnIce {
   /** Everything back as it was. */
   end(): void {
     this.heads.end()
-    for (const rig of this.bare) { bareHands(rig, false); rig.bones.stick.scale.setScalar(1); rig.bones.stick_blade.scale.setScalar(1) }
+    for (const rig of this.bare) { rig.posed('L', false); rig.posed('R', false); bareHands(rig, false); rig.bones.stick.scale.setScalar(1); rig.bones.stick_blade.scale.setScalar(1) }
     this.bare.clear()
     this.falling?.dispose()
     const mats = new Set<THREE.Material>()
