@@ -134,7 +134,7 @@ export function shaking(id: string, s: number, me: Spot, him: Spot, k: number, w
 /** The Cup in both hands by its handles: `lift` 0 before his chest, 1 over his head. Where it is in his own frame (the middle of its foot). */
 export function cupHeld(lift: number, s: number): { at: V3; tilt: number } {
   const k = ease(0, 1, lift), bob = 0.05 * Math.sin(TAU * 0.7 * s) * k
-  return { at: [0, 2.95 + 3.2 * k + bob, 1.22 - 0.72 * k + 0.42 * Math.sin(Math.PI * k)], tilt: 0.12 * (1 - k) - 0.06 * k }
+  return { at: [0, 2.95 + 3.1 * k + bob, 1.22 - 0.72 * k + 0.42 * Math.sin(Math.PI * k)], tilt: 0.12 * (1 - k) - 0.06 * k }
 }
 /** His arms with it: `L` and `R` = its handles in the building. `whole`: standing (1) or skating with it (0). */
 export function withCup(id: string, s: number, lift: number, L: V3, R: V3, yaw: number, whole: number): Body {

@@ -8,7 +8,7 @@ import { mulberry32 } from '../rng'
 import type { V3 } from './man'
 
 /** The Cup, ft: how high its foot and its lip are, and where a hand goes: on a handle, higher up it, at the foot when it is overhead (its own frame: handles along x, the foot's middle at 0). */
-export const CUP = { high: 2.15, grip: [0.68, 0.9, 0] as V3, low: [0.73, 1.2, 0] as V3, base: [0.35, 0.1, 0] as V3 } as const
+export const CUP = { high: 2.15, grip: [0.68, 0.9, 0] as V3, low: [0.73, 1.2, 0] as V3, base: [0.35, 0.27, 0] as V3 } as const
 /** ... and the award: where the two hands hold it. */
 export const AWARD = { grip: [0.24, 0.34, 0.02] as V3 } as const
 /** The table's top, ft over the ice. */
