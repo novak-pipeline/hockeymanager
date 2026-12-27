@@ -516,8 +516,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (5125) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
-- `brain.ts` (3640) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +91
+- `agentSim.ts` (5136) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
+- `brain.ts` (3797) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +97
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (255) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +7
 - `faceoff.ts` (78) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -540,7 +540,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `systems.ts` (304) W3 S4 — 5-ON-5 SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3). · forecheckShape, FORECHECK_CAP, DZ_COLLAPSE, dZoneShape, DZ_GAP, MAN_COVER +11
 - `telemetry.ts` (246) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
 - `templates.ts` (299) ROLE-POSITION TEMPLATES — where each role wants to be, per situation, as DATA. · RoleSpot, BREAKOUT, TRANSITION, RUSH, CYCLE, CYCLE_POINT +12
-- `world.ts` (183) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, CarrierRead, World, BoardPlay, CarrierAction, sideOf +6
+- `world.ts` (185) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, CarrierRead, World, BoardPlay, CarrierAction, sideOf +6
 
 ## src/engine/analysis
 
@@ -1304,7 +1304,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1774) — · App
-- `MatchViewer.tsx` (2659) — · MatchViewer
+- `MatchViewer.tsx` (2663) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
 

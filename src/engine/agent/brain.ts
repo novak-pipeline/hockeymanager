@@ -243,6 +243,21 @@ export const SLOT_MAN = { on: true, adv: 56, shadeK: 0.25, holdFt: 7, reachFt: 4
  * net-front man slips to the far post (`x`, `y`), stick down, as often as he reads it (`base` + `k` x his offensive sense). Even strength.
  */
 export const FAR_POST = { on: true, x0: 46, x1: 86, wallY: 20, x: 79, y: 8, base: 0.3, k: 0.7 }
+/**
+ * SLOT_SIDE (OFF: not enough in 18-game tests, docs/handoff/attack-decides.md) (Max: the man in the slot is free too often). Of 122 open looks a game 55 came by a pass to a man in there and 26 were walked in from
+ * the point. The man on a carrier outside the box stood between him and the NET, up to 10 ft off, and the way into the slot was open. Now
+ *   - he stands between him and the slot (`slotAdv` ft up ice, `shade` of his side), `gapFt` off, and goes to him at once (`leadS`): he may go wide;
+ *   - a man in front of our net stays there (`homeFt`) unless the one on the puck is beaten: another within `otherFt` takes the carrier;
+ *   - who has a man in the house stands on the puck's side of him as well (`deny`: how far round from the goal side), stick in the lane.
+ */
+export const SLOT_SIDE = { on: false, slotAdv: 66, shade: 0.15, gapFt: 5, leadS: 0.4, homeFt: 20, otherFt: 34, deny: 0.45 }
+/**
+ * HIGH_MAN (OFF: not enough in 18-game tests, docs/handoff/attack-decides.md): 22 of 54 open looks off a pass went to a man who was still above the box when it was sent, 16 of them with nobody within 15 ft
+ * while three to five of ours stood in the house: a man at the point was covered from up to 24 ft off. One above the box and inside the
+ * boards (`y`) is played from `gapFt`, slot side; and with the puck up there the man in the middle (SLOT_MAN) meets it at the top of the
+ * box (`edge`, `shade` of its side).
+ */
+export const HIGH_MAN = { on: false, gapFt: 9, y: 28, urgency: 0.9, edge: 50, shade: 0.6, meet: true }
 /** When each of theirs came into the house, for the man who has to notice (HOUSE). */
 const houseSince = new WeakMap<Body, number>()
 /** How well he sees a man come loose behind the play, 0..1 (HOUSE): his reading, his own-end game, what is left in his legs. */
@@ -2797,6 +2812,26 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       if (dman) near = dman
     }
     const boxed = LATE_MAN.on && LATE_MAN.near && !me.shorthanded && -tx > LATE_MAN.edge && -tx < HOUSE.advIn && Math.abs(threat.y) < HOUSE.halfW
+    // SLOT_SIDE: the man at our net front does not go out to a carrier the others can still take
+    const outside = SLOT_SIDE.on && !me.shorthanded && !me.powerPlay && !opp.pulled && tx < -BLUE_X && !(-tx > LATE_MAN.edge && Math.abs(threat.y) < HOUSE.halfW)
+    const atHome = (b: Body): boolean => outside && Math.hypot(b.x - ownNetX, b.y) < SLOT_SIDE.homeFt && Math.hypot(threat.x - ownNetX, threat.y) > SLOT_SIDE.homeFt + 8
+    if (near && atHome(near)) {
+      let alt: Body | null = null
+      let ad = SLOT_SIDE.otherFt
+      for (const b of pool) {
+        // (goal side of him: a man he has gone past does not count)
+        if (chasers.has(b) || b === lone || atHome(b) || (b.x - threat.x) * -a < -3) continue
+        const d = Math.hypot(b.x - threat.x, b.y - threat.y)
+        if (d < ad) {
+          ad = d
+          alt = b
+        }
+      }
+      if (alt) {
+        near = alt
+        nd = Math.min(ad, PLAN.engageFt - 0.1)
+      }
+    }
     if (near && (nd < PLAN.engageFt || boxed)) presser = near
     else if (GAP_PLAY.on && tightD && pool.includes(tightD) && !chasers.has(tightD) && tightD !== lone && threat.vx * a < -6 && tx < 5 && tx > -GAP_PLAY.holdToFt && !me.shorthanded && (tightD.x - threat.x) * -a > 0 && Math.hypot(tightD.x - threat.x, tightD.y - threat.y) < GAP_PLAY.takeFt) presser = tightD
     else if (!lone) {
@@ -2931,15 +2966,21 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       // closes only when he bobbles it or turns his back.)
       const perimeter = pkZone && Math.hypot(ownNetX - cx, cy) > PK_PLAY.perimeterFt
       const inside = pkZone && perimeter ? (pkAggr ? PK_PLAY.gapAggressive : turnedAway || csp < 4 ? PK_PLAY.close : PK_PLAY.gapPassive) : vulnerable ? 3.2 : clamp(10 - pp * 4, 6, 10)
-      const leadS = wallPress ? WALL_PRESS.leadS : 0.25
+      // SLOT_SIDE: outside the box he is kept from the slot, not only from the net
+      const steer = SLOT_SIDE.on && !me.shorthanded && !me.powerPlay && !opp.pulled && !wallPress && cAdvForUs < -BLUE_X && cAdvForUs > -72 && !(cAdvForUs < -LATE_MAN.edge && Math.abs(cy) < HOUSE.halfW)
+      const leadS = wallPress ? WALL_PRESS.leadS : steer ? SLOT_SIDE.leadS : 0.25
+      const sx = -a * SLOT_SIDE.slotAdv - cx, sy = cy * SLOT_SIDE.shade - cy
+      const sl = Math.max(Math.hypot(sx, sy), 1)
+      const gapNow = steer ? Math.min(inside, SLOT_SIDE.gapFt) : inside
+      const vx = steer ? sx / sl : ux, vy = steer ? sy / sl : uy
       // (SLOT_D.inHouse: in the house and not yet on him, he goes at him flat out - a shooter there gets no time)
       // (not on the kill: its pressure is the PK system's own, S8 - the passive box read as aggressive with it)
       const houseRush = (SLOT_D.on && SLOT_D.inHouse && !me.shorthanded && inHouse && !perimeter && dP > inside + 1.5) ||
         // (PRESS_CLOSE: a free carrier in our end - nobody within freeFt - is closed down at a sprint, not jogged at)
         (PRESS_CLOSE.on && !me.shorthanded && cAdvForUs < -BLUE_X && dP > PRESS_CLOSE.freeFt && w.t - w.possSince > PRESS_CLOSE.afterS)
       cmds.set(presser, {
-        tx: cx + ux * (wallPress ? WALL_PRESS.gapFt : inside) + threat.vx * leadS,
-        ty: cy + uy * (wallPress ? WALL_PRESS.gapFt : inside) + threat.vy * leadS,
+        tx: cx + vx * (wallPress ? WALL_PRESS.gapFt : gapNow) + threat.vx * leadS,
+        ty: cy + vy * (wallPress ? WALL_PRESS.gapFt : gapNow) + threat.vy * leadS,
         // (the aggressive kill goes at him flat out)
         speed: presser.caps.top * (perimeter && pkAggr ? 1 : wallPress ? WALL_PRESS.speed : houseRush ? 1 : 0.75 + pp * 0.25),
         arrive: !vulnerable && !(perimeter && pkAggr),
@@ -3237,7 +3278,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
   let slotMan: Body | null = null
   let slotAt: XY | null = null
   if (SLOT_MAN.on && covering && table !== NZ_DEFENSE && !me.powerPlay && !opp.pulled && puck.x * a < -BLUE_X) {
-    const at = { x: -a * SLOT_MAN.adv, y: puck.y * SLOT_MAN.shadeK }
+    const up = HIGH_MAN.on && HIGH_MAN.meet && -puck.x * a < HIGH_MAN.edge && Math.abs(puck.y) < HIGH_MAN.y
+    const at = up ? { x: -a * HIGH_MAN.edge, y: puck.y * HIGH_MAN.shade } : { x: -a * SLOT_MAN.adv, y: puck.y * SLOT_MAN.shadeK }
     const held = me.skaters.some((m) => m !== me.slotMan && Math.hypot(m.x + m.vx * 0.4 - at.x, m.y + m.vy * 0.4 - at.y) < SLOT_MAN.holdFt)
     if (!held) {
       let bd = SLOT_MAN.reachFt
@@ -3370,8 +3412,12 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         const gk = DZ_TABLES.has(table) && (S4_DEV.man || me.playbook.dZone !== 'man') ? DZ_GAP[me.playbook.dZone] : DZ_GAP.zone
         const gap = d < 18 ? 2.6 : clamp(3 + (d - 30) * PLAN.laneGapK * gk.k, 3, gk.cap)
         t = { x: mk.x + ((ownNetX - mk.x) / Math.max(d, 1)) * gap, y: mk.y + (-mk.y / Math.max(d, 1)) * gap }
+        // (HIGH_MAN: above the box, in the middle: near enough to be on him when he gets it)
+        const high = HIGH_MAN.on && !me.powerPlay && !opp.pulled && covering && puck.x * a < -BLUE_X && -mk.x * a > BLUE_X && -mk.x * a < HIGH_MAN.edge && Math.abs(mk.y) < HIGH_MAN.y
+        if (high && gap > HIGH_MAN.gapFt) t = { x: mk.x + ((ownNetX - mk.x) / Math.max(d, 1)) * HIGH_MAN.gapFt, y: mk.y + (-mk.y / Math.max(d, 1)) * HIGH_MAN.gapFt }
         // (man-to-man: he goes WITH his man, at once - not a drift into a zone spot)
         urgency = d < 25 ? 0.85 : S4_DEV.man && me.playbook.dZone === 'man' && DZ_TABLES.has(table) ? MAN_COVER.urgency : 0.7
+        if (high) urgency = Math.max(urgency, HIGH_MAN.urgency)
         if (collapse.has(b)) urgency = 1
         if (house.has(b)) {
           // (where he is going, not where he was; never past the post)
@@ -3379,7 +3425,16 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
           const my = mk.y + mk.vy * HOUSE.leadS
           const dm = Math.max(Math.hypot(ownNetX - mx, my), 1)
           const g = Math.min(HOUSE.gapFt, dm * 0.4)
-          t = { x: mx + ((ownNetX - mx) / dm) * g, y: my + (-my / dm) * g }
+          let gx = (ownNetX - mx) / dm, gy = -my / dm
+          if (SLOT_SIDE.on) {
+            // (SLOT_SIDE.deny: round toward the puck, still goal side)
+            const dp = Math.max(Math.hypot(puck.x - mx, puck.y - my), 1)
+            gx = gx * (1 - SLOT_SIDE.deny) + ((puck.x - mx) / dp) * SLOT_SIDE.deny
+            gy = gy * (1 - SLOT_SIDE.deny) + ((puck.y - my) / dp) * SLOT_SIDE.deny
+            const l = Math.hypot(gx, gy)
+            if (l > 0.3) { gx /= l; gy /= l } else { gx = (ownNetX - mx) / dm; gy = -my / dm }
+          }
+          t = { x: mx + gx * g, y: my + gy * g }
           urgency = HOUSE.urgency
         }
       }

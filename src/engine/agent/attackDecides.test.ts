@@ -8,7 +8,7 @@ import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { type AttackRead, attackRead } from '@engine/analysis/attackRead'
 import { agentSimGame } from './agentSim'
-import { LINE_HOLD, POINT_DEEP, SLOT_BACK, SLOT_LOOK, WALL_FEED } from './brain'
+import { LINE_HOLD, POINT_DEEP, SLOT_BACK, SLOT_LOOK, SLOT_STEP, WALL_FEED } from './brain'
 
 // three games were too few: the old play's share of high looks shot ran from 0.22 to 0.30 between blocks of three (0.26 over twelve)
 const GAMES = 12
@@ -38,7 +38,8 @@ const passedBack = (rs: AttackRead[]): number => {
 
 describe('what the attack decides', () => {
   const box = SLOT_LOOK.boxAdv
-  afterEach(() => { POINT_DEEP.on = true; WALL_FEED.on = true; LINE_HOLD.on = true; SLOT_BACK.on = true; SLOT_LOOK.boxAdv = box })
+  const carryK = SLOT_LOOK.carryK
+  afterEach(() => { POINT_DEEP.on = true; WALL_FEED.on = true; LINE_HOLD.on = true; SLOT_BACK.on = true; SLOT_LOOK.boxAdv = box; SLOT_LOOK.carryK = carryK; SLOT_STEP.on = true })
 
   it('the point man moves it, or sends it deep when nothing is on', () => {
     const rs = reads()
@@ -56,6 +57,9 @@ describe('what the attack decides', () => {
     POINT_DEEP.on = false
     WALL_FEED.on = false
     SLOT_LOOK.boxAdv = 99
+    // (the old play also skated on rather than shoot at once)
+    SLOT_LOOK.carryK = 1.35
+    SLOT_STEP.on = false
     LINE_HOLD.on = false
     SLOT_BACK.on = false
     const rs = reads()

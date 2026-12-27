@@ -100,3 +100,22 @@ somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 
   sweep that showed 115 chances a game did not hold up over 60.
 - `attackDecides.test.ts` fails on it: half wall to the slot 21.7% against its limit of 22%, and in the rules-off arm high looks shot 30.6%
   against 28% (`carryK` stays on there). Limits left alone.
+
+### The defender on the puck: two rounds, not enough (both switched off)
+
+Where 122 open chances a game came from (12 games, seeds 2600-2611): even strength by a pass 37, walked in from the point or high 22, from the
+half wall 10, corner 2, over the line 2, loose puck or turnover there 13, rebound 4; power play 32, of them 18 by a pass. Passes give 17 of the
+31 slot shots. Of 54 even-strength pass chances (a wider count: also a pass up to 2.5 s before; 8 games) 22 go to a man still above the box
+when it is sent, 16 of those with nobody within 15 ft.
+
+18 games a version, seeds 2600-2617, against the same games without them (`*` = outside noise):
+
+| | without | `SLOT_SIDE` | no `deny` | tighter | + `HIGH_MAN` | no `meet` | 5 ft |
+|---|---|---|---|---|---|---|---|
+| open chances a game | 126 | 120 | 125 | 118 * | 125 | 127 | 121 |
+| slot shots a team | 21.5 | 19.9 | 19.0 * | 21.1 | 19.9 | 21.4 | 19.6 |
+| shots on goal a team | 33.1 | 32.9 | 33.3 | 35.3 | 33.2 | 33.8 | 33.4 |
+| goals a team | 3.31 | 3.11 | 2.94 | 3.17 | 2.56 * | 3.36 | 2.86 |
+
+Six versions were compared, so one or two stars are expected by chance. Shots on goal did not move in any. Not looked at: whether the
+carrier rocks or a man chases out of position with these rules on (no version was good enough to film).
