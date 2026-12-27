@@ -209,10 +209,16 @@ export class MatchTimeline {
    */
   private readonly deadWindows: Array<{ from: number; to: number }> = []
   readonly duration: number
+  readonly isHome: (id: string) => boolean
   readonly homeFinal: number
   readonly awayFinal: number
 
-  constructor(stream: GameStream, isHomePlayer: (id: PlayerId) => boolean) {
+  /**
+   * `before`: a cut of a game: the score its tape starts at (the goals before it are not on it), and how long the period on it is
+   * (an overtime's length is otherwise read off its last frame).
+   */
+  constructor(readonly stream: GameStream, isHomePlayer: (id: PlayerId) => boolean, private readonly before: { home: number; away: number; periodS?: number } = { home: 0, away: 0 }) {
+    this.isHome = (id) => isHomePlayer(id as PlayerId)
     // Period bases and lengths on the PLAYBACK timeline (@domain/streamTime):
     // regulation 1200 s and OT from the stream, or the agent engine's playT
     // (its clock stops at whistles, so a period runs longer on screen).
@@ -225,7 +231,7 @@ export class MatchTimeline {
       // the period's OFFICIAL length (the clock): 1200 in regulation, the latest clock seen in OT
       let maxClock = 0
       for (const e of stream) if (e.period === p && e.type === 'frame' && e.t > maxClock) maxClock = e.t
-      this.clockLength.set(p, p <= 3 ? REGULATION_PERIOD_SECONDS : maxClock || (lens.get(p) ?? REGULATION_PERIOD_SECONDS))
+      this.clockLength.set(p, p <= 3 ? REGULATION_PERIOD_SECONDS : before.periodS || maxClock || (lens.get(p) ?? REGULATION_PERIOD_SECONDS))
     }
     const at = (ev: GameStream[number]): number => playAbsT(ev, this.periodBase)
 
@@ -283,8 +289,8 @@ export class MatchTimeline {
     // A goal in the last instant of the game (after the final 4 Hz frame) still
     // happens before the end: the timeline runs until it.
     for (const g of this.goals) if (g.absT > this.duration) this.duration = g.absT
-    let h = 0
-    let a = 0
+    let h = before.home
+    let a = before.away
     for (const g of this.goals) g.home ? h++ : a++
     this.homeFinal = h
     this.awayFinal = a
@@ -470,8 +476,7 @@ export class MatchTimeline {
   }
 
   scoreAt(absT: number): { home: number; away: number } {
-    let home = 0
-    let away = 0
+    let { home, away } = this.before
     for (const g of this.goals) {
       if (g.absT > absT) break
       g.home ? home++ : away++

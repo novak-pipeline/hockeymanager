@@ -5,6 +5,8 @@
  */
 import type { GameStream } from '@domain'
 import { callAt } from '@render2d/broadcast/pregameScript'
+import { officialSpots } from '../officials'
+import { LINESMAN } from '../faceoffPose'
 import { mulberry32 } from '../rng'
 import { DT, step, wrap, type Man, type Want } from './mover'
 import { soften, type HalfPlan } from './warmup'
@@ -78,3 +80,7 @@ export function planCeremony(c: CeremonyInput): HalfPlan {
   plan.stream = ev as GameStream
   return plan
 }
+
+/** The officials while the teams are called out: at their places for the opening draw, one of the linesmen (either) at the dot already. */
+export const crewAtCeremony = (): Array<{ id: string; x: number; z: number }> =>
+  [...Object.entries(officialSpots(0, { x: 0, z: 0 })), ['drop', { x: 0, z: LINESMAN.standFt }] as const].map(([id, p]) => ({ id: `official-${id}`, x: p.x, z: p.z }))

@@ -235,3 +235,24 @@ strong because its rosters are spread wider than the real league's.
   photographs the bracket at 1366x768 and 1920x1080, an opened series and the stats tab, and reports page scroll and
   box overlaps in `<prefix>-facts.json`.
 
+## 6. The scenes after the last horn (27 December 2026, Max's P1 to P3)
+
+All of it is 3D, runs on the pregame's stage (`src/render3d/pregame/stage.ts`) after the winners' last look (`hornLook.ts`), in
+every way of watching, and is skipped with the button, Space or Escape.
+
+- **The facts** come from the career: `WatchedGame.after` (`src/engine/story/afterGame.ts`), only on the game that ends a series
+  the GM's club is in. No draw is made for it and the sim's numbers do not move. Who gets the Cup after the captain: men whose career on
+  file has no Cup first, then the most career games, then the oldest.
+- **A series** ends in the handshake (`src/render3d/cup/handshake.ts`): two lines, bare hands, a word or a hug here and there, the goalies
+  last, the two captains. About 22 s.
+- **The Cup** (`cup/cupNight.ts`): won, the mob, a short handshake, the playoff MVP with his numbers, the captain, three more men, the team
+  picture, about 63 s. Lost, 22 s: his own men watching from their blue line, the handshake, the Cup going up past their backs.
+- **A final not seen to its end in 3D** (simulated, 2D, left early): the night is kept in the save (`hockeySoul.cupNight`) and played once
+  over the shell (`CupNightHost.tsx`), then the mail about it opens.
+- **The Cup and the award are ours** (`cup/props.ts`): a fluted two-handled bowl on an eight-sided foot, and a gold puck in a wreath.
+- **Banner night** (`src/render3d/pregame/bannerNight.ts`): the next home opener, after the lights, in all three lengths. The banner hangs with
+  the club's others in every later game, skipped or not.
+
+How to look: `?after=series|won|lost[&won=away][&mvp=g]` and `?pregame=banner&titles=3` on the render test page;
+`?after=series|won|lost|night` and `?banner=1` on the broadcast test page. `scripts/dev/render3d-harness/cup-hands.mjs` measures how far
+every palm is from what it holds, the fastest hand or foot, and the nearest two men.

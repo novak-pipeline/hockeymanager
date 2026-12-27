@@ -4,7 +4,7 @@ import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js'
 import type { AthleteRig } from './athlete'
 import { rigSection } from './rigSections'
 
-export type Fingers = 'open' | 'fist' | 'point' | 'puck'
+export type Fingers = 'open' | 'fist' | 'point' | 'puck' | 'soft'
 
 // Bake four continuous skins once. Blend neighbouring bones most at the heel
 // and webbing, leaving the fingertips separate. Coordinates are wrist-local.
@@ -49,6 +49,9 @@ export function handShape(pose: Fingers) {
     } else if (pose==='puck') {
       bone(x,-.28,0,x,-.414,-.088,r+.003,r,.018)
       bone(x,-.414,-.088,x,-.49,-.071,r,r-.003,.016)
+    } else if (pose==='soft') { // half curled, as a hand hangs, or holds another
+      bone(x,-.28,0,x,-.378,.042,r+.002,r,.016)
+      bone(x,-.378,.042,x*.98,-.436+(i===3?.03:0),.118,r,r-.004,.012)
     } else {
       bone(x,-.28,0,x*1.08,-.395,.004,r+.002,r,.016)
       bone(x*1.08,-.395,.004,x*1.15,end,.019,r,r-.004,.012)
@@ -59,6 +62,7 @@ export function handShape(pose: Fingers) {
     bone(.147,-.208,.081,.108,-.268,.158,.052,.043,.026)
     bone(.108,-.268,.158,.018,-.284,.182,.043,.036,.01)
   } else if (pose==='open') bone(.147,-.208,.081,.205,-.309,.15,.054,.041,.029)
+  else if (pose==='soft') bone(.147,-.208,.081,.168,-.318,.148,.054,.041,.029)
   else if (pose==='puck') bone(.147,-.208,.081,.11,-.385,.133,.054,.043,.026)
   else bone(.147,-.208,.081,.027,-.208,.144,.054,.043,.026)
 

@@ -135,7 +135,7 @@ import type { OfficeView } from '@engine/career/views'
 export type { AchievementsView, AchievementViewRow, AchievementCategory } from '@engine/career/views'
 import type { AchievementsView } from '@engine/career/views'
 // Card packs (docs/CARD-PACKS.md) — additive.
-export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView, CardReportView } from '@engine/career/views'
+export type { CardBinderView, CardView, CardPackView, CardMissionView, CardSlotView, CardLineView, CardReportView } from '@engine/career/views'
 import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
@@ -373,6 +373,9 @@ export type WorkerRequestBody =
   | { type: 'getYearbook' }
   /** The GM watched or skipped the pending sequence. */
   | { type: 'markWrappedSeen'; year: number }
+  /** The night the Cup was won or lost, if it has not been watched (additive; render3d/cup). */
+  | { type: 'getCupNight' }
+  | { type: 'markCupNightSeen' }
   /* ── The Office (additive; docs/THE-OFFICE.md) ── */
   /** The GM's office: collectibles, slots, challenges, the room's state. */
   | { type: 'getOffice' }
@@ -392,6 +395,10 @@ export type WorkerRequestBody =
   | { type: 'getCardReport' }
   /** The GM looked at new cards (omit ids = all of them). */
   | { type: 'markCardsSeen'; cardIds?: string[] }
+  /** Chase one collection (null = let the printer pick). Answers with 'cards'. */
+  | { type: 'chaseCardSet'; setId: string | null }
+  /** The showcase page, in order. Answers with 'cards'. */
+  | { type: 'setCardShowcase'; cardIds: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
   | { type: 'getDevCamp' }
   | { type: 'getDevCampInvites' }
@@ -525,6 +532,8 @@ export type WorkerRequestBody =
   | { type: 'getOffseason' }
   /** The draft lottery as drawn, for its event screen (null before the draw). */
   | { type: 'getDraftLottery' }
+  /** The lottery show has been watched or skipped: its result goes out (mail, order, pick slots). Answers 'draftLottery'. */
+  | { type: 'revealLottery' }
   /** The scouting combine, for its event screen (null before it is held). */
   | { type: 'getCombine' }
   /** Sit down with a prospect at the combine (rationed). */
@@ -626,6 +635,8 @@ export type WorkerRequestBody =
   | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
+  /** The GM answers the board's contract offer (GMProfileView.extension). 'rollover' = one more year on the old money. */
+  | { type: 'answerGMExtension'; action: 'sign' | 'ask' | 'decline' | 'rollover'; ask?: NonNullable<GMJobTerms['ask']> }
   /** Retire as a general manager (offseason): the farewell, the Hall's verdict, the career ends. */
   | { type: 'retireGM' }
   | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }
@@ -899,6 +910,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'inbox'; inbox: InboxView }
   | { type: 'teamLegends'; legends: TeamLegendsView }
   | { type: 'wrapped'; wrapped: WrappedYear | null }
+  | { type: 'cupNight'; night: import('@engine/story/afterGame').CupNight | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
   | { type: 'office'; office: OfficeView }
   | { type: 'achievements'; achievements: AchievementsView }

@@ -21,6 +21,7 @@ import type { LeagueData } from '@data/generate'
 import { validateModDatabase, loadModDatabase, modCareerStartYear } from '@data'
 import { isBreakingNews } from '@domain'
 import { Career } from '../career/career'
+import { buildBiography, type BiographyFacts } from './biography'
 import { runAutopilot } from '../career/autopilot/autopilot'
 import { planLiveStory } from './liveStory'
 
@@ -1149,5 +1150,61 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — every screen', () => {
     writeFileSync(join(OUT, `prose-audit-screens-${process.env.PA_TAG ?? 'latest'}.json`), JSON.stringify(all))
     console.log('\n' + L.slice(0, 70).join('\n'))
     expect(all.length).toBeGreaterThan(0)
+  }, 3_600_000)
+})
+
+/**
+ * EVERY CAREER: the biography of every man in the league, and the Hall plaque text of the big careers. Same gates, plus
+ * the ones a life story breaks: a boast about nothing, a season count across a missing year, one sentence on everybody.
+ *
+ *   PA_RUN=1 PA_TAG=x PA_OUT=<folder> PA_DB=<database.json|none> [PA_SAVE=<save.json>] npx vitest run src/engine/story/proseAudit.harness.test.ts -t "every career"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — every career', () => {
+  it('reads the biographies', async () => {
+    let career: Career
+    let source: string
+    if (process.env.PA_SAVE) {
+      const { gunzipSync } = await import('node:zlib')
+      const raw = JSON.parse(gunzipSync(readFileSync(process.env.PA_SAVE)).toString()) as { snapshot?: unknown }
+      career = Career.fromSnapshot((raw.snapshot ?? raw) as Parameters<typeof Career.fromSnapshot>[0])
+      source = 'save'
+    } else {
+      const league = loadLeague()
+      career = new Career(league.data, SEED, league.data.league.teams[0]!)
+      source = league.source
+    }
+    const c = career as unknown as { data: LeagueData; playerBiographyFacts(id: string): BiographyFacts | null; hallPlaqueOf(m: object): { why: string } | undefined }
+    const men: Array<{ id: string; text: string }> = []
+    const used = new Map<string, number>()
+    const plaques: string[] = []
+    for (const p of c.data.players.values()) {
+      const facts = c.playerBiographyFacts(p.id as string)
+      const bio = facts ? buildBiography(facts) : null
+      if (!bio) continue
+      men.push({ id: p.id as string, text: bio.paragraphs.join(' ') })
+      for (const v of new Set(bio.variantIds)) used.set(v, (used.get(v) ?? 0) + 1)
+      if (facts!.seasons.filter((s) => s.top).reduce((n, s) => n + s.gamesPlayed, 0) >= 900) {
+        const plaque = c.hallPlaqueOf({ id: p.id, name: p.name, category: 'player', classYear: 2030, playerId: p.id, yearsOnBallot: 1 })
+        if (plaque) plaques.push(plaque.why)
+      }
+    }
+    const gates: Array<[string, RegExp]> = [
+      ...BANNED_TELLS,
+      ['bug: unfilled {slot}', /\{[a-zA-Z.]+\}/], ['bug: undefined / NaN', /\bundefined\b|\bNaN\b|\[object/],
+      ['bug: "1 points"', /(?<![\d.,–-])\b(?:1|one) (?:points|goals|games|assists|wins|seasons|clubs|years|shutouts)\b/],
+      ['bug: a/an', /\b[Aa] (?:8\d*|11|18)(?=[\s\-.,])/], ['bug: for United States', /\b(?:with|for|from) United States\b/i],
+      ['bug: club code', /\bthe [A-Z]{3}(?= (?:took|used|made|called|drafted|did))/i], ['boast of nothing', /(?<![\d.,])\b0 (?:points|goals|wins|shutouts)(?! \()/],
+      ['raw rating in words', /\bhe is an? \d{2}\b|\b\d{2} OVR\b/i],
+    ]
+    const all = [...men, ...plaques.map((text) => ({ id: 'plaque', text }))]
+    const words = men.map((m) => m.text.split(/\s+/).length).sort((a, b) => a - b)
+    const L = [`# Prose audit (every career) — ${source}`, '', `- biographies **${men.length}**, words median **${words[words.length >> 1]}**, longest **${words[words.length - 1]}**, distinct texts **${new Set(men.map((m) => m.text)).size}**, plaques **${plaques.length}**`, '', '| gate | hits | first |', '|---|---:|---|']
+    for (const [g, re] of gates) { const xs = all.filter((m) => re.test(m.text)); L.push(`| ${g} | ${xs.length} | ${xs[0] ? `${xs[0].id}: ${xs[0].text.slice(0, 220)}` : ''} |`) }
+    L.push('', '## Sentences most men share', '', '| share | variant |', '|---:|---|')
+    for (const [v, n] of [...used].sort((a, b) => b[1] - a[1]).slice(0, 15)) L.push(`| ${((100 * n) / men.length).toFixed(1)}% | ${v} |`)
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-careers-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.join('\n'))
+    expect(men.length).toBeGreaterThan(0)
   }, 3_600_000)
 })

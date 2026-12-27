@@ -23,7 +23,7 @@ export const ARM_ROOM = {
   step: { turn: 0.07, up: 0.07, top: 0.3, low: 0.3 }, lo: { turn: -0.8, up: -0.3, top: 0, low: 0 }, hi: { turn: 0.8, up: 1, top: 3, low: 3 },
   price: { turn: 0.05, up: 0.05, top: 0.012, low: 0.012 },
   /** no way out this clear (ft): less of the move, by this much a sixtieth, and back (a passer's blade has to be on the puck when it goes: he comes back to it sooner) */
-  clear: 0.03, less: { pass: [0.09, 0.03], take: [0.14, 0.012] },
+  clear: 0.03, less: { pass: [0.09, 0.03], take: [0.14, 0.012], /* (a stick foul is seen through: weakened as it landed, the high stick went back down to the ice) */ foul: [0, 1] },
 } as const
 
 /** What the forearms (r 0.16) and the shaft (r 0.05) must stay out of. */
@@ -79,7 +79,7 @@ export type Limits = { lo: Record<'turn' | 'up' | 'top' | 'low', number>; hi: Re
 export const PASS_ROOM: Limits = { lo: { ...ARM_ROOM.lo, turn: 0 }, hi: ARM_ROOM.hi }
 const FREE = ['turn', 'up', 'top', 'low'] as const
 /** One frame's step: `cost` = feet of limb inside him, now and in a moment, with his arms so. */
-export function stepRoom(st: RoomState, cost: (r: Room) => number, dt: number, of: 'pass' | 'take', lim: Limits = ARM_ROOM): Room {
+export function stepRoom(st: RoomState, cost: (r: Room) => number, dt: number, of: 'pass' | 'take' | 'foul', lim: Limits = ARM_ROOM): Room {
   const f = Math.min(2, dt * 60), r = { ...st.r }
   const price = (x: Room): number => FREE.reduce((s, k) => s + ARM_ROOM.price[k] * Math.abs(x[k]), 0)
   let d = cost(r), least = d + price(r)

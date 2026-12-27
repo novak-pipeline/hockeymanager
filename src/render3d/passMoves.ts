@@ -83,7 +83,7 @@ const REACH_FT = 4.4
 /** How near and how far from the top hand the blade lies, along the ice (ft). */
 const LIE_FT = [3.45, 3.75] as const
 /** Shoulders, hands and stick for a blade at `at`, playing along the line `aim`. `s`: 1 the front of the blade, -1 the back; `mine`: how much of any missing room his hands make. */
-function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 'pitch' | 'reach' | 'hand' | 'gap'>, at: { x: number; z: number }, mine: number, tilt: number): Omit<PassPose, 'w' | 'blade'> & { x: number; z: number } {
+export function uppers(aim: number, s: 1 | -1, yaw: number, roll: number, f: Pick<Key, 'pitch' | 'reach' | 'hand' | 'gap'>, at: { x: number; z: number }, mine: number, tilt: number): Omit<PassPose, 'w' | 'blade'> & { x: number; z: number } {
   const a = Math.max(-2.1, Math.min(2.1, aim)), dx = Math.sin(a), dz = Math.cos(a)
   let { x, z } = at
   const r = Math.hypot(x, z)

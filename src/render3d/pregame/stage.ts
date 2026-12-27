@@ -10,15 +10,18 @@ import { planNight, type Night } from '../goalie/night'
 import type { ActionCue } from '../choreo'
 import { DT } from './mover'
 import type { LightState } from './lightShow'
+import type { BannerNow } from './bannerNight'
 import type { ShowShot3 } from './shots'
 import type { BoardNow } from './boardShow'
 import type { CamPose, Ndc } from '../camera/project'
 import { sameTurnovers } from '../camera/ahead'
 import { lensOf } from './scout'
+import type { Act } from '../cup/part'
+import type { AfterLook } from '../cup/onIce'
 import { CARRY, puckAt, type HalfPlan, type ShowBody, type ShowPuck } from './warmup'
 
 /** One unbroken stretch of the show; the picture cuts between stretches and nowhere inside one. */
-export interface ShowPart { name: string; from: number; to: number; home: HalfPlan; away: HalfPlan; officials: boolean }
+export interface ShowPart { name: string; from: number; to: number; home: HalfPlan; away: HalfPlan; officials: boolean; /** After a game (cup/): what the men do with their bodies, the goalies out of their nets, the Cup. */ act?: Act }
 export interface Show {
   secs: number
   parts: ShowPart[]
@@ -27,18 +30,24 @@ export interface Show {
   light?: (s: number) => LightState
   /** What the scoreboard shows (null = its own score picture). */
   board?: (s: number) => BoardNow | null
+  /** Banner night: where the new banner is ('out' = not to be seen yet and its place in the rafters free, null = it hangs with the others). */
+  banner?: (s: number) => BannerNow | 'out' | null
   /** The home club's colours, for the lamps. */
   colours?: { home: number; homeAccent: number }
+  /** It runs after the game, not before it (cup/): the board keeps the final score and nothing follows it. Its last `hold` seconds are the picture that stays. */
+  after?: { hold: number; look: AfterLook; /** How loud the building is (0..1). */ crowd: (s: number) => number }
   /** The camera's shots, for the tests and the test page. */
   shots?: ShowShot3[]
 }
 
 /** How loud the building is `s` seconds into the show (0..1, as the arena's excitement): up through the light show and the introductions, still for the anthem. */
 export function crowdUp(show: Show, s: number): number {
+  if (show.after) return show.after.crowd(s)
   const p = show.parts.find((q) => s >= q.from && s < q.to), t = p ? s - p.from : 0
   const ramp = (a: number, b: number): number => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k) }
   if (p?.name === 'rookie') return 0.35 * ramp(0.5, 2)
   if (p?.name === 'lights') return 0.25 + 0.3 * ramp(0, 3)
+  if (p?.name === 'banner') return 0.4 + 0.5 * ramp(0.6, 5)
   if (p?.name !== 'ceremony') return 0
   const [intros, anthem] = SHOW_SECS.full.ceremony!
   return 0.6 * (1 - ramp(intros - 0.8, intros + 0.8)) + 0.5 * ramp(intros + anthem - 0.6, intros + anthem + 1) * (1 - ramp(p.to - p.from - 2.5, p.to - p.from))
@@ -64,6 +73,10 @@ export class PregameStage {
   constructor(readonly show: Show, private readonly real: MatchTimeline, readonly lefty: (id: string) => boolean) {
     const t = Object.create(real) as MatchTimeline
     t.sampleAt = (x: number) => (x < 0 ? this.sample(x) : real.sampleAt(x))
+    if (show.after) {
+      t.scoreAt = (x: number) => real.scoreAt(x < 0 ? real.duration : x)
+      t.displayClockAt = (x: number) => (x < 0 ? { ...real.displayClockAt(real.duration), text: '0:00' } : real.displayClockAt(x))
+    }
     this.timeline = t
     sameTurnovers(t, real)
   }

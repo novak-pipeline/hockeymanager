@@ -10,7 +10,8 @@
  * `save`: write the game (stream, names, graphics context) to this file and film nothing; `game`: film a game saved so, whatever
  * the engine now makes of its seed (before-after-film.mjs). `follow`: a player id, a lens 12 ft off him instead of the cameras.
  * `drop`: "full" | "extended" | "key" = pick that watch mode and film the pregame show; `demo`: with made-up storylines (a debut).
- * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
+ * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `run`: seconds in, evaluate `js` in the page (jump to the end of a Key Moments game).
+ * `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -83,6 +84,7 @@ for (const j of jobs) {
       if (j.up >= 1) { j.clicked = true; await page.getByRole('button', { name: j.click }).first().click({ timeout: 5000 }); console.log('clicked', j.click) }
     }
     if (j.skipAt !== undefined && i === Math.round((j.skipAt * FPS) / every)) await page.keyboard.press('Space')
+    if (j.run !== undefined && i === Math.round((j.run * FPS) / every)) await page.evaluate(j.js)
     if (i < Math.round(((j.from ?? 0) * FPS) / every)) continue
     if (j.stills?.some((t) => i === Math.round((t * FPS) / every))) writeFileSync(`${dir}/${j.name}-${((i * every) / FPS).toFixed(1)}.png`, await page.screenshot())
     log.push(await page.evaluate(() => { const r = window.__r3dViewer; return [+r.clockPos.toFixed(2), r.directorNow?.()?.cam ?? 'home', r.directorNow?.()?.why ?? '', !!document.querySelector('.bc-wipe'), r.shotNow ? `${r.shotNow().kind}:${r.shotNow().who ?? ''}` : '', [...document.querySelectorAll('.bc-card .txt')].map((e) => e.textContent).join(' + ')] }))

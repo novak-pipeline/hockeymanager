@@ -10,7 +10,7 @@ import { mulberry32 } from '../rng'
 type Img = CanvasImageSource & { width: number; height: number }
 
 /** One spot: where it hangs, where it points, how wide (ft across on the ice), how strong (0..1), its colour. */
-export interface Spot { x: number; z: number; ax: number; az: number; wide: number; k: number; color: THREE.Color; beam: number }
+export interface Spot { x: number; z: number; ax: number; az: number; /** Up in the air (0 = on the ice). */ ay?: number; wide: number; k: number; color: THREE.Color; beam: number }
 export interface LightState {
   /** 0 = the lights as in play, 1 = the house is dark. */
   dark: number
@@ -176,8 +176,8 @@ void main() {
       const l = this.d.banks[i], w = this.was.banks[i]
       if (!l || !w || s.dark < 0.02) return
       l.position.set(p.x, RIG_Y, p.z)
-      l.target.position.set(p.ax, 0, p.az)
-      const far = Math.hypot(p.ax - p.x, RIG_Y, p.az - p.z)
+      l.target.position.set(p.ax, p.ay ?? 0, p.az)
+      const far = Math.hypot(p.ax - p.x, RIG_Y - (p.ay ?? 0), p.az - p.z)
       l.angle = Math.atan2(p.wide / 2, far)
       l.penumbra = 0.55
       l.color.copy(p.color)
@@ -195,7 +195,7 @@ void main() {
   private readonly q = new THREE.Quaternion()
   private readonly v = new THREE.Vector3()
   private beam(i: number, p: Spot): void {
-    this.v.set(p.x - p.ax, RIG_Y, p.z - p.az)
+    this.v.set(p.x - p.ax, RIG_Y - (p.ay ?? 0), p.z - p.az)
     const far = this.v.length()
     this.q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.v.normalize())
     this.m.compose(new THREE.Vector3(p.x, RIG_Y, p.z), this.q, new THREE.Vector3(p.wide * 0.42, far, p.wide * 0.42))

@@ -7,6 +7,7 @@ import { CARD_TOP, crossed, depthOf, judge, lensOf, PADS_FT, type Men, type Take
 import { PregameStage } from './stage'
 import type { MatchTimeline } from '../../render2d/timeline'
 import { planShow, type ShowClub } from './show'
+import { crewAtCeremony } from './ceremony'
 import { underTheBoard } from '../camera/showMoves'
 import { runningOrder } from '../../render2d/broadcast/pregameScript'
 
@@ -30,7 +31,7 @@ const nightOf = (seed: number, debut: boolean) => {
   const cards = who.map((ids, i) => ({ at: w.from + 3.6 + i * each, hold: each - 0.7, ids }))
   return planShow({ home: club('home'), away: club('away'), lefty: (id) => id.length % 2 === 0, seed, length: 'full', colours: { home: 0x1f4fbf, homeAccent: 0xffffff }, cards, ...(debut ? { rookie: { id: 'home4', side: 'home' as const } } : {}) })
 }
-const menAt = (p: ReturnType<typeof planShow>['parts'][number]): Men => (t) => [p.home, p.away].flatMap((h) => h ? [...h.ids.map((id, i) => { const k = Math.max(0, Math.min(h.n - 1, Math.round(t / DT))); return { id, x: h.x[i]![k]!, z: h.z[i]![k]! } }), ...(p.name === 'ceremony' ? [] : [{ id: h.goalie, x: (h.side === 'home' ? -1 : 1) * 84.6, z: 0 }])] : [])
+const menAt = (p: ReturnType<typeof planShow>['parts'][number]): Men => (t) => [...(p.officials ? crewAtCeremony() : []), ...[p.home, p.away].flatMap((h) => h ? [...h.ids.map((id, i) => { const k = Math.max(0, Math.min(h.n - 1, Math.round(t / DT))); return { id, x: h.x[i]![k]!, z: h.z[i]![k]! } }), ...(p.name === 'ceremony' ? [] : [{ id: h.goalie, x: (h.side === 'home' ? -1 : 1) * 84.6, z: 0 }])] : [])]
 const takes = (seed: number, debut: boolean): Array<{ name: string; rule: string | undefined; secs: number; t: Take }> => {
   const s = night(seed, debut)
   return s.shots!.filter((q) => q.rule || q.name === 'lights-net').map((q) => {

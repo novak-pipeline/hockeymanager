@@ -7,7 +7,11 @@ Max's notes: `docs/handoff/MAX-REEL-1225.md`. All of it is in the watched engine
 |---|---|---|
 | The point man stops walking the line: shoots with a clear lane, passes, or sends it deep | `POINT_DEEP` | on |
 | A man in his way and nobody to give it to, or a change coming: dump it in | `DUMP_SENSE` | on |
-| A winger now and then goes in a step early; a carrier at speed cannot always stop for him | `EARLY_RUN`, `EARLY_MATE` (agentSim.ts) | on, small effect |
+| A winger now and then goes in a step early; a carrier at speed cannot always stop for him | `EARLY_RUN`, `EARLY_MATE` (agentSim.ts) | on |
+| A pass over their line to a man in stride (all of them used to be banned) | `ENTRY_PASS` | on |
+| Now and then a man caught in early does not tag up and goes after the puck | `NO_TAG` (agentSim.ts) | on, `p` sets the offsides |
+| The puck stays in at their line: a man whose feet take him out digs in, or sends it deep (clip A6) | `LINE_HOLD` | on |
+| A man in the slot with room does not pass it back out | `SLOT_BACK` | on, not on the power play |
 | Open in Max's box he shoots (dots to above the circles) | `SLOT_LOOK.boxAdv`: 46 = on, 99 = off | on |
 | The half wall looks for the slot and the far post before the point | `WALL_FEED` | on, even strength only |
 | Feeds into a guarded slot get broken up; only good hands lift them over a stick | `HOUSE_STICK` (agentSim.ts) | on, even strength only |
@@ -18,28 +22,35 @@ Max's notes: `docs/handoff/MAX-REEL-1225.md`. All of it is in the watched engine
 (`src/engine/audit/realism.measure.test.ts`). `src/engine/agent/attackRead.measure.test.ts` says why a look was not shot and which
 feeds got through.
 
-Before = 30 games (seeds 900-929, before any of it). After = everything on together with job 11's `HOUSE`, 60 games on seeds nothing was
-tuned on (1000-1059). League 99, both teams a game unless "a team"; 95% interval in brackets. Different games, so compare the intervals.
+First = 30 games (seeds 900-929, before any of it). Second = the first part, together with job 11's `HOUSE`, 60 games (seeds 1000-1059).
+Now = everything, on the base with real heights and the new goalie footwork, 60 games on seeds nothing was tuned on (2100-2159). League 99,
+both teams a game unless "a team"; 95% interval in brackets. Different games, so compare the intervals.
 
-| | before | after | NHL |
-|---|---|---|---|
-| goals a team | 3.08 (0.38) | 3.13 (0.33) | |
-| shots on goal a team | 30.1 (1.4) | 30.9 (0.9) | 30.0 |
-| save % | 90.4 (1.4) | 90.7 (1.1) | |
-| power play % | 20.9 (4.4) | 23.6 (3.2) | |
-| faceoffs | 54.7 (2.0) | 54.9 (1.6) | |
-| icings | 7.0 (1.0) | 7.4 (0.7) | 7.8 |
-| **offsides, still too few** | 3.3 (0.6) | 2.8 (0.4) | 4.35 |
-| hits a team | 26.3 (1.5) | 28.2 (1.1) | |
-| slot shots a team, still too many | 19.8 (1.2) | 18.5 (0.8) | 12.3 |
-| shots from 30-55 ft a team | 14.3 (0.9) | 17.5 (0.8) | 16.1 |
-| open in the box above 35 ft: shot | 19% | 37% (1.7) | no number |
-| half wall to the point / slot / back door | 70 / 15 / 0.1% | 60 / 27 / 0.8% | no number |
-| held 3 s or more at the line | 36.8 | 8.3 (0.7) | no number |
-| sent deep from the line | 2.5 | 18.1 (1.1) | no number |
-| held 3 s with a man on him | 18.8 | 9.9 (0.8) | no number |
-| passes to nobody | 16.3 | 12.1 (0.9) | no number |
-| dump-ins, share of entries | 35.5% | 39.4% (1.0) | 50-60% from two teams, weak |
+| | first | second | now | NHL |
+|---|---|---|---|---|
+| goals a team | 3.08 (0.38) | 3.13 (0.33) | 3.02 (0.29) | |
+| shots on goal a team | 30.1 (1.4) | 30.9 (0.9) | 32.1 (1.0) | 30.0 |
+| save % | 90.4 (1.4) | 90.7 (1.1) | 91.1 (0.8) | |
+| power play % | 20.9 (4.4) | 23.6 (3.2) | 24.4 (2.7) | |
+| faceoffs | 54.7 (2.0) | 54.9 (1.6) | 56.1 (1.9) | |
+| icings | 7.0 (1.0) | 7.4 (0.7) | 8.0 (0.7) | 7.8 |
+| offsides | 3.3 (0.6) | 2.8 (0.4) | 4.5 (0.5) | 4.35 |
+| hits a team | 26.3 (1.5) | 28.2 (1.1) | 28.7 (1.0) | |
+| **slot shots a team, still too many** | 19.8 (1.2) | 18.5 (0.8) | 19.0 (1.0) | 12.3 |
+| shots from 30-55 ft a team | 14.3 (0.9) | 17.5 (0.8) | 18.4 (0.8) | 16.1 |
+| **open in the box, looks a game** | | 136 | 138 (3) | no number |
+| **... of them shot** | | 49.9% | 50.4% (1.2) | no number |
+| ... passed back / carried out | | 11-12% / 16.6% | 4.4% / 20.8% | no number |
+| open in the box above 35 ft: shot | 19% | 37% (1.7) | 39% (1.5) | no number |
+| half wall to the point / slot / back door | 70 / 15 / 0.1% | 60 / 27 / 0.8% | 61 / 25 / 1.9% | no number |
+| carried back out over their line, mates in | | 20.2 | 1.9 (0.3) | no number |
+| held 3 s or more at the line | 36.8 | 8.3 (0.7) | 7.8 (0.8) | no number |
+| sent deep from the line | 2.5 | 18.1 (1.1) | 14.4 (1.0) | no number |
+| held 3 s with a man on him | 18.8 | 9.9 (0.8) | 9.3 (0.8) | no number |
+| passes to nobody | 16.3 | 12.1 (0.9) | 11.4 (1.0) | no number |
+| dump-ins, share of entries | 35.5% | 39.4% (1.0) | 39.2% (1.0) | 50-60% from two teams, weak |
+
+`NO_TAG.p` 0.8 gave 5.0 (0.55) offsides over 60 games (seeds 2000-2059); 0.65 is what stands.
 
 The point man's part alone (30 games, seeds 900-929): goals 3.03, shots on goal 29.6, icings 7.5, offsides 2.9.
 
@@ -51,12 +62,16 @@ The point man's part alone (30 games, seeds 900-929): goals 3.03, shots on goal 
 - With the slot rules on but without job 11's coverage (`HOUSE`): goals 3.38, shots on goal 34.2 a team. More than half the half-wall feeds go down an open
   lane to a man with 9 ft or more around him (3 games). That is coverage, not passing.
 - A carrier was stopped dead on the blue line 98.5% of the time with a mate offside, at any speed.
+- Offsides fell to about 1.5 once the puck stopped going back out over the line: a third of them had come from that.
 - A feed judged by where the defenders stand NOW calls a covered man free. `WALL_FEED` asks who can be there when he shoots.
 - Batches at idle priority can get no processor time at all; use below normal.
 
 ## Open
 
-- Offsides: 2.8 against 4.35. `EARLY_RUN` and `EARLY_MATE` send men in early and it is not enough. Next: how often a man goes early (`p`)
-  against how often the carrier sees him (`see`, `seeK`).
-- Slot shots 18.5 against 12.3, back-door passes under 1%.
-- Max's own clip of a puck carried offside has not been looked at, nor the misses across the rink one by one.
+- The slot (Max: "pass it backwards instead of just shooting"): he no longer passes it back, but he skates it out more often instead. The
+  share that is shot and how often a man gets there free have not moved. Next: the carry out of the slot, and who covers the man there.
+- Slot shots 19.0 against 12.3, for the same reason: too many men get there free.
+- Shots on goal crept up to 32.1 (seeds 2000-2059: 31.1); watch it with the next change.
+- Back-door passes 1.9%: the far-post man is rarely there.
+- About 40% of the offsides are still the carrier skating in with a man ahead of him.
+- The misses across the rink have not been looked at one by one.
