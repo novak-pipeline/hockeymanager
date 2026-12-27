@@ -399,3 +399,40 @@ Film: `build/next-level/2/film/pass-lean/passes-own-lean-before-now.mp4` (each a
 
 What is left: hips dropping 0.2 to 0.46 ft into a hard stop (207 p36 208.32, 31 p35 404.95) and coming up 0.3 to 0.5 ft as he turns or sets off
 (31 p30 450.53, 58 p7 1429.15), and the poke check (58 p25 1419.82).
+
+## Round 13 (27 December): hard stops
+
+His hips went to 1.8 ft in a hard stop and shot up to 3.1 as he set off. The seat never asked for that: `s.top` (never higher than his skates let
+him) pulled him down, because one skate stood out of reach of his legs; let go, he sprang back. Then he glided 0.4 to 0.6 s with the work at full,
+because `hard` looked at the slow `s.gain`, which still held the brake. Three numbers in `CORE`, each 0 = the old way:
+
+- `stopReach`: in a stop the skates stand no further from the hips than the legs reach at the height he carries.
+- `sinkS`: his own height (not the rise of a push, a deke or a lean) moves at a body's pace.
+- `againS`, `againSeat`: after a stop the work asked for NOW decides the first push, and his hips get down to it quickly. His back keeps its own slow
+  pace (`s.seat`, `s.down`; the hips have `s.hips`): together they threw his chest 10 degrees forward and back.
+
+**Tried and taken out:** `backSeat`, the deeper seat kept while skating backward: stick through thigh, seed 207, 0.35 to 0.44%, and no fewer swings.
+
+Test: `motion.test.ts` "a hard stop takes his hips down". Tools in `build/next-level/2`: `drops.mjs` (hip swings over 0.4 ft in 0.4 s, wait before the
+first push), `hips.mjs` (one man's height and what makes it), `clip-who.mjs` (whose clip-through, which second). The fall of seed 207 p27 (72 to 73 s)
+differs from run to run: leave it out when two runs are put beside each other.
+
+Base 97af527a, one tree, switched off and on (`--set='{"stopReach":0,"againS":0,"sinkS":0}'` is the old way):
+
+| | before | now |
+|---|---|---|
+| lurches, 60 a second (31:400 58:1386 207:180 401:300 402:1500 403:2600) | 53 | 21 |
+| the same, choppy | 60 | 23 |
+| of those on seeds never used before (401 402 403), 60 / choppy | 23 / 23 | 9 / 10 |
+| of those with the puck, 60 / choppy (2.2 man-minutes) | 10 / 10 | 5 / 4 |
+| hip swings over 0.4 ft in 0.4 s, seeds 31 and 403 | 51 | 12 |
+| first push after a stop, median, seeds 31 / 403 (s) | 0.43 / 0.42 | 0.22 / 0.22 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 3.51 0.38 11.48 11.00 3.23 7.40 | 3.32 0.09 11.95 11.57 2.85 7.40 |
+| the same, seed 23 | 2.36 1.03 10.67 12.11 3.80 8.11 | 2.36 0.92 10.67 11.60 3.80 8.31 |
+| stick through thigh, forearm through thigh, seed 58 | 0.27 0.13% | 0.29 0.14% |
+| the same, seed 207 | 0.34 0.33% | 0.35 0.33% |
+
+Film: `build/next-level/2/film/brake/hard-stops-before-now.mp4` (seed 31 p38 436.4 and p17 442.1, seed 403 p24 2610.8; each at full speed, then half).
+
+What is left: the back, not the hips: 17 of the 21 are trunk only, 7 to 10 degrees (31 p17 436.97 and 424.07, p18 428.55; the poke check 31 p39 415.58).
+A deke that begins in a stop still drops the hips 0.3 to 0.4 ft (31 p12 414.38, 401 p30 348.62). Head and blade jerks on seed 64 are a little up.
