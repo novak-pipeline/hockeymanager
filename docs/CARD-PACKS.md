@@ -121,9 +121,21 @@ best traits at 15 or more and the hole in his game at 7 or less, else his role.
 
 ## Book value
 
-`(tier floor + standing) × print multiplier × finish multiplier × age of the edition` (`cardValue`). Standing (`cardWorld.ts`)
-is public: rank by level, this season's scoring rate (last season's until 20 games), awards, round career
-numbers, the Hall. Potential is never read, so a value cannot give away a hidden rating.
+`(tier floor + standing) × print multiplier × finish multiplier × age of the edition` (`cardValue`). Standing
+(`cardWorld.ts`) is public and has two halves:
+
+- **What he has done** (`bankedStature`): games, points and goals, wins and shutouts for a goalie, Cups, playoff MVPs,
+  awards, round career numbers, the Hall. Seasons the database brought with it count like seasons played here. It only
+  grows. Age, a bad year and retirement cannot touch it, and retirement (+20%) and the Hall lift it.
+- **What he is today**: rank by level and this season's scoring rate (last season's until 20 games).
+
+His cards go by the higher of the two, so a prospect's price is mostly promise and a veteran's is mostly record. A
+regular (300 games, 150 for a goalie, or the Hall) also keeps the best standing a card of his ever had (`Card.peak`): it
+never comes down. Someone who never got that far can settle when the promise fades. Potential is never read, so a value
+cannot give away a hidden rating.
+
+Binders from before 27 December 2026 are priced again once, on load (`repriceCards`): the printed price stays, the last
+mark becomes today's value, so the correction is not shown as a rise and sends no mail.
 A mark is written once a summer; the trend is today against the last mark. A card that has doubled and
 gained 45 or more gets a mail: two a season at most, never the same card two years running. Checked when
 the awards are in and every 28 days of the season.
