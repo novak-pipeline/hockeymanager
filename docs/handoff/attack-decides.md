@@ -154,6 +154,11 @@ Same seeds, rules off and on; ± is the noise (95%) of the paired difference; * 
 The 20 games on the final code (3100-3119) came out identical to the same 20 before the shell depths: no club in the test league plays the
 collapse, so none of these numbers cover a collapsing club.
 
+Both clubs made to collapse, 20 games (3100-3119), final code, rules off -> on: shots on goal 28.1 -> 27.9 a team (-0.3 ± 2.2), goals 2.65 -> 2.50
+(-0.15 ± 0.72), slot shots 15.7 -> 16.9 (+1.2 ± 1.8), draws 54.2 -> 54.1, open chances 144 -> 147 a game (not down, unlike the other systems), shot
+49.6 -> 52.1%, carried out 33.3 -> 21.7 a game *, **passed back 5.7 -> 8.0 a game (+2.3 ± 1.6 *)**: against a shell some of the carries became
+passes back. Not looked into.
+
 Pooled 100 games (the 60 and the 40): goals 2.98 -> 2.78 a team (-0.20 ± 0.31), shots on goal 31.8 -> 32.0 (+0.17 ± 1.1), draws 57.9 -> 54.4
 (-3.5 ± 1.8 *), penalties 8.9 -> 8.0 a game (-0.9 ± 0.85 *), freezes 18.7 -> 17.3 (-1.4 ± 1.2 *).
 
