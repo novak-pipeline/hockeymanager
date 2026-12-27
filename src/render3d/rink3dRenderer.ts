@@ -168,7 +168,7 @@ import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, s
 import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { STICK_LEN_FT, propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
-import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
+import { atOnce, netViewSteps, openingSteps, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
 import { OverheadPath } from './camera/overhead'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
@@ -869,6 +869,11 @@ export function preloadMatchModels(): void {
   void loadAthleteAssets()
   void loadArenaArt()
 }
+
+/** What a replay is asked to show, besides the moment itself. */
+type ReplayTerms = { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; /** The man who fouled the subject with his stick. */ by?: string; finishS?: number; from?: number; fromEnd?: boolean }
+/** Its cameras, worked out: `keep` = the stretch the clip should keep to (absolute s). */
+interface ReplayPlan { cam: () => ReplayCamera; keep: { from: number; to: number } | null }
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly skateAhead = new SkateAhead((t) => this.timeline?.sampleAt(t), normXtoWorld, normYtoWorld)
@@ -5106,6 +5111,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private foreseen = new Map<string, Show>()
   private foreseeGame(): void {
     this.foreseen.clear()
+    this.replaysAhead.clear()
+    this.replayChores.length = 0
     this.chores = [() => { if (this.timeline) turnovers(this.timeline) }, () => { this.nightOf('home') }]
   }
   private wornBy(poses: readonly PlayerPose[]): Array<string | null> { return this.pre ? poses.map((p) => this.worn.get(p) ?? null) : [] }
@@ -5962,34 +5969,66 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * camera shows it from end-zone high, then from behind the net.
    */
   /** Returns the stretch the clip should keep to (absolute s) when the camera's plan found one: a save with nobody skating across him. */
-  setReplay(goalAbsT: number | null, opts: { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; /** The man who fouled the subject with his stick. */ by?: string; finishS?: number; from?: number; fromEnd?: boolean } = {}): { from: number; to: number } | null {
+  setReplay(goalAbsT: number | null, opts: ReplayTerms = {}): { from: number; to: number } | null {
     this.replaySubject = null
     // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
     if (this.replayCam) this.dirLastT = -1
     if (goalAbsT === null || !this.timeline) {
       this.replayCam = null
+      this.replaysAhead.clear()
+      this.replayChores.length = 0
       return null
     }
-    const s = this.timeline.sampleAt(goalAbsT)
+    const key = this.replayKey(goalAbsT, opts), begun = this.replayChores.findIndex((c) => c.key === key)
+    // (ready; or begun, and the rest of it now; or never foretold. A second angle's plan stays for its own cut)
+    const plan = this.replaysAhead.get(key) ?? atOnce(begun < 0 ? this.replaySteps(goalAbsT, opts) : this.replayChores.splice(begun, 1)[0]!.steps)
+    this.replaysAhead.delete(key)
+    this.replayCam = plan.cam()
+    this.replaySubject = opts.subject ?? null
+    return plan.keep
+  }
+  /**
+   * This replay is coming: where its cameras stand is worked out now, a step a picture, while the call or the celebration is on. On
+   * the frame of the cut it was all done at once, on top of putting everybody in his new place: the hitch as a replay started.
+   */
+  foreseeReplay(goalAbsT: number, opts: ReplayTerms = {}): void {
+    const key = this.replayKey(goalAbsT, opts)
+    if (!this.timeline || this.replaysAhead.has(key) || this.replayChores.some((c) => c.key === key)) return
+    this.replayChores.push({ key, steps: this.replaySteps(goalAbsT, opts) })
+  }
+  private replayChores: Array<{ key: string; steps: Generator<undefined, ReplayPlan, undefined> }> = []
+  private readonly replaysAhead = new Map<string, ReplayPlan>()
+  // (the picture's shape is part of it: what fits in a narrow window is not what fits in a wide one)
+  private replayKey(goalAbsT: number, opts: ReplayTerms): string { return JSON.stringify([goalAbsT, opts, this.camera.aspect.toFixed(3)]) }
+  private replayChore(): void {
+    const c = this.replayChores[0], r = c?.steps.next()
+    if (!c || !r?.done) return
+    this.replayChores.shift()
+    this.replaysAhead.set(c.key, r.value)
+  }
+  private *replaySteps(goalAbsT: number, opts: ReplayTerms): Generator<undefined, ReplayPlan, undefined> {
+    const s = this.timeline?.sampleAt(goalAbsT)
     const net = opts.net ?? (s && s.puck.x < 0 ? -1 : 1)
     const finish = opts.finishS ?? REPLAY_CAM.behindNetS
     const view = !opts.mode || opts.mode === 'auto' || opts.mode === 'behindNet' || opts.mode === 'save'
-      ? planNetView((t) => {
+      ? yield* netViewSteps((t) => {
         const q = this.timeline?.sampleAt(t)
         return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away, q.homeGoalie, q.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
       }, goalAbsT, net, finish, opts.mode === 'behindNet' || opts.mode === 'save' ? finish : opts.finishS ?? 0.9)
       : null
-    const open = planOpening((t) => {
+    yield
+    const open = yield* openingSteps((t) => {
       const q = this.deadAt(t) === null ? this.timeline?.sampleAt(Math.max(0, t)) : null
       return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) }, men: [...q.home, ...q.away].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) } : null
     }, goalAbsT, net, view?.finishS ?? finish, this.camera.aspect, opts.from === undefined ? undefined : goalAbsT - opts.from, opts.fromEnd)
+    yield
     const subject = opts.subject
     // (the crew too, by the rule that sends them: a linesman stood in front of a hook from its first moment to its last)
     const crewFrom = goalAbsT - 1.6, crew: Array<Array<{ x: number; z: number }>> = []
     if (opts.mode === 'tight') {
       let zone = 0
       for (let t = crewFrom; t <= goalAbsT + 1.7; t += 0.15) {
-        const ahead = this.timeline.sampleAt(Math.min(goalAbsT + 1.7, t + PACE.aheadS))
+        const ahead = this.timeline?.sampleAt(Math.min(goalAbsT + 1.7, t + PACE.aheadS))
         zone = readZone(zone, normXtoWorld(ahead?.puck.x ?? 0))
         const to = Object.values(officialSpots(zone, null)), was = crew.at(-1)
         crew.push(was ? was.map((p, i) => {
@@ -6009,6 +6048,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return him ? { him, men: [...all.filter((k) => k !== him), ...(crew[Math.max(0, Math.min(crew.length - 1, Math.round((t - crewFrom) / 0.15)))] ?? [])], ...(by ? { by } : {}) } : null
       }, goalAbsT)
       : undefined
+    yield
     const save = opts.mode === 'save'
       ? planSave((t) => {
         const q = this.timeline?.sampleAt(Math.max(0, t)) // (after the whistle too: the men skate on through the picture)
@@ -6018,9 +6058,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
       }, goalAbsT, net)
       : undefined
-    this.replayCam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), ...(opts.by ? { near: true } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
-    this.replaySubject = opts.subject ?? null
-    return save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null
+    const cam = (): ReplayCamera => new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), ...(opts.by ? { near: true } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    return { cam, keep: save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null }
   }
 
   /** The replay package's tight clips follow a man (a hit replay: the man it was done to). */
@@ -6752,6 +6791,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
 
     else this.chores.shift()?.()
+    this.replayChore()
 
     // Animation time only advances while the game clock does — a paused game
     // is a frozen frame (crowd keeps breathing via wallTime).

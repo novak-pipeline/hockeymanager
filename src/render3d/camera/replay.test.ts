@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planClose, planOpening, planTight, ReplayCamera, seesEndBoards } from './replay'
+import { atOnce, openingSteps, planClose, planOpening, planTight, ReplayCamera, seesEndBoards } from './replay'
 import { projectNdc } from './project'
 import { postsAtLens, rinkOutline, stationsAlong } from '../rinkShape'
 
@@ -125,6 +125,10 @@ describe('replay camera — package angles', () => {
       const open = planOpening(at, 100, net, 1.4, 16 / 9, 3.2)
       expect(open.opening).toBe('close')
       expect(planOpening(at, 100, net, 1.4, 16 / 9, 3.2)).toEqual(open)
+      // (a step a picture before the cut, or begun there and finished at the cut: the same plan)
+      const steps = openingSteps(at, 100, net, 1.4, 16 / 9, 3.2)
+      for (let i = 0; i < 5; i++) expect(steps.next().done).toBe(false)
+      expect(atOnce(steps)).toEqual(open)
       const c = new ReplayCamera(100, net, { opening: open.opening, finishS: 1.4, ...(open.closeStand ? { closeStand: open.closeStand } : {}) })
       let tall = 0
       let n = 0

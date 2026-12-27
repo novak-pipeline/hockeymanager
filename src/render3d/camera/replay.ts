@@ -138,11 +138,21 @@ const CLOSE_BENCH_FT = 60
 /** Along the glass (ft towards the net's end). */
 const CLOSE_X: readonly number[] = [-10, 5, 20, 32, 44, 56, 68, 78]
 
+/** A plan is worked out in steps, so that it can be spread over the pictures before the cut (the renderer's foreseeReplay). */
+type Steps<T> = Generator<undefined, T, undefined>
+/** All of its steps at once. */
+export function atOnce<T>(steps: Steps<T>): T {
+  for (;;) { const r = steps.next(); if (r.done) return r.value }
+}
+
 /**
  * Where by the glass to stand for a build-up close on the man with the puck (from `fromS` to `finishS` before the goal): he and
  * the puck in the picture and nobody in front of them, tried out with the camera itself. `seen`: the share of the time they are.
  */
 export function planClose(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9, fromS: number = OPENING_S): { stand: Spot; seen: number } | null {
+  return atOnce(closeSteps(at, goalAbsT, net, finishS, aspect, fromS))
+}
+function* closeSteps(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect: number, fromS: number): Steps<{ stand: Spot; seen: number } | null> {
   // (a goal straight off a draw: no time to find him before the cut)
   if (fromS - finishS < 0.8) return null
   let best: { stand: Spot; seen: number } | null = null
@@ -150,6 +160,7 @@ export function planClose(at: (t: number) => { puck: Spot; men: readonly Spot[] 
   for (const side of [-1, 1] as const) for (const x of CLOSE_X) {
     const stand = { x: net * x, z: side * REPLAY_CAM.close.z }
     if (boardsRoom(stand.x, stand.z) < 2 || (side > 0 && Math.abs(stand.x) < CLOSE_BENCH_FT)) continue
+    yield
     const cam = new ReplayCamera(goalAbsT, net, { opening: 'close', closeStand: stand, finishS })
     let n = 0
     let ok = 0
@@ -189,7 +200,11 @@ export function planClose(at: (t: number) => { puck: Spot; men: readonly Spot[] 
  * `fromEnd`: it is the high end view's turn, taken when that holds them as well as any must.
  */
 export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9, fromS: number = OPENING_S, fromEnd = false): Opening {
-  const close = planClose(at, goalAbsT, net, finishS, aspect, fromS)
+  return atOnce(openingSteps(at, goalAbsT, net, finishS, aspect, fromS, fromEnd))
+}
+export function* openingSteps(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, aspect = 16 / 9, fromS: number = OPENING_S, fromEnd = false): Steps<Opening> {
+  const close = yield* closeSteps(at, goalAbsT, net, finishS, aspect, fromS)
+  yield
   const tries = [{ opening: 'rail', railSide: -1 }, { opening: 'rail', railSide: 1 }, { opening: 'endZoneHigh', railSide: -1 }] as const
   const score = (k: (typeof tries)[number] & { fromEnd?: boolean }, fromS: number): number => {
     const cam = new ReplayCamera(goalAbsT, net, { ...k, finishS: fromS })
@@ -215,6 +230,7 @@ export function planOpening(at: (t: number) => { puck: Spot; men: readonly Spot[
   if (close && close.seen >= CLOSE_SEEN) return { opening: 'close', railSide: close.stand.z < 0 ? -1 : 1, seen: close.seen, closeStand: close.stand }
   let best: Opening = { ...tries[0], seen: -1 }
   for (const k of tries) {
+    yield
     const seen = score(k, finishS)
     if (seen > best.seen + 0.05) best = { ...k, seen }
     if (best.seen > 0.9) break
@@ -294,6 +310,9 @@ const NET_Z: readonly number[] = [0, 7, -7, 13, -13, 18, -18, 23, -23]
  * play; it may walk to a second place while the clip runs.
  */
 export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, leastS: number): { finishS: number; netZ: [number, number] } {
+  return atOnce(netViewSteps(at, goalAbsT, net, finishS, leastS))
+}
+export function* netViewSteps(at: (t: number) => { puck: Spot; men: readonly Spot[] } | null, goalAbsT: number, net: 1 | -1, finishS: number, leastS: number): Steps<{ finishS: number; netZ: [number, number] }> {
   const cost = (from: number, to: number, z: number, open = false): number => {
     let sum = 0
     let n = 0
@@ -313,6 +332,7 @@ export function planNetView(at: (t: number) => { puck: Spot; men: readonly Spot[
   let best = { finishS, netZ: [0, 0] as [number, number] }
   let low = Infinity
   for (let f = finishS; f >= Math.min(finishS, leastS) - 1e-6; f -= 0.2) {
+    yield
     const cut = goalAbsT - f
     const mid = cut + f * 0.55
     const second = NET_Z.map((z) => cost(mid, goalAbsT, z))
