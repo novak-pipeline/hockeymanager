@@ -198,6 +198,28 @@ function medicalRiskMult(medical?: number): number {
   return medical === undefined ? 1 : 1.1 - 0.2 * clamp(medical, 0, 1)
 }
 
+/**
+ * "He is tired": the one level every coach, physio and phone line reads. In a season a regular lives between 0 and
+ * about 25 (+8 a game, -12 a day off), so only games close together get him here. Measured over a season (550 regulars):
+ * 2.5% of all man-days, 45% of the second nights of back-to-backs, 57% after five games in seven nights; the median
+ * regular gets here 3 times a season, the busiest tenth 7 times or more. The old 45 was never reached.
+ */
+export const TIRED_FATIGUE = 16
+/**
+ * In the playoffs an off day gives back less and everybody is tired: half of all man-nights are over the level. There
+ * "he is tired" is said only of a man this far above the middle man of his own lineup, which is 2.5% of man-nights,
+ * as in the season.
+ */
+export const TIRED_ABOVE_LINEUP = 12
+
+/** Is he tired? Give the fatigue of his whole lineup in the playoffs, nothing in the season. */
+export function isTired(fatigue: number, lineup?: readonly number[]): boolean {
+  if (fatigue < TIRED_FATIGUE) return false
+  if (!lineup || lineup.length === 0) return true
+  const s = [...lineup].sort((a, b) => a - b)
+  return fatigue >= s[s.length >> 1]! + TIRED_ABOVE_LINEUP
+}
+
 /** Fatigue at which a worn body starts to break down more often. */
 const FATIGUE_RISK_FLOOR = 30
 /** Extra risk at fatigue 100 (1 + this). Modest by design: fatigue already

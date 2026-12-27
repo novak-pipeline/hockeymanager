@@ -9,6 +9,7 @@
 // mounts, its centre), facing +X, +Y up, in metres. The viewer rotates it to the slot's yaw and
 // lights it with that slot's baked light probe (envMap), plus a soft contact shadow.
 import * as THREE from 'three'
+import { CUP, theCup } from '../cup/props'
 import { deep, drawSweater } from './officeBoards'
 
 export interface ItemSpec {
@@ -343,6 +344,9 @@ function wrap(g: CanvasRenderingContext2D, text: string, maxW: number): string[]
 function fitText(g: CanvasRenderingContext2D, text: string, font: (px: number) => string, maxW: number, px: number): number {
   let s = px
   g.font = font(s)
+  // a line's width goes with its size: step straight to just above the size that fits, then down as before
+  const w = g.measureText(text).width
+  if (w > maxW) { s = Math.max(Math.min(s, 10), s - 2 * Math.max(0, Math.floor((s * (1 - maxW / w)) / 2) - 2)); g.font = font(s) }
   while (g.measureText(text).width > maxW && s > 8) { s -= 2; g.font = font(s) }
   return s
 }
@@ -570,8 +574,6 @@ function lathe(profile: Array<[number, number]>, mat: THREE.Material, segs = 48)
   return mesh(new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), segs), mat)
 }
 
-const CUP_PROFILE: Array<[number, number]> = [[0, 0], [0.15, 0], [0.15, 0.05], [0.142, 0.052], [0.142, 0.1], [0.134, 0.102], [0.134, 0.15], [0.126, 0.152], [0.126, 0.2],
-  [0.118, 0.202], [0.118, 0.25], [0.1, 0.255], [0.06, 0.27], [0.045, 0.3], [0.045, 0.34], [0.07, 0.35], [0.08, 0.37], [0.11, 0.39], [0.125, 0.42], [0.128, 0.44], [0.12, 0.44], [0.11, 0.42], [0, 0.41]]
 const LOVING_CUP: Array<[number, number]> = [[0, 0], [0.075, 0], [0.075, 0.06], [0.06, 0.065], [0.06, 0.07], [0.035, 0.08], [0.018, 0.12], [0.016, 0.17], [0.03, 0.19],
   [0.07, 0.22], [0.095, 0.28], [0.1, 0.32], [0.104, 0.33], [0.096, 0.33], [0.09, 0.3], [0, 0.25]]
 
@@ -601,10 +603,15 @@ function puckStand(spec: ItemSpec, kit: Kit, gold: boolean): THREE.Group {
   return g
 }
 
-function cupModel(spec: ItemSpec, kit: Kit, scale = 1): THREE.Group {
-  const g = new THREE.Group()
-  const c = lathe(CUP_PROFILE, kit.silver, 64); c.scale.setScalar(scale); g.add(c)
-  const pl = plate(spec.plaque, 0.16 * scale, 0.032 * scale, kit); pl.position.set(0.152 * scale, 0.03 * scale, 0); g.add(pl)
+/** The championship cup: the one the captain lifts on the ice (cup/props.ts), on a plinth with its plate. */
+function cupModel(spec: ItemSpec, kit: Kit): THREE.Group {
+  const g = new THREE.Group(), cup = theCup({ silver: kit.silver, gold: kit.gold, dark: kit.plinth })
+  const plinth = mesh(new THREE.BoxGeometry(0.21, 0.045, 0.21), kit.plinth); plinth.position.y = 0.0225
+  cup.scale.setScalar(0.4 / CUP.high)
+  cup.rotation.y = Math.PI / 2 // (its handles to either side as seen from the room)
+  cup.position.y = 0.045
+  const pl = plate(spec.plaque, 0.17, 0.028, kit); pl.position.set(0.1055, 0.0225, 0)
+  g.add(plinth, cup, pl)
   return g
 }
 
@@ -774,7 +781,8 @@ export function cardboardBox(kit: Kit, w: number, d: number, h: number, label: s
 export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): THREE.Group {
   const [, sw, sh] = spec.size
   const m = spec.model
-  const fromLib = lib ? fromLibrary(spec, lib) : null
+  // (the Cup is the game's own and has one source, whatever a library file has under that name)
+  const fromLib = m === 'cup' ? cupModel(spec, kit) : lib ? fromLibrary(spec, lib) : null
   if (fromLib) {
     // Fit the slot. In the trophy wall's niches (slots 0.4 m tall or more) an item is scaled up to stand
     // about four fifths of the niche's height, so each niche reads as dressed, not as a small thing on a
@@ -790,8 +798,6 @@ export function buildItem(spec: ItemSpec, kit: Kit, lib?: ItemLibrary | null): T
   switch (m) {
     case 'puck': case 'puckGold':
       return puckStand(spec, kit, m === 'puckGold')
-    case 'cup':
-      return cupModel(spec, kit, spec.mount === 'stand' && sh < 0.5 ? 0.9 : 1)
     case 'trophy':
       return lovingCup(spec, kit, kit.gold, Math.min(1, sh / 0.42))
     case 'miniTrophy':

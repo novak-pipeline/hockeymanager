@@ -8,6 +8,7 @@ import type { Rng } from '@engine/shared/rng'
 import { injurySpell } from '@engine/story/injuryTime'
 import { prosaicList, plural, stableSeed } from '@engine/story/prose'
 import { agmTook, openTalkIn, receive, settle, type PhoneHost } from './desk'
+import { TIRED_FATIGUE } from '@engine/league/condition'
 import { closeStale } from './stale'
 import { storyOf } from './stories'
 import { addDays, dayGap, whenSaid, type PhoneFacts, type PhoneState } from './types'
@@ -23,6 +24,8 @@ export interface PhoneMan {
   determined: boolean
   morale: number
   fatigue: number
+  /** Tired by the staff's rule (condition.ts, isTired); in the playoffs he must stand out. Absent = the level alone. */
+  worn?: boolean
   /** One of the club's best half-dozen. */
   top: boolean
   /** Games for this club, all seasons. */
@@ -125,7 +128,7 @@ function may(st: PhoneState, c: { story: string; threadId: string; key?: string 
 
 /** In a season a skater lives between 0 and about 25: eight a game, minus twelve a day off. Two nights in a row at the
  *  end of a full week leaves him up here. */
-export const TIRED_AT = 13
+export const TIRED_AT = TIRED_FATIGUE
 const TIRED_GAMES = 4
 
 /** Something big is on: the phone may be livelier (docs/PHONE.md). */
@@ -171,7 +174,7 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   if (w.playing && w.run?.kind === 'L' && w.run.n >= 6) out.push({ story: 'ownLoss', threadId: 'owner', key: `ownloss:${w.run.from}`, f: { streak: num(w.run.n), from: w.run.from } })
   if (w.playing && w.run?.kind === 'W' && w.run.n >= 6) out.push({ story: 'ownWin', threadId: 'owner', key: `ownwin:${w.run.from}`, f: { streak: num(w.run.n), from: w.run.from } })
   if (w.playing) {
-    const beat = w.men.filter((m) => m.top && !m.hurt && !m.goalie && m.fatigue >= TIRED_AT && (m.load?.games ?? 0) >= TIRED_GAMES).sort((a, b) => b.fatigue - a.fatigue)[0]
+    const beat = w.men.filter((m) => m.top && !m.hurt && !m.goalie && m.fatigue >= TIRED_AT && m.worn !== false && (m.load?.games ?? 0) >= TIRED_GAMES).sort((a, b) => b.fatigue - a.fatigue)[0]
     const soon = w.next[0] && dayGap(t, w.next[0].date) <= 2
     if (beat && soon) out.push({ story: 'tired', threadId: 'coach', soon: true, f: manFacts(beat) })
   }

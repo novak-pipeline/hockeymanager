@@ -8,7 +8,7 @@
     (peak normalised cross-correlation of their first 0.5 s < 0.95);
   * the manifest names only files that exist.
 
-Writes $SFX_LAB/export/check.json; exits 1 on any failure. Run with python -I.
+Writes $SFX_LAB/export-r2/check.json; exits 1 on any failure. Run with python -I.
 """
 import json
 import os
@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 import audiolib as A  # noqa: E402
 
 LAB = os.environ.get('SFX_LAB', 'K:/sfx-lab').replace('\\', '/')
-OUT = os.path.join(LAB, 'export')
+OUT = os.path.join(LAB, os.environ.get('SFX_EXPORT', 'export-r2'))
 TARGET = A.TARGET  # fallback when a manifest entry has no target of its own
 
 
@@ -37,6 +37,12 @@ def main():
         kind = s['kind']
         tgt = s.get('target', TARGET[kind])
         sigs = []
+        # the crowd: no single voice leads (the old "wooo" was 33), and it has not turned into plain noise (0.76)
+        if key.startswith(('crowd', 'bed')) and key not in ('crowd_clap', 'bed_room'):
+            if s['tone'][0] > 14:
+                fails.append(f'{key}: a single pitch stands {s["tone"][0]} dB out of the crowd')
+            if kind == 'bed' and s['flutter'] < 0.95:
+                fails.append(f'{key}: flutter {s["flutter"]}, reads as noise and not as people')
         if kind != 'bed' and len(s['files']) < 3:
             fails.append(f'{key}: only {len(s["files"])} variants')
         for f in s['files']:

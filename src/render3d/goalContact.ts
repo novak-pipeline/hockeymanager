@@ -59,8 +59,12 @@ export function standScorer(r: AthleteRig, t: number, knee: boolean) {
   easeArm(r, low, now.heel.addScaledVector(now.axis, along).sub(palm().sub(wrist)), gripped)
 }
 
-/** Standing for the hug: how far the hips come up at most, each skate out from the middle and fore or aft of the hips (ft), and how much of a straight leg he may use. */
-export const STAND = { up: .42, wide: .46, split: .14, leg: .975 }
+/**
+ * Standing for the hug: how far the hips come up, each skate out from the middle and fore or aft of the hips (ft), how much of a straight leg he may use,
+ * how high the hips are at least half way up (share of his legs; one who came in on a hard stop sat a foot lower than the rest), and how much of his delay
+ * the last men in wait with it: they stand up as they come, not in the group.
+ */
+export const STAND = { up: .42, wide: .46, split: .14, leg: .975, low: .76, wait: .4 }
 /**
  * Up over his skates by `w`, the skates brought in under him flat on the ice. (His hips went up over wherever his stride had the skates: a leg out to
  * the side stayed out, straight, and one that could not reach hung in the air with the whole man over his shadow.)
@@ -79,10 +83,15 @@ export function standOver(r: AthleteRig, w: number) {
     foot.slerp(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), side * .14), w)
     return { h, side, ankle, foot, hip: at(`thigh_${h}`) }
   })
-  const reach = STAND.leg * (d.thigh + d.shin)
-  // (as high as the shorter of his two legs lets him)
-  const up = Math.min(STAND.up * w, ...legs.map(({ ankle, hip }) => ankle.y + Math.sqrt(Math.max(0, reach ** 2 - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2)) - hip.y))
-  B.hips.position.y += Math.max(-1, up)
+  const reach = (1 - (1 - STAND.leg) * Math.min(1, 4 * w)) * (d.thigh + d.shin)
+  // (no higher than his legs reach with the skates under him; a skate further out than that allows comes in, it does not pull his hips down)
+  const tall = Math.min(...legs.map(({ ankle, hip }) => ankle.y + Math.sqrt(reach ** 2 - Math.min(.3, Math.hypot(hip.x - ankle.x, hip.z - ankle.z)) ** 2) - hip.y))
+  const up = Math.min(tall, Math.max(STAND.up * w, (d.skate + STAND.low * (d.thigh + d.shin) - hips.y) * Math.min(1, 2 * w)))
+  for (const { ankle, hip } of legs) {
+    const x = ankle.x - hip.x, z = ankle.z - hip.z, far = Math.hypot(x, z), most = Math.sqrt(Math.max(0, reach ** 2 - (hip.y + up - ankle.y) ** 2))
+    if (far > most) { ankle.x = hip.x + (x / far) * most; ankle.z = hip.z + (z / far) * most }
+  }
+  B.hips.position.y += up
   r.root.updateMatrixWorld(true)
   for (const { h, side, ankle, foot } of legs) {
     const hip = at(`thigh_${h}`), hint = new Vector3(side * .3, 0, 1).normalize()
@@ -99,9 +108,9 @@ export function standOver(r: AthleteRig, w: number) {
 /** Nobody hugs from a skating squat: hips up over planted skates, chest up, eyes on the scorer. */
 export function standTall(r: AthleteRig, k: number, t: number) {
   const delay = delayOf(k)
-  const w = rise((t - 2.95 - delay) / .8) * (1 - rise((t - 5 - delay * .35) / .8))
+  const down = 1 - rise((t - 5 - delay * .35) / .8), w = rise((t - 2.95 - delay) / .8) * down
+  standOver(r, rise((t - 2.95 - delay * STAND.wait) / .8) * down)
   if (!w) return
-  standOver(r, w)
   crouchRig(r, { lean: .3, twist: 0, look: .12, drop: 0, widen: 0 }, w * .85)
 }
 
@@ -277,12 +286,17 @@ function holdStick(r: AthleteRig, h: Held, out: Vector3) {
   r.bones.stick_blade.quaternion.copy(stick.quaternion)
   keepGrip(r, true)
 }
-const TRIES = [0, .3, -.3, .6, -.6, .9, -.9, 1.2, -1.2, 1.6, -1.6]
+const TRIES = [0, .3, -.3, .6, -.6, .9, -.9, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1]
 const LIFTS = [0, .25, .5, .75, 1]
 /** ft of room a shaft keeps from a team-mate before it moves, and before it comes back down. */
 const MARGIN = { go: .6, back: .8 } as const
 /** rad/s round, share/s up: a stick waved clear, not snapped. */
 const RATE = { yaw: 5, raise: 4 } as const
+/**
+ * A lifted stick never rests level: halfway from the ice to upright it lies across the group at shoulder height. `from`, `to`: how steeply the blade may
+ * point down and up off the level there (sine). `cost`: how much sooner than that he takes any other clear line (s); `lift`: than lifting it at all.
+ */
+export const LEVEL = { on: true, from: -.45, to: .6, cost: 3, lift: .35 }
 /** Step 3, after the huddle has its final spacing: a shaft that would cross a team-mate's body swings out to the
  *  nearest clear line or, pressed in too close for that, is lifted blade-up over the group, at a stick-waving speed
  *  rather than a snap. Back down the same way once it is clear. */
@@ -311,21 +325,30 @@ export function clearShafts(mates: { id: string; r: AthleteRig }[], bodies: Athl
       holdStick(r, h, out)
       return !shaftHits(r, others, pad)
     }
+    // (as the last `tryHold` left it)
+    const level = (h: Held) => {
+      if (!LEVEL.on || h.raise <= 0) return false
+      const up = -new Vector3().setFromMatrixColumn(stick.matrixWorld, 1).normalize().y
+      return up > LEVEL.from && up < LEVEL.to
+    }
     // (it moves at a skater's hands' pace, so it starts while there is still room: a margin to set off, more to come back)
     let want = was
-    if (!tryHold(was, MARGIN.go)) {
+    if (!tryHold(was, MARGIN.go) || level(was)) {
       // the clear hold nearest to how he has it now (no flicking from one side to the other), lower and straighter preferred
       let best = Infinity
       for (const pad of [MARGIN.go, 0]) {
         for (const raise of LIFTS) for (const yaw of TRIES) {
-          const cost = Math.abs(yaw - was.yaw) / RATE.yaw + Math.abs(raise - was.raise) / RATE.raise + .04 * (Math.abs(yaw) + raise)
-          if (cost < best && tryHold({ yaw, raise }, pad)) { best = cost; want = { yaw, raise } }
+          const cost = Math.abs(yaw - was.yaw) / RATE.yaw + Math.abs(raise - was.raise) / RATE.raise + .04 * (Math.abs(yaw) + raise) + (LEVEL.on ? LEVEL.lift * raise : 0)
+          if (cost >= best || !tryHold({ yaw, raise }, pad)) continue
+          const all = cost + (level({ yaw, raise }) ? LEVEL.cost : 0)
+          if (all < best) { best = all; want = { yaw, raise } }
         }
         if (best < Infinity) break
       }
       if (best === Infinity) want = { yaw: was.yaw, raise: 1 }
     } else if (was.yaw || was.raise) {
       if (tryHold({ yaw: 0, raise: 0 }, MARGIN.back)) want = { yaw: 0, raise: 0 }
+      else if (LEVEL.on) { if (was.raise && tryHold({ yaw: was.yaw, raise: 0 }, MARGIN.back)) want = { yaw: was.yaw, raise: 0 } }
       else if (was.raise && tryHold({ yaw: was.yaw, raise: Math.max(0, was.raise - .25) }, MARGIN.back)) want = { yaw: was.yaw, raise: Math.max(0, was.raise - .25) }
     }
     const next = {

@@ -17,6 +17,7 @@ import { PlayerFace } from './PlayerFace'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { t } from '../i18n'
+import { momentSound } from '../lib/momentSounds'
 import { closePhoneTexts, currentPhoneTexts, subscribePhoneTexts } from '../lib/phoneTexts'
 
 /** How long he "types" before a fresh reply lands. */
@@ -43,7 +44,7 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
   useEffect(() => {
     if (!open?.fresh) { setTyping(false); return }
     setTyping(true)
-    const timer = window.setTimeout(() => setTyping(false), TYPING_MS)
+    const timer = window.setTimeout(() => { setTyping(false); momentSound('phone_text', 0.8) }, TYPING_MS)
     return () => clearTimeout(timer)
   }, [open?.nonce, open?.fresh])
 

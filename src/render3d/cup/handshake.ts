@@ -7,7 +7,8 @@ import { mulberry32 } from '../rng'
 import { TALL } from '../goalie/after'
 import { withPart, type Shape } from '../goalie/shapes'
 import type { CamPose } from '../camera/project'
-import { easy, shakeK, shaking, SHAKE } from './bodies'
+import { easy, shakeK, shaking, SHAKE, TAP, tapK } from './bodies'
+import type { HeadLook } from './heads'
 import { bearing, ease, own, type Body, type Spot } from './man'
 import { comes, type Club, type Side, type Stretch } from './part'
 
@@ -15,10 +16,15 @@ export interface HandshakeInput { home: Club; away: Club; winner: Side; captains
 /** Feet between two men of a line, and how fast a line goes (ft/s). */
 export const LINE = { gap: 4.9, loose: 0.42, pace: 2.15 } as const
 
+/** Two men stop for a word: from when, how long, and whether it comes with a pat on the chest or a hand on the arm. */
+interface Word { at: number; secs: number; pat?: boolean }
+/** What they have on their heads: some of them had enough of the helmet when it was over; the winners cannot keep a straight face. */
+export const lineHead = (beaten: boolean) => (id: string): HeadLook => ({ helmet: own(id, 76) < (beaten ? 0.22 : 0.3) ? 'off' : 'on', smile: !beaten && own(id, 78) < 0.7 ? 1 : 0 })
+
 /** How far the lines have come at `s`: at their pace, held up a little when somebody has a word. */
-function progress(words: ReadonlyArray<{ at: number; secs: number }>): (s: number) => number {
+function progress(words: readonly Word[]): (s: number) => number {
   const T: number[] = [0], dt = 0.05
-  for (let k = 1; k < 1200; k++) { const s = k * dt, slow = words.reduce((m, w) => Math.max(m, ease(w.at - 0.5, w.at + 0.2, s) * (1 - ease(w.at + w.secs - 0.2, w.at + w.secs + 0.5, s))), 0); T.push(T[k - 1]! + LINE.pace * (1 - 0.86 * slow) * dt) }
+  for (let k = 1; k < 1200; k++) { const s = k * dt, slow = words.reduce((m, w) => Math.max(m, ease(w.at - 0.5, w.at + 0.2, s) * (1 - ease(w.at + w.secs - 0.2, w.at + w.secs + 0.5, s))), 0); T.push(T[k - 1]! + LINE.pace * (1 - 0.96 * slow) * dt) }
   return (s) => { const f = Math.max(0, Math.min(T.length - 1.001, s / dt)), k = Math.floor(f); return T[k]! + (T[k + 1]! - T[k]!) * (f - k) }
 }
 const smoothMove = (a: number[], b: number[]) => (_s: number, u: number): CamPose => { const m = (i: number): number => a[i]! + (b[i]! - a[i]!) * u; return { px: m(0), py: m(1), pz: m(2), lx: m(3), ly: m(4), lz: m(5), fov: m(6) } }
@@ -26,7 +32,7 @@ const smoothMove = (a: number[], b: number[]) => (_s: number, u: number): CamPos
 /** The goalie in his line, his stick under his arm's length, the blocker out for the hand that comes. */
 const inLine = (reach: number, look: number, s: number): Shape => withPart(TALL, {
   hip: [0.04 * Math.sin(s * 1.1), 3.16, -0.1], look: [look, 0.06], back: [0.12, 0.12 * look, 0],
-  block: { p: [-1.12 + 0.05 * reach, 2.7 + 0.55 * reach, 0.7 + 0.55 * reach] },
+  block: { p: [-1.12 + 0.02 * reach, 2.7 + 0.85 * reach, 0.7 + 0.55 * reach] },
 })
 
 export function handshakeStretches(o: HandshakeInput): Stretch[] {
@@ -37,46 +43,53 @@ export function handshakeStretches(o: HandshakeInput): Stretch[] {
   // (not one of them keeps his distance to the inch, so the hands do not all meet on one beat)
   const place = { home: men.home.map((_, i) => i * LINE.gap + (rng() * 2 - 1) * LINE.loose), away: men.away.map((_, i) => i * LINE.gap + (rng() * 2 - 1) * LINE.loose) }
   const lane = new Map([...men.home, ...men.away].map((id) => [id, (rng() * 2 - 1) * 0.07]))
-  const goalieAt = (side: Side, way: number): Spot => ({ x: dir(side) * (way - (men[side].length * LINE.gap + 0.8)), z: -dir(side) * (SHAKE.lane + 0.22), yaw: (dir(side) * Math.PI) / 2 })
+  const goalieAt = (side: Side, way: number): Spot => ({ x: dir(side) * (way - (men[side].length * LINE.gap + 0.8)), z: -dir(side) * SHAKE.lane, yaw: (dir(side) * Math.PI) / 2 })
   /** A stretch of the lines passing: `way0` ft each line's first man is past centre ice when it opens (below 0: still short of it). */
-  const passing = (name: string, secs: number, way0: number, words: Array<{ at: number; secs: number }>, shots: Stretch['shots']): Stretch => {
+  const passing = (name: string, secs: number, way0: number, words: Word[], shots: Stretch['shots']): Stretch => {
     const go = progress(words), way = (s: number): number => way0 + go(s)
-    const line = (side: Side): Stretch['home'] => men[side].map((id, i) => ({ id, path: (s: number): Spot => ({ x: dir(side) * (way(s) - place[side][i]!), z: -dir(side) * (SHAKE.lane + lane.get(id)!), yaw: (dir(side) * Math.PI) / 2 }) }))
-    // who has the word: at that second, the pair nearest centre ice that is just meeting
-    const pairs = words.map((w) => {
+    // who has the word: at that second, the pair nearest centre ice that is just meeting (and has not had one)
+    const said = new Set<string>(), pairs = words.map((w) => {
       let best: [string, string] | null = null, score = 9
-      men.home.forEach((h, i) => men.away.forEach((a, j) => { const d = -(way(w.at) - place.home[i]!) - (way(w.at) - place.away[j]!), mid = Math.abs((way(w.at) - place.home[i]! - (way(w.at) - place.away[j]!)) / 2), q = Math.abs(d - 1.4) + mid * 0.12; if (q < score) { score = q; best = [h, a] } }))
+      men.home.forEach((h, i) => men.away.forEach((a, j) => { if (said.has(h) || said.has(a)) return; const d = -(way(w.at) - place.home[i]!) - (way(w.at) - place.away[j]!), mid = Math.abs((way(w.at) - place.home[i]! - (way(w.at) - place.away[j]!)) / 2), q = Math.abs(d - 1.9) + mid * 0.12; if (q < score) { score = q; best = [h, a] } }))
+      for (const id of (best ?? []) as string[]) said.add(id)
       return { ...w, pair: best as [string, string] | null }
     })
+    /** How much of a word he is having now. The two of them step in for it. */
+    const talks = (id: string, s: number): number => { const w = pairs.find((p) => p.pair?.includes(id)); return w ? ease(w.at - 0.35, w.at + 0.3, s) * (1 - ease(w.at + w.secs - 0.3, w.at + w.secs + 0.35, s)) : 0 }
+    const line = (side: Side): Stretch['home'] => men[side].map((id, i) => ({ id, path: (s: number): Spot => ({ x: dir(side) * (way(s) - place[side][i]!), z: -dir(side) * (SHAKE.lane + lane.get(id)! - 0.3 * talks(id, s)), yaw: (dir(side) * Math.PI) / 2 }) }))
     const body = (id: string, s: number, me: Spot & { v: number }, at: (id: string) => Spot | null): Body => {
       const side = sideOf.get(id)!, foe: Side = side === 'home' ? 'away' : 'home', low = side === beaten ? 0.75 : 0.12
+      const w = pairs.find((p) => p.pair?.includes(id)), mate = w && at(w.pair![w.pair![0] === id ? 1 : 0]), say = mate ? talks(id, s) : 0
       let him: Spot | null = null, k = 0
-      for (const f of men[foe]) { const q = at(f); if (!q) continue; const w = shakeK((q.x - me.x) * dir(side)); if (w > k) { k = w; him = q } }
+      // (who has the word has eyes and hands for that one man)
+      if (mate && say > 0) { him = mate; k = Math.max(say, shakeK((mate.x - me.x) * dir(side))) }
+      else for (const f of men[foe]) { const q = at(f); if (!q) continue; const w = shakeK((q.x - me.x) * dir(side)); if (w > k) { k = w; him = q } }
       // (the last hand in the other line is their goalie's, in his blocker: a touch of it)
-      const g = goalieAt(foe, way(s)), kg = shakeK((g.x - me.x) * dir(side))
+      const g = goalieAt(foe, way(s)), kg = tapK((g.x - me.x) * dir(side))
       if (kg > k) {
-        const b = shaking(id, s, me, g, kg, 0, low, LINE.pace, side === beaten), c = Math.cos(g.yaw), n = Math.sin(g.yaw), bx = -1.07, bz = 1.62
-        return { ...b, R: { ...b.R, world: { p: [g.x + bx * c + bz * n, 3.2, g.z - bx * n + bz * c], k: kg, palm: [-n, 0, -c] } } }
+        const b = shaking(id, s, me, g, kg, 0, low, LINE.pace, side === beaten), c = Math.cos(g.yaw), n = Math.sin(g.yaw), [bx, by, bz] = TAP.at
+        return { ...b, R: { ...b.R, world: { p: [g.x + bx * c + bz * n, by, g.z - bx * n + bz * c], k: kg, palm: [-n, 0, -c] } } }
       }
       if (!him) return easy(id, s, low, me.v)
-      const w = pairs.find((p) => p.pair?.includes(id)), word = w ? ease(w.at - 0.25, w.at + 0.35, s) * (1 - ease(w.at + w.secs - 0.35, w.at + w.secs + 0.2, s)) * k : 0
-      return shaking(id, s, me, him, k, word, low, me.v, side === beaten)
+      // (the left hand only while the other man is in front of him: they drift on)
+      const d = him ? (him.x - me.x) * dir(side) : 0, word = ease(0.35, 1, say) * ease(0.35, 0.95, d) * ease(2.9, 2.3, d)
+      return shaking(id, s, me, him, k, word, low, me.v, side === beaten, w?.pat && w.pair?.[own(w.pair[0], 17) < 0.5 ? 0 : 1] === id)
     }
     const goalie = (side: Side) => (s: number): { at: Spot; shape: Shape } => {
       const g = goalieAt(side, way(s)), foe: Side = side === 'home' ? 'away' : 'home'
       let k = 0, look = 0
-      for (const [i] of men[foe].entries()) { const x = dir(foe) * (way(s) - place[foe][i]!), w = shakeK((x - g.x) * dir(side)); if (w > k) { k = w; look = bearing(g, x, -dir(foe) * SHAKE.lane) } }
+      for (const [i] of men[foe].entries()) { const x = dir(foe) * (way(s) - place[foe][i]!), w = tapK((x - g.x) * dir(side)); if (w > k) { k = w; look = bearing(g, x, -dir(foe) * SHAKE.lane) } }
       return { at: g, shape: inLine(k, look * 0.7 * k, s + own(side, 1) * 5) }
     }
-    return { name, secs, home: line('home'), away: line('away'), act: { body, goalie: { home: goalie('home'), away: goalie('away') } }, shots }
+    return { name, secs, home: line('home'), away: line('away'), act: { body, head: (id) => lineHead(sideOf.get(id) === beaten)(id), goalie: { home: goalie('home'), away: goalie('away') } }, shots }
   }
   const e = rng() < 0.5 ? 1 : -1, w = o.winner === 'home' ? 1 : -1
   const out: Stretch[] = []
   // the lines come together, seen from up in the stands
   if (!o.short) out.push(passing('shake-meet', 5.6, -4.6, [], [{ secs: 1, name: 'wide', cam: smoothMove([e * 34, 21, -52, 0, 1.5, 1, 24], [e * 27, 19, -52, 0, 1.5, 1, 22]) }]))
   // among them: the winners come toward the lens, then the beaten
-  out.push(passing('shake-mid', o.short ? 5 : 6.4, 18, [{ at: 2.3, secs: 1.7 }], [{ secs: 1, name: 'close', cam: smoothMove([w * 12.5, 5.5, -9.2, 0, 4.1, 0.4, 28], [w * 11.2, 5.4, -9.4, -w * 0.6, 4.1, 0.4, 27]) }]))
-  if (!o.short) out.push(passing('shake-low', 5, 27, [], [{ secs: 1, name: 'beaten', cam: smoothMove([-w * 13, 5.1, -7.4, w * 1, 4.2, 0.9, 27], [-w * 12, 5.1, -7.8, w * 1.4, 4.2, 0.9, 27]) }]))
+  out.push(passing('shake-mid', o.short ? 5 : 7.4, 18, [{ at: 1.5, secs: 1.5, pat: true }, { at: 1.9, secs: 1.6 }, ...(o.short ? [] : [{ at: 5, secs: 1.5 }])], [{ secs: 1, name: 'close', cam: smoothMove([w * 12.5, 5.5, -9.2, 0, 4.1, 0.4, 28], [w * 11.2, 5.4, -9.4, -w * 0.6, 4.1, 0.4, 27]) }]))
+  if (!o.short) out.push(passing('shake-low', 5, 27, [{ at: 1.3, secs: 1.4, pat: true }], [{ secs: 1, name: 'beaten', cam: smoothMove([-w * 13, 5.1, -7.4, w * 1, 4.2, 0.9, 27], [-w * 12, 5.1, -7.8, w * 1.4, 4.2, 0.9, 27]) }]))
   const cap = moment(o, beaten, men)
   if (cap) out.push(cap)
   return out
@@ -100,6 +113,6 @@ function moment(o: HandshakeInput, beaten: Side, men: Record<Side, string[]>): S
   })
   const all = (id: string, s: number, me: Spot & { v: number }, at: (id: string) => Spot | null): Body => (id === h || id === a ? body(id, s, me, at) : easy(id, s, sideOfId(men, id) === beaten ? 0.8 : 0.1, me.v))
   const w = o.winner === 'home' ? 1 : -1
-  return { name: 'shake-captains', secs, home: [{ id: h, path: H }, ...rest('home')], away: [{ id: a, path: A }, ...rest('away')], act: { body: all }, shots: [{ secs: 1, name: 'two', cam: smoothMove([w * 4.4, 5.3, -10.6, 0, 4.45, 0, 27], [w * 3.4, 5.3, -10.2, 0, 4.5, 0, 25]) }] }
+  return { name: 'shake-captains', secs, home: [{ id: h, path: H }, ...rest('home')], away: [{ id: a, path: A }, ...rest('away')], act: { body: all, head: (id) => lineHead(sideOfId(men, id) === beaten)(id) }, shots: [{ secs: 1, name: 'two', cam: smoothMove([w * 4.4, 5.3, -10.6, 0, 4.45, 0, 27], [w * 3.4, 5.3, -10.2, 0, 4.5, 0, 25]) }] }
 }
 const sideOfId = (men: Record<Side, string[]>, id: string): Side => (men.home.includes(id) ? 'home' : 'away')

@@ -462,7 +462,12 @@ export class TeamSim {
       p.composites.scoring + p.composites.playmaking + p.composites.skating + p.composites.defensiveZone
     candidates.sort((a, b) => overall(b) - overall(a) || (a.id < b.id ? -1 : 1))
     const turns = (p: Player): number => this.otTurns.get(p.id as string) ?? 0
-    const picked = candidates.slice(0, OT_ROTATION).sort((a, b) => turns(a) - turns(b) || overall(b) - overall(a) || (a.id < b.id ? -1 : 1)).slice(0, n)
+    const order = candidates.slice(0, OT_ROTATION).sort((a, b) => turns(a) - turns(b) || overall(b) - overall(a) || (a.id < b.id ? -1 : 1))
+    // Two forwards at least, whoever is due: three defencemen came out for a turn, and one of them took the draw.
+    const isD = (p: Player): boolean => p.position === 'D'
+    const backs = order.filter(isD).slice(0, Math.max(1, n - 2))
+    let picked = order.filter((p) => !isD(p) || backs.includes(p)).slice(0, n)
+    if (picked.length < n) picked = [...picked, ...candidates.filter((p) => !isD(p) && !picked.includes(p))].slice(0, n)
     for (const p of picked) this.otTurns.set(p.id as string, turns(p) + 1)
     picked.sort((a, b) => (a.position === 'D' ? 1 : 0) - (b.position === 'D' ? 1 : 0))
     return picked.map((p) => p.id)

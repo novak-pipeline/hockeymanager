@@ -1,3 +1,4 @@
+import { momentSound } from '../lib/momentSounds'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { askChoice } from '../components/ChoiceDialog'
 import type { OffseasonView, CampInvitesView } from '../../worker/protocol'
@@ -375,8 +376,19 @@ function CapBar(props: { used: number; cap: number }): JSX.Element {
 
 // ─── awards stage ─────────────────────────────────────────────────────────────
 
+/** Awards already announced this session (year), so coming back to the screen is quiet. */
+const announced = new Set<number>()
+
 function AwardsPanel(props: { view: OffseasonView }): JSX.Element {
   const { view } = props
+  const any = !!view.awards?.length
+  useEffect(() => {
+    if (!any || announced.has(view.year)) return
+    announced.add(view.year)
+    momentSound('reveal', 0.8, false, 1500)
+    const cheer = window.setTimeout(() => momentSound('crowd_clap', 0.35, true, 1500), 700)
+    return () => clearTimeout(cheer)
+  }, [any, view.year])
   return (
     <div className="stack">
       {view.championTeamName && (

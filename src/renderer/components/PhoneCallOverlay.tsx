@@ -18,6 +18,7 @@
  *      your office, not a call, and stays in the inbox where its news item points.
  *   2. It shows only spoken words — never the card's narration or its UI hints.
  */
+import { ringPhone } from '../lib/momentSounds'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { InboxView, OwnerRequestView } from '../../worker/protocol'
 import type { StaffView, TradesView } from '@engine/career/views'
@@ -75,46 +76,6 @@ function markSeen(id: string): void {
     // Keep the set bounded so it can't grow forever.
     localStorage.setItem(SEEN_KEY, JSON.stringify([...s].slice(-200)))
   } catch { /* ignore */ }
-}
-
-/** A gentle two-note "brring" via WebAudio — no asset, deliberately soft and
- *  short (a few rings, then silence) so it signals without nagging. Returns a
- *  stop function to call on answer / dismiss / unmount. */
-function playPhoneRing(): () => void {
-  let ctx: AudioContext | null = null
-  const timers: number[] = []
-  let stopped = false
-  try {
-    const AC = window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AC) return () => {}
-    ctx = new AC()
-    void ctx.resume?.()
-  } catch { return () => {} }
-  const c = ctx
-  const ringOnce = (): void => {
-    if (stopped || c.state === 'closed') return
-    const at = c.currentTime + 0.01
-    for (const [t, freq] of [[0, 660], [0.16, 520]] as const) {
-      const osc = c.createOscillator()
-      const gain = c.createGain()
-      osc.type = 'sine'
-      osc.frequency.value = freq
-      const start = at + t
-      gain.gain.setValueAtTime(0, start)
-      gain.gain.linearRampToValueAtTime(0.1, start + 0.02) // soft peak
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22)
-      osc.connect(gain).connect(c.destination)
-      osc.start(start)
-      osc.stop(start + 0.25)
-    }
-  }
-  for (let i = 0; i < 3; i++) timers.push(window.setTimeout(ringOnce, i * 1700))
-  return () => {
-    stopped = true
-    for (const id of timers) clearTimeout(id)
-    try { void c.close() } catch { /* ignore */ }
-  }
 }
 
 /**
@@ -192,7 +153,7 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
   useEffect(() => {
     ringStopRef.current?.()
     if (!live || answered) { ringStopRef.current = null; return }
-    ringStopRef.current = playPhoneRing()
+    ringStopRef.current = ringPhone()
     return () => { ringStopRef.current?.(); ringStopRef.current = null }
   }, [live?.id, answered])
 

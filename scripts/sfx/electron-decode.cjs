@@ -2,14 +2,14 @@
 // engine — Electron's Chromium, decodeAudioData in an OfflineAudioContext — in one hidden,
 // offscreen window with a throwaway profile under $SFX_LAB. FFmpeg (the python check) and
 // Chromium decode Opus differently on sharp transients, so the browser has the last word on
-// clipping. Writes $SFX_LAB/export/decode-check.json; exit 1 if any file fails to decode or
+// clipping. Writes $SFX_LAB/export-r2/decode-check.json; exit 1 if any file fails to decode or
 // decodes past full scale.
 const { app, BrowserWindow } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
 const LAB = (process.env.SFX_LAB || 'K:/sfx-lab').replace(/\\/g, '/')
-const EXP = path.join(LAB, 'export')
+const EXP = path.join(LAB, process.env.SFX_EXPORT || 'export-r2')
 app.disableHardwareAcceleration()
 app.setPath('userData', path.join(LAB, 'electron-check'))
 

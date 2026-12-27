@@ -274,12 +274,12 @@ export function drawSweater(g: CanvasRenderingContext2D, W: number, H: number, s
   if (s.number) word(s.number, Y(0.68), H * 0.43, X(0.44), W * 0.022)
 }
 
-/** The framed sweater on the lounge wall. */
-export function sweaterTexture(s: { number: string; name: string }, c: ClubColours): THREE.CanvasTexture {
+/** The framed sweater on the lounge wall: a man's, seen from behind; no man, the club's own from the front, crest on the chest. */
+export function sweaterTexture(s: { number: string; name: string }, c: ClubColours, crest: Crest = null): THREE.CanvasTexture {
   return sheet(1024, 1100, (g) => {
     const bg = g.createRadialGradient(512, 420, 60, 512, 520, 760); bg.addColorStop(0, '#33363d'); bg.addColorStop(1, '#15171b')
     g.fillStyle = bg; g.fillRect(0, 0, 1024, 1100)
-    g.save(); g.translate(52, 60); drawSweater(g, 920, 1000, s, c); g.restore()
+    g.save(); g.translate(52, 60); drawSweater(g, 920, 1000, s, c); if (!s.number) crestAt(g, crest, 460, 470, 330); g.restore()
   }, false)
 }
 

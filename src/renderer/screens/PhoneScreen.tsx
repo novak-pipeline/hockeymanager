@@ -12,6 +12,7 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { openPhoneLink } from '../components/PhoneCallOverlay'
 import { bumpRefresh } from '../components/store'
+import { momentSound } from '../lib/momentSounds'
 import { moraleColor, moraleWord } from '../components/format'
 import { t, useT } from '../i18n'
 
@@ -50,7 +51,7 @@ export function PhoneScreen(): JSX.Element {
   useEffect(() => { const el = endRef.current; if (el) el.scrollTop = el.scrollHeight }, [thread, typing])
   useEffect(() => {
     if (typing === 0) return
-    const timer = window.setTimeout(() => setTyping(0), TYPING_MS)
+    const timer = window.setTimeout(() => { setTyping(0); momentSound('phone_text', 0.8) }, TYPING_MS)
     return () => clearTimeout(timer)
   }, [typing])
 

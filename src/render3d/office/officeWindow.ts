@@ -76,7 +76,7 @@ export class OfficeWindowArena {
   private crowdBase = 1
 
   constructor(renderer: THREE.WebGLRenderer, colors: { home: number; away: number }, art: ArenaArt | null) {
-    this.arena = new Arena(renderer, colors, art)
+    this.arena = new Arena(renderer, colors, art, undefined, null, true)
     this.scene.add(this.arena.group)
     this.scene.environment = this.arena.environment
     this.scene.environmentIntensity = 1.15
@@ -112,7 +112,15 @@ export class OfficeWindowArena {
     // The centre-hung video board shows a score and a clock, and there is no game in the office: it
     // stays dark (hidden); the rig's light rows stay.
     for (const ch of this.arena.ceiling.children) if (Math.abs(ch.position.y - 62) < 1 && Math.abs(ch.position.x) < 1) ch.visible = false
-    this.crowd.push(...crowdOf(this.arena.group, this.arena.seatMesh))
+    this.gatherCrowd()
+    // aerial perspective: the far end of a big building is hazier and darker than the near boards
+    this.scene.fog = new THREE.Fog(0x0b0e14, 260, 1100)
+    this.buildLighting()
+  }
+
+  /** Who sits in the bowl (hidden while the house is dark). */
+  private gatherCrowd(): void {
+    this.crowd = crowdOf(this.arena.group, this.arena.seatMesh)
     const impostor = this.arena.group.getObjectByName('crowd-impostors')
     if (impostor && !this.crowd.includes(impostor)) this.crowd.push(impostor)
     // (and the people in the rows at the glass, people.ts)
@@ -120,9 +128,6 @@ export class OfficeWindowArena {
     // the impostor crowd is unlit (its own brightness): from a suite the stands sit in the rig's spill
     this.crowdBright = (this.arena as unknown as { impostors?: { uniforms?: { uBright?: { value: number } } } }).impostors?.uniforms?.uBright ?? null
     this.crowdBase = this.crowdBright?.value ?? 1
-    // aerial perspective: the far end of a big building is hazier and darker than the near boards
-    this.scene.fog = new THREE.Fog(0x0b0e14, 260, 1100)
-    this.buildLighting()
   }
 
   /** The same rig the match uses, minus shadows (no players to shadow). */
@@ -158,6 +163,12 @@ export class OfficeWindowArena {
 
   private apply(): void {
     const off = this.state.level < 0.99
+    // the doors open: the people are only made when there is a night to come to
+    if (!off && this.arena.raiseCrowd()) {
+      this.arena.group.updateMatrixWorld(true)
+      this.gatherCrowd()
+      for (const c of this.crowd) c.traverse((o) => { o.matrixAutoUpdate = false })
+    }
     const k = this.brightness * (off ? Math.max(0.25, this.state.level * 0.75) : 1)
     for (const { light, base } of this.lights) light.intensity = base * k
     this.scene.environmentIntensity = 1.15 * k

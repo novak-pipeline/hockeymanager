@@ -15,7 +15,7 @@ import { create } from 'zustand'
 import type { CardBinderView, CardPackView, CardView } from '../../../worker/protocol'
 import { useClient } from '../../hooks/useSim'
 import { syncCardCollection } from '../../lib/cardCollection'
-import { cardSound, cardSoundsStart, cardSoundsStop } from '../../lib/cardSounds'
+import { cardSound, cardSoundsStart } from '../../lib/cardSounds'
 import { bumpRefresh, toast } from '../store'
 import { RsButton } from '../Rinkside'
 import { CardCover, fmtValue, GameCard, glowOf, lineOf, TIER_GLOW } from './GameCard'
@@ -158,7 +158,8 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
 
   useEffect(() => {
     root.current?.focus()
-    return () => { clearTimeout(timer.current); cardSoundsStop() }
+    cardSoundsStart()
+    return () => clearTimeout(timer.current)
   }, [])
 
   const cur = at >= 0 ? cards[at] : undefined

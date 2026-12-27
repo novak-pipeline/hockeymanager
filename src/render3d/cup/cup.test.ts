@@ -22,13 +22,14 @@ const each = (show: Show, f: (part: Show['parts'][number], k: number) => void): 
 describe('the scenes after a game', () => {
   it.each(shows)('%s: every man on the ice and clear of the others, every second filmed', (_name, inp) => {
     const show = planAfter(inp)
-    let near = 99, far = 0, wide = 0
+    let near = 99, held = 99, far = 0, wide = 0
     each(show, (p, k) => {
-      const men = [p.home, p.away].flatMap((h) => h.ids.map((_, i) => [h.x[i]![k]!, h.z[i]![k]!] as const))
-      men.forEach((a, i) => { far = Math.max(far, Math.abs(a[0])); wide = Math.max(wide, Math.abs(a[1])); for (const b of men.slice(i + 1)) near = Math.min(near, Math.hypot(a[0] - b[0], a[1] - b[1])) })
+      const men = [p.home, p.away].flatMap((h) => h.ids.map((id, i) => [h.x[i]![k]!, h.z[i]![k]!, id] as const)), arms = new Set((p.act?.holds ?? []).flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]))
+      men.forEach((a, i) => { far = Math.max(far, Math.abs(a[0])); wide = Math.max(wide, Math.abs(a[1])); for (const b of men.slice(i + 1)) { const d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (arms.has(`${a[2]}|${b[2]}`)) held = Math.min(held, d); else near = Math.min(near, d) } })
       for (const h of [p.home, p.away]) expect(new Set(h.ids).size).toBe(h.ids.length)
     })
     expect(near).toBeGreaterThan(1.85) // (the two captains; nobody else under 2.3)
+    expect(held).toBeGreaterThan(1.4) // (in each other's arms: chest to chest, never through each other)
     expect(far).toBeLessThan(97)
     expect(wide).toBeLessThan(41)
     for (let s = 0.1; s < show.secs; s += 0.5) { const c = show.camera!(s)!; expect(Math.abs(c.pose.pz)).toBeLessThan(60); expect(c.pose.py).toBeGreaterThan(3) }

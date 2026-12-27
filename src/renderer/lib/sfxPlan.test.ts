@@ -9,8 +9,8 @@ import { generateLeague } from '@data/generate'
 import type { GameEventType, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import {
-  BED_KEYS, CrowdBuzz, EVENT_SFX, SFX_KEYS, VariantPicker, bedMix, clockSeconds, crowdIntensity, jitter, listenerAt,
-  planGameSfx, spatial, type SfxKey,
+  BED_KEYS, EVENT_SFX, SCENE_KEYS, SFX_KEYS, VariantPicker, clockSeconds, hardness, jitter, listenerAt,
+  planGameSfx, pressureAt, spatial, type SfxKey,
 } from './sfxPlan'
 
 const data = generateLeague({ seed: 41 })
@@ -37,9 +37,10 @@ describe('match sfx plan', () => {
       if (EVENT_SFX[t].length === 0 || conditional.has(t)) continue
       expect(voiced.has(t), `no sound for ${t}`).toBe(true)
     }
-    // the table covers every key but the beds (they loop under everything, from the crowd model)
+    // the table covers every key but the beds (under everything, from the crowd model) and the sounds away from play
     const tabled = new Set(Object.values(EVENT_SFX).flat())
-    for (const k of SFX_KEYS) if (!BED_KEYS.includes(k)) expect(tabled.has(k), k).toBe(true)
+    const others = new Set<SfxKey>([...BED_KEYS, ...SCENE_KEYS])
+    for (const k of SFX_KEYS) expect(tabled.has(k) !== others.has(k), k).toBe(true)
   })
 
   it('the plan is time-sorted and the skates stay sparse', () => {
@@ -81,7 +82,47 @@ describe('match sfx plan', () => {
     expect(p.pick('one', 1)).toBe(0)
   })
 
-  it('jitter, space and the crowd behave', () => {
+  it('a sound is as hard as what made it', () => {
+    const hits = game.stream.filter((e) => e.type === 'hit')
+    const cues = plan.cues.filter((c) => c.src === 'hit' && (c.key === 'boards_body' || c.key === 'check') && c.bus === 'fx')
+    expect(cues.length).toBeGreaterThanOrEqual(hits.length)
+    const soft = cues.filter((c) => c.hard! < 0.35), big = cues.filter((c) => c.hard! > 0.65)
+    const mean = (l: typeof cues): number => l.reduce((a, c) => a + c.gain, 0) / Math.max(1, l.length)
+    if (soft.length && big.length) expect(mean(big)).toBeGreaterThan(mean(soft) * 1.3)
+    // a small one is one bump: no glass, no crowd
+    for (const h of hits) if (h.type === 'hit' && (h.force ?? 0.5) < 0.5) {
+      expect(plan.cues.some((c) => c.src === 'hit' && (c.key === 'glass_body' || c.bus === 'crowd') && Math.abs(c.at - (h.playT ?? h.t)) < 0.15)).toBe(false)
+    }
+    expect(hardness('check', 1).lowpassHz).toBeGreaterThan(hardness('check', 0.2).lowpassHz * 2)
+    expect(hardness('check', 1).rate).toBeLessThan(hardness('check', 0).rate)
+  })
+
+  it('a save sounds like what he stopped it with', () => {
+    const want = { glove: 'save_glove', blocker: 'save_blocker', stick: 'save_blocker', chest: 'save_pad', pad: 'save_pad' } as const
+    const saves = game.stream.flatMap((e) => (e.type === 'save' && e.saveWith ? [want[e.saveWith]] : []))
+    expect(saves.length).toBeGreaterThan(10)
+    const played = plan.cues.filter((c) => c.src === 'save' && c.bus === 'fx').map((c) => c.key)
+    for (const k of ['save_glove', 'save_blocker', 'save_pad'] as const) expect(played.filter((x) => x === k).length).toBeGreaterThanOrEqual(saves.filter((x) => x === k).length)
+  })
+
+  it('knows whose end the play is in', () => {
+    const P = plan.pressure!
+    expect(P.length).toBe(plan.puckT.length)
+    expect(Math.max(...P)).toBeGreaterThan(0.8)
+    expect(Math.min(...P)).toBeLessThan(-0.8)
+    // a home shot from close in is taken with the building up, a visitors' one is not
+    const shots = game.stream.filter((e) => e.type === 'shot' && e.danger > 0.15)
+    const at = (ours: boolean): number[] => shots.flatMap((e) => (e.type === 'shot' && homeIds.has(e.shooter) === ours ? [pressureAt(plan, (e.playT ?? e.t) - 0.3)] : []))
+    const mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length
+    expect(mean(at(true))).toBeGreaterThan(0.3)
+    expect(mean(at(false))).toBeLessThan(-0.3)
+  })
+
+  it('the same game plans the same sounds', () => {
+    expect(planGameSfx(game.stream, { homeIds }).cues).toEqual(plan.cues)
+  })
+
+  it('jitter and space behave', () => {
     for (let i = 0; i < 200; i++) {
       const j = jitter('stick_pass')
       expect(Math.abs(j.rate - 1)).toBeLessThanOrEqual(0.07)
@@ -91,16 +132,6 @@ describe('match sfx plan', () => {
     expect(spatial(-0.8, 0, 0).pan).toBeLessThan(-0.3)
     expect(spatial(0.8, 0, 0.8).pan).toBeCloseTo(0)
     expect(spatial(0.9, 0, -0.9).gain).toBeLessThan(spatial(0, 0, 0).gain)
-    const base = { heat: 0.2, period: 1, remaining: 900, scoreDiff: 0, buzz: 0 }
-    expect(crowdIntensity({ ...base, period: 3, remaining: 60 })).toBeGreaterThan(crowdIntensity(base))
-    expect(crowdIntensity({ ...base, period: 4 })).toBeGreaterThan(crowdIntensity(base))
-    expect(crowdIntensity({ ...base, heat: 0.9 })).toBeGreaterThan(crowdIntensity(base))
-    expect(crowdIntensity({ ...base, scoreDiff: 5 })).toBeLessThan(crowdIntensity(base))
-    expect(bedMix(1).bed_hot).toBeGreaterThan(bedMix(0).bed_hot)
-    const b = new CrowdBuzz(5)
-    b.bump(10, 0.8)
-    expect(b.at(10)).toBeCloseTo(0.8)
-    expect(b.at(20)).toBeLessThan(0.2)
     expect(clockSeconds('04:31')).toBe(271)
     expect(Math.abs(listenerAt(plan, 600))).toBeLessThanOrEqual(1)
   })

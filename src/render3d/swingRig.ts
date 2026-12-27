@@ -314,6 +314,64 @@ export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, l
 }
 
 /**
+ * A pass, a reception, a stick tap or a one-handed check is laid over a hold he already has. The keyed hold asks for the low palm squarely
+ * under the shaft; where the shaft is far from that shoulder a wrist cannot do that, and the moment such a pose began or ended, at next to
+ * no weight, the low arm shot out straight and the glove stood half a foot off the shaft (the stick that snapped off and back on around a
+ * pass). So the low hand starts from his own hold and goes over to the keyed one by the pose's weight, no further than his arm reaches.
+ */
+export const OWN_HOLD = { on: true, /** a palm further off the shaft than this is no hold to start from (ft) */ off: 0.3, near: 0.01, reach: 0.99 }
+interface OwnHold { turn: THREE.Quaternion; t: number; /** the palm and the wrist from his shoulder (ft) */ out: number; arm: number; elbow: THREE.Vector3 }
+function ownHold(rig: AthleteRig, h: Side): OwnHold | null {
+  const B = rig.bones
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert(), rq = rig.root.getWorldQuaternion(Q()).invert()
+  const at = (o: THREE.Object3D): THREE.Vector3 => V().setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv)
+  const sq = B.stick.getWorldQuaternion(Q()).premultiply(rq), d = V().set(0, 1, 0).applyQuaternion(sq)
+  const palm = B[`hand_${h}`].localToWorld(rig.gripPalm[h].clone()).applyMatrix4(inv), out = palm.distanceTo(at(B[`upperarm_${h}`])), t = palm.sub(at(B.stick)).dot(d)
+  if (palm.addScaledVector(d, -t).length() > OWN_HOLD.off) return null
+  return { turn: sq.invert().multiply(B[`hand_${h}`].getWorldQuaternion(Q()).premultiply(rq)), t, out, arm: at(B[`hand_${h}`]).distanceTo(at(B[`upperarm_${h}`])), elbow: at(B[`forearm_${h}`]).sub(at(B[`upperarm_${h}`])).normalize() }
+}
+/** The low hand as the keys have it, brought to `w` of the way from `own`, or as far along it as the palm still gets to the shaft. Returns where on the shaft that is. */
+function easeHold(rig: AthleteRig, h: Side, own: OwnHold, heel: THREE.Vector3, dir: THREE.Vector3, t: number, w: number): number {
+  const B = rig.bones, L = rig.dims.stickLen - RIDE.knobFt, u = rig.dims.upperArm, f = rig.dims.forearm
+  rig.root.updateMatrixWorld(true)
+  const inv = rig.root.matrixWorld.clone().invert(), rq = rig.root.getWorldQuaternion(Q()).invert()
+  const at = (o: THREE.Object3D): THREE.Vector3 => V().setFromMatrixPosition(o.matrixWorld).applyMatrix4(inv)
+  const S = at(B[`upperarm_${h}`]), keyed = B[`hand_${h}`].getWorldQuaternion(Q()).premultiply(rq), elbow = at(B[`forearm_${h}`]).sub(S).normalize()
+  const mine = B.stick.getWorldQuaternion(Q()).premultiply(rq).multiply(own.turn)
+  const lo = Math.max(1.4, L - 2.1), hi = L - 0.95, P = V(), q = Q()
+  let on = gripOnShaft(heel, dir, S, own.t + (t - own.t) * w, 2.1 + Math.max(0, own.out - 2.1) * (1 - w), lo, hi).t
+  const wrist = (k: number): THREE.Vector3 => P.copy(heel).addScaledVector(dir, on).sub(V().copy(rig.gripPalm[h] as THREE.Vector3).applyQuaternion(q.slerpQuaternions(mine, keyed, k)))
+  const reach = (u + f) * OWN_HOLD.reach, most = reach + Math.max(0, Math.min(u + f, own.arm) - reach) * (1 - w) + OWN_HOLD.near
+  const far = (k: number): number => wrist(k).distanceTo(S) - most
+  let k = w, miss = far(w)
+  if (miss > 0) {
+    // (as much of the keyed turn as he reaches with; if he reaches with none of it, the turn that brings the palm nearest)
+    let was = w
+    for (let i = 7; i >= 0 && miss > 0; i--) {
+      const c = (w * i) / 8, m = far(c)
+      if (m < miss) { k = c; miss = m }
+      if (m <= 0) { let a = c, z = was; for (let n = 0; n < 5; n++) { const x = (a + z) / 2; if (far(x) > 0) z = x; else a = x } k = a }
+      was = c
+    }
+    // (and then up or down the shaft, no further than it takes)
+    if (miss > 0) {
+      const t0 = on, t1 = Math.min(hi, Math.max(lo, S.clone().sub(heel).dot(dir)))
+      let a = 0, z = 1
+      for (let n = 0; n < 6; n++) { const x = (a + z) / 2; on = t0 + (t1 - t0) * x; if (far(k) > 0) a = x; else z = x }
+      on = t0 + (t1 - t0) * z
+    }
+  }
+  const W = wrist(k).clone(), pole = own.elbow.clone().lerp(elbow, w).normalize()
+  const s = solveTwoBone(S, W, u, f, S.clone().addScaledVector(pole, 3)), qu = Q(), qf = Q()
+  limbQuats(S, V().copy(s.elbow as THREE.Vector3), V().copy(s.hand as THREE.Vector3), pole, 1, qu, qf)
+  setRootQuat(rig, B[`upperarm_${h}`], qu, 1)
+  setRootQuat(rig, B[`forearm_${h}`], qf, 1)
+  setRootQuat(rig, B[`hand_${h}`], q, 1)
+  return on
+}
+
+/**
  * The whole man. `blade`: the blade's middle on the ice at the release, off his root in the left shot's frame, by `ice`
  * (swingPose.ts SWING_CONTACT). `level`: the top hand keeps its height and gives way along the ice (a blade that is down all the way,
  * shotMoves.ts), instead of along the shaft, which lifts it to his face when the blade is close.
@@ -358,6 +416,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   }
   const top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
   const L = rig.dims.stickLen - RIDE.knobFt
+  const own = room && OWN_HOLD.on ? ownHold(rig, low) : null
   // the hands, the shaft's face and the blade's spot of pose `p` at weight `w`, on the shoulders as they are posed now (left shot's
   // frame: x turned over for a right shot)
   const lay = (p: Pick<KeyedBody, 'trunk' | 'hand' | 'toe' | 'gap'> & { free?: number }, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }): Laid => {
@@ -369,18 +428,18 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
     G.y += p.hand[1]!
     G.z += p.hand[2]!
     // the top glove no nearer its own shoulder than the arm folds: out in front of the chest instead
-    const own = S0.clone()
-    own.x *= m
+    const side = S0.clone()
+    side.x *= m
     const ahead = V().set(Math.sin(p.trunk[0]!), -0.35, Math.cos(p.trunk[0]!)).normalize()
     // (hands kept off him belong to the pose: next to nothing of it, next to nothing of them)
     const part = room && from ? THREE.MathUtils.smoothstep(w, 0, 0.35) : 1
     const clear = (G: THREE.Vector3): void => {
       const was = part < 1 ? G.clone() : null
-      const d = G.clone().sub(own)
+      const d = G.clone().sub(side)
       const along = d.dot(ahead)
       const side2 = d.lengthSq() - along * along
       if (d.length() < ARM_FOLD_FT) G.addScaledVector(ahead, Math.sqrt(Math.max(0, ARM_FOLD_FT ** 2 - side2)) - along)
-      else if (d.length() > ARM_OUT_FT) G.copy(own).addScaledVector(d.normalize(), ARM_OUT_FT)
+      else if (d.length() > ARM_OUT_FT) G.copy(side).addScaledVector(d.normalize(), ARM_OUT_FT)
       if (was) G.lerpVectors(was, G, part)
     }
     clear(G)
@@ -430,6 +489,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   }
   if (p.hip) keyBody(rig, p, w)
   else keyUpper(rig, p, w)
+  const share = w
   const laid = lay(p, w, blade), { G, toe, chest, lift } = laid
   const clear = (): void => laid.clear(G)
   if (from && blade) {
@@ -481,6 +541,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   toe.x *= m
   const lowT = gripOnShaft(heel, dir, laid.S1, L - p.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
   gripShaft(rig, heel, dir, toe, { [top]: L, [low]: lowT }, w, chest, give ? { [top]: give.top * laid.part, [low]: give.low * laid.part } : {})
+  const ownT = own ? easeHold(rig, low, own, heel, dir, lowT, share) : lowT
   if (level && ice > 0 && blade && !room) {
     // the shaft from the top palm as drawn to the blade's spot, and the low glove onto it: through both palms, an inch the low arm fell
     // short was half a foot at the blade, another way in every picture (shots only: a pass's low glove came further off the shaft)
@@ -499,7 +560,8 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
   if (room) {
     const inv = rig.root.matrixWorld.clone().invert(), h2 = B.stick.position.clone(), d2 = V().set(0, 1, 0).applyQuaternion(B.stick.quaternion)
     const palm = B[`hand_${low}`].localToWorld(rig.gripPalm[low].clone()).applyMatrix4(inv).sub(h2), t = palm.dot(d2)
-    if (palm.addScaledVector(d2, -t).length() > 0.02) {
+    if (palm.addScaledVector(d2, -t).length() > 0.02 && own) easeHold(rig, low, own, h2, d2, ownT, 1)
+    else if (palm.length() > 0.02) {
       const S1 = V().setFromMatrixPosition(B[`upperarm_${low}`].matrixWorld).applyMatrix4(inv)
       gripShaft(rig, h2, d2, toe, { [low]: gripOnShaft(h2, d2, S1, lowT, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t }, 1, chest, give ? { [low]: give.low * laid.part } : {})
     }

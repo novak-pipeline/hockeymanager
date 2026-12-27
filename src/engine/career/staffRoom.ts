@@ -280,7 +280,7 @@ export function askOptions(f: AskFacts): AskOption[] {
     ]
     case 'rest': return [
       o('for', `Rest ${a.last}`, 'You play without him', 'He sits until his legs are back'),
-      o('against', `Keep ${a.last} in`, 'Tired men get hurt more often', 'He plays his usual minutes'),
+      o('against', `Keep ${a.last} in`, 'A tired man is slower on the ice', 'He plays his usual minutes'),
     ]
     case 'minutes': return [
       o('for', 'Send him down to play', `You lose ${a.last} from the big club`, 'He goes to the farm team, where there is ice for him'),
@@ -438,6 +438,8 @@ export function buildAsk(f: AskFacts, cast: RoomPerson[], swings: ReadonlyMap<st
 
 /** The staff's own answer, when the GM leaves it to them: the man whose department it is, else the first to speak. */
 export function askDefault(ask: Pick<StaffAsk, 'kind' | 'takes'>): Stance {
+  // Nobody loses a regular for a night because a question went unanswered.
+  if (ask.kind === 'rest') return 'against'
   const dept: Record<AskFamily, string[]> = {
     slot: ['hc', 'ac'], net: ['hc', 'ac'], kidup: ['agm', 'hc'], rest: ['py', 'hc'], minutes: ['agm', 'hc'], plan: ['ac', 'hc'], system: ['hc', 'ac'],
     hurt: ['py', 'hc'], match: ['hc', 'ac'],
