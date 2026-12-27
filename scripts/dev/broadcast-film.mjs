@@ -12,6 +12,7 @@
  * `drop`: "full" | "extended" | "key" = pick that watch mode and film the pregame show; `demo`: with made-up storylines (a debut).
  * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `run`: seconds in, evaluate `js` in the page (jump to the end of a Key Moments game).
  * `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
+ * `bare`: no control bar at all, the picture fills the frame (the store's trailer).
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -55,6 +56,7 @@ for (const j of jobs) {
   }
   // the models and the picture load in real time, with the game's own clock still
   for (let i = 0; i < 400 && !(await page.evaluate(() => !!document.querySelector('.match-canvas canvas') && !!window.__r3dViewer)); i++) { await page.clock.runFor(20); await page.waitForTimeout(100) }
+  if (j.bare) await page.addStyleTag({ content: '.pb { display: none !important }' })
   if (!j.window) await page.keyboard.press('f')
   if (j.drop) { for (let i = 0; i < 60; i++) { await page.clock.runFor(33); await page.waitForTimeout(40) } await page.getByText({ full: 'Full Game', extended: 'Extended', key: 'Key Moments' }[j.drop], { exact: true }).first().click({ timeout: 5000 }) }
   if (!j.drop) for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }

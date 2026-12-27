@@ -7,8 +7,9 @@
  *
  * <dir>/saves is then a HOCKEY_USER_DATA folder. Then, for the film tool (scripts/dev/broadcast-film.mjs, a job's "game"):
  *
+ *   STORE_SAVES=<dir> STORE_FROM=y5-playoffs STORE_SEASONS=3            that spring over again until the club wins the Cup, and on from there
  *   STORE_SAVES=<dir> STORE_FROM=y5-midseason STORE_GAMES=SJO:1,VEG:2   games at home against these clubs, by seed
- *   STORE_SAVES=<dir> STORE_FROM=y5-final-g5 STORE_GAMES=next           the save's own next game, kept if it wins the Cup
+ *   STORE_SAVES=<dir> STORE_FROM=y5-final-g5 STORE_GAMES=next           the save's own next game at home, on another seed until it wins the Cup
  *
  * <dir>/games/<name>.json is the game as the match screen gets it; <dir>/games.txt says what happens in it.
  */
@@ -28,11 +29,13 @@ const SEASONS = Number(process.env.STORE_SEASONS ?? 4)
 describe.skipIf(!OUT || !!process.env.STORE_GAMES)('store saves', () => {
   it('plays the years and parks the days', () => {
     mkdirSync(join(OUT, 'saves'), { recursive: true })
-    const data = generateFictionalWorld({ seed: SEED })
-    const abbr = process.env.STORE_TEAM ?? 'SEA'
-    const team = data.league.teams.find((id) => (data.teams.get(id) as any).abbreviation === abbr)!
-    const career = new Career(data, SEED, team)
-    const first = career.year
+    const from = process.env.STORE_FROM
+    const start = (): Career => {
+      const data = generateFictionalWorld({ seed: SEED })
+      const abbr = process.env.STORE_TEAM ?? 'SEA'
+      return new Career(data, SEED, data.league.teams.find((id) => (data.teams.get(id) as any).abbreviation === abbr)!)
+    }
+    const first = 2025
     const done = new Set<string>()
     const note = (s: string): void => appendFileSync(join(OUT, 'log.txt'), `${s}\n`)
     const save = (c: Career, name: string): void => {
@@ -42,14 +45,23 @@ describe.skipIf(!OUT || !!process.env.STORE_GAMES)('store saves', () => {
       note(`saved ${name}`)
     }
     let last = ''
-    const trace = runAutopilot(career, {
+    // the same spring over again, on another seed, until his club wins the Cup (a manager who has won one: a banner, a page of history)
+    const lost = new Error('no Cup')
+    let won = !from
+    const play = (career: Career): any => runAutopilot(career, {
       seasons: SEASONS,
       source: 'fictional',
       onStep: (c) => {
         const d = c.getDashboard() as any
         const y = c.year - first + 1
         const at = `${c.year} ${c.seasonPhase}`
-        if (at !== last) { note(`${at} ${d.userTeam?.standing?.wins}-${d.userTeam?.standing?.losses} ${Math.round(process.uptime())}s`); last = at }
+        if (won && at !== last) { note(`${at} ${d.userTeam?.standing?.wins}-${d.userTeam?.standing?.losses} ${Math.round(process.uptime())}s`); last = at }
+        if (!won && c.seasonPhase === 'offseason') {
+          const champ = (c.getDashboard() as any).championTeamName as string | null
+          if (!champ?.includes((c.data.teams.get(c.userTeamId) as any).name)) throw lost
+          won = true
+          note(`${c.year}: won the Cup`)
+        }
         if (y < 3) return
         if (c.seasonPhase === 'regularSeason') {
           if (d.day >= 70) save(c, `y${y}-midseason`)
@@ -69,6 +81,16 @@ describe.skipIf(!OUT || !!process.env.STORE_GAMES)('store saves', () => {
         }
       },
     })
+    let career = start(), trace: any = null
+    if (!from) trace = play(career)
+    else {
+      const snap = gunzipSync(readFileSync(join(OUT, 'saves', `${from}.json`))).toString('utf8')
+      for (let k = 1; k <= 80 && !trace; k++) {
+        done.clear()
+        career = Career.fromSnapshot({ ...JSON.parse(snap), seed: SEED + 1000 * k })
+        try { trace = play(career) } catch (e) { if (e !== lost) throw e; note(`try ${k}: no Cup`) }
+      }
+    }
     for (const s of trace.seasons) note(`${s.year}: ${s.record} ${s.playoffResult}`)
     save(career, 'end')
     expect(done.size).toBeGreaterThan(3)
@@ -92,11 +114,11 @@ describe.skipIf(!OUT || !process.env.STORE_GAMES)('store games', () => {
       appendFileSync(join(OUT, 'games.txt'), `${name}: after ${game.after ? JSON.stringify(Object.keys(game.after)) : 'nothing'}, stories ${JSON.stringify((ctx.storylines ?? []).map((s: any) => s.title))}\n${lines.join('\n')}\n`)
     }
     if (process.env.STORE_GAMES === 'next') {
-      let c = Career.fromSnapshot(JSON.parse(snap))
-      for (let i = 0; i < 40 && c.seasonPhase === 'playoffs'; i++) {
+      for (let k = 0; k < 40; k++) {
+        const c = Career.fromSnapshot({ ...JSON.parse(snap), ...(k ? { seed: SEED + 1000 * k } : {}) })
         const game = c.watchNext() as any
-        if (game) keep(c, game, `${from}-n${i + 1}`)
-        if (game?.after?.cup) break
+        appendFileSync(join(OUT, 'games.txt'), `next, try ${k}: ${game?.after?.cup ? game.after.winner : 'not over'}\n`)
+        if (game?.after?.cup && game.after.winner === 'home') { keep(c, game, `${from}-cup`); break }
       }
       return
     }
