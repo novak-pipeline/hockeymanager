@@ -130,6 +130,8 @@ export interface Card extends CardFacts {
   from: PackTheme
   /** book value when printed, then one mark per summer (last few kept): the trend */
   marks: number[]
+  /** the best standing its man has had since it was printed, retirement and the Hall aside */
+  peak?: number
   /** not looked at in the binder yet */
   fresh?: 1
 }
@@ -166,15 +168,19 @@ export interface CardState {
   spikes: Array<[string, number]>
   /** packs earned per season, newest last (for the binder's header and the harness) */
   earned: Array<[number, number]>
+  /** the price guide the marks were written with; absent = the first one, where a card fell as its man got old */
+  guide?: 2
 }
 
 export function emptyCards(year: number, officeSeen = 0): CardState {
-  return { version: 1, startYear: year, n: 0, packs: [], cards: [], keys: [], inserts: [], officeSeen, cups: [], missions: {}, spikes: [], earned: [] }
+  return { version: 1, startYear: year, n: 0, packs: [], cards: [], keys: [], inserts: [], officeSeen, cups: [], missions: {}, spikes: [], earned: [], guide: 2 }
 }
 
 /** A loaded state with any missing field filled in (older saves, hand-edited saves). */
 export function normalizeCards(raw: Partial<CardState> | undefined, year: number): CardState {
-  return { ...emptyCards(raw?.startYear ?? year), ...(raw ?? {}), version: 1 }
+  const s: CardState = { ...emptyCards(raw?.startYear ?? year), ...(raw ?? {}), version: 1 }
+  if (raw && raw.guide === undefined) delete s.guide
+  return s
 }
 
 /* ────────────────────────── the world the printer reads ────────────────────────── */
@@ -201,6 +207,16 @@ export interface LegendCandidate {
   club: boolean
 }
 
+/** A man's standing in the hobby. */
+export interface CardStanding {
+  /** today, `lift` included */
+  now: number
+  /** 0–1: the share of the best standing he ever had that he cannot lose (1 = he has made it) */
+  kept: number
+  /** what retirement and the Hall add on top of that best */
+  lift: number
+}
+
 export interface CardWorld {
   seed: number
   year: number
@@ -214,6 +230,8 @@ export interface CardWorld {
   legends(): LegendCandidate[]
   /** what the hobby thinks of a man today (see cardWorld.ts); legends included */
   stature(pid: string): number
+  /** the same, with what of it he keeps for good (absent: it moves freely both ways) */
+  standing?(pid: string): CardStanding
   /** his top-league line in one season, if he played */
   seasonLine?(pid: string, year: number): CardLine | undefined
 }
@@ -271,7 +289,8 @@ function printCard(s: CardState, w: CardWorld, a: {
     ...a.facts, id: nextId(s, 'c'), pid: a.pid, y, tier: a.tier, print: a.print, note: a.note, from: a.from, marks: [],
     ...(roll ?? {}), ...(rc ? { rc: 1 as const } : {}), ...(rl ? { rl } : {}),
   }
-  card.marks = [cardValue(card, w.stature(a.pid), w.year)]
+  raisePeak(card, w)
+  card.marks = [bookValue(card, w)]
   return card
 }
 
@@ -468,16 +487,63 @@ const FINISH_MULT: Record<CardFinish, number> = { holo: 2, prism: 3.5, gold: 6, 
 const ROOKIE_SWING = 1.6
 
 /**
- * Book value: a fixed part for the card itself (tier, print) and a moving part for what the player is
- * today, so a Bronze draft card of a future star climbs and a fading star's Diamond comes down.
- * Older editions carry a small premium.
+ * Book value: a fixed part for the card itself (tier, print) and a moving part for the player's standing,
+ * so a Bronze draft card of a future star climbs. Standing is mostly his career and does not fall with age
+ * (standingFor); only a young man's hype settles when he never makes it. Older editions carry a small premium.
  */
 export function cardValue(c: Pick<Card, 'tier' | 'print' | 'y' | 'fin' | 'rc'>, stature: number, year: number): number {
+  return Math.max(1, Math.round(unrounded(c, stature, year)))
+}
+function unrounded(c: Pick<Card, 'tier' | 'print' | 'y' | 'fin' | 'rc'>, stature: number, year: number): number {
   const vintage = 1 + Math.min(0.4, Math.max(0, year - c.y) * 0.04)
   const rc = isRookieCard(c)
   const print = rc ? Math.max(PRINT_MULT.rookie, PRINT_MULT[c.print]) : PRINT_MULT[c.print]
   const fin = c.fin && c.print !== 'one' ? FINISH_MULT[c.fin] : 1
-  return Math.max(1, Math.round((TIER_FLOOR[c.tier] + stature * (rc ? ROOKIE_SWING : 1)) * print * fin * vintage))
+  return (TIER_FLOOR[c.tier] + stature * (rc ? ROOKIE_SWING : 1)) * print * fin * vintage
+}
+
+/** How his standing is read for one card: today's, or the share of his best he cannot lose, whichever is more. */
+function standingFor(c: Pick<Card, 'pid' | 'peak'>, w: CardWorld): number {
+  const s = w.standing?.(c.pid)
+  return s ? Math.max(s.now, s.kept * (c.peak ?? 0) + s.lift) : w.stature(c.pid)
+}
+function raisePeak(c: Card, w: CardWorld): void {
+  const s = w.standing?.(c.pid)
+  if (s) c.peak = Math.max(c.peak ?? 0, Math.round((s.now - s.lift) * 100) / 100)
+}
+/** What the guide lists a card at today. */
+export function bookValue(c: Card, w: CardWorld): number { return cardValue(c, standingFor(c, w), w.year) }
+
+/** Remember the best every man has been (monthly, and whenever a mark is written). */
+export function notePeaks(s: CardState, w: CardWorld): void {
+  for (const c of [...s.cards, ...s.inserts, ...s.packs.flatMap((p) => p.cards)]) raisePeak(c, w)
+}
+
+/**
+ * A binder priced by the first guide, where a card fell as its man got old: read the best standing back out of
+ * the marks it has, and write today's price as the last mark, so nothing looks like a jump or a fall that
+ * did not happen. The price of the day it was printed stays as it was.
+ */
+export function repriceCards(s: CardState, w: CardWorld): void {
+  if (s.guide === 2) return
+  s.guide = 2
+  for (const c of [...s.cards, ...s.inserts, ...s.packs.flatMap((p) => p.cards)]) {
+    // standing 0 and 1 give the two halves of the price; the age of the edition is left at its largest
+    c.marks.forEach((m, i) => {
+      const year = i === 0 ? c.y : w.year
+      const base = unrounded(c, 0, year), step = unrounded(c, 1, year) - base
+      c.peak = Math.max(c.peak ?? 0, Math.round(((m - base) / step) * 100) / 100)
+    })
+    raisePeak(c, w)
+  }
+  // sealed and waiting cards have never been seen: today's price is their first
+  for (const c of [...s.inserts, ...s.packs.flatMap((p) => p.cards)]) c.marks = [bookValue(c, w)]
+  for (const c of s.cards) {
+    const now = bookValue(c, w)
+    let best = 0
+    const later = c.marks.slice(1).map((m) => (best = Math.max(best, m)))
+    c.marks = later.length > 0 ? [c.marks[0]!, ...later.slice(0, -1), now] : [c.marks[0]!, now]
+  }
 }
 
 /** How many marks a card keeps: the printed value plus the last summers. */
@@ -486,8 +552,9 @@ export const MARKS_KEPT = 7
 /** Once a summer: write down every card's value (the trend the binder draws). */
 export function markValues(s: CardState, w: CardWorld): void {
   fillRookieLines(s, w)
+  notePeaks(s, w)
   for (const c of s.cards) {
-    c.marks.push(cardValue(c, w.stature(c.pid), w.year))
+    c.marks.push(bookValue(c, w))
     if (c.marks.length > MARKS_KEPT) c.marks.splice(1, c.marks.length - MARKS_KEPT)
   }
 }
@@ -521,7 +588,7 @@ export function findSpikes(s: CardState, w: CardWorld): Array<{ card: Card; from
   for (const card of s.cards) {
     if (told.has(card.id)) continue
     const from = card.marks[card.marks.length - 1] ?? 0
-    const to = cardValue(card, w.stature(card.pid), w.year)
+    const to = bookValue(card, w)
     if (to >= from * SPIKE_RATIO && to - from >= SPIKE_MIN_GAIN) hits.push({ card, from, to })
   }
   hits.sort((a, b) => b.to - b.from - (a.to - a.from) || (a.card.id < b.card.id ? -1 : 1))

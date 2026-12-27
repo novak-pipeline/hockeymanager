@@ -6,6 +6,8 @@
  * loop driven by a wall-clock playback position, and the sprites for skaters,
  * goalies and the puck. It computes no outcomes — that rule is the keystone.
  */
+import { HatNight } from './hats'
+import { drawHats } from './hats2d'
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js'
 // Electron's CSP forbids unsafe-eval; this side-effect import swaps Pixi's
 // eval-based shader/uniform codegen for no-eval polyfills. Must load before any
@@ -36,6 +38,9 @@ export class RinkRenderer implements MatchRenderer {
   private awayGoalie = new Graphics()
   private puck = new Graphics()
   private carrierRing = new Graphics()
+  private hatsDown = new Graphics()
+  private hatsUp = new Graphics()
+  private hatNight: HatNight | null = null
 
   // One Text label per skater slot + goalies (reused across frames, never allocated per-frame)
   private readonly homeLabels: Text[] = []
@@ -188,13 +193,15 @@ export class RinkRenderer implements MatchRenderer {
     for (const s of [...this.homeSprites, ...this.awaySprites]) s.destroy()
     this.homeSprites.length = 0
     this.awaySprites.length = 0
-    for (const s of [this.homeGoalie, this.awayGoalie, this.puck, this.carrierRing]) s.destroy()
+    for (const s of [this.homeGoalie, this.awayGoalie, this.puck, this.carrierRing, this.hatsDown, this.hatsUp]) s.destroy()
     for (const l of [...this.homeLabels, ...this.awayLabels]) l.destroy()
     this.homeLabels.length = 0
     this.awayLabels.length = 0
     if (this.homeGalLabel) { this.homeGalLabel.destroy(); this.homeGalLabel = null }
     if (this.awayGalLabel) { this.awayGalLabel.destroy(); this.awayGalLabel = null }
 
+    this.hatsDown = new Graphics()
+    this.world.addChild(this.hatsDown)
     this.carrierRing = new Graphics()
     this.carrierRing.circle(0, 0, SKATER_R + 4).stroke({ color: 0xffd24a, width: 3 })
     this.world.addChild(this.carrierRing)
@@ -221,6 +228,13 @@ export class RinkRenderer implements MatchRenderer {
     this.homeGalLabel = this.makeLabel()
     this.awayGalLabel = this.makeLabel()
     this.world.addChild(this.homeGalLabel, this.awayGalLabel)
+
+    this.hatsUp = new Graphics()
+    this.world.addChild(this.hatsUp)
+    this.hatNight = new HatNight(timeline.stream, timeline.isHome, (t) => {
+      const s = timeline.sampleAt(t)
+      return s ? [...s.home, ...s.away, s.homeGoalie, s.awayGoalie].map((m) => ({ x: m.x * 100, z: m.y * 42.5 })) : []
+    })
 
     this.renderAt(0)
     this.emit()
@@ -267,6 +281,7 @@ export class RinkRenderer implements MatchRenderer {
         if (al) al.visible = false
       }
     }
+    drawHats(this.hatNight, absT, [this.colors.home, this.colors.away], this.hatsDown, this.hatsUp, { x: (n) => this.mx(n), y: (n) => this.my(n), ft: this.px.w / 200 })
     this.place(this.homeGoalie, snap.homeGoalie)
     this.place(this.awayGoalie, snap.awayGoalie)
     this.place(this.puck, snap.puck)

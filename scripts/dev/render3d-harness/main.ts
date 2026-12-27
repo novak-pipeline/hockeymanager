@@ -39,6 +39,7 @@ import { CARRY_BACK, CARRY_OFF, CARRY_ASIDE, PATH_BANK, SHOT_SWEEP, STOP_LEAN } 
 import { FIXED_STAND } from '@render3d/camera/broadcast'
 import { PACE } from '@render3d/camera/director'
 import { planFor } from '@render2d/playbackDirector'
+import { runningOrder } from '@render2d/broadcast/pregameScript'
 import type { DirectorPace } from '@render3d/camera/director'
 
 type Win = Record<string, unknown>
@@ -308,7 +309,9 @@ win.__r3d = r
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
-  const show = r.planPregame({ seed: Number(q.get('show') ?? seed), length: (q.get('length') ?? 'full') as 'full', dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].map((ids, i) => ({ at: (q.has('debut') ? 13.6 : 3.6) + i * (q.has('debut') ? 5.2 : 5.1), hold: 4.4, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  // (tonight's times, as the match screen has them; the cards share the warm-up out between them)
+  const night = Number(q.get('show') ?? seed), order = runningOrder('full', q.has('debut') || only === 'rookie', night), warm = order.find((p) => p.name === 'warmup')!, cards = q.has('debut') ? 2 : 4, each = (warm.to - warm.from - 3.6) / cards
+  const show = r.planPregame({ seed: night, length: (q.get('length') ?? 'full') as 'full', ...((q.get('length') ?? 'full') === 'full' ? { order } : {}), dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].slice(0, cards).map((ids, i) => ({ at: warm.from + 3.6 + i * each, hold: each - 0.7, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
   Object.assign(window, { __show: show, __pregame: () => r.startPregame(show), __raycaster: () => new THREE.Raycaster() /* pregame-feet.mjs: the floor under a man */ })
   r.startPregame(show)
 }

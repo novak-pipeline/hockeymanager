@@ -70,7 +70,7 @@ export interface ActionCue {
   force?: number
   /** hit (agent engine, 2026-12-23): nobody hit him, he was tripped: he goes down forward along `push`, his own way */
   trip?: boolean
-  /** hit: a stick foul on him (FOUL_LOOK): nobody ran into him */
+  /** hit: a stick foul on him (FOUL_LOOK): nobody ran into him · poke: it was that foul (foulStick.ts) */
   foul?: string
   hitKind?: 'boards' | 'openIce' | 'finish' | 'battle'
   /** hit (agent engine, additive): the physics put him on the ice (true) / kept him up (false) */
@@ -268,7 +268,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       // a tripped man: the stick reaches in, his feet go, he goes on without them (the call itself comes at the whistle)
       const { playT, pos, vel } = ev.fell
       const v = Math.hypot(vel.x, vel.y)
-      out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false })
+      out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false, foul: ev.infraction })
       out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: Math.min(1, v / 32), knockdown: true, pinned: false, trip: true, ...(v > 0.5 ? { push: { x: vel.x / v, z: vel.y / v } } : {}) })
     } else if (isEvent(ev, 'penalty') && ev.fouled && ev.drawnBy) {
       // the foul itself, at its own moment (the call comes at the whistle)
@@ -278,7 +278,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       if (hit) { if (hit.force !== undefined) hit.force = Math.max(hit.force, FOUL_HIT) }
       else if (look) {
         const v = Math.hypot(vel.x, vel.y)
-        out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false, fromBehind: true })
+        out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false, fromBehind: true, foul: ev.infraction })
         out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: look.force, hitKind: 'openIce', knockdown: false, pinned: false, receiverS: look.s, foul: ev.infraction, ...(v > 1 ? { push: { x: (-vel.x / v) * look.back, z: (-vel.y / v) * look.back } } : {}) })
       }
     } else if (isEvent(ev, 'pass') && ev.completed) {

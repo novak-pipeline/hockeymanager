@@ -746,7 +746,7 @@ export const DEAL_BUY_POOL = pool('dd.buy', [
 
 /** Why the selling club did it. ctx why. Slots {Club} {club} {city} {last} {name},
  *  and by why: expiring; decline {age} {years} {cap}; logjam {n} {posn}; cap {cap};
- *  swap {need} {back}; futures. */
+ *  swap {need} {back}; young {back} {backAge} {more}; first {first}; futures. */
 export const DEAL_SELL_POOL = pool('dd.sell', [
   [{ why: 'expiring' }, [
     `{last} is a free agent in July. {Club} took something for him now.`,
@@ -796,6 +796,20 @@ export const DEAL_SELL_POOL = pool('dd.sell', [
     `{Club} gave up {last} to fill their own hole with {back}.`,
     `{Club} wanted {need}. {back} is theirs now.`,
     `For {club} this was about {back}. They needed {need}.`,
+  ]],
+  [{ why: 'young' }, [
+    `{Club} got {back}, who is {backAge} and signed for {more}.`,
+    `{back} is {backAge} with {more} on his deal. That's who {club} wanted for {last}.`,
+    `{last} got {club} a {backAge}-year-old regular. {back} has {more} on his contract.`,
+    `{Club} have {back} for {more} now, and he's {backAge}.`,
+    `For {last}, {club} took {back}: {backAge} years old, {more} to run.`,
+  ]],
+  [{ why: 'first' }, [
+    `{Club} got {first} for {last}.`,
+    `The price on {last} was {first}, and {club} took it.`,
+    `{last} brought {club} {first}.`,
+    `{Club} turned {last} into {first}.`,
+    `It took {first} to get {last} out of {city}.`,
   ]],
   [{ why: 'futures' }, [
     `{Club} are rebuilding and wanted the futures.`,

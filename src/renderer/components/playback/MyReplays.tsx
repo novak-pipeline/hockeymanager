@@ -12,6 +12,9 @@ import { clubLogoUrl } from '../Crest'
 import { Icon } from '../primitives'
 import { Icons } from '../icons'
 import { surname } from './markText'
+import { partBefore, partsLength } from '@engine/highlights/parts'
+import { PartReel } from './reel'
+import { reelWords } from './clipStage'
 import './playback.css'
 
 export const CLIP_CAMERAS: ReadonlyArray<{ id: string; label: string }> = [
@@ -161,7 +164,10 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
   const [err, setErr] = useState<string | null>(null)
   const [filming, setFilming] = useState(false)
   const loops = useRef(0)
-  const len = replay.to - replay.from
+  const len = replay.parts ? partsLength(replay.parts) : replay.to - replay.from
+  /** His three goals and the hats (parts.ts), or null: one tape. */
+  const reel = useRef<PartReel | null>(null)
+  const putTape = useRef<() => void>(() => undefined)
 
   const aim = useCallback((c: ClipCamera): void => {
     const r = r3d.current
@@ -169,9 +175,27 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     const angle = c.preset === 'replay' || c.preset === 'behindNet'
     r.setCamera(angle ? 'broadcast' : (c.preset as CameraPreset))
     r.setHelmetPlayer(c.helmet ?? null)
-    r.setReplay(angle ? (replay.at ?? replay.to - 1.2) : null, c.preset === 'behindNet' ? { mode: 'behindNet' } : {})
+    const part = reel.current?.part
+    r.showHats(part?.kind === 'hats')
+    r.setReplay(angle && part?.kind !== 'hats' ? (part?.at ?? replay.at ?? replay.to - 1.2) : null, c.preset === 'behindNet' ? { mode: 'behindNet' } : {})
   }, [replay])
-  const cue = useCallback((s: number): void => { r3d.current?.seekFraction((replay.from + s) / dur.current) }, [replay])
+  const cam = useRef(camera)
+  cam.current = camera
+  const toPart = useCallback((i: number, at: number): void => {
+    const p = reel.current
+    if (!p || !r3d.current) return
+    const was = p.index
+    if (p.go(i)) putTape.current()
+    r3d.current.seekFraction(at / dur.current)
+    if (p.index !== was) aim(cam.current)
+  }, [aim])
+  const cue = useCallback((s: number): void => {
+    const p = reel.current
+    if (!p) { r3d.current?.seekFraction((replay.from + s) / dur.current); return }
+    p.stopCut()
+    const to = p.where(s)
+    toPart(to.i, to.at)
+  }, [replay, toPart])
 
   useEffect(() => {
     const el = host.current
@@ -179,8 +203,6 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     let dead = false
     let mine: Rink3dRenderer | null = null
     const home = new Set(replay.homePlayerIds)
-    const tl = new MatchTimeline(replay.stream, (id) => home.has(id))
-    dur.current = tl.duration || 1
     const homeIdentity = liveIdentity(replay.home.identity, replay.home.name)
     const awayIdentity = liveIdentity(replay.away.identity, replay.away.name)
     const kits = {
@@ -204,10 +226,33 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     Rink3dRenderer.create(el, kits, render3dPrefs()).then((r) => {
       if (dead) { r.destroy(); return }
       mine = r3d.current = r
-      r.setEventStream(replay.stream)
-      r.load(tl, kits, labels)
-      void Promise.all([clubLogoUrl(replay.home.name, homeIdentity), clubLogoUrl(replay.away.name, awayIdentity)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
+      const parts = replay.parts
+      if (parts?.length) {
+        reel.current = new PartReel(parts, el, { home: replay.home.abbr, away: replay.away.abbr, homeColor: kits.home, awayColor: kits.away, wipe: parts[0]!.homeSide ? kits.home : kits.away }, reelWords)
+      }
+      putTape.current = () => {
+        const p = reel.current
+        const tl = new MatchTimeline(p ? p.stream : replay.stream, (id) => home.has(id), p ? partBefore(p.part) : undefined)
+        dur.current = tl.duration || 1
+        r.setEventStream(p ? p.stream : replay.stream)
+        r.load(tl, kits, labels)
+        void Promise.all([clubLogoUrl(replay.home.name, homeIdentity), clubLogoUrl(replay.away.name, awayIdentity)]).then(([h, a]) => { if (!dead && (h || a)) void r.setTeamLogos({ home: h ?? null, away: a ?? null }) })
+      }
+      putTape.current()
       r.onUpdate((v) => {
+        const p = reel.current
+        if (p) {
+          const at = v.progress * dur.current
+          p.show(at)
+          setAt(p.time(at))
+          if (p.cutting || (at < p.part.to && !v.ended)) return
+          const next = p.parts[p.index + 1]
+          if (next && !next.stream) { p.go(p.index + 1); aim(cam.current); return }
+          if (!next) loops.current++
+          const i = next ? p.index + 1 : 0
+          p.cut(() => { toPart(i, p.parts[i]!.from); r.play() })
+          return
+        }
         const s = v.progress * dur.current - replay.from
         setAt(Math.max(0, Math.min(len, s)))
         if (s >= len || v.ended) {
@@ -218,13 +263,13 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
       })
       aim(replay.camera)
       r.setSpeed(0.5)
-      r.seekFraction(replay.from / dur.current)
+      r.seekFraction((reel.current?.part.from ?? replay.from) / dur.current)
       r.play()
       requestAnimationFrame(() => { if (!dead) r.resize() })
     }).catch((e: unknown) => setErr(e instanceof Error ? e.message : String(e)))
     const size = (): void => mine?.resize()
     window.addEventListener('resize', size)
-    return () => { dead = true; window.removeEventListener('resize', size); mine?.destroy(); r3d.current = null }
+    return () => { dead = true; window.removeEventListener('resize', size); reel.current?.destroy(); reel.current = null; mine?.destroy(); r3d.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [replay])
 

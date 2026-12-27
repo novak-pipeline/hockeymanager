@@ -47,6 +47,15 @@ describe('the pregame show script', () => {
     expect(rows).toContainEqual(['Save pct', '.901', '.915'])
     expect(rows).toContainEqual(['Power play', '19.0%', '21.4%'])
   })
+  it('runs its parts at other times from night to night, never longer in all, and the cards keep to them', () => {
+    const nights = Array.from({ length: 12 }, (_, s) => s * 7919 + 1), lights = nights.map((s) => runningOrder('full', false, s).find((p) => p.name === 'lights')!)
+    expect(new Set(lights.map((p) => p.from)).size).toBe(3)
+    for (const s of nights) {
+      expect(runningOrder('full', false, s).at(-1)!.to).toBeCloseTo(runningOrder('full', false).at(-1)!.to)
+      const w = runningOrder('full', false, s).find((p) => p.name === 'warmup')!
+      for (const q of showGraphics(ctx(), stream, 'full', s)) if (q.at < w.to) expect(q.at + q.hold).toBeLessThanOrEqual(w.to)
+    }
+  })
   it('changes its order from night to night', () => {
     const orders = new Set(Array.from({ length: 12 }, (_, s) => showGraphics(ctx(), stream, 'full', s * 7919).map((q) => (q.data.kind === 'headToHead' ? q.data.title : q.data.kind)).join()))
     expect(orders.size).toBeGreaterThan(3)

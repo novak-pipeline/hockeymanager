@@ -566,7 +566,8 @@ describe('agent engine', () => {
     let labelled = 0
     for (const [k, [A, B]] of pairs.entries()) {
       // (4 -> 12 games a pair, bounds unchanged: on 4 the trap read 33 of 71 against its 0.5; on 12 it reads 108 of 205, and 121 of 208 before TURN)
-      for (let i = 0; i < 12; i++) {
+      // (12 -> 24, bounds unchanged: the collapse lead read 0.118 on 12 with the units by position, 0.174 on 36)
+      for (let i = 0; i < 24; i++) {
         const [hs, as] = i % 2 === 0 ? [A, B] : [B, A]
         const h0 = team(k * 4 + i)
         const a0 = team(k * 4 + i + 8)

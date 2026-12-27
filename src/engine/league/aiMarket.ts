@@ -41,6 +41,7 @@ import {
   LATE_PICK_GAP,
   MIN_SHOP_VALUE,
   isRental,
+  isYoungRegular,
   onTheWayOut,
   onIceValue,
   perriPickValue,
@@ -537,7 +538,7 @@ function closeVeteranDeal(
     } else if (seller.team.roster.length < 26) {
       filler = buyer.team.roster
         .map((id) => players.get(id))
-        .filter((p): p is Player => movable(p, busy) && p.position !== 'G' && netHit(p) >= short && playerValue(p) >= 0 && playerValue(p) <= vetValue * 0.6)
+        .filter((p): p is Player => movable(p, busy) && p.position !== 'G' && !isYoungRegular(p, buyer.team, players) && netHit(p) >= short && playerValue(p) >= 0 && playerValue(p) <= vetValue * 0.6)
         .filter((p) => groupCount(buyer.team, players, groupOf(p.position)) > (groupOf(p.position) === 'D' ? 6 : 12) || groupOf(p.position) === g)
         .sort((x, y) => playerValue(x) - playerValue(y) || netHit(x) - netHit(y))[0]
       if (!filler) { args.why?.(`sellVeteran:money`); return null }
@@ -564,6 +565,8 @@ function closeVeteranDeal(
     youngster = buyer.team.roster
       .map((id) => players.get(id))
       .filter((p): p is Player => movable(p, busy) && (depth || p.age <= 25) && p.position !== 'G' && p.id !== filler?.id && p.id !== vet.id)
+      // A few months of a man do not cost a club its young regular.
+      .filter((p) => !(isRental(vet) && isYoungRegular(p, buyer.team, players)))
       .filter((p) => playerValue(p) >= vetValue * 0.5 && playerValue(p) <= vetValue * 1.1)
       .sort((x, y) => Math.abs(playerValue(x) - vetValue * 0.8) - Math.abs(playerValue(y) - vetValue * 0.8))[0]
   }
@@ -709,6 +712,8 @@ function hockeyTradeOnce(args: LeagueDealArgs, ranks: Map<string, number>, year:
     // way, so a lopsided swap is dead on arrival whatever the pick says.
     .filter((p) => Math.abs(playerValue(p) - gv) <= gv * 0.35)
     .filter((p) => ratedOverall(p) >= replacementLevel(a.team, players, needA))
+    // A signed young regular is not swapped for a few months of a man, either way.
+    .filter((p) => !(isRental(give) && isYoungRegular(p, c.team, players)) && !(isRental(p) && isYoungRegular(give, a.team, players)))
     .filter((p) => !(c.persona.loyalty >= 0.65 && isOwnDraftee(p, c.team)))
     // The man who answers A's stated need is named first; then the closest in value.
     .sort((x, y) => Number(answers(a, y)) - Number(answers(a, x)) || Math.abs(playerValue(x) - gv) - Math.abs(playerValue(y) - gv))

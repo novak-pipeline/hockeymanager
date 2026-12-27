@@ -29,6 +29,7 @@ export type HighlightMode = 'key' | 'comprehensive' | 'extended'
  */
 export function buildHighlights(stream: GameStream): HighlightSegment[] {
   const raw: HighlightSegment[] = []
+  const hats = thirdGoals(stream)
   // Track last shot time for rebound detection (within 3s)
   const lastShotAbsT: Map<string, number> = new Map()
 
@@ -37,7 +38,7 @@ export function buildHighlights(stream: GameStream): HighlightSegment[] {
 
     switch (ev.type) {
       case 'goal':
-        raw.push({ startAbsT: Math.max(0, at - 10), endAbsT: at + 6, kind: 'goal', importance: 3 })
+        raw.push({ startAbsT: Math.max(0, at - 10), endAbsT: at + (hats.has(ev) ? HATS_SHOWN_S : 6), kind: 'goal', importance: 3 })
         break
 
       case 'shot': {
@@ -128,6 +129,21 @@ export function selectMode(
   return segments.filter((s) => s.kind === 'goal')
 }
 
+/** Every watch level stays with a hat trick this long after the third goal: the hats come down (hats.ts). */
+export const HATS_SHOWN_S = 11.2
+/** The goals that made a man's three (a fourth is not one); a cut tape's goals carry their number. */
+export function thirdGoals(stream: GameStream): Set<GameStream[number]> {
+  const n = new Map<string, number>()
+  const out = new Set<GameStream[number]>()
+  for (const e of stream) {
+    if (e.type !== 'goal') continue
+    const k = e.tonight ?? (n.get(e.scorer as string) ?? 0) + 1
+    n.set(e.scorer as string, k)
+    if (k === 3) out.add(e)
+  }
+  return out
+}
+
 /** A save on a chance at least this dangerous is a "big save". */
 export const BIG_SAVE_DANGER = 0.6
 /** A hit at least this forceful (agent engine) is a "big hit". */
@@ -149,6 +165,7 @@ export const BIG_HIT_FORCE = 0.7
  */
 export function buildComprehensive(stream: GameStream): HighlightSegment[] {
   const raw: HighlightSegment[] = []
+  const hats = thirdGoals(stream)
   let lastShot: { at: number; danger: number } | null = null
   let ppStart: number | null = null
   for (const ev of stream) {
@@ -170,7 +187,7 @@ export function buildComprehensive(stream: GameStream): HighlightSegment[] {
       case 'goal': {
         // A power-play goal shows the man-advantage build-up (up to 25 s of it).
         const lead = ev.strength === 'pp' && ppStart !== null ? Math.min(25, Math.max(10, at - ppStart)) : 10
-        raw.push({ startAbsT: Math.max(0, at - lead), endAbsT: at + 6, kind: 'goal', importance: 3 })
+        raw.push({ startAbsT: Math.max(0, at - lead), endAbsT: at + (hats.has(ev) ? HATS_SHOWN_S : 6), kind: 'goal', importance: 3 })
         if (ev.strength === 'pp') ppStart = null
         break
       }

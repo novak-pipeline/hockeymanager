@@ -17,6 +17,7 @@
  */
 import { DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpell, playoffNightsIn } from '@engine/story/injuryTime'
 import { retentionAskLine } from './retentionLines'
+import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { LeagueData } from '@data/generate'
@@ -82,7 +83,7 @@ import {
   officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
-import { emptyCards, markCardsSeen, normalizeCards, openPack, type CardState } from './cardPacks'
+import { emptyCards, markCardsSeen, normalizeCards, openPack, repriceCards, type CardState } from './cardPacks'
 import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
@@ -100,7 +101,8 @@ import { agentSimGame } from '@engine/agent/agentSim'
 import { tenureOf, type TenureSeason } from '@engine/story/tenure'
 import { findMoments, pickDaily, pickTop5, type HighlightMoment } from '@engine/highlights/moments'
 import { captionFor, top5Body, type CaptionNames } from '@engine/highlights/captions'
-import { reenact, type ReenactWant } from '@engine/highlights/reenact'
+import { reenact, type Reenacted, type ReenactWant } from '@engine/highlights/reenact'
+import { cutGoal, partsOf, periodSeconds, type Cut, type GoalTape } from '@engine/highlights/parts'
 import { PROSPECT_BOARD_SIZE, PROSPECT_POST_FROM, PROSPECT_POST_EVERY, PROSPECT_POSTS_PER_SPRING, nextProspectPost, prospectGoals } from '@engine/highlights/prospects'
 import { cutTape, menOnTape, type HighlightClip, type TapeTeam } from '@engine/highlights/tape'
 import {
@@ -410,6 +412,7 @@ import {
 import {
   buildClubPosts,
   buildVoicePosts,
+  type VoicePost,
   clubAuthorFor,
   detectGmMoments,
   gmAuthorFor,
@@ -1197,6 +1200,8 @@ import {
   executeTrade,
   setRightsShare,
   setProductionRead,
+  isYoungRegular,
+  youngForRental,
   setNhlGamesRead,
   ROSTER_SOFT_MAX,
   isProspect,
@@ -1245,7 +1250,7 @@ import {
   type AiAiTradeResult,
 } from '@engine/league/trades'
 import { agmNeedsLine, agmTradeRead, agmWhyMoreLine, type WhyMoreFacts, deskLineFor, deskVerdictFor, deskBlockLineFor, lensLineFor, marketLineFor, type DeskBlockKind, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
-import { buildProductionReads, type ProductionInput } from '@engine/league/productionValue'
+import { buildProductionReads, defenceTilt, type ProductionInput } from '@engine/league/productionValue'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -1259,6 +1264,7 @@ import {
   baselineInjuryChance,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore, canDress } from '@engine/league/lineup'
+import { reshapeUnits, standIn, type SpecialKind } from '@engine/league/specialUnits'
 import { FARM_RATING_BAR, FARM_TARGETS, renewFarmDepth, stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS, SYSTEM_META, type CoachSystemId } from '@engine/league/coachProfile'
 import {
@@ -2139,6 +2145,10 @@ function heatLine(side: 'yours' | 'theirs', clubs: number, names: string[]): str
 /** A refusal on value becomes a counter when the cheapest addition the club
  *  would accept is at most this share of what the GM is chasing... */
 const NEAR_MISS_SHARE = 0.6
+/** The best man a club offers in place of the one it keeps, as a share of him. */
+const SWAP_MAN_SHARE = 0.75
+/** What he offers instead, against the market worth of what he would get. */
+const SWAP_OPENING = 0.95
 /** ...or at most about a mid-round pick on the trade currency. */
 const NEAR_MISS_FLOOR = 6
 /** The desk says "they rate him above the market" when their keep price on
@@ -5266,6 +5276,9 @@ export class Career {
       const action = this.worldActions.find((a) => a.id === r.actionId)
       const player = this.data.players.get(asPlayerId(r.playerId))
       if (!action || !player) continue
+      // He has moved on since (Max, 2026-12-27: a man traded a week earlier stood
+      // in the office asking about the rumors). Only the room still talks about him.
+      if (r.kind !== 'roomRipple' && !this.orgHolds(player.id, this.userTeamId)) continue
       // Chronicle callback: how did YOU come to own this man? Citing it in the
       // leak ("the man you traded a rival for in 2024") is the signature move —
       // and it costs nothing when there's no history, the block just vanishes.
@@ -5951,6 +5964,8 @@ export class Career {
         const inPp2 = pp2 ? pp2.findIndex((id) => (id as string) === pid) : -1
         if (pp2 && inPp2 >= 0) pp2[inPp2] = displaced
         pp1[vIdx] = player.id
+        // (the GM's own word: it is his board now)
+        if (this.gmBoard) this.gmBoard.powerPlayUnits = structuredClone(units)
         const vetName = this.data.players.get(displaced)?.name ?? 'The veteran'
         return { ok: true, message: `(${last} is on the first unit; ${vetName} drops ${inPp2 >= 0 ? 'to the second' : 'off it'}.)` }
       }
@@ -6069,6 +6084,35 @@ export class Career {
         if (i.status === 'open' || keep.length < Career.INTERACTION_HISTORY_LIMIT) keep.push(i)
       }
       this.interactions = keep.slice(0, Career.INTERACTION_HISTORY_LIMIT)
+    }
+  }
+
+  /** A man who left the club has nothing more to ask its GM: his open talk ends,
+   *  at no cost to anyone. A scene may be about another club's man, so it ends
+   *  only when he was traded after it was raised. */
+  private closeDepartedTalks(): void {
+    for (const i of this.interactions) {
+      if (i.status !== 'open' || i.teamId !== (this.userTeamId as string)) continue
+      const p = this.data.players.get(asPlayerId(i.playerId))
+      const feudArc = this.feud.arcs.find((a) => a.interactionId === i.id && a.status === 'raised')
+      const other = feudArc ? this.data.players.get(asPlayerId(feudArc.bId)) : undefined
+      const gone = p && !this.orgHolds(p.id, this.userTeamId) ? p
+        : other && !this.orgHolds(other.id, this.userTeamId) ? other : undefined
+      if (!gone) continue
+      if (i.scene && !feudArc) {
+        const raised = dayToDateISO(i.year, i.day)
+        if (!gone.lastTradedISO || gone.lastTradedISO < raised) continue
+      }
+      i.status = 'resolved'
+      i.chosenOptionId = 'departed'
+      i.resolvedDay = this.currentDay
+      i.outcome = `${gone.name} left the club before you had the talk.`
+      this.decisionEventFor.delete(i.id)
+      if (feudArc) {
+        const n = this.feudNames(feudArc)
+        const [left, stayed] = gone === p ? [n.a, n.b] : [n.b, n.a]
+        this.endFeud(feudArc, 'resolved', `${left} is gone, and the trouble with ${stayed} left with him.`, this.currentDay)
+      }
     }
   }
 
@@ -7731,6 +7775,13 @@ export class Career {
       year: this.year,
       day,
     })
+    // a hat trick somebody talks about comes with its clip: the same one the highlights account has
+    const clipOf = (post: VoicePost): string | undefined => {
+      if (!post.facts.kind.endsWith('.hatTrick') || post.playerId === undefined) return undefined
+      const e = events.find((x) => x.kind === 'hatTrick' && x.playerId === post.playerId)
+      const day0 = e?.day ?? day
+      return [...this.highlightDesk.moments].reverse().find((m) => m.playerId === post.playerId && m.tonight === 3 && m.year === this.year && Math.abs(m.day - day0) <= 1)?.id
+    }
     for (const post of [...posts, ...clubPosts]) {
       // A club account is an organisation, not a person: it is *supposed* to
       // post every transaction. Only the human voices go quiet for a fortnight.
@@ -7740,6 +7791,7 @@ export class Career {
       if (recentTexts.has(post.text)) continue
       recentByAuthor.set(post.authorId, day)
       recentTexts.add(post.text)
+      const clip = clipOf(post)
       this.feedPosts.unshift({
         id: `fp${this.feedCounter++}`,
         day,
@@ -7747,6 +7799,7 @@ export class Career {
         category: 'league',
         headline: `@${post.handle}`,
         body: post.text,
+        ...(clip ? { highlight: { kind: 'moment' as const, momentIds: [clip] } } : {}),
         read: true, // voices are feed flavour — the underlying event already mailed the GM
         ...(post.teamId !== undefined ? { teamId: post.teamId } : {}),
         ...(post.playerId !== undefined ? { playerId: post.playerId } : {}),
@@ -7949,7 +8002,7 @@ export class Career {
       if (ms[0]!.tape === 'real') {
         for (const m of ms) {
           const at = this.momentPlayT(res.stream, m)
-          if (at !== null) deskAddTape(desk, m.id, cutTape(res.stream, at, m.kind))
+          if (at !== null) deskAddTape(desk, m.id, m.goals ? this.hatTape(res.stream, m) ?? cutTape(res.stream, at, m.kind) : cutTape(res.stream, at, m.kind))
         }
       } else {
         deskAddGame(desk, gameKey, {
@@ -7971,6 +8024,30 @@ export class Career {
       desk.lastTop5 = key
     }
     this.attachMilestoneClips(today)
+  }
+
+  /** A hat trick off a watched game's tape: the third goal with the hats, and his others beside it. */
+  private hatTape(stream: GameStream, m: HighlightMoment): DeskTape | null {
+    const cuts = (m.goals ?? []).flatMap((g) => {
+      const at = this.momentPlayT(stream, { ...m, period: g.period, t: g.t })
+      return at === null ? [] : [{ n: g.n, ...cutGoal(stream, at, g.n, { hats: g.n === 3 }) }]
+    })
+    const third = cuts.find((c) => c.n === 3)
+    if (!third) return null
+    return { stream: third.stream, from: third.from, to: third.to, at: third.at, others: cuts.filter((c) => c !== third) }
+  }
+
+  /** His goals of a hat-trick night as one clip: those there is a tape of, in order, the hats after the third. */
+  private hatClip(m: HighlightMoment, caption: string, reenacted: boolean, cuts: ReadonlyArray<{ n: number } & Cut>): HighlightClip | null {
+    const tapes = cuts.flatMap((c): GoalTape[] => {
+      const g = m.goals?.find((x) => x.n === c.n)
+      return g ? [{ n: c.n, cut: c, period: g.period, t: g.t, periodS: periodSeconds(g.period, m.playoff), homeSide: m.homeSide, scoreAfter: g.scoreAfter }] : []
+    })
+    const main = cuts.find((c) => c.n === 3) ?? cuts[0]
+    if (!main || tapes.length === 0) return null
+    const { stream, from, to, at } = main
+    const clip = this.clipFrom(m.id, caption, reenacted, m.homeTeamId, m.awayTeamId, { stream, from, to, at }, m.playerId, cuts.flatMap((c) => (c === main ? [] : [c.stream])))
+    return { ...clip, parts: partsOf(tapes) }
   }
 
   /** Where a moment sits on its game's playback timeline (the event at its period and clock). */
@@ -8105,14 +8182,15 @@ export class Career {
   }
 
   /** The tape, names and kits a clip needs, from a cut. `homeIds` decides the sides when frames do not. */
-  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, subjectId?: string): HighlightClip {
+  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, subjectId?: string, more: readonly GameStream[] = []): HighlightClip {
     const home = new Set<string>()
-    for (const e of cut.stream) {
+    const all = more.length ? [cut.stream, ...more].flat() : cut.stream
+    for (const e of all) {
       if (e.type !== 'frame') continue
       for (const s of e.home) home.add(s.player as string)
       home.add(e.homeGoalie.player as string)
     }
-    const men = menOnTape(cut.stream)
+    const men = menOnTape(all)
     const names: Record<string, string> = {}
     const numbers: Record<string, number> = {}
     const hands: Record<string, 'L' | 'R'> = {}
@@ -8161,10 +8239,32 @@ export class Career {
     return clip
   }
 
-  private buildHighlightClip(momentId: string): HighlightClip | null {
+  /** The goals of a hat trick re-created so far, until its clip is put together (null: that one would not come). */
+  private readonly hatCuts = new Map<string, ({ n: number; fromPoint?: boolean } & Cut) | null>()
+
+  /**
+   * Re-creating a hat trick takes a few seconds, a goal at a time: does the next one and says whether there are more to do,
+   * so that whoever asks (the worker) can answer other questions in between. Then getHighlightClip.
+   */
+  warmHighlight(momentId: string): boolean {
+    const m = this.highlightClips.has(momentId) ? undefined : this.momentById(momentId)
+    if (!m?.goals || m.tape !== 'reenact') return false
+    const left = (): number => m.goals!.filter((x) => !this.hatCuts.has(`${m.id}:${x.n}`)).length
+    const was = left()
+    if (was === 0) return false
+    this.buildHighlightClip(momentId, true)
+    return left() < was && left() > 0
+  }
+
+  private momentById(momentId: string): HighlightMoment | undefined {
     const desk = this.highlightDesk
-    const m = desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
+    return desk.moments.find((x) => x.id === momentId) ?? desk.prospects.find((x) => x.id === momentId)
       ?? desk.kept?.moments.find((x) => x.id === momentId)
+  }
+
+  private buildHighlightClip(momentId: string, oneGoal = false): HighlightClip | null {
+    const desk = this.highlightDesk
+    const m = this.momentById(momentId)
     if (!m) return null
     // a prospect's caption reads his place on today's board, not the one when the goal went in
     let said = m
@@ -8176,7 +8276,9 @@ export class Career {
     const caption = this.leagueWords(captionFor(said, this.highlightNames()))
     let clip: HighlightClip | null = null
     const real = this.highlightDesk.tapes.find(([k]) => k === momentId)?.[1] ?? desk.kept?.tapes.find(([k]) => k === momentId)?.[1]
-    if (real) {
+    if (real?.others) {
+      clip = this.hatClip(m, caption, false, [{ n: 3, stream: real.stream, from: real.from, to: real.to, at: real.at }, ...real.others])
+    } else if (real) {
       clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real, m.playerId)
     } else if (m.tape === 'reenact') {
       const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey)
@@ -8203,9 +8305,27 @@ export class Career {
       const dressed = (l: Lines): PlayerId[] => [...new Set([...l.forwards.flat(), ...l.defensePairs.flat(), ...l.goalies].filter(Boolean))]
       const menH = dressed(g.home), menA = dressed(g.away)
       const thatNight = (t: Team, mine: PlayerId[], theirs: PlayerId[]): PlayerId[] => [...new Set([...mine, ...t.roster.filter((x) => !theirs.includes(x))])]
-      const r = reenact({ ...home, lines: g.home, roster: thatNight(home, menH, menA) }, { ...away, lines: g.away, roster: thatNight(away, menA, menH) }, this.resolve, want, {
-        seed: deriveSeed(this.seed, stableSeed(m.id)), goalies, playoff: g.playoff,
-      })
+      const again = (w: ReenactWant, id: string, loadFrom?: number): Reenacted | null =>
+        reenact({ ...home, lines: g.home, roster: thatNight(home, menH, menA) }, { ...away, lines: g.away, roster: thatNight(away, menA, menH) }, this.resolve, w, {
+          seed: deriveSeed(this.seed, stableSeed(id)), goalies, playoff: g.playoff, ...(loadFrom === undefined ? {} : { loadFrom }),
+        })
+      if (m.goals && want.kind === 'goal') {
+        // a hat trick: each of his goals from its own line on the sheet; one that will not come is left out
+        const base = want
+        for (const x of m.goals) {
+          const key = `${m.id}:${x.n}`
+          if (this.hatCuts.has(key)) continue
+          const r = again({ ...base, period: x.period, strength: x.strength, assists: x.assists }, key, 0) // (help from the first try: three to wait for, and it took a third of the tries: 82 against 225 for 16 goals)
+          this.hatCuts.set(key, r && { n: x.n, ...cutGoal(r.stream, r.at, x.n, { hats: x.n === 3, sheet: x }), ...(r.fromPoint ? { fromPoint: true } : {}) })
+          if (oneGoal) return null
+        }
+        const cuts = m.goals.flatMap((x) => this.hatCuts.get(`${m.id}:${x.n}`) ?? [])
+        for (const x of m.goals) this.hatCuts.delete(`${m.id}:${x.n}`)
+        const hat = this.hatClip(m, caption, true, cuts)
+        if (hat && cuts.some((c) => c.fromPoint)) hat.pointShot = true
+        return hat
+      }
+      const r = again(want, m.id)
       if (!r) return null
       clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind), m.playerId)
       if (r.fromPoint && clip) clip.pointShot = true
@@ -8670,6 +8790,7 @@ export class Career {
     }
 
     /* ── player→GM concerns for the user club (story-first core) ── */
+    this.closeDepartedTalks()
     this.expireStaleInteractions(day)
     tickMoodDesk(this.moodDesk, this.moodHost(), wonByTeam.has(this.userTeamId as string))
     this.maybeRaiseInteractions(day)
@@ -12758,24 +12879,21 @@ export class Career {
     // A man off the even-strength lines must also be off the special teams —
     // repairLines only rebuilds a unit that is illegal by health or roster, so
     // without this a scratch would still take a power-play shift.
-    const fixUnits = (units: PlayerId[][], score: (p: Player) => number): void => {
+    const fixUnits = (units: PlayerId[][], kind: SpecialKind): void => {
       for (const unit of units) {
         for (let i = 0; i < unit.length; i++) {
           const cur = unit[i]
           if (!cur || !scratched.has(cur as string)) continue
-          const inUnit = new Set(unit.map((x) => x as string))
-          const replacement = [...dressed]
-            .filter((id) => !inUnit.has(id) && !scratched.has(id))
-            .map((id) => this.data.players.get(id as PlayerId))
-            .filter((p): p is Player => !!p)
-            .sort((a, b) => score(b) - score(a))[0]
+          const men = [...dressed].filter((id) => !scratched.has(id)).map((id) => this.data.players.get(id as PlayerId)).filter((p): p is Player => !!p)
+          const mates = unit.filter((x) => x !== cur).map((x) => this.data.players.get(x)).filter((p): p is Player => !!p)
+          const replacement = standIn(kind, this.data.players.get(cur), mates, new Set(units.flat() as string[]), men)
           if (!replacement) continue
           unit[i] = replacement.id
         }
       }
     }
-    fixUnits(team.lines.powerPlayUnits, (p) => p.composites.scoring + p.composites.playmaking)
-    fixUnits(team.lines.penaltyKillUnits, (p) => p.composites.defensiveZone + p.composites.takeaway)
+    fixUnits(team.lines.powerPlayUnits, 'pp')
+    fixUnits(team.lines.penaltyKillUnits, 'pk')
 
     // A scratched starter hands the net to the other goalie.
     const [g1, g2] = team.lines.goalies
@@ -17223,6 +17341,13 @@ export class Career {
     return ahl.roster.some((r) => (r as string) === (id as string)) ? 1.08 : 1
   }
 
+  /** The night the pending playoff games are played. The NHL's rhythm on the calendar (Max, 2026-12-21: 'all of the
+   *  playoff games on back to back nights'): a series every other night, two clear days before game 1 of a round.
+   *  Every screen that names the next game asks here, so it never says tomorrow for a game two days off. */
+  private nextPlayoffDay(games: ReadonlyArray<{ gameNumber: number }>): number {
+    return this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+  }
+
   /** One playoff "day": every unfinished series in the round plays one game. */
   private playPlayoffDay(watchUser: boolean): WatchedGame | null | undefined {
     const po = this.playoffs
@@ -17238,9 +17363,7 @@ export class Career {
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
     const played = new Set<PlayerId>()
-    // The NHL's playoff rhythm on the calendar (Max, 2026-12-21: 'all of the playoff games on back to back nights'):
-    // a series every other night, and two clear days before game 1 of a round.
-    const day = this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+    const day = this.nextPlayoffDay(games)
     const beatOutcomes: GameOutcome[] = []
     const decidedTonight: PlayoffSeries[] = []
 
@@ -20968,6 +21091,7 @@ export class Career {
       ahlTotals: this.ahlTotals, ahlGp: this.ahlGp, worldTotals: this.worldSim.totals, worldGp: this.worldSim.gp,
       homeLeague: this.historyLeagueLabel(),
       career: (pid) => this.careerTotalsOf(pid),
+      goalieCareerWins: (p) => this.goalieCareerOf(p).wins, playoffMvps: this.playoffMvpCounts(),
       imported: (p) => this.importedCareerOf(p),
       read: (p, key) => {
         const id = p.id as string
@@ -20980,6 +21104,7 @@ export class Career {
       awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
       retired: this.recordsState.retiredLegends,
     })
+    repriceCards(this.cards, world)
     const nameOf = (pid: string): string => this.data.players.get(asPlayerId(pid))?.name ?? this.cards.cards.find((c) => c.pid === pid)?.name ?? 'a retired player'
     const man = (pid: string): { pid: string; name: string } => ({ pid, name: nameOf(pid) })
     const drafts = new Map<number, Array<{ pid: string; name: string }>>()
@@ -21003,6 +21128,14 @@ export class Career {
         parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
       },
     }
+  }
+
+  /** Player id → playoff MVP awards, from the chronicle of the finals this save has played. */
+  private playoffMvpCounts(): Map<string, number> {
+    const out = new Map<string, number>()
+    const won = ` ${this.trophyNames().playoffMvp}`
+    for (const e of this.chronicle.events) if (e.kind === 'award' && e.playerIds[0] && e.headline.endsWith(won)) out.set(e.playerIds[0], (out.get(e.playerIds[0]) ?? 0) + 1)
+    return out
   }
 
   /** Player id → the club the all-time book lists him with. */
@@ -22457,7 +22590,27 @@ export class Career {
       if (there >= 0 && occupant) now[there]!.set(occupant)
       moved = true
     }
+    // ...and on his special teams, where a stand-in the GM never put there has his place.
+    const dressed = new Set<PlayerId>([...lines.forwards.flat(), ...lines.defensePairs.flat()])
+    for (const key of ['powerPlayUnits', 'penaltyKillUnits'] as const) {
+      const his = new Set(board[key].flat())
+      board[key].forEach((unit, u) => unit.forEach((id, i) => {
+        const at = lines[key][u]?.[i]
+        if (!at || at === id || his.has(at) || !healthy(id) || !dressed.has(id) || lines[key].some((x) => x.includes(id))) return
+        lines[key][u]![i] = id
+      }))
+    }
     if (moved) repairLines(team, this.data.players)
+  }
+
+  /** Saves from before 2026-12-27 carry units the game drew up by rating alone (three defencemen, no centre): built again once. */
+  private reshapeOldUnits(): void {
+    const men = (team: Team, lines: Lines): Player[] => {
+      const out = new Set<PlayerId>([...lines.forwards.flat(), ...lines.defensePairs.flat()])
+      return team.roster.filter((id) => out.has(id)).map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.position !== 'G' && canDress(p))
+    }
+    for (const team of this.data.teams.values()) if (team.lines?.forwards && team.lines.defensePairs) reshapeUnits(team.lines, men(team, team.lines), this.data.players)
+    for (const lines of [this.gmBoard, ...this.lineSetups.map((s) => s.lines)]) if (lines) reshapeUnits(lines, men(this.userTeam, lines), this.data.players)
   }
 
   setTactics(tactics: TeamTactics): void {
@@ -32021,11 +32174,17 @@ export class Career {
     let note: ReadNote | undefined
     let target: string | undefined = projected.about
     let piece: string | undefined
+    // The rule their club answers with, turned on us: a signed young regular of
+    // ours for a man who can leave in the summer is a warning whatever the paper says.
+    const ourYoung = youngForRental({
+      leaving: givePlayers, arriving: { players: receivePlayers, picks: receivePicks }, team: this.userTeam, players: this.data.players, year, worthOf: seen,
+    })
+    const read: typeof tone = ourYoung && tone !== 'lopsided' ? 'caution' : tone
     if (projected.partnerVerdict === 'accept' || projected.partnerVerdict === 'counter') answer = projected.partnerVerdict
     else if (projected.partnerVerdict === 'reject' || projected.partnerVerdict === 'blocked') {
       answer = 'reject'
       const code = projected.code
-      if (code === 'class' || code === 'cornerstone' || code === 'winNowCore' || code === 'justSigned') block = code
+      if (code === 'class' || code === 'cornerstone' || code === 'winNowCore' || code === 'justSigned' || code === 'rental') block = code
       else if (code && code !== 'value') fact = projected.message
     }
     if (partner && !block && !fact) {
@@ -32055,13 +32214,14 @@ export class Career {
       // Keeping part of his salary is the other way out, when we still can.
       const canKeep = dead && !kept[dead.id as string] && this.maxKept(dead, this.userTeamId) > 0 &&
         this.keptSlotsAfter(this.userTeamId, givePlayers.map((p) => p.id), kept) < MAX_RETAIN_SLOTS
-      if (dead) { note = canKeep ? 'deadMoneyKeep' : 'deadMoney'; piece = dead.name }
+      if (ourYoung) { note = 'youngForRental'; piece = ourYoung.young.name }
+      else if (dead) { note = canKeep ? 'deadMoneyKeep' : 'deadMoney'; piece = dead.name }
       else if (j.noRoleArrivals.length > 0) { note = 'noRole'; piece = j.noRoleArrivals[0]!.name }
       else if (ourCore && tone !== 'lopsided') { note = 'ourCore'; piece = ourCore.name }
     }
     const key = [...proposal.givePlayerIds, ...proposal.givePickIds, '>', ...proposal.receivePlayerIds, ...proposal.receivePickIds].join(',')
     const line = agmTradeRead({
-      tone,
+      tone: read,
       team: partner?.name ?? 'They',
       ...(answer ? { answer } : {}),
       ...(block ? { block } : {}),
@@ -32073,7 +32233,7 @@ export class Career {
     // A deal that wins on paper but will not happen is not a green light: the
     // colour follows the advice, not the arithmetic.
     const shown: TradeAssessmentView['tone'] =
-      answer === 'reject' && (tone === 'love' || tone === 'good' || tone === 'fair') ? 'caution' : tone
+      answer === 'reject' && (read === 'love' || read === 'good' || read === 'fair') ? 'caution' : read
     return { agmName, tone: shown, line, ...shares }
   }
 
@@ -32673,7 +32833,7 @@ export class Career {
         return { kind: 'cap', money: money(-(them?.capSpaceAfter ?? 0)) }
       }
       case 'rosterShort': return { kind: pv.shortGroup === 'G' ? 'shortG' : pv.shortGroup === 'D' ? 'shortD' : 'shortF' }
-      case 'justSigned': case 'winNowCore': case 'cornerstone': case 'class':
+      case 'justSigned': case 'winNowCore': case 'cornerstone': case 'class': case 'rental':
         return { kind: pv.code, ...(pv.about ? { name: pv.about } : {}) }
       default: return null
     }
@@ -32833,6 +32993,8 @@ export class Career {
       const tired = call === 'warn' ? ` And look — that's a few calls this week. I have a club to run.` : ''
       return { gmName, lean: 'blocked', line: `${gmName}: "${evaln.message}${tired}"` }
     }
+    // Not a price: he says what the matter is, and what would change it.
+    if (evaln.code === 'rental') return { gmName, lean: 'cool', line: `${gmName}: "${evaln.message}"` }
     const lean: 'warm' | 'tepid' | 'cool' =
       evaln.verdict === 'accept' ? 'warm' : evaln.verdict === 'counter' ? 'tepid' : 'cool'
     const gKey = threadKey(partnerId as string, proposal.receivePlayerIds, proposal.receivePickIds)
@@ -32899,13 +33061,15 @@ export class Career {
 
   /** Everything the GM could send a club: his roster, farm and rights (not a
    *  man who would refuse the move), and his picks in the next three drafts. */
-  private askCandidates(partnerId: TeamId): AskCandidate[] {
+  private askCandidates(partnerId: TeamId, theirs: TradePackage): AskCandidate[] {
     const out: AskCandidate[] = []
     const men: AskCandidate[] = []
     for (const a of this.orgTradeAssets(this.userTeamId, this.orgAssetIndex())) {
       const p = a.player
       if (p.contract.noTradeClause && !this.playerWaivesTo(p, partnerId)) continue
       if (p.injuryStatus !== null) continue
+      // Nobody asks us for a signed young regular to top up their rental.
+      if (youngForRental({ leaving: [p], arriving: theirs, team: this.userTeam, players: this.data.players, year: this.year })) continue
       const value = playerValue(p)
       if (value > 0) men.push({ kind: 'player', player: p, farm: a.assetClass !== 'nhl', value })
     }
@@ -32938,7 +33102,7 @@ export class Career {
     if (availability !== 'noTrade' && availability !== 'justSigned') {
       const receive = { players: [target], picks: [] as DraftPick[] }
       options = buildAsk({
-        candidates: this.askCandidates(partnerId),
+        candidates: this.askCandidates(partnerId, receive),
         evaluate: (give) => this.firmEvaluation(partnerId, give, receive),
         fits: (give) => this.userTradeOverage([target.id], give.players.map((p) => p.id), partnerId) <= 0,
         targetValue: playerValue(target),
@@ -33730,7 +33894,7 @@ export class Career {
       // and it is said in pick currency ("a 2nd-round pick short"), never as a
       // percentage. A blocker with no value gap (no-trade clause, cap, "nothing
       // of substance") is a concrete fact the GM needs verbatim — leave it alone.
-      if (evaln.counterAskValue <= 0) return { verdict: 'reject', message: evaln.message, counter: null }
+      if (evaln.counterAskValue <= 0 || evaln.code === 'rental') return { verdict: 'reject', message: evaln.message, counter: null }
       return {
         verdict: 'reject',
         counter: null,
@@ -34093,7 +34257,7 @@ export class Career {
     const inGivePlayers = new Set(give.players.map((p) => p.id as string))
     const inGivePicks = new Set(give.picks.map((pk) => this.pickId(pk)))
     const inReceive = new Set(receive.players.map((p) => p.id as string))
-    const candidates = this.askCandidates(partnerId).filter((c) =>
+    const candidates = this.askCandidates(partnerId, receive).filter((c) =>
       c.kind === 'pick' ? !inGivePicks.has(this.pickId(c.pick)) : !inGivePlayers.has(c.player.id as string) && !inReceive.has(c.player.id as string))
     if (candidates.length === 0) return null
     const receiveIds = receive.players.map((p) => p.id)
@@ -34130,12 +34294,101 @@ export class Career {
     if (ev.verdict !== 'accept' && this.keptAsk(partnerId, give, receive, ev)) {
       return { ...ev, verdict: 'counter', counterAskValue: Math.max(ev.counterAskValue, 1) }
     }
+    // His signed young man for our rental: he says what he would do instead.
+    if (ev.code === 'rental') return this.rentalCounter(partnerId, give, receive) ? { ...ev, verdict: 'counter' } : ev
     if (ev.verdict !== 'reject' || ev.counterAskValue <= 0 || (ev.code !== 'value' && ev.code !== 'class')) return ev
     const add = this.selectCounterAssets(partnerId, give, receive, ev.counterAskValue)
     if (!add) return ev
     const cost = add.reduce((s, a) => s + a.value, 0)
     if (cost > Math.max(NEAR_MISS_FLOOR, chasing * NEAR_MISS_SHARE)) return ev
     return { ...ev, verdict: 'counter' }
+  }
+
+  /**
+   * What a club that will not send a signed young regular for our rental would
+   * do instead (`youngForRental`), checked with its own answer at its firmest:
+   *  - `add`: the same deal with a small piece that lasts on top (what a near
+   *    miss is asked for);
+   *  - `swap`: he keeps his man, and a prospect, a pick or a lesser regular of
+   *    his goes in his place: the best return he says yes to.
+   * Null: neither works (his cap, nothing in the drawer). He then just says why.
+   */
+  private rentalCounter(partnerId: TeamId, give: TradePackage, receive: TradePackage): {
+    kind: 'add' | 'swap'; young: Player; rental: Player; give: TradePackage; receive: TradePackage; words: string; kept?: number
+  } | null {
+    const partner = this.data.teams.get(partnerId)!
+    const hit = youngForRental({ leaving: receive.players, arriving: give, team: partner, players: this.data.players, year: this.year })
+    if (!hit) return null
+    const words = (men: Player[], picks: DraftPick[]): string => Career.assetPhrase([...men.map((p) => p.name), ...picks.map((k) => `a ${Career.pickPhrase(k)}`)])
+    const add = this.selectCounterAssets(partnerId, give, receive, 0)
+    if (add && add.reduce((n, a) => n + a.value, 0) <= Math.max(NEAR_MISS_FLOOR, playerValue(hit.young) * NEAR_MISS_SHARE)) {
+      const men = add.flatMap((a) => (a.player ? [a.player] : []))
+      const picks = add.flatMap((a) => (a.pick ? [a.pick] : []))
+      return { kind: 'add', young: hit.young, rental: hit.rental, words: words(men, picks), receive,
+        give: { ...give, players: [...give.players, ...men], picks: [...give.picks, ...picks] } }
+    }
+    const isYoung = (p: Player): boolean => partner.roster.includes(p.id) && isYoungRegular(p, partner, this.data.players)
+    const base: TradePackage = { ...receive, players: receive.players.filter((p) => !isYoung(p)) }
+    const taken = new Set([...base.players.map((p) => p.id as string), ...base.picks.map((k) => this.pickId(k))])
+    type Piece = { id: string; value: number; player?: Player; pick?: DraftPick }
+    // Futures first. A lesser man off his roster only comes in when the money
+    // has to move: he does not refuse one good player and offer a better one.
+    const futures: Piece[] = []
+    const men: Piece[] = []
+    const limit = playerValue(hit.young) * SWAP_MAN_SHARE
+    for (const { player: p, assetClass } of this.orgTradeAssets(partnerId, this.orgAssetIndex())) {
+      const id = p.id as string
+      if (taken.has(id) || isYoung(p) || p.position === 'G' || p.injuryStatus !== null || p.contract.noTradeClause) continue
+      const value = playerValue(p)
+      if (assetClass !== 'nhl') { if (value >= 3 && value <= limit) futures.push({ id, value, player: p }); continue }
+      const role = clubRoleOf(p, partner, this.data.players)
+      if (value > 0 && value <= limit && role !== 'key' && role !== 'core' && role !== 'prospect') men.push({ id, value, player: p })
+    }
+    for (const k of this.picks) {
+      if (k.ownerTeamId !== partnerId || k.year > this.year + 3 || taken.has(this.pickId(k)) || this.pickInTalks(k)) continue
+      futures.push({ id: this.pickId(k), value: pickValue(k, { year: this.year }), pick: k })
+    }
+    const dearest = (a: Piece, b: Piece): number => b.value - a.value || (a.id < b.id ? -1 : 1)
+    futures.sort(dearest)
+    men.sort(dearest)
+    const deal = (xs: Piece[]): TradePackage => ({
+      ...base, players: [...base.players, ...xs.flatMap((x) => (x.player ? [x.player] : []))], picks: [...base.picks, ...xs.flatMap((x) => (x.pick ? [x.pick] : []))],
+    })
+    // The dearest future he agrees to, alone or beside the man who moves the
+    // money, then one more if he still says yes. When his cap is the only wall,
+    // the same with us keeping half of the rental's salary.
+    const money = [...men].sort((a, b) => netHit(b.player!) - netHit(a.player!) || (a.id < b.id ? -1 : 1)).slice(0, 5)
+    const leads: Piece[][] = [[], ...[...new Set([...men.slice(0, 5), ...money])].map((m) => [m])]
+    // He never volunteers more than what he is getting would fetch.
+    const budget = SWAP_OPENING * this.packageValue(give.players.map((p) => p.id), give.picks) - this.packageValue(base.players.map((p) => p.id), base.picks)
+    const last = futures[futures.length - 1]
+    const alreadyKept = this.keptOf(give, receive)
+    const half = Math.min(this.maxKept(hit.rental, this.userTeamId), Math.round(netHit(hit.rental) / 100_000) * 50_000)
+    const canKeep = half > (alreadyKept[hit.rental.id as string] ?? 0) &&
+      this.keptSlotsAfter(this.userTeamId, give.players.map((p) => p.id), { ...alreadyKept, [hit.rental.id as string]: half }) <= MAX_RETAIN_SLOTS
+    const gives: TradePackage[] = [give]
+    if (canKeep) gives.push({ ...give, retainedAmounts: new Map([...(give.retainedAmounts ?? []), [hit.rental.id as string, half]]) })
+    for (const g of gives) {
+      const yes = (xs: Piece[]): boolean => {
+        const r = deal(xs)
+        if (r.players.length + r.picks.length === 0) return false
+        if (xs.length > 0 && xs.reduce((n, x) => n + x.value, 0) > budget) return false
+        return this.firmEvaluation(partnerId, g, r).verdict === 'accept'
+          && this.userTradeOverage(r.players.map((p) => p.id), g.players.map((p) => p.id), partnerId, this.keptOf(g, r)) <= 0
+      }
+      for (const lead of leads) {
+        // Not even with the least he could send: this shape does not work.
+        if (!(last && yes([...lead, last])) && !yes(lead)) continue
+        const first = futures.find((x) => yes([...lead, x]))
+        const more = first && futures.find((x) => x !== first && yes([...lead, first, x]))
+        const swap = deal([...lead, ...(first ? [first] : []), ...(more ? [more] : [])])
+        return {
+          kind: 'swap', young: hit.young, rental: hit.rental, give: g, receive: swap, words: words(swap.players, swap.picks),
+          ...(g !== give ? { kept: half } : {}),
+        }
+      }
+    }
+    return null
   }
 
   /** How far short a package is, in pick words, measured by what it would
@@ -34162,7 +34415,9 @@ export class Career {
     receive: TradePackage,
     gap: number,
   ): boolean {
-    return this.keptAsk(partnerId, give, receive, this.firmEvaluation(partnerId, give, receive)) !== null ||
+    const firm = this.firmEvaluation(partnerId, give, receive)
+    if (firm.code === 'rental') return this.rentalCounter(partnerId, give, receive) !== null
+    return this.keptAsk(partnerId, give, receive, firm) !== null ||
       this.selectCounterAssets(partnerId, give, receive, gap) !== null
   }
 
@@ -34181,7 +34436,24 @@ export class Career {
     }
   ): StoredTradeOffer | null {
     const kept = this.keptOf(give, receive)
-    const keep = this.keptAsk(partnerId, give, receive, this.firmEvaluation(partnerId, give, receive))
+    const firm = this.firmEvaluation(partnerId, give, receive)
+    const rented = firm.code === 'rental' ? this.rentalCounter(partnerId, give, receive) : null
+    if (rented) {
+      const key = talk?.thread?.key ?? `${partnerId as string}|c${this.offerCounter}`
+      const ids = (ps: Player[]): PlayerId[] => ps.map((p) => p.id)
+      return {
+        offerId: `c${this.offerCounter++}`,
+        partnerTeamId: partnerId,
+        userReceivesPlayerIds: ids(rented.receive.players), userReceivesPicks: [...rented.receive.picks],
+        userGivesPlayerIds: ids(rented.give.players), userGivesPicks: [...rented.give.picks],
+        message: rentalCounterLine(rented.kind, { young: rented.young.name, rental: rented.rental.name, assets: rented.words }, key)
+          + (rented.kept ? ` That's with you keeping ${keptWords(rented.kept)} of ${rented.rental.name}'s contract.` : ''),
+        expiresOnDay: this.currentDay + (talk?.final ? 2 : 3),
+        counter: true,
+        ...(Object.keys(kept).length > 0 || rented.kept ? { retain: this.keptOf(rented.give, rented.receive) } : {}),
+      }
+    }
+    const keep = this.keptAsk(partnerId, give, receive, firm)
     if (keep) {
       const key = talk?.thread?.key ?? `${partnerId as string}|c${this.offerCounter}`
       return {
@@ -35555,7 +35827,9 @@ export class Career {
             pkToi: tot?.pkToi ?? 0,
             saves: tot?.saves ?? 0,
             shotsAgainst: tot?.shotsAgainst ?? 0,
+            plusMinus: tot?.plusMinus ?? 0,
           },
+          ...(p.position === 'D' ? { defenceTilt: defenceTilt(p.composites) } : {}),
           last: this.lastNhlSeasonOf(p, gpNow > 0),
         })
       }
@@ -36883,7 +37157,7 @@ export class Career {
         give, receive, partnerTeam: this.data.teams.get(tid)!, partnerPlayers: this.data.players, rng: this.rngFor(7238, this.currentDay), mood: 0, year: this.year,
         philosophy: personaPhilosophy(this.gmPersonaFor(tid), posture), context: { posture, deadlineProximity: 1 }, betweenClubs: true,
       }).code
-      return code === 'noTrade' || code === 'rosterShort' || code === 'cornerstone' || code === 'cap'
+      return code === 'noTrade' || code === 'rosterShort' || code === 'cornerstone' || code === 'cap' || code === 'rental'
     }
     return !stops(d.buyerTeamId, { players: out, picks: [] }, { players: back, picks: d.picks })
       && !stops(d.sellerTeamId, { players: back, picks: d.picks }, { players: out, picks: [] })
@@ -36913,6 +37187,8 @@ export class Career {
     const missed = need ? (clock.missed ?? []).filter((m) => m.teamId === (buyer.team.id as string) && m.playerId !== (main.id as string))
       .find((m) => { const x = this.data.players.get(asPlayerId(m.playerId)); return !!x && needMetBy(x, buyer.needs)?.key === need.key }) ?? null : null
     const backMan = (d.buyerPlayerIds ?? []).map((id) => this.resolve(id)).map((x) => ({ x, n: needMetBy(x, seller.needs.filter((n) => n.kind === 'player')) })).find((x) => x.n)
+    const youngBack = (d.buyerPlayerIds ?? []).map((id) => this.resolve(id)).find((x) => isYoungRegular(x, buyer.team, this.data.players))
+    const firsts = d.picks.filter((k) => k.round === 1).map((k) => `a ${k.year} first`)
     const mine = needMetBy(main, this.userPlayerNeeds())
     const block = (): Array<{ player: Player; teamId: TeamId }> => this.blockRows()
     const shelfOf = (rows: ReturnType<typeof block>): number => rows.filter((r) => r.teamId === d.sellerTeamId && group(r.player) === group(main)).length
@@ -36934,6 +37210,8 @@ export class Career {
       cap: wireMoney(capHitFor(main)), bodies: seller.team.roster.filter((id) => { const x = this.data.players.get(id); return !!x && group(x) === group(main) }).length,
       back: backMan ? { name: backMan.x.name, need: backMan.n!.label } : null,
       futures: d.picks.length > 0 || d.prospectIds.length > 0,
+      young: youngBack ? { name: youngBack.name, age: youngBack.age, years: youngBack.contract.yearsRemaining - 1 } : null,
+      first: firsts.length ? Career.assetPhrase(firsts) : null,
       dump: d.sellerPicks?.length === 1 && d.picks.length === 0 && d.prospectIds.length === 0 && !d.buyerPlayerIds?.length,
     }
     return () => {
@@ -39446,7 +39724,7 @@ export class Career {
         (x) => x.homeTeamId === this.userTeamId || x.awayTeamId === this.userTeamId
       )
       if (!pending) return null
-      day = this.currentDay + 1
+      day = this.nextPlayoffDay(pendingGames(this.playoffs))
       home = pending.homeTeamId === this.userTeamId
       oppId = home ? pending.awayTeamId : pending.homeTeamId
       playoff = true
@@ -40628,9 +40906,10 @@ export class Career {
         const gi = gameIntensity(this.rivalriesState, this.userTeamId as string, opp.id as string)
         const os = this.standings.get(opp.id)
         const oppCoach = this.getTeamStaff(opp.id as string).headCoach
+        const nextDay = this.nextPlayoffDay(pendingGames(this.playoffs))
         nextGame = {
-          day: this.currentDay + 1,
-          date: dayToDateISO(this.year, this.currentDay + 1),
+          day: nextDay,
+          date: dayToDateISO(this.year, nextDay),
           opponentTeamId: opp.id as string,
           opponentName: opp.name,
           opponentAbbr: opp.abbreviation,
@@ -48783,6 +49062,7 @@ export class Career {
     receive: TradePackage,
     opts: { theirOffer?: boolean } = {},
   ): void {
+    this.closeDepartedTalks()
     const gave = this.packageValue(give.players.map((p) => p.id), give.picks)
     const got = this.packageValue(receive.players.map((p) => p.id), receive.picks)
     // A deal the other club priced itself (its offer, or its counter) is no
@@ -53797,7 +54077,7 @@ ${owner}`, {
       if (next) {
         const home = next.homeTeamId === uid
         const opp = this.data.teams.get(home ? next.awayTeamId : next.homeTeamId)
-        const day = this.currentDay + 1
+        const day = this.nextPlayoffDay(pendingGames(po))
         view.entries.push({
           kind: 'game', dateISO: dayToDateISO(this.year, day), day, gameId: `${next.seriesId}-g${next.gameNumber}`,
           opponentAbbr: opp?.abbreviation ?? '?', opponentName: `${opp?.name ?? '?'} · Game ${next.gameNumber}`, home,
@@ -58226,6 +58506,7 @@ ${owner}`, {
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
       ...(this.gmBoard ? { gmBoard: structuredClone(this.gmBoard) } : {}),
       coachOwnsLines: this.coachOwnsLines,
+      unitsShaped: true,
       moodDesk: structuredClone(this.moodDesk),
       wireNeeds: structuredClone([...this.wireNeedMemo]),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
@@ -58854,6 +59135,9 @@ ${owner}`, {
         if (fresh && fresh.board.length >= 3) career.preDraftScene = fresh
       }
     }
+    // A save from before 2026-12-27 can hold a talk with a man already traded.
+    career.closeDepartedTalks()
+    if (!snapshot.unitsShaped) career.reshapeOldUnits()
     return career
   }
 

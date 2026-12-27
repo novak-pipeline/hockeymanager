@@ -82,6 +82,18 @@ describe('why a deal happened', () => {
     const lost = dealStory(facts({ missed: { teamId: 'b', playerId: 'x', name: 'Ivan Petrov', minute: 660 } }), new Set())
     expect(lost.buy).toMatch(/Petrov.*11:00|11:00.*Petrov/)
   })
+  it('says what the seller got when it was a young regular or a first', () => {
+    for (const reason of [null, 'expiring'] as const) for (let i = 0; i < 12; i++) {
+      const first = dealStory(facts({ key: `f${i}`, reason, first: 'a 2031 first', seller: club('Utah Canyoneers', 'Utah', 'contend') }), new Set())
+      expect(first.sell).toMatch(/a 2031 first/)
+      const kid = dealStory(facts({ key: `y${i}`, reason, first: 'a 2031 first', young: { name: 'Teo Lind', age: 22, years: 4 } }), new Set())
+      expect(kid.sell).toMatch(/Lind/)
+      expect(kid.sell).toMatch(/22.*four more years|four more years.*22/)
+      for (const t of [first.sell, kid.sell]) expect(t).not.toMatch(/[{}]|undefined|^[a-z]/)
+    }
+    // A man moved for his cap hit is still about the cap hit.
+    expect(dealStory(facts({ reason: 'capSqueeze', first: 'a 2031 first' }), new Set()).sell).toMatch(/cap|money|\$2 million/)
+  })
   it('puts the GM first: his need, then the shelf, then the price', () => {
     const base = { key: 'k', name: 'Alex Holm', group: 'D' as const, seller: 'Utah Canyoneers', fit: null, shelf: { before: 0, after: 0 }, prices: [] }
     expect(dealForYou(base, new Set())).toBeUndefined()

@@ -781,6 +781,8 @@ export const de: Messages = {
   'highlights.loading': 'Das Band wird geschnitten …',
   'highlights.reenacted': 'Nach dem Spielbericht nachgestellt: Spieler und Moment stimmen, der Spielzug kommt von der Engine.',
   'highlights.realTape': 'Aus dem Spiel, das du angesehen hast.',
+  'highlights.goalOf': 'Tor {n} von {of}',
+  'highlights.hats': 'Die Mützen fliegen',
   'highlights.noTape': 'Davon gibt es kein Band. Ein Spieler aus dem Spielbericht ist nicht mehr in der Liga, oder keine Nachstellung passte zum Bericht.',
   'highlights.play': 'Abspielen',
   'highlights.pause': 'Pause',

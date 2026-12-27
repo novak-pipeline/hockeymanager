@@ -773,6 +773,8 @@ export const sv: PartialMessages = {
   'highlights.loading': 'Klipper ihop…',
   'highlights.reenacted': 'Återskapat från matchprotokollet: spelarna och ögonblicket stämmer, spelet är motorns.',
   'highlights.realTape': 'Från matchen du såg.',
+  'highlights.goalOf': 'Mål {n} av {of}',
+  'highlights.hats': 'Hattarna',
   'highlights.noTape': 'Inget klipp på den här. En spelare i protokollet har lämnat ligan, eller så matchade ingen återskapning protokollet.',
   'highlights.play': 'Spela',
   'highlights.pause': 'Paus',

@@ -1209,8 +1209,14 @@ function brokenStack(err: unknown): string | undefined {
   return err instanceof Error && err.name !== 'Error' ? err.stack ?? `${err.name}: ${err.message}` : undefined
 }
 
-self.onmessage = (ev: MessageEvent<WorkerRequest>): void => {
+self.onmessage = (ev: MessageEvent<WorkerRequest>): void => answer(ev)
+function answer(ev: MessageEvent<WorkerRequest>): void {
   try {
+    // (a hat trick is re-created a goal at a time, and whatever else is asked in between is answered first)
+    if (ev.data.type === 'getHighlightClip' && career?.warmHighlight(ev.data.momentId)) {
+      setTimeout(() => answer(ev), 0)
+      return
+    }
     self.postMessage(handle(ev.data))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)

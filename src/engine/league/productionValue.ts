@@ -13,11 +13,18 @@
  * Sample size is the guard against a hot month: this season counts in full,
  * last season at {@link LAST_SEASON_SHARE}, and the weight production gets in
  * the value (trades.ts `productionWeight`) grows with the games behind it.
+ * A DEFENCEMAN IS READ TWICE (2026-12-27): by his points, and by the job points
+ * do not show (penalty-kill time, minutes, and goals for and against with him on
+ * the ice next to his own club's average). How much each read counts follows
+ * the kind of defenceman he is ({@link offenceShare}). On points alone a
+ * stay-at-home man was marked down every year for doing his job. Forwards keep
+ * the one read: measured on a full league, theirs shows no such tilt.
+ *
  * Role is evidence too: the coach's minutes (top six, top four, the first
  * power-play unit, the kill) nudge the read, because they are the staff's own
  * verdict on him, watched every night.
  */
-import type { Position } from '@domain'
+import type { CompositeRatings, Position } from '@domain'
 import type { ProductionRead } from './trades'
 import { PER_82 } from '@engine/league/seasonLength'
 
@@ -41,6 +48,7 @@ export interface ProductionLine {
   pkToi: number
   saves: number
   shotsAgainst: number
+  plusMinus?: number
 }
 
 export interface ProductionInput {
@@ -49,6 +57,9 @@ export interface ProductionInput {
   /** Rated overall (true ratings: the population is read, never shown). */
   ovr: number
   teamId: string | null
+  /** Defencemen: how far his defending outruns his attacking (rating points).
+   *  Absent: he is read on points alone. */
+  defenceTilt?: number
   now: ProductionLine
   /** His last NHL season, when there is one. */
   last: { gp: number; pts: number; saves: number; shotsAgainst: number } | null
@@ -75,6 +86,62 @@ function atQuantile(sorted: number[], q: number): number {
   const i = Math.floor(pos)
   const f = pos - i
   return sorted[i]! + ((sorted[Math.min(sorted.length - 1, i + 1)]! - sorted[i]!) * f)
+}
+
+/** Games this season before a man's defending is read in full. */
+const DEFENCE_FULL_GAMES = 40
+/** The market pays a shade less for defending than for points (overall points).
+ *  It also keeps the blue line's total where it was: taking the better of two
+ *  reads would otherwise lift every defenceman. */
+const DEFENCE_DISCOUNT = 1
+/** Defending shows up in the numbers half as well as scoring does; the rest is
+ *  what the scouts see, so the read moves him half way off his ratings. */
+const DEFENCE_TRUST = 0.5
+/** What his defending is ranked on: the kill, the minutes, the goals. */
+const DEFENCE_MIX = { pk: 0.35, toi: 0.35, goals: 0.3 } as const
+
+/** A defenceman's defending less his attacking, on the weights the overall uses. */
+export const defenceTilt = (c: CompositeRatings): number =>
+  (0.3 * c.defensiveZone + 0.15 * c.takeaway + 0.12 * c.blocking) / 0.57 - (0.13 * c.playmaking + 0.12 * c.scoring) / 0.25
+
+/** How much of a defenceman's read is his points: 0.2 for a pure shutdown man
+ *  to 0.8 for a pure puck-mover, half for the league's middle man. */
+export const offenceShare = (tilt: number, leagueMean: number): number =>
+  Math.max(0.2, Math.min(0.8, 0.5 - (tilt - leagueMean) / 50))
+
+const mean = (xs: number[]): number => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0)
+
+/** Each defenceman's defending as an overall, by rank among the regulars. */
+function defenceReads(inputs: ReadonlyArray<ProductionInput>, regulars: ReadonlySet<string>, ovrs: number[]): Map<string, number> {
+  const out = new Map<string, number>()
+  const club = new Map<string, number[]>()
+  for (const p of inputs) {
+    if (!p.teamId || p.position === 'G' || p.now.gp < 1) continue
+    const xs = club.get(p.teamId) ?? []
+    xs.push((p.now.plusMinus ?? 0) / p.now.gp)
+    club.set(p.teamId, xs)
+  }
+  const clubMean = new Map([...club].map(([t, xs]) => [t, mean(xs)]))
+  const men = inputs.filter((p) => p.position === 'D' && p.now.gp >= MIN_READ_GAMES).map((p) => ({
+    p,
+    pk: p.now.pkToi / p.now.gp,
+    toi: p.now.toi / p.now.gp,
+    goals: (p.now.plusMinus ?? 0) / p.now.gp - (clubMean.get(p.teamId ?? '') ?? 0),
+  }))
+  const ref = men.filter((m) => regulars.has(m.p.id))
+  if (ref.length < 12) return out
+  const sorted = (f: (m: (typeof men)[number]) => number): number[] => ref.map(f).sort((a, b) => a - b)
+  const pk = sorted((m) => m.pk)
+  const toi = sorted((m) => m.toi)
+  const goals = sorted((m) => m.goals)
+  const score = (m: (typeof men)[number]): number =>
+    DEFENCE_MIX.pk * quantile(pk, m.pk) + DEFENCE_MIX.toi * quantile(toi, m.toi) + DEFENCE_MIX.goals * quantile(goals, m.goals)
+  const scores = sorted(score)
+  for (const m of men) {
+    const read = atQuantile(ovrs, quantile(scores, score(m)))
+    out.set(m.p.id, m.p.ovr + (read - m.p.ovr) * Math.min(1, m.p.now.gp / DEFENCE_FULL_GAMES) * DEFENCE_TRUST)
+  }
+  return out
 }
 
 const fmtSv = (v: number): string => v.toFixed(3).replace(/^0/, '')
@@ -114,6 +181,10 @@ export function buildProductionReads(inputs: ReadonlyArray<ProductionInput>): Ma
     pop[g].ovr.sort((a, b) => a - b)
   }
 
+  const regularD = rows.filter((r) => r.g === 'D' && r.sample >= REGULAR_GAMES)
+  const defence = defenceReads(inputs, new Set(regularD.map((r) => r.p.id)), pop.D.ovr)
+  const meanTilt = mean(regularD.flatMap((r) => (r.p.defenceTilt === undefined ? [] : [r.p.defenceTilt])))
+
   // The coach's minutes: rank by TOI per game within team and group.
   const byTeam = new Map<string, Array<{ id: string; g: Group; toiPg: number }>>()
   for (const p of inputs) {
@@ -149,6 +220,15 @@ export function buildProductionReads(inputs: ReadonlyArray<ProductionInput>): Ma
       }
       if (p.now.ppToi / p.now.gp >= 100) { prodOvr += 0.7; notes.push({ label: 'Runs a power-play unit', tone: 'up' }) }
       if (p.now.pkToi / p.now.gp >= 80) { prodOvr += 0.4; notes.push({ label: 'Kills penalties', tone: 'up' }) }
+    }
+    // A defenceman is paid for what he does best: his defending can lift the
+    // share of the read that is not points, never drag a puck-mover under them.
+    if (g === 'D' && p.defenceTilt !== undefined) {
+      const share = offenceShare(p.defenceTilt, meanTilt)
+      // Too few games to judge his defending: his ratings stand in for it.
+      const def = defence.get(p.id) ?? p.ovr
+      if (share < 0.5 && defence.has(p.id) && def > p.ovr && def >= prodOvr + 3) notes.push({ label: 'Does his work without the puck', tone: 'up' })
+      prodOvr = share * prodOvr + (1 - share) * Math.max(prodOvr, def - DEFENCE_DISCOUNT)
     }
     const diff = prodOvr - p.ovr
     const tone: 'up' | 'down' | 'flat' = diff >= 2 ? 'up' : diff <= -2 ? 'down' : 'flat'
