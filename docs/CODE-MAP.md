@@ -1113,7 +1113,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `foulStick.ts` (61) What the stick does in a stick foul (PenaltyEvent.fouled): a hook goes round the man's waist and pulls, a high stick comes up at his face, a slash… · FOUL_STICKS, FOUL_REACH_FT, foulPose
 - `getupPose.ts` (79) Getting up, keyed by hand (WORK-QUEUE 1d): the way a skater does it. · GetupKind, GETUP, GetupPose, KNEELING, getupPose
 - `gltfAthlete.ts` (499) Blender-authored athletes: turns the glTF built by scripts/blender/ (skater.glb / goalie.glb) into - an AthleteTemplate: ONE shared set of vertex… · CLIP_FPS, BakedClip, AthleteTemplate, OwnerGroup, templateFromGltf, SOFT_CLIPS +11
-- `goalContact.ts` (340) Meet the moving pads after skating, grounding and follow springs have settled. · standScorer, STAND, standOver, standTall, greetPlace, GREET_STICK +3
+- `goalContact.ts` (363) Meet the moving pads after skating, grounding and follow springs have settled. · standScorer, STAND, standOver, standTall, greetPlace, GREET_STICK +4
 - `goalFinish.ts` (92) Short goal accents layered over the current skating pose, in world feet. · keepGrip, finishPose, stickTap
 - `goalGather.ts` (324) The first few seconds of a goal. · goalEnergy, rise, goalAngle, Reaction, SLIDES, reactionFor +8
 - `goalGlide.ts` (102) Where the scorer goes after a goal. · GlidePoint, GlideKind, GLIDE, GoalGlide
@@ -1210,7 +1210,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `strokeBody.ts` (71) The body behind a shot or a pass (Max 2026-12-22: "better animations for shooting"): the shot clips move the arms and the trunk only, over legs that… · StrokeKind, Stroke, STROKE, STROKE_OUT_S, StrokeBody, strokeBody +3
 - `swing.ts` (382) The new skater's sweater moves with him (docs/SKATER-REWORK.md). · SWING, SWING_SLOTS, netOf, seatOf, Swing, snugCuffs +1
 - `swingPose.ts` (103) The slap shot as a whole swing, keyed by hand (WORK-QUEUE 1d). · SwingPose, KeyTable, keyTable, sampleKeys, SWING, swingPose +3
-- `swingRig.ts` (692) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, SURE_ARM, gripShaft, DownEase, downEase +11
+- `swingRig.ts` (754) A keyed body on the bones (swingPose.ts, getupPose.ts): hips, trunk and head turned, both legs solved onto the skates' spots, the stick laid through… · KeyedBody, DownBody, SURE_ARM, gripShaft, DownEase, downEase +12
 - `takePuck.ts` (62) The moment a man gets the puck: it keeps the speed and the way it came with and settles onto his blade, and the blade reaches for it. · GAIN, Take, startTake, stepTake, keeps, takeReach
 - `textures.ts` (485) Procedural canvas art for the 3D arena: dasher-board ads, LED ribbon, the jersey atlas, net mesh, contact-shadow blob, jumbotron screen. · LogoImage, drawLogo, DASHER_PERIOD_FT, buildDasherCanvas, buildRibbonCanvas, ATLAS_GRID +15
 - `tributeBoard.ts` (65) The tribute video on the scoreboard: a man's first night back in his old building. · BoardTribute, tributeScene, tributeLines, tributePicture

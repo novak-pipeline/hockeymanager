@@ -459,6 +459,36 @@ p18 33.4 to 33.55, seeds 3 and 7 at both paces) against `2ddff9f3` itself; the e
 **Weak:** cruising and speeding up are below the aim on seed 31 (0.8 to 1.0). Seed 12 p24 23.6 to 24.0: wrist at 71 degrees; what his wrist asks of the elbow lies in the middle of his chest, no way round helps.
 A trial on the step that shares wrist bend with the elbow did not help him and is left out.
 
+## The stick that snaps off and back on around a pass (Max's fault 7, 27 Dec)
+**Cause.** A pass, a stick tap or a stick foul (`keyRig` with `room`) is laid over a hold he already has, and its low hand was solved from nothing: the palm
+squarely under the shaft, whatever the pose's weight. Where the shaft lies far from that shoulder no wrist can do that, the solve ran the arm out straight and
+left the glove half a foot off, and the last word made it more. So the moment such a pose began or ended, at next to no weight, a whole hold came apart:
+seed 12 p41 654.15, a pass at weight .01: his own hold 0.00 ft off, drawn 1.02. p17 753.08, a tap at weight 0.00: .09, drawn .82.
+**Now** the low hand starts from his own hold (palm, place on the shaft, elbow) and goes over to the keyed one by the pose's weight, no further than his
+arm reaches, and slides along the shaft for the rest (`ownHold`, `easeHold`, swingRig.ts). Same two pictures: 0.00 and .12. Switch: `OWN_HOLD.on`.
+
+`stick-snap.mjs`, 600 to 780 s, low glove off, times (pictures), before -> after. Seed 7 was not looked at while fixing:
+| | in a pass | no puck near |
+|---|---|---|
+| seed 12, 60 fps | 11 (62) -> 6 (34) | 21 (209) -> 15 (139) |
+| seed 7, 60 fps | 7 (13) -> 2 (6) | 20 (177) -> 12 (128) |
+| seed 7, choppy | 3 (5) -> 1 (2) | 12 (49) -> 7 (32) |
+
+No glove newly off by more than .45 ft. Butt jumps 33 -> 34 and 31 -> 32 times. Jerks a minute (seed 7, 160 s, counted one small step before the last code):
+elbows 7.7 -> 7.9, hands 3.9 -> 3.9, blade 10.8 -> 10.7. Forearm through his own trunk .11 -> .08 % of pictures, the rest within .01.
+Film: `K:/Hockey Game/build/next-level/3/pass-snap-1227/`. **The film does not sell it:** in these strips old and new are hard to tell apart, also close up.
+Tried and out: only taking care in the solve (`SURE_ARM`) for these poses: 11 -> 9, the tap not helped.
+
+**Left around passes:**
+- The butt end's quick move, up to .4 ft a picture, as the puck leaves (19 on seed 12, 17 on seed 7): the hold under the pass goes over from carrying to resting. Not touched.
+- Both gloves off together for 4 pictures, up to .8 ft, with a hold that goes into the last word whole: seed 12 p27 647.23, p41 612.97, p38 682.38. That is
+  `LastWord.step`, job 6's.
+- Taking a pass (9 on seed 12): the receive clip's own hold is .1 to .3 off already (p5 742.3). Not traced.
+- The readings of 2.13 ft, 14 to 17 pictures, on men without the puck are one-handed moves: the hand leaves over half a second and comes back. No snap.
+
+**Cuts, Key Moments, replays, clips:** all go through the same jump, so the faceoff fix covers them. Seeds 12 and 41: 366 holds after a cut, all whole at
+once; a glove off 11 times, 23 pictures, worst 1.2 ft. In play 2 starts still come from nothing (seed 12 p40 560.8, seed 41 p27 1195.3), not traced.
+
 ## Sticks at a faceoff (Max, 27 Dec: "stick glitch sometimes detaches / floats during faceoffs")
 Two causes, both measured on the drawn gloves with `faceoff-sticks.mjs` (every draw, all ten men, from the walk to the dot until 2 s after the drop, and after
 jumps to five moments round each drop).
@@ -485,8 +515,8 @@ On base 458e22a9, the same draws before -> after, a glove over .35 ft off the sh
 | centres, played through, 60 fps (12, 95) | 16 | 20 -> 1 | 54 -> 2 | 1.1 -> .7 |
 | centres, played through, choppy (41, 7) | 31 | 16 -> 3 | 25 -> 5 | 1.0 -> .8 |
 
-A centre's shaft in his own legs or trunk: 3 -> 0 of 3980 pictures at 60 fps, 102 -> 94 of 3962 choppy. The jump row was counted with the first version and not again;
-only a centre's hold differs since. Before the merge, on 40 draws of seeds 12, 41 and 95, the first version took jumps from 1221 to 22 times.
+A centre's shaft in his own legs or trunk: 3 -> 0 of 3980 pictures at 60 fps, 102 -> 94 of 3962 choppy. The jump row was counted with the first version. Counted
+again on the final code (base 63e93fc6, 14 draws, no paired count before): 2 times, 6 pictures, worst 1.3 ft; the shaft in a centre's own legs or trunk 0 of 3478. Before the merge, on 40 draws of seeds 12, 41 and 95, the first version took jumps from 1221 to 22 times.
 
 Left: wings and backs lose the shaft for a picture or a few now and then in play from .7 s after the drop (3 times in 16 draws, up to .9 ft, not changed by this).
 Tried and out: a higher price for a glove off the shaft when the hold is chosen (.7 -> 2.5): the shaft went through the centre's legs three times as often.
