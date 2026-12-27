@@ -95,6 +95,8 @@ export interface KitSpec {
   numbers: { font: NumberFont; fill: KitColour; outline?: KitColour }
   pants: KitColour
   helmet: KitColour
+  /** The helmet colour was chosen for this sweater, so it is worn with a white one too (else white goes with white). */
+  helmetOwn?: true
   /* What a made uniform may set besides (domain/uniform.ts); absent = as the game has always dressed them. */
   /** The band at the very edge of the sleeve. */
   cuffs?: KitColour

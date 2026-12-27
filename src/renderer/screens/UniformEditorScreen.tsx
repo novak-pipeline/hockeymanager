@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FRANCHISES } from '@data/clubs'
 import type { ClubIdentity, KitColour, KitSpec, StripeBand } from '@domain/clubIdentity'
 import { COLLAR_STYLES, HEM_SHAPES, NUMBER_FONT_KEYS, PATTERNS, plainKits, SHOULDER_STYLES, STRIPE_LIMITS, THIRD_NIGHTS, UNIFORM_KEYS, type UniformKey, type UniformSet } from '@domain/uniform'
-import { cssHex, hexOfRole, type ClubPalette } from '@render2d/clubArt/colour'
+import { cssHex, hexOfRole, lum, type ClubPalette } from '@render2d/clubArt/colour'
 import { crestArt } from '@render2d/clubArt/crest'
 import { dropTried, madeFor, tryPicture } from '@render2d/clubArt/customUniforms'
 import { resolveKit } from '@render2d/clubArt/kit'
@@ -280,7 +280,7 @@ function Editor({ club, clubs, set, pictures, onSaved, onDirty }: {
             <Colour label={t('ue.nameColour')} v={s.name?.fill} pal={pal} body={now.body} onChange={(c) => change({ name: { ...s.name, fill: c } }, 'na')} onNone={() => { const { fill: _f, ...n } = s.name ?? {}; change({ name: n }) }} />
           </Part>
           <Part title={t('ue.p.lower')}>
-            <Colour label={t('ue.helmet')} v={s.helmet} pal={pal} body={now.body} onChange={(c) => change({ helmet: c }, 'he')} />
+            <Colour label={t('ue.helmet')} v={!s.helmetOwn && lum(now.body) > 0.85 ? 'white' : s.helmet} pal={pal} body={now.body} onChange={(c) => change({ helmet: c, helmetOwn: true }, 'he')} />
             <Colour label={t('ue.gloves')} v={s.gloves} pal={pal} body={now.body} onChange={(c) => change({ gloves: c }, 'gl')} onNone={() => change({ gloves: undefined } as never)} />
             <Colour label={t('ue.pants')} v={s.pants} pal={pal} body={now.body} onChange={(c) => change({ pants: c }, 'pa')} />
             <Colour label={t('ue.socks')} v={s.socks.base} pal={pal} body={now.body} onChange={(c) => change({ socks: { ...s.socks, base: c } }, 'so')} />

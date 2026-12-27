@@ -92,7 +92,7 @@ careers that are already running and come off when the mod is switched off.
 
 | Part | What it takes |
 |---|---|
-| `base`, `pants`, `helmet`, `cuffs`, `gloves` | a colour |
+| `base`, `pants`, `helmet`, `cuffs`, `gloves` | a colour. A `helmet` you give is worn as given; without one a white sweater goes with a white helmet |
 | `hem`, `sleeve` | up to 8 stripes from the edge up: `{ "colour", "width" }`, width in cm (0.1 to 30); `[]` for none |
 | `hemShape` | `straight` `wave` `peaks` `zigzag` `arch` `vee` `slant` `steps` `scallops` |
 | `pattern` | `{ "style", "colour", "trim" }` with style `chestBand` `sash` `chevron` `crossBelts` `sidePanels` `pinstripes` `blanket` `rays` `raglan` `checkSleeves`; `null` takes the club's own off |

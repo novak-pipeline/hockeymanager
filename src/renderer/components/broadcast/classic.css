@@ -14,10 +14,15 @@
 .classic .bc-wipe > i { border: 0; animation-name: bc-wipe-fade; background: #050505; box-shadow: none; }
 .classic .bc-wipe .crest { display: none; }
 
+/* (a mark that follows a man over the ice came with computers) */
+.classic-film .bc-tag, .classic-earlyColour .bc-tag { display: none; }
+.classic-film .bc-replay::before, .classic-earlyColour .bc-replay::before { display: none; }
+.classic-videotape .bc-replay::before { transform: none; }
+
 /* white on the picture, in the capitals of a printed card */
 .classic-film .bc-layer { filter: grayscale(1); --bc-cond: 'Century Gothic', 'Futura', 'Trebuchet MS', sans-serif; --bc-panel: transparent; --bc-panel-2: transparent; --bc-gold: transparent; --bc-ink: #f2f0ea; --bc-edge: transparent; --bc-on: #f2f0ea; --bc-muted: #dcd9d0; color: #f2f0ea; }
 .classic-film .bc-layer :is(.bc-scorebug, .bc-lt, .bc-lines, .bc-tag, .bc-show, .bc-caption, .bc-live, .bc-replay) { text-shadow: 0 0 calc(3 * var(--u)) rgba(0, 0, 0, 0.95), calc(1 * var(--u)) calc(2 * var(--u)) calc(4 * var(--u)) rgba(0, 0, 0, 0.9); }
-.classic-film .bc-scorebug .team, .classic-film .bc-scorebug .replay, .classic-film .bc-lt .panel::before { background: none; box-shadow: none; border: 0; }
+.classic-film .bc-scorebug .team, .classic-film .bc-scorebug .replay, .classic-film .bc-lt .panel::before { background: none; box-shadow: none; border: 0; color: #f2f0ea; }
 .classic-film .bc-scorebug .sog, .classic-film .bc-lt .tag { display: none; }
 .classic-film .bc-lt .panel, .classic-film .bc-lines .side::before, .classic-film .bc-lines .side.r::before { background: linear-gradient(transparent, rgba(0, 0, 0, 0.55)); box-shadow: none; }
 

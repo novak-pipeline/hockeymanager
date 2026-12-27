@@ -32,8 +32,9 @@ export function setOf(kits: ClubIdentity['kits'], d: Draft): UniformSet | null {
   const out: UniformSet = {}
   for (const k of ['home', 'away', 'third'] as const) {
     const own = kits[KIT_OF[k]], now = d.kits[k], p: Record<string, unknown> = {}
-    const { patch, sheet: _sheet, ...parts } = now.spec
+    const { patch, sheet: _sheet, helmetOwn, ...parts } = now.spec
     for (const [key, v] of Object.entries(parts)) if (v !== undefined && !same(v, own[key as keyof KitSpec])) p[key] = v
+    if (helmetOwn) p['helmet'] = now.spec.helmet
     if (own.pattern && !now.spec.pattern) p['pattern'] = null
     if (own.hemShape && !now.spec.hemShape) p['hemShape'] = 'straight'
     if (patch === 'none') p['patch'] = 'none'

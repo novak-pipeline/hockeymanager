@@ -32,6 +32,7 @@ export interface ResolvedKit {
   numbers: { font: NumberFont; fill: number; outline?: number }
   pants: number
   helmet: number
+  helmetOwn?: true
   /* A made uniform's extras (domain/uniform.ts); absent = as ever. */
   cuffs?: number
   gloves?: number
@@ -78,6 +79,7 @@ export function resolveKit(spec: KitSpec, p: ClubPalette): ResolvedKit {
     numbers: { font: spec.numbers.font, ...numbers },
     pants: look?.pants ?? r(spec.pants),
     helmet: r(spec.helmet),
+    ...(spec.helmetOwn ? { helmetOwn: true as const } : {}),
     ...(spec.cuffs ? { cuffs: r(spec.cuffs) } : {}),
     ...(spec.gloves ? { gloves: r(spec.gloves) } : {}),
     ...(name ? { name: { ...(spec.name!.font ? { font: spec.name!.font } : {}), ...name } } : {}),

@@ -158,7 +158,7 @@ export function picturesOf(set: UniformSet): Array<{ key: UniformKey; kind: 'she
 export function overKit(own: KitSpec, made: KitPatch | undefined, pictureId: (file: string) => string | null = () => null): KitSpec {
   if (!made) return own
   const { patchImage, sheet, pattern, ...rest } = made
-  const k: KitSpec = { ...own, ...rest }
+  const k: KitSpec = { ...own, ...rest, ...(rest.helmet ? { helmetOwn: true as const } : {}) }
   if (pattern) k.pattern = pattern
   else if (pattern === null) delete k.pattern
   const patch = patchImage ? pictureId(patchImage) : null, painted = sheet ? pictureId(sheet) : null

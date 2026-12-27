@@ -19,7 +19,7 @@ for (const era of arg('eras', 'off,film,earlyColour,videotape').split(',')) {
   await page.addInitScript(({ era, k }) => { localStorage.setItem('hockeyMatchClassic', JSON.stringify({ era, strength: k })); localStorage.setItem('hockeyMatchReplays', 'on') }, { era, k: Number(arg('strength', 0.7)) })
   const url = (at) => `http://localhost:${arg('port', 5179)}/dev/broadcast-harness.html?r=${r}&days=30&fixture=8&at=${at}`
   const snap = async (name, sel, wait = 500) => {
-    try { await page.waitForSelector(sel, { timeout: 60_000 }); await page.waitForTimeout(wait); await page.screenshot({ path: join(out, `${era}-${r}-${name}.png`) }); console.log(era, name) } catch (e) { console.log(era, 'MISSED', name, String(e).split('\n')[0]) }
+    try { await page.waitForFunction((q) => [...document.querySelectorAll(q)].some((e) => !e.closest('[data-warm-cards]')), sel, { timeout: 60_000 }); await page.waitForTimeout(wait); await page.screenshot({ path: join(out, `${era}-${r}-${name}.png`) }); console.log(era, name) } catch (e) { console.log(era, 'MISSED', name, String(e).split('\n')[0]) }
   }
   await page.goto(url(0), { waitUntil: 'load', timeout: 180_000 })
   await page.waitForFunction(() => window.__bc?.goalTimes, null, { timeout: 180_000 })

@@ -27,6 +27,8 @@ export interface Kit {
   pants: number
   /** Helmet shell color. */
   helmet: number
+  /** chosen for this very sweater (domain/clubIdentity.ts) */
+  helmetOwn?: true
   /** Gloves color. */
   gloves: number
   /** Sock base color. */
@@ -56,6 +58,7 @@ export function kitFromArt(art: TeamKitArt): Kit {
     numberOutline: k.numbers.outline ?? (luminance(k.numbers.fill) > 0.5 ? shade(k.body, 0.5) : WHITE),
     pants: k.pants,
     helmet: k.helmet,
+    ...(k.helmetOwn ? { helmetOwn: true as const } : {}),
     gloves: k.gloves ?? (k.pants === 0xffffff ? k.helmet : k.pants),
     socks: k.socks.base,
     art,
@@ -173,7 +176,7 @@ function clubKit(own: readonly number[], side: 'home' | 'away'): Kit {
 
 /** The helmet he wears: the club's colour with a dark sweater, white with a white one (the NHL's road look). */
 export function helmetFor(kit: Kit): number {
-  return luminance(kit.jersey) > 0.85 ? WHITE : kit.helmet
+  return luminance(kit.jersey) > 0.85 && !kit.helmetOwn ? WHITE : kit.helmet
 }
 
 /** The team colour of gloves, pads and blocker: the sweater's, or with a white sweater the club's gloves (a goalie: its first trim). */
