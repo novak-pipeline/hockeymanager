@@ -3,7 +3,8 @@ import { ACHIEVEMENTS, achievementsView, emptyAchievements, evaluateAchievements
 import { emptyOffice } from '@engine/career/office'
 import { en } from '../i18n/en'
 import { de } from '../i18n/de'
-import { syncAchievementSinks, type AchievementSink } from './achievements'
+import { useUiStore } from '../components/store'
+import { announceAchievements, syncAchievementSinks, type AchievementSink } from './achievements'
 
 describe('achievement strings', () => {
   it('every achievement has a name and description in English and German', () => {
@@ -55,5 +56,32 @@ describe('achievement sinks', () => {
     await syncAchievementSinks(view(), [bad, good])
     expect(seen).toEqual(['firstWin', 'cup'])
     warn.mockRestore()
+  })
+
+  it('says nothing about a game still being watched, and everything once it is over', async () => {
+    const v = view()
+    const seen: string[] = []
+    let watching = false
+    const client = {
+      getAchievements: async () => { if (seen.length === 0 && opens) watching = true; return { id: 1, type: 'achievements', achievements: v } as never },
+      markAchievementsSeen: async (ids: string[]) => { seen.push(...ids); return { id: 1, type: 'ok' } as never },
+    }
+    let opens = false
+    const unlock = vi.fn(async () => {})
+    const sinks: AchievementSink[] = [{ name: 'live', available: () => true, unlock }]
+    const toasts = (): number => useUiStore.getState().toasts.length
+    const before = toasts()
+    watching = true
+    expect(await announceAchievements(client, () => watching, -1, sinks)).toBe(-1)
+    // (the game is opened while the list is on its way)
+    watching = false
+    opens = true
+    expect(await announceAchievements(client, () => watching, -1, sinks)).toBe(-1)
+    expect([seen.length, unlock.mock.calls.length, toasts() - before]).toEqual([0, 0, 0])
+    watching = opens = false
+    expect(await announceAchievements(client, () => watching, -1, sinks)).toBe(v.unlockedCount)
+    expect(seen).toEqual(v.fresh)
+    expect(unlock).toHaveBeenCalledTimes(1)
+    expect(toasts() - before).toBe(v.fresh.length)
   })
 })

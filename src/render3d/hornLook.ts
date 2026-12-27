@@ -6,6 +6,7 @@
 import type { PosSnapshot } from '../render2d/timeline'
 import { clampToRink, normXtoWorld, normYtoWorld, wrapAngle } from './math'
 import { boardsRoom } from './rinkShape'
+import { NET_DEPTH, NET_HALF_W, netPush } from '@engine/agent/rink'
 import { inTheWay, LATER_S, nearLens, type Mover } from './camera/clearLine'
 import { comingStand } from './camera/comingHome'
 import { togetherPose } from './camera/directorCams'
@@ -94,6 +95,12 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
   let [pvx, pvz] = beforeS > 0 ? [(px - normXtoWorld(pb.x)) / beforeS, (pz - normYtoWorld(pb.y)) / beforeS] : [0, 0]
   const pv = Math.hypot(pvx, pvz)
   if (pv > 40) { pvx *= 40 / pv; pvz *= 40 / pv }
+  // The goal that ended the game: the last picture has the puck at the line at full speed, and it slid on out through the back of
+  // the net (Max, 2026-12-27: "shots go through the net but only in overtime"). It goes in and the mesh keeps it.
+  const puckEnd = px < 0 ? -1 : 1
+  const mouth = NETS[1].x
+  const netted = Math.abs(pz) < NET_HALF_W + 0.5 && (Math.abs(px) > mouth && Math.abs(px) < mouth + NET_DEPTH || (won?.scorer !== undefined && Math.abs(px) > mouth - 25))
+  if (netted && won?.scorer && Math.abs(px) < mouth + 1) pvx = puckEnd * Math.max(25, pvx * puckEnd)
 
   const snap = (t = 0): PosSnapshot => {
     // (their goalie comes out to them)
@@ -172,11 +179,29 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
     const k = Math.exp(-STEP / 1.4)
     pvx *= k
     pvz *= k
-    const p = clampToRink(px + pvx * STEP, pz + pvz * STEP, 0.5)
-    if (Math.abs(p.x - px - pvx * STEP) > 1e-6) pvx *= -0.3
-    if (Math.abs(p.z - pz - pvz * STEP) > 1e-6) pvz *= -0.3
-    px = p.x
-    pz = p.z
+    if (netted) {
+      const [x, z] = [px + pvx * STEP, pz + pvz * STEP]
+      const deep = mouth + NET_DEPTH - 0.8
+      const wide = NET_HALF_W - 0.5
+      if (x * puckEnd > deep) { pvx *= -0.06; pvz *= 0.2 }
+      if (Math.abs(z) > wide) pvz *= -0.1
+      px = puckEnd * Math.min(deep, x * puckEnd)
+      pz = Math.max(-wide, Math.min(wide, z))
+      // (in the net it dies)
+      if (px * puckEnd > mouth + 1) { pvx *= 0.8; pvz *= 0.8 }
+    } else {
+      const p = clampToRink(px + pvx * STEP, pz + pvz * STEP, 0.5)
+      if (Math.abs(p.x - px - pvx * STEP) > 1e-6) pvx *= -0.3
+      if (Math.abs(p.z - pz - pvz * STEP) > 1e-6) pvz *= -0.3
+      // (off the outside of a net, never through it)
+      const off = netPush(p.x, p.z, p.x < 0 ? -1 : 1, 0.2)
+      if (off) {
+        if (off.nx && pvx * off.nx < 0) pvx *= -0.3
+        if (off.ny && pvz * off.ny < 0) pvz *= -0.3
+      }
+      px = off?.x ?? p.x
+      pz = off?.y ?? p.z
+    }
     film.push(snap(t))
   }
   const mix = (a: { x: number; y: number }, b: { x: number; y: number }, f: number): { x: number; y: number } => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f })

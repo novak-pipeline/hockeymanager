@@ -67,34 +67,45 @@ export const achievementName = (id: string): string => t(`ach.${id}.name` as nev
 export const achievementDesc = (id: string): string => t(`ach.${id}.desc` as never)
 
 /**
- * Watch the refresh bus: after anything moves the career, ask for the list, toast what is new, mark it announced,
- * and pass every unlock to the sinks. Mounted once in the shell.
+ * Announce what is new and pass every unlock to the sinks. Nothing is said, marked or sent while `held()`: a watched game is
+ * decided before the first faceoff, and "first win" or "you won the cup" over the opening draw gave it away (Max, 2026-12-27).
+ * Returns the count the sinks now have.
  */
-export function useAchievementAnnouncer(client: SimClient): void {
+export async function announceAchievements(client: Pick<SimClient, 'getAchievements' | 'markAchievementsSeen'>, held: () => boolean, synced: number, sinks: readonly AchievementSink[] = SINKS): Promise<number> {
+  if (held()) return synced
+  const res = await client.getAchievements()
+  // (asked before the game was opened, answered after)
+  if (res.type !== 'achievements' || held()) return synced
+  const v = res.achievements
+  if (v.fresh.length) {
+    for (const id of v.fresh) toast(t('ach.toast', { name: achievementName(id) }), 'success')
+    await client.markAchievementsSeen(v.fresh)
+  }
+  if (v.fresh.length || synced !== v.unlockedCount) await syncAchievementSinks(v, sinks)
+  return v.unlockedCount
+}
+
+/**
+ * Watch the refresh bus: after anything moves the career, announce what it unlocked. While a game is being opened or watched
+ * (`hold`) it waits; the unlocks come up when the GM is back from it. Mounted once in the shell.
+ */
+export function useAchievementAnnouncer(client: SimClient, hold: boolean): void {
   const version = useUiStore((s) => s.version)
   const inFlight = useRef(false)
   const synced = useRef(-1)
+  const held = useRef(hold)
+  held.current = hold
   useEffect(() => {
-    if (inFlight.current) return
+    if (hold || inFlight.current) return
     inFlight.current = true
     void (async () => {
       try {
-        const res = await client.getAchievements()
-        if (res.type !== 'achievements') return
-        const v = res.achievements
-        if (v.fresh.length) {
-          for (const id of v.fresh) toast(t('ach.toast', { name: achievementName(id) }), 'success')
-          await client.markAchievementsSeen(v.fresh)
-        }
-        if (v.fresh.length || synced.current !== v.unlockedCount) {
-          synced.current = v.unlockedCount
-          await syncAchievementSinks(v)
-        }
+        synced.current = await announceAchievements(client, () => held.current, synced.current)
       } catch {
         /* no career yet, or the worker is busy: the next refresh asks again */
       } finally {
         inFlight.current = false
       }
     })()
-  }, [client, version])
+  }, [client, version, hold])
 }
