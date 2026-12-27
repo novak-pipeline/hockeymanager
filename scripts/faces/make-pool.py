@@ -8,6 +8,7 @@
     $PY -s scripts/faces/make-pool.py reject 17 "waxy"           # man 17 is recast on the next run
     $PY -s scripts/faces/make-pool.py reject 17:55 "other man"   # only that age is made again
     $PY -s scripts/faces/make-pool.py fronts --who 17,17:55      # flat front, three-quarter and side view of man 17
+    $PY -s scripts/faces/make-pool.py run --pilot                # the eight men of the 3D pilot; then fronts --who p1,...,p8
     $PY -s scripts/faces/make-pool.py export --count 120         # -> $FACE_LAB/export, what the game and the package read
 
 Everything lives in $FACE_LAB/pool (default K:/facegen-lab/pool), outside the public repo: orig/ the full-size
@@ -276,6 +277,9 @@ def rejects():
 
 
 def the_man(n):
+    if str(n).startswith("p"):  # one of the pilot's eight; his portrait is at his own age, kept in the place of 28
+        return {**cast.PILOT[int(str(n)[1:]) - 1], "take": rejects().get(str(n), {}).get("take", 0)}
+    n = int(n)
     return cast.man(n, rejects().get(str(n), {}).get("take", 0))
 
 
@@ -291,7 +295,7 @@ def age_job(m, age, source, rec):
 
 
 def master_job(m, rec):
-    return {"prompt": cast.master_prompt(m), "negative": cast.negative(m), "refs": [], "seed": m["seed"], "steps": rec["t2i"], "guided": rec["guided"], "cfg": CFG, "size": rec["size"]}
+    return {"prompt": cast.master_prompt(m), "negative": cast.negative(m), "refs": [], "seed": m["seed"] + m["take"] * 1000 * m["id"].startswith("pilot"), "steps": rec["t2i"], "guided": rec["guided"], "cfg": CFG, "size": rec["size"]}
 
 
 def plan(men, rec):
@@ -305,9 +309,9 @@ def plan(men, rec):
 
 
 def run(args):
-    men = [the_man(n) for n in range(args.start, args.count + 1)]
+    men = [the_man(f"p{k}") for k in range(1, 9)] if args.pilot else [the_man(n) for n in range(args.start, args.count + 1)]
     rec = RECIPES[args.recipe]
-    todo = plan(men, rec)
+    todo = [t for t in plan(men, rec) if t[2] is None or not args.pilot]
     if not todo:
         print("nothing left to make")
         return
@@ -356,7 +360,7 @@ def fronts(args):
     jobs = []
     for who in args.who.split(","):
         n, _, ages = who.partition(":")
-        m = the_man(int(n))
+        m = the_man(n)
         age = int(ages or 28)
         for view in args.views.split(","):
             dst = f"{out}/{m['id']}.a{age}.{view}.png"
@@ -385,7 +389,7 @@ def reject(args):
     n, _, age = args.who.partition(":")
     r = rejects()
     entry = r.setdefault(n, {"take": 0})
-    m = the_man(int(n))
+    m = the_man(n)
     # an age that is redone takes the older ones made from it along
     gone = [a for a in (20, 28, 36, 46, 55)] if not age else {20: [20], 28: [20, 28, 36, 46, 55], 36: [36, 46, 55], 46: [46, 55], 55: [46, 55]}[int(age)]
     if age:
@@ -426,13 +430,14 @@ def main():
     sub = ap.add_subparsers(dest="do", required=True)
     for name in ("run", "status", "sheet", "export"):
         p = sub.add_parser(name)
-        p.add_argument("--count", type=int, required=True)
+        p.add_argument("--count", type=int, default=0)
         p.add_argument("--start", type=int, default=1)
         if name in ("run", "status"):
             p.add_argument("--recipe", choices=RECIPES, default="light")
         if name == "run":
             p.add_argument("--hours", type=float, default=1000)
             p.add_argument("--models")
+            p.add_argument("--pilot", action="store_true", help="the first pictures of the eight pilot men instead of the pool")
         if name == "sheet":
             p.add_argument("--out", default=f"{POOL}/sheets")
     p = sub.add_parser("fronts")

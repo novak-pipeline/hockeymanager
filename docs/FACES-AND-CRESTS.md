@@ -406,3 +406,43 @@ off. Tone 7 has no picture yet, so its step is a guess. Export lists every man m
 
 **Stopping.** On 2026-12-23 a run killed in the middle of a picture left a dead ComfyUI that held the GPU. The script now
 interrupts, waits until it is idle, unloads and only then ends it; it never kills a leftover, and refuses to start beside one.
+
+## One face in both: how the 3D man gets the face on his portrait (plan, 2026-12-27; pilot of eight, nothing proven yet)
+
+**Route: his shape bent into the bought head, his colouring as a light-free picture laid over the front of it, his hair grown by
+the shader.** The two pure routes lose. A photo projected as it is carries the studio's light with it: bright nose, dark
+jaw, painted catchlights, which fight the arena lamps. Simple traits alone (tone, beard, hair colour) react well to light but
+give a cousin, not the man.
+
+1. **Pictures.** From his portrait the local editor makes a flat front view with shadowless light and cropped hair, a
+   three-quarter and a side view (`make-pool.py fronts`). A view that is not plainly the same man is thrown away.
+2. **Shape.** `landmarks.py` measures 468 points on the front view; the side view gives the depth of nose, brow and chin, which one
+   picture cannot. About 70 of the points have their place on the bought head, set **by hand** on its own unwrap (no AI tool ever
+   sees that head). The head is bent to them smoothly, and the bend fades out before the ears' backs, the skull and the neck, so
+   helmet, strap and collar still fit. Eyeballs move and grow with their lids. A full beard also stands off the jaw.
+   The mesh has 523 points in the face, 7 mm apart at eyes, nose and mouth: enough for the form, not for wrinkles.
+3. **Colour.** The front view goes onto the bent head by our own script. The light left in it is worked out from the head's own
+   slopes and divided away; what stays is brows, lashes, lips, beard, freckles, blemishes. It covers the face only and runs out
+   into his plain skin tone well inside the hairline and before the ears, so no seam falls where a lamp can find it.
+   Whites and iris are not taken from the photo: the real eyeballs stay, with his iris colour.
+4. **Light.** Pores, shine, sweat and warm edges stay the game's own shader work, so the face answers every lamp.
+5. **Hair** without a helmet: the scalp hair of the old-time look (`classic/oldGear.ts`), with his colour, hairline and length.
+
+**What goes wrong with projecting, and the answer:** baked light (flat light asked for, the rest divided out, then a lamp turned
+round him as the test); eyes (own eyeballs); ears and jaw sides stretched (the picture stops before them); nostrils and lip line
+shifted (points on both edges); visor (it covers brow to nose tip, so jaw, beard and mouth carry the likeness in play).
+
+**Cost.** One small table of bends for all men on the ice, read in the vertex shader for the head's points only, and one
+512 px picture a man (about 1.4 MB on the card with its small copies, 55 MB for 40 men). No new draw call. Beyond the distance at which a
+face is a few pixels the plain tone does. To be measured with `man-cost.mjs` against the same men without faces.
+
+**Licence.** The bends are differences measured on the bought head and the colour pictures lie on its unwrap, so both are treated as
+made from it: git-ignored, and shipped only inside the sealed pack. The generator only ever sees its own pictures.
+
+**Men of a real-roster mod** keep their own photo in the menus, and it is never given to a generator or measured. Their 3D
+head is put together from plain traits the data already has or the modder writes down: skin tone (`skin-tones.json`), hair
+colour, beard, and heavy or lean from height and weight, on one of a dozen general head shapes picked by his id. That is no likeness of a
+real person, and none is claimed. Missing traits: chosen by id, the same man for good.
+
+**The eight** are in `cast.py` (`PILOT`): ages 19 to 38, tones 0 to 7, five with beard or moustache, a goalie, lean to very big. Run `make-pool.py run --pilot`, then
+`fronts --who p1,p2,p3,p4,p5,p6,p7,p8`. The full pool waits until Max likes them.

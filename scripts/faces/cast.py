@@ -96,13 +96,36 @@ NEG = (WOUNDS + ", painting, illustration, cartoon, 3d render, cgi, plastic skin
        "text, logo, watermark, jersey number, hat, helmet, glasses, earrings, necklace, child, teenager, cropped head, tilted head")
 
 
+def _pilot(k, age, tone, origin, face, nose, eyes, brows, ears, mouth, build, mood, colour, hair, fuzz, skin="clear skin", goalie=False):
+    return {"id": f"pilot-{k}", "n": f"p{k}", "take": 0, "age": age, "goalie": goalie, "wanted_tone": tone, "origin": origin, "colour": colour, "seed": 9100 + k * 37, "face": face, "nose": nose, "eyes": eyes, "brows": brows,
+            "ears": ears, "mouth": mouth, "scarred": False, "skin": skin, "build": build, "mood": mood, "hair": {"20": hair, "28": hair, "36": hair}, "fuzz": {"20": fuzz, "28": fuzz, "36": fuzz, "55": fuzz},
+            "fate": FATE[0], "fill": FILL[0], "grey": "a little grey at the temples", "hair_class": "red" if colour == "red" else "fair" if "blond" in colour else "dark" if "black" in colour or "dark" in colour else "brown"}
+
+
+# The eight whose 3D face has to be plainly the man on the portrait (docs/FACES-AND-CRESTS.md, "One face in both"). Chosen to
+# pull the head every way it has to go: long and round, big and small nose, bare and bearded, pale and dark, lean and heavy.
+PILOT = [
+    _pilot(1, 19, 0, "Swedish", FACE[0], NOSE[0], "wide-set eyes, pale blue", BROWS[3], EARS[0], MOUTH[0], BUILD[0], MOOD[0], "pale blond", "medium-length hair swept back", "clean-shaven"),
+    _pilot(2, 24, 1, "Canadian of Irish family", FACE[2], NOSE[2], "small eyes, green", BROWS[3], EARS[1], MOUTH[3], BUILD[2], MOOD[4], "red", "short curly hair", "light stubble", "freckles"),
+    _pilot(3, 27, 5, "Canadian with a Black mother and a white father", FACE[5], "a wide nose with a rounded tip", "large round eyes, dark brown", BROWS[4], EARS[3], MOUTH[1], BUILD[1], MOOD[0], "black", "a very short fade", "a goatee"),
+    _pilot(4, 38, 2, "Czech", FACE[1], NOSE[1], "deep-set eyes, grey", BROWS[2], EARS[2], MOUTH[0], BUILD[4], MOOD[2], "dark brown", "short back and sides, a receding hairline", "a full thick beard with a little grey"),
+    _pilot(5, 31, 3, "Canadian of Lebanese family", FACE[7], NOSE[4], "heavy-lidded eyes, dark brown", BROWS[0], EARS[3], MOUTH[2], BUILD[3], MOOD[0], "black", "medium-length hair swept back", "heavy stubble"),
+    _pilot(6, 22, 7, "Black Canadian of Nigerian family", FACE[4], "a broad straight nose", "wide-set eyes, dark brown", BROWS[1], EARS[1], MOUTH[1], BUILD[4], MOOD[2], "black", "a shaved head", "clean-shaven"),
+    _pilot(7, 34, 2, "Canadian of Korean family", FACE[3], NOSE[6], "narrow hooded eyes, dark brown", BROWS[4], EARS[3], MOUTH[3], BUILD[5], MOOD[4], "black", "a crew cut", "a moustache"),
+    _pilot(8, 29, 1, "Finnish", FACE[8], NOSE[7], "close-set eyes, blue", BROWS[0], EARS[0], MOUTH[5], BUILD[0], MOOD[0], "light brown", "a buzz cut", "a short boxed beard", goalie=True),
+]
+
+
 def negative(m):
     """What must not show: for nearly everyone that includes any scar at all."""
     return NEG if m["scarred"] else NEG + ", scar, scars, broken nose"
 
 
 def master_prompt(m):
-    return (f"Roster headshot of an ordinary-looking 28-year-old man in his twenties, {m['origin']}, a professional ice hockey player nobody would call a model. Young, unlined skin. {m['face'].capitalize()}, {m['nose']}, {m['eyes']} eyes, "
+    age = m.get("age", 28)
+    who = f"{age}-year-old man" + (" in his twenties" if 20 <= age < 30 else "")
+    years = "A fresh young adult face, smooth skin." if age < 22 else "Young, unlined skin." if age < 32 else "First fine lines at the eyes and forehead."
+    return (f"Roster headshot of an ordinary-looking {who}, {m['origin']}, a professional ice hockey player nobody would call a model. {years} {m['face'].capitalize()}, {m['nose']}, {m['eyes']} eyes, "
             f"{m['brows']}, {m['ears']}, {m['mouth']}, {TONE_WORDS[m['wanted_tone']]}, {m['skin']}. {m['colour'].capitalize()} hair, {m['hair']['28']}. {m['fuzz']['28'].capitalize()}. "
             f"{m['build'].capitalize()}. {m['mood'].capitalize()}. {SET.capitalize()}. An {PHOTO}.").replace("eyes, brown eyes", "brown eyes")
 
