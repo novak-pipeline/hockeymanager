@@ -170,7 +170,10 @@ export function throwHats(trick: HatTrick, menAt: (t: number) => ReadonlyArray<{
       // (over the glass, with room to spare)
       let past = 1
       for (let k = 1; k <= 60; k++) if (toBoards(from.x + (dx * k) / 60, from.z + (dz * k) / 60) >= -0.5) { past = k / 60; break }
-      while (flight({ t0: 0, t1: T, from }, T * past) < HATS.glass + HATS.over && T < 3.2) T += 0.08
+      // (and still over it once it is inside them: a flat throw comes down across the top of the glass)
+      let inside = past
+      for (let k = Math.round(past * 60); k <= 60; k++) if (toBoards(from.x + (dx * k) / 60, from.z + (dz * k) / 60) >= 0) { inside = Math.min(1, (k + 1) / 60); break }
+      while ((flight({ t0: 0, t1: T, from }, T * past) < HATS.glass + HATS.over || flight({ t0: 0, t1: T, from }, T * inside) < HATS.glass) && T < 3.2) T += 0.08
       if (T >= 3.2) continue
       const t1 = t0 + T
       if (t1 > upTo - 0.4) continue
