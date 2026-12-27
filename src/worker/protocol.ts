@@ -628,6 +628,8 @@ export type WorkerRequestBody =
   | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
+  /** The GM answers the board's contract offer (GMProfileView.extension). 'rollover' = one more year on the old money. */
+  | { type: 'answerGMExtension'; action: 'sign' | 'ask' | 'decline' | 'rollover'; ask?: NonNullable<GMJobTerms['ask']> }
   /** Retire as a general manager (offseason): the farewell, the Hall's verdict, the career ends. */
   | { type: 'retireGM' }
   | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }

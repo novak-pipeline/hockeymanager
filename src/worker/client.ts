@@ -987,6 +987,10 @@ export class SimClient {
     return this.send({ type: 'interviewGMJob', teamId, answers })
   }
 
+  answerGMExtension(action: 'sign' | 'ask' | 'decline' | 'rollover', ask?: NonNullable<GMJobTerms['ask']>): Promise<WorkerResponse> {
+    return this.send({ type: 'answerGMExtension', action, ...(ask ? { ask } : {}) })
+  }
+
   resignGM(): Promise<WorkerResponse> {
     return this.send({ type: 'resignGM' })
   }

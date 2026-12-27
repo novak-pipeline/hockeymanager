@@ -302,12 +302,12 @@ import {
 } from '@engine/career/consequences'
 import {
   GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL,
-  GOT_AWAY_POOL, APPROACH_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
+  GOT_AWAY_POOL, APPROACH_POOL, EXTENSION_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
 } from '@engine/career/consequenceWords'
 import {
-  baseOffer, askAllowance, bonusSchedule, negotiateContract, paySeason, closeContract, extendContract, totalEarnings, earningsByClub,
+  baseOffer, askAllowance, bonusSchedule, negotiateContract, paySeason, closeContract, extensionTerms, signExtension, EXTENSION_ASKS, totalEarnings, earningsByClub,
   legacyScore, legacyLabel, journeymanTrack, noteSeasonForTrack, approachesFor, departureReputation,
-  type ContractAsk, type GMClauses,
+  type ContractAsk, type GMClauses, type GMExtensionOffer,
 } from '@engine/league/gmContract'
 import { createGmReputation, callsThisWeek, recordContact, adjustStanding, driftStanding, standingTilt, standingLabel, FREE_PER_WEEK, type GmReputationState, type ContactKind } from '@engine/career/gmReputation'
 import { WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks, raceNumbers, buildStaffRead, pickStoryline, type WeekLoad, type StorylineCandidate } from '@engine/career/theWeek'
@@ -18554,7 +18554,10 @@ export class Career {
     os.summerBeat = beat + 1
     // Awards night is the week of the draft: the lottery is drawn, the
     // combine is done, and the scouts convene the war room.
-    if (beat + 1 === 3) this.convenePreDraftMeeting()
+    if (beat + 1 === 3) {
+      this.convenePreDraftMeeting()
+      this.remindOfExtension()
+    }
     // June 1 is the combine beat. Arriving on it, the GM hears which rights end
     // today; pressing on from it, they end.
     if (beat === 1) this.warnExpiringRights('last', new Set(), 'june')
@@ -18583,6 +18586,7 @@ export class Career {
   }
 
   private openEntryDraft(os: OffseasonState): boolean {
+    this.settleExtensionDeadline()
     this.runJuneRights(os)
     this.releaseStagedNews(3)
     delete os.summerBeat
@@ -38764,6 +38768,12 @@ export class Career {
     })
     scene.spring.people = scene.cast.map((c) => this.boardPersonView(c))
     scene.spring.season = this.seasonInFiveLines(f.wonCup, f.madePlayoffs)
+    const x = this.liveExtension()
+    if (x) {
+      scene.opening.push({ speakerId: 'owner', text: x.kind === 'early'
+        ? `One more thing. You have a year left, and I'd rather not wait. ${capFirst(this.yearsWords(x.years))} at ${moneyWords(x.salary)}. The paper is on your desk until the draft.`
+        : `And your contract is up. ${capFirst(this.yearsWords(x.years))} at ${moneyWords(x.salary)}${x.proveIt ? ', and that is the number' : ''}. It's on your desk. I need an answer before the draft.` })
+    }
     return scene
   }
 
@@ -41184,6 +41194,7 @@ export class Career {
       staffMeetingDue: this.staffMeetingScene !== null && (this.phase === 'regularSeason' || this.phase === 'playoffs'),
       scoutMeetingDue: this.scoutMeetingScene !== null && this.phase === 'regularSeason',
       ...(this.preDraftScene !== null && this.phase === 'offseason' ? { preDraftMeetingPending: true } : {}),
+      ...(this.offseason?.stage === 'awards' && (this.offseason.summerBeat ?? 0) >= 3 && this.liveExtension() ? { gmContractPending: true } : {}),
       ...(this.squadRolesPending()
         ? { squadRolesPending: true, squadRolesUnassigned: this.orgPlayersWithTier().filter(({ p }) => p.squadStatus === undefined).length }
         : {}),
@@ -47595,6 +47606,21 @@ export class Career {
       journeyman: journeymanTrack({ clubsManaged: clubs, turnarounds: this.cq.money.turnarounds.length, winningClubs: this.cq.money.winningClubs.length, cupClubs: this.cq.money.cupClubs.length }),
       boardCanFire: this.cq.boardCanFire,
       betweenJobs: this.boardState.firedAtYear !== null ? (this.cq.betweenJobs ?? 'fired') : null,
+      ...(() => {
+        const x = this.liveExtension()
+        if (!x || !c) return {}
+        return {
+          extension: {
+            kind: x.kind, owner: this.getTeamStaff(this.userTeamId as string).owner?.name ?? 'The owner',
+            salary: x.salary, years: x.years, clauses: { ...x.clauses }, bonuses: bonusSchedule(x.salary), currentSalary: c.salary,
+            asksLeft: x.proveIt ? 0 : Math.max(0, EXTENSION_ASKS - x.asks), ...(x.reply ? { reply: x.reply } : {}),
+            deadline: longDate(draftDateISO(this.year + 1)), ifLeft: this.extensionIfLeft(x),
+            ifDeclined: x.kind === 'early'
+              ? 'You work out the last year of your deal. The owner loses patience, other clubs with an empty chair may call, and next spring he judges you on the season: better money after a good one, a single year after a bad one.'
+              : 'You leave the club and go to the job market. You forfeit nothing.',
+          },
+        }
+      })(),
       approaches: this.cq.approaches.map((a) => ({ teamId: a.teamId, teamName: a.teamName, teamAbbr: a.teamAbbr, projectedRank: a.projectedRank, salary: a.salary, years: a.years })),
       retire: this.retireCheck(),
       ...(this.gmRetiredState ? { retired: structuredClone(this.gmRetiredState) } : {}),
@@ -49964,38 +49990,218 @@ export class Career {
     if (args.fired) {
       closeContract(this.cq.money, this.year, 'fired')
       this.cq.betweenJobs = 'fired'
-    } else if (this.cq.money.contract && this.cq.money.contract.yearsLeft <= 0) {
-      const o = this.gmOfferFor(uid)
-      extendContract(this.cq.money, this.year + 1, o)
-      const c = this.cq.money.contract
-      this.pushNews('contract', `${this.userTeam.name} extend their GM`,
-        `The board has extended your contract: ${c.years} more year${c.years === 1 ? '' : 's'} at ${moneyWords(c.salary)} a season. Your clauses carry over.`,
-        { teamId: uid, salience: 50 })
+    } else {
+      this.openExtensionTalks(args.verdict, args.wonCup)
     }
     // Approaches: open seats come calling for a GM with a name.
     this.cq.approaches = []
-    if (!args.fired) {
-      const ranks = this.strengthRanks()
-      const vac = this.gmVacancies().flatMap((tid) => {
-        const t = this.data.teams.get(asTeamId(tid))
-        return t ? [{ teamId: tid, teamName: t.name, teamAbbr: t.abbreviation, projectedRank: ranks.get(tid) ?? n, budgetRank: this.budgetRankOf(tid) }] : []
-      })
-      this.cq.approaches = approachesFor({
-        reputation: this.ensureGM().reputation, madePlayoffs: args.madePlayoffs, legacy: this.legacyNow(), vacancies: vac, teamsInLeague: n, year: this.year,
-      })
-      for (const a of this.cq.approaches) {
-        countFire(this.cq, 'approach', this.year)
-        const w = this.cqSay(APPROACH_POOL, {}, `ap|${a.teamId}|${this.year}`, {
-          club: a.teamName, clubPoss: possessive(a.teamName), money: moneyWords(a.salary), years: String(a.years), rank: ordinalShortOf(a.projectedRank),
-        })
-        if (w) this.pushNews('contract', w.headline, w.body, { teamId: uid, salience: 60 })
-      }
-    }
+    if (!args.fired) this.callApproaches(args.madePlayoffs, (this.cq.money.contract?.yearsLeft ?? 0) <= 0)
     // A sanctioned rebuild that reaches the playoffs within three seasons.
     if (args.madePlayoffs && this.cq.habits.some((x) => x.teamId === uid && x.year >= this.year - 3 && x.year < this.year && this.cq.fires[`rebuildSanctioned|${x.year}`])) {
       this.cq.fires['rebuildDone|all'] = (this.cq.fires['rebuildDone|all'] ?? 0) + 1
     }
     if (args.sanctionedRebuild) this.cq.fires[`rebuildSanctioned|${this.year}`] = 1
+  }
+
+  /** Clubs with an empty chair call a GM with a name; one whose deal is running out gets more calls. */
+  private callApproaches(madePlayoffs: boolean, expiring: boolean): number {
+    const uid = this.userTeamId as string
+    const n = this.data.league.teams.length
+    const ranks = this.strengthRanks()
+    const vac = this.gmVacancies().flatMap((tid) => {
+      const t = this.data.teams.get(asTeamId(tid))
+      return t ? [{ teamId: tid, teamName: t.name, teamAbbr: t.abbreviation, projectedRank: ranks.get(tid) ?? n, budgetRank: this.budgetRankOf(tid) }] : []
+    })
+    const calls = approachesFor({
+      reputation: this.ensureGM().reputation, madePlayoffs, legacy: this.legacyNow(), vacancies: vac, teamsInLeague: n, year: this.year,
+      ...(expiring ? { expiring: true } : {}),
+    }).filter((a) => !this.cq.approaches.some((x) => x.teamId === a.teamId))
+    for (const a of calls) {
+      this.cq.approaches.push(a)
+      countFire(this.cq, 'approach', this.year)
+      const w = this.cqSay(APPROACH_POOL, {}, `ap|${a.teamId}|${this.year}`, {
+        club: a.teamName, clubPoss: possessive(a.teamName), money: moneyWords(a.salary), years: String(a.years), rank: ordinalShortOf(a.projectedRank),
+      })
+      if (w) this.pushNews('contract', w.headline, w.body, { teamId: uid, salience: 60 })
+    }
+    return calls.length
+  }
+
+  /**
+   * The GM's own contract (Max, 2026-12-27: "the board extended my contract
+   * without even talking to me or giving the player the option to decline or
+   * negotiate"). With a year left the board offers to settle early; when the
+   * deal has run out it makes its offer for the job. Either way it is his to
+   * sign, bargain over or turn down, on the GM Career screen, until the draft
+   * opens (settleExtensionDeadline).
+   */
+  private openExtensionTalks(verdict: string, wonCup: boolean): void {
+    const m = this.cq.money
+    const c = m.contract
+    m.extension = null
+    if (!c || c.yearsLeft > 1) return
+    const uid = this.userTeamId as string
+    const owner = this.getTeamStaff(uid).owner?.name ?? 'The owner'
+    const kind = c.yearsLeft <= 0 ? 'final' as const : 'early' as const
+    if (kind === 'early' && verdict === 'failed') {
+      this.pushNews('contract', 'No talks on your contract yet',
+        `You have one year left on your deal. After this season ${owner} wants to see the next one before he offers another. It comes up again when that season is over.`,
+        { teamId: uid, speaker: owner, salience: 60, action: { label: 'Your contract', screen: 'gmCareer' } })
+      return
+    }
+    const terms = extensionTerms({
+      base: this.gmOfferFor(uid), current: c.salary, verdict, wonCup,
+      gambled: m.lastYear?.teamId === uid && m.lastYear.year === this.year,
+    })
+    m.lastYear = null
+    m.extension = {
+      teamId: uid, year: this.year, kind, salary: terms.salary, years: terms.years, clauses: { ...c.clauses }, asks: 0,
+      ...(terms.proveIt ? { proveIt: true } : {}),
+    }
+    const w = this.cqSay(EXTENSION_POOL, { kind: terms.proveIt ? 'proveIt' : kind }, `ex|${this.year}`, {
+      owner, ownerPoss: possessive(owner), years: this.yearsWords(terms.years), money: moneyWords(terms.salary),
+    })
+    this.pushNews('contract', w?.headline ?? 'The board offers you a new contract',
+      w?.body ?? `${owner} offers ${this.yearsWords(terms.years)} at ${moneyWords(terms.salary)} a season. Answer before the draft opens.`,
+      { teamId: uid, speaker: owner, salience: 88, action: { label: 'Answer the offer', screen: 'gmCareer' } })
+  }
+
+  private yearsWords(n: number): string {
+    return `${numberWord(n)} year${n === 1 ? '' : 's'}`
+  }
+
+  /** The board's offer to this GM, while he can still answer it. */
+  private liveExtension(): GMExtensionOffer | null {
+    const x = this.cq.money.extension
+    if (!x || x.teamId !== (this.userTeamId as string) || this.boardState.firedAtYear !== null || this.gmRetiredState) return null
+    return x
+  }
+
+  /** How badly the owner wants to keep him, in ask points. */
+  private extensionGoodwill(): number {
+    const cup = (this.playoffs?.championTeamId as string | null | undefined) === (this.userTeamId as string)
+    return (cup ? 4 : 0) + (this.boardState.confidence >= 75 ? 2 : 0)
+  }
+
+  /** The GM's answer to the board's offer. */
+  answerGMExtension(action: 'sign' | 'ask' | 'decline' | 'rollover', ask?: NonNullable<GMJobTerms['ask']>): { ok: boolean; message: string } {
+    const x = this.liveExtension()
+    const c = this.cq.money.contract
+    if (!x || !c) return { ok: false, message: 'There is no offer on the table.' }
+    const uid = this.userTeamId as string
+    const owner = this.getTeamStaff(uid).owner?.name ?? 'The owner'
+    const clamp = (v: number): number => Math.max(0, Math.min(100, v))
+    const sign = (deal: { salary: number; years: number; clauses: GMClauses }): { ok: boolean; message: string } => {
+      signExtension(this.cq.money, this.year + 1, deal)
+      this.boardState.confidence = clamp(this.boardState.confidence + 3)
+      countFire(this.cq, 'extended', this.year)
+      this.pushNews('contract', `${this.userTeam.name} extend their GM`,
+        `${this.ensureGM().name} has signed for ${this.yearsWords(deal.years)} at ${moneyWords(deal.salary)} a season, starting in ${seasonLabel(this.year + 1)}.`,
+        { teamId: uid, salience: 50 })
+      return { ok: true, message: `Signed: ${this.yearsWords(deal.years)} at ${moneyWords(deal.salary)} a season.` }
+    }
+    if (action === 'sign') return sign(x)
+    if (action === 'rollover') {
+      if (x.kind !== 'final') return { ok: false, message: 'Your current deal still has a year to run.' }
+      return sign({ salary: x.proveIt ? x.salary : c.salary, years: 1, clauses: c.clauses })
+    }
+    if (action === 'ask') {
+      if (!ask) return { ok: false, message: 'Say what you want.' }
+      if (x.proveIt || x.asks >= EXTENSION_ASKS) return { ok: false, message: `${owner} is done bargaining. The offer stands as it is written.` }
+      const r = negotiateContract({
+        offer: x, ask: ask as ContractAsk, reputation: this.ensureGM().reputation, legacy: this.legacyNow(), ownerName: owner,
+        held: x.clauses, goodwill: this.extensionGoodwill(),
+      })
+      if (r.accepted && r.contract) {
+        const done = sign(r.contract)
+        return { ...done, message: r.reply }
+      }
+      x.asks++
+      x.reply = x.asks >= EXTENSION_ASKS ? `${owner}: "I've said no ${numberWord(x.asks)} times. What's written there is the offer."` : r.reply
+      return { ok: true, message: x.reply }
+    }
+    // Turned down.
+    const madePlayoffs = !!this.playoffs?.rounds[0]?.series.some((s) => (s.highSeedTeamId as string) === uid || (s.lowSeedTeamId as string) === uid)
+    if (x.kind === 'early') {
+      this.cq.money.extension = null
+      this.cq.money.lastYear = { teamId: uid, year: this.year + 1 }
+      this.boardState.confidence = clamp(this.boardState.confidence - 4)
+      this.boardState.patience = clamp(this.boardState.patience - 8)
+      countFire(this.cq, 'extensionDeclined', this.year)
+      const calls = this.vacanciesOpen() ? this.callApproaches(madePlayoffs, true) : 0
+      this.pushNews('contract', 'You turned the board down',
+        `You go into ${seasonLabel(this.year + 1)} on the last year of your deal. ${owner} took it quietly and has less patience for a slow start now. A good season and the next offer is bigger. A bad one and it is a single year, take it or leave it.${calls > 0 ? ' Word is out already: another club has called.' : ''}`,
+        { teamId: uid, salience: 70, action: { label: 'Your contract', screen: 'gmCareer' } })
+      return { ok: true, message: calls > 0 ? 'You turned it down. Another club has called.' : 'You turned it down. You are in the last year of your deal.' }
+    }
+    // His deal has run out and he will not sign: he leaves, and owes nobody anything.
+    return this.leaveOnExpiry(owner)
+  }
+
+  /** The empty chairs are filled when the draft opens. */
+  private vacanciesOpen(): boolean {
+    return this.phase === 'offseason' && this.offseason?.stage === 'awards'
+  }
+
+  private leaveOnExpiry(owner: string): { ok: boolean; message: string } {
+    const gm = this.ensureGM()
+    const recent = this.cq.habits.find((h) => h.year === this.year && h.teamId === (this.userTeamId as string))
+    closeContract(this.cq.money, this.year, 'expired')
+    endStint(gm, this.year, 'resigned')
+    gm.reputation = departureReputation(gm.reputation, { midContract: false, recentSuccess: (recent?.finalRank ?? 99) <= 8 })
+    this.boardState.firedAtYear = this.year
+    this.cq.betweenJobs = 'resigned'
+    // The clubs that had already called are still there on the job market.
+    this.cq.approaches = []
+    this.pushNews('contract', `${gm.name} and ${this.userTeam.name} part ways`,
+      `The contract had run out and he did not sign the new one. ${owner} starts looking for a general manager today, and ${gm.name} is free to talk to anyone.`,
+      { teamId: this.userTeamId as string, salience: 72 })
+    chronicleEvent(this.chronicle, {
+      year: this.year, day: 0, kind: 'gmChange', teamIds: [this.userTeamId as string],
+      headline: `${gm.name} leaves ${this.userTeam.abbreviation} at the end of his contract`,
+      details: { window: 'offseason', change: 'dismissed' }, userInvolved: true,
+    })
+    this.gmJobMarket = this.buildGMOpenings(sortStandings([...this.standings.values()]))
+    countFire(this.cq, 'resigned', this.year)
+    return { ok: true, message: 'Your contract is over. The job market is open.' }
+  }
+
+  /** Awards night, a week from the draft: the offer is still sitting there. */
+  private remindOfExtension(): void {
+    const x = this.liveExtension()
+    if (!x) return
+    const owner = this.getTeamStaff(this.userTeamId as string).owner?.name ?? 'The owner'
+    this.pushNews('contract', 'Your own contract is still on the table',
+      `${owner} offered ${this.yearsWords(x.years)} at ${moneyWords(x.salary)} a season and has not had an answer. The draft is next, and the offer does not go past it. ${this.extensionIfLeft(x)}`,
+      { teamId: this.userTeamId as string, speaker: owner, salience: 86, action: { label: 'Answer the offer', screen: 'gmCareer' } })
+  }
+
+  private extensionIfLeft(x: GMExtensionOffer): string {
+    return x.kind === 'early'
+      ? 'Unanswered, it comes down and you work out the last year of your deal.'
+      : x.proveIt
+        ? 'Unanswered, that one year is your deal.'
+        : 'Unanswered, you stay one more year at your old salary.'
+  }
+
+  /** The draft is opening and the offer was never answered: the result, in writing. */
+  private settleExtensionDeadline(): void {
+    const x = this.liveExtension()
+    const c = this.cq.money.contract
+    this.cq.money.extension = null
+    if (!x || !c) return
+    const uid = this.userTeamId as string
+    const owner = this.getTeamStaff(uid).owner?.name ?? 'The owner'
+    const refs = { teamId: uid, salience: 80, action: { label: 'Your contract', screen: 'gmCareer' as const } }
+    if (x.kind === 'early') {
+      this.pushNews('contract', 'The board has taken its offer back',
+        `${owner} waited until the draft and heard nothing. You go into ${seasonLabel(this.year + 1)} on the last year of your deal, at ${moneyWords(c.salary)}. It comes up again after the season.`, refs)
+      return
+    }
+    const salary = x.proveIt ? x.salary : c.salary
+    signExtension(this.cq.money, this.year + 1, { salary, years: 1, clauses: c.clauses })
+    this.pushNews('contract', 'You stay on for one more year',
+      `You did not answer the board's offer before the draft, so your deal runs one more season at ${moneyWords(salary)}. Your clauses carry over. The board will sit down with you again next summer.`, refs)
   }
 
   private cqLastCoachGrade: { name: string; letter: string; inherited: number } | null = null
@@ -56320,6 +56526,8 @@ ${owner}`, {
     if (this.draftPending()) {
       out.push({ id: 'draft', label: 'The entry draft is on', count: 1, ifLeft: 'Nothing moves until every pick is in', anchor: 'draft' })
     }
+    const own = os.stage === 'awards' ? this.liveExtension() : null
+    if (own) out.push({ id: 'gmContract', label: 'Your own contract offer', count: 1, ifLeft: this.extensionIfLeft(own).replace(/\.$/, ''), anchor: 'gmCareer' })
     if (os.stage === 'resign') {
       if (this.offerSheets.length > 0) {
         out.push({ id: 'offerSheets', label: n(this.offerSheets.length, 'offer sheet on your player', 'offer sheets on your players'), count: this.offerSheets.length, ifLeft: 'Unmatched, he leaves for the draft picks', anchor: 'offerSheets' })
