@@ -781,7 +781,7 @@ import { roomPull, soreMen } from '@engine/league/roomTrust'
 import { readRoom } from './moodReasons'
 import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
 import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRoster as phoneWatchRoster, type PhoneMan, type PhoneWorld, type Voice as PhoneVoice } from '@engine/phone/scan'
-import { emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
+import { dayWords, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
 import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
 import { closeStale } from '@engine/phone/stale'
 import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
@@ -7085,6 +7085,16 @@ export class Career {
         break
       }
       case 'staff': add('record', record(st)); break
+      case 'family': {
+        const th = this.phone.threads.find((x) => x.id === threadId)
+        const c = th?.close ?? 60
+        add('close', c >= 75 ? 'Close' : c >= 50 ? 'Fine' : c >= 30 ? 'You should call more' : 'You barely talk')
+        const fav = id === 'nephew' && this.phone.favourite ? this.data.players.get(asPlayerId(this.phone.favourite)) : undefined
+        add('favourite', fav?.name)
+        const mine = th?.msgs.filter((m) => m.by === 'me').at(-1)
+        add('lastWrote', mine ? dayWords(mine.at.slice(0, 10)) : undefined)
+        break
+      }
     }
     // Your own words, if any of them were worth keeping.
     const said = this.phone.memory.filter((m) => m.threadId === threadId).slice(-2).reverse().map((m) => ({ text: m.said, on: m.on }))
