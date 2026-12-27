@@ -1458,6 +1458,9 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     this.impostors?.setPregame(p)
   }
 
+  /** The bowl's seats (arena art only): they stay when the people go home. */
+  get seatMesh(): THREE.InstancedMesh | null { return this.seats?.mesh ?? null }
+
   /** Seats in the club's colour, a shade deeper than its sweater. */
   private paintSeats(): void {
     if (!this.seats) return

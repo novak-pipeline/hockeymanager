@@ -759,6 +759,24 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'tradeTexts', thread: must().shopAround(req.playerId) }
     case 'getTradeTexts':
       return { id: req.id, type: 'tradeTexts', thread: must().getTradeTexts(req.teamId) }
+    case 'getPhone':
+      return { id: req.id, type: 'phone', phone: must().getPhone() }
+    case 'getPhoneThread':
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(req.threadId) }
+    case 'getPhoneBook':
+      return { id: req.id, type: 'phoneBook', book: must().getPhoneBook() }
+    case 'phoneAnswer':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneAnswer(req.talkId, req.optionId) }
+    case 'phoneStart':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneStart(req.threadId, req.story) }
+    case 'phoneCall':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneCall(req.talkId, req.act) }
+    case 'phoneRead': {
+      must().phoneRead(req.threadId)
+      return { id: req.id, type: 'phone', phone: must().getPhone() }
+    }
+    case 'setPhoneRules':
+      return { id: req.id, type: 'phone', phone: must().setPhoneRules(req.reach, req.agmTakesCalls) }
     case 'shopPlayer': {
       const r = must().shopPlayer(req.playerId)
       return { id: req.id, type: 'shopResult', count: r.count, message: r.message }

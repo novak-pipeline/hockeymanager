@@ -29,4 +29,27 @@ describe('the office over a real season', () => {
     expect(v2.items.map((i) => i.plaque)).toEqual(view.items.map((i) => i.plaque))
     expect(v2.slots).toEqual(view.slots)
   }, 600_000)
+
+  it('the paper prints only what the inbox already shows, and the sweater on the wall is the captain or a retired number', () => {
+    const data = generateLeague({ seed: 77 })
+    const team = data.league.teams[3]!
+    const career = new Career(data, 77, team)
+    let printed = 0
+    for (let i = 0; i < 40; i++) {
+      career.advance(1)
+      const v = career.getOfficeView()
+      expect(v.teamId).toBe(team)
+      if (v.paper) {
+        printed++
+        const mail = career.getInbox().items.find((n) => n.id === v.paper!.newsId)
+        expect(mail, v.paper.headline).toBeDefined()
+        expect(mail!.headline).toBe(v.paper.headline)
+        expect(v.paper.date <= career.getDashboard().date).toBe(true)
+      }
+      const club = data.teams.get(team)!
+      if (v.jersey?.why === 'captain') expect(v.jersey.playerId).toBe(club.captainId)
+      else if (v.jersey) expect(club.retiredNumbers?.at(-1)?.number).toBe(v.jersey.number)
+    }
+    expect(printed).toBeGreaterThan(0)
+  }, 300_000)
 })

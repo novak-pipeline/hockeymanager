@@ -1,0 +1,215 @@
+/**
+ * The phone (docs/PHONE.md): who wrote on the left, one conversation on the right.
+ * You answer with what is on the buttons, start a conversation from the phone book, take or
+ * return a call. The engine owns every word and every effect; this only draws them.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PhoneBookRow, PhoneConversation, PhoneListRow, PhoneView } from '@engine/phone/view'
+import { useClient, useScreenData } from '../hooks/useSim'
+import { useNav } from '../components/NavContext'
+import { PlayerFace } from '../components/PlayerFace'
+import { Icon } from '../components/primitives'
+import { Icons } from '../components/icons'
+import { openPhoneLink } from '../components/PhoneCallOverlay'
+import { bumpRefresh } from '../components/store'
+import { t, useT } from '../i18n'
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const day = (at: string): string => `${MONTHS[Number(at.slice(5, 7)) - 1] ?? ''} ${Number(at.slice(8, 10))}`
+/** How long he types before a reply that comes the same evening. */
+const TYPING_MS = 900
+
+type Filter = 'all' | 'waiting' | 'calls'
+
+export function PhoneScreen(): JSX.Element {
+  const client = useClient()
+  const nav = useNav()
+  useT()
+  const { data: phone } = useScreenData<PhoneView>(() => client.getPhone(), (r) => (r.type === 'phone' ? r.phone : null))
+  const [openId, setOpenId] = useState<string | null>(nav.params?.threadId ?? null)
+  const [thread, setThread] = useState<PhoneConversation | null>(null)
+  const [book, setBook] = useState<PhoneBookRow[] | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [find, setFind] = useState('')
+  const [typing, setTyping] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const endRef = useRef<HTMLDivElement>(null)
+
+  const rows = phone?.rows ?? []
+  // Nothing chosen: the man who is waiting, else the latest.
+  const wanted = openId ?? rows.find((r) => r.waiting || r.ringing)?.threadId ?? rows[0]?.threadId ?? null
+
+  const load = useCallback(async (id: string): Promise<void> => {
+    const r = await client.getPhoneThread(id)
+    if (r.type === 'phoneThread') setThread(r.thread)
+    const read = await client.phoneRead(id)
+    if (read.type === 'phone') bumpRefresh()
+  }, [client])
+  useEffect(() => { if (wanted) void load(wanted) }, [wanted, load])
+  useEffect(() => { const el = endRef.current; if (el) el.scrollTop = el.scrollHeight }, [thread, typing])
+  useEffect(() => {
+    if (typing === 0) return
+    const timer = window.setTimeout(() => setTyping(0), TYPING_MS)
+    return () => clearTimeout(timer)
+  }, [typing])
+
+  const open = (id: string): void => { setBook(null); setTyping(0); setOpenId(id) }
+  /** Show what came back, with his part held for a beat when he answers at once. */
+  const act = async (go: () => ReturnType<typeof client.getPhoneThread>, before: number): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    const r = await go()
+    if (r.type === 'phoneThread' && r.thread) {
+      const fresh = r.thread.msgs.slice(before)
+      const mine = fresh.findIndex((m) => m.by === 'me')
+      const his = fresh.length - (mine + 1)
+      setThread(r.thread)
+      setOpenId(r.thread.threadId)
+      setTyping(r.thread.medium === 'call' ? 0 : his)
+      await client.phoneRead(r.thread.threadId)
+      bumpRefresh()
+    }
+    setBusy(false)
+  }
+  const showBook = async (): Promise<void> => {
+    const r = await client.getPhoneBook()
+    if (r.type === 'phoneBook') { setBook(r.book); setFind('') }
+  }
+
+  const shown = useMemo(() => rows.filter((r) => filter === 'all' || (filter === 'waiting' ? !!(r.waiting || r.ringing) : r.last.startsWith(':') || !!r.ringing)), [rows, filter])
+  const inBook = useMemo(() => {
+    const q = find.trim().toLowerCase()
+    return (book ?? []).filter((b) => !q || `${b.name} ${b.sub}`.toLowerCase().includes(q))
+  }, [book, find])
+
+  return (
+    <div className="phone-screen" data-testid="phone-screen">
+      <aside className="phone-list">
+        <div className="phone-list-head">
+          <button className="btn btn-sm btn-primary" onClick={() => void showBook()}>{t('phone.new')}</button>
+          <div className="phone-filters" role="tablist">
+            {(['all', 'waiting', 'calls'] as const).map((f) => (
+              <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'phone-filter on' : 'phone-filter'} onClick={() => setFilter(f)}>
+                {t(`phone.filter.${f}`)}{f === 'waiting' && (phone?.waiting ?? 0) > 0 ? ` ${phone!.waiting}` : ''}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="phone-rows">
+          {shown.map((r) => <Row key={r.threadId} row={r} on={!book && r.threadId === wanted} onOpen={() => open(r.threadId)} />)}
+          {phone && shown.length === 0 && <div className="muted small" style={{ padding: 'var(--sp-4)' }}>{t(filter === 'all' ? 'phone.empty' : 'phone.emptyFilter')}</div>}
+        </div>
+        {phone && (
+          <div className="phone-rules">
+            <label>{t('phone.reach')}
+              <select value={phone.reach} onChange={(e) => void client.setPhoneRules(e.target.value as PhoneView['reach'], phone.agmTakesCalls).then(() => bumpRefresh())}>
+                {(['all', 'work', 'urgent'] as const).map((r) => <option key={r} value={r}>{t(`phone.reach.${r}`)}</option>)}
+              </select>
+            </label>
+            <label className="phone-check"><input type="checkbox" checked={phone.agmTakesCalls} onChange={(e) => void client.setPhoneRules(phone.reach, e.target.checked).then(() => bumpRefresh())} /> {t('phone.agmTakes')}</label>
+          </div>
+        )}
+      </aside>
+
+      {book ? (
+        <section className="phone-talk">
+          <header className="phone-head">
+            <div className="phone-strip-name">{t('phone.who')}</div>
+            <input className="phone-find" value={find} placeholder={t('phone.find')} onChange={(e) => setFind(e.target.value)} autoFocus />
+            <button className="btn btn-sm btn-ghost" onClick={() => setBook(null)}>{t('phone.back')}</button>
+          </header>
+          <div className="phone-book">
+            {inBook.map((b) => (
+              <div key={b.threadId} className="phone-book-row">
+                <PlayerFace faceId={b.faceId} name={b.name} size={34} />
+                <div className="phone-row-who"><div className="phone-row-name">{b.name}</div><div className="muted small">{b.sub}</div></div>
+                <div className="phone-book-topics">
+                  {b.topics.map((x) => <button key={x.story} className="btn btn-sm" disabled={busy} onClick={() => { setBook(null); void act(() => client.phoneStart(b.threadId, x.story), Number.MAX_SAFE_INTEGER) }}>{x.label}</button>)}
+                </div>
+              </div>
+            ))}
+            {inBook.length === 0 && <div className="muted small" style={{ padding: 'var(--sp-4)' }}>{t('phone.nobody')}</div>}
+          </div>
+        </section>
+      ) : thread ? (
+        <section className="phone-talk">
+          <header className="phone-head">
+            <PlayerFace faceId={thread.faceId} name={thread.name} size={40} />
+            <div className="phone-row-who">
+              <div className="phone-strip-name">{thread.name}</div>
+              <div className="muted small">{thread.sub}</div>
+            </div>
+            {thread.playerId && <button className="btn btn-sm btn-ghost" onClick={() => nav.navigate('player', { playerId: thread.playerId! })}>{t('phone.profile')}</button>}
+          </header>
+          <div ref={endRef} className="phone-msgs" aria-live="polite">
+            <Messages thread={thread} hold={typing} />
+          </div>
+          <footer className="phone-foot">
+            {typing > 0 ? null : thread.ringing ? (
+              <><span className="muted small">{t('phone.returnBy', { day: thread.until ?? '' })}</span>
+                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act(() => client.phoneCall(thread.talkId!, 'take'), thread.msgs.length)}><Icon size={14}><Icons.Phone /></Icon> {t('phone.callBack')}</button></>
+            ) : thread.options.length > 0 ? (
+              <>
+                <div className="phone-says">
+                  {thread.options.map((o) => <button key={o.id} className="phone-say" disabled={busy} onClick={() => void act(() => client.phoneAnswer(thread.talkId!, o.id), thread.msgs.length)}>{o.text}</button>)}
+                </div>
+                <span className="muted small">{t('phone.waitsUntil', { day: thread.until ?? '' })}</span>
+              </>
+            ) : thread.sent ? <span className="muted small">{t('phone.sent')}</span> : (
+              <>
+                {thread.link && <button className="btn btn-sm btn-primary" onClick={() => openPhoneLink(nav, thread.link!)}>{thread.link.label}</button>}
+                {thread.topics.map((x) => <button key={x.story} className="btn btn-sm" disabled={busy} onClick={() => void act(() => client.phoneStart(thread.threadId, x.story), thread.msgs.length)}>{x.label}</button>)}
+              </>
+            )}
+          </footer>
+        </section>
+      ) : (
+        <section className="phone-talk phone-talk-empty"><div className="muted">{t('phone.pick')}</div></section>
+      )}
+    </div>
+  )
+}
+
+function Row({ row, on, onOpen }: { row: PhoneListRow; on: boolean; onOpen: () => void }): JSX.Element {
+  const last = row.last === ':missed' ? t('phone.missed') : row.last === ':taken' ? t('phone.taken') : row.last === ':ring' ? t('phone.incoming') : row.last
+  return (
+    <button className={`phone-row${on ? ' on' : ''}${row.unread > 0 ? ' unread' : ''}`} onClick={onOpen}>
+      <PlayerFace faceId={row.faceId} name={row.name} size={36} />
+      <span className="phone-row-who">
+        <span className="phone-row-name">{row.name}<span className="phone-row-day">{day(row.at)}</span></span>
+        <span className="phone-row-last">{row.lastMine ? `${t('phone.you')}: ` : ''}{last}</span>
+        {(row.waiting || row.ringing) && <span className="phone-row-wait">{row.ringing ? t('phone.wantsCall') : t('phone.waits')}</span>}
+      </span>
+      {row.unread > 0 && <span className="phone-dot" aria-label={t('phone.unread')} />}
+    </button>
+  )
+}
+
+function Messages({ thread, hold }: { thread: PhoneConversation; hold: number }): JSX.Element {
+  const msgs = hold > 0 ? thread.msgs.slice(0, -hold) : thread.msgs
+  let lastDay = ''
+  let lastBy = ''
+  return (
+    <>
+      {msgs.map((m) => {
+        const d = day(m.at)
+        const stamp = d !== lastDay
+        const who = thread.role === 'group' && m.by !== 'me' && m.by !== lastBy && !m.note ? m.by : ''
+        lastDay = d
+        lastBy = m.by
+        return (
+          <div key={m.n}>
+            {stamp && <div className="phone-day">{d}</div>}
+            {m.call ? <div className={`phone-event${m.call === 'missed' ? ' missed' : ''}`}><Icon size={14}><Icons.Phone /></Icon> {t(m.call === 'missed' ? 'phone.missed' : 'phone.taken')} · {m.at.slice(11)}</div>
+              : m.note ? <div className="phone-event">{m.text}</div>
+              : <div className={m.by === 'me' ? 'phone-bubble-row me' : 'phone-bubble-row'}>
+                  {who && <div className="phone-by">{who}</div>}
+                  <div className="phone-bubble" title={m.at.slice(11)}>{m.text}</div>
+                </div>}
+          </div>
+        )
+      })}
+      {hold > 0 && <div className="phone-bubble-row"><div className="phone-bubble" aria-label={t('phone.typing', { name: thread.name })}>···</div></div>}
+    </>
+  )
+}

@@ -28,6 +28,8 @@
  */
 
 import { SKIN_TONES } from '../domain/skinTone'
+import { PUMP, pump } from './armDrive'
+import { elbowTurn } from './elbowWay'
 import { FollowSkeleton } from './follow'
 import { MIDDLE, type Build } from './build'
 import { sleeveDepth } from './sleeves'
@@ -1116,6 +1118,8 @@ export class AthleteRig {
   skatingLoad = 0
   readonly brakeSpring: [number, number] = [0, 0]
   crossBeat = 0
+  /** The same for his arms, a moment ahead: the hands lead the skate (armDrive.ts). */
+  armBeat = 0
   /** The skating core (motion/core.ts): its share of him this frame and where it has his hips off his spot (ft); the held stick hangs from them. */
   coreSeat = 0
   /** How far forward the core has his back (rad). */
@@ -2292,6 +2296,8 @@ export class AthleteRig {
     // the assembly in root space before IK so neither wrist trails the stick.
     const dt = this.eased ? this.frameDt : 0
     const seat = _rGm.copy(heel).addScaledVector(dir, L)
+    /** How far his swinging arms may take a glove back beside him (ft). */
+    let beside = 0
     if (both) {
       const shoulder = _rA.setFromMatrixPosition(B.upperarm_R.matrixWorld).applyMatrix4(_inv)
         .lerp(_rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv), 0.5)
@@ -2306,7 +2312,7 @@ export class AthleteRig {
         const reach = this.brake * (1 - pkW)
         seat.x += (-1.02 - 0.28 * drive + 0.98 * this.brake + 0.5 * reach - seat.x) * load * 0.96
         seat.y += (B.hips.position.y - 0.19 + 0.08 * drive - seat.y) * load
-        seat.z += (0.36 + drive * (0.4 + this.crossBeat * (0.20 - 0.12 * pkW)) + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
+        seat.z += (0.36 + drive * (0.4 + this.crossBeat * (0.20 - 0.12 * pkW) * (1 - Math.min(1, 3 * (this.habit?.swing ?? 0)))) + pkW * (0.63 * (1 - this.coast) ** 2 - 0.08 - 0.08 * this.coast) - 0.29 * this.brake - 0.22 * reach - seat.z) * load * 0.97
         seat.x += this.coreHip.x * this.coreSeat * load * 0.9
         seat.z += this.coreHip.z * this.coreSeat * load * 0.9
         const shoulders = this.coreTurn * this.coreSeat * load * 0.75 * (1 - pkW)
@@ -2336,7 +2342,19 @@ export class AthleteRig {
           turnV(seat, this.habit!.chest * Math.max(across, one))
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         }
-        const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0), 0.4 * up1, L)
+        // (his arms go with his push: armDrive.ts)
+        let lifts = 0
+        const swing = hb?.swing ? hb.swing * hb.w * (1 - pkW) * held : 0
+        if (swing && this.armBeat) {
+          const go = pump(swing, this.armBeat, hb!.swingOwn)
+          beside = go.beside
+          lifts = go.lift * drive
+          turnV(seat, go.turn)
+          seat.z -= go.back
+          turnV(bearing, go.shaft)
+          bearing.addScaledVector(up, -bearing.dot(up)).normalize()
+        }
+        const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0) - lifts, 0.4 * up1, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
         heel.lerp(bearing, load * (0.94 - (0.46 + 0.14 * this.brake) * pkW))
         if (this.coreSeat > 0) {
@@ -2500,7 +2518,12 @@ export class AthleteRig {
         // sweater. Keep both in front of the chest, sliding along the ice.
         const front = _rB.set(0, 0, 1).applyQuaternion(B.chest.getWorldQuaternion(_rQ0)).applyQuaternion(rootQi)
         const chest = _rC.setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(_inv)
-        const depth = Math.min(wrist.dot(front), lp.dot(front)) - chest.dot(front)
+        // (a glove his swing takes back beside him, wide of his trunk, is not in it: armDrive.ts)
+        const past = (h: THREE.Vector3): number => {
+          const d = h.dot(front) - chest.dot(front)
+          return beside ? d + beside * smooth(PUMP.wideFt[0], PUMP.wideFt[1], Math.hypot(h.x - chest.x, h.z - chest.z)) : d
+        }
+        const depth = Math.min(past(wrist), past(lp))
         const clearanceFt = 1.26 - this.skatingLoad * (0.54 + 0.02 * pkW - 0.46 * this.brake)
         if (depth < clearanceFt) {
           front.addScaledVector(up, -front.dot(up))
@@ -2876,14 +2899,6 @@ export class AthleteRig {
         const low = _fm.crossVectors(_rA.set(-1.22 + 0.19 * (1 - this.coast), -0.65 - 1.12 * (1 - this.coast), -1), w1)
         if (low.lengthSq() > 0.01) n1.lerp(low.normalize(), 0.86 * this.skatingLoad).normalize()
       }
-      const prev = this.lastPlane[h]
-      prev.addScaledVector(w1, -prev.dot(w1))
-      if (prev.lengthSq() > 1e-6) {
-        prev.normalize()
-        const turn = Math.atan2(_fm.crossVectors(prev, n1).dot(w1), prev.dot(n1))
-        const cap = 6 * this.frameDt
-        n1.copy(prev).applyAxisAngle(w1, Math.max(-cap, Math.min(cap, turn * (1 - Math.exp(-this.frameDt / 0.065)))))
-      }
       // The elbow runs on a circle about shoulder–wrist. Keep it outside
       // the tangent to the near corner of the chest without moving the grip.
       const chest = this.bones.chest
@@ -2893,11 +2908,21 @@ export class AthleteRig {
       const base = _rC.copy(S).sub(center).addScaledVector(w1, along).dot(out)
       const pole = _fm.crossVectors(out, w1)
       const span = hh * pole.length()
-      if (span > 1e-4) {
-        pole.normalize()
-        const angle = Math.atan2(_rB.crossVectors(pole, n1).dot(w1), pole.dot(n1))
-        const margin = h === 'L' ? 0.98 : 0.55
-        const limit = Math.acos(Math.max(-1, Math.min(1, (margin - base) / span)))
+      const held = span > 1e-4
+      if (held) pole.normalize()
+      const limit = held ? Math.acos(Math.max(-1, Math.min(1, ((h === 'L' ? 0.98 : 0.55) - base) / span))) : Math.PI
+      const about = (v: THREE.Vector3): number => Math.atan2(_rB.crossVectors(pole, v).dot(w1), pole.dot(v))
+      const prev = this.lastPlane[h]
+      prev.addScaledVector(w1, -prev.dot(w1))
+      if (prev.lengthSq() > 1e-6) {
+        prev.normalize()
+        // (elbowWay.ts: the short way may lead through his chest)
+        const turn = held ? elbowTurn(about(prev), about(n1), limit) : Math.atan2(_rB.crossVectors(prev, n1).dot(w1), prev.dot(n1))
+        const cap = 6 * this.frameDt
+        n1.copy(prev).applyAxisAngle(w1, Math.max(-cap, Math.min(cap, turn * (1 - Math.exp(-this.frameDt / 0.065)))))
+      }
+      if (held) {
+        const angle = about(n1)
         if (Math.abs(angle) > limit) n1.copy(pole).applyAxisAngle(w1, Math.sign(angle) * limit)
       }
       // Share extreme wrist bend with the elbow. Rotating its plane about

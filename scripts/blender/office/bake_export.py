@@ -2,7 +2,10 @@
 office.blend, render an equirect env map for real-time reflections, then export a GLB whose LM groups
 carry their lightmap in the emissive slot on TEXCOORD_1 (the viewer moves it to material.lightMap).
   blender -b K:/office-lab/office.blend -P bake_export.py -- [--samples N] [--res-scale 1.0] [--skip-bake]
-Outputs K:/office-lab/export/{office.glb, office_env.hdr, lm_*.png, manifest.json} and office_baked.blend."""
+Round 5: the room is baked twice, by day and in the evening (STATES), on the same lightmap UVs. The lightmaps, the room
+panorama and the light probes are files per state beside the GLB (lm_<state>_<GROUP>.webp, env_<state>.hdr,
+probes/<state>_<id>.hdr), so the game reads only the state it opens in; the GLB itself carries none.
+Outputs $OFFICE_LAB/export and office_baked.blend."""
 import bpy, math, json, sys, os, time
 import numpy as np
 from mathutils import Vector
@@ -12,12 +15,12 @@ def opt(k, d): return argv[argv.index(k) + 1] if k in argv else d
 SAMPLES = int(opt('--samples', '1024'))
 RS = float(opt('--res-scale', '1.0'))
 import os as _os; LAB = _os.environ.get('OFFICE_LAB', 'K:/office-lab').replace(chr(92), '/')
-OUT = f'{LAB}/export'
+OUT = f'{LAB}/export-r5' # (the items stay in export/: build_items.py)
 os.makedirs(OUT, exist_ok=True)
 # Round 4: with the decimated Poly Haven set dressing joined in, Blender's island packer collapsed the
 # whole PROPS lightmap to zero area and the group baked black (see the UV-area guard below); that set
 # dressing is now unbaked (bake '') and lit by the probes.
-GROUPS = {'SHELL': 4096, 'FURN': 4096, 'PROPS': 4096}
+GROUPS = {'SHELL': 3072, 'FURN': 3072, 'PROPS': 2048}
 import subprocess
 sc_clamp = 4.0
 
@@ -31,10 +34,33 @@ for dev in prefs.devices: dev.use = True
 sc.cycles.device = 'GPU'
 vl = bpy.context.view_layer
 
+# ---- the two states of the light: name -> factor on the energy the build gave each lamp (by name prefix), the sky's
+# energy and colour, the emissive strengths of the cove and the glow of the arena
+STATES = {
+    'day':     {'DL_': 0.42, 'DL_trophy': 0.8, 'DL_cred': 0.6, 'NicheLight': 0.85, 'WindowLight': 0.30, 'IceBounce': 0.30, 'Lamp_desk': 0.0, 'Sconce': 0.35, 'Lounge_pendant': 0.0,
+                'SkyLight': (330, (0.90, 0.95, 1.0)), 'cove': 5.0, 'arena': 0.35, 'sky': ((0.78, 0.88, 1.0), 4.5)},
+    'evening': {'DL_': 0.62, 'DL_trophy': 1.15, 'DL_cred': 1.0, 'NicheLight': 1.15, 'WindowLight': 1.0, 'IceBounce': 1.15, 'Lamp_desk': 1.3, 'Sconce': 1.4, 'Lounge_pendant': 1.7,
+                'SkyLight': (9, (0.45, 0.58, 1.0)), 'cove': 11.0, 'arena': 1.0, 'sky': ((0.10, 0.15, 0.32), 0.5)},
+}
+ENERGY0 = {o.name: o.data.energy for o in sc.objects if o.type == 'LIGHT'}
+def bsdf(m): return next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+MAT = {k: next((m for m in bpy.data.materials if m.name == k), None) for k in ('led_cove', 'ext_matte', 'arena_matte')}
+def light_state(name):
+    st = STATES[name]
+    for o in sc.objects:
+        if o.type != 'LIGHT': continue
+        if o.name == 'SkyLight':
+            o.data.energy, o.data.color = st['SkyLight']; continue
+        keys = [k for k in st if o.name.startswith(k)]
+        o.data.energy = ENERGY0[o.name] * (st[max(keys, key=len)] if keys else 1.0)
+    bsdf(MAT['led_cove']).inputs['Emission Strength'].default_value = st['cove']
+    bsdf(MAT['arena_matte']).inputs['Emission Strength'].default_value = st['arena']
+    b = bsdf(MAT['ext_matte']); b.inputs['Emission Color'].default_value = (*st['sky'][0], 1); b.inputs['Emission Strength'].default_value = st['sky'][1]
+
 def deselect():
     for o in sc.objects: o.select_set(False)
 
-manifest = {'groups': {}, **json.load(open(f'{LAB}/gen/office_cams.json'))}
+manifest = {'groups': {}, 'states': {s: {'scale': {}} for s in STATES}, **json.load(open(f'{LAB}/gen/office_cams.json'))}
 t0 = time.time()
 for G, res in GROUPS.items():
     res = int(res * RS)
@@ -88,10 +114,9 @@ for G, res in GROUPS.items():
     if uv_area < 0.02:
         raise RuntimeError(f'{G}: lightmap UV pack collapsed (area {uv_area:.2e}); split the group')
     # bake target
-    img = bpy.data.images.new(f'lmf_{G}', res, res, alpha=False, float_buffer=True)
     for m in me.materials:
         nt = m.node_tree
-        n = nt.nodes.new('ShaderNodeTexImage'); n.image = img; n.name = '__bake__'
+        n = nt.nodes.new('ShaderNodeTexImage'); n.name = '__bake__'
         nt.nodes.active = n
     sc.cycles.samples = SAMPLES
     sc.cycles.sample_clamp_indirect = sc_clamp
@@ -99,34 +124,42 @@ for G, res in GROUPS.items():
     sc.render.bake.use_pass_direct = True; sc.render.bake.use_pass_indirect = True; sc.render.bake.use_pass_color = False
     sc.render.bake.margin = 12; sc.render.bake.margin_type = 'EXTEND'
     deselect(); ob.select_set(True); vl.objects.active = ob
-    tb = time.time()
-    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=12, use_clear=True)
-    print(f'baked {G} {res}px in {time.time() - tb:.0f}s', flush=True)
-    img.filepath_raw = f'{OUT}/lm_{G}_raw.exr'; img.file_format = 'OPEN_EXR'; img.save()
-    if '--no-denoise' not in argv:
+    for ST in STATES:
+        light_state(ST)
+        # a fresh target each time: saving one turns it into a file image, which will not bake again once the file is gone
+        img = bpy.data.images.new(f'lmf_{ST}_{G}', res, res, alpha=False, float_buffer=True)
+        for m in me.materials: m.node_tree.nodes['__bake__'].image = img
+        tb = time.time()
+        bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=12, use_clear=True)
+        print(f'baked {ST} {G} {res}px in {time.time() - tb:.0f}s', flush=True)
+        img.filepath_raw = f'{OUT}/lm_{G}_raw.exr'; img.file_format = 'OPEN_EXR'; img.save()
         subprocess.run([bpy.app.binary_path, '-b', '--factory-startup', '-P', _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'denoise_lm.py'), '--',
                         f'{OUT}/lm_{G}_raw.exr', f'{OUT}/lm_{G}.exr'], check=True, capture_output=True)
-        dn = bpy.data.images.load(f'{OUT}/lm_{G}.exr')
+        dn = bpy.data.images.load(f'{OUT}/lm_{G}.exr', check_existing=False)
         px = np.empty(res * res * 4, dtype=np.float32); dn.pixels.foreach_get(px)
-    else:
-        px = np.empty(res * res * 4, dtype=np.float32); img.pixels.foreach_get(px)
-    px = px.reshape(res, res, 4)
-    rgb = px[..., :3]
-    lum = rgb.max(axis=2)
-    scale = float(max(np.percentile(lum[lum > 1e-5], 99.8), 1e-3)) if (lum > 1e-5).any() else 1.0
-    v = np.clip(rgb / scale, 0, 1)
-    srgb = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.power(v, 1 / 2.4) - 0.055)
-    out = np.ones((res, res, 4), dtype=np.float32); out[..., :3] = srgb
-    pimg = bpy.data.images.new(f'lm_{G}', res, res, alpha=False, float_buffer=False)
-    pimg.colorspace_settings.name = 'sRGB'
-    pimg.pixels.foreach_set(out.ravel())
-    pimg.filepath_raw = f'{OUT}/lm_{G}.png'; pimg.file_format = 'PNG'; pimg.save()
-    ob['lm_scale'] = scale
-    manifest['groups'][G] = {'res': res, 'scale': scale, 'materials': len(me.materials), 'hotspots': sorted(hot)}
+        bpy.data.images.remove(dn)
+        px = px.reshape(res, res, 4)
+        rgb = px[..., :3]
+        lum = rgb.max(axis=2)
+        scale = float(max(np.percentile(lum[lum > 1e-5], 99.7), 1e-3)) if (lum > 1e-5).any() else 1.0
+        v = np.clip(rgb / scale, 0, 1)
+        srgb = np.where(v <= 0.0031308, v * 12.92, 1.055 * np.power(v, 1 / 2.4) - 0.055)
+        out = np.ones((res, res, 4), dtype=np.float32); out[..., :3] = srgb
+        pimg = bpy.data.images.new(f'lm_{ST}_{G}', res, res, alpha=False, float_buffer=False)
+        pimg.colorspace_settings.name = 'sRGB'
+        pimg.pixels.foreach_set(out.ravel())
+        pimg.filepath_raw = f'{OUT}/lm_{ST}_{G}.webp'; pimg.file_format = 'WEBP'; pimg.save(quality=92)
+        bpy.data.images.remove(pimg)
+        for f_ in (f'{OUT}/lm_{G}_raw.exr', f'{OUT}/lm_{G}.exr'): _os.remove(f_)
+        manifest['states'][ST]['scale'][G] = scale
+        for m in me.materials: m.node_tree.nodes['__bake__'].image = None
+        bpy.data.images.remove(img)
+        print(f'{ST} {G}: scale {scale:.3f}', flush=True)
+    ob['lm_group'] = G
+    manifest['groups'][G] = {'res': res, 'materials': len(me.materials), 'hotspots': sorted(hot)}
     for m in me.materials:
         nt = m.node_tree
         nt.nodes.remove(nt.nodes['__bake__'])
-    print(f'{G}: scale {scale:.3f}', flush=True)
 
 # ---- equirect env for reflections (before the emissive hook-up, so lightmaps don't add light)
 cd = bpy.data.cameras.new('ENV'); cd.type = 'PANO'
@@ -137,46 +170,36 @@ except Exception:
 co = bpy.data.objects.new('ENV', cd); sc.collection.objects.link(co)
 co.location = (0.0, 0.2, 1.45); co.rotation_euler = (math.radians(90), 0, math.radians(-90))
 sc.camera = co
-sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 2048, 1024, 100
-sc.cycles.samples = 256
+sc.render.resolution_percentage = 100
 sc.render.image_settings.file_format = 'HDR'
-sc.render.filepath = f'{OUT}/office_env.hdr'
+sc.cycles.use_denoising = True
 vs = sc.view_settings.view_transform
 sc.view_settings.view_transform = 'Standard'
-bpy.ops.render.render(write_still=True)
-
-# ---- per-slot light probes: collectibles are added after the bake, so each slot gets a small
-# equirect of the baked room seen from where the item will stand (niche LEDs, the dark niche back,
-# the window). The viewer PMREMs each one and uses it as that item's envMap — diffuse and reflection
-# both come from the right place, so a puck in a niche sits in the niche's light, not mid-room's.
+# per-slot light probes: collectibles are added after the bake, so each slot gets a small equirect of the baked room
+# seen from where the item will stand (niche LEDs, the niche back, the window). The viewer PMREMs each one and uses it as
+# that item's envMap, so a puck in a niche sits in the niche's light, not mid-room's.
 os.makedirs(f'{OUT}/probes', exist_ok=True)
 PR = int(opt('--probe-res', '128'))
-sc.render.resolution_x, sc.render.resolution_y = PR, PR // 2
-sc.cycles.samples = int(opt('--probe-samples', '192'))
-sc.cycles.use_denoising = True
+home = tuple(co.location)
 tp = time.time()
-for pid, p in manifest.get('probes', {}).items():
-    co.location = tuple(p)
-    sc.render.filepath = f'{OUT}/probes/{pid}.hdr'
+for ST in STATES:
+    light_state(ST)
+    co.location = home
+    sc.render.resolution_x, sc.render.resolution_y = 1024, 512
+    sc.cycles.samples = 512
+    sc.render.filepath = f'{OUT}/env_{ST}.hdr'
     bpy.ops.render.render(write_still=True)
-print(f'probes: {len(manifest.get("probes", {}))} in {time.time() - tp:.0f}s', flush=True)
+    sc.render.resolution_x, sc.render.resolution_y = PR, PR // 2
+    sc.cycles.samples = int(opt('--probe-samples', '192'))
+    for pid, p in manifest.get('probes', {}).items():
+        co.location = tuple(p)
+        sc.render.filepath = f'{OUT}/probes/{ST}_{pid}.hdr'
+        bpy.ops.render.render(write_still=True)
+print(f'probes: {len(manifest.get("probes", {}))} x {len(STATES)} in {time.time() - tp:.0f}s', flush=True)
 sc.cycles.use_denoising = False
 sc.view_settings.view_transform = vs
 bpy.data.objects.remove(co)
 
-# ---- hook lightmaps into the emissive slot on UV 'LM'
-for G in manifest['groups']:
-    ob = bpy.data.objects[f'LM_{G}']
-    pimg = bpy.data.images[f'lm_{G}']
-    for m in ob.data.materials:
-        nt, lk = m.node_tree.nodes, m.node_tree.links
-        b = next(n for n in nt if n.type == 'BSDF_PRINCIPLED')
-        uv = nt.new('ShaderNodeUVMap'); uv.uv_map = 'LM'
-        t = nt.new('ShaderNodeTexImage'); t.image = pimg; t.interpolation = 'Linear'
-        lk.new(uv.outputs['UV'], t.inputs['Vector'])
-        lk.new(t.outputs['Color'], b.inputs['Emission Color'])
-        b.inputs['Emission Strength'].default_value = 1.0
-        m['lm'] = 1
 # keep cams in the manifest; the GLB export (lights/cameras dropped, WebP) is export_glb.py
 bpy.ops.wm.save_as_mainfile(filepath=f'{LAB}/office_baked.blend')
 json.dump(manifest, open(f'{OUT}/manifest.json', 'w'), indent=1)

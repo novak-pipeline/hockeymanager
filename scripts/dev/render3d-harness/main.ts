@@ -379,6 +379,7 @@ if (q.get('take') === '0') r.softTake = false
 if (q.get('load') === '0') r.loadWaits = false
 if (q.get('jams') === '0') r.jamMoves = false
 if (q.get('tips') === '0') r.tipMoves = false
+if (q.get('armswing') === '1') r.armSwing = true
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
 if (q.has('back')) { const [v, a, m] = q.get('back')!.split(',').map(Number); CARRY_BACK.ftS = v!; if (a) CARRY_BACK.ftS2 = a; if (m) CARRY_BACK.midS = m } // (?back=<ft/s>[,<ft/s2>,<s>]: how he drifts back from it)

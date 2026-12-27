@@ -491,6 +491,8 @@
 
 /* ── the loading screen (MatchLoading): the clubs' blades over the whole window, before there is a picture ── */
 .match-loading { position: fixed; inset: 0; z-index: 60; container-type: inline-size; background: radial-gradient(ellipse at 50% 38%, #141c2e, #05070c 72%); }
+/* (the Cup night lies over the shell, and its loading screen over that) */
+body:has(.cup-night) > .match-loading { z-index: 401; }
 .bc-loading {
   --bc-cond: 'Barlow Condensed', 'Inter', 'Segoe UI', sans-serif;
   --u: clamp(0.8px, 0.0781cqw, 2px);

@@ -1208,3 +1208,55 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — every career', () => {
     expect(men.length).toBeGreaterThan(0)
   }, 3_600_000)
 })
+
+/**
+ * The phone (docs/PHONE.md): one regular season day by day, every ring taken or
+ * let go in turn, texts answered with a rotating choice, and the GM writing
+ * first now and then. Volume per week, repeats, and the gates.
+ *
+ *   PA_RUN=1 PA_TAG=x npx vitest run src/engine/story/proseAudit.harness.test.ts --no-file-parallelism -t "the phone"
+ */
+describe.skipIf(!process.env.PA_RUN)('prose audit — the phone', () => {
+  it('measures a season of texts and calls', () => {
+    const { data, source } = loadLeague()
+    const c = new Career(data, SEED, data.league.teams[3]!) as any
+    const opened = new Map<string, { on: string; call: boolean; mine: boolean }>()
+    let n = 0
+    for (; n < 230 && c.phase === 'regularSeason'; n++) {
+      c.step()
+      for (const t of c.phone.talks) if (!opened.has(t.id)) opened.set(t.id, { on: c.todayISO(), call: t.medium === 'call', mine: false })
+      for (const r of c.getPhone().rings) c.phoneCall(r.talkId, n % 5 === 0 && !r.letGo ? 'letGo' : 'take')
+      for (const t of [...c.phone.talks]) for (let k = 0; k < 3 && t.state === 'mine' && n % 9 !== 0; k++) if (!c.phoneAnswer(t.id, t.options[(n + k * 2) % t.options.length].id)) break
+      if (n % 9 === 4) {
+        const book = c.getPhoneBook(); const row = book[(n * 7) % Math.max(1, book.length)]
+        if (row) { c.phoneStart(row.threadId, row.topics[0].story); for (const t of c.phone.talks) if (!opened.has(t.id)) opened.set(t.id, { on: c.todayISO(), call: false, mine: true }) }
+      }
+    }
+    const theirs = [...opened.values()].filter((o) => !o.mine)
+    const msgs = c.phone.threads.flatMap((t: any) => t.msgs.filter((m: any) => m.text && !m.note && !m.call).map((m: any) => ({ who: t.id.split(':')[0], from: m.by, text: m.text as string })))
+    const texts: string[] = msgs.map((m: any) => m.text)
+    const same = new Map<string, number>()
+    for (const t of texts) same.set(t, (same.get(t) ?? 0) + 1)
+    const sent = new Map<string, { n: number; sample: string }>()
+    for (const t of texts) for (const x of sentences(t)) { const k = skeleton(x); const p = sent.get(k); if (p) p.n++; else sent.set(k, { n: 1, sample: x }) }
+    const total = [...sent.values()].reduce((a, v) => a + v.n, 0)
+    const countRe = (re: RegExp): number => texts.reduce((a, t) => a + (t.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))?.length ?? 0), 0)
+    const gates: Array<[string, number]> = [
+      ...BANNED_TELLS.map(([label, re]) => [`tell: ${label}`, countRe(re)] as [string, number]),
+      ['bug: unfilled {slot}', countRe(/\{[a-zA-Z.]+\}/)], ['bug: undefined / NaN', countRe(/\bundefined\b|\bNaN\b|\[object/)], ['em-dash', countRe(/—/)],
+    ]
+    const weeks = Math.max(1, n / 7)
+    const L = [`# Prose audit (the phone) — ${source} · seed ${SEED} · ${n} days`, '',
+      `- others got in touch **${theirs.length}** times (${(theirs.length / weeks).toFixed(1)} a week), **${theirs.filter((o) => o.call).length}** of them calls; the GM started **${opened.size - theirs.length}**`,
+      `- messages **${texts.length}** (${(texts.length / weeks).toFixed(1)} a week, both sides), sentences **${total}**, distinct skeletons **${sent.size}**, repetition index **${(total / Math.max(1, sent.size)).toFixed(2)}**`,
+      `- the same message word for word more than twice: **${[...same.values()].filter((v) => v > 2).length}**`, '',
+      '| gate | hits |', '|---|---:|', ...gates.map(([g, k]) => `| ${g} | ${k} |`),
+      '', '## Most repeated sentences', '', '| n | sentence |', '|---:|---|', ...[...sent.values()].sort((a, b) => b.n - a.n).slice(0, 20).map((v) => `| ${v.n} | ${v.sample.replace(/\|/g, '\\|')} |`),
+      '', '## Every message', '', ...msgs.map((m: any) => `- \`${m.who}\` ${m.from === 'me' ? 'GM: ' : ''}${m.text}`)]
+    mkdirSync(OUT, { recursive: true })
+    writeFileSync(join(OUT, `prose-audit-phone-${process.env.PA_TAG ?? 'latest'}.md`), L.join('\n') + '\n')
+    console.log('\n' + L.slice(0, 50).join('\n'))
+    expect(theirs.length).toBeGreaterThan(0)
+    if (process.env.PA_STRICT) for (const [g, k] of gates) expect(k, g).toBe(0)
+  }, 3_600_000)
+})

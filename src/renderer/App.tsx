@@ -45,6 +45,7 @@ import { Notice } from './components/ui'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
+import { PhoneScreen } from './screens/PhoneScreen'
 import { MatchCenterScreen } from './screens/MatchCenterScreen'
 import { PlayerProfileScreen } from './screens/PlayerProfileScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
@@ -115,7 +116,7 @@ import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
 import { PackOpeningHost } from './components/cards/PackOpening'
 import { CardsScreen } from './screens/CardsScreen'
-import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
+import { officeArtStatus, officeUnavailableNote, loadOfficeArt, type OfficeArtStatus } from './lib/officeArt'
 import { t, useLanguage } from './i18n'
 import { preloadMatchModels } from '@render3d'
 import { CREATED } from '@render3d/opening'
@@ -615,7 +616,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
   /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
-   * away. `officeMounted` keeps the room warm for a minute after it is closed (no reload on a quick
+   * away. `officeMounted` keeps the room warm for three minutes after it is closed (no reload on a quick
    * return); `officePhone` releases the call overlay when the GM picks up in the office. */
   const [officeStatus, setOfficeStatus] = useState<OfficeArtStatus | null>(null)
   const [officeOpen, setOfficeOpen] = useState(false)
@@ -639,8 +640,10 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     setOfficeOpen(false)
     setOfficePhone(false)
     if (officeTimer.current !== null) clearTimeout(officeTimer.current)
-    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 60_000)
+    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 180_000)
   }, [])
+  // a game takes the graphics card for itself: the closed room is let go at once
+  useEffect(() => { if (watched && !officeOpen) setOfficeMounted(false) }, [watched, officeOpen])
 
   // The shell-level dashboard fetch feeds the top nav; it refetches on every
   // refresh bump like any screen. Errors here are non-fatal.
@@ -648,6 +651,13 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     () => client.getDashboard(),
     (r) => (r.type === 'dashboard' ? r.dashboard : null)
   )
+  // the office's files (35 MB) come off the disk while the GM reads the desk, not after the click
+  const officeInReach = officeStatus === 'ready' && !!dashboard
+  useEffect(() => {
+    if (!officeInReach) return
+    const t = window.setTimeout(() => { void loadOfficeArt().catch(() => undefined) }, 1500)
+    return () => clearTimeout(t)
+  }, [officeInReach])
   dashboardRef.current = dashboard ?? null
 
   // Press conferences (docs/MEDIA-BEAT.md): the modal polls the engine itself;
@@ -1750,6 +1760,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'phone':
+      return <PhoneScreen />
     case 'cards':
       return <CardsScreen />
     case 'mediaCircuit':

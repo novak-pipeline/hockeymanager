@@ -36,6 +36,8 @@ export type ScreenId =
   | 'preDraftMeeting'
   // News section
   | 'inbox'
+  /** The phone: a thread per person, calls, the phone book (docs/PHONE.md). */
+  | 'phone'
   // Team section
   | 'squad'
   | 'teamStats'
@@ -115,6 +117,7 @@ export type SectionId = 'frontOffice' | 'news' | 'team' | 'league'
 export function sectionOf(screen: ScreenId): SectionId {
   switch (screen) {
     case 'inbox':
+    case 'phone':
     case 'feed':
       return 'news'
     case 'squad':
@@ -179,6 +182,8 @@ export function sectionOf(screen: ScreenId): SectionId {
 }
 
 export interface NavParams {
+  /** Phone deep-link: open this person's thread. */
+  threadId?: string
   playerId?: string
   /** Team being browsed in the Team section. Absent = user's own club. */
   teamId?: string

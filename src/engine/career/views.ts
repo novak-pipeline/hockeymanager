@@ -832,6 +832,8 @@ export interface DashboardView {
   openingNight?: import('./openingNight').OpeningNightView
   /** Sealed card packs waiting to be opened (docs/CARD-PACKS.md). Absent = none. */
   cardPacks?: number
+  /** Threads on the phone with something new in them (docs/PHONE.md). Absent = none. */
+  phoneUnread?: number
   /** True when the owner has a pending directive awaiting the GM's response. */
   ownerRequestPending?: boolean
   /** An international tournament is on: its next games that matter to the GM
@@ -4607,6 +4609,8 @@ export interface CareerSnapshot {
   feudState?: import('@engine/league/feudArc').FeudState
   /** Off-ice storylines (docs/STORYLINES.md). Optional/additive: an old save starts with none. */
   storylines?: import('@engine/story/storylines').StorylineState
+  /** The phone: threads, open talks, what was said. Additive. */
+  phone?: import('@engine/phone/types').PhoneState
   /** The first-season mentor (docs/MENTOR.md). Optional/additive: absent = mentor off (old save). */
   mentor?: import('./mentor').MentorState
   /** The mods the career runs with (docs/WORKSHOP.md): its database mod plus the facepacks/kits running when it was saved. Stamped by the renderer at save time, compared on load. Optional/additive: absent = saved before mods were tracked. */
@@ -5423,6 +5427,13 @@ export interface OfficeView {
   puckCase?: string[]
   /** the club's banners in its arena's rafters (titles by season year, retired numbers), as on game night */
   rafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
+  /** the club, for the crest, the city through the street window and its weather. Additive. */
+  teamId?: string
+  city?: string
+  /** the sweater framed on the lounge wall: the newest retired number, else the captain's. Additive. */
+  jersey?: { number: number; name: string; why: 'retired' | 'captain'; playerId?: string }
+  /** the paper on the coffee table: the newest story on the desk about the club, as the GM's inbox carries it. Additive. */
+  paper?: { outlet: string; headline: string; newsId: string; date: string }
 }
 
 export interface SaveSlotInfo {
