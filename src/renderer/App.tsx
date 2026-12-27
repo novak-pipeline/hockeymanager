@@ -43,6 +43,7 @@ import { Notice } from './components/ui'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
+import { PhoneScreen } from './screens/PhoneScreen'
 import { MatchCenterScreen } from './screens/MatchCenterScreen'
 import { PlayerProfileScreen } from './screens/PlayerProfileScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
@@ -1744,6 +1745,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'phone':
+      return <PhoneScreen />
     case 'cards':
       return <CardsScreen />
     case 'mediaCircuit':

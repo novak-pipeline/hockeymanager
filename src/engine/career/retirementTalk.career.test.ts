@@ -25,7 +25,7 @@ beforeAll(() => {
 
 const summer = (): any => { const k = Career.fromSnapshot(JSON.parse(base)) as any; k.step(); return k }
 const talk = (k: any): any => k.interactions.find((i: any) => i.kind === 'retiring' && i.playerId === vet)
-const told = (k: any): boolean => [...k.news, ...(k.stagedNews ?? []).map((s: any) => s.item ?? s)].some((n: any) => n.playerId === vet && /retire|career|skates|hang/i.test(`${n.headline} ${n.body}`))
+const told = (k: any): boolean => [...k.news, ...(k.stagedNews ?? []).map((s: any) => s.item ?? s)].some((n: any) => n.playerId === vet && /retire|career|skates|hang|that's it for/i.test(`${n.headline} ${n.body}`))
 const toDraft = (k: any): void => { for (let i = 0; i < 6 && k.offseason.stage === 'awards'; i++) k.advanceOffseason() }
 
 describe('a retiring player tells the GM first', () => {

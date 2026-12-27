@@ -832,6 +832,8 @@ export interface DashboardView {
   openingNight?: import('./openingNight').OpeningNightView
   /** Sealed card packs waiting to be opened (docs/CARD-PACKS.md). Absent = none. */
   cardPacks?: number
+  /** Threads on the phone with something new in them (docs/PHONE.md). Absent = none. */
+  phoneUnread?: number
   /** True when the owner has a pending directive awaiting the GM's response. */
   ownerRequestPending?: boolean
   /** An international tournament is on: its next games that matter to the GM
@@ -4607,6 +4609,8 @@ export interface CareerSnapshot {
   feudState?: import('@engine/league/feudArc').FeudState
   /** Off-ice storylines (docs/STORYLINES.md). Optional/additive: an old save starts with none. */
   storylines?: import('@engine/story/storylines').StorylineState
+  /** The phone: threads, open talks, what was said. Additive. */
+  phone?: import('@engine/phone/types').PhoneState
   /** The first-season mentor (docs/MENTOR.md). Optional/additive: absent = mentor off (old save). */
   mentor?: import('./mentor').MentorState
   /** The mods the career runs with (docs/WORKSHOP.md): its database mod plus the facepacks/kits running when it was saved. Stamped by the renderer at save time, compared on load. Optional/additive: absent = saved before mods were tracked. */

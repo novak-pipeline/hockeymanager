@@ -23,7 +23,9 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { loadOfficeArt } from '../lib/officeArt'
 import { loadArenaArt } from '@render3d/arenaArt'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
+import { t } from '../i18n'
 import { pickCall } from '../lib/phoneCalls'
+import type { PhoneView } from '@engine/phone/view'
 import { readCallLog, seenSet } from './PhoneCallOverlay'
 import type { NavParams, ScreenId } from './NavContext'
 import { fmtDate } from './format'
@@ -78,7 +80,8 @@ export function OfficeHub(props: {
   const { data: trades } = useScreenData<TradesView>(() => client.getTrades(), (r) => (r.type === 'trades' ? r.trades : null))
   // the whiteboard on the door wall carries the club's current lines
   const { data: tactics } = useScreenData<TacticsView>(() => client.getTactics(), (r) => (r.type === 'tactics' ? r.tactics : null))
-  const call = useMemo(() => pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, seen: seenSet(), atTradeDesk: false }), [inbox, ownerReq, staff, trades])
+  const { data: phone } = useScreenData<PhoneView>(() => client.getPhone(), (r) => (r.type === 'phone' ? r.phone : null))
+  const call = useMemo(() => pickCall({ ownerReq: ownerReq ?? null, trades, inbox, staff, phone, seen: seenSet(), atTradeDesk: false }), [inbox, ownerReq, staff, trades, phone])
 
   const d = props.dashboard
   const meetingWaiting = !!(d?.boardMeetingPending || d?.reviewPending || d?.staffMeetingDue || d?.scoutMeetingDue)
@@ -302,7 +305,6 @@ export function OfficeHub(props: {
     { label: 'Scouts', who: d?.scoutMeetingDue ? 'The scouts have convened' : 'The scouting staff', screen: 'scoutMeeting', waiting: !!d?.scoutMeetingDue },
     { label: 'Agents', who: 'Contract talks', screen: 'negotiation', waiting: false },
   ]
-  const log = readCallLog()
 
   return (
     <div style={{ ...ROOT, opacity: props.active && !fading ? 1 : 0, pointerEvents: props.active ? 'auto' : 'none', visibility: props.active ? 'visible' : 'hidden' }} aria-label="The office" data-office-shot={shot}>
@@ -385,11 +387,12 @@ export function OfficeHub(props: {
           )}
           {panel === 'calls' && (
             <div className="office-panel office-panel-right">
-              <div className="office-kicker">The line is quiet</div>
-              {log.length === 0 && <div className="office-empty">No calls taken yet this career.</div>}
-              {log.map((c) => (
-                <div key={c.id + c.at} className="office-row"><span>{c.callerName} <span className="office-muted">· {c.callerRole}</span></span><span className="office-muted">{c.answered ? 'answered' : 'declined'}</span></div>
+              <div className="office-kicker">{t('nav.phone')}</div>
+              {(phone?.rows ?? []).length === 0 && <div className="office-empty">{t('phone.empty')}</div>}
+              {(phone?.rows ?? []).slice(0, 7).map((r) => (
+                <div key={r.threadId} className="office-row" style={{ cursor: 'pointer' }} onClick={() => go('phone', { threadId: r.threadId })}><span>{r.name} <span className="office-muted">· {r.sub}</span></span><span className="office-muted">{r.waiting || r.ringing ? t('phone.waits') : r.unread > 0 ? t('phone.unread') : ''}</span></div>
               ))}
+              <button className="office-btn" onClick={() => go('phone')}>{t('phone.open')}</button>
             </div>
           )}
           {panel === 'challenges' && (
