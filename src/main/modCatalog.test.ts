@@ -30,7 +30,7 @@ const manifest = (id: string, over: Record<string, unknown> = {}): string =>
 const db = (name = 'Fixture League'): string => JSON.stringify({
   formatVersion: 1, meta: { name, author: 'Fixture', season: '1987-88' },
   conferences: [{ name: 'East', divisions: [{ name: 'A', teams: [
-    { externalId: 'fx-1', city: 'Northport', nickname: 'Gulls', abbreviation: 'NPG', primary: '#111111', secondary: '#222222', players: [], affiliate: { externalId: 'fx-1a', primary: '#333333', secondary: '#444444' } },
+    { externalId: 'fx-1', city: 'Northport', nickname: 'Gulls', abbreviation: 'NPG', primary: '#3B2A5E', secondary: '#222222', players: [], affiliate: { externalId: 'fx-1a', primary: '#333333', secondary: '#444444' } },
     { externalId: 'fx-2', city: 'Southgate', nickname: 'Owls', abbreviation: 'SGO', primary: '#555555', secondary: '#666666', players: [] },
   ] }] }],
 })
@@ -110,7 +110,7 @@ describe('the example mods (examples/mod-examples)', () => {
     const db = applyKits(raw, [readKits(cat[1]!.folder.path)]) as { conferences: Array<{ divisions: Array<{ teams: Array<{ abbreviation: string; primary: string }> }> }> }
     expect(() => validateModDatabase(db)).not.toThrow()
     const teams = db.conferences.flatMap((c) => c.divisions.flatMap((d) => d.teams))
-    expect(teams.find((t) => t.abbreviation === 'NGL')!.primary).toBe('#111111')
+    expect(teams.find((t) => t.abbreviation === 'NGL')!.primary).toBe('#3B2A5E')
     expect(teams.find((t) => t.abbreviation === 'WPT')!.primary).toBe('#007A78')
     // Switch the league off and the kits mod is held back, saying why.
     const off = buildCatalog([new LocalFolderSource([dir])], { version: 1, disabled: ['lakeland-league'], order: [] }, '0.0.1')
