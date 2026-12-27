@@ -232,6 +232,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `facekey.js` (17) Reproduce the facepack filename convention exactly: <first>_<last>_<d>_<m>_<yyyy>.png — lowercase, spaces -> '_', accents decomposed and stripped,…
 - `faces.js` (91) Fill facepack gaps for the 2026-27 DB.
 - `fetch.js` (31) Polite caching fetcher for NHL public API.
+- `history2025.py` (101) Adds the 2025-26 season to careerHistory in the real-roster mod (one row a club, regular season, all leagues). · walk, club
 - `merge_truth.js` (61) —
 - `plan.js` (75) Decide, for every player in the world, where he belongs for 2026-27.
 - `pull_cw.js` (27) —
@@ -335,7 +336,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalie-beaten.mjs` (62) The beaten goalie after a goal, one row a goal: the reaction the game itself gives him, at the seconds the Director may show him.
 - `goalie-cam.mjs` (126) The goalie, watched: one stretch of play from behind his net, from in front of him, from the side or from the wide camera, as a sheet of frames and…
 - `goalie-drink.mjs` (83) The beaten goalie and his bottle, picture by picture at each net: from the camera the game itself has then, and close.
-- `goalie-gym.mjs` (41) Every goalie shape (src/render3d/goalie/shapes.ts) on the real goalie in his crease: front, his left, behind; one row a shape, with what each limb…
+- `goalie-gym.mjs` (42) Every goalie shape (src/render3d/goalie/shapes.ts) on the real goalie in his crease: front, his left, behind; one row a shape, with what each limb…
 - `goalie-knees.mjs` (41) How often a goalie turns far while he is down on his knees, from his plan (goalie/night.ts).
 - `goalie-pads.mjs` (31) How often a goalie's glove or blocker is inside his stiff leg pads over a whole game: both goalies posed straight from their planned night, every…
 - `goalie-scan.mjs` (34) The harness's own games (?seed=n) by what the goalies do in them, to find a moment to watch: every second save, two-pad stack, loose puck poked away…
@@ -439,6 +440,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/faces
 
 - `cast.py` (169) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · pick, tone_of, man, negative, master_prompt, age_prompt +1
+- `landmarks.py` (53) Measures a generated face: MediaPipe's 468 points on each picture, on the processor (a tenth of a second each). · points, main
 - `make-pool.py` (466) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +19
 - `pack.py` (139) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · lightness, skin_lightness, tone_of, look, export, sheet
 
@@ -618,7 +620,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (61176) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (61228) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -979,7 +981,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `intlStages.ts` (181) International tournaments, told over their real window (loop audit F18). · IntlBeat, INTL_LENGTH_DAYS, intlFormat, intlOpenBeat, intlQuartersBeat, intlSemisBeat +3
 - `juniorPathways.ts` (249) JUNIOR PATHWAYS — where a kid goes when junior is over. · PathwayMove, runJuniorPathways
 - `nationColors.ts` (63) NATIONAL TEAM COLOURS — fictional-by-default sweaters for the international game. · NationColors, nationColors, colorHex, colorsClash
-- `prospectChoice.ts` (297) WHERE HE PLAYS NEXT: a drafted kid picks his own programme each summer (work queue 11f). · ChoiceReason, ProgramOffer, ADVICE_WEIGHT, ProgramClub, collegeOffer, programClubs +6
+- `prospectChoice.ts` (311) WHERE HE PLAYS NEXT: a drafted kid picks his own programme each summer (work queue 11f). · ChoiceReason, ProgramOffer, ADVICE_WEIGHT, ProgramClub, collegeOffer, programClubs +6
 - `showcase.ts` (68) U18 TOURNAMENTS AS SCOUTING STOPS — how a draft-year kid's week at the U18 Worlds (April) or the Summer U18 Cup (August) moves the draft board. · U18_STOCK_RANGE, U18_EVENT_RANGE, u18LineGrade, u18StockFromRecord, combineU18Stock
 - `worldMoveProse.ts` (208) The words on players crossing between the NHL and the leagues around it: the agent's June call about an offer from home, the wire item when a man… · homeWarning, homeSigned, homeSignedYours, termWords, collegeOpen, collegeSigned +6
 - `worldSeason.ts` (273) OTHER LEAGUES THAT REMEMBER. · LeagueFormat, RESOLVE_ORDER, CHL_KEYS, MEMORIAL_CUP_ID, majorJuniorFinal, leagueFormat +7
@@ -1252,7 +1254,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `warmDraw.ts` (110) The first draw of everything, a piece at a time. · drawKind, kindsOf, texturesOf, materialsOf, programOf, driverIdle +1
 - `wayRound.ts` (88) Round other people, early. · OnIce, WAY_ROUND, wayRound, leaveStep, doorSpot
 - `wholeCoach.ts` (119) The coaches with the new head (docs/SKATER-REWORK.md): TODAY's man in a suit without his own head and hands, the bought skater's head and neck on… · HAIR, wholeCoach
-- `wholeGoalie.ts` (167) The new skater dressed as a goalie (docs/SKATER-REWORK.md): his head, sweater, pants and socks (wholeSkater.ts), let out for the padding under them,… · GOALIE_FIT, pick, Part, join, wholeGoalie, ease +1
+- `wholeGoalie.ts` (175) The new skater dressed as a goalie (docs/SKATER-REWORK.md): his head, sweater, pants and socks (wholeSkater.ts), let out for the padding under them,… · GOALIE_FIT, GOALIE_PANTS, pick, Part, join, wholeGoalie +2
 - `wholeSkater.ts` (282) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
 
 ## src/render3d/camera
@@ -1627,7 +1629,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NewCareerScreen.tsx` (187) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
 - `OffseasonScreen.tsx` (1142) — · OffseasonScreen
 - `PhoneScreen.tsx` (257) The phone (docs/PHONE.md): who wrote on the left, one conversation on the right. · PhoneScreen
-- `PlayerProfileScreen.tsx` (3062) Player Profile — tabbed FM-style view. · PlayerProfileScreen
+- `PlayerProfileScreen.tsx` (3068) Player Profile — tabbed FM-style view. · PlayerProfileScreen
 - `PlayoffStatsScreen.tsx` (194) PlayoffStatsScreen — the playoffs' own statistics (docs/PLAYOFFS.md §5): skaters (GP, G, A, P, +/-, PIM, PPG, SHG, GWG, OTG, SOG, ATOI) and goalies… · PlayoffStatsScreen
 - `PlayoffsScreen.tsx` (503) The Playoffs (docs/PLAYOFFS.md §4): one screen, no scroll. · PlayoffsScreen
 - `PreDraftMeetingScreen.tsx` (463) The pre-draft war room — the scouting year's big meeting, a week before the draft. · PreDraftMeetingScreen
