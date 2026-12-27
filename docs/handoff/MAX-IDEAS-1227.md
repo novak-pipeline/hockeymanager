@@ -24,9 +24,9 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - [ ] P3 "home opener of next season you'll raise your new banner"
 
 ## Cards
-- [ ] C2 "more polish / features for the card binder, curated sets players can collect towards completing, receiving rare bonus packs if they complete it."
-- [ ] C3 "More polish so the card packs look better, the card designs themselves already look really cool." Keep the designs.
-- [ ] C4 "any other cool ideas for card binder as well let me know". Max on the cards: "the card idea is spectacular, i won the cup this year in my
+- [x] (in the base) C2 "more polish / features for the card binder, curated sets players can collect towards completing, receiving rare bonus packs if they complete it."
+- [x] (in the base) C3 "More polish so the card packs look better, the card designs themselves already look really cool." Keep the designs.
+- [x] (in the base) C4 "any other cool ideas for card binder as well let me know". Max on the cards: "the card idea is spectacular, i won the cup this year in my
   save in 2030 and pulled the 1 of 1 card and it felt awesome, i think people will love it."
 
 ## Office, sound, look
@@ -46,3 +46,9 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - RUNNING: L1-L5 agent a1b84997; C1-C4 a9b71255; P1-P3 a9d19120; H1 a99bf146; S1 job 3 (a0707e84). Jobs 8 (hats) and 5 (cameras) are finishing theirs; jobs 9 and 10 run on.
 - NEXT, as these finish: T1 phone and texts · M2 fantasy draft, M4 what league rules lack, M3 promotion and relegation · O1 office · M1 custom jersey mods with O3 classic look · O2 sounds (plan and list of what is missing first; never played on this PC).
 - Merge each when green (chain.sh; engine changes also suite8.sh), then the normal game while Max's game is closed.
+
+## Card ideas for Max to pick from (C4, not built)
+A framed card on the Office wall · a rookie card packed away and opened again in ten years · players react to their own card, sign one if they like you ·
+a team photo card after a Cup with the whole roster on the back · "moment" cards from watched games with a still of the goal · a yearly guide with the ten
+biggest risers · another card look for each decade · a rival GM who collects and writes about his finds.
+For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whether 782 is right for a legend's Silver Holo.
