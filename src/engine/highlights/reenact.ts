@@ -186,6 +186,8 @@ export function reenact(
     const as = new TeamSim(a, resolve)
     hs.isHome = true
     if (want.kind === 'goal') (want.homeSide ? as : hs).goalieNight = RE_LEAKY_GOALIE
+    // Into an empty net: the end of the third, the other side a goal down, so their coach pulls his goalie as he would have.
+    if (want.kind === 'goal' && want.strength === 'en') (want.homeSide ? hs : as).goals = 1
     if (want.kind === 'goal' && want.pointShot) (want.homeSide ? hs : as).pointShooter = want.scorer
     // A power-play goal starts a man down for the other side; a shorthanded one a man down for the scorer's.
     if (want.kind === 'goal' && (want.strength === 'pp' || want.strength === 'sh')) {

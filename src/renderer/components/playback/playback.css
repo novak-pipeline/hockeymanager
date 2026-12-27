@@ -108,3 +108,13 @@
 .pb-volume .pb-pop { right: auto; left: 60px; width: 260px; }
 /* the element a highlight's renderer draws into (clipStage.ts), filling whatever view holds it */
 .clip-stage { position: absolute; inset: 0; overflow: hidden; }
+
+/* a clip in parts (reel.ts): the score in the corner, and the band that wipes from one goal to the next */
+.reel-bug { position: absolute; left: 2.2%; top: 3.5%; z-index: 4; display: flex; align-items: stretch; border-radius: 4px; overflow: hidden; pointer-events: none; font: 700 clamp(11px, 1.5vw, 17px)/1 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; }
+.reel-bug span { display: inline-flex; align-items: center; gap: 0.5em; padding: 0.4em 0.6em; }
+.reel-bug i { font-style: normal; }
+.reel-bug .c { background: #10141a; color: #fff; min-width: 4.6em; justify-content: center; }
+.reel-bug .w { background: #f2f4f7; color: #10141a; }
+.reel-wipe { position: absolute; top: -5%; bottom: -5%; left: 0; width: 150%; z-index: 5; pointer-events: none; transform: translateX(-110%) skewX(-14deg); }
+.reel-wipe.on { animation: reel-wipe 420ms linear; }
+@keyframes reel-wipe { from { transform: translateX(-110%) skewX(-14deg); } 45%, 58% { transform: translateX(-16%) skewX(-14deg); } to { transform: translateX(90%) skewX(-14deg); } }

@@ -77,9 +77,20 @@ describe('moments', () => {
     expect(findMoments(s, ctx({ homeGoals: 1, seasonGoalsBefore: () => 49 }))[0]).toMatchObject({ kind: 'fiftieth', number: 50 })
   })
 
-  it('never offers an empty-netter from a quick-simmed game (no honest tape)', () => {
-    const s: GameStream = [goal(1, 100, 'h1'), goal(1, 200, 'h1'), goal(3, 1190, 'h1', 'en')]
+  it('never offers an empty-netter from a quick-simmed game, but for the one that made a hat trick', () => {
+    const s: GameStream = [goal(1, 100, 'h1'), goal(3, 1100, 'h2', 'en'), goal(3, 1190, 'h1', 'en')]
     expect(findMoments(s, ctx({ homeGoals: 3 })).some((m) => m.strength === 'en')).toBe(false)
+    // (the clip is his whole night, and the end of the third is re-created with the net really empty: reenact.ts)
+    const hat: GameStream = [goal(1, 100, 'h1'), goal(1, 200, 'h1', 'pp', ['h2']), goal(2, 5, 'a1'), goal(3, 1190, 'h1', 'en')]
+    const m = findMoments(hat, ctx({ homeGoals: 3, awayGoals: 1 })).find((x) => x.kind === 'hatTrick')!
+    expect(m.goals!.map((g) => [g.n, g.period, g.t, g.strength, g.scoreAfter.home, g.scoreAfter.away])).toEqual([[1, 1, 100, 'ev', 1, 0], [2, 1, 200, 'pp', 2, 0], [3, 3, 1190, 'en', 3, 1]])
+  })
+
+  it('a hat trick keeps every goal he scored that night, a fourth too', () => {
+    const s: GameStream = [goal(1, 100, 'h1'), goal(1, 200, 'h1'), goal(2, 300, 'h1'), goal(3, 400, 'h1')]
+    const ms = findMoments(s, ctx({ homeGoals: 4 })).filter((m) => m.goals)
+    expect(ms).toHaveLength(1)
+    expect(ms[0]!.goals!.map((g) => g.n)).toEqual([1, 2, 3, 4])
   })
 
   it('a late save in a one-goal win, and the save that kept a shutout', () => {
@@ -328,7 +339,10 @@ describe('career', () => {
       expect(ids.length).toBeLessThanOrEqual(5)
       expect(t.body.split('\n')[1]).toMatch(new RegExp(`^${ids.length}\\. `))
     }
-    expect(pa.every((p) => p.authorId === 'reel' && (p.salience ?? 0) < 80)).toBe(true)
+    const reel = pa.filter((p) => p.authorId === 'reel')
+    expect(reel.every((p) => (p.salience ?? 0) < 80)).toBe(true)
+    // (since 2026-12-26 a player's or a club's own words about a hat trick bring its clip: nothing else of theirs does)
+    for (const p of pa) if (p.authorId !== 'reel') expect(a.getHighlightClip(p.highlight!.momentIds[0]!)!.parts!.length).toBeGreaterThan(3)
     // The re-creation search has a time budget and misses about three plays in a hundred (clipHit.harness.test.ts),
     // and those say there is no tape. So: nearly all of the posted ones open, and the first that does is followed below.
     const shown = pa.filter((p) => p.highlight!.kind === 'moment').slice(0, 20).map((p) => p.highlight!.momentIds[0]!)
