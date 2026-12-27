@@ -17256,6 +17256,13 @@ export class Career {
     return ahl.roster.some((r) => (r as string) === (id as string)) ? 1.08 : 1
   }
 
+  /** The night the pending playoff games are played. The NHL's rhythm on the calendar (Max, 2026-12-21: 'all of the
+   *  playoff games on back to back nights'): a series every other night, two clear days before game 1 of a round.
+   *  Every screen that names the next game asks here, so it never says tomorrow for a game two days off. */
+  private nextPlayoffDay(games: ReadonlyArray<{ gameNumber: number }>): number {
+    return this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+  }
+
   /** One playoff "day": every unfinished series in the round plays one game. */
   private playPlayoffDay(watchUser: boolean): WatchedGame | null | undefined {
     const po = this.playoffs
@@ -17271,9 +17278,7 @@ export class Career {
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
     const played = new Set<PlayerId>()
-    // The NHL's playoff rhythm on the calendar (Max, 2026-12-21: 'all of the playoff games on back to back nights'):
-    // a series every other night, and two clear days before game 1 of a round.
-    const day = this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+    const day = this.nextPlayoffDay(games)
     const beatOutcomes: GameOutcome[] = []
     const decidedTonight: PlayoffSeries[] = []
 
@@ -39479,7 +39484,7 @@ export class Career {
         (x) => x.homeTeamId === this.userTeamId || x.awayTeamId === this.userTeamId
       )
       if (!pending) return null
-      day = this.currentDay + 1
+      day = this.nextPlayoffDay(pendingGames(this.playoffs))
       home = pending.homeTeamId === this.userTeamId
       oppId = home ? pending.awayTeamId : pending.homeTeamId
       playoff = true
@@ -40661,9 +40666,10 @@ export class Career {
         const gi = gameIntensity(this.rivalriesState, this.userTeamId as string, opp.id as string)
         const os = this.standings.get(opp.id)
         const oppCoach = this.getTeamStaff(opp.id as string).headCoach
+        const nextDay = this.nextPlayoffDay(pendingGames(this.playoffs))
         nextGame = {
-          day: this.currentDay + 1,
-          date: dayToDateISO(this.year, this.currentDay + 1),
+          day: nextDay,
+          date: dayToDateISO(this.year, nextDay),
           opponentTeamId: opp.id as string,
           opponentName: opp.name,
           opponentAbbr: opp.abbreviation,
@@ -53831,7 +53837,7 @@ ${owner}`, {
       if (next) {
         const home = next.homeTeamId === uid
         const opp = this.data.teams.get(home ? next.awayTeamId : next.homeTeamId)
-        const day = this.currentDay + 1
+        const day = this.nextPlayoffDay(pendingGames(po))
         view.entries.push({
           kind: 'game', dateISO: dayToDateISO(this.year, day), day, gameId: `${next.seriesId}-g${next.gameNumber}`,
           opponentAbbr: opp?.abbreviation ?? '?', opponentName: `${opp?.name ?? '?'} · Game ${next.gameNumber}`, home,
