@@ -437,7 +437,7 @@ import { clubGamesInDays, scheduleSeasonLength, setGamesPerDay, setSeasonLength 
 import type { CareerRules } from '@data/careerRules'
 import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
 import { customOvertime, type OvertimeFormat } from '@engine/shared/rules'
-import { indexed, maxContract, setAskModifier, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
+import { indexed, maxContract, cupFade, cupLift, MAX_CUP_LIFT, setAskModifier, setCupLift, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
   buildSeasonReviewScene,
@@ -18946,10 +18946,20 @@ export class Career {
         // award for this season, so it shows as a trophy badge on his profile and
         // counts toward his career haul.
         if (champTeam) {
+          const run = [...this.playoffLinesAcc.values()].filter((l) => l.teamId === (champTeam.id as string))
+          const mvp = connSmythe([...this.playoffLinesAcc.values()], champTeam.id as string)?.winner.id
+          const clubGames = run.reduce((n, l) => Math.max(n, l.gp), 0)
+          const scorers = run.filter((l) => l.position !== 'G')
+            .sort((a, b) => (b.goals + b.assists) - (a.goals + a.assists) || b.goals - a.goals || (a.id < b.id ? -1 : 1)).map((l) => l.id)
           for (const id of champTeam.roster) {
             const pl = this.data.players.get(id)
             if (!pl) continue
+            const line = run.find((l) => l.id === (id as string))
             this.recordsState.awards.push({
+              ...(run.length > 0 ? { lift: cupLift({
+                games: line?.gp ?? 0, clubGames, points: line ? line.goals + line.assists : 0,
+                rankInClub: line ? scorers.indexOf(line.id) + 1 : 99, goalie: pl.position === 'G', mvp: mvp === (id as string),
+              }) } : {}),
               year: this.year,
               award: 'Stanley Cup',
               playerId: id as string,
@@ -31574,6 +31584,9 @@ export class Career {
     const agent = agentFor(player).name
     if (agentAskFactor(this.cq.identity.labels) > 1) out.push(`${agent}: "Your word hasn't held up with other players. We want the money guaranteed, and we want it in the deal."`)
     if (state.kind !== 'freeAgent' && (player.moraleMemory ?? []).some((m) => m.kind === 'keptPromise')) out.push(`${agent}: "He remembers you kept your word. He'll take a little less to stay."`)
+    const ring = this.cupLiftOf(player)
+    if (ring >= 0.05) out.push(`${agent}: "He was a big part of a championship team. That's in the number."`)
+    else if (ring >= 0.02) out.push(`${agent}: "He has won a championship. That's worth a little more than it was before he had."`)
     return out
   }
 
@@ -35726,11 +35739,13 @@ export class Career {
       // half the money and payrolls sag toward half the ceiling.
       league.economy.baseTalent = this.talentNow
       setAskModifier(null)
+      setCupLift(null)
       league.economy.priceShift = this.calibratePriceShift()
     }
     if (!(league.economy.baseTalent && league.economy.baseTalent > 0)) league.economy.baseTalent = this.talentNow
     setTalentShift(league.economy.priceShift + league.economy.baseTalent - this.talentNow)
     setAskModifier((p) => this.askPerformanceFactor(p))
+    setCupLift((p) => this.cupLiftOf(p))
     setRightsShare((p) => this.tradeRightsShare(p))
     // What he has shown counts in every value read (docs/VALUE.md §2).
     setProductionRead((p) => this.productionReads().get(p.id as string) ?? null)
@@ -35939,15 +35954,29 @@ export class Career {
       }
     }
     const pid = p.id as string
-    let cups = 0
     let honours = 0
     for (const a of this.recordsState.awards) {
-      if (a.playerId !== pid || a.year < this.year - 1) continue
-      if (a.award === 'Stanley Cup') cups++
-      else honours++
+      if (a.playerId !== pid || a.year < this.year - 1 || a.award === 'Stanley Cup') continue
+      honours++
     }
-    m *= 1 + Math.min(0.08, cups * 0.04) + Math.min(0.08, honours * 0.04)
+    m *= 1 + Math.min(0.08, honours * 0.04)
     return Math.max(0.85, Math.min(1.3, m))
+  }
+
+  /** What his Cups are still worth on his price (economy.ts `cupLift`), read off
+   *  the honours once a year. A Cup from an older save counts as a regular's. */
+  private cupLiftCache: { key: string; byPlayer: Map<string, number> } | null = null
+  private cupLiftOf(p: Player): number {
+    const key = `${this.year}|${this.recordsState.awards.length}`
+    if (this.cupLiftCache?.key !== key) {
+      const byPlayer = new Map<string, number>()
+      for (const a of this.recordsState.awards) {
+        if (a.award !== 'Stanley Cup' || a.year < this.year - 2) continue
+        byPlayer.set(a.playerId, Math.min(MAX_CUP_LIFT, (byPlayer.get(a.playerId) ?? 0) + (a.lift ?? 0.035) * cupFade(this.year - a.year)))
+      }
+      this.cupLiftCache = { key, byPlayer }
+    }
+    return this.cupLiftCache.byPlayer.get(p.id as string) ?? 0
   }
 
   /**
