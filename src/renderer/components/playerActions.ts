@@ -30,6 +30,8 @@ export type PlayerActionId =
   | 'askNtcWaive'
   | 'recall'
   | 'sendDown'
+  | 'sendLower'
+  | 'recallLower'
   | 'squadRole'
   | 'captain'
   | 'alternate'
@@ -262,6 +264,15 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
 
   /* ── roster ── */
   if (f?.onFarm) out.push({ id: 'recall', label: 'Call up to the big club', group: 'roster' })
+  // One level under the farm: down from the farm, and back up to it.
+  if (f?.lowerFarm) {
+    out.push(f.lowerFarm.there
+      ? { id: 'recallLower', label: 'Bring up to the farm', group: 'roster', hint: `He is with ${f.lowerFarm.club}` }
+      : {
+          id: 'sendLower', label: `Send to ${f.lowerFarm.club}`, group: 'roster',
+          ...(f.lowerFarm.open ? { hint: 'One level down, no waivers. He gets his games there and you can bring him back any day' } : { disabledReason: f.lowerFarm.reason ?? 'He can\'t go there today' }),
+        })
+  }
   if (f?.onNhlRoster) {
     out.push(f.juniorTicket
       // Under twenty and signed out of major junior: the farm is shut to him.

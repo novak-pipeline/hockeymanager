@@ -1424,6 +1424,18 @@ export class SimClient {
   }
 
   /** Assign an NHL player to the user's AHL affiliate. */
+  getLowerFarm(): Promise<WorkerResponse> {
+    return this.send({ type: 'getLowerFarm' })
+  }
+
+  sendLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'sendLower', playerId })
+  }
+
+  recallLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'recallLower', playerId })
+  }
+
   sendDown(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'sendDown', playerId })
   }
