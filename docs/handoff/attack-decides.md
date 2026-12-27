@@ -75,3 +75,28 @@ The point man's part alone (30 games, seeds 900-929): goals 3.03, shots on goal 
 - Back-door passes 1.9%: the far-post man is rarely there.
 - About 40% of the offsides are still the carrier skating in with a man ahead of him.
 - The misses across the rink have not been looked at one by one.
+
+## Round 2, the slot (27 December): NOT ready, misses its targets
+
+New rules: `SLOT_STEP` (one step or a pull, then the shot), `SLOT_LOOK.carryK` 2.2, `LATE_MAN` and `SLOT_MAN` (somebody has the late man, and
+somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 60 games, seeds 2500-2559, each played with the rules off and on
+(before the base's puck-slide and scrum fixes); * = outside noise.
+
+| | off | on | wanted |
+|---|---|---|---|
+| open chances in the box, shot | 51.3% | 62.2% * | clearly up |
+| carried out | 20.6% | 11.5% * | down |
+| open chances a game | 136 | 129 * | down |
+| slot shots a team | 18.9 | **20.7 *** | toward 12.3 |
+| shots on goal a team | 30.7 | **34.3 *** | 31.5 at most |
+| goals a team | 3.04 | 3.23 | 2.96 |
+| save % | 91.0 | 91.1 | hold |
+| back door, share of half-wall passes | 1.7% | 2.7% * | up |
+
+- Three quarters of the chances that used to be skated out are now shots, and only 5% fewer chances come. To hold 31.5 with 62% shot, the
+  chances have to fall to roughly 100 a game.
+- Sweeps of 12-18 games that did not bring slot shots under 19: markers noticing sooner, staying longer with a man after winning it, a wider
+  reach for the middle man, more room asked of a half-wall feed, heavier sticks in the lane. Batches of 12 swing by 2 slot shots a team: the
+  sweep that showed 115 chances a game did not hold up over 60.
+- `attackDecides.test.ts` fails on it: half wall to the slot 21.7% against its limit of 22%, and in the rules-off arm high looks shot 30.6%
+  against 28% (`carryK` stays on there). Limits left alone.
