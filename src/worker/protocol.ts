@@ -135,7 +135,7 @@ import type { OfficeView } from '@engine/career/views'
 export type { AchievementsView, AchievementViewRow, AchievementCategory } from '@engine/career/views'
 import type { AchievementsView } from '@engine/career/views'
 // Card packs (docs/CARD-PACKS.md) — additive.
-export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView, CardReportView } from '@engine/career/views'
+export type { CardBinderView, CardView, CardPackView, CardMissionView, CardSlotView, CardLineView, CardReportView } from '@engine/career/views'
 import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
@@ -392,6 +392,10 @@ export type WorkerRequestBody =
   | { type: 'getCardReport' }
   /** The GM looked at new cards (omit ids = all of them). */
   | { type: 'markCardsSeen'; cardIds?: string[] }
+  /** Chase one collection (null = let the printer pick). Answers with 'cards'. */
+  | { type: 'chaseCardSet'; setId: string | null }
+  /** The showcase page, in order. Answers with 'cards'. */
+  | { type: 'setCardShowcase'; cardIds: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
   | { type: 'getDevCamp' }
   | { type: 'getDevCampInvites' }

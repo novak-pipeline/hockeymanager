@@ -123,6 +123,8 @@ describe('opening', () => {
   it('fills in whatever an older save is missing', () => {
     const s = normalizeCards({ cards: [], packs: [], n: 4 }, 2030)
     expect(s).toMatchObject({ version: 1, n: 4, inserts: [], keys: [], missions: {}, startYear: 2030 })
+    const told = normalizeCards({ cards: [{ note: 'Al Man, Al Man broke the franchise record for career goals record (56), Oct 21, 2028.' }, { note: 'Al Man, 100th career goal, Dec 20, 2029.' }] as Card[] }, 2030)
+    expect(told.cards.map((c) => c.note)).toEqual(['Al Man broke the franchise record for career goals (56), Oct 21, 2028.', 'Al Man, 100th career goal, Dec 20, 2029.'])
   })
 })
 
@@ -328,6 +330,6 @@ describe('the words', () => {
       expect(t).not.toMatch(/undefined|NaN|\{|\}|\.\.|\bA [AEIO]| {2}/)
       expect(t).not.toMatch(/Stanley|Calder|\bNHL\b|1 assists|1 games/)
     }
-    expect(Object.keys(PACK_NAMES)).toHaveLength(10)
+    expect(Object.keys(PACK_NAMES)).toHaveLength(11)
   })
 })

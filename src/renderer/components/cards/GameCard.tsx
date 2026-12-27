@@ -6,7 +6,7 @@
  * printed finishes (CardFinish.tsx) go under any of them.
  */
 import { useCallback, useMemo, useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react'
-import type { CardPackView, CardView } from '../../../worker/protocol'
+import type { CardView } from '../../../worker/protocol'
 import { CrestView } from '../Crest'
 import { FinishLayers } from './CardFinish'
 import { CardPortrait } from './CardPortrait'
@@ -38,7 +38,7 @@ export function inkVars(colors: Colors | undefined): CSSProperties {
 
 const TIER_CLASS = ['t-bronze', 't-silver', 't-gold', 't-diamond'] as const
 /** The light a tier throws on the stage. */
-const TIER_GLOW = ['#d9995f', '#cfdeec', '#ffc94d', '#8be9ff'] as const
+export const TIER_GLOW = ['#d9995f', '#cfdeec', '#ffc94d', '#8be9ff'] as const
 const FINISH_GLOW = { holo: '#ff8fd0', prism: '#a9e9ff', gold: '#ffc21f', one: '#ff4a3d' } as const
 export function glowOf(c: Pick<CardView, 'tier' | 'print' | 'finish'>): string { return c.finish ? FINISH_GLOW[c.finish] : c.print === 'one' ? '#ff4a3d' : TIER_GLOW[c.tier] }
 
@@ -48,7 +48,7 @@ export function fmtValue(n: number): string { return n.toLocaleString('en-US') }
 const finishOf = (c: CardView): CardView['finish'] => c.finish ?? (c.print === 'one' ? 'one' : undefined)
 
 /** Tilt and light follow the pointer. Writes CSS variables on the element; no re-render. */
-function useTilt(on: boolean): { ref: RefObject<HTMLDivElement>; onPointerMove: (e: RPointerEvent) => void; onPointerLeave: () => void } {
+export function useTilt(on: boolean): { ref: RefObject<HTMLDivElement>; onPointerMove: (e: RPointerEvent) => void; onPointerLeave: () => void } {
   const ref = useRef<HTMLDivElement>(null)
   const onPointerMove = useCallback((e: RPointerEvent): void => {
     const el = ref.current
@@ -303,31 +303,6 @@ export function GameCard(props: { card: CardView; width?: number | string; tilt?
   return (
     <div ref={t.ref} className={`gc${fin ? ` fin f-${fin}` : ''}${fin && live ? ' live' : ''}`} style={style as CSSProperties} onPointerMove={t.onPointerMove} onPointerLeave={t.onPointerLeave}>
       <div className="gc-tilt">{back ? <CardBack card={card} /> : <CardFront card={card} />}</div>
-    </div>
-  )
-}
-
-/** The sealed pack. Two pieces (strip and body) share the same art so the tear lines up. */
-export function PackWrapper({ pack, width }: { pack: CardPackView; width: number }): JSX.Element {
-  const t = useTilt(true)
-  const gold = pack.theme === 'cup' || pack.theme === 'legends'
-  const half = (cls: string): JSX.Element => (
-    <div className={`pk-half ${cls}`}>
-      <div className="pk-art">
-        <svg viewBox="0 0 270 358" preserveAspectRatio="none" aria-hidden>
-          <circle cx="135" cy="125" r="86" /><circle cx="135" cy="125" r="62" />
-          <path className="fat" d="M-20 60 L290 8" /><path d="M0 125 H270" />
-        </svg>
-      </div>
-      <CrestView teamId={pack.teamId} abbr={pack.teamAbbr} colors={pack.colors} className="pk-crest" />
-      <div className="pk-name"><b className={pack.name.length > 12 ? 'long' : ''}>{pack.name}</b><span>{pack.seasonLabel}, five cards</span></div>
-      <div className="pk-foil" />
-    </div>
-  )
-  return (
-    <div ref={t.ref} className={`pk${gold ? ' pk-gold' : ''}`} style={{ ...inkVars(pack.colors), ['--pw' as string]: `${width}px` }} onPointerMove={t.onPointerMove} onPointerLeave={t.onPointerLeave}>
-      {half('pk-body')}
-      {half('pk-strip')}
     </div>
   )
 }

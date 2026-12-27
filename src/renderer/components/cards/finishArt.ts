@@ -8,6 +8,7 @@
  *  brush  – brushed metal, for Gold foil
  *  star*  – two fields of sparkle; a point twinkles where they meet
  *  paper  – old card stock, for legends
+ *  foil   – the creases in a wrapper (PackWrapper.tsx)
  */
 export const SHARD_GROUPS = 6
 
@@ -145,6 +146,36 @@ function paper(): void {
       g.strokeStyle = 'rgba(80,50,14,0.45)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x1 + 1.6, y1 + 1.2); g.lineTo(x2 + 1.6, y2 + 1.2); g.stroke()
     }
     publish('paper', c)
+  })
+}
+
+/** Creased foil: long folds everywhere, short puckers running in from the two crimped ends. Mid grey is flat. */
+export function ensureFoil(): void {
+  once('foil', () => {
+    const W = 400, H = 608
+    const [c, g] = sheet(W, H), r = seeded(607)
+    g.fillStyle = '#808080'
+    g.fillRect(0, 0, W, H)
+    const fold = (x: number, y: number, a: number, len: number, w: number, k: number): void => {
+      g.save()
+      g.translate(x, y)
+      g.rotate(a)
+      const lit = g.createLinearGradient(0, -w, 0, w)
+      const side = r() < 0.5 ? ['255,255,255', '0,0,0'] : ['0,0,0', '255,255,255']
+      lit.addColorStop(0, `rgba(${side[0]},0)`); lit.addColorStop(0.47, `rgba(${side[0]},${k})`)
+      lit.addColorStop(0.53, `rgba(${side[1]},${k})`); lit.addColorStop(1, `rgba(${side[1]},0)`)
+      g.fillStyle = lit
+      // a fold runs out to nothing at both ends
+      g.beginPath(); g.moveTo(-len / 2, 0); g.quadraticCurveTo(0, -w * 1.3, len / 2, 0); g.quadraticCurveTo(0, w * 1.3, -len / 2, 0); g.fill()
+      g.restore()
+    }
+    for (let i = 0; i < 46; i++) fold(r() * W, r() * H, r() * Math.PI, 120 + r() * 300, 14 + r() * 44, 0.1 + r() * 0.2)
+    for (let i = 0; i < 90; i++) fold(r() * W, r() * H, r() * Math.PI, 30 + r() * 110, 3 + r() * 10, 0.12 + r() * 0.26)
+    for (const end of [0, 1]) for (let i = 0; i < 60; i++) {
+      const len = 50 + r() * r() * 170
+      fold(r() * W, end ? H - 40 - len * 0.4 : 40 + len * 0.4, Math.PI / 2 + (r() - 0.5) * 0.3, len, 3 + r() * 8, 0.16 + r() * 0.3)
+    }
+    publish('foil', c)
   })
 }
 
