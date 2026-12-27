@@ -11,6 +11,7 @@
  * stops Continue — the week is an agenda on the dashboard, never a gate.
  */
 import { plural } from '@engine/story/prose'
+import { pointsPerGame } from '@engine/league/customRules'
 
 /* ───────────────────────── the practice load ───────────────────────── */
 
@@ -116,10 +117,10 @@ export function raceNumbers(args: {
 }): { magic?: number; tragic?: number } {
   const { inSpot, userPts, userGamesLeft, rivalPts, rivalGamesLeft } = args
   if (inSpot) {
-    const magic = rivalPts + 2 * rivalGamesLeft - userPts + 1
+    const magic = rivalPts + pointsPerGame() * rivalGamesLeft - userPts + 1
     return { magic: Math.max(0, magic) }
   }
-  const tragic = userPts + 2 * userGamesLeft - rivalPts + 1
+  const tragic = userPts + pointsPerGame() * userGamesLeft - rivalPts + 1
   return { tragic: Math.max(0, tragic) }
 }
 

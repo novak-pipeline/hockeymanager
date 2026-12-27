@@ -314,7 +314,7 @@ export function DashboardScreen(): JSX.Element {
                   <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="dash-series">
                     <span style={{ fontWeight: 700, fontSize: 15 }}>{d.nextGame.series.line}</span>
                     {d.nextGame.series.stakes && (
-                      <span className={`chip ${/Game 7|close it out/.test(d.nextGame.series.stakes) ? 'chip-danger' : 'chip-info'}`} style={{ fontSize: 11 }}>
+                      <span className={`chip ${/Game 7|deciding game|close it out/.test(d.nextGame.series.stakes) ? 'chip-danger' : 'chip-info'}`} style={{ fontSize: 11 }}>
                         {d.nextGame.series.stakes}
                       </span>
                     )}

@@ -241,7 +241,8 @@ export class FantasyDraft {
     }
   }
 
-  private capOf(id: TeamId): number { return this.data.teams.get(id)!.finances.salaryCap }
+  /** The real league's ceiling: a career with a bigger one keeps the difference as room, it does not draft it away. */
+  private capOf(id: TeamId): number { return this.data.teams.get(id)!.finances.salaryCap / ((this.data.league.careerRules?.capSize ?? 100) / 100) }
   private get userClub(): Club { return this.clubs.get(this.userTeamId as string)! }
 
   /* ── the pool ── */

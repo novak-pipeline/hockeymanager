@@ -19,6 +19,18 @@ export interface CareerRules {
   maxTerm?: 5 | 8
   /** Rounds in the entry draft. */
   draftRounds?: 4 | 5
+  /** What a result pays: 3-2-1-0, or two for any win and nothing for any loss. */
+  points?: 'threeTwoOne' | 'winOnly'
+  /** Playoff series: best of this many. */
+  series?: 5
+  /** The ceiling, in per cent of the real one. The floor and what players ask stay where the real cap puts them. */
+  capSize?: 120 | 150
+  /** The trade deadline: middle of January, or late March. */
+  deadline?: 'early' | 'late'
+  /** Men sent to the farm pass no waivers. */
+  waivers?: 'off'
+  /** No contract carries a no-trade or no-move clause. */
+  noTradeClauses?: 'off'
 }
 
 export type CareerRuleKey = keyof CareerRules
@@ -26,9 +38,15 @@ export type CareerRuleKey = keyof CareerRules
 /** Every choice besides the real rule, in the order the screen shows them. */
 export const CAREER_RULE_CHOICES = {
   games: [56, 70, 82],
+  points: ['threeTwoOne', 'winOnly'],
   overtime: ['tenMinutes', 'untilGoal'],
+  series: [5],
+  capSize: [120, 150],
   capGrowth: [0, 8],
   maxTerm: [5, 8],
+  noTradeClauses: ['off'],
+  waivers: ['off'],
+  deadline: ['early', 'late'],
   draftRounds: [4, 5],
 } as const satisfies { [K in CareerRuleKey]: ReadonlyArray<NonNullable<CareerRules[K]>> }
 
@@ -69,6 +87,12 @@ export function applyCareerRules(data: LeagueData, raw: unknown): void {
   league.careerRules = rules
   if (rules.maxTerm !== undefined) {
     league.ownContractRules = { ...league.ownContractRules, maxTermOwnClub: rules.maxTerm, maxTermFreeAgent: rules.maxTerm - 1 }
+  }
+  if (rules.capSize !== undefined) {
+    for (const id of league.teams) {
+      const f = data.teams.get(id)!.finances
+      f.salaryCap = Math.round((f.salaryCap * rules.capSize) / 100 / 100_000) * 100_000
+    }
   }
   if (rules.games !== undefined) {
     league.gamesPerSeason = rules.games

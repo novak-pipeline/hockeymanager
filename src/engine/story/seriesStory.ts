@@ -17,6 +17,7 @@
 import type { ContentCtx, ContentUse, ContentVariant } from './contentEngine'
 import { renderTemplate } from './contentEngine'
 import { writeBeat } from './beatWriter'
+import { seriesLength } from '@engine/league/customRules'
 import { pickStable, withArticle } from './prose'
 
 /* ────────────────────────────── facts ────────────────────────────── */
@@ -161,7 +162,7 @@ export function stakesLabel(f: SeriesFacts): string {
   const n = s.next.n
   switch (s.next.stakes) {
     case 'opener': return 'Game 1'
-    case 'game7': return 'Game 7'
+    case 'game7': return f.toWin === 4 ? 'Game 7' : `Game ${n} · deciding game`
     case 'elimination': {
       const alive = clubOf(f, s.next.facingElimination!)
       const lead = otherOf(f, alive.id)
@@ -301,6 +302,25 @@ const STATE_POOL: ContentVariant[] = [
   { id: 'ss.t33.c', conditions: { w: 3, l: 3 }, text: `Three each. One game for the series.` },
 ]
 
+/** The same for a series that is not a best of seven: what the lead means, not how many are left. */
+const SHORT_STATE_POOL: ContentVariant[] = [
+  { id: 'sz.up.a', conditions: { at: 'up' }, text: `The {us} lead the series {w}-{l}.` },
+  { id: 'sz.up.b', conditions: { at: 'up' }, text: `{w}-{l} {us} in a best of five.` },
+  { id: 'sz.up.c', conditions: { at: 'up' }, text: `The {us} are ahead, {w}-{l}, and a best of five doesn't leave the {them} long.` },
+  { id: 'sz.dn.a', conditions: { at: 'down' }, text: `The {them} lead the series {l}-{w}.` },
+  { id: 'sz.dn.b', conditions: { at: 'down' }, text: `Down {l}-{w} in a best of five. The next one matters more than it would in a longer series.` },
+  { id: 'sz.dn.c', conditions: { at: 'down' }, text: `{l}-{w} for the {them}, and the {us} are short of time.` },
+  { id: 'sz.lv.a', conditions: { at: 'level' }, text: `Series tied {w}-{l}.` },
+  { id: 'sz.lv.b', conditions: { at: 'level' }, text: `A game each, and a best of three from here.` },
+  { id: 'sz.lv.c', conditions: { at: 'level' }, text: `The {us} and the {them} are level at {w}-{l}.` },
+  { id: 'sz.can.a', conditions: { at: 'close' }, text: `The {us} lead {w}-{l}, one win from {prize}.` },
+  { id: 'sz.can.b', conditions: { at: 'close' }, text: `{w}-{l} {us}. The {them} are facing elimination.` },
+  { id: 'sz.can.c', conditions: { at: 'close' }, text: `One more. The {us} can finish it next game.` },
+  { id: 'sz.out.a', conditions: { at: 'edge' }, text: `Down {l}-{w}. Lose again and it is over.` },
+  { id: 'sz.out.b', conditions: { at: 'edge' }, text: `The {them} lead {l}-{w}. The next game is an elimination game.` },
+  { id: 'sz.out.c', conditions: { at: 'edge' }, text: `{l}-{w} to the {them}, and the season on the line next time out.` },
+]
+
 const NOTE_POOL: ContentVariant[] = [
   /* ── the comeback ── */
   { id: 'sn.cb.a', conditions: { kind: 'comeback' }, text: `The {club} were down 3-1 in this series. They are not now.` },
@@ -341,6 +361,9 @@ const NEXT_POOL: ContentVariant[] = [
   { id: 'sx.g7.a', conditions: { stakes: 'game7' }, text: `3-3. Game 7 is {where}.` },
   { id: 'sx.g7.b', conditions: { stakes: 'game7' }, text: `Tied 3-3: one game for the series, {where}.` },
   { id: 'sx.g7.c', conditions: { stakes: 'game7' }, text: `Three games each. It comes down to Game 7, {where}.` },
+  { id: 'sx.g5.a', conditions: { stakes: 'game5' }, text: `Tied {w}-{l}. Game {n} is {where}, and it settles the series.` },
+  { id: 'sx.g5.b', conditions: { stakes: 'game5' }, text: `{w}-{l}: one game for the series, {where}.` },
+  { id: 'sx.g5.c', conditions: { stakes: 'game5' }, text: `It comes down to Game {n}, {where}.` },
 ]
 
 /** A series decided: the write-up ({w} winner, {l} loser, {games}, {len}). */
@@ -357,6 +380,13 @@ const DECIDED_POOL: ContentVariant[] = [
   { id: 'sd.g7.a', conditions: { game7: true }, text: `{w} win Game 7 against {l}`, text2: `Seven games, and {w} won the last one {score}.` },
   { id: 'sd.g7.b', conditions: { game7: true }, text: `{l} go out in seven`, text2: `{w} took Game 7 {score} and the series 4-3.` },
   { id: 'sd.g7.c', conditions: { game7: true }, text: `It took seven, but {w} are through`, text2: `{w} beat {l} {score} in Game 7.` },
+  /* the last game of a shorter series */
+  { id: 'sd.g5.a', conditions: { decider: true }, text: `{w} win the deciding game against {l}`, text2: `The series went all {lenWord} games, and {w} took the last one {score}.` },
+  { id: 'sd.g5.b', conditions: { decider: true }, text: `{l} go out in {lenWord}`, text2: `{w} won Game {len} {score} and the series {games}.` },
+  { id: 'sd.g5.c', conditions: { decider: true }, text: `It took all {lenWord}, but {w} are through`, text2: `{w} beat {l} {score} in Game {len}.` },
+  { id: 'sd.s3.a', conditions: { shortSweep: true }, text: `{w} sweep {l}`, text2: `{games}. {l} did not lead the series at any point.` },
+  { id: 'sd.s3.b', conditions: { shortSweep: true }, text: `{l} swept out by {w}`, text2: `{w} closed it out {score} in Game {len}.` },
+  { id: 'sd.s3.c', conditions: { shortSweep: true }, text: `{w} need only {lenWord} games`, text2: `{w} finished {l} off {score} to complete the sweep.` },
   /* sweep */
   { id: 'sd.sw.a', conditions: { sweep: true }, text: `{w} sweep {l}`, text2: `Four games, four wins. {l} did not lead the series at any point.` },
   { id: 'sd.sw.b', conditions: { sweep: true }, text: `Four straight for {w}`, text2: `{w} finished {l} off {score} to complete the sweep.` },
@@ -416,7 +446,10 @@ export function writeSeriesGameNote(f: SeriesFacts, usId: string, nr: NoRepeat |
   const game7 = !s.finished && s.next.stakes === 'game7'
   if (game7) {
     const where = s.next.homeId === usId ? 'at home' : `in ${them.short}`
-    parts.push(pickNote(NEXT_POOL, { stakes: 'game7' }, { us: us.name, them: them.name, n: String(s.next.n), where }, `nx|${key}`, nr))
+    parts.push(pickNote(NEXT_POOL, { stakes: f.toWin === 4 ? 'game7' : 'game5' }, { us: us.name, them: them.name, n: String(s.next.n), where, w: String(w), l: String(l) }, `nx|${key}`, nr))
+  } else if (!s.finished && f.toWin !== 4) {
+    const at = w === f.toWin - 1 ? 'close' : l === f.toWin - 1 ? 'edge' : w === l ? 'level' : w > l ? 'up' : 'down'
+    parts.push(pickNote(SHORT_STATE_POOL, { at }, { us: us.name, them: them.name, w: String(w), l: String(l), prize: f.final ? 'the Cup' : 'the next round' }, `st|${key}`, nr))
   } else if (!s.finished) {
     // The state lines already carry a chance to close or an elimination game.
     parts.push(pickNote(STATE_POOL, { w, l }, { us: us.name, them: them.name, prize: f.final ? 'the Cup' : 'the next round' }, `st|${key}`, nr))
@@ -443,6 +476,8 @@ export function writeSeriesDecided(f: SeriesFacts, nr: NoRepeat | null): { headl
   if (s.comebackId === w.id) ctx.comeback = true
   else if (s.played === 7 && last.ot && lastOt) { ctx.game7 = true; ctx.ot = true }
   else if (s.played === 7) ctx.game7 = true
+  else if (f.toWin !== 4 && lo === f.toWin - 1) ctx.decider = true
+  else if (lo === 0 && f.toWin !== 4) ctx.shortSweep = true
   else if (lo === 0) ctx.sweep = true
   else if (w.seed - l.seed >= 4 && f.round === 1) ctx.upset = true
   const slots: Record<string, string> = {
@@ -451,7 +486,7 @@ export function writeSeriesDecided(f: SeriesFacts, nr: NoRepeat | null): { headl
     wSeed: ordinal(w.seed), lSeed: ordinal(l.seed),
   }
   const key = `sd|${f.seriesId}`
-  const kind = ctx.comeback ? 'comeback' : ctx.game7 ? 'game7' : ctx.sweep ? 'sweep' : ctx.upset ? 'upset' : 'plain'
+  const kind = ctx.comeback ? 'comeback' : ctx.game7 || ctx.decider ? 'game7' : ctx.sweep || ctx.shortSweep ? 'sweep' : ctx.upset ? 'upset' : 'plain'
   if (nr) {
     const b = writeBeat({ pool: DECIDED_POOL, ctx, slots, key, ledger: nr.ledger, year: nr.year, day: nr.day })
     return b ? { headline: b.headline, body: b.body, kind } : null
@@ -526,7 +561,7 @@ export function previewPick(p: PreviewFacts): { pundit: { usWin: boolean; len: n
   const edge = (ppg(p.us) - ppg(p.them)) * 2.2 + (gd(p.us) - gd(p.them)) * 0.6 + gEdge * 12 + (p.us.seed < p.them.seed ? 0.05 : -0.05)
   const usPct = Math.max(0.2, Math.min(0.8, 0.5 + edge * 0.35))
   const strength = Math.abs(usPct - 0.5)
-  const len = strength > 0.2 ? 5 : strength > 0.1 ? 6 : 7
+  const len = seriesLength() - (strength > 0.2 ? 2 : strength > 0.1 ? 1 : 0)
   return { pundit: { usWin: usPct >= 0.5, len }, modelPct: Math.round(usPct * 100) }
 }
 

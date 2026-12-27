@@ -64,7 +64,7 @@ export function detectGameStory(inp: GameStoryInput): GameStoryBeat | null {
     return {
       kind: 'comeback', deficit: maxDeficit, lead: maxLead,
       headline: `Comeback! Down ${maxDeficit}, your club storms back to win`,
-      body: `Trailing by ${maxDeficit}, the club dug in and rallied all the way back for the two points.`,
+      body: `Trailing by ${maxDeficit}, the club dug in and rallied all the way back to win it.`,
     }
   }
 
@@ -83,7 +83,7 @@ export function detectGameStory(inp: GameStoryInput): GameStoryBeat | null {
     return {
       kind: 'goalieRobbery', deficit: maxDeficit, lead: maxLead,
       headline: `${g.name} stole it — ${g.saves} saves`,
-      body: `Under siege all night, ${g.name} turned aside ${g.saves} of ${g.shotsAgainst} shots to steal the two points.`,
+      body: `Under siege all night, ${g.name} turned aside ${g.saves} of ${g.shotsAgainst} shots to steal the win.`,
     }
   }
 

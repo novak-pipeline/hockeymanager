@@ -17,8 +17,8 @@ export interface SeasonSimResult {
   gamesPlayed: number
 }
 
-const WIN_POINTS = 2
-const OTL_POINTS = 1
+/** What the real league pays; a career's own table hands in its own (src/engine/league/customRules.ts). */
+const REAL_POINTS = { win: 2, extraWin: 2, extraLoss: 1 }
 
 function freshStanding(teamId: TeamId): Standing {
   return {
@@ -36,7 +36,8 @@ function freshStanding(teamId: TeamId): Standing {
 
 function applyResult(
   standings: Map<TeamId, Standing>,
-  res: GameOutcome
+  res: GameOutcome,
+  pays: { win: number; extraWin: number; extraLoss: number } = REAL_POINTS,
 ): void {
   const home = standings.get(res.homeTeamId)!
   const away = standings.get(res.awayTeamId)!
@@ -54,21 +55,21 @@ function applyResult(
   const rowWin = res.decidedBy !== 'shootout'
   if (homeWon) {
     home.wins++
-    home.points += WIN_POINTS
+    home.points += extra ? pays.extraWin : pays.win
     if (rowWin) home.regulationOtWins++
     if (extra) {
       away.overtimeLosses++
-      away.points += OTL_POINTS
+      away.points += pays.extraLoss
     } else {
       away.losses++
     }
   } else {
     away.wins++
-    away.points += WIN_POINTS
+    away.points += extra ? pays.extraWin : pays.win
     if (rowWin) away.regulationOtWins++
     if (extra) {
       home.overtimeLosses++
-      home.points += OTL_POINTS
+      home.points += pays.extraLoss
     } else {
       home.losses++
     }

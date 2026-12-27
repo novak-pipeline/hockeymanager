@@ -21,6 +21,7 @@
 
 import type { Rng } from '@engine/shared/rng'
 import type { NewsCategory } from '@domain/news'
+import { pointsShare } from './customRules'
 
 /* ────────────────────────── types ────────────────────────── */
 
@@ -137,7 +138,7 @@ export function updatePressure(args: {
 
   state.lastCheckGames = gamesPlayed
 
-  const actualPct = points / (gamesPlayed * 2)
+  const actualPct = pointsShare(points, gamesPlayed)
   const expectedPct = expectedPointsPct(targetRank, n)
   const paceGap = actualPct - expectedPct // ±0.15 is a huge miss either way
 

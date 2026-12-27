@@ -398,7 +398,7 @@ export function SimView(props: {
         <Icon size={16}><Icons.Result /></Icon>
         {done ? (
           <>
-            <span className="sim-status-lead">{userWon ? 'Two points.' : 'That one got away.'}</span>
+            <span className="sim-status-lead">{userWon ? 'That one is ours.' : 'That one got away.'}</span>
             <span className="sim-status-detail">
               {game.awayAbbr} {awayScore} — {game.homeAbbr} {homeScore} · shots {box?.away.shots ?? 0}–{box?.home.shots ?? 0}
             </span>

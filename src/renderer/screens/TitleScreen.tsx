@@ -48,7 +48,7 @@ function monogram(name: string): string {
 
 /** Share of available points taken (NHL points percentage). */
 function pointsPct(r: SaveRecord): number {
-  return r.gp > 0 ? r.pts / (r.gp * 2) : 0
+  return r.gp > 0 ? (r.w * 2 + r.otl) / (r.gp * 2) : 0
 }
 
 function recordLine(r: SaveRecord): string {

@@ -438,6 +438,7 @@ import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry
 import { clubGamesInDays, scheduleSeasonLength, setGamesPerDay, setSeasonLength } from '@engine/league/seasonLength'
 import type { CareerRules } from '@data/careerRules'
 import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
+import { capScale, clausesAllowed, pointsPerGame, pointsShare, pointsSystem, setCustomRules } from '@engine/league/customRules'
 import { customOvertime, type OvertimeFormat } from '@engine/shared/rules'
 import { indexed, maxContract, setAskModifier, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
@@ -3019,6 +3020,7 @@ export class Career {
 
   private refreshMatchDays(): void {
     setDraftRounds(this.data.league.careerRules?.draftRounds)
+    setCustomRules(this.data.league.careerRules)
     this.matchDays = [...new Set(this.data.league.schedule.map((g) => g.day))].sort((a, b) => a - b)
     setSeasonLength(this.seasonLength())
     if (this.matchDays.length) setGamesPerDay(this.seasonLength(), this.matchDays[this.matchDays.length - 1]! - this.matchDays[0]! + 1)
@@ -3042,8 +3044,9 @@ export class Career {
    * UFA-eligible vets keep their (ideally DB-sourced) clause untouched.
    */
   private normalizeContracts(): void {
+    const none = this.data.league.careerRules?.noTradeClauses === 'off'
     for (const p of this.data.players.values()) {
-      if (p.contract.noTradeClause && contractStatus(p) !== 'UFA') {
+      if (p.contract.noTradeClause && (none || contractStatus(p) !== 'UFA')) {
         p.contract.noTradeClause = false
         if (p.contract.clause && p.contract.clause !== 'none') p.contract.clause = 'none'
       }
@@ -6571,7 +6574,7 @@ export class Career {
       ...(this.deadlineDay > 0 ? { deadlineDate: longDate(dayToDateISO(this.year, this.deadlineDay)) } : {}),
       inPlayoffs: userAlive,
       outOfPlayoffs: inBracket && !userAlive,
-      ...(rounds > 0 ? { cupWins: rounds * 4 } : {}),
+      ...(rounds > 0 ? { cupWins: rounds * seriesWinsNeeded(this.playoffs!), bestOf: this.playoffs!.bestOf } : {}),
       storylineLive: this.storylines.arcs.some((a) => a.status !== 'resolved' && a.startedYear === this.year),
     }
   }
@@ -10761,7 +10764,7 @@ export class Career {
     }
     if (act === 'midseason' && !this.mediaDone('midseason')) {
       const st = this.standings.get(this.userTeamId)
-      const pct = st && st.gamesPlayed > 0 ? st.points / (st.gamesPlayed * 2) : 0.5
+      const pct = st && st.gamesPlayed > 0 ? pointsShare(st.points, st.gamesPlayed) : 0.5
       const expected = expectedRankOf(this.expectationsState, this.userTeamId as string)
       const sorted = sortStandings([...this.standings.values()])
       const rankNow = sorted.findIndex((s) => s.teamId === this.userTeamId) + 1
@@ -11080,7 +11083,7 @@ export class Career {
       {
         teamId: this.userTeamId as string, teamName: this.userTeam.name, teamAbbr: this.userTeam.abbreviation,
         coachId: coach.id, coachName: coach.name, tenure: this.coachTenure.get(this.userTeamId as string) ?? 0,
-        predictedRank: predicted, currentRank, pointsPct: st.points / Math.max(1, st.gamesPlayed * 2), gamesPlayed: st.gamesPlayed,
+        predictedRank: predicted, currentRank, pointsPct: pointsShare(st.points, st.gamesPlayed), gamesPlayed: st.gamesPlayed,
       },
       this.data.league.teams.length,
     )
@@ -11949,7 +11952,7 @@ export class Career {
     // Rivalry heat: tonight's run-ins carry into the next meeting (before the
     // totals merge, so "top scorer" means before tonight).
     this.recordGameHeat(res, game.day)
-    applyStandingsResult(this.standings, res)
+    applyStandingsResult(this.standings, res, pointsSystem())
     // World Chronicle: all-time head-to-head record for this matchup (pure observer).
     chronicleMeeting(this.chronicle, {
       homeTeamId: res.homeTeamId as string,
@@ -17217,7 +17220,8 @@ export class Career {
       const div = this.data.teams.get(tid)?.divisionId
       if (div) teamDivision.set(tid, div)
     }
-    return { year: this.year, conferences, standingsOrder: order, teamDivision }
+    const bestOf = this.data.league.careerRules?.series
+    return { year: this.year, conferences, standingsOrder: order, teamDivision, ...(bestOf ? { bestOf } : {}) }
   }
 
   private enterPlayoffs(): void {
@@ -30982,7 +30986,7 @@ export class Career {
         maxYears: state.kind === 'freeAgent' ? maxTermFreeAgent() : maxTermOwnClub(),
         maxBonusPct: elc ? ELC_BONUS_MAX_PCT : 30,
         clauseAllowed: clauseOk && !elc,
-        ...(clauseOk ? {} : { clauseReason: `He can't have trade protection until he's free to sign anywhere, at 27 or seven pro seasons.` }),
+        ...(clauseOk ? {} : { clauseReason: !clausesAllowed() ? `This league has no no-trade clauses.` : `He can't have trade protection until he's free to sign anywhere, at 27 or seven pro seasons.` }),
         twoWayCeiling: twoWayCeiling(),
       },
       ...(elc ? { entryLevel: this.entryLevelTermsFor(player, state) } : {}),
@@ -32043,7 +32047,7 @@ export class Career {
    */
   private commitExtension(player: Player, offer: ContractOffer): void {
     const playerId = player.id as string
-    const ntcEligible = player.age >= 27 || player.stats.length >= 7
+    const ntcEligible = clauseEligible(player)
     const pending: PendingExtension = {
       playerId,
       salary: offer.salary,
@@ -35537,6 +35541,9 @@ export class Career {
   /** Next season's ceiling from this one's: the rules edition's, or what the career's own cap rule makes of it. */
   private nextCeiling(cap: number, season: number): number {
     const own = this.data.league.careerRules?.capGrowth
+    const scale = (this.data.league.careerRules?.capSize ?? 100) / 100
+    // A bigger ceiling follows the real one season by season and keeps its size.
+    if (own === undefined && scale !== 1) return Math.round((rolloverCap(Math.round(cap / scale / 100_000) * 100_000, season) * scale) / 100_000) * 100_000
     return own === undefined ? rolloverCap(cap, season) : Math.round((cap * (1 + own / 100)) / 100_000) * 100_000
   }
 
@@ -35547,7 +35554,7 @@ export class Career {
     if (this.data.league.careerRules?.capGrowth === undefined) return real
     let cap = this.leagueCeiling()
     for (let y = this.leagueCeilingSeason() + 1; y <= season; y++) cap = this.nextCeiling(cap, y)
-    return Math.round((real * cap) / editionCapFor(season) / 25_000) * 25_000
+    return Math.round((real * cap) / capScale() / editionCapFor(season) / 25_000) * 25_000
   }
 
   /** The career's own overtime for tied regular-season games, as a sim option (empty = the real one). */
@@ -43892,7 +43899,7 @@ export class Career {
         tenure: this.coachTenure.get(teamId) ?? 0,
         predictedRank: predicted,
         currentRank: i + 1,
-        pointsPct: s.gamesPlayed > 0 ? s.points / (s.gamesPlayed * 2) : 0.5,
+        pointsPct: s.gamesPlayed > 0 ? pointsShare(s.points, s.gamesPlayed) : 0.5,
         gamesPlayed: s.gamesPlayed,
       })
     })
@@ -51255,7 +51262,7 @@ ${owner}`, {
         ...(() => {
           const st = this.standings.get(tid)
           if (!st || st.gamesPlayed <= 0) return {}
-          return { gamesPlayed: st.gamesPlayed, pointsPct: st.points / (2 * st.gamesPlayed) }
+          return { gamesPlayed: st.gamesPlayed, pointsPct: pointsShare(st.points, st.gamesPlayed) }
         })(),
       },
     })
@@ -51747,7 +51754,7 @@ ${owner}`, {
       let blended = prior
       if (gp > 0) {
         // Points% clamped off the rails so a 4-0 start doesn't imply certainty.
-        const ptsPct = Math.min(0.9, Math.max(0.1, (basePts.get(t) ?? 0) / (2 * gp)))
+        const ptsPct = Math.min(0.9, Math.max(0.1, pointsShare(basePts.get(t) ?? 0, gp)))
         const observed = Math.log(ptsPct / (1 - ptsPct))
         blended = (prior * REGRESSION_GAMES + observed * gp) / (REGRESSION_GAMES + gp)
       }
@@ -51758,6 +51765,7 @@ ${owner}`, {
     // it, 600 coin-flip seasons collapse onto the prior and the league reads
     // 100%/0% before a puck drops.
     const RATING_SIGMA = 2.5
+    const pays = pointsSystem()
 
     const playoffCount = new Map<TeamId, number>(teamIds.map((t) => [t, 0]))
     const ptsTotal = new Map<TeamId, number>(teamIds.map((t) => [t, 0]))
@@ -51773,11 +51781,11 @@ ${owner}`, {
         const pHome = sig((sh - sa) / RATING_SCALE + HOME_EDGE)
         const otGame = rng.chance(0.23) // ~NHL share of games past regulation
         if (rng.chance(pHome)) {
-          pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + 2)
-          if (otGame) pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + 1)
+          pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + (otGame ? pays.extraWin : pays.win))
+          if (otGame) pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + pays.extraLoss)
         } else {
-          pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + 2)
-          if (otGame) pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + 1)
+          pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + (otGame ? pays.extraWin : pays.win))
+          if (otGame) pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + pays.extraLoss)
         }
       }
       for (const t of teamIds) ptsTotal.set(t, (ptsTotal.get(t) ?? 0) + (pts.get(t) ?? 0))
@@ -51859,12 +51867,12 @@ ${owner}`, {
 
     // Clinch: user loses every remaining game (and every tie), rivals win out.
     const clinchPts = (t: TeamId): number =>
-      t === user ? basePts.get(t)! - 0.5 : basePts.get(t)! + 2 * gr.get(t)!
+      t === user ? basePts.get(t)! - 0.5 : basePts.get(t)! + pointsPerGame() * gr.get(t)!
     if (userQualifies(clinchPts)) return 'clinched'
 
     // Elimination: user wins every remaining game (and every tie), rivals lose out.
     const elimPts = (t: TeamId): number =>
-      t === user ? basePts.get(t)! + 2 * gr.get(t)! + 0.5 : basePts.get(t)!
+      t === user ? basePts.get(t)! + pointsPerGame() * gr.get(t)! + 0.5 : basePts.get(t)!
     if (!userQualifies(elimPts)) return 'eliminated'
 
     return 'alive'

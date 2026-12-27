@@ -6,6 +6,7 @@
  */
 import type { ContentVariant } from '../contentEngine'
 import { stableSeed, theClub } from '../prose'
+import { averageShare, pointsPerGame } from '@engine/league/customRules'
 import {
   clubGap, clubLine, clubReadSlots, clubScatter, fillLine, finishScatter, finishSlots, goalieScatter, goalieSlots, moneyScatter, moneySlots, paceChart, paceSlots, pickLine,
   type ClubNames,
@@ -69,7 +70,7 @@ export function staffPoints(r: ClubRead, left: number, a: Pick<ReportAuthor, 'de
   const w = (a.depth === 1 ? 0.6 : a.depth === 2 ? 0.35 : 0.2) + (a.lean === 'results' ? 0.2 : 0)
   const rate = r.ptsPct * w + r.fair * (1 - w)
   // Pulled a third of the way back to the middle: half a season never repeats in full.
-  const mid = Math.round(r.club.pts + (0.55 + (rate - 0.55) * 0.67) * 2 * left)
+  const mid = Math.round(r.club.pts + (averageShare() + (rate - averageShare()) * 0.67) * pointsPerGame() * left)
   const spread = Math.round(1.28 * Math.sqrt(0.9 * left + (POINTS_DRIFT * left) ** 2))
   return { low: mid - spread, mid, high: mid + spread }
 }
