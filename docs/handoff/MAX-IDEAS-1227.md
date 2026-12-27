@@ -84,7 +84,7 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - "That takes your outstanding performance bonuses past the $9.3M cushion, i cant give entry level deals because of t his": DONE. Bonuses never block a signing now, the offer warns; the bill (what big-club kids earn past the ceiling) already lands on next season.
 - "and we need work on retired players transitioning to staff": running (agent a6786d, docs/handoff/RETIREES-TO-STAFF.md).
 - The doubled pick: the save's draft was run (autosave 14:57) before the heal could go in, so the extra picks were used. Nothing to heal any more.
-- 2025-26 season for the mod: numbers fetched (K:/nhl-data/landings-2026-12), scripts/dev/mod-refresh/history2025.py writes it; ready in K:/nhl-data/mod-2025/database.json, goes in after a check in the game.
+- 2025-26 season for the mod: numbers fetched (K:/nhl-data/landings-2026-12), scripts/dev/mod-refresh/history2025.py writes it; INSTALLED 27 Dec ~17:15 (a full season simulated from it; the old file is mods/nhl-ehm/database.pre-2025-26-stats.bak.json). New careers only.
 - "crosby retired but i didnt see the penguins retire his number": the club waited for the rollover to say it. It now comes with the retirement (and on loading a summer save), his last season in the numbers; banner at the home opener as before.
 - 27 Dec, later: "lets delay the soccer league style features for now": no more work on promotion/relegation (draft order without a lottery, no-draft academies, buying and selling players). What is already in stays as an optional rule. Do not start it again until Max asks.
 - "the goalies pants (beneath pads) look like they need to be fixed they look too skinny": done, 49d726c5.
@@ -95,5 +95,5 @@ For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whethe
 - "i dont like how calls from players just take you to the inbox and make you pick one of 4 responses" (keeps: "i like the new page for it / texting"): running, phone round two (agent af0dc5, docs/PHONE.md).
 - "and remove the messages from mom": DONE ccb4a139, older saves lose the thread.
 - "allow players to select different jersey designs as well in the jersey editor, like different paterns": running (coordinator): more patterns, chosen from pictures instead of a list.
-- "did you sort out the proper history and bio writing / hall of fame stuff": bios, plaques and record book are in the game since the morning. Seen on Max's save and still to fix: a bio's retirement year and the season line disagree by a year for men who stop in summer; "He stopped playing" bios with nothing in between; "has won ... in 2030"; great players from before the save have club records only.
+- "did you sort out the proper history and bio writing / hall of fame stuff": bios, plaques and record book are in the game since the morning. Read on Max's save: true and readable; "has won ... in 2030" fixed. Left: great players from before the save have club records only.
 - Second affiliate: c7a23046 merged into the base; screens still to be looked at. Slot shooting: c29d3c36, not to merge before its gate.

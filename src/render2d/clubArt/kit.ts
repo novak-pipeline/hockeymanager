@@ -102,9 +102,12 @@ export function shoulderNumber(k: ResolvedKit, onYoke = true): { fill: number; o
   return { fill: pick }
 }
 
+/** Patterns whose own colour lies under the crest. */
+const ON_PATTERN: ReadonlySet<string> = new Set(['chestBand', 'jaggedBand', 'centreStripe'])
+
 /** The colour of the stitched edge round a chest crest, or null on a white or light sweater (the art reads as it is). */
 export function crestKeyline(k: ResolvedKit): number | null {
-  const under = k.pattern?.style === 'chestBand' ? k.pattern.hex : k.body
+  const under = k.pattern && ON_PATTERN.has(k.pattern.style) ? k.pattern.hex : k.body
   if (lum(under) > 0.6) return null
   return lum(k.numbers.fill) > 0.55 ? k.numbers.fill : 0xffffff
 }
