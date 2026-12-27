@@ -53,7 +53,7 @@ whole. most of my notes are nit picking things". Players are named by number, ne
 In the base (f76262bb, green): C1/C2 celebration arms, C3 passers face the pass, C5 near fans (a little better, not finished),
 C6 the camera stays on the foul and the fouled man shows it (small from the main camera: closer replay is in work), all of D and E.
 
-In the long test (79ce67d6 = d9d7e7a1 + c38e9ed7), 60 games on seeds 1100-1159: goals 2.96 a team, shots 30.9, save % .912, power play 23%.
+In the normal game since 26 December, evening (0ef05c04). The decisions (79ce67d6 = d9d7e7a1 + c38e9ed7), 60 games on seeds 1100-1159: goals 2.96 a team, shots 30.9, save % .912, power play 23%.
 - A1/A2 open in the box he shoots: above 35 ft 19% -> 38%. Not yet "always".
 - A3 half wall to the slot 15% -> 28%, to the point 70% -> 59%; back door still under 1%.
 - A4/A5 point man holds it 3 s 37 -> 9 a game, sends it deep 2.5 -> 19.
