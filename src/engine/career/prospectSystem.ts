@@ -55,6 +55,8 @@ export interface SystemProspectRow {
     trust: string
     /** The club the GM told him to pick. */
     advised?: string
+    /** Your one call a summer: still to make (or open), or made. */
+    call?: 'open' | 'done'
     options: Array<{ teamId: string; club: string; league: string; stay: boolean; lean: boolean; note: string }>
   }
 }

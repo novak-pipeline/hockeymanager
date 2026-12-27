@@ -31,6 +31,7 @@ export type InteractionKind =
   | 'feud'         // friction with a teammate
   | 'tradeRequest' // formally wants out
   | 'retiring'     // he is done playing and tells the GM first (retirementTalk.ts)
+  | 'prospect'     // you rang a drafted kid about where he plays next (phone/prospectCall.ts)
   | 'oldHand'      // a former player of the club rings for a job (retireeCareer.ts)
   | 'roleChange'   // the GM asked him to play a new role and he wants a word (docs/ROLES.md)
 
@@ -102,7 +103,7 @@ export interface InteractionResult {
 
 /* ─────────────────────────── promises (LW5) ─────────────────────────── */
 
-export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip'
+export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip' | 'elc' | 'visit' | 'camp'
 
 /**
  * How an ice-time promise is judged (U, 2026-12-22). "More ice time" and "you
@@ -117,7 +118,7 @@ export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip'
 export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays'
 
 /** Every kind that can enter the ledger (the audit test walks these). */
-export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip']
+export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip', 'elc', 'visit', 'camp']
 
 /**
  * A promise the GM made to a player's face. JSON-safe; lives in the save.
@@ -223,6 +224,7 @@ const SPEAK_CHANCE: Record<InteractionKind, number> = {
   feud: 0.18,
   retiring: 0, // never raised on the dice: the summer decides who stops
   roleChange: 0, // never raised on the dice: only when the GM asks for a new role
+  prospect: 0, // you rang him
   oldHand: 0, // never raised on the dice: July 1 decides who rings
 }
 

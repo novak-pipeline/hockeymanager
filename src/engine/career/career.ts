@@ -207,8 +207,8 @@ import {
 } from '@domain'
 import { runYouthIntake, youthProfileOf } from '@engine/world/youthIntake'
 import { runJuniorPathways } from '@engine/world/juniorPathways'
-import { adviceTrust, decide, mainReason, mayPlay, offersFor, programClubs, type ProgramClub } from '@engine/world/prospectChoice'
-import { choiceLine, optionNote, trustWords } from './prospectChoiceLines'
+import { ADVICE_WEIGHT, adviceTrust, CALL_MAX, caseFor, caseWeight, decide, mainReason, mayPlay, offersFor, programClubs, stillLight, whyHis, wordWeight, type CaseReason, type ProgramClub, type ProgramOffer } from '@engine/world/prospectChoice'
+import { choiceLine, iceWords, optionNote, trustWords } from './prospectChoiceLines'
 import { goesHome, homeClubFor, homeDeal } from '@engine/world/homeLeagues'
 import { collegeLost, collegeOpen, collegeSeniorDone, collegeSigned, homeSigned, homeSignedYours, homeWarning, termWords, wjBack, wjFederationAsk, wjKept, wjLeaves } from '@engine/world/worldMoveProse'
 import { COLLEGE_AI_DELAY, COLLEGE_AI_MAX, COLLEGE_EXIT_DAYS, COLLEGE_SEASONS, canEnrol, collegeClassName, collegeClassYear, collegeFreeAgents, collegeSuitor, stampCollegeClass, type CollegeOrg } from '@engine/world/collegeFreeAgency'
@@ -798,6 +798,8 @@ import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRos
 import { addDays, dayWords, whenSaid, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
 import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
 import { answerCall, callLapsed, callState, letCallGo, takeCall, CALL_PREFIX, type CallHost, type CallRead } from '@engine/phone/playerCall'
+import { answerProspectCall, takeProspectCall, type ProspectCallHost, type ProspectRead, type ProspectWord } from '@engine/phone/prospectCall'
+import { P_HELLO } from '@engine/phone/prospectCallLines'
 import { BROKE_OUT_POOL, COACH_MET, OLD_HELLO } from '@engine/phone/playerCallLines'
 import { SAY_AGM, SCENE_CALLS } from '@engine/phone/sceneCalls'
 import { closeStale } from '@engine/phone/stale'
@@ -1354,7 +1356,7 @@ import { cleanTag, lastsTo, logLine, recordLine, reSigned, LIST_NAMES, LIST_NAME
 import { ALL_ATTRIBUTE_KEYS } from './profileAttributes'
 import type { ListAct, ListAttrRead, ListOfferView, ListQuery, ListRecordView, ListRow, ListSuggestionView, ListSummaryView, PlayerListsView, WatchChangeView, WatchingRow, WatchingView } from './views'
 import { buildTeamDynamics } from '@engine/career/dynamics'
-import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, rolePledge, toiPerGame } from '@engine/career/promiseLedger'
+import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, rolePledge, springDay, toiPerGame } from '@engine/career/promiseLedger'
 import {
   generateStaff,
   generateTeamStaff,
@@ -6988,6 +6990,7 @@ export class Career {
         i.outcome = 'You never took the call, and the moment passed over the summer.'
         continue
       }
+      if (i.kind === 'prospect') { this.closeProspectCall(i); continue }
       const p = this.data.players.get(asPlayerId(i.playerId))
       i.outcome = 'You never answered, and the summer went by.'
       if (!p || !this.ownOrgIds().has(i.playerId)) continue
@@ -8027,7 +8030,7 @@ export class Career {
     const i = this.callOf(talkId)
     if (i) {
       const thread = this.callThread(i)
-      this.withTeamIndex(() => answerCall(i, this.callHost(i), optionId))
+      this.withTeamIndex(() => (i.kind === 'prospect' ? answerProspectCall(i, this.prospectCallHost(i), optionId) : answerCall(i, this.callHost(i), optionId)))
       return this.getPhoneThread(thread)
     }
     this.phoneFresh()
@@ -8045,7 +8048,7 @@ export class Career {
   phoneCall(talkId: string, act: 'take' | 'letGo'): PhoneConversation | null {
     const i = this.callOf(talkId)
     if (i) {
-      this.withTeamIndex(() => (act === 'take' ? takeCall : letCallGo)(i, this.callHost(i)))
+      this.withTeamIndex(() => (i.kind === 'prospect' ? takeProspectCall(i, this.prospectCallHost(i)) : (act === 'take' ? takeCall : letCallGo)(i, this.callHost(i))))
       return this.getPhoneThread(this.callThread(i))
     }
     const t = act === 'take' ? phonePickUp(this.phone, this.phoneHost(), talkId) : phoneLetGo(this.phone, this.phoneHost(), talkId)
@@ -8739,6 +8742,7 @@ export class Career {
     // docs/ROLES.md: a player talking over the role you asked him to play.
     if (interaction.kind === 'retiring') return this.answerRetirement(interaction, player, optionId)
     if (interaction.kind === 'oldHand') return this.answerOldHand(interaction, player, optionId)
+    if (interaction.kind === 'prospect') { this.closeProspectCall(interaction); return { ok: true, message: interaction.outcome! } }
     if (interaction.kind === 'roleChange') return { ok: true, message: this.answerRoleTalk(interaction, player, optionId) }
 
     // A feud scene: the coach's question, answered with a real act.
@@ -10007,6 +10011,7 @@ export class Career {
     const team = this.data.teams.get(this.userTeamId)
     for (const pr of this.playerPromises) {
       if (pr.status !== 'open' || pr.year !== this.year) continue
+      if (pr.kind === 'elc' || pr.kind === 'visit' || pr.kind === 'camp') { this.judgeProspectWord(pr, day); continue }
       if (pr.dueDay === undefined || day < pr.dueDay) continue
       const p = this.data.players.get(asPlayerId(pr.playerId))
       const onRoster = !!team && team.roster.some((id) => (id as string) === pr.playerId)
@@ -20517,6 +20522,7 @@ export class Career {
     if (os.juneRightsRun) return
     os.juneRightsRun = true
     this.resolveRightsDeadlines(this.year + 1, 'june')
+    for (const pr of this.playerPromises) if (pr.kind === 'elc' && pr.status === 'open' && pr.year <= this.year) this.judgeProspectWord(pr, this.currentDay, true)
   }
 
   private openEntryDraft(os: OffseasonState): boolean {
@@ -24638,6 +24644,7 @@ export class Career {
         if (pr.status !== 'open') continue
         // Made in the summer about the season now starting: not due yet.
         if (pr.year >= this.year) continue
+        if (pr.kind === 'elc' || pr.kind === 'visit' || pr.kind === 'camp') { this.judgeProspectWord(pr, 0, true); continue }
         const p = this.data.players.get(asPlayerId(pr.playerId))
         const onOrg = p ? this.ownOrgIds().has(pr.playerId as string) : false
         if (pr.kind === 'newDeal') {
@@ -24666,7 +24673,7 @@ export class Career {
         this.chroniclePromise(pr, 0)
       }
       // Only the settled history of the past year matters; drop older entries.
-      this.playerPromises = this.playerPromises.filter((pr) => pr.year >= this.year)
+      this.playerPromises = this.playerPromises.filter((pr) => pr.year >= this.year || (Career.PROSPECT_WORDS.has(pr.kind) && pr.year >= this.year - 2))
       // Camp opens with a clear desk: last season's unanswered conversations
       // (summer scenes included) close now, not on some October match day.
       this.closeLastSeasonsConversations()
@@ -25924,6 +25931,7 @@ export class Career {
    *  (Arg kept for protocol back-compat; ignored — the coaches decide now.) */
   submitDevCamp(_standoutId?: string): { ok: boolean; message?: string } {
     if (!this.devCampPending) return { ok: false, message: 'Development camp is over.' }
+    this.settleCampWords()
     this.pushDevCampReport()
     this.devCampPending = false
     this.devCampState = null
@@ -25935,6 +25943,7 @@ export class Career {
    *  as closing it yourself — the coaches always name the standout. */
   autoResolveDevCamp(): void {
     if (!this.devCampPending) return
+    this.settleCampWords()
     this.pushDevCampReport()
     this.devCampPending = false
     this.devCampState = null
@@ -27111,7 +27120,187 @@ export class Career {
 
   private prospectAdviceTrust(p: Player): number {
     const home = this.prospectHomeOf(p)
-    return adviceTrust(p, home ? this.prospectStanceFor(p, home) : 'ready')
+    const words = this.playerPromises.filter((w) => w.status !== 'open' && Career.PROSPECT_WORDS.has(w.kind))
+    const own = words.filter((w) => w.playerId === (p.id as string))
+    // Your word to him, kept or broken. The other kids talk to each other: a broken one costs a little with all of them for two years.
+    const his = own.reduce((n, w) => n + (w.status === 'kept' ? 0.1 : -0.35), 0)
+    const talk = Math.max(-0.2, -0.07 * words.filter((w) => w.status === 'broken' && w.playerId !== (p.id as string)).length)
+    return Math.max(0.05, Math.min(1, adviceTrust(p, home ? this.prospectStanceFor(p, home) : 'ready') + his + talk))
+  }
+
+  /** Promises made to prospects. The ledger keeps them two years, because the other kids remember that long. */
+  private static readonly PROSPECT_WORDS: ReadonlySet<string> = new Set(['elc', 'visit', 'camp'])
+
+  /** What he can still pick from: a deal signed since closes college. */
+  private prospectOffersOf(p: Player): ProgramOffer[] {
+    const plan = this.prospectSummer?.year === this.year && this.phase === 'offseason' ? this.prospectSummer.plans.find((x) => x.playerId === (p.id as string)) : undefined
+    const signed = this.signedEntryLevel(p)
+    return plan ? plan.offers.filter((o) => o.kind !== 'college' || !signed) : []
+  }
+
+  /** Ring a kid who is deciding where to play. One proper call a summer; an open one is picked up where you left it. */
+  callProspect(playerId: string): { ok: boolean; message?: string; threadId?: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || !this.prospectOffersOf(p).some((o) => !o.stay)) return { ok: false, message: 'He has nothing to decide right now.' }
+    const had = this.interactions.find((x) => x.kind === 'prospect' && x.playerId === playerId && x.year === this.year)
+    if (had && had.status !== 'open') return { ok: true, threadId: this.callThread(had) }
+    const i: PlayerInteraction = had ?? {
+      id: `prospect-${this.year}-${playerId}`, playerId, teamId: this.userTeamId as string, year: this.year, day: this.currentDay,
+      kind: 'prospect', severity: 'mild', byGm: true, status: 'open',
+      options: [{ id: 'leave', label: 'Leave it to him', tone: 'supportive' }],
+      message: renderStable(P_HELLO, {}, `prospect|${playerId}|${this.year}`, { first: p.name.split(' ')[0]! }),
+    }
+    if (!had) this.interactions.unshift(i)
+    this.withTeamIndex(() => takeProspectCall(i, this.prospectCallHost(i)))
+    return { ok: true, threadId: this.callThread(i) }
+  }
+
+  /** You rang him and never finished: nothing was said that counts. */
+  private closeProspectCall(i: PlayerInteraction): void {
+    i.status = 'resolved'
+    i.chosenOptionId = 'leave'
+    i.resolvedDay = this.currentDay
+    i.outcome = `You rang ${this.data.players.get(asPlayerId(i.playerId))?.name ?? 'him'} and left the choice to him.`
+    if (i.talk && i.talk.step !== 'over') callLapsed(i, { today: this.todayISO(), day: this.currentDay, ledger: this.phone.ledger })
+  }
+
+  private prospectStanceOf(p: Player): ProspectStance {
+    const home = this.prospectHomeOf(p)
+    return home ? this.prospectStanceFor(p, home) : 'ready'
+  }
+
+  /** What the GM can put behind his case today, each by its own rule. */
+  private prospectWordsFor(p: Player): ProspectWord[] {
+    // One open promise to a man at a time.
+    if (this.playerPromises.some((x) => x.playerId === (p.id as string) && x.status === 'open')) return []
+    return [
+      // (18 on the day, and not signed already)
+      ...(!this.signedEntryLevel(p) && elcEligibleAge(p.age) ? ['elc' as const] : []),
+      ...(this.scouting.assignments.length > 0 ? ['visit' as const] : []),
+      ...(this.devCampPending && this.devCampState === null && p.age <= 23 ? ['camp' as const] : []),
+    ]
+  }
+
+  private prospectCallHost(i: PlayerInteraction): ProspectCallHost {
+    const p = this.data.players.get(asPlayerId(i.playerId))!
+    const offers = this.prospectOffersOf(p)
+    const lean = offers[0]
+    const trust = this.prospectAdviceTrust(p)
+    const weight = (o: ProgramOffer, why: CaseReason, word?: ProspectWord): number => {
+      const plain = ADVICE_WEIGHT * trust
+      // School is his to choose: nobody argues a kid who wants college out of it.
+      if (lean?.kind === 'college' && o.kind !== 'college' && p.juniorPreference === 'College') return plain
+      const listed = word === 'camp' && this.devCampInvitees().invitees.includes(p)
+      return Math.min(CALL_MAX, plain + caseWeight(p, why, trust) + (word ? wordWeight(word, this.prospectStanceOf(p), trust, listed) : 0))
+    }
+    const goes = (o: ProgramOffer, w: number): boolean => decide(offers, { teamId: o.teamId, trust, weight: w })?.offer.teamId === o.teamId
+    return {
+      today: this.todayISO(), day: this.currentDay, ledger: this.phone.ledger,
+      read: () => this.prospectCallRead(p, offers),
+      judge: (place, why, word) => {
+        const o = offers.find((x) => x.teamId === place)
+        if (!o || !lean) return { yes: false, because: 'taste' }
+        const yes = goes(o, weight(o, why, word))
+        // He asks for the smallest thing that would do it.
+        const wants = yes || word ? undefined : (['camp', 'visit', 'elc'] as const).filter((k) => this.prospectWordsFor(p).includes(k)).find((k) => goes(o, weight(o, why, k)))
+        return { yes, ...(wants ? { wants } : {}), because: whyHis(lean, o) }
+      },
+      settle: (r) => {
+        const plan = this.prospectSummer?.plans.find((x) => x.playerId === i.playerId)
+        const o = r.place !== undefined ? offers.find((x) => x.teamId === r.place) : undefined
+        i.status = 'resolved'
+        i.resolvedDay = this.currentDay
+        i.chosenOptionId = 'leave'
+        if (!plan || !o) {
+          if (plan) { delete plan.advice; delete plan.call }
+          i.outcome = `You left the choice to ${p.name}.`
+          return i.outcome
+        }
+        plan.advice = o.teamId
+        if (r.why) plan.call = { teamId: o.teamId, weight: weight(o, r.why, r.yes ? r.word : undefined) }
+        i.outcome = r.yes ? `${p.name} is going with ${o.club}, if nothing changes before opening night.` : `${p.name} heard you out on ${o.club}. He still leans to ${lean!.club}.`
+        const word = r.yes ? r.word : undefined
+        if (!word) return i.outcome
+        const pr = this.giveProspectWord(p, word)
+        return `${i.outcome} Promised: ${describePromise(pr).about.toLowerCase()}, by ${ledgerDate(promiseDueISO(pr))}.`
+      },
+    }
+  }
+
+  /** How two people on the phone name a club: the place, not the full name, unless another of his offers is from there too. */
+  private clubSaid(o: ProgramOffer, among: readonly ProgramOffer[]): string {
+    const city = this.data.teams.get(asTeamId(o.teamId))?.city
+    return !city || !o.club.startsWith(city) || among.some((x) => x !== o && x.club.startsWith(city)) ? o.club : city
+  }
+
+  private prospectCallRead(p: Player, offers: ProgramOffer[]): ProspectRead {
+    const lean = offers[0]
+    const next = offers[1]
+    const words = lean && next ? { club: this.clubSaid(lean, offers), other: this.clubSaid(next, offers), ice: iceWords(lean), ...(iceWords(next) !== iceWords(lean) ? { otherIce: iceWords(next) } : {}) } : {}
+    const outgrown = lean?.stay && lean.rank <= (p.position === 'D' ? 1 : 3) && p.position !== 'G'
+    const worry = !lean ? 'none' : lean.rank > lean.spots * 0.6 ? 'ice' : lean.parts.home < -0.1 ? 'home'
+      : stillLight(p) && lean.kind === 'men' ? 'body' : outgrown ? 'outgrown' : 'none'
+    return {
+      f: { manner: mannerOf(p), name: p.name, first: p.name.split(' ')[0]!, last: p.name.split(' ').slice(-1)[0]!, ...words },
+      places: offers.map((o) => ({
+        id: o.teamId, club: this.clubSaid(o, offers), league: o.league, stay: o.stay, lean: o === lean, ice: iceWords(o),
+        why: lean && o !== lean ? caseFor(p, o, lean) : [],
+      })),
+      asks: {
+        ...(lean && next ? { weigh: { state: whyHis(lean, next) } } : {}),
+        worry: { state: worry },
+        deal: { state: this.signedEntryLevel(p) ? 'signed' : this.prospectStanceOf(p) },
+      },
+      patience: 1,
+      words: this.prospectWordsFor(p),
+    }
+  }
+
+  /** Your word to a prospect goes in the same ledger as every other promise, with a day on it. */
+  private giveProspectWord(p: Player, kind: ProspectWord): PlayerPromise {
+    const next = this.year + 1
+    const pr: PlayerPromise = {
+      id: `pw-${this.year}-${kind}-${p.id as string}`, playerId: p.id as string, kind, day: 0, status: 'open', madeYear: this.year,
+      ...(kind === 'camp' ? { year: this.year, dueDay: springDay(this.year, '07-01'), text: 'there is a place for you at our development camp this summer' }
+        : kind === 'visit' ? { year: next, dueDay: springDay(next, '01-01'), text: 'one of our scouts will come and see you play before New Year' }
+        : { year: next, dueDay: springDay(next, '06-01'), text: 'we sign you after the season, by June 1' }),
+    }
+    this.playerPromises.push(pr)
+    return pr
+  }
+
+  private settleCampWords(): void {
+    for (const pr of this.playerPromises) if (pr.kind === 'camp' && pr.status === 'open') this.judgeProspectWord(pr, this.currentDay, true)
+  }
+
+  /** Kept the day it happens, broken the day it is due (`due`: that day is today). */
+  private judgeProspectWord(pr: PlayerPromise, day: number, due = false): void {
+    const p = this.data.players.get(asPlayerId(pr.playerId))
+    const ours = !!p && (p.rightsTeamId as string | undefined) === (this.userTeamId as string)
+    let kept = false
+    let outcome = ''
+    if (pr.kind === 'elc') {
+      kept = !!p && ours && this.signedEntryLevel(p)
+      outcome = kept ? 'He signed.' : !ours ? 'He is not yours to sign any more.' : 'The day came and there was no contract.'
+      // He would not sign with anybody this spring: that is his choice, and he knows you were ready.
+      if (!kept && due && p && ours && this.prospectStanceOf(p) === 'returning') { kept = true; outcome = 'He chose to play another year before signing.' }
+    } else if (pr.kind === 'visit') {
+      const s = this.phase === 'regularSeason' && day > 0 ? this.scouting.assignments.find((a) => a.target.kind === 'player' && a.target.playerId === pr.playerId) : undefined
+      kept = !!s
+      outcome = s ? `${s.name} went to see him play.` : 'New Year came and nobody had been to see him.'
+    } else {
+      kept = due && !!p && this.devCampInvitees().invitees.includes(p)
+      outcome = kept ? 'He was at camp.' : 'Camp came and went without him.'
+    }
+    if (!kept && !due && (pr.dueDay === undefined || day < pr.dueDay)) return
+    pr.status = kept ? 'kept' : 'broken'
+    pr.outcome = outcome
+    if (p) {
+      p.morale = Math.max(0, Math.min(100, p.morale + (kept ? 6 : -14)))
+      if (!kept) this.pushNews('contract', `${p.name} was told something else`,
+        `Last summer you told ${p.name} “${pr.text}”. ${outcome} He has told the other prospects about it, and they will listen to you less.`, { playerId: pr.playerId, teamId: this.userTeamId as string })
+    }
+    this.chroniclePromise(pr, day)
   }
 
   /** Tell a prospect where you would play him. Changeable until he decides; null takes it back. */
@@ -27132,6 +27321,7 @@ export class Career {
     const chosen = new Set<string>()
     const clubs = programClubs(comps, this.data.teams, this.data.players, this.year)
     const byTeam = new Map(clubs.map((c) => [c.team.id as string, c]))
+    for (const i of this.interactions) if (i.kind === 'prospect' && i.status === 'open') this.closeProspectCall(i)
     const plans = new Map(this.prospectSummer?.year === this.year - 1 ? this.prospectSummer.plans.map((x) => [x.playerId, x] as const) : [])
     this.prospectSummer = null
     const taken = new Map<string, number>()
@@ -27149,7 +27339,7 @@ export class Career {
             return o.stay ? c === from && p.age <= c.ageLimit : mayPlay(p, c, from, signed) && c.returning + (taken.get(o.teamId) ?? 0) < c.max
           })
         : offersFor({ p, from, clubs, signed, taken })
-      const d = decide(offers, plan?.advice ? { teamId: plan.advice, trust: this.prospectAdviceTrust(p) } : undefined)
+      const d = decide(offers, plan?.advice ? { teamId: plan.advice, trust: this.prospectAdviceTrust(p), ...(plan.call?.teamId === plan.advice ? { weight: plan.call.weight } : {}) } : undefined)
       if (!d) continue
       chosen.add(id)
       const to = byTeam.get(d.offer.teamId)!
@@ -27206,6 +27396,7 @@ export class Career {
     if (!offers.some((o) => !o.stay)) return undefined
     return {
       trust: trustWords(this.prospectAdviceTrust(p)),
+      call: this.interactions.find((i) => i.kind === 'prospect' && i.playerId === (p.id as string) && i.year === this.year)?.status === 'resolved' ? 'done' as const : 'open' as const,
       ...(plan.advice && offers.some((o) => o.teamId === plan.advice) ? { advised: plan.advice } : {}),
       options: offers.map((o, i) => ({
         teamId: o.teamId, club: o.club, league: o.league, stay: o.stay, lean: i === 0,
@@ -46478,7 +46669,7 @@ export class Career {
     if (!ev) return null
     // One conversation at a time — a GM's desk is not a queue of dilemmas.
     // (an old player asking for work can wait all summer and holds nothing else up)
-    if (args.allowBusy !== true && this.interactions.some((i) => i.status === 'open' && i.kind !== 'oldHand')) return null
+    if (args.allowBusy !== true && this.interactions.some((i) => i.status === 'open' && i.kind !== 'oldHand' && i.kind !== 'prospect')) return null
     // At most one scene a week (STORY-ALIVE pillar 2), for every scene. A
     // one-moment beat (the rematch, the draft-floor call) that falls inside
     // the week is not raised; its own default stands, as if the AGM took it.
@@ -54283,7 +54474,7 @@ ${owner}`, {
       })
     }
     if (teamId === (this.userTeamId as string) && this.playerPromises.length > 0) {
-      view.promises = [...this.playerPromises]
+      view.promises = this.playerPromises.filter((pr) => pr.status === 'open' || pr.year >= this.year - 1)
         .sort((a, b) => (b.year - a.year) || (b.day - a.day))
         .slice(0, 12)
         .map((pr) => {

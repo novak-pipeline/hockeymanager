@@ -613,6 +613,10 @@ export class SimClient {
   }
 
   /** Bring a prospect to the big club or the farm, by the rules. */
+  callProspect(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'callProspect', playerId })
+  }
+
   adviseProspect(playerId: string, teamId: string | null): Promise<WorkerResponse> {
     return this.send({ type: 'adviseProspect', playerId, teamId })
   }

@@ -19,7 +19,7 @@ export const BEAT_MAX = 2
 export const CALL_PREFIX = 'pi:'
 
 export type CallManner = 'hot' | 'pro' | 'plain'
-type Step = 'first' | 'terms' | 'push' | 'show' | 'stand' | 'settle' | 'when' | 'bye' | 'role' | 'agent' | 'owner' | 'job' | 'nojob' | 'over'
+type Step = 'first' | 'terms' | 'push' | 'show' | 'stand' | 'settle' | 'when' | 'bye' | 'role' | 'agent' | 'owner' | 'job' | 'nojob' | 'why' | 'offer' | 'over'
 
 export interface CallLine { by: '' | 'me'; text: string; at: string; note?: true; call?: 'taken' | 'missed'; /** A scene in your office: told, not said. */ scene?: true }
 
@@ -40,6 +40,8 @@ export interface CallTalk {
   letGo?: true
   /** Jobs he has said no to on this call. */
   refused?: string[]
+  /** A prospect: the reason you gave him. */
+  why?: string
   /** The seasons he would sign on for. */
   years?: number
   /** Where it leads: the trade desk, his page. */
@@ -103,21 +105,22 @@ function stamp(i: PlayerInteraction, t: CallTalk, today: string, gap: number): s
 }
 const unquote = (s: string): string => (/^["“][^"“”]*["”]$/.test(s.trim()) ? s.trim().slice(1, -1) : s)
 
-function talkOf(i: PlayerInteraction): CallTalk {
+export function talkOf(i: PlayerInteraction): CallTalk {
   i.talk ??= { said: [], asked: [], step: 'first', options: [] }
   return i.talk
 }
-function line(i: PlayerInteraction, h: CallHost, pool: ContentVariant[], ctx: Record<string, string | boolean>, f: PhoneFacts, key: string): string {
+export type CallClock = Pick<CallHost, 'today' | 'day' | 'ledger'>
+export function line(i: PlayerInteraction, h: CallClock, pool: ContentVariant[], ctx: Record<string, string | boolean>, f: PhoneFacts, key: string): string {
   const slots = slotsOf(f)
   const v = pickFresh(pool, ctx, `${i.id}|${key}`, slots, { ledger: h.ledger, year: 0, day: h.day })
   return v ? renderTemplate(v.text, slots) : ''
 }
-function put(i: PlayerInteraction, h: CallHost, by: '' | 'me', text: string, extra: Partial<CallLine> = {}): void {
+export function put(i: PlayerInteraction, h: CallClock, by: '' | 'me', text: string, extra: Partial<CallLine> = {}): void {
   const t = talkOf(i)
   if (text || extra.call) t.said.push({ by, text, at: stamp(i, t, h.today, extra.note || extra.call ? 0 : 1), ...extra })
 }
 /** Stable, and says nothing about which one is better. */
-const mixed = (i: PlayerInteraction, o: PhoneOption[]): PhoneOption[] =>
+export const mixed = (i: PlayerInteraction, o: PhoneOption[]): PhoneOption[] =>
   [...o].sort((a, b) => stableSeed(`${i.id}|${a.id}`) - stableSeed(`${i.id}|${b.id}`))
 
 /** Your own words for one of the old answers. An answer nobody wrote speech for keeps its label. */

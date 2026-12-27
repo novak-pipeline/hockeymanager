@@ -527,6 +527,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard() }
     case 'getProspectSystem':
       return { id: req.id, type: 'prospectSystem', prospectSystem: must().getProspectSystem() }
+    case 'callProspect': {
+      const r = must().callProspect(req.playerId)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.message ?? '' }
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(r.threadId!) }
+    }
     case 'adviseProspect': {
       const r = must().adviseProspect(req.playerId, req.teamId)
       if (!r.ok) return { id: req.id, type: 'error', message: r.reason }

@@ -130,6 +130,18 @@ export function describePromise(pr: PlayerPromise): PromiseRow {
       about = pr.subject ? `Watching the ${pr.subject} playoff run in person` : 'Watching the farm club\'s playoff run in person'
       keepRule = `Kept by being in the building until the farm's playoffs end, ${due}.`
       break
+    case 'elc':
+      about = 'A first contract'
+      keepRule = `Kept if he has signed with you by ${due}. Broken if he has not, or if you trade his rights.`
+      break
+    case 'visit':
+      about = 'A scout comes to see him'
+      keepRule = `Kept once a scout of yours is sent to watch him during the season, by ${due}.`
+      break
+    case 'camp':
+      about = 'A place at development camp'
+      keepRule = `Kept if he is on the list when development camp ends, by ${due}.`
+      break
   }
   const outcome = pr.status === 'open'
     ? undefined
