@@ -36,10 +36,10 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 
 ## Ways to play
 - [ ] M1 "custom jersey mods"
-- [ ] M2 "a mode where you fantasy draft players from your data base"
-- [ ] M3 "a mode where it changes league rules so there's relegation and promotion to higher or lower leages like football manager (maybe even option
+- [x] (in the base) M2 "a mode where you fantasy draft players from your data base"
+- [ ] (first version in the base, off unless chosen; gaps being closed) M3 "a mode where it changes league rules so there's relegation and promotion to higher or lower leages like football manager (maybe even option
   to buy / sell players but that might be too much)". Buying and selling: only an idea so far, a design note, not built.
-- [ ] M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
+- [x] (in the base) M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
 - [ ] M5 "any other things players may want to do": suggestions for Max to pick from, not built.
 
 ## State at 06:25, 27 December
