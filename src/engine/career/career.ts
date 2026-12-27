@@ -4210,7 +4210,7 @@ export class Career {
     return buildCareerRecord({
       goalie: p.position === 'G', rows: careerSeasons(p, ctx), missing, nameOf: ctx.nameOf,
       topName: this.leagueTag('nhl'), farmName: this.leagueTag('ahl'),
-      honours: this.recordsState.awards.filter((a) => a.playerId === id)
+      honours: this.announcedAwards().filter((a) => a.playerId === id)
         .map((a) => ({ year: a.year, award: a.award === 'Stanley Cup' ? names.championship : names.award(a.award) })),
       playoffs: playoffRowsOf(this.playoffStatBook, id, ctx.nameOf),
       ...(older ? { olderPlayoffs: { springs: older.springs, gamesPlayed: older.gp, goals: older.g, assists: older.a, wins: older.w, shutouts: older.so } } : {}),
