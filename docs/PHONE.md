@@ -12,6 +12,8 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 | Who has a reason today, volume, the phone book | `src/engine/phone/scan.ts` |
 | When a question is over | `src/engine/phone/stale.ts` |
 | What the screen reads | `src/engine/phone/view.ts` |
+| A player's call as a conversation | `src/engine/phone/playerCall.ts`, `playerCallLines.ts` |
+| Authored scenes told over the phone | `src/engine/phone/sceneCalls.ts` |
 | Facts in, effects out | `career.ts`: `phoneWorld`, `applyPhoneEffect`, `tickPhone` |
 | Screen / ringing strip | `PhoneScreen.tsx` / `PhoneCallOverlay.tsx` |
 
@@ -27,6 +29,24 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 - **Memory:** an answer marked `keep` is stored with its date, and can be quoted ("You told me ... in November").
 - **Own dice** (`PHONE_NS`): nothing here moves the main random stream, and nothing changes the club until the GM answers.
 
-Talks that already existed stay where they were and also show here: trade questions to rival GMs, what the assistant GM heard when he shopped a man, and calls from players (including a man who is retiring). All of them can be answered on the line.
+Talks that already existed stay where they were and also show here: trade questions to rival GMs, and what the assistant GM heard when he shopped a man.
+
+## When a player calls
+
+A player's concern (`PlayerInteraction`) is a call, and the call is a conversation. It lives in his thread; every way in (the ringing strip, his row, the news line, the office phone, "Have a word") opens the same one. `interaction.talk` holds what was said so far, so it can be left and picked up, and it is saved. A talk from an older save has none and simply starts from the top.
+
+1. **He says his piece.** The message he already had.
+2. **You may ask, once or twice.** What happened, what he wants from you, what the coach told him, how the room is, what his number is, what would change his mind. He answers from the sim: minutes a night, games dressed, the last five, the deal, the men ahead of him, the memory behind his mood. A hothead stands for one question, others for two, so you choose what to find out. A question can open an answer: the coach question opens a meeting with the coach, the trade question opens "what if you played more", the number opens an answer to the number.
+3. **You answer, in your own words.** The same answers as before (promise, warm, straight, cold), written as speech, in an order that says nothing.
+4. **He holds you to it.** A promise needs terms (by when). Warm words get "what does that mean?" from a man who is ambitious, angry, has heard them before or was let down. A straight answer gets "so what do I have to show?". A cold one gets "that's it?", and you can stand on it or take it back. You can still turn vague words into a promise here, or fail to and leave them vague.
+5. **It ends in something:** a promise with a date, a no, a meeting with the coach, a trade look, or "let me think, I'll call you back". He names the days he will wait (a hothead two, most four, a pro six), once per talk.
+
+The last answer goes through `respondToInteraction` with the old option id, so morale, promises, memories, escalation, the assistant GM and the autopilot work as they always did. The second beat can move morale by two points at most (`BEAT_MAX`). Letting it ring costs nothing; the eight-day rule is unchanged, except that a promised call back moves it.
+
+**In your office, same view, no ringing:** the coach about two men who cannot stand each other, a storyline knock on the door, a reporter with a question, and the authored scenes that are told rather than spoken. These keep their own written answers, because each answer has its own consequence; you can still ask your assistant what he would do and how the man is doing before you give one, or ask for time.
+
+**An authored scene that is a call** has a row in `sceneCalls.ts`: his opening in his own words, what you may ask, and your words for answers the scene only names. It keeps every answer and every consequence it had. An agent's or the owner's is a call in his own thread. A scene without a row happens in your office. To move one to the phone, give it a row.
+
+The inbox never asks. It shows who is waiting and the last talk, each with a link to the thread.
 
 To add a story: a pool per message in `lines.ts` (three or more per state), an entry in `STORIES`, a rule in `STALE`, a reason in `reasons()` or a topic in `topicsFor()`. `phone.test.ts` checks the rest.

@@ -294,11 +294,11 @@ const LEAK_POOL: ContentVariant[] = [
 const CONFRONT_POOL: ContentVariant[] = [
   // ── shopped ──
   { id: 'confront.repeat', conditions: { actionKind: 'shopped', minEscalation: 1 },
-    text: `"We did this dance already. You shopped me, I stayed, I kept my mouth shut. Now my name's out there again — so either move me or tell me to my face that this is how it ends here."` },
+    text: `"We did this dance already. You shopped me, I stayed, I kept my mouth shut. Now my name's out there again — so either move me or tell me yourself that this is how it ends here."` },
   { id: 'confront.hot.loyal', conditions: { actionKind: 'shopped', maxEscalation: 0, maxTemperament: PERSONALITY.HOT_TEMPER, minLoyalty: PERSONALITY.LOYAL },
-    text: `"I find out from a REPORTER that I'm on the block? After everything I've given this room? You want to trade me, fine — but you look me in the eye first."` },
+    text: `"I find out from a REPORTER that I'm on the block? After everything I've given this room? You want to trade me, fine. But you tell me yourself first."` },
   { id: 'confront.hot', conditions: { actionKind: 'shopped', maxEscalation: 0, maxTemperament: PERSONALITY.HOT_TEMPER },
-    text: `"I find out from a REPORTER that I'm on the block? You want to trade me, fine — but you look me in the eye first."` },
+    text: `"I find out from a REPORTER that I'm on the block? You want to trade me, fine. But you tell me yourself first."` },
   { id: 'confront.pro', conditions: { actionKind: 'shopped', maxEscalation: 0, minProfessionalism: PERSONALITY.CONSUMMATE_PRO, minTemperament: PERSONALITY.CALM_TEMPER },
     text: `"I'm not here to blow up. I saw the report. I'd rather hear it from you: am I part of this team's plans, or am I an asset? I can handle either answer — I can't handle reading it."` },
   { id: 'confront.loyal', conditions: { actionKind: 'shopped', maxEscalation: 0, minLoyalty: PERSONALITY.LOYAL, minTemperament: PERSONALITY.CALM_TEMPER },
@@ -320,9 +320,9 @@ const CONFRONT_POOL: ContentVariant[] = [
 
 /** The setup line under "X wants a word" — WHY he is at your door. */
 const CONFRONT_WHY: Record<WorldActionKind, string> = {
-  shopped: 'He saw the report. He is standing in your office because you shopped him.',
-  scratched: 'He watched the last game from the press box, healthy. He is standing in your office because you scratched him.',
-  sentDown: 'He took the call from the minors. He wants to know why you sent him down.',
+  shopped: 'He saw the report. He is calling because you shopped him.',
+  scratched: 'He watched the last game from the press box, healthy. He is calling because you scratched him.',
+  sentDown: 'He is calling from the minors. He wants to know why you sent him down.',
   released: 'He is gone, and the room wants to know why.',
 }
 

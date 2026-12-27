@@ -781,13 +781,17 @@ import {
 import { formFriendships, spreadMood } from '@engine/league/moodSpread'
 import { roomPull, soreMen } from '@engine/league/roomTrust'
 import { readRoom } from './moodReasons'
-import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
+import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, tell as phoneTell, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
 import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRoster as phoneWatchRoster, type PhoneMan, type PhoneWorld, type Voice as PhoneVoice } from '@engine/phone/scan'
-import { dayWords, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
+import { dayWords, whenSaid, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
 import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
+import { answerCall, callLapsed, callState, letCallGo, takeCall, CALL_PREFIX, type CallHost, type CallRead } from '@engine/phone/playerCall'
+import { BROKE_OUT_POOL, COACH_MET } from '@engine/phone/playerCallLines'
+import { SAY_AGM, SCENE_CALLS } from '@engine/phone/sceneCalls'
 import { closeStale } from '@engine/phone/stale'
-import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
+import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhonePending, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
 import { traitShape } from './scoutEye'
+import { mannerOf } from '@engine/league/moodReactions'
 import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
   applyInteractionResponse,
@@ -796,8 +800,10 @@ import {
   promiseFromResponse,
   reactionSpec,
   INTERACTION_COOLDOWN_DAYS,
+  toneDelta,
   type PlayerInteraction,
   type PlayerPromise,
+  type ResponseTone,
   type ReactionSpec,
 } from '@engine/league/interactions'
 import {
@@ -5330,7 +5336,7 @@ export class Career {
         this.interactions.unshift({
           id, playerId: t.player.id as string, teamId: this.userTeamId as string, year: this.year, day,
           kind: t.kind, severity: t.severity, message: t.message, options: t.options, status: 'open',
-          cause: t.cause, inPerson: true, ...(t.byGm ? { byGm: true as const } : {}),
+          cause: t.cause, ...(t.byGm ? { byGm: true as const } : {}),
         })
         return id
       },
@@ -5349,7 +5355,11 @@ export class Career {
   haveWord(playerId: string): { ok: boolean; message?: string; interactionId?: string } {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p || !this.userTeam.roster.includes(p.id)) return { ok: false, message: 'He is not on your roster.' }
-    return haveWord(this.moodHost(), p)
+    const r = haveWord(this.moodHost(), p)
+    // You rang him: he is on the line already.
+    const i = this.interactions.find((x) => x.id === r.interactionId)
+    if (i) this.withTeamIndex(() => takeCall(i, this.callHost(i)))
+    return r
   }
 
   /** You moved a man out. Call before lockerDeparture forgets his friends. */
@@ -5708,8 +5718,9 @@ export class Career {
             message: copy.message ?? copy.body,
             options: copy.options ?? [],
             status: 'open',
+            ...(action.kind !== 'released' ? { about: action.kind } : {}),
           })
-          this.pushNews('contract', copy.headline, copy.body, { playerId: r.playerId, teamId: this.userTeamId as string })
+          this.pushNews('contract', copy.headline, copy.body, { playerId: r.playerId, teamId: this.userTeamId as string, action: Career.phoneAction(`player:${r.playerId}`) })
           break
         }
         case 'agentNote': {
@@ -5991,6 +6002,7 @@ export class Career {
       kind: 'unhappy',
       severity: 'serious',
       message: renderTemplate(ev.scene, slots),
+      ...(SCENE_CALLS[ev.id] ? { spoken: renderTemplate(SCENE_CALLS[ev.id]!.say, slots) } : {}),
       // This is an authored SCENE, not the player's own words — narrated prose
       // with dialogue set inside it, staged in your office (the news item below
       // says exactly that). Flagged so the living phone lifts the dialogue out
@@ -6007,7 +6019,7 @@ export class Career {
     markUsed(this.contentLedger, ev.id, this.year, day)
     this.lastDecisionDay = day
     this.pushNews('contract', renderTemplate(sceneHeadline(ev), slots),
-      renderTemplate(ev.scene, slots), { playerId: p.id as string, teamId: this.userTeamId as string })
+      this.sceneMail(iid, renderTemplate(ev.scene, slots)), { playerId: p.id as string, teamId: this.userTeamId as string, action: Career.phoneAction(this.callThreadOf(iid)) })
   }
 
   /** "in November", "last season": when a remembered answer was given. */
@@ -6555,6 +6567,8 @@ export class Career {
     for (const i of this.interactions) {
       if (i.status !== 'open' || i.teamId !== (this.userTeamId as string)) continue
       if (i.year !== this.year || day - i.day < Career.CONCERN_EXPIRY_DAYS) continue
+      // You told him you would call back by a day, and he is waiting for it.
+      if (i.talk?.back && day <= i.talk.back.day) continue
       const p = this.data.players.get(asPlayerId(i.playerId))
       // A scanned decision scene nobody answered goes to the assistant GM: his
       // answer, his small cost, never the "nobody called him back" penalty
@@ -6747,7 +6761,7 @@ export class Career {
           status: 'open',
         })
         this.lastDecisionDay = this.currentDay
-        this.pushNews('contract', headline, text, { playerId: subjectId, teamId: uid, salience: 60 })
+        this.pushNews('contract', headline, text, { playerId: subjectId, teamId: uid, salience: 60, action: Career.phoneAction(`player:${subjectId}`) })
         return id
       },
       news: (headline, body, playerId, salience) => {
@@ -6845,6 +6859,7 @@ export class Career {
         gamesOf: (id) => { const p = gone(id); return p ? this.gamesForUs(p) : 0 },
       })
       phoneDay(this.phone, this.phoneHost(), () => this.phoneWorld())
+      this.settleCalls()
     })
     const back = this.phone.practiceBack
     if (back && back.on <= today) {
@@ -7189,6 +7204,14 @@ export class Career {
       }
       return null
     }
+    // The calls he made, word for word where the call kept them; older ones as what he said, what you said and how it went.
+    const calls = (threadId: string): PhoneExtra[] => [...this.interactions].reverse().filter((i) => this.callThread(i) === threadId).flatMap((i): PhoneExtra[] => {
+      if (i.talk && i.talk.said.length > 0) return i.talk.said
+      if (i.status !== 'resolved' || i.inPerson || i.scene) return []
+      const at = `${dayToDateISO(i.year, Math.max(0, i.day))}T12:00`
+      const mine = i.options.find((o) => o.id === i.chosenOptionId)
+      return [{ by: '', text: i.message, at }, ...(mine ? [{ by: 'me', text: mine.label, at }] : []), ...(i.outcome ? [{ by: '', text: i.outcome, at, note: true as const }] : [])]
+    })
     const extras = (threadId: string): PhoneExtra[] => {
       const kind = threadId.split(':')[0]!
       const id = threadId.slice(kind.length + 1)
@@ -7199,21 +7222,303 @@ export class Career {
           return [{ by: 'me', text: e.me, at: `${e.dateISO}T10:${min}` }, { by: '', text: e.them, at: `${e.dateISO}T10:${min}` }]
         })
       }
-      if (kind === 'player' || kind === 'friend') {
-        // The calls he already made about himself, with what you said and how it went.
-        return this.interactions.filter((i) => i.playerId === id && i.status === 'resolved' && !i.inPerson && !i.scene).flatMap((i) => {
-          const at = `${dayToDateISO(i.year, Math.max(0, i.day))}T12:00`
-          const mine = i.options.find((o) => o.id === i.chosenOptionId)
-          return [{ by: '', text: i.message, at }, ...(mine ? [{ by: 'me', text: mine.label, at }] : []), ...(i.outcome ? [{ by: '', text: i.outcome, at, note: true as const }] : [])]
-        })
-      }
       return []
     }
     const offer = this.boardRing()
     return {
       contact, side: (threadId) => this.phoneSide(threadId),
-      extras: (threadId) => (threadId === 'owner' && offer ? [{ by: '', text: offer.spoken, at: `${offer.on}T18:00` }] : extras(threadId)),
-      link: (threadId) => (threadId === 'owner' && offer ? { label: 'Read the offer', screen: 'gmCareer' } : undefined),
+      extras: (threadId) => (threadId === 'owner' && offer ? [{ by: '', text: offer.spoken, at: `${offer.on}T18:00` }, ...calls(threadId)] : [...extras(threadId), ...calls(threadId)]),
+      link: (threadId) => (threadId === 'owner' && offer ? { label: 'Read the offer', screen: 'gmCareer' }
+        : this.interactions.find((i) => i.talk?.link && i.status === 'resolved' && i.year === this.year && this.currentDay - (i.resolvedDay ?? i.day) < 7 && this.callThread(i) === threadId)?.talk?.link),
+      pending: (threadId) => this.callPending(threadId),
+    }
+  }
+
+  /* ── a player's call as a conversation (phone/playerCall.ts) ── */
+
+  private static phoneAction(threadId: string): NonNullable<NewsItem['action']> {
+    return { label: 'Open the phone', screen: 'phone', threadId }
+  }
+  private callOf(talkId: string): PlayerInteraction | undefined {
+    return talkId.startsWith(CALL_PREFIX) ? this.interactions.find((i) => i.id === talkId.slice(CALL_PREFIX.length)) : undefined
+  }
+  /** The authored scene behind an open talk, while it is open. */
+  private sceneOf(i: PlayerInteraction): (typeof DECISION_EVENTS)[number] | (typeof CLUB_SCENES)[number] | undefined {
+    const id = this.decisionEventFor.get(i.id)
+    return id ? DECISION_EVENTS.find((e) => e.id === id) ?? CLUB_SCENES.find((e) => e.id === id) : undefined
+  }
+  /** Brought to you in person: told rather than spoken, a reporter, the coach at the door, a storyline's knock. */
+  private inOffice(i: PlayerInteraction): boolean {
+    if (!i.scene) return false
+    const ev = this.sceneOf(i)
+    return !(ev && SCENE_CALLS[ev.id])
+  }
+  private callThread(i: PlayerInteraction): string {
+    if (i.scene && i.kind === 'feud') return 'coach'
+    if (i.scene && i.speaker === 'owner') return 'owner'
+    const p = this.data.players.get(asPlayerId(i.playerId))
+    // The director who asks you to the farm club's run is no player agent.
+    if (i.scene && i.speaker === 'agent' && p && (i.spoken || !this.inOffice(i))) return `agent:${agentFor(p).name}`
+    return `player:${i.playerId}`
+  }
+  private callThreadOf(interactionId: string): string {
+    const i = this.interactions.find((x) => x.id === interactionId)
+    return i ? this.callThread(i) : ''
+  }
+  /** The mail that announces a scene: his words when he rang, the scene when he came. */
+  private sceneMail(interactionId: string, scene: string): string {
+    const i = this.interactions.find((x) => x.id === interactionId)
+    return i?.spoken ? `He called. "${i.spoken.replace(/"/g, '\u2019')}"` : scene
+  }
+
+  private callPending(threadId: string): PhonePending | undefined {
+    const i = [...this.interactions].reverse().find((x) => x.status === 'open' && this.callThread(x) === threadId && this.data.players.has(asPlayerId(x.playerId)))
+    if (!i) return undefined
+    const lapse = Math.max(i.day + Career.CONCERN_EXPIRY_DAYS - 1, i.talk?.back?.day ?? 0)
+    return {
+      talkId: `${CALL_PREFIX}${i.id}`, state: callState(i), options: i.talk?.options ?? [],
+      at: `${i.year === this.year && this.phase === 'regularSeason' ? dayToDateISO(i.year, Math.max(0, i.day)) : this.todayISO()}T18:00`,
+      ...(i.year === this.year && this.phase === 'regularSeason' && i.kind !== 'retiring' ? { until: dayWords(dayToDateISO(i.year, lapse)) } : {}),
+      ...(this.inOffice(i) ? { door: true as const } : {}),
+      ...(i.talk?.back && !i.talk.live ? { promised: true as const } : {}),
+    }
+  }
+
+  /** The last talk that ended this week, for the inbox's record line. */
+  private lastTalked(): { threadId: string; name: string; faceId?: string; outcome?: string } | undefined {
+    const i = this.interactions.filter((x) => x.status === 'resolved' && x.talk?.said.some((m) => m.by === 'me') && x.year === this.year && this.currentDay - (x.resolvedDay ?? x.day) < 7)
+      .sort((a, b) => (b.resolvedDay ?? b.day) - (a.resolvedDay ?? a.day))[0]
+    if (!i) return undefined
+    const threadId = this.callThread(i)
+    const who = this.phoneSource().contact(threadId)
+    return who ? { threadId, name: who.name, ...(who.faceId ? { faceId: who.faceId } : {}), ...(i.outcome ? { outcome: i.outcome } : {}) } : undefined
+  }
+
+  /** Every step: talks that ended without you get their last word, and the coach reports back. */
+  private settleCalls(): void {
+    for (const i of this.interactions) {
+      const t = i.talk
+      if (!t) continue
+      if (i.status === 'resolved' && t.step !== 'over') callLapsed(i, { today: this.todayISO(), day: this.currentDay, ledger: this.phone.ledger })
+      if (t.coachDay !== undefined && (this.currentDay >= t.coachDay || i.year !== this.year)) {
+        delete t.coachDay
+        const p = this.data.players.get(asPlayerId(i.playerId))
+        if (p && i.year === this.year && this.orgHolds(p.id, this.userTeamId)) phoneTell(this.phone, this.phoneHost(), COACH_MET, { last: p.name.split(' ').slice(-1)[0]! }, `coachmet|${i.id}`, 'coach')
+      }
+    }
+  }
+
+  private callTopic(i: PlayerInteraction): string {
+    if (i.scene) return this.inOffice(i) ? 'scene' : 'call'
+    if (i.kind === 'retiring' || i.kind === 'roleChange') return i.kind
+    if (i.kind === 'tradeRequest') return 'tradeRequest'
+    switch (i.cause) {
+      case undefined: break
+      case 'outInMedia': return 'shopped'
+      case 'buried': return 'movedDown'
+      case 'dismissed': return 'ignored'
+      case 'friendTraded': case 'passedOver': case 'letterTaken': case 'coachGone': case 'movedDown': case 'splitLine': case 'calledOut':
+      case 'scratched': case 'brokenPromise': case 'contractSnub': case 'ignored': case 'grievance': case 'roleForced': case 'systemClash': return i.cause
+      default: return i.kind
+    }
+    // (a confrontation in an older save is told by its answers)
+    const about = i.about ?? (i.options.some((o) => /promise him clarity/.test(o.label)) ? 'shopped' : i.options.some((o) => /way back in/.test(o.label)) ? 'scratched' : undefined)
+    return about === 'shopped' ? 'clarity' : about ?? i.kind
+  }
+
+  /** What is true about him today, for the call. */
+  private callRead(i: PlayerInteraction): CallRead {
+    const uid = this.userTeamId
+    const p = this.data.players.get(asPlayerId(i.playerId))!
+    const id = p.id as string
+    const goalie = p.position === 'G'
+    const topic = this.callTopic(i)
+    const inSeason = this.phase === 'regularSeason'
+    const mem = i.cause ? p.moraleMemory?.find((m) => m.kind === i.cause) : undefined
+    const manner = mannerOf(p)
+    const log = (this.playerGameLog.get(id) ?? []).filter((e) => !e.playoff && e.toi > 0)
+    const gp = this.gp.get(p.id) ?? 0
+    const t = this.totals.get(p.id)
+    const staff = this.getTeamStaff(uid as string)
+    const agent = agentFor(p).name
+    const done = inSeason ? this.data.league.schedule.filter((g) => g.result && (g.homeTeamId === uid || g.awayTeamId === uid)) : []
+    const ten = done.slice(-10)
+    const won = ten.filter((g) => (g.homeTeamId === uid ? g.result!.homeGoals > g.result!.awayGoals : g.result!.awayGoals > g.result!.homeGoals)).length
+    const mins = (sec: number): number => Math.round(sec / 60)
+    const lately = log.slice(-5)
+    const avg = gp > 0 ? mins((t?.toi ?? 0) / gp) : 0
+    const now = lately.length > 0 ? mins(lately.reduce((n, e) => n + e.toi, 0) / lately.length) : 0
+    const on = new Set(log.map((e) => e.gameId))
+    const satMem = p.moraleMemory?.find((m) => m.kind === 'scratched')
+    // Games he sat out healthy: never more than the scratches the club remembers.
+    const missed = satMem ? Math.min(satMem.count, ten.filter((g) => !on.has(g.id as string)).length) : 0
+    const here = this.userTeam.roster.includes(p.id)
+    const ice = !here || !inSeason || done.length === 0 ? 'none' : missed >= 2 ? 'sat'
+      : goalie ? 'goalie' : lately.length === 5 && gp >= 8 && now <= avg - 1 ? 'less' : gp >= 5 ? 'same' : 'none'
+
+    // The last five, as a man would say it.
+    const g5 = lately.reduce((n, e) => n + e.goals, 0), a5 = lately.reduce((n, e) => n + e.assists, 0)
+    const shots = lately.reduce((n, e) => n + e.shotsAgainst, 0), saves = lately.reduce((n, e) => n + e.saves, 0)
+    let formState: 'cold' | 'hot' | 'ok' = 'ok'
+    let last5: string | undefined
+    if (inSeason && lately.length === 5) {
+      if (goalie) {
+        const pct = shots > 0 ? saves / shots : 0.905
+        formState = pct < 0.895 ? 'cold' : pct >= 0.92 ? 'hot' : 'ok'
+        last5 = `${pct.toFixed(3).replace(/^0/, '')} over the last five`
+      } else {
+        const parts = [...(g5 > 0 ? [`${numberWord(g5)} goal${g5 === 1 ? '' : 's'}`] : []), ...(a5 > 0 ? [`${numberWord(a5)} assist${a5 === 1 ? '' : 's'}`] : [])]
+        last5 = `${parts.length > 0 ? parts.join(' and ') : 'no points'} in the last five`
+        formState = g5 + a5 <= (p.position === 'D' ? 0 : 1) ? 'cold' : g5 + a5 >= (p.position === 'D' ? 4 : 5) ? 'hot' : 'ok'
+      }
+    }
+
+    const broken = [...this.playerPromises].reverse().find((q) => q.playerId === id && q.status === 'broken')
+    const warm = this.interactions.find((x) => x !== i && x.playerId === id && x.status === 'resolved' && x.year >= this.year - 1 && x.options.find((o) => o.id === x.chosenOptionId)?.tone === 'supportive')
+    const today = this.todayISO()
+    const left = p.contract.yearsRemaining
+
+    // Who the coach has ahead of him.
+    const tiers = this.userEvTiers()
+    const mine = tiers.get(id)
+    const ahead = !here ? [] : goalie
+      ? [this.userTeam.lines?.goalies?.[0]].flatMap((x) => (x && x !== p.id ? [this.data.players.get(x)] : []))
+      : [...tiers].filter(([x, tier]) => mine !== undefined && tier === mine - 1 && this.data.players.get(asPlayerId(x))?.position === p.position).map(([x]) => this.data.players.get(asPlayerId(x)))
+    const names = ahead.flatMap((x) => (x ? [x.name.split(' ').slice(-1)[0]!] : [])).slice(0, 2)
+    const gmLines = !this.coachOwnsLines && this.lineManagementMode !== 'coach'
+    const coachState = gmLines ? 'gm' : formState === 'cold' ? 'cold' : names.length > 1 ? 'ahead' : names.length === 1 ? 'one' : 'none'
+
+    const ask = left >= 0 && this.extensionEligibilityFor(id).eligible ? this.ownAsk(p) : undefined
+    const word = (s: string | undefined): Record<string, string> => (s === undefined ? {} : { state: s })
+    const history = this.interactionHistory(i)
+    const room = this.lockerRooms.get(uid)?.roomMorale ?? 60
+    const f: CallRead['f'] = {
+      ...(mem?.about ?? {}),
+      manner, goalie, formState,
+      name: p.name, last: p.name.split(' ').slice(-1)[0]!, age: p.age, agent, coach: mem?.about?.coach && i.cause === 'coachGone' ? staff.headCoach.name : staff.headCoach.name,
+      ...(last5 ? { last5 } : {}),
+      ...(avg > 0 && !goalie ? { avg: `${numberWord(avg)} minutes`, toi: `${numberWord(now)} minutes` } : {}),
+      ...(done.length > 0 ? { gp, teamGp: done.length, window: numberWord(ten.length) } : {}),
+      ...(missed >= 2 ? { missed: numberWord(missed) } : {}),
+      ...(ten.length > 0 ? { wins: won === 0 ? 'none' : numberWord(won) } : {}),
+      ...(won > 0 ? { winsTimes: won === 1 ? 'once' : won === 2 ? 'twice' : `${numberWord(won)} times` } : {}),
+      ...(left >= 1 ? { left: left === 1 ? 'one year' : `${numberWord(left)} years` } : {}),
+      ...(ask ? { price: moneyWords(ask.salary), term: ask.years === 1 ? 'one year' : `${numberWord(ask.years)} years` } : {}),
+      ...(names.length > 0 ? { ahead: prosaicList(names) } : {}),
+      ...(broken ? { promised: unquote(broken.text) } : {}),
+      ...(warm ? { when: whenSaid(dayToDateISO(warm.year, Math.max(0, warm.resolvedDay ?? warm.day)), today) } : {}),
+    }
+
+    const ev = this.sceneOf(i)
+    const call = ev ? SCENE_CALLS[ev.id] : undefined
+    const effects = new Map((ev ? decisionOptions(ev) : []).map((o) => [o.id, o.effects] as const))
+    // The answer that would sit best with him, of those on the table.
+    const taste = (tone: ResponseTone): number => toneDelta(tone, p.personality, history)
+    const best = ((): string => {
+      if (call) {
+        const top = [...effects].filter(([k]) => k !== AGM_OPTION_ID).sort((a, b) => (b[1].morale ?? 0) - (a[1].morale ?? 0))[0]
+        return top?.[1].promise ? 'promise' : 'supportive'
+      }
+      return (['promise', 'supportive', 'firm'] as const).filter((x) => i.options.some((o) => o.tone === x)).sort((a, b) => taste(b) - taste(a))[0] ?? 'supportive'
+    })()
+
+    const mood = ice === 'sat' || ice === 'less' ? ice : ten.length >= 8 && won <= 3 ? 'losing' : formState === 'cold' && !goalie ? 'dry' : left === 1 ? 'deal' : 'none'
+    const out = broken ? 'broken' : ice === 'sat' || ice === 'less' ? ice : ten.length >= 8 && won <= 3 ? 'losing' : 'none'
+    const why = (about: string | undefined): Record<string, string> | undefined =>
+      about === 'ice' ? (ice === 'none' && done.length > 0 ? undefined : { about, state: ice })
+        : about === 'deal' ? (left >= 1 ? { about } : undefined)
+        : about === 'out' ? { about, state: out }
+        : { about: 'mood', state: mood }
+    const coach = here && inSeason ? word(coachState) : undefined
+    const number = ask ? {} : undefined
+    const mind = word((ice === 'sat' || ice === 'less' || (ice === 'goalie' && gp < done.length / 2)) && !broken ? 'ice' : 'no')
+    const roomRead = here ? word(room >= 64 ? 'good' : room >= 45 ? 'fine' : 'bad') : undefined
+    const form = here && inSeason && gp > 0 ? word(formState) : undefined
+    const want = word(best)
+    const all: Record<string, Record<string, string> | undefined> = { coach, number, mind, room: roomRead, form, want }
+    const order: string[] = call ? [...call.asks]
+      : topic === 'iceTime' || topic === 'scratched' || topic === 'movedDown' || topic === 'sentDown' ? ['why', 'coach', 'want']
+      : topic === 'future' || topic === 'contractSnub' ? ['why', 'number', 'want']
+      : topic === 'tradeRequest' ? ['why', 'mind', 'want']
+      : topic === 'unhappy' ? ['why', 'room', 'want']
+      : topic === 'splitLine' || topic === 'roleForced' || topic === 'systemClash' ? ['form', 'coach', 'want']
+      : topic === 'retiring' ? ['plan', 'sure'] : topic === 'roleChange' ? ['bother'] : topic === 'scene' ? []
+      : ['room', 'form', 'want']
+    all.why = why(call ? call.about : topic === 'future' || topic === 'contractSnub' ? 'deal' : topic === 'tradeRequest' ? 'out' : topic === 'unhappy' ? 'mood' : 'ice')
+    if (topic === 'retiring') {
+      const plan = this.retireePlanOf(p)
+      const role = plan.roles.find((r) => r !== 'headCoach')
+      all.plan = word(role ? 'stay' : 'out')
+      if (role) { const w = Career.roleWords(role); f.job = `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}` }
+      all.sure = word(oneMoreYear(this.retireeMindOf(p), { why: this.leavingWhyOf(p), contender: false }, 0.4) ? 'maybe' : 'no')
+    }
+    if (topic === 'roleChange') all.bother = word((i.roleAsk?.pushback ?? 0) >= 0.4 ? 'hard' : 'soft')
+
+    const careful = ev && topic === 'scene' ? [...decisionOptions(ev)].filter((o) => o.id !== AGM_OPTION_ID)
+      .sort((a, b) => ((a.effects.leakChance ?? 0) * 10 + (a.effects.promise ? 3 : 0) - (a.effects.morale ?? 0) / 4) - ((b.effects.leakChance ?? 0) * 10 + (b.effects.promise ? 3 : 0) - (b.effects.morale ?? 0) / 4))[0] : undefined
+    const label = careful ? i.options.find((o) => o.id === careful.id)?.label : undefined
+    return {
+      topic, f,
+      asks: Object.fromEntries(order.flatMap((k) => (all[k] ? [[k, all[k]!]] : []))) as CallRead['asks'],
+      patience: manner === 'hot' ? 1 : 2,
+      ambitious: p.personality.ambition >= 14,
+      serious: i.severity === 'serious',
+      ...(broken ? { doubt: 'broke' as const } : warm ? { doubt: 'heard' as const } : {}),
+      ...(i.cause === 'friendTraded' || i.cause === 'outInMedia' ? { promise: 'stay' as const }
+        : i.kind === 'iceTime' ? { promise: 'ice' as const } : i.kind === 'future' ? { promise: 'deal' as const } : i.kind === 'tradeRequest' ? { promise: 'out' as const } : {}),
+      inSeason, beforeDeadline: this.currentDay < this.deadlineDay,
+      ...(call ? {
+        call: {
+          voice: i.speaker === 'agent' || i.speaker === 'owner' ? i.speaker : 'player',
+          you: { ...(call.you ?? {}), [AGM_OPTION_ID]: SAY_AGM },
+          heft: Object.fromEntries([...effects].map(([k, e]) => [k, { morale: e.morale ?? 0, ...(e.promise === 'iceTime' && (e.promiseKeep ?? 'minutesUp') === 'minutesUp' && k !== 'top-role' ? { ice: true as const } : {}) }])),
+        },
+      } : {}),
+      ...(label ? { agm: `${staff.assistantGM.name} leans towards this one: ${label}` } : {}),
+      ...(topic === 'scene' && here ? {
+        form: {
+          has: gp > 0 && !!last5, name: p.name, mood: Career.moodWords(p.morale), ...(last5 ? { last5 } : {}),
+          ...(gp > 0 ? { season: goalie ? plural(gp, 'game') : `${plural(gp, 'game')}, ${plural(t?.goals ?? 0, 'goal')}, ${plural(t?.assists ?? 0, 'assist')}` } : {}),
+        },
+      } : {}),
+    }
+  }
+  private static moodWords(m: number): string {
+    return m < 25 ? 'He is miserable' : m < 40 ? 'He is unhappy' : m < 55 ? 'He is unsettled' : m < 70 ? 'He is fine' : m < 85 ? 'He is happy' : 'He has never been happier here'
+  }
+
+  private callHost(i: PlayerInteraction): CallHost {
+    const p = this.data.players.get(asPlayerId(i.playerId))!
+    return {
+      today: this.todayISO(), day: this.currentDay, ledger: this.phone.ledger,
+      read: () => this.callRead(i),
+      taste: (tone) => toneDelta(tone, p.personality, this.interactionHistory(i)),
+      resolve: (optionId, terms, beat) => {
+        if (terms.fix) i.kind = 'iceTime'
+        const before = p.morale
+        const promises = this.playerPromises.length
+        const res = this.respondToInteraction(i.id, optionId)
+        if (!res.ok) return { ok: false, ...(res.message ? { note: res.message } : {}) }
+        if ((i.status as string) === 'open') return { ok: true, said: i.message, left: true }
+        if (i.kind === 'retiring' && optionId !== 'thank') return { ok: true, said: i.outcome ?? '', went: 'good' }
+        const down = p.morale < before
+        if (beat !== 0) p.morale = Math.max(0, Math.min(100, p.morale + beat))
+        const made = this.playerPromises.length > promises ? this.playerPromises[this.playerPromises.length - 1] : undefined
+        if (made?.kind === 'iceTime' && this.phase === 'regularSeason') {
+          if (terms.dressed) { made.keep = 'dressed'; made.text = 'you will be in the lineup most nights' }
+          if (terms.due !== undefined) made.dueDay = Math.max(this.currentDay + 1, Math.min(this.currentDay + terms.due, this.lastRegularDay()))
+        }
+        const notes = [...(i.outcome ? [i.outcome] : [])]
+        if (terms.coach) {
+          easeMoraleMemory(p, ['scratched', 'buried', 'movedDown'], 0.7)
+          i.talk!.coachDay = this.currentDay + (terms.coach === 'tomorrow' ? 1 : 4)
+          notes.push(`${this.getTeamStaff(this.userTeamId as string).headCoach.name} sits down with him ${terms.coach === 'tomorrow' ? 'tomorrow' : 'this week'}.`)
+        }
+        if (made?.kind === 'exploreTrade') i.talk!.link = { label: 'Go to the trade desk', screen: 'trades' }
+        else if (made?.kind === 'newDeal') i.talk!.link = { label: 'Open his contract', screen: 'player', playerId: i.playerId }
+        const dir = res.reaction?.direction
+        return { ok: true, note: notes.join(' '), went: dir === 'escalating' ? 'out' : dir ? (dir === 'unsettled' || dir === 'angry' ? 'bad' : 'good') : down ? 'bad' : 'good' }
+      },
     }
   }
 
@@ -7249,6 +7554,12 @@ export class Career {
         if (p.retiredYear === undefined) {
           const t = this.totals.get(p.id); const gp = this.gp.get(p.id) ?? 0
           if (gp > 0) add('season', p.position === 'G' ? `${plural(gp, 'game')}, ${plural(t?.saves ?? 0, 'save')}` : `${plural(gp, 'game')}, ${plural(t?.goals ?? 0, 'goal')}, ${plural(t?.assists ?? 0, 'assist')}`)
+          if (here && this.phase !== 'offseason') {
+            const tier = this.userEvTiers().get(id)
+            if (tier !== undefined) add('line', p.position === 'G' ? (tier === 1 ? 'Starter' : 'Backup') : `${capFirst(ordinalWord(tier))} ${p.position === 'D' ? 'pair' : 'line'}`)
+            const lately = (this.playerGameLog.get(id) ?? []).filter((e) => !e.playoff && e.toi > 0).slice(-5)
+            if (p.position !== 'G' && lately.length > 0 && gp > 0) add('lately', `${Math.round((t?.toi ?? 0) / gp / 60)} minutes a night, ${Math.round(lately.reduce((n, e) => n + e.toi, 0) / lately.length / 60)} in the last ${lately.length === 1 ? 'game' : numberWord(lately.length)}`)
+          }
           const left = p.contract.yearsRemaining
           if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year${p.contract.twoWay && !onNhlPay(p) ? ' in the minors' : ''}, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}`)
           if (p.injuryStatus) { const spell = injurySpell(p.injuryStatus.gamesRemaining); add('injury', `${capFirst(Career.hurtWords(p.injuryStatus.kind))}, ${spell}`) }
@@ -7319,7 +7630,7 @@ export class Career {
     const ring = this.boardRing()
     const extra = [
       ...this.tradeEnquiries.map((e) => (e.teamId === AGM_THREAD ? 'agm' : `gm:${e.teamId}`)),
-      ...this.interactions.filter((i) => i.status === 'resolved' && !i.inPerson && !i.scene).map((i) => `player:${i.playerId}`),
+      ...this.interactions.filter((i) => i.status === 'open' || i.talk || (!i.inPerson && !i.scene)).map((i) => this.callThread(i)),
     ]
     const view = buildPhoneView(this.phone, this.phoneSource(), ring ? [...extra, 'owner'] : extra)
     // Once he has started to bargain he has plainly heard about it.
@@ -7342,6 +7653,12 @@ export class Career {
   }
 
   phoneAnswer(talkId: string, optionId: string): PhoneConversation | null {
+    const i = this.callOf(talkId)
+    if (i) {
+      const thread = this.callThread(i)
+      this.withTeamIndex(() => answerCall(i, this.callHost(i), optionId))
+      return this.getPhoneThread(thread)
+    }
     this.phoneFresh()
     const t = phoneAnswerTalk(this.phone, this.phoneHost(), talkId, optionId)
     return t ? this.getPhoneThread(t.threadId) : null
@@ -7355,6 +7672,11 @@ export class Career {
 
   /** Take a call, return one, or let it ring out. */
   phoneCall(talkId: string, act: 'take' | 'letGo'): PhoneConversation | null {
+    const i = this.callOf(talkId)
+    if (i) {
+      this.withTeamIndex(() => (act === 'take' ? takeCall : letCallGo)(i, this.callHost(i)))
+      return this.getPhoneThread(this.callThread(i))
+    }
     const t = act === 'take' ? phonePickUp(this.phone, this.phoneHost(), talkId) : phoneLetGo(this.phone, this.phoneHost(), talkId)
     return t ? this.getPhoneThread(t.threadId) : null
   }
@@ -7369,6 +7691,7 @@ export class Career {
 
   private phoneBadge(): { phoneUnread?: number } {
     const n = this.phone.threads.filter((t) => t.msgs.some((m) => m.by !== 'me' && !m.note && m.call !== 'taken' && m.n > t.read)).length
+      + this.interactions.filter((i) => i.status === 'open' && !i.talk?.back).length
     return n > 0 ? { phoneUnread: n } : {}
   }
 
@@ -7440,6 +7763,7 @@ export class Career {
         ],
       })
     }
+    for (const x of list) if (x.awaitingAnswer && x.interactionId) x.threadId = this.callThreadOf(x.interactionId)
     return list.sort((x, y) => Number(y.awaitingAnswer) - Number(x.awaitingAnswer) || y.startedDate.localeCompare(x.startedDate))
   }
 
@@ -7885,7 +8209,7 @@ export class Career {
     st.arcs.push(arc)
     if (st.arcs.length > 30) st.arcs = st.arcs.filter((a) => a.status === 'raised' || a.status === 'cooling').concat(st.arcs.slice(-20))
     this.pushNews('contract', feudHeadline(n, !!previous), message, {
-      playerId: cause.aId, teamId: this.userTeamId as string, salience: 60,
+      playerId: cause.aId, teamId: this.userTeamId as string, salience: 60, action: Career.phoneAction('coach'),
     })
     this.chronicleFeudState(arc, this.feudCauseClause(arc.cause, n), day)
   }
@@ -9431,7 +9755,7 @@ export class Career {
               day,
               kind: 'tradeRequest',
               severity: 'serious',
-              message: `${p.name} hasn't forgotten what you promised him. The role never came — and now he wants out.`,
+              message: renderStable(BROKE_OUT_POOL, {}, `brokeout|${pr.id}`, {}),
               options: [
                 { id: 'promise', label: 'Promise to explore his options', tone: 'promise' },
                 { id: 'supportive', label: 'Ask for one more chance to fix it', tone: 'supportive' },
@@ -17931,7 +18255,7 @@ export class Career {
       }),
       talks: this.interactions
         .filter((i) => i.status === 'open' && i.teamId === (this.userTeamId as string))
-        .map((i) => ({ id: i.id, name: this.data.players.get(asPlayerId(i.playerId))?.name ?? '' })),
+        .map((i) => ({ id: i.id, name: this.data.players.get(asPlayerId(i.playerId))?.name ?? '', threadId: this.callThread(i) })),
       meetings: liveBeatGates({
         campPending: this.trainingCamp !== null && !this.trainingCamp.resolved,
         devCampPending: this.devCampShowable(),
@@ -19963,7 +20287,6 @@ export class Career {
       const c = this.careerTotalsOf(id)
       const games = this.gp.get(id) ?? 0
       const why = this.leavingWhyOf(p)
-      const here = this.gamesForUs(p) + games
       const message = renderStable(LEAVING_POOL, { why }, `rtk|${id as string}|${this.year}`, {
         age: String(p.age), gp: c.gamesPlayed.toLocaleString('en-US'), games: String(games),
       })
@@ -19978,8 +20301,6 @@ export class Career {
       this.interactions.unshift({
         id: `rtk-${this.year}-${id as string}`, playerId: id as string, teamId: this.userTeamId as string,
         year: this.year, day: this.currentDay, kind: 'retiring', severity: 'mild', message, options, status: 'open',
-        // A man of the club comes to the office. The rest pick up the phone.
-        ...(here >= 160 ? { inPerson: true as const } : {}),
       })
     }
   }
@@ -20045,7 +20366,7 @@ export class Career {
       i.message = unquoteLine(line)
       return { ok: true, message: `${p.name}: ${line}` }
     }
-    const line = `You shook ${p.name}'s hand and wished him well.`
+    const line = `You thanked ${p.name} and wished him well.`
     close(line)
     const lr = this.lockerRooms.get(this.userTeamId)
     if (lr) lr.roomMorale = Math.min(100, lr.roomMorale + 1)
@@ -45736,6 +46057,7 @@ export class Career {
       kind: 'unhappy',
       severity: 'serious',
       message: renderTemplate(ev.scene, slots),
+      ...(SCENE_CALLS[ev.id] ? { spoken: renderTemplate(SCENE_CALLS[ev.id]!.say, slots) } : {}),
       scene: true,
       ...(ev.speaker ? { speaker: ev.speaker } : {}),
       options: decisionOptions(ev).map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),
@@ -45743,10 +46065,10 @@ export class Career {
     })
     this.decisionEventFor.set(id, ev.id)
     this.lastDecisionDay = Math.max(this.lastDecisionDay, args.day)
-    this.pushNews('contract', args.headline, renderTemplate(ev.scene, slots), {
+    this.pushNews('contract', args.headline, this.sceneMail(id, renderTemplate(ev.scene, slots)), {
       playerId: args.player.id as string,
       teamId: this.userTeamId as string,
-      salience: 68,
+      salience: 68, action: Career.phoneAction(this.callThreadOf(id)),
     })
     return id
   }
@@ -53098,7 +53420,10 @@ ${owner}`, {
             const about = describePromise(pr).about
             return `${about.charAt(0).toLowerCase()}${about.slice(1)}, due ${ledgerDate(promiseDueISO(pr))}`
           }),
-        talk: (p) => wordStatus(host, p),
+        talk: (p) => {
+          const open = this.interactions.find((i) => i.playerId === (p.id as string) && i.status === 'open')
+          return { ...wordStatus(host, p), ...(open ? { threadId: this.callThread(open) } : {}) }
+        },
       })
     }
     if (teamId === (this.userTeamId as string) && this.playerPromises.length > 0) {
@@ -57407,6 +57732,10 @@ ${owner}`, {
         ...(i.speaker ? { speaker: i.speaker } : {}),
         ...(i.inPerson ? { inPerson: true as const } : {}),
         ...(i.byGm ? { byGm: true as const } : {}),
+        threadId: this.callThread(i), talkId: `${CALL_PREFIX}${i.id}`,
+        ...(this.inOffice(i) ? { office: true as const } : {}),
+        ...(i.spoken ? { spoken: i.spoken } : {}),
+        ...(i.talk ? { heard: true as const } : {}),
         day: i.day,
         year: i.year,
         options: i.options.map((o) => ({ id: o.id, label: o.label })),
@@ -57429,6 +57758,7 @@ ${owner}`, {
       playerInfo,
       teamInfo,
       ...(interactions.length > 0 ? { interactions } : {}),
+      ...(() => { const talked = this.lastTalked(); return talked ? { talked } : {} })(),
       ...(prospectTriage !== undefined ? { prospectTriage } : {}),
     }
   }
@@ -58162,7 +58492,7 @@ ${owner}`, {
     }
     const own = os.stage === 'awards' ? this.liveExtension() : null
     const leaving = this.retiringTalks().length
-    if (leaving > 0) out.push({ id: 'retiring', label: leaving === 1 ? 'A player is retiring and wants to talk' : 'Players are retiring and want to talk', count: leaving, ifLeft: leaving === 1 ? 'He retires when the draft opens' : 'They retire when the draft opens', anchor: 'inbox' })
+    if (leaving > 0) out.push({ id: 'retiring', label: leaving === 1 ? 'A player is retiring and wants to talk' : 'Players are retiring and want to talk', count: leaving, ifLeft: leaving === 1 ? 'He retires when the draft opens' : 'They retire when the draft opens', anchor: 'phone' })
     if (own) out.push({ id: 'gmContract', label: 'Your own contract offer', count: 1, ifLeft: this.extensionIfLeft(own).replace(/\.$/, ''), anchor: 'gmCareer' })
     if (os.stage === 'resign') {
       if (this.offerSheets.length > 0) {
@@ -58816,7 +59146,7 @@ ${owner}`, {
           status: 'open',
           roleAsk: { to: role, ...(nextDuty ? { duty: nextDuty } : {}), pushback: r.pushback },
         })
-        return { ok: true, result: 'talk', message: `${p.name} wants a word before he plays ${label}. He is waiting in your inbox.` }
+        return { ok: true, result: 'talk', message: `${p.name} wants a word before he plays ${label}. He is waiting on your phone.` }
       }
     }
   }

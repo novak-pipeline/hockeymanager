@@ -11,7 +11,7 @@ export interface PhoneContact { name: string; role: PhoneRole; sub: string; face
 
 /** Who he is to you today, beside the conversation. `mood` is his morale, for the word only. */
 export interface PhoneSide {
-  lines: Array<{ k: 'season' | 'contract' | 'injury' | 'forUs' | 'record' | 'standing' | 'lastDeal' | 'clients' | 'strength' | 'named' | 'wants' | 'trust' | 'close' | 'favourite' | 'lastWrote'; v: string }>
+  lines: Array<{ k: 'line' | 'lately' | 'season' | 'contract' | 'injury' | 'forUs' | 'record' | 'standing' | 'lastDeal' | 'clients' | 'strength' | 'named' | 'wants' | 'trust' | 'close' | 'favourite' | 'lastWrote'; v: string }>
   mood?: number
   promises: Array<{ text: string; status: 'open' | 'kept' | 'broken' }>
   said: Array<{ text: string; on: string }>
@@ -27,6 +27,8 @@ export interface PhoneListRow extends PhoneContact {
   waiting?: string
   /** A call you can still take or return. */
   ringing?: string
+  /** He is at your door. */
+  door?: true
 }
 export interface PhoneRing extends PhoneContact { talkId: string; threadId: string; /** Not shown to the GM as a new ring once he let it go. */ letGo: boolean; until: string }
 export interface PhoneView {
@@ -40,7 +42,9 @@ export interface PhoneView {
   board?: { id: string; spoken: string }
 }
 /** Something older that belongs in this thread: a trade question, a call about a player. */
-export interface PhoneExtra { by: string; text: string; at: string; note?: true; call?: 'taken' }
+export interface PhoneExtra { by: string; text: string; at: string; note?: true; scene?: true; call?: 'taken' | 'missed' }
+/** A player's call in this thread (playerCall.ts): waiting to be taken, or on the line. */
+export interface PhonePending { talkId: string; state: 'ring' | 'mine'; options: PhoneOption[]; at: string; /** Last day he waits. */ until?: string; /** He is at your door, not on the phone. */ door?: true; /** You said you would call him back. */ promised?: true }
 export interface PhoneConversation extends PhoneContact {
   threadId: string
   msgs: PhoneMsg[]
@@ -54,6 +58,8 @@ export interface PhoneConversation extends PhoneContact {
   link?: PhoneLink
   side?: PhoneSide
   topics: Array<{ story: string; label: string }>
+  /** A player's call: the talk gets the room of a call. */
+  talk?: { door?: true; promised?: true }
 }
 export interface PhoneBookRow extends PhoneContact { threadId: string; topics: Array<{ story: string; label: string }> }
 
@@ -62,11 +68,12 @@ export interface PhoneSource {
   extras: (threadId: string) => PhoneExtra[]
   side?: (threadId: string) => PhoneSide | null
   link?: (threadId: string) => PhoneLink | undefined
+  pending?: (threadId: string) => PhonePending | undefined
 }
 
 const merged = (st: PhoneState, threadId: string, src: PhoneSource): PhoneMsg[] => {
   const own = st.threads.find((t) => t.id === threadId)?.msgs ?? []
-  const more = src.extras(threadId).map((e, i): PhoneMsg => ({ n: -1000 + i, by: e.by, text: e.text, at: e.at, ...(e.note ? { note: true as const } : {}), ...(e.call ? { call: e.call } : {}) }))
+  const more = src.extras(threadId).map((e, i): PhoneMsg => ({ n: -1000 + i, by: e.by, text: e.text, at: e.at, ...(e.note ? { note: true as const } : {}), ...(e.scene ? { scene: true as const } : {}), ...(e.call ? { call: e.call } : {}) }))
   return [...own, ...more].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.n - b.n))
 }
 
@@ -79,13 +86,17 @@ export function phoneView(st: PhoneState, src: PhoneSource, extraThreads: string
     const msgs = merged(st, threadId, src).filter((m) => !m.note)
     const talk = openTalkIn(st, threadId)
     const last = msgs[msgs.length - 1]
-    if (!last && !talk) continue
+    const call = src.pending?.(threadId)
+    if (!last && !talk && !call) continue
     const own = st.threads.find((t) => t.id === threadId)
     rows.push({
-      ...who, threadId, last: last ? (last.call ? `:${last.call}` : last.text) : ':ring', lastMine: last?.by === 'me', at: last?.at ?? `${talk!.openedOn}T18:00`,
+      ...who, threadId, last: call?.state === 'ring' && !call.promised ? (call.door ? ':door' : ':ring') : last ? (last.call ? `:${last.call}` : last.text) : ':ring', lastMine: last?.by === 'me', at: call && (!last || last.at < call.at) ? call.at : last?.at ?? `${talk!.openedOn}T18:00`,
       unread: own ? unreadIn(own) : 0,
       ...(talk?.state === 'mine' ? { waiting: dayWords(talk.lapseOn) } : {}),
       ...(talk?.state === 'ring' ? { ringing: talk.id } : {}),
+      // His call comes first: a question by text can wait until you hang up.
+      ...(call ? (call.state === 'mine' ? { waiting: call.until ?? '-' } : { ringing: call.talkId }) : {}),
+      ...(call?.door ? { door: true as const } : {}),
     })
   }
   rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.name < b.name ? -1 : 1))
@@ -107,6 +118,14 @@ export function conversation(st: PhoneState, src: PhoneSource, threadId: string,
   const open = talk && talk.state !== 'done' ? talk : undefined
   const link = src.link?.(threadId) ?? talk?.link
   const side = src.side?.(threadId)
+  const call = src.pending?.(threadId)
+  if (call) {
+    return {
+      ...who, threadId, msgs: merged(st, threadId, src).slice(-60), options: call.state === 'mine' ? call.options : [],
+      talkId: call.talkId, medium: 'call', ...(call.until ? { until: call.until } : {}), ...(call.state === 'ring' ? { ringing: true as const } : {}),
+      ...(side ? { side } : {}), topics: [], talk: { ...(call.door ? { door: true as const } : {}), ...(call.promised ? { promised: true as const } : {}) },
+    }
+  }
   return {
     ...who, threadId, msgs: merged(st, threadId, src).slice(-60), options: open?.state === 'mine' ? open.options : [],
     ...(open ? { talkId: open.id, medium: open.medium } : {}),

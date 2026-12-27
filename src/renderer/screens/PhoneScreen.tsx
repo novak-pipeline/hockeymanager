@@ -55,6 +55,10 @@ export function PhoneScreen(): JSX.Element {
     return () => clearTimeout(timer)
   }, [typing])
 
+  // Another way in while the page is already open (a ring on the strip, a news link).
+  const linked = nav.params?.threadId
+  useEffect(() => { if (linked) { setBook(null); setTyping(0); setOpenId(linked); void load(linked) } }, [linked, load])
+
   const open = (id: string): void => { setBook(null); setTyping(0); setOpenId(id) }
   /** Show what came back, with his part held for a beat when he answers at once. */
   const act = async (go: () => ReturnType<typeof client.getPhoneThread>, before: number): Promise<void> => {
@@ -142,6 +146,7 @@ export function PhoneScreen(): JSX.Element {
               <div className="phone-strip-name">{thread.name}</div>
               <div className="muted small">{thread.sub}</div>
             </div>
+            {thread.talk && <span className={`phone-live${thread.ringing ? '' : ' on'}`}><Icon size={14}>{thread.talk.door ? <Icons.Person /> : <Icons.Phone />}</Icon> {t(thread.ringing ? (thread.talk.door ? 'phone.door' : thread.talk.promised ? 'phone.wantsCall' : 'phone.incoming') : thread.talk.door ? 'phone.inOffice' : 'phone.onLine')}</span>}
             {thread.playerId && <button className="btn btn-sm btn-ghost" onClick={() => nav.navigate('player', { playerId: thread.playerId! })}>{t('phone.profile')}</button>}
           </header>
           <div ref={endRef} className="phone-msgs" aria-live="polite">
@@ -149,8 +154,10 @@ export function PhoneScreen(): JSX.Element {
           </div>
           <footer className="phone-foot">
             {typing > 0 ? null : thread.ringing ? (
-              <><span className="muted small">{t('phone.returnBy', { day: thread.until ?? '' })}</span>
-                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act(() => client.phoneCall(thread.talkId!, 'take'), thread.msgs.length)}><Icon size={14}><Icons.Phone /></Icon> {t('phone.callBack')}</button></>
+              <><span className="muted small">{!thread.until ? '' : t(thread.talk?.promised ? 'phone.promisedBy' : thread.talk?.door ? 'phone.doorBy' : 'phone.returnBy', { day: thread.until })}</span>
+                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void act(() => client.phoneCall(thread.talkId!, 'take'), thread.msgs.length)}>{thread.talk?.door ? t('phone.haveIn') : <><Icon size={14}><Icons.Phone /></Icon> {t(thread.talk && !thread.talk.promised && !thread.msgs.some((m) => m.call === 'missed' && m.n === thread.msgs[thread.msgs.length - 1]?.n) ? 'phone.answer' : 'phone.callBack')}</>}</button></>
+            ) : thread.talk && thread.options.length > 0 ? (
+              <CallSays thread={thread} busy={busy} onSay={(id) => void act(() => client.phoneAnswer(thread.talkId!, id), thread.msgs.length)} />
             ) : thread.options.length > 0 ? (
               <>
                 <div className="phone-says">
@@ -171,6 +178,26 @@ export function PhoneScreen(): JSX.Element {
       ) : (
         <section className="phone-talk phone-talk-empty"><div className="muted">{t('phone.pick')}</div></section>
       )}
+    </div>
+  )
+}
+
+/** On the line with a player: what you can ask him stands apart from what you can answer. */
+function CallSays({ thread, busy, onSay }: { thread: PhoneConversation; busy: boolean; onSay: (id: string) => void }): JSX.Element {
+  const asks = thread.options.filter((o) => o.ask)
+  const later = thread.options.find((o) => o.id === 'later')
+  const says = thread.options.filter((o) => !o.ask && o !== later)
+  return (
+    <div className="phone-call-says" data-testid="phone-call-says">
+      {asks.length > 0 && (
+        <div className="phone-asks"><span className="muted small">{t(thread.talk?.door ? 'phone.first' : 'phone.askHim')}</span>
+          {asks.map((o) => <button key={o.id} className="phone-ask" disabled={busy} onClick={() => onSay(o.id)}>{o.text}</button>)}
+        </div>
+      )}
+      <div className="phone-says">
+        {says.map((o) => <button key={o.id} className="phone-say" disabled={busy} onClick={() => onSay(o.id)}>{o.text}</button>)}
+      </div>
+      {later && <button className="phone-ask phone-later" disabled={busy} onClick={() => onSay(later.id)}>{later.text}</button>}
     </div>
   )
 }
@@ -212,14 +239,14 @@ function Side({ thread, side }: { thread: PhoneConversation; side: PhoneSide | u
 }
 
 function Row({ row, on, onOpen }: { row: PhoneListRow; on: boolean; onOpen: () => void }): JSX.Element {
-  const last = row.last === ':missed' ? t('phone.missed') : row.last === ':taken' ? t('phone.taken') : row.last === ':ring' ? t('phone.incoming') : row.last
+  const last = row.last === ':missed' ? t('phone.missed') : row.last === ':taken' ? t('phone.taken') : row.last === ':ring' ? t('phone.incoming') : row.last === ':door' ? t('phone.door') : row.last
   return (
     <button className={`phone-row${on ? ' on' : ''}${row.unread > 0 ? ' unread' : ''}`} onClick={onOpen}>
       <Face who={row} size={36} />
       <span className="phone-row-who">
         <span className="phone-row-name">{row.name}<span className="phone-row-day">{day(row.at)}</span></span>
         <span className="phone-row-last">{row.lastMine ? `${t('phone.you')}: ` : ''}{last}</span>
-        {(row.waiting || row.ringing) && <span className="phone-row-wait">{row.ringing ? t('phone.wantsCall') : t('phone.waits')}</span>}
+        {(row.waiting || row.ringing) && <span className="phone-row-wait">{row.door || !row.ringing ? t('phone.waits') : t('phone.wantsCall')}</span>}
       </span>
       {row.unread > 0 && <span className="phone-dot" aria-label={t('phone.unread')} />}
     </button>
@@ -242,6 +269,7 @@ function Messages({ thread, hold }: { thread: PhoneConversation; hold: number })
           <div key={m.n}>
             {stamp && <div className="phone-day">{d}</div>}
             {m.call ? <div className={`phone-event${m.call === 'missed' ? ' missed' : ''}`}><Icon size={14}><Icons.Phone /></Icon> {t(m.call === 'missed' ? 'phone.missed' : 'phone.taken')} · {m.at.slice(11)}</div>
+              : m.scene ? <div className="phone-scene">{m.text}</div>
               : m.note ? <div className="phone-event">{m.text}</div>
               : <div className={m.by === 'me' ? 'phone-bubble-row me' : 'phone-bubble-row'}>
                   {who && <div className="phone-by">{who}</div>}

@@ -80,6 +80,12 @@ export interface PlayerInteraction {
   cause?: import('@domain').MoraleMemoryKind
   /** You asked HIM in (the Dynamics screen). Optional/additive. */
   byGm?: true
+  /** An authored scene that is a call: his opening, in his own words (phone/sceneCalls.ts). Optional/additive. */
+  spoken?: string
+  /** The conversation so far (phone/playerCall.ts). Absent = nobody has picked up yet. Optional/additive. */
+  talk?: import('@engine/phone/playerCall').CallTalk
+  /** A confrontation: what you did to him. Optional/additive. */
+  about?: 'shopped' | 'scratched' | 'sentDown'
 }
 
 /** Result of applying a GM response — caller mutates state from these. */
@@ -307,7 +313,7 @@ function messageFor(p: Player, kind: InteractionKind, feudName: string | null, s
     case 'unhappy':
     default:
       return pick([
-        `Something's been off with me lately. Can we sit down and talk?`,
+        `Something's been off with me lately. Have you got a few minutes?`,
         `I'm not enjoying it right now. I wanted you to hear that from me.`,
         `Honestly, I'm not in a good place with how things are going. Can we talk?`,
       ])
@@ -542,19 +548,19 @@ export function outcomeLine(kind: InteractionKind, tone: ResponseTone, delta: nu
           : `${last} said he'd handle it, in a tone that suggested he'd tried that already.`
     }
     return band === 'good' || band === 'ok' || band === 'flat'
-      ? `${last} shrugged and went back to the room. The problem went with him.`
-      : `${last} left without saying much. He came to you with a problem and is leaving with the same one.`
+      ? `${last} let it go for now. The problem is still there.`
+      : `${last} didn't say much after that. He brought you a problem and he still has it.`
   }
   switch (tone) {
     case 'promise':
       return band === 'good'
-        ? `${last} shook your hand on it. He will remember exactly what you said.`
+        ? `${last} took you at your word. He will remember exactly what you said.`
         : band === 'ok' || band === 'flat'
           ? `${last} took the promise. He has heard promises in this business before.`
-          : `${last} heard the promise and didn't look like he believed it.`
+          : `${last} heard the promise and didn't sound like he believed it.`
     case 'supportive':
       return band === 'good'
-        ? `${last} left lighter than he came in.`
+        ? `${last} sounded lighter at the end than at the start.`
         : band === 'ok'
           ? `${last} appreciated being heard, even if nothing was promised.`
           : band === 'flat'
@@ -562,12 +568,12 @@ export function outcomeLine(kind: InteractionKind, tone: ResponseTone, delta: nu
             : `${last} wanted something concrete and got a pat on the back. It showed.`
     case 'firm':
       return band === 'good' || band === 'ok'
-        ? `${last} nodded. He came for a straight answer and got one.`
+        ? `${last} took it well. He wanted a straight answer and got one.`
         : band === 'flat'
           ? `${last} took it without much reaction.`
           : band === 'sour'
             ? `${last} didn't like the answer, but he took it.`
-            : `${last} walked out stiff. He wanted help and got a lecture.`
+            : `${last} went quiet on you. He wanted help and got a lecture.`
     case 'dismissive':
     default:
       return band === 'good' || band === 'ok' || band === 'flat'

@@ -486,9 +486,9 @@ export function wordStatus(h: MoodHost, p: Player): { can: boolean; why?: string
   if (!mem) return { can: false }
   const id = p.id as string
   const mine = h.interactions().filter((i) => i.year === h.year)
-  if (h.interactions().some((i) => i.playerId === id && i.status === 'open')) return { can: false, why: 'He is waiting for your answer. It is in your inbox.' }
+  if (h.interactions().some((i) => i.playerId === id && i.status === 'open')) return { can: false, why: 'He is waiting for your answer. It is on your phone.' }
   if (mine.some((i) => i.playerId === id && h.day - (i.resolvedDay ?? i.day) < INTERACTION_COOLDOWN_DAYS)) return { can: false, why: 'You spoke to him not long ago. Give it time.' }
-  if (mine.filter((i) => i.byGm && h.day - i.day < 7).length >= WORDS_PER_WEEK) return { can: false, why: 'You have called two men in this week already.' }
+  if (mine.filter((i) => i.byGm && h.day - i.day < 7).length >= WORDS_PER_WEEK) return { can: false, why: 'You have rung two players this week already.' }
   return { can: true }
 }
 

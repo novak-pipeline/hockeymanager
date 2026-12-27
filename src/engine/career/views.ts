@@ -4507,6 +4507,15 @@ export interface PlayerInteractionView {
   inPerson?: true
   /** You asked HIM in (the Dynamics screen). Optional/additive. */
   byGm?: true
+  /** Where the talk is held on the phone (docs/PHONE.md), and its id there. Optional/additive. */
+  threadId?: string
+  talkId?: string
+  /** He is in your office, not on the phone. Optional/additive. */
+  office?: true
+  /** What he says when he rings, where `message` is a scene. Optional/additive. */
+  spoken?: string
+  /** You have heard him out or let him ring. Optional/additive. */
+  heard?: true
   day: number
   year: number
   options: InteractionOptionView[]
@@ -4520,6 +4529,8 @@ export interface DataAnalystView {
 
 export interface InboxView {
   items: NewsItem[]
+  /** The last talk of the week: a record line with a way to the thread. Optional/additive. */
+  talked?: { threadId: string; name: string; faceId?: string; outcome?: string }
   unread: number
   /** Ids of unread HIGH-priority mail (a decision on your club, a big story),
    *  listed first by the inbox. Optional/additive. */

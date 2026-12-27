@@ -2,7 +2,7 @@
  * PhoneCallOverlay — the "living phone".
  *
  * When somebody needs the GM's ear, the phone rings in a strip along the bottom of
- * the shell. The strip takes its own room (the screen above gets shorter), so it
+ * the shell. A player's call only rings here: Answer opens it on the Phone page. The strip takes its own room (the screen above gets shorter), so it
  * never lies over a button. You answer and it shows what the caller says — only what he'd actually say — and you can
  * take it into the room (deep-links to where you respond) or hang up. Calls are
  * text only (synthesised voices were removed 2026-12-13); the ring is a soft SFX.
@@ -13,9 +13,8 @@
  *   • a PLAYER (or his agent, the owner, a reporter) with something to say.
  *
  * Two rules keep it honest, both enforced in lib/phoneCalls.ts:
- *   1. It rings only when someone is genuinely on the line. An authored dilemma
- *      that is pure narration ("Two clubs have called about him…") is a scene in
- *      your office, not a call, and stays in the inbox where its news item points.
+ *   1. It rings only when someone is genuinely on the line. A scene in your
+ *      office shows him at the door (no ring); pure narration waits in its thread.
  *   2. It shows only spoken words — never the card's narration or its UI hints.
  */
 import { ringPhone } from '../lib/momentSounds'
@@ -30,7 +29,6 @@ import { Icons } from './icons'
 import { pickCall, type PhoneCall } from '../lib/phoneCalls'
 import type { PhoneConversation, PhoneView } from '@engine/phone/view'
 import type { PhoneLink } from '@engine/phone/types'
-import { fallbackReactionLine } from '@engine/story/reactionVoice'
 import { bumpRefresh, toast } from './store'
 import { t, useT } from '../i18n'
 
@@ -152,10 +150,10 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
   const answered = line !== null
   useEffect(() => {
     ringStopRef.current?.()
-    if (!live || answered) { ringStopRef.current = null; return }
+    if (!live || answered || live.door) { ringStopRef.current = null; return }
     ringStopRef.current = ringPhone()
     return () => { ringStopRef.current?.(); ringStopRef.current = null }
-  }, [live?.id, answered])
+  }, [live?.id, answered, live?.door])
 
   // Keep the last thing said in view.
   const talkRef = useRef<HTMLDivElement>(null)
@@ -164,6 +162,20 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
   if (!live) return null
 
   const answer = async (): Promise<void> => {
+    // A player's call has the room of the Phone page; the strip only rang.
+    if (live.talkId && live.threadId) {
+      if (busy) return
+      setBusy(true)
+      await client.phoneCall(live.talkId, 'take')
+      markSeen(live.id)
+      logCall({ id: live.id, callerName: live.callerName, callerRole: live.callerRole, answered: true, at: Date.now() })
+      setDismissed((d) => [...d, live.id])
+      setBusy(false)
+      bumpRefresh()
+      nav.navigate('phone', { threadId: live.threadId })
+      props.onDone?.(true)
+      return
+    }
     if (live.talkId) {
       const r = await client.phoneCall(live.talkId, 'take')
       if (r.type === 'phoneThread' && r.thread) setLine({ call: live, ...onTheLine(r.thread) })
@@ -171,7 +183,7 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     }
     setLine({
       call: live, said: [{ me: false, text: live.spoken }],
-      options: live.owner ? [{ id: 'yes', label: t('phone.ownerYes') }, { id: 'no', label: t('phone.ownerNo') }] : live.options ?? [],
+      options: live.owner ? [{ id: 'yes', label: t('phone.ownerYes') }, { id: 'no', label: t('phone.ownerNo') }] : [],
     })
   }
 
@@ -186,21 +198,6 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
       const r = await client.respondOwnerRequest(o.id === 'yes')
       if (r.type === 'error') toast(r.message ?? '', 'error')
       else add([{ me: false, text: r.type === 'ok' && r.note ? r.note : t(o.id === 'yes' ? 'phone.ownerGlad' : 'phone.ownerNoted'), note: r.type === 'ok' && !!r.note }], [])
-    } else if (live.interactionId) {
-      const r = await client.respondToInteraction(live.interactionId, o.id)
-      if (r.type === 'error') toast(r.message ?? '', 'error')
-      else {
-        const spoken = r.type === 'ok' && r.reaction ? fallbackReactionLine(r.reaction) : ''
-        const note = r.type === 'ok' ? r.note ?? '' : ''
-        // A talk that goes on (a retiring man you asked to stay): the same call, the next question.
-        const box = await client.getInbox()
-        const still = box.type === 'inbox' ? box.inbox.interactions?.find((x) => x.id === live.interactionId) : undefined
-        const own = `${live.callerName}: `
-        add([
-          ...(spoken ? [{ me: false, text: spoken }] : []),
-          ...(note ? [note.startsWith(own) ? { me: false, text: note.slice(own.length).replace(/^["“]|["”]$/g, '') } : { me: false, text: note, note: true }] : []),
-        ], still ? still.options.map((x) => ({ id: x.id, label: x.label })) : [])
-      }
     }
     setBusy(false)
     bumpRefresh()
@@ -230,7 +227,7 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
         <div className="muted small">
           {answered
             ? `${live.callerRole} · ${canSay.length > 0 ? t('phone.onLine') : t('phone.callOver')}`
-            : <><Icon size={14}><Icons.Phone /></Icon> {t('phone.incoming')} · {live.callerRole}</>}
+            : <><Icon size={14}><Icons.Phone /></Icon> {t(live.door ? 'phone.door' : 'phone.incoming')} · {live.callerRole}</>}
         </div>
       </div>
       {line ? (
@@ -249,13 +246,13 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
         {line ? (
           <>
             {line.link && canSay.length === 0 && <button className="btn btn-sm btn-primary" onClick={() => hangUp(line.link)}>{line.link.label}</button>}
-            {!line.talkId && !live.interactionId && canSay.length === 0 && live.actionLabel && !live.owner && <button className="btn btn-sm btn-primary" onClick={() => hangUp('go')}>{live.actionLabel}</button>}
+            {!line.talkId && canSay.length === 0 && live.actionLabel && !live.owner && <button className="btn btn-sm btn-primary" onClick={() => hangUp('go')}>{live.actionLabel}</button>}
             <button className="btn btn-sm btn-ghost" onClick={() => hangUp()}>{canSay.length > 0 ? t('phone.later') : t('phone.hangUp')}</button>
           </>
         ) : (
           <>
-            <button className="btn btn-sm btn-primary" onClick={() => void answer()}>{t('phone.answer')}</button>
-            <button className="btn btn-sm btn-ghost" onClick={() => hangUp()}>{t('phone.letRing')}</button>
+            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void answer()}>{t(live.door ? 'phone.haveIn' : 'phone.answer')}</button>
+            <button className="btn btn-sm btn-ghost" onClick={() => hangUp()}>{t(live.door ? 'phone.notNow' : 'phone.letRing')}</button>
           </>
         )}
       </div>
