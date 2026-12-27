@@ -41,3 +41,8 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
   to buy / sell players but that might be too much)". Buying and selling: only an idea so far, a design note, not built.
 - [ ] M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
 - [ ] M5 "any other things players may want to do": suggestions for Max to pick from, not built.
+
+## Who has what (night of 27 December; brief: scratchpad BRIEF.md; base 63c2ce12)
+- RUNNING: L1-L5 agent a1b84997; C1-C4 a9b71255; P1-P3 a9d19120; H1 a99bf146; S1 job 3 (a0707e84). Jobs 8 (hats) and 5 (cameras) are finishing theirs; jobs 9 and 10 run on.
+- NEXT, as these finish: T1 phone and texts · M2 fantasy draft, M4 what league rules lack, M3 promotion and relegation · O1 office · M1 custom jersey mods with O3 classic look · O2 sounds (plan and list of what is missing first; never played on this PC).
+- Merge each when green (chain.sh; engine changes also suite8.sh), then the normal game while Max's game is closed.
