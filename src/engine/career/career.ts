@@ -2196,6 +2196,9 @@ const KEPT_ASK_BURDEN = 3
 /** The assistant GM's read of a deal: ahead or behind by this much of the bigger side is a lean, by this much a long way. */
 const DESK_GOOD = 0.12
 const DESK_FAR = 0.30
+/** Mail a newspaper would run too (never contracts, scouting or a rival's private offer). */
+const PAPER_NEWS: ReadonlySet<string> = new Set(['result', 'trade', 'injury', 'award', 'milestone', 'playoffs'])
+
 export class Career {
   readonly data: LeagueData
   readonly seed: number
@@ -21354,6 +21357,32 @@ export class Career {
         titles: (this.recordsState?.seasons ?? []).filter((x) => x.championTeamId === uid).map((x) => x.year).sort((a, b) => b - a),
         retired: (this.userTeam.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
       },
+      teamId: uid,
+      city: this.userTeam.city,
+      ...this.officeWalls(),
+    }
+  }
+
+  /** What hangs and lies in the office that is not a collectible: the framed sweater and the paper. Reads only. */
+  private officeWalls(): Pick<OfficeView, 'jersey' | 'paper'> {
+    const uid = this.userTeamId as string
+    const retired = (this.userTeam.retiredNumbers ?? []).at(-1)
+    const captain = this.userTeam.captainId ? this.data.players.get(this.userTeam.captainId) : undefined
+    const jersey: OfficeView['jersey'] = retired
+      ? { number: retired.number, name: retired.player, why: 'retired' }
+      : captain?.jerseyNumber !== undefined
+        ? { number: captain.jerseyNumber, name: captain.name, why: 'captain', playerId: captain.id as string }
+        : undefined
+    // Only mail already on the GM's desk: the paper can never print what the inbox still holds back, nor a private offer.
+    const ours = this.newsInvolvesUser()
+    const dated = (n: NewsItem): string => n.dateISO ?? dayToDateISO(n.year, n.day)
+    const story = this.curatedInboxNews()
+      .filter((n) => ours(n) && n.channel !== 'feed' && !n.offers?.length && !n.action && (n.press !== undefined || PAPER_NEWS.has(n.category)))
+      .reduce<NewsItem | undefined>((best, n) => (!best || dated(n) > dated(best) ? n : best), undefined)
+    const outlet = this.outletFor(uid)
+    return {
+      ...(jersey ? { jersey } : {}),
+      ...(story && outlet ? { paper: { outlet: outlet.outlet, headline: story.headline, newsId: story.id, date: dated(story) } } : {}),
     }
   }
 
