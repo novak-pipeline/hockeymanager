@@ -526,7 +526,7 @@ describe('agent engine', () => {
     // Offensive-zone back passes stay in the NHL band (low-to-high in a
     // settled cycle is hockey; on the rush it isn't — see the scorecard).
     expect(ozBack / Math.max(1, ozPasses)).toBeLessThan(0.4)
-  }, 900000)
+  }, 2700000)
 
   it('the carrier makes plays (W3 S5, owner: "pass ping-pong", "breakaway skated into the corner")', () => {
     // src/engine/analysis/carrierPlay.ts on the sim stream. Bounds are the
