@@ -1197,6 +1197,7 @@ import {
   executeTrade,
   setRightsShare,
   setProductionRead,
+  isYoungRegular,
   setNhlGamesRead,
   ROSTER_SOFT_MAX,
   isProspect,
@@ -1245,7 +1246,7 @@ import {
   type AiAiTradeResult,
 } from '@engine/league/trades'
 import { agmNeedsLine, agmTradeRead, agmWhyMoreLine, type WhyMoreFacts, deskLineFor, deskVerdictFor, deskBlockLineFor, lensLineFor, marketLineFor, type DeskBlockKind, type DeskVerdict, type ReadAnswer, type ReadBlock, type ReadNote } from '@engine/league/tradeRead'
-import { buildProductionReads, type ProductionInput } from '@engine/league/productionValue'
+import { buildProductionReads, defenceTilt, type ProductionInput } from '@engine/league/productionValue'
 import {
   applyDeploymentMorale,
   applyResultMorale,
@@ -35555,7 +35556,9 @@ export class Career {
             pkToi: tot?.pkToi ?? 0,
             saves: tot?.saves ?? 0,
             shotsAgainst: tot?.shotsAgainst ?? 0,
+            plusMinus: tot?.plusMinus ?? 0,
           },
+          ...(p.position === 'D' ? { defenceTilt: defenceTilt(p.composites) } : {}),
           last: this.lastNhlSeasonOf(p, gpNow > 0),
         })
       }
@@ -36913,6 +36916,8 @@ export class Career {
     const missed = need ? (clock.missed ?? []).filter((m) => m.teamId === (buyer.team.id as string) && m.playerId !== (main.id as string))
       .find((m) => { const x = this.data.players.get(asPlayerId(m.playerId)); return !!x && needMetBy(x, buyer.needs)?.key === need.key }) ?? null : null
     const backMan = (d.buyerPlayerIds ?? []).map((id) => this.resolve(id)).map((x) => ({ x, n: needMetBy(x, seller.needs.filter((n) => n.kind === 'player')) })).find((x) => x.n)
+    const youngBack = (d.buyerPlayerIds ?? []).map((id) => this.resolve(id)).find((x) => isYoungRegular(x, buyer.team, this.data.players))
+    const firsts = d.picks.filter((k) => k.round === 1).map((k) => `a ${k.year} first`)
     const mine = needMetBy(main, this.userPlayerNeeds())
     const block = (): Array<{ player: Player; teamId: TeamId }> => this.blockRows()
     const shelfOf = (rows: ReturnType<typeof block>): number => rows.filter((r) => r.teamId === d.sellerTeamId && group(r.player) === group(main)).length
@@ -36934,6 +36939,8 @@ export class Career {
       cap: wireMoney(capHitFor(main)), bodies: seller.team.roster.filter((id) => { const x = this.data.players.get(id); return !!x && group(x) === group(main) }).length,
       back: backMan ? { name: backMan.x.name, need: backMan.n!.label } : null,
       futures: d.picks.length > 0 || d.prospectIds.length > 0,
+      young: youngBack ? { name: youngBack.name, age: youngBack.age, years: youngBack.contract.yearsRemaining - 1 } : null,
+      first: firsts.length ? Career.assetPhrase(firsts) : null,
       dump: d.sellerPicks?.length === 1 && d.picks.length === 0 && d.prospectIds.length === 0 && !d.buyerPlayerIds?.length,
     }
     return () => {

@@ -256,6 +256,49 @@ export function isProspect(player: Player): boolean {
   return nhl < PROSPECT_NHL_GAMES
 }
 
+/** Seasons of a man's best years in hand that earn the whole control premium. */
+const CONTROL_FULL_SEASONS = 4
+/** The last age that still counts as one of those best years. */
+const CONTROL_LAST_AGE = 27
+/** What that adds to an everyday player's worth. */
+const CONTROL_PREMIUM = 0.4
+/** The premium grows with his worth up to here (about a mid 1st)... */
+const CONTROL_WORTH_CAP = 28
+/** ...and is gone here: a franchise player's price already carries his years. */
+const CONTROL_WORTH_END = 110
+const controlBase = (worth: number): number =>
+  Math.min(worth, CONTROL_WORTH_CAP) * clamp((CONTROL_WORTH_END - worth) / (CONTROL_WORTH_END - CONTROL_WORTH_CAP), 0, 1)
+
+/**
+ * Is he an NHL regular already (0..1)? A prospect's youth is a risk and the
+ * curve discounts it; a 21-year-old who plays every night is no risk.
+ */
+const establishedShare = (ovr: number): number => clamp((ovr - 66) / 8, 0, 1)
+
+/**
+ * YEARS OF CONTROL (docs/VALUE.md, 2026-12-27), 0..1: how many of his best
+ * seasons a club has in hand after this one. A signed season counts in full, a
+ * season his restricted rights cover counts a quarter (he still has to be paid),
+ * and nothing counts past {@link CONTROL_LAST_AGE}. Until this existed a man
+ * of 22 on a fair deal for five years was priced like the same man at 29. A
+ * deal well over the market is no asset, so the share fades with the overpay.
+ * Skaters only: goalies showed no such gap, and nobody banks on a goalie's
+ * next four years.
+ */
+export function controlShare(player: Player, ovr: number): number {
+  if (player.position === 'G' || isRental(player)) return 0
+  const yrs = Math.max(1, player.contract.yearsRemaining)
+  let seasons = 0
+  for (let y = 1; player.age + y <= CONTROL_LAST_AGE; y++) {
+    if (y < yrs) seasons += 1
+    else if (player.age + y < UFA_AGE) seasons += 0.25
+  }
+  // Paid for the player he is becoming, as in contractBurden.
+  const grow = player.age <= 25 ? Math.max(0, ratedPotential(player) - ovr) * 0.6 : 0
+  const rich = netHit(player) / Math.max(fairSalaryFor(ovr + grow) * payTolerance(), 1e6)
+  return Math.min(1, seasons / CONTROL_FULL_SEASONS) * clamp((1.2 - rich) / 0.2, 0, 1)
+}
+
 /**
  * What the man himself is worth at a price the market would call fair, before
  * his deal is counted. Takes a GIVEN overall: `playerValue` passes the true
@@ -269,6 +312,8 @@ export function isProspect(player: Player): boolean {
  *  - U24 upside: unrealized potential is partially priced in, more so the
  *    younger the player.
  *  - Bargain: a deal under the market adds value, more of it with term.
+ *  - Control: an everyday player with years of his prime in hand is worth more
+ *    than the same man older or nearer the market ({@link controlShare}).
  *  - Rental discount: a man who can walk this summer is a few months of hockey,
  *    not an asset you keep. It is what makes a mid UFA-bound player a 2nd/3rd
  *    rather than a 1st. The unsigned take it too: they have no deal to control.
@@ -288,7 +333,14 @@ function computeOnIceValue(player: Player, ratedOvr: number): number {
   }
 
   const rental = isRental(player)
-  let value = valueFromOverall(effective) * POSITION_MULT[player.position] * vetAgeMultiplier(player, rental)
+  const curve = vetAgeMultiplier(player, rental)
+  const regular = establishedShare(ovr)
+  // The discount for being under 23 is for the risk in a kid, not for youth: what
+  // an everyday player already is takes none of it, what he might become does.
+  const now = valueFromOverall(ovr)
+  const sure = player.age < 23 ? curve + (1 - curve) * regular : curve
+  let value = (now * sure + (valueFromOverall(effective) - now) * curve) * POSITION_MULT[player.position]
+  value += controlBase(value) * CONTROL_PREMIUM * regular * controlShare(player, ovr)
 
   const fair = fairSalaryFor(ovr)
   const surplusRatio = (fair - netHit(player)) / Math.max(fair, 1e6)
@@ -396,6 +448,7 @@ export function describePlayerValue(
   if (netHit(player) <= fair * 0.85) drivers.push({ label: `Team-friendly deal${termTag}`, tone: 'up' })
   else if (netHit(player) >= fair * 1.2) drivers.push({ label: `Rich contract${termTag}`, tone: 'down' })
   if (isRental(player)) drivers.push({ label: 'A rental', tone: 'down' })
+  else if (yrs >= 3 && establishedShare(ovr) > 0.5 && controlShare(player, ovr) >= 0.5) drivers.push({ label: 'Signed through his best years', tone: 'up' })
   if (rightsShareOf(player) < 1) drivers.push({ label: 'His rights are about to lapse', tone: 'down' })
   if (value < 0) drivers.push({ label: 'The deal outweighs the player', tone: 'down' })
 
@@ -1779,6 +1832,23 @@ export function shortfallWords(points: number): string {
  * so the three can never disagree.
  */
 export type Availability = 'open' | 'noTrade' | 'justSigned' | 'cornerstone' | 'winNowCore'
+
+/** The age a signed regular stops being part of a club's next team. */
+const YOUNG_REGULAR_MAX_AGE = 25
+
+/**
+ * A young man with a lineup job and years left on his deal: the kind of player a
+ * club builds with. He can be what a deal is ABOUT (a hockey trade, the piece a
+ * seller asks for), never the salary that makes somebody else's rental fit. On
+ * deadline day (seen 2026-12-27) a contender sent a 22-year-old top-four defenceman
+ * with five years left as "salary", with its first on top, for a pending free
+ * agent.
+ */
+export function isYoungRegular(player: Player, team: Team, players: Map<PlayerId, Player>): boolean {
+  if (player.age > YOUNG_REGULAR_MAX_AGE || player.contract.yearsRemaining < 2) return false
+  if (playerValue(player) < MIN_SHOP_VALUE) return false
+  return ROLE_RANK[clubRoleOf(player, team, players)] >= ROLE_RANK.regular
+}
 
 /** A long deal is one a club does not walk away from in its first season. */
 export const JUST_SIGNED_MIN_TERM = 3

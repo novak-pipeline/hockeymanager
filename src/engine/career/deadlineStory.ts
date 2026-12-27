@@ -41,6 +41,10 @@ export interface StoryFacts {
   /** A man coming back who answers the seller's own need. */
   back: { name: string; need: string } | null
   futures: boolean
+  /** A young regular coming back with years on his deal. */
+  young?: { name: string; age: number; years: number } | null
+  /** The first-round picks coming back, in words ("a 2031 first"). */
+  first?: string | null
   /** The seller put picks in and got nothing back: he paid to move the contract. */
   dump?: boolean
 }
@@ -82,8 +86,12 @@ export function dealStory(f: StoryFacts, used: Set<string>): DeadlineDealStory {
   }
 
   const s = f.seller
+  // What came back is the story when it is a real piece; a first only when
+  // nothing about the man himself (his cap hit, his age, his mood) says more.
   const why = f.back ? 'swap'
     : f.dump ? 'dump'
+    : f.young ? 'young'
+    : f.first && (f.reason === null || f.reason === 'expiring') ? 'first'
     : f.reason === 'capSqueeze' ? 'cap'
       : f.reason === 'decline' && f.years <= 0 ? null
         : f.reason ?? (f.futures && s.posture === 'rebuild' ? 'futures' : null)
@@ -91,6 +99,8 @@ export function dealStory(f: StoryFacts, used: Set<string>): DeadlineDealStory {
     out.sell = sayRoom(DEAL_SELL_POOL, { why }, `${f.key}|s`, {
       ...base, ...club(s), cap: f.cap, years: plural(f.years, 'year').replace(/^\d+/, (n) => numberWord(Number(n))), Years: up(plural(f.years, 'year').replace(/^\d+/, (n) => numberWord(Number(n)))),
       n: numberWord(f.bodies), N: up(numberWord(f.bodies)), posn: POSN[f.group], ...(f.back ? { back: f.back.name, need: f.back.need } : {}),
+      ...(why === 'young' ? { back: f.young!.name, backAge: String(f.young!.age), more: `${numberWord(f.young!.years)} more ${f.young!.years === 1 ? 'year' : 'years'}` } : {}),
+      ...(why === 'first' ? { first: f.first! } : {}),
     }, used)
   }
   if (!out.buy) delete out.buy
