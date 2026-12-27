@@ -51,6 +51,8 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 - NEXT: O1 office · M1 jerseys with O3 classic look · O2 sounds. The 5-hour usage was at 79 % at 06:22 (new window 07:20): start nothing new before that.
 - Asked Max (their save): the doubled first-round pick, keep or remove; reopen the GM's contract talk or leave it. Also: is 782 right for a legend's Silver Holo; the pace of sets.
 - T1 phone in the base (30309af4). M1 + O3 started 07:35 (ac9a6329). M3 gaps: a33444c2. Skating round 13: a17ed569. Fouls merged (950b0c9c).
+- **08:02: d5e28916 is in Max's normal game** (backup K:/hockey-saves-backup/2026-12-27-before-morning-update; smoke run no errors). Banner night has no guard there: a9d19120 sends one, put it in at once.
+- The second full set runs on 63e93fc6 (adds phone, history, modes, attack, fouls, lurches, the stick at the draw).
 - H1 in the base (252a5bf9). O1 office started 07:20 (a6220fec). The suite on d5e28916 fails three beatGateAudit tests: the test's walker did not know the board's offer; fixed in 34a1f9a8 (9 passed), so they do not hold d5e28916 back.
 - Asked Max: add the 2025-26 season to the mod database (about 1,300 public NHL pages; back up database.json; patch the save on a copy first).
 - Small: the lottery's order list cuts off "from ..." in rows 2 to 9; the yearly recap names no lottery winner when the pick was traded; playoff nights spread (about four series a night).
