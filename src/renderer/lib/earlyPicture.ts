@@ -4,12 +4,13 @@
  * the first second. One picture at a time, drawn off the page and moved into the match screen when that opens; let go if it never does.
  */
 import type { RinkColors } from '@render2d'
-import { teamKitArt } from '@render2d/clubArt/kit'
-import { liveIdentity } from '@render2d/clubArt/liveIdentity'
+import { discColour, dressGame, type Dressed } from '@render2d/clubArt/gameKits'
 import { preloadMatchModels, Rink3dRenderer } from '@render3d'
 import { OpeningCancelled, type OpeningStep } from '@render3d/opening'
 import type { MatchClubs } from '@engine/career/career'
 import { render3dPrefs } from './matchGraphics'
+import { classicTonight } from './classicLook'
+import type { ClassicLook } from '../../render3d/classic/footage'
 
 /** A reasonable dark fallback when a club has no usable dark colour. */
 const DEFAULT_HOME_DARK = 0x1a2a4a
@@ -30,12 +31,23 @@ export function darkJersey(primary: number, secondary: number): number {
   return DEFAULT_HOME_DARK
 }
 
+const sweatersOf = (g: MatchClubs): { home?: Dressed; away?: Dressed } => dressGame(
+  { name: g.homeName, abbr: g.homeAbbr, colors: g.homeColors, identity: g.homeIdentity },
+  { name: g.awayName, abbr: g.awayAbbr, colors: g.awayColors, identity: g.awayIdentity }, g.night)
+
+const AWAY_WHITE = 0xf4f5f7
+/** The 2D rink's two discs: a dark home side and white visitors, or the sweaters themselves on a night they wear others. */
+export function discColours(g: MatchClubs): RinkColors {
+  const { home, away } = sweatersOf(g)
+  return { home: discColour(home, darkJersey(g.homeColors.primary, g.homeColors.secondary), 'home'), away: discColour(away, AWAY_WHITE, 'away') }
+}
+
 /**
  * What both clubs wear in the 3D picture. It dresses the away side itself (white sweater, team-colour stripes and
  * numbers — palette.kitFor): it needs the away CLUB's colour, not white, or away kits came out all-white.
  */
 export function matchColours(g: MatchClubs): RinkColors {
-  const home = liveIdentity(g.homeIdentity, g.homeName), away = liveIdentity(g.awayIdentity, g.awayName)
+  const { home, away } = sweatersOf(g)
   const club = (c: MatchClubs['homeColors']): number[] => [c.primary, c.secondary, ...(c.tertiary !== undefined ? [c.tertiary] : [])]
   return {
     home: darkJersey(g.homeColors.primary, g.homeColors.secondary),
@@ -44,9 +56,9 @@ export function matchColours(g: MatchClubs): RinkColors {
     awayName: g.awayName,
     homeClub: club(g.homeColors),
     awayClub: club(g.awayColors),
-    // clubs with an identity wear their own sweaters: home kit at home, away kit on the road
-    ...(home ? { homeKit: teamKitArt(home, g.homeColors, 'home', g.homeAbbr) } : {}),
-    ...(away ? { awayKit: teamKitArt(away, g.awayColors, 'away', g.awayAbbr) } : {}),
+    // clubs with an identity wear their own sweaters, the ones the night asks for (gameKits.ts)
+    ...(home ? { homeKit: home.art } : {}),
+    ...(away ? { awayKit: away.art } : {}),
   }
 }
 
@@ -66,20 +78,21 @@ interface Early { key: string; host: HTMLElement; picture: Promise<Rink3dRendere
 let early: Early | null = null
 let drop: (() => void) | null = null
 
-const keyOf = (colours: RinkColors): string => JSON.stringify([colours, render3dPrefs()])
+const keyOf = (colours: RinkColors, classic: ClassicLook | null): string => JSON.stringify([colours, render3dPrefs(), classic])
+const look3d = (classic: ClassicLook | null): { classic?: ClassicLook } => (classic ? { classic } : {})
 
 /** Begin tonight's picture. `tell` hears how far it is until the match screen takes it over. */
 export function beginPicture(clubs: MatchClubs, tell: Tell): void {
   dropPicture()
-  const colours = matchColours(clubs)
+  const colours = matchColours(clubs), classic = classicTonight(clubs)
   const host = document.createElement('div')
   // (about the size the match screen gives it; it is measured again when it moves in)
   host.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:56.25vw;max-height:calc(100vh - 215px);visibility:hidden;pointer-events:none;z-index:-1;contain:strict'
   document.body.appendChild(host)
   let dropped = false
-  const mine: Early = { key: keyOf(colours), host, share: 0, step: 'models', tell, gone: () => dropped, picture: null as never }
+  const mine: Early = { key: keyOf(colours, classic), host, share: 0, step: 'models', tell, gone: () => dropped, picture: null as never }
   mine.picture = Rink3dRenderer.create(host, colours, {
-    ...render3dPrefs(),
+    ...render3dPrefs(), ...look3d(classic),
     cancelled: () => mine.gone(),
     onOpening: (share, step) => { mine.share = share; mine.step = step; if (!mine.gone()) mine.tell(share, step) },
   }).then((r) => {
@@ -105,10 +118,10 @@ export function dropPicture(): void {
 }
 
 /** Tonight's picture for the match screen, moved into `into`; made from nothing when none was begun for these clubs. */
-export function takePicture(into: HTMLElement, colours: RinkColors, o: { cancelled: () => boolean; onOpening: Tell }): Promise<Rink3dRenderer> {
-  const make = (): Promise<Rink3dRenderer> => Rink3dRenderer.create(into, colours, { ...render3dPrefs(), ...o })
+export function takePicture(into: HTMLElement, colours: RinkColors, classic: ClassicLook | null, o: { cancelled: () => boolean; onOpening: Tell }): Promise<Rink3dRenderer> {
+  const make = (): Promise<Rink3dRenderer> => Rink3dRenderer.create(into, colours, { ...render3dPrefs(), ...look3d(classic), ...o })
   const mine = early
-  if (!mine || mine.key !== keyOf(colours)) { dropPicture(); return make() }
+  if (!mine || mine.key !== keyOf(colours, classic)) { dropPicture(); return make() }
   early = null
   drop = null
   mine.gone = o.cancelled

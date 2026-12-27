@@ -30,14 +30,14 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
   save in 2030 and pulled the 1 of 1 card and it felt awesome, i think people will love it."
 
 ## Office, sound, look
-- [ ] O1 "better polish / experience for the office"
+- [x] (in the base) O1 "better polish / experience for the office"
 - [ ] O2 "sounds effects", "SFX need work"
-- [ ] O3 "old timey footage mode / filter / alternate appearance and gear / presentation for people that will play classic databases"
+- [x] (in the base) O3 "old timey footage mode / filter / alternate appearance and gear / presentation for people that will play classic databases"
 
 ## Ways to play
-- [ ] M1 "custom jersey mods"
+- [x] (in the base) M1 "custom jersey mods"
 - [x] (in the base) M2 "a mode where you fantasy draft players from your data base"
-- [ ] (first version in the base, off unless chosen; gaps being closed) M3 "a mode where it changes league rules so there's relegation and promotion to higher or lower leages like football manager (maybe even option
+- [x] (in the base, off unless chosen) M3 "a mode where it changes league rules so there's relegation and promotion to higher or lower leages like football manager (maybe even option
   to buy / sell players but that might be too much)". Buying and selling: only an idea so far, a design note, not built.
 - [x] (in the base) M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
 - [ ] M5 "any other things players may want to do": suggestions for Max to pick from, not built.

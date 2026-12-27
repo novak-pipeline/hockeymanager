@@ -64,6 +64,8 @@ export interface HighlightClip {
   builds?: Record<string, BodyBuild>
   /** The whole tape, or with `parts` the one the clip is about. */
   stream: GameStream
+  /** Which game it is from, for the choice of sweaters (render2d/clubArt/gameKits.ts). Additive. */
+  night?: { key: string; playoff: boolean }
   /** A hat trick: all his goals and the hats, played one after the other (parts.ts). Absent: one goal, as before. Additive. */
   parts?: ClipPart[]
 }

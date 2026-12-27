@@ -92,6 +92,15 @@ const api = {
     prepare: (id: string): Promise<unknown> => ipcRenderer.invoke('mods:prepare', id),
     openFolder: (which: 'mods' | 'staging', id?: string): Promise<string | null> => ipcRenderer.invoke('mods:openFolder', which, id),
   },
+  /** Uniforms from kits mods and the uniform editor (src/main/uniforms.ts). Pictures are picked in the system dialog, by the main process. */
+  uniforms: {
+    all: (): Promise<unknown> => ipcRenderer.invoke('uniforms:all'),
+    picture: (id: string): Promise<string | null> => ipcRenderer.invoke('uniforms:picture', id),
+    mine: (): Promise<unknown> => ipcRenderer.invoke('uniforms:mine'),
+    save: (req: { club: string; set: unknown; pictures: Record<string, string> }): Promise<unknown> => ipcRenderer.invoke('uniforms:save', req),
+    pick: (kind: 'sheet' | 'patchImage'): Promise<{ name: string; url: string } | null> => ipcRenderer.invoke('uniforms:pick', kind),
+    template: (url: string): Promise<string | null> => ipcRenderer.invoke('uniforms:template', url),
+  },
   /** Leagues made in the roster editor (src/main/editedLeagues.ts). Files are picked in the system dialog, by the main process. */
   edited: {
     list: (): Promise<unknown> => ipcRenderer.invoke('edited:list'),

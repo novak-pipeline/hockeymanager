@@ -1,5 +1,6 @@
 import type { GameId, LeagueId, PlayerId, TeamId } from './ids'
 import type { WorldHistory } from './worldHistory'
+import type { EraWish } from './classicEra'
 
 export interface Division {
   id: string
@@ -113,6 +114,8 @@ export interface League {
    * DB leaves it absent and gets its own names. Optional/additive. Used by The Office plaques.
    */
   trophyNames?: Record<string, string>
+  /** The old broadcast a database asks for (ModDatabase.rules.era, classicEra.ts). Optional/additive. */
+  era?: EraWish
   /**
    * A mod's own regular-season length (ModDatabase.rules.gamesPerSeason), games per club in the full 32-club shape,
    * kept for every season of the career. Absent (the fictional league, any mod that does not set one): each season

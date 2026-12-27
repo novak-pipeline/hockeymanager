@@ -110,7 +110,7 @@ describe('the example mods (examples/mod-examples)', () => {
     const db = applyKits(raw, [readKits(cat[1]!.folder.path)]) as { conferences: Array<{ divisions: Array<{ teams: Array<{ abbreviation: string; primary: string }> }> }> }
     expect(() => validateModDatabase(db)).not.toThrow()
     const teams = db.conferences.flatMap((c) => c.divisions.flatMap((d) => d.teams))
-    expect(teams.find((t) => t.abbreviation === 'NGL')!.primary).toBe('#111111')
+    expect(teams.find((t) => t.abbreviation === 'NGL')!.primary).toBe('#3B2A5E')
     expect(teams.find((t) => t.abbreviation === 'WPT')!.primary).toBe('#007A78')
     // Switch the league off and the kits mod is held back, saying why.
     const off = buildCatalog([new LocalFolderSource([dir])], { version: 1, disabled: ['lakeland-league'], order: [] }, '0.0.1')

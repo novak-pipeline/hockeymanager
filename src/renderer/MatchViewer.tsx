@@ -5,7 +5,7 @@ import {
   generateCommentary,
   type CommentaryLine,
 } from '@render2d'
-import type { MatchRenderer, RinkColors, PlayerLabels } from '@render2d'
+import type { MatchRenderer, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
 import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
 import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
@@ -62,7 +62,10 @@ import { BenchCam, FlowStrip, StoryLowerThird } from './components/broadcast/Sto
 import { FEED_KEEP, LiveFeed } from './components/matchday/LiveFeed'
 import { WarmCards } from './components/broadcast/WarmCards'
 import { MatchLoading, openingFromContext } from './components/broadcast/MatchLoading'
-import { darkJersey, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
+import { discColours, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
+import { classicTonight, STRENGTHS, writeClassic } from './lib/classicLook'
+import { t } from './i18n'
+import './components/broadcast/classic.css'
 import { WATCH_MODES } from './lib/watchModes'
 import { breathe, CREATED, type OpeningStep } from '@render3d/opening'
 import { liveHeatOf, planLiveStory, type LiveBeat, type LiveStoryPlan } from '@engine/story/liveStory'
@@ -292,8 +295,6 @@ function findGoalEventAt(
   return best
 }
 
-/** The away team always wears white (slightly off-white for contrast on ice). */
-const AWAY_WHITE = 0xf4f5f7
 /** Absolute game seconds → "P2 12:34" countdown label (for the FF clock spin). */
 function _absToClock(absT: number): string {
   const period = absT < 3600 ? Math.floor(absT / 1200) + 1 : 4
@@ -334,6 +335,9 @@ export function MatchViewer(props: {
   intermissionDecisions?: IntermissionDecisionPort
 }): JSX.Element {
   const { game } = props
+  /** The old broadcast this game is shown as (lib/classicLook.ts); null = today's. Settled when the game opens. */
+  const [classic] = useState(() => classicTonight(game))
+  const [oldK, setOldK] = useState(classic?.strength ?? 0)
 
   // DOM refs
   const hostRef     = useRef<HTMLDivElement>(null)
@@ -654,7 +658,7 @@ export function MatchViewer(props: {
       const p = bctx.players[id]
       if (!p?.faceId) continue
       // (a man back in his old building is on its board in its sweater)
-      const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName)] as const
+      const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName, game.homeAbbr)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName, game.awayAbbr)] as const
       void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
     }
   }, [game, bctx])
@@ -770,10 +774,7 @@ export function MatchViewer(props: {
     // tell apart on the ice. If the home club's primary is itself very light,
     // fall back to its secondary (or a default navy) so home stays distinct
     // from the white away side.
-    const colors: RinkColors = {
-      home: darkJersey(game.homeColors.primary, game.homeColors.secondary),
-      away: AWAY_WHITE,
-    }
+    const colors = discColours(game)
     const colors3d = matchColours(game)
 
     kitsRef.current = { home: colors3d.home as number, away: colors3d.away as number }
@@ -807,7 +808,7 @@ export function MatchViewer(props: {
     if (rendererMode === '3d') setOpening(shareNow())
     const promise =
       rendererMode === '3d'
-        ? takePicture(host, colors3d, {
+        ? takePicture(host, colors3d, classic, {
             cancelled: () => disposed,
             onOpening: (share, step) => { if (!disposed) setOpening({ share: share * CREATED, step }) },
           })
@@ -2234,6 +2235,7 @@ export function MatchViewer(props: {
           </>}
           <BarChoice label="TV graphics" value={presentation} options={[{ id: 'full', label: 'Full' }, { id: 'compact', label: 'Compact' }, { id: 'off', label: 'Off' }]} onPick={handlePresentation} />
           <BarChoice label="Story graphics, bench cam and momentum" value={storyOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== storyOn) handleStoryToggle() }} />
+          {classic && <BarChoice label={t('classic.strength')} value={String(oldK)} options={STRENGTHS.map((k, i) => ({ id: String(k), label: t((['classic.light', 'classic.normal', 'classic.full'] as const)[i]!) }))} onPick={(v) => { const k = Number(v); setOldK(k); writeClassic({ strength: k }); const r = rendererRef.current; if (r instanceof Rink3dRenderer) r.classicStrength = k }} />}
           <BarChoice label="Goal replays" value={replayPref} options={[{ id: 'auto', label: 'Auto', hint: 'In every mode but Key Moments' }, { id: 'on', label: 'On' }, { id: 'off', label: 'Off' }]} onPick={handleReplayPref} />
           <BarChoice label="Extra goal angles" value={replayAngles ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== replayAngles) handleReplayAnglesToggle() }} />
           <BarChoice label="Period highlights at the intermission" value={periodReelOn ? 'on' : 'off'} options={ON_OFF} onPick={(v) => { if ((v === 'on') !== periodReelOn) handlePeriodReelToggle() }} />
@@ -2245,10 +2247,12 @@ export function MatchViewer(props: {
   )),
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [phase, game, bctx, barAt, Math.floor(furthestRef.current.t * 10), view?.playing, ended, replayActive, ffClock !== null, clip, barPanel, sfxEnabled, nudge, rendererMode,
-    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full, pacing])
+    camPreset, directorPace, helmetPlayer, presentation, storyOn, replayPref, replayAngles, periodReelOn, playbackMode, chancePulls, full, pacing, oldK])
 
   // ── Render ────────────────────────────────────────────────────────────────────
   const openFrom = props.openingFrom ?? 0
+  // (the 2D rink is drawn wide: a narrow set would only make it small)
+  const narrow = !!classic?.narrow && rendererMode === '3d'
   return (
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
       {opening && !err && <MatchLoading facts={openingFromContext(props.openingContext ?? bctx)} step={opening.step} share={openFrom + (1 - openFrom) * opening.share} onLeave={props.onClose}
@@ -2284,11 +2288,12 @@ export function MatchViewer(props: {
       <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
-        <div style={{ position: 'relative', flex: 1, minWidth: 0, containerType: 'inline-size' }}>
+        <div className={classic ? `classic classic-${classic.era}${rendererMode === '3d' ? '' : ' flat'}` : undefined} style={{ position: 'relative', flex: 1, minWidth: 0, containerType: 'inline-size',
+          ...(classic ? { '--ck': oldK } as React.CSSProperties : {}), ...(narrow ? { maxWidth: full ? 'calc((100vh - 64px) * 4 / 3)' : 'calc((100vh - 215px) * 4 / 3)', margin: '0 auto' } : {}) }}>
           <div ref={hostRef} className="match-canvas" onClick={handlePick} style={{
-            width: '100%', aspectRatio: '2.35 / 1',
+            width: '100%', aspectRatio: narrow ? '4 / 3' : '2.35 / 1',
             // (the 3D picture takes the height the window has, up to 16:9; the 2D rink is drawn 2.35 wide)
-            ...(rendererMode === '3d' ? { minHeight: 'min(calc(100vh - 215px), 56.25cqw)' } : {}),
+            ...(rendererMode === '3d' && !narrow ? { minHeight: 'min(calc(100vh - 215px), 56.25cqw)' } : {}),
             background: '#0c1016', borderRadius: 10, overflow: 'hidden',
           }} />
 

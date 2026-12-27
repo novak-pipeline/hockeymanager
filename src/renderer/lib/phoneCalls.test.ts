@@ -278,3 +278,15 @@ describe('the phone answers on the line', () => {
     expect(pickCall({ ...args, phone, seen: new Set(['ph4']) })).toBeNull()
   })
 })
+
+describe('the board and the GM\'s own contract', () => {
+  const phone = { rows: [], unread: 0, waiting: 0, rings: [], reach: 'all' as const, agmTakesCalls: false, board: { id: 'board:t1:2031:early', spoken: 'It is about your contract.' } }
+  it('rings once per offer and leads to the offer itself', () => {
+    const args = { ownerReq: null, trades: null, inbox: null, staff: STAFF, phone }
+    const c = pickCall({ ...args, seen: NONE })!
+    expect(c.spoken).toBe('It is about your contract.')
+    expect(c.faceId).toBe('f9')
+    expect(c.actionTarget).toBe('gmCareer')
+    expect(pickCall({ ...args, seen: new Set([c.id]) })).toBeNull()
+  })
+})

@@ -4,7 +4,7 @@
  * return a call. The engine owns every word and every effect; this only draws them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PhoneBookRow, PhoneConversation, PhoneListRow, PhoneView } from '@engine/phone/view'
+import type { PhoneBookRow, PhoneContact, PhoneConversation, PhoneListRow, PhoneSide, PhoneView } from '@engine/phone/view'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
@@ -12,6 +12,7 @@ import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { openPhoneLink } from '../components/PhoneCallOverlay'
 import { bumpRefresh } from '../components/store'
+import { moraleColor, moraleWord } from '../components/format'
 import { t, useT } from '../i18n'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -121,7 +122,7 @@ export function PhoneScreen(): JSX.Element {
           <div className="phone-book">
             {inBook.map((b) => (
               <div key={b.threadId} className="phone-book-row">
-                <PlayerFace faceId={b.faceId} name={b.name} size={34} />
+                <Face who={b} size={34} />
                 <div className="phone-row-who"><div className="phone-row-name">{b.name}</div><div className="muted small">{b.sub}</div></div>
                 <div className="phone-book-topics">
                   {b.topics.map((x) => <button key={x.story} className="btn btn-sm" disabled={busy} onClick={() => { setBook(null); void act(() => client.phoneStart(b.threadId, x.story), Number.MAX_SAFE_INTEGER) }}>{x.label}</button>)}
@@ -132,9 +133,10 @@ export function PhoneScreen(): JSX.Element {
           </div>
         </section>
       ) : thread ? (
+        <>
         <section className="phone-talk">
           <header className="phone-head">
-            <PlayerFace faceId={thread.faceId} name={thread.name} size={40} />
+            <Face who={thread} size={40} />
             <div className="phone-row-who">
               <div className="phone-strip-name">{thread.name}</div>
               <div className="muted small">{thread.sub}</div>
@@ -163,6 +165,8 @@ export function PhoneScreen(): JSX.Element {
             )}
           </footer>
         </section>
+        <Side thread={thread} side={thread.side} />
+        </>
       ) : (
         <section className="phone-talk phone-talk-empty"><div className="muted">{t('phone.pick')}</div></section>
       )}
@@ -170,11 +174,47 @@ export function PhoneScreen(): JSX.Element {
   )
 }
 
+/** His picture where the game has one, his initials on his club's colour where it has none. A group shows who is in it. */
+function Face({ who, size }: { who: PhoneContact; size: number }): JSX.Element {
+  if (who.faces?.length) {
+    const small = Math.round(size * 0.7)
+    return <span className="phone-faces" style={{ width: size, height: size }}>{who.faces.slice(0, 2).map((f) => <span key={f.name}><PlayerFace faceId={f.faceId} name={f.name} size={small} /></span>)}</span>
+  }
+  return <PlayerFace faceId={who.faceId} name={who.name} teamColor={who.color} size={size} />
+}
+
+/** Beside the talk: who he is to you today. */
+function Side({ thread, side }: { thread: PhoneConversation; side: PhoneSide | undefined }): JSX.Element {
+  return (
+    <aside className="phone-side" aria-label={thread.name}>
+      <div className="phone-side-who"><Face who={thread} size={96} /><div className="phone-strip-name">{thread.name}</div><div className="muted small">{thread.sub}</div></div>
+      {side && (
+        <>
+          <dl>
+            {side.lines.map((l) => <div key={l.k}><dt>{t(`phone.side.${l.k}`)}</dt><dd>{l.v}</dd></div>)}
+            {side.mood !== undefined && <div><dt>{t('phone.side.mood')}</dt><dd style={{ color: moraleColor(side.mood) }}>{moraleWord(side.mood)}</dd></div>}
+          </dl>
+          {side.promises.length > 0 && (
+            <div className="phone-side-block"><h4>{t('phone.side.promised')}</h4>
+              {side.promises.map((p, i) => <p key={i}>{p.text} <span className={`phone-promise ${p.status}`}>{t(`phone.side.${p.status}`)}</span></p>)}
+            </div>
+          )}
+          {side.said.length > 0 && (
+            <div className="phone-side-block"><h4>{t('phone.side.said')}</h4>
+              {side.said.map((x, i) => <p key={i}>{x.text} <span className="muted small">{day(x.on)}</span></p>)}
+            </div>
+          )}
+        </>
+      )}
+    </aside>
+  )
+}
+
 function Row({ row, on, onOpen }: { row: PhoneListRow; on: boolean; onOpen: () => void }): JSX.Element {
   const last = row.last === ':missed' ? t('phone.missed') : row.last === ':taken' ? t('phone.taken') : row.last === ':ring' ? t('phone.incoming') : row.last
   return (
     <button className={`phone-row${on ? ' on' : ''}${row.unread > 0 ? ' unread' : ''}`} onClick={onOpen}>
-      <PlayerFace faceId={row.faceId} name={row.name} size={36} />
+      <Face who={row} size={36} />
       <span className="phone-row-who">
         <span className="phone-row-name">{row.name}<span className="phone-row-day">{day(row.at)}</span></span>
         <span className="phone-row-last">{row.lastMine ? `${t('phone.you')}: ` : ''}{last}</span>

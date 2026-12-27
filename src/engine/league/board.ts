@@ -19,6 +19,7 @@ import { seasonLabel } from '@engine/shared/seasonLabel'
 import type { Rng } from '@engine/shared/rng'
 import type { NewsCategory } from '@domain/news'
 import type { RebuildPlan, PlanLogEntry } from './rebuildPlan'
+import { spokenRank } from './tiers'
 
 /* ─────────────────────────────────────────────────────────── types ── */
 
@@ -180,7 +181,8 @@ function targetRankFromStrength(
   return Math.max(1, Math.min(n, raw))
 }
 
-function ordinalShort(n: number): string {
+function ordinalShort(place: number): string {
+  const n = spokenRank(place)
   if (n >= 11 && n <= 13) return `${n}th`
   switch (n % 10) {
     case 1: return `${n}st`
@@ -307,7 +309,8 @@ export function setSeasonMandate(args: SetSeasonMandateArgs): SetSeasonMandateRe
   return { state, newsSeed }
 }
 
-function buildMandateBody(
+/** The announcement: who set the bar, what it is, and the finish it means. */
+export function buildMandateBody(
   text: string,
   mandate: Mandate,
   targetRank: number,
@@ -411,7 +414,7 @@ export function updateConfidence(args: UpdateConfidenceArgs): UpdateConfidenceRe
       headline: `Board praises GM as team exceeds expectations`,
       body:
         `The ownership group has issued a glowing vote of confidence after the team's strong ` +
-        `performance. Sitting ${ordinalShort(currentRank)} in the league against a target of ` +
+        `performance. Sitting ${ordinalShort(currentRank)} against a target of ` +
         `${ordinalShort(state.targetRank)}, the board says the GM is "doing an exceptional job."`,
     })
   }
@@ -467,6 +470,8 @@ export interface SeasonReviewArgs {
   /** The rebuild plan's say (rebuildPlan.ts): past its length the sanctioned-rebuild shield is
    *  gone, and a hot seat with no climb is a firing. Absent → no plan. */
   plan?: { overdue: boolean; fire: boolean }
+  /** Promotion and relegation: the club goes up or down on this season. Absent in an ordinary league. */
+  tierMove?: 'up' | 'down'
 }
 
 export interface SeasonReviewResult {
@@ -614,6 +619,10 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
     }
   }
 
+  // Promotion and relegation: going down is a failure unless the board itself expected the bottom; going up never is.
+  if (args.tierMove === 'down') verdict = state.targetRank <= 13 ? 'failed' : verdict === 'exceeded' || verdict === 'met' ? 'missed' : verdict
+  if (args.tierMove === 'up') verdict = verdict === 'missed' || verdict === 'failed' ? 'met' : 'exceeded'
+
   // A rebuild is not a licence to lose forever. Five years into the job and
   // still in the basement, even a rebuild/youth mandate reads as a miss: the
   // owner has run out of "next year" (E3 — see docs/PRESSURE-AND-FIRINGS.md).
@@ -682,6 +691,8 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
   else if (verdict === 'missed') state.confidence = Math.max(0, state.confidence - 10)
   else state.confidence = Math.max(0, state.confidence - 25)
 
+  if (args.tierMove) state.confidence = Math.max(0, Math.min(100, state.confidence + (args.tierMove === 'up' ? 8 : -8)))
+
   // Generate season-end news.
   const seed = buildSeasonReviewNews(state, verdict, fired, finalRank, madePlayoffs, wonCup, teamName, year, teamId, args.playoffRoundsWon)
   if (spared) {
@@ -691,6 +702,7 @@ export function seasonReview(args: SeasonReviewArgs): SeasonReviewResult {
       `In another career the board would have dismissed the GM tonight. Job security is off in this one, so you keep the desk, ` +
       `but the owner's patience is spent and the budget conversation will be short.`
   }
+  if (args.tierMove) seed.body += args.tierMove === 'up' ? ' The club goes up to Division One.' : ' The club goes down to Division Two.'
   newsSeeds.push(seed)
 
   return { verdict, fired, newsSeeds, ...(spared ? { spared: true } : {}) }

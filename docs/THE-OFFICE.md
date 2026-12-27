@@ -43,6 +43,22 @@ pendant), a mini bar, a book cabinet, industrial sconces, navy velvet drapes, an
 brushed metal; three CC BY Sketchfab models in the item library (the goalie mask, the MVP trophy, the
 goblets); a seventh shot, the lounge, with the club's own prints in its frames.
 
+Round 5 (2026-12-27): the room was rebuilt around its light and around the GM's day.
+
+| Piece | Where |
+|---|---|
+| **Two bakes**, day and evening, on the same lightmap UVs; only the one on screen is read from disk | `bake_export.py` (`STATES`), art in `$OFFICE_LAB/export-r5` (manifest version 3); the item library stays in `$OFFICE_LAB/export` |
+| **The day decides the light**: evening before a home game, sun or cloud by season and city otherwise, rain on a losing run, bottles on the table the summer after a Cup, boxes on day one | `src/render3d/office/officeMood.ts` (+ test): derived from the date and the city, never from the sim's random stream |
+| **A street window** on the lounge wall: the city's own skyline (seeded by its name), sky, rain, snow, and a sun that falls on the floor | `src/render3d/office/officeCity.ts` |
+| **The club's room**: accent wall, crest rug, niche backs, puck-case cloth and screens in its colours, with its crest | `officeViewer.setClub`, painters in `officeBoards.ts` |
+| **Things to use**: the monitor (real mail), the in-tray (its height is the unread count), the whiteboard (next games, lines), the TV (last game, table), the paper (`OfficeView.paper`, only mail the inbox already shows), the framed sweater (`OfficeView.jersey`: the newest retired number, else the captain) | `officePins.ts` (+ test) says what is pressed from which view and where it leads; `OfficeHub.tsx` draws the pins and the dock |
+| **Keyboard**: Tab and Enter on every pin, left/right along the dock, Esc back. Reduced motion: no glides or sway, a short dip to black | `OfficeHub.tsx` |
+| **Opening**: shaders compiled in parallel and the first frames drawn behind the opening card; the closed room is kept three minutes, and let go when a game starts | `officeViewer.warm()` |
+| **Frame cost**: what stands still and looks alike is merged after dressing (picking still works on the originals); no contact shadows while the camera travels; a room at rest is drawn a few times a second | `src/render3d/office/officeBatch.ts` (+ test), `officeViewer.tick()` |
+| Pictures, opening time and frame cost in the real app | `scripts/dev/office-snap.mjs` |
+
+What reads as a result comes only from the dashboard and the inbox, so the room never knows more than the desk does.
+
 ### Third-party art credits (CC BY 4.0 — must ship in the in-game credits)
 
 The office art pack uses these CC BY 4.0 models (https://creativecommons.org/licenses/by/4.0/); the

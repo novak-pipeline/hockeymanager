@@ -42,7 +42,16 @@ describe('the board\'s offer to the GM', () => {
     const x = k.getGMProfile().extension
     expect(x.kind).toBe('final')
     expect(x.clauses.coachFinalSay).toBe(true)
-    expect(k.news.some((n: any) => n.action?.screen === 'gmCareer')).toBe(true)
+    // The owner rings about it, once per offer; it is not also a message in the inbox or a line in the review.
+    const ring = k.getPhone().board
+    expect(ring.spoken).toMatch(/before the draft|until the draft/)
+    expect(ring.spoken).not.toMatch(/\{|undefined/)
+    expect(k.getPhone().board.id).toBe(ring.id)
+    expect(k.news.some((n: any) => n.action?.screen === 'gmCareer')).toBe(false)
+    expect(JSON.stringify(k.getSeasonReview()?.opening ?? [])).not.toMatch(/contract is up|have a year left/)
+    const chat = k.getPhoneThread('owner')
+    expect(chat.msgs.at(-1).text).toBe(ring.spoken)
+    expect(chat.link.screen).toBe('gmCareer')
     expect(k.getOffseason().decisions.some((d: any) => d.id === 'gmContract')).toBe(true)
     // It survives a save.
     const loaded = Career.fromSnapshot(JSON.parse(JSON.stringify(k.exportSnapshot('t', new Date(0).toISOString()))))

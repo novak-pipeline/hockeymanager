@@ -7,7 +7,7 @@ import { listReplays, readReplay, replayBridge, saveReplay, useMyReplays } from 
 import { render3dPrefs } from '../../lib/matchGraphics'
 import { toast } from '../store'
 import { liveIdentity } from '@render2d/clubArt/liveIdentity'
-import { teamKitArt } from '@render2d/clubArt/kit'
+import { dressGame } from '@render2d/clubArt/gameKits'
 import { clubLogoUrl } from '../Crest'
 import { Icon } from '../primitives'
 import { Icons } from '../icons'
@@ -203,8 +203,9 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
     let dead = false
     let mine: Rink3dRenderer | null = null
     const home = new Set(replay.homePlayerIds)
-    const homeIdentity = liveIdentity(replay.home.identity, replay.home.name)
-    const awayIdentity = liveIdentity(replay.away.identity, replay.away.name)
+    const homeIdentity = liveIdentity(replay.home.identity, replay.home.name, replay.home.abbr)
+    const awayIdentity = liveIdentity(replay.away.identity, replay.away.name, replay.away.abbr)
+    const worn = replay.home.colors && replay.away.colors ? dressGame({ ...replay.home, colors: replay.home.colors }, { ...replay.away, colors: replay.away.colors }, replay.night) : {}
     const kits = {
       home: replay.home.kit,
       away: replay.away.kit,
@@ -212,8 +213,8 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
       awayName: replay.away.name,
       ...(replay.home.colors ? { homeClub: [replay.home.colors.primary, replay.home.colors.secondary] } : {}),
       ...(replay.away.colors ? { awayClub: [replay.away.colors.primary, replay.away.colors.secondary] } : {}),
-      ...(homeIdentity && replay.home.colors ? { homeKit: teamKitArt(homeIdentity, replay.home.colors, 'home', replay.home.abbr) } : {}),
-      ...(awayIdentity && replay.away.colors ? { awayKit: teamKitArt(awayIdentity, replay.away.colors, 'away', replay.away.abbr) } : {}),
+      ...(worn.home ? { homeKit: worn.home.art } : {}),
+      ...(worn.away ? { awayKit: worn.away.art } : {}),
     }
     const labels: PlayerLabels = {}
     for (const [id, name] of Object.entries(replay.names)) {

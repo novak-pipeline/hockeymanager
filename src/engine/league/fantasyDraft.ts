@@ -91,6 +91,8 @@ export interface FantasyPick {
 
 export interface FantasyDraftView {
   /** The whole board. Sent once, with the first view. */
+  /** Names the board, for a resume (FantasyResume). Comes with it. */
+  pool?: string
   board?: FantasyRow[]
   settings: FantasySettings
   clubs: Array<{ teamId: string; name: string; abbr: string; plan?: FantasyPlan }>
@@ -114,6 +116,17 @@ export interface FantasyDraftView {
   advice: { id: string; why: FantasyWhy } | null
   done: boolean
 }
+/** An unfinished draft as it is kept: the engine is played again from the seed up to here. */
+export interface FantasyResume {
+  /** FantasyDraftView.pool of the draft that was left. */
+  pool: string
+  /** Picks made by the whole league. */
+  made: number
+  /** The GM's own, in order. */
+  mine: string[]
+  queue: string[]
+}
+
 export type FantasyRefusal = 'gone' | 'full' | 'goalies' | 'shape' | 'money' | 'notUp'
 export type FantasyWhy = 'best' | 'goalie' | 'need' | 'value' | 'youth'
 
@@ -212,10 +225,7 @@ export class FantasyDraft {
   private readonly minPay: number
   private readonly cap: number
   private finished = false
-  /** Every pick the GM made or let his staff make, for a resume. */
-  readonly mine: string[] = []
-
-  constructor(private readonly data: LeagueData, private readonly userTeamId: TeamId, settings: unknown, private readonly seed: number, replay: readonly string[] = []) {
+  constructor(private readonly data: LeagueData, private readonly userTeamId: TeamId, settings: unknown, private readonly seed: number) {
     this.settings = cleanFantasy(settings)
     const year = data.league.season.year
     this.minPay = Math.round(Math.max(editionMinSalary(year + 1), 0) * Math.min(1, this.capOf(data.league.teams[0]!) / 95_500_000))
@@ -234,11 +244,25 @@ export class FantasyDraft {
       const r = rng.next()
       this.clubs.set(id as string, { id, plan: id === userTeamId ? 'balanced' : r < 0.34 ? 'winNow' : r < 0.76 ? 'balanced' : 'youth', roster: [], farm: [], rights: [], spent: 0, worth: 0 })
     }
-    for (const id of replay) {
-      this.toUser()
-      if (!this.userUp() || this.refusal(this.userClub, id)) break
+  }
+
+  /** Play a draft that was left back to where it stood. False when this is not the board it was drafted from. */
+  resume(r: FantasyResume): boolean {
+    if (r.pool !== this.poolKey()) return false
+    const mine = [...r.mine]
+    while (this.picks.length < Math.min(r.made, this.clockPicks)) {
+      if (!this.userUp()) { this.stepOther(); continue }
+      const id = mine.shift()
+      if (id === undefined || this.refusal(this.userClub, id)) return false
       this.take(this.userClub, this.items.get(id)!)
     }
+    this.act({ kind: 'queue', ids: r.queue })
+    return true
+  }
+
+  /** Names the board: who is on it, in what order, at what price. */
+  private poolKey(): string {
+    return hash(`${this.seed}|${this.order.join()}|${[...this.items.values()].map((i) => `${i.id}:${i.price}`).join()}`).toString(36)
   }
 
   /** The real league's ceiling: a career with a bigger one keeps the difference as room, it does not draft it away. */
@@ -400,7 +424,6 @@ export class FantasyDraft {
     if (i.kind === 'pro') { c.roster.push(i); c.spent += i.price } else c.rights.push(i)
     const overall = this.picks.length + 1
     this.picks.push({ overall, round: Math.ceil(overall / this.order.length), teamId: c.id as string, id: i.id, ...(staff ? { staff: true } : {}) })
-    if (c.id === this.userTeamId && !staff) this.mine.push(i.id)
     this.queue = this.queue.filter((q) => q !== i.id)
   }
 
@@ -506,7 +529,7 @@ export class FantasyDraft {
       advice = { id: i.id, why }
     }
     return {
-      ...(withBoard ? { board: [...this.items.values()].map(({ id, kind, name, position, age, stars, ceiling, salary, years, from, nationality, last, rank }) => ({
+      ...(withBoard ? { pool: this.poolKey(), board: [...this.items.values()].map(({ id, kind, name, position, age, stars, ceiling, salary, years, from, nationality, last, rank }) => ({
         id, kind, name, from, rank, ...(position ? { position } : {}), ...(age !== undefined ? { age } : {}), ...(stars !== undefined ? { stars } : {}), ...(ceiling !== undefined ? { ceiling } : {}),
         ...(salary !== undefined ? { salary } : {}), ...(years !== undefined ? { years } : {}), ...(nationality ? { nationality } : {}), ...(last ? { last } : {}),
       })) } : {}),

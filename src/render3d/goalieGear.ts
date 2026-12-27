@@ -17,6 +17,7 @@ const apart = (a: number, b: number): boolean => {
 
 /** A club's set: the same at home and on the road, because it hangs on the club's own colour (its helmet), not on the sweater. */
 export function goalieGear(kit: Kit): GoalieGear {
+  if (kit.old?.goalie) return kit.old.goalie
   const all = [kit.helmet, kit.jersey, kit.trim, kit.trim2, kit.number, kit.numberOutline, kit.pants]
   const main = all.find((c) => apart(c, WHITE)) ?? 0x202020
   const second = all.find((c) => apart(c, WHITE) && apart(c, main)) ?? (luminance(main) > 0.4 ? 0x202020 : 0xa8acb0)

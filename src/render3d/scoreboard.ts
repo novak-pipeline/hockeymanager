@@ -8,6 +8,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { canPut, putParts } from './atlasUpload'
+import { bulbBoard, bulbKey } from './classic/oldArena'
 import type { StandLight } from './standLight'
 import { drawLogo, type LogoImage } from './textures'
 
@@ -257,7 +258,7 @@ export class Scoreboard {
   private last: BoardState = { homeScore: 0, awayScore: 0, period: 1, clock: '20:00', goalFlash: 0 }
 
   /** With `renderer` a second that only moves the clock sends the clock to the card, not the whole screen. */
-  constructor(private clubs: BoardClubs, anisotropy: number, light: StandLight, private readonly renderer: THREE.WebGLRenderer | null = null) {
+  constructor(private clubs: BoardClubs, anisotropy: number, light: StandLight, private readonly renderer: THREE.WebGLRenderer | null = null, private readonly bulbs = false) {
     Object.assign(this.live, { width: LIVE.w, height: LIVE.h })
     Object.assign(this.still, { width: STILL.w, height: STILL.h })
     this.liveTex = new THREE.CanvasTexture(this.live)
@@ -360,9 +361,9 @@ export class Scoreboard {
 
   update(s: BoardState): void {
     this.last = s
-    const g = this.guest, key = g ? `guest ${g.key}` : boardKey(s)
+    const g = this.guest, key = g ? `guest ${g.key}` : this.bulbs ? bulbKey(s) : boardKey(s)
     if (key === this.shown) return
-    const tick = !g && this.shown !== '' && this.rest !== '' && this.rest === restOf(s) && this.ticked(s.clock)
+    const tick = !g && !this.bulbs && this.shown !== '' && this.rest !== '' && this.rest === restOf(s) && this.ticked(s.clock)
     this.shown = key
     this.rest = g ? '' : restOf(s)
     if (tick) return
@@ -371,7 +372,8 @@ export class Scoreboard {
       const pen = (c: HTMLCanvasElement, paint: (x: CanvasRenderingContext2D) => void): void => { const x = c.getContext('2d')!; x.save(); paint(x); x.restore() }
       pen(this.live, (x) => g.live(x, LIVE.w, LIVE.main, LIVE.main, LIVE.h - LIVE.main))
       if (g.under) { pen(this.under, (x) => g.under!(x, UNDER, UNDER)); this.underTex.needsUpdate = true }
-    } else paintLive(this.live, s, this.clubs)
+    } else if (this.bulbs) bulbBoard(this.live, s, this.clubs, LIVE.main)
+    else paintLive(this.live, s, this.clubs)
     this.liveTex.needsUpdate = true
   }
 

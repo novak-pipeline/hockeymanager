@@ -868,4 +868,12 @@ describe('loadModDatabase — wider-world competitions (#95)', () => {
       }
     }
   })
+
+  it('an era database asks for its old broadcast, and every watched game says so', () => {
+    const with_ = (era: unknown): unknown => ({ ...modWithCompetition(), rules: { era } })
+    const league = loadModDatabase(validateModDatabase(with_('byYear')), { seed: 5 }).league
+    expect(league.era).toBe('byYear')
+    expect(loadModDatabase(validateModDatabase(modWithCompetition()), { seed: 5 }).league).not.toHaveProperty('era')
+    expect(() => validateModDatabase(with_('sepia'))).toThrow(/rules\.era must be one of film, earlyColour, videotape, byYear/)
+  })
 })

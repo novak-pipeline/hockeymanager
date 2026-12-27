@@ -19,6 +19,7 @@ import type { ChronicleEvent, ChronicleAsset } from '@engine/story/chronicle'
 import { OFFICE_COPY, writeCollectible, ordinalOf, gamesIntoCareer, type CopyKey, type Facts } from '@engine/story/officeCopy'
 import { plural, prosaicList } from '@engine/story/prose'
 import { dayToDateISO } from './views'
+import { spokenRank } from '@engine/league/tiers'
 import { seasonLabel } from '@engine/shared/seasonLabel'
 import { pointsShare } from '@engine/league/customRules'
 
@@ -808,6 +809,8 @@ export interface OfficeSeries {
   games: boolean[]
   clinchScore: string
   conferenceName?: string
+  /** Promotion and relegation: the division the club plays in. Division Two's last round is its own title. */
+  two?: 'first' | 'second'
 }
 
 export function officeSeriesWon(s: OfficeState, w: OfficeWorld, x: OfficeSeries): CollectibleItem[] {
@@ -816,9 +819,9 @@ export function officeSeriesWon(s: OfficeState, w: OfficeWorld, x: OfficeSeries)
   const wins = x.games.filter(Boolean).length
   const losses = x.games.length - wins
   const series = `${wins}–${losses}`
-  if (x.round === x.rounds - 2 && x.conferenceName) {
+  if (x.round === (x.two === 'second' ? x.rounds - 1 : x.rounds - 2) && x.conferenceName) {
     const it = earn(s, {
-      key: `conf:${w.year}`, kind: 'conferenceTitle', copy: 'conferenceTitle', model: 'pennant', rank: 72,
+      key: `${x.two === 'second' ? 'tier' : 'conf'}:${w.year}`, kind: 'conferenceTitle', copy: x.two === 'second' ? 'tierTitle' : x.two ? 'tierFinalist' : 'conferenceTitle', model: 'pennant', rank: 72,
       year: w.year, day: x.day, teamIds: [w.userTeamId],
       facts: { conference: x.conferenceName, season: seasonLabel(w.year), teamName: teamFacts(w).teamName, ...(opp ? { opp: opp.name } : {}), series, clinchScore: x.clinchScore, games: x.games.length },
       ...teamFacts(w),
@@ -850,7 +853,7 @@ export function officePromise(s: OfficeState, w: OfficeWorld, p: { met: boolean;
 
 function promisePhrase(kind?: string, value?: number, count?: number): string | null {
   switch (kind) {
-    case 'finishAtLeast': return value ? (value <= 1 ? 'finish first overall' : `finish ${ordinalOf(value)} or better`) : null
+    case 'finishAtLeast': return value ? (value <= 1 ? 'finish first overall' : `finish ${ordinalOf(spokenRank(value))} or better`) : null
     case 'playoffBerth': return 'make the playoffs'
     case 'youthGames': return `get ${count ?? 2} players aged 23 or under to ${value ?? 40} games`
     case 'shedSalary': return 'bring the payroll under the cap'
@@ -933,6 +936,8 @@ export interface OfficeSeasonSummary {
   teams: number
   madePlayoffs: boolean
   divisionName?: string
+  /** Promotion and relegation: the division is half the league, and first in it is not its championship. */
+  two?: boolean
   /** 1 = first in the division */
   divisionRank: number
   divisionSecond?: { teamId: string; points: number }
@@ -981,9 +986,9 @@ export function officeSeasonEnd(s: OfficeState, w: OfficeWorld, x: OfficeSeasonS
     const second = x.divisionSecond ? w.team(x.divisionSecond.teamId) : null
     const ahead = x.divisionSecond ? x.points - x.divisionSecond.points : undefined
     add(earn(s, {
-      key: `division:${w.year}`, kind: 'divisionTitle', copy: 'divisionTitle', model: 'pennant', rank: 66,
+      key: `division:${w.year}`, kind: 'divisionTitle', copy: x.two ? 'tierFirst' : 'divisionTitle', model: 'pennant', rank: 66,
       year: w.year, day: x.day, teamIds: [w.userTeamId],
-      facts: { division: x.divisionName, season, teamName: t.teamName, record, points: x.points, ...(second ? { second: second.name } : {}), ...(ahead !== undefined && ahead > 0 ? { pointsAhead: ahead, pointsAheadText: plural(ahead, 'point') } : {}), ...topF },
+      facts: { division: x.divisionName, ...(x.two ? { two: 1 } : {}), season, teamName: t.teamName, record, points: x.points, ...(second ? { second: second.name } : {}), ...(ahead !== undefined && ahead > 0 ? { pointsAhead: ahead, pointsAheadText: plural(ahead, 'point') } : {}), ...topF },
       ...t,
     }))
   }

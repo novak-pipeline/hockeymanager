@@ -14,6 +14,8 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
+import { readClassic, writeClassic, type ClassicPrefs } from '../lib/classicLook'
+import { ERA_CHOICES } from '../../domain/classicEra'
 import { readMotionBlur, readQuality, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
@@ -135,7 +137,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel /><UnitsPanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel /><UnitsPanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><ClassicPanel /><HintsPanel /></div></>)}
           {tab === 'access' && (<><AccessibilityPanel /><div className="stack" style={{ gap: 16 }}><SavesPanel /><ReportPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
@@ -156,6 +158,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <ReportPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
+      <ClassicPanel />
       <MatchAudioPanel />
       <SoundtrackPanel />
     </section>
@@ -194,6 +197,38 @@ function MatchGraphicsPanel(): JSX.Element {
         value={blur}
         onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
       />
+    </Panel>
+  )
+}
+
+/** The old broadcasts (lib/classicLook.ts). */
+function ClassicPanel(): JSX.Element {
+  const [p, setP] = useState<ClassicPrefs>(readClassic())
+  const set = (d: Partial<ClassicPrefs>): void => { writeClassic(d); setP({ ...p, ...d }) }
+  return (
+    <Panel title={t('classic.title')}>
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>{t('classic.note')}</div>
+      <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
+        <div className="row" role="group" aria-label={t('classic.title')} style={{ gap: 6, flexWrap: 'wrap' }}>
+          {ERA_CHOICES.map((e) => (
+            <button key={e} data-testid={`classic-${e}`} className={`btn btn-sm${p.era === e ? ' btn-primary' : ''}`} aria-pressed={p.era === e} onClick={() => set({ era: e })}>{t(`classic.${e}`)}</button>
+          ))}
+        </div>
+        <div className="muted small">{t(`classic.${p.era}Note`)}</div>
+      </div>
+      {p.era !== 'off' && (
+        <>
+          <label className="stack" style={{ gap: 4, marginBottom: 'var(--sp-3)' }}>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>{t('classic.strength')}</span>
+              <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(p.strength * 100)}%</span>
+            </div>
+            <input type="range" min={0} max={100} step={5} value={Math.round(p.strength * 100)} aria-label={t('classic.strength')} onChange={(e) => set({ strength: Number(e.target.value) / 100 })} />
+          </label>
+          <ToggleRow label={t('classic.gear')} note={t('classic.gearNote')} value={p.gear} onChange={(v) => set({ gear: v })} />
+          <ToggleRow label={t('classic.narrow')} note={t('classic.narrowNote')} value={p.narrow} onChange={(v) => set({ narrow: v })} />
+        </>
+      )}
     </Panel>
   )
 }

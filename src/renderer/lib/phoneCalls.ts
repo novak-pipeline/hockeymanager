@@ -174,6 +174,15 @@ export function pickCall(args: {
     }
   }
 
+  // The GM's own contract: he rings about each offer once, and the paper is on its own screen.
+  const own = args.phone?.board
+  if (own && !seen.has(own.id)) {
+    return {
+      id: own.id, callerName: staff?.owner.name ?? 'The Owner', callerRole: 'Club Owner', ...(staff?.owner.faceId ? { faceId: staff.owner.faceId } : {}),
+      spoken: own.spoken, actionLabel: 'Read the offer →', actionTarget: 'gmCareer',
+    }
+  }
+
   for (const o of args.atTradeDesk ? [] : trades?.incoming ?? []) {
     const id = `trade:${o.offerId}`
     if (seen.has(id)) continue
