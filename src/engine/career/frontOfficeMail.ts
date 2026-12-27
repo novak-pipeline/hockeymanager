@@ -76,6 +76,61 @@ export const TIER_DOWN: ContentVariant = {
   text2: `{place} in Division One was not enough. Next season is in Division Two. Expect about a quarter off the gate and 15% off the owner's budget. The salary cap is the same in both divisions, so nobody has to go for cap reasons. Three clubs come back up every year.`,
 }
 
+/** The day before the GM's last game. slots: {place} {pts} {opp} {rivals} */
+export const TIER_EVE_DOWN: ContentVariant = {
+  id: 'fo.tier.eve.down',
+  text: `One game left, and a win keeps us up`,
+  text2: `We are {place} in Division One with {pts} points and we finish against {opp}. Win and nobody can push us into the last three. Lose and it is out of our hands. Still in it: {rivals}.`,
+}
+export const TIER_EVE_DOWN_HELP: ContentVariant = {
+  id: 'fo.tier.eve.down.help',
+  text: `One game left, and a win may not keep us up`,
+  text2: `We are {place} in Division One with {pts} points and we finish against {opp}. We need the win and we need somebody else to slip. The clubs to watch: {rivals}.`,
+}
+export const TIER_EVE_UP: ContentVariant = {
+  id: 'fo.tier.eve.up',
+  text: `One game left, and a win takes us up`,
+  text2: `We are {place} in Division Two with {pts} points and we finish against {opp}. Win and we are in the first two whatever the others do. Lose and it can still go through the playoffs. Still in it: {rivals}.`,
+}
+export const TIER_EVE_UP_HELP: ContentVariant = {
+  id: 'fo.tier.eve.up.help',
+  text: `One game left, and the first two are in reach`,
+  text2: `We are {place} in Division Two with {pts} points and we finish against {opp}. We need the win and a slip above us. If it doesn't come, the playoffs are the other way up. The clubs to watch: {rivals}.`,
+}
+/** The last night of the regular season. slots: {down} {up} {safe} {last} {safePts} {lastPts} */
+export const TIER_NIGHT: ContentVariant = {
+  id: 'fo.tier.night',
+  text: `Going down: {down}`,
+  text2: `{down} finish in the last three of Division One and are relegated. {safe} stayed up with {safePts} points, {last} go down with {lastPts}. {up} go up as the first two in Division Two. One more place goes to the winner of its playoffs.`,
+}
+export const TIER_NIGHT_LEVEL: ContentVariant = {
+  id: 'fo.tier.night.level',
+  text: `Going down: {down}`,
+  text2: `{down} finish in the last three of Division One and are relegated. {safe} and {last} ended level on points, and the tiebreak kept {safe} up. {up} go up as the first two in Division Two. One more place goes to the winner of its playoffs.`,
+}
+/** slots: {team} {place} */
+export const TIER_TITLE_UP: ContentVariant = {
+  id: 'fo.tier.title.up',
+  text: `{team} win the Division Two playoffs`,
+  text2: `We were going up already. Now we go up as the club that beat everybody else in Division Two, and the third place goes to the next club in the table.`,
+}
+/** The owner writes. slots: {team} {place} {owner} {gm} */
+export const TIER_BOARD_DOWN: ContentVariant = {
+  id: 'fo.tier.board.down',
+  text: `{owner}: this club should not be in Division Two`,
+  text2: `{gm}, nobody on the board planned for this. We will take in less and spend less next year, and I have to explain that to people who bought their seats for Division One. I want to be back up in a year. Come to the season review with a plan for it. {owner}`,
+}
+export const TIER_BOARD_DOWN_SEEN: ContentVariant = {
+  id: 'fo.tier.board.down.seen',
+  text: `{owner}: we go down, and we start again`,
+  text2: `{gm}, I looked at this roster in September and I knew the risk. It still hurts tonight. The budget will be smaller. Use the year to build something that stays up when it gets there. {owner}`,
+}
+export const TIER_BOARD_UP: ContentVariant = {
+  id: 'fo.tier.board.up',
+  text: `{owner}: thank you for tonight`,
+  text2: `{gm}, I have waited to write this letter. The budget goes up with the club, and so does the size of the job. Three clubs go down from Division One next spring and I don't want to be one of them. Enjoy it first. {owner}`,
+}
+
 /* ── free agency ── slots: {count} {names} {more} */
 export const FO_FA_OPEN: ContentVariant = {
   id: 'fo.fa.open',
@@ -206,6 +261,7 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
   FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
   TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_UP, TIER_TITLE, TIER_DOWN,
+  TIER_EVE_DOWN, TIER_EVE_DOWN_HELP, TIER_EVE_UP, TIER_EVE_UP_HELP, TIER_NIGHT, TIER_NIGHT_LEVEL, TIER_TITLE_UP, TIER_BOARD_DOWN, TIER_BOARD_DOWN_SEEN, TIER_BOARD_UP,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
   ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),

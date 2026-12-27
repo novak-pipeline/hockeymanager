@@ -89,6 +89,24 @@
       "about two months": "etwa zwei Monate",
       "about three months": "etwa drei Monate",
       "four months or more": "vier Monate oder länger"
+    },
+    "place": {
+      "1st": "1",
+      "2nd": "2",
+      "3rd": "3",
+      "4th": "4",
+      "5th": "5",
+      "6th": "6",
+      "7th": "7",
+      "8th": "8",
+      "9th": "9",
+      "10th": "10",
+      "11th": "11",
+      "12th": "12",
+      "13th": "13",
+      "14th": "14",
+      "15th": "15",
+      "16th": "16"
     }
   },
   "variants": {
@@ -1084,6 +1102,111 @@
       "text": "{name} konnte das Spiel nicht beenden",
       "text2": "{name} verletzte sich gegen {opp}. Die Diagnose lautet {injury}, die Prognose {time}.",
       "src": "8311cf15"
+    },
+    "fo.welcome.fantasy": {
+      "text": "Willkommen im Front Office von {team}",
+      "text2": "Ihr Klub ist gedraftet, und der Stab hat die Farm dahinter aufgefüllt. Alle haben Verträge, im Juni ist also niemand zu verlängern. Die {count} Spieler, die kein Klub gewählt hat, kommen am 1. Juli auf den Markt. Danach folgen das Entwicklungscamp und im September das Trainingslager.",
+      "src": "4762e0ee"
+    },
+    "fo.fantasy.recap": {
+      "text": "{first} geht als Erster, alle {n} Klubs draften von null",
+      "text2": "{firstClub} begann mit {first}. {secondClub} nahm {second}, {thirdClub} nahm {third}. Nach unserer Rechnung hat {best} den stärksten Kader gedraftet und {worst} den schwächsten. {team} sehen wir auf Platz {rank} von {n}.",
+      "src": "e8fa031c"
+    },
+    "fo.fantasy.recap.best": {
+      "text": "{first} geht als Erster, alle {n} Klubs draften von null",
+      "text2": "{firstClub} begann mit {first}. {secondClub} nahm {second}, {thirdClub} nahm {third}. Nach unserer Rechnung hat {team} den stärksten der {n} Kader gedraftet und {worst} den schwächsten.",
+      "src": "41d68645"
+    },
+    "fo.fantasy.recap.worst": {
+      "text": "{first} geht als Erster, alle {n} Klubs draften von null",
+      "text2": "{firstClub} begann mit {first}. {secondClub} nahm {second}, {thirdClub} nahm {third}. Nach unserer Rechnung hat {best} den stärksten Kader gedraftet. {team} landet als Letzter von {n}.",
+      "src": "59ac3528"
+    },
+    "fo.fantasy.later": {
+      "text": "Eine Saison nach dem Draft: {team} auf Platz {now} von {n}",
+      "text2": "Im letzten Sommer hatten wir {team} nach dem Draft auf Platz {was} von {n}. Die Tabelle sagt Platz {now}. Der beste Pick nach Runde drei war {steal}: {stealClub} bekam ihn an Nummer {stealAt}, und er beendete die Saison mit {points} Punkten.",
+      "src": "dd7b0a90"
+    },
+    "fo.tier.league": {
+      "text": "Aufsteiger: {up}",
+      "text2": "{down} steigen in Division Two ab und verlieren die Zuschauereinnahmen, die zu Division One gehören. {up} nehmen im Herbst ihre Plätze ein.",
+      "src": "8753d654"
+    },
+    "fo.tier.open.one": {
+      "text": "{team} beginnt in Division One",
+      "text2": "Die Liga spielt in diesem Jahr in zwei Divisionen mit je sechzehn Klubs. Wir sind in der oberen. Acht erreichen ihre Playoffs und spielen um die Meisterschaft. Die letzten drei steigen in Division Two ab, wo Einnahmen und Budget kleiner sind.",
+      "src": "016107cb"
+    },
+    "fo.tier.open.two": {
+      "text": "{team} beginnt in Division Two",
+      "text2": "Die Liga spielt in diesem Jahr in zwei Divisionen mit je sechzehn Klubs. Wir sind in der unteren. Die ersten zwei der Tabelle steigen auf, der Sieger unserer Playoffs auch. Um die Meisterschaft geht es in Division One.",
+      "src": "8bf9c5e8"
+    },
+    "fo.tier.up": {
+      "text": "{team} steigt auf",
+      "text2": "Platz {place} in Division Two hat gereicht. Nächste Saison geht es in Division One, mit vollerem Haus, größerem Budget und fünfzehn Klubs, die gegen uns gewinnen wollen. Der Vorstand wäre fürs Erste zufrieden, wenn wir ein Jahr oben bleiben.",
+      "src": "7e7429ad"
+    },
+    "fo.tier.title": {
+      "text": "{team} gewinnt die Playoffs von Division Two und steigt auf",
+      "text2": "In der Tabelle waren wir auf Platz {place}, dann haben wir die Playoffs gewonnen, und der Sieger steigt immer auf. Nächste Saison geht es in Division One. Das Geld wird besser und jeder Gegner auch.",
+      "src": "66ff093b"
+    },
+    "fo.tier.down": {
+      "text": "{team} steigt ab",
+      "text2": "Platz {place} in Division One hat nicht gereicht. Nächste Saison geht es in Division Two. Rechnen Sie mit etwa einem Viertel weniger Einnahmen und 15 % weniger Budget vom Besitzer. Der Salary Cap ist in beiden Divisionen gleich, wegen des Caps muss also niemand gehen. Jedes Jahr steigen drei Klubs wieder auf.",
+      "src": "dbf5e4b1"
+    },
+    "fo.tier.eve.down": {
+      "text": "Noch ein Spiel, und ein Sieg hält uns oben",
+      "text2": "Wir sind auf Platz {place} in Division One mit {pts} Punkten und spielen zum Schluss gegen {opp}. Mit einem Sieg kann uns niemand mehr unter die letzten drei drücken. Verlieren wir, liegt es nicht mehr an uns. Noch im Rennen: {rivals}.",
+      "src": "e0d1aada"
+    },
+    "fo.tier.eve.down.help": {
+      "text": "Noch ein Spiel, und ein Sieg reicht vielleicht nicht",
+      "text2": "Wir sind auf Platz {place} in Division One mit {pts} Punkten und spielen zum Schluss gegen {opp}. Wir brauchen den Sieg, und ein anderer muss patzen. Diese Klubs zählen: {rivals}.",
+      "src": "a51bb2be"
+    },
+    "fo.tier.eve.up": {
+      "text": "Noch ein Spiel, und ein Sieg bringt uns nach oben",
+      "text2": "Wir sind auf Platz {place} in Division Two mit {pts} Punkten und spielen zum Schluss gegen {opp}. Mit einem Sieg sind wir unter den ersten zwei, egal was die anderen machen. Bei einer Niederlage bleibt noch der Weg über die Playoffs. Noch im Rennen: {rivals}.",
+      "src": "e7e548ec"
+    },
+    "fo.tier.eve.up.help": {
+      "text": "Noch ein Spiel, und die ersten zwei sind in Reichweite",
+      "text2": "Wir sind auf Platz {place} in Division Two mit {pts} Punkten und spielen zum Schluss gegen {opp}. Wir brauchen den Sieg und einen Patzer vor uns. Kommt er nicht, führt der andere Weg über die Playoffs. Diese Klubs zählen: {rivals}.",
+      "src": "ab514252"
+    },
+    "fo.tier.night": {
+      "text": "Absteiger: {down}",
+      "text2": "{down} beenden die Saison unter den letzten drei von Division One und steigen ab. {safe} bleibt mit {safePts} Punkten oben, {last} geht mit {lastPts} runter. {up} steigen als die ersten zwei von Division Two auf. Ein weiterer Platz geht an den Sieger ihrer Playoffs.",
+      "src": "be03c96d"
+    },
+    "fo.tier.night.level": {
+      "text": "Absteiger: {down}",
+      "text2": "{down} beenden die Saison unter den letzten drei von Division One und steigen ab. {safe} und {last} waren punktgleich, und der Tiebreak hält {safe} oben. {up} steigen als die ersten zwei von Division Two auf. Ein weiterer Platz geht an den Sieger ihrer Playoffs.",
+      "src": "bc8c69b6"
+    },
+    "fo.tier.title.up": {
+      "text": "{team} gewinnt die Playoffs von Division Two",
+      "text2": "Aufgestiegen waren wir schon. Jetzt steigen wir als der Klub auf, der alle anderen in Division Two geschlagen hat, und der dritte Platz geht an den nächsten Klub der Tabelle.",
+      "src": "7213fc8e"
+    },
+    "fo.tier.board.down": {
+      "text": "{owner}: Dieser Klub gehört nicht in Division Two",
+      "text2": "{gm}, damit hat im Vorstand niemand gerechnet. Wir nehmen nächstes Jahr weniger ein und geben weniger aus, und ich muss das den Leuten erklären, die ihre Plätze für Division One gekauft haben. Ich will in einem Jahr zurück sein. Kommen Sie mit einem Plan zur Saisonbesprechung. {owner}",
+      "src": "2735af08"
+    },
+    "fo.tier.board.down.seen": {
+      "text": "{owner}: Wir steigen ab, und wir fangen neu an",
+      "text2": "{gm}, ich habe diesen Kader im September gesehen und kannte das Risiko. Heute Abend tut es trotzdem weh. Das Budget wird kleiner. Nutzen Sie das Jahr und bauen Sie etwas, das oben bleibt, wenn es dort ankommt. {owner}",
+      "src": "01af3253"
+    },
+    "fo.tier.board.up": {
+      "text": "{owner}: Danke für diesen Abend",
+      "text2": "{gm}, auf diesen Brief habe ich gewartet. Das Budget steigt mit dem Klub, die Aufgabe wächst mit. Im nächsten Frühjahr steigen drei Klubs aus Division One ab, und ich will nicht dazugehören. Genießen Sie es erst einmal. {owner}",
+      "src": "7611b813"
     }
   }
 }

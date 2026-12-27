@@ -395,8 +395,15 @@ function SeasonDetail(props: { season: SeasonArchive; awards: AwardRecord[] }): 
           {s.playoffMvp && fact(t('history.seasons.playoffMvp'), <><PlayerLink playerId={s.playoffMvp.playerId} name={s.playoffMvp.name} /><span className="muted small"> {s.playoffMvp.teamAbbr}{s.playoffMvp.line ? ` · ${s.playoffMvp.line}` : ''}</span></>)}
           {s.presidentsTeamName && fact(t('history.seasons.bestRecord'), s.presidentsTeamName)}
           {leaders.map(([k, e]) => e && fact(t('history.seasons.led', { stat: t(k) }), <><PlayerLink playerId={e.playerId} name={e.playerName} /><span className="muted small"> {e.teamAbbr} · {e.value}</span></>))}
-          {s.userTeamRank > 0 && fact(t('history.seasons.you'), <>{t('history.seasons.rank', { rank: s.userTeamRank })}{s.userResult ? <span className="muted small"> · {s.userResult}</span> : null}</>)}
+          {s.userTeamRank > 0 && fact(t('history.seasons.you'), <>{s.second ? t('history.seasons.rankIn', { rank: ((s.userTeamRank - 1) % 16) + 1, division: s.userTeamRank > 16 ? 'Division Two' : 'Division One' }) : t('history.seasons.rank', { rank: s.userTeamRank })}{s.userResult ? <span className="muted small"> · {s.userResult}</span> : null}</>)}
         </div>
+        {s.second && (
+          <div className="small" style={{ marginTop: 'var(--sp-3)' }}>
+            {s.second.championName && <div>{t('history.seasons.secondWon', { champion: s.second.championName })}</div>}
+            <div><span className="muted">{t('history.seasons.wentUp')} </span>{s.second.up.join(', ')}</div>
+            <div><span className="muted">{t('history.seasons.wentDown')} </span>{s.second.down.join(', ')}</div>
+          </div>
+        )}
         {won.length > 0 && (
           <div style={{ marginTop: 'var(--sp-3)', paddingTop: 'var(--sp-3)', borderTop: '1px solid var(--line)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '4px 16px' }}>
             {won.map((a) => (

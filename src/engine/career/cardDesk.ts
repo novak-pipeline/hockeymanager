@@ -201,6 +201,7 @@ function markText(it: CollectibleItem): string {
   // an older save kept the whole headline as the label
   if (it.kind === 'recordBroken' && f['name'] && f['label']) return `${String(f['label']).includes(' broke ') ? String(f['label']) : `${String(f['name'])}, ${String(f['label'])} record`}${f['value'] ? ` (${String(f['value'])})` : ''}${date}`
   if (it.kind === 'firstGoal' && f['name']) return `${String(f['name'])}, first career goal${date}`
+  if (it.kind === 'divisionTitle' && f['two']) return `First in ${String(f['division'])}, ${String(f['season'])}`
   if (it.kind === 'divisionTitle' && f['division']) return `${String(f['division'])} champions, ${String(f['season'])}`
   if (it.kind === 'bestRecord' && f['trophy']) return `${String(f['trophy'])}, ${String(f['season'])}`
   if (it.kind === 'streak' && f['plaqueLine']) return String(f['plaqueLine']).replace(/ · /g, ', ')

@@ -48,6 +48,8 @@ export interface SeasonArchive {
   playoffMvp?: { playerId: string; name: string; teamAbbr: string; line?: string }
   /** How far the GM's club got ("Lost in the second round"). Optional/additive. */
   userResult?: string
+  /** Promotion and relegation: who won Division Two's playoffs, who went up and who went down. Optional/additive. */
+  second?: { championName: string | null; up: string[]; down: string[] }
   /** User team's final regular-season rank (1 = best); 0 for a season before the save. */
   userTeamRank: number
   leaders: {
@@ -492,6 +494,8 @@ export interface SeasonLine {
   shotsAgainst: number
   /** Goalie shutouts this season; 0 for skaters (optional — old callers omit). */
   shutouts?: number
+  /** Played in Division Two (promotion and relegation): it counts for his career, never for a season record. */
+  second?: boolean
 }
 
 /* ────────────────────────── internal helpers ────────────────────────── */
@@ -657,6 +661,8 @@ export interface ArchiveSeasonArgs {
   awards: Array<{ award: string; playerId: string; name: string; teamAbbr: string; value: string }>
   /** How the spring went, when the caller knows. */
   spring?: SpringFacts
+  /** Two divisions: what happened in the second one. */
+  second?: SeasonArchive['second']
   /** His career marks from the whole record (story/careerRecord.ts). Without it the boards add this season to
    *  what they hold, which is right only for a man whose career began in the save. */
   careerMarks?: (playerId: string) => CareerMarks | null
@@ -774,7 +780,7 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
       year,
     }
 
-    for (const { key, value } of safeStats) {
+    for (const { key, value } of line.second ? [] : safeStats) {
       if (value <= 0 && key !== 'savePct') continue
 
       // Default for the optional shutouts board (absent on pre-shutouts saves).
@@ -840,15 +846,15 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
 
   /* ── season leaders snapshot (for archive header) ── */
   const pointsLeader = seasonLines
-    .filter((l) => l.position !== 'G')
+    .filter((l) => l.position !== 'G' && !l.second)
     .sort((a, b) => b.points - a.points)[0]
 
   const goalsLeader = seasonLines
-    .filter((l) => l.position !== 'G')
+    .filter((l) => l.position !== 'G' && !l.second)
     .sort((a, b) => b.goals - a.goals)[0]
 
   const winsLeader = seasonLines
-    .filter((l) => l.position === 'G')
+    .filter((l) => l.position === 'G' && !l.second)
     .sort((a, b) => b.goalieWins - a.goalieWins)[0]
 
   const toEntry = (l: SeasonLine | undefined, value: number): RecordEntry | null =>
@@ -861,6 +867,7 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
     championTeamId: champion?.teamId ?? null,
     championName: champion?.name ?? null,
     ...(args.spring ?? {}),
+    ...(args.second ? { second: args.second } : {}),
     presidentsTeamName: presidentsName,
     userTeamRank: userRank,
     leaders: {

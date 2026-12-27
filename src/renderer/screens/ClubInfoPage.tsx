@@ -242,7 +242,7 @@ function Hero({ club, primary, secondary }: { club: ClubInfoView; primary: strin
           {...(cs ? { style: { ...cs } } : {})}
         />
         <div className="ci-hero-id">
-          <div className="ci-eyebrow">{club.city} · {club.divisionName} · {club.conferenceName}</div>
+          <div className="ci-eyebrow">{[club.city, club.divisionName, ...(club.conferenceName !== club.divisionName ? [club.conferenceName] : [])].join(' · ')}</div>
           <h1 className="ci-name">{club.name}</h1>
           <div className="ci-hero-chips">
             {club.arena && (

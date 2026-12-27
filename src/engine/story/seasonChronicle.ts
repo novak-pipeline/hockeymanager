@@ -113,6 +113,11 @@ export const FINISH_WORDS: Record<string, string> = {
   semi: 'out in the conference final',
   final: 'lost in the Final',
   champion: 'won the Cup',
+  lastFour: 'out in the semifinal',
+  d2round1: 'out in the first round of the Division Two playoffs',
+  d2semi: 'out in the Division Two semifinal',
+  d2final: 'lost the Division Two final',
+  d2title: 'won the Division Two playoffs',
 }
 
 function record(f: Pick<SeasonFacts, 'wins' | 'losses' | 'otl'>): string {

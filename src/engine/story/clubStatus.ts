@@ -126,7 +126,8 @@ export const DEPARTURE_CONFIDENCE_CAP = 5
 
 /* ─────────────────────────────── types ─────────────────────────────── */
 
-export type PlayoffFinish = 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion'
+/** `lastFour` and the `d2` ones only happen in a league of two divisions (docs/LEAGUE-MODES.md §4). */
+export type PlayoffFinish = 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion' | 'lastFour' | 'd2round1' | 'd2semi' | 'd2final' | 'd2title'
 
 /** One club's season, logged at the rollover. */
 export interface ClubSeasonRow {
@@ -134,6 +135,8 @@ export interface ClubSeasonRow {
   /** League rank (1 = best). */
   rank: number
   divRank: number
+  /** Promotion and relegation: 0 in Division One, 1 in Division Two. */
+  tier?: 0 | 1
   points: number
   wins: number
   losses: number

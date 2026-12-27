@@ -1,8 +1,8 @@
 {
   "teams": {
     "lhl-team-1": {
-      "primary": "#111111",
-      "secondary": "#FCAF17",
+      "primary": "#3B2A5E",
+      "secondary": "#8FD3C7",
       "uniforms": {
         "home": {
           "base": "primary",
@@ -114,13 +114,13 @@
           "base": "#E9DFC4",
           "pattern": {
             "style": "chestBand",
-            "colour": "#7A1F1F",
+            "colour": "#3B2A5E",
             "trim": "#2B2B2B"
           },
           "hem": [],
           "sleeve": [
             {
-              "colour": "#7A1F1F",
+              "colour": "#3B2A5E",
               "width": 6
             },
             {
@@ -128,7 +128,7 @@
               "width": 3
             },
             {
-              "colour": "#7A1F1F",
+              "colour": "#3B2A5E",
               "width": 6
             }
           ],
@@ -137,10 +137,10 @@
           },
           "collar": {
             "style": "crew",
-            "colour": "#7A1F1F"
+            "colour": "#3B2A5E"
           },
           "socks": {
-            "base": "#7A1F1F",
+            "base": "#3B2A5E",
             "stripes": [
               {
                 "colour": "#E9DFC4",
@@ -153,7 +153,7 @@
             "fill": "#2B2B2B"
           },
           "pants": "#4A3626",
-          "helmet": "#7A1F1F",
+          "helmet": "#3B2A5E",
           "gloves": "#4A3626",
           "patch": "none"
         },

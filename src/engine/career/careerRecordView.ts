@@ -13,6 +13,8 @@ export interface CareerRecordInputs {
   missing: readonly number[]
   /** What the table calls the top league and the farm league. */
   topName: string
+  /** The league's name for the division his club was in that season, when it plays in two. */
+  topNameIn?: (teamId: string, year: number) => string
   farmName: string
   nameOf: (teamId: string) => string | undefined
   honours: ReadonlyArray<{ year: number; award: string }>
@@ -41,7 +43,7 @@ export function buildCareerRecord(x: CareerRecordInputs): CareerRecordView | nul
     const won = mainOf.get(r.year) === r ? honours.get(r.year) : undefined
     const rating = f?.avgRating ?? (r.source === 'live' && r.top && x.liveRating?.year === r.year ? x.liveRating.value : undefined)
     return {
-      year: r.year, league: r.top ? x.topName : r.league === 'farm' ? x.farmName : r.league ?? '', top: r.top,
+      year: r.year, league: r.top ? (r.teamId && x.topNameIn?.(r.teamId, r.year)) || x.topName : r.league === 'farm' ? x.farmName : r.league ?? '', top: r.top,
       ...(r.club ? { club: r.club } : {}), ...(r.teamId ? { teamId: r.teamId } : {}),
       ...(r.source === 'live' ? { live: true as const } : {}),
       gamesPlayed: gp, goals: r.goals, assists: r.assists, points: r.points, plusMinus: r.plusMinus, penaltyMinutes: r.penaltyMinutes,

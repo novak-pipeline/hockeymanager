@@ -89,6 +89,24 @@
       "about two months": "ungefär två månader",
       "about three months": "ungefär tre månader",
       "four months or more": "fyra månader eller mer"
+    },
+    "place": {
+      "1st": "1",
+      "2nd": "2",
+      "3rd": "3",
+      "4th": "4",
+      "5th": "5",
+      "6th": "6",
+      "7th": "7",
+      "8th": "8",
+      "9th": "9",
+      "10th": "10",
+      "11th": "11",
+      "12th": "12",
+      "13th": "13",
+      "14th": "14",
+      "15th": "15",
+      "16th": "16"
     }
   },
   "variants": {
@@ -1085,6 +1103,111 @@
       "text": "{name} fullföljde inte matchen",
       "text2": "{name} skadade sig mot {opp}. Diagnosen är {injury}, och bedömningen är {time}.",
       "src": "8311cf15"
+    },
+    "fo.welcome.fantasy": {
+      "text": "Välkommen till klubbledningen i {team}",
+      "text2": "Din klubb är draftad och staben har fyllt på farmarlaget bakom den. Alla har kontrakt, så ingen behöver förlängas i juni. De {count} spelare som ingen klubb valde kommer ut på marknaden 1 juli. Sedan följer utvecklingslägret och i september träningslägret.",
+      "src": "4762e0ee"
+    },
+    "fo.fantasy.recap": {
+      "text": "{first} går först när alla {n} klubbar draftar från noll",
+      "text2": "{firstClub} började med {first}. {secondClub} tog {second}, {thirdClub} tog {third}. Enligt vår räkning draftade {best} den starkaste klubben och {worst} den svagaste. Vi har {team} som nummer {rank} av {n}.",
+      "src": "e8fa031c"
+    },
+    "fo.fantasy.recap.best": {
+      "text": "{first} går först när alla {n} klubbar draftar från noll",
+      "text2": "{firstClub} började med {first}. {secondClub} tog {second}, {thirdClub} tog {third}. Enligt vår räkning draftade {team} den starkaste av de {n} klubbarna och {worst} den svagaste.",
+      "src": "41d68645"
+    },
+    "fo.fantasy.recap.worst": {
+      "text": "{first} går först när alla {n} klubbar draftar från noll",
+      "text2": "{firstClub} började med {first}. {secondClub} tog {second}, {thirdClub} tog {third}. Enligt vår räkning draftade {best} den starkaste klubben. {team} hamnar sist av {n}.",
+      "src": "59ac3528"
+    },
+    "fo.fantasy.later": {
+      "text": "En säsong efter draften: {team} slutar som nummer {now} av {n}",
+      "text2": "I somras hade vi {team} som nummer {was} av {n} efter draften. Tabellen säger nummer {now}. Det bästa valet efter runda tre var {steal}: {stealClub} fick honom som nummer {stealAt}, och han slutade på {points} poäng.",
+      "src": "dd7b0a90"
+    },
+    "fo.tier.league": {
+      "text": "Går upp: {up}",
+      "text2": "{down} åker ner i Division Two och förlorar publikintäkterna som hör till Division One. {up} tar deras platser i höst.",
+      "src": "8753d654"
+    },
+    "fo.tier.open.one": {
+      "text": "{team} börjar i Division One",
+      "text2": "Ligan spelar i två divisioner med sexton klubbar i år. Vi är i den övre. Åtta når slutspelet och spelar om mästerskapet. De tre sista åker ner till Division Two, där publikintäkterna och budgeten är mindre.",
+      "src": "016107cb"
+    },
+    "fo.tier.open.two": {
+      "text": "{team} börjar i Division Two",
+      "text2": "Ligan spelar i två divisioner med sexton klubbar i år. Vi är i den nedre. De två första i tabellen går upp, och vinnaren av vårt slutspel också. Mästerskapet avgörs i Division One.",
+      "src": "8bf9c5e8"
+    },
+    "fo.tier.up": {
+      "text": "{team} går upp",
+      "text2": "Plats {place} i Division Two räckte. Nästa säsong spelas i Division One, med fler på läktarna, större budget och femton klubbar som räknar med att slå oss. Styrelsen nöjer sig med att vi håller oss kvar ett år.",
+      "src": "7e7429ad"
+    },
+    "fo.tier.title": {
+      "text": "{team} vinner slutspelet i Division Two och går upp",
+      "text2": "Vi slutade på plats {place} i tabellen och vann slutspelet, och vinnaren går alltid upp. Nästa säsong spelas i Division One. Pengarna blir bättre och det blir motståndarna också.",
+      "src": "66ff093b"
+    },
+    "fo.tier.down": {
+      "text": "{team} åker ner",
+      "text2": "Plats {place} i Division One räckte inte. Nästa säsong spelas i Division Two. Räkna med ungefär en fjärdedel mindre i biljettintäkter och 15 % mindre i ägarens budget. Lönetaket är detsamma i båda divisionerna, så ingen måste gå av den orsaken. Tre klubbar går upp igen varje år.",
+      "src": "dbf5e4b1"
+    },
+    "fo.tier.eve.down": {
+      "text": "En match kvar, och en vinst håller oss kvar",
+      "text2": "Vi ligger på plats {place} i Division One med {pts} poäng och avslutar mot {opp}. Vinner vi kan ingen trycka ner oss bland de tre sista. Förlorar vi avgör andra. Fortfarande med: {rivals}.",
+      "src": "e0d1aada"
+    },
+    "fo.tier.eve.down.help": {
+      "text": "En match kvar, och en vinst kanske inte räcker",
+      "text2": "Vi ligger på plats {place} i Division One med {pts} poäng och avslutar mot {opp}. Vi behöver vinna, och någon annan måste tappa. Klubbarna att följa: {rivals}.",
+      "src": "a51bb2be"
+    },
+    "fo.tier.eve.up": {
+      "text": "En match kvar, och en vinst tar oss upp",
+      "text2": "Vi ligger på plats {place} i Division Two med {pts} poäng och avslutar mot {opp}. Vinner vi är vi bland de två första vad de andra än gör. Förlorar vi finns slutspelet kvar. Fortfarande med: {rivals}.",
+      "src": "e7e548ec"
+    },
+    "fo.tier.eve.up.help": {
+      "text": "En match kvar, och de två första är inom räckhåll",
+      "text2": "Vi ligger på plats {place} i Division Two med {pts} poäng och avslutar mot {opp}. Vi behöver vinna, och någon ovanför måste tappa. Annars går den andra vägen upp genom slutspelet. Klubbarna att följa: {rivals}.",
+      "src": "ab514252"
+    },
+    "fo.tier.night": {
+      "text": "Åker ner: {down}",
+      "text2": "{down} slutar bland de tre sista i Division One och åker ner. {safe} klarar sig på {safePts} poäng, {last} åker ner på {lastPts}. {up} går upp som de två första i Division Two. En plats till går till vinnaren av dess slutspel.",
+      "src": "be03c96d"
+    },
+    "fo.tier.night.level": {
+      "text": "Åker ner: {down}",
+      "text2": "{down} slutar bland de tre sista i Division One och åker ner. {safe} och {last} slutade på samma poäng, och särskiljningen håller kvar {safe}. {up} går upp som de två första i Division Two. En plats till går till vinnaren av dess slutspel.",
+      "src": "bc8c69b6"
+    },
+    "fo.tier.title.up": {
+      "text": "{team} vinner slutspelet i Division Two",
+      "text2": "Vi var redan klara för att gå upp. Nu går vi upp som klubben som slog alla andra i Division Two, och tredjeplatsen går till nästa klubb i tabellen.",
+      "src": "7213fc8e"
+    },
+    "fo.tier.board.down": {
+      "text": "{owner}: den här klubben hör inte hemma i Division Two",
+      "text2": "{gm}, ingen i styrelsen hade räknat med det här. Vi får in mindre och gör av med mindre nästa år, och jag måste förklara det för dem som köpte sina platser för Division One. Jag vill vara tillbaka om ett år. Kom till säsongsgenomgången med en plan. {owner}",
+      "src": "2735af08"
+    },
+    "fo.tier.board.down.seen": {
+      "text": "{owner}: vi åker ner, och vi börjar om",
+      "text2": "{gm}, jag såg den här truppen i september och kände till risken. Det gör ont i kväll ändå. Budgeten blir mindre. Använd året till att bygga något som håller sig kvar när det väl är uppe. {owner}",
+      "src": "01af3253"
+    },
+    "fo.tier.board.up": {
+      "text": "{owner}: tack för i kväll",
+      "text2": "{gm}, det här brevet har jag väntat på att få skriva. Budgeten växer med klubben, och det gör uppgiften också. Tre klubbar åker ur Division One nästa vår och jag vill inte vara en av dem. Njut av det först. {owner}",
+      "src": "7611b813"
     }
   }
 }

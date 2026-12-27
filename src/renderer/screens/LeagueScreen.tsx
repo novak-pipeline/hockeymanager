@@ -58,7 +58,7 @@ type LeagueTab =
 
 /* ── stat category metadata ── */
 interface LeaderCategory {
-  key: keyof LeagueLeadersView
+  key: Exclude<keyof LeagueLeadersView, 'division'>
   label: string
   unit: string
   decimals: number
@@ -129,7 +129,7 @@ function LeagueOverviewTab(): JSX.Element {
       {loadingLeaders && !leaders && <Notice kind="info">Loading leaders…</Notice>}
 
       {leaders && (
-        <Panel title="League leaders">
+        <Panel title={leaders.division ? `${leaders.division} leaders` : 'League leaders'}>
           <div
             style={{
               display: 'grid',
@@ -156,7 +156,7 @@ function LeagueOverviewTab(): JSX.Element {
       {standings && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--sp-4)' }}>
           {standings.conferences.map((conf) => (
-            <Panel key={conf.name} title={`${conf.name} Conference`}>
+            <Panel key={conf.name} title={conf.lines ? conf.name : `${conf.name} Conference`}>
               <ConferenceStandingsTable rows={conf.rows} />
             </Panel>
           ))}
@@ -170,7 +170,7 @@ function LeagueOverviewTab(): JSX.Element {
 function LeaderCard(props: {
   title: string
   unit: string
-  entries: LeagueLeadersView[keyof LeagueLeadersView]
+  entries: LeagueLeadersView['points']
   decimals: number
 }): JSX.Element {
   const { decimals } = props
