@@ -1124,7 +1124,6 @@ export const fi: PartialMessages = {
   'ue.w.numbers': '{kit}: numerot eivät erotu kankaasta. Peli käyttää tätä väriä:',
   'ue.w.name': '{kit}: nimi ei erotu kankaasta. Peli käyttää tätä väriä:',
   'ue.w.clash': 'Koti- ja vieraspaita ovat jäällä liian samanlaiset.',
-  'ue.w.thirdClash': 'Kolmos- ja vieraspaita ovat jäällä liian samanlaiset.',
   'ue.front': 'Edestä',
   'ue.back': 'Takaa',
   'ue.turnHint': 'Käännä vetämällä',

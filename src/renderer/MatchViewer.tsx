@@ -338,7 +338,6 @@ export function MatchViewer(props: {
   /** The old broadcast this game is shown as (lib/classicLook.ts); null = today's. Settled when the game opens. */
   const [classic] = useState(() => classicTonight(game))
   const [oldK, setOldK] = useState(classic?.strength ?? 0)
-  const narrow = !!classic?.narrow
 
   // DOM refs
   const hostRef     = useRef<HTMLDivElement>(null)
@@ -2246,6 +2245,8 @@ export function MatchViewer(props: {
 
   // ── Render ────────────────────────────────────────────────────────────────────
   const openFrom = props.openingFrom ?? 0
+  // (the 2D rink is drawn wide: a narrow set would only make it small)
+  const narrow = !!classic?.narrow && rendererMode === '3d'
   return (
     <section style={{ position: 'relative', minHeight: phase === 'intermission' || phase === 'postgame' ? 'calc(100vh - 32px)' : undefined }}>
       {opening && !err && <MatchLoading facts={openingFromContext(props.openingContext ?? bctx)} step={opening.step} share={openFrom + (1 - openFrom) * opening.share} onLeave={props.onClose}

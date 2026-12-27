@@ -1123,7 +1123,6 @@ export const fr: PartialMessages = {
   'ue.w.numbers': '{kit} : les numéros ne se lisent pas sur le tissu. Le jeu met cette couleur à la place :',
   'ue.w.name': '{kit} : le nom ne se lit pas sur le tissu. Le jeu met cette couleur à la place :',
   'ue.w.clash': 'Domicile et extérieur se ressemblent trop sur la glace.',
-  'ue.w.thirdClash': 'Troisième et extérieur se ressemblent trop sur la glace.',
   'ue.front': 'Devant',
   'ue.back': 'Dos',
   'ue.turnHint': 'Glissez pour le tourner',

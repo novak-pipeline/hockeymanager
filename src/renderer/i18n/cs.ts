@@ -1124,7 +1124,6 @@ export const cs: PartialMessages = {
   'ue.w.numbers': '{kit}: čísla nejsou na látce čitelná. Hra místo toho použije tuto barvu:',
   'ue.w.name': '{kit}: jméno není na látce čitelné. Hra místo toho použije tuto barvu:',
   'ue.w.clash': 'Domácí a venkovní jsou si na ledě příliš podobné.',
-  'ue.w.thirdClash': 'Třetí a venkovní jsou si na ledě příliš podobné.',
   'ue.front': 'Zepředu',
   'ue.back': 'Zezadu',
   'ue.turnHint': 'Tažením ho otočíte',

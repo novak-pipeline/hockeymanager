@@ -1123,7 +1123,6 @@ export const sv: PartialMessages = {
   'ue.w.numbers': '{kit}: numren syns inte mot tyget. Spelet syr på den här färgen i stället:',
   'ue.w.name': '{kit}: namnet syns inte mot tyget. Spelet syr på den här färgen i stället:',
   'ue.w.clash': 'Hemma och borta är för lika för att skilja åt på isen.',
-  'ue.w.thirdClash': 'Tredje och borta är för lika för att skilja åt på isen.',
   'ue.front': 'Fram',
   'ue.back': 'Bak',
   'ue.turnHint': 'Dra för att vrida',

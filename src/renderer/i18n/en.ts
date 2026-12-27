@@ -1130,7 +1130,6 @@ export const en = {
   'ue.w.numbers': '{kit}: the numbers don\'t read against the cloth. The game sews on this colour instead:',
   'ue.w.name': '{kit}: the name doesn\'t read against the cloth. The game sews on this colour instead:',
   'ue.w.clash': 'Home and away look too much alike to tell apart on the ice.',
-  'ue.w.thirdClash': 'Third and away look too much alike to tell apart on the ice.',
   'ue.front': 'Front',
   'ue.back': 'Back',
   'ue.turnHint': 'Drag to turn him',

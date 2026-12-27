@@ -1131,7 +1131,6 @@ export const de: Messages = {
   'ue.w.numbers': '{kit}: Die Nummern sind auf dem Stoff nicht lesbar. Das Spiel nimmt stattdessen diese Farbe:',
   'ue.w.name': '{kit}: Der Name ist auf dem Stoff nicht lesbar. Das Spiel nimmt stattdessen diese Farbe:',
   'ue.w.clash': 'Heim und Auswärts sind auf dem Eis kaum zu unterscheiden.',
-  'ue.w.thirdClash': 'Ausweich und Auswärts sind auf dem Eis kaum zu unterscheiden.',
   'ue.front': 'Vorn',
   'ue.back': 'Hinten',
   'ue.turnHint': 'Ziehen zum Drehen',

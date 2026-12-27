@@ -44,6 +44,9 @@
 .classic-videotape .bc-lines .side::before, .classic-videotape .bc-lines .side.r::before { background: linear-gradient(#3c5aa8, #14245c); }
 .classic-videotape .bc-scorebug, .classic-videotape .bc-lt { font-style: italic; text-shadow: calc(2 * var(--u)) calc(2 * var(--u)) 0 rgba(0, 0, 0, 0.75); }
 
+/* (bare lettering needs something behind it on a rink drawn all white) */
+.classic-film.flat :is(.bc-scorebug, .bc-replay), .classic-earlyColour.flat :is(.bc-scorebug, .bc-replay) { background: rgba(12, 12, 14, 0.78); }
+
 /* the 2D rink has no passes of its own: the same periods, laid over it (--ck = the strength) */
 .classic.flat .match-canvas { position: relative; }
 .classic.flat .match-canvas canvas { filter: sepia(calc(0.16 * var(--ck))) saturate(calc(1 + 0.2 * var(--ck))) blur(calc(0.4px * var(--ck))); }

@@ -60,7 +60,7 @@ export function inOwnColours(k: KitSpec, p: ClubPalette): KitSpec {
   return walk(k) as KitSpec
 }
 
-export interface KitWarning { code: 'numbers' | 'name' | 'clash' | 'thirdClash'; kit?: UniformKey; /** the colour the game puts there instead */ swap?: number }
+export interface KitWarning { code: 'numbers' | 'name' | 'clash'; kit?: UniformKey; /** the colour the game puts there instead */ swap?: number }
 
 /** What will not read or cannot be told apart, most important first. */
 export function warningsOf(d: Draft, p: ClubPalette, id: (file: string) => string | null): KitWarning[] {
@@ -72,7 +72,6 @@ export function warningsOf(d: Draft, p: ClubPalette, id: (file: string) => strin
     if (spec.name?.fill && !reads(hexOfRole(spec.name.fill, p, r.body), cloth, 0.3)) out.push({ code: 'name', kit: k, swap: r.name!.fill })
   }
   if (sweatersClash(body.home, body.away)) out.push({ code: 'clash' })
-  if (d.thirdNights !== 'never' && sweatersClash(body.third, body.away)) out.push({ code: 'thirdClash' })
   return out
 }
 

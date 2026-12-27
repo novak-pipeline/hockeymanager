@@ -9,6 +9,7 @@ import { SKIN_TONES } from '../domain/skinTone'
 import { AthleteRig, athleteMaterial } from './athlete'
 import { loadAthleteAssets, loadOwnerAssets } from './gltfAthlete'
 import { paintArtSlot } from './kitPaint'
+import { SHEET_PX } from './kitSheet'
 import { newLayout } from './newSkater'
 import { buildOwnerAtlasCanvas, OwnerKitPainter } from './ownerKit'
 import { gloveColour, helmetFor, kitFromArt, type Kit } from './palette'
@@ -91,7 +92,7 @@ export class UniformPreview {
     if (own && whole) {
       const painter = await OwnerKitPainter.load(own.tex, own.layout), names = own.fresh!.template.follow!.names
       painter.addNew(newLayout(own.layout.skater))
-      const atlas = buildOwnerAtlasCanvas(), map = new THREE.CanvasTexture(atlas), max = this.r.capabilities.maxTextureSize
+      const atlas = buildOwnerAtlasCanvas(), map = new THREE.CanvasTexture(atlas), max = SHEET_PX * 2 - 1 // (the painter's half size: one man half a screen tall, and four times quicker to repaint)
       map.colorSpace = THREE.SRGBColorSpace
       map.anisotropy = 16
       painter.shareSheet([], max)
