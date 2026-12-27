@@ -255,7 +255,7 @@ export class ActionLayer {
    * clip's contact frame up with the event time. Clips sharing body parts
    * with the new one are released (they fade out under it, no pop).
    */
-  play(name: string, opts: { at?: number; speed?: number; weight?: number; fadeless?: boolean; hold?: number; nextSpeed?: number; bodyOnly?: boolean; args?: Partial<ActionArgs> } = {}): boolean {
+  play(name: string, opts: { at?: number; speed?: number; weight?: number; fadeless?: boolean; hold?: number; nextSpeed?: number; bodyOnly?: boolean; /** already fully in: he was doing it all along, nobody saw it begin */ settled?: boolean; args?: Partial<ActionArgs> } = {}): boolean {
     // owner-only slots fall back to the Blender clip when the import lacks them
     if (!this.clips.has(name) && CLIPS[name]?.fallback) name = CLIPS[name]!.fallback!
     const clip = this.clips.get(name)
@@ -263,7 +263,7 @@ export class ActionLayer {
     if (!clip || !own) return false
     // (bodyOnly: the trunk and legs only, over the arms and stick of the hold under it)
     const meta = opts.bodyOnly ? { ...own, bodyOnly: true } : own
-    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, hold: opts.hold ?? meta.hold ?? 0, nextSpeed: opts.nextSpeed ?? 1, age: 0, ...(opts.args ? { args: { ...NO_ARGS, ...opts.args } } : {}) }
+    const next: Active = { name, clip, meta, t: opts.at ?? 0, speed: opts.speed ?? 1, scale: opts.weight ?? 1, release: null, chained: false, supersededBy: null, fadeless: !!opts.fadeless, hold: opts.hold ?? meta.hold ?? 0, nextSpeed: opts.nextSpeed ?? 1, age: opts.settled ? Infinity : 0, ...(opts.args ? { args: { ...NO_ARGS, ...opts.args } } : {}) }
     if (meta.base) {
       // A base hold goes in UNDER every other clip, above the base it replaces (which holds its pose under it
       // until this one is fully in). Actions never take a base out: they play over it, so each fades in from

@@ -1061,6 +1061,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   drawRoom = { lo: { turn: -1.4, up: -0.4, top: 0, low: 0 }, hi: { turn: 1.4, up: 0, top: 3, low: 3 } }
   /** Whose two-handed hold is kept out of his own body (swingRig.ts clearHold); harness ?hold=0|all. */
   holdRoom: 'faceoff' | 'all' | null = 'faceoff'
+  /** After a jump in time his hands are on the stick from the first picture (false = the hold fades in, for comparing). */
+  holdAtOnce = true
   /** The carrier with a man on him gets low and puts his back between (passMoves.ts shieldPose); harness ?shield=0. */
   shieldMoves = false
   private readonly shields = new WeakMap<PlayerPose, { id: string; now: number; foe: number; w: number }>()
@@ -8923,7 +8925,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.idles.delete(pose)
       } else this.idleLife(pose)
       // (a centre down over the dot: the shaft past his thigh, not through it)
-      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt, 1, this.holdRoom === 'all' ? undefined : this.drawRoom)) pose.rig.settleTwist()
+      if (this.holdRoom && (this.holdRoom === 'all' || this.faceoffPart(pose)?.role === 'centre') && clearHold(pose.rig, this.clockPos, simDt, 1, this.holdRoom === 'all' ? undefined : this.drawRoom, true)) pose.rig.settleTwist()
     }
     if (feint && feint.release > 0 && this.lastCarrier === pose.playerId) {
       const h = pose.rig.rightHanded ? 'R' : 'L'
@@ -10363,7 +10365,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         for (const n of ['hold_two', 'hold_carry']) if (playing.includes(n)) pose.layer.stop(n)
       } else {
         const want = this.carryHold && carrying && pose.layer.has('hold_carry') ? 'hold_carry' : 'hold_two'
-        if (pose.layer.base !== want) pose.layer.play(want)
+        // (put down somewhere else in the game, which every replay does twice, he has had both hands on it all along. The hold faded in over
+        // an emptied layer: for a third of a second his arms swung free beside a stick that stood in the air)
+        if (pose.layer.base !== want) pose.layer.play(want, { settled: dt === 0 && this.holdAtOnce && pose.layer.base === null })
       }
     }
     const target = chooseGrip(

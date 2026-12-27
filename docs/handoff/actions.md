@@ -428,3 +428,33 @@ Strips, base over new: `K:/Hockey Game/build/next-level/3/trunk-1225/`.
 - p19 at 131.4 holds his top elbow at shoulder height for two pictures in the wind-up.
 - Low glove events are fewer (12 -> 8) but longer (56 -> 89 pictures), nearly all of it p41.
 - One reception still has the shaft in him: seed 12 p13 around 116.35, 7 pictures, the same before.
+
+## Sticks at a faceoff (Max, 27 Dec: "stick glitch sometimes detaches / floats during faceoffs")
+Two causes, both measured on the drawn gloves with `faceoff-sticks.mjs` (every draw, all ten men, from the walk to the dot until 2 s after the drop, and after
+jumps to five moments round each drop).
+
+**After a jump in time (the big one).** Every replay is two jumps, and it hands back in the stoppage, just before the draw. A jump empties each man's clips
+(`choreo.reset`), and the two-handed hold was then started like any clip: faded in over .3 s. Under it there was nothing, so his arms swung free beside a
+stick that stood up in the air or lay feet away. A man put down somewhere else has had both hands on it all along: the hold is whole from the first picture
+(`play(…, { settled })`, only on a jump and only when no hold is on). This was every jump, not only those near a draw. Switch: `renderer.holdAtOnce`.
+
+**A centre over the dot.** `clearHold` turns the stick clear of his thigh and `solveArm` brings the low glove to it. Near the end of the arm's reach each
+round of the solve missed by more than the one before, the other way, and the last one was drawn: half a foot off, somewhere else in the next picture, and
+the last word took that for a hand that had let go. It keeps its best round now and goes on from there in half steps while it still misses. Switch:
+`SURE_ARM.on` (swingRig.ts).
+Only the man at the dot gets this. Given to every hold, passes and shots too, it made open play worse (seed 7, 2 min: hand jerks 3.7 -> 5.1 a minute, elbows
+7.8 -> 10.3; the butt end jumped 10 times instead of 4 outside passes and shots in 4 min), so everything else keeps the old solve.
+
+40 draws, seeds 12, 41, 95 (none tuned on), a glove over .35 ft off the shaft, before -> after:
+| | times | pictures | worst (ft) |
+|---|---|---|---|
+| after a jump, all men | 1221 -> 22 | 7703 -> 68 | 8.1 -> 1.5 |
+| centres, played through | 43 -> 3 | 173 -> 45 | 1.2 -> .8 |
+| wings and backs, played through | 6 -> 6 | 33 -> 33 | 1.6 -> 1.6 |
+
+At a choppy pace (28 draws, seeds 41 and 7): centres 12 times -> 0; a centre's shaft in his own legs or trunk in 74 -> 29 of 3564 pictures of the set.
+
+Left: two centres (seed 95, draws 16 and 24) set with the low glove .6 to .8 ft off for a third of a second. There `clearHold` turns a good hold out of the
+low arm's reach to free a thigh. Tried: a higher price for a glove off the shaft (.7 -> 2.5). It put the shaft in a centre's legs in 141 of 3194 pictures
+instead of 42, so it is out. The way is a stance that leaves the shaft room, not a price. Single pictures at 1.4 to 1.8 s after a drop are play, not the draw.
+Not a stick, and not explained: on two of the 40 draws the meter has the puck 28 ft from the linesman's wrist about 5 s before the drop. It may be a puck that is hidden then.

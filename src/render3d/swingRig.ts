@@ -35,16 +35,23 @@ function setRootQuat(rig: AthleteRig, bone: THREE.Bone, want: THREE.Quaternion, 
 /** Which way an elbow points off its shoulder: down and out, further out by `out` (armRoom.ts). */
 const elbowPole = (side: number, out: number, chestYaw: number): THREE.Vector3 => V().set(side * (1.1 + out), -1.35 + out * 0.6, -0.35).applyAxisAngle(Y, chestYaw)
 
+/** The arm's solve keeps its best round, and takes `more` of them while the palm is further than `near` (ft) off its place (off = the last round, whatever it was). Only for a man bent over a faceoff dot (`sure`): in open play it made his hands and elbows jerk more often. */
+export const SURE_ARM = { on: true, near: 0.02, more: 6 }
 /** One arm from its shoulder `S` to `t` along the shaft: elbow, wrist, how far the palm is left off its spot, and the three bones' turns. */
-function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3, t: number, toElbow: THREE.Vector3, its: number, round = false): { E: THREE.Vector3; W: THREE.Vector3; miss: number; qu: THREE.Quaternion; qf: THREE.Quaternion; qh: THREE.Quaternion } {
+function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3, t: number, toElbow: THREE.Vector3, its: number, round = false, sure = false): { E: THREE.Vector3; W: THREE.Vector3; miss: number; qu: THREE.Quaternion; qf: THREE.Quaternion; qh: THREE.Quaternion } {
   const palm = rig.gripPalm[h], axis = rig.gripAxis[h], m = rig.mirrorW > 0.5 ? -1 : 1
   const P = heel.clone().addScaledVector(dir, t), pole = toElbow.clone().add(S)
   // the palm's side of the shaft: the top hand's down over it, the low hand's up under it
   const face = up.clone().multiplyScalar(-m)
   const wr = P.clone().sub(S).setLength(Math.max(0.6, P.distanceTo(S) - 0.45)).add(S)
   const qu = Q(), qf = Q(), qh = Q(), E = V(), W = V()
-  let miss = 0
-  for (let it = 0; it < its; it++) {
+  let miss = 0, best: { E: THREE.Vector3; W: THREE.Vector3; miss: number; qu: THREE.Quaternion; qf: THREE.Quaternion; qh: THREE.Quaternion } | null = null
+  // (near the end of his reach a step can turn the wrist more than it brings the palm home: each round then missed by more, the other way, and
+  // the glove was left wherever the last one had it, half a foot off the shaft and somewhere else in the next picture. The best is kept, and
+  // from there he goes on in half steps, for as long as it still misses)
+  const from = V(), step = V()
+  let k = 0.5, most = its
+  for (let it = 0; it < most; it++) {
     const s = solveTwoBone(S, wr, rig.dims.upperArm, rig.dims.forearm, pole)
     E.copy(s.elbow as THREE.Vector3); W.copy(s.hand as THREE.Vector3)
     limbQuats(S, E, W, toElbow, 1, qu, qf)
@@ -60,16 +67,24 @@ function solveArm(rig: AthleteRig, h: Side, S: THREE.Vector3, heel: THREE.Vector
     }
     const next = P.clone().sub(palm.clone().applyQuaternion(qh))
     miss = next.distanceTo(W)
+    if (sure && SURE_ARM.on) {
+      if (!best || miss < best.miss - 1e-6) {
+        best = { E: E.clone(), W: W.clone(), miss, qu: qu.clone(), qf: qf.clone(), qh: qh.clone() }
+        from.copy(wr); step.copy(next).sub(wr)
+      } else if (it >= its) k *= 0.5
+      if (it === its - 1 && best.miss > SURE_ARM.near) most += SURE_ARM.more
+      if (it >= its - 1) { wr.copy(from).addScaledVector(step, k); continue }
+    }
     if (it < its - 1) wr.lerp(next, it ? 0.8 : 1)
   }
-  return { E, W, miss, qu, qf, qh }
+  return best ?? { E, W, miss, qu, qf, qh }
 }
 
 /**
  * Both gloves on the shaft (`heel` to knob along `dir`, blade's toe toward `toe`; root space, already the way he shoots):
  * each palm at its spot, the glove lined up with the shaft and turned only as far as a wrist does, the elbow bent out and down.
  */
-export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}, round = false, poles: Partial<Record<Side, THREE.Vector3>> = {}): void {
+export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3, spots: Partial<Record<Side, number>>, w: number, chestYaw: number, out: Partial<Record<Side, number>> = {}, round = false, poles: Partial<Record<Side, THREE.Vector3>> = {}, sure = false): void {
   const B = rig.bones
   const inv = rig.root.matrixWorld.clone().invert()
   const up = toe.clone().addScaledVector(dir, -toe.dot(dir)).normalize()
@@ -77,7 +92,7 @@ export function gripShaft(rig: AthleteRig, heel: THREE.Vector3, dir: THREE.Vecto
     const t = spots[h]
     if (t === undefined) continue
     const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv)
-    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, poles[h] ?? elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6, round)
+    const { qu, qf, qh } = solveArm(rig, h, S, heel, dir, up, t, poles[h] ?? elbowPole(h === 'L' ? 1 : -1, out[h] ?? 0, chestYaw), 6, round, sure)
     setRootQuat(rig, B[`upperarm_${h}`], qu, w)
     setRootQuat(rig, B[`forearm_${h}`], qf, w)
     setRootQuat(rig, B[`hand_${h}`], qh, w)
@@ -203,13 +218,13 @@ function keyUpper(rig: AthleteRig, p: Pick<KeyedBody, 'trunk' | 'look'>, w: numb
 }
 
 /** What a pose laid out costs with his arms so: feet of forearm and shaft inside him, and of a palm off the shaft (armRoom.ts). */
-function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk all along it (a pass, a reception) */ beside = false): (r: Room) => number {
+function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk all along it (a pass, a reception) */ beside = false, sure = false): (r: Room) => number {
   const m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R', L = rig.dims.stickLen - RIDE.knobFt
   const body = bodyOf(rig), { S0, S1, toe, chest } = A, blade = A.blade!, y = RIDE.iceFt + A.lift
   const flat = V().set(toe.x, 0, toe.z).normalize().multiplyScalar(-BLADE_LEN_FT * 0.5)
   const heel0 = V(), d0 = V(), on = V()
   const arm = (h: Side, S: THREE.Vector3, at: THREE.Vector3, d: THREE.Vector3, up: THREE.Vector3, t: number, o: number): number => {
-    const a = solveArm(rig, h, S, at, d, up, t, elbowPole(h === 'L' ? 1 : -1, o, chest), 4)
+    const a = solveArm(rig, h, S, at, d, up, t, elbowPole(h === 'L' ? 1 : -1, o, chest), 4, false, sure)
     return depthIn(body, a.E, a.W, 0.16) + Math.max(0, a.miss - 0.04) * 0.7
   }
   return (r) => {
@@ -237,9 +252,9 @@ const HOLDS = new WeakMap<AthleteRig, RoomState>()
 /**
  * A two-handed hold as some other pose left it (a faceoff, a carry): if a forearm or the shaft is in his trunk or legs, the stick
  * turns about its blade, which stays where it is, the hands go up or the elbows out, until it is not. A hold that is clear is not touched.
- * `quick`: how many times faster his arms may go than in a carry (a shot's do).
+ * `quick`: how many times faster his arms may go than in a carry (a shot's do). `sure`: his arms' solve takes care near the end of their reach (SURE_ARM).
  */
-export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, lim?: Limits): boolean {
+export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, lim?: Limits, sure = false): boolean {
   const b = rig.bladeWorld?.()
   if (!b || !rig.stick || rig.goalie || !ARM_ROOM.on) return false
   const B = rig.bones, m = rig.mirrorW > 0.5 ? -1 : 1, top: Side = m > 0 ? 'R' : 'L', low: Side = m > 0 ? 'L' : 'R'
@@ -266,7 +281,7 @@ export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, l
   let st = HOLDS.get(rig)
   if (!st || now - st.at > 0.1 || now < st.at) HOLDS.set(rig, (st = roomState(now)))
   st.at = now
-  const r = stepRoom(st, armCost(rig, laid), dt * quick, 'pass', lim)
+  const r = stepRoom(st, armCost(rig, laid, false, sure), dt * quick, 'pass', lim)
   const w = THREE.MathUtils.smoothstep(Math.abs(r.turn) / 0.15 + Math.abs(r.up) / 0.15 + r.top / 0.6 + r.low / 0.6, 0, 1)
   if (w < 1e-3) return false
   const g = turned(G, blade, r.turn, r.up), at = V().set(blade.x, RIDE.iceFt + laid.lift, blade.z).addScaledVector(V().set(toe.x, 0, toe.z).normalize(), -BLADE_LEN_FT * 0.5), on = V()
@@ -282,7 +297,7 @@ export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, l
   B.stick.quaternion.slerp(q, w)
   at.x *= m; to.x *= m; toe.x *= m
   const lowT = gripOnShaft(at, to, S1, L - laid.gap, 2.1, Math.max(1.4, L - 2.1), L - 0.95).t
-  gripShaft(rig, at, to, toe, { [top]: L, [low]: lowT }, w, chest, { [top]: r.top, [low]: r.low })
+  gripShaft(rig, at, to, toe, { [top]: L, [low]: lowT }, w, chest, { [top]: r.top, [low]: r.low }, false, {}, sure)
   shaftThroughPalms(rig, to, 1, laid.lift)
   return true
 }
