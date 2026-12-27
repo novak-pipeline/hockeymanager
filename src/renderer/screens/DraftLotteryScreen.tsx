@@ -10,6 +10,7 @@
  * decides anything: the physics picks WHICH of the winner's balls leaves the
  * drum and nothing else. Skippable at any point.
  */
+import { momentSound, openMomentSounds } from '../lib/momentSounds'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DraftLotteryView, LotteryClubView } from '../../engine/career/views'
 import { bumpRefresh } from '../components/store'
@@ -373,6 +374,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
   }, [data, draws, poolIdx])
 
   const play = useCallback((): void => {
+    openMomentSounds(['drum_air', 'ball_pop', 'reveal', 'crowd_cheer', 'crowd_groan', 'card_flip'])
     const me = ++run.current
     const drum = drumRef.current!
     const live = (): boolean => run.current === me
@@ -381,6 +383,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
       setPhase('draw')
       setCaption(`A ball is coming out: the ${drawIdx === 0 ? 'first' : 'second'} draw.`)
       drum.air = 1.25
+      momentSound('drum_air', 1)
       await wait(1500)
       if (!live()) return
       await new Promise<void>((resolve) => {
@@ -391,6 +394,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
       if (!live()) return
       drum.onOut = null
       drum.air = 0.6
+      momentSound('ball_pop', 1)
       markOut(drawIdx)
     }
     void (async () => {
@@ -404,6 +408,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
       setPhase('tumble')
       setCaption('The air is on.')
       drum.air = 1
+      momentSound('drum_air', 0.8, false, 1200)
       await wait(2400)
       if (!live()) return
       setPhase('reveal')
@@ -418,6 +423,10 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
           setPhase('reveal')
         }
         setShownFrom(pick)
+        if (pick === 1) {
+          momentSound('reveal', 1)
+          if (isMine(club)) momentSound('crowd_cheer', 0.8, true)
+        } else momentSound('card_flip', di !== undefined ? 1 : 0.55)
         const where = pick === 1 ? 'First overall' : `Pick ${pick}`
         if (di !== undefined) {
           const drawName = di === 0 ? 'first' : 'second'

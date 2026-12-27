@@ -5,18 +5,20 @@
  *   - RECORDED (when `npm run build:sfx` has been run, or an audio pack is installed): CC0
  *     recordings, levelled and encoded by scripts/sfx, read through window.hockey.sfx
  *     (src/main/sfxArt.ts). Each sound has 3–6 variants, picked without an immediate repeat and
- *     jittered in pitch and level per hit; crowd beds loop under everything.
+ *     jittered in pitch and level per hit; the crowd's beds lie under everything, each played as
+ *     overlapping stretches from anywhere in its recording, so nothing ever comes round again.
  *   - PROCEDURAL (the fallback, no files): every sound synthesised from oscillators, filtered
  *     noise and envelopes — the methods pass()/shot()/save()/goalHorn()/whistle()/puckDrop()/crowd().
  *
- * The mix: effects bus (per-hit stereo pan + distance level/brightness, an arena reverb send)
- * and crowd bus (beds through a duck gain, one-offs on top) → master → a fast compressor as a
- * limiter → speakers. Master / effects / crowd volumes come from Settings (matchAudio.ts).
+ * The mix: effects bus (per-hit stereo pan + distance level/brightness, how hard it was, an arena
+ * reverb send that grows with distance) and crowd bus (beds through a duck gain, one-offs on top)
+ * → master → a fast compressor → a ceiling no sample can pass → speakers. Master / effects / crowd volumes come from Settings (matchAudio.ts).
  *
  * One AudioContext per watched game; it is created lazily and kept SUSPENDED until resume()
  * is called from a user gesture (browser autoplay policy). Pure helpers are exported for tests.
  */
-import { BED_KEYS, SFX_KEYS, VariantPicker, bedMix, jitter, spatial, type SfxBus, type SfxKey } from './sfxPlan'
+import { SFX_KEYS, VariantPicker, hardness, jitter, spatial, type SfxBus, type SfxKey } from './sfxPlan'
+import { BED_LAYERS, GRAIN_FADE_S, crowdMix, nextGrain, type BedLayer, type CrowdMix } from './crowdModel'
 import { DEFAULT_MATCH_AUDIO, type MatchAudioPrefs } from './matchAudio'
 
 // ── Pure helpers (no AudioContext — safe in Node / Vitest) ─────────────────
@@ -95,46 +97,46 @@ function sfxBridge(): SfxBridge | null {
   return (window as unknown as { hockey?: { sfx?: SfxBridge } }).hockey?.sfx ?? null
 }
 
-/** Decoded recordings, shared by every watched game this session (AudioBuffers outlive contexts). */
-let SAMPLES: Map<SfxKey, AudioBuffer[]> | null = null
-let SAMPLES_LOADING: Promise<Map<SfxKey, AudioBuffer[]> | null> | null = null
+/** Decoded recordings, shared by every player this session (AudioBuffers outlive contexts). */
+const SAMPLES = new Map<SfxKey, AudioBuffer[]>()
+const LOADING = new Map<SfxKey, Promise<void>>()
+let MANIFEST: Promise<Record<string, { files?: Array<{ file?: unknown }> }> | null> | null = null
 
 /**
- * Read + decode the recorded set (once per session). Null when there is no build/pack or no
- * bridge: the game keeps the procedural sounds. A sound with no decodable variant is left out
- * and falls back on its own.
+ * Read + decode recorded sounds (once per session each; all of them, or only `keys`). Null when there
+ * is no build/pack or no bridge: the game keeps the procedural sounds. A sound with no decodable
+ * variant is left out and falls back on its own.
  */
-export function loadRecordedSfx(ctx: BaseAudioContext): Promise<Map<SfxKey, AudioBuffer[]> | null> {
-  if (SAMPLES) return Promise.resolve(SAMPLES)
-  if (SAMPLES_LOADING) return SAMPLES_LOADING
+export async function loadRecordedSfx(ctx: BaseAudioContext, keys: readonly SfxKey[] = SFX_KEYS): Promise<Map<SfxKey, AudioBuffer[]> | null> {
   const b = sfxBridge()
-  if (!b) return Promise.resolve(null)
-  SAMPLES_LOADING = (async () => {
+  if (!b) return null
+  MANIFEST ??= (async () => {
     try {
       const raw = await b.file('manifest.json')
-      if (!raw) return null
-      const man = JSON.parse(new TextDecoder().decode(raw)) as { sounds?: Record<string, { files?: Array<{ file?: unknown }> }> }
-      const out = new Map<SfxKey, AudioBuffer[]>()
-      await Promise.all(SFX_KEYS.map(async (key) => {
-        const files = (man.sounds?.[key]?.files ?? []).map((f) => f.file).filter((f): f is string => typeof f === 'string' && SAMPLE_FILE.test(f))
+      return raw ? (JSON.parse(new TextDecoder().decode(raw)) as { sounds?: Record<string, { files?: Array<{ file?: unknown }> }> }).sounds ?? null : null
+    } catch { return null }
+  })()
+  const sounds = await MANIFEST
+  if (!sounds) { MANIFEST = null; return null } // (asked again next time: a pack may be installed while the game runs)
+  await Promise.all(keys.map((key) => {
+    let p = LOADING.get(key)
+    if (!p) {
+      p = (async () => {
+        const files = (sounds[key]?.files ?? []).map((f) => f.file).filter((f): f is string => typeof f === 'string' && SAMPLE_FILE.test(f))
         const bufs = await Promise.all(files.map(async (f) => {
-          const bytes = await b.file(f)
-          if (!bytes) return null
-          try { return await ctx.decodeAudioData(bytes.slice().buffer as ArrayBuffer) } catch { return null }
+          try {
+            const bytes = await b.file(f)
+            return bytes ? await ctx.decodeAudioData(bytes.slice().buffer as ArrayBuffer) : null
+          } catch { return null }
         }))
         const ok = bufs.filter((x): x is AudioBuffer => x !== null)
-        if (ok.length) out.set(key, ok)
-      }))
-      if (out.size === 0) return null
-      SAMPLES = out
-      return out
-    } catch {
-      return null
-    } finally {
-      SAMPLES_LOADING = null
+        if (ok.length) SAMPLES.set(key, ok)
+      })()
+      LOADING.set(key, p)
     }
-  })()
-  return SAMPLES_LOADING
+    return p
+  }))
+  return SAMPLES.size ? SAMPLES : null
 }
 
 /** Recorded mix levels per sound (linear, before the cue's own gain): the broadcast balance. */
@@ -149,21 +151,47 @@ export const SOUND_LEVEL: Partial<Record<SfxKey, number>> = {
   post: 0.95, boards_puck: 0.9, glass_puck: 0.8, boards_body: 1.0, glass_body: 1.0,
   check: 0.9, fight_punch: 0.75, fight_scuffle: 0.6,
   whistle: 0.6, puck_drop: 0.75, horn_period: 0.9, horn_goal: 1.2, organ: 0.55,
-  crowd_roar: 0.85, crowd_swell: 0.7, crowd_groan: 0.7, crowd_boo: 0.75,
-  bed_calm: 1, bed_murmur: 1, bed_hot: 1, bed_room: 1, bed_chant: 1,
+  crowd_roar: 1.1, crowd_cheer: 0.7, crowd_swell: 0.65, crowd_groan: 0.75, crowd_boo: 0.75, crowd_away: 0.5, crowd_clap: 0.6,
+  bed_calm: 1, bed_murmur: 1, bed_hot: 1, bed_room: 1, bed_chant: 1, bed_roar: 1, bed_boo: 1,
+  phone_ring: 0.7, phone_text: 0.7, lights_out: 0.9, drum_air: 0.7, ball_pop: 0.8, reveal: 0.7, pack_tear: 0.8, card_flip: 0.8, hat_land: 0.6,
 }
 
 /**
- * The bus-level constants of the mix (the demo render reads the same numbers):
- * makeup gain into the limiter, the beds' level under the one-shots, the arena reverb send,
- * and the limiter's threshold. Tuned from the offline demo's measurements (scripts/sfx/demo.py):
- * open play around -20 LUFS short-term, on-ice hits a few LU over the crowd, no clipping.
+ * The bus-level constants of the mix: gain into the limiter, the beds' level under the one-shots,
+ * the arena reverb send, the limiter, and the ceiling (linear) no sample gets past. Tuned from the
+ * offline renders (npm run build:sfx -- --demo), which play these very classes into a file.
  */
-export const MIX = { makeup: 1.6, bedLevel: 0.6, reverbSend: 0.22, limiterThresholdDb: -3 } as const
+export const MIX = { makeup: 2.05, bedLevel: 0.6, reverbSend: 0.22, limiterThresholdDb: -9, limiterRatio: 6, ceiling: 0.84 } as const
+
+/** The ceiling's curve: straight up to 0.6 of it, then bending over, never past it. */
+export function ceilingCurve(ceiling = MIX.ceiling, n = 4097): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(n), knee = 0.6 * ceiling, room = ceiling - knee
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x)
+    out[i] = Math.sign(x) * (a <= knee ? a : knee + room * Math.tanh((a - knee) / room))
+  }
+  return out
+}
 
 /** Max simultaneous one-shot voices; skate/stick taps give way first. */
 const VOICE_CAP = 28
 const MINOR = (k: SfxKey): boolean => k.startsWith('skate') || k === 'stick_handle' || k === 'stick_receive' || k === 'puck_drop'
+
+/** Time constants of a bed's level (s): a roar is there in under half a second. */
+export const BED_UP_S = 0.13
+export const BED_DOWN_S = 0.55
+
+const QUIET_HOUSE: CrowdMix = crowdMix(0.2, 0, { up: 0, lift: 0, boo: 0, hush: 0, clap: 0 }, { playoff: false, size: 0.85 })
+
+/** Equal-power fade in or out, for stretches that cross into each other. */
+function fadeCurve(up: boolean): Float32Array<ArrayBuffer> {
+  const n = 33, c = new Float32Array(n)
+  for (let i = 0; i < n; i++) c[i] = Math.sin(((up ? i : n - 1 - i) / (n - 1)) * Math.PI / 2)
+  return c
+}
+
+/** One layer of the crowd: its level, where the next stretch starts (context time) and what is sounding. */
+interface Bed { gain: GainNode; next: number; last: number | null; live: Set<AudioBufferSourceNode> }
 
 export class MatchSfx {
   private ctx: AudioContext | null = null
@@ -180,10 +208,12 @@ export class MatchSfx {
   private samples: Map<SfxKey, AudioBuffer[]> | null = null
   private picker = new VariantPicker()
   private voices = 0
-  private beds = new Map<SfxKey, { src: AudioBufferSourceNode; gain: GainNode }>()
-  private chantUntil = 0
+  private beds = new Map<BedLayer, Bed>()
   private crowdWanted = false
   private lastHum = -1
+  private lastMix: CrowdMix = QUIET_HOUSE
+  /** The level each bed was last sent to. */
+  private bedAt = new Map<BedLayer, number>()
 
   // Crowd ambient state (procedural)
   private crowdSource: AudioBufferSourceNode | null = null
@@ -211,6 +241,7 @@ export class MatchSfx {
       this.lastHum = -1
     } else {
       this._applyMaster()
+      if (this.crowdWanted) this.setCrowd(this.lastMix)
     }
   }
 
@@ -230,19 +261,20 @@ export class MatchSfx {
     this.crowdBus?.gain.setTargetAtTime(this.prefs.crowd, ctx.currentTime, 0.05)
   }
 
-  /** Load the recorded set (if built); resolves true when it is in use. */
-  async loadRecorded(): Promise<boolean> {
+  /** Load the recorded set (if built), or only some of its sounds; resolves true when it is in use. */
+  async loadRecorded(keys?: readonly SfxKey[]): Promise<boolean> {
     const ctx = this._ctx()
     if (!ctx) return false
-    this.samples = await loadRecordedSfx(ctx)
+    this.samples = await loadRecordedSfx(ctx, keys)
     return this.samples !== null
   }
 
   /**
-   * Play one planned cue. `x`,`y` = rink position; `listenerX` = where the broadcast is looking.
+   * Play one planned cue. `x`,`y` = rink position; `listenerX` = where the broadcast is looking;
+   * `hard` = how hard it really was (0..1; left out, as recorded).
    * Without the recorded set the cue falls back to today's procedural sound (or silence).
    */
-  play(key: SfxKey, gain: number, x: number, y: number, bus: SfxBus, listenerX: number): void {
+  play(key: SfxKey, gain: number, x: number, y: number, bus: SfxBus, listenerX: number, hard?: number): void {
     const ctx = this._ready()
     if (!ctx) return
     const bufs = this.samples?.get(key)
@@ -252,7 +284,8 @@ export class MatchSfx {
     const j = jitter(key)
     const src = ctx.createBufferSource()
     src.buffer = buf
-    src.playbackRate.value = j.rate
+    const hit = hard === undefined ? null : hardness(key, hard)
+    src.playbackRate.value = j.rate * (hit?.rate ?? 1)
     const g = ctx.createGain()
     g.gain.value = clamp(gain, 0, 1.5) * (SOUND_LEVEL[key] ?? 0.7) * Math.pow(10, j.gainDb / 20)
     let tail: AudioNode = g
@@ -262,13 +295,18 @@ export class MatchSfx {
       g.gain.value *= sp.gain
       const lp = ctx.createBiquadFilter()
       lp.type = 'lowpass'
-      lp.frequency.value = sp.lowpassHz
+      lp.frequency.value = Math.min(sp.lowpassHz, hit?.lowpassHz ?? 20000)
       const pan = ctx.createStereoPanner()
       pan.pan.value = sp.pan
       g.connect(lp)
       lp.connect(pan)
       tail = pan
-      if (this.reverbSend) tail.connect(this.reverbSend)
+      if (this.reverbSend) {
+        const wet = ctx.createGain()
+        wet.gain.value = sp.wet
+        tail.connect(wet)
+        wet.connect(this.reverbSend)
+      }
       tail.connect(this.fxBus!)
     } else {
       // crowd one-offs come from the stands all round: a gentle spread, no distance cue
@@ -285,57 +323,83 @@ export class MatchSfx {
   /**
    * Start the crowd (recorded beds, or the procedural hum). Safe to call before the context
    * has resumed or the recordings have loaded: the crowd is WANTED from here on, and setCrowd()
-   * (the soundscape calls it a few times a second) brings the beds up once it can.
+   * (the soundscape calls it several times a second) brings the beds up once it can.
    */
-  startCrowd(intensity: number): void {
+  startCrowd(mix: CrowdMix = QUIET_HOUSE): void {
     this.crowdWanted = true
-    this.setCrowd(intensity)
+    this.setCrowd(mix)
   }
 
   private _startBeds(ctx: AudioContext): void {
     if (!this.samples) return
     this._stopCrowd() // the procedural hum gives way to the recordings
-    for (const key of BED_KEYS) {
-      if (this.beds.has(key)) continue
-      const bufs = this.samples.get(key)
-      if (!bufs) continue
-      const src = ctx.createBufferSource()
-      src.buffer = bufs[this.picker.pick(key, bufs.length)]!
-      src.loop = true
-      const g = ctx.createGain()
-      g.gain.value = 0
-      src.connect(g)
-      g.connect(this.bedDuck!)
-      // stagger the loop points so the beds never line up
-      src.start(ctx.currentTime, Math.random() * Math.max(0.1, src.buffer.duration - 0.1))
-      this.beds.set(key, { src, gain: g })
+    for (const key of BED_LAYERS) {
+      if (this.beds.has(key) || !this.samples.get(key)) continue
+      const gain = ctx.createGain()
+      gain.gain.value = 0
+      gain.connect(this.bedDuck!)
+      const bed: Bed = { gain, next: ctx.currentTime, last: null, live: new Set() }
+      this.beds.set(key, bed)
+      // two ahead: when one ends, the one after the next is laid down
+      this._grain(ctx, key, bed)
+      this._grain(ctx, key, bed)
     }
   }
 
-  /** The crowd's level (0..1): calm walla gives way to the hot bed; chant on top when asked. */
-  setCrowd(intensity: number): void {
+  /** Lay the next stretch of a bed over the end of the last (crowdModel.ts nextGrain). */
+  private _grain(ctx: AudioContext, key: BedLayer, bed: Bed): void {
+    const bufs = this.samples?.get(key)
+    if (!bufs || this.beds.get(key) !== bed) return
+    const buf = bufs[this.picker.pick(key, bufs.length)]!
+    const g = nextGrain(buf.duration, bed.last, Math.random)
+    const first = bed.last === null
+    // (the page slept past the seam: start again from now)
+    const at = Math.max(bed.next, ctx.currentTime)
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.loop = true // the recording is seamless; a stretch may run over its end
+    src.playbackRate.value = g.rate
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0, 0)
+    env.gain.setValueCurveAtTime(fadeCurve(true), at, first ? 0.3 : GRAIN_FADE_S)
+    env.gain.setValueCurveAtTime(fadeCurve(false), at + g.seconds - GRAIN_FADE_S, GRAIN_FADE_S)
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = g.pan
+    src.connect(env)
+    env.connect(pan)
+    pan.connect(bed.gain)
+    src.start(at, g.offset)
+    src.stop(at + g.seconds)
+    bed.live.add(src)
+    bed.last = g.offset
+    bed.next = at + g.seconds - GRAIN_FADE_S
+    src.onended = () => {
+      bed.live.delete(src)
+      try { src.disconnect(); env.disconnect(); pan.disconnect() } catch { /* gone */ }
+      if (this.ctx === ctx) this._grain(ctx, key, bed)
+    }
+  }
+
+  /** The crowd's layers (crowdModel.ts). A layer comes up fast and goes down slowly, the way people do. */
+  setCrowd(mix: CrowdMix): void {
+    this.lastMix = mix
     if (!this.crowdWanted) return
     const ctx = this._ready()
     if (!ctx) return
     if (!this.samples) {
-      // procedural: today's hum, moved only when the level really changes
-      const q = Math.round(intensity * 20) / 20
-      if (q !== this.lastHum) { this.lastHum = q; this.crowd(0.12 + 0.4 * q) }
+      // procedural: one hum, moved only when the level really changes
+      const q = Math.round(Math.min(1, 0.45 * mix.bed_hot + 0.3 * mix.bed_roar + 0.15 * (mix.bed_calm + mix.bed_murmur)) * 20) / 20
+      if (q !== this.lastHum) { this.lastHum = q; this.crowd(0.12 + 0.6 * q) }
       return
     }
     if (this.beds.size === 0) this._startBeds(ctx)
-    const mix = bedMix(intensity)
-    const chant = ctx.currentTime < this.chantUntil ? 0.35 + 0.6 * intensity : 0
     for (const [key, b] of this.beds) {
-      const v = key === 'bed_chant' ? chant : (mix as Record<string, number>)[key] ?? 0
-      b.gain.gain.setTargetAtTime(v * MIX.bedLevel * (SOUND_LEVEL[key] ?? 1), ctx.currentTime, key === 'bed_chant' ? 1.2 : 0.7)
+      const v = mix[key] * MIX.bedLevel * (SOUND_LEVEL[key] ?? 1)
+      const was = this.bedAt.get(key) ?? 0
+      if (Math.abs(v - was) < 0.002) continue
+      this.bedAt.set(key, v)
+      b.gain.gain.setTargetAtTime(v, ctx.currentTime, v > was ? BED_UP_S : BED_DOWN_S)
     }
-  }
-
-  /** Start a chant over the beds for `seconds` (a lull in a big game). */
-  chant(seconds: number): void {
-    const ctx = this.ctx
-    if (ctx) this.chantUntil = ctx.currentTime + seconds
   }
 
   /** Duck the crowd beds under a whistle/horn for `seconds` (-4.5 dB, quick in, eased out). */
@@ -671,14 +735,21 @@ export class MatchSfx {
       const ctx = new Ctor()
       this.ctx = ctx
 
-      // master → limiter (a fast, hard compressor just under full scale) → speakers
+      // master → limiter (a fast compressor; the browser adds make-up gain of its own, which the
+      // trim behind it takes back) → the ceiling → speakers
       const limiter = ctx.createDynamicsCompressor()
       limiter.threshold.value = MIX.limiterThresholdDb
-      limiter.knee.value = 0
-      limiter.ratio.value = 20
+      limiter.knee.value = 3
+      limiter.ratio.value = MIX.limiterRatio
       limiter.attack.value = 0.002
-      limiter.release.value = 0.15
-      limiter.connect(ctx.destination)
+      limiter.release.value = 0.18
+      const trim = ctx.createGain()
+      trim.gain.value = Math.pow(10, (MIX.limiterThresholdDb * (1 - 1 / MIX.limiterRatio) * 0.6) / 20)
+      const ceiling = ctx.createWaveShaper()
+      ceiling.curve = ceilingCurve()
+      limiter.connect(trim)
+      trim.connect(ceiling)
+      ceiling.connect(ctx.destination)
       const master = ctx.createGain()
       master.connect(limiter)
       this.masterGain = master
@@ -717,10 +788,11 @@ export class MatchSfx {
 
   private _stopBeds(): void {
     for (const b of this.beds.values()) {
-      try { b.src.stop() } catch { /* already stopped */ }
-      try { b.src.disconnect(); b.gain.disconnect() } catch { /* gone */ }
+      for (const src of b.live) { src.onended = null; try { src.stop() } catch { /* already stopped */ } try { src.disconnect() } catch { /* gone */ } }
+      try { b.gain.disconnect() } catch { /* gone */ }
     }
     this.beds.clear()
+    this.bedAt.clear()
   }
 
   /** No recorded set: today's procedural sound for the cue (or nothing). */
@@ -733,8 +805,27 @@ export class MatchSfx {
       case 'whistle': case 'horn_period': this.whistle(); break
       case 'horn_goal': this.goalHorn(); break
       case 'crowd_roar': this.crowd(1.0); break
-      case 'crowd_swell': this.crowd(0.55); break
+      case 'crowd_swell': case 'crowd_cheer': this.crowd(0.55); break
+      case 'phone_ring': this._bell([[0, 660], [0.16, 520]]); break
+      case 'phone_text': this._bell([[0, 880]]); break
       default: break
+    }
+  }
+
+  /** Soft notes (second, Hz): the phone without recordings. */
+  private _bell(notes: ReadonlyArray<readonly [number, number]>): void {
+    const ctx = this._ready()
+    if (!ctx) return
+    for (const [at, freq] of notes) {
+      const osc = ctx.createOscillator(), env = ctx.createGain(), t = ctx.currentTime + 0.01 + at
+      osc.frequency.value = freq
+      env.gain.setValueAtTime(0, t)
+      env.gain.linearRampToValueAtTime(0.1, t + 0.02)
+      env.gain.exponentialRampToValueAtTime(0.0001, t + 0.22)
+      osc.connect(env)
+      env.connect(this.fxBus!)
+      osc.start(t)
+      osc.stop(t + 0.25)
     }
   }
 

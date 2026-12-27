@@ -29,6 +29,8 @@ import type { WatchedGame } from '../worker/protocol'
 import { MatchSfx } from './lib/sfx'
 import { planGameSfx } from './lib/sfxPlan'
 import { MatchSoundscape } from './lib/matchSoundscape'
+import { houseSize } from './lib/crowdModel'
+import { planAfterSound, planShowSound } from './lib/showSounds'
 import { MATCH_AUDIO_EVENT, readMatchAudio } from './lib/matchAudio'
 import { CaptionDesk, captionFits, overlayOwner, WIDE, type ShotOn } from './lib/captions'
 import { readFramePacing, writeFramePacing, type FramePacing } from './lib/matchGraphics'
@@ -581,13 +583,21 @@ export function MatchViewer(props: {
   // ── SFX: tonight's sound plan (planned once) + the soundscape that plays it ───
   const sfxPlan = useMemo(() => planGameSfx(game.stream, { homeIds: new Set(game.homePlayerIds) }), [game])
   const soundscapeRef = useRef<MatchSoundscape | null>(null)
+  // how full and keen the building is tonight (the context comes in before the puck drops)
+  const house = useMemo(() => ({ playoff: bctx.playoff, size: houseSize(bctx.home.record, bctx.playoff) }), [bctx])
+  const houseRef = useRef(house)
+  houseRef.current = house
+  useEffect(() => soundscapeRef.current?.setNight(house), [house])
   useEffect(() => {
-    soundscapeRef.current = new MatchSoundscape(sfxPlan, (t) => gameHeatAt(gameHeatRef.current, t), sfx)
+    soundscapeRef.current = new MatchSoundscape(sfxPlan, (t) => gameHeatAt(gameHeatRef.current, t), sfx, houseRef.current)
     sfx.setPrefs(readMatchAudio())
     void sfx.loadRecorded() // the recorded set when built (npm run build:sfx); else procedural
     const onPrefs = (): void => sfx.setPrefs(readMatchAudio())
     window.addEventListener(MATCH_AUDIO_EVENT, onPrefs)
+    // (a paused picture and the final horn stop the viewer's reports; the crowd goes on)
+    const going = window.setInterval(() => soundscapeRef.current?.idle(performance.now() / 1000), 80)
     return () => {
+      window.clearInterval(going)
       window.removeEventListener(MATCH_AUDIO_EVENT, onPrefs)
       soundscapeRef.current = null
       sfx.stopCrowd()
@@ -738,7 +748,11 @@ export function MatchViewer(props: {
           }
           break
         case 'shot': shotConsumerOf(rendererRef.current)?.requestShot(cue); break
-        case 'moment': shotConsumerOf(rendererRef.current)?.playMoment?.(cue); break
+        case 'moment':
+          shotConsumerOf(rendererRef.current)?.playMoment?.(cue)
+          // the building stands up for it
+          soundscapeRef.current?.stir(performance.now() / 1000, [{ mood: 'up', amount: 0.5, hold: Math.max(2, cue.holdMs / 1000 - 2), tau: 2.5 }, { mood: 'clap', amount: 0.6, hold: Math.max(2, cue.holdMs / 1000 - 1), tau: 2 }], 'crowd_cheer', 0.8)
+          break
       }
     }
     if (cue.delayMs && cue.delayMs > 0) cueTimersRef.current.push(setTimeout(run, cue.delayMs))
@@ -867,6 +881,7 @@ export function MatchViewer(props: {
             const s = renderer3dRef.current?.showClock ?? null
             if (s === null) show.end()
             else {
+              soundscapeRef.current?.showAt(s, performance.now() / 1000)
               const now = show.desk.step(s)
               for (const c of now.due) fireCue(c)
               if (now.changed) setLiveOverlays(now.card ? [now.card] : [])
@@ -1591,6 +1606,10 @@ export function MatchViewer(props: {
     showDeskRef.current = { desk: new ShowDesk(afterCards(a, show.parts, { home: game.homeName, away: game.awayName })), end: () => { showDeskRef.current = null } }
     setPhase('after')
     r.setSpeed(1)
+    // (the Cup's own night opens straight here: nobody dropped a puck)
+    sfx.resume()
+    sfx.startCrowd()
+    soundscapeRef.current?.startShow(planAfterSound({ parts: show.parts, homeWon: a.winner === 'home', ...(a.cup ? { cup: a.cup.ours } : {}) }, stableSeed(bctx.gameKey)))
     try { r.startAfterShow(show) } catch (e) { r.dropShow(e) }
     if (a.cup) void client?.markCupNightSeen().catch(() => undefined)
     return true
@@ -1599,6 +1618,7 @@ export function MatchViewer(props: {
   function endAfter(): void {
     if (afterRef.current !== 'on') return
     afterRef.current = 'done'
+    soundscapeRef.current?.endShow()
     clearBroadcast()
     renderer3dRef.current?.settleAfterShow()
     if (props.cupOnly) props.onClose()
@@ -1616,7 +1636,7 @@ export function MatchViewer(props: {
   function handleDropPuck(mode: PlaybackMode): void {
     // User gesture — unlock the AudioContexts
     sfx.resume()
-    sfx.startCrowd(0.3)
+    sfx.startCrowd()
     pendingModeRef.current = mode
 
     const open = openForWatchMode(planRefB.current, compactPlanRef.current, mode)
@@ -1627,6 +1647,7 @@ export function MatchViewer(props: {
     setPhase('pregame')
     if (open.show) startShow(open.show)
     if (renderer3dRef.current?.inPregame) {
+      if (open.show?.order) soundscapeRef.current?.startShow(planShowSound(open.show.order, stableSeed(bctx.gameKey)))
       showDeskRef.current = { desk: new ShowDesk(open.pregame), end: () => startPlay(mode, true) }
       return
     }
@@ -1671,6 +1692,7 @@ export function MatchViewer(props: {
     if (pregameTimerRef.current) clearTimeout(pregameTimerRef.current)
     pregameTimerRef.current = null
     showDeskRef.current = null
+    soundscapeRef.current?.endShow()
     setLiveOverlays([])
     // Build speed plan for chosen mode
     planRef.current = planFor(game.stream, mode)
