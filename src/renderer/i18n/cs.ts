@@ -774,6 +774,8 @@ export const cs: PartialMessages = {
   'highlights.loading': 'Stříhám záznam…',
   'highlights.reenacted': 'Zrekonstruováno podle zápisu: hráči i okamžik sedí, samotná akce je z enginu.',
   'highlights.realTape': 'Ze zápasu, který jste sledovali.',
+  'highlights.goalOf': 'Gól {n} z {of}',
+  'highlights.hats': 'Čepice na ledě',
   'highlights.noTape': 'Z tohohle zápasu záznam není. Někdo ze zápisu už v lize nehraje, nebo zápisu neodpovídala žádná rekonstrukce.',
   'highlights.play': 'Přehrát',
   'highlights.pause': 'Pauza',

@@ -773,6 +773,8 @@ export const fr: PartialMessages = {
   'highlights.loading': 'Montage en cours…',
   'highlights.reenacted': 'Recréé à partir du sommaire : les joueurs et le moment sont exacts, le jeu vient du moteur.',
   'highlights.realTape': 'Tiré du match que vous avez regardé.',
+  'highlights.goalOf': 'But {n} sur {of}',
+  'highlights.hats': 'Les casquettes',
   'highlights.noTape': 'Pas d’images pour celui-là. Un joueur du sommaire a quitté la ligue, ou aucune reconstitution ne correspond au sommaire.',
   'highlights.play': 'Lecture',
   'highlights.pause': 'Pause',

@@ -774,6 +774,8 @@ export const fi: PartialMessages = {
   'highlights.loading': 'Leikataan…',
   'highlights.reenacted': 'Luotu uudelleen pöytäkirjasta: pelaajat ja hetki ovat oikeat, pelitilanne on moottorin.',
   'highlights.realTape': 'Katsomastasi ottelusta.',
+  'highlights.goalOf': 'Maali {n}/{of}',
+  'highlights.hats': 'Hatut jäällä',
   'highlights.noTape': 'Tästä ei ole videota. Joku pöytäkirjan pelaajista on lähtenyt sarjasta, tai mikään uudelleenluonti ei vastannut pöytäkirjaa.',
   'highlights.play': 'Toista',
   'highlights.pause': 'Tauko',

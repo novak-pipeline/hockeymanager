@@ -172,6 +172,9 @@ import { planNetView, planOpening, planSave, planTight, REPLAY_CAM, ReplayCamera
 import { OverheadPath } from './camera/overhead'
 import { ClearLine, LATER_S, type Mover, onHisWay } from './camera/clearLine'
 import { COMING_HOME } from './camera/comingHome'
+import { HatRain } from './hatRain'
+import { HATS_VIEW_S, HatNight } from '../render2d/hats'
+import { hatsPose } from './camera/directorCams'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
 import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightAxisStep, fightCutNow, fightHidden, fightNormal, fightSideKept, FIGHT_TURN, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
@@ -3257,6 +3260,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.shavings.renderOrder = 1.95 // over the boards, which are drawn late (arena.ts)
     this.shavings.frustumCulled = false
     this.scene.add(this.shavings)
+    this.scene.add(this.hatRain.mesh)
   }
 
   /**
@@ -4029,6 +4033,42 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * up beside the dot, drops the puck on the drop and backs out; the others stand off the circle. Skated through
    * updatePose (springs, stride, skate heading) like everyone else; each turns his head after the puck.
    */
+  /** The hats of a hat trick (render2d/hats.ts, hatRain.ts). */
+  private readonly hatRain = new HatRain()
+  private hatNight: HatNight | null = null
+  private hatClubs = ''
+  private updateHats(absT: number): void {
+    const tl = this.timeline
+    if (this.pre || !tl || !this.nightStream) return this.hatRain.update(null, absT)
+    if (!this.hatNight) {
+      const home = new Set(this.streamIds.home)
+      this.hatNight = new HatNight(this.nightStream, (id) => home.has(id), (t) => {
+        const s = tl.sampleAt(t)
+        return s ? [...s.home, ...s.away, s.homeGoalie, s.awayGoalie].map((m) => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })) : []
+      })
+    }
+    // (another tape than the last: its hats do not stay on this one's ice)
+    if (this.hatNight.tricks.length === 0) return this.hatRain.update(null, absT)
+    const c = this.arenaColours()
+    const clubs = [c.home, c.homeAccent, ...(c.homeClub ?? []), '/', c.away, c.awayAccent, ...(c.awayClub ?? [])].join()
+    if (clubs !== this.hatClubs) {
+      this.hatClubs = clubs
+      const own = (a: number, b: number | undefined, more: readonly number[] = []): number[] => [...new Set([a, ...(b === undefined ? [] : [b]), ...more])]
+      this.hatRain.setClubs(own(c.home, c.homeAccent, c.homeClub), own(c.away, c.awayAccent, c.awayClub))
+    }
+    this.hatNight.ready(absT)
+    this.hatRain.update(this.hatNight.at(absT), absT)
+  }
+  /** The picture is of the hats coming down (a highlight's last part): the director's own shot of it, whatever camera is chosen. */
+  private hatsView: { end: 1 | -1; few: boolean; from: number } | null = null
+  showHats(on: boolean): void {
+    if (!on && !this.hatsView) return
+    if (on) this.updateHats(this.clockPos)
+    const night = on ? this.hatNight?.tricks[0] : undefined
+    this.hatsView = night ? { end: night.end, few: !night.home, from: night.at + HATS_VIEW_S } : null
+    this.snapCameraSprings()
+  }
+
   private updateOfficials(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
     const crew = this.officials()
     if (!crew.length) return
@@ -4969,6 +5009,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   destroy(): void {
     this.renderer.setAnimationLoop(null)
     this.batch.dispose()
+    this.hatRain.dispose()
     this.hitPhys?.dispose()
     this.hitPhys = null
     this.shadowDepth.dispose()
@@ -5222,6 +5263,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   setEventStream(stream: GameStream): void {
     this.puckPath = new PuckPath(stream)
+    this.hatNight = null
     this.nights = null
     this.nightStream = stream
     this.cues = extractCues(stream)
@@ -5548,7 +5590,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (late) {
           // (after the hug: the man he beat, as after any other goal; his reaction is the goal's own)
           const [beaten, who] = side === 'home' ? [last.awayGoalie, last.awayGoalieId] : [last.homeGoalie, last.homeGoalieId]
-          if (who && inHisNet(beaten)) shots.push({ from: late.t + GOAL_SEQ.bench, to: late.t + GOAL_SEQ.back, view: { cam: 'man', end: beaten.x < 0 ? -1 : 1, x: 0, z: 0, who: who as string }, why: 'goal: the beaten goalie', live: false })
+          // (his third: the hats)
+          if (this.hatNight?.tricks.some((h) => Math.abs(h.at - late.t) < 0.05)) shots.push({ from: late.t + GOAL_SEQ.bench, to: late.t + GOAL_SEQ.back, view: { cam: 'hats', end: beaten.x < 0 ? -1 : 1, x: 0, z: 0, ...(side === 'away' ? { along: 1 } : {}) }, why: 'goal: a hat trick, the hats', live: false }), (endS = GOAL_SEQ.back - 0.4)
+          else if (who && inHisNet(beaten)) shots.push({ from: late.t + GOAL_SEQ.bench, to: late.t + GOAL_SEQ.back, view: { cam: 'man', end: beaten.x < 0 ? -1 : 1, x: 0, z: 0, who: who as string }, why: 'goal: the beaten goalie', live: false })
         } else {
           won = { ...won, lens: finalLens(walk, won) }
           walk = hornWalk(last, before, 0.25, won)
@@ -6627,7 +6671,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const ride = !this.replayCam && this.dirShot?.view.cam === 'ride'
     const home = !this.replayCam && (this.dirShot?.view.cam === 'comingHome' || this.dirShot?.view.cam === 'together')
     // (the far stand is the subject: nothing soft)
-    const bowl = !this.replayCam && this.dirShot?.view.cam === 'bowl'
+    const bowl = !this.replayCam && (this.hatsView !== null || this.dirShot?.view.cam === 'bowl' || this.dirShot?.view.cam === 'hats')
     L.enabled = this.wearer === null && !bowl && QUALITY_LADDER[this.quality]!.lens && (ride || home || (this.art?.spec.aperture ?? 0) > 0)
     L.opening = ride ? BENCH_RIDE.opening : home ? COMING_HOME.opening : L.aperture
     if (!L.enabled) return L.forget()
@@ -7126,6 +7170,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     this.updateOfficials(absT, dt, simDt, puckWx, puckWz)
+    this.updateHats(absT)
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
     this.updateBench(absT, snap, dt)
     this.standClear(dt)
@@ -10990,6 +11035,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         ? this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: subj.worldX.pos, y: 3, z: subj.worldZ.pos })
         : this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: at.x, y: pm.y, z: at.z }, ahead)
       if (this.replayCam.cut) this.camCutFrame = true
+      this.syncSprings(pose)
+      this.applyPose(pose)
+      this.arena.setNearCut(0, 0)
+      this.applyDebugCam()
+      return
+    }
+
+    if (this.hatsView) {
+      const h = this.hatsView, pose = hatsPose(h.end, h.few, this.clockPos - h.from)
       this.syncSprings(pose)
       this.applyPose(pose)
       this.arena.setNearCut(0, 0)

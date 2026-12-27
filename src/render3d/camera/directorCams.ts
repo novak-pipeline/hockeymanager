@@ -14,7 +14,7 @@ import type { End } from './directorRead'
 import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
 import { COMING_HOME, comingFov, comingStand } from './comingHome'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl' | 'together'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl' | 'together' | 'hats'
 
 export interface StandInput {
   dt: number
@@ -104,6 +104,16 @@ export function clearOfOfficials(x: number, z: number, along: number, men: reado
 export const BOWL = { y: 7, z: -30, look: { x: 62, y: 30, z: 46 }, fov: 62, XS: [0, 7, -7, 14, -14, 21], clearFt: 16 } as const
 export function bowlPose(end: 1 | -1, x = 0): CamPose {
   return { px: x, py: BOWL.y, pz: BOWL.z, lx: x + end * BOWL.look.x, ly: BOWL.look.y, lz: BOWL.look.z, fov: BOWL.fov }
+}
+/**
+ * A hat trick (render2d/hats.ts): from high on the near side of centre, over his end of the ice to the far stands, so that the hats
+ * are seen leaving the seats, against the glass and coming down on the white; a slow push in, no turn. `few` (the visitors' man): closer.
+ */
+export const HATS_SHOT = { x: 14, y: 31, z: -72, look: { x: 62, y: 0, z: 2 }, fov: 37, few: 32, push: 5, inS: 6 } as const
+export function hatsPose(end: 1 | -1, few: boolean, s: number): CamPose {
+  const H = HATS_SHOT
+  const u = Math.max(0, Math.min(1, s / H.inS))
+  return { px: end * H.x, py: H.y, pz: H.z, lx: end * H.look.x, ly: H.look.y, lz: H.look.z, fov: (few ? H.few : H.fov) - H.push * u * u * (3 - 2 * u) }
 }
 /** Where along the ice it stands: nobody within `clearFt` in front of it at any of the moments looked at. */
 export function bowlX(end: 1 | -1, moments: ReadonlyArray<ReadonlyArray<{ x: number; z: number }>>): number {
@@ -324,6 +334,9 @@ export class StandCamera {
         // (a slow push in: from when it began)
         if (first) this.from = inp.t
         return togetherPose(this.at.x, this.at.z, this.at.along === 1 ? 1 : -1, inp.t - this.from)
+      case 'hats':
+        if (first) this.from = inp.t
+        return hatsPose(this.at.end, this.at.along === 1, inp.t - this.from)
       case 'bowl':
         return bowlPose(this.at.end, this.at.x)
       case 'endzone': {

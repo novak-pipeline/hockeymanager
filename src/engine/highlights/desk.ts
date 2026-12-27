@@ -32,6 +32,8 @@ export interface DeskTape {
   from: number
   to: number
   at: number
+  /** A hat trick: his other goals that night, each its own short tape (parts.ts). Additive. */
+  others?: Array<{ n: number; stream: GameStream; from: number; to: number; at: number }>
 }
 
 export interface HighlightDeskState {
