@@ -10,6 +10,7 @@ import { generateFictionalWorld } from '@data/fictionalWorld'
 import { databaseFromLeague, loadDatabase } from '@data/leagueDatabase'
 import { applyCareerRules } from '@data/careerRules'
 import { validateModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
+import { FantasyDraft } from '@engine/league/fantasyDraft'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
@@ -29,7 +30,16 @@ let pendingSeed = 0
 /** The validated mod behind `pendingData`, kept so a summer takeover can reload it a year earlier. */
 let pendingMod: ModDatabase | null = null
 let career: Career | null = null
+/** The fantasy draft on the table, and the league it is drafting. */
+let fantasy: { draft: FantasyDraft; data: LeagueData; teamId: string } | null = null
+let pendingTeamCount: number | undefined
 
+/** The league just built, made again from its seed for a summer takeover: a draft writes into it, so a second try
+ *  needs a clean one. */
+function freshSummerLeague(): LeagueData {
+  if (pendingMod) return loadDatabase(pendingMod, { seed: pendingSeed, startYear: modCareerStartYear(pendingMod, 'offseason') })
+  return generateFictionalWorld(pendingTeamCount ? { seed: pendingSeed, teamCount: pendingTeamCount } : { seed: pendingSeed })
+}
 
 function must(): Career {
   if (!career) throw new Error('no career in progress; call startCareer first')
@@ -110,7 +120,9 @@ function handle(req: WorkerRequest): WorkerResponse {
         req.teamCount ? { seed: req.seed, teamCount: req.teamCount } : { seed: req.seed }
       )
       pendingSeed = req.seed
+      pendingTeamCount = req.teamCount
       pendingMod = null
+      fantasy = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
@@ -120,11 +132,36 @@ function handle(req: WorkerRequest): WorkerResponse {
       pendingData = loadDatabase(db, { seed: req.seed, startYear: modCareerStartYear(db, 'season') })
       pendingSeed = req.seed
       pendingMod = db
+      fantasy = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
+    case 'fantasyStart': {
+      if (!pendingData) throw new Error('no league generated; call newLeague first')
+      const data = freshSummerLeague()
+      applyCareerRules(data, req.rules)
+      fantasy = { draft: new FantasyDraft(data, asTeamId(req.teamId), req.settings, pendingSeed), data, teamId: req.teamId }
+      return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(true) }
+    }
+    case 'fantasyAct': {
+      if (!fantasy) throw new Error('no fantasy draft is open')
+      const res = fantasy.draft.act(req.act)
+      return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(), ...(res.message ? { refused: res.message } : {}) }
+    }
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
+      if (req.fantasy) {
+        if (!fantasy || fantasy.teamId !== req.teamId) throw new Error('no fantasy draft for this club')
+        const { draft, data } = fantasy
+        const { freeAgents } = draft.finish()
+        fantasy = null
+        career = new Career(data, pendingSeed, asTeamId(req.teamId))
+        if (req.boardCanFire === false) career.setBoardCanFire(false)
+        if (req.ironmanId) career.setIronman(req.ironmanId)
+        career.startAtOffseason({ freeAgents })
+        career.startMentor(req.mentor === true)
+        return { id: req.id, type: 'view', view: career.view() }
+      }
       // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
       // players (same seed), loaded a year earlier so the summer leads into the named season.
       if (req.startAt === 'offseason' && pendingMod) {

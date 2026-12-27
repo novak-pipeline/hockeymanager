@@ -123,6 +123,7 @@ import {
   pendingGames,
   seedBracket,
   seriesWinsNeeded,
+  isCupFinal,
   conferenceSeeds,
 } from '@engine/league/playoffs'
 import { playoffSimOptions, springSeed } from '@engine/league/playoffFeel'
@@ -439,6 +440,8 @@ import { WorldTelemetry, type AiTradeShape } from '@engine/league/worldTelemetry
 import { clubGamesInDays, scheduleSeasonLength, setGamesPerDay, setSeasonLength } from '@engine/league/seasonLength'
 import type { CareerRules } from '@data/careerRules'
 import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
+import { seatsAfter, secondDivision, setTiers, tierMoves, tierOf, TIER_NAMES, TIER_SIZE, TIER_TWO_MONEY } from '@engine/league/tiers'
+import { capScale, clausesAllowed, pointsPerGame, pointsShare, pointsSystem, setCustomRules } from '@engine/league/customRules'
 import { customOvertime, type OvertimeFormat } from '@engine/shared/rules'
 import { indexed, maxContract, cupFade, cupLift, MAX_CUP_LIFT, setAskModifier, setCupLift, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
@@ -502,6 +505,8 @@ import {
 } from './preDraftMeeting'
 import { say, proseList } from '@engine/story/l10n/say'
 import {
+  FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
+  TIER_DOWN, TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_TITLE, TIER_UP,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
 } from './frontOfficeMail'
@@ -2833,15 +2838,14 @@ export class Career {
       this.pushSeeds(odds.newsSeeds)
 
       /* ── Wave 4: board mandate + rivalries ── */
-      const boardResult = setSeasonMandate({
-        teamStrengthRank: this.userStrengthRank(),
-        teamsInLeague: data.league.teams.length,
+      const boardResult = this.tierMandate(setSeasonMandate({
+        ...this.mandateField(),
         rng: this.rngFor(9301),
         year: this.year,
         teamId: this.userTeamId as string,
         teamName: this.userTeam.name,
         seasonLabel: managedSeasonLabel(this.year, this.phase),
-      })
+      }))
       this.boardState = boardResult.state
       this.pushSeeds([boardResult.newsSeed])
       // Season Rhythm M1: the preseason board meeting awaits before the opener.
@@ -3042,6 +3046,8 @@ export class Career {
 
   private refreshMatchDays(): void {
     setDraftRounds(this.data.league.careerRules?.draftRounds)
+    setCustomRules(this.data.league.careerRules)
+    setTiers(this.data.league.tiers ? secondDivision(this.data.league, this.data.teams) : null)
     this.matchDays = [...new Set(this.data.league.schedule.map((g) => g.day))].sort((a, b) => a - b)
     setSeasonLength(this.seasonLength())
     if (this.matchDays.length) setGamesPerDay(this.seasonLength(), this.matchDays[this.matchDays.length - 1]! - this.matchDays[0]! + 1)
@@ -3065,8 +3071,9 @@ export class Career {
    * UFA-eligible vets keep their (ideally DB-sourced) clause untouched.
    */
   private normalizeContracts(): void {
+    const none = this.data.league.careerRules?.noTradeClauses === 'off'
     for (const p of this.data.players.values()) {
-      if (p.contract.noTradeClause && contractStatus(p) !== 'UFA') {
+      if (p.contract.noTradeClause && (none || contractStatus(p) !== 'UFA')) {
         p.contract.noTradeClause = false
         if (p.contract.clause && p.contract.clause !== 'none') p.contract.clause = 'none'
       }
@@ -3924,7 +3931,7 @@ export class Career {
   /** Compute the user team's projected strength rank (1 = best) among all teams. */
   private userStrengthRank(): number {
     const descriptors = this.teamDescriptors()
-    const sorted = [...descriptors].sort((a, b) => b.strength - a.strength)
+    const sorted = [...descriptors].sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0) || b.strength - a.strength)
     const idx = sorted.findIndex((d) => d.teamId === (this.userTeamId as string))
     return idx >= 0 ? idx + 1 : Math.ceil(descriptors.length / 2)
   }
@@ -3941,8 +3948,74 @@ export class Career {
         abbr: team.abbreviation,
         strength,
         ...(last !== undefined ? { lastYearRank: last } : {}),
+        ...(tierOf(teamId) ? { tier: 1 } : {}),
       }
     })
+  }
+
+  /** The board's strength read. Under promotion and relegation an owner measures his club against its own division. */
+  private mandateField(): { teamStrengthRank: number; teamsInLeague: number } {
+    const rank = this.userStrengthRank()
+    if (!this.data.league.tiers) return { teamStrengthRank: rank, teamsInLeague: this.data.league.teams.length }
+    return { teamStrengthRank: tierOf(this.userTeamId) ? rank - TIER_SIZE : rank, teamsInLeague: TIER_SIZE }
+  }
+
+  /** Then the bar goes back to a place in the pyramid, and a club near a line is told about the line. */
+  private tierMandate(result: ReturnType<typeof setSeasonMandate>): ReturnType<typeof setSeasonMandate> {
+    if (!this.data.league.tiers) return result
+    const { state, newsSeed } = result
+    const second = tierOf(this.userTeamId) === 1
+    const rank = this.userStrengthRank() - (second ? TIER_SIZE : 0)
+    const was = state.mandateText
+    if (second) {
+      state.targetRank += TIER_SIZE
+      if (rank <= 6 || state.mandate === 'cupOrBust' || state.mandate === 'contend') {
+        state.mandate = 'contend'
+        state.targetRank = TIER_SIZE + 3
+        state.mandateText = `Go up. ${TIER_NAMES[1]} is not where this club belongs, and three places lead out of it.`
+      } else if (state.mandate === 'makePlayoffs') {
+        state.targetRank = Math.min(state.targetRank, TIER_SIZE + 8)
+        state.mandateText = `Make the ${TIER_NAMES[1]} playoffs. Win them and we go up.`
+      } else if (state.mandate === 'competeRespectably') {
+        state.mandateText = `Compete hard in ${TIER_NAMES[1]} and keep the fans with us.`
+      }
+    } else if (rank > TIER_SIZE - 5) {
+      state.mandate = 'competeRespectably'
+      state.targetRank = TIER_SIZE - 3
+      state.mandateText = `Stay in ${TIER_NAMES[0]}. Three clubs go down, and we are not going to be one of them.`
+    }
+    newsSeed.body = newsSeed.body.includes(was) ? newsSeed.body.replace(was, state.mandateText) : `${this.userTeam.name}: ${state.mandateText}`
+    return result
+  }
+
+  /** The clubs that change divisions this summer, from the season just played; null when nobody does. */
+  private tierMovesNow(): { up: TeamId[]; down: TeamId[]; winners: [string | null, string | null] } | null {
+    if (!this.data.league.tiers || !this.playoffs?.championTeamId) return null
+    const order = sortStandings([...this.standings.values()]).map((s) => s.teamId)
+    if (![...this.standings.values()].some((s) => s.gamesPlayed > 0)) return null
+    const winner = this.playoffs.rounds.at(-1)?.series[1]?.winnerTeamId ?? null
+    const moves = tierMoves({ first: order.filter((t) => !tierOf(t)), second: order.filter((t) => tierOf(t) === 1), secondWinner: winner })
+    return { ...moves, winners: [this.playoffs.championTeamId as string, winner as string | null] }
+  }
+
+  /** The season is over and the lines are drawn: the league hears it, and so do the GM, his room and his fans. */
+  private announceTierMoves(finalRank: number): void {
+    const m = this.tierMovesNow()
+    if (!m) return
+    const me = this.userTeamId
+    const name = (id: TeamId | string): string => this.data.teams.get(id as TeamId)?.name ?? '?'
+    const news = say(TIER_LEAGUE, { up: proseList(m.up.map(name)), down: proseList(m.down.map(name)) })
+    this.pushNews('league', news.headline, news.body, { salience: 80 })
+    const up = m.up.includes(me)
+    if (!up && !m.down.includes(me)) return
+    const place = Career.ordinalRank(tierOf(me) ? finalRank - TIER_SIZE : finalRank)
+    const mail = say(!up ? TIER_DOWN : m.winners[1] === (me as string) ? TIER_TITLE : TIER_UP, { team: this.userTeam.name, place })
+    this.pushNews('contract', mail.headline, mail.body, { teamId: me as string, salience: 95 })
+    this.fanInterest = Math.max(0, Math.min(100, this.fanInterest + (up ? 12 : -14)))
+    for (const id of this.userTeam.roster) {
+      const p = this.data.players.get(id)
+      if (p) p.morale = Math.max(5, Math.min(100, p.morale + (up ? 8 : -8)))
+    }
   }
 
   /**
@@ -6659,7 +6732,7 @@ export class Career {
       ...(this.deadlineDay > 0 ? { deadlineDate: longDate(dayToDateISO(this.year, this.deadlineDay)) } : {}),
       inPlayoffs: userAlive,
       outOfPlayoffs: inBracket && !userAlive,
-      ...(rounds > 0 ? { cupWins: rounds * 4 } : {}),
+      ...(rounds > 0 ? { cupWins: rounds * seriesWinsNeeded(this.playoffs!), bestOf: this.playoffs!.bestOf } : {}),
       storylineLive: this.storylines.arcs.some((a) => a.status !== 'resolved' && a.startedYear === this.year),
     }
   }
@@ -9337,7 +9410,7 @@ export class Career {
     let userInPlayoffs: boolean | undefined
     if (this.playoffs) {
       const rounds = this.playoffs.rounds
-      const roundLabels = ['First Round', 'Second Round', 'Conference Finals', 'Final']
+      const roundLabels = this.playoffs.tiers ? rounds.map((r) => r.name) : ['First Round', 'Second Round', 'Conference Finals', 'Final']
       const live = rounds.findIndex((r) => r.series.length > 0 && r.series.some((s) => s.winnerTeamId === null))
       const completedRounds = rounds.filter((r) => r.series.length > 0 && r.series.every((s) => s.winnerTeamId !== null)).length
       playoffRound = roundLabels[live >= 0 ? live : completedRounds] ?? 'Playoffs'
@@ -10850,7 +10923,7 @@ export class Career {
     }
     if (act === 'midseason' && !this.mediaDone('midseason')) {
       const st = this.standings.get(this.userTeamId)
-      const pct = st && st.gamesPlayed > 0 ? st.points / (st.gamesPlayed * 2) : 0.5
+      const pct = st && st.gamesPlayed > 0 ? pointsShare(st.points, st.gamesPlayed) : 0.5
       const expected = expectedRankOf(this.expectationsState, this.userTeamId as string)
       const sorted = sortStandings([...this.standings.values()])
       const rankNow = sorted.findIndex((s) => s.teamId === this.userTeamId) + 1
@@ -11169,7 +11242,7 @@ export class Career {
       {
         teamId: this.userTeamId as string, teamName: this.userTeam.name, teamAbbr: this.userTeam.abbreviation,
         coachId: coach.id, coachName: coach.name, tenure: this.coachTenure.get(this.userTeamId as string) ?? 0,
-        predictedRank: predicted, currentRank, pointsPct: st.points / Math.max(1, st.gamesPlayed * 2), gamesPlayed: st.gamesPlayed,
+        predictedRank: predicted, currentRank, pointsPct: pointsShare(st.points, st.gamesPlayed), gamesPlayed: st.gamesPlayed,
       },
       this.data.league.teams.length,
     )
@@ -12098,7 +12171,7 @@ export class Career {
     // Rivalry heat: tonight's run-ins carry into the next meeting (before the
     // totals merge, so "top scorer" means before tonight).
     this.recordGameHeat(res, game.day)
-    applyStandingsResult(this.standings, res)
+    applyStandingsResult(this.standings, res, pointsSystem())
     // World Chronicle: all-time head-to-head record for this matchup (pure observer).
     chronicleMeeting(this.chronicle, {
       homeTeamId: res.homeTeamId as string,
@@ -14889,14 +14962,17 @@ export class Career {
    *  a GM landed on after Continue was empty.) */
   private nextSeasonSchedule: { key: string; games: ScheduledGame[] } | null = null
   private upcomingSchedule(newYear = this.year + 1): ScheduledGame[] {
-    const key = `${newYear}|${this.data.league.teams.join(',')}`
+    // Under promotion and relegation next season is drawn up with the clubs already in their new divisions.
+    const moves = this.phase === 'offseason' && newYear > this.year ? this.tierMovesNow() : null
+    const seats = moves ? seatsAfter(moves, this.data.teams) : null
+    const key = `${newYear}|${this.data.league.teams.join(',')}${moves ? `|${moves.up.join()}|${moves.down.join()}` : ''}`
     if (this.nextSeasonSchedule?.key === key) return this.nextSeasonSchedule.games
     // The weighted NHL format when the league has a conference/division
     // structure (else flat round-robins).
     const schedTeams = this.data.league.teams
       .map((id) => this.data.teams.get(id))
       .filter((t): t is NonNullable<typeof t> => t !== undefined)
-      .map((t) => ({ id: t.id, conferenceId: t.conferenceId, divisionId: t.divisionId }))
+      .map((t) => ({ id: t.id, conferenceId: seats?.get(t.id)?.conferenceId ?? t.conferenceId, divisionId: seats?.get(t.id)?.divisionId ?? t.divisionId }))
     const structured = new Set(schedTeams.map((t) => t.divisionId)).size >= 2 && schedTeams.length >= 24
     // The season's length: a mod's own (`league.gamesPerSeason`), else the edition's for the new season, so a career
     // that opened on 82 games takes 84 at the 2026 rollover (the season it was in finished on its own schedule).
@@ -16863,8 +16939,10 @@ export class Career {
    *  July 1 free agency, development camp, then training camp and the roster
    *  cuts before opening night. Your first draft comes at the end of your
    *  first season — with the class the real world is waiting on. */
-  startAtOffseason(): void {
+  startAtOffseason(drafted?: { freeAgents: PlayerId[] }): void {
     if (this.phase !== 'regularSeason' || this.currentDay > 0) return
+    // After a fantasy draft the men no club picked are the market; nobody is cut loose to fill it.
+    if (drafted) this.faPool.push(...drafted.freeAgents.filter((id) => !this.faPool.includes(id)))
     this.phase = 'offseason'
     this.offseason = { year: this.year, stage: 'resign', draft: null, faDay: 0, resignDay: 0 }
     this.installEconomy() // the summer's deals are next season's: its minimum applies
@@ -16886,7 +16964,7 @@ export class Career {
     this.openQualifyingOffers()
     // Stock the open market from day one — the FA desk should never be empty
     // when the user arrives at July 1.
-    this.stockFreeAgentMarket(true)
+    if (!drafted) this.stockFreeAgentMarket(true)
     this.openProspectSummer()
     const ai = aiResignDay({
       teams: this.data.teams,
@@ -16952,9 +17030,62 @@ export class Career {
     // for the summer.
     if (this.openingCapNoteId) this.news = this.news.filter((n) => n.id !== this.openingCapNoteId)
     this.openingCapNoteId = this.postOpeningCapNote()
-    const welcome = say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
+    const welcome = drafted
+      ? say(FO_WELCOME_FANTASY, { team: this.userTeam.name, count: String(drafted.freeAgents.length) })
+      : say(FO_WELCOME_SUMMER, { team: this.userTeam.name })
+    if (drafted) this.openFantasyDraftSummer()
+    if (this.data.league.tiers) {
+      const open = say(tierOf(this.userTeamId) ? TIER_OPEN_TWO : TIER_OPEN_ONE, { team: this.userTeam.name })
+      this.pushNews('league', open.headline, open.body, { teamId: this.userTeamId as string, salience: 90 })
+    }
     this.pushNews('league', welcome.headline, welcome.body, { teamId: this.userTeamId as string })
     this.mailContractRules()
+  }
+
+  /** The first summer after a fantasy draft: the first-rounders that were on the board change hands, and the papers
+   *  write the draft up. */
+  private openFantasyDraftSummer(): void {
+    const d = this.data.league.fantasyDraft
+    if (!d) return
+    if (d.firsts) {
+      for (const p of this.picks) {
+        const to = p.round === 1 && p.year === d.firstsYear ? d.firsts[p.originalTeamId as string] : undefined
+        if (to && this.data.teams.has(asTeamId(to))) p.ownerTeamId = asTeamId(to)
+      }
+    }
+    const [a, b, c] = d.picks
+    if (!a || !b || !c || d.table.length < 3) return
+    const club = (id: string): string => this.data.teams.get(asTeamId(id))?.name ?? id
+    const rank = d.table.findIndex((t) => t.teamId === (this.userTeamId as string)) + 1
+    const n = d.table.length
+    const recap = say(rank === 1 ? FO_FANTASY_RECAP_BEST : rank === n ? FO_FANTASY_RECAP_WORST : FO_FANTASY_RECAP, {
+      n: String(n), first: a.name, firstClub: club(a.teamId), second: b.name, secondClub: club(b.teamId), third: c.name, thirdClub: club(c.teamId),
+      best: club(d.table[0]!.teamId), worst: club(d.table[n - 1]!.teamId), team: this.userTeam.name, rank: String(rank),
+    })
+    this.pushNews('league', recap.headline, recap.body, { teamId: this.userTeamId as string, playerId: a.playerId, reach: 'ownClub' })
+  }
+
+  /** The end of the first season after a fantasy draft: what the papers said, what the table says, and the best pick
+   *  made after the third round. Once. */
+  private fantasyDraftLookBack(finalRank: number): void {
+    const d = this.data.league.fantasyDraft
+    if (!d || d.lookedBack !== undefined || this.year <= d.year) return
+    d.lookedBack = this.year
+    const n = d.table.length
+    const was = d.table.findIndex((t) => t.teamId === (this.userTeamId as string)) + 1
+    let best: { pick: (typeof d.picks)[number]; points: number } | null = null
+    for (const pick of d.picks) {
+      if (pick.overall <= 3 * n || pick.position === 'G') continue
+      const st = this.totals.get(asPlayerId(pick.playerId))
+      const points = st ? st.goals + st.assists : 0
+      if (points > (best?.points ?? 0)) best = { pick, points }
+    }
+    if (!best || was === 0 || finalRank <= 0) return
+    const later = say(FO_FANTASY_LATER, {
+      team: this.userTeam.name, was: String(was), now: String(finalRank), n: String(n), steal: best.pick.name,
+      stealClub: this.data.teams.get(asTeamId(best.pick.teamId))?.name ?? '', stealAt: String(best.pick.overall), points: String(best.points),
+    })
+    this.pushNews('league', later.headline, later.body, { teamId: this.userTeamId as string, playerId: best.pick.playerId, reach: 'ownClub' })
   }
 
   /** A summer takeover starts after June 1, so no unsigned pick may still carry that date: his rights run to the next
@@ -17303,7 +17434,8 @@ export class Career {
       const div = this.data.teams.get(tid)?.divisionId
       if (div) teamDivision.set(tid, div)
     }
-    return { year: this.year, conferences, standingsOrder: order, teamDivision }
+    const bestOf = this.data.league.careerRules?.series
+    return { year: this.year, conferences, standingsOrder: order, ...(this.data.league.tiers ? { tiers: true } : { teamDivision }), ...(bestOf ? { bestOf } : {}) }
   }
 
   private enterPlayoffs(): void {
@@ -17748,7 +17880,7 @@ export class Career {
       // night it happened, in writeOurSeriesEnd).
       const lastSeries = po.rounds[po.rounds.length - 1]?.series.find((x) => x.highSeedTeamId === this.userTeamId || x.lowSeedTeamId === this.userTeamId)
       this.enterOffseason()
-      if (lastSeries && po.championTeamId !== this.userTeamId) this.askAboutTheExit(champ.name)
+      if (lastSeries && isCupFinal(po, lastSeries) && po.championTeamId !== this.userTeamId) this.askAboutTheExit(champ.name)
     }
     return watched
   }
@@ -17945,7 +18077,8 @@ export class Career {
       players: Object.values(tally?.players ?? {}),
       otGoals: tally?.otGoals ?? [],
       seasonLeaders: leaders,
-      final: s.round === po.rounds.length,
+      final: isCupFinal(po, s),
+      ...(s.round === po.rounds.length && !isCupFinal(po, s) ? { prize: `the ${TIER_NAMES[1]} title` } : {}),
     }
   }
 
@@ -18077,9 +18210,10 @@ export class Career {
     const ours = series.highSeedTeamId === this.userTeamId ? series.highSeedWins : series.lowSeedWins
     const theirs = series.highSeedTeamId === this.userTeamId ? series.lowSeedWins : series.highSeedWins
     const hand = writeHandshake({ won, ourCaptain: this.captainOf(this.userTeamId), theirCaptain: this.captainOf(oppId), oppName: opp.name, games: `${Math.max(ours, theirs)}–${Math.min(ours, theirs)}`, key: series.id }, nr)
-    const isFinal = series.round === po.rounds.length
+    const isFinal = isCupFinal(po, series)
+    const lowerTitle = !isFinal && series.round === po.rounds.length
     const lede = won
-      ? isFinal ? `The ${this.userTeam.name} win the ${titleYear(this.year)} Final ${ours}–${theirs}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
+      ? isFinal ? `The ${this.userTeam.name} win the ${titleYear(this.year)} Final ${ours}–${theirs}.` : lowerTitle ? `The ${this.userTeam.name} win the ${TIER_NAMES[1]} playoffs, ${ours}–${theirs} over the ${opp.name}.` : `The ${this.userTeam.name} take the series ${ours}–${theirs} and advance.${series.round === 1 ? this.clubLogFact('seriesWin') : ''}`
       : `The season ends, ${theirs}–${ours} to the ${opp.name}.`
     const headline = won
       ? (isFinal ? `Champions: ${this.clubShort(this.userTeamId)} beat ${this.clubShort(oppId)} in ${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][ours + theirs] ?? ours + theirs}` : decided?.headline ?? `Series won vs ${opp.abbreviation}`)
@@ -19278,6 +19412,8 @@ export class Career {
             finalRank: userFinalRank,
             n: this.data.league.teams.length,
           })
+          this.fantasyDraftLookBack(userFinalRank)
+          this.announceTierMoves(userFinalRank)
           // E3: the front-office carousel — AI owners judge their GMs on the
           // same night the user's board judges him.
           this.runGmCarousel(sorted)
@@ -19396,8 +19532,9 @@ export class Career {
           // touch each year, premium pricing quietly costs you goodwill.
           const pricingDrift = this.ticketPricing === 'value' ? 2 : this.ticketPricing === 'premium' ? -2 : 0
           const fanDelta = fanInterestDelta({
-            finalRank: userFinalRank,
-            n: this.data.league.teams.length,
+            // Under promotion and relegation the fans measure the club against its own division.
+            finalRank: this.data.league.tiers ? ((userFinalRank - 1) % TIER_SIZE) + 1 : userFinalRank,
+            n: this.data.league.tiers ? TIER_SIZE : this.data.league.teams.length,
             madePlayoffs,
             wonCup,
             rebuilding: this.clubDirection === 'rebuild' || this.boardState.rebuildSanctioned === true,
@@ -21329,7 +21466,7 @@ export class Career {
       day, round, rounds: po.rounds.length, oppId, homeIce, games, clinchScore: clinch,
       ...(conf ? { conferenceName: conf.name } : {}),
     })
-    if (round === po.rounds.length - 1) {
+    if (isCupFinal(po, series)) {
       const cs = connSmythe([...this.playoffLinesAcc.values()], uid)
       const prior = this.recordsState.seasons.filter((a) => a.championTeamId === uid && a.year < this.year).map((a) => a.year)
       setCupFacts(this.office, {
@@ -22600,7 +22737,9 @@ export class Career {
     {
       const fin = this.userTeam.finances
       if (this.baseBudget === 0) this.baseBudget = fin.budget
-      fin.budget = Math.round(this.baseBudget * budgetFactor(this.fanInterest))
+      const next = this.tierMovesNow()
+      const lower = next ? next.down.includes(this.userTeamId) || (tierOf(this.userTeamId) === 1 && !next.up.includes(this.userTeamId)) : tierOf(this.userTeamId) === 1
+      fin.budget = Math.round(this.baseBudget * budgetFactor(this.fanInterest) * (lower ? TIER_TWO_MONEY.budget : 1))
       // G: a budget-floor clause in the GM's contract holds the line.
       const floor = this.cq.money.contract?.clauses.budgetFloor
       if (floor) fin.budget = Math.max(fin.budget, Math.round(this.baseBudget * floor))
@@ -22616,6 +22755,8 @@ export class Career {
     const seasonPlayed = sorted.some((s) => s.gamesPlayed > 0)
 
     const newYear = this.year + 1
+    const moved = this.tierMovesNow()
+    if (moved) this.upcomingSchedule(newYear) // drawn up on the new divisions, before the clubs move
     this.data.league.season.year = newYear
     // Until the phase flips below, the summer's dates must not read a year ahead.
     this.rolloverYearBumped = true
@@ -22660,7 +22801,12 @@ export class Career {
     // Install next season's schedule — the SAME one the summer calendar and
     // schedule screens have been showing since the season ended (one source:
     // upcomingSchedule), Olympic/Nations Cup break included.
-    this.data.league.schedule = structuredClone(this.upcomingSchedule(newYear))
+    if (moved) {
+      for (const [id, seat] of seatsAfter(moved, this.data.teams)) Object.assign(this.data.teams.get(id)!, seat)
+      for (const d of this.data.league.divisions) d.teamIds = this.data.league.teams.filter((id) => this.data.teams.get(id)!.divisionId === d.id)
+      this.data.league.tiers!.history.push({ year: newYear - 1, up: moved.up.map(String), down: moved.down.map(String), winners: moved.winners })
+    }
+    this.data.league.schedule = structuredClone(moved && this.nextSeasonSchedule ? this.nextSeasonSchedule.games : this.upcomingSchedule(newYear))
     this.nextSeasonSchedule = null
     this.data.league.season.standings = this.data.league.teams.map(freshStanding)
     this.refreshMatchDays()
@@ -22838,7 +22984,7 @@ export class Career {
         this.lastSeasonMeta = {
           predictedRank: this.boardState.targetRank,
           actualRank,
-          madePlayoffs: actualRank <= 16,
+          madePlayoffs: this.data.league.tiers ? (actualRank - 1) % TIER_SIZE < 8 : actualRank <= 16,
           wonCup: wonCupLastYear,
         }
       }
@@ -22850,9 +22996,8 @@ export class Career {
         ...(this.boardState.planLog ? { planLog: this.boardState.planLog } : {}),
         ...(this.boardState.lastSeasonPoints !== undefined ? { lastSeasonPoints: this.boardState.lastSeasonPoints } : {}),
       }
-      const boardResult = setSeasonMandate({
-        teamStrengthRank: this.userStrengthRank(),
-        teamsInLeague: this.data.league.teams.length,
+      const boardResult = this.tierMandate(setSeasonMandate({
+        ...this.mandateField(),
         ...(actualRank !== undefined ? { lastYearRank: actualRank } : {}),
         wonCupLastYear,
         rng: this.rngFor(9301),
@@ -22863,7 +23008,7 @@ export class Career {
         // F: the plan he pitched at his interview is the plan he is held to.
         ...(this.cq.pitch && this.cq.pitch.forYear === newYear && this.cq.pitch.teamId === (this.userTeamId as string)
           ? { pitched: this.cq.pitch.mandate as Mandate } : {}),
-      })
+      }))
       // The takeover summer: the owner set this season's bar when he hired the GM,
       // in writing. September does not quietly draw another one.
       const june = seasonPlayed ? null : this.boardState
@@ -31414,7 +31559,7 @@ export class Career {
         maxYears: state.kind === 'freeAgent' ? maxTermFreeAgent() : maxTermOwnClub(),
         maxBonusPct: elc ? ELC_BONUS_MAX_PCT : 30,
         clauseAllowed: clauseOk && !elc,
-        ...(clauseOk ? {} : { clauseReason: `He can't have trade protection until he's free to sign anywhere, at 27 or seven pro seasons.` }),
+        ...(clauseOk ? {} : { clauseReason: !clausesAllowed() ? `This league has no no-trade clauses.` : `He can't have trade protection until he's free to sign anywhere, at 27 or seven pro seasons.` }),
         twoWayCeiling: twoWayCeiling(),
       },
       ...(elc ? { entryLevel: this.entryLevelTermsFor(player, state) } : {}),
@@ -32479,7 +32624,7 @@ export class Career {
    */
   private commitExtension(player: Player, offer: ContractOffer): void {
     const playerId = player.id as string
-    const ntcEligible = player.age >= 27 || player.stats.length >= 7
+    const ntcEligible = clauseEligible(player)
     const pending: PendingExtension = {
       playerId,
       salary: offer.salary,
@@ -35152,7 +35297,7 @@ export class Career {
       .slice(0, 12)
     const strength = ovrs.length ? ovrs.reduce((s, v) => s + v, 0) / ovrs.length : 50
     const market = ((team.arenaCapacity ?? 18000) - 16000) / 200 // ~±10
-    return strength + Math.max(-8, Math.min(10, market))
+    return strength + Math.max(-8, Math.min(10, market)) - 6 * tierOf(teamId)
   }
 
   /**
@@ -35974,6 +36119,9 @@ export class Career {
   /** Next season's ceiling from this one's: the rules edition's, or what the career's own cap rule makes of it. */
   private nextCeiling(cap: number, season: number): number {
     const own = this.data.league.careerRules?.capGrowth
+    const scale = (this.data.league.careerRules?.capSize ?? 100) / 100
+    // A bigger ceiling follows the real one season by season and keeps its size.
+    if (own === undefined && scale !== 1) return Math.round((rolloverCap(Math.round(cap / scale / 100_000) * 100_000, season) * scale) / 100_000) * 100_000
     return own === undefined ? rolloverCap(cap, season) : Math.round((cap * (1 + own / 100)) / 100_000) * 100_000
   }
 
@@ -35984,7 +36132,7 @@ export class Career {
     if (this.data.league.careerRules?.capGrowth === undefined) return real
     let cap = this.leagueCeiling()
     for (let y = this.leagueCeilingSeason() + 1; y <= season; y++) cap = this.nextCeiling(cap, y)
-    return Math.round((real * cap) / editionCapFor(season) / 25_000) * 25_000
+    return Math.round((real * cap) / capScale() / editionCapFor(season) / 25_000) * 25_000
   }
 
   /** The career's own overtime for tied regular-season games, as a sim option (empty = the real one). */
@@ -36528,9 +36676,17 @@ export class Career {
     return this.livePostureFor(teamId, ranks)
   }
 
+  /** A club's place among the clubs it competes with, on the 1-to-32 scale: the best roster in Division Two is a buyer
+   *  there, whatever the sixteen clubs above it have. The plain rank in an ordinary league. */
+  private divisionScaled(ranks: ReadonlyMap<string, number>, teamId: TeamId): number | undefined {
+    const rank = ranks.get(teamId as string)
+    if (rank === undefined || !this.data.league.tiers) return rank
+    return 2 * this.data.league.teams.filter((t) => tierOf(t) === tierOf(teamId) && (ranks.get(t as string) ?? 99) <= rank).length
+  }
+
   private livePostureFor(teamId: TeamId, ranks?: Map<string, number>): LivePosture {
     const teams = this.data.league.teams
-    const strengthRank = (ranks ?? this.strengthRanks()).get(teamId as string) ?? Math.ceil(teams.length / 2)
+    const strengthRank = this.divisionScaled(ranks ?? this.strengthRanks(), teamId) ?? Math.ceil(teams.length / 2)
     const team = this.data.teams.get(teamId)!
     const top6 = team.roster
       .map((id) => this.resolve(id))
@@ -36556,7 +36712,7 @@ export class Career {
     // Florida were "rebuilding" on day one of a takeover and sold 80+ players
     // for futures (playtest 2026-12-14). A real GM with that core buys a
     // goalie. The stance reads the two ranks together.
-    const coreRank = this.skaterCoreRanks().get(teamId as string) ?? strengthRank
+    const coreRank = this.divisionScaled(this.skaterCoreRanks(), teamId) ?? strengthRank
     const windowRank = Math.round((strengthRank + coreRank) / 2)
     return deriveLivePosture({
       coreAge,
@@ -44332,7 +44488,7 @@ export class Career {
     const minConfSize = Math.min(...confs.map((c) => teamIds.filter((t) => confOf.get(t) === c).length))
     const qual = minConfSize >= 12 ? 8 : 4
     const useDivisional =
-      qual === 8 &&
+      !this.data.league.tiers && qual === 8 &&
       confs.every((c) => new Set(teamIds.filter((t) => confOf.get(t) === c).map((t) => divOf.get(t))).size >= 2)
     const field = new Set<string>()
     for (const c of confs) {
@@ -44372,6 +44528,7 @@ export class Career {
       currentRank: Math.max(1, currentRank),
       targetRank: this.boardState.targetRank,
       teamsInLeague: this.data.league.teams.length,
+      ...(this.data.league.tiers ? { division: { rank: Math.max(1, this.boardState.targetRank - TIER_SIZE * tierOf(this.userTeamId)), size: TIER_SIZE } } : {}),
       gamesPlayed,
       // The fans measure the season in GAMES, not in league-wide dates.
       totalGames: this.userGamesScheduled(),
@@ -44429,7 +44586,7 @@ export class Career {
         tenure: this.coachTenure.get(teamId) ?? 0,
         predictedRank: predicted,
         currentRank: i + 1,
-        pointsPct: s.gamesPlayed > 0 ? s.points / (s.gamesPlayed * 2) : 0.5,
+        pointsPct: s.gamesPlayed > 0 ? pointsShare(s.points, s.gamesPlayed) : 0.5,
         gamesPlayed: s.gamesPlayed,
       })
     })
@@ -48329,15 +48486,14 @@ export class Career {
     const leftPlan = this.boardState.plan
     const planLog = [...(this.boardState.planLog ?? []),
       ...(leftPlan ? [{ teamId: leftPlan.teamId, startYear: leftPlan.startYear, endYear: this.year, length: planAllowed(leftPlan), outcome: 'left' as const }] : [])]
-    const boardResult = setSeasonMandate({
-      teamStrengthRank: this.userStrengthRank(),
-      teamsInLeague: this.data.league.teams.length,
+    const boardResult = this.tierMandate(setSeasonMandate({
+      ...this.mandateField(),
       rng: this.rngFor(9301, this.year),
       year: this.year,
       teamId: teamId,
       teamName: newTeam.name,
       ...(pitched ? { pitched } : {}),
-    })
+    }))
     this.boardState = boardResult.state
     if (planLog.length > 0) this.boardState.planLog = planLog
     this.nameOnTheBoard()
@@ -51997,7 +52153,7 @@ ${owner}`, {
         ...(() => {
           const st = this.standings.get(tid)
           if (!st || st.gamesPlayed <= 0) return {}
-          return { gamesPlayed: st.gamesPlayed, pointsPct: st.points / (2 * st.gamesPlayed) }
+          return { gamesPlayed: st.gamesPlayed, pointsPct: pointsShare(st.points, st.gamesPlayed) }
         })(),
       },
     })
@@ -52458,7 +52614,7 @@ ${owner}`, {
     // divisions, qualify the NHL way (top 3 per division + 2 wildcards) so the
     // odds screen agrees with the bracket a mid-division team actually faces.
     const useDivisional =
-      QUAL === 8 &&
+      !this.data.league.tiers && QUAL === 8 &&
       confs.every((c) => new Set(teamIds.filter((t) => confOf.get(t) === c).map((t) => divOf.get(t))).size >= 2)
     /** Teams from one conference that make the playoffs under the current `pts`. */
     const qualifiersInConf = (members: TeamId[]): TeamId[] =>
@@ -52489,7 +52645,7 @@ ${owner}`, {
       let blended = prior
       if (gp > 0) {
         // Points% clamped off the rails so a 4-0 start doesn't imply certainty.
-        const ptsPct = Math.min(0.9, Math.max(0.1, (basePts.get(t) ?? 0) / (2 * gp)))
+        const ptsPct = Math.min(0.9, Math.max(0.1, pointsShare(basePts.get(t) ?? 0, gp)))
         const observed = Math.log(ptsPct / (1 - ptsPct))
         blended = (prior * REGRESSION_GAMES + observed * gp) / (REGRESSION_GAMES + gp)
       }
@@ -52500,6 +52656,7 @@ ${owner}`, {
     // it, 600 coin-flip seasons collapse onto the prior and the league reads
     // 100%/0% before a puck drops.
     const RATING_SIGMA = 2.5
+    const pays = pointsSystem()
 
     const playoffCount = new Map<TeamId, number>(teamIds.map((t) => [t, 0]))
     const ptsTotal = new Map<TeamId, number>(teamIds.map((t) => [t, 0]))
@@ -52515,11 +52672,11 @@ ${owner}`, {
         const pHome = sig((sh - sa) / RATING_SCALE + HOME_EDGE)
         const otGame = rng.chance(0.23) // ~NHL share of games past regulation
         if (rng.chance(pHome)) {
-          pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + 2)
-          if (otGame) pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + 1)
+          pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + (otGame ? pays.extraWin : pays.win))
+          if (otGame) pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + pays.extraLoss)
         } else {
-          pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + 2)
-          if (otGame) pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + 1)
+          pts.set(g.awayTeamId, (pts.get(g.awayTeamId) ?? 0) + (otGame ? pays.extraWin : pays.win))
+          if (otGame) pts.set(g.homeTeamId, (pts.get(g.homeTeamId) ?? 0) + pays.extraLoss)
         }
       }
       for (const t of teamIds) ptsTotal.set(t, (ptsTotal.get(t) ?? 0) + (pts.get(t) ?? 0))
@@ -52588,7 +52745,7 @@ ${owner}`, {
     const minConfSize = Math.min(...confs.map((c) => teamIds.filter((t) => confOf.get(t) === c).length))
     const qual = minConfSize >= 12 ? 8 : 4
     const useDivisional =
-      qual === 8 &&
+      !this.data.league.tiers && qual === 8 &&
       confs.every((c) => new Set(teamIds.filter((t) => confOf.get(t) === c).map((t) => divOf.get(t))).size >= 2)
     const userConf = confOf.get(user)!
     const members = teamIds.filter((t) => confOf.get(t) === userConf)
@@ -52601,12 +52758,12 @@ ${owner}`, {
 
     // Clinch: user loses every remaining game (and every tie), rivals win out.
     const clinchPts = (t: TeamId): number =>
-      t === user ? basePts.get(t)! - 0.5 : basePts.get(t)! + 2 * gr.get(t)!
+      t === user ? basePts.get(t)! - 0.5 : basePts.get(t)! + pointsPerGame() * gr.get(t)!
     if (userQualifies(clinchPts)) return 'clinched'
 
     // Elimination: user wins every remaining game (and every tie), rivals lose out.
     const elimPts = (t: TeamId): number =>
-      t === user ? basePts.get(t)! + 2 * gr.get(t)! + 0.5 : basePts.get(t)!
+      t === user ? basePts.get(t)! + pointsPerGame() * gr.get(t)! + 0.5 : basePts.get(t)!
     if (!userQualifies(elimPts)) return 'eliminated'
 
     return 'alive'
@@ -56164,7 +56321,8 @@ ${owner}`, {
       let est = 0
       view.revenue.lines = view.revenue.lines.map((l) => {
         // Gate + merch move with the building; broadcast + sponsorship are fixed.
-        const amt = l.source === 'Gate receipts' || l.source === 'Merchandise' ? rebuild(l.source, l.amount) : l.amount
+        const cut = !tierOf(this.userTeamId) ? 1 : l.source === 'Gate receipts' || l.source === 'Merchandise' ? TIER_TWO_MONEY.gate : /broadcast|tv|media/i.test(l.source) ? TIER_TWO_MONEY.broadcast : TIER_TWO_MONEY.sponsors
+        const amt = Math.round((l.source === 'Gate receipts' || l.source === 'Merchandise' ? rebuild(l.source, l.amount) : l.amount) * cut)
         est += amt
         return { source: l.source, amount: amt }
       })
@@ -57333,7 +57491,7 @@ ${owner}`, {
           : s.winnerTeamId
             ? `${this.data.teams.get(s.winnerTeamId)!.abbreviation} win ${Math.max(s.highSeedWins, s.lowSeedWins)}-${Math.min(s.highSeedWins, s.lowSeedWins)}`
             : `${(s.highSeedWins > s.lowSeedWins ? high : low).abbreviation} lead ${Math.max(s.highSeedWins, s.lowSeedWins)}-${Math.min(s.highSeedWins, s.lowSeedWins)}`
-      const conference = s.round < lastRound && high.conferenceId === low.conferenceId ? confName.get(high.conferenceId) : undefined
+      const conference = (po.tiers || s.round < lastRound) && high.conferenceId === low.conferenceId ? confName.get(high.conferenceId) : undefined
       return {
         seriesId: s.id,
         round: s.round,
@@ -59835,14 +59993,13 @@ ${owner}`, {
     if (snapshot.boardState) {
       career.boardState = structuredClone(snapshot.boardState)
     } else {
-      const boardResult = setSeasonMandate({
-        teamStrengthRank: career.userStrengthRank(),
-        teamsInLeague: data.league.teams.length,
+      const boardResult = career.tierMandate(setSeasonMandate({
+        ...career.mandateField(),
         rng: career.rngFor(9301),
         year: career.year,
         teamId: snapshot.userTeamId,
         teamName: data.teams.get(asTeamId(snapshot.userTeamId))?.name ?? 'the team',
-      })
+      }))
       career.boardState = boardResult.state
     }
     if (snapshot.rivalriesState) {

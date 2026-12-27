@@ -10,6 +10,7 @@ import type { PlayerId, Standing, TeamId } from '@domain'
 import { deriveSeed } from '@engine/shared/rng'
 import { mergePlayerStats, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { quickSimGame } from './quickSim'
+import { tierOf } from '@engine/league/tiers'
 
 export interface SeasonSimResult {
   standings: Standing[]
@@ -17,8 +18,8 @@ export interface SeasonSimResult {
   gamesPlayed: number
 }
 
-const WIN_POINTS = 2
-const OTL_POINTS = 1
+/** What the real league pays; a career's own table hands in its own (src/engine/league/customRules.ts). */
+const REAL_POINTS = { win: 2, extraWin: 2, extraLoss: 1 }
 
 function freshStanding(teamId: TeamId): Standing {
   return {
@@ -36,7 +37,8 @@ function freshStanding(teamId: TeamId): Standing {
 
 function applyResult(
   standings: Map<TeamId, Standing>,
-  res: GameOutcome
+  res: GameOutcome,
+  pays: { win: number; extraWin: number; extraLoss: number } = REAL_POINTS,
 ): void {
   const home = standings.get(res.homeTeamId)!
   const away = standings.get(res.awayTeamId)!
@@ -54,21 +56,21 @@ function applyResult(
   const rowWin = res.decidedBy !== 'shootout'
   if (homeWon) {
     home.wins++
-    home.points += WIN_POINTS
+    home.points += extra ? pays.extraWin : pays.win
     if (rowWin) home.regulationOtWins++
     if (extra) {
       away.overtimeLosses++
-      away.points += OTL_POINTS
+      away.points += pays.extraLoss
     } else {
       away.losses++
     }
   } else {
     away.wins++
-    away.points += WIN_POINTS
+    away.points += extra ? pays.extraWin : pays.win
     if (rowWin) away.regulationOtWins++
     if (extra) {
       home.overtimeLosses++
-      home.points += OTL_POINTS
+      home.points += pays.extraLoss
     } else {
       home.losses++
     }
@@ -79,6 +81,9 @@ function applyResult(
  *  goal differential. */
 export function sortStandings(standings: Standing[]): Standing[] {
   return [...standings].sort((a, b) => {
+    // Promotion and relegation: the whole of Division One stands above Division Two (0 for everyone otherwise).
+    const tier = tierOf(a.teamId) - tierOf(b.teamId)
+    if (tier !== 0) return tier
     if (b.points !== a.points) return b.points - a.points
     if (b.regulationOtWins !== a.regulationOtWins) return b.regulationOtWins - a.regulationOtWins
     if (b.wins !== a.wins) return b.wins - a.wins

@@ -31,6 +31,7 @@
 import type { DraftPick, Player, PlayerId, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
+import { capScale, clausesAllowed, waiversOn } from './customRules'
 import {
   askModifierFor, ceilingNow, goalieMarketFor, indexed, leagueMinSalary, maxContract, maxTermFreeAgent, maxTermOwnClub, talentShift, wageIndex,
 } from './economy'
@@ -76,7 +77,7 @@ export const CAP_FLOOR_RATIO = LEAGUE_RULES.capFloorRatio
 /** The floor for a given ceiling, rounded to the nearest $100k.
  *  `capFloorFor(95.5e6) === 70_600_000`, the real 2025-26 lower limit. */
 export const capFloorFor = (salaryCap: number): number =>
-  Math.round((salaryCap * CAP_FLOOR_RATIO) / 100_000) * 100_000
+  Math.round((salaryCap * CAP_FLOOR_RATIO) / capScale() / 100_000) * 100_000
 
 /** Salary floor under the ceiling the fictional league opens at. Prefer
  *  {@link capFloorFor} anywhere a club's own ceiling is in hand. */
@@ -129,13 +130,13 @@ const roundTo25k = (salary: number): number => Math.round(salary / 25_000) * 25_
 /** A one-way veteran must clear waivers to go to the AHL; young/two-way players
  *  are exempt. (Simplified from the NHL's age+games formula.) */
 export function requiresWaivers(player: Player): boolean {
-  return player.contract.twoWay === false && player.age >= 25
+  return waiversOn() && player.contract.twoWay === false && player.age >= 25
 }
 
 /** No-trade protection is earned: he has to be free to sign anywhere, by age or
  *  service, when the deal starts. */
 export function clauseEligible(player: Player): boolean {
-  return player.age >= 27 || player.stats.length >= 7
+  return clausesAllowed() && (player.age >= 27 || player.stats.length >= 7)
 }
 
 /** Seasons until he is unrestricted, on age or service, whichever comes first. */
@@ -526,7 +527,7 @@ function newDeal(player: Player, salary: number, years: number, year: number): P
   // ≥27 or 7+ pro seasons) on a substantial multi-year deal earns an NTC — and a
   // player who already holds one keeps it when he re-signs while still eligible.
   // Young players and cheap/short deals never carry one.
-  const ntcEligible = player.age >= 27 || player.stats.length >= 7
+  const ntcEligible = clauseEligible(player)
   const ntcWorthy = ntcEligible && salary >= indexed(NTC_MIN_SALARY) && years >= NTC_MIN_YEARS
   const keepsExisting = ntcEligible && player.contract.noTradeClause
   return {

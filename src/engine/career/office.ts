@@ -20,6 +20,7 @@ import { OFFICE_COPY, writeCollectible, ordinalOf, gamesIntoCareer, type CopyKey
 import { plural, prosaicList } from '@engine/story/prose'
 import { dayToDateISO } from './views'
 import { seasonLabel } from '@engine/shared/seasonLabel'
+import { pointsShare } from '@engine/league/customRules'
 
 /* ────────────────────────── naming (never hard-coded trademarks) ────────────────────────── */
 
@@ -1033,7 +1034,7 @@ export function officeSeasonEnd(s: OfficeState, w: OfficeWorld, x: OfficeSeasonS
   // farm graduates
   for (const pid of x.ahlPlayers) if (!s.farm.includes(pid)) s.farm.push(pid)
 
-  const ptsPct = x.gamesPlayed > 0 ? x.points / (2 * x.gamesPlayed) : 0
+  const ptsPct = pointsShare(x.points, x.gamesPlayed)
   const rivalSeries = !!s.season.rivalId && s.season.rivalW > s.season.rivalL
   const row = { year: w.year, ptsPct, rank: x.rank, teams: x.teams, playoffs: x.madePlayoffs, divisionWin: x.divisionRank === 1, cup: x.wonCup, promisesMet: s.season.promisesMet, promisesMissed: s.season.promisesMissed, rivalSeries }
   s.history = [...s.history.filter((h) => h.year !== w.year), row]

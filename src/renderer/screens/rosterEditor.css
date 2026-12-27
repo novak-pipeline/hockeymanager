@@ -75,6 +75,9 @@
 .lr-panel { width: min(1080px, calc(100% - 2 * var(--mk-pad-x))); padding: 22px 28px; }
 .lr-intro { margin: 0 0 10px; font-size: 14.5px; line-height: 1.5; color: var(--mk-dim); max-width: 78ch; }
 .lr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 24px; align-items: center; padding: 14px 0; border-top: 1px solid var(--mk-hair); }
+.lr-head { margin: 18px 0 8px; font-size: 19px; font-weight: 800; }
+.lr-head:first-child { margin-top: 0; }
+.lr-sub { padding-left: 20px; }
 .lr-name { font-size: 16px; font-weight: 750; }
 .lr-note { font-size: 13px; line-height: 1.45; color: var(--mk-dim); margin-top: 2px; }
 .lr-row .mk-chip:disabled { opacity: 0.4; cursor: default; }

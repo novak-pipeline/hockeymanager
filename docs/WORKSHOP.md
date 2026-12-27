@@ -227,19 +227,33 @@ Mods screen treat an edited league like any other database.
 
 ## 8. Custom league rules
 
-New Career > League rules. The choices live in `src/data/careerRules.ts`, are written into the league when the career
+New Career > Rules and modes. The choices live in `src/data/careerRules.ts`, are written into the league when the career
 starts (`League.careerRules`) and stay in the save. No choice means no field and the real rules, exactly as before.
 
 | Rule | Real | Other choices | Read by |
 |---|---|---|---|
 | Season length | 82, then 84 | 56, 70, 82 | the schedule at the start and at every rollover (`League.gamesPerSeason`) |
+| Points | 2-2-1 | 3-2-1, 2-2-0 | the table, odds, clinching, and every read of a club's points share (`customRules.ts`) |
+| Playoff series | best of 7 | best of 5 | the bracket, the odds, series notes and labels |
+| Size of the cap | the real one | 20% or 50% higher | every signing and trade; the floor, the minimum and prices stay on the real one |
+| No-trade clauses | yes | none | talks, new deals, extensions; clauses in the database are taken off at the start |
+| Waivers | yes | none | send-downs by every club |
+| Trade deadline | early March | mid-January, late March | deadline day and the calendar |
 | Overtime | 5 min 3-on-3, shootout | 10 min, or 3-on-3 until a goal | both sims, regular season only |
 | Salary cap each summer | the real track | never moves, or up 8% | the rollover; floor, maximum and minimum follow the cap |
 | Longest contract | 8 and 7, then 7 and 6 | 5 and 4, 8 and 7 | every signing, AI clubs included |
 | Draft rounds | 7 | 4, 5 | pick assets, mock drafts, scouts and draft day |
 
 Season length needs the real shape (32 clubs, four divisions of eight); any other league keeps its own. To add a rule,
-first check that both sims, the AI clubs, every view and the rollover read it from one place. These were left out
-because they do not: 3-2-1 standings points, best-of-five series, the size of the playoff field, roster limits, the
-maximum contract's share of the cap, the deadline date, ties. The opening cap was left out because it would be a
-difficulty slider.
+first check that both sims, the AI clubs, every view and the rollover read it from one place. The new readers go
+through `src/engine/league/customRules.ts`, which the Career installs at every start and load.
+
+Left out, because the sim would not honour them everywhere:
+
+- **Roster limits.** 23 and 26 are written into about forty places (call-ups, camp, AI signings).
+- **Size of the playoff field.** Seeds, odds and clinching assume eight a conference.
+- **No cap at all.** The largest contract, the floor and offer sheets are shares of the cap. 50% higher rarely binds.
+- **A lower cap.** Clubs would open over it.
+- **No trade deadline.** Deadline day is an event in the calendar.
+- **Ties, or straight to a shootout.** Every result in the game has a winner, and overtime goals are part of the stats.
+- **The draft lottery.** It was being rewritten when these rules were added.

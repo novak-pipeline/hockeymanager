@@ -71,6 +71,8 @@ export function ClubPickerScreen(props: {
   /** First-season mentor (docs/MENTOR.md): the assistant GM's notes through year one. */
   mentor?: boolean
   setMentor?: (on: boolean) => void
+  /** The clubs will be drafted from one pool: nothing about today's rosters says what the job is. */
+  fantasy?: boolean
 }): JSX.Element {
   const [stage, setStage] = useState<'browse' | 'contract'>('browse')
   const [query, setQuery] = useState('')
@@ -109,6 +111,7 @@ export function ClubPickerScreen(props: {
         rank={rankOf.get(club.teamId) ?? total}
         total={total}
         busy={props.busy}
+        fantasy={props.fantasy === true}
         mentor={props.mentor ?? true}
         {...(props.setMentor ? { setMentor: props.setMentor } : {})}
         onSign={(boardCanFire, ironman) => props.onPick(club, { boardCanFire, ironman })}
@@ -130,6 +133,7 @@ export function ClubPickerScreen(props: {
       query={query}
       setQuery={setQuery}
       busy={props.busy}
+      fantasy={props.fantasy === true}
       onSelect={setSelected}
       onChoose={(t) => { setSelected(t.teamId); setStage('contract') }}
       onBack={props.onBack}
@@ -148,6 +152,7 @@ function BrowseStep(props: {
   setConf: (c: string) => void
   query: string
   setQuery: (q: string) => void
+  fantasy: boolean
   busy: boolean
   onSelect: (id: string) => void
   onChoose: (t: TeamInfo) => void
@@ -229,7 +234,7 @@ function BrowseStep(props: {
                   <ClubCrest name={t.name} abbr={t.abbreviation} colors={t.colors} identity={t.identity} size={dense ? 34 : 48} />
                   <span className="nc-club-name">{t.name}</span>
                   <span className="nc-club-meta">{t.division || t.city}</span>
-                  <span className={`nc-club-proj s-${s.key}`}>{ordinal(r)}</span>
+                  {!props.fantasy && <span className={`nc-club-proj s-${s.key}`}>{ordinal(r)}</span>}
                 </button>
               )
             })}
@@ -254,24 +259,24 @@ function BrowseStep(props: {
                   <div className="nc-brief-place">
                     {club.city}{club.division ? ` · ${t('picker.division', { division: club.division })}` : ''}
                   </div>
-                  <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>
+                  {!props.fantasy && <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>}
                 </div>
               </div>
-              <p className="nc-brief-text">{sit.brief}</p>
+              <p className="nc-brief-text">{props.fantasy ? t('fd.pickerNote') : sit.brief}</p>
               {club.identity && (
                 <div className="nc-kits" aria-label="Sweaters">
                   <KitTrio identity={club.identity} palette={club.colors} abbr={club.abbreviation} size={58} />
                 </div>
               )}
-              <div className="nc-meter">
+              {!props.fantasy && <div className="nc-meter">
                 <div className="nc-meter-label"><span>{t('picker.projection')}</span><strong>{t('picker.rankOf', { rank: ordinal(rank), total })}</strong></div>
                 <div className="nc-proj-strip" aria-hidden>
                   {Array.from({ length: total }, (_, i) => (
                     <i key={i} className={`s-${situation(i + 1, total).key}${i + 1 === rank ? ' on' : ''}`} />
                   ))}
                 </div>
-              </div>
-              {club.payroll !== undefined && club.salaryCap ? (
+              </div>}
+              {!props.fantasy && club.payroll !== undefined && club.salaryCap ? (
                 <div className="nc-meter">
                   <div className="nc-meter-label">
                     <span>{t('picker.capSpace')}</span>
@@ -284,9 +289,9 @@ function BrowseStep(props: {
                 </div>
               ) : null}
               <dl className="nc-facts">
-                {club.topSkater && <Fact label={t('picker.bestSkater')} value={`${club.topSkater.name}, ${POS[club.topSkater.position] ?? club.topSkater.position}`} />}
-                {club.starterGoalie && <Fact label={t('picker.startingGoalie')} value={club.starterGoalie.name} />}
-                {club.avgAge !== undefined && <Fact label={t('picker.avgAge')} value={club.avgAge.toLocaleString(localeOf(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} />}
+                {!props.fantasy && club.topSkater && <Fact label={t('picker.bestSkater')} value={`${club.topSkater.name}, ${POS[club.topSkater.position] ?? club.topSkater.position}`} />}
+                {!props.fantasy && club.starterGoalie && <Fact label={t('picker.startingGoalie')} value={club.starterGoalie.name} />}
+                {!props.fantasy && club.avgAge !== undefined && <Fact label={t('picker.avgAge')} value={club.avgAge.toLocaleString(localeOf(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} />}
                 {club.arena && (
                   <Fact label={t('picker.homeRink')} value={club.arenaCapacity ? `${club.arena} (${club.arenaCapacity.toLocaleString(localeOf())})` : club.arena} />
                 )}
@@ -322,6 +327,7 @@ function ContractStep(props: {
   rank: number
   total: number
   busy: boolean
+  fantasy: boolean
   mentor: boolean
   setMentor?: (on: boolean) => void
   onSign: (boardCanFire: boolean, ironman: boolean) => void
@@ -371,7 +377,7 @@ function ContractStep(props: {
             <div><dt>{t('contract.position')}</dt><dd>{t('contract.gm')}</dd></div>
             <div><dt>{t('contract.reportsTo')}</dt><dd>{t('contract.board')}</dd></div>
             <div><dt>{t('contract.starts')}</dt><dd>{t('contract.startsWhen')}</dd></div>
-            <div><dt>{t('picker.projection')}</dt><dd>{t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>
+            {!props.fantasy && <div><dt>{t('picker.projection')}</dt><dd>{t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>}
             <div>
               <dt>{t('contract.canFire')}</dt>
               <dd>
@@ -379,11 +385,11 @@ function ContractStep(props: {
                 <button className={`mk-chip${!canFire ? ' on' : ''}`} onClick={() => setCanFire(false)} disabled={props.busy} data-nav>{t('contract.off')}</button>
               </dd>
             </div>
-            <div><dt>{t('picker.capSpace')}</dt><dd>{space === null ? '—' : fmtMoney(space)}</dd></div>
+            {!props.fantasy && <div><dt>{t('picker.capSpace')}</dt><dd>{space === null ? '—' : fmtMoney(space)}</dd></div>}
             <div>
               <dt>{t('contract.inherit')}</dt>
               <dd>
-                {[club.topSkater?.name, club.starterGoalie?.name ? t('contract.inGoal', { name: club.starterGoalie.name }) : null]
+                {props.fantasy ? t('fd.inherit') : [club.topSkater?.name, club.starterGoalie?.name ? t('contract.inGoal', { name: club.starterGoalie.name }) : null]
                   .filter(Boolean).join(', ') || t('contract.asItStands')}
               </dd>
             </div>
@@ -400,8 +406,8 @@ function ContractStep(props: {
           </dl>
 
           <section className="nc-mandate">
-            <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>
-            <p>{sit.brief}</p>
+            {!props.fantasy && <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>}
+            <p>{props.fantasy ? t('fd.pickerNote') : sit.brief}</p>
           </section>
 
           {props.setMentor && (

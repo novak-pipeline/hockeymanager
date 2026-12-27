@@ -95,6 +95,8 @@ export interface MentorFacts {
   inPlayoffs: boolean
   /** Series wins it takes to lift the Cup (rounds × 4), when the bracket is set. */
   cupWins?: number
+  /** Games in a full playoff series; left out, seven. */
+  bestOf?: number
   /** The playoffs are on and the user's club is not in them (missed or out). */
   outOfPlayoffs: boolean
   /** An off-ice storyline has reached the desk (storylines.ts). */
@@ -298,7 +300,7 @@ export const MENTOR_TIPS: readonly MentorTipDef[] = [
     stillTrue: (f) => f.phase === 'playoffs',
     title: () => `The second season`,
     body: (f) =>
-      `We're in. ${f.cupWins ? `${f.cupWins} wins for the Cup, best of seven every round, ` : 'Best of seven every round, '}and the bracket doesn't reseed. ` +
+      `We're in. ${f.cupWins ? `${f.cupWins} wins for the Cup, best of ${f.bestOf === 5 ? 'five' : 'seven'} every round, ` : 'Best of seven every round, '}and the bracket doesn't reseed. ` +
       `${f.coachName} shortens the bench this time of year. If you want a man in or out, the lines are still yours.`,
     showMe: () => ({ screen: 'playoffs', label: 'Open the bracket' }),
   },

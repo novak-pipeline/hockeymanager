@@ -122,6 +122,9 @@ export interface League {
   gamesPerSeason?: number
   conferences: Conference[]
   divisions: Division[]
+  /** Promotion and relegation (src/engine/league/tiers.ts): the two conferences are divisions, one above the other.
+   *  Only in a career that chose it. Optional/additive. */
+  tiers?: import('@engine/league/tiers').LeagueTiers
   teams: TeamId[]
   /** All players, including free agents and prospects. */
   players: PlayerId[]
@@ -204,4 +207,6 @@ export interface League {
   ownContractRules?: { minSalary?: number; maxTermOwnClub?: number; maxTermFreeAgent?: number }
   /** The league rules chosen when the career started (src/data/careerRules.ts). Absent = the real rules. Optional/additive. */
   careerRules?: import('@data/careerRules').CareerRules
+  /** The career opened with a fantasy draft (engine/league/fantasyDraft.ts): who went where. Optional/additive. */
+  fantasyDraft?: import('@engine/league/fantasyDraft').FantasyRecord
 }
