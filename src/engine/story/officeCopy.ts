@@ -150,6 +150,32 @@ export const OFFICE_COPY = {
       { id: 'br-e', text: 'The {trophy}, {season}.' },
     ],
   },
+  tierFirst: {
+    plaque: 'First in {division} · {season}',
+    cards: [
+      { id: 'tf-a', needs: ['record', 'pointsAhead', 'second'], text: '{teamName} finished top of {division} at {record}, {pointsAheadText} clear of {second}.' },
+      { id: 'tf-b', needs: ['points', 'topScorer', 'topPoints'], text: '{points} points, the most in {division}. {topScorer} led the club with {topPoints}.' },
+      { id: 'tf-c', needs: ['record', 'second'], text: 'Sixteen clubs in {division}, and {teamName} came first at {record}. {second} finished second.' },
+      { id: 'tf-d', text: 'Top of {division}, {season}.' },
+    ],
+  },
+  tierTitle: {
+    plaque: 'Division Two playoff winners · {season}',
+    cards: [
+      { id: 'tt-a', needs: ['opp', 'series'], text: '{teamName} beat {opp} {series} in the Division Two final. The winner goes up.' },
+      { id: 'tt-b', needs: ['opp', 'clinchScore'], text: '{clinchScore} against {opp} in the last game, {season}. {teamName} won the Division Two playoffs and a place in Division One.' },
+      { id: 'tt-c', needs: ['opp', 'games'], text: '{opp} made {teamName} play {games} games for it. The prize was Division One.' },
+      { id: 'tt-d', text: 'Division Two playoff winners, {season}.' },
+    ],
+  },
+  tierFinalist: {
+    plaque: 'Division One finalists · {season}',
+    cards: [
+      { id: 'tn-a', needs: ['opp', 'series'], text: '{teamName} beat {opp} {series} in the semifinal and played for the championship.' },
+      { id: 'tn-b', needs: ['opp', 'clinchScore'], text: 'The semifinal, {season}: {opp} out, {clinchScore} in the last game.' },
+      { id: 'tn-c', text: 'Division One finalists, {season}.' },
+    ],
+  },
   conferenceTitle: {
     plaque: '{conference} champions · {season}',
     cards: [

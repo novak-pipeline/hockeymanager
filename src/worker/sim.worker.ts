@@ -136,6 +136,12 @@ function handle(req: WorkerRequest): WorkerResponse {
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
+    case 'previewRules': {
+      if (!pendingData) throw new Error('no league generated; call newLeague first')
+      const data = freshSummerLeague()
+      applyCareerRules(data, req.rules)
+      return { id: req.id, type: 'teamList', teams: buildTeamList(data) }
+    }
     case 'fantasyStart': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
       const data = freshSummerLeague()

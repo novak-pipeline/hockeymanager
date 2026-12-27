@@ -313,6 +313,8 @@ export type WorkerRequestBody =
       rules?: import('@data/careerRules').CareerRules
       /** Take the clubs as the finished fantasy draft left them (fantasyStart first). Additive. */
       fantasy?: boolean }
+  /** The clubs of the league just built, as these rules leave them (who starts in which division). Additive. */
+  | { type: 'previewRules'; rules: import('@data/careerRules').CareerRules }
   /** Open a fantasy draft on the league just built: every man in one pool, the GM's club as named. Additive. */
   | { type: 'fantasyStart'; teamId: string; settings: import('@engine/league/fantasyDraft').FantasySettings; rules?: import('@data/careerRules').CareerRules
       /** Take up a draft that was left. Additive. */

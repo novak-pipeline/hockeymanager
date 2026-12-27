@@ -780,6 +780,10 @@ export interface DashboardView {
     abbreviation: string
     rank: number
     conferenceRank: number
+    /** Promotion and relegation: conferenceRank is his place in a division of sixteen. Optional/additive. */
+    twoDivisions?: boolean
+    /** Two divisions: the place of the first club in `divisionStandings`, which holds the eight around him. */
+    firstShown?: number
     standing: StandingRowView
   }
   nextGame: NextGameView | null
@@ -4736,6 +4740,9 @@ export interface CareerSnapshot {
     queuedArrival?: string
     /** Season in which the affiliate's playoff trip was already offered. */
     farmTripYear?: number | null
+    /** Promotion and relegation: the seasons the GM's own move, and the eve of the last night, were told. */
+    tierTold?: number
+    tierEve?: number
     /** Season the GM actually travelled to watch the farm's run. */
     farmTripAttended?: number | null
     /** Last resolved farm bracket (E1). */
@@ -7156,6 +7163,8 @@ export interface LeagueLeadersView {
   savePct: LeagueLeaderEntry[]
   goalsAgainstAvg: LeagueLeaderEntry[]
   wins: LeagueLeaderEntry[]
+  /** Promotion and relegation: the division these men play in, the GM's own. Optional/additive. */
+  division?: string
 }
 
 /* ────────────────────────── board (owner expectations) view ────────────────────────── */
@@ -7397,7 +7406,7 @@ export interface ClubSeasonView {
   divRank: number
   points: number
   record: string
-  playoff: 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion'
+  playoff: 'missed' | 'round1' | 'round2' | 'semi' | 'final' | 'champion' | 'lastFour' | 'd2round1' | 'd2semi' | 'd2final' | 'd2title'
   playoffLabel: string
   captainName?: string
 }

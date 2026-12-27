@@ -294,11 +294,16 @@ export function App(): JSX.Element {
   const createLeague = async (): Promise<void> => {
     const list = await buildLeague(selectedModId, seed)
     if (list) {
+      let clubs = list
       if ((rules.games !== undefined || rules.tiers !== undefined) && !canSetGames(list)) {
         toast(t('setup.gamesDropped'))
         setRules(({ games: _games, tiers: _tiers, ...rest }) => rest)
+      } else if (rules.tiers !== undefined && !fantasy && client) {
+        // The picker shows who starts in which division; after a fantasy draft that is not known yet.
+        const res = await client.previewRules(rules)
+        if (res.type === 'teamList') clubs = [...res.teams].sort((a, b) => b.strength - a.strength)
       }
-      setTeams(list)
+      setTeams(clubs)
       setPhase('picking')
     }
   }
@@ -496,6 +501,7 @@ export function App(): JSX.Element {
               mentor={mentor}
               setMentor={setMentor}
               fantasy={fantasy !== null}
+              divisions={rules.tiers !== undefined}
               onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
