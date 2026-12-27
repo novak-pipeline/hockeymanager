@@ -931,6 +931,7 @@ function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMar
     else if (anchor === 'market') props.onMarket()
     else if (anchor === 'staffDeals') nav.navigate('staffDeals')
     else if (anchor === 'gmCareer') nav.navigate('gmCareer')
+    else if (anchor === 'inbox') nav.navigate('inbox')
     else goToSection(anchor)
   }
   return (

@@ -4065,7 +4065,7 @@ export interface OffseasonView {
 
 /** One thing on the offseason desk that is waiting on the GM. */
 export interface OffseasonDecisionView {
-  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff' | 'gmContract'
+  id: 'draft' | 'offerSheets' | 'counters' | 'qualifying' | 'unsigned' | 'rights' | 'arbitrationSettle' | 'arbitrationAward' | 'roster' | 'staff' | 'gmContract' | 'retiring'
   /** "2 qualifying offers undecided". */
   label: string
   count: number

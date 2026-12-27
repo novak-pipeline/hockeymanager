@@ -602,6 +602,7 @@ import {
   type RetireePlan,
   type RetireeRole,
 } from '@engine/league/retireeJobs'
+import { JOB_ANSWER_POOL, jobAnswer, LEAVING_POOL, leavingWhy, ONE_MORE_POOL, oneMoreYear, type LeavingWhy, type RetireeMind } from '@engine/league/retirementTalk'
 import {
   canClaimFirstGoal,
   DEBUT_PLAUSIBLE_MAX_AGE,
@@ -7134,6 +7135,7 @@ export class Career {
     if (!player) return { ok: false, message: 'Player not found.' }
 
     // docs/ROLES.md: a player talking over the role you asked him to play.
+    if (interaction.kind === 'retiring') return this.answerRetirement(interaction, player, optionId)
     if (interaction.kind === 'roleChange') return { ok: true, message: this.answerRoleTalk(interaction, player, optionId) }
 
     // A feud scene: the coach's question, answered with a real act.
@@ -18587,6 +18589,7 @@ export class Career {
 
   private openEntryDraft(os: OffseasonState): boolean {
     this.settleExtensionDeadline()
+    this.settleRetirementTalks()
     this.runJuneRights(os)
     this.releaseStagedNews(3)
     delete os.summerBeat
@@ -18647,6 +18650,231 @@ export class Career {
     if (this.resignOffers.length > 0 || this.offerSheets.length > 0 || this.qualifyingOffers.size > 0) return false
     if (this.faPendingOffers.length > 0 || this.pendingTrades.length > 0 || this.tradeOffers.length > 0) return false
     return !this.offerSheetGate() && !this.counterOfferGate()
+  }
+
+  /** Everything that follows when men stop playing: the send-offs, the
+   *  chronicle, the clubs' legends, the Hall's ledger, the room and the cap. */
+  private tellRetirements(retired: PlayerId[], rosterTeamOf: Map<string, TeamId>): void {
+    // One story a man: a long or notable career gets its own send-off here,
+    // the records register (below) tells the rest of the big ones, and only
+    // a man neither of them covered gets the short line.
+    const storied = new Set<string>()
+    for (const id of retired.slice(0, 8)) {
+      const story = this.retirementStoryOf(this.resolve(id))
+      if (!story) continue
+      storied.add(id as string)
+      this.pushNews('league', story.headline, story.body, { playerId: id as string })
+    }
+
+    /* ── World Chronicle: notable retirements are durable history ── */
+    for (const id of retired) {
+      const p = this.data.players.get(id)
+      if (!p) continue
+      const c = this.careerTotalsOf(id)
+      if (overall(p.composites, p.position) < 76 && p.stats.length < 12 && c.points < 450 && c.gamesPlayed < 700) continue
+      const teamId = rosterTeamOf.get(id as string)
+      chronicleEvent(this.chronicle, {
+        year: this.year, day: 0, kind: 'retirement',
+        teamIds: teamId ? [teamId as string] : [],
+        playerIds: [id as string],
+        headline: `${p.name} retires${teamId ? ` (${this.data.teams.get(teamId)?.abbreviation ?? ''})` : ''}`,
+        userInvolved: teamId === this.userTeamId,
+      })
+    }
+
+    /* ── notable retirees → club legends registry ("where are they now") ── */
+    for (const id of retired) {
+      const p = this.data.players.get(id)
+      if (!p) continue
+      const teamId = rosterTeamOf.get(id as string)
+      if (!teamId) continue
+      const ovr = overall(p.composites, p.position)
+      const seasonsPlayed = p.stats.length
+      // Notable = a genuine top player or a long-serving veteran.
+      if (ovr < 78 && seasonsPlayed < 12) continue
+      this.recordLegend(teamId, p, ovr, seasonsPlayed)
+    }
+    /* ── club status: remember which club each man retired from (his last
+     *  line is archived as 'FA' once he is off the roster) ── */
+    for (const id of retired) {
+      const t = rosterTeamOf.get(id as string)
+      const club = t ? this.nhlClubFor(t) : null
+      if (club) this.clubStatus.retiredFrom.push([id as string, club])
+    }
+
+    // A retiree's next job is his own business and the hiring club's: the GM
+    // offers from the profile or the Job Market, AI clubs hire on July 1.
+    const registered = registerRetirements({
+        state: this.recordsState,
+        retirees: retired.map((id) => {
+          const c = this.careerTotalsOf(id)
+          const p = this.resolve(id)
+          return {
+            playerId: id as string,
+            name: p.name,
+            careerGoals: c.goals,
+            careerAssists: c.assists,
+            careerPoints: c.points,
+            careerGames: c.gamesPlayed,
+            ...this.retireeExtras(p),
+          }
+        }),
+        year: this.year,
+      }).newsSeeds.filter((s) => !storied.has(s.playerId as string))
+    this.pushSeeds(registered)
+    for (const s of registered) storied.add(s.playerId as string)
+    for (const id of retired.slice(0, 8)) {
+      if (storied.has(id as string)) continue
+      const p = this.resolve(id)
+      const tot = this.careerTotalsOf(id)
+      const gp = plural(tot.gamesPlayed, 'game')
+      const line = tot.gamesPlayed === 0 ? 'no games in this league' : p.position === 'G' ? gp : `${gp} and ${plural(tot.points, 'point')}`
+      const w = writeBeat({
+        pool: RETIRE_SHORT_POOL, ctx: {}, slots: { name: p.name, age: String(p.age), pos: Career.posWord(p), line },
+        key: `rt|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+      })
+      this.pushNews('league', w?.headline ?? `${p.name} retires`, w?.body ?? `${p.name} hangs up the skates at ${p.age}.`, {
+        // He is off the roster by now, so whose man he was is read from where he was.
+        playerId: id as string, ...(rosterTeamOf.get(id as string) === this.userTeamId ? {} : { digest: true as const }),
+      })
+    }
+    for (const id of retired) {
+      this.lockerDeparture(rosterTeamOf.get(id as string) ?? null, id)
+    }
+    this.chargeRetiredContracts(retired, rosterTeamOf)
+  }
+
+  /** One of the GM's own regulars, with a career behind him, tells him before he tells the league. */
+  private tellsUsFirst(p: Player): boolean {
+    return this.boardState.firedAtYear === null && !this.gmRetiredState && this.userTeam.roster.includes(p.id) &&
+      this.careerTotalsOf(p.id).gamesPlayed >= RETIREE_MIN_GAMES
+  }
+
+  /** Men who have told the GM they are finished and are waiting for his answer. */
+  private retiringTalks(): PlayerInteraction[] {
+    return this.interactions.filter((i) => i.kind === 'retiring' && i.status === 'open')
+  }
+  private hasToldUsHeIsDone(id: string): boolean {
+    return this.interactions.some((i) => i.kind === 'retiring' && i.status === 'open' && i.playerId === id)
+  }
+
+  private openRetirementTalks(ids: PlayerId[]): void {
+    for (const id of ids) {
+      const p = this.resolve(id)
+      const c = this.careerTotalsOf(id)
+      const games = this.gp.get(id) ?? 0
+      const why = this.leavingWhyOf(p)
+      const here = this.gamesForUs(p) + games
+      const message = renderStable(LEAVING_POOL, { why }, `rtk|${id as string}|${this.year}`, {
+        age: String(p.age), gp: c.gamesPlayed.toLocaleString('en-US'), games: String(games),
+      })
+      const options: PlayerInteraction['options'] = [{ id: 'thank', label: 'Wish him well', tone: 'supportive' }]
+      for (const role of ['assistantCoach', 'scout', 'assistantGM'] as const) {
+        const seat = this.retireeSeatNote(role)
+        if (seat.shutReason) continue
+        const words = Career.roleWords(role)
+        options.push({ id: `job:${role}`, label: `Offer him a job as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}${seat.replaces ? ` (${seat.replaces} makes way)` : ''}`, tone: 'supportive' })
+      }
+      options.push({ id: 'stay', label: 'Ask him for one more year', tone: 'firm' })
+      this.interactions.unshift({
+        id: `rtk-${this.year}-${id as string}`, playerId: id as string, teamId: this.userTeamId as string,
+        year: this.year, day: this.currentDay, kind: 'retiring', severity: 'mild', message, options, status: 'open',
+        // A man of the club comes to the office. The rest pick up the phone.
+        ...(here >= 160 ? { inPerson: true as const } : {}),
+      })
+    }
+  }
+
+  private leavingWhyOf(p: Player): LeavingWhy {
+    return leavingWhy({
+      hurt: p.injuryStatus !== null, wonCup: (this.playoffs?.championTeamId as string | null | undefined) === (this.userTeamId as string),
+      age: p.age, games: this.gp.get(p.id) ?? 0, clubGames: this.seasonLength(),
+    })
+  }
+
+  private retireeMindOf(p: Player): RetireeMind {
+    let word = 0
+    for (const pr of this.playerPromises) if (pr.playerId === (p.id as string)) word += pr.status === 'kept' ? 1 : pr.status === 'broken' ? -1 : 0
+    return {
+      plan: this.retireePlanOf(p), age: p.age, determination: p.personality.determination, ambition: p.personality.ambition,
+      baseline: this.retireeDriveBaseline(), gamesHere: this.gamesForUs(p) + (this.gp.get(p.id) ?? 0), word, morale: p.morale,
+      payShare: p.contract.salary / Math.max(1, this.userTeam.finances.salaryCap),
+      family: new Rng(deriveSeed(this.seed, Career.RETIREE_NS, 7, Career.pidNum(p.id as string))).next(),
+      abroad: p.nationality !== undefined && !/^(CAN|USA|Canada|United States)$/.test(p.nationality),
+    }
+  }
+
+  /** The GM's answer to a man who is stopping (respondToInteraction routes here). */
+  private answerRetirement(i: PlayerInteraction, p: Player, optionId: string): { ok: boolean; message: string } {
+    const roll = (n: number): number => this.rngFor(Career.RETIREE_NS, 8, Career.pidNum(p.id as string), n).next()
+    const mind = this.retireeMindOf(p)
+    const key = `rta|${p.id as string}|${this.year}|${optionId}`
+    const close = (line: string): void => {
+      i.status = 'resolved'; i.chosenOptionId = optionId; i.outcome = line; i.resolvedDay = this.currentDay
+    }
+    if (optionId === 'stay') {
+      const table = this.standings.get(this.userTeamId)?.points ?? 0
+      const above = [...this.standings.values()].filter((s) => s.points > table).length
+      const yes = oneMoreYear(mind, { why: this.leavingWhyOf(p), contender: above < this.data.league.teams.length / 3 }, roll(1))
+      const line = renderStable(ONE_MORE_POOL, yes ? { yes: 'yes', signed: p.contract.yearsRemaining > 0 ? 'yes' : 'no' } : { yes: 'no' }, key, {})
+      if (yes) {
+        close(line)
+        p.morale = Math.min(100, p.morale + 5)
+        this.openResignList()
+        return { ok: true, message: `${p.name}: ${line}` }
+      }
+      i.options = i.options.filter((o) => o.id !== 'stay')
+      i.message = unquoteLine(line)
+      return { ok: true, message: `${p.name}: ${line}` }
+    }
+    if (optionId.startsWith('job:')) {
+      const role = optionId.slice(4) as RetireeRole
+      const no = this.staffBudgetNo(role, this.candidateTerms(this.retireeAsStaff(p, role)).salary)
+      if (no) return { ok: false, message: no }
+      const a = jobAnswer(mind, role, roll(role === 'assistantCoach' ? 2 : role === 'scout' ? 3 : 4))
+      const an = (r: RetireeRole): string => { const w = Career.roleWords(r); return `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}` }
+      const rather = mind.plan.roles.find((r) => r !== 'headCoach' && r !== role) ?? 'assistantCoach'
+      const line = renderStable(JOB_ANSWER_POOL, { yes: a.yes ? 'yes' : 'no', why: a.why }, key, { job: an(role), rather: an(rather) })
+      if (a.yes) {
+        close(line)
+        this.finishRetirement(p)
+        const hired = this.hireRetiree(p.id as string, role, undefined, undefined, true)
+        return { ok: true, message: hired.ok ? `${p.name}: ${line}` : `${p.name}: ${line} ${hired.message}` }
+      }
+      // The wrong job leaves the right one to offer. Any other no is a no to all of them.
+      i.options = i.options.filter((o) => (a.why === 'role' ? o.id !== optionId : !o.id.startsWith('job:')))
+      i.message = unquoteLine(line)
+      return { ok: true, message: `${p.name}: ${line}` }
+    }
+    const line = `You shook ${p.name}'s hand and wished him well.`
+    close(line)
+    const lr = this.lockerRooms.get(this.userTeamId)
+    if (lr) lr.roomMorale = Math.min(100, lr.roomMorale + 1)
+    this.finishRetirement(p)
+    return { ok: true, message: line }
+  }
+
+  /** He is retired now, and the league hears it. */
+  private finishRetirement(p: Player): void {
+    if (p.retiredYear !== undefined) return
+    const uid = this.userTeamId
+    p.retiredYear = this.year
+    this.userTeam.roster = this.userTeam.roster.filter((id) => id !== p.id)
+    this.tellRetirements([p.id], new Map([[p.id as string, uid]]))
+    this.resignStatus.delete(p.id)
+    repairLines(this.userTeam, this.data.players)
+  }
+
+  /** Nobody answered him, and the draft is here: he retires as he said he would. */
+  private settleRetirementTalks(): void {
+    for (const i of this.retiringTalks()) {
+      const p = this.data.players.get(asPlayerId(i.playerId))
+      i.status = 'resolved'
+      i.chosenOptionId = 'ignored'
+      i.resolvedDay = this.currentDay
+      i.outcome = `${p?.name ?? 'He'} waited to hear from you, then told the league himself.`
+      if (p && this.userTeam.roster.includes(p.id)) this.finishRetirement(p)
+    }
   }
 
   private advanceOffseasonInner(): boolean {
@@ -19056,7 +19284,9 @@ export class Career {
           // 39-year-old who just put up points and played 70 games plays on.
           form: (p) => this.retirementForm(p, offseasonWorldStrength),
           stayingOn: extensionsStarting,
+          hold: (p) => this.tellsUsFirst(p),
         })
+        this.openRetirementTalks(retired.held)
         for (const seed of dev.newsSeeds) {
           const p = this.resolve(seed.playerId)
           // (told after the retirements: a man who has just finished has no ice time to wonder about)
@@ -19071,92 +19301,7 @@ export class Career {
           })
           if (w) this.pushNews(seed.kind === 'breakout' || seed.kind === 'confidenceBoost' ? 'milestone' : 'league', w.headline, w.body, { playerId: seed.playerId as string })
         }
-        // One story a man: a long or notable career gets its own send-off here,
-        // the records register (below) tells the rest of the big ones, and only
-        // a man neither of them covered gets the short line.
-        const storied = new Set<string>()
-        for (const id of retired.retired.slice(0, 8)) {
-          const story = this.retirementStoryOf(this.resolve(id))
-          if (!story) continue
-          storied.add(id as string)
-          this.pushNews('league', story.headline, story.body, { playerId: id as string })
-        }
-
-        /* ── World Chronicle: notable retirements are durable history ── */
-        for (const id of retired.retired) {
-          const p = this.data.players.get(id)
-          if (!p) continue
-          const c = this.careerTotalsOf(id)
-          if (overall(p.composites, p.position) < 76 && p.stats.length < 12 && c.points < 450 && c.gamesPlayed < 700) continue
-          const teamId = rosterTeamOf.get(id as string)
-          chronicleEvent(this.chronicle, {
-            year: this.year, day: 0, kind: 'retirement',
-            teamIds: teamId ? [teamId as string] : [],
-            playerIds: [id as string],
-            headline: `${p.name} retires${teamId ? ` (${this.data.teams.get(teamId)?.abbreviation ?? ''})` : ''}`,
-            userInvolved: teamId === this.userTeamId,
-          })
-        }
-
-        /* ── notable retirees → club legends registry ("where are they now") ── */
-        for (const id of retired.retired) {
-          const p = this.data.players.get(id)
-          if (!p) continue
-          const teamId = rosterTeamOf.get(id as string)
-          if (!teamId) continue
-          const ovr = overall(p.composites, p.position)
-          const seasonsPlayed = p.stats.length
-          // Notable = a genuine top player or a long-serving veteran.
-          if (ovr < 78 && seasonsPlayed < 12) continue
-          this.recordLegend(teamId, p, ovr, seasonsPlayed)
-        }
-        /* ── club status: remember which club each man retired from (his last
-         *  line is archived as 'FA' once he is off the roster) ── */
-        for (const id of retired.retired) {
-          const t = rosterTeamOf.get(id as string)
-          const club = t ? this.nhlClubFor(t) : null
-          if (club) this.clubStatus.retiredFrom.push([id as string, club])
-        }
-
-        // A retiree's next job is his own business and the hiring club's: the GM
-        // offers from the profile or the Job Market, AI clubs hire on July 1.
-        const registered = registerRetirements({
-            state: this.recordsState,
-            retirees: retired.retired.map((id) => {
-              const c = this.careerTotalsOf(id)
-              const p = this.resolve(id)
-              return {
-                playerId: id as string,
-                name: p.name,
-                careerGoals: c.goals,
-                careerAssists: c.assists,
-                careerPoints: c.points,
-                careerGames: c.gamesPlayed,
-                ...this.retireeExtras(p),
-              }
-            }),
-            year: this.year,
-          }).newsSeeds.filter((s) => !storied.has(s.playerId as string))
-        this.pushSeeds(registered)
-        for (const s of registered) storied.add(s.playerId as string)
-        for (const id of retired.retired.slice(0, 8)) {
-          if (storied.has(id as string)) continue
-          const p = this.resolve(id)
-          const tot = this.careerTotalsOf(id)
-          const gp = plural(tot.gamesPlayed, 'game')
-          const line = tot.gamesPlayed === 0 ? 'no games in this league' : p.position === 'G' ? gp : `${gp} and ${plural(tot.points, 'point')}`
-          const w = writeBeat({
-            pool: RETIRE_SHORT_POOL, ctx: {}, slots: { name: p.name, age: String(p.age), pos: Career.posWord(p), line },
-            key: `rt|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
-          })
-          this.pushNews('league', w?.headline ?? `${p.name} retires`, w?.body ?? `${p.name} hangs up the skates at ${p.age}.`, {
-            playerId: id as string, ...(this.ownOrgIds().has(id as string) ? {} : { digest: true as const }),
-          })
-        }
-        for (const id of retired.retired) {
-          this.lockerDeparture(rosterTeamOf.get(id as string) ?? null, id)
-        }
-        this.chargeRetiredContracts(retired.retired, rosterTeamOf)
+        this.tellRetirements(retired.retired, rosterTeamOf)
         // Contracts have rolled over: the summer's list of who is up is known,
         // and talks with them stay open from here to July 1.
         this.openResignList()
@@ -23065,6 +23210,7 @@ export class Career {
   }
 
   releasePlayer(playerId: string): void {
+    if (this.hasToldUsHeIsDone(playerId)) throw new Error('He has told you he is retiring. Answer him first.')
     // Living Ledger: cutting an established veteran ripples through his
     // friends in the room — record BEFORE release while he's still resolvable
     // as a roster player. Fringe bodies come and go without a wake.
@@ -27247,7 +27393,7 @@ export class Career {
   /** Everyone in the organisation whose deal is up, big club and farm. An unsigned
    *  pick on the farm's paper has no deal to renew: the prospects desk has him. */
   private orgExpiring(): PlayerId[] {
-    const out = this.userTeam.roster.filter((id) => this.resolve(id).contract.yearsRemaining === 0)
+    const out = this.userTeam.roster.filter((id) => this.resolve(id).contract.yearsRemaining === 0 && !this.hasToldUsHeIsDone(id as string))
     for (const id of this.userFarm?.roster ?? []) {
       const p = this.resolve(id)
       if (p.contract.yearsRemaining === 0 && !this.pickOnPaper(p)) out.push(id)
@@ -31175,6 +31321,7 @@ export class Career {
 
   /** Can talks be held with this player right now, and in what capacity? */
   private negotiationKindFor(playerId: string): NegotiationState['kind'] | null {
+    if (this.hasToldUsHeIsDone(playerId)) return null // he is retiring; talk him out of it first
     // A club can talk to its own men right up to the day their deals end, and to
     // an unsigned pick or a free agent any day of the year (TALKS_CALENDAR). A
     // deal struck in the spring waits for next season: see applySpringDeals.
@@ -33775,6 +33922,7 @@ export class Career {
       const p = this.data.players.get(asPlayerId(id))
       if (!p) return 'One of the players in that deal no longer exists.'
       if (!this.orgHolds(p.id, this.userTeamId)) return `${p.name} is not yours to trade any more.`
+      if (this.hasToldUsHeIsDone(id)) return `${p.name} has told you he is retiring. You can't trade him.`
     }
     for (const id of proposal.receivePlayerIds) {
       const p = this.data.players.get(asPlayerId(id))
@@ -45996,15 +46144,16 @@ export class Career {
 
   /** The GM offers a retired man a job. Only this, and AI clubs in the summer,
    *  ever puts a former player on a staff. */
-  hireRetiree(playerId: string, role: RetireeRole, agreed?: { salary: number; years: number }, replacesId?: string): { ok: boolean; message: string } {
+  hireRetiree(playerId: string, role: RetireeRole, agreed?: { salary: number; years: number }, replacesId?: string, asked = false): { ok: boolean; message: string } {
     const p = this.data.players.get(asPlayerId(playerId))
     if (!p || p.retiredYear === undefined) return { ok: false, message: 'He is not retired.' }
     if (this.retiredAge(p) > RETIREE_MAX_AGE) return { ok: false, message: `${p.name} is past wanting a job in hockey.` }
     if (this.retireeJobIndex().has(playerId)) return { ok: false, message: `${p.name} already has a job in the game.` }
     const plan = this.retireePlanOf(p)
-    if (plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
-    if (!plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
-    if (!this.retireeRolesNow(p, plan).includes(role)) return { ok: false, message: `${p.name} wants to learn the job as an assistant before he runs a bench.` }
+    // `asked`: the GM put it to him the day he stopped, and he said yes (answerRetirement).
+    if (!asked && plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
+    if (!asked && !plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
+    if (!asked && !this.retireeRolesNow(p, plan).includes(role)) return { ok: false, message: `${p.name} wants to learn the job as an assistant before he runs a bench.` }
     const ts = this.getTeamStaff(this.userTeamId as string)
     // The man the GM names makes the room; without one, the club's own rule does.
     const named = replacesId ? this.staffList(ts, role)?.find((m) => m.id === replacesId) : undefined
@@ -47782,6 +47931,7 @@ export class Career {
       // talks were with the old club's people, and the old owner's asks and
       // the old building's mood are not his problem any more.
       this.tradeOffers = []
+      this.settleRetirementTalks()
       this.interactions = []
       this.playerPromises = []
       this.negotiations.clear()
@@ -56556,6 +56706,8 @@ ${owner}`, {
       out.push({ id: 'draft', label: 'The entry draft is on', count: 1, ifLeft: 'Nothing moves until every pick is in', anchor: 'draft' })
     }
     const own = os.stage === 'awards' ? this.liveExtension() : null
+    const leaving = this.retiringTalks().length
+    if (leaving > 0) out.push({ id: 'retiring', label: leaving === 1 ? 'A player is retiring and wants to talk' : 'Players are retiring and want to talk', count: leaving, ifLeft: leaving === 1 ? 'He retires when the draft opens' : 'They retire when the draft opens', anchor: 'inbox' })
     if (own) out.push({ id: 'gmContract', label: 'Your own contract offer', count: 1, ifLeft: this.extensionIfLeft(own).replace(/\.$/, ''), anchor: 'gmCareer' })
     if (os.stage === 'resign') {
       if (this.offerSheets.length > 0) {
@@ -59454,6 +59606,11 @@ ${owner}`, {
 }
 
 /* ── consequences-layer prose helpers ── */
+
+/** A quoted line as the man himself says it, for the card and the phone. */
+function unquoteLine(s: string): string {
+  return s.replace(/^"|"$/g, '')
+}
 
 function capFirst(s: string): string {
   return s ? s[0]!.toUpperCase() + s.slice(1) : s
