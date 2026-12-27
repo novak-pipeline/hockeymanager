@@ -196,8 +196,11 @@ export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
  * puck's own clearance. `outV`: how fast a man who picked it up in there comes out (ft/s).
  */
 export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
-/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`). */
-export const DELAYED_CALL = { on: true, pull: true }
+/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`).
+ * `controlS`: the foul itself often knocks the puck loose beside the man who did it, and his side had it a quarter second later: a touch, not control. The
+ * whistle waits until this long after the foul; a shot by them ends it at once.
+ */
+export const DELAYED_CALL = { on: true, pull: true, controlS: 0.35 }
 /**
  * THE STICK OF THE MAN ON HIM (Max, 2026-12-25; docs/handoff/defending.md). `tryMoving` / `tryStill`: chance a quarter second that a man in reach
  * goes for it, times (`base` + his stick, 0..1). `winK`: how often it comes off, against the old scale (many more tries, about as many pucks
@@ -1878,8 +1881,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       callOffside(s, false)
       return
     }
-    // Delayed penalty: the offending side touched it — whistle.
-    if (delayed && delayed.side === s) {
+    // Delayed penalty: the offending side has it — whistle (in the first moments after the foul the frame loop does it, DELAYED_CALL.controlS).
+    if (delayed && delayed.side === s && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) {
       stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
       return
     }
@@ -2037,6 +2040,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
 
   const shoot = (c: Body, s: Side, oneTimer: boolean, beatGoalie = false, windupS?: number): void => {
+    // (the arm is up against his own side: they had the puck, so it is dead)
+    if (delayed && delayed.side === s) {
+      stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
+      return
+    }
     const opp = oppOf(s)
     const a = s.a
     const from = { x: puck.x, y: puck.y }
@@ -3765,6 +3773,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
+      if (delayed && !pending && deadAt === null && w.carrier && w.control === delayed.side && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) stopPlay(dzDot(delayed.side, puck.y), 'defensive', delayed.side, 'penalty', 'penalty', delayed.side)
       if (deadAt !== null) continue
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).
