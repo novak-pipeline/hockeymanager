@@ -154,6 +154,7 @@ import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
+import { headStart, loadManFace, putFace, type ManFace } from './manFace'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
@@ -2613,7 +2614,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const textures = this.ownerTex!
     const t = goalie && textures.goalie ? textures.goalie : textures.skater
     const kit = team === 'home' ? this.homeKit : this.awayKit
-    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names, this.arenaMirror.level) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit), goalieGear(kit))
+    const m = whole ? wholeGear(whole, gloveColour(kit), helmetFor(kit), kit.gloves, this.owner!.fresh!.template.follow!.names, this.arenaMirror.level, headStart(goalie ? this.owner!.fresh!.goalie : this.owner!.fresh!.template)) : fresh ? newGearMaterial(fresh, gloveColour(kit), helmetFor(kit), kit.gloves) : gearMaterial(t.gearD, t.gearN, gearAccent(kit, goalie), t === textures.goalie, helmetFor(kit), maskColours(kit), goalieGear(kit))
     const skull = bareSkull(this.owner?.fresh?.template)
     if (whole && skull) growHair(m, skull)
     if (goalie && !whole && !fresh && this.classic?.gear) woodenGoalieStick(m)
@@ -4671,6 +4672,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.atlasDirty = true
   }
 
+  /** Where the faces fitted to the invented men's portraits are read (manFace.ts): his id to the start of his files' names. Null = none. */
+  private headUrl: ((id: PlayerId) => string | null) | null = null
+  setHeads(url: ((id: PlayerId) => string | null) | null): void {
+    this.headUrl = url
+    for (const p of this.allPoses()) if (p.playerId) this.wearHead(p, p.playerId)
+  }
+  private wearHead(pose: PlayerPose, id: PlayerId): void {
+    const m = pose.rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, base = this.headUrl?.(id) ?? null
+    // (until it is read he has the general head in his own tone, never another man's face)
+    putFace(gear, null)
+    if (base) void loadManFace(base).then((face: ManFace | null) => { if (pose.playerId === id && this.headUrl?.(id) === base) putFace(gear, face) })
+  }
+
   /**
    * Update the label + jersey slot whenever the player in this slot changes
    * (or on first population). Reuses the existing sprite — no allocation.
@@ -4684,6 +4698,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const info = id ? this.labels[id] : undefined
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     if (id) wearFace(pose.rig, id, resolveSkinTone(id, info))
+    if (id) this.wearHead(pose, id)
     if (id) pose.rig.setBuild(buildOf(id, info))
     if (id) pose.rig.cutStick(seedOf(id))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs

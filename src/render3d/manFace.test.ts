@@ -1,0 +1,55 @@
+import * as THREE from 'three'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FACES_KEPT, FACE_CORNERS, faceUniforms, facesHeld, headStart, loadManFace, putFace, shapeTexture, type FaceUniforms, type ManFace } from './manFace'
+
+const wearer = (from = 0): THREE.Material => { const m = new THREE.MeshStandardMaterial(); m.userData.face = faceUniforms(from); return m }
+const table = (): Uint16Array => Uint16Array.from({ length: FACE_CORNERS * 6 }, (_, i) => i % 60000)
+const face = (): ManFace => ({ tone: 2, skin: [0.5, 0.3, 0.2], iris: [0.1, 0.2, 0.3], hair: { colour: [0.4, 0.2, 0.1], long: 0.7, back: 0.25 }, shape: shapeTexture(table().buffer as ArrayBuffer), picture: new THREE.Texture() })
+const of = (m: THREE.Material): FaceUniforms => m.userData.face as FaceUniforms
+
+describe('a face of his own on the whole skater', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps every corner\'s move and turn where the shader reads them', () => {
+    const from = table(), to = shapeTexture(from.buffer as ArrayBuffer).image.data as unknown as Uint16Array
+    for (const i of [0, 1, 63, 64, 5000, FACE_CORNERS - 1]) {
+      expect([...to.slice(i * 8, i * 8 + 3)]).toEqual([...from.slice(i * 6, i * 6 + 3)])
+      expect([...to.slice(i * 8 + 4, i * 8 + 7)]).toEqual([...from.slice(i * 6 + 3, i * 6 + 6)])
+    }
+  })
+
+  it('refuses a table made for another head', () => {
+    expect(() => shapeTexture(new ArrayBuffer(12))).toThrow()
+  })
+
+  it('goes on one wearer only, and comes off without a trace', () => {
+    const a = wearer(), b = wearer()
+    putFace(a, face())
+    expect(of(a).uMan.value).toBe(1)
+    expect(of(a).uManGrow.value.toArray()).toEqual([0.7, 0.25])
+    expect(of(b).uMan.value).toBe(0)
+    putFace(a, null)
+    expect(of(a).uMan.value).toBe(0)
+    expect(of(a).tManShape.value).toBe(of(b).tManShape.value)
+    expect(() => putFace(undefined, null)).not.toThrow()
+    expect(() => putFace(new THREE.MeshBasicMaterial(), null)).not.toThrow()
+  })
+
+  it('finds the head behind the cloth in the corner list', () => {
+    expect(headStart({ groups: [{ start: 0, group: 'cloth' }, { start: 900, group: 'gear' }] })).toBe(900)
+    expect(headStart(null)).toBe(0)
+  })
+
+  it('a man without files plays with the general head', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('none')))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await loadManFace('nobody')).toBeNull()
+  })
+
+  it('does not hold a whole career of faces', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('none')))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (let i = 0; i < FACES_KEPT * 3; i++) await loadManFace(`man-${i}`)
+    expect(facesHeld()).toBe(FACES_KEPT)
+  })
+})

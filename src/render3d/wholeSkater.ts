@@ -14,6 +14,7 @@ import { sleeveGlsl, type Sleeves } from './sleeves'
 import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { ARENA_MIRROR, noMirror, type ArenaMirror } from './arenaMirror'
 import { SKIN_TONES } from '../domain/skinTone'
+import { FACE_FRAG, FACE_VERT, faceUniforms } from './manFace'
 
 export interface WholeTex { cloth: THREE.Texture; clothN: THREE.Texture; gearD: THREE.Texture; gearN: THREE.Texture; gearR: THREE.Texture; gearM: THREE.Texture }
 export const WHOLE_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif', 'sleeves.bin'].map((f) => `whole_${f}`)
@@ -155,15 +156,17 @@ const GRAIN = `float grainAt(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p +=
 float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(grainAt(i), grainAt(i + vec2(1.0, 0.0)), f.x), mix(grainAt(i + vec2(0.0, 1.0)), grainAt(i + vec2(1.0, 1.0)), f.x), f.y); }`
 
 /** Face, helmet, gloves and skates on one sheet. The mask: R what the club colours, G its accent, B his skin. `lampsUp`: how far the lamps are up that the shell mirrors. */
-export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: number, bones: readonly string[], lampsUp: { value: number } = { value: 1 }): THREE.MeshStandardMaterial {
+export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: number, bones: readonly string[], lampsUp: { value: number } = { value: 1 }, headFrom = 0): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
   const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uGlove, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
-  const asMade = new THREE.Color(SKIN_TONES[3])
+  const asMade = new THREE.Color(SKIN_TONES[3]), face = faceUniforms(headFrom)
+  m.userData.face = face
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM } })
+    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM }, ...face })
     shader.vertexShader = wornVert(shader.vertexShader, bones)
-    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW)
+    shader.vertexShader = swap(swap(swap(shader.vertexShader, '#include <common>', `#include <common>\n${FACE_VERT.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>${FACE_VERT.normal}`), '#include <begin_vertex>', `#include <begin_vertex>${FACE_VERT.move}`)
+    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW + '\n' + FACE_FRAG.pars)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
   float skin = 0.0, snow = 0.0;
   {
@@ -175,7 +178,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     // (the whites of his eyes are nobody's skin)
     float eye = step(vMapUv.y, 0.56) * step(0.5, vMapUv.y);
     skin = k.b * (1.0 - eye) * step(vMapUv.x, 0.5) * step(0.5, vMapUv.y);
-    diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));
+    diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));${FACE_FRAG.colour}
   }`)
     // His shell mirrors the four banks of lamps the men are lit by (rink3dRenderer.ts buildBanks) as broad, sharp-edged
     // shapes that run over its round form. The plain shine of so smooth a shell is a point: on the edges of the vents it
@@ -204,7 +207,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     if (seen > 0.0) {
       float h = grain(g);
       bead = smoothstep(0.8 - 0.12 * vWorn.z, 0.92, grain(vMapUv * 330.0)) * vWorn.z * seen;
-      normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vMapUv) * vec3((h - grain(g + e)) * 0.35, (h - grain(g + e.yx)) * 0.35, 0.0) * seen);
+      normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vMapUv) * vec3((h - grain(g + e)) * 0.35, (h - grain(g + e.yx)) * 0.35, 0.0) * seen * mix(1.0, 0.5, uMan));
     }
   }
   if (glove) {
@@ -224,6 +227,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   if (skate) { material.roughness = clamp(mix(material.roughness * mix(0.75, 1.15, gloveWorn), 0.95, snow), 0.2, 1.0); material.diffuseColor = mix(material.diffuseColor, diffuseColor.rgb, snow); }
   // (a wet face shines broadly on brow, nose and cheeks)
   if (skin > 0.3) material.roughness = clamp(mix(material.roughness, 0.36, 0.75 * vWorn.z * skin) - 0.15 * bead, 0.2, 1.0);
+  if (manEye > 0.5) { material.roughness = 0.08; normal = nonPerturbedNormal; }
   bool shell = vMapUv.x > 0.5 && vMapUv.y > 0.5;
   if (shell) {
     vec3 nx = dFdx(normal), ny = dFdy(normal);
@@ -246,7 +250,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v10'
+  m.customProgramCacheKey = () => 'whole-gear-v11'
   return m
 }
 
