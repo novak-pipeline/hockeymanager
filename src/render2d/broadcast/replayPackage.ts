@@ -47,6 +47,8 @@ export interface ReplayClip {
   side: 1 | -1
   /** A man the camera keeps in frame instead of the puck (a hit: the man hit). */
   subject?: string
+  /** A stick foul: the man who did it (the camera stands beside the two, and closer). */
+  by?: string
   kind: ReplayKind
   /** Scorebug-style label for the clip ("BEHIND THE NET"). */
   angleLabel: string
@@ -105,7 +107,7 @@ export interface PenaltyCall {
   at: number
   player: string
   /** The contact it was given for, when it is on the tape. */
-  foul: { at: number; on: string; pos: { x: number; y: number }; force: number } | null
+  foul: { at: number; on: string; pos: { x: number; y: number }; force: number; /** Done with the stick or the hands: small, so its replay stands closer. */ stick?: true } | null
   /** No cut to the referee before this. */
   cutAt: number
   /** His sign: from (a little before the cut: his arm is up when we get to him), and how long. */
@@ -125,15 +127,18 @@ export function penaltyCalls(stream: GameStream): ReadonlyMap<GameEvent, Penalty
   tl.forEach(({ at, ev }, i) => {
     if (ev.type !== 'penalty') return
     let foul: PenaltyCall['foul'] = null
-    if (ev.fell && ev.drawnBy) foul = { at: ev.fell.playT, on: ev.drawnBy, pos: ev.fell.pos, force: 1 }
+    if (ev.fell && ev.drawnBy) foul = { at: ev.fell.playT, on: ev.drawnBy, pos: ev.fell.pos, force: 1, stick: true }
     else if (HIT_FOULS.has(ev.infraction)) {
       for (let j = i - 1; j >= 0 && tl[j]!.ev.type !== 'faceoff'; j--) {
         const h = tl[j]!.ev
         if (h.type !== 'hit' || h.by !== ev.player || h.on !== ev.drawnBy) continue
-        foul = { at: tl[j]!.at, on: h.on, pos: h.pos, force: h.force ?? 0 }
+        // (`fouled`: it is drawn as a foul, however light the check was)
+        foul = { at: tl[j]!.at, on: h.on, pos: h.pos, force: ev.fouled ? 1 : h.force ?? 0 }
         break
       }
     }
+    // a hook, a slash, a high stick: no hit and no fall in the stream, but the moment is there
+    if (!foul && ev.fouled && ev.drawnBy) foul = { at: ev.fouled.playT, on: ev.drawnBy, pos: ev.fouled.pos, force: 1, stick: true }
     const dropAt = tl.find((x, j) => j > i && x.ev.type === 'faceoff')?.at ?? Infinity
     const hold = Math.max(CALL_BEAT_S, foul ? FOUL_SHOWN_S - (at - foul.at) : 0)
     // (in a short stoppage he starts sooner, so that the man's way to the box keeps its time, 3 s if it can be and never under
@@ -374,7 +379,7 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
     picked.push({
       startAt, whistleAt: c.at, score: 2,
       clip: {
-        from: afterTheDrop(stream, at - 1.6, at), to: at + 1.6, speed: 0.45, angle: 'tight', at, net: sgn(c.foul.pos.x), side: sgn(c.foul.pos.y), subject: c.foul.on,
+        from: afterTheDrop(stream, at - 1.6, at), to: at + 1.6, speed: 0.45, angle: 'tight', at, net: sgn(c.foul.pos.x), side: sgn(c.foul.pos.y), subject: c.foul.on, ...(c.foul.stick ? { by: c.player } : {}),
         kind: 'bigHit', angleLabel: ANGLE_LABEL.tight, who: [c.player, c.foul.on], tag: ev.infraction.toUpperCase(), period: ev.period, t: ev.t,
       },
     })

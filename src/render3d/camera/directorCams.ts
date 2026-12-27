@@ -143,11 +143,13 @@ export function togetherPose(x: number, z: number, side: 1 | -1, s: number): Cam
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
 export function sideDotPose(x: number, z: number, along = 0): CamPose {
   const toward = x === 0 ? 0 : -Math.sign(x)
-  const pz = Math.max(-39, z - 28)
+  // (from inside the near wingers, looking a little past the dot: from 4 ft further back their heads and shoulders stood along the bottom
+  // of the picture, cut off by it, at nearly every second draw)
+  const pz = Math.max(-39, z - 24)
   // (the same ice in the picture at every dot, near boards or far: the centres and the wingers either side of them)
   const out = 9 + along
-  const far = Math.hypot(out, 13.2, z + 1 - pz)
-  return { px: x + toward * out, py: 15, pz, lx: x, ly: 1.8, lz: z + 1, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
+  const far = Math.hypot(out, 13.2, z + 2 - pz)
+  return { px: x + toward * out, py: 15, pz, lx: x, ly: 1.8, lz: z + 2, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
 }
 
 /** The linesman bends over the dot this far on its boards side (faceoffPose.ts LINESMAN.standFt). */

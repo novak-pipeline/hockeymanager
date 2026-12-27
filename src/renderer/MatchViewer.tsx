@@ -156,6 +156,8 @@ function writeReplayPref(v: ReplayPref): void {
 }
 /** With no replay the goal banner stays up until the on-ice goal sequence is over (game time). */
 const REPLAY_AFTER_S = GOAL_SEQ.end + 0.2
+/** A whistle's replay is made ready from this long before it cuts in (game s). */
+const REPLAY_AHEAD_S = 4
 /** How much of the celebration plays before the replay cuts in (game s after the goal; the director's shots end a quarter second later, when the wipe has shut). */
 const GOAL_SHOWN = { plain: 8.35, big: 10.45 } as const
 
@@ -379,7 +381,7 @@ export function MatchViewer(props: {
   const replaySeqRef       = useRef<number>(0)
   // The replay is scheduled on the GAME clock (W2): starts when the live clock
   // reaches startAt, ends when the replay clock reaches replayEndAt.
-  const pendingReplayRef   = useRef<{ goalAbsT: number; startAt: number } | null>(null)
+  const pendingReplayRef   = useRef<{ goalAbsT: number; startAt: number; clips: ReplayClip[] } | null>(null)
   const replayEndAtRef     = useRef<number>(Infinity)
   const bannerUntilRef     = useRef<number>(Infinity)
 
@@ -1001,12 +1003,14 @@ export function MatchViewer(props: {
     }
     const pending = pendingReplayRef.current
     if (pending && replaySkipRef.current && !replayActiveRef.current && currentAbsT >= pending.startAt) {
-      if (!_wiped(`in${pending.goalAbsT}`, goalReplayPackage(game.stream, pending.goalAbsT, { extraAngles: false })[0])) return
-      _startReplay(pending.goalAbsT)
+      if (!_wiped(`in${pending.goalAbsT}`, pending.clips[0])) return
+      _startReplay(pending.clips)
       return
     }
     // A big save or a big hit, once, at the whistle after it (never in live play).
     if (!replayActiveRef.current && !replaySkipRef.current && !ffActiveRef.current && replaysOn(replayPrefRef.current, pendingModeRef.current)) {
+      const soon = stopReplaysRef.current.find((x) => !stopDoneRef.current.has(x.whistleAt) && x.startAt > currentAbsT && x.startAt - currentAbsT < REPLAY_AHEAD_S)
+      if (soon) renderer3dRef.current?.foreseeReplay(soon.clip.at, _replayTerms(soon.clip))
       const sr = stopReplaysRef.current.find((x) => !stopDoneRef.current.has(x.whistleAt) && currentAbsT >= x.startAt && currentAbsT - x.startAt < 2.5)
       if (sr) {
         if (!_wiped(`in${sr.whistleAt}`, sr.clip)) return
@@ -1147,7 +1151,9 @@ export function MatchViewer(props: {
         if (wantReplay) {
           replaySkipRef.current = true
           ++replaySeqRef.current
-          pendingReplayRef.current = { goalAbsT: currentAbsT, startAt: currentAbsT + _celebrationS(currentAbsT) }
+          const clips = _goalClips(currentAbsT)
+          pendingReplayRef.current = { goalAbsT: currentAbsT, startAt: currentAbsT + _celebrationS(currentAbsT), clips }
+          for (const c of clips) renderer3dRef.current?.foreseeReplay(c.at, _replayTerms(c))
         } else if (!replaySkipRef.current) {
           bannerUntilRef.current = currentAbsT + REPLAY_AFTER_S
         }
@@ -1453,10 +1459,12 @@ export function MatchViewer(props: {
   }
 
   /** Cut to the instant replay: hold the live score, rewind to the build-up (then the extra angles). */
-  function _startReplay(goalAbsT: number): void {
+  function _startReplay(clips: ReplayClip[]): void {
     pendingReplayRef.current = null
-    const clips = goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current && _isBig(goalAbsT), high: goalFromEnd(game.stream, goalAbsT) }).slice(0, 2)
     _startSession({ kind: 'goal', clips, i: 0 })
+  }
+  function _goalClips(goalAbsT: number): ReplayClip[] {
+    return goalReplayPackage(game.stream, goalAbsT, { extraAngles: replayAnglesRef.current && _isBig(goalAbsT), high: goalFromEnd(game.stream, goalAbsT) }).slice(0, 2)
   }
 
   /** Hold the live moment and play the session's first clip. */
@@ -1478,6 +1486,13 @@ export function MatchViewer(props: {
     _playClip()
   }
 
+  /** What the replay camera is told of a clip (the same words when it is worked out ahead). */
+  function _replayTerms(clip: ReplayClip): Parameters<Rink3dRenderer['foreseeReplay']>[1] {
+    return clip.angle === 'auto'
+      ? { from: clip.from, ...(clip.fromEnd ? { fromEnd: true } : {}) } // (the build-up, then behind the net through the shot and into the net, without a stop)
+      : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}), ...(clip.by ? { by: clip.by } : {}) }
+  }
+
   function _playClip(): void {
     const s = sessionRef.current
     const r = rendererRef.current
@@ -1486,9 +1501,7 @@ export function MatchViewer(props: {
     if (!s || !clip || !r || dur <= 0) { _endReplay(); return }
     // W3 S7 camera: 'auto' = end-zone high then behind the net; the package's
     // extra angles, a save from behind the net, a hit tight on the man hit
-    const keep = renderer3dRef.current?.setReplay(clip.at, clip.angle === 'auto'
-      ? { from: clip.from, ...(clip.fromEnd ? { fromEnd: true } : {}) } // (the build-up, then behind the net through the shot and into the net, without a stop)
-      : { mode: clip.angle, net: clip.net, side: clip.side, ...(clip.subject ? { subject: clip.subject } : {}) })
+    const keep = renderer3dRef.current?.setReplay(clip.at, _replayTerms(clip))
     const from = Math.max(clip.from, keep?.from ?? 0)
     replayEndAtRef.current = Math.min(clip.to, keep?.to ?? clip.to)
     r.seekFraction(Math.max(0, from) / dur)
@@ -1603,7 +1616,7 @@ export function MatchViewer(props: {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
     const men = Object.values(bctx.players).filter((p) => p.position !== 'G').sort((a, b) => worth(b) - worth(a))
     const of = (side: 'home' | 'away'): string[] => men.filter((p) => p.side === side).map((p) => p.id)
-    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }
+    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.order ? { order: show.order } : {}), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }
   }
 
   /** Skip the open (click or Space): straight to puck drop. */
