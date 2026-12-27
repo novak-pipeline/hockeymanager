@@ -3774,7 +3774,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
-      if (delayed && !pending && deadAt === null && w.carrier && w.control === delayed.side && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) stopPlay(dzDot(delayed.side, puck.y), 'defensive', delayed.side, 'penalty', 'penalty', delayed.side)
+      const against = (delayed as { side: Side } | null)?.side // (the compiler cannot see that the calls above set it)
+      if (against && !pending && deadAt === null && w.carrier && w.control === against && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) stopPlay(dzDot(against, puck.y), 'defensive', against, 'penalty', 'penalty', against)
       if (deadAt !== null) continue
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).
