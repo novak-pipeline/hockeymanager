@@ -26,6 +26,8 @@ describe('after the last game of a series', () => {
       expect(career.getCupNight()).toBeNull()
       ;(career as unknown as Inner).playPlayoffDay(false)
       const night = Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-12-27')))).getCupNight()!
+      // the mail that opens after it is the one about the Cup, and it is in the inbox
+      expect(career.getInbox().items.find((n) => n.id === night.mail)?.category).toBe('playoffs')
       const { game } = night, a = game.after!, cup = a.cup!
       got.add(cup.ours)
       expect(cup.ours === 'won').toBe(a.winner === 'home') // (he is at home tonight)

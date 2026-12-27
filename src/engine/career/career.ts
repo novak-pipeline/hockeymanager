@@ -17613,7 +17613,8 @@ export class Career {
       const cup = this.cupMail(po, champ.id)
       if (this.cupHandshake) cup.body = `${cup.body}\n\n${this.cupHandshake}`
       this.cupHandshake = ''
-      this.pushNews('playoffs', cup.headline || `${champ.name} win the championship`, cup.body, { teamId: champ.id as string, salience: po.championTeamId === this.userTeamId ? 95 : 70 })
+      const mail = this.pushNews('playoffs', cup.headline || `${champ.name} win the championship`, cup.body, { teamId: champ.id as string, salience: po.championTeamId === this.userTeamId ? 95 : 70 })
+      if (this.cupNight) this.cupNight.mail = mail.id
       // World Chronicle: the championship is forever.
       chronicleEvent(this.chronicle, {
         year: this.year,

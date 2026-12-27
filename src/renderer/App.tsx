@@ -1486,7 +1486,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
         {/* The night the Cup was won (or lost), once, when the final was not watched to its end in 3D; then the mail about it. */}
-        <CupNightHost suppressed={!!watched || !!processing} theme={appTheme} onDone={() => navigate('inbox')} />
+        <CupNightHost suppressed={!!watched || !!processing} theme={appTheme} onDone={(mail) => navigate('inbox', mail ? { newsId: mail } : undefined)} />
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
         {savesOpen && (
           <SaveManager
