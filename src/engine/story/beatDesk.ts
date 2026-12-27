@@ -897,7 +897,7 @@ export function buildProspects(c: DeskCtx, list: ProspectLine[]): BeatArticle | 
 /* ═══════════════════════════════ FEATURES ═══════════════════════════════ */
 
 export interface FeatureFacts {
-  feature: 'thanksgiving' | 'holiday' | 'midseason' | 'deadline' | 'push' | 'exit' | 'draft' | 'july1' | 'summer' | 'campOpen' | 'campCuts'
+  feature: 'thanksgiving' | 'holiday' | 'midseason' | 'deadline' | 'push' | 'exit' | 'draft' | 'july1' | 'summer' | 'campOpen' | 'campCuts' | 'relegated' | 'promoted' | 'survived'
   /** Conditions for the pools (inSpot, stance, race, busy …). */
   ctx: ContentCtx
   /** Slots for the pools (rank, gap, record, pts, gp, grade, need, space …). */

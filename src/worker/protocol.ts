@@ -313,8 +313,12 @@ export type WorkerRequestBody =
       rules?: import('@data/careerRules').CareerRules
       /** Take the clubs as the finished fantasy draft left them (fantasyStart first). Additive. */
       fantasy?: boolean }
+  /** The clubs of the league just built, as these rules leave them (who starts in which division). Additive. */
+  | { type: 'previewRules'; rules: import('@data/careerRules').CareerRules }
   /** Open a fantasy draft on the league just built: every man in one pool, the GM's club as named. Additive. */
-  | { type: 'fantasyStart'; teamId: string; settings: import('@engine/league/fantasyDraft').FantasySettings; rules?: import('@data/careerRules').CareerRules }
+  | { type: 'fantasyStart'; teamId: string; settings: import('@engine/league/fantasyDraft').FantasySettings; rules?: import('@data/careerRules').CareerRules
+      /** Take up a draft that was left. Additive. */
+      resume?: import('@engine/league/fantasyDraft').FantasyResume }
   | { type: 'fantasyAct'; act: import('@engine/league/fantasyDraft').FantasyAct }
   /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
   | { type: 'leagueDatabase'; seed: number }

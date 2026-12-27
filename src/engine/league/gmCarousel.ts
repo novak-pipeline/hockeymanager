@@ -39,6 +39,8 @@ export interface GmSeat {
   madePlayoffs: boolean
   /** The club reads as a rebuild (roster shape) — the owner knew what he bought. */
   rebuilding: boolean
+  /** Promotion and relegation. `first` is the first place of the club's division (1 or 17). */
+  tier?: { first: number; name: string; moved?: 'up' | 'down' }
 }
 
 export interface GmDismissal {
@@ -61,11 +63,14 @@ export const GM_MIN_TENURE = 2
  * can never disagree about what counts.
  */
 export function isDisappointingSeason(
-  s: Pick<GmSeat, 'predictedRank' | 'finalRank' | 'madePlayoffs' | 'rebuilding'>,
+  s: Pick<GmSeat, 'predictedRank' | 'finalRank' | 'madePlayoffs' | 'rebuilding' | 'tier'>,
   teamsInLeague: number
 ): boolean {
   const n = Math.max(2, teamsInLeague)
   const slide = s.finalRank - s.predictedRank
+  if (s.tier?.moved === 'up') return false
+  // Going down is a failure unless everyone saw it coming.
+  if (s.tier?.moved === 'down' && s.predictedRank <= 13) return true
   // Well short of the projection: ~a fifth of the league (6 places in 32).
   if (slide >= Math.max(3, Math.round(n * 0.19))) return true
   // Projected into the playoffs comfortably and missed them.
@@ -90,6 +95,8 @@ export function dismissalOdds(seat: GmSeat, teamsInLeague: number): number {
   else if (seat.missStreak === 2) p = 0.45
   else if (seat.missStreak === 1 && seat.tenure >= 5 && basement) p = 0.2
   else if (seat.missStreak === 1 && seat.tenure >= 3 && collapse) p = 0.12
+  // One relegation is a case on its own against a man with a few years in; it adds to any other.
+  if (seat.tier?.moved === 'down') p = p === 0 ? (seat.tenure >= 3 ? 0.18 : 0) : p + 0.1
   if (p === 0) return 0
   // How bad the final season was sharpens the case.
   const slide = Math.max(0, seat.finalRank - seat.predictedRank) / (n - 1)
@@ -149,8 +156,10 @@ const HEADS: ReadonlyArray<(t: string, g: string) => string> = [
 ]
 
 export function buildDismissal(seat: GmSeat, p: number, rng: Rng): GmDismissal {
+  const at = (rank: number): string => ord(Math.max(1, rank - (seat.tier?.first ?? 1) + 1))
   const run =
-    seat.missStreak >= 3
+    seat.tier?.moved === 'down' ? 'and next season is in Division Two'
+    : seat.missStreak >= 3
       ? `a ${seat.missStreak === 3 ? 'third' : `${seat.missStreak}th`} straight season short of what was promised`
       : seat.missStreak === 2
         ? 'a second straight season short of what was promised'
@@ -158,8 +167,8 @@ export function buildDismissal(seat: GmSeat, p: number, rng: Rng): GmDismissal {
   const headline = HEADS[rng.int(HEADS.length)]!(seat.teamName, seat.gmName)
   const body =
     `${seat.teamName} have dismissed general manager ${seat.gmName} after ${seat.tenure} season${seat.tenure === 1 ? '' : 's'} in the job. ` +
-    `Picked ${ord(seat.predictedRank)} in September, the club finished ${ord(seat.finalRank)}` +
-    `${seat.madePlayoffs ? '' : ' and out of the playoffs'} — ${run}. ` +
+    `Picked ${at(seat.predictedRank)} in September, the club finished ${at(seat.finalRank)}${seat.tier ? ` in ${seat.tier.name}` : ''}` +
+    `${seat.madePlayoffs ? '' : ' and out of the playoffs'}${seat.tier?.moved === 'down' ? ', ' : ' — '}${run}. ` +
     `Ownership begins a search for the man who will run the hockey department.`
   return { teamId: seat.teamId, gmName: seat.gmName, headline, body, p }
 }

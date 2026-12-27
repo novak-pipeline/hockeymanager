@@ -70,6 +70,8 @@ function tickerItems(r: ResumeInfo | null, loading: boolean): string[] {
 export function TitleScreen(props: {
   resume: ResumeInfo | null
   saveCount: number
+  /** A fantasy draft left before its career opened. */
+  openDraft?: { team: string; sub: string; onResume: () => void } | null
   /** The saves are still being read: say so, never "no career". */
   savesLoading?: boolean
   busy: boolean
@@ -153,6 +155,7 @@ export function TitleScreen(props: {
           )}
 
           <div className="mt-list">
+            {props.openDraft && <MenuItem label={t('title.draft')} sub={props.openDraft.sub} onClick={props.openDraft.onResume} disabled={props.busy} />}
             {(r || props.savesLoading) && (
               <MenuItem label={t('title.newCareer')} sub={t('title.newCareerSub')} onClick={props.onNewCareer} disabled={props.busy} />
             )}

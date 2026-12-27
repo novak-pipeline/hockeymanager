@@ -43,6 +43,8 @@ export interface CoachSeat {
   newGm?: boolean
   /** He took this bench mid-way through THIS season: never fired again before it ends. */
   hiredThisSeason?: boolean
+  /** Promotion and relegation. `first` is the first place of his division (1 or 17), so the text can give his place in it. */
+  tier?: { first: number; name: string; inDrop?: boolean; moved?: 'up' | 'down' }
 }
 
 export interface CoachFiring {
@@ -78,7 +80,8 @@ export function seatHeat(seat: CoachSeat, teamsInLeague: number): number {
   // A coach in his first month with a club is not the problem yet; a lifer is
   // the easiest change to make.
   const tenureTilt = seat.tenure === 0 ? -0.18 : seat.tenure >= 4 ? 0.10 : 0
-  return Math.max(0, Math.min(1, heat + tenureTilt))
+  // The last three go down, and an owner acts before that rather than after it.
+  return Math.max(0, Math.min(1, heat + tenureTilt + (seat.tier?.inDrop ? 0.2 : 0)))
 }
 
 /**
@@ -149,6 +152,8 @@ export function offseasonFirings(args: {
       if (s.tenure === 0) p *= 0.35 // you do not fire the man you just hired
       // ...unless the man who hired him is gone: a new GM picks his own bench.
       if (s.newGm) p += 0.2
+      if (s.tier?.moved === 'down') p += 0.2
+      if (s.tier?.moved === 'up') p = 0 // nobody fires the man who took them up
       return { seat: s, p: Math.min(0.55, p) }
     })
     .filter((x) => x.p >= 0.10)
@@ -184,6 +189,8 @@ const SUMMER_HEADS: ReadonlyArray<(t: string, c: string) => string> = [
 
 function buildFiring(seat: CoachSeat, window: 'midseason' | 'offseason', rng: Rng): CoachFiring {
   const pace = `${(seat.pointsPct * 100).toFixed(0)}% of available points`
+  const at = (rank: number): string => ord(Math.max(1, rank - (seat.tier?.first ?? 1) + 1))
+  const where = seat.tier ? ` in ${seat.tier.name}` : ''
   const tenureLine =
     seat.tenure === 0
       ? `He does not see the end of his first season behind the bench.`
@@ -199,10 +206,12 @@ function buildFiring(seat: CoachSeat, window: 'midseason' | 'offseason', rng: Rn
   const body =
     window === 'midseason'
       ? `${seat.teamName} have dismissed ${seat.coachName} ${seat.gamesPlayed} games into the season. ` +
-        `Picked ${ord(seat.predictedRank)} in September, they sit ${ord(seat.currentRank)} on ${pace}. ` +
+        `Picked ${at(seat.predictedRank)} in September, they sit ${at(seat.currentRank)}${where} on ${pace}. ` +
+        (seat.tier?.inDrop ? `The last three go down. ` : '') +
         tenureLine
       : `${seat.teamName} will not bring ${seat.coachName} back. ` +
-        `The club was projected ${ord(seat.predictedRank)} and finished ${ord(seat.currentRank)} on ${pace}. ` +
+        `The club was projected ${at(seat.predictedRank)} and finished ${at(seat.currentRank)}${where} on ${pace}. ` +
+        (seat.tier?.moved === 'down' ? `That took them down. ` : '') +
         `${tenureLine} His name joins the market.`
 
   return {

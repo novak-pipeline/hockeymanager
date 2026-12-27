@@ -17,6 +17,7 @@ import { lastNameOf, registerOf, type Stance } from './meetingTakes'
 import type { AskManView } from './staffRoom'
 import { SR_PRESS_DONE_POOL } from './staffRoomLines'
 import * as L from './boardRoomLines'
+import { spokenRank } from '@engine/league/tiers'
 
 /* ────────────────────────── the evidence ────────────────────────── */
 
@@ -66,7 +67,9 @@ export function landedCards(cards: readonly BoardCard[] | undefined, choice: str
   return playedCards(cards, choice).filter((c) => cardLands(c.id, demeanor) && (!fit || c.fits === fit || c.fits === 'both'))
 }
 
-const ord = (n: number): string => {
+/** Every number said here is a club's place. */
+const ord = (place: number): string => {
+  const n = spokenRank(place)
   const v = n % 100
   return `${n}${v >= 11 && v <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
 }
@@ -152,7 +155,7 @@ export const BOARD_YEARS_KEPT = 8
 /** A commitment as the owner quotes it. */
 export function promiseSaid(kind: string, value: number): string {
   switch (kind) {
-    case 'finishAtLeast': return value <= 1 ? 'first overall' : `${ord(value)} or better`
+    case 'finishAtLeast': return value <= 1 ? 'first overall' : spokenRank(value) === 1 ? 'first' : `${ord(value)} or better`
     case 'playoffBerth': return 'the playoffs'
     case 'youthGames': return 'forty games each for two kids'
     case 'shedSalary': return 'the payroll under the cap'
