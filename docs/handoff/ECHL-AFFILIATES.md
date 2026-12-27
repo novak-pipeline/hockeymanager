@@ -28,3 +28,26 @@ see it. So nothing here is a second simulation: a man sent down moves onto that 
 7. **Old saves.** The links are made on loading. The calendar changes at the next season opener.
 
 The GM does not run that club: no lines, no signings, no tactics.
+
+## State, 27 December, held for a free slot
+**Done:** all seven points above, commit 47543037. Both typechecks print nothing. Tests: 1840 passed in data, league, world,
+components and translations; 1344 passed in worker, story and about forty career suites. Two fictional seasons played through:
+nobody on two rosters, every man home each summer. A copy of Max's save loaded, linked all 32 clubs, rolled into the next
+season, sent a goalie down, saved and loaded again.
+
+**Left:**
+- Nobody has looked at the screens. The block and the row button on the Farm tab, the menu, and the club page chip need a
+  look in all three places once the game is closed.
+- The full test set has not been run on this commit.
+- The summer change of partner is tested as a rule only; neither probe summer produced one, so its mail has not been seen.
+- That a sent-down kid really develops better than a scratched one follows from the games he gets; it was not measured.
+- A man down there has to come back to the farm before he can be traded or called up. The AGM's reasons and the menu labels
+  are in English only, like the rest of that page.
+- A save in mid-season keeps its old calendar, so its lower league may already be finished. The new one starts in autumn.
+
+**For Max:** twelve clubs below serve two big clubs. In reality almost nobody shares and two or three big clubs have none.
+Is sharing fine? Also fine as limits: five men, one of them a goalie?
+
+**Next, not started:** the expansion-club mode (Max's yes, 27 December). The old plan is in `docs/HOCKEY-SOUL.md`, "The
+expansion draft: a plan, not built". `docs/WORK-QUEUE.md` line 265 still says to wait until after release; the newer yes
+overrides it. Promotion/relegation is on hold: nothing more on that mode.
