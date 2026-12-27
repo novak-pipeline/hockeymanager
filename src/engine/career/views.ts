@@ -5256,6 +5256,24 @@ export interface CardView {
   /** where he is now, when that is known */
   today?: string
   isNew: boolean
+  /** [what, the day it was printed, today]: only on cards from an earlier season (additive) */
+  since?: Array<[string, string, string]>
+  /** a one of one's own story, a line at a time (additive) */
+  story?: string[]
+}
+
+/** One man of a collection: the card you have of him, or how he can still turn up. */
+export interface CardSlotView {
+  playerId: string
+  name: string
+  pos: string
+  /** what put him in the set */
+  why?: string
+  /** your newest card of him */
+  cardId?: string
+  hint?: string
+  /** no card of him can be printed any more; not needed */
+  gone?: true
 }
 
 export interface CardPackView {
@@ -5281,6 +5299,15 @@ export interface CardMissionView {
   missing: string[]
   done: boolean
   doneLabel?: string
+  /** the men of it, when it is a list of names (additive) */
+  slots?: CardSlotView[]
+  /** a curated set from a real season */
+  curated?: true
+  /** the GM is chasing it / nothing is picked and the printer leans to it */
+  chased?: true
+  lean?: true
+  /** finished, and its pack comes next season */
+  owed?: true
 }
 
 /** Response to 'getCardReport': this career's cards for the All Careers binder. */
@@ -5304,6 +5331,8 @@ export interface CardBinderView {
   careerId?: string
   /** packs earned this season */
   packsThisSeason: number
+  /** card ids on the showcase page, in order (additive) */
+  showcase?: string[]
 }
 
 /* ────────────────────────── The Office (docs/THE-OFFICE.md) — additive ────────────────────────── */

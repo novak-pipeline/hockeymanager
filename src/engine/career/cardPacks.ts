@@ -18,9 +18,10 @@
  *    season's production, awards, milestones, the Hall). Hidden ratings such as potential are never read.
  */
 import { Rng, deriveSeed } from '@engine/shared/rng'
+import { rollChase, type CardSet, type ChasePick, type SetSource } from './cardSets'
 import { stableSeed } from '@engine/story/prose'
 import {
-  baseNote, cupGoalNote, debutNote, draftNote, foilNote, legendNote, packReason, playoffNote, signedNote,
+  baseNote, cupGoalNote, debutNote, draftNote, foilNote, lateNote, legendNote, packReason, playoffNote, signedNote,
   type PackReasonFacts,
 } from '@engine/story/cardCopy'
 
@@ -47,7 +48,7 @@ export const FINISH_RUN: Partial<Record<CardFinish, number>> = { prism: 99, gold
 export const LEGEND_PACK_ODDS = 16
 
 export type PackTheme =
-  | 'opening' | 'draft' | 'playoff' | 'cup' | 'milestone' | 'challenge' | 'awards' | 'wrapped' | 'legends' | 'mission'
+  | 'opening' | 'draft' | 'playoff' | 'cup' | 'milestone' | 'challenge' | 'awards' | 'wrapped' | 'legends' | 'mission' | 'set'
 
 /** One stat line as printed. Goalies carry w/so/sv instead of g/a. */
 export interface CardLine {
@@ -170,6 +171,15 @@ export interface CardState {
   earned: Array<[number, number]>
   /** the price guide the marks were written with; absent = the first one, where a card fell as its man got old */
   guide?: 2
+  /** curated sets, written down as their seasons closed (cardSets.ts); absent = never looked */
+  sets?: CardSet[]
+  /** the set the GM is chasing */
+  chase?: string
+  /** finished sets whose pack has not been paid yet, and packs paid for sets this season */
+  due?: string[]
+  setPaid?: [year: number, packs: number]
+  /** cards on the showcase page, in order */
+  showcase?: string[]
 }
 
 export function emptyCards(year: number, officeSeen = 0): CardState {
@@ -232,6 +242,12 @@ export interface CardWorld {
   stature(pid: string): number
   /** the same, with what of it he keeps for good (absent: it moves freely both ways) */
   standing?(pid: string): CardStanding
+  /** a legend by his id */
+  legend?(pid: string): LegendCandidate | undefined
+  /** what a card printed late says of a man, from one of his seasons (the one asked for when he played in it) */
+  lateFacts?(pid: string, year: number, draft: boolean): { facts: CardFacts; tier: CardTier; y: number } | null
+  /** what the seasons played so far offer a set */
+  sets?: SetSource
   /** his top-league line in one season, if he played */
   seasonLine?(pid: string, year: number): CardLine | undefined
 }
@@ -272,6 +288,15 @@ export function rollFinish(seed: number): { fin: CardFinish; sn?: [number, numbe
     r -= FINISH_ODDS[fin]
   }
   return null
+}
+/** A finish for certain, the four in the same proportions as the open odds. */
+export function sureFinish(seed: number): { fin: CardFinish; sn?: [number, number] } {
+  const rng = new Rng(seed)
+  const all = ['one', 'gold', 'prism', 'holo'] as const
+  let r = rng.next() * all.reduce((a, f) => a + FINISH_ODDS[f], 0)
+  const fin = all.find((f) => (r -= FINISH_ODDS[f]) < 0) ?? 'holo'
+  const run = FINISH_RUN[fin]
+  return run ? { fin, sn: [1 + Math.floor(rng.next() * run), run] } : { fin }
 }
 /** What the card shows: the Cup winner is a one of one by what it is. */
 export function finishOf(c: Pick<Card, 'fin' | 'print'>): CardFinish | undefined { return c.print === 'one' ? 'one' : c.fin }
@@ -324,6 +349,10 @@ export interface PackOrder {
   wanted?: ReadonlySet<string>
   /** Legends pack: the men it was earned for (player id or name); they go in first */
   honour?: readonly string[]
+  /** a set being chased: one or two league places may go to men it still needs */
+  chase?: { odds: number; picks: ChasePick[] } | null
+  /** at least one of the five comes with a rare finish */
+  rare?: boolean
   /** names this pack on every timeline of the career; default: the key */
   slot?: string
 }
@@ -402,9 +431,29 @@ export function grantPack(s: CardState, w: CardWorld, o: PackOrder): SealedPack 
       if (l) add(printLegend(s, w, l, o, false))
     }
   }
+  // the set the GM is chasing (its own seed again)
+  if (o.chase) {
+    for (const c of rollChase(w.seed, o.key, o.chase)) {
+      if (out.length >= PACK_SIZE - 2 || inPack.has(c.pid)) continue
+      const legend = c.how === 'legend' ? w.legend?.(c.pid) : undefined
+      const late = c.how === 'late' ? w.lateFacts?.(c.pid, c.y, c.print === 'draft') : null
+      const facts = c.how === 'today' ? w.facts(c.pid) : null
+      if (legend) add(printLegend(s, w, legend, o, false))
+      else if (late) add(printCard(s, w, { pid: c.pid, tier: late.tier, print: c.print, facts: late.facts, from: o.theme, finKey: o.key, y: late.y, note: c.print === 'draft' && late.facts.draft ? draftNote(late.facts.draft) : lateNote(c.set) }))
+      else if (facts) add(printCard(s, w, { pid: c.pid, tier: w.candidate(c.pid)?.tier ?? 0, print: 'base', facts, from: o.theme, finKey: o.key, note: baseNote(facts, `${c.pid}:${w.year}`) }))
+    }
+  }
   while (out.length < PACK_SIZE - 2) if (!draw(pool)) break
   if (!out.some((c) => w.candidate(c.pid)?.org === true)) draw(better(org))
   while (out.length < PACK_SIZE) if (!draw(better(pool))) break // false: nobody left to print this season
+
+  if (o.rare && !out.some(finishOf)) {
+    const best = revealOrder(out)[out.length - 1]
+    if (best) {
+      Object.assign(best, sureFinish(deriveSeed(w.seed, 0xca2de, stableSeed(`${o.key}:${best.pid}`))))
+      best.marks = [bookValue(best, w)]
+    }
+  }
 
   const pack: SealedPack = {
     id: nextId(s, 'p'), theme: o.theme, y: w.year, date: w.date, reason: packReason(o.reason),

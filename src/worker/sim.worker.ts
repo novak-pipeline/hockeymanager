@@ -345,6 +345,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       c.markCardsSeen(req.cardIds)
       return { id: req.id, type: 'cards', cards: c.getCardsView() }
     }
+    case 'chaseCardSet': {
+      const c = must()
+      c.chaseCardSet(req.setId)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
+    case 'setCardShowcase': {
+      const c = must()
+      c.setCardShowcase(req.cardIds)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
     case 'getTeamDynamics':
       return { id: req.id, type: 'teamDynamics', dynamics: must().getTeamDynamics(req.teamId) }
     case 'getDevCamp':

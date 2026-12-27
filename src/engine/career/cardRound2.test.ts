@@ -9,7 +9,7 @@ import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
 import {
   bookValue, cardHeat, cardValue, emptyCards, finishOf, grantPack, isRookieCard, markValues, notePeaks, queueInsert, rollFinish, FINISH_ODDS, FINISH_RUN,
-  type Card, type CardCandidate, type CardFacts, type CardFinish, type CardTier, type CardWorld, type LegendCandidate,
+  type Card, type CardCandidate, type CardFacts, type CardFinish, type CardState, type CardTier, type CardWorld, type LegendCandidate,
 } from './cardPacks'
 import { isRookieSeason, missingLastSeason } from './cardWorld'
 

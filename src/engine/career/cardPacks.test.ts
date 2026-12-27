@@ -328,6 +328,6 @@ describe('the words', () => {
       expect(t).not.toMatch(/undefined|NaN|\{|\}|\.\.|\bA [AEIO]| {2}/)
       expect(t).not.toMatch(/Stanley|Calder|\bNHL\b|1 assists|1 games/)
     }
-    expect(Object.keys(PACK_NAMES)).toHaveLength(10)
+    expect(Object.keys(PACK_NAMES)).toHaveLength(11)
   })
 })

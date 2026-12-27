@@ -432,6 +432,14 @@ export class SimClient {
     return this.send(cardIds ? { type: 'markCardsSeen', cardIds } : { type: 'markCardsSeen' })
   }
 
+  chaseCardSet(setId: string | null): Promise<WorkerResponse> {
+    return this.send({ type: 'chaseCardSet', setId })
+  }
+
+  setCardShowcase(cardIds: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'setCardShowcase', cardIds })
+  }
+
   getDevCamp(): Promise<WorkerResponse> {
     return this.send({ type: 'getDevCamp' })
   }

@@ -88,7 +88,7 @@ import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
 import {
-  binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, collectionReport, packView, settleMissions,
+  binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, chaseSet, collectionReport, packView, readySets, setPackDue, setShowcase, settleMissions,
   type BinderSource, type CardDay, type CardDesk, type CardMail, type CupGoal, type SeriesWin,
 } from './cardDesk'
 import {
@@ -21040,7 +21040,7 @@ export class Career {
       if (past || (this.totals.get(p.id)?.goals ?? 0) >= 50) fifty.push(p.id as string)
     }
     const rookies = new Set(this.recordsState.awards.filter((a) => a.award === 'Rookie of the Year' && !a.scope && a.year >= start).map((a) => a.playerId))
-    return {
+    const desk: CardDesk = {
       state: this.cards, world, userTeamId: uid, clubName: this.userTeam.name,
       missions: {
         drafts: [...drafts].sort((a, b) => b[0] - a[0]).map(([classYear, men]) => ({ classYear, men })),
@@ -21050,6 +21050,8 @@ export class Career {
         parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
       },
     }
+    readySets(desk, this.recordsState.seasons.map((a) => a.year).filter((y) => y >= start && y < this.year).sort((a, b) => a - b))
+    return desk
   }
 
   /** Player id → playoff MVP awards, from the chronicle of the finals this save has played. */
@@ -21112,7 +21114,7 @@ export class Career {
     const opening = !!ours && !s.keys.includes('opening')
     const won = playoff && ours ? this.cardSeriesWon() : []
     const hallNight = playoff ? undefined : this.cardHallNight()
-    if (!opening && !checkSpikes && !hallNight && won.length === 0 && this.office.items.length === s.officeSeen) return
+    if (!opening && !checkSpikes && !hallNight && won.length === 0 && this.office.items.length === s.officeSeen && !setPackDue(s, this.year)) return
     const final = won.find((x) => x.final)
     this.postCardMail((d) => cardsAfterDay(d, {
       played: !!ours, gamesManaged: this.office.gamesManaged, officeItems: this.office.items, seriesWon: won,
@@ -21204,6 +21206,11 @@ export class Career {
   }
 
   markCardsSeen(ids?: string[]): void { markCardsSeen(this.cards, ids) }
+
+  /** Chase one collection: packs earned from now on lean to the men it still needs. */
+  chaseCardSet(id: string | null): void { chaseSet(this.cardDesk(), id) }
+
+  setCardShowcase(ids: string[]): void { setShowcase(this.cards, ids) }
 
   /** Every player the user's organisation holds (NHL roster + affiliate). */
   private orgPlayerIds(): string[] {
