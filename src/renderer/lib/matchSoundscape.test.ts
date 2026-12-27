@@ -18,7 +18,6 @@ function sink(): SoundSink & { played: SfxKey[]; ducks: number } {
     play(k: SfxKey) { s.played.push(k) },
     setCrowd() { /* level */ },
     duck() { s.ducks++ },
-    chant() { /* chant */ },
   }
   return s
 }
@@ -66,5 +65,75 @@ describe('match soundscape gating', () => {
     expect(s.played.filter((k) => k === 'skate_stride').length).toBeLessThan(5) // only while the rate estimate warms up
     expect(s.played).toContain('whistle')
     expect(s.ducks).toBe(1)
+  })
+
+  const goal = { mood: 'up', amount: 1, hold: 3, tau: 4 } as const
+  const withGoal = (): SfxPlan => ({ cues: [{ at: 5, key: 'crowd_roar', gain: 1, x: 0, y: 0, bus: 'crowd', src: 'goal', moods: [goal] }], puckT: new Float32Array([0]), puckX: new Float32Array([0]) })
+
+  it('the roar goes on dying away under the replay of the goal', () => {
+    const mixes: number[] = []
+    const sc = new MatchSoundscape(withGoal(), () => 0.3, { play() { /* - */ }, duck() { /* - */ }, setCrowd: (m) => { mixes.push(m.bed_roar) } })
+    let w = 0
+    for (; w <= 6; w += 1 / 60) sc.update(w, w, view, true, false)
+    const top = Math.max(...mixes)
+    expect(top).toBeGreaterThan(1.5)
+    // the replay: the game clock goes back and creeps, the wall runs on
+    const at = (wall: number): number => { for (; w <= wall; w += 1 / 60) sc.update(2 + (w % 1), w, view, false, false); return sc.mix!.bed_roar }
+    const six = at(12), twelve = at(18), late = at(40)
+    expect(six).toBeLessThan(top * 0.6)
+    expect(six).toBeGreaterThan(top * 0.05) // still in the air
+    expect(twelve).toBeLessThan(six)
+    expect(late).toBeLessThan(0.02)
+  })
+
+  it('a jump to another part of the game leaves the last cheer behind', () => {
+    const sc = new MatchSoundscape(withGoal(), () => 0.3, sink())
+    let w = 0
+    for (; w <= 6; w += 1 / 60) sc.update(w, w, view, true, false)
+    sc.update(900, w + 0.2, view, true, false)
+    expect(sc.mix!.bed_roar).toBe(0)
+  })
+
+  it('a show has the floor until it ends', () => {
+    const s = sink()
+    const sc = new MatchSoundscape(planOf(cues), () => 0.3, s)
+    sc.startShow({ cues: [{ at: 1, key: 'lights_out', gain: 1, x: 0, y: 0, bus: 'fx' }, { at: 30, key: 'crowd_roar', gain: 1, x: 0, y: 0, bus: 'crowd' }], mood: () => ({ hush: 1 }) })
+    for (let w = 0; w < 3; w += 1 / 60) { sc.showAt(w, w); sc.update(w, w, view, true, false) }
+    expect(s.played).toEqual(['lights_out'])
+    expect(sc.mix!.bed_hot).toBeLessThan(0.05)
+    sc.endShow()
+    for (let w = 3; w < 5.2; w += 1 / 60) sc.update(w, w, view, true, false)
+    expect(s.played).toContain('stick_pass')
+    expect(s.played).not.toContain('crowd_roar')
+  })
+
+  it('the horn and the roar of the last goal are heard though the picture has stopped, and then it quietens', () => {
+    const s = sink()
+    const sc = new MatchSoundscape({ cues: [
+      { at: 5, key: 'whistle', gain: 1, x: 0, y: 0, bus: 'fx', src: 'whistle' },
+      { at: 5.5, key: 'horn_goal', gain: 1, x: 0, y: 0, bus: 'fx', src: 'goal', moods: [goal] },
+      { at: 10, key: 'crowd_roar', gain: 1, x: 0, y: 0, bus: 'crowd', src: 'gameEnd' },
+    ], puckT: new Float32Array([0]), puckX: new Float32Array([0]) }, () => 0.3, s)
+    let w = 0
+    for (; w < 5; w += 1 / 60) sc.update(w, w, view, true, false)
+    sc.update(5, w, { ...view, ended: true }, true, false) // the last report
+    expect(s.played).toEqual(['whistle'])
+    const idleTo = (t: number): void => { for (; w < t; w += 0.05) sc.idle(w) }
+    idleTo(7)
+    expect(s.played).toEqual(['whistle', 'horn_goal'])
+    const loud = sc.mix!.bed_roar
+    idleTo(40)
+    expect(s.played).toEqual(['whistle', 'horn_goal', 'crowd_roar'])
+    expect(sc.mix!.bed_roar).toBeLessThan(loud * 0.05)
+  })
+
+  it('a pause in the middle of a roar does not hold it for ever', () => {
+    const sc = new MatchSoundscape(withGoal(), () => 0.3, sink())
+    let w = 0
+    for (; w <= 6; w += 1 / 60) sc.update(w, w, view, true, false)
+    const loud = sc.mix!.bed_roar
+    for (; w < 40; w += 0.1) sc.idle(w)
+    expect(loud).toBeGreaterThan(1)
+    expect(sc.mix!.bed_roar).toBeLessThan(0.05)
   })
 })

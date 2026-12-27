@@ -1,3 +1,4 @@
+import { momentSound } from '../lib/momentSounds'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { askChoice } from '../components/ChoiceDialog'
 import type { OffseasonView, CampInvitesView } from '../../worker/protocol'
@@ -375,8 +376,19 @@ function CapBar(props: { used: number; cap: number }): JSX.Element {
 
 // ─── awards stage ─────────────────────────────────────────────────────────────
 
+/** Awards already announced this session (year), so coming back to the screen is quiet. */
+const announced = new Set<number>()
+
 function AwardsPanel(props: { view: OffseasonView }): JSX.Element {
   const { view } = props
+  const any = !!view.awards?.length
+  useEffect(() => {
+    if (!any || announced.has(view.year)) return
+    announced.add(view.year)
+    momentSound('reveal', 0.8, false, 1500)
+    const cheer = window.setTimeout(() => momentSound('crowd_clap', 0.35, true, 1500), 700)
+    return () => clearTimeout(cheer)
+  }, [any, view.year])
   return (
     <div className="stack">
       {view.championTeamName && (
@@ -395,7 +407,7 @@ function AwardsPanel(props: { view: OffseasonView }): JSX.Element {
           }}
         >
           <Icon size={24} color="var(--accent2)"><Icons.Trophy /></Icon>
-          {view.championTeamName} — {view.year} Champions
+          {view.championTeamName} — {view.year + 1} Champions
         </div>
       )}
 
@@ -930,6 +942,8 @@ function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMar
     if (anchor === 'draft') props.onDraft()
     else if (anchor === 'market') props.onMarket()
     else if (anchor === 'staffDeals') nav.navigate('staffDeals')
+    else if (anchor === 'gmCareer') nav.navigate('gmCareer')
+    else if (anchor === 'inbox') nav.navigate('inbox')
     else goToSection(anchor)
   }
   return (
@@ -1048,13 +1062,13 @@ export function OffseasonScreen(): JSX.Element {
             <Panel>
               <div id="desk-draft" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontWeight: 600, fontSize: 15 }}>
-                  The {data.year} Entry Draft is ready.
+                  {data.draftDone ? `The ${data.year + 1} Entry Draft is done.` : `The ${data.year + 1} Entry Draft is ready.`}
                 </span>
                 <button
                   className="btn btn-primary"
                   onClick={() => nav.navigate('draft')}
                 >
-                  Go to Draft
+                  {data.draftDone ? 'See the picks' : 'Go to Draft'}
                 </button>
               </div>
             </Panel>

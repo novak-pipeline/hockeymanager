@@ -5,6 +5,7 @@
  */
 import { renderTemplate, type ContentVariant } from '../contentEngine'
 import { capSentences, stableSeed, theClub } from '../prose'
+import { pointsPerGame } from '@engine/league/customRules'
 import {
   clubReads, finishing, finishVersions, goalieVersions, goaltending, money, pace, round, saveText, tradeRead, yardstick,
   type ClubRead, type FinishRead, type GoalieRead, type MoneyLine, type MoneyRead, type PaceRead,
@@ -150,9 +151,9 @@ export function clubLine(f: NumbersFacts, teamId: string, reads: ClubRead[]): Nu
     const [gp, p, gf, xgf, ga, xga] = w
     if (gp < 5 || xgf + xga <= 0 || pts[pts.length - 1]?.gp === gp) continue
     const play = (gf / Math.max(1, gf + ga) + xgf / (xgf + xga)) / 2
-    pts.push({ gp, actual: p, expected: round((a + b * play) * 2 * gp, 1) })
+    pts.push({ gp, actual: p, expected: round((a + b * play) * pointsPerGame() * gp, 1) })
   }
-  return pts.length >= 4 ? { kind: 'line', teamId, par: round(reads.reduce((n, r) => n + r.ptsPct * 2, 0) / reads.length, 3), actual: 'Points', expected: 'What the play was worth', points: pts } : null
+  return pts.length >= 4 ? { kind: 'line', teamId, par: round(reads.reduce((n, r) => n + r.ptsPct * pointsPerGame(), 0) / reads.length, 3), actual: 'Points', expected: 'What the play was worth', points: pts } : null
 }
 
 /* ────────────────────────── the slots of each reading ────────────────────────── */
@@ -166,7 +167,7 @@ export function goalieSlots(r: GoalieRead, club: Club): Record<string, string> {
   return { ...manSlots(r.man, club), exp: String(exp), ga: String(r.man.ga), sa: String(r.man.sa), svp: saveText(r.sv), gap: String(Math.abs(exp - r.man.ga)) }
 }
 export function clubReadSlots(r: ClubRead, club: Club): Record<string, string> {
-  const fair = Math.round(r.fair * 2 * r.club.gp)
+  const fair = Math.round(r.fair * pointsPerGame() * r.club.gp)
   return { ...clubSlots(club), gp: String(r.club.gp), pts: String(r.club.pts), fair: String(fair), gap: String(Math.abs(r.club.pts - fair)), tableRank: ordinalText(r.tableRank), playRank: ordinalText(r.playRank) }
 }
 export function paceSlots(f: NumbersFacts, r: PaceRead, club: Club): Record<string, string> {

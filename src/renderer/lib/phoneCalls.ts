@@ -25,6 +25,7 @@
  */
 import type { InboxView, OwnerRequestView, PlayerInteractionView } from '../../worker/protocol'
 import type { StaffView, TradesView } from '@engine/career/views'
+import type { PhoneView } from '@engine/phone/view'
 import type { ScreenId } from '../components/NavContext'
 
 /** Who is talking in an authored scene. Mirrors DecisionEvent['speaker']. */
@@ -41,6 +42,14 @@ export interface PhoneCall {
   spoken: string
   actionLabel: string
   actionTarget: ScreenId
+  /** A talk on the phone itself (docs/PHONE.md): the engine runs the exchange. */
+  talkId?: string
+  /** An open conversation the GM can answer on the line. */
+  interactionId?: string
+  /** Things you can say right now. */
+  options?: Array<{ id: string; label: string }>
+  /** The owner's question: yes or no, on the line. */
+  owner?: true
 }
 
 /** Minimum words for a quoted run to count as a real utterance rather than a
@@ -108,7 +117,7 @@ export function callFromInteraction(
   it: PlayerInteractionView,
   staff: StaffView | null,
 ): PhoneCall | null {
-  const base = { id: it.id, actionLabel: 'Talk it out →', actionTarget: 'inbox' as const }
+  const base = { id: it.id, actionLabel: 'Talk it out →', actionTarget: 'inbox' as const, interactionId: it.id, options: it.options.map((o) => ({ id: o.id, label: o.label })) }
   // Brought to your office in person (the coach about a feud): not a call.
   if (it.inPerson) return null
   if (!it.scene) {
@@ -138,6 +147,8 @@ export function pickCall(args: {
   trades: TradesView | null
   inbox: InboxView | null
   staff: StaffView | null
+  /** The phone's own calls: rival GMs, agents. */
+  phone?: PhoneView | null
   /** Call ids already rung (this career). */
   seen: ReadonlySet<string>
   /** Loop audit F4: the GM is standing at the trade desk, with the offers in
@@ -158,7 +169,17 @@ export function pickCall(args: {
         spoken: ownerReq.spoken,
         actionLabel: 'Take it upstairs →',
         actionTarget: 'board',
+        owner: true,
       }
+    }
+  }
+
+  // The GM's own contract: he rings about each offer once, and the paper is on its own screen.
+  const own = args.phone?.board
+  if (own && !seen.has(own.id)) {
+    return {
+      id: own.id, callerName: staff?.owner.name ?? 'The Owner', callerRole: 'Club Owner', ...(staff?.owner.faceId ? { faceId: staff.owner.faceId } : {}),
+      spoken: own.spoken, actionLabel: 'Read the offer →', actionTarget: 'gmCareer',
     }
   }
 
@@ -179,9 +200,17 @@ export function pickCall(args: {
   }
 
   for (const it of inbox?.interactions ?? []) {
-    if (it.severity !== 'serious' || seen.has(it.id)) continue
+    // A man hanging them up is not angry, so his talk is filed as mild; it is a call all the same.
+    if ((it.severity !== 'serious' && it.kind !== 'retiring') || seen.has(it.id)) continue
     const call = callFromInteraction(it, staff)
     if (call) return call
+  }
+  const ring = args.phone?.rings.find((r) => !r.letGo && !seen.has(r.talkId))
+  if (ring) {
+    return {
+      id: ring.talkId, talkId: ring.talkId, callerName: ring.name, callerRole: ring.sub, ...(ring.faceId ? { faceId: ring.faceId } : {}),
+      spoken: '', actionLabel: '', actionTarget: 'phone',
+    }
   }
   return null
 }

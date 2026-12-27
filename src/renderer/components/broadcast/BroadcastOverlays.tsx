@@ -9,7 +9,8 @@
  * tabular numerals, and the on-ice tag moves by transform only, smoothed and
  * clamped to the frame.
  */
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { plateName } from '../../lib/plateName'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastStorylines'
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
@@ -23,18 +24,40 @@ import './broadcast.css'
 
 export const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`
 
+/** A club on the graphics: its colour, the second one, the light edge that tells it from the dark panel, and the ink that reads on it. */
+export type Colors = { main: string; alt: string; edge: string; on: string }
+
 function luminance(c: number): number {
   return (0.2126 * ((c >> 16) & 0xff) + 0.7152 * ((c >> 8) & 0xff) + 0.0722 * (c & 0xff)) / 255
 }
 /** A team colour that reads on a dark panel (swap to secondary if too dark/light). */
-function teamInk(colors: { primary: number; secondary: number }): { main: string; alt: string } {
+export function teamInk(colors: { primary: number; secondary: number }): Colors {
   const p = colors.primary
   const s = colors.secondary
   const pOk = luminance(p) > 0.08 && luminance(p) < 0.85
   const main = pOk ? p : s
   const alt = main === p ? s : p
-  return { main: hex(main), alt: hex(luminance(alt) > 0.85 ? 0x2a3550 : alt) }
+  // the light edge every graphic carries: a dark club (navy, black, deep green) is told from the dark panel by its bright
+  // second colour, or by a pale line when it has none
+  const edge = [main, alt].find((v) => luminance(v) > 0.35) ?? 0xdfe6f2
+  return { main: hex(main), alt: hex(luminance(alt) > 0.85 ? 0x2a3550 : alt), edge: hex(edge), on: luminance(main) > 0.42 ? '#0b0f18' : '#ffffff' }
 }
+
+const apart = (a: string, b: string): number => {
+  const v = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), p = v(a), q = v(b)
+  return Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!)
+}
+/** The visitors' colours next to the home club's: two clubs in the same colour (gold and gold) and they show their second one. */
+export function awayInk(home: { primary: number; secondary: number }, away: { primary: number; secondary: number }): Colors {
+  const h = teamInk(home), a = teamInk(away)
+  if (apart(h.main, a.main) > 90) return a
+  const other = a.main === hex(away.primary) ? away.secondary : away.primary, main = luminance(other) < 0.02 ? 0x14171d : other
+  if (apart(h.main, hex(main)) <= 90) return a
+  return { main: hex(main), alt: a.main, edge: luminance(main) > 0.35 ? hex(main) : a.edge, on: luminance(main) > 0.42 ? '#0b0f18' : '#ffffff' }
+}
+
+/** A club's colours as the graphics' custom properties. */
+const vars = (c: Colors): CSSProperties => ({ '--bc-team': c.main, '--bc-alt': c.alt, '--bc-edge': c.edge, '--bc-on': c.on }) as CSSProperties
 
 function split(name: string): { first: string; last: string } {
   const parts = name.trim().split(/\s+/)
@@ -99,13 +122,11 @@ export function Scorebug(props: {
   const home = teamInk(ctx.homeColors)
   return (
     <div className="bc-scorebug bc-num">
-      <div className="team" style={{ '--bc-team': away.main } as CSSProperties}>
-        <span className="chip" />
+      <div className="team" style={vars(away)}>
         <span className="abbr">{ctx.awayAbbr}</span>
         <span className="score">{view?.awayScore ?? 0}</span>
       </div>
-      <div className="team" style={{ '--bc-team': home.main } as CSSProperties}>
-        <span className="chip" />
+      <div className="team" style={vars(home)}>
         <span className="abbr">{ctx.homeAbbr}</span>
         <span className="score">{view?.homeScore ?? 0}</span>
       </div>
@@ -131,10 +152,8 @@ export function Scorebug(props: {
 
 /* ─────────────────────────── graphics ─────────────────────────── */
 
-type Colors = { main: string; alt: string }
-
 function colorsFor(ctx: BroadcastContext, side: 'home' | 'away'): Colors {
-  return teamInk(side === 'home' ? ctx.homeColors : ctx.awayColors)
+  return side === 'home' ? teamInk(ctx.homeColors) : awayInk(ctx.homeColors, ctx.awayColors)
 }
 
 export function ArenaTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {
@@ -147,13 +166,13 @@ export function ArenaTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {
         {ctx.arenaName && <div className="arena bc-caps">{ctx.arenaName}</div>}
         <div className="matchup">
           <div className="side">
-            <CrestView teamId={ctx.awayTeamId} abbr={ctx.awayAbbr} colors={ctx.awayColors} className="bc-crest" style={{ width: 84, height: 84, fontSize: 24 }} />
+            <CrestView teamId={ctx.awayTeamId} abbr={ctx.awayAbbr} colors={ctx.awayColors} className="bc-crest big" />
             <div className="nm">{ctx.awayName}</div>
             <div className="rec bc-num">{ctx.away.record}</div>
           </div>
           <div className="at">@</div>
           <div className="side">
-            <CrestView teamId={ctx.homeTeamId} abbr={ctx.homeAbbr} colors={ctx.homeColors} className="bc-crest" style={{ width: 84, height: 84, fontSize: 24 }} />
+            <CrestView teamId={ctx.homeTeamId} abbr={ctx.homeAbbr} colors={ctx.homeColors} className="bc-crest big" />
             <div className="nm">{ctx.homeName}</div>
             <div className="rec bc-num">{ctx.home.record}</div>
           </div>
@@ -164,11 +183,92 @@ export function ArenaTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {
   )
 }
 
+/** Over the light show: who, where, and what they bring. The house stays in the picture. */
+export function ShowTitle({ ctx }: { ctx: BroadcastContext }): JSX.Element {
+  const side = (s: 'home' | 'away'): JSX.Element => (
+    <div className={`side ${s === 'home' ? 'r' : ''}`} style={vars(colorsFor(ctx, s))}>
+      <CrestView teamId={s === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={s === 'home' ? ctx.homeAbbr : ctx.awayAbbr} colors={s === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      <div className="who">
+        <div className="nm">{s === 'home' ? ctx.homeName : ctx.awayName}</div>
+        <div className="rec bc-num">{s === 'home' ? ctx.home.record : ctx.away.record}</div>
+      </div>
+    </div>
+  )
+  return (
+    <div className="bc-show">
+      <div className="where">{ctx.playoff ? 'Playoffs' : 'Tonight'}{ctx.arenaName ? `, ${ctx.arenaName}` : ''}</div>
+      <div className="row">{side('away')}{side('home')}</div>
+    </div>
+  )
+}
+
+/** One man over the action: number, name, and his season (or the facts he comes with). */
+export function ManPlate(props: { ctx: BroadcastContext; playerId: string; kicker: string; facts: Array<[string, string]> }): JSX.Element | null {
+  const { ctx } = props
+  const p = ctx.players[props.playerId]
+  if (!p) return null
+  const c = colorsFor(ctx, p.side), { first, last } = split(p.name)
+  return (
+    <div className="bc-lt bc-man" style={vars(c)}>
+      <div className="panel bc-texture" />
+      <FaceCutout player={p} color={c.main} className="face" />
+      <CrestView teamId={p.side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={p.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+        colors={p.side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      <div className="body">
+        <div className="numpos bc-num">
+          <span className="n">{p.jerseyNumber ?? ''}</span>
+          <span className="p">{posLabel(p.position)}</span>
+        </div>
+        <div className="who">
+          <div className="kick">{props.kicker}</div>
+          <div className="name bc-caps">
+            {first && <span className="first">{first}</span>}
+            <span className="last">{last}</span>
+          </div>
+          <div className="facts bc-num">
+            {props.facts.length > 0
+              ? props.facts.map(([k, v]) => <div className="fact" key={k}><div className="k">{k}</div><div className="v">{v}</div></div>)
+              : <div className="fact"><div className="v">{p.seasonLine}</div></div>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Two men or two clubs, side by side, the numbers between them. */
+export function HeadToHead(props: { ctx: BroadcastContext; d: Extract<OverlayCue['data'], { kind: 'headToHead' }> }): JSX.Element {
+  const { ctx, d } = props
+  const end = (s: 'home' | 'away'): JSX.Element => {
+    const id = s === 'home' ? d.homeId : d.awayId, p = id ? ctx.players[id] : undefined, c = colorsFor(ctx, s), form = d.form?.[s]
+    return (
+      <div className={`end ${s === 'home' ? 'r' : ''}`} style={vars(c)}>
+        {p ? <FaceCutout player={p} color={c.main} className="face" />
+          : <CrestView teamId={s === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={s === 'home' ? ctx.homeAbbr : ctx.awayAbbr} colors={s === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />}
+        <div className="nm">{p ? split(p.name).last : s === 'home' ? ctx.homeAbbr : ctx.awayAbbr}</div>
+        {form && <div className="form">{[...form].reverse().map((g, i) => <span key={i} className={g}>{g}</span>)}</div>}
+      </div>
+    )
+  }
+  return (
+    <div className="bc-h2h">
+      <div className="ttl">{d.title}</div>
+      <div className="pan">
+        {end('away')}
+        <div className="rows bc-num">
+          {d.rows.map(([k, a, h]) => <div className="r" key={k}><span className="a">{a}</span><span className="k">{k}</span><span className="h">{h}</span></div>)}
+        </div>
+        {end('home')}
+      </div>
+    </div>
+  )
+}
+
 export function StoryCard(props: { ctx: BroadcastContext; title: string; detail: string; playerId?: string; side: 'home' | 'away' }): JSX.Element {
   const c = colorsFor(props.ctx, props.side)
   const p = props.playerId ? props.ctx.players[props.playerId] : undefined
   return (
-    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+    <div className="bc-card bc-texture" style={vars(c)}>
       {p && <FaceCutout player={p} color={c.main} className="face" />}
       <div className="txt">
         <div className="k">{props.title}</div>
@@ -184,10 +284,10 @@ export function StartingLineup({ ctx, side }: { ctx: BroadcastContext; side: 'ho
   const order = ['C', 'LW', 'RW', 'D', 'D', 'G']
   return (
     <div className="bc-full">
-      <div className="bc-lineup bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+      <div className="bc-lineup bc-texture" style={vars(c)}>
         <div className="hd">
           <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
-            colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="bc-crest" style={{ width: 38, height: 38, fontSize: 11 }} />
+            colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="bc-crest mid" />
           <div>
             <div className="t">STARTING LINEUP</div>
             <div className="n">{side === 'home' ? ctx.homeName : ctx.awayName}</div>
@@ -246,7 +346,7 @@ export function GoalLowerThird(props: { ctx: BroadcastContext; cue: Extract<Over
   const tag = goal.strength === 'pp' ? 'PPG' : goal.strength === 'sh' ? 'SHG' : goal.strength === 'en' ? 'EN' : goal.goalsTonight === 3 ? 'HAT TRICK' : null
   const per = goal.period > 3 ? 'OT' : `${goal.period}${['ST', 'ND', 'RD'][goal.period - 1] ?? 'TH'}`
   return (
-    <div className="bc-lt" style={{ '--bc-team': c.main } as CSSProperties}>
+    <div className="bc-lt" style={vars(c)}>
       <div className="panel bc-texture" />
       <FaceCutout player={p} color={c.main} className="face" />
       <CrestView teamId={goal.side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={goal.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
@@ -273,6 +373,98 @@ export function GoalLowerThird(props: { ctx: BroadcastContext; cue: Extract<Over
   )
 }
 
+/** Which club stands on the left of the picture now, from where its men are drawn (null = cannot tell). */
+export function homeOnLeft(projector: BroadcastProjector | null, home: readonly string[], away: readonly string[]): boolean | null {
+  const mean = (ids: readonly string[]): number | null => {
+    const xs = ids.map((id) => projector?.projectPlayer(id)?.x).filter((x): x is number => x !== undefined)
+    return xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null
+  }
+  const h = mean(home)
+  const a = mean(away)
+  return h === null || a === null ? null : h <= a
+}
+
+/** Before a drop: the two lines on the ice, forwards over defence, each club on the side it stands on in the picture. */
+export function FaceoffLines(props: { ctx: BroadcastContext; home: string[]; away: string[]; projector?: BroadcastProjector | null }): JSX.Element {
+  const { ctx } = props
+  // (looked at once, just after the cut to the draw: the plate never swaps over while it is up)
+  const [left, setLeft] = useState<'home' | 'away' | null>(props.projector ? null : 'home')
+  useEffect(() => {
+    if (left) return
+    const t = setTimeout(() => setLeft(homeOnLeft(props.projector ?? null, props.home, props.away) === false ? 'away' : 'home'), 140)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const names = useMemo(() => Object.fromEntries(Object.entries(ctx.players).map(([id, p]) => [id, p?.name])), [ctx.players])
+  const isD = (id: string): boolean => /D$/.test(ctx.players[id]?.position ?? '')
+  const row = (ids: string[], cls: string): JSX.Element | null => ids.length === 0 ? null : (
+    // (three long names: smaller letters, never a cut name)
+    <div className={cls} style={{ '--fit': Math.max(0.68, Math.min(1, 21 / ids.reduce((n, id) => n + plateName(id, names).length, 0))) } as CSSProperties}>
+      {ids.map((id) => (
+        <span className="man" key={id}>
+          <span className="n bc-num">{ctx.players[id]?.jerseyNumber ?? ''}</span>
+          {plateName(id, names)}
+        </span>
+      ))}
+    </div>
+  )
+  // (three names a row: a power play's fourth and fifth forward stand at the points, in the defencemen's row)
+  const rows = (ids: string[]): [string[], string[]] => {
+    const f = ids.filter((id) => !isD(id))
+    return [f.slice(0, 3), [...f.slice(3), ...ids.filter(isD)]]
+  }
+  const team = (side: 'home' | 'away', ids: string[]): JSX.Element => (
+    <div className={`side ${side === (left ?? 'home') ? 'l' : 'r'}`} style={vars(colorsFor(ctx, side))}>
+      <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+        colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      <div className="men bc-caps">
+        {row(rows(ids)[0], 'fwd')}
+        {row(rows(ids)[1], 'def')}
+      </div>
+    </div>
+  )
+  return (
+    <div className="bc-lines" style={left ? undefined : { visibility: 'hidden' }}>
+      {left === 'away' ? <>{team('away', props.away)}{team('home', props.home)}</> : <>{team('home', props.home)}{team('away', props.away)}</>}
+    </div>
+  )
+}
+
+/** What a replay is of, and which look this is. */
+export function ReplayPlate(props: { ctx: BroadcastContext; side: 'home' | 'away'; kicker: string | null; text: string }): JSX.Element {
+  return (
+    <div className="bc-replay" role="status" aria-live="polite" style={vars(colorsFor(props.ctx, props.side))}>
+      {props.kicker && <div className="k">{props.kicker}</div>}
+      <div className="t">{props.text}</div>
+    </div>
+  )
+}
+
+/** How long the wipe takes to cover the picture; the whole pass is 0.56 s (broadcast.css). */
+export const WIPE_COVER_MS = 230
+
+/**
+ * Into a replay and out of it: three boards slide in from opposite sides, like a line change, meet edge to edge with the
+ * club's crest across the middle one, and carry on out the way they were going. The jump is made while they are shut.
+ */
+export function ReplayWipe(props: { ctx: BroadcastContext; side: 'home' | 'away'; onStart: () => void; onDone: () => void }): JSX.Element {
+  const { ctx, side } = props
+  const c = colorsFor(ctx, side)
+  return (
+    <div className="bc-wipe" aria-hidden style={vars(c)}>
+      <i className="a" onAnimationStart={props.onStart} />
+      <i className="b">
+        <CrestView teamId={side === 'home' ? ctx.homeTeamId : ctx.awayTeamId} abbr={side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}
+          colors={side === 'home' ? ctx.homeColors : ctx.awayColors} className="crest bc-crest" />
+      </i>
+      <i className="c" onAnimationEnd={props.onDone} />
+    </div>
+  )
+}
+
+/** The cards the faceoff plate gives way to: they sit where it does. */
+const OVER_LINES = new Set<string>(['lowerThird', 'milestone', 'periodSummary', 'penaltyCall', 'injuryCard', 'fightCard', 'momentCaption', 'storyCard'])
+
 export function MilestoneCard(props: { ctx: BroadcastContext; playerId: string; title: string; detail: string }): JSX.Element {
   const p = props.ctx.players[props.playerId]
   const c = colorsFor(props.ctx, p?.side ?? 'home')
@@ -290,19 +482,23 @@ export function MilestoneCard(props: { ctx: BroadcastContext; playerId: string; 
 
 /** The penalty call: the offender, his team, the infraction and the minutes —
  *  up while he goes to the box. */
-export function PenaltyCall(props: { ctx: BroadcastContext; playerId: string; infraction: string; minutes: number }): JSX.Element {
+export function PenaltyCall(props: { ctx: BroadcastContext; playerId: string; infraction: string; minutes: number; also?: ReadonlyArray<{ playerId: string; infraction: string; minutes: number }> }): JSX.Element {
   const p = props.ctx.players[props.playerId]
   const side = p?.side ?? 'home'
   const c = colorsFor(props.ctx, side)
   const abbr = side === 'home' ? props.ctx.homeAbbr : props.ctx.awayAbbr
-  const what = props.infraction.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (m) => m.toUpperCase())
-  const len = props.minutes >= 10 ? `${props.minutes}-minute misconduct` : props.minutes >= 5 ? `${props.minutes}-minute major` : `${props.minutes} minutes`
+  const line = (d: { playerId: string; infraction: string; minutes: number }): string => {
+    const what = d.infraction.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (m) => m.toUpperCase())
+    const len = d.infraction.includes(' and ') ? `${d.minutes} minutes` : d.minutes >= 10 ? `${d.minutes}-minute misconduct` : d.minutes >= 5 ? `${d.minutes}-minute major` : `${d.minutes} minutes`
+    return `${props.ctx.players[d.playerId]?.name ?? 'Unknown'} — ${what}, ${len}`
+  }
   return (
-    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+    <div className="bc-card bc-texture" style={vars(c)}>
       {p && <FaceCutout player={p} color={c.main} className="face" />}
       <div className="txt">
         <div className="k">PENALTY · {abbr}</div>
-        <div className="d">{p?.name ?? 'Unknown'} — {what}, {len}</div>
+        <div className="d">{line(props)}</div>
+        {props.also?.map((d) => <div key={d.playerId} className="d">{line(d)}</div>)}
       </div>
     </div>
   )
@@ -314,7 +510,7 @@ export function InjuryCard(props: { ctx: BroadcastContext; playerId: string; lin
   const side = p?.side ?? 'home'
   const c = colorsFor(props.ctx, side)
   return (
-    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+    <div className="bc-card bc-texture" style={vars(c)}>
       {p && <FaceCutout player={p} color={c.main} className="face" />}
       <div className="txt">
         <div className="k">INJURY · {side === 'home' ? props.ctx.homeAbbr : props.ctx.awayAbbr} · {p?.jerseyNumber !== undefined ? `#${p.jerseyNumber} ` : ''}{p?.name ?? 'Unknown'}</div>
@@ -332,7 +528,7 @@ export function FightCard(props: { ctx: BroadcastContext; homeId: string; awayId
   const c = colorsFor(props.ctx, lead?.side ?? 'home')
   const tag = (p: typeof hp, abbr: string) => `${p?.jerseyNumber !== undefined ? `#${p.jerseyNumber} ` : ''}${p?.name ?? 'Unknown'} (${abbr})`
   return (
-    <div className="bc-card bc-texture" style={{ '--bc-team': c.main } as CSSProperties}>
+    <div className="bc-card bc-texture" style={vars(c)}>
       {lead && <FaceCutout player={lead} color={c.main} className="face" />}
       <div className="txt">
         <div className="k">FIGHT · {tag(ap, props.ctx.awayAbbr)} vs {tag(hp, props.ctx.homeAbbr)}</div>
@@ -353,21 +549,31 @@ export function MomentCaption(props: { caption: string }): JSX.Element {
 
 export function PeriodSummary({ ctx, s }: { ctx: BroadcastContext; s: PeriodDetail }): JSX.Element {
   const label = s.final ? 'FINAL' : `END OF ${s.period > 3 ? 'OT' : `${s.period}${['ST', 'ND', 'RD'][s.period - 1] ?? 'TH'} PERIOD`}`
-  const goals = s.goals.map((g) => {
-    const n = split(ctx.players[g.playerId]?.name ?? '').last.toUpperCase()
-    const tag = g.strength === 'pp' ? ' (PP)' : g.strength === 'sh' ? ' (SH)' : g.strength === 'en' ? ' (EN)' : ''
-    return `${g.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr} · ${n}${tag} ${g.elapsed}`
-  })
+  const row = (side: 'away' | 'home'): JSX.Element => {
+    // (a club's own scorers on its own line, by period: "1ST Quist 6:24, Eriksson (PP) 12:22")
+    const periods = [...new Set(s.goals.map((g) => g.period ?? s.period))]
+    const mine = periods.map((p) => ({ p, goals: s.goals.filter((g) => g.side === side && (g.period ?? s.period) === p) })).filter((x) => x.goals.length > 0)
+    return (
+      <div className="row" style={vars(colorsFor(ctx, side))}>
+        <b className="club">{side === 'home' ? ctx.homeAbbr : ctx.awayAbbr}</b>
+        <span className="who">
+          {mine.map(({ p, goals }) => (
+            <span className="per" key={p}>
+              {s.final && <i>{p > 3 ? 'OT' : `${p}${['ST', 'ND', 'RD'][p - 1]}`}</i>}
+              {goals.map((g) => `${split(ctx.players[g.playerId]?.name ?? '').last}${g.strength === 'ev' ? '' : ` (${g.strength.toUpperCase()})`} ${g.elapsed}`).join(', ')}
+            </span>
+          ))}
+        </span>
+        <span className="sog">{s[side].shots} SOG</span>
+        <b className="g">{s[side].goals}</b>
+      </div>
+    )
+  }
   return (
-    <div className="bc-summary bc-texture">
+    <div className="bc-summary bc-texture bc-num">
       <div className="hd">{label}</div>
-      <table className="bc-num">
-        <tbody>
-          <tr><td>{ctx.awayName}</td><td className="n">{s.away.goals}</td><td className="n" style={{ color: 'var(--bc-muted)' }}>{s.away.shots} SOG</td></tr>
-          <tr><td>{ctx.homeName}</td><td className="n">{s.home.goals}</td><td className="n" style={{ color: 'var(--bc-muted)' }}>{s.home.shots} SOG</td></tr>
-        </tbody>
-      </table>
-      {goals.length > 0 && <div className="goals">{goals.join('  ·  ')}</div>}
+      {row('away')}
+      {row('home')}
     </div>
   )
 }
@@ -436,7 +642,7 @@ export function PlayerTag(props: {
   if (!p) return null
   const num = p.jerseyNumber !== undefined ? `${p.position === 'G' ? 'G' : p.position}#${p.jerseyNumber}` : p.position
   return (
-    <div ref={ref} className={`bc-tag ${big ? '' : 'small'}`} style={{ opacity: 0, zIndex: big ? 3 : 1, '--bc-team': c.main, '--bc-team2': c.alt } as CSSProperties}>
+    <div ref={ref} className={`bc-tag ${big ? '' : 'small'}`} style={{ ...vars(c), opacity: 0, zIndex: big ? 3 : 1 }}>
       {big ? (
         <div className="inner">
           <FaceCutout player={p} color={c.main} className="face" />
@@ -478,6 +684,9 @@ export function BroadcastOverlayLayer(props: {
         let node: JSX.Element | null = null
         let variant: Variant = enter
         switch (d.kind) {
+          case 'showTitle': node = <ShowTitle ctx={ctx} />; break
+          case 'manPlate': node = <ManPlate ctx={ctx} playerId={d.playerId} kicker={d.kicker} facts={d.facts} />; break
+          case 'headToHead': node = <HeadToHead ctx={ctx} d={d} />; break
           case 'arenaTitle': node = <ArenaTitle ctx={ctx} />; variant = fade; break
           case 'storyCard': node = <StoryCard ctx={ctx} title={d.title} detail={d.detail} side={d.side} {...(d.playerId ? { playerId: d.playerId } : {})} />; break
           case 'startingLineup': node = <StartingLineup ctx={ctx} side={d.side} />; variant = fade; break
@@ -493,8 +702,9 @@ export function BroadcastOverlayLayer(props: {
             break
           }
           case 'powerPlay': node = null; break
-          case 'penaltyCall': node = <PenaltyCall ctx={ctx} playerId={d.playerId} infraction={d.infraction} minutes={d.minutes} />; break
+          case 'penaltyCall': node = <PenaltyCall ctx={ctx} playerId={d.playerId} infraction={d.infraction} minutes={d.minutes} {...(d.also ? { also: d.also } : {})} />; break
           case 'injuryCard': node = <InjuryCard ctx={ctx} playerId={d.playerId} line={d.line} />; break
+          case 'faceoffLines': node = props.live.some((c) => OVER_LINES.has(c.data.kind)) ? null : <FaceoffLines ctx={ctx} home={d.home} away={d.away} projector={props.projector} />; break
           case 'fightCard': node = <FightCard ctx={ctx} homeId={d.homeId} awayId={d.awayId} winnerId={d.winnerId} result={d.result} reason={d.reason} />; break
         }
         if (!node) return null

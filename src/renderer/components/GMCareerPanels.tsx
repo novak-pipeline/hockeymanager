@@ -14,6 +14,7 @@ import { saveCareer } from '@renderer/lib/saves'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
 import { PlayerLink } from './NavContext'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /** "$2.4M", "$850K". */
 export function fmtM(v: number): string {
@@ -55,7 +56,7 @@ export function ContractPanel(props: { profile: GMProfileView }): JSX.Element | 
             <div className="muted small">Paid at each season review.</div>
           ) : p.earnings.lines.map((e, i) => (
             <div key={i} className="small" style={{ display: 'flex', gap: 8 }}>
-              <span className="muted" style={{ width: 40 }}>{e.year}</span>
+              <span className="muted" style={{ width: 56 }}>{seasonLabel(e.year)}</span>
               <span style={{ width: 40 }}>{e.teamAbbr}</span>
               <span style={{ width: 70, textAlign: 'right' }}>{fmtM(e.amount)}</span>
               <span className="muted">{e.note}</span>
@@ -112,8 +113,8 @@ export function LegacyPanel(props: { legacy: GMLegacyView }): JSX.Element {
       ) : (
         <div className="small" style={{ lineHeight: 1.6 }}>
           <div>{t('gm.legacy.tradeCount', { judged: l.trades.judged, won: l.trades.won, lost: l.trades.lost })}</div>
-          {l.trades.best && <div>{t('gm.legacy.best', { name: l.trades.best.name, year: l.trades.best.year, abbr: l.trades.best.partnerAbbr })}</div>}
-          {l.trades.worst && <div>{t('gm.legacy.worst', { name: l.trades.worst.name, year: l.trades.worst.year, abbr: l.trades.worst.partnerAbbr })}</div>}
+          {l.trades.best && <div>{t('gm.legacy.best', { name: l.trades.best.name, year: seasonLabel(l.trades.best.year), abbr: l.trades.best.partnerAbbr })}</div>}
+          {l.trades.worst && <div>{t('gm.legacy.worst', { name: l.trades.worst.name, year: seasonLabel(l.trades.worst.year), abbr: l.trades.worst.partnerAbbr })}</div>}
         </div>
       )}
     </Panel>
@@ -254,6 +255,73 @@ export function JobSecurityPanel(props: { profile: GMProfileView; onChanged: () 
         <button className="btn" disabled={busy || !p.retire?.allowed} title={p.retire?.reason ?? t('gm.retire.title')} onClick={() => void retire()}>{t('gm.retire.button')}</button>
       </div>
       {p.betweenJobs === 'resigned' && <Notice kind="info">You resigned. Pick your next club from the job market below.</Notice>}
+    </Panel>
+  )
+}
+
+/** The board's new contract for the GM himself: sign, bargain, or turn it down
+ *  before the draft opens (Career.answerGMExtension). */
+export function ExtensionPanel(props: { extension: NonNullable<GMProfileView['extension']>; onChanged: () => void }): JSX.Element {
+  const x = props.extension
+  const client = useClient()
+  const [mult, setMult] = useState(1)
+  const [years, setYears] = useState(x.years)
+  const [coach, setCoach] = useState(x.clauses.coachFinalSay)
+  const [floor, setFloor] = useState(x.clauses.budgetFloor !== null)
+  const [meddle, setMeddle] = useState(x.clauses.noMeddling)
+  const [busy, setBusy] = useState(false)
+  const asWritten = mult === 1 && years === x.years && coach === x.clauses.coachFinalSay && floor === (x.clauses.budgetFloor !== null) && meddle === x.clauses.noMeddling
+  const answer = async (action: 'sign' | 'ask' | 'decline' | 'rollover'): Promise<void> => {
+    if (action === 'decline') {
+      const ok = await askChoice({
+        title: x.kind === 'final' ? t('gm.ex.leaveTitle') : t('gm.ex.declineTitle'),
+        body: x.ifDeclined,
+        confirmLabel: x.kind === 'final' ? t('gm.ex.leave') : t('gm.ex.decline'),
+        cancelLabel: t('gm.ex.notYet'),
+      })
+      if (!ok) return
+    }
+    setBusy(true)
+    const r = await client.answerGMExtension(action, action === 'ask' ? { salaryMult: mult, years, coachFinalSay: coach, budgetFloor: floor, noMeddling: meddle } : undefined)
+    setBusy(false)
+    if (r.type === 'error') toast(r.message, 'error')
+    else if (r.type === 'ok' && r.note && action !== 'ask') toast(r.note, 'success')
+    props.onChanged()
+    bumpRefresh()
+  }
+  const open = x.asksLeft > 0
+  return (
+    <Panel title={t('gm.ex.title')}>
+      <div data-testid="gm-extension">
+        <div style={{ fontFamily: 'var(--display)', fontSize: 22, fontWeight: 700 }}>{t('gm.ex.offer', { term: t('gm.iv.termYears', { count: x.years }), money: fmtM(x.salary) })}</div>
+        <div className="muted small" style={{ marginBottom: 8 }}>{t('gm.ex.now', { money: fmtM(x.currentSalary), date: x.deadline })}</div>
+        <div className="small" style={{ marginBottom: 8 }}>{x.ifLeft}</div>
+        {x.reply && <Notice kind="info">{x.reply}</Notice>}
+        {open && (
+          <div className="row" style={{ gap: 16, flexWrap: 'wrap', margin: '10px 0' }}>
+            <label className="small">{t('gm.iv.salary')}{' '}
+              <select value={mult} onChange={(e) => setMult(Number(e.target.value))}>
+                {[0.9, 1, 1.1, 1.2, 1.3, 1.4].map((m) => <option key={m} value={m}>{fmtM(x.salary * m)}</option>)}
+              </select>
+            </label>
+            <label className="small">{t('gm.iv.term')}{' '}
+              <select value={years} onChange={(e) => setYears(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5].map((y) => <option key={y} value={y}>{t('gm.iv.termYears', { count: y })}</option>)}
+              </select>
+            </label>
+            <label className="small"><input type="checkbox" checked={coach} onChange={(e) => setCoach(e.target.checked)} /> {t('gm.iv.coach')}</label>
+            <label className="small"><input type="checkbox" checked={floor} onChange={(e) => setFloor(e.target.checked)} /> {t('gm.iv.floor')}</label>
+            <label className="small"><input type="checkbox" checked={meddle} onChange={(e) => setMeddle(e.target.checked)} /> {t('gm.iv.meddle')}</label>
+          </div>
+        )}
+        <div className="muted small">{open ? t('gm.ex.asks', { count: x.asksLeft }) : t('gm.ex.final')}</div>
+        <div className="row" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: 12 }}>
+          <button className="btn" disabled={busy} onClick={() => void answer('decline')}>{x.kind === 'final' ? t('gm.ex.leave') : t('gm.ex.decline')}</button>
+          {x.kind === 'final' && x.asksLeft > 0 && <button className="btn" disabled={busy} title={x.ifLeft} onClick={() => void answer('rollover')}>{t('gm.ex.rollover')}</button>}
+          {open && <button className="btn" disabled={busy || asWritten} onClick={() => void answer('ask')}>{t('gm.ex.ask')}</button>}
+          <button className="btn btn-primary" disabled={busy} onClick={() => void answer('sign')}>{t('gm.ex.sign')}</button>
+        </div>
+      </div>
     </Panel>
   )
 }
@@ -438,7 +506,7 @@ export function FarewellPanel(props: { farewell: NonNullable<GMProfileView['reti
           <div><div className="muted small">{t('gm.retire.record')}</div><div style={{ fontWeight: 700 }}>{f.record}</div></div>
           <div><div className="muted small">{t('gm.retire.playoffs')}</div><div style={{ fontWeight: 700 }}>{f.playoffApps}</div></div>
           <div><div className="muted small">{t('gm.retire.cups')}</div><div style={{ fontWeight: 700 }}>{f.cupWins}</div></div>
-          {f.bestTrade && <div><div className="muted small">{t('gm.retire.bestTrade')}</div><div style={{ fontWeight: 700 }}>{f.bestTrade.name} ({f.bestTrade.partnerAbbr}, {f.bestTrade.year})</div></div>}
+          {f.bestTrade && <div><div className="muted small">{t('gm.retire.bestTrade')}</div><div style={{ fontWeight: 700 }}>{f.bestTrade.name} ({f.bestTrade.partnerAbbr}, {seasonLabel(f.bestTrade.year)})</div></div>}
           {f.bestDraftee && <div><div className="muted small">{t('gm.retire.bestPick')}</div><div style={{ fontWeight: 700 }}>{t('gm.retire.pickLine', { name: f.bestDraftee.name, gp: f.bestDraftee.gp })}</div></div>}
         </div>
         <table className="table compact" style={{ maxWidth: 640 }}>

@@ -5,16 +5,20 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { Career } from '@engine/career/career'
 import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
+import { falseRuleTalk, pointsShare, setCustomRules } from '@engine/league/customRules'
+import { capFloorFor, requiresWaivers } from '@engine/league/contracts'
+import { seriesLabel, stakesLabel, writeSeriesDecided, writeSeriesGameNote, type SeriesFacts } from '@engine/story/seriesStory'
+import { tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { draftRoundLabel } from '@engine/league/draftRankings'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { fullSimGame } from '@engine/full/fullSim'
 import { customOvertime } from '@engine/shared/rules'
 import { applyCareerRules, canSetGames, cleanCareerRules, type CareerRules } from './careerRules'
 import { buildWeightedSchedule, generateLeague, type LeagueData } from './generate'
-import { gamesForSeason, LEAGUE_RULES } from './leagueRules'
+import { editionCapFor, gamesForSeason, LEAGUE_RULES } from './leagueRules'
 
 const SEED = 4711
-afterEach(() => setDraftRounds(undefined))
+afterEach(() => { setDraftRounds(undefined); setCustomRules(undefined) })
 
 function start(rules?: CareerRules): Career {
   const data = generateLeague({ seed: SEED })
@@ -117,7 +121,7 @@ describe('overtime', () => {
     return out
   }
 
-  it.each([['quick', quickSimGame, 400], ['full', fullSimGame, 60]] as const)('%s sim: more overtime, fewer shootouts; until a goal, none', (_name, sim, n) => {
+  it.each([['quick', quickSimGame, 400], ['full', fullSimGame, 150]] as const)('%s sim: more overtime, fewer shootouts; until a goal, none', (_name, sim, n) => {
     const real = ends(sim, undefined, n)
     const ten = ends(sim, 'tenMinutes', n)
     const goal = ends(sim, 'untilGoal', n)
@@ -127,13 +131,101 @@ describe('overtime', () => {
     // The same games go past sixty minutes; only how they end changes.
     expect([ten.regulation, goal.regulation]).toEqual([real.regulation, real.regulation])
     expect([real.tied, ten.tied, goal.tied]).toEqual([0, 0, 0])
-  }, 240_000)
+  }, 600_000)
 })
 
 it('the projected draft rounds follow the career', () => {
   expect(draftRoundLabel(140)).not.toBe(draftRoundLabel(400))
   setDraftRounds(4)
   expect(draftRoundLabel(140)).toBe(draftRoundLabel(400))
+})
+
+describe('points, series, clauses, waivers, deadline and the size of the cap', () => {
+  it('nothing installed answers with the real league', () => {
+    expect(pointsShare(100, 82)).toBeCloseTo(100 / 164)
+    expect(falseRuleTalk('Two points in the bank. Game 7 is next.')).toBe(false)
+    const real = tradeDeadlineDay(190)
+    setCustomRules({ deadline: 'early' })
+    expect(tradeDeadlineDay(190)).toBeLessThan(real - 30)
+    setCustomRules({ deadline: 'late' })
+    expect(tradeDeadlineDay(190)).toBeGreaterThan(real + 15)
+  })
+
+  it('an average club reads as average under every points system', () => {
+    const real = pointsShare(91, 82)
+    setCustomRules({ points: 'threeTwoOne' })
+    expect(Math.abs(pointsShare(123, 82) - real)).toBeLessThan(0.02)
+    expect(falseRuleTalk('Two points against the Forgemen.')).toBe(true)
+    setCustomRules({ points: 'winOnly' })
+    expect(Math.abs(pointsShare(82, 82) - real)).toBeLessThan(0.02)
+    expect(falseRuleTalk('They left with one point.')).toBe(true)
+  })
+
+  it('a best of five is never written up as a best of seven', () => {
+    const club = (id: string, seed: number) => ({ id, name: id === 'a' ? 'Pilots' : 'Forgemen', short: id === 'a' ? 'Harbor' : 'Steel City', abbr: id, seed })
+    const facts = (wins: string): SeriesFacts => ({
+      seriesId: `s${wins}`, roundName: 'Final', round: 4, final: true, toWin: 3, high: club('a', 1), low: club('b', 2), players: [], seasonLeaders: {}, otGoals: [],
+      games: [...wins].map((w, i) => ({ n: i + 1, homeId: 'a', awayId: 'b', homeGoals: w === 'a' ? 3 : 1, awayGoals: w === 'a' ? 1 : 3, ot: false })),
+    } as unknown as SeriesFacts)
+    const wrong = /seven|game 7|best-of-five from here|three to go|four games|four straight|game 4/i
+    for (const w of ['a', 'b', 'aa', 'bb', 'ab', 'aab', 'abb', 'aabb', 'abab']) for (const us of ['a', 'b']) {
+      const note = writeSeriesGameNote(facts(w), us, null)
+      expect(note.body.length, w).toBeGreaterThan(0)
+      expect(note.body, w).not.toMatch(wrong)
+      expect(note.body).not.toMatch(/[{}]/)
+    }
+    expect(stakesLabel(facts('aabb'))).toBe('Game 5 · deciding game')
+    expect(seriesLabel(facts('aaa'))).toMatch(/sweep/)
+    for (const w of ['aaa', 'aabba', 'abaa']) {
+      const d = writeSeriesDecided(facts(w), null)!
+      expect(d.kind).toBe(w === 'aaa' ? 'sweep' : w === 'aabba' ? 'game7' : 'plain')
+      if (w !== 'abaa') expect(`${d.headline} ${d.body}`).not.toMatch(wrong)
+    }
+  })
+
+  it('two seasons under all of them', () => {
+    const rules: CareerRules = { points: 'threeTwoOne', series: 5, capSize: 150, noTradeClauses: 'off', waivers: 'off', deadline: 'late' }
+    const plain = generateLeague({ seed: SEED })
+    const realCap = plain.teams.get(plain.league.teams[0]!)!.finances.salaryCap
+    const data = generateLeague({ seed: SEED })
+    applyCareerRules(data, rules)
+    const c = new Career(data, SEED, data.league.teams[3]!)
+    keepUserViable(c, data)
+    const y0 = c.year
+    const cap = (): number => c.data.teams.get(c.data.league.teams[0]!)!.finances.salaryCap
+    expect(cap()).toBe(Math.round((realCap * 1.5) / 100_000) * 100_000)
+    expect(capFloorFor(cap())).toBeLessThan(realCap)
+    const clauses = (): number => [...c.data.players.values()].filter((p) => p.contract.noTradeClause || (p.contract.clause && p.contract.clause !== 'none')).length
+    expect([...c.data.players.values()].some((p) => requiresWaivers(p))).toBe(false)
+    for (const season of [y0, y0 + 1]) {
+      play(c, () => c.seasonPhase !== 'regularSeason')
+      const rows = c.getStandings().overall
+      for (const r of rows) expect(r.points).toBeGreaterThanOrEqual(2 * r.wins + r.overtimeLosses)
+      // Every game hands out exactly three points.
+      expect(rows.reduce((n, r) => n + r.points, 0)).toBe(rows.reduce((n, r) => n + r.gamesPlayed, 0) * 1.5)
+      expect(c.getPlayoffs()!.bestOf).toBe(5)
+      play(c, () => c.year > season)
+      expect(clauses()).toBe(0)
+      for (const id of c.data.league.teams) expect(c.data.teams.get(id)!.roster.length).toBeGreaterThan(17)
+    }
+    // The ceiling is still half as high again as the real one of that season.
+    const real = [...new Set([y0, y0 + 1, y0 + 2].map((y) => editionCapFor(y)))].at(-1)!
+    expect(cap() / real).toBeCloseTo(1.5, 2)
+    const payrolls = c.data.league.teams.map((id) => c.data.teams.get(id)!.roster.reduce((n, p) => n + c.data.players.get(p)!.contract.salary, 0)).sort((a, b) => a - b)
+    // Prices did not follow the bigger cap up: the middle club still spends about what the real cap allows.
+    expect(payrolls[16]! / real).toBeLessThan(1.2)
+    const back = Career.fromSnapshot(JSON.parse(JSON.stringify(c.exportSnapshot('rules', '2026-01-01'))))
+    expect(back.careerRules()).toEqual(rules)
+    expect(pointsShare(3, 1)).toBe(1)
+  }, 900_000)
+
+  it('two points for a win, nothing for a loss', () => {
+    const c = start({ points: 'winOnly' })
+    for (let i = 0; i < 40; i++) c.step()
+    const rows = c.getStandings().overall
+    expect(rows.some((r) => r.overtimeLosses > 0)).toBe(true)
+    for (const r of rows) expect(r.points).toBe(2 * r.wins)
+  }, 300_000)
 })
 
 describe('two seasons', () => {

@@ -590,7 +590,7 @@ export function reportProsCons(
 }
 
 function buildProse(player: Player, knowledge: number, pid: string): string {
-  const clauses = collectClauses(player, knowledge, pid).map((c) => c.text)
+  const clauses = collectClauses(player, knowledge, pid)
   return assembleProse(player, knowledge, clauses)
 }
 
@@ -787,7 +787,14 @@ function collectClauses(player: Player, knowledge: number, pid: string, seedExtr
   return clauses
 }
 
-function assembleProse(player: Player, knowledge: number, clauses: string[]): string {
+/** A clause as what follows "he": "a slow skater" is "is a slow skater", "calm when it gets tense" is "is calm ...". */
+function predicateOf(clause: string): string {
+  const t = clause.charAt(0).toLowerCase() + clause.slice(1)
+  if (/^he /.test(t)) return t.slice(3)
+  return /^(a|an|the|rarely|hard|very|not|loyal|calm)\b/.test(t) ? `is ${t}` : t
+}
+
+function assembleProse(player: Player, knowledge: number, clauses: TonedClause[]): string {
   // ── Assemble ──
   if (clauses.length === 0) {
     if (knowledge < 25) {
@@ -804,8 +811,9 @@ function assembleProse(player: Player, knowledge: number, clauses: string[]): st
         ? `From what we've seen, ${player.name} `
         : `${player.name} `
 
-  // Join clauses: first clause is sentence after opener, rest are sentences
-  const first = clauses[0]!
+  // The write-up is a paragraph, so every clause gets its subject. (The pros and cons on a find card are a list of
+  // notes and stay clipped: reportProsCons.)
+  const first = clauses[0]!.text
   const rest = clauses.slice(1)
 
   // The first clause has to read as a sentence after the name. Noun phrases
@@ -816,14 +824,17 @@ function assembleProse(player: Player, knowledge: number, clauses: string[]): st
     ? `${opener.trimEnd()}${/s$/.test(opener.trimEnd()) ? "'" : "'s"} ${lower.slice(4)}.`
     : /^(a|an|the) /.test(lower)
       ? `${opener}is ${lower}.`
-      : /^(rarely caught|hard to|very strong|loyal|calm|very reliable|not strong)/.test(lower)
-        ? `${opener}is ${lower}.`
-        : `${opener}${lower.replace(/^he /, '')}.`
+      : `${opener}${predicateOf(lower)}.`
 
-  const restSentences = rest.map((cl) => {
-    const capitalized = cl.charAt(0).toUpperCase() + cl.slice(1)
-    return ' ' + capitalized + '.'
-  }).join('')
+  const said: string[] = []
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i]!, b = rest[i + 1]
+    // Two short ones make one sentence, the way a person says it: "He does not score enough and gets caught out of position."
+    if (b && [a, b].every((c) => !/^his /i.test(c.text) && !/,| (and|who|because) /.test(c.text))) {
+      said.push(`He ${predicateOf(a.text)}${a.tone === b.tone ? ' and ' : ', but he '}${predicateOf(b.text)}.`)
+      i++
+    } else said.push(/^his /i.test(a.text) ? `${a.text.charAt(0).toUpperCase()}${a.text.slice(1)}.` : `He ${predicateOf(a.text)}.`)
+  }
 
-  return firstSentence + restSentences
+  return [firstSentence, ...said].join(' ')
 }

@@ -146,6 +146,8 @@ export interface PressConferenceState {
   context: string
   day: number
   year: number
+  /** The date it was asked. The match-day count stops in the summer; this doesn't. Absent on old saves. */
+  dateISO?: string
   /** Which pundit is asking (drives the persistent relationship). Optional so
    *  old saves with a pending presser load cleanly (default: beat reporter). */
   personaId?: PressPersonaId
@@ -331,7 +333,7 @@ function clampScheduled(args: ScheduledReportArgs): ScheduledReportFactSheet {
   const base = clamp(args)
   return {
     ...base,
-    kind: args.kind ?? ('powerRankings' as PressSheetKind),
+    kind: 'powerRankings', // buildScheduledReportFactSheet sets the real one
     special: [],
     powerRankings: (args.powerRankings ?? []).slice(0, MAX_RANKINGS),
     preseasonFavorites: (args.preseasonFavorites ?? []).slice(0, 6),

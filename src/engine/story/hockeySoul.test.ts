@@ -68,6 +68,8 @@ describe('traditions', () => {
 
 type Inner = {
   currentDay: number
+  lastDecisionDay: number
+  sceneWeekOwed(day: number): boolean
   year: number
   userTeamId: string
   codeDebts: Array<{ oppId: string; raised: boolean; interactionId?: string; answered?: boolean }>
@@ -108,7 +110,9 @@ describe('the code in the career', () => {
     inner.noteCodeDebt(victim, res)
     expect(inner.codeDebts).toHaveLength(1)
     expect(c.getInbox().items.some((n) => /Player Safety fines/.test(n.headline))).toBe(true)
-    // The eve of the rematch.
+    // The eve of the rematch, in a week with no other scene (one a week: camp may just have had one).
+    inner.lastDecisionDay = -99
+    expect(inner.sceneWeekOwed(next.day - 1)).toBe(false)
     inner.raiseCodeScene(next.day - 1)
     const scene = c.getInbox().interactions?.find((i) => /treatment room from that hit/.test(i.message))
     expect(scene).toBeDefined()

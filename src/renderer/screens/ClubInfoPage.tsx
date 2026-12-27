@@ -7,14 +7,18 @@
  * last few seasons. Every card hides itself when the club has nothing to put
  * in it (no empty "no data yet" boxes), and every name opens the thing.
  */
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type {
   ClubInfoView,
   ClubRecordRowView,
   ClubStatusCardView,
+  LeagueTeamsView,
 } from '../../engine/career/views'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
-import { useT } from '../i18n'
+import { t, useT } from '../i18n'
+import { uniformsBridge } from '../lib/uniforms'
+import { UniformEditorScreen } from './UniformEditorScreen'
 import { PlayerFace } from '../components/PlayerFace'
 import { CrestView, useClubIdentity } from '../components/Crest'
 import { KitTrio } from '../components/JerseySwatch'
@@ -23,6 +27,7 @@ import { ClubStatusBadge, CLUB_TIER_UI } from '../components/ClubStatusBadge'
 import { Panel, ScreenStateNotices } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { useClient, useScreenData } from '../hooks/useSim'
+import { seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 
 function ordinal(n: number): string {
   if (n <= 0) return '—'
@@ -96,7 +101,7 @@ function ClubBody({ club }: { club: ClubInfoView }): JSX.Element {
               <div className="ci-seasons">
                 {club.recentSeasons.map((s) => (
                   <div key={s.year} className={`ci-season ci-season-${s.playoff}`} title={s.captainName ? `Captain: ${s.captainName}` : undefined}>
-                    <div className="ci-season-year">{s.year}</div>
+                    <div className="ci-season-year">{seasonLabel(s.year)}</div>
                     <div className="ci-season-rank">{ordinal(s.rank)}</div>
                     <div className="ci-season-rec">{s.record} · {s.points} pts</div>
                     <div className="ci-season-po">{s.playoffLabel}</div>
@@ -192,15 +197,30 @@ function surname(name: string): string {
 
 function KitsPanel({ teamId, abbr }: { teamId: string; abbr: string }): JSX.Element | null {
   const id = useClubIdentity(teamId)
-  if (!id) return null
+  const [open, setOpen] = useState(false)
+  if (!id && !uniformsBridge()) return null
   return (
     <Panel title="Sweaters">
-      <KitTrio identity={id.identity} palette={id.colors} abbr={abbr} size={76} />
-      <p className="ci-kit-note" style={{ margin: '10px 0 0', fontSize: 12.5, lineHeight: 1.45, opacity: 0.8 }}>
-        Founded {id.identity.founded}. {id.identity.note}
-      </p>
+      {id && <KitTrio identity={id.identity} palette={id.colors} abbr={abbr} size={76} />}
+      {id?.identity.note && (
+        <p className="ci-kit-note" style={{ margin: '10px 0 0', fontSize: 12.5, lineHeight: 1.45, opacity: 0.8 }}>
+          Founded {id.identity.founded}. {id.identity.note}
+        </p>
+      )}
+      {uniformsBridge() && <button type="button" className="btn" style={{ marginTop: 10 }} onClick={() => setOpen(true)} data-testid="ci-uniforms">{t('ci.editSweaters')}</button>}
+      {open && <UniformDesk teamId={teamId} onBack={() => setOpen(false)} />}
     </Panel>
   )
+}
+
+/** The uniform editor over the game, with the career's own clubs in it. */
+function UniformDesk({ teamId, onBack }: { teamId: string; onBack: () => void }): JSX.Element | null {
+  const client = useClient()
+  const { data } = useScreenData<LeagueTeamsView>(() => client.getLeagueTeams(), (r) => (r.type === 'leagueTeams' ? r.teams : null))
+  if (!data) return null
+  const rows = [...data.nhl, ...data.ahl]
+  const clubs = rows.map((r) => ({ name: r.name, abbr: r.abbreviation, colors: r.colors ?? { primary: 0x1a2a4a, secondary: 0xffffff }, identity: r.identity }))
+  return createPortal(<div style={{ position: 'fixed', inset: 0, zIndex: 60 }}><UniformEditorScreen clubs={clubs} start={rows.find((r) => r.teamId === teamId)?.name} backLabel={t('common.back')} onBack={onBack} /></div>, document.body)
 }
 
 /* ── hero ── */
@@ -222,7 +242,7 @@ function Hero({ club, primary, secondary }: { club: ClubInfoView; primary: strin
           {...(cs ? { style: { ...cs } } : {})}
         />
         <div className="ci-hero-id">
-          <div className="ci-eyebrow">{club.city} · {club.divisionName} · {club.conferenceName}</div>
+          <div className="ci-eyebrow">{[club.city, club.divisionName, ...(club.conferenceName !== club.divisionName ? [club.conferenceName] : [])].join(' · ')}</div>
           <h1 className="ci-name">{club.name}</h1>
           <div className="ci-hero-chips">
             {club.arena && (
@@ -335,7 +355,7 @@ function WallCard({ c }: { c: ClubStatusCardView }): JSX.Element {
             <ClubStatusBadge tier={c.tier} variant="pill" />
             {c.numberRetired !== undefined && <span className="ci-mini">No. {c.numberRetired} retired</span>}
             {c.captainYears > 0 && <span className="ci-mini">C × {c.captainYears}</span>}
-            {c.cupYears.length > 0 && <span className="ci-mini ci-mini-gold">{c.cupYears.length === 1 ? `Cup ${c.cupYears[0]}` : `${c.cupYears.length} Cups`}</span>}
+            {c.cupYears.length > 0 && <span className="ci-mini ci-mini-gold">{c.cupYears.length === 1 ? `Cup ${titleYear(c.cupYears[0]!)}` : `${c.cupYears.length} Cups`}</span>}
             {c.homegrown && <span className="ci-mini">Drafted here</span>}
           </div>
         </div>
@@ -380,7 +400,7 @@ function FormerFavourites({ cards, bare }: { cards: ClubStatusCardView[]; bare?:
 function RecordBook({ book }: { book: NonNullable<ClubInfoView['clubRecords']> }): JSX.Element {
   const cols: Array<{ title: string; rows: ClubRecordRowView[]; sub: (r: ClubRecordRowView) => string }> = [
     { title: 'All-time leaders', rows: book.career, sub: () => '' },
-    { title: 'Single season', rows: book.singleSeason, sub: (r: ClubRecordRowView) => (r.year ? String(r.year) : '') },
+    { title: 'Single season', rows: book.singleSeason, sub: (r: ClubRecordRowView) => (r.year ? seasonLabel(r.year) : '') },
     { title: 'Longest serving', rows: book.longestServing, sub: (r: ClubRecordRowView) => r.label },
   ].filter((c) => c.rows.length > 0)
   return (

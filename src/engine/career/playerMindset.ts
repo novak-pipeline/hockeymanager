@@ -24,6 +24,10 @@ import type { LockerRoomState } from '@engine/league/lockerRoom'
 import { knowledgeOf } from '@engine/league/scouting'
 import { lastSeasonLabel } from '@engine/league/contractStructure'
 import type { ScoutingState } from '@domain/scouting'
+import { isTired } from '@engine/league/condition'
+
+/** A day off after an ordinary game leaves a man here or lower. */
+const FRESH_FATIGUE = 4
 
 /* ─────────────────── public shape ─────────────────── */
 
@@ -327,27 +331,27 @@ function roleThought(p: Player, clarity: 'clear' | 'partial' | 'vague'): Thought
 
 /**
  * Fatigue signal.
- * fatigue ≥ 75 → worn down
+ * tired (condition.ts) → worn down
  * fatigue ≤ 20 → fresh
  */
-function fatigueThought(p: Player, clarity: 'clear' | 'partial' | 'vague'): Thought | null {
+function fatigueThought(p: Player, clarity: 'clear' | 'partial' | 'vague', lineup?: readonly number[]): Thought | null {
   const f = p.fatigue
   const pid = p.id as string
 
-  if (f >= 75) {
+  if (isTired(f, lineup)) {
     if (clarity === 'vague') return null
     const lines = [
-      'Staff note that accumulated fatigue is beginning to show — may need a rest.',
-      'Worn down by a heavy schedule; a game off could help refresh him.',
+      'He has played a lot lately and his legs are heavy. A rest would help.',
+      'He is worn down. One night off would do him good.',
     ]
-    return { tone: 'negative', line: stablePick(lines, pid + ':fatigue-high') }
+    return { tone: 'neutral', line: stablePick(lines, pid + ':fatigue-high') } // tired legs are not a bad mood
   }
 
-  if (f <= 15) {
+  if (f <= FRESH_FATIGUE) {
     if (clarity !== 'clear') return null
     return {
       tone: 'positive',
-      line: 'Fully rested and ready — condition staff report he is in peak physical shape.',
+      line: 'Rested and ready. The trainers have nothing to say about his legs.',
     }
   }
 
@@ -537,6 +541,8 @@ export interface MindsetCtx {
    * False for scouted / opponent players.
    */
   isOwn: boolean
+  /** The fatigue of his club's lineup, in the playoffs only: there he is tired only if he stands out. */
+  lineupFatigue?: readonly number[]
   /**
    * Scouting state — only needed when isOwn = false.
    * When isOwn = true, pass undefined.
@@ -572,7 +578,7 @@ export function buildMindset(p: Player, ctx: MindsetCtx): MindsetView {
   maybeAdd(formThought(p, clarity))
   maybeAdd(roleThought(p, clarity))
   maybeAdd(contractThought(p, ctx.year, clarity))
-  maybeAdd(fatigueThought(p, clarity))
+  maybeAdd(fatigueThought(p, clarity, ctx.lineupFatigue))
 
   // Locker-room thought (names a relationship if available)
   const lrThought = lockerRoomThought(p, ctx.lockerRoom, ctx.getPlayerName, clarity)

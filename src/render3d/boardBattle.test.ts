@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameStream } from '@domain'
-import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallPair, wallShove, wallSide, type WallMan } from './boardBattle'
+import { WALL_POSE, extractWallTies, wallBlade, wallFacing, wallPair, wallShove, wallSide, type WallMan, bulkApart, type Bulk, wallStyle, WALL_STYLES } from './boardBattle'
 import { boardsRoom } from './rinkShape'
 
 const man = (id: string, home: boolean, x: number, z: number): WallMan => ({ id, home, x, z })
@@ -52,6 +52,30 @@ describe('board battles', () => {
         expect(Math.hypot(b.x - me.x, b.z - me.z)).toBeGreaterThan(2.2)
       }
     }
+  })
+  it('turns a pinned man away from the one on his back, wherever the puck is', () => {
+    const me = { x: 0, z: 41 }
+    for (const puck of [-5, 5]) {
+      const side = wallSide(me, { x: puck, z: 42 }, 0, { x: 2, z: 39.5 })
+      expect(Math.sin(wallFacing('f', me, { x: 2, z: 39.5 }, side, 'lean'))).toBeLessThan(-0.3)
+      // (and his stick works where he looks)
+      expect(wallBlade(me, { x: puck, z: 42 }, side).x).toBeLessThan(-2)
+    }
+  })
+  it('gives every kind of battle its share', () => {
+    const n: Record<string, number> = { lean: 0, hip: 0, dig: 0 }
+    for (let i = 0; i < 300; i++) n[wallStyle({ d: `p${i % 17}`, f: `p${20 + (i % 13)}`, t0: i * 11.3 })]!++
+    for (const k of WALL_STYLES) expect(n[k]).toBeGreaterThan(60)
+  })
+  it('takes two crossed upper bodies apart the way they came, and just to touching', () => {
+    const man = (hip: number, head: number): Bulk => [{ at: { x: hip, y: 2.5, z: 0 }, r: 0.5 }, { at: { x: head, y: 4.3, z: 0 }, r: 0.42 }]
+    // (each leaning at the other, the heads past each other)
+    const a = man(1.4, -0.2)
+    const b = man(-1.4, 0.2)
+    const r = bulkApart(a, b)
+    expect(r.ux).toBeCloseTo(1)
+    expect(r.need).toBeCloseTo(0.84 + 0.4)
+    expect(bulkApart(man(1.4, 1.4), man(-1.4, -1.4)).need).toBeLessThan(0)
   })
   it('shoves in bursts with rests between', () => {
     const v = Array.from({ length: 600 }, (_, i) => wallShove(i / 60))

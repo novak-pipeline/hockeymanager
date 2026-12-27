@@ -1,4 +1,5 @@
-import type { DashboardView, RivalriesView, ScheduleEntryView, ScheduleView } from '../../worker/protocol'
+import type { DashboardView, RivalriesView, ScheduleView } from '../../worker/protocol'
+import type { ScheduleEntryView } from '../../engine/career/views'
 import { fmtDate } from '../components/format'
 import { TeamCrest } from '../components/Crest'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'

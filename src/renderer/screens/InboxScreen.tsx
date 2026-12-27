@@ -324,6 +324,7 @@ export function InboxScreen(): JSX.Element {
   // Unread, OLDEST first — Space works the pile from the bottom of the list up
   // to the newest. (unreadItems is newest-first, so reverse for traversal.)
   const unreadOldestFirst = [...unreadItems].reverse()
+  const { playerInfo, teamInfo } = data
 
   // Advance to the next unread (oldest remaining, excluding the current one).
   // Opening it via handleSelect marks the one you LEFT read, so the pile shrinks
@@ -375,7 +376,7 @@ export function InboxScreen(): JSX.Element {
           transition: 'background 0.1s ease',
         }}
       >
-        <RowThumbnail item={item} playerInfo={data.playerInfo} teamInfo={data.teamInfo} size={38} />
+        <RowThumbnail item={item} playerInfo={playerInfo} teamInfo={teamInfo} size={38} />
         <span style={{ minWidth: 0 }}>
           <div
             title={item.headline}

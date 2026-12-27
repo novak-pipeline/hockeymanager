@@ -260,3 +260,33 @@ describe('pickCall', () => {
     expect(c?.callerName).toBe('Sidney Crosby')
   })
 })
+
+describe('the phone answers on the line', () => {
+  it('rings for a man who is hanging them up, though his talk is filed as mild', () => {
+    const it0 = concern({ kind: 'retiring', severity: 'mild', message: 'I think that was my last game.', options: [{ id: 'stay', label: 'Give me one more year.' }] })
+    const call = pickCall({ ownerReq: null, trades: null, inbox: inboxOf(it0), staff: STAFF, seen: NONE })
+    expect(call?.interactionId).toBe('i1')
+    expect(call?.options).toEqual([{ id: 'stay', label: 'Give me one more year.' }])
+    expect(pickCall({ ownerReq: null, trades: null, inbox: inboxOf({ ...it0, inPerson: true }), staff: STAFF, seen: NONE })).toBeNull()
+  })
+  it('rings for a call on the phone itself, once, and not after you let it go', () => {
+    const ring = { talkId: 'ph4', threadId: 'gm:t2', name: 'Otto Brandt', role: 'gm' as const, sub: 'Lakeside Owls', letGo: false, until: 'Nov 14' }
+    const phone = { rows: [], unread: 0, waiting: 1, rings: [ring], reach: 'all' as const, agmTakesCalls: false }
+    const args = { ownerReq: null, trades: null, inbox: null, staff: STAFF, seen: NONE }
+    expect(pickCall({ ...args, phone })?.talkId).toBe('ph4')
+    expect(pickCall({ ...args, phone: { ...phone, rings: [{ ...ring, letGo: true }] } })).toBeNull()
+    expect(pickCall({ ...args, phone, seen: new Set(['ph4']) })).toBeNull()
+  })
+})
+
+describe('the board and the GM\'s own contract', () => {
+  const phone = { rows: [], unread: 0, waiting: 0, rings: [], reach: 'all' as const, agmTakesCalls: false, board: { id: 'board:t1:2031:early', spoken: 'It is about your contract.' } }
+  it('rings once per offer and leads to the offer itself', () => {
+    const args = { ownerReq: null, trades: null, inbox: null, staff: STAFF, phone }
+    const c = pickCall({ ...args, seen: NONE })!
+    expect(c.spoken).toBe('It is about your contract.')
+    expect(c.faceId).toBe('f9')
+    expect(c.actionTarget).toBe('gmCareer')
+    expect(pickCall({ ...args, seen: new Set([c.id]) })).toBeNull()
+  })
+})

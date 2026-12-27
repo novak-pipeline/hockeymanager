@@ -30,6 +30,7 @@
  */
 import type { Player, PlayerId, Team } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
+import { clubGamesInDays } from './seasonLength'
 
 export type NeedSpot = 'C' | 'W' | 'D' | 'LD' | 'RD' | 'G'
 export type NeedTier = 'top' | 'middle' | 'depth'
@@ -115,7 +116,7 @@ const SLOT_WORD: Record<'C' | 'W' | 'D' | 'G', Record<NeedTier, string>> = {
  *  a centre is a winger: a hand-built roster may carry other labels.) */
 const baseSpot = (p: Player): 'C' | 'W' | 'D' | 'G' =>
   p.position === 'G' || p.position === 'D' || p.position === 'C' ? p.position : 'W'
-const isOut = (p: Player): boolean => p.injuryStatus !== null && (p.injuryStatus.gamesRemaining ?? 0) >= OUT_GAMES
+const isOut = (p: Player): boolean => p.injuryStatus !== null && clubGamesInDays(p.injuryStatus.gamesRemaining ?? 0) >= OUT_GAMES
 const median = (xs: number[]): number => {
   if (xs.length === 0) return 60
   const s = [...xs].sort((a, b) => a - b)

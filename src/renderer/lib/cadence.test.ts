@@ -7,11 +7,19 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { NewsItem } from '@domain/news'
-import { receiptWorthAStop, shouldHoldOverlay, worthAStop, STOP_SALIENCE } from './cadence'
+import { freshMail, receiptWorthAStop, shouldHoldOverlay, worthAStop, STOP_SALIENCE } from './cadence'
 
 const item = (over: Partial<NewsItem>): NewsItem => ({
   id: 'n1', day: 5, year: 2029, category: 'league',
   headline: 'h', body: 'b', read: false, ...over,
+})
+
+describe('freshMail', () => {
+  it("leaves out an old story that only now concerns us, and keeps today's", () => {
+    const items = [item({ id: 'n1001' }), item({ id: 'n412' }), item({ id: 'n1000' })]
+    expect(freshMail(items, new Set(['n1000', 'n999'])).map((i) => i.id)).toEqual(['n1001'])
+    expect(freshMail(items, new Set()).length).toBe(3)
+  })
 })
 
 describe('worthAStop', () => {

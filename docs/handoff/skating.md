@@ -1,0 +1,438 @@
+# Handoff: the skating core (team job 2)
+
+Files: `src/render3d/motion/`. Switch: `Rink3dRenderer.skatingCore` (harness `?core=0|1`). Status is at the bottom.
+
+## The choice
+
+**What EA and the NHL show.** At the wide camera a skater reads by his legs and the line of his back. A driving man is low, one
+leg straight out behind and to the side, the other folded under his chest, his weight on that one. Then the free leg comes
+back low and he is on one skate again. A gliding man stands taller on two still skates. A stopping man sits back behind
+skates turned across his path. Each of these is one whole-body shape, held long enough to see, and no two men are in it at once.
+
+**Why ours cannot.** Nobody owns the pose. The stride is sampled, then the carriage, the lean, the brace, the torso settle, the
+level hips, the foot lock, the skate turn, the ankle fit and a blend each re-solve part of it. Every one pulls toward a mean,
+so a leg that should be straight ends at 60 degrees of knee and every trunk ends near 45. All ten men share the cycle.
+
+**Three ways to rebuild.**
+1. Blender clips on the old layers. Quick to start, but the same layers would average the new clips too, and a clip has one
+   speed, one body size and one curve: feet slide everywhere else.
+2. A large clip library with motion matching. Needs capture we do not have, looked bad on our rig (20 Dec), and the learned
+   kind is patented.
+3. **One authored movement in ice space, sampled for the whole body (chosen).** The key poses are written as what a coach
+   sees: where each skate is on the ice, how straight the leg is, how high the hips, where the weight, how the back and
+   shoulders lie. They are data (`moves.ts`), keyed like a clip. The rig is solved to them once, at the end, and nothing
+   after it touches the body. The leg length is a key, so full extension IS full extension on a tall man and a short one, at any
+   speed. The skate's direction is not a key: it is read from its real path over the ice, so it cannot skid. Lean is not a
+   key either: it is the sim's acceleration. The officials' stride proved the method.
+
+Pushes are events, not a cycle. A push starts when the man needs speed and keeps the size it started with, so nothing
+fades to half a stride, and two men are never in step. Authored in code rather than Blender because feet, size and speed
+have to be exact at run time. Whole-body actions (shots, celebrations) are still best made as Blender clips and plug in below.
+
+## How an action plugs in
+
+The core owns **hips, legs, skates, spine, chest, neck, head** of every skater in play. An action never writes those
+bones itself. The arms and stick stay with the clip and the settled hold, as today. There are four ways in, smallest first.
+
+**1. An upper-body clip** (`mask: 'upper'` in `animCatalog.ts`; most shots, passes, dekes). Nothing to change: play it with
+`layer.play(name)` as now. The core keeps skating underneath and gives the clip the trunk by its fade weight. The trunk is
+blended as directions in the skater's own frame, so the clip's chest ends up where you authored it whatever the hips do.
+The clip's own hips turn (`hips` rotation) is taken as the pelvis turn, up to 60 degrees.
+
+**2. The same, plus what the legs must do under it.** Add a row to `ACTION_PLUGS` (`src/render3d/motion/plugs.ts`):
+
+```ts
+shot_wrist: {
+  legs: 'set',              // 'skate' keep striding | 'set' finish the push, then glide on two edges | 'clip' see 3
+  ask: (t, contact, args) => ({ // clip seconds, its contact time, { strength 0..1, variant, aim }
+    drop: 0.25,             // ft lower
+    ahead: 0.2, side: -0.3, // weight moved, ft (+ahead = the way he faces, +side = his BLADE side)
+    lean: 0.1, turn: 0.3,   // trunk pitch and turn added, rad (+turn = toward the blade side)
+    hips: 0.5,              // the pelvis turned, apart from `turn`, rad
+    width: 0.2,             // skates further apart, ft
+    lead: -0.6,             // which skate leads: -1 the far one .. +1 the blade-side one
+    kick: 0.5,              // a skate off the ice behind him (follow-through): +1 the blade-side one, -1 the far one
+  }),
+}
+```
+`args` is fixed when the clip starts: `layer.play(name, { args: { strength, variant, aim } })`. Every field is optional and is multiplied by the clip's fade weight. The core turns it into a pose with both skates still on
+the ice and still running along their edges.
+
+**3. A whole-body clip** (`mask: 'full'`; one-knee shots, celebrations, falls, get-ups). `legs: 'clip'` (the default for a full
+clip). The core steps aside over the clip's fade in and takes the man back over its fade out from the pose he is in. Author the
+feet on the ice at y = 0 and in the man's own frame; the old foot lock still runs under these.
+
+**4. A whole body keyed in code** (`swingPose.ts` + `keyRig`). `pose.swingW` counts like a full clip's fade: the core keeps
+`1 - swingW` of him, `keyRig` writes last, and nothing re-solves him after it. Keep `swingW` continuous.
+
+Rules that hold for all four: author **left-handed** (blade on his left, +X); right shots are mirrored after. Mark the contact
+frame in the catalogue. Do not add your own lean for speed or turning, because the core has already done it. To try a clip:
+The core is on in the harness too, and `scripts/dev/render3d-harness/skate-lab.mjs --play=<clip>` puts one man on a path and plays it.
+
+Read-only, for timing your action to his feet: `core.read(rig)` gives `{ support: 'L'|'R'|'both', push: 0..1, need: 0..1, move }`.
+
+## Status (2026-12-24, rounds 3 and 4)
+
+**The core is on by default** (`skatingCore = true` in rink3dRenderer.ts). `?core=0` in the harness gives the old layers back.
+
+Code: `src/render3d/motion/`: `core.ts` the solver, `moves.ts` key poses and pushes, `style.ts` body styles, `plugs.ts` how clips
+plug in, `lastWord.ts` the last pass, `motion.test.ts`. The renderer's side is `coreFor()`.
+
+**The last word (`lastWord.ts`).** Arms, stick and head were put right early and then moved again by later passes (the blend between
+holds, sticks off the boards, goal gestures). `LastWord.step` now runs after all of them, for every man the core has: gloves and
+elbows out of the chest with room for the loose sleeve, then stick, palms and head eased. Ordinary motion passes through untouched;
+only a jump is spread over a few frames (`Eased`, `EasedPose`). From round 3 it also
+eases trunk turns (passes, receptions and tie-ups flipped his chest 70 degrees in a frame) and runs in tie-ups too, not only when the core has him. A new pass that moves arms or stick must run BEFORE it.
+- The core's own springs have caps too (`EASE` in core.ts), and a boot's tilt is eased.
+- The blend between holds (`LiveBlend`) is skipped for men the core has; it lagged the arms behind the chest.
+- `stickOffBoards` looks 0.14 s ahead and turns the stick round in good time, instead of whipping it.
+
+**Stick carries (`skaterHabits.ts`).** `bladeAim`: off the puck every man lays his blade his own way, from in front to well out at
+his side, turned a little toward the puck; working or near the puck it comes in front. The high carry comes down when he bends
+(`coreLean`). A defender backing up in front of the carrier takes a hand off and holds the stick out at him (`guard`).
+**Not done on purpose:** one hand with the stick trailing in a glide. Max's rule is both hands on, one off only in a full sprint or a
+poke check, and `skaterHabits.test.ts` holds it. His call.
+
+**The ice lock (`skate()` in core.ts, round 3).** The pose only gives each skate a goal. On the ice a blade moves along its own length
+and nowhere else (`ICE.slip` ft/s of creep); its heading steers it back toward the goal; what is left over is `held`, given back in the
+air. Held too far, a gliding skate is picked up and set down (`round`) and a push lets go early (`letGo`). A man who is all but still
+stands on his skates where they are (`pin`) and steps. Stops are the exception: they skid, as they should. The leg's reach is
+settled before the lock; nothing after it may pull the skate about.
+
+**Body styles (`style.ts`)** come from the player: `src/domain/bodyBuild.ts` gives skating, strength and height (-1..1), carried as `build`
+on the label (live games, highlight tapes, saved clips; older clips lack it and fall back to the id). `?build=0` turns it off.
+
+**A correction.** Round 2's row "planted skate sliding 39.7 against 8.7 %" was mislabelled. It is the meter's `still-skate slide`: only
+men whose body moves under 1.5 ft/s, any movement of the ankle over 0.5 ft/s. Sideways sliding while skating is `slip-probe.mjs`.
+
+Same base for both, seed 3 unless said (the base changed since round 2: job 3's passes and receptions):
+
+| | old | core, round 3 |
+|---|---|---|
+| blade sideways over 3 ft/s while skating (slip-probe) | 15.2 % | 3.1 % without stops, 9.5 % with |
+| the same over 1 ft/s | 31.4 % | 8.3 % without stops, 15.3 % with |
+| still-skate slide, seed 3 / seed 5 | 5.3 / 18.9 % | 7.9 / 26.0 % |
+| ankle skid over 3 ft/s (jank meter), seed 3 / seed 5 | 14.6 / 13.7 % | 17.0 / 18.5 % |
+| jank score, seed 3 / seed 5 | 59.4 / 69.5 | 10.2 / 10.9 |
+| knee jerks a skater-minute, seed 3 / seed 5 | - / 1.6 | 4.5 / 5.2 |
+| elbow jerks, seed 3 / seed 5 | - / 47.4 | 8.6 / 11.7 |
+| forearm in the chest, all / puck carriers | 0.96 / 10.0 % | 0.56 / 2.0 % |
+| two men apart, 79-89 s, median (most alike 5 %) | 34.3 (10.5) deg | 37.6 (18.9) deg |
+
+### Round 4 (men who stand, tie-ups, stops)
+
+**What slow men were doing.** Open play, not bench step-ons or faceoffs: a planted boot rolling with the shin (the ankle swings), a skate
+still coming home as he stops, tie-ups on the old layers. Now: a planted boot keeps its edge (`Leg.tip`), a skate in the air when he
+slows becomes a step (up, over, down; the heel comes down over the step), a skate far out of place is stepped, not dragged, and
+`tieStance.ts` pins the skates of men tied up and hands them back to the core where they stand. A hockey stop needs a real loss of
+speed (`CORE.stopLost`). `skate-split.mjs` splits the meter's skid and slide by cause; "knocked down" is men lying or falling.
+
+Same base, jank meter's rules (old = `?core=0`):
+
+| | seed 5 old / core | seed 3 old / core | seed 11 old / core |
+|---|---|---|---|
+| still-skate slide % | 18.7 / 11.0 | 22.0 / 9.5 | 27.6 / 27.4 (men still on their feet: 17.2 / 14.7) |
+| ankle skid % | 14.6 / 14.9 | 11.6 / 13.3 | 14.7 / 16.6 |
+| of that, the blade itself sideways | 10.6 / 1.1 | 9.2 / 0.9 | 10.3 / 1.1 |
+| jank score | 57.8 / 28.2 | 59.4 / 31.8 | - |
+
+The jank score was 10 in round 3. The rise is hands, elbows and blade in passes: `lastWordFor` gives a passer's hands a shooter's speed
+(commit 6b2de86e, job 3). Slip probe, blade sideways over 3 ft/s: old 16.3 %, core 2.2 % without stops, 7.0 % with.
+Forearm through the torso 0.62 % of skater-frames (seed 3).
+
+Open, in this order:
+1. "Skates across, not braking", 1.7 to 3.0 %: tails of stops. Unexplained part of the skid; not removed.
+2. Men twice share a beat a little more often than chance; not measured again this round.
+
+Tools: `pass-trace.mjs` (each pass: throw of blade and hand, blade to puck at the release), `ten-men.mjs` (old and new side by side plus numbers; `--black=1`), `jerk-why.mjs` (what comes just before the jerks),
+`chest-probe.mjs`, `slip-probe.mjs`, `man-film.mjs` (one man close up, strip and 60 fps film), `core-trace.mjs`, `skate-lab.mjs`.
+
+Officials: `docs/handoff/officials.md`.
+
+## Round 5 (24 December): passes, the bench, getting up
+
+- **Passes.** The pass pose asks the blade to jump 1 to 2 ft in a frame; the shooter's speed limit let it. See `actions.md` (PassWord).
+  `pass-trace.mjs --seed=3 --n=24`: hardest throw of the blade, median 964 to 280 m/s2; blade to the drawn puck at the release within 0.5 ft
+  in 20 of 24 (the others 0.6, 1.1, 1.3 and 3.5 ft; why was not looked into).
+- **Tie-ups.** The merge had brought back `watch: !!pose.netTie`, taken out in round 3: arms jumped (1318 m/s2). Out again.
+- **To the bench.** A departing man had all of his speed in one frame, whichever way he was going (`leave()` in the renderer: from the
+  speed he has, 48 ft/s2 at most). And a cut push's raised heel dropped in one frame if he skated off mid-step: it has its own clock
+  (`Leg.heel`). Seed 5: worst foot 980 to 335, seventeen spikes over 1.2 x the limit to two.
+- **Down and getting up.** One of his skates was under the ice in 45 % of the frames (to 0.7 ft); `skatesOnIce` (tieStance.ts, harness
+  `?icefloor=0`) folds the leg until it is on it. His slide as he rises is the sim's: he is drawn within 0.3 ft of it.
+  Seed 11's slide number did not move (27.4 to 27.7 %, knocked down 12.7 to 12.2): most of it is men still falling or lying, legs drawn under them.
+- Jank score seed 3: 38.3 at the start of the round, 8.9 now. Seed 5: 28.2 at the end of round 4, 9.9 now.
+
+What of this touches arms and hands, for job 6: `lastWord.ts` (caps on hands, blade and stick; steer in a pass), `lastWordFor` in the
+renderer (`fast`, `watch`, `pass`), nothing else. Left in arms, seed 3: elbow 12.4 spikes a minute, `skating hold_two` to 348 m/s2 at the forearm,
+`switch +pass` 300 at the blade.
+
+## For job 1: tall and short men
+
+Every skater is one size today, so tall and short cannot show. What the core needs:
+- His height is already passed for style: `build.tall` (-1..1) on the label (`src/domain/bodyBuild.ts`); tall men stride slower and stand taller.
+- The bones scaled for real, and `rig.dims` with them. The core and `lastWord.ts` read leg, arm and stick lengths from `rig.dims`; a
+  scale on the root alone would put skates and blade off the ice.
+- Legs a little more than the back when tall. Gloves, skates, helmet and puck stay one size. Stick length with him (`dims.stickLen`).
+- Per-body sleeves and sweater must follow, or the room for the sleeve (`SLEEVE_ROOM`, `GLOVE_ROOM` in lastWord.ts) is wrong.
+
+## Round 6 (24 December): what a seek leaves behind
+
+Every replay is a seek (`seekFraction`). Two things went wrong there.
+
+- **Memory of the old place.** `forgetBodies()` in rink3dRenderer.ts is now the ONE place where a man's past is dropped: the maps kept per man, what his
+  pose keeps from frame to frame (`BODY_PAST`), `AthleteRig.forget()`, the core, the tie stance, the last word, the foot lock and the puck. If you add
+  anything that remembers a man from frame to frame, add it there: `seekForgets.test.ts` fails when a map kept per man is missing.
+- **Everybody started from a stand.** A seek set every speed to 0 and the whole picture lurched while the men were pulled up to the game's speed.
+  `putDown()` now starts them at the speed the tape has them at (`startSpeed.ts`).
+- Where a man is in his beat comes from who he is (`seedOf`), not from which body he got.
+- A man coming over the boards has his own speed (`HOP_SPEED`), not that of the man who had his body before.
+
+Measure: `seek-clean.mjs` plays the same moment on a fresh page and again after play elsewhere, and counts the jerks after the cut.
+Still open: hands and stick differ by up to a foot or two between two visits (the choice of the top hand's seat, job 6's code), and a passer
+caught mid-pass by up to 5 ft.
+
+## Round 7 (24 December): men off the bench, the lance, variety
+
+- **Off the bench.** A man over the boards was yanked to his place in the play (23 to 40 ft/s). `pose.join` in rink3dRenderer.ts now lets him skate up to
+  it; for about a second he is a few feet behind the sim's spot.
+- **Stick straight out in front.** `bladeAim` in skaterHabits.ts never goes under 0.18 rad. Measure: `lance.mjs`.
+- **Rides.** A man who is not working hard strides in runs of 2 or 3 and rides between them (`run`, `runFor`, `rideFor`, `CORE.runTo`); one who is
+  losing speed does not push at all (`CORE.coastAt`). Seed 3: riding on both skates 9 -> 16 % of the time.
+- **Shapes.** Each type in style.ts has its own glide, turn and stop shape and its own way of bringing the leg back (`round`); each glide, turn and
+  stop is picked a little different (`vary`), and so is each push (size, pace, angle).
+- What that did, `variety.mjs`, two men in the same move at the same moment, middle pair, before -> after: glide 23.1 -> 25.3 deg, stop 37.6 -> 39.5,
+  start 32.7 -> 34.6, stride 29.0 -> 28.8 (no change). The gain is in WHEN men ride, not in how a stride looks.
+
+Jank score before -> after variety: seed 5 10.02 -> 8.25, seed 3 9.36 -> 9.74 (head jerks up, feet and hands down).
+
+## Round 8 (24 December): the first step, five strides
+
+- **The first step.** The hips used to be snatched down as a man set off with a skate still pinned. Now a man leaving a stand steps with the skate
+  furthest behind (`CORE.setOff`, `stepLead`), the pin lets go when his hips are past it, and the hips come down on a spring (`short`), not on a clamp.
+- **The head limiter** (lastWord.ts) works in an upright frame, also in a tie-up; what is left of a jump in height is taken by the hips.
+- **Five strides** (`GAITS` in moves.ts): `classic`, `long`, `quick`, `tall`, `heavy`. Each has its own push curves, angle, length of beat, hip height,
+  lean and width. Which one a man gets: `odds` in style.ts, from skating, strength, height and `defence`. First steps are still everybody's.
+- **Crossovers and backward** too: `under`, `over`, `turn` and `cut`, `back` in each gait. `variety.mjs` has a line for two men at the same beat of
+  the same push (the pairs at one moment mostly measure who is where in his beat): crossover 18.3 -> 21.0 deg, backward 17.7 -> 18.8.
+- **Boots out of a tie-up.** TieStance keeps a boot tipped over as it stood; the core stands it up. The two agreed on the spot, not on the tilt, and
+  the ankle jumped up to half a foot as the core took over. `TieStance.leg` now rights it over the hand-over. Seed 3 feet 2.51 -> 1.16 jerks a minute.
+- **A deep seat belongs to the stride only.** `low` and `wide` as standing habits put the thigh through the stick, worst in stops (14 % of a low man's
+  stop frames). Run `clip-through.mjs --at=60,404,1386,2036 --secs=15` after touching them; it now says which stride and move it comes from.
+- **Gliding.** Real men, 43 judged by eye over one second each: about 54 % glide. Ours: 16 -> 27 % by the meter's moves (35 % of the moving time on
+  two skates without a push). The rest is the sim: 39 % of the moving time it asks for hard work, and men do not glide through that.
+  Longer rides were tried (up to 1.8 times): no change, the sim asks for something else before a ride is over.
+- `man-film.mjs --black=1` films one man as a black shape. It also shows the parts the game leaves out for men off its own camera (lessWork.ts).
+
+## Round 9 (24 December): first steps, stops and pivots of their own
+
+**Where it is.** Each gait in `moves.ts` now also has `start` (his first steps) and `first` (how many), `stop` (`StopWay`) and `pivot`
+(`PivotWay`). `core.ts` only reads them; the seat in a stop is still `style.ts` `stop`. Nothing in skating is shared by all men now
+except the standing step (0.3 s, pinned skates).
+
+| gait | first steps | stop | forward to backward and back |
+|---|---|---|---|
+| classic | three, knees driven | both skates across, side by side | skate by skate |
+| long | three, low and long | sits over the rear skate, front leg straight ahead | wide open hips, slow |
+| quick | five, on his toes | on the front skate, the rear one held up | quick high steps, shoulders first |
+| tall | two easy pushes to the side | stands up in it, skates together, all of him side on | narrow, upright, hardly off the ice |
+| heavy | three, toes out, wide | half turned and wide; the slower the squarer, a full snowplough under 14 ft/s | a wide step, shoulders first |
+
+**What real men do** (looked at only, `K:/rink-lab/scripts/stop_strips.py`, 48 strips of hard stops and turn-backs out of 22 tracked
+broadcast clips): full snow-spraying stops are rare. Most lose their speed narrow and upright, or square on a wide stance; the deep one
+with the leg far ahead comes when they stop at a man or the puck. In a turn-back the skates stay near the ice and the hips go first.
+
+**See it:** `skate-lab.mjs <out> --path=stop,pivot,start --gait=classic,long,quick,tall,heavy --black=1` films all of them in one page.
+
+**Checked** against base 8a48078e, same meters: clip-through over 8 stretches 1.89 -> 1.84%; foot jerks a minute, seeds 3/5/7,
+1.16/0.49/0.3 -> 0.96/0.39/0.4; head 24.1/18.3/23.0 -> 24.4/18.4/22.9. The high head numbers came with the base (they were
+5.2/3.3/8.0 on 3032b7fb): the meter puts most new jerks under "G mode idle", the goalies. Every second frame of stops, pivots and
+first steps looked at from the side: no jumps.
+
+**Open:** the heavy man's stop was made wider after the last front view (his legs stood together in it), so his width has not been
+seen yet: `skate-lab.mjs --path=stop --view=front --gait=heavy --black=1`. From the side classic, long and quick stops are close
+relations (deep, legs ahead); tall and heavy are clearly their own.
+
+### Gliding: what the engine asks (nothing changed)
+
+Real men ride about 54% of their moving time, ours 37%. `build/next-level/2/rides.mjs`, seed 3, six stretches, men over 6 ft/s:
+
+| what he is asked | share of his time | he rides | rides it cut short |
+|---|---|---|---|
+| gain over 4 ft/s2 | 28.3% | 11% of it | 48 (35%) |
+| turn harder than 9 ft/s2 | 11.7% | 42% | 42 (30%) |
+| gain 1.5 to 4 | 11.5% | 41% | 13 (9%) |
+| hold his speed | 10.6% | 48% | 11 (8%) |
+| lose speed | 17.0% | 69% | 10 (7%) |
+| turn and gain | 8.5% | 6% | 7 (5%) |
+| skate backward | 5.5% | 34% | 7 (5%) |
+| stop | 6.9% | 71% | 0 |
+
+So over a third of the time he is speeding up hard, and that is where the riding goes. In the engine (8 games, its own physics step
+measured from outside) the legs have nothing to do 41% of the time, but only 21% in pieces of 0.4 s or longer: the middle free piece
+is 0.25 s. 60% of his time is spent under commands of `urgency` 0.85 or more, where `PHYS.glideDeadband` does not apply. Of all time
+spent gaining, over half is by men more than 40 ft from the puck.
+
+Tried from outside the engine, 8 games each (4 for the coasting row): far too few to judge
+goals and shots, so read only the first two columns:
+
+| change | free 0.4 s+ | median speed | goals, shots |
+|---|---|---|---|
+| none | 20.9% | 14.4 | 6.6, 61 |
+| coast until 4.5 or 6 ft/s out, then push until right (urgency under 0.85) | 19.1% | 14.3 | 6.3 / 4.3, 63 / 65 |
+| a ride lasts at least 0.6 s / 1.2 s | 21.4 / 21.9% | 14.3 / 14.2 | 6.5 / 5.6, 63 / 62 |
+| urgency at most 0.6 over 40 ft from the puck | 23.6% | 13.7 | 5.8, 60 |
+| the same from 25 ft | 25.1% | 13.6 | 7.0, 65 |
+
+**Smallest change worth trying:** the last row, one line where `agentSim.ts` hands the command to `stepBody`. It gives about a fifth more
+long rides, but costs 0.8 ft/s of median speed, so it does NOT meet "no speeds touched". No small change found reaches 54%. My reading,
+not measured: the places the men are sent to keep moving, so their legs do too. The real cure would then be a change to how often off-puck men are given a new place to be.
+
+## Round 10 (25 December): the lurch
+
+Max saw "the sort of lurching forward movement". The cause was in `core.ts`: hip height, back angle and depth all followed `need`, his fast
+effort, which goes up and down with every push. The legs still take `need`. Everything about how deep he sits takes the slow follow:
+
+- `s.seat`: his effort, half-life `CORE.seatS` (0.4 s). A stop holds it.
+- `s.down`: how far he is from standing to skating. **The curve comes before the wait.** `sm(seat * 1.5)` after a slow follow is quick again: it
+  took the back from 20 to 50 degrees in 0.3 s. Any new weight that follows `seat` has to be built the same way.
+- `s.beat`: the small nod with each push, from the push's own phase, so the slow follow does not flatten the stride.
+- A planted skate left behind no longer holds his hips down (`CORE.trail`).
+
+Merged base 89b90990 -> da080a26, men without the puck. Lurches a minute (`lurch.mjs`, 45 s from 400), seeds not tuned on:
+
+| seed | 60 | choppy |
+|---|---|---|
+| 8 | 10.3 -> 4.4 | 10.5 -> 5.3 |
+| 31 | 10.4 -> 1.1 | 11.2 -> 2.0 |
+
+Seed 58, back 15 degrees deeper within 0.3 s: 140 -> 57 times. Swing per push 2.2 -> 2.5 degrees; NHL film says 13, so a fuller stride is the
+next step. Those counts are job 11's `lean-trace.mjs`.
+
+Skates, after that:
+
+- A skate in the air is where the leg let it be (`Eased.shift`, `CORE.shortFt`). Before, the hidden one ran up to 1.4 ft past the leg and snatched it in.
+- A skate the hips have turned away from stays off the ice `CORE.skimS`. Before, it went up and down every other picture.
+- Neither skate leaves the ice while the other is up (`waits` in `skate()`).
+
+**The harness can draw the wrong man.** With `?model=owner` and no owner files it used to fall back silently to the stand-in. Now it stops
+(`real-body.mjs`); a copy of the tree needs the owner folder in vite's `fs.allow`.
+
+Open: `need` still takes the drawn speed, not the engine's; a skate can still jump when it is planted or let go (seed 12 p41 57.43, p1 25.78).
+
+### Later the same day
+
+- The nod of the trunk with a push is as big as the push (`l.amp` in `pushing`): job 11 made easy pushes smaller, and the nod had stayed full.
+  Quick leans 1.06 -> 0.80 a man-minute on the tuned replays, nothing worse on seed 64. Hard to see.
+- With the climb over the boards (e8d6f00f) hand jerks are higher on every seed (64: 3.5 -> 6.2, 5: 1.3 -> 6.3, 23: 1.0 -> 2.8, 11: 1.0 -> 4.6 a minute).
+  Nearly all of it is 196.6 then 191.9 at the switch from arriving to play. Compare skating with `jank-meter.mjs --joint=hand`, which names each one.
+- Clip-through, seed 58: skaters 0.97 -> 0.71% of their frames. What the meter calls "goalie" (2 of 735 -> 332 of 1599) are men the core does not
+  drive: 329 of 331 were climbing the boards (job 6 found it; job 8 has it). The real goalies: 0.
+- **Restart the harness server after every merge.** With HARNESS_NO_HMR=1 it went on serving an old climb.ts next to new files, and two
+  verdicts were given on that mix.
+
+## Round 11 (25 and 26 December): how low he sits, and gears for the man with the puck
+
+All in `core.ts`, numbers in `CORE`; each can be switched off by a number, so before and after come from one tree
+(`--set='{"gear":[0,0,0,0.6,1]}'`, `--habits='{..}'` in lurch, man-film, jank-meter, clip-through and surge; `set-numbers.mjs`).
+
+- `rest`, `sit`: riding on his skates between pushes he comes up a little, and his hips have a soft floor at 0.6 of his leg.
+- `trailTo`: a skate left behind no longer pulls his hips down once that leg has begun its push.
+- `fast`: his back goes further down at top speed, slowly followed. When it followed the speed at once it came and went in every turn.
+- `gear`, `gearFt`, `gearEasy` with `HABITS.pressFt`, `carry`, `carryOwn`: alone on the puck he stands up over it, with a man inside 6 ft
+  he gets down, and he goes down to gain speed. He gets up slowly and only while his legs are easy; he keeps his stance through a pass.
+- `carriage`: the "upright" man carried himself upright (12 to 17 degrees) whatever was near him, because his style was added after
+  his posture. Now it shows while he is at ease. Job 12 found it.
+
+**Tried, and out again:** legs answering a new ask for speed at once (c2d64e75): two to five more lurches in a minute of play on seeds
+31 and 58, also when kept to slow skating. So a man setting off after a hard brake still rides some way with his feet together
+(seed 117 p41 3024.8, seed 83 p38 278.4).
+
+**The gears sit close to the lurch limit.** Half as much again of standing up took men with the puck from 1.8 to 12.5 lurches a minute
+(seed 58). Check any change to `gear` at a choppy pace too: the first version was clean at 60 and 14.3 a minute choppy.
+
+With the real heights (base 448389ea; 93ba0f44 changed nothing here: seed 58 came out the same to the figure), before -> after
+(same tree, the numbers switched off for "before"):
+
+| | before | after |
+|---|---|---|
+| lurches, 60 a second (207:180, 311:50, 58:1386, 8:1000, 31:400, 113:600; 60 s each) | 117 | 93 |
+| the same, choppy | 121 | 91 |
+| of those with the puck, 60 / choppy (1.8 man-minutes) | 12 / 14 | 9 / 9 |
+| surges a minute, seed 207 (180, 1500): with the puck / without | 2.67 / 6.36 | 2.67 / 6.43 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 2.69 0.78 9.53 12.66 2.13 6.28 | 3.03 0.45 9.30 13.11 2.47 7.40 |
+| the same, seed 23 | 1.11 0.81 8.80 5.97 5.56 4.25 | 1.31 0.81 8.90 5.97 5.46 3.94 |
+| skaters' frames, seed 58: stick through thigh / shin, forearm through thigh / shin / torso | 0.31 0.06 0.34 0.12 0.07% | 0.20 0.05 0.28 0.13 0.10% |
+| carriers' hips (share of the leg) alone / pressed / attacking, seed 77 | 0.73 0.71 0.68 | 0.79 0.68 0.69 |
+| the same, seed 58 | 0.87 0.76 0.76 (one upright man, p20, is half of "alone") | 0.82 0.73 0.75 |
+
+Pictures: `build/next-level/2/film/c4/`: `C4-carrier-gears-before-now.mp4` (from the broadcast camera's place, lens in to 11 degrees; seed 58 p20
+from 110.1, seed 77 p43 from 134.9), `p20-old-over-new.jpg`, `stances.jpg` (one man alone, speeding up and pressed, at 173, 185 and 206 cm).
+
+Still weak: the back hardly takes part in the change (2 to 6 degrees; a deeper bend under pressure went up again in every pass clip), so from the
+broadcast camera it is the knees that tell. Hand and elbow jerks are a little up on seed 64. The push after a hard brake is open.
+
+## Round 12 (27 December): a pass no longer stands him up
+
+The rocking off and on the puck had a cause outside the core: `keyRig` lays every take, pass and stick tap over the skater with a back at one
+authored angle (`keyUpper` in `swingRig.ts`), so a man bent over at 50 degrees was stood up to 20 and let down again within half a second
+(seed 207 p29 199.8 and 190.6, p0 222.2). `atOwnLean` gives that pose his own bend for `CORE.passLean` (0.8) of the way; turn, side bend, arms and
+blade stay the pose's. `--set='{"passLean":0}'` is the old way. Shots, the shield at the boards and face-offs keep their own backs.
+Test: `passHold.test.ts` "his back in a pass".
+
+**Tried first, and no use:** taking the lean out of the pass CLIP in the core. The core did as told and `keyRig` stood him up after it.
+`why.mjs` (in `build/next-level/2`) prints the drawn back beside what the core asked for: start there when they differ.
+
+| | Round 11 | with this |
+|---|---|---|
+| lurches, 60 a second (the six windows of Round 11) | 93 | 58 |
+| the same, choppy | 91 | 56 |
+| of those with the puck, 60 / choppy (1.8 man-minutes) | 9 / 9 | 6 / 6 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 3.20 0.22 13.26 11.71 3.20 5.08 | 3.20 0.22 13.26 10.83 3.20 4.86 |
+| the same, seed 23 | 1.31 0.81 8.90 5.97 5.46 3.94 | 1.31 0.81 8.90 5.46 5.46 4.15 |
+| stick through thigh, forearm through thigh, seed 58 | 0.37 0.37% | 0.37 0.37% |
+| the same, seed 207 | 0.27 0.32% | 0.28 0.32% |
+
+Jerks and clip-through: one tree, switched off and on. The lurches of Round 11 were counted before base 93ba0f44 came in; that merge changed the
+game of seed 64 (its jerks cannot be put beside the table above), and left seed 58 as it was.
+Film: `build/next-level/2/film/pass-lean/passes-own-lean-before-now.mp4` (each at full speed, then at a quarter).
+
+What is left: hips dropping 0.2 to 0.46 ft into a hard stop (207 p36 208.32, 31 p35 404.95) and coming up 0.3 to 0.5 ft as he turns or sets off
+(31 p30 450.53, 58 p7 1429.15), and the poke check (58 p25 1419.82).
+
+## Round 13 (27 December): hard stops
+
+His hips went to 1.8 ft in a hard stop and shot up to 3.1 as he set off. The seat never asked for that: `s.top` (never higher than his skates let
+him) pulled him down, because one skate stood out of reach of his legs; let go, he sprang back. Then he glided 0.4 to 0.6 s with the work at full,
+because `hard` looked at the slow `s.gain`, which still held the brake. Three numbers in `CORE`, each 0 = the old way:
+
+- `stopReach`: in a stop the skates stand no further from the hips than the legs reach at the height he carries.
+- `sinkS`: his own height (not the rise of a push, a deke or a lean) moves at a body's pace.
+- `againS`, `againSeat`: after a stop the work asked for NOW decides the first push, and his hips get down to it quickly. His back keeps its own slow
+  pace (`s.seat`, `s.down`; the hips have `s.hips`): together they threw his chest 10 degrees forward and back.
+
+**Tried and taken out:** `backSeat`, the deeper seat kept while skating backward: stick through thigh, seed 207, 0.35 to 0.44%, and no fewer swings.
+
+Test: `motion.test.ts` "a hard stop takes his hips down". Tools in `build/next-level/2`: `drops.mjs` (hip swings over 0.4 ft in 0.4 s, wait before the
+first push), `hips.mjs` (one man's height and what makes it), `clip-who.mjs` (whose clip-through, which second). The fall of seed 207 p27 (72 to 73 s)
+differs from run to run: leave it out when two runs are put beside each other.
+
+Base 97af527a, one tree, switched off and on (`--set='{"stopReach":0,"againS":0,"sinkS":0}'` is the old way):
+
+| | before | now |
+|---|---|---|
+| lurches, 60 a second (31:400 58:1386 207:180 401:300 402:1500 403:2600) | 53 | 21 |
+| the same, choppy | 60 | 23 |
+| of those on seeds never used before (401 402 403), 60 / choppy | 23 / 23 | 9 / 10 |
+| of those with the puck, 60 / choppy (2.2 man-minutes) | 10 / 10 | 5 / 4 |
+| hip swings over 0.4 ft in 0.4 s, seeds 31 and 403 | 51 | 12 |
+| first push after a stop, median, seeds 31 / 403 (s) | 0.43 / 0.42 | 0.22 / 0.22 |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 3.51 0.38 11.48 11.00 3.23 7.40 | 3.32 0.09 11.95 11.57 2.85 7.40 |
+| the same, seed 23 | 2.36 1.03 10.67 12.11 3.80 8.11 | 2.36 0.92 10.67 11.60 3.80 8.31 |
+| stick through thigh, forearm through thigh, seed 58 | 0.27 0.13% | 0.29 0.14% |
+| the same, seed 207 | 0.34 0.33% | 0.35 0.33% |
+
+Film: `build/next-level/2/film/brake/hard-stops-before-now.mp4` (seed 31 p38 436.4 and p17 442.1, seed 403 p24 2610.8; each at full speed, then half).
+
+What is left: the back, not the hips: 17 of the 21 are trunk only, 7 to 10 degrees (31 p17 436.97 and 424.07, p18 428.55; the poke check 31 p39 415.58).
+A deke that begins in a stop still drops the hips 0.3 to 0.4 ft (31 p12 414.38, 401 p30 348.62). Head and blade jerks on seed 64 are a little up.

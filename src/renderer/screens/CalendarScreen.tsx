@@ -9,6 +9,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SPAN_RGB, spanDayOf, spanMonths, spansCovering } from '../lib/calendarSpans'
 import type { CalendarSpan } from '../../engine/career/views'
 import { t } from '../i18n'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /**
  * FM-style calendar month grid.
@@ -218,7 +219,7 @@ function CalendarBody({ calendar }: { calendar: CalendarView }): JSX.Element {
           <Icon size={16}><Icons.ChevronRight /></Icon>
         </button>
         <span className="muted small" style={{ marginLeft: 'var(--sp-2)' }}>
-          {calendar.year} season
+          {seasonLabel(calendar.year)} season
         </span>
       </div>
 

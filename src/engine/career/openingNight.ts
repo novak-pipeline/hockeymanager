@@ -14,6 +14,7 @@
  */
 import { injuryOut } from '@engine/story/injuryTime'
 import { theClub } from '@engine/story/prose'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /** A promise the GM made out loud: to the owner in the boardroom, or to a player. */
 export interface OpeningPromise {
@@ -190,7 +191,7 @@ export function buildOpeningNight(f: OpeningNightFacts): OpeningNightView {
   }
   const rev = f.revenge[0]
   if (rev) {
-    const how = rev.via === 'trade' ? `traded away in ${rev.year}` : `walked from your organisation in ${rev.year}`
+    const how = rev.via === 'trade' ? `traded away in ${seasonLabel(rev.year)}` : `walked from your organisation in ${rev.year}`
     cands.push({
       kind: 'story', rank: 3, playerId: rev.playerId,
       text: `${rev.name} is on the other side, ${how}.`,

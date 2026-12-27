@@ -9,6 +9,8 @@ import { generateLeague } from '@data/generate'
 import { Rng } from '@engine/shared/rng'
 import { Career } from './career'
 import { routeContinue } from './beatGates'
+import { summerBeatDateISO } from './seasonSpans'
+import { dayToDateISO } from './views'
 import { playerValue } from '@engine/league/trades'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -233,6 +235,24 @@ describe('calendar pack (PHASE 0)', () => {
     c.boardMeetingYear = null
     for (let i = 0; i < 900 && career.getDashboard().phase !== 'offseason'; i++) career.step()
     expect(career.getOffseason()?.stage).toBe('awards')
+    // The clock carries on from the Final: it used to go back to May 1 with June mail in the inbox.
+    const final = dayToDateISO(c.year, c.currentDay)
+    expect(career.getDashboard().date >= final).toBe(true)
+    // The spring's champions carry the spring's year.
+    expect(c.news.some((n: any) => new RegExp(`\\b${c.year + 1}\\b`).test(n.headline) && n.category === 'playoffs')).toBe(true)
+    // Nobody is told who won before awards night (Max, 2026-12-27).
+    expect(career.getOffseason()!.awards).toBeNull()
+    // The vote itself, read past the hold.
+    const voted = (): NonNullable<ReturnType<typeof career.getOffseason>>['awards'] => {
+      c.awardsHeld = () => false
+      const a = career.getOffseason()!.awards
+      delete c.awardsHeld
+      return a
+    }
+    // The trophies carry the fictional league's own names.
+    expect(voted()!.map((a) => a.award).join(' ')).not.toMatch(/Art Ross/)
+    const winners = (): string[] => voted()!.map((a) => `${a.award}: ${a.winner.playerId}`)
+    const announced = winners()
     const sizes: number[] = []
     const labels: string[] = []
     const dates: string[] = []
@@ -246,8 +266,10 @@ describe('calendar pack (PHASE 0)', () => {
       sizes.push(fresh.length)
     }
     expect(labels).toEqual(['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the pre-draft war room'])
-    expect(dates.slice(0, 3).map((d) => d.slice(5))).toEqual(['05-05', '06-01', '06-18'])
+    expect(dates.slice(0, 3)).toEqual([1, 2, 3].map((b) => summerBeatDateISO(c.year + 1, b, final)))
     expect(career.getOffseason()?.stage).toBe('draft')
+    // The rookie of the year is still the man they announced, after the season was archived.
+    expect(winners()).toEqual(announced)
     expect(career.getDashboard().continueLabel).toBe('Go to the entry draft')
     // No single press is the old 60-item dump.
     const total = sizes.reduce((a, b) => a + b, 0)

@@ -40,7 +40,9 @@ export interface ScreenData<T> {
  */
 export function useScreenData<T>(
   fetch: () => Promise<WorkerResponse>,
-  pick: (r: WorkerResponse) => T | null
+  pick: (r: WorkerResponse) => T | null,
+  /** true: nobody is looking and the game is busy. The last data is kept; what was missed is fetched when this ends. */
+  paused = false
 ): ScreenData<T> {
   const version = useUiStore((s) => s.version)
   const [tick, setTick] = useState(0)
@@ -55,27 +57,35 @@ export function useScreenData<T>(
   const pickRef = useRef(pick)
   pickRef.current = pick
   const seqRef = useRef(0)
+  const askedRef = useRef('')
 
   useEffect(() => {
+    const ask = `${version}:${tick}`
+    if (paused || askedRef.current === ask) return
+    askedRef.current = ask
+    let landed = false
     const seq = ++seqRef.current
     setState((s) => ({ ...s, loading: true }))
     fetchRef
       .current()
       .then((res) => {
         if (seq !== seqRef.current) return
+        landed = true
         if (res.type === 'error') setState((s) => ({ ...s, loading: false, error: res.message }))
         else setState({ data: pickRef.current(res), loading: false, error: null })
       })
       .catch((err: unknown) => {
         if (seq !== seqRef.current) return
+        landed = true
         const message = err instanceof Error ? err.message : String(err)
         setState((s) => ({ ...s, loading: false, error: message }))
       })
     return () => {
       // Unmount (or re-run) supersedes this request.
       if (seq === seqRef.current) seqRef.current++
+      if (!landed) askedRef.current = ''
     }
-  }, [version, tick])
+  }, [version, tick, paused])
 
   const refetch = useCallback(() => setTick((t) => t + 1), [])
 

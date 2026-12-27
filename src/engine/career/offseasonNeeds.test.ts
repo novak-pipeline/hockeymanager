@@ -93,9 +93,10 @@ describe('needs builder', () => {
     const r = buildNeeds({ depth, benchmark: bench, capCeiling: 90e6, committed: 86e6, pool, moveable })
     const cap = r.needs.find((n) => n.kind === 'cap')!
     expect(cap.amount).toBe(4e6)
-    expect(cap.label).toBe('$4.0M of cap space')
+    expect(cap.label).toBe('$4.0M more cap space')
+    expect(cap.why).toMatch(/^Next season/)
     expect(cap.candidates[0]!.playerId).toBe('big') // dearest per unit of value first
-    expect(r.headline).toMatch(/^You need: a starting goalie, .*\$4\.0M of cap space$/)
+    expect(r.headline).toMatch(/^You need: a starting goalie, .*\$4\.0M more cap space$/)
   })
 
   it('at most five answers per need, and one man answers one need', () => {

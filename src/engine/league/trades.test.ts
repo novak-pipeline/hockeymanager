@@ -5,13 +5,10 @@ import {
   type DraftPick,
   type Player,
   type PlayerId,
-  type PlayerRole,
-  type Position,
-  type RawAttributes,
   type Team,
   type TeamId
 } from '@domain'
-import { computeComposites, overall } from '@engine/ratings/composites'
+import { overall } from '@engine/ratings/composites'
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import {
   assetValue,
@@ -55,11 +52,17 @@ describe('playerValue', () => {
   })
 
   it('peaks in the 23–27 prime and decays for veterans', () => {
-    const at = (age: number): number => playerValue(makePlayer('p', 80, { age }))
-    expect(at(25)).toBeGreaterThan(at(20))
+    const at = (age: number, v = 80, years?: number): number => playerValue(makePlayer('p', v, { age, ...(years ? { years } : {}) }))
     expect(at(25)).toBeGreaterThan(at(30))
     expect(at(30)).toBeGreaterThan(at(35))
-    expect(at(23)).toBeCloseTo(at(27), 6)
+    // The kid's discount is for a man who is not a regular yet. One who is
+    // already an 80 is worth no less for being 20 (docs/VALUE.md, 2026-12-27).
+    expect(at(25, 62)).toBeGreaterThan(at(20, 62))
+    expect(at(20)).toBeGreaterThanOrEqual(at(25))
+    // The prime itself is flat; years in hand are what tell a skater of 23 from one of 27.
+    const goalie = (age: number): number => playerValue(makePlayer('g', 80, { age, position: 'G' }))
+    expect(goalie(23)).toBeCloseTo(goalie(27), 6)
+    expect(at(23, 80, 5)).toBeGreaterThan(at(27, 80, 5))
   })
 
   it('prices in potential upside for U24 players only', () => {

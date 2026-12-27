@@ -129,6 +129,20 @@ describe('save list header cache', () => {
     expect(await of()).not.toBe(first)
     expect(mine()).toBe(2)
   })
+
+  it('autosaves that only moved down one are not read again: just the new one is', async () => {
+    const { rotateAutosaves } = await import('./saves')
+    const read: string[] = []
+    setHeaderReader(async (path) => { read.push(path); return extractHeader(JSON.parse(gunzipSync(readFileSync(path)).toString('utf8'))) })
+    const names = async () => (await listSaves()).filter((s) => s.slot.startsWith('autosave')).sort((a, b) => a.slot.localeCompare(b.slot)).map((s) => s.header.saveName)
+    const save = (n: number) => writeSave('autosave', JSON.stringify({ saveName: `Game ${n}`, pad: 'x'.repeat(n) }))
+    for (let n = 1; n <= 3; n++) { await rotateAutosaves(5, 0); await save(n) }
+    expect(await names()).toEqual(['Game 3', 'Game 2', 'Game 1'])
+    read.length = 0
+    await rotateAutosaves(5, 0); await save(4)
+    expect(await names()).toEqual(['Game 4', 'Game 3', 'Game 2', 'Game 1'])
+    expect(read.filter((p) => p.includes('autosave'))).toHaveLength(1)
+  })
 })
 
 describe('Steam Cloud friendly save folder', () => {

@@ -12,6 +12,6 @@ describe('the quality ladder', () => {
     const q = QUALITY_LADDER[QUALITY_LAST]!
     expect([q.mirror, q.boards, q.snow]).toEqual([0, 0, 0])
     expect(QUALITY_MODE_STEP).toEqual({ auto: 0, high: 0, medium: 1, low: QUALITY_LAST })
-    expect([q.lens, q.motionBlur, q.cloth, q.softShadows, q.bloom]).toEqual([false, false, false, false, false])
+    expect([q.lens, q.motionBlur, q.cloth, q.shade, q.softShadows, q.bloom]).toEqual([false, false, false, false, false, false])
   })
 })

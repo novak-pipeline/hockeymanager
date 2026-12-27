@@ -80,7 +80,7 @@ export function WaiverWireScreen(): JSX.Element {
   return (
     <section>
       <ScreenHeader title={t('screen.waiverWire')} help="waivers" />
-      <ScreenStateNotices loading={loading} error={error} />
+      <ScreenStateNotices loading={loading} error={error} empty={false} emptyText="" />
       {data && (
         <Panel title="Players on waivers">
           <div className="muted small" style={{ marginBottom: 8 }}>

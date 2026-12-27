@@ -28,8 +28,8 @@ import { ratedOverall } from '@engine/ratings/composites'
  * constants are private to that module; the static test in the audit folder
  * asserts they stay in step.
  */
-export const FWD_LINE_SHARES = [0.34, 0.28, 0.22, 0.16]
-export const DEF_PAIR_SHARES = [0.42, 0.34, 0.24]
+export const FWD_LINE_SHARES = [0.32, 0.28, 0.225, 0.175]
+export const DEF_PAIR_SHARES = [0.4, 0.34, 0.26]
 
 export interface DeploymentValue {
   /** Ice-time-weighted rating of the dressed skaters, 0–99. */

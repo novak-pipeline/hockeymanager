@@ -8,17 +8,18 @@
  */
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import { plural, prosaicList, stableSeed } from '@engine/story/prose'
-import { PACK_BLURB, PACK_NAMES, packMail, spikeMail } from '@engine/story/cardCopy'
+import { PACK_BLURB, PACK_NAMES, packMail, reachHint, spikeMail, storyOfOne } from '@engine/story/cardCopy'
 import type { CollectibleItem } from './office'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
 import type { PlayoffLine } from '@engine/story/hockeySoul'
 import {
-  FINISH_NAMES, TIER_NAMES, cardTrend, cardValue, finishOf, isRookieCard, cupGoalNote, debutNote, draftNote, findSpikes, foilNote, grantPack, markValues,
+  FINISH_NAMES, TIER_NAMES, bookValue, cardTrend, notePeaks, finishOf, isRookieCard, cupGoalNote, debutNote, draftNote, findSpikes, foilNote, grantPack, markValues,
   playoffNote, queueInsert, weightedOrder,
   type Card, type CardLine, type CardState, type CardWorld, type LegendPrint, type PackOrder, type PackTheme, type SealedPack, type ThemePick,
 } from './cardPacks'
 import { finishMissions, missionList, wantedPlayers, type MissionDef, type MissionWorld } from './cardMissions'
+import { chaseFor, openSets, setsOfSeason, sourceOf, SET_PACKS_PER_SEASON, type ChasePick } from './cardSets'
 import type { CardBinderView, CardLineView, CardPackView, CardView } from './views'
 
 /** A season rarely brings more than this many milestone packs; the pucks themselves are not capped. */
@@ -39,22 +40,58 @@ export interface CardDesk {
   clubName: string
 }
 
-const seasonOf = (y: number): string => `${y}–${String((y + 1) % 100).padStart(2, '0')}`
+const seasonOf = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`
 
 function pay(d: CardDesk, o: PackOrder, mail: CardMail[]): SealedPack | null {
   if (d.state.keys.includes(o.key)) return null
-  const wanted = wantedPlayers(d.state, missionList(d.state, d.missions))
-  const pack = grantPack(d.state, d.world, { ...o, wanted })
+  const list = missionList(d.state, d.missions, d.world)
+  const wanted = wantedPlayers(d.state, list)
+  const pack = grantPack(d.state, d.world, { ...o, wanted, chase: chaseOf(d, list) })
   if (!pack) return null
   const m = packMail({ theme: pack.theme, reason: pack.reason, key: `${d.world.seed}:${o.key}`, waiting: d.state.packs.length })
   mail.push({ ...m, pack: true })
   return pack
 }
 
+/** The set the next pack leans to, and the men it could bring. */
+function chaseOf(d: CardDesk, list: readonly MissionDef[]): { odds: number; picks: ChasePick[] } | null {
+  return chaseFor(d.state, d.world, list.filter((m) => m.men && d.state.missions[m.id] === undefined))
+}
+
+/** Curated sets start with the club you run and the last seasons played. Called whenever a desk is set up. */
+export function readySets(d: CardDesk, closed: readonly number[]): void {
+  if (d.world.sets) openSets(d.state, d.world.sets, closed)
+}
+
+/** Is a finished set waiting for its pack, with room for it this season? */
+export function setPackDue(s: CardState, year: number): boolean {
+  return (s.due?.length ?? 0) > 0 && (s.setPaid?.[0] === year ? s.setPaid[1] : 0) < SET_PACKS_PER_SEASON
+}
+
+/** Packs for finished sets, two a season at most; the rest keep until the next one. */
+function paySets(d: CardDesk, mail: CardMail[]): void {
+  const s = d.state, y = d.world.year
+  while (setPackDue(s, y)) {
+    const id = s.due!.shift()!
+    const set = s.sets?.find((x) => x.id === id)
+    if (!set) continue
+    s.setPaid = [y, (s.setPaid?.[0] === y ? s.setPaid[1] : 0) + 1]
+    const rare = missionList(s, d.missions, d.world).find((m) => m.id === id)?.kind === 'rare'
+    const rng = new Rng(deriveSeed(d.world.seed, 0xca2df, stableSeed(id)))
+    pay(d, {
+      theme: rare ? 'set' : 'mission', key: `mission:${id}`, reason: { kind: 'mission', name: set.name },
+      ...(rare ? { rare: true, themed: 2, picks: weightedOrder(rng, set.men.filter((m) => d.world.candidate(m.pid)), () => 1).map((m) => ({ pid: m.pid })) } : {}),
+    }, mail)
+  }
+  if (s.due?.length === 0) delete s.due
+}
+
 /** Finished collections pay out; a finished draft class comes with a signed card of its first pick. */
 export function settleMissions(d: CardDesk): CardMail[] {
   const mail: CardMail[] = []
-  for (const m of finishMissions(d.state, missionList(d.state, d.missions), d.world.year)) {
+  for (const m of finishMissions(d.state, missionList(d.state, d.missions, d.world), d.world.year)) {
+    if (d.state.chase === m.id) delete d.state.chase
+    if (m.curated) { (d.state.due ??= []).push(m.id); continue }
     if (m.kind === 'signed' && m.star) {
       const f = d.world.facts(m.star)
       queueInsert(d.state, d.world, m.star, 'auto', `Signed. ${f?.draft ? draftNote(f.draft) : 'Your pick.'}`, 1)
@@ -64,6 +101,7 @@ export function settleMissions(d: CardDesk): CardMail[] {
       themed: m.kind === 'legends' ? 3 : 0,
     }, mail)
   }
+  paySets(d, mail)
   return mail
 }
 
@@ -141,6 +179,7 @@ export function cardsAfterDay(d: CardDesk, x: CardDay): CardMail[] {
     }, mail)
   }
   if (x.checkSpikes) mail.push(...spikes(d, x.awardsThisYear))
+  paySets(d, mail)
   return mail
 }
 
@@ -159,8 +198,10 @@ function markText(it: CollectibleItem): string {
   const f = it.facts
   const date = f['date'] ? `, ${String(f['date'])}` : ''
   if (it.kind === 'milestonePuck' && f['nth'] && f['stat']) return `${String(f['name'])}, ${String(f['nth'])} career ${String(f['stat'])}${date}`
-  if (it.kind === 'recordBroken' && f['name'] && f['label']) return `${String(f['name'])}, ${String(f['label'])} record${f['value'] ? ` (${String(f['value'])})` : ''}${date}`
+  // an older save kept the whole headline as the label
+  if (it.kind === 'recordBroken' && f['name'] && f['label']) return `${String(f['label']).includes(' broke ') ? String(f['label']) : `${String(f['name'])}, ${String(f['label'])} record`}${f['value'] ? ` (${String(f['value'])})` : ''}${date}`
   if (it.kind === 'firstGoal' && f['name']) return `${String(f['name'])}, first career goal${date}`
+  if (it.kind === 'divisionTitle' && f['two']) return `First in ${String(f['division'])}, ${String(f['season'])}`
   if (it.kind === 'divisionTitle' && f['division']) return `${String(f['division'])} champions, ${String(f['season'])}`
   if (it.kind === 'bestRecord' && f['trophy']) return `${String(f['trophy'])}, ${String(f['season'])}`
   if (it.kind === 'streak' && f['plaqueLine']) return String(f['plaqueLine']).replace(/ · /g, ', ')
@@ -229,9 +270,10 @@ function officePacks(d: CardDesk, items: readonly CollectibleItem[], mail: CardM
 function spikes(d: CardDesk, awards: ReadonlyArray<{ pid: string; award: string }>): CardMail[] {
   const { state: s, world: w } = d
   if (s.cards.length === 0) return []
+  notePeaks(s, w)
   const hits = findSpikes(s, w)
   if (hits.length === 0) return []
-  const top = Math.max(...s.cards.map((c) => cardValue(c, w.stature(c.pid), w.year)))
+  const top = Math.max(...s.cards.map((c) => bookValue(c, w)))
   return hits.map(({ card, from, to }) => {
     const award = awards.find((a) => a.pid === card.pid)?.award
     const live = w.facts(card.pid)
@@ -277,6 +319,7 @@ export function cardsYearClose(d: CardDesk, x: CardYearClose): CardMail[] {
   const mail: CardMail[] = []
   const { world: w } = d
   officePacks(d, x.officeItems, mail, false)
+  if (w.sets) setsOfSeason(d.state, w.sets, w.year)
   if (x.draft.length > 0) {
     const rng = new Rng(deriveSeed(w.seed, 0xca2d8, x.classYear))
     const card = (p: { pid: string }): ThemePick => {
@@ -367,7 +410,7 @@ export function cardView(b: BinderSource, c: Card): CardView {
   const w = b.desk.world
   const leg = c.leg
   const legend = c.print === 'legend' || leg !== undefined || (c.print === 'auto' && c.age === undefined)
-  const value = cardValue(c, w.stature(c.pid), w.year)
+  const value = bookValue(c, w)
   const team = c.tid ? b.team(c.tid) : null
   const set = setOf(c)
   const lines: CardLineView[] = []
@@ -396,7 +439,26 @@ export function cardView(b: BinderSource, c: Card): CardView {
       if (f) today = `${f.age ? `${f.age}, ` : ''}${where}.${stat}`
     }
   }
+  const now = b.hasProfile(c.pid) && !legend ? w.facts(c.pid) : null
+  const since: Array<[string, string, string]> = []
+  if (now && w.year > c.y) {
+    const n = (v: number | undefined): string => (v ?? 0).toLocaleString('en-US')
+    const gone = b.retired(c.pid)
+    if (c.age !== undefined && now.age !== undefined) since.push(['Age', String(c.age), String(now.age)])
+    since.push(['Club', c.team ?? 'None', gone ? 'Retired' : now.team ?? 'None'])
+    if (now.career) {
+      since.push(['Games', n(c.career?.gp), n(now.career.gp)])
+      if (c.pos === 'G') since.push(['Shutouts', n(c.career?.so), n(now.career.so)])
+      else since.push(['Goals', n(c.career?.g), n(now.career.g)], ['Points', n((c.career?.g ?? 0) + (c.career?.a ?? 0)), n((now.career.g ?? 0) + (now.career.a ?? 0))])
+    }
+  }
+  const story = fin === 'one' ? storyOfOne({
+    earned: c.print === 'one', pack: PACK_NAMES[c.from], season: seasonOf(c.y), goalie: c.pos === 'G', retired: b.retired(c.pid),
+    ...(c.career && now?.career ? { games: now.career.gp - c.career.gp, points: (now.career.g ?? 0) + (now.career.a ?? 0) - (c.career.g ?? 0) - (c.career.a ?? 0), shutouts: (now.career.so ?? 0) - (c.career.so ?? 0) } : {}),
+    ...(now?.team ? { club: now.team } : {}), ...(c.team ? { then: c.team } : {}),
+  }) : undefined
   return {
+    ...(since.length > 0 ? { since } : {}), ...(story ? { story } : {}),
     id: c.id, playerId: c.pid, hasProfile: b.hasProfile(c.pid), name: c.name, pos: c.pos,
     ...(c.age !== undefined ? { age: c.age } : {}), ...(c.num !== undefined ? { number: c.num } : {}),
     ...(c.faceId ? { faceId: c.faceId } : {}),
@@ -443,10 +505,24 @@ export function binderView(b: BinderSource): CardBinderView {
     if (set) set.count++
     else sets.set(c.setId, { id: c.setId, label: c.setLabel, count: 1 })
   }
-  const missions = missionList(s, b.desk.missions).map((m: MissionDef) => {
+  const list = missionList(s, b.desk.missions, w)
+  const lean = chaseOf(b.desk, list)?.picks[0]?.set
+  const newest = new Map<string, Card>()
+  for (const c of s.cards) newest.set(c.pid, c)
+  const missions = list.map((m: MissionDef) => {
     const done = s.missions[m.id]
+    const own = s.due?.includes(m.id) ? { owed: true as const } : {}
+    // when any ten will do, the ones you have come first
+    const men = m.men && m.need < m.men.length && !m.curated ? [...m.men].sort((x, y) => Number(y.reach === 'owned') - Number(x.reach === 'owned')) : m.men
+    const slots = men?.map((x) => {
+      const mine = newest.get(x.pid)
+      const from = x.reach === 'sealed' ? sourceOf(w, x.pid, m.y, m.draft) : x.reach
+      const hint = mine ? '' : reachHint(x.reach === 'sealed' && from === 'gone' ? 'late' : from, seasonOf(m.y))
+      return { playerId: x.pid, name: x.name, pos: x.pos || (mine?.pos ?? w.facts(x.pid)?.pos ?? ''), ...(x.why ? { why: x.why } : {}), ...(mine ? { cardId: mine.id } : {}), ...(hint ? { hint } : {}), ...(x.reach === 'gone' ? { gone: true as const } : {}) }
+    })
     return {
       id: m.id, name: m.name, blurb: m.blurb, reward: m.reward, have: done !== undefined ? m.need : m.have, need: m.need,
+      ...own, ...(slots ? { slots } : {}), ...(m.curated ? { curated: true as const } : {}), ...(s.chase === m.id ? { chased: true as const } : {}), ...(!s.chase && lean === m.name ? { lean: true as const } : {}),
       missing: done !== undefined ? [] : m.missing, done: done !== undefined, ...(done !== undefined ? { doneLabel: seasonOf(done) } : {}),
     }
   })
@@ -455,7 +531,22 @@ export function binderView(b: BinderSource): CardBinderView {
     clubName: b.desk.clubName, clubId: b.desk.userTeamId, colors: t ? { ...t.colors } : { primary: 0x1f3a6b, secondary: 0x8a8f99 },
     packs: s.packs.map((p) => packView(b, p)), cards, totalValue, totalTrend, bestId: best?.id ?? null, byTier,
     sets: [...sets.values()], missions, packsThisSeason: s.earned.find(([y]) => y === w.year)?.[1] ?? 0,
+    showcase: (s.showcase ?? []).filter((id) => s.cards.some((c) => c.id === id)),
   }
+}
+
+/** Cards the showcase page has room for. */
+export const SHOWCASE_SIZE = 6
+
+/** Put cards on the showcase page, in this order. */
+export function setShowcase(s: CardState, ids: readonly string[]): void {
+  s.showcase = [...new Set(ids)].filter((id) => s.cards.some((c) => c.id === id)).slice(0, SHOWCASE_SIZE)
+}
+
+/** Chase one unfinished collection with named men in it; null lets the printer pick the one nearest its end. */
+export function chaseSet(d: CardDesk, id: string | null): void {
+  if (id !== null && missionList(d.state, d.missions, d.world).some((m) => m.id === id && m.men && d.state.missions[m.id] === undefined)) d.state.chase = id
+  else delete d.state.chase
 }
 
 
@@ -470,8 +561,8 @@ export function collectionReport(b: BinderSource, career: { id: string; gm?: str
     },
     cards: s.cards.map((c) => {
       // what only makes sense inside the career is left behind: his profile, today, the trend
-      const { today: _t, isNew: _n, trend: _r, hasProfile: _p, ...view } = cardView(b, c)
-      void _t; void _n; void _r; void _p
+      const { today: _t, isNew: _n, trend: _r, hasProfile: _p, since: _s, story: _o, ...view } = cardView(b, c)
+      void _s; void _o; void _t; void _n; void _r; void _p
       return {
         key: `${c.pid}:${c.leg || c.print === 'legend' ? 'all' : c.y}:${c.print}${c.rc ? ':rc' : ''}`,
         slot: c.slot ?? `old:${c.id}`, value: view.value, view: view as unknown as Record<string, unknown>,

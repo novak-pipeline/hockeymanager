@@ -4,8 +4,9 @@
  * re-enacted period (src/engine/highlights/reenact.ts). Pure.
  */
 import { playAbsT, streamPeriodBases, type GameEvent, type GameStream } from '@domain'
-import type { ClubIdentity } from '@domain'
+import type { BodyBuild, ClubIdentity } from '@domain'
 import type { MomentKind } from './moments'
+import type { ClipPart } from './parts'
 
 /** Seconds kept before and after the moment, per kind: the build-up of a goal, the shot before a save, a whole fight. */
 export const TAPE_WINDOW: Record<MomentKind | 'prospect', { before: number; after: number }> = {
@@ -54,8 +55,19 @@ export interface HighlightClip {
   names: Record<string, string>
   numbers: Record<string, number>
   hands: Record<string, 'L' | 'R'>
+  /** Who wears the C and the A's (additive; clips saved before 25 December 2026 lack it). */
+  letters?: Record<string, 'C' | 'A'>
   skinTones?: Record<string, number>
+  /** Height (cm) and weight (kg). */
+  sizes?: Record<string, [number, number]>
+  /** domain/bodyBuild.ts; older tapes lack it. */
+  builds?: Record<string, BodyBuild>
+  /** The whole tape, or with `parts` the one the clip is about. */
   stream: GameStream
+  /** Which game it is from, for the choice of sweaters (render2d/clubArt/gameKits.ts). Additive. */
+  night?: { key: string; playoff: boolean }
+  /** A hat trick: all his goals and the hats, played one after the other (parts.ts). Absent: one goal, as before. Additive. */
+  parts?: ClipPart[]
 }
 
 const round = (x: number): number => Math.round(x * 1000) / 1000

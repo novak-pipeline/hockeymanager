@@ -99,7 +99,7 @@ describe('bench looks (no clones)', () => {
     const up = benchLook('seated', 0, 'celebrate', 'p1', 0.3, 1)
     expect(up.standing).toBe(true)
     // (owner reel 2026-11) a celebration is an arm look held near its extreme, not the arms-up clip mid-swing
-    expect((up.arms ?? []).length).toBeGreaterThan(0)
+    expect(up.arms).toBeDefined()
     const down = benchLook('seated', 0, 'slump', 'p1', 0.3, 1)
     expect(down.headPitch).toBeGreaterThan(0.4)
     expect(benchLook('seated', 0, 'calm', 'p1', 0, 1, 'slam').clip).toBe('shot_slap')

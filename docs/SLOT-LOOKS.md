@@ -145,3 +145,25 @@ rule off) writes `.cache/slot-x.txt` with the split, the reasons and the moments
 Shot now: 5000 P1 498.8 s (25 ft), 5001 P2 636.1 (15 ft), 5002 P1 329.1 (31 ft), 5003 P2 1085.3 (15 ft), 5004 P2 690.6 (27 ft),
 5005 P3 576.1 (27 ft), 5007 P3 324.6 (33 ft), 5009 P1 869.2 (25 ft). Still passed back: 5016 P1 1020.2 (32 ft, off a loose puck),
 5047 P3 766.3 (34 ft). The same seeds with `SLOT_LOOK.on = false` and the old constants: 5016 P2 1020.6, 5010 P3 482.6, 5022 P2 787.3 (carried out).
+
+## The slip, and past the old level (2026-12-24)
+
+320 games each (160 fictional, 160 import, same seeds), +/- 95%:
+
+| Both teams, a game | Before | After |
+|---|---|---|
+| Good looks | 77.8 | 77.4 |
+| **Shot** | 70.6% +/-0.5 | **76.3% +/-0.5** |
+| **Passed back** | 5.4% +/-0.2 | **3.9% +/-0.3** |
+| Wasted | 2.5% | 1.7% |
+| Goals a team | 2.99 | 3.01 |
+| Shots on goal a team | 32.3 | 32.8 |
+| Attempts a team | 67.8 +/-0.6 | 69.9 +/-0.9 |
+
+**The cause.** More than half of the looks are from 28-35 ft, and there he shot only 55%. `SLOT_LOOK.ringK` 0.6 cut the bar for a mate or a
+carry to a chance 0.81 times his own, so he gave up a shot for a worse one. It is 1 now: the other play has to be 1.35 times as good, as it is closer in.
+And the rule let go with a man 4.5 ft off him, now 3.5 (`roomFt`).
+
+**Tried, no use:** pulling back a pass he had begun before the look opened (76.5 / 4.1% with, 76.7 / 4.2% without).
+
+**Left:** most of the passes back that remain are chosen before the look opens, a third of them on the power play. Attempts rose by 2 a team (NHL 61).

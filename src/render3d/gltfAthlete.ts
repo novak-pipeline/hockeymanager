@@ -22,12 +22,15 @@
 
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { fitBoot } from './fitBoot'
+import { fitBoot, levelBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
 import { roundCloth } from './roundCloth'
 import { lowPass } from './capturePose'
 import { dressAthlete, readDress } from './dressCloth'
+import type { Follow } from './follow'
+import type { Sleeves } from './sleeves'
+import { loadNewSkater, type NewSkaterAssets } from './newSkater'
 
 export const CLIP_FPS = 30
 
@@ -65,6 +68,19 @@ export interface AthleteTemplate {
    * its UVs are the owner's own (uvLocal holds them).
    */
   groups?: Array<{ start: number; count: number; group: OwnerGroup }>
+  /** Weighted to bones of his own that go after ours (follow.ts), with his own picture's uv beside the kit sheet's (wholeSkater.ts). */
+  follow?: Follow
+  uvOwn?: THREE.BufferAttribute
+  /** His loose sleeves' folds, and each corner's row in them (sleeves.ts). */
+  sleeves?: Sleeves
+  sleeveAt?: THREE.BufferAttribute
+  trunkAt?: THREE.BufferAttribute
+  /**
+   * Which corner stands for each (the first that is the same in everything), and after those the lighter versions'
+   * triangles; `levels` has each lighter version's groups in it (detail.ts).
+   */
+  index?: Uint32Array
+  levels?: Array<NonNullable<AthleteTemplate['groups']>>
   /** Stick length (ft) — the grips slide along it. */
   stickLen?: number
   /**
@@ -81,7 +97,8 @@ export interface AthleteTemplate {
   gripAxis?: Partial<Record<'L' | 'R', THREE.Vector3>>
 }
 
-export type OwnerGroup = 'clothes' | 'gear' | 'visor'
+/** 'helmet' is the new skater's only (newSkater.ts): today's helmet, on its own sheet. */
+export type OwnerGroup = 'clothes' | 'gear' | 'visor' | 'helmet'
 const OWNER_GROUPS: OwnerGroup[] = ['clothes', 'gear', 'visor']
 
 const isBone = (n: string): n is BoneName => (BONE_NAMES as readonly string[]).includes(n)
@@ -363,6 +380,10 @@ export interface OwnerTextures {
 export interface OwnerKitLayout {
   boxes: Partial<Record<'numberBack' | 'numberLeft' | 'numberRight' | 'name' | 'crestFront' | 'crestLeft' | 'crestRight', [number, number, number, number]>>
   rotation: Partial<Record<string, number>>
+  /** How much wider / taller to draw on the sheet so it comes out in proportion on the man ([1, 1] when absent). */
+  stretch?: Partial<Record<string, [number, number]>>
+  /** Where the sleeve is sewn on, from the middle of the sheet: the body's stripes end there (the owner sweater's curve when absent). */
+  armhole?: number
 }
 
 export interface OwnerAssets {
@@ -377,10 +398,12 @@ export interface OwnerAssets {
   civilian: AthleteTemplate | null
   tex: { skater: OwnerTextures; goalie: OwnerTextures | null }
   layout: { skater: OwnerKitLayout; goalie: OwnerKitLayout | null }
+  /** The new skater (newSkater.ts), when he is switched on and built here. */
+  fresh: NewSkaterAssets | null
 }
 
 // A glob, not an import: the folder is optional (a fresh clone has none).
-const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,json,bin}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
+const OWNER_FILES = import.meta.glob('./assets/owner/*.{glb,jpg,png,avif,json,bin}', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>
 
 /** The local harness can preview an offline bake without replacing the installed owner pack. */
 export function previewOwnerSkater(url: string): void {
@@ -392,6 +415,14 @@ export function ownerAssetsPresent(): boolean {
 }
 
 let ownerCached: Promise<OwnerAssets | null> | null = null
+
+let sealed: Promise<Record<string, Uint8Array> | null> | null = null
+/** In a build the new skater's files are not loose: the main process unseals them (src/main/skaterArt.ts). */
+export async function sealedUrl(file: string): Promise<string | null> {
+  sealed ??= (async () => (globalThis as { hockey?: { skater?: { files(): Promise<Record<string, Uint8Array> | null> } } }).hockey?.skater?.files() ?? null)().catch(() => null)
+  const b = (await sealed)?.[file]
+  return b ? URL.createObjectURL(new Blob([b as BlobPart], { type: file.endsWith('.avif') ? 'image/avif' : '' })) : null
+}
 
 /** Load the owner athletes if they were built locally; null otherwise (or on any failure). */
 export function loadOwnerAssets(): Promise<OwnerAssets | null> {
@@ -424,6 +455,7 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
             levelSocks(t)
             if (role === 'skater') for (const s of ['L', 'R'] as const) cuffBoot(t, BONE_NAMES.indexOf(`foot_${s}`), BONE_NAMES.indexOf(`shin_${s}`), t.joints[`foot_${s}`]!.y)
           }
+          if (role === 'goalie') for (const foot of ['foot_L', 'foot_R'] as const) levelBoot(t, BONE_NAMES.indexOf(foot), t.joints[foot]!)
           if (role === 'skater' && gripJson) {
             for (const foot of ['foot_L', 'foot_R'] as const) fitBoot(t, BONE_NAMES.indexOf(foot), t.joints[foot]!)
             t.grip = {}
@@ -439,11 +471,13 @@ export function loadOwnerAssets(): Promise<OwnerAssets | null> {
         // the hung sweater (dressCloth.ts), if it has been built: the goalie's is cut from the same one
         const dressUrl = await url('skater_dress.bin')
         const dress = dressUrl ? readDress(await (await fetch(dressUrl)).arrayBuffer()) : null
+        const civilian = cv ? templateFromGltf(cv, false) : null
         return {
+          fresh: await loadNewSkater(plain.skater, async (f) => (await url(f)) ?? sealedUrl(f), plain.goalie, civilian),
           skater: dressAthlete(roundCloth(plain.skater), dress),
           goalie: plain.goalie && dressAthlete(roundCloth(plain.goalie), dress),
           plain,
-          civilian: cv ? templateFromGltf(cv, false) : null,
+          civilian,
           tex: { skater: ts, goalie: goalieOk ? tg : null },
           layout: { skater: layout['skater']!, goalie: goalieOk ? layout['goalie']! : null },
         }

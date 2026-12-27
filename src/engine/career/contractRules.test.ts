@@ -53,7 +53,7 @@ describe('which rules a signing falls under', () => {
     // Told once, in plain figures.
     const told = mails(c)
     expect(told).toHaveLength(1)
-    expect(told[0]!.headline).toBe('New contract rules for 2026–27')
+    expect(told[0]!.headline).toBe('New contract rules for 2026-27')
     for (const s of ['$850,000', '$775,000', '7 years', '8 and 7', 'stay as they are']) expect(told[0]!.body).toContain(s)
     expect(told[0]!.body).not.toMatch(/[{}]|undefined|NaN/)
   }, 600_000)

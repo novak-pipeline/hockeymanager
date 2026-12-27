@@ -138,7 +138,7 @@ function posGroup(pos: string): PosGroup {
  * the language fits the position (a winger isn't described as "plays big minutes
  * in all situations" — that's a defenceman's line).
  */
-const TAKES: Record<PosGroup, Record<ProjectionTier, string[]>> = {
+const TAKES: Record<PosGroup, Record<Exclude<ProjectionTier, 'Prospect'>, string[]>> = {
   F: {
     Star: [
       'Elite — a game-breaker every time he\'s on the ice.',
@@ -239,7 +239,7 @@ const PROSPECT_TAKES = [
 
 function takesFor(tier: ProjectionTier, pos: string): string[] {
   if (tier === 'Prospect') return PROSPECT_TAKES
-  return TAKES[posGroup(pos)][tier] ?? TAKES[posGroup(pos)].Core
+  return TAKES[posGroup(pos)][tier]
 }
 
 function leanSuffix(estIdx: number, trueIdx: number): string {

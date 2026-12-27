@@ -4,11 +4,13 @@
  */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
+import type { OffseasonNeedsView } from './views'
 import { Career } from './career'
 
 interface Inner {
   phase: string; currentDay: number; deadlineDay: number; deadlineClock: { closed: boolean } | null
   inTradeFreeze(day: number): boolean; tradingOpen(): boolean; tradeClosedReason(): string | undefined
+  getOffseasonNeeds(): OffseasonNeedsView
 }
 
 const data = generateLeague({ seed: 424242 })
@@ -34,6 +36,20 @@ describe('why trades are shut', () => {
     c.deadlineClock = null
     c.phase = 'playoffs'
     expect(c.tradeClosedReason()).toMatch(/playoffs/)
+  })
+
+  it('"Your needs" says so too, with when trading reopens, and nothing while it is open', () => {
+    c.phase = 'regularSeason'
+    c.deadlineClock = null
+    c.currentDay = 1
+    expect(c.getOffseasonNeeds().tradesClosed).toBeUndefined()
+    c.currentDay = c.deadlineDay + 1
+    expect(c.getOffseasonNeeds().tradesClosed).toBe('The trade deadline has passed. Trading reopens once the Cup is won.')
+    c.phase = 'playoffs'
+    expect(c.getOffseasonNeeds().tradesClosed).toBe('Trades are frozen through the playoffs. Trading reopens once the Cup is won.')
+    c.phase = 'regularSeason'
+    for (let d = 1; d < c.deadlineDay; d++) if (c.inTradeFreeze(d + 1)) { c.currentDay = d; break }
+    expect(c.getOffseasonNeeds().tradesClosed).toBe('Holiday roster freeze: no trades until Dec 28.')
   })
 })
 

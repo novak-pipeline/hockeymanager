@@ -187,7 +187,7 @@ export function detectClubBeats(args: {
           headline: `${f.name} has outgrown the farm`,
           body:
             `${f.points} points in ${f.gamesPlayed} games, and the affiliate's staff have stopped pretending this is ` +
-            `a development assignment. He is a better player than at least one man dressing for you on Saturday. ` +
+            `a development assignment. He is a better player than at least one man in your lineup. ` +
             `The only question left is which one.`,
         })
       }

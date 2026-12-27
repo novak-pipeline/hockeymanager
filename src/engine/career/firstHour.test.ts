@@ -67,7 +67,7 @@ describe('day one tells him one season and one bar', () => {
     const c = takeover(424242, 0)
     const m = c.getInbox().items.filter((n) => n.headline.startsWith('Owner sets the'))
     expect(m).toHaveLength(1)
-    expect(m[0]!.headline).toContain('2026–27')
+    expect(m[0]!.headline).toContain('2026-27')
     expect(m[0]!.body).toContain(inner(c).boardState.mandateText)
   })
 

@@ -23,6 +23,7 @@ import type {
   ClubStatusCardView,
   VisionObjectiveView,
 } from './views'
+import { titleYear } from '@engine/shared/seasonLabel'
 
 /* ────────────────────────────── playoff finish ────────────────────────────── */
 
@@ -38,6 +39,13 @@ export function playoffFinishOf(teamId: string, po: PlayoffsState | null): Playo
     }
   }
   if (reached === 0) return 'missed'
+  // Division Two's playoffs are for its own title and the last place up.
+  if (po.tiers) {
+    const first = po.rounds[0]!.series.slice(0, po.rounds[0]!.series.length / 2).some((s) => (s.highSeedTeamId as string) === teamId || (s.lowSeedTeamId as string) === teamId)
+    if (first) return reached >= total ? 'final' : reached === total - 1 && total > 1 && reached > 1 ? 'lastFour' : 'round1'
+    if (reached >= total) return po.rounds[total - 1]!.series.some((s) => (s.winnerTeamId as string | null) === teamId) ? 'd2title' : 'd2final'
+    return reached > 1 ? 'd2semi' : 'd2round1'
+  }
   if (reached >= total) return 'final'
   if (reached === total - 1) return 'semi'
   if (reached === 1) return 'round1'
@@ -51,6 +59,11 @@ export const PLAYOFF_LABEL: Record<PlayoffFinish, string> = {
   semi: 'Conference final',
   final: 'Lost the Final',
   champion: 'Won the Cup',
+  lastFour: 'Semifinal',
+  d2round1: 'Division Two first round',
+  d2semi: 'Division Two semifinal',
+  d2final: 'Lost the Division Two final',
+  d2title: 'Won Division Two',
 }
 
 /* ─────────────────────────────── status cards ─────────────────────────────── */
@@ -58,7 +71,8 @@ export const PLAYOFF_LABEL: Record<PlayoffFinish, string> = {
 export function yearsLabel(first: number, last: number, current: boolean): string {
   if (first <= 0 && last <= 0) return ''
   if (current) return `${first}–`
-  return first === last ? `${first}` : `${first}–${last}`
+  // One season is "2026-27"; three are "2026-29": the fall he came to the spring he left.
+  return `${first}-${String((last + 1) % 100).padStart(2, '0')}`
 }
 
 export function cardHeadline(r: { position: string; points: number; wins: number; seasons: number; games: number }): string {
@@ -68,7 +82,7 @@ export function cardHeadline(r: { position: string; points: number; wins: number
 
 export function cardFromRecord(r: ClubStatusRecord, current: boolean, tier: ClubTier = r.tier): ClubStatusCardView {
   const departed = r.departed
-    ? `${r.departed.how === 'traded' ? 'Traded' : r.departed.how === 'released' ? 'Released' : r.departed.how === 'retired' ? 'Retired' : 'Left'} ${r.departed.year}`
+    ? `${r.departed.how === 'traded' ? 'Traded' : r.departed.how === 'released' ? 'Released' : r.departed.how === 'retired' ? 'Retired' : 'Left'} ${r.departed.how === 'retired' ? titleYear(r.departed.year) : r.departed.year}`
     : undefined
   return {
     playerId: r.playerId,
@@ -128,17 +142,21 @@ export function honoursOf(
   const presidents = new Set<number>()
   const divisions = new Set<number>()
   for (const r of rows) {
-    if (r.playoff === 'champion') { cups.add(r.year); finals.add(r.year) }
-    if (r.playoff === 'final') finals.add(r.year)
-    if (r.rank === 1) presidents.add(r.year)
-    if (r.divRank === 1) divisions.add(r.year)
+    // A title carries the spring it was won in, like the imported ones ("2008", not "2007").
+    const won = r.year + 1
+    if (r.playoff === 'champion') { cups.add(won); finals.add(won) }
+    if (r.playoff === 'final') finals.add(won)
+    if (r.rank === 1) presidents.add(won)
+    if (r.divRank === 1) divisions.add(won)
   }
   // The record book reaches further back (seeded / imported past).
   for (const s of archive) {
+    const won = titleYear(s.year)
     if (s.championTeamId === teamId || (s.championTeamId === null && s.championName === teamName)) {
-      cups.add(s.year); finals.add(s.year)
+      cups.add(won); finals.add(won)
     }
-    if (s.presidentsTeamName === teamName) presidents.add(s.year)
+    if (s.runnerUpName === teamName) finals.add(won)
+    if (s.presidentsTeamName === teamName) presidents.add(won)
   }
   const desc = (x: Set<number>): number[] => [...x].sort((a, b) => b - a)
   return { cups: desc(cups), finals: desc(finals), presidents: desc(presidents), divisions: desc(divisions) }

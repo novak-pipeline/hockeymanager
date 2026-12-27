@@ -27,6 +27,7 @@ import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
+import { EMPTY_NET_RATE, goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
 import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
@@ -36,6 +37,7 @@ import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '@engine/league/mat
 import { roleShape } from '@engine/league/roles'
 import { hash01, isNeutral, matchupEdges, originFromHash, type OriginMult } from '@engine/league/counters'
 import type { CoachSystemId } from '@engine/league/coachProfile'
+import { Legs } from '@engine/shared/legs'
 
 export type { GamePlayerStat } from '@engine/shared/outcome'
 
@@ -53,13 +55,16 @@ const SHIFTS_PER_GAME = (PERIOD_SECONDS * REGULATION_PERIODS) / SHIFT_SECONDS
 // (0.94: the team-strength multipliers average ~1.07 on a real league, so the
 // base sits under the target to land ON it — measured on both the generated
 // and the imported league, 400 games each.)
-const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.94
+const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.9
 // League shooting % base. 0.095 put the generated league at 3.70 and the
 // imported one at 3.99 goals a team-game (NHL ~3.07); re-measured at 0.0835.
-const BASE_SHOT_CONVERSION = 0.0825
+// 0.0825 -> 0.079 with the empty net played out (shared/goaliePull.ts): 0.36 goals a game now come late, where the NHL's do.
+const BASE_SHOT_CONVERSION = 0.079
 const PENALTY_CHANCE_PER_SHIFT = 0.045
 const PENALTY_SECONDS = 120
-const PP_SHOT_MULT = 1.8
+// (1.8 -> 2.5 on 2026-12-24: a late penalty no longer runs through the next period, which had carried a quarter of the
+// power-play goals. The same 0.6 a team-game and the same shots and goals in all: the base volume's 0.94 -> 0.9.)
+const PP_SHOT_MULT = 2.5
 const PK_SHOT_MULT = 0.7
 
 /**
@@ -105,8 +110,8 @@ const PLAYOFF_WHISTLE_MULT = 0.9
 // … and the building is louder: real playoff home teams win ~55-56% against
 // ~53% in the regular season.
 const PLAYOFF_HOME_ICE_EDGE = 0.06
-const FWD_LINE_WEIGHTS = [0.34, 0.28, 0.22, 0.16]
-const DEF_PAIR_WEIGHTS = [0.42, 0.34, 0.24]
+const FWD_LINE_WEIGHTS = [0.32, 0.28, 0.225, 0.175]
+const DEF_PAIR_WEIGHTS = [0.4, 0.34, 0.26]
 // #175: on special teams the top unit does most of the work; PP1/PK1 heavier.
 const PP_UNIT_WEIGHTS = [0.7, 0.3]
 const PK_UNIT_WEIGHTS = [0.62, 0.38]
@@ -158,7 +163,7 @@ class TeamSim {
   readonly team: Team
   readonly resolve: (id: PlayerId) => Player
   goals = 0
-  penaltyBoxUntil: number[] = [] // game-clock expiry times of active minors
+  penaltyBoxUntil: number[] = [] // expiry times of active minors, absolute game seconds
   /** The goalie starting THIS game (rotation, set by the caller). Falls back to
    *  the depth-chart starter when unset. */
   startingGoalie: PlayerId | null = null
@@ -178,6 +183,9 @@ class TeamSim {
   counter: OriginMult | null = null
   system: CoachSystemId | null = null
   shotSeq = 0
+  /** Who has carried how much tonight (shared/legs.ts). */
+  readonly legs = new Legs()
+  private readonly isDefence = (id: string): boolean => this.resolve(id as PlayerId)?.position === 'D'
 
   constructor(team: Team, resolve: (id: PlayerId) => Player) {
     this.team = team
@@ -195,14 +203,14 @@ class TeamSim {
       if (unit && unit.length > 0) return { skaters: this.available(unit, t).map((id) => this.resolve(id)), goalie }
     }
     if (situation === 'pk' && lines.penaltyKillUnits.length > 0) {
-      const unit = lines.penaltyKillUnits[weightedIndex(rng, lines.penaltyKillUnits.map((_, i) => PK_UNIT_WEIGHTS[i] ?? 0.15))]
+      const unit = lines.penaltyKillUnits[weightedIndex(rng, this.legs.weigh(lines.penaltyKillUnits.map((_, i) => PK_UNIT_WEIGHTS[i] ?? 0.15), lines.penaltyKillUnits, this.isDefence))]
       if (unit && unit.length > 0) return { skaters: this.available(unit, t).map((id) => this.resolve(id)), goalie }
     }
-    // Late tight game: the bench shortens (top lines eat extra shifts); up big,
-    // the depth rolls. tilt 0 → the exact base weights, byte-identical.
-    const fwdIdx = weightedIndex(rng, tiltedWeights(FWD_LINE_WEIGHTS, tilt))
+    // Late tight game: the bench shortens (top lines eat extra shifts); up big, the depth rolls. A line whose busiest
+    // man has already carried too much tonight is held back. (The power play isn't: that is what he was saved for.)
+    const fwdIdx = weightedIndex(rng, this.legs.weigh(tiltedWeights(FWD_LINE_WEIGHTS, tilt), lines.forwards, this.isDefence))
     const fwd = lines.forwards[fwdIdx] ?? []
-    const pair = lines.defensePairs[weightedIndex(rng, tiltedWeights(DEF_PAIR_WEIGHTS, tilt))] ?? []
+    const pair = lines.defensePairs[weightedIndex(rng, this.legs.weigh(tiltedWeights(DEF_PAIR_WEIGHTS, tilt), lines.defensePairs, this.isDefence))] ?? []
     let skaters = this.available([...fwd, ...pair], t).map(this.resolve)
     // A depleted roster (injuries stacked, a collapsed tank team, a line the
     // GM emptied) can leave the drawn line with nobody on it. A real club
@@ -270,17 +278,14 @@ class TeamSim {
 
   /** #175: this team's strength state at game-clock `t` (relative to its opponent). */
   situationVs(opp: TeamSim, t: number): 'ev' | 'pp' | 'pk' {
-    const meSH = this.shorthanded(t)
-    const oppSH = opp.shorthanded(t)
-    if (oppSH && !meSH) return 'pp'
-    if (meSH && !oppSH) return 'pk'
-    return 'ev'
+    const less = this.menShort(t) - opp.menShort(t)
+    return less < 0 ? 'pp' : less > 0 ? 'pk' : 'ev'
   }
 
-  /** Active penalties at game-clock t (expired ones pruned). */
-  shorthanded(t: number): boolean {
+  /** Men short on the ice at game-clock t, never more than two (expired penalties pruned). */
+  menShort(t: number): number {
     this.penaltyBoxUntil = this.penaltyBoxUntil.filter((until) => until > t)
-    return this.penaltyBoxUntil.length > 0
+    return Math.min(2, this.penaltyBoxUntil.length)
   }
 
   /** Clear the soonest-expiring minor (a PP goal ends one penalty). */
@@ -402,21 +407,22 @@ function simShift(
   attackingPositive: boolean,
   lengthSeconds: number,
   attackingIsHome: boolean,
-  threeOnThree = false
+  threeOnThree = false,
+  suddenDeath = false,
+  absT = t
 ): void {
   const { rng } = ctx
 
   // Strength state from active penalties.
-  const atkSH = attacking.shorthanded(t)
-  const defSH = defending.shorthanded(t)
+  const situation = attacking.situationVs(defending, absT)
   let strengthMult = 1
   let goalStrength: GoalStrength = 'ev'
-  if (defSH && !atkSH) {
+  if (situation === 'pp') {
     // PP coaching (attacker's ppEdge) vs the kill (defender's pkEdge, <1 =
     // strong) bend the power-play shot rate. Absent → 1.0.
     strengthMult = PP_SHOT_MULT * (attacking.team.ppEdge ?? 1) * (defending.team.pkEdge ?? 1)
     goalStrength = 'pp'
-  } else if (atkSH && !defSH) {
+  } else if (situation === 'pk') {
     strengthMult = PK_SHOT_MULT
     goalStrength = 'sh'
   }
@@ -445,7 +451,8 @@ function simShift(
   for (let s = 0; s < shots; s++) {
     const shooter = pickShooter(rng, atk.skaters)
     if (!shooter) continue // nobody on the ice to take it — no shot, no crash
-    const tShot = t + rng.float(0, SHIFT_SECONDS)
+    // (A five-minute overtime is not a whole number of shifts: the last one ends with the period.)
+    const tShot = t + rng.float(0, Math.min(SHIFT_SECONDS, lengthSeconds - t))
     const danger = Math.max(
       0,
       Math.min(1, rng.normal(0.45 + (offense - defense) / 200 + (threeOnThree ? 0.12 : 0), 0.2))
@@ -538,7 +545,13 @@ function simShift(
         pos: from
       })
       // A power-play goal ends the penalty being killed.
-      if (goalStrength === 'pp') defending.clearEarliestPenalty()
+      if (goalStrength === 'pp') {
+        defending.clearEarliestPenalty()
+        // (a second one in the same shift is a power-play goal only if they are still a man short)
+        if (attacking.situationVs(defending, absT) !== 'pp') goalStrength = 'ev'
+      }
+      // Sudden death: that was the last play of the game. No second goal, no penalty after it.
+      if (suddenDeath) return
     } else {
       goalieStat.saves++
       ctx.stream.push({
@@ -564,7 +577,7 @@ function simShift(
     // Nobody on the ice to take the penalty. Thin world/junior rosters hit this
     // routinely, and it was the last unguarded `.id` read in the shift loop.
     if (!offender) return
-    attacking.penaltyBoxUntil.push(t + PENALTY_SECONDS)
+    attacking.penaltyBoxUntil.push(absT + PENALTY_SECONDS)
     stat(ctx, offender.id).penaltyMinutes += 2
     ctx.stream.push({
       t,
@@ -631,12 +644,12 @@ function faceoff(ctx: Ctx, hOn: OnIce, aOn: OnIce, period: number): void {
   // world/junior rosters) the seedless reduce below throws, so skip the draw
   // rather than crash the game. Full benches are untouched.
   if (hOn.skaters.length === 0 || aOn.skaters.length === 0) return
-  const hC = hOn.skaters.reduce((best, p) =>
-    p.composites.faceoffWin > best.composites.faceoffWin ? p : best
-  )
-  const aC = aOn.skaters.reduce((best, p) =>
-    p.composites.faceoffWin > best.composites.faceoffWin ? p : best
-  )
+  // (a centre, else a forward; a defenceman only when nobody else is out there)
+  const rank = (p: Player): number => (p.position === 'C' ? 2 : p.position === 'D' ? 0 : 1)
+  const taker = (men: Player[]): Player =>
+    men.reduce((best, p) => (rank(p) !== rank(best) ? rank(p) > rank(best) : p.composites.faceoffWin > best.composites.faceoffWin) ? p : best)
+  const hC = taker(hOn.skaters)
+  const aC = taker(aOn.skaters)
   const total = hC.composites.faceoffWin + aC.composites.faceoffWin || 1
   const winner = ctx.rng.chance(hC.composites.faceoffWin / total) ? hC : aC
   ctx.stream.push({
@@ -674,9 +687,10 @@ function simPeriod(
   for (let t = 0; t < lengthSeconds; t += SHIFT_SECONDS) {
     // #175: deploy the unit that fits the strength state, so PP1 takes the
     // power-play shifts (and thus the power-play goals), PK1 the kills.
-    const homeSit = home.situationVs(away, t)
-    const awaySit = away.situationVs(home, t)
+    // (on the game's clock, not the period's: a penalty late in a period lasted the whole of the next one)
     const absT = absOf(t)
+    const homeSit = home.situationVs(away, absT)
+    const awaySit = away.situationVs(home, absT)
     // Tonight's fight, if due: gloves off between whistles at even strength.
     const fp = ctx.fights
     if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absT && homeSit === 'ev' && awaySit === 'ev') {
@@ -708,18 +722,59 @@ function simPeriod(
     }
     creditToi(ctx, homeUnit, SHIFT_SECONDS, homeSit)
     creditToi(ctx, awayUnit, SHIFT_SECONDS, awaySit)
+    home.legs.skated(homeUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
+    away.legs.skated(awayUnit.skaters.map((p) => p.id as string), SHIFT_SECONDS)
 
     const beforeH = home.goals
     const beforeA = away.goals
-    simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree)
+    simShift(ctx, home, away, homeUnit, awayUnit, period, t, homeAttacksPositive, lengthSeconds, true, threeOnThree, suddenDeath, absT)
     // Sudden death ends on the FIRST goal — check between the two teams' shifts
     // so a single step can never let both score and leave the game tied.
     if (suddenDeath && home.goals > beforeH) return true
-    simShift(ctx, away, home, awayUnit, homeUnit, period, t, !homeAttacksPositive, lengthSeconds, false, threeOnThree)
+    simShift(ctx, away, home, awayUnit, homeUnit, period, t, !homeAttacksPositive, lengthSeconds, false, threeOnThree, suddenDeath, absT)
     if (suddenDeath && away.goals > beforeA) return true
   }
   ctx.stream.push({ t: lengthSeconds, period, type: 'periodEnd' })
   return false
+}
+
+/** Seconds from a goal to the next one at the least: the celebration, the faceoff at centre and a rush the other way.
+ *  Real games: 1 pair in 199 came within 10 seconds, 5 within 20. */
+const GOAL_GAP_MIN = 9
+const GOAL_GAP_SPREAD = 14
+
+/**
+ * Put a finished period on one clock. The shifts are played one team at a time and each shot draws its own second, so
+ * goals could land a second or two apart and out of order ("three goals in 7 seconds"). Here every goal keeps the
+ * order it was scored in by the clock, a faceoff's worth of time comes between two of them, and the period's events
+ * read in time order. Times only: no Rng draw, no stat, no score.
+ */
+function setClock(ctx: Ctx, from: number, lengthSeconds: number): void {
+  const evs = ctx.stream.slice(from)
+  type Timed = { goal: { t: number }; shot?: { t: number }; t: number; i: number }
+  const goals: Timed[] = []
+  evs.forEach((e, i) => {
+    if (e.type !== 'goal') return
+    const before = evs[i - 1]
+    goals.push({ goal: e, ...(before?.type === 'shot' && before.t === e.t ? { shot: before } : {}), t: e.t, i })
+  })
+  // (A tie on the clock keeps the order they were written in: the late empty-net goal is written last.)
+  goals.sort((a, b) => a.t - b.t || a.i - b.i)
+  const gap = (k: number): number => GOAL_GAP_MIN + GOAL_GAP_SPREAD * hash01(ctx.seed ?? 0, 7, from + k)
+  for (let k = 1; k < goals.length; k++) goals[k]!.t = Math.max(goals[k]!.t, goals[k - 1]!.t + gap(k))
+  // Too many for the time left: the earlier ones move up.
+  let cap = lengthSeconds - 1
+  for (let k = goals.length - 1; k >= 0; k--) {
+    if (goals[k]!.t <= cap) break
+    goals[k]!.t = cap
+    cap -= gap(k)
+  }
+  for (const g of goals) {
+    g.goal.t = g.t
+    if (g.shot) g.shot.t = g.t
+  }
+  evs.sort((a, b) => a.t - b.t)
+  for (let i = 0; i < evs.length; i++) ctx.stream[from + i] = evs[i]!
 }
 
 function shootout(ctx: Ctx, home: TeamSim, away: TeamSim): void {
@@ -835,10 +890,15 @@ function pushGoalShot(ctx: Ctx, t: number, period: number, shooter: PlayerId, to
   stat(ctx, shooter).shots++
 }
 
+/** The empty net is played in steps this long (s), and nobody scores twice inside `EN_GOAL_GAP` (the draw at centre). */
+const EN_STEP = 5
+const EN_GOAL_GAP = 15
+
 /**
- * Simulate occasional late empty-net goals in one-goal games: a team trailing
- * by 1 in the final 2 minutes will pull its goalie, exposing the net and
- * occasionally conceding an EN goal (or scoring to tie).
+ * The last minutes with a goalie out. The third period's shifts are already played; this walks the clock from the earliest a
+ * bench could empty its net, reads the score as it stood at each moment, and while the side behind (by one, two or three) has
+ * six men out plays the extra goals that brings: into the empty net, or by the six (shared/goaliePull.ts). A second empty-net
+ * goal, and one that ties it with seconds left, both happen.
  */
 function simEmptyNetPhase(
   ctx: Ctx,
@@ -847,69 +907,63 @@ function simEmptyNetPhase(
   period: number
 ): void {
   const { rng } = ctx
-  const deficit = home.goals - away.goals
-  if (deficit === 0 || Math.abs(deficit) > 1) return
-  const trailing = deficit < 0 ? home : away
-  const leading = deficit < 0 ? away : home
-
-  // Trailing team pulls goalie; chance the leading team buries an EN goal.
-  const trailingOn = trailing.pickOnIce(rng)
-  const leadingOn = leading.pickOnIce(rng)
-  // Seconds WITHIN the period, as every event's `t` is: it used to be the game clock ("58:24 of the third").
-  const drawn = PERIOD_SECONDS - rng.float(10, 100)
-  // The deficit above already counts every goal of the period, so this one comes after the last of them.
-  const lastGoal = ctx.stream.reduce((m, e) => (e.type === 'goal' && e.period === period ? Math.max(m, e.t) : m), 0)
-  const tEN = drawn > lastGoal ? drawn : (lastGoal + PERIOD_SECONDS) / 2
-
-  // Higher chance of EN goal than a tie (empty nets go in ~85% of the time).
-  if (rng.chance(0.35)) {
-    // Leading team scores EN.
-    const scorer = pickShooter(rng, leadingOn.skaters)
-    if (!scorer) return // empty bench: no empty-net goal rather than a crash
-    const assists = pickAssists(rng, leadingOn.skaters, scorer)
-    // A goal is a shot: the scorer is credited the shot on goal and the stream
-    // carries it, so the box score and the stats table count it (it used to
-    // leave him 1 G on 0 S).
-    pushGoalShot(ctx, tEN, period, scorer.id, deficit < 0 ? 1 : -1)
-    leading.goals++
+  // the goals of this period, latest first, to read the score back from the horn
+  const homeIds = new Set<string>(home.team.roster as readonly string[])
+  const later: Array<{ t: number; home: boolean }> = []
+  for (const e of ctx.stream) if (e.type === 'goal' && e.period === period) later.push({ t: e.t, home: homeIds.has(e.scorer as string) })
+  const leadAt = (t: number): number => {
+    let d = home.goals - away.goals
+    for (const g of later) if (g.t > t) d -= g.home ? 1 : -1
+    return d
+  }
+  const from = PERIOD_SECONDS - Math.max(...[1, 2, 3].flatMap((d) => [goaliePullWindow(d, home.team.tactics.aggressiveness), goaliePullWindow(d, away.team.tactics.aggressiveness)]))
+  let quietUntil = 0
+  for (let t = from; t < PERIOD_SECONDS - 1; t += EN_STEP) {
+    const lead = leadAt(t)
+    if (lead === 0) continue
+    const trailing = lead < 0 ? home : away
+    const leading = lead < 0 ? away : home
+    if (PERIOD_SECONDS - t > goaliePullWindow(Math.abs(lead), trailing.team.tactics.aggressiveness)) continue
+    const roll = rng.float(0, 1)
+    const at = Math.min(PERIOD_SECONDS - 1, t + rng.float(0, EN_STEP))
+    if (at < quietUntil) continue
+    const step = (EN_STEP / 60) * EMPTY_NET_RATE.outShare
+    const pIn = (PERIOD_SECONDS - t <= 60 ? EMPTY_NET_RATE.intoItLastMinute : EMPTY_NET_RATE.intoIt) * step
+    const pSix = EMPTY_NET_RATE.sixOnFive * step
+    if (roll >= pIn + pSix) continue
+    const intoIt = roll < pIn
+    const scoring = intoIt ? leading : trailing
+    const other = intoIt ? trailing : leading
+    const on = scoring.pickOnIce(rng)
+    const against = other.pickOnIce(rng)
+    const scorer = pickShooter(rng, on.skaters)
+    if (!scorer) return // empty bench: no goal rather than a crash
+    const assists = pickAssists(rng, on.skaters, scorer)
+    // home attacks +x in the third
+    const side = scoring === home ? 1 : -1
+    // A goal is a shot: the scorer is credited the shot on goal and the stream carries it (it used to leave him 1 G on 0 S).
+    pushGoalShot(ctx, at, period, scorer.id, side)
+    scoring.goals++
     stat(ctx, scorer.id).goals++
     for (const a of assists) stat(ctx, a.id).assists++
-    for (const sk of leadingOn.skaters) stat(ctx, sk.id).plusMinus += 1
-    for (const sk of trailingOn.skaters) stat(ctx, sk.id).plusMinus -= 1
-    // The trailing net is empty and the leading goalie is at the far end — no
-    // goalie faces this shot, so no goalie stat is credited (crediting the leading
-    // goalie a shot-against here inflated his volume and broke saves+GA=SA).
+    for (const sk of on.skaters) stat(ctx, sk.id).plusMinus += 1
+    for (const sk of against.skaters) stat(ctx, sk.id).plusMinus -= 1
+    // (into the empty net: no goalie faces it, so no goalie is charged - it inflated his volume and broke saves+GA=SA)
+    if (!intoIt) {
+      stat(ctx, against.goalie.id).shotsAgainst++
+      stat(ctx, against.goalie.id).goalsAgainst++
+    }
     ctx.stream.push({
-      t: tEN,
+      t: at,
       period,
       type: 'goal',
       scorer: scorer.id,
       assists: assists.map((a) => a.id),
-      strength: 'en',
-      pos: { x: 0.9 * (deficit < 0 ? -1 : 1), y: 0 }
+      strength: intoIt ? 'en' : 'ev',
+      pos: { x: 0.9 * side, y: 0 }
     })
-  } else if (rng.chance(0.18)) {
-    // Trailing team ties it (rare but happens).
-    const scorer = pickShooter(rng, trailingOn.skaters)
-    if (!scorer) return // empty bench: no tying goal rather than a crash
-    const assists = pickAssists(rng, trailingOn.skaters, scorer)
-    pushGoalShot(ctx, tEN, period, scorer.id, deficit < 0 ? -1 : 1)
-    trailing.goals++
-    stat(ctx, scorer.id).goals++
-    for (const a of assists) stat(ctx, a.id).assists++
-    for (const sk of trailingOn.skaters) stat(ctx, sk.id).plusMinus += 1
-    for (const sk of leadingOn.skaters) stat(ctx, sk.id).plusMinus -= 1
-    stat(ctx, leadingOn.goalie.id).shotsAgainst++
-    stat(ctx, leadingOn.goalie.id).goalsAgainst++
-    ctx.stream.push({
-      t: tEN,
-      period,
-      type: 'goal',
-      scorer: scorer.id,
-      assists: assists.map((a) => a.id),
-      strength: 'ev',
-      pos: { x: 0.9 * (deficit < 0 ? 1 : -1), y: 0 }
-    })
+    later.push({ t: at, home: scoring === home })
+    quietUntil = at + EN_GOAL_GAP
   }
 }
 
@@ -1021,7 +1075,8 @@ export function quickSimGame(
     // against its own level; the calibration league and explicit world-league
     // baselines are untouched.
     rng, stream: [], stats: new Map(), leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
-    scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1, intensity: opts.intensity,
+    scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1,
+    ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(isPlayoffRules(rules) ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),
@@ -1062,6 +1117,7 @@ export function quickSimGame(
   }
 
   for (let period = 1; period <= REGULATION_PERIODS; period++) {
+    const from = ctx.stream.length
     simPeriod(ctx, homeSim, awaySim, period, PERIOD_SECONDS, false)
     // Pulling the goalie for a 6th attacker only happens in the dying minutes of
     // the THIRD — a team down one doesn't empty its net at the first or second
@@ -1070,6 +1126,7 @@ export function quickSimGame(
     if (period === REGULATION_PERIODS) {
       simEmptyNetPhase(ctx, homeSim, awaySim, period)
     }
+    setClock(ctx, from, PERIOD_SECONDS)
   }
 
   let decidedBy: QuickSimResult['decidedBy'] = 'regulation'

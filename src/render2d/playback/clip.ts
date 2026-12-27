@@ -4,6 +4,7 @@
  * came from is gone and after the engine has moved on. Pure; the main process writes the file (src/main/replays.ts).
  */
 import type { ClubPalette } from '../clubArt/colour'
+import type { ClipPart } from '@engine/highlights/parts'
 import { playAbsT, streamPeriodBases, type ClubIdentity, type GameEvent, type GameStream } from '@domain'
 
 export const CLIP_VERSION = 1
@@ -52,8 +53,34 @@ export interface SavedReplay extends ReplayMeta {
   names: Record<string, string>
   numbers: Record<string, number>
   skinTones?: Record<string, number>
+  /** Height (cm) and weight (kg). */
+  sizes?: Record<string, [number, number]>
+  /** Skating, strength and height (domain/bodyBuild.ts); older clips lack it. */
+  builds?: Record<string, { skating: number; strength: number; tall: number }>
   hands: Record<string, 'L' | 'R'>
+  /** Which game it is from, for the choice of sweaters (clubArt/gameKits.ts); older replays lack it. */
+  night?: { key: string; playoff: boolean }
+  /** Who wears the C and the A's; older replays lack it. */
+  letters?: Record<string, 'C' | 'A'>
   stream: GameStream
+  /** The third goal of a man's night: his three and the hats, one after the other (additive; `stream` is the third's). */
+  parts?: ClipPart[]
+}
+
+/** A replay as its file has it: a part that plays the replay's own stream says so instead of holding it twice. */
+export function packReplay(r: SavedReplay): string {
+  return JSON.stringify(r.parts ? { ...r, parts: r.parts.map((p) => (p.stream === r.stream ? { ...p, stream: 'own' } : p)) } : r)
+}
+export function unpackReplay(json: string): unknown {
+  const r = JSON.parse(json) as { stream?: unknown; parts?: Array<{ stream?: unknown }> } | null
+  if (!r || typeof r !== 'object' || !Array.isArray(r.parts)) return r
+  const parts = r.parts.map((p) => (p?.stream === 'own' ? { ...p, stream: r.stream } : p))
+  // (a part nobody can play: the replay is still its own goal)
+  if (parts.length === 0 || !Array.isArray(parts[0]?.stream) || parts.some((p) => !p || (p.stream !== undefined && !Array.isArray(p.stream)))) {
+    const { parts: _bad, ...one } = r
+    return one
+  }
+  return { ...r, parts }
 }
 
 /** The events of [from, to] with their padding, on a clock that starts at 0. `shift` is what was taken off. */
@@ -63,6 +90,15 @@ export function sliceStream(stream: GameStream, from: number, to: number): { str
   const b = to + CLIP_PAD_S.after
   const out: GameEvent[] = []
   let first: number | null = null
+  // (a cut has lost the goals before it: each says which of the man's it was)
+  const nth = new Map<GameEvent, number>()
+  const scored = new Map<string, number>()
+  for (const e of stream) {
+    if (e.type !== 'goal') continue
+    const n = e.tonight ?? (scored.get(e.scorer as string) ?? 0) + 1
+    scored.set(e.scorer as string, n)
+    nth.set(e, n)
+  }
   for (const e of stream) {
     const t = playAbsT(e, bases)
     if (t < a || t > b) continue
@@ -75,6 +111,7 @@ export function sliceStream(stream: GameStream, from: number, to: number): { str
     stream: out
       .map((e) => {
         const c = { ...e, playT: Math.max(0, round(playAbsT(e, bases) - shift)) }
+        if (c.type === 'goal' && (nth.get(e) ?? 1) > 1) c.tonight = nth.get(e)!
         if (c.type === 'faceoff' && c.setPlayT !== undefined) c.setPlayT = Math.max(0, round(c.setPlayT - shift))
         return c
       })

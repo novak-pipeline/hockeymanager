@@ -104,6 +104,21 @@ function Book({ rows, empty }: { rows: BoardRoomView['book']; empty: string }): 
   )
 }
 
+/** The season on the table: the record, the goals, the spring, the men who carried it. */
+function SeasonLines({ rows }: { rows: NonNullable<NonNullable<BoardMeetingScene['spring']>['season']> }): JSX.Element | null {
+  if (rows.length === 0) return null
+  return (
+    <dl className="bd-season">
+      {rows.map((r) => (
+        <div key={r.label}>
+          <dt>{r.label}</dt>
+          <dd>{r.player && <><PlayerFace faceId={r.player.faceId} name={r.player.name} size={26} /><PlayerLink playerId={r.player.playerId} name={r.player.name} /> </>}<span>{r.value}</span></dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
 /* ── main scene ── */
 
 /** The AGM's safe answers, mirroring the engine's auto-resolve defaults. */
@@ -165,7 +180,7 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
 
   if (loading && !closing) return <Notice kind="info">Taking the elevator up…</Notice>
   const shell = (body: React.ReactNode, title: string, sub: string, button?: React.ReactNode): JSX.Element => (
-    <section className="sm bd" style={art ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,0.72), rgba(8,11,18,0.92)), url(${art})` } : undefined}>
+    <section className={`sm bd${isReview ? ' bd-review' : ''}`} style={art ? { backgroundImage: `linear-gradient(180deg, rgba(8,11,18,0.72), rgba(8,11,18,0.92)), url(${art})` } : undefined}>
       <header className="sm-top">
         <div className="sm-title"><b>{title}</b><span>{sub}</span></div>
         <div className="sm-open" />
@@ -208,23 +223,24 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
       // First what he has to say: the number, the book, and who had read it right.
       return shell(
         <div className="bd-spring">
-          <div className="sm-panel">
+          <div className="sm-panel bd-side">
             <OwnerSays owner={owner} mood={spring.mood}>
               {scene.opening.filter((l) => l.speakerId === 'owner' && !l.text.startsWith('September, this room')).map((l, i) => <p key={i}><Linkify text={l.text} /></p>)}
             </OwnerSays>
             {spring.settled.map((l) => (
               <PersonTake key={l.speakerId} person={{ name: l.name, title: l.title, ...(l.faceId ? { faceId: l.faceId } : {}) }} text={l.text} />
             ))}
+            <Book rows={spring.book} empty="You made him no promises in the fall. The standings were the only measure." />
+            <div className="bd-go">
+              {ask.takes.length > 0
+                ? <button className="btn btn-primary" autoFocus onClick={() => change({ step: 1 })}>Answer him</button>
+                : <StakeChoice label={ask.title} options={ask.options} selected={moment.stake['answer'] ?? null} onSelect={(id) => change({ stake: { answer: id } })} onConfirm={(id) => void submit({ answer: id })} busy={submitting} />}
+            </div>
           </div>
           <div className="sm-panel bd-spring-book">
             <h3>{spring.title}</h3>
             <RankRuler ranks={spring.ranks} ends={['First', 'Last']} label="The season" />
-            <Book rows={spring.book} empty="You made him no promises in the fall. The standings were the only measure." />
-          </div>
-          <div className="sm-panel bd-go">
-            {ask.takes.length > 0
-              ? <button className="btn btn-primary" autoFocus onClick={() => change({ step: 1 })}>Answer him</button>
-              : <StakeChoice label={ask.title} options={ask.options} selected={moment.stake['answer'] ?? null} onSelect={(id) => change({ stake: { answer: id } })} onConfirm={(id) => void submit({ answer: id })} busy={submitting} />}
+            <SeasonLines rows={spring.season ?? []} />
           </div>
         </div>, 'Season review', spring.date)
     }
@@ -232,7 +248,7 @@ export function BoardMeetingScreen({ variant = 'preseason' }: { variant?: 'prese
       <MeetingQuestion
         key={`answer${picked ? ':done' : ''}`}
         title={ask.title} why={spring.title} men={[]}
-        graphic={<><RankRuler ranks={spring.ranks} ends={['First', 'Last']} label="The season" /><Book rows={spring.book} empty="You made him no promises in the fall." /></>}
+        graphic={<><RankRuler ranks={spring.ranks} ends={['First', 'Last']} label="The season" /><SeasonLines rows={spring.season ?? []} /><Book rows={spring.book} empty="You made him no promises in the fall." /></>}
         lead={<OwnerSays owner={owner} mood={spring.mood}>{picked ? ask.says[picked.id] : scene.agenda[0]?.intro[0]?.text}</OwnerSays>}
         sides={ask.sides} takes={ask.takes} options={ask.options} people={spring.people}
         start={moment.stake['answer']} onSelect={(id) => { moment.stake['answer'] = id }}

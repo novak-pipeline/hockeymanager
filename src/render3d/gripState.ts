@@ -171,6 +171,12 @@ export interface HabitPose {
   raise: number
   bladeFt: number
   oneHand: number
+  /** Where the blade lies off the puck, round from its usual spot (rad, + = out to the forehand). */
+  aim?: number
+  /** How far his arms go with his push (armDrive.ts): 0 with the puck or as one comes to him. */
+  swing?: number
+  /** His own way of swinging them (0..1). */
+  swingOwn?: number
   /** Turn of the chest and of the neck + head to what he watches (rad, + = his left). */
   chest: number
   neck: number

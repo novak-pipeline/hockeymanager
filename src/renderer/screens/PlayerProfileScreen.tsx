@@ -15,7 +15,7 @@
  */
 import './draftPlan.css'
 import { to20 } from '../../engine/career/profileAttributes'
-import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { Fragment, useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { PlayerProfileView, CompareRadarView, ContractDetailView } from '../../worker/protocol'
 import type {
   SkaterSeasonLine,
@@ -66,6 +66,7 @@ import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePi
 import { HelpTip } from '../components/HelpTip'
 import { attributeHelp, attributeKeyOf, radarHelp } from '../lib/ratingHelp'
 import { col } from '../i18n/columns'
+import { seasonLabel, titleYear } from '@engine/shared/seasonLabel'
 
 type ProfileCard = LayoutCard<ReactNode>
 
@@ -1189,7 +1190,7 @@ function TabProfile({
   cards.push(statusCard)
 
   cards.push({ key: 'season', cols: [M, L], est: 150, node: (
-    <Panel title={`This Season${cur ? ` · ${cur.year}` : ''}`}>
+    <Panel title={`This Season${cur ? ` · ${seasonLabel(cur.year)}` : ''}`}>
       <ThisSeasonStrip season={cur} isGoalie={isGoalie} />
     </Panel>
   ) })
@@ -1341,7 +1342,7 @@ function TabProfile({
                 {d.profileContract?.prospectRights?.collegeExitDate !== undefined
                   ? <div className="pp-band-row muted small">{t('college.exitRights', { date: d.profileContract.prospectRights.collegeExitDate })}</div>
                   : d.profileContract?.prospectRights?.deadlineYear !== undefined && (
-                    <div className="pp-band-row muted small">Rights to {rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
+                    <div className="pp-band-row muted small">Rights to {d.profileContract.prospectRights.deadlineDate ?? rightsDeadlineDate(d.profileContract.prospectRights.deadlineYear, d.profileContract.prospectRights.where)}</div>
                   )}
               </>
             )
@@ -1837,7 +1838,7 @@ function ExtensionPanel(
       {pc.extension ? (
         <>
           <InfoRow label="Signed extension" value={`${fmtMoney(pc.extension.salary)} × ${pc.extension.years}y`} />
-          <InfoRow label="Begins" value={String(pc.extension.startYear)} />
+          <InfoRow label="Begins" value={seasonLabel(pc.extension.startYear)} />
           <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
             His current deal runs out untouched. The extension money lands on the cap sheet the
             season it begins.
@@ -1927,7 +1928,7 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Status" value={d.unsignedPick ? 'Unsigned draft pick' : 'Amateur, unsigned'} />
         <InfoRow label="Plays for" value={d.teamName ?? 'Unattached'} />
         <InfoRow label="Rights" value={d.rightsTeam ? d.rightsTeam.name : 'No club holds his rights'} />
-        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${rightsDeadlineDate(r.deadlineYear, r.where)}${r.finalYear ? ' (final year)' : ''}`} />}
+        {r?.deadlineYear !== undefined && <InfoRow label="Rights run out" value={`${r.deadlineDate ?? rightsDeadlineDate(r.deadlineYear, r.where)}${r.finalYear ? ' (final year)' : ''}`} />}
         {r?.signable !== undefined && <InfoRow label="Can sign today" value={r.signable ? 'Yes' : r.reason ?? 'No'} />}
         <p className="muted small" style={{ marginTop: 'var(--sp-2)' }}>
           {r?.line ?? 'He signs an entry-level deal if and when he turns pro.'}
@@ -2070,7 +2071,129 @@ function careerStatCols(isGoalie: boolean) {
   ])
 }
 
+type CareerRecord = NonNullable<PlayerProfileView['careerRecord']>
+const pctText = (v: number | null): string => (v === null ? '—' : v.toFixed(3).replace(/^0/, ''))
+
+/** The whole career on one table: every season with its league, the totals of this league only, his clubs and his playoffs. */
+function CareerRecordPanels({ rec, d }: { rec: CareerRecord; d: PlayerProfileView }): JSX.Element {
+  const goalie = d.position === 'G'
+  const tt = rec.totals
+  const po = rec.playoffTotals
+  const Club = ({ id, name }: { id?: string | undefined; name: string }): JSX.Element => (id ? <TeamLink teamId={id} name={name} /> : <>{name || '—'}</>)
+  const line = (x: { gamesPlayed: number; goals: number; assists: number; points: number; plusMinus: number; penaltyMinutes: number; wins: number; losses: number; shutouts: number; savePct: number | null }): JSX.Element => (goalie
+    ? <><td className="num">{x.gamesPlayed}</td><td className="num">{x.wins}</td><td className="num">{x.losses}</td><td className="num">{pctText(x.savePct)}</td><td className="num">{x.shutouts}</td></>
+    : <><td className="num">{x.gamesPlayed}</td><td className="num">{x.goals}</td><td className="num">{x.assists}</td><td className="num" style={{ fontWeight: 700 }}>{x.points}</td><td className="num">{x.plusMinus > 0 ? `+${x.plusMinus}` : x.plusMinus}</td><td className="num">{x.penaltyMinutes}</td></>)
+  const heads = goalie ? ['GP', 'W', 'L', 'SV%', 'SO'] : ['GP', 'G', 'A', 'P', '±', 'PIM']
+  const extra = goalie ? ['GAA', 'AVR'] : ['TOI/g', 'AVR']
+  const th = (h: string): JSX.Element => <th key={h} className="num">{col(h)}</th>
+  const hasHonours = rec.rows.some((r) => r.honours?.length)
+  return (
+    <>
+      <Panel title={t('profile.career.seasons')}>
+        <div className="table-wrap" data-testid="career-record">
+          <table className="table">
+            <thead><tr><th>{col('Season')}</th><th>{col('Club')}</th><th>{col('League')}</th>{heads.map(th)}{extra.map(th)}{hasHonours && <th>{t('profile.career.honours')}</th>}</tr></thead>
+            <tbody>
+              {rec.rows.map((r) => (
+                <Fragment key={`${r.year}-${r.league}-${r.club ?? ''}`}>
+                  <tr style={r.top ? undefined : { color: 'var(--muted)' }}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{seasonLabel(r.year)}</td>
+                    <td>{r.split ? r.split.map((s, i) => <Fragment key={s.teamId}>{i > 0 ? ', ' : ''}<Club id={s.teamId} name={s.club} /></Fragment>) : <Club id={r.teamId} name={r.club ?? ''} />}</td>
+                    <td className="small">{r.league}</td>
+                    {line(r)}
+                    <td className="num">{goalie ? (r.gaa === null ? '—' : r.gaa.toFixed(2)) : r.toiPerGame ? `${Math.floor(r.toiPerGame / 60)}:${String(r.toiPerGame % 60).padStart(2, '0')}` : '—'}</td>
+                    <td className="num">{r.avgRating !== undefined ? r.avgRating.toFixed(2) : '—'}</td>
+                    {hasHonours && <td className="small" style={{ color: 'var(--accent2, #e0b341)' }}>{r.honours?.join(', ')}</td>}
+                  </tr>
+                  {r.split?.map((s) => (
+                    <tr key={s.teamId} className="small" style={{ color: 'var(--muted)' }}>
+                      <td /><td style={{ paddingLeft: 18 }}>{s.club}</td><td />
+                      <td className="num">{s.gamesPlayed}</td>
+                      {goalie ? <><td className="num">{s.wins}</td><td /><td /><td className="num">{s.shutouts}</td></> : <><td className="num">{s.goals}</td><td className="num">{s.assists}</td><td className="num">{s.points}</td><td /><td /></>}
+                      <td colSpan={hasHonours ? 3 : 2} />
+                    </tr>
+                  ))}
+                </Fragment>
+              ))}
+              {tt && (
+                <tr data-testid="career-totals" style={{ fontWeight: 700, borderTop: '2px solid var(--line)' }}>
+                  <td>{t('profile.career.total', { league: rec.league })}</td><td /><td className="small">{t('profile.career.seasonCount', { count: tt.seasons })}</td>{line(tt)}<td /><td />{hasHonours && <td />}
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {rec.missing.length > 0 && <div className="muted small" style={{ marginTop: 8 }}>{t('profile.career.missing', { seasons: rec.missing.map(seasonLabel).join(', ') })}</div>}
+      </Panel>
+      {(rec.clubs.length > 1 || rec.playoffs.length > 0) && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 'var(--sp-3)', alignItems: 'start' }}>
+          {rec.playoffs.length > 0 && po && (
+            <Panel title={t('profile.career.playoffs')}>
+              <table className="table" data-testid="career-playoffs">
+                <thead><tr><th>{col('Year')}</th><th>{col('Club')}</th>{heads.map(th)}</tr></thead>
+                <tbody>
+                  {rec.playoffs.map((r) => <tr key={r.year}><td>{titleYear(r.year)}</td><td><Club id={r.teamId} name={r.club} /></td>{line(r)}</tr>)}
+                  {po.springs > 1 && (
+                    <tr style={{ fontWeight: 700, borderTop: '2px solid var(--line)' }}>
+                      <td colSpan={2}>{t('profile.career.springs', { count: po.springs })}</td><td className="num">{po.gamesPlayed}</td>
+                      {goalie ? <><td className="num">{po.wins}</td><td /><td /><td className="num">{po.shutouts}</td></> : <><td className="num">{po.goals}</td><td className="num">{po.assists}</td><td className="num">{po.points}</td><td /><td /></>}
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              <div className="muted small" style={{ marginTop: 6 }}>{t('profile.career.playoffsNote')}</div>
+            </Panel>
+          )}
+          {rec.clubs.length > 1 && (
+            <Panel title={t('profile.career.clubs')}>
+              <table className="table">
+                <thead><tr><th>{col('Club')}</th><th>{col('Years')}</th><th className="num">{col('GP')}</th>{goalie ? <><th className="num">{col('W')}</th><th className="num">{col('SO')}</th></> : <><th className="num">{col('G')}</th><th className="num">{col('P')}</th></>}</tr></thead>
+                <tbody>
+                  {rec.clubs.map((c) => (
+                    <tr key={c.club}><td><Club id={c.teamId} name={c.club} /></td><td className="small">{c.from}–{c.to + 1}</td><td className="num">{c.gamesPlayed}</td>
+                      <td className="num">{goalie ? c.wins : c.goals}</td><td className="num">{goalie ? c.shutouts : c.points}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </Panel>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** His trophies and the marks he has passed, when he has any. */
+function CareerHonours({ d }: { d: PlayerProfileView }): JSX.Element | null {
+  const marks = d.careerAchievements ?? []
+  if (!d.awards?.length && marks.length === 0) return null
+  return (
+    <Panel title={t('profile.career.honours')}>
+      {d.awards && d.awards.length > 0 && <div className="row" style={{ justifyContent: 'flex-start' }}><TrophyBadges awards={d.awards} /></div>}
+      {marks.length > 0 && (
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap', ...(d.awards?.length ? { marginTop: 'var(--sp-3)' } : {}) }}>
+          {marks.map((m) => <span key={m} className="chip" style={{ fontSize: 11 }}>{m}</span>)}
+        </div>
+      )}
+    </Panel>
+  )
+}
+
 function TabHistory({ d }: { d: PlayerProfileView }): JSX.Element {
+  if (d.careerRecord) {
+    return (
+      <div className="stack" style={{ gap: 'var(--sp-3)' }}>
+        {d.biography && d.biography.length > 0 && <CareerBiography paragraphs={d.biography} />}
+        <CareerHonours d={d} />
+        <CareerRecordPanels rec={d.careerRecord} d={d} />
+      </div>
+    )
+  }
+  return <TabHistoryPlain d={d} />
+}
+
+/** A man with no season on record yet, or a view from before the joined table. */
+function TabHistoryPlain({ d }: { d: PlayerProfileView }): JSX.Element {
   const isGoalie = d.position === 'G'
   const bio = d.biography
   const careerCols = useMemo(() => careerStatCols(isGoalie), [isGoalie])
@@ -2115,7 +2238,7 @@ function TabHistory({ d }: { d: PlayerProfileView }): JSX.Element {
           <tbody>
             {careerSort.sorted.map((season) => (
               <tr key={season.year} style={season.year === d.seasons[0]?.year ? { fontWeight: 600 } : undefined}>
-                <td>{season.year}–{String(season.year + 1).slice(2)}</td>
+                <td>{seasonLabel(season.year)}</td>
                 <td className="muted"><TeamLink teamId={season.teamId} name={season.teamAbbr} />{season.league === 'ahl' ? <span style={ahlTagStyle}>Farm</span> : null}</td>
                 {season.goalie
                   ? <GoalieHistoryRow g={season.goalie} />
@@ -2648,7 +2771,7 @@ function TabOpinion({ d }: { d: PlayerProfileView }): JSX.Element {
                 const note = prev ? opinionNote(prev, s) : 'First read'
                 return (
                   <tr key={`${s.year}-${s.day}`}>
-                    <td className="muted small">{s.year} · GD{s.day}</td>
+                    <td className="muted small">{seasonLabel(s.year)} · GD{s.day}</td>
                     <td><StarRating stars={s.currentStars} size={13} /></td>
                     <td><StarRating stars={s.potentialStars} size={13} /></td>
                     <td className="muted small">{knowledgeProse(s.knowledge)}</td>

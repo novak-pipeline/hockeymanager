@@ -13,12 +13,12 @@ const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../../..')
 const assets = process.env.OFFICE_ASSETS || 'K:/office-lab/export'
 const arenaAssets = `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`
-const types = { '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' }
+const types = { '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg' }
 
 export default defineConfig({
   root: here,
   cacheDir: resolve(tmpdir(), 'the-show-office-harness-vite'),
-  resolve: { alias: { '@render3d': resolve(root, 'src/render3d') } },
+  resolve: { alias: Object.fromEntries(['render3d', 'render2d', 'domain', 'engine', 'data'].map((d) => [`@${d}`, resolve(root, 'src', d)])) },
   server: { fs: { allow: [root] } },
   plugins: [{
     name: 'office-assets',

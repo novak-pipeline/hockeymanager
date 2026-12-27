@@ -17,6 +17,7 @@ import { lastNameOf, registerOf, type Stance } from './meetingTakes'
 import type { AskManView } from './staffRoom'
 import { SR_PRESS_DONE_POOL } from './staffRoomLines'
 import * as L from './boardRoomLines'
+import { spokenRank } from '@engine/league/tiers'
 
 /* ────────────────────────── the evidence ────────────────────────── */
 
@@ -66,7 +67,9 @@ export function landedCards(cards: readonly BoardCard[] | undefined, choice: str
   return playedCards(cards, choice).filter((c) => cardLands(c.id, demeanor) && (!fit || c.fits === fit || c.fits === 'both'))
 }
 
-const ord = (n: number): string => {
+/** Every number said here is a club's place. */
+const ord = (place: number): string => {
+  const n = spokenRank(place)
   const v = n % 100
   return `${n}${v >= 11 && v <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`
 }
@@ -106,7 +109,7 @@ export function boardCards(f: BoardRoomFacts, memory: readonly BoardMemory[]): B
   if (kids.length > 0) {
     out.push({
       id: 'kids', fits: 'time', label: kids.length > 1 ? 'The kids' : 'The kid', players: kids.map((k) => ({ playerId: k.id, name: k.name })),
-      fact: kids.length > 1 ? `${kids[0]!.name} is ${kids[0]!.age} and ${kids[1]!.name} is ${kids[1]!.age}.` : `${kids[0]!.name} is ${kids[0]!.age}.`, slots: { kid: lastNameOf(kids[0]!.name) },
+      fact: kids.map((k) => k.line ? `${k.name}, ${k.age}: ${k.line}.` : `${k.name} is ${k.age}.`).join(' '), slots: { kid: lastNameOf(kids[0]!.name) },
     })
   }
   const kept = memory.flatMap((m) => m.promises.filter((p) => p.kept).map((p) => ({ p, m }))).slice(-1)[0]
@@ -152,7 +155,7 @@ export const BOARD_YEARS_KEPT = 8
 /** A commitment as the owner quotes it. */
 export function promiseSaid(kind: string, value: number): string {
   switch (kind) {
-    case 'finishAtLeast': return value <= 1 ? 'first overall' : `${ord(value)} or better`
+    case 'finishAtLeast': return value <= 1 ? 'first overall' : spokenRank(value) === 1 ? 'first' : `${ord(value)} or better`
     case 'playoffBerth': return 'the playoffs'
     case 'youthGames': return 'forty games each for two kids'
     case 'shedSalary': return 'the payroll under the cap'
@@ -422,6 +425,8 @@ function wildcard(id: string, title: string, i: BoardRoomInput, k: string, used:
 
 /* ────────────────────────── April ────────────────────────── */
 
+export interface BoardSeasonRow { label: string; value: string; player?: { playerId: string; name: string; faceId?: string } }
+
 export interface BoardSpringView {
   date: string
   mood: string
@@ -431,6 +436,8 @@ export interface BoardSpringView {
   book: Array<{ date: string; said: string; kept?: boolean }>
   /** The man whose September argument the season settled. */
   settled: RoomLine[]
+  /** The season he is talking about, in a few lines: the record, the goals, the spring, the two men who carried it. */
+  season?: BoardSeasonRow[]
   ask: BoardAskView
   people: import('./views').StaffMeetingPersonView[]
 }

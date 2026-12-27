@@ -10,6 +10,7 @@ import { generateFictionalWorld } from '@data/fictionalWorld'
 import { databaseFromLeague, loadDatabase } from '@data/leagueDatabase'
 import { applyCareerRules } from '@data/careerRules'
 import { validateModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
+import { FantasyDraft } from '@engine/league/fantasyDraft'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
@@ -30,7 +31,16 @@ let pendingSeed = 0
 /** The validated mod behind `pendingData`, kept so a summer takeover can reload it a year earlier. */
 let pendingMod: ModDatabase | null = null
 let career: Career | null = null
+/** The fantasy draft on the table, and the league it is drafting. */
+let fantasy: { draft: FantasyDraft; data: LeagueData; teamId: string } | null = null
+let pendingTeamCount: number | undefined
 
+/** The league just built, made again from its seed for a summer takeover: a draft writes into it, so a second try
+ *  needs a clean one. */
+function freshSummerLeague(): LeagueData {
+  if (pendingMod) return loadDatabase(pendingMod, { seed: pendingSeed, startYear: modCareerStartYear(pendingMod, 'offseason') })
+  return generateFictionalWorld(pendingTeamCount ? { seed: pendingSeed, teamCount: pendingTeamCount } : { seed: pendingSeed })
+}
 
 /** The built-in portraits, once the renderer has sent the index; empty = no face pack installed. */
 let facePool: PoolFace[] = []
@@ -116,7 +126,9 @@ function handle(req: WorkerRequest): WorkerResponse {
         req.teamCount ? { seed: req.seed, teamCount: req.teamCount } : { seed: req.seed }
       )
       pendingSeed = req.seed
+      pendingTeamCount = req.teamCount
       pendingMod = null
+      fantasy = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
@@ -126,11 +138,46 @@ function handle(req: WorkerRequest): WorkerResponse {
       pendingData = loadDatabase(db, { seed: req.seed, startYear: modCareerStartYear(db, 'season') })
       pendingSeed = req.seed
       pendingMod = db
+      fantasy = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
+    case 'previewRules': {
+      if (!pendingData) throw new Error('no league generated; call newLeague first')
+      const data = freshSummerLeague()
+      applyCareerRules(data, req.rules)
+      return { id: req.id, type: 'teamList', teams: buildTeamList(data) }
+    }
+    case 'fantasyStart': {
+      if (!pendingData) throw new Error('no league generated; call newLeague first')
+      const data = freshSummerLeague()
+      applyCareerRules(data, req.rules)
+      fantasy = { draft: new FantasyDraft(data, asTeamId(req.teamId), req.settings, pendingSeed), data, teamId: req.teamId }
+      if (req.resume && !fantasy.draft.resume(req.resume)) {
+        fantasy = null
+        throw new Error('This draft was made from another version of the player database.')
+      }
+      return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(true) }
+    }
+    case 'fantasyAct': {
+      if (!fantasy) throw new Error('no fantasy draft is open')
+      const res = fantasy.draft.act(req.act)
+      return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(), ...(res.message ? { refused: res.message } : {}) }
+    }
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
+      if (req.fantasy) {
+        if (!fantasy || fantasy.teamId !== req.teamId) throw new Error('no fantasy draft for this club')
+        const { draft, data } = fantasy
+        const { freeAgents } = draft.finish()
+        fantasy = null
+        career = new Career(data, pendingSeed, asTeamId(req.teamId))
+        if (req.boardCanFire === false) career.setBoardCanFire(false)
+        if (req.ironmanId) career.setIronman(req.ironmanId)
+        career.startAtOffseason({ freeAgents })
+        career.startMentor(req.mentor === true)
+        return { id: req.id, type: 'view', view: career.view() }
+      }
       // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
       // players (same seed), loaded a year earlier so the summer leads into the named season.
       if (req.startAt === 'offseason' && pendingMod) {
@@ -181,8 +228,13 @@ function handle(req: WorkerRequest): WorkerResponse {
       return dashboard(req.id)
     case 'watch': {
       const c = must()
-      const game = c.watchNext()
-      return { id: req.id, type: 'watch', view: c.view(), game }
+      c.watchOpening = (o) => self.postMessage({ id: req.id, type: 'watchOpening', ...o } satisfies WorkerResponse)
+      try {
+        const game = c.watchNext()
+        return { id: req.id, type: 'watch', view: c.view(), game }
+      } finally {
+        c.watchOpening = null
+      }
     }
     case 'devWatchFixture': {
       const c = must()
@@ -260,6 +312,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'offseason', offseason: must().getOffseason() }
     case 'getDraftLottery':
       return { id: req.id, type: 'draftLottery', lottery: must().getDraftLottery() }
+    case 'revealLottery': {
+      const c = must()
+      c.revealLottery()
+      return { id: req.id, type: 'draftLottery', lottery: c.getDraftLottery() }
+    }
     case 'getCombine':
       return { id: req.id, type: 'combine', combine: must().getCombine() }
     case 'combineInterview': {
@@ -318,6 +375,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'markWrappedSeen':
       must().markWrappedSeen(req.year)
       return { id: req.id, type: 'ok' }
+    case 'getCupNight':
+      return { id: req.id, type: 'cupNight', night: must().getCupNight() }
+    case 'markCupNightSeen':
+      must().markCupNightSeen()
+      return { id: req.id, type: 'ok' }
     case 'getOffice':
       return { id: req.id, type: 'office', office: must().getOfficeView() }
     case 'markOfficeSeen': {
@@ -347,6 +409,16 @@ function handle(req: WorkerRequest): WorkerResponse {
       c.markCardsSeen(req.cardIds)
       return { id: req.id, type: 'cards', cards: c.getCardsView() }
     }
+    case 'chaseCardSet': {
+      const c = must()
+      c.chaseCardSet(req.setId)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
+    case 'setCardShowcase': {
+      const c = must()
+      c.setCardShowcase(req.cardIds)
+      return { id: req.id, type: 'cards', cards: c.getCardsView() }
+    }
     case 'getTeamDynamics':
       return { id: req.id, type: 'teamDynamics', dynamics: must().getTeamDynamics(req.teamId) }
     case 'getDevCamp':
@@ -355,13 +427,13 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'devCampInvites', invites: must().getDevCampInvites() }
     case 'toggleDevCampInvite': {
       const r = must().toggleDevCampInvite(req.playerId)
-      return { id: req.id, type: 'devCampInviteResult', ok: r.ok, invited: r.invited, message: r.message, invites: must().getDevCampInvites() }
+      return { id: req.id, type: 'devCampInviteResult', ok: r.ok, invited: r.invited, ...(r.message !== undefined ? { message: r.message } : {}), invites: must().getDevCampInvites() }
     }
     case 'getCampInvites':
       return { id: req.id, type: 'campInvites', invites: must().getCampInvites() }
     case 'toggleCampInvite': {
       const r = must().toggleCampInvite(req.playerId)
-      return { id: req.id, type: 'campInviteResult', ok: r.ok, invited: r.invited, message: r.message, invites: must().getCampInvites() }
+      return { id: req.id, type: 'campInviteResult', ok: r.ok, invited: r.invited, ...(r.message !== undefined ? { message: r.message } : {}), invites: must().getCampInvites() }
     }
     case 'submitDevCamp': {
       const res = must().submitDevCamp(req.standoutId)
@@ -494,7 +566,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'mediaCircuit', mediaCircuit: must().getMediaCircuit() }
     case 'setCaptain': {
       const r = must().setCaptain(req.playerId)
-      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'nameCaptainByCoach': {
       const r = must().nameCaptainByCoach()
@@ -506,11 +578,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'toggleAlternate': {
       const r = must().toggleAlternate(req.playerId)
-      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'setJerseyNumber': {
       const r = must().setJerseyNumber(req.playerId, req.number)
-      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'leadership', leadership: must().getLeadership(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'askClubApproachNtc': {
       const r = must().askClubApproachNtc(req.playerId)
@@ -532,15 +604,15 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'medical', medical: must().getMedical() }
     case 'restPlayer': {
       const r = must().restPlayer(req.playerId)
-      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'placeOnLtir': {
       const r = must().placeOnLtir(req.playerId)
-      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'activateFromLtir': {
       const r = must().activateFromLtir(req.playerId)
-      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, message: r.message }
+      return { id: req.id, type: 'medical', medical: must().getMedical(), ok: r.ok, ...(r.message !== undefined ? { message: r.message } : {}) }
     }
     case 'getDevelopment':
       return { id: req.id, type: 'development', development: must().getDevelopment() }
@@ -704,6 +776,24 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'tradeTexts', thread: must().shopAround(req.playerId) }
     case 'getTradeTexts':
       return { id: req.id, type: 'tradeTexts', thread: must().getTradeTexts(req.teamId) }
+    case 'getPhone':
+      return { id: req.id, type: 'phone', phone: must().getPhone() }
+    case 'getPhoneThread':
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(req.threadId) }
+    case 'getPhoneBook':
+      return { id: req.id, type: 'phoneBook', book: must().getPhoneBook() }
+    case 'phoneAnswer':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneAnswer(req.talkId, req.optionId) }
+    case 'phoneStart':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneStart(req.threadId, req.story) }
+    case 'phoneCall':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneCall(req.talkId, req.act) }
+    case 'phoneRead': {
+      must().phoneRead(req.threadId)
+      return { id: req.id, type: 'phone', phone: must().getPhone() }
+    }
+    case 'setPhoneRules':
+      return { id: req.id, type: 'phone', phone: must().setPhoneRules(req.reach, req.agmTakesCalls) }
     case 'shopPlayer': {
       const r = must().shopPlayer(req.playerId)
       return { id: req.id, type: 'shopResult', count: r.count, message: r.message }
@@ -822,6 +912,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       const r = must().interviewGMJob(req.teamId, req.answers)
       if (!r.ok) return { id: req.id, type: 'error', message: r.message }
       return { id: req.id, type: 'gmInterview', gmInterview: must().getGMInterview(req.teamId) }
+    }
+    case 'answerGMExtension': {
+      const r = must().answerGMExtension(req.action, req.ask)
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'ok', note: r.message }
     }
     case 'resignGM': {
       const r = must().resignGM()
@@ -1209,11 +1304,23 @@ function handle(req: WorkerRequest): WorkerResponse {
   }
 }
 
-self.onmessage = (ev: MessageEvent<WorkerRequest>): void => {
+/** The engine says no with a plain Error; a TypeError, RangeError or the like is the engine breaking. */
+function brokenStack(err: unknown): string | undefined {
+  return err instanceof Error && err.name !== 'Error' ? err.stack ?? `${err.name}: ${err.message}` : undefined
+}
+
+self.onmessage = (ev: MessageEvent<WorkerRequest>): void => answer(ev)
+function answer(ev: MessageEvent<WorkerRequest>): void {
   try {
+    // (a hat trick is re-created a goal at a time, and whatever else is asked in between is answered first)
+    if (ev.data.type === 'getHighlightClip' && career?.warmHighlight(ev.data.momentId)) {
+      setTimeout(() => answer(ev), 0)
+      return
+    }
     self.postMessage(handle(ev.data))
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
-    self.postMessage({ id: ev.data.id, type: 'error', message } satisfies WorkerResponse)
+    const stack = brokenStack(err)
+    self.postMessage({ id: ev.data.id, type: 'error', message, ...(stack ? { stack } : {}) } satisfies WorkerResponse)
   }
 }

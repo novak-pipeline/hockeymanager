@@ -22,7 +22,7 @@ describe('the transfer agreement', () => {
     expect(r.nhl.ok).toBe(false)
     expect(r.nhl.why).toBe('Back with Owen Sound Attack until their season is over, playoffs included. Their regular season ends March 22.')
     expect(r.ahl.ok).toBe(false)
-    expect(r.ahl.why).toMatch(/He's 18: the NHL or back to Owen Sound Attack, not the AHL/)
+    expect(r.ahl.why).toMatch(/He's 18: the big club or back to Owen Sound Attack, not the farm/)
     expect(read({ clubSeason: 'playoffs' }).nhl.why).toMatch(/still in the playoffs/)
   })
 
@@ -85,9 +85,9 @@ describe('unsigned, college, Europe', () => {
 
 describe('the nine-game look', () => {
   it('counts to ten', () => {
-    expect(slideNote(0, true)).toMatch(/Nine NHL games/)
-    expect(slideNote(3, true)).toBe('3 NHL games this season. 7 more and this year counts on his deal.')
-    expect(slideNote(9, true)).toBe('9 NHL games this season. One more and this year counts on his deal.')
+    expect(slideNote(0, true)).toMatch(/Nine games with the big club/)
+    expect(slideNote(3, true)).toBe('3 games with the big club this season. 7 more and this year counts on his deal.')
+    expect(slideNote(9, true)).toBe('9 games with the big club this season. One more and this year counts on his deal.')
     expect(slideNote(10, true)).toMatch(/this year counts/)
     expect(slideNote(4, false)).toBeUndefined()
   })

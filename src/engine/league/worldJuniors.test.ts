@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import type { PlayerId } from '@domain'
 import { generateLeague } from '@data'
 import { Rng } from '@engine/shared/rng'
 import { runWorldJuniors } from './worldJuniors'

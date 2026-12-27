@@ -54,6 +54,12 @@ const api = {
     open: (dir?: string): Promise<string | null> => ipcRenderer.invoke('reports:open', dir),
     list: (): Promise<string[]> => ipcRenderer.invoke('reports:list'),
   },
+  /** The crash log (src/main/crashLog.ts): a file under userData/crash; nothing is sent anywhere. */
+  crash: {
+    record: (c: { where: 'window' | 'worker'; message: string; stack?: string | undefined }): void => ipcRenderer.send('crash:record', c),
+    screen: (name: string): void => ipcRenderer.send('crash:screen', name),
+    open: (): Promise<boolean> => ipcRenderer.invoke('crash:open'),
+  },
   /** Steam Deck mode (src/main/index.ts deckMode): the device, or a screen of 1280x800 or less. */
   deck: (): boolean => ipcRenderer.sendSync('app:deck') === true,
   /** The All Careers card binder (src/main/cardCollection.ts): one file beside the saves, never in them. */
@@ -90,6 +96,15 @@ const api = {
     prepare: (id: string): Promise<unknown> => ipcRenderer.invoke('mods:prepare', id),
     openFolder: (which: 'mods' | 'staging', id?: string): Promise<string | null> => ipcRenderer.invoke('mods:openFolder', which, id),
   },
+  /** Uniforms from kits mods and the uniform editor (src/main/uniforms.ts). Pictures are picked in the system dialog, by the main process. */
+  uniforms: {
+    all: (): Promise<unknown> => ipcRenderer.invoke('uniforms:all'),
+    picture: (id: string): Promise<string | null> => ipcRenderer.invoke('uniforms:picture', id),
+    mine: (): Promise<unknown> => ipcRenderer.invoke('uniforms:mine'),
+    save: (req: { club: string; set: unknown; pictures: Record<string, string> }): Promise<unknown> => ipcRenderer.invoke('uniforms:save', req),
+    pick: (kind: 'sheet' | 'patchImage'): Promise<{ name: string; url: string } | null> => ipcRenderer.invoke('uniforms:pick', kind),
+    template: (url: string): Promise<string | null> => ipcRenderer.invoke('uniforms:template', url),
+  },
   /** Leagues made in the roster editor (src/main/editedLeagues.ts). Files are picked in the system dialog, by the main process. */
   edited: {
     list: (): Promise<unknown> => ipcRenderer.invoke('edited:list'),
@@ -115,6 +130,10 @@ const api = {
   /** The arena art for watched games (read-only; see src/main/arenaArt.ts). Absent art = procedural arena. */
   arena: {
     file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('arena:file', name),
+  },
+  /** The bought skater's files, unsealed (read-only; see src/main/skaterArt.ts). Null = today's skater. */
+  skater: {
+    files: (): Promise<Record<string, Uint8Array> | null> => ipcRenderer.invoke('skater:files'),
   },
   /** The recorded match sounds (read-only; see src/main/sfxArt.ts). Absent = procedural sounds. */
   sfx: {

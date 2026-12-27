@@ -185,8 +185,8 @@ describe('junk in quantity still buys nothing (the 2026-10-31 rule)', () => {
 describe("the assistant GM's words follow the projected answer", () => {
   const tones: ReadTone[] = ['love', 'good', 'fair', 'caution', 'lopsided']
   const answers: Array<ReadAnswer | undefined> = [undefined, 'accept', 'counter', 'reject']
-  const blocks: Array<ReadBlock | undefined> = [undefined, 'class', 'cornerstone', 'winNowCore', 'justSigned']
-  const notes: Array<ReadNote | undefined> = [undefined, 'noRole', 'deadMoney', 'ourCore']
+  const blocks: Array<ReadBlock | undefined> = [undefined, 'class', 'cornerstone', 'winNowCore', 'justSigned', 'rental']
+  const notes: Array<ReadNote | undefined> = [undefined, 'youngForRental', 'noRole', 'deadMoney', 'ourCore']
   /** Words that promise a yes. None may appear when he expects a no. */
   const YES_WORDS = /would take this|take it|say yes|they take|robbing|nobody would ask|gets him|gets done|sign it|send it today|expect a yes/i
 

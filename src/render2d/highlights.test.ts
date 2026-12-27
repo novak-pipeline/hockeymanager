@@ -71,7 +71,7 @@ describe('goal segments', () => {
 
   it('window is -10s before, +6s after', () => {
     const segs = buildHighlights([goal(1, 600)])
-    const at = 1200 - 1 * 1200 + 600  // period 1 = 0 base, at = 600
+    // period 1 starts at 0, so the goal is at 600
     expect(segs[0].startAbsT).toBe(590)
     expect(segs[0].endAbsT).toBe(606)
   })

@@ -359,7 +359,7 @@ describe('the user\'s club', () => {
   it('says when a call-up takes the club over the cap', () => {
     const r = rig()
     r.user.finances.salaryCap = r.c.userCapUsed() + r.c.userDeadCap
-    // Short injuries: a man out ten games or more goes on LTIR and pays for his
+    // Short injuries: a man out ten games and 24 days goes on LTIR and pays for his
     // call-up (see the LTIR block below), so only a short one takes the club over.
     for (const p of hurtDownTo(r, r.user, 'D', 5)) hurt(p, 4)
     r.c.prepareTeamsForDay()
@@ -516,6 +516,7 @@ describe('LTIR pays for an injury call-up (CONTRACTS-AUDIT What is left #4)', ()
   it('an AI club at the cap puts its long-term injured man on LTIR, and the call-up is paid out of his hit', () => {
     const r = rig()
     const out = hurtDownTo(r, r.ai, 'D', 5)
+    for (const p of out) hurt(p, 40) // ten games and 24 days, the real rule
     expect(out.length).toBeGreaterThan(0)
     // Pinned at the ceiling: no room for even the cheapest farm man.
     r.ai.finances.salaryCap = capUsedFor(r.ai, r.data.players)
@@ -527,9 +528,9 @@ describe('LTIR pays for an injury call-up (CONTRACTS-AUDIT What is left #4)', ()
     expect(capUsedFor(r.ai, r.data.players) - r.c.ltirReliefFor(r.ai)).toBeLessThanOrEqual(r.ai.finances.salaryCap)
   })
 
-  it('a short injury earns no relief: under ten games he stays on the books', () => {
+  it('two weeks earn no relief: he stays on the books', () => {
     const r = rig()
-    for (const p of hurtDownTo(r, r.ai, 'D', 5)) hurt(p, 4)
+    for (const p of hurtDownTo(r, r.ai, 'D', 5)) hurt(p, 15)
     r.ai.finances.salaryCap = capUsedFor(r.ai, r.data.players)
     r.c.prepareTeamsForDay()
     expect(men(r, r.ai).some((p) => p.ltir)).toBe(false)
@@ -539,6 +540,7 @@ describe('LTIR pays for an injury call-up (CONTRACTS-AUDIT What is left #4)', ()
     const r = rig()
     padFarm(r)
     const out = hurtDownTo(r, r.user, 'D', 5)
+    for (const p of out) hurt(p, 40)
     r.user.finances.salaryCap = capUsedFor(r.user, r.data.players)
     r.c.prepareTeamsForDay()
     r.c.flushCallupNote()

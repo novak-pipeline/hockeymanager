@@ -19,6 +19,7 @@ import type { ContentVariant } from '@engine/story/contentEngine'
 import { renderTemplate } from '@engine/story/contentEngine'
 import { pickStable, prosaicList } from '@engine/story/prose'
 import { BUILDER_BAR, BUILDER_PER_CUP, BUILDER_PER_SEASON, HALL_MAX_BUILDERS } from '@engine/story/hall'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 export type GMHallVerdict = 'member' | 'firstBallot' | 'waits' | 'short'
 
@@ -117,7 +118,7 @@ export function verdictLine(v: GMHallVerdict, f: Pick<GMFarewellFacts, 'seasons'
 export function gmFarewell(f: GMFarewellFacts): GMFarewell {
   const { verdict, score, ahead } = gmHallVerdict(f)
   const vLine = verdictLine(verdict, f, score, ahead)
-  const trade = f.bestTrade ? `The trade they'll remember is ${f.bestTrade.name} with ${f.bestTrade.partnerAbbr} in ${f.bestTrade.year}, and it aged your way. ` : ''
+  const trade = f.bestTrade ? `The trade they'll remember is ${f.bestTrade.name} with ${f.bestTrade.partnerAbbr} in ${seasonLabel(f.bestTrade.year)}, and it aged your way. ` : ''
   const draftee = f.draftee && f.draftee.gp > 0 ? `${f.draftee.name}, your pick, has ${f.draftee.gp} NHL games. ` : ''
   const ctx = { cups: f.cups > 0, long: f.seasons >= 5, played: f.seasons > 0 }
   const key = `gmretire|${f.name}|${f.year}`

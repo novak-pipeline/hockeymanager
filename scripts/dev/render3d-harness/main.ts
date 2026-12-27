@@ -1,3 +1,4 @@
+import displayFace from '../../../src/renderer/assets/fonts/BarlowCondensed-ExtraBold.ttf?url'
 import { ROUND } from '@render3d/roundCloth'
 import { DOWN_CLEAR } from '@render3d/downClear'
 import { SOFT_CLIPS } from '@render3d/gltfAthlete'
@@ -10,14 +11,20 @@ import { STICK_WEAR } from '@render3d/stickMesh'
 if (new URLSearchParams(location.search).get('wear') === '0') STICK_WEAR.on = false
 import { LEG_FIT } from '@render3d/legFit'
 import { DRESS } from '@render3d/dressCloth'
+import { BENCH_RIDE } from '../../../src/render3d/camera/directorCams'
+import { DETAIL } from '../../../src/render3d/detail'
+import { NEW_SKATER } from '../../../src/render3d/newSkater'
 import { NET_TIE } from '@render3d/netFront'
 import { CLIPS } from '@render3d/animCatalog'
 import { AthleteRig } from '@render3d/athlete'
 import * as THREE from 'three'
 import { generateLeague } from '@data/generate'
-import type { Player, PlayerId } from '@domain'
+import { bodyBuild, type BodyBuild, type Player, type PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
+import * as agentTables from '@engine/agent/agentSim'
+import * as brainTables from '@engine/agent/brain'
+import * as physicsTables from '@engine/agent/physics'
 import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
@@ -28,9 +35,12 @@ import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
 import { FOOT_LOCK } from '@render3d/footLock'
 import { ROLL } from '@render3d/pose'
-import { CELLY } from '@render3d/choreo'
-import { SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
+import { BLOCKED, CELLY } from '@render3d/choreo'
+import { CARRY_BACK, CARRY_OFF, CARRY_ASIDE, PATH_BANK, SHOT_SWEEP, STOP_LEAN } from '@render3d/rink3dRenderer'
+import { FIXED_STAND } from '@render3d/camera/broadcast'
+import { PACE } from '@render3d/camera/director'
 import { planFor } from '@render2d/playbackDirector'
+import { runningOrder } from '@render2d/broadcast/pregameScript'
 import type { DirectorPace } from '@render3d/camera/director'
 
 type Win = Record<string, unknown>
@@ -42,6 +52,14 @@ if (q.get('mc') === '1') {
   if (url) (await import('@render3d/gltfAthlete')).previewOwnerSkater(String(url))
 }
 const seed = Number(q.get('seed') ?? 3)
+// ?set=TURN.on=0,FACE_PLAY.spin=0: play the game with an engine table changed (before / after on the same game)
+for (const kv of (q.get('set') ?? '').split(',').filter(Boolean)) {
+  const [path, v] = kv.split('=') as [string, string]
+  const [table, key] = path.split('.') as [string, string]
+  const t = ({ ...agentTables, ...brainTables, ...physicsTables } as unknown as Record<string, Record<string, number | boolean>>)[table]
+  if (!t || !(key in t)) throw new Error(`unknown ${path}`)
+  t[key] = typeof t[key] === 'boolean' ? v === '1' : Number(v)
+}
 // (no size given: the biggest 16:9 picture the window holds, so a narrow pane never crops it)
 const fitW = Math.min(1280, window.innerWidth || 1280, Math.round(((window.innerHeight || 720) * 16) / 9))
 const w = Number(q.get('w') ?? fitW)
@@ -71,13 +89,20 @@ const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
 // ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own
 const forceHand = q.get('hand') as 'L' | 'R' | null
-const labels: Record<string, { lastName: string; handedness: 'L' | 'R' }> = {}
-for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness }
+// ?letters=1: every other skater is a captain, the rest alternates (a real sheet has one and two: this is for looking at the letter)
+let lettered = 0
+const labels: Record<string, { lastName: string; letter?: 'C' | 'A'; handedness: 'L' | 'R'; heightCm?: number; weightKg?: number; build?: BodyBuild }> = {}
+for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(q.get('letters') === '1' && p.position !== 'G' ? { letter: lettered++ % 2 ? 'A' as const : 'C' as const } : {}), ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
+// ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
+if (q.has('home2')) colors.homeClub = [colors.home, Number(q.get('home2'))]
+if (q.has('away2')) colors.awayClub = [colors.away, Number(q.get('away2'))]
 // ?kits=1 (or picking clubs): the clubs' own identity sweaters, as the game dresses them
 if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   if (!q.has('home')) colors.home = home.colors.primary
+  colors.homeName = home.name
+  colors.awayName = away.name
   if (!q.has('away')) colors.away = away.colors.primary
   await preloadCrestImages() // as the game does at start-up
   if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
@@ -86,6 +111,16 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
+if (q.get('benchride') === '0') BENCH_RIDE.on = false // ?benchride=0: without the shot along the bench with the scorer
+// ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
+if (q.get('skater') === 'today') NEW_SKATER.on = false
+if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)
+Object.assign(window, { __detail: DETAIL })
+if (q.get('goalies') === '0') NEW_SKATER.goalies = false // (&goalies=0: today's goalies)
+if (q.get('teams') === 'home') NEW_SKATER.teams = ['home'] // (&teams=home: the new man against today's)
+if (q.has('maps')) NEW_SKATER.maps = Number(q.get('maps'))
+if (q.get('helmet') === 'own') NEW_SKATER.todaysHelmet = false // (the helmet that came with the body)
+if (q.has('body') && q.get('body') !== '1') NEW_SKATER.body = q.get('body') as typeof NEW_SKATER.body // whole (default), bought (cut to our bones), own (the one we built)
 if (q.get('dress') === '0') { DRESS.on = false; LEG_FIT.on = false }
 // The arena art (npm run build:arena → $ARENA_LAB/export) through the same bridge the app's preload
 // gives (src/main/arenaArt.ts), served by the dev server. ?arena=0: no bridge = the procedural arena.
@@ -118,9 +153,27 @@ const r = await Impl.create(host, colors, {
   ...(q.get('mocap') === '1' ? { mocap: true } : {}),
   // ?style=current|cleanBroadcast|cartoony: the art-direction look test (src/render3d/artStyle.ts)
   ...(/^(auto|high|medium|low)$/.test(q.get('quality') ?? '') ? { quality: q.get('quality') as 'auto' | 'high' | 'medium' | 'low' } : {}),
+  // ?classic=film|earlyColour|videotape[&strength=0..1][&gear=0]: an old broadcast (src/render3d/classic)
+  ...(q.has('classic') ? { classic: { era: q.get('classic') as 'film', strength: Number(q.get('strength') ?? 0.7), gear: q.get('gear') !== '0' } } : {}),
   ...(q.has('style') ? { artStyle: q.get('style') as 'current' | 'cleanBroadcast' | 'cartoony' } : {}),
 })
+if (q.get('blocked') === '0') BLOCKED.on = false // (?blocked=0: before the stream is set, the cues are read there)
+// which body is drawn, said out loud: asked for the owner's man and got the stand-in, the page stops here, so no film or
+// meter goes on with the wrong one (?standin=1 lets it)
+const drawn = (r as unknown as { owner: { fresh: unknown } | null }).owner
+const body = drawn ? (drawn.fresh ? 'owner, new skater' : 'owner') : 'STAND-IN'
+console.info(`[harness] body drawn: ${body}`)
+document.documentElement.dataset.body = body
+if (q.get('model') === 'owner' && !drawn && q.get('standin') !== '1') {
+  const m = document.createElement('div')
+  m.textContent = 'STAND-IN BODY: the owner models did not load'
+  m.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:#a00;color:#fff;font:700 28px sans-serif'
+  document.body.appendChild(m)
+  throw new Error('model=owner was asked for, but the owner models did not load (missing, or outside the folders this vite server may serve)')
+}
 r.setEventStream(out.stream)
+if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
+if (q.get('body') === '1') r.oneSolve = true // (?body=1: one owner for trunk and legs, motion/bodyWord.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
 if (q.get('logo') === '1') {
   const standIn = (fill: number, ring: string, mark: string) => {
@@ -255,6 +308,27 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+// ?pregame=all|rookie|warmup|lights|banner|ceremony[&titles=<how many>][&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
+if (q.has('pregame')) {
+  const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
+  const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
+  // (the app has its display letters from its style sheet)
+  document.fonts.add(new FontFace('Barlow Condensed', `url(${displayFace})`, { weight: '800' }))
+  const raise = q.has('titles') || only === 'banner'
+  if (raise) r.setRafterBanners(Array.from({ length: Number(q.get('titles') ?? 3) }, (_, i) => ({ kind: 'title' as const, year: 2030 - i * 3 })))
+  // (tonight's times, as the match screen has them; the cards share the warm-up out between them)
+  const night = Number(q.get('show') ?? seed), order = runningOrder('full', q.has('debut') || only === 'rookie', night, raise), warm = order.find((p) => p.name === 'warmup')!, cards = q.has('debut') ? 2 : 4, each = (warm.to - warm.from - 3.6) / cards
+  const show = r.planPregame({ ...(raise ? { banner: true as const } : {}), seed: night, length: (q.get('length') ?? 'full') as 'full', ...((q.get('length') ?? 'full') === 'full' ? { order } : {}), dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].slice(0, cards).map((ids, i) => ({ at: warm.from + 3.6 + i * each, hold: each - 0.7, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  Object.assign(window, { __show: show, __pregame: () => r.startPregame(show), __raycaster: () => new THREE.Raycaster() /* pregame-feet.mjs: the floor under a man */ })
+  r.startPregame(show)
+}
+// ?after=series|won|lost[&won=away][&mvp=g][&show=<seed>]: what follows the last horn of a series (src/render3d/cup)
+if (q.has('after')) {
+  const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
+  const d = { home: dressed(home), away: dressed(away) }
+  const show = r.planAfterShow({ dressed: d, winner: (q.get('won') ?? 'home') as 'home', captains: { home: d.home[1]!, away: d.away[0]! }, seed: Number(q.get('show') ?? seed), colours: { home: [colors.home, 0xffffff], away: [colors.away, 0xffffff] }, ...(q.get('after') !== 'series' ? { cup: { ours: q.get('after') as 'won', lap: (q.get('won') === 'away' ? d.away : d.home).slice(4, 8), mvp: q.get('mvp') === 'g' ? { id: r.goalieIds()[q.get('won') === 'away' ? 'away' : 'home'], side: (q.get('won') ?? 'home') as 'home' } : { id: (q.get('won') === 'away' ? d.away : d.home)[2]!, side: (q.get('won') ?? 'home') as 'home' } } } : {}) })
+  Object.assign(window, { __show: show, __pregame: () => r.startAfterShow(show!) })
+}
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
 if (q.has('pace')) (r as unknown as { pace: number }).pace = Number(q.get('pace'))
 // ?goalslow=1: the eased slow motion through scoring shots (off by default)
@@ -269,6 +343,12 @@ if (q.get('ride') === '0') AthleteRig.rideOff = true
 if (q.get('dyn') === '0') r.bodyDynamics = false
 // ?cloth=0: every sweater held stiff (before/after; jerseyCloth.ts)
 if (q.get('cloth') === '0') r.stiffenSweaters()
+// ?stand=truck: the wide camera trucking along the boards, as it was before the fixed stand (before/after)
+if (q.get('stand') === 'truck') Object.assign(FIXED_STAND, { on: false })
+// ?livecuts=1: the Director may cut during live play at the normal pace too, as it did (before/after)
+if (q.get('livecuts') === '1') PACE.normal.liveCuts = true
+// ?pathbank=0: men lean by how fast the body swings round, not by how much the path curves (before/after)
+if (q.get('pathbank') === '0') PATH_BANK.on = false
 // ?effort=1: the legs driven by the sim's acceleration (skateEffort.ts; off by default)
 if (q.get('effort') === '1') r.effortLegs = true
 // ?habits=0: every skater in the one crouch, two hands, blade down (before/after; skaterHabits.ts)
@@ -292,6 +372,34 @@ if (q.get('hits') === 'old') r.hitBody = false
 if (q.get('dekemove') === '0') r.dekeMove = false
 if (q.get('stroke') === '0') r.strokeMove = false
 if (q.get('swing') === '0') r.swingMove = false
+if (q.get('shots') === '0') r.shotMoves = false
+if (q.get('passes') === '0') r.passMoves = false
+if (q.get('idle') === '0') r.idleMoves = false
+else if (q.get('idle')) r.idleForce = q.get('idle') as never
+if (q.has('hold')) r.holdRoom = q.get('hold') === 'all' ? 'all' : q.get('hold') === '0' ? null : 'faceoff'
+if (q.get('catch') === '0') r.softCatch = false
+if (q.get('take') === '0') r.softTake = false
+if (q.get('load') === '0') r.loadWaits = false
+if (q.get('jams') === '0') r.jamMoves = false
+if (q.get('tips') === '0') r.tipMoves = false
+if (q.get('armswing') === '1') r.armSwing = true
+if (q.get('hands') === '0') r.carryHands = false
+if (q.get('stand') === '0') r.carryBack = false
+if (q.has('back')) { const [v, a, m] = q.get('back')!.split(',').map(Number); CARRY_BACK.ftS = v!; if (a) CARRY_BACK.ftS2 = a; if (m) CARRY_BACK.midS = m } // (?back=<ft/s>[,<ft/s2>,<s>]: how he drifts back from it)
+if (q.has('off')) { const [v, a] = q.get('off')!.split(',').map(Number); CARRY_OFF.ftS = v!; if (a) CARRY_OFF.ftS2 = a } // (?off=<ft/s>[,<ft/s2>]: how fast the whole offset may move)
+if (q.get('aside') === '0') r.carrySide = false // (?aside=<ft>[,<most>]: he stands to the side of the puck he carries)
+else if (q.has('aside')) { r.carrySide = true; const [ft, most] = q.get('aside')!.split(',').map(Number); CARRY_ASIDE.ft = ft!; if (most) CARRY_ASIDE.maxFt = most }
+if (q.get('sway') === '0') r.puckCurve = false
+if (q.get('icefloor') === '0') r.iceFloor = false
+if (q.get('wallroom') === '0') r.wallApart = false
+if (q.has('wall')) r.wallForce = q.get('wall') as never
+if (q.has('sroom')) r.shotRoom = q.get('sroom') !== '0'
+if (q.has('back')) r.backMove = q.get('back') === '0' ? 'old' : q.get('back') === 'auto' ? null : q.get('back') === 'roof' ? 'back_roof' : q.get('back') === 'across' ? 'back_across' : 'back_sweep'
+if (q.has('shield')) r.shieldMoves = q.get('shield') === '1'
+if (q.has('takes')) r.takeMoves = q.get('takes') === '1'
+if (q.get('pass')) r.passForce = q.get('pass') as never
+if (q.get('move')) r.shotForce = q.get('move') as never
+;(r as unknown as { swingsOf: unknown }).swingsOf = null // (the list of shots is read again with these)
 if (q.get('touch') === '0') r.touchEased = false
 if (q.get('spray') === '0') r.sprayNew = false
 if (q.get('soft3') === '0') r.setSoftShadows(false)
@@ -318,6 +426,7 @@ if (q.get('hips') === '0') FOOT_LOCK.hipSmooth = false
 if (q.get('roll') === '0') ROLL.physics = false
 if (q.get('hiphl')) FOOT_LOCK.hipHalflife = Number(q.get('hiphl'))
 if (q.get('glovetap') === '0') r.gloveTap = false
+if (q.get('benchlife') === '0') r.benchLife = false
 // ?shotsweep=0: the old shot facing (within 70 deg of the net) instead of the body set so the clip's sweep runs down the shot line
 if (q.get('shotsweep') === '0') SHOT_SWEEP.on = false
 // ?sweepk=0.5 scales every clip's sweep offset (tuning)

@@ -11,6 +11,7 @@
  */
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { stableSeed } from '@engine/story/prose'
+import { pointsShare } from '@engine/league/customRules'
 import { castArgument, payoffLines, sayRoom, speakRoom, type Reason, type RoomLine, type RoomPerson } from './deadlineRoom'
 import { FARM_POOL, WAIVERS_POOL } from './meetingTakeLines'
 import { registerOf, spoken, type Stance, type TakeBias, type TakeCallback } from './meetingTakes'
@@ -279,7 +280,7 @@ export function askOptions(f: AskFacts): AskOption[] {
     ]
     case 'rest': return [
       o('for', `Rest ${a.last}`, 'You play without him', 'He sits until his legs are back'),
-      o('against', `Keep ${a.last} in`, 'Tired men get hurt more often', 'He plays his usual minutes'),
+      o('against', `Keep ${a.last} in`, 'A tired man is slower on the ice', 'He plays his usual minutes'),
     ]
     case 'minutes': return [
       o('for', 'Send him down to play', `You lose ${a.last} from the big club`, 'He goes to the farm team, where there is ice for him'),
@@ -437,6 +438,8 @@ export function buildAsk(f: AskFacts, cast: RoomPerson[], swings: ReadonlyMap<st
 
 /** The staff's own answer, when the GM leaves it to them: the man whose department it is, else the first to speak. */
 export function askDefault(ask: Pick<StaffAsk, 'kind' | 'takes'>): Stance {
+  // Nobody loses a regular for a night because a question went unanswered.
+  if (ask.kind === 'rest') return 'against'
   const dept: Record<AskFamily, string[]> = {
     slot: ['hc', 'ac'], net: ['hc', 'ac'], kidup: ['agm', 'hc'], rest: ['py', 'hc'], minutes: ['agm', 'hc'], plan: ['ac', 'hc'], system: ['hc', 'ac'],
     hurt: ['py', 'hc'], match: ['hc', 'ac'],
@@ -537,8 +540,8 @@ export function callVerdict(c: Pick<StaffCall, 'kind' | 'sided' | 'bId' | 'a' | 
       return s.gp < CALL_MIN_GP ? 'mixed' : say((rate(s.toi, s.gp) >= 12 * 60 ? 1 : rate(s.toi, s.gp) < 9.5 * 60 ? -1 : 0) + (s.pm >= 1 ? 1 : s.pm <= -3 ? -1 : 0))
     case 'plan': return s.hurt ? 'mixed' : say(s.grew >= 0.4 ? 1 : s.grew <= 0 ? -1 : 0)
     case 'system': {
-      const now = s.clubPts / Math.max(1, s.clubGp * 2)
-      const then = c.club.pts / Math.max(1, c.club.gp * 2)
+      const now = pointsShare(s.clubPts, s.clubGp)
+      const then = pointsShare(c.club.pts, c.club.gp)
       return say(now >= then + 0.05 ? 1 : now <= then - 0.08 ? -1 : 0)
     }
     default: return 'mixed'

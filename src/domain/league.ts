@@ -1,5 +1,6 @@
 import type { GameId, LeagueId, PlayerId, TeamId } from './ids'
 import type { WorldHistory } from './worldHistory'
+import type { EraWish } from './classicEra'
 
 export interface Division {
   id: string
@@ -113,6 +114,8 @@ export interface League {
    * DB leaves it absent and gets its own names. Optional/additive. Used by The Office plaques.
    */
   trophyNames?: Record<string, string>
+  /** The old broadcast a database asks for (ModDatabase.rules.era, classicEra.ts). Optional/additive. */
+  era?: EraWish
   /**
    * A mod's own regular-season length (ModDatabase.rules.gamesPerSeason), games per club in the full 32-club shape,
    * kept for every season of the career. Absent (the fictional league, any mod that does not set one): each season
@@ -122,6 +125,9 @@ export interface League {
   gamesPerSeason?: number
   conferences: Conference[]
   divisions: Division[]
+  /** Promotion and relegation (src/engine/league/tiers.ts): the two conferences are divisions, one above the other.
+   *  Only in a career that chose it. Optional/additive. */
+  tiers?: import('@engine/league/tiers').LeagueTiers
   teams: TeamId[]
   /** All players, including free agents and prospects. */
   players: PlayerId[]
@@ -204,4 +210,6 @@ export interface League {
   ownContractRules?: { minSalary?: number; maxTermOwnClub?: number; maxTermFreeAgent?: number }
   /** The league rules chosen when the career started (src/data/careerRules.ts). Absent = the real rules. Optional/additive. */
   careerRules?: import('@data/careerRules').CareerRules
+  /** The career opened with a fantasy draft (engine/league/fantasyDraft.ts): who went where. Optional/additive. */
+  fantasyDraft?: import('@engine/league/fantasyDraft').FantasyRecord
 }

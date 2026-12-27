@@ -10,7 +10,7 @@ const fps = Number(flag('fps', 30)), W = Number(flag('w', 1280)), H = Number(fla
 const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false, args: ['--mute-audio', '--window-position=-4000,-4000', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'] })
 const page = await b.newPage({ viewport: { width: W, height: H } })
 await page.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5291}/?hud=0&w=${W}&h=${H}&seed=${flag('seed', 3)}&engine=agent&model=owner&style=arenaLights&cam=${flag('cam', 'director')}&cuts=${flag('cuts', 'normal')}&${flag('q', '')}`)
+await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5291}/?hud=0&w=${W}&h=${H}&seed=${flag('seed', 3)}&engine=agent&model=owner&kits=1&style=${flag('style', 'arenaLights')}&cam=${flag('cam', 'director')}&cuts=${flag('cuts', 'normal')}&${flag('q', '')}`)
 await page.waitForFunction(() => '__r3d' in window && '__stream' in window, null, { timeout: 120000 })
 await page.waitForTimeout(1500)
 await page.evaluate(({ from, W, H, fps }) => {

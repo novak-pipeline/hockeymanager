@@ -101,7 +101,18 @@ async function callAnthropic(opts: {
 
 /* ────────────────────────── IPC registration ────────────────────────── */
 
-export function registerPressIpc(ipcMain: IpcMain): void {
+/** `aiWriter` is true in development builds only. A shipped game answers as if no key exists, reads no press.key an
+ *  older build left behind, stores none and calls nobody: every article comes from the game's own writer. */
+export function registerPressIpc(ipcMain: Pick<IpcMain, 'handle'>, opts: { aiWriter: boolean }): void {
+  if (!opts.aiWriter) {
+    const off = { ok: false, code: 'no-key', message: 'Not part of this build' } as const
+    ipcMain.handle('press:setKey', () => ({ ok: false }))
+    ipcMain.handle('press:keyStatus', () => ({ present: false }))
+    ipcMain.handle('press:generate', () => off)
+    ipcMain.handle('press:gradeAnswer', () => off)
+    return
+  }
+
   /* ── press:setKey ── store the API key via safeStorage */
   ipcMain.handle('press:setKey', async (_event, key: unknown) => {
     if (typeof key !== 'string' || key.trim().length === 0) {

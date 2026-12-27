@@ -834,7 +834,6 @@ describe('runTournament', () => {
   })
 
   it('is deterministic across two runs with same seed', () => {
-    const eligible = buildEligible(40)
     const r1 = runTournament({ eligible: buildEligible(40), userTeamId: 'user', rng: new Rng(77), year: 2026 })
     const r2 = runTournament({ eligible: buildEligible(40), userTeamId: 'user', rng: new Rng(77), year: 2026 })
     expect(r1.tournament.medalResult).toBe(r2.tournament.medalResult)

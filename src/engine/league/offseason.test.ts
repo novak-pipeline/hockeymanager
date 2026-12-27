@@ -350,8 +350,8 @@ function devWithPerf(
     year: 2026,
     rng: new Rng(seed),
     performance: perfFn,
-    expectations: expectFn,
-    devModifier: devModFn
+    ...(expectFn ? { expectations: expectFn } : {}),
+    ...(devModFn ? { devModifier: devModFn } : {})
   })
 }
 
@@ -439,12 +439,12 @@ describe('developPlayers — performance-relative development', () => {
 
     // expected P/G for ovr ~55 forward: ~0.35 + ((55-50)/40)*0.95 ≈ 0.47
     const expected = 0.47
-    const overPerf = (id: PlayerId) => ({
+    const overPerf = () => ({
       points: Math.round(expected * 1.6 * 60), // ratio ≈ 1.6 → well above 1.35
       gamesPlayed: 60,
       position: 'W' as Position
     })
-    const neutralPerf = (id: PlayerId) => ({
+    const neutralPerf = () => ({
       points: Math.round(expected * 1.0 * 60), // ratio ≈ 1.0 → neutral zone
       gamesPlayed: 60,
       position: 'W' as Position
@@ -462,8 +462,8 @@ describe('developPlayers — performance-relative development', () => {
     const bust   = testPlayer({ id: 'twin', age: 21, current: 55, potential: 80 })
 
     const expected = 0.47
-    const normalPerf = (id: PlayerId) => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'W' as Position })
-    const bustPerf   = (id: PlayerId) => ({ points: Math.round(expected * 0.4 * 60), gamesPlayed: 60, position: 'W' as Position }) // ratio ≈ 0.4
+    const normalPerf = () => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'W' as Position })
+    const bustPerf   = () => ({ points: Math.round(expected * 0.4 * 60), gamesPlayed: 60, position: 'W' as Position }) // ratio ≈ 0.4
 
     devWithPerf(new Map([[normal.id, normal]]), 55, normalPerf)
     devWithPerf(new Map([[bust.id, bust]]), 55, bustPerf)
@@ -477,8 +477,8 @@ describe('developPlayers — performance-relative development', () => {
     const poor = testPlayer({ id: 'poorVet', age: 31, current: 70, potential: 70 })
 
     const expected = expectedPointsFor(overall(avg.composites, avg.position), avg.position, avg.role)
-    const avgPerf  = (id: PlayerId) => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'C' as Position })
-    const poorPerf = (id: PlayerId) => ({ points: Math.round(expected * 0.4 * 60), gamesPlayed: 60, position: 'C' as Position })
+    const avgPerf  = () => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'C' as Position })
+    const poorPerf = () => ({ points: Math.round(expected * 0.4 * 60), gamesPlayed: 60, position: 'C' as Position })
 
     devWithPerf(new Map([[avg.id, avg]]),   55, avgPerf)
     devWithPerf(new Map([[poor.id, poor]]), 55, poorPerf)
@@ -497,7 +497,7 @@ describe('developPlayers — performance-relative development', () => {
     loDet.personality.determination = 4
 
     const expected = 0.47
-    const bustPerf = (id: PlayerId) => ({ points: Math.round(expected * 0.35 * 60), gamesPlayed: 60, position: 'W' as Position }) // ratio ≈ 0.35 < 0.6
+    const bustPerf = () => ({ points: Math.round(expected * 0.35 * 60), gamesPlayed: 60, position: 'W' as Position }) // ratio ≈ 0.35 < 0.6
 
     devWithPerf(new Map([[hiDet.id, hiDet]]), 55, bustPerf)
     devWithPerf(new Map([[loDet.id, loDet]]), 55, bustPerf)
@@ -532,7 +532,7 @@ describe('developPlayers — performance-relative development', () => {
 
     // Both neutral performers; mentored player gets a 1.1 devModifier.
     const expected = 0.47
-    const neutralPerf = (id: PlayerId) => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'W' as Position })
+    const neutralPerf = () => ({ points: Math.round(expected * 60), gamesPlayed: 60, position: 'W' as Position })
     devWithPerf(new Map([[mentored.id, mentored]]),     55, neutralPerf, undefined, () => 1.1)
     devWithPerf(new Map([[unmentored.id, unmentored]]), 55, neutralPerf, undefined, () => 1.0)
 
@@ -545,7 +545,7 @@ describe('developPlayers — performance-relative development', () => {
     const many  = testPlayer({ id: 'many',    age: 21, current: 55, potential: 80 })
 
     // few: only 10 games played → ratio ignored even though points look great
-    const perf = (gp: number) => (id: PlayerId) => ({ points: 80, gamesPlayed: gp, position: 'W' as Position })
+    const perf = (gp: number) => () => ({ points: 80, gamesPlayed: gp, position: 'W' as Position })
     devWithPerf(new Map([[few.id, few]]),   55, perf(10))
     // many: 60 games, but neutral ratio
     const expected = 0.47

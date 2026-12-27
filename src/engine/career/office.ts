@@ -19,6 +19,9 @@ import type { ChronicleEvent, ChronicleAsset } from '@engine/story/chronicle'
 import { OFFICE_COPY, writeCollectible, ordinalOf, gamesIntoCareer, type CopyKey, type Facts } from '@engine/story/officeCopy'
 import { plural, prosaicList } from '@engine/story/prose'
 import { dayToDateISO } from './views'
+import { spokenRank } from '@engine/league/tiers'
+import { seasonLabel } from '@engine/shared/seasonLabel'
+import { pointsShare } from '@engine/league/customRules'
 
 /* ────────────────────────── naming (never hard-coded trademarks) ────────────────────────── */
 
@@ -44,6 +47,7 @@ const VANILLA_AWARDS: Record<string, string> = {
   'Best Defenseman': 'Best Defenceman',
   'Rookie of the Year': 'Rookie of the Year',
   'Best Goaltender': 'Best Goaltender',
+  'Playoff MVP': 'Playoff MVP Award',
 }
 
 /** "Continental Hockey League" → "Continental Cup"; anything unusual → "Championship Cup". */
@@ -58,7 +62,7 @@ export function officeNames(leagueName: string | undefined, overrides?: Record<s
     championship: o['championship'] ?? cupFromLeagueName(leagueName),
     bestRecord: o['bestRecord'] ?? 'Regular Season Shield',
     playoffMvp: o['playoffMvp'] ?? 'Playoff MVP Award',
-    award: (id) => o[id] ?? VANILLA_AWARDS[id] ?? id,
+    award: (id) => o[id] ?? (id === 'Playoff MVP' ? o['playoffMvp'] : undefined) ?? VANILLA_AWARDS[id] ?? id,
   }
 }
 
@@ -238,9 +242,7 @@ function setMap<V>(arr: Array<[string, V]>, k: string, v: V): void {
 
 const POS_LONG: Record<string, string> = { C: 'centre', LW: 'left winger', RW: 'right winger', D: 'defenceman', G: 'goaltender', F: 'forward' }
 
-export function seasonLabel(year: number): string {
-  return `${year}–${String((year + 1) % 100).padStart(2, '0')}`
-}
+export { seasonLabel }
 
 const MODEL_AFFINITY: Record<ItemModel, SlotAffinity[]> = {
   // every milestone and first-goal puck lives in the puck case, nowhere else
@@ -703,7 +705,7 @@ export function officeScanChronicle(s: OfficeState, w: OfficeWorld, events: read
         if (p) add(earn(s, {
           key: `record:${e.id}`, kind: 'recordBroken', copy: 'recordBroken', model: 'newspaper', rank: 86,
           year: e.year, day: e.day, chronicleId: e.id, playerIds: [pid!],
-          facts: { name: p.name, label: e.headline.replace(/^.*? sets the /, '').replace(/ \(\d+\)$/, '').replace(/ record$/, ''), value: e.details?.value ?? '', date: w.dateLabel(e.year, e.day), season: seasonLabel(e.year) },
+          facts: { name: p.name, label: e.headline.replace(/^.*? (?:sets|broke) (?:the )?/, '').replace(/ \(\d+\)$/, '').replace(/ record$/, '').replace(/ record for /, ' '), value: e.details?.value ?? '', date: w.dateLabel(e.year, e.day), season: seasonLabel(e.year) },
           ...teamFacts(w),
         }))
         break
@@ -807,6 +809,8 @@ export interface OfficeSeries {
   games: boolean[]
   clinchScore: string
   conferenceName?: string
+  /** Promotion and relegation: the division the club plays in. Division Two's last round is its own title. */
+  two?: 'first' | 'second'
 }
 
 export function officeSeriesWon(s: OfficeState, w: OfficeWorld, x: OfficeSeries): CollectibleItem[] {
@@ -815,9 +819,9 @@ export function officeSeriesWon(s: OfficeState, w: OfficeWorld, x: OfficeSeries)
   const wins = x.games.filter(Boolean).length
   const losses = x.games.length - wins
   const series = `${wins}–${losses}`
-  if (x.round === x.rounds - 2 && x.conferenceName) {
+  if (x.round === (x.two === 'second' ? x.rounds - 1 : x.rounds - 2) && x.conferenceName) {
     const it = earn(s, {
-      key: `conf:${w.year}`, kind: 'conferenceTitle', copy: 'conferenceTitle', model: 'pennant', rank: 72,
+      key: `${x.two === 'second' ? 'tier' : 'conf'}:${w.year}`, kind: 'conferenceTitle', copy: x.two === 'second' ? 'tierTitle' : x.two ? 'tierFinalist' : 'conferenceTitle', model: 'pennant', rank: 72,
       year: w.year, day: x.day, teamIds: [w.userTeamId],
       facts: { conference: x.conferenceName, season: seasonLabel(w.year), teamName: teamFacts(w).teamName, ...(opp ? { opp: opp.name } : {}), series, clinchScore: x.clinchScore, games: x.games.length },
       ...teamFacts(w),
@@ -849,7 +853,7 @@ export function officePromise(s: OfficeState, w: OfficeWorld, p: { met: boolean;
 
 function promisePhrase(kind?: string, value?: number, count?: number): string | null {
   switch (kind) {
-    case 'finishAtLeast': return value ? (value <= 1 ? 'finish first overall' : `finish ${ordinalOf(value)} or better`) : null
+    case 'finishAtLeast': return value ? (value <= 1 ? 'finish first overall' : `finish ${ordinalOf(spokenRank(value))} or better`) : null
     case 'playoffBerth': return 'make the playoffs'
     case 'youthGames': return `get ${count ?? 2} players aged 23 or under to ${value ?? 40} games`
     case 'shedSalary': return 'bring the payroll under the cap'
@@ -932,6 +936,8 @@ export interface OfficeSeasonSummary {
   teams: number
   madePlayoffs: boolean
   divisionName?: string
+  /** Promotion and relegation: the division is half the league, and first in it is not its championship. */
+  two?: boolean
   /** 1 = first in the division */
   divisionRank: number
   divisionSecond?: { teamId: string; points: number }
@@ -980,9 +986,9 @@ export function officeSeasonEnd(s: OfficeState, w: OfficeWorld, x: OfficeSeasonS
     const second = x.divisionSecond ? w.team(x.divisionSecond.teamId) : null
     const ahead = x.divisionSecond ? x.points - x.divisionSecond.points : undefined
     add(earn(s, {
-      key: `division:${w.year}`, kind: 'divisionTitle', copy: 'divisionTitle', model: 'pennant', rank: 66,
+      key: `division:${w.year}`, kind: 'divisionTitle', copy: x.two ? 'tierFirst' : 'divisionTitle', model: 'pennant', rank: 66,
       year: w.year, day: x.day, teamIds: [w.userTeamId],
-      facts: { division: x.divisionName, season, teamName: t.teamName, record, points: x.points, ...(second ? { second: second.name } : {}), ...(ahead !== undefined && ahead > 0 ? { pointsAhead: ahead, pointsAheadText: plural(ahead, 'point') } : {}), ...topF },
+      facts: { division: x.divisionName, ...(x.two ? { two: 1 } : {}), season, teamName: t.teamName, record, points: x.points, ...(second ? { second: second.name } : {}), ...(ahead !== undefined && ahead > 0 ? { pointsAhead: ahead, pointsAheadText: plural(ahead, 'point') } : {}), ...topF },
       ...t,
     }))
   }
@@ -1033,7 +1039,7 @@ export function officeSeasonEnd(s: OfficeState, w: OfficeWorld, x: OfficeSeasonS
   // farm graduates
   for (const pid of x.ahlPlayers) if (!s.farm.includes(pid)) s.farm.push(pid)
 
-  const ptsPct = x.gamesPlayed > 0 ? x.points / (2 * x.gamesPlayed) : 0
+  const ptsPct = pointsShare(x.points, x.gamesPlayed)
   const rivalSeries = !!s.season.rivalId && s.season.rivalW > s.season.rivalL
   const row = { year: w.year, ptsPct, rank: x.rank, teams: x.teams, playoffs: x.madePlayoffs, divisionWin: x.divisionRank === 1, cup: x.wonCup, promisesMet: s.season.promisesMet, promisesMissed: s.season.promisesMissed, rivalSeries }
   s.history = [...s.history.filter((h) => h.year !== w.year), row]

@@ -76,8 +76,7 @@ export type InjuryKind = 'upperBody' | 'lowerBody' | 'concussion' | 'illness'
 
 export interface Injury {
   kind: InjuryKind
-  /** The healing clock. The name is historical: it loses one per LEAGUE DAY in the season (about two per club game)
-   *  and one per playoff night in the spring. Never print it as games; words come from story/injuryTime.ts. */
+  /** The healing clock. The name is historical: it counts DAYS, about two per club game (a playoff night takes two off it). Never print it as games; words come from story/injuryTime.ts. */
   gamesRemaining: number
   description: string
   /** Calendar days until he is fit. Set on views only, never stored. */
@@ -127,6 +126,8 @@ export interface SeasonStats {
   /** Season average match rating (EHM "Avr", 0–10), accumulated from game one.
    *  Absent on imported pre-career seasons (no in-game ratings exist for them). */
   avgRating?: number
+  /** Two clubs or more that season: what he did for each, in the order he joined them. Absent = one club. */
+  clubs?: Array<{ teamId: string; gamesPlayed: number; goals: number; assists: number; wins: number; shutouts: number }>
 }
 
 export interface Player {
@@ -425,6 +426,8 @@ export interface Player {
   resting?: boolean
   /** Match day the current rest began, for the return note ("sat 3 games"). Additive. */
   restSince?: number
+  /** Club games played when it began: he sits at least one before he is back. Additive. */
+  restGp?: number
 
   /**
    * Match-rust counter: games still needed to shake off the ring rust after a

@@ -3,7 +3,7 @@
  *
  *   node scripts/release/check-package.mjs [resourcesDir=release/win-unpacked/resources]
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 const res = process.argv[2] ?? 'release/win-unpacked/resources'
@@ -25,10 +25,11 @@ const need = {
   'the updater library': join(app, 'node_modules/electron-updater/package.json'),
   'the menu backdrops': join(app, 'assets/scenes/fe-ice.png'),
   'the office': join(res, 'art/office/office.glb'),
-  'the office light': join(res, 'art/office/office_env.hdr'),
+  'the office by day': join(res, 'art/office/lm_day_SHELL.webp'),
+  'the office in the evening': join(res, 'art/office/lm_evening_SHELL.webp'),
+  'the office items': join(res, 'art/office/office_items.glb'),
   'the arena crowd': join(res, 'art/arena/crowd_mask.png'),
-  'the sounds': join(res, 'art/sfx/manifest.json'),
-  'the portraits': join(res, 'art/faces/faces.json')
+  'the sounds': join(res, 'art/sfx/manifest.json')
 }
 for (const [what, path] of Object.entries(need)) if (!existsSync(path)) problems.push(`missing: ${what} (${path})`)
 const owner = files.filter((f) => /^out\/renderer\/assets\/(skater_clothes_d|goalie_clothes_d)/.test(f)).length
@@ -45,7 +46,19 @@ if (existsSync(join(faceDir, 'faces.json'))) {
   if (!promised.size) problems.push('missing: the face index is empty')
   if (gone.length) problems.push(`missing: ${gone.length} portrait files, first ${gone[0]}`)
   if (extra.length) problems.push(`should not ship: ${extra.length} files the face index does not know, first ${extra[0]}`)
+} else console.log('no portrait pack in this build: made-up men are drawn as before (docs/FACES-AND-CRESTS.md)')
+
+// The bought skater's licence: in the game, but never as files a player can lift out. He ships as one sealed pack.
+const PACK = 'art/skater/skater.pak'
+const start = (f, n) => { const b = Buffer.alloc(n), h = openSync(join(res, f), 'r'); try { readSync(h, b, 0, n, 0) } finally { closeSync(h) } return b }
+for (const f of walk(res)) {
+  const name = f.split('/').pop()
+  if (/^(whole|cgt|new)_(skater|cloth|gear|face)/.test(name) || /godot.?rig/i.test(name) || /\.key$/.test(name) && f.startsWith('art/') || f.startsWith('art/skater/') && f !== PACK) problems.push(`the bought skater, loose: ${f}`)
+  // (his mesh under any other name: whole.py's file opens with a length and this)
+  else if (statSync(join(res, f)).size > 1e6 && /^\{"whole": ?\d/.test(start(f, 16).toString('latin1', 4))) problems.push(`the bought skater's mesh, loose: ${f}`)
 }
+if (!existsSync(join(res, PACK))) problems.push(`missing: the new skater (${PACK}; build with his files in src/render3d/assets/owner)`)
+else if (start(PACK, 5).toString('latin1') !== 'DHMS1') problems.push(`not sealed: ${PACK}`)
 
 const mb = (d, list) => Math.round(list.reduce((n, f) => n + statSync(join(d, f)).size, 0) / 1e6)
 console.log(`app ${mb(app, files)} MB in ${files.length} files, art ${existsSync(join(res, 'art')) ? mb(join(res, 'art'), walk(join(res, 'art'))) : 0} MB`)

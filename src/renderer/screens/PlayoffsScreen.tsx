@@ -37,7 +37,8 @@ interface Layout {
   /** Conference rounds, outermost first: [round][slot]. */
   leftCols: Slot[][]
   rightCols: Slot[][]
-  final: Slot
+  /** Null when the two sides are divisions that play for a title each (promotion and relegation). */
+  final: Slot | null
   roundNames: string[]
   finalName: string
 }
@@ -60,11 +61,14 @@ function twoSided(data: PlayoffBracketView): Layout | null {
   const left = names.find((c) => /east/i.test(c)) ?? names[0]!
   const right = names.find((c) => c !== left)!
   const n1 = r1.filter((s) => s.conference === left).length
-  if (n1 !== r1.length / 2 || n1 !== 2 ** (R - 2)) return null
+  // Two divisions with a final each: every round belongs to one side and nothing meets in the middle.
+  const apart = n1 === 2 ** (R - 1)
+  if (n1 !== r1.length / 2 || (!apart && n1 !== 2 ** (R - 2))) return null
+  const sideRounds = apart ? R : R - 1
 
   const column = (conf: string): Slot[][] => {
     const cols: Slot[][] = []
-    for (let r = 0; r < R - 1; r++) {
+    for (let r = 0; r < sideRounds; r++) {
       const want = n1 / 2 ** r
       const real = data.rounds[r]!.series.filter((s) => s.conference === conf)
       if (real.length === want) {
@@ -82,13 +86,13 @@ function twoSided(data: PlayoffBracketView): Layout | null {
   const leftCols = column(left)
   const rightCols = column(right)
   const finalSeries = data.rounds[R - 1]!.series[0]
-  const final: Slot = finalSeries
+  const final: Slot | null = apart ? null : finalSeries
     ? { key: finalSeries.seriesId, series: finalSeries, known: [] }
     : { key: 'final', known: [slotWinner(leftCols[R - 2]?.[0]), slotWinner(rightCols[R - 2]?.[0])] }
   return {
     left, right, leftCols, rightCols, final,
-    roundNames: data.rounds.slice(0, R - 1).map((r) => r.name),
-    finalName: data.rounds[R - 1]!.name,
+    roundNames: data.rounds.slice(0, sideRounds).map((r) => r.name),
+    finalName: apart ? '' : data.rounds[R - 1]!.name,
   }
 }
 
@@ -202,7 +206,7 @@ export function PlayoffsScreen(): JSX.Element {
 function StakesChip(props: { label: string }): JSX.Element | null {
   const { label } = props
   if (!label) return null
-  const loud = /Game 7|close it out/.test(label)
+  const loud = /Game 7|deciding game|close it out/.test(label)
   return <span className={`chip ${loud ? 'chip-danger' : 'chip-info'}`} data-testid="series-stakes">{label}</span>
 }
 
@@ -245,7 +249,7 @@ function TwoSidedBracket(props: BracketProps & { layout: Layout }): JSX.Element 
   const { layout, data, userTeamId, winsNeeded, openId, onOpen } = props
   const wrap = useRef<HTMLDivElement>(null)
   const [lines, setLines] = useState<Array<{ d: string; hot: boolean }>>([])
-  const R = layout.leftCols.length + 1
+  const R = layout.leftCols.length + 1 // columns to the middle, the middle included
 
   // Connector lines from each pair of boxes to the box they feed, measured off
   // the laid-out boxes so they follow the window at any size.
@@ -287,7 +291,8 @@ function TwoSidedBracket(props: BracketProps & { layout: Layout }): JSX.Element 
 
   const columns = R - 1
   const template = `repeat(${columns}, minmax(0, 1fr)) minmax(0, 1.2fr) repeat(${columns}, minmax(0, 1fr))`
-  const champ = layout.final.series && winnerOf(layout.final.series)
+  const champ = layout.final ? slotWinner(layout.final) : slotWinner(layout.leftCols[columns - 1]?.[0])
+  const second = layout.final ? null : slotWinner(layout.rightCols[columns - 1]?.[0])
 
   const renderCol = (side: 'L' | 'R', col: Slot[], c: number): JSX.Element => (
     <div key={`${side}${c}`} className="po-col" style={{ gridRow: 3, gridColumn: side === 'L' ? c + 1 : 2 * R - 1 - c }}>
@@ -321,7 +326,12 @@ function TwoSidedBracket(props: BracketProps & { layout: Layout }): JSX.Element 
             </div>
           )}
         </div>
-        <SeriesBox id="F" slot={layout.final} userTeamId={userTeamId} winsNeeded={winsNeeded} open={openId === layout.final.series?.seriesId} onOpen={onOpen} big projected={!!data.projected} />
+        {layout.final && <SeriesBox id="F" slot={layout.final} userTeamId={userTeamId} winsNeeded={winsNeeded} open={openId === layout.final.series?.seriesId} onOpen={onOpen} big projected={!!data.projected} />}
+        {!layout.final && (
+          <div className="small" style={{ textAlign: 'center' }}>
+            {second ? t('po.secondWon', { team: second.name, division: layout.right }) : <span className="muted">{t('po.secondPrize', { division: layout.right })}</span>}
+          </div>
+        )}
         <div className="po-center-bottom">
           {data.memories && data.memories.length > 0 && (
             <div className="po-memories">
@@ -367,7 +377,7 @@ function SeriesBox(props: { id: string; slot: Slot; userTeamId: string; winsNeed
   const mine = sides.some((x) => x?.teamId === userTeamId)
   const hot = !!winner && winner.teamId === userTeamId
   const games = s?.games.length ?? 0
-  const decider = s && !s.finished && /Game 7|close it out/.test(s.stakesLabel ?? '')
+  const decider = s && !s.finished && /Game 7|deciding game|close it out/.test(s.stakesLabel ?? '')
   const cls = ['po-box', big ? 'po-box-big' : '', mine ? 'has-user' : '', open ? 'is-open' : '', s ? '' : 'is-tbd'].filter(Boolean).join(' ')
   const body = (
     <>
@@ -397,7 +407,7 @@ function SeriesBox(props: { id: string; slot: Slot; userTeamId: string; winsNeed
       {s && games > 0 && (
         <div className="po-foot">
           <span>{s.seriesLine ?? s.statusLabel}</span>
-          {decider && <span className="chip chip-danger po-foot-chip">{(s.stakesLabel ?? '').startsWith('Game 7') ? 'G7' : 'Close-out'}</span>}
+          {decider && <span className="chip chip-danger po-foot-chip">{(s.stakesLabel ?? '').startsWith('Game 7') ? 'G7' : (s.stakesLabel ?? '').endsWith('deciding game') ? 'Decider' : 'Close-out'}</span>}
         </div>
       )}
     </>

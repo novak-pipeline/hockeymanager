@@ -18,10 +18,13 @@ import {
   celebrationWeight,
   crowdExcitement,
   facingTarget,
+  bankTurn,
+  pathTurn,
 } from './pose'
 import { rinkOutline, outlineLength, roundedRectPerimeter, sweepProfile, stationsAlong } from './rinkShape'
 import { cameraFovFor, celebrationTarget, cameraTargetFor, softDeadzone, emaStep, springStep, clampSpeed, type Spring1D } from './math'
 import { mulberry32 } from './rng'
+import { newWalk, walkTo } from './officials'
 
 const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -63,6 +66,33 @@ describe('kit palette', () => {
   it('a light home color gets dark numbers so they stay readable', () => {
     const k = kitFor(0xffe14d, 'home')
     expect(luminance(k.number)).toBeLessThan(luminance(k.jersey))
+  })
+
+  it('a club without a sweater of its own wears its two or three colours: seen, readable, told from any opponent', () => {
+    const clubs = [
+      [0x000000, 0xfcb514], [0x00539b, 0xf2f2f2, 0x00539b], [0xce1126, 0xffffff], [0x041e42, 0xc8102e], [0x006847, 0xffc72c, 0x000000], [0xffb81c, 0x041e42],
+      [0xa2aaad, 0x000000], [0xf2f2f2, 0xffb81c], [0x111111, 0xa2aaad], [0x6f263d, 0x236192, 0xa2aaad], [0x000000, 0xffffff], [0xff4c00, 0x000000], [0x8c2633, 0xe2d6b5], [0x99d9d9, 0x001628],
+    ]
+    const far = (a: number, b: number): number => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]!))
+    for (const club of clubs) {
+      const h = kitFor(club[0]!, 'home', club), a = kitFor(club[0]!, 'away', club), name = club.map(css).join(' ')
+      for (const k of [h, a]) {
+        expect(Math.abs(luminance(k.number) - luminance(k.jersey)), `${name} number`).toBeGreaterThan(0.35)
+        expect(far(k.number, k.numberOutline), `${name} outline`).toBeGreaterThan(40)
+        expect(far(k.trim, k.jersey), `${name} stripe`).toBeGreaterThan(45)
+        expect(far(k.trim, k.trim2), `${name} two stripes`).toBeGreaterThan(30)
+        expect(luminance(k.pants), `${name} pants`).toBeLessThan(0.4)
+        // two of the club's own colours are on him, white counted
+        const worn = [k.jersey, k.trim, k.trim2, k.number, k.numberOutline, k.pants]
+        expect(club.filter((c) => worn.some((w) => far(w, c) < 25)).length, `${name} colours`).toBeGreaterThanOrEqual(2)
+      }
+      for (const other of clubs) expect(Math.abs(luminance(h.jersey) - luminance(kitFor(other[0]!, 'away', other).jersey)), name).toBeGreaterThan(0.15)
+    }
+    // the black one is black at home, the white one is not white
+    expect(kitFor(0, 'home', [0, 0xfcb514])).toMatchObject({ jersey: 0, trim: 0xfcb514 })
+    expect(luminance(kitFor(0xf2f2f2, 'home', [0xf2f2f2, 0x00539b]).jersey)).toBeLessThan(0.4)
+    // (one colour only: as before)
+    expect(kitFor(0xce1126, 'home', [0xce1126])).toEqual(kitFor(0xce1126, 'home'))
   })
 
   it('color helpers', () => {
@@ -152,6 +182,37 @@ describe('skating stride', () => {
   })
 })
 
+describe('a man leans only as far as his path curves', () => {
+  it('swinging round to face the way he already skates lays nobody flat', () => {
+    // straight down the ice at 22 ft/s, the body coming round at 1.7 rad/s (seed 3, 9:36): it drew a 45 degree lean
+    expect(skaterPose(0, 1, bankTurn(1.7, 0, 0.5)).bodyRoll).toBe(0)
+    expect(bankTurn(1.7, -1, 0)).toBe(0)
+  })
+  it('a real turn keeps its lean, and skating backward leans the other way', () => {
+    expect(bankTurn(1.5, 1.5, 0)).toBeCloseTo(1.5)
+    expect(bankTurn(-1.5, 1.5, Math.PI)).toBeCloseTo(-1.5)
+  })
+  it('stopping, starting and going straight back are not curves; a circle is', () => {
+    expect(pathTurn(20, 0, -5, 0, 1 / 60)).toBeCloseTo(0)
+    expect(pathTurn(0, 0, 15, 0, 1 / 60)).toBeCloseTo(0)
+    const a = 1.2 / 60
+    expect(pathTurn(0, 20, 20 * Math.sin(a), 20 * Math.cos(a), 1 / 60)).toBeCloseTo(1.2, 2)
+  })
+  it('an official starts from a push, not at full speed', () => {
+    const w = newWalk(0, 0, 0)
+    let top = 0
+    for (let i = 0; i < 600; i++) {
+      const was = w.vx
+      walkTo(w, 60, 0, 16, false, 1, 1 / 60)
+      expect(Math.abs(w.vx - was) * 60).toBeLessThan(12)
+      top = Math.max(top, w.vx)
+    }
+    expect(top).toBeGreaterThan(15)
+    expect(w.x).toBeCloseTo(60, 0)
+    expect(Math.abs(w.vx)).toBeLessThan(0.1)
+  })
+})
+
 describe('goalie stance', () => {
   it('butterfly drops the hips and flares the pads', () => {
     const ready = goaliePose(0)
@@ -221,6 +282,11 @@ describe('facingTarget', () => {
   it('backing up against the play keeps facing the puck (backward skating)', () => {
     // skating at +π, puck at 0 → he is retreating; faces the puck
     expect(facingTarget(Math.PI, 12, 0, false)).toBeCloseTo(0, 6)
+  })
+
+  it('a man on his way off skates forward, whatever the puck does behind him', () => {
+    // (sent to the box he backed up the whole way there: 67% of his moving frames, seeds 42 and 7)
+    for (const s of [2, 8, 12, 16, 21]) expect(facingTarget(Math.PI, s, 0, true)).toBeCloseTo(Math.PI, 6)
   })
 
   it('is continuous in speed (no swivel flicker at a threshold)', () => {

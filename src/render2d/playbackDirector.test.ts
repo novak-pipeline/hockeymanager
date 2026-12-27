@@ -96,7 +96,7 @@ describe('planFor – full mode', () => {
     const plan = planFor(stream, 'full')
     expect(currentSpeed(plan, 301)).toBe(1)          // the whistle / the call
     expect(currentSpeed(plan, 315)).toBe(SKIP_SPEED) // cut
-    expect(nextActiveJump(plan, 315)?.jumpToAbsT).toBe(326)
+    expect(nextActiveJump(plan, 315)?.jumpToAbsT).toBe(325)
     expect(currentSpeed(plan, 328)).toBe(1)          // lineup + drop
   })
 

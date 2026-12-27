@@ -114,10 +114,10 @@ export function seasonLabelFor(s: ClubSeason, window: MoveWindow): string {
 /** The nine-game look in words. Only for a man whose deal can still slide. */
 export function slideNote(nhlGames: number, canSlide: boolean): string | undefined {
   if (!canSlide) return undefined
-  if (nhlGames >= SLIDE_GAMES) return `${nhlGames} NHL games this season: this year counts on his deal.`
+  if (nhlGames >= SLIDE_GAMES) return `${nhlGames} games with the big club this season: this year counts on his deal.`
   const left = SLIDE_GAMES - 1 - nhlGames
-  if (nhlGames === 0) return `Nine NHL games and his deal still slides a year. The tenth and this season counts.`
-  return `${nhlGames} NHL game${nhlGames === 1 ? '' : 's'} this season. ${left === 0 ? 'One more' : `${left + 1} more`} and this year counts on his deal.`
+  if (nhlGames === 0) return `Nine games with the big club and his deal still slides a year. The tenth and this season counts.`
+  return `${nhlGames} game${nhlGames === 1 ? '' : 's'} with the big club this season. ${left === 0 ? 'One more' : `${left + 1} more`} and this year counts on his deal.`
 }
 
 export function prospectMoves(f: ProspectMoveFacts): ProspectMoveRead {
@@ -148,12 +148,12 @@ export function prospectMoves(f: ProspectMoveFacts): ProspectMoveRead {
 
   const eighteen = bound && f.age < 19
   const teenAhl = (): ProspectMoveRead['ahl'] => {
-    if (eighteen) return no(`He's ${f.age}: the NHL or back to ${club}, not the AHL.`)
-    if (!f.teenSlotRule) return no(`He's 19 and signed out of major junior: the NHL or back to ${club}, not the AHL.`)
+    if (eighteen) return no(`He's ${f.age}: the big club or back to ${club}, not the farm.`)
+    if (!f.teenSlotRule) return no(`He's 19 and signed out of major junior: the big club or back to ${club}, not the farm.`)
     if (f.teenSlotHeldBy && !f.holdsTeenSlot) {
-      return no(`Each club gets one 19-year-old from major junior in the AHL a season, and ${f.teenSlotHeldBy} has yours.`)
+      return no(`Each club gets one 19-year-old from major junior on the farm a season, and ${f.teenSlotHeldBy} has yours.`)
     }
-    return { ok: true, why: `Uses your one 19-year-old AHL spot this season. He plays the year on the farm, not in junior.`, via: 'teenSlot' }
+    return { ok: true, why: `Uses your one farm spot for a 19-year-old this season. He plays the year there, not in junior.`, via: 'teenSlot' }
   }
 
   // Summer: the roster is set at camp.
@@ -179,7 +179,7 @@ export function prospectMoves(f: ProspectMoveFacts): ProspectMoveRead {
         : f.kind === 'europe'
           ? `On loan to ${club} until their season is over${f.closeDate ? ` (regular season ends ${f.closeDate})` : ''}.`
           : `With ${club} until their season is over${f.closeDate ? ` (regular season ends ${f.closeDate})` : ''}.`
-    if (bound && eighteen) return out(no(until), no(`He's ${f.age}: the NHL or back to ${club}, not the AHL. And not until their season is over.`))
+    if (bound && eighteen) return out(no(until), no(`He's ${f.age}: the big club or back to ${club}, not the farm. And not until their season is over.`))
     return out(no(until), no(until))
   }
 

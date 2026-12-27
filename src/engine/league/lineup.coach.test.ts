@@ -71,8 +71,8 @@ describe('coachSetLineup', () => {
       .filter((p) => p.position !== 'G')
       .sort((a, b) => overall(b.composites, b.position) - overall(a.composites, a.position))
     const injured = new Set(sorted.slice(0, 3).map((p) => p.id as string))
-    const injuredRoster = roster.map((p) =>
-      injured.has(p.id as string) ? { ...p, injuryStatus: 'day-to-day' as const } : p
+    const injuredRoster = roster.map((p): Player =>
+      injured.has(p.id as string) ? { ...p, injuryStatus: { kind: 'lowerBody', gamesRemaining: 3, description: 'day-to-day' } } : p
     )
 
     const coach = makeCoach({ judgment: 90 })
@@ -383,7 +383,9 @@ describe('squadStatusAdj — #188 GM role directive', () => {
   it('a "key player" directive flows into the coach score', () => {
     const p = makeRoster(21).find((q) => q.position !== 'G')!
     const coach = makeCoach({ rating: 75, judgment: 80 })
-    const plain = coachAdjustedScore({ ...p, squadStatus: undefined } as Player, coach)
+    const undeclared: Player = { ...p }
+    delete undeclared.squadStatus
+    const plain = coachAdjustedScore(undeclared, coach)
     const keyed = coachAdjustedScore({ ...p, squadStatus: 'keyPlayer' } as Player, coach)
     expect(keyed).toBeGreaterThan(plain)
   })

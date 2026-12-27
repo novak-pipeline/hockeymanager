@@ -1,13 +1,11 @@
 /**
- * SFX demo plan (on demand: `npm run build:sfx -- --demo`, or SFX_DEMO=1 npx vitest run <this>).
+ * The moments of the listening page (on demand: `npm run build:sfx -- --demo`, or SFX_DEMO=1 npx vitest run <this>).
  *
- * Sims a watched game, runs 60 s of it through the SAME planner, soundscape and variant/jitter
- * rules the match viewer uses (a recording sink stands in for Web Audio), and writes the
- * resolved mix — every hit with its variant, rate, gain, pan and brightness, plus the crowd
- * intensity, ducks and chants — to .cache/sfx-demo/plan.json. scripts/sfx/demo.py renders it
- * offline from the built export and analyses the result.
+ * Sims watched games, finds each kind of moment in them and writes the game around it (all events, the frames of
+ * its seconds, the heat and the score as the viewer has them) to .cache/sfx-demo/scenes.json. scripts/sfx/listen.cjs
+ * then plays them through the real MatchSfx and MatchSoundscape into files (an OfflineAudioContext; never a speaker).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
@@ -15,99 +13,73 @@ import type { GameEvent, Player, PlayerId } from '@domain'
 import { playAbsT } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { computeGameHeat, gameHeatAt } from '@engine/story/rivalryHeat'
+import { runningOrder } from '../../render2d/broadcast/pregameScript'
 import { periodBases } from '../../render2d/timeline'
-import { MatchSoundscape, type SoundSink } from './matchSoundscape'
-import { MIX, SOUND_LEVEL } from './sfx'
-import { VariantPicker, jitter, planGameSfx, spatial, type SfxBus, type SfxKey } from './sfxPlan'
 
 const RUN = !!process.env.SFX_DEMO
-const LAB = (process.env.SFX_LAB || 'K:/sfx-lab').replace(/\\/g, '/')
 const OUT = join(__dirname, '../../../.cache/sfx-demo')
+type Timed = { at: number; ev: GameEvent }
 
-describe.skipIf(!RUN)('sfx demo plan', () => {
-  it('writes 60 s of a watched game as a resolved mix', () => {
-    const manPath = join(LAB, 'export', 'manifest.json')
-    expect(existsSync(manPath), 'run npm run build:sfx first').toBe(true)
-    const man = JSON.parse(readFileSync(manPath, 'utf8')) as { sounds: Record<string, { files: Array<{ file: string }> }> }
+/** What the page plays: `at` = the moment, `from`/`to` = the clip, in playback seconds. */
+interface Want { id: string; before: number; after: number; ot?: boolean; find: (l: Timed[], home: Set<string>) => number | null }
 
+const quietFor = (l: Timed[], a: number, b: number, types: string[]): boolean => !l.some((x) => x.at >= a && x.at <= b && types.includes(x.ev.type))
+const near = (l: Timed[], at: number, after: number): GameEvent | undefined => l.find((x) => x.ev.type === 'save' && x.at >= at && x.at <= at + after)?.ev
+const LOUD = ['goal', 'whistle', 'periodEnd', 'gameEnd', 'penalty', 'fight']
+const best = <T extends Timed>(l: T[], score: (x: T) => number): number | null => l.length ? l.reduce((a, b) => (score(b) > score(a) ? b : a)).at : null
+const shots = (l: Timed[], home: Set<string>, ours: boolean): number | null => {
+  const s = l.filter((x) => x.ev.type === 'shot' && home.has(x.ev.shooter) === ours && near(l, x.at, 1.5) && quietFor(l, x.at - 6, x.at + 7, ['goal', 'periodEnd', 'gameEnd', 'fight']) && x.at > 60)
+  return best(s, (x) => (x.ev.type === 'shot' ? x.ev.danger : 0))
+}
+
+const WANT: Want[] = [
+  { id: 'quiet', before: 0, after: 16, find: (l) => { for (let t = 120; t < 1100; t += 10) if (quietFor(l, t - 4, t + 17, [...LOUD, 'missedShot']) && !l.some((x) => x.ev.type === 'shot' && x.at > t - 4 && x.at < t + 17 && x.ev.danger > 0.12)) return t; return null } },
+  { id: 'chance', before: 7, after: 9, find: (l, h) => shots(l, h, true) },
+  { id: 'save', before: 6, after: 9, find: (l, h) => shots(l, h, false) },
+  { id: 'homeGoal', before: 6, after: 19, find: (l, h) => l.find((x) => x.ev.type === 'goal' && h.has(x.ev.scorer) && x.ev.period < 3 && x.at > 60)?.at ?? null },
+  { id: 'awayGoal', before: 6, after: 13, find: (l, h) => l.find((x) => x.ev.type === 'goal' && !h.has(x.ev.scorer) && x.ev.period < 4 && x.at > 60)?.at ?? null },
+  { id: 'hit', before: 5, after: 8, find: (l, h) => { const s = l.filter((x) => x.ev.type === 'hit' && h.has(x.ev.by) && (x.ev.kind === 'boards' || x.ev.kind === 'finish' || x.ev.pinned) && x.at > 60 && quietFor(l, x.at - 6, x.at + 8, ['goal', 'periodEnd', 'fight'])); const t = best(s, (x) => (x.ev.type === 'hit' ? x.ev.force ?? 0 : 0)); return t !== null && s.some((x) => x.at === t && x.ev.type === 'hit' && (x.ev.force ?? 0) >= 0.75) ? t : null } },
+  { id: 'post', before: 5, after: 8, find: (l, h) => l.find((x) => x.ev.type === 'missedShot' && x.ev.result === 'post' && h.has(x.ev.shooter) && x.at > 60 && quietFor(l, x.at - 6, x.at + 7, ['goal', 'periodEnd']))?.at ?? null },
+  { id: 'otWinner', before: 8, after: 24, ot: true, find: (l, h) => l.find((x) => x.ev.type === 'goal' && h.has(x.ev.scorer) && x.ev.period >= 4)?.at ?? null },
+]
+
+describe.skipIf(!RUN)('sfx demo scenes', () => {
+  it('writes the moments of the listening page', () => {
     const data = generateLeague({ seed: 41 })
     const resolve = (id: PlayerId): Player => data.players.get(id)!
     const team = (i: number) => data.teams.get(data.league.teams[i]!)!
-    // a game with a home goal in it (try a few seeds)
-    let game = agentSimGame(team(2), team(5), resolve, { seed: 7, intensity: 1 })
-    let homeIds = new Set<string>(team(2).roster)
-    for (let s = 7; s < 20; s++) {
-      game = agentSimGame(team(2), team(5), resolve, { seed: s, intensity: 1 })
-      if (game.stream.some((e) => e.type === 'goal' && homeIds.has(e.scorer))) break
-    }
-    homeIds = new Set<string>(team(2).roster)
-    const plan = planGameSfx(game.stream, { homeIds })
-    const heat = computeGameHeat(game.stream, { sideOf: (id) => (homeIds.has(id) ? 'home' : 'away') })
-    const bases = periodBases(game.stream)
-    const timed = game.stream.filter((e) => e.type !== 'frame').map((ev) => ({ at: playAbsT(ev, bases), ev })).sort((a, b) => a.at - b.at)
-
-    // the window: 40 s before the first home goal (else the busiest minute)
-    const goal = timed.find((x) => x.ev.type === 'goal' && homeIds.has((x.ev as Extract<GameEvent, { type: 'goal' }>).scorer))
-    const start = Math.max(1, (goal?.at ?? 600) - 40)
-    const dur = 60
-
-    // the viewer's state at a time (score, period, clock)
-    let ix = 0
-    const view = { period: 1, clock: '20:00', homeScore: 0, awayScore: 0 }
-    const advanceView = (t: number): void => {
-      while (ix < timed.length && timed[ix]!.at <= t) {
-        const ev = timed[ix++]!.ev
-        view.period = ev.period
-        const left = Math.max(0, (ev.period >= 4 ? 300 : 1200) - ev.t)
-        view.clock = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(Math.floor(left % 60)).padStart(2, '0')}`
-        if (ev.type === 'goal') { if (homeIds.has(ev.scorer)) view.homeScore++; else view.awayScore++ }
+    const scenes: Array<Record<string, unknown>> = []
+    const left = new Set(WANT.map((w) => w.id))
+    for (let s = 1; s <= 60 && left.size; s++) {
+      const home = team(s % 12), away = team(12 + (s % 11))
+      const g = agentSimGame(home, away, resolve, { seed: 100 + s, intensity: 1 })
+      const homeIds = new Set<string>(home.roster)
+      const bases = periodBases(g.stream)
+      const timed: Timed[] = g.stream.map((ev) => ({ at: playAbsT(ev, bases), ev })).sort((a, b) => a.at - b.at)
+      const plays = timed.filter((x) => x.ev.type !== 'frame')
+      const heat = computeGameHeat(g.stream, { sideOf: (id) => (homeIds.has(id) ? 'home' : 'away') })
+      for (const w of WANT) {
+        if (!left.has(w.id)) continue
+        const at = w.find(plays, homeIds)
+        if (at === null) continue
+        left.delete(w.id)
+        const from = at - w.before, to = at + w.after
+        const views: Array<Record<string, unknown>> = []
+        for (let t = from - 6; t <= to; t += 0.25) {
+          const past = plays.filter((x) => x.at <= t), last = past[past.length - 1]?.ev ?? plays[0]!.ev
+          const long = last.period >= 4 ? 300 : 1200
+          // the scoreboard's clock runs on between the events
+          const since = t - (past[past.length - 1]?.at ?? t), sec = Math.max(0, long - last.t - Math.min(since, 5))
+          views.push({
+            t, heat: gameHeatAt(heat, t), period: last.period, clock: `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`,
+            homeScore: past.filter((x) => x.ev.type === 'goal' && homeIds.has(x.ev.scorer)).length, awayScore: past.filter((x) => x.ev.type === 'goal' && !homeIds.has(x.ev.scorer)).length,
+          })
+        }
+        scenes.push({ id: w.id, at, from, to, end: timed[timed.length - 1]!.at, playoff: w.id === 'otWinner', homeIds: [...homeIds], views, stream: timed.filter((x) => x.ev.type !== 'frame' || (x.at > from - 12 && x.at < to + 1)).map((x) => ({ ...x.ev, playT: x.at })) })
       }
     }
-
-    let seed = 12345
-    const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    const picker = new VariantPicker(rand)
-    let now = 0
-    const hits: Array<Record<string, number | string>> = []
-    const ducks: Array<{ t: number; s: number }> = []
-    const chants: Array<{ t: number; s: number }> = []
-    const crowd: Array<{ t: number; i: number }> = []
-    const sink: SoundSink = {
-      play(key: SfxKey, gain: number, x: number, y: number, bus: SfxBus, lx: number) {
-        const n = man.sounds[key]?.files.length ?? 0
-        if (!n) return
-        const v = picker.pick(key, n)
-        const j = jitter(key, rand)
-        const sp = bus === 'fx' ? spatial(x, y, lx) : { pan: (rand() * 2 - 1) * 0.15, gain: 1, lowpassHz: 20000 }
-        hits.push({
-          t: +(now - start).toFixed(4), key, file: man.sounds[key]!.files[v]!.file, bus,
-          rate: +j.rate.toFixed(4), gain: +(Math.min(1.5, gain) * (SOUND_LEVEL[key] ?? 0.7) * 10 ** (j.gainDb / 20) * sp.gain).toFixed(4),
-          pan: +sp.pan.toFixed(3), lowpass: Math.round(sp.lowpassHz),
-        })
-      },
-      setCrowd(i: number) { crowd.push({ t: +(now - start).toFixed(3), i: +i.toFixed(3) }) },
-      duck(s: number) { ducks.push({ t: +(now - start).toFixed(3), s }) },
-      chant(s: number) { chants.push({ t: +(now - start).toFixed(3), s }) },
-    }
-    const sc = new MatchSoundscape(plan, (t) => gameHeatAt(heat, t), sink)
-    advanceView(start)
-    sc.resync(start)
-    for (let f = 0; f <= dur * 60; f++) {
-      now = start + f / 60
-      advanceView(now)
-      sc.update(now, now, view, true, true)
-    }
-    const variantsByKey: Record<string, number> = {}
-    for (const [k, s] of Object.entries(man.sounds)) variantsByKey[k] = s.files.length
+    expect([...left]).toEqual([])
     mkdirSync(OUT, { recursive: true })
-    writeFileSync(join(OUT, 'plan.json'), JSON.stringify({ mix: MIX, start, dur, goalAt: goal ? goal.at - start : null, hits, crowd, ducks, chants, variantsByKey }, null, 1))
-    // consecutive hits of one sound never reuse the variant
-    const lastFile = new Map<string, string>()
-    for (const h of hits) {
-      expect(lastFile.get(h.key as string)).not.toBe(h.file)
-      lastFile.set(h.key as string, h.file as string)
-    }
-    expect(hits.length).toBeGreaterThan(60)
-    console.log(`sfx demo: ${hits.length} hits in ${dur} s from ${start.toFixed(0)} s (home goal at +${goal ? (goal.at - start).toFixed(1) : '-'} s)`)
-  }, 300_000) // sims up to a dozen games to find a home goal
+    writeFileSync(join(OUT, 'scenes.json'), JSON.stringify({ scenes, pregame: runningOrder('full', false, 7) }))
+  }, 900_000)
 })

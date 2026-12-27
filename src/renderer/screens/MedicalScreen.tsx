@@ -8,6 +8,7 @@ import { useState } from 'react'
 import type { MedicalView, MedicalRow } from '../../worker/protocol'
 import { PlayerLink } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
+import { StaffStars } from '../components/StaffStars'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { toast } from '../components/store'
@@ -147,7 +148,7 @@ function InjuryCard(props: {
           <span className="meter" style={{ flex: 1, height: 6, maxWidth: 120 }}>
             <span className="meter-fill" style={{ width: `${r.condition}%`, background: condColor(r.condition) }} />
           </span>
-          <span className="small muted">{r.condition}% fit</span>
+          <span className="small muted">Condition {r.condition}%</span>
         </div>
         {/* #157: LTIR lever — place a long-term injury on IR for cap relief. */}
         {(r.ltir || r.ltirEligible) && (
@@ -248,10 +249,8 @@ export function MedicalScreen(props: { teamId?: string } = {}): JSX.Element {
               <div style={{ fontWeight: 700 }}>{d.physioName}</div>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <div className="field-label">Rating</div>
-              <div style={{ fontWeight: 800, color: d.physioRating != null && d.physioRating >= 65 ? 'var(--success)' : d.physioRating != null && d.physioRating >= 45 ? 'var(--amber, #f59e0b)' : 'var(--danger)' }}>
-                {d.physioRating ?? '–'}
-              </div>
+              <div className="field-label">Ability</div>
+              <StaffStars rating={d.physioRating ?? 0} />
             </div>
           </div>
         )}

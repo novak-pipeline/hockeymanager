@@ -7,8 +7,8 @@
 //   npm run build:office -- --force            (redo every step)
 //
 // The art never enters git (CC0 props + the bake are ~40 MB). It lands in $OFFICE_LAB
-// (default K:/office-lab); the game reads $OFFICE_LAB/export at runtime and falls back to the
-// normal UI when it is missing. Needs Blender 5.1+ ($BLENDER) and Python 3 with Pillow + numpy
+// (default K:/office-lab): the room, baked by day and in the evening, in export-r5/, the item library in export/.
+// The game reads both at runtime and falls back to the normal UI when the room is missing. Needs Blender 5.1+ ($BLENDER) and Python 3 with Pillow + numpy
 // ($PYTHON, default `python`). Network: api.polyhaven.com only (public API, no account).
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -49,6 +49,8 @@ const STEPS = [
       '--webp-quality', opt('--webp-quality', '90'), '--probe-samples', opt('--probe-samples', '192'),
     ]),
   },
+  // small copies of the pictures for a door opened early; after every export (they carry the .glb's size)
+  { name: 'first', skipIf: null, run: () => py('first_look.py', [join(LAB, 'export-r5'), join(LAB, 'export')]) },
   // re-export the GLB from office_baked.blend without re-baking (the bake step already exports)
   { name: 'export', manual: true, skipIf: null, run: () => bl(join(LAB, 'office_baked.blend'), 'export_glb.py', ['--webp-quality', opt('--webp-quality', '90')]) },
 ]
@@ -66,7 +68,7 @@ function sh(cmd, argv) {
   }
   return out
 }
-const py = (script) => sh(PYTHON, ['-I', join(here, script)])
+const py = (script, argv = []) => sh(PYTHON, ['-I', join(here, script), ...argv])
 function bl(blend, script, extra) {
   if (!blender) throw new Error('Blender not found. Set BLENDER=/path/to/blender (5.1+).')
   const pre = blend ? ['-b', blend] : ['-b', '--factory-startup']
@@ -95,7 +97,7 @@ try {
   console.error(`\nbuild:office failed: ${e instanceof Error ? e.message : e}`)
   process.exit(1)
 }
-const glb = join(LAB, 'export/office.glb')
+const glb = join(LAB, 'export-r5/office.glb')
 if (existsSync(glb)) {
   const mb = statSync(glb).size / 1e6
   console.log(`\noffice.glb ${mb.toFixed(1)} MB${mb > 40 ? '  (OVER the 40 MB budget — lower --webp-quality or --res-scale)' : ''}`)

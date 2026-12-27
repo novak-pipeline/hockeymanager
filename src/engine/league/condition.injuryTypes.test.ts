@@ -40,26 +40,31 @@ describe('injury types and lengths', () => {
     }
   })
 
-  it('lengths read right: a charley horse is days, illness 1–3 games, MCL grades escalate', () => {
+  it('lengths read right: a charley horse is days, illness under a week, MCL grades escalate, a torn ACL ends the season', () => {
     const of = (re: RegExp): number[] => rolls.filter((r) => re.test(r.desc)).map((r) => r.games)
-    expect(Math.max(...of(/charley horse/))).toBeLessThanOrEqual(3)
-    for (const r of rolls.filter((x) => x.kind === 'illness')) expect(r.games).toBeLessThanOrEqual(3)
+    expect(Math.max(...of(/charley horse/))).toBeLessThanOrEqual(5)
+    for (const r of rolls.filter((x) => x.kind === 'illness')) expect(r.games).toBeLessThanOrEqual(5)
     const g1 = mean(of(/grade 1 MCL/)), g2 = mean(of(/grade 2 MCL/)), g3 = mean(of(/grade 3 MCL/))
-    expect(g1).toBeGreaterThanOrEqual(3)
+    expect(g1).toBeGreaterThanOrEqual(7)
     expect(g2).toBeGreaterThan(g1)
     expect(g3).toBeGreaterThan(g2)
-    expect(Math.min(...of(/broken finger/))).toBeGreaterThanOrEqual(10) // three weeks, at least
-    expect(Math.min(...of(/separated shoulder/))).toBeGreaterThanOrEqual(5)
+    expect(Math.min(...of(/broken finger/))).toBeGreaterThanOrEqual(21) // three weeks, at least
+    expect(Math.min(...of(/separated shoulder/))).toBeGreaterThanOrEqual(10)
+    expect(g3).toBeGreaterThanOrEqual(42)
+    expect(Math.min(...of(/torn ACL/))).toBeGreaterThanOrEqual(180)
   })
 
-  it('keeps the league mean absence where it was tuned (~4.5 games), concussions longest on average', () => {
+  it('the mean absence is a week and a half; concussions are longest on average; one in eight or so opens LTIR', () => {
     const m = mean(rolls.map((r) => r.games))
-    expect(m).toBeGreaterThan(4.2)
-    expect(m).toBeLessThan(4.9)
+    expect(m).toBeGreaterThan(9.5)
+    expect(m).toBeLessThan(12.5)
+    const long = rolls.filter((r) => r.games >= 24).length / rolls.length
+    expect(long).toBeGreaterThan(0.08)
+    expect(long).toBeLessThan(0.16)
     const byKind = (k: string): number => mean(rolls.filter((r) => r.kind === k).map((r) => r.games))
     expect(byKind('concussion')).toBeGreaterThan(byKind('lowerBody'))
     expect(byKind('concussion')).toBeGreaterThan(byKind('upperBody'))
-    expect(byKind('illness')).toBeLessThan(2)
+    expect(byKind('illness')).toBeLessThan(3)
   })
 
   it('a good physio still brings men back sooner than a poor one', () => {
@@ -86,16 +91,16 @@ describe('injury types and lengths', () => {
     expect(injuryNoun('knee-on-knee collision — sprained MCL')).toBe('a sprained MCL from a knee-on-knee hit')
   })
 
-  it('helped off the ice leans long: never a one-game knock, longer grades, inside the description\'s range', () => {
+  it('helped off the ice leans long: never a one-day knock, longer grades, inside the description\'s range', () => {
     for (const cause of ['hit', 'boards', 'block', 'tangle', 'nonContact', 'fight'] as const) {
       const serious = sample(4000, 21, undefined, cause, 'serious')
       const light = sample(4000, 21, undefined, cause, 'light')
       const plain = sample(4000, 21, undefined, cause)
       for (const r of serious) {
-        expect(r.games, r.desc).toBeGreaterThanOrEqual(2)
+        expect(r.games, r.desc).toBeGreaterThanOrEqual(4)
         const [lo, hi] = bounds(r.desc)
-        expect(r.games).toBeLessThanOrEqual(Math.max(hi, 2))
-        expect(r.games).toBeGreaterThanOrEqual(Math.min(lo, 2))
+        expect(r.games).toBeLessThanOrEqual(Math.max(hi, 4))
+        expect(r.games).toBeGreaterThanOrEqual(Math.min(lo, 4))
       }
       // a man who skated off on his own rolls exactly as an unseen injury does
       expect(light).toEqual(plain)

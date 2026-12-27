@@ -20,6 +20,8 @@ import type { CrestArt } from './clubArt/crest'
  *   - A pulled goalie is represented at the bench position; an extra attacker
  *     appears in the skater array.
  */
+import type { BodyBuild } from '../domain/bodyBuild'
+
 export interface RinkColors {
   home: number
   away: number
@@ -30,6 +32,12 @@ export interface RinkColors {
    */
   homeKit?: TeamKitArt
   awayKit?: TeamKitArt
+  /** The clubs' own colours, first to third (additive): what their fans wear. A club without an identity has no other way to say its second colour. */
+  homeClub?: readonly number[]
+  awayClub?: readonly number[]
+  /** The clubs' names (additive): the 3D building's scoreboard and ribbon shout the home club's after a goal. */
+  homeName?: string
+  awayName?: string
 }
 
 /** A side's sweater as the renderers draw it: resolved kit colours + the club crest. */
@@ -47,8 +55,15 @@ export interface PlayerLabel {
   lastName: string
   /** Jersey number — omitted when unavailable (e.g. quick-sim, tests). */
   number?: number
+  /** The captain's C or an alternate's A, sewn on the chest of his sweater. Omitted = none. */
+  letter?: 'C' | 'A'
   /** Which way he shoots (Player.handedness) — 3D mirrors right-handed skaters. Omitted = left. */
   handedness?: 'L' | 'R'
+  /** His size (Player.heightCm, weightKg): the 3D view draws him as tall and as broad. Omitted = a size of his own from his id. */
+  heightCm?: number
+  weightKg?: number
+  /** His skating, strength and height (domain/bodyBuild.ts): the 3D men skate by it. Omitted = a style from his id alone. */
+  build?: BodyBuild
 }
 
 /** Map from PlayerId → label data. Passed as an optional parameter to load(). */

@@ -306,3 +306,59 @@ describe('livingLedger — career integration', () => {
     expect(a.c.residueFlags).toEqual(b.c.residueFlags)
   })
 })
+
+describe('a man who has left the club', () => {
+  /** Shop him in the open, then move him to another club before he hears of it. */
+  const shopped = (): { career: Career; c: any; p: any; move: () => void } => {
+    const { career, c } = makeCareer()
+    const p = c.data.players.get(c.userTeam.roster[0])!
+    p.morale = 80
+    const move = (): void => {
+      c.userTeam.roster = c.userTeam.roster.filter((id: string) => id !== p.id)
+      c.data.teams.get(c.data.league.teams[1]).roster.push(p.id)
+      delete p.rightsTeamId
+    }
+    return { career, c, p, move }
+  }
+  const about = (c: any, p: any): any[] => c.interactions.filter((i: any) => i.playerId === p.id && i.status === 'open')
+
+  it('a shopped man who is still here comes to the office', () => {
+    const { c, p } = shopped()
+    c.recordWorldAction('shopped', p.id, 'open')
+    c.processLedgerReactions(c.currentDay + 5)
+    expect(about(c, p)).toHaveLength(1)
+  })
+
+  it('a shopped man who was traded does not: no visit, no leak, no agent', () => {
+    const { c, p, move } = shopped()
+    c.recordWorldAction('shopped', p.id, 'open')
+    move()
+    const before = c.news.length
+    c.processLedgerReactions(c.currentDay + 5)
+    expect(about(c, p)).toHaveLength(0)
+    expect(c.news.length).toBe(before)
+    expect(p.morale).toBe(80)
+  })
+
+  it('his open talk ends when he goes, and at no cost to him', () => {
+    const { c, p, move } = shopped()
+    c.recordWorldAction('shopped', p.id, 'open')
+    c.processLedgerReactions(c.currentDay + 5)
+    const morale = p.morale
+    c.closeDepartedTalks()
+    expect(about(c, p)).toHaveLength(1)
+    move()
+    c.closeDepartedTalks()
+    expect(about(c, p)).toHaveLength(0)
+    expect(p.morale).toBe(morale)
+  })
+
+  it('a save that already holds such a talk opens without it', () => {
+    const { career, c, p, move } = shopped()
+    c.recordWorldAction('shopped', p.id, 'open')
+    c.processLedgerReactions(c.currentDay + 5)
+    move()
+    const back = Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-12-27')))) as any
+    expect(about(back, p)).toHaveLength(0)
+  })
+})

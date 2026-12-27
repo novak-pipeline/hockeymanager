@@ -85,6 +85,20 @@ export const FIGHT_SHOT = { back: 22, minBack: 13, y: 6.2, ly: 4.4, fov: 26, mar
  */
 export const FIGHT_CLEAR = { ft: 9, hold: 1, topY: 6.3, arcs: [0, 12, -12, 24, -24, 36, -36], backs: [0, 4, 8], lifts: [0, 2.5, 5] } as const
 
+/** Half of a skating man with his arms out, and a little air beside him (ft). */
+const FIGHT_MAN_FT = 3.2
+/** The two are this near each other (ft) when the close picture holds them both whole, in the narrowest (16 : 9) match picture. */
+export const FIGHT_FITS_FT = 2 * (FIGHT_SHOT.back * Math.tan((FIGHT_SHOT.fov * Math.PI) / 360) * (16 / 9) - FIGHT_MAN_FT)
+const FIGHT_CLEAR_S = 0.6
+/**
+ * When the fight's close picture may come up (`tau` s after the drop, the men `gap` ft apart): not before both fit in it. Cut at a fixed
+ * 0.6 s it opened on the empty ice between two men still on their way to each other. Nor with a third man in front of one of them
+ * (`hidden`): for him it waits FIGHT_CLEAR_S past the square-up at the most (the first grab is never sooner than 0.9 s after it).
+ */
+export function fightCutNow(tau: number, gap: number, squareAt: number, separateAt: number, hidden: () => boolean = () => false): boolean {
+  return tau >= 0.6 && tau < separateAt && (tau >= squareAt + FIGHT_CLEAR_S || ((gap <= FIGHT_FITS_FT || tau >= squareAt) && !hidden()))
+}
+
 /** Where the fight lens stands relative to the side-on line: round its arc (deg), backed off and raised (ft). */
 export interface FightLens { arc: number; back: number; lift: number }
 
@@ -94,6 +108,56 @@ export function lensClearance(px: number, py: number, pz: number, bodies: Readon
   const dy = Math.max(0, py - FIGHT_CLEAR.topY)
   for (const b of bodies) best = Math.min(best, Math.hypot(b.x - px, b.z - pz, dy))
   return best
+}
+
+/** Half of a man in his pads and gloves, seen from anywhere (ft). */
+const FIGHT_HALF_FT = 1.7
+
+/** Would a third man stand in front of one of the two in the close picture, cut to now? `clearOf`: whom the lens keeps clear of when it is stood (the renderer adds where they are skating to). */
+export function fightHidden(a: { x: number; z: number }, b: { x: number; z: number }, bodies: ReadonlyArray<{ x: number; z: number }>, clearOf = bodies): boolean {
+  const { pose } = fightCloseUpPose(a.x, a.z, b.x, b.z, undefined, { bodies: clearOf })
+  return [a, b].some((m) => {
+    const dx = m.x - pose.px
+    const dz = m.z - pose.pz
+    const d = Math.hypot(dx, dz) || 1
+    return bodies.some((q) => {
+      const along = ((q.x - pose.px) * dx + (q.z - pose.pz) * dz) / d
+      const off = Math.abs((q.x - pose.px) * dz - (q.z - pose.pz) * dx) / d
+      // (his own half and the fighter's, which is narrower that near the lens)
+      return along > 1 && along < d - 1 && off < FIGHT_HALF_FT * (1 + along / d)
+    })
+  })
+}
+
+/** Square to the pair's line (ux, uz), pointing to the broadcast side (-z): what `side` +1 means in fightCloseUpPose. */
+export function fightNormal(ux: number, uz: number): { x: number; z: number } {
+  return -ux > 0 || (ux === 0 && uz > 0) ? { x: -uz, z: ux } : { x: uz, z: -ux }
+}
+
+/**
+ * The side that keeps the lens where it is when the pair turns. As they come round to stand one behind the other across the ice,
+ * the normal above turns over from one picture to the next: the same `side` was then the far side of them, and the camera flew
+ * through the fight to get there (seed 140, 187 s: an official's legs, empty ice, two bystanders, four seconds without the fight).
+ */
+export function fightSideKept(side: 1 | -1 | undefined, was: { x: number; z: number } | undefined, now: { x: number; z: number }): 1 | -1 | undefined {
+  return side && was && was.x * now.x + was.z * now.z < 0 ? (-side as 1 | -1) : side
+}
+
+/**
+ * The fight's lens goes round the pair no faster than this (deg/s): after them as they turn, and out of a man's way. Together with the
+ * slow drift that is under the 30 deg/s the play cameras may turn their eyes at. Unlimited, it was sent 86 deg round them in two seconds
+ * (seed 66, 683 s): the stand got there, the eyes came behind, and the two men were out of the picture for a second.
+ */
+export const FIGHT_TURN = { axis: 16, arc: 9 } as const
+
+/** The pair's line eased a step from `was` towards `to` (both unit), `k` of the way, at most `max` deg. */
+export function fightAxisStep(was: { x: number; z: number }, to: { x: number; z: number }, k: number, max: number): { x: number; z: number } {
+  // (it has no head or tail: towards whichever end is nearer)
+  const s = was.x * to.x + was.z * to.z < 0 ? -1 : 1
+  const by = Math.atan2((was.x * to.z - was.z * to.x) * s, (was.x * to.x + was.z * to.z) * s) * k
+  const lim = (max * Math.PI) / 180
+  const a = Math.max(-lim, Math.min(lim, by))
+  return { x: was.x * Math.cos(a) - was.z * Math.sin(a), z: was.x * Math.sin(a) + was.z * Math.cos(a) }
 }
 
 type FightPose = { px: number; py: number; pz: number; lx: number; ly: number; lz: number; fov: number }
@@ -124,9 +188,7 @@ export function fightCloseUpPose(
   const d = Math.hypot(ux, uz)
   if (d < 1e-3) { ux = 1; uz = 0 } else { ux /= d; uz /= d }
   // the perpendicular, signed so +1 looks from the broadcast side (−z)
-  let nx = uz
-  let nz = -ux
-  if (nz > 0 || (nz === 0 && nx > 0)) { nx = -nx; nz = -nz }
+  const { x: nx, z: nz } = fightNormal(ux, uz)
   const broadcast: 1 | -1 = 1
   const order: Array<1 | -1> = keep ? [keep, (-keep) as 1 | -1] : [broadcast, -broadcast as 1 | -1]
   const S = FIGHT_SHOT
@@ -172,15 +234,16 @@ export function fightCloseUpPose(
     const P = opts.prefer
     if (P && keep && tryLens(keep, S.back + P.back, P.arc, P.lift, FIGHT_CLEAR.ft - FIGHT_CLEAR.hold)) return best!
     best = null
-    const prefArc = P?.arc ?? 0
-    const arcs = [...FIGHT_CLEAR.arcs].sort((a, b) => Math.abs(a - prefArc) - Math.abs(b - prefArc))
-    const backs = [...FIGHT_CLEAR.backs.map((b) => S.back + b), ...nearer]
+    // the smallest move from where it stands that clears them: a step round, back or up (it went all the way round its arc before it rose a foot)
+    const from = P ?? { arc: 0, back: 0, lift: 0 }
+    const stands = [...FIGHT_CLEAR.backs.map((b) => S.back + b), ...nearer]
+      .flatMap((back) => FIGHT_CLEAR.lifts.flatMap((lift) => FIGHT_CLEAR.arcs.map((arc) => ({
+        back, lift, arc,
+        move: Math.abs(arc - from.arc) / 12 + Math.abs(lift - from.lift) / 2.5 + (back < S.back ? 9 + (S.back - back) : Math.abs(back - S.back - from.back) / 4),
+      }))))
+      .sort((a, b) => a.move - b.move)
     for (const side of order) {
-      for (const lift of FIGHT_CLEAR.lifts) {
-        for (const back of backs) {
-          for (const arc of arcs) if (tryLens(side, back, arc, lift)) return best!
-        }
-      }
+      for (const L of stands) if (tryLens(side, L.back, L.arc, L.lift)) return best!
       // the side it is on has no clear lens: the least crowded one there (it never swings round mid-fight)
       if (keep && best) break
     }

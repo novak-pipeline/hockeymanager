@@ -304,7 +304,7 @@ export function findTurningPoint(
         : `${g.scorerName} won it for them in overtime. You leave with one point.`
       : best === gwgIndex && scoringSideDiff === 0
         ? ours
-          ? `${g.scorerName}'s go-ahead goal ${where} broke the ${u}–${t} tie — the goal that won it.`
+          ? `${g.scorerName}'s go-ahead goal ${where} broke the ${u}–${t} tie, and they never drew level again.`
           : `${g.scorerName} broke the ${u}–${t} tie ${where}, and you never got it back.`
         : scoringSideDiff === 0
           ? ours

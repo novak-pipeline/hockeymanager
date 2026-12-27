@@ -34,6 +34,7 @@ import type {
   PassKind,
   DekeKind,
   SaveWith,
+  StickMove,
   ShotSpot,
   ShotOrigin,
   ShotType,
@@ -87,6 +88,7 @@ import {
   speedOf,
   stepBody,
   stepPuck,
+  turnRate,
   type Body,
   type PuckContact,
   type Contact,
@@ -95,15 +97,19 @@ import {
 } from './physics'
 import { planScrum, scrumCmds, type ScrumPlan } from './scrum'
 import { SHOT_SPOT, arcZ, freezeK, pickSpot, reboundSurface, saveWithFor, spotHeight, spotSide } from './shotSpot'
-import { BLUE_X, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, distToBoards, routeRoundNet } from './rink'
+import { BLUE_X, CREASE_R, DOT_EZ_X, DOT_NZ_X, DOT_Y, GOAL_X, HALF_X, HALF_Y, NET_HALF_W, boardsClamp, creasePush, distToBoards, netPush, routeRoundCrease, routeRoundNet } from './rink'
+import { GOALIE_BEAT, bearing, opened } from './goalieBeat'
+import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
+import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
-import { DANGER, FACE_PLAY, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { carryToBackhand, swayCarriedPuck } from './puckSway'
+import { LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { ACTION_FLOOR, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
+import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
 import { LEVEL, levelDefOffset, levelOffset, rDef, rLevel, type CarrierAction, type Side, type World } from './world'
@@ -184,6 +190,42 @@ const DOWN_S = { knockdown: ACTION_FLOOR.contact.knockdown, pinned: ACTION_FLOOR
 /** Finish from a sharp angle (Match logic 4d): x1 up to `fromDeg` off the net's line, down to `minK` at `toDeg` and beyond. */
 export const SHARP_ANGLE = { on: true, fromDeg: 45, toDeg: 75, minK: 0.4 }
 export const SHOT_FACE = { sideRad: 1.3, turnCos: -0.17, maxS: 0.6 }
+/**
+ * Nobody carries the puck through his own crease (rink.ts creasePush; Max, 2026-12-25). `offFt`: how wide of the paint he skates round the
+ * front of it. `bodyFront` / `bodySide`: how near his hips may come, a blade's length off the front and past the post at the sides. `puckFt`: the
+ * puck's own clearance. `outV`: how fast a man who picked it up in there comes out (ft/s).
+ */
+export const OWN_CREASE = { on: true, offFt: 3.2, bodyFront: 2.2, bodySide: 1.2, puckFt: 0.3, outV: 12 }
+/** The delayed call: play goes on until the offenders control the puck (`on`), and the other goalie goes for an extra skater (`pull`).
+ * `controlS`: the foul itself often knocks the puck loose beside the man who did it, and his side had it a quarter second later; or a man
+ * going into a hit picks the puck up on the way (0 to 0.05 s before the foul). A touch, not control: it is whistled at once only if they had
+ * the puck this long before the foul, and not sooner than this after it. From then on any touch by them ends it, and so does a shot.
+ */
+export const DELAYED_CALL = { on: true, pull: true, controlS: 0.35 }
+/**
+ * THE STICK OF THE MAN ON HIM (Max, 2026-12-25; docs/handoff/defending.md). `tryMoving` / `tryStill`: chance a quarter second that a man in reach
+ * goes for it, times (`base` + his stick, 0..1). `winK`: how often it comes off, against the old scale (many more tries, about as many pucks
+ * won). `foul`: a try that missed is a foul this often for an ordinary man, and which. `beaten`: what a man who has been
+ * skated past is called for, at `beatenK` of the old rate. NHL: tripping 19%, hooking 11%, slashing 8% of 3.70 penalties a team-game.
+ */
+export const STICKS: {
+  on: boolean; tryMoving: number; tryStill: number; base: number; winK: number; liftFt: number; whackFt: number; whackV: number; whackShare: number; beatenK: number
+  beaten: string[]; foul: Record<StickMove, { p: number; main: string; mainShare: number; other: string }>
+} = {
+  on: true, tryMoving: 0.3, tryStill: 0.5, base: 0.5, winK: 0.5, liftFt: 4.6, whackFt: 5.5, whackV: 9, whackShare: 0.5, beatenK: 0.45,
+  beaten: ['hooking', 'hooking', 'tripping', 'holding', 'high-sticking', 'holding the stick', 'interference', 'cross-checking'],
+  foul: {
+    poke: { p: 0.009, main: 'tripping', mainShare: 0.9, other: 'high-sticking' },
+    lift: { p: 0.005, main: 'hooking', mainShare: 0.6, other: 'tripping' },
+    whack: { p: 0.011, main: 'slashing', mainShare: 1, other: 'slashing' },
+  },
+}
+/** A number 0..1 from a man and a moment: a choice that only the picture sees draws nothing from the game's own random numbers. */
+const hash01 = (id: string, t: number): number => {
+  let h = Math.round(t * 20) | 0
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296
+}
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
@@ -196,7 +238,7 @@ export const AGENT_TUNING = {
   // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
   // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
   // 0.78 -> 0.72 with SLOT_LOOK (brain.ts): good looks are shot, not passed back, so the mix is better (3.45 goals at 0.78, 48 games)
-  finishK: 0.72,
+  finishK: 0.75,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -216,7 +258,8 @@ export const AGENT_TUNING = {
   interceptGiveaway: 0.05,
   /** Base share of unblocked attempts that miss the net. */
   // 0.36 -> 0.34 with HOUSE_CLEAR (4c2): near half of the unblocked attempts missed (NHL 32%) to hold shots on goal down while there were too many attempts
-  missBase: 0.34,
+  // (0.34 until 2026-12-24: 38% of unblocked attempts missed the net, NHL 32% - docs/SHOT-REALISM.md)
+  missBase: 0.29,
   /** ... and how much more a man with a checker on him misses (x1 + this at full pressure). Match logic 6: 0.35 -> 0.8, the slot is shot from with men on him. 0.8 -> 1.1 with SLOT_LOOK: he lets it go as the checker arrives (35.5 -> 32.4 shots on goal, import scorecard). 1.1 -> 0.5 with HOUSE_CLEAR (4c2): the attempts went, so the aim comes back. */
   missPress: 0.5,
   /** Poke-check success scale (takeaways). */
@@ -251,6 +294,17 @@ export const AGENT_TUNING = {
   ppFinishK: 1.6
 }
 
+/**
+ * HOUSE_STICK (Max's reel, 2026-12-25: the feed from the half wall is tried "even if it gets broken up"): a pass aimed into the ground a team
+ * defends in front of its own net (`ft` of it, `halfW` off the middle) meets sticks that are down and waiting for it. Three in four got
+ * through a crowded slot, because every passer over 0.45 lifted it clean over any stick in his way. Now
+ *   - he gets it over them only as his hands allow (`saucerK` x his passing over 0.45, less `saucerMan` for each further man in the lane);
+ *   - a stick in the lane picks it off x`pickK` as often (at most `max`) and gets a piece x`touchK`, more the longer it is on its way
+ *     (from `reactLo` for one that is just off the blade to all of it after `reactS`);
+ *   - a body in the way (`bodyFt`) stops most of what the stick misses (`bodyTouch`).
+ * Picked off, it goes the other way; touched, it is a loose puck in front. At even strength; the kill has its own lane men.
+ */
+export const HOUSE_STICK = { on: true, ft: 45, halfW: 24, saucerK: 1.1, saucerMan: 0.15, pickK: 2, max: 0.6, touchK: 1.5, reactS: 0.35, reactLo: 0.4, bodyFt: 1.6, bodyTouch: 0.8 }
 /** The power play's finishing edge over the 5-on-5 xG surface (W3 S8: AGENT_TUNING.ppFinishK, tunable by the harness). */
 /**
  * Seconds from committing to a shot to the puck leaving the blade — a REAL sim
@@ -333,6 +387,18 @@ const POKE_RELOAD_S = ACTION_FLOOR.stick.poke.recover
 /** Chance a carrier holds up at the line when a mate is still offside. */
 const OFFSIDE_READ = 0.985
 /**
+ * EARLY_MATE (2026-12-25): a man coming at the line at speed (from `v0`, all of it at `v1` ft/s) cannot stop dead on it when a mate has gone in a
+ * step too early (over the line less than `lateS` ago): he holds up `read` of the time, more with his vision (`readK`). He used to
+ * hold up 98.5% of the time at any speed, and offsides were half the NHL's. A slow carrier, or a mate standing in there, is as before.
+ */
+export const EARLY_MATE = { on: true, v0: 12, v1: 20, lateS: 1.2, read: 0.05, readK: 0.25 }
+/**
+ * NO_TAG (2026-12-27): the puck is dumped or shot in with a man over the line ahead of it. He tags up; one who has just gone in early (EARLY_RUN)
+ * now and then does not (`p`, less the better he reads the game, `readK`): he goes after the puck and the linesman blows it `s0` to
+ * `s1` s later. Every man always tagged up.
+ */
+export const NO_TAG = { on: true, p: 0.65, readK: 0.6, s0: 0.5, s1: 1.2 }
+/**
  * The blue line is 1 ft wide (centred on BLUE_X) and belongs to the zone the
  * puck is in (rule 83.1): the puck enters a zone, or leaves it, only when it
  * has COMPLETELY crossed the line - its centre half a line plus a puck radius
@@ -356,10 +422,27 @@ const RETRY_S = 0.3
  * theirs whose predicted path enters the slot (within `slotFt` of his net and
  * `slotHalfW` of the middle) inside `withinS` s; he tracks the predicted puck
  * `leadS + leadReadS × read` s ahead (no further than `beyondS` past where it
- * enters the slot), instead of a lagged read of where it is.
+ * enters the slot), instead of a lagged read of where it is. `toMan` (GOALIE_SPOT): a pass to a man he can see is read
+ * to where it reaches HIM, whatever its path, `manLeadS + manReadS x read` s ahead, within `manFt` of the net;
+ * with the pass still on the blade he has already leaned `windK x read` of the way.
  */
-export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35 }
+export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35, toMan: 1, manS: 1.4, manLeadS: 0.55, manReadS: 0.5, manFt: 75, windK: 0.45 }
 export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, blockerDeg: 32, sd: 14, chestSd: 18, maxDeg: 40 }
+/**
+ * SECOND_SHOTS (docs/SHOT-REALISM.md, 2026-12-24): a team got 5.2 more attempts within 3 s of a save and 3.5 within 4.5 s of a
+ * block (NHL 3.0 and 1.9): the rebound lay in front and their man was first to half of them. What changed is the play:
+ * - `padDeg` / `padCtrlDeg` / `maxDeg`: a pad save is steered to the corner, further with better rebound control (REBOUND's own 6 / 30 / 40
+ *   sent it back out at the shooter).
+ * - `freeze*`: the goalie smothers it when somebody is there to jam at it (an attacker within `freezeFt` of the net) and plays it on
+ *   when nobody is (x`freezeAlone`), where he used to hold on LESS the more bodies there were: 22 freezes a game, NHL 17.
+ * - `cover`: his chance, each substep, to cover a puck lying at his pads.
+ * - `tie*`: for `tieS` after a save or a block, within `tieNetFt` of the net, a man with a defender within `tieFt` has his stick tied up
+ *   with a chance `tieP` each time he goes for it, and is out of it for `tieHoldS`: the box-out in front.
+ * - `block*`: a blocked shot comes off the shins at an angle, wide of the man who shot it (it came straight back at him).
+ */
+export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.175, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
+/** A bench door nearer than this to a fight stays shut until the two are led off (ft; the others' ring starts at 20). */
+const BOUT_ROOM_FT = 20
 /** Two men who have hold of each other in a fight are never further apart than this (ft). */
 const BOUT_HOLD_FT = 5.4
 /** The goalie's chest never turns further than this off straight up the ice (cos of 65 degrees): the puck behind the net is a look over the shoulder. */
@@ -392,7 +475,7 @@ export const LOOSE_PICK = { base: 0.85, easyRel: 22, relScale: 70 }
  */
 export const SHOT_CONTEST = { on: true, inFt: 25, onFt: 6, fullFt: 3, k: 0.6, creaseFt: 14 }
 // 2026-12-13: accBase 36 -> 26, accSpan 16 -> 12, moveK 0.3 -> 0.6 (a pass across the slot beats his push: one-timers off it scored 10.9% -> 13.8%, he is 1.2 -> 1.4 ft off his spot at the release; with SHOT_CONTEST it holds goals in band).
-export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 1.15, movingGap: 0.12, movingFtS: 5, finishK: 0.74, vBase: 10, vSpan: 5, accBase: 26, accSpan: 12, tightFt: 10, depthTight: 1.9, depthBase: 2.9, depthPerFt: 0.1, depthMax: 5.2, dekeFinishFt: 4.5, dekeK: 1.8 }
+export const GOALIE_PLAY = { on: true, halfW: 1.9, openK: 4, moveK: 0.6, downK: 1.15, movingGap: 0.12, movingFtS: 5, finishK: 0.74, vBase: 13, vSpan: 5, accBase: 36, accSpan: 12, tightFt: 10, depthTight: 1.9, depthBase: 2.9, depthPerFt: 0.1, depthMax: 5.2, dekeFinishFt: 4.5, dekeK: 1.8 }
 
 /**
  * Line changes on the fly (2026-12-07, owner: "no breakaways from the whole
@@ -584,6 +667,8 @@ interface DelayedPenalty {
   drawnBy: Body | null
   /** He was tripped: when, where, how fast (PenaltyEvent.fell). */
   fell?: { playT: number; pos: XY; vel: XY }
+  /** The foul itself (PenaltyEvent.fouled). */
+  fouled?: { playT: number; pos: XY; vel: XY }
 }
 
 /** What carries over from period to period of one agent game (W3 S3). */
@@ -712,10 +797,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let pending: { dot: XY; zone: 'offensive' | 'defensive' | 'neutral'; since: number; zoneFor: Side | null } | null = null
   let celebration = null as { scorer: Body; side: Side; flyAt: number; tapAt: number; until: number } | null
   let delayed: DelayedPenalty | null = null
+  /** When the arm went up (-1 = no call coming). */
+  let delayFrom = -1
   const touches: { b: Body; side: Side; t: number }[] = []
   let poke: { by: Body; from: Body; side: Side; t: number } | null = null
   let fumble: { by: Body; side: Side; t: number } | null = null
   let lastSaveAt = -99
+  let lastBlockAt = -99
   let boardPinSince = -1
   const lastShift = new Map<Side, number>([[H, 0], [A, 0]])
   const lastClock = new Map<Side, number>([[H, 0], [A, 0]])
@@ -726,6 +814,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // zone. It enters when it crosses the line and stays in until it COMPLETELY
   // leaves (over the line's far edge), so a puck riding the line is not a new
   // entry every substep. Re-read from the puck after every whistle.
+  const overAt = new Map<Body, number>()
+  /** NO_TAG: when the linesman blows the delayed offside. */
+  let noTagAt = Infinity
   const zoneIn = new Map<Side, boolean>()
   let zoneKnown = false
   // The side that last PROPELLED the puck: a carrier, passer or shooter, and
@@ -780,6 +871,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const netPairs: { d: Body; f: Body; side: Side; dWins: boolean; until: number; fx: number; fy: number; ux: number; uy: number }[] = []
   const setAct = (b: Body, act: ActName, dur: number): void => {
     acts.set(b, { act, from: now, until: now + Math.max(0, dur) })
+    b.down = act === 'down'
   }
   const actOf = (b: Body): { act: ActName; from: number; until: number } | null => {
     const a = acts.get(b)
@@ -801,13 +893,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
   /** FACE_PLAY hard rule for shots (owner: "should never be able to shoot if they're facing backwards"): is his body open to
    * the net - chest within 90 deg of the line to it, or within `shotBackRad` with the net on his backhand side. */
-  const openToNet = (c: Body, s: Side): boolean => {
+  const openToNet = (c: Body, s: Side): boolean => openAt(c, s, 0) && (!FACE_PLAY.spin || openAt(c, s, FACE_PLAY.spinS))
+  /** ... and still is `ahead` s on at the rate he is turning (`FACE_PLAY.spin`): a man spinning through the net's line does not shoot in passing. */
+  const openAt = (c: Body, s: Side, ahead: number): boolean => {
     const tx = s.a * GOAL_X - c.x
     const ty = -c.y
     const L = Math.max(Math.hypot(tx, ty), 0.1)
-    const off = Math.acos(clamp((c.hx * tx + c.hy * ty) / L, -1, 1))
+    const h = Math.atan2(c.hy, c.hx) + c.w * ahead
+    const hx = Math.cos(h)
+    const hy = Math.sin(h)
+    const off = Math.acos(clamp((hx * tx + hy * ty) / L, -1, 1))
     if (off <= Math.PI / 2) return true
-    const leftSide = c.hy * tx - c.hx * ty > 0
+    const leftSide = hy * tx - hx * ty > 0
     const fore = (c.player.handedness === 'R') !== leftSide
     return !fore && off <= FACE_PLAY.shotBackRad
   }
@@ -872,16 +969,25 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // Deployment / strength / line changes
   // -------------------------------------------------------------------------
   const goalieAtBench = new Set<TeamSim>()
+  /** goalieSpot.ts: the spot each goalie has pushed to and holds. */
+  /** Out of his net to play a puck (goaliePuck.ts). */
+  const goalieOut = new Map<TeamSim, Out>()
+  /** The loose puck he has already made up his mind about. */
+  const goalieSaw = new Map<TeamSim, Flight>()
+  /** When he last stopped one himself: that puck is for his defenceman, he does not fall on it. */
+  const goalieStopAt = new Map<TeamSim, number>()
+  /** The puck's bearing from his net over the last second or so, and the feet he has pushed lately (goalieBeat.ts). */
+  const goalieTrail = new Map<TeamSim, { t: number; b: number }[]>()
+  const goalieWork = new Map<TeamSim, number>()
+  const goalieHold = new Map<TeamSim, { x: number; y: number; going: boolean }>()
   const desiredFor = (team: TeamSim, opp: TeamSim): { kind: DeployKind; count: number } => {
-    if (baseSkaters === 3) {
-      const adv = clamp(opp.penalties.length - team.penalties.length, 0, 1)
-      return { kind: 'ot', count: 3 + adv }
-    }
     // The extra attacker jumps on only once the goalie is at the bench door.
     const extra = team.pulled && goalieAtBench.has(team) ? 1 : 0
-    if (team.penalties.length > 0) return { kind: 'pk', count: clamp(5 - team.penalties.length + extra, 3, 6) }
-    if (opp.penalties.length > 0) return { kind: 'pp', count: clamp(5 + extra, 3, 6) }
-    return { kind: 'ev', count: clamp(5 + extra, 3, 6) }
+    if (baseSkaters === 3) {
+      const adv = clamp(opp.penalties.length - team.penalties.length, 0, 1)
+      return { kind: 'ot', count: 3 + adv + extra }
+    }
+    return { kind: team.shorthanded(opp) ? 'pk' : opp.shorthanded(team) ? 'pp' : 'ev', count: 5 - team.menShort() + extra }
   }
 
   const creditShift = (s: Side, upTo: number): void => {
@@ -1052,6 +1158,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (b === w.carrier) continue // he gets rid of it first
         if ((downUntil.get(b) ?? -1) > now) continue // gets up first
         if (inScrum(b) || withHurt(b)) continue // he has business at the net first (or with the man who is hurt)
+        // (a fight right by the door: nobody comes over the boards into it, the change waits until they are led off)
+        if (bout && Math.hypot(gate.x - bout.spot.x, gate.y - bout.spot.y) < BOUT_ROOM_FT) continue
         const dg = Math.hypot(b.x - gate.x, b.y - gate.y)
         // They've turned it over and are coming: a man still far from the
         // door stays on and plays (a change is abandoned, not completed into
@@ -1145,6 +1253,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
    * (a penalty whistle on the hit does not make him vanish mid-fall).
    */
   const downUntil = new Map<Body, number>()
+  /** The carrier whose puck stayed in at their line a substep ago (LINE_HOLD). */
+  let lineHeld = null as Body | null
   /** The scrum on now (scrum.ts): its men stay in it, and on the ice, until it breaks up. */
   let scrumOn = null as ScrumPlan<Body> | null
   /** The man hurt now (injury.ts), from the moment he goes down until he is through the bench door. */
@@ -1206,8 +1316,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (tm) tm.lineChanges++
       ev({ t: T(), period, type: 'lineChange', team: s.sim.team.id, onIce: s.skaters.map((b) => b.player.id), onTheFly })
     }
-    s.shorthanded = s.sim.shorthanded()
-    s.powerPlay = !s.shorthanded && opp.sim.shorthanded()
+    s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+    s.powerPlay = opp.sim.shorthanded(s.sim)
   }
 
   /**
@@ -1263,8 +1373,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       creditShift(s, now)
       deploySide(s, true, true)
     }
-    s.shorthanded = s.sim.shorthanded()
-    s.powerPlay = !s.shorthanded && oppOf(s).sim.shorthanded()
+    s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+    s.powerPlay = oppOf(s).sim.shorthanded(s.sim)
   }
 
   const syncStrength = (): void => {
@@ -1285,14 +1395,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
     }
     for (const s of sides) {
-      s.shorthanded = s.sim.shorthanded()
-      s.powerPlay = !s.shorthanded && oppOf(s).sim.shorthanded()
+      s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+      s.powerPlay = oppOf(s).sim.shorthanded(s.sim)
       s.pulled = s.sim.pulled
     }
   }
 
   const updatePull = (s: Side): void => {
     const t = s.sim
+    // A call coming against the others: nothing they do with the puck counts, so his goalie goes for a sixth skater, once his side has it.
+    if (DELAYED_CALL.on && DELAYED_CALL.pull && delayed && delayed.side !== s && pending === null && !celebration && deadAt === null) {
+      if (!t.pulled && w.control === s) {
+        t.pulled = true
+        if (tm) tm.dbg['delay:pulls'] = (tm.dbg['delay:pulls'] ?? 0) + 1
+      }
+      if (t.pulled) return
+    }
     if (period !== 3) {
       t.pulled = false
       return
@@ -1359,7 +1477,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (tm) tm.dbg['jaw'] = (tm.dbg['jaw'] ?? 0) + 1
       }
     }
-    ev({ t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) })
+    const whistle: GameEvent = { t: T(), period, type: 'whistle', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, reason, detail: penBy ? 'penalty' : detail, ...(who ? { team: who.sim.team.id } : {}), ...(scrum ? { scrum } : {}), ...(jaw ? { jaw } : {}) }
+    ev(whistle)
     const relined = atStop()
     if (tm && reason) tm.stoppages[reason]++
     deadAt = { x: puck.x, y: puck.y }
@@ -1380,7 +1499,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // THE CODE: somebody answers for the dirty hit at this whistle.
     const answered = settleTheCode()
     if (!answered && !boutDue && !bout && !hurt) postWhistleScrum()
-    if (boutDue) startBout()
+    if (boutDue) {
+      // (the gloves are off: the shoving at the net is off with them, nobody is left holding thin air)
+      if (scrumOn) {
+        for (const q of scrumOn.men) acts.delete(q)
+        scrumOn = null
+        delete whistle.scrum
+        if (tm) tm.dbg['scrumFreeze'] = (tm.dbg['scrumFreeze'] ?? 1) - 1
+      }
+      startBout()
+    }
     // Tired lines change at the whistle (after a fight: when the fighters are led off, endBout).
     for (const s of sides) {
       if (bout) break
@@ -1439,8 +1567,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const out = new Map<Body, XY>()
     const a = s.a
     const tk = s.skaters[takerIdxOf(s.sim.unit)]
+    // (each man on his own side of the ice: `forwards[0]` is the boards' spot and `defence[0]` the one behind the centre, so the pairs
+    // swap from dot to dot - the left winger stood on the boards at both. His left is (hy, -hx) here: -y going +x.)
     const fwd = s.skaters.filter((b) => b !== tk && b.player.position !== 'D')
     const dmen = s.skaters.filter((b) => b !== tk && b.player.position === 'D')
+    if (dot.y * a > 0) {
+      if (fwd.length === 2) fwd.reverse()
+      if (dmen.length === 2) dmen.reverse()
+    }
     const put = (b: Body, p: XY): void => {
       const h = boardsClamp(p.x, p.y, 2.5)
       out.set(b, { x: h.x, y: h.y })
@@ -1609,7 +1743,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     } else if (play === 'quick-strike' && dx > 30) {
       at = { x: win.a * (GOAL_X - 12), y: p.dot.y * 0.4 }
     } else if (play === 'wheel' && wList.length > 0) {
-      target = wList[0]
+      // (the winger on the wall, whichever wing he is)
+      target = wList.sort((q, r) => Math.abs(spots.get(r)?.y ?? r.y) - Math.abs(spots.get(q)?.y ?? q.y))[0]
       at = spots.get(target) ?? { x: target.x, y: target.y }
     } else {
       target = dList.sort((q, r) => Math.hypot(q.x - p.dot.x, q.y - p.dot.y) - Math.hypot(r.x - p.dot.x, r.y - p.dot.y))[0] ?? wList[0] ?? null
@@ -1772,8 +1907,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       callOffside(s, false)
       return
     }
-    // Delayed penalty: the offending side touched it — whistle.
-    if (delayed && delayed.side === s) {
+    // Delayed penalty: the offending side has it — whistle (in the first moments after the foul the frame loop does it, DELAYED_CALL.controlS).
+    if (delayed && delayed.side === s && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) {
       stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
       return
     }
@@ -1802,17 +1937,24 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // Passing, dumping, shooting
   // -------------------------------------------------------------------------
   /** A stick in the passing lane that a good passer lifts the puck over (a saucer). */
+  /** HOUSE_STICK: the ground `s` defends in front of its own net. */
+  const inHouse = (at: XY, s: Side): boolean => Math.hypot(at.x + s.a * GOAL_X, at.y) < HOUSE_STICK.ft && Math.abs(at.y) < HOUSE_STICK.halfW
   const saucerLane = (c: Body, s: Side, at: XY): boolean => {
     if (r01(c.player.ratings.technical.passing) <= 0.45) return false
     const dx = at.x - puck.x
     const dy = at.y - puck.y
     const L = Math.max(Math.hypot(dx, dy), 0.1)
+    let men = 0
     for (const o of oppOf(s).skaters) {
       const t0 = ((o.x - puck.x) * dx + (o.y - puck.y) * dy) / (L * L)
       if (t0 < 0.15 || t0 > 0.85) continue
-      if (Math.hypot(o.x - (puck.x + dx * t0), o.y - (puck.y + dy * t0)) < 3) return true
+      if (Math.hypot(o.x - (puck.x + dx * t0), o.y - (puck.y + dy * t0)) < 3) men++
     }
-    return false
+    if (men === 0) return false
+    // HOUSE_STICK: into the slot they defend he gets it over them only as his hands allow
+    if (!HOUSE_STICK.on || oppOf(s).shorthanded || !inHouse(at, oppOf(s))) return true
+    const p = HOUSE_STICK.saucerK * (r01(c.player.ratings.technical.passing) - 0.45) - HOUSE_STICK.saucerMan * (men - 1)
+    return stableDraw(now, (c.player.id as string) + ':saucer') < p
   }
   const release = (c: Body, s: Side, at: XY, speed: number, liftIn: number, kind: 'pass' | 'dump', to?: Body, oneTimer = false, planned?: PassKind): void => {
     let lift = liftIn
@@ -1898,7 +2040,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (c.player.position === 'D' && to.player.position === 'D' && Math.abs(dx) < 15 && Math.abs(dy) > 15) return 'dToD'
     if (lifted) return 'saucer'
     if (L > 70 && dx > 30) return 'stretch'
-    if (dx < -3 && L < 20) return 'drop'
+    if (dx < -3 && L < 20 && realDrop(c, to, at, s.a)) return 'drop'
     return 'tape'
   }
 
@@ -1906,6 +2048,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const goalieIdeal = (s: Side, x: number, y: number): XY => {
     const own = -s.a
     const gx = own * GOAL_X
+    if (GOALIE_SPOT.on) {
+      const c = puck.carrier
+      const rush = c && oppOf(s).skaters.includes(c) ? clamp((c.vx * own - 10) / 10, 0, 1) : 0
+      return goalieSpot(own, x, y, rush, r01(s.goalie.player.ratings.goalie?.positioningG ?? s.goalie.player.composites.goaltending), s.goalie)
+    }
     if (x * own > GOAL_X - 0.5) return { x: gx - own * 0.9, y: y >= 0 ? NET_HALF_W - 0.4 : -(NET_HALF_W - 0.4) }
     const dx = x - gx
     const dy = y
@@ -1919,6 +2066,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   }
 
   const shoot = (c: Body, s: Side, oneTimer: boolean, beatGoalie = false, windupS?: number): void => {
+    // (the arm is up against his own side: they had the puck, so it is dead)
+    if (delayed && delayed.side === s) {
+      stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
+      return
+    }
     const opp = oppOf(s)
     const a = s.a
     const from = { x: puck.x, y: puck.y }
@@ -2177,6 +2329,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (tm && cd < SHOT_CONTEST.onFt) tm.dbg['shotContested'] = (tm.dbg['shotContested'] ?? 0) + 1
         }
         if (tipper) eff *= 1.4
+        // in the right place and still beaten: what opened him (goalieBeat.ts)
+        let room = Infinity
+        for (const o of opp.skaters) if (o.stun <= 0) room = Math.min(room, Math.hypot(o.x - c.x, o.y - c.y))
+        const b1 = bearing(a, shotFrom.x, shotFrom.y)
+        let swing = 0
+        for (const q of goalieTrail.get(opp.sim) ?? []) swing = Math.max(swing, (Math.abs(q.b - b1) * 180) / Math.PI)
+        const op = opened({ swing, push: gLat, screens: screen, tipped: !!tipper, work: goalieWork.get(opp.sim) ?? 0, room, dist, short: s.powerPlay })
+        if (!opp.pulled) {
+          eff *= op.k
+          if (tm) for (const [k, v] of Object.entries(op)) tm.dbg['open:' + k] = (tm.dbg['open:' + k] ?? 0) + v
+        }
         if (beatGoalie && GP.on) eff *= GP.dekeK // he went with the fake: the finish is into the side he left
         if (beatGoalie && !GP.on) eff *= DEKE.beatG // he bit on the deke: the net is open (GOALIE_PLAY: the geometry says so)
         if (slap) eff *= 1.05
@@ -2205,17 +2368,19 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (goal) {
           const r = rng.next()
           const noDaylight = opn.lo + opn.hi < opn.total * 0.06
+          // (between his legs: more of them while he is pushing)
+          const five = 0.12 + (GOALIE_BEAT.on ? GOALIE_BEAT.fiveHole * Math.min(1, op.push / GOALIE_BEAT.pushK) : 0)
           if (opp.pulled) yGoal = (r * 2 - 1) * 1.6
           else if (noDaylight) {
             // no daylight either side of him: it beats him clean, just inside a post (or through him)
             const sideY = gOnLine > 0 ? -1 : 1
-            yGoal = r < 0.12 ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
+            yGoal = r < five ? clamp(gOnLine, -1.2, 1.2) : (r < 0.75 ? sideY : -sideY) * (NET_HALF_W - 0.5 - r * 0.5)
           } else yGoal = (opn.hi * (0.7 + r * 0.6) > opn.lo ? opn.yHi : opn.yLo) + (r - 0.5) * 0.4
           yGoal = clamp(yGoal, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
           // (Match logic 3: a goalie on the move ends his push where he is going; a goal picked near that spot goes in
           // behind him, on the side he left. With the quicker skating, one goal in four read "through his middle" -
           // moving goals where he arrived on the puck's line. The five-hole picked above stays one.)
-          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < 0.12) && Math.abs(g.vy) > 2) {
+          if (GOALIE_PLAY.on && !opp.pulled && !(noDaylight && r < five) && Math.abs(g.vy) > 2) {
             const tF = Math.hypot(netX - shotFrom.x, shotFrom.y) / Math.max(speed, 40)
             const gPred = gOnLine + clamp(g.vy * (tF + 0.15), -4, 4)
             if (Math.abs(yGoal - gPred) < 0.9) yGoal = clamp(gPred - Math.sign(g.vy) * 1.6, -NET_HALF_W + 0.4, NET_HALF_W - 0.4)
@@ -2224,7 +2389,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             : beatGoalie ? 'deked'
             : tipped ? 'tipped'
             : onRebound && gDown ? 'downAndOut'
-            : gap >= GP.movingGap || (gLat >= GP.movingFtS && gap > 0.03) ? 'moving'
+            : gap >= GP.movingGap || (gLat >= GP.movingFtS && gap > 0.03) || op.cross + op.push > Math.max(0.3, op.screen) ? 'moving'
             : screen > 0 ? 'screened'
             : 'cleanBeat'
           beat = { how, side: yGoal >= gOnLine ? 1 : -1, goalieOffFt: Math.round(err * 10) / 10, y: Math.round((yGoal / HALF_Y) * 1000) / 1000 }
@@ -2233,7 +2398,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           const r = rng.next()
           const reach = GP.halfW * (0.25 + 0.75 * r)
           const sgn = Math.abs(g.vy) > 2 ? Math.sign(g.vy) * (r < 0.8 ? 1 : -1) : rng.chance(0.5) ? 1 : -1
-          saveAt = { x: g.x, y: g.y + sgn * reach * (gFwd > 3 ? 1 : 0.4) }
+          if (GOALIE_SPOT.on) {
+            // (across the shot's line and out in front of him, where a glove or a pad is: not in the middle of his body)
+            const L = Math.max(Math.hypot(shotFrom.x - g.x, shotFrom.y - g.y), 0.1), fx = (shotFrom.x - g.x) / L, fy = (shotFrom.y - g.y) / L
+            const k = sgn * reach * (gFwd > 3 ? 1 : 0.4) * (fx < 0 ? -1 : 1), out = Math.min(GOALIE_SPOT.front, L * 0.4)
+            saveAt = { x: g.x + fx * out - fy * k, y: g.y + fy * out + fx * k }
+          } else saveAt = { x: g.x, y: g.y + sgn * reach * (gFwd > 3 ? 1 : 0.4) }
         }
         at = goal
           // (a tip goes in on the line from the tip, W3 S6: from the shooter's
@@ -2364,6 +2534,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       V = sp.speed ?? 60
       vx = -nx * V
       vy = -ny * V
+    } else if (GOALIE_SPOT.on) {
+      // (the pad or the hand that is out there squares to the puck coming at it, not his middle to the shooter: a shot from
+      // close in to his side glanced off at nearly its own speed)
+      nx = -vx / V
+      ny = -vy / V
     }
     const u = rng.next()
     // (WORK-QUEUE W: the save type follows the height - glove and chest drop it in front, the blocker steers it wide, a pad or the stick kicks it out)
@@ -2374,9 +2549,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       ? rng.normal(0, REBOUND.chestSd)
       : surface === 'blocker'
         ? REBOUND.blockerDeg + rng.normal(0, REBOUND.sd)
-        : REBOUND.padDeg + rc * REBOUND.padCtrlDeg + rng.normal(0, REBOUND.sd * (1.3 - rc * 0.6))
+        : (SECOND_SHOTS.on ? SECOND_SHOTS.padDeg + rc * SECOND_SHOTS.padCtrlDeg : REBOUND.padDeg + rc * REBOUND.padCtrlDeg) + rng.normal(0, REBOUND.sd * (1.3 - rc * 0.6))
     // (a reflection turns the puck twice the face's angle: past 40° it would kick back at the goal line)
-    const th = (clamp(deg, -15, REBOUND.maxDeg) * Math.PI) / 180
+    const th = (clamp(deg, -15, SECOND_SHOTS.on ? SECOND_SHOTS.maxDeg : REBOUND.maxDeg) * Math.PI) / 180
     // rotate the face normal by th, the sense that turns it toward `away` (in y)
     const c0 = Math.cos(th)
     const s0 = Math.sin(th)
@@ -2429,7 +2604,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const dive = Math.hypot(sp.blocker.x - sp.from.x, sp.blocker.y - sp.from.y) >= NEAR_MISS.diveFt && speedOf(sp.blocker) >= NEAR_MISS.diveV
       ev({ t: T(), period, type: 'blockedShot', shooter: sp.shooter.player.id, blocker: sp.blocker.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(dive ? { dive: true } : {}) })
       if (tm) tm.blocked++
-      loosen(-a * rng.float(8, 26), rng.float(-14, 14), s, opp)
+      lastBlockAt = now
+      if (SECOND_SHOTS.on) {
+        const out = (rng.float(SECOND_SHOTS.blockDegLo, SECOND_SHOTS.blockDegHi) * Math.PI) / 180
+        const v = rng.float(SECOND_SHOTS.blockLo, SECOND_SHOTS.blockHi)
+        // (toward the boards he is nearer; from the middle, either way)
+        const sy = Math.abs(puck.y) > 6 ? Math.sign(puck.y) : rng.chance(0.5) ? 1 : -1
+        loosen(-a * Math.cos(out) * v, sy * Math.sin(out) * v, s, opp)
+      } else loosen(-a * rng.float(8, 26), rng.float(-14, 14), s, opp)
       maybeHurt(sp.blocker, 'block', sp.shooter)
       return
     }
@@ -2499,7 +2681,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         credited.push(...pickAssists(rng, s.sim.unit.skaters, sp.shooter.player.id))
       }
       for (const id of credited) stat(ctx, id).assists++
-      const strength = opp.pulled ? 'en' : s.powerPlay ? 'pp' : s.shorthanded ? 'sh' : 'ev'
+      // (a penalty that ran out within this very frame is over: the frame's own check comes after the shot)
+      for (const x of sides) if (x.sim.penalties.some((q) => q.expiresAt <= absBase + clock)) x.sim.penalties = x.sim.penalties.filter((q) => q.expiresAt > absBase + clock)
+      const strength = opp.pulled ? 'en' : opp.sim.shorthanded(s.sim) ? 'pp' : s.sim.shorthanded(opp.sim) ? 'sh' : 'ev'
       if (strength !== 'pp') {
         for (const b of s.skaters) stat(ctx, b.player.id).plusMinus += 1
         for (const b of opp.skaters) stat(ctx, b.player.id).plusMinus -= 1
@@ -2514,7 +2698,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         tm.stoppages.goal++
       }
       if (strength === 'pp') opp.sim.clearEarliestPenalty()
+      // A goal while the arm is up wipes out the minor being called. On a power play it ends the one being served instead, and the
+      // new one is called (rule 15.3).
+      if (delayed && tm) tm.dbg['delay:goals'] = (tm.dbg['delay:goals'] ?? 0) + 1
+      if (DELAYED_CALL.on && delayed && strength === 'pp' && !suddenDeath) assessDelayed()
       delayed = null
+      delayFrom = -1
       if (suddenDeath) {
         ended = true
         return
@@ -2535,7 +2724,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const rc = r01(g.player.ratings.goalie?.reboundControl ?? g.player.composites.goaltending)
     let traffic = 0
     for (const b of s.skaters) if (Math.hypot(b.x - a * GOAL_X, b.y) < 13) traffic++
-    const pFreeze0 = clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
+    let threat = false
+    for (const b of s.skaters) if (Math.hypot(b.x - a * GOAL_X, b.y) < SECOND_SHOTS.freezeFt) threat = true
+    const pFreeze0 = SECOND_SHOTS.on
+      ? clamp((SECOND_SHOTS.freezeBase + rc * SECOND_SHOTS.freezeRc + (sp.rebound ? 0.08 : 0)) * (threat ? 1 : SECOND_SHOTS.freezeAlone), 0.04, 0.5)
+      : clamp(0.17 + rc * 0.16 - traffic * 0.03 + (sp.rebound ? 0.08 : 0), 0.06, 0.5)
     // (WORK-QUEUE W: a glove save he catches, a pad save he kicks out - mean-preserving over the league's save mix)
     const pFreeze = SHOT_SPOT.on && sp.saveWith ? clamp(pFreeze0 * freezeK(sp.saveWith), 0.04, 0.85) : pFreeze0
     const freeze = rng.chance(pFreeze)
@@ -2574,24 +2767,59 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // -------------------------------------------------------------------------
   // Penalties
   // -------------------------------------------------------------------------
-  const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null): void => {
+  /** How readily this man fouls: his discipline, his team's aggression, the night (1 = an ordinary man). */
+  const foulLean = (d: Body, s: Side): number =>
+    (d.player.composites.penaltyProne / 50) * (1.4 - r01(d.player.ratings.mental.discipline) * 0.8) * sliderMult(s.tactics.aggressiveness, 0.6, 1.5) * (1 + (ctx.intensity ?? 0) * 0.3)
+  /** Down he goes (constraints.ts TRIP_FALL): the puck runs on ahead of him, he slides after it. */
+  const tripped = (c: Body, call: DelayedPenalty): void => {
+    call.fell = { playT: P(), pos: { x: c.x / HALF_X, y: c.y / HALF_Y }, vel: { x: Math.round(c.vx * 10) / 10, y: Math.round(c.vy * 10) / 10 } }
+    c.stun = Math.max(c.stun, TRIP_FALL.downS)
+    setAct(c, 'down', TRIP_FALL.downS)
+    downUntil.set(c, now + TRIP_FALL.downS)
+    loosen(c.vx * TRIP_FALL.puckK, c.vy * TRIP_FALL.puckK, null)
+    flight!.tried.set(c, now)
+    hitKey = true
+  }
+  /** The price of a stick foul (constraints.ts FOUL_COST): held up, off balance, and off the puck where the stick took it. */
+  const pays = (c: Body, infraction: string): void => {
+    const cost = FOUL_COST.kinds[infraction]
+    if (!FOUL_COST.on || !cost || c.stun > 0) return
+    c.stun = cost.s
+    setAct(c, 'stagger', cost.s)
+    heldBy.set(c, { until: now + cost.s, drag: cost.drag })
+    if (cost.puck !== undefined && w.carrier === c) {
+      loosen(c.vx * cost.puck, c.vy * cost.puck, null)
+      flight!.tried.set(c, now)
+    }
+    hitKey = true
+  }
+  const heldBy = new Map<Body, { until: number; drag: number }>()
+  const callPenalty = (offender: Body, s: Side, infraction: string, drawnBy: Body | null = null, atOnce = false): void => {
     if (delayed) return
-    // Delayed call: the offended side keeps the puck until the offenders touch it.
-    if (w.control && w.control !== s) {
-      delayed = { offender, side: s, infraction, drawnBy }
+    const b = drawnBy
+    const fouled = b ? { fouled: { playT: P(), pos: { x: b.x / HALF_X, y: b.y / HALF_Y }, vel: { x: Math.round(b.vx * 10) / 10, y: Math.round(b.vy * 10) / 10 } } } : {}
+    // Delayed call (rule 15.2): play goes on until the offenders have the puck under control. A puck nobody has stops nothing: the hit
+    // that knocked it loose used to be whistled in the same instant (33 of 45 fouls on a man with the puck, 2026-12-25).
+    if (!atOnce && (DELAYED_CALL.on ? w.control !== s || now - w.possSince < DELAYED_CALL.controlS - 1e-9 : w.control && w.control !== s)) {
+      delayed = { offender, side: s, infraction, drawnBy, ...fouled }
+      delayFrom = now
       if (tm) tm.delayedCalls++
+      if (b) pays(b, infraction)
       return
     }
-    delayed = { offender, side: s, infraction, drawnBy }
+    if (tm) tm.dbg['delay:none'] = (tm.dbg['delay:none'] ?? 0) + 1
+    delayed = { offender, side: s, infraction, drawnBy, ...fouled }
     stopPlay(dzDot(s, puck.y), 'defensive', s, 'penalty', 'penalty', s)
   }
   const assessDelayed = (): void => {
     const d = delayed!
     delayed = null
+    if (tm && delayFrom >= 0) tm.dbg['delay:s'] = (tm.dbg['delay:s'] ?? 0) + now - delayFrom
+    delayFrom = -1
     const absNow = absBase + clock
     d.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: d.offender.player.id })
     stat(ctx, d.offender.player.id).penaltyMinutes += 2
-    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}) })
+    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}), ...(d.fouled ? { fouled: d.fouled } : {}) })
     if (tm) {
       tm.penalties++
       tm.infractions[d.infraction] = (tm.infractions[d.infraction] ?? 0) + 1
@@ -2615,8 +2843,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     bindSide(s)
   }
   for (const s of sides) {
-    s.shorthanded = s.sim.shorthanded()
-    s.powerPlay = !s.shorthanded && oppOf(s).sim.shorthanded()
+    s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
+    s.powerPlay = oppOf(s).sim.shorthanded(s.sim)
     const spots = faceoffSpots(s, { x: 0, y: 0 })
     s.skaters.forEach((b) => {
       const sp = spots.get(b) ?? { x: -s.a * 20, y: 0 }
@@ -2734,16 +2962,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           const out = -s.a
           loosen(out * rng.float(4, 12) + c.vx * 0.2, (rng.chance(0.5) ? 1 : -1) * rng.float(6, 16), null, oppOf(s))
           flight!.tried.set(c, now)
+          if (GOALIE_PUCK.on) setAct(oppOf(s).goalie, 'poke', ACTION_FLOOR.stick.poke.commit)
         }
       } else if (!d.success) {
         // The defender reads it and takes it off him.
-        ev({ t: T(), period, type: 'pokeCheck', by: d.on.player.id, on: c.player.id, success: true, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
+        ev({ t: T(), period, type: 'pokeCheck', by: d.on.player.id, on: c.player.id, success: true, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, move: 'poke' })
         // (the scorer credits the takeaway by the defender's stick, as on a forced turnover: with
         // more moves tried - and tried on the weaker defenders - every failed one a takeaway took
         // the takeaway rating's correlation with takeaways from 0.3 to 0.23)
         const scD = 0.1 * rDef(d.on.player.ratings.defensive.stickChecking) + 0.9 * r01(d.on.player.composites.takeaway)
         if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now }
-        setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
+        // (already tied up with somebody, he takes it off him with his body: a poke cut the tie-up short of its floor, VT12)
+        if (!handsFull(d.on)) setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
         setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
         const ang = Math.atan2(c.y - d.on.y, c.x - d.on.x) + rng.float(-0.8, 0.8)
         loosen(Math.cos(ang) * rng.float(6, 12), Math.sin(ang) * rng.float(6, 12), null, oppOf(s))
@@ -2770,6 +3000,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     updatePull(A)
     if (!flight || flight.kind !== 'shot') syncStrength()
     w.t = now
+    w.left = period === 3 ? lengthSeconds - clock : undefined
     w.progress = (period - 1 + clock / lengthSeconds) / 3
 
     // Line changes on the fly: a tired/long shift goes when it's safe — the
@@ -2806,7 +3037,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // waits for one (the same rule the code answer keeps).
       const fw = (b: Body): number => 1 + b.player.composites.penaltyProne + (b.player.fighting ?? 0) * 0.5
       const pairs: [Body, Body][] = []
-      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !H.shorthanded && !A.shorthanded) {
+      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && H.sim.menShort() + A.sim.menShort() === 0) {
         for (const h of H.skaters) for (const a of A.skaters) if (!S10_DEV.fightNear || Math.hypot(h.x - a.x, h.y - a.y) <= HEAT_PLAY.codeNearFt) pairs.push([h, a])
       }
       if (fp && pairs.length > 0 && !hurt) {
@@ -2947,7 +3178,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               windup = null
             }
             if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
-          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !s.powerPlay && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.farFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane) {
+          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.holdFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane && stableDraw(windup.from, (c.player.id as string) + ':pull') < ZONE_PLAY.holdBase + ZONE_PLAY.holdK * r01(c.player.ratings.mental.composure)) {
             // ZONE_PLAY: they got into the lane while he loaded it - he pulls it down and plays on (a third of all attempts were blocked)
             if (tm) tm.dbg['shotPulled'] = (tm.dbg['shotPulled'] ?? 0) + 1
             setEnd('pulled')
@@ -2995,7 +3226,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             const fore = (c.player.handedness === 'R') !== leftSide
             const lim = fore ? FACE_PLAY.foreRad : FACE_PLAY.backRad
             if (off > lim) {
-              const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
+              const rate = turnRate(c)
               rs += Math.min(FACE_PLAY.maxTurnS, (off - lim) / Math.max(rate, 0.5))
               if (tm) tm.dbg['passTurn'] = (tm.dbg['passTurn'] ?? 0) + 1
             }
@@ -3032,7 +3263,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (FLOW_PLAY.on && FLOW_PLAY.faceShot) {
             const dN = Math.hypot(s.a * GOAL_X - c.x, c.y)
             const off = Math.acos(clamp((c.hx * (s.a * GOAL_X - c.x) - c.hy * c.y) / Math.max(dN, 1), -1, 1))
-            const rate = c.caps.yaw * (1 - 0.45 * clamp(speedOf(c) / c.caps.top, 0, 1))
+            const rate = turnRate(c)
             if (off > SHOT_FACE.sideRad) need = Math.max(need, Math.min(SHOT_FACE.maxS, (off - SHOT_FACE.sideRad) / Math.max(rate, 0.5)))
           }
           windup = { c, at: now + need, from: now, x: c.x, y: c.y }
@@ -3088,20 +3319,28 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // one skating with it only now and then (a stab at a moving puck is how
         // you get beaten).
         const stillC = speedOf(c) < AGENT_TUNING.pokeStillV
+        // (STICKS, Max 2026-12-25: "they're not really whacking at the stick or trying to poke it free, just floating near him": the man on
+        // him keeps his stick busy; what a good stick has over a poor one is mostly that it gets there)
         // A player with a good stick picks more moments to go for it.
         const sc = 0.1 * rDef(pk.player.ratings.defensive.stickChecking) + 0.9 * r01(pk.player.composites.takeaway)
-        if (!rng.chance((stillC ? AGENT_TUNING.pokeTryStill : AGENT_TUNING.pokeTry) * (0.1 + 2 * sc * sc * sc))) continue
+        if (!rng.chance(STICKS.on ? (stillC ? STICKS.tryStill : STICKS.tryMoving) * (STICKS.base + sc) : (stillC ? AGENT_TUNING.pokeTryStill : AGENT_TUNING.pokeTry) * (0.1 + 2 * sc * sc * sc))) continue
         pokeReady.set(pk, now + POKE_RELOAD_S * rng.float(0.8, 1.3))
         setAct(pk, 'poke', ACTION_FLOOR.stick.poke.commit)
         const pc = r01(c.player.composites.puckControl)
         const protect = (c.hx * (pk.x - c.x) + c.hy * (pk.y - c.y)) < 0 ? 0.6 : 1 // body between
         const still = stillC ? AGENT_TUNING.pokeStill : 1
-        const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK, 0.001, 0.6)
+        const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK * (STICKS.on ? STICKS.winK : 1), 0.001, 0.6)
         if (tm) tm.pokeAttempts++
         const won = rng.chance(pSucc)
         // (near misses: from behind a man alone - nobody else of ours goal-side of him - it is the breakaway stick-lift)
         const fromBehind = (pk.x - c.x) * w.control.a < 0 && !oppOf(w.control).skaters.some((o) => o !== pk && (o.x - c.x) * w.control!.a > 0)
-        ev({ t: T(), period, type: 'pokeCheck', by: pk.player.id, on: c.player.id, success: won, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(fromBehind ? { fromBehind: true } : {}) })
+        // what he does with it: under his stick from behind or beside him, a whack at the puck on a man who has stopped or is on the
+        // boards, else the poke
+        const dc = Math.hypot(pk.x - c.x, pk.y - c.y)
+        const inFront = (c.hx * (pk.x - c.x) + c.hy * (pk.y - c.y)) / Math.max(dc, 0.01) > 0.35
+        const move: StickMove = !inFront && dc < STICKS.liftFt ? 'lift'
+          : dc < STICKS.whackFt && (speedOf(c) < STICKS.whackV || distToBoards(c.x, c.y) < 5) && hash01(pk.player.id, now) < STICKS.whackShare ? 'whack' : 'poke'
+        ev({ t: T(), period, type: 'pokeCheck', by: pk.player.id, on: c.player.id, success: won, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(fromBehind ? { fromBehind: true } : {}), move })
         if (won) {
           const s = w.control
           const ang = Math.atan2(puck.y - pk.y, puck.x - pk.x) + rng.float(-0.8, 0.8)
@@ -3113,6 +3352,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (tm) tm.pokeSuccess++
           break
         }
+        // A stick that missed the puck now and then finds the man: his feet, his hands, his arms.
+        if (STICKS.on && !delayed) {
+          const foul = STICKS.foul[move]
+          if (rng.chance(foul.p * foulLean(pk, oppOf(w.control)))) {
+            callPenalty(pk, oppOf(w.control), rng.chance(foul.mainShare) ? foul.main : foul.other, c)
+            const call = delayed as DelayedPenalty | null
+            if (TRIP_FALL.on && call?.infraction === 'tripping') tripped(c, call)
+            break
+          }
+        }
       }
       // Stick fouls: beaten defenders reach — hook, trip, hold.
       if (w.carrier && w.control && !delayed) {
@@ -3123,23 +3372,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (dd > 6) continue
           const beaten = (c.x - d.x) * w.control.a > 1 && speedOf(c) > speedOf(d) + 2
           if (!beaten) continue
-          const prone = d.player.composites.penaltyProne / 50
-          const disc = 1.4 - r01(d.player.ratings.mental.discipline) * 0.8
-          const aggr = sliderMult(opp.tactics.aggressiveness, 0.6, 1.5) * (1 + (ctx.intensity ?? 0) * 0.3)
-          if (rng.chance(0.03 * AGENT_TUNING.stickFoulK * prone * disc * aggr)) {
-            const inf = rng.pick(['hooking', 'tripping', 'holding', 'slashing', 'hooking', 'tripping', 'high-sticking', 'holding the stick', 'interference', 'hooking', 'tripping', 'cross-checking'])
+          if (rng.chance(0.03 * AGENT_TUNING.stickFoulK * (STICKS.on ? STICKS.beatenK : 1) * foulLean(d, opp))) {
+            // (most trips and slashes come off the stick checks above)
+            const inf = rng.pick(STICKS.on ? STICKS.beaten : ['hooking', 'tripping', 'holding', 'slashing', 'hooking', 'tripping', 'high-sticking', 'holding the stick', 'interference', 'hooking', 'tripping', 'cross-checking'])
             callPenalty(d, opp, inf, c)
             const call = delayed as DelayedPenalty | null
             if (TRIP_FALL.on && inf === 'tripping' && call) {
-              // down he goes (constraints.ts TRIP_FALL): the puck runs on ahead of him, he slides after it
-              setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
-              call.fell = { playT: P(), pos: { x: c.x / HALF_X, y: c.y / HALF_Y }, vel: { x: Math.round(c.vx * 10) / 10, y: Math.round(c.vy * 10) / 10 } }
-              c.stun = Math.max(c.stun, TRIP_FALL.downS)
-              setAct(c, 'down', TRIP_FALL.downS)
-              downUntil.set(c, now + TRIP_FALL.downS)
-              loosen(c.vx * TRIP_FALL.puckK, c.vy * TRIP_FALL.puckK, null)
-              flight!.tried.set(c, now)
-              hitKey = true
+              if (!handsFull(d)) setAct(d, 'poke', ACTION_FLOOR.stick.poke.commit)
+              tripped(c, call)
             }
             break
           }
@@ -3271,6 +3511,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         cmdV: cc ? cc.speed : -1,
         cmdD: cc ? Math.hypot(cc.tx - c.x, cc.ty - c.y) : -1,
         cmdArrive: cc ? cc.arrive : false,
+        cmdX: cc ? cc.tx : c.x,
+        cmdY: cc ? cc.ty : c.y,
         held: w.t - w.possSince,
         oppD: nd,
         oppV: near ? speedOf(near) : 0,
@@ -3328,6 +3570,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           const wp = routeRoundNet(b.x, b.y, raw.tx, raw.ty, b.radius)
           if (wp) cmds.set(b, { ...raw, tx: wp.x, ty: wp.y, arrive: false })
         }
+      }
+    }
+    // Nobody carries the puck through his own crease: his line goes round the front of it.
+    if (OWN_CREASE.on && w.carrier && w.control && !pending) {
+      const c = w.carrier
+      const raw = cmds.get(c)
+      const sg = -w.control.a
+      if (raw && c !== w.control.goalie && c.x * sg > GOAL_X - 45) {
+        const out = creasePush(raw.tx, raw.ty, sg, OWN_CREASE.offFt, OWN_CREASE.offFt)
+        const to = out ?? { x: raw.tx, y: raw.ty }
+        const wp = routeRoundCrease(c.x, c.y, to.x, to.y, sg, CREASE_R + OWN_CREASE.offFt)
+        if (wp || out) cmds.set(c, { ...raw, tx: (wp ?? to).x, ty: (wp ?? to).y, arrive: false })
       }
     }
 
@@ -3415,6 +3669,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               ? { ...raw, tx: tx + sh.ox, ty: ty + sh.oy, speed: raw.speed * sh.sf }
               : raw
           stepBody(b, cmd, DT)
+          const held = heldBy.get(b)
+          if (held) {
+            const v = speedOf(b)
+            if (now >= held.until || v < 0.1) heldBy.delete(b)
+            else {
+              const k = Math.max(0, 1 - (held.drag * DT) / v)
+              b.vx *= k
+              b.vy *= k
+            }
+          }
           // NET_FRONT: in front of a net nobody slides sideways faster than a skate allows -
           // the part of his speed ACROSS his facing bleeds off (he has to turn to go that way)
           if (NET_FRONT.on && b.stun <= 0 && !bout && Math.abs(Math.abs(b.x) - (GOAL_X - 9)) < 10 && Math.abs(b.y) < 14) {
@@ -3454,6 +3718,22 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
       for (const b of all) constrainBody(b)
+      // His own crease is shut to the man with the puck: what is left of a line into it slides round it, and a man who took the puck in
+      // there is walked straight out.
+      if (OWN_CREASE.on && w.carrier && w.control && w.carrier !== w.control.goalie) {
+        const c = w.carrier
+        const p = creasePush(c.x, c.y, -w.control.a, OWN_CREASE.bodyFront, OWN_CREASE.bodySide)
+        if (p) {
+          const step = Math.min(p.d, OWN_CREASE.outV * DT)
+          c.x += p.nx * step
+          c.y += p.ny * step
+          const vn = c.vx * p.nx + c.vy * p.ny
+          if (vn < 0) {
+            c.vx -= vn * p.nx
+            c.vy -= vn * p.ny
+          }
+        }
+      }
       if (tm) tm.noteOverlap(all)
       // Contacts → hits (the physical game reads real collisions).
       for (const ct of contacts) {
@@ -3510,6 +3790,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // the period clock runs only in live play (stopped from the whistle to the drop)
       if (deadAt === null) clock += DT
       w.t = now
+      w.left = period === 3 ? lengthSeconds - clock : undefined
       // A keyframe at the contact (W3 S4, VT11): a check lands between two 4 Hz
       // frames, and the picture interpolated straight from the bodies' approach
       // to their recoil, so the two men were drawn feet apart at the moment
@@ -3518,6 +3799,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         hitKey = false
         if (now > lastFrameT + 1e-6) emitFrame()
       }
+      const against = (delayed as { side: Side } | null)?.side // (the compiler cannot see that the calls above set it)
+      if (against && !pending && deadAt === null && w.carrier && w.control === against && now - delayFrom >= DELAYED_CALL.controlS - 1e-9) stopPlay(dzDot(against, puck.y), 'defensive', against, 'penalty', 'penalty', against)
       if (deadAt !== null) continue
       if (k === SUBSTEPS - 1) battleTick()
       // The pass leaves the blade at the end of its release (constraints.ts).
@@ -3556,10 +3839,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (flight?.passEv) flight.passEv.releaseS = Math.round(late * 100) / 100
         }
       }
+      if (zoneKnown) watchLine()
       if (w.delayedOffside) {
         const ds = w.delayedOffside
         // over when the puck leaves the zone or every attacker has cleared it (tag-up)
         if (!zoneIn.get(ds) || !anyOffside(ds)) w.delayedOffside = null
+        else if (now >= noTagAt && deadAt === null) {
+          noTagAt = Infinity
+          callOffside(ds, false)
+          continue
+        }
       }
 
       // Puck.
@@ -3586,6 +3875,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           }
         }
         const bp = bladePoint(c, now, speedOf(c) < 6 ? 1.3 : 0.8)
+        const wasAt = { x: puck.x, y: puck.y }
         if (recv === c) {
           // Still arriving: it slides onto the blade at its own pace (never
           // slower than a soft pass), then sits there.
@@ -3600,6 +3890,47 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           puck.x = bp.x
           puck.y = bp.y
         }
+        // LINE_HOLD: his feet go over their line, the puck stays in at his stick's end while he digs in
+        let holding = false
+        if (LINE_HOLD.on && zoneKnown && !deke) {
+          const s = w.control!
+          const edge = BLUE_X - ZONE_EDGE_FT + 0.2
+          const adv = c.x * s.a
+          if (zoneIn.get(s) && c !== s.goalie && puck.x * s.a < edge && adv > BLUE_X - LINE_HOLD.reachFt && s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X) &&
+            stableDraw(w.carrierSince, (c.player.id as string) + ':hold') < LINE_HOLD.hold + LINE_HOLD.holdK * r01(c.player.ratings.technical.stickhandling)) {
+            puck.x = s.a * edge
+            holding = true
+            if (c.vx * s.a < 0) c.vx += s.a * Math.min(-c.vx * s.a, c.caps.brake * LINE_HOLD.brakeK * DT)
+          }
+        }
+        // (he lets it go over the line after all: it slides to his blade like a puck he takes, it jumped 7 ft to it)
+        if (!holding && lineHeld === c && recv !== c && Math.hypot(bp.x - wasAt.x, bp.y - wasAt.y) > 1) {
+          puck.x = wasAt.x
+          puck.y = wasAt.y
+          if (!recvGlide(c, bp, puck, DT, S10_DEV.glide)) recv = c
+        }
+        lineHeld = holding ? c : null
+        // (nor does the puck on his blade go in there, or in through the cage; one he found in there only comes out)
+        if (OWN_CREASE.on && c !== w.control!.goalie) {
+          const sg = -w.control!.a
+          const cage = netPush(puck.x, puck.y, sg, OWN_CREASE.puckFt)
+          if (cage) {
+            puck.x = cage.x
+            puck.y = cage.y
+          }
+          const p = creasePush(puck.x, puck.y, sg, OWN_CREASE.puckFt, OWN_CREASE.puckFt)
+          if (p) {
+            const q = creasePush(wasAt.x, wasAt.y, sg, OWN_CREASE.puckFt, OWN_CREASE.puckFt)
+            if (!q) {
+              puck.x = p.x
+              puck.y = p.y
+            } else if (p.d > q.d) {
+              const step = Math.min(q.d, OWN_CREASE.outV * DT)
+              puck.x = wasAt.x + q.nx * step
+              puck.y = wasAt.y + q.ny * step
+            }
+          }
+        }
         puck.vx = c.vx
         puck.vy = c.vy
         // Offside: the puck carried over the blue line with a teammate ahead of it.
@@ -3607,7 +3938,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // A carrier reads the line: with a mate still in the zone he stops the
         // puck short of it (edges dug in) rather than walking it in offside —
         // offside is a mistake (a mate who didn't get out), not a habit.
-        if (zoneKnown && !zoneIn.get(s) && puck.x * s.a >= BLUE_X + ZONE_EDGE_FT && anyOffside(s) && rng.chance(OFFSIDE_READ)) {
+        if (zoneKnown && !zoneIn.get(s) && puck.x * s.a >= BLUE_X + ZONE_EDGE_FT && anyOffside(s) && rng.chance(holdUp(s, c))) {
           const over = puck.x * s.a - (BLUE_X - 0.3)
           c.x -= s.a * over
           puck.x -= s.a * over
@@ -3663,7 +3994,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           // Shot over the glass from your own zone: delay of game.
           const fs0 = flight?.side
           if (fs0 && flight?.from && flight.releaseAdv < -BLUE_X && !delayed) {
-            callPenalty(flight.from, fs0, 'delay of game')
+            callPenalty(flight.from, fs0, 'delay of game', null, true)
             if (pending) continue
           }
           const dot = nearestDot({ x: puck.x, y: puck.y })
@@ -3962,6 +4293,25 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     return false
   }
 
+  /** EARLY_MATE: when each man went over their line ahead of the puck (one who was in there when the puck came out: long ago). */
+  function watchLine(): void {
+    for (const s of sides) {
+      const inside = zoneIn.get(s)
+      for (const b of s.skaters) {
+        if (b.x * s.a <= BLUE_X) overAt.delete(b)
+        else if (inside) overAt.set(b, -99)
+        else if (!overAt.has(b)) overAt.set(b, now)
+      }
+    }
+  }
+  /** EARLY_MATE: the chance he holds up at the line with a mate offside. */
+  function holdUp(s: Side, c: Body): number {
+    if (!EARLY_MATE.on) return OFFSIDE_READ
+    const fast = clamp((c.vx * s.a - EARLY_MATE.v0) / (EARLY_MATE.v1 - EARLY_MATE.v0), 0, 1)
+    if (fast <= 0 || s.skaters.some((b) => b !== c && b.x * s.a > BLUE_X + 1 && now - (overAt.get(b) ?? -99) > EARLY_MATE.lateS)) return OFFSIDE_READ
+    return OFFSIDE_READ + (EARLY_MATE.read + EARLY_MATE.readK * r01(c.player.ratings.mental.vision) - OFFSIDE_READ) * fast
+  }
+
   /**
    * W3 S6: a keyframe when the puck enters or leaves a zone, so the stream (and
    * the offside judge, VT18) sees every crossing - a carried puck that dips over
@@ -3998,6 +4348,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       return true
     }
     w.delayedOffside = s
+    noTagAt = Infinity
+    w.noTag = null
+    if (NO_TAG.on) for (const b of s.skaters) {
+      if (b.x * s.a <= BLUE_X + 1 || now - (overAt.get(b) ?? -99) > EARLY_MATE.lateS || !w.early?.has(b)) continue
+      const u = stableDraw(now, (b.player.id as string) + ':tag') / (NO_TAG.p * (1 - NO_TAG.readK * r01(b.player.ratings.mental.anticipation)))
+      const at = now + NO_TAG.s0 + (NO_TAG.s1 - NO_TAG.s0) * u
+      if (u < 1 && at < noTagAt) {
+        noTagAt = at
+        w.noTag = b
+      }
+    }
     if (tm) tm.delayedOffsides++
     return false
   }
@@ -4008,7 +4369,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (s.sim.pulled) continue
       const g = s.goalie
       if (Math.hypot(g.x - puck.x, g.y - puck.y) > 2.8) continue
-      if (!rng.chance(0.07)) continue
+      if (now - (goalieStopAt.get(s.sim) ?? -99) < 3) continue
+      if (!rng.chance(SECOND_SHOTS.on ? SECOND_SHOTS.cover : 0.07)) continue
       // An attacker's stick right there keeps it alive.
       const opp = oppOf(s)
       let jam = false
@@ -4388,6 +4750,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (v > (shotBorn ? PUCK_SPEED.shot : PUCK_SPEED.pass) + 0.5) tm.puck.overCap++
   }
 
+  /** HOUSE_STICK: a pass of theirs aimed into the ground `s` defends in front of its net. */
+  function houseFeed(f: Flight, s: Side): boolean {
+    return HOUSE_STICK.on && f.kind === 'pass' && f.side !== s && !s.shorthanded && !!f.passEv && inHouse({ x: f.passEv.b.x * HALF_X, y: f.passEv.b.y * HALF_Y }, s)
+  }
+
   function pickup(px0 = puck.x, py0 = puck.y): void {
     if (!flight) return
     const f = flight
@@ -4456,6 +4823,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       else if (f.kind === 'pass') {
         const read = (r01(b.player.ratings.mental.anticipation) + rDef(b.player.ratings.defensive.stickChecking)) / 2
         p = clamp((0.08 + read * 0.3) * dStick - Math.max(0, rel - 40) / 200, 0.02, 0.5)
+        if (houseFeed(f, s)) p = Math.min(p * HOUSE_STICK.pickK, HOUSE_STICK.max) * clamp((now - releasedAt) / HOUSE_STICK.reactS, HOUSE_STICK.reactLo, 1)
       } else {
         // Loose or dumped puck: speed makes it hard, hands make it easy; a
         // contested puck is a battle.
@@ -4472,6 +4840,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       }
       p *= reachF
+      // (SECOND_SHOTS: the second puck off a save or a block, with a defender on his hip - his stick is tied up)
+      if (SECOND_SHOTS.on && f.kind === 'loose' && now - Math.max(lastSaveAt, lastBlockAt) < SECOND_SHOTS.tieS && Math.hypot(s.a * GOAL_X - puck.x, puck.y) < SECOND_SHOTS.tieNetFt && (s === H ? A : H).skaters.some((o) => o.stun <= 0 && Math.hypot(o.x - b.x, o.y - b.y) < SECOND_SHOTS.tieFt) && rng.chance(SECOND_SHOTS.tieP)) {
+        f.tried.set(b, now + SECOND_SHOTS.tieHoldS)
+        continue
+      }
       if (rng.chance(p)) {
         f.untouched = false
         gainControl(b, s)
@@ -4480,7 +4853,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // Missed it clean (the puck went by the stick) — or got a piece of it
       // and it changes course; the closer the stick, the likelier a touch.
       // The intended receiver who bobbles it keeps it near him.
-      const touch = b === f.to ? 0.7 : d < 2.6 ? 0.45 : 0.15
+      const house = !mine && houseFeed(f, s)
+      const touch = b === f.to ? 0.7 : house && d < HOUSE_STICK.bodyFt ? HOUSE_STICK.bodyTouch : (d < 2.6 ? 0.45 : 0.15) * (house ? HOUSE_STICK.touchK : 1)
       if (!rng.chance(touch)) continue
       f.untouched = false
       if (PASS_PLAY.on && b === f.to) {
@@ -4504,6 +4878,53 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     void psp
   }
 
+  /** Where he skates to when he is out playing a puck, or null: he is in his net. */
+  function playsPuck(s: Side): XY | null {
+    const P = GOALIE_PUCK, g = s.goalie, own = -s.a, them = oppOf(s)
+    let o = goalieOut.get(s.sim) ?? null
+    const free = !deadAt && !w.carrier && puck.z <= 1 && !!flight && (flight.kind === 'loose' || flight.kind === 'dump') && now - lastSaveAt > 2.5
+    const theirs = (q: XY): number => Math.min(...them.skaters.map((b) => Math.max(0, Math.hypot(b.x - q.x, b.y - q.y) - 4) / Math.max(18, speedOf(b) + 4)))
+    if (!o) {
+      // (one look at a puck, once it is in his end: a dump, a rim, one that is going behind his net)
+      if (!free || !flight || goalieSaw.get(s.sim) === flight || puck.x * own < 30 || Math.hypot(puck.vx, puck.vy) < 14) return null
+      const pp = sharedPath(w), hands = r01(g.player.ratings.goalie?.puckHandlingG ?? 50)
+      o = goesOut(own, g, (t) => pathAt(pp, t), theirs, hands)
+      if (!o || (flight.kind !== 'dump' && o.at.x * own < GOAL_X)) return null
+      goalieSaw.set(s.sim, flight)
+      // (a poor puck handler leaves most of them)
+      if (stableDraw(now, g.player.id as string) > 0.35 + 0.65 * hands) return null
+      o.since = now
+      goalieOut.set(s.sim, o)
+      if (tm) tm.dbg['goalieOut'] = (tm.dbg['goalieOut'] ?? 0) + 1
+    }
+    if (o.phase === 'go') {
+      if (!free || theirs(puck) < P.giveUp || now - o.since > 3.2) o.phase = 'home'
+      else if (Math.hypot(puck.x - g.x, puck.y - g.y) < P.reach) {
+        goalieStopAt.set(s.sim, now)
+        // stopped dead on his stick for the man coming back; with theirs nearer, up the boards and away
+        const ours = Math.min(...s.skaters.map((b) => Math.hypot(b.x - puck.x, b.y - puck.y))), near = Math.min(...them.skaters.map((b) => Math.hypot(b.x - puck.x, b.y - puck.y)))
+        if (ours < near - 4) loosen(0, 0, null, s)
+        else {
+          const sy = Math.abs(puck.y) > 1 ? Math.sign(puck.y) : o.side
+          loosen(-own * 14, sy * 44, null, s)
+        }
+        setAct(g, 'poke', ACTION_FLOOR.stick.poke.commit)
+        o.phase = 'hold'
+        o.since = now
+        if (tm) tm.dbg['goalieStop'] = (tm.dbg['goalieStop'] ?? 0) + 1
+      } else {
+        const pp = sharedPath(w), q = pathAt(pp, 0.25)
+        if (Math.hypot(q.x - g.x, q.y - g.y) < 6) o.at = { x: Math.min(97.2, q.x * own) * own, y: q.y }
+      }
+    }
+    if (o.phase === 'hold' && now - o.since > P.hold) o.phase = 'home'
+    if (o.phase === 'hold') return { x: g.x, y: g.y }
+    const home = goalieIdeal(s, puck.x, puck.y)
+    if (o.phase === 'home' && g.x * own < GOAL_X + 0.5 && Math.hypot(home.x - g.x, home.y - g.y) < 2.5) { goalieOut.delete(s.sim); return null }
+    const side: 1 | -1 = o.phase === 'home' && Math.abs(g.y) > 1 ? (g.y > 0 ? 1 : -1) : o.side
+    return wayTo(own, g, o.phase === 'home' ? home : o.at, side)
+  }
+
   function stepGoalie(s: Side): void {
     const g = s.goalie
     if (s.sim.pulled) {
@@ -4522,6 +4943,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       return
     }
     goalieAtBench.delete(s.sim)
+    const trail = goalieTrail.get(s.sim) ?? []
+    if (!deadAt) trail.push({ t: now, b: bearing(-s.a, puck.x, puck.y) })
+    while (trail.length && now - trail[0]!.t > GOALIE_BEAT.crossS) trail.shift()
+    goalieTrail.set(s.sim, trail)
+    const pushed = deadAt ? 0 : speedOf(g)
+    goalieWork.set(s.sim, (goalieWork.get(s.sim) ?? 0) * Math.exp(-DT / GOALIE_BEAT.legsS) + (pushed > 3 ? pushed * DT : 0))
     // The goalie tracks a lagged read of the puck — a cross-ice pass leaves
     // him moving (and slower readers further behind the play).
     const gr = g.player.ratings.goalie
@@ -4536,7 +4963,21 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (S6_DEV.goalieRead && !deadAt && flight?.kind === 'pass' && flight.side === oppOf(s) && puck.z <= 1) {
       const own = -s.a * GOAL_X
       const pp = sharedPath(w)
+      const man = GOALIE_SPOT.on && GOALIE_READ.toMan ? flight.to : undefined
       let tCross = -1
+      if (man) {
+        // he reads it off the passer's blade: where it gets to the man it is for, and he goes there, not on past him with the puck
+        let best = 12, tm = -1
+        for (let t = 0; t <= GOALIE_READ.manS; t += 0.05) {
+          const q = pathAt(pp, t), m = Math.hypot(q.x - man.x - man.vx * t, q.y - man.y - man.vy * t)
+          if (m < best) { best = m; tm = t }
+        }
+        const own = -s.a * GOAL_X
+        if (tm >= 0) {
+          const q = pathAt(pp, Math.min(tm, GOALIE_READ.manLeadS + read * GOALIE_READ.manReadS))
+          if ((q.x - own) * s.a > 0 && Math.hypot(q.x - own, q.y) < GOALIE_READ.manFt) { px = q.x; py = q.y }
+        }
+      } else
       for (let t = 0; t <= GOALIE_READ.withinS; t += 0.05) {
         const q = pathAt(pp, t)
         if ((q.x - own) * s.a > 0 && Math.hypot(q.x - own, q.y) < GOALIE_READ.slotFt && Math.abs(q.y) < GOALIE_READ.slotHalfW) {
@@ -4550,6 +4991,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         py = q.y
       }
     }
+    // the pass is still on the passer's blade: he sees the shoulders open and leans that way, a good reader further
+    if (GOALIE_SPOT.on && GOALIE_READ.toMan && !deadAt && passWind && passWind.kind === 'pass' && passWind.to && passWind.s === oppOf(s) && puck.x * -s.a > GOAL_X - GOALIE_READ.manFt) {
+      const k = GOALIE_READ.windK * read
+      px += (passWind.to.x - px) * k
+      py += (passWind.to.y - py) * k
+    }
     const ideal0 = goalieIdeal(s, px, py)
     // He bit on a deke: he goes with the fake, out across his crease.
     const bit = bite !== null && bite.side === s && now < bite.until
@@ -4562,7 +5009,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const sh = GOALIE_PLAY.on && !saving && !deadAt && flight?.kind === 'shot' && flight.side === oppOf(s) && flight.shot && !flight.shot.via ? flight.shot : null
     if (sh && sh.outcome === 'save' && sh.saveAt) {
       const dyS = sh.saveAt.y - g.y
-      ideal = { x: g.x, y: Math.abs(dyS) > 0.8 ? sh.saveAt.y - Math.sign(dyS) * 0.8 : g.y }
+      const arm = GOALIE_SPOT.on ? GOALIE_SPOT.arm : 0.8
+      ideal = { x: g.x, y: Math.abs(dyS) > arm ? sh.saveAt.y - Math.sign(dyS) * arm : g.y }
     } else if (sh && sh.outcome === 'goal') {
       const fwd = (sh.at.x - sh.from.x) * -s.a
       const yLine = fwd > 0.5 ? sh.from.y + ((sh.at.y - sh.from.y) * ((g.x - sh.from.x) * -s.a)) / fwd : sh.at.y
@@ -4576,6 +5024,24 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // and stopping short of the one put him on the other)
       if (!fiveHole && Math.abs(ideal.y - sh.at.y) < 1) ideal = { x: g.x, y: sh.at.y - Math.sign(dyL || 1) * 1 }
     }
+    // He holds his ground until the play has left his spot, then goes there in one push (he does not drift after the puck).
+    if (GOALIE_SPOT.on && !saving && !bit && !sh) {
+      const h = goalieHold.get(s.sim) ?? { x: ideal.x, y: ideal.y, going: true }
+      const tol = GOALIE_SPOT.tol[0] + (GOALIE_SPOT.tol[1] - GOALIE_SPOT.tol[0]) * clamp((Math.hypot(-s.a * GOAL_X - px, py) - 25) / 60, 0, 1)
+      if (!h.going && Math.hypot(ideal.x - g.x, ideal.y - g.y) > tol) h.going = true
+      if (h.going) { h.x = ideal.x; h.y = ideal.y }
+      if (h.going && Math.hypot(h.x - g.x, h.y - g.y) < 0.12) h.going = false
+      goalieHold.set(s.sim, h)
+      ideal = h.going ? { x: h.x, y: h.y } : { x: g.x, y: g.y }
+    } else goalieHold.delete(s.sim)
+    const out0 = GOALIE_PUCK.on && !saving && !sh ? playsPuck(s) : null
+    if (out0) { ideal = out0; goalieHold.delete(s.sim) } else if (sh || saving) goalieOut.delete(s.sim)
+    // (a push across goes round the arc of his crease, not through it: the straight line left him a foot too deep on arrival)
+    if (GOALIE_SPOT.on && !out0 && !saving && !sh && Math.abs(ideal.y - g.y) > 1) {
+      // (out along the puck's own line, or being further out takes him off it)
+      const k = 1 + Math.min(0.9, GOALIE_SPOT.round * (Math.abs(ideal.y - g.y) - 1)) / Math.max(2, Math.hypot(ideal.x + s.a * GOAL_X, ideal.y))
+      ideal = { x: -s.a * GOAL_X + (ideal.x + s.a * GOAL_X) * k, y: ideal.y * k }
+    }
     const dx = ideal.x - g.x
     const dy = ideal.y - g.y
     const d = Math.hypot(dx, dy)
@@ -4585,7 +5051,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // slot leaves him travelling (it was 11-18 ft/s at 70 ft/s2: he was set on
     // his new angle before a one-timer left the stick, 0.7 ft off at the median).
     const GP = GOALIE_PLAY
-    const maxV = GP.on ? GP.vBase + r01(gr?.recovery ?? 50) * GP.vSpan : 11 + r01(gr?.recovery ?? 50) * 7
+    const maxV = out0 ? GOALIE_PUCK.vMax : GP.on ? GP.vBase + r01(gr?.recovery ?? 50) * GP.vSpan : 11 + r01(gr?.recovery ?? 50) * 7
     const acc = GP.on ? GP.accBase + r01(gr?.reflexes ?? 50) * GP.accSpan : 70
     const want = GP.on ? Math.min(maxV, Math.sqrt(2 * acc * d) * 0.85) : Math.min(maxV, d * 6)
     const tvx = d > 0.01 ? (dx / d) * want : 0
@@ -4658,6 +5124,9 @@ export function agentSimGame(
     if (e.playT === undefined) e.playT = last
     else last = e.playT
   }
+  // the carried puck handled side to side: the picture only, the game is over
+  swayCarriedPuck(out.stream, resolve)
+  carryToBackhand(out.stream, resolve)
   return out
 }
 

@@ -55,6 +55,21 @@ function firstTalkTarget(c: Career): { talk: Talk; playerId: string } {
   throw new Error('no talk opened all day')
 }
 
+/** A day whose first live talk survives to its closing time (some fall apart before a warning is due): the first
+ *  seed that has one, looked up once, because a fixed seed stops being such a day whenever the engine changes. */
+let liveSeed = 0
+function liveTalkSeed(): number {
+  for (let seed = 1; !liveSeed && seed <= 12; seed++) {
+    const c = atDeadline(seed)
+    const { talk, playerId } = firstTalkTarget(c)
+    c.setDeadlineWatch(playerId, true)
+    c.advanceDeadlineClock('buzzer')
+    if (inside(c).deadlineClock!.warnings.some((w) => w.talkId === talk.id)) liveSeed = seed
+  }
+  expect(liveSeed, 'no day in twelve warned on a flagged man').toBeGreaterThan(0)
+  return liveSeed
+}
+
 describe('deadline clock maths', () => {
   it('runs 8:00 AM to the 3:00 PM buzzer', () => {
     expect(clockLabel(DEADLINE_OPEN_MIN)).toBe('8:00 AM')
@@ -177,8 +192,7 @@ describe('deadline clock on a career', () => {
   })
 
   it('warns on a flagged man and gives him a full block before a rival can land', () => {
-    // Seed 2: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
-    const c = atDeadline(2)
+    const c = atDeadline(liveTalkSeed())
     const { talk, playerId } = firstTalkTarget(c)
     c.setDeadlineWatch(playerId, true)
     const seller = talk.deal.sellerTeamId
@@ -208,8 +222,7 @@ describe('deadline clock on a career', () => {
   })
 
   it('never takes an engaged man unwarned, even when he is flagged at the last second', () => {
-    // Seed 2: a day whose first live talk survives to its closing time (some fall apart before a warning is due).
-    const c = atDeadline(2)
+    const c = atDeadline(liveTalkSeed())
     const { talk, playerId } = firstTalkTarget(c)
     // Walk up to the block before the talk is due, then flag him.
     const due = talk.closeMinute!

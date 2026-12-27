@@ -92,6 +92,27 @@ const KIND_TASKS: Record<PressSheetKind, string> = {
   presser:
     'Write a brief post-presser reaction noting the key theme of the press conference and its ' +
     'implications for the dressing room.',
+  powerRankings:
+    'Write a power-rankings column: run down the ranked clubs in the fact sheet in order, with ' +
+    'one reason for each, and say where this team sits.',
+  seasonPreview:
+    'Write a season preview: the preseason favourites listed in the fact sheet and where this ' +
+    'team is expected to finish.',
+  monthlyReport:
+    'Write a monthly report on the month named in the fact sheet, built from its highlights and ' +
+    'this team\'s record.',
+  playoffPreview:
+    'Write a playoff preview covering the matchups in the fact sheet and this team\'s part in ' +
+    'them, if it has one.',
+  awardsNight:
+    'Write an awards-night piece on the front-runners listed in the fact sheet and the numbers ' +
+    'behind them.',
+  draftPreview:
+    'Write a draft preview covering the top prospects named in the fact sheet and where this ' +
+    'team stands going in.',
+  seasonReview:
+    'Write a league season review: the champion named in the fact sheet, how the year went and ' +
+    'where this team finished.',
 }
 
 export function buildUserPrompt(kind: PressSheetKind, factSheet: PressFactSheet): string {

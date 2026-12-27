@@ -15,6 +15,7 @@
  * Pure and DOM-free.
  */
 import type { GameEvent, GameStream, PlayerRef } from '@domain'
+import { isShootoutDecider } from './matchday/matchStats'
 
 export interface LiveSkaterLine {
   playerId: string
@@ -113,6 +114,9 @@ export class LiveBoxScoreBuilder {
   /** Skaters currently on the ice for each side, and when they came over. */
   private onIce: { home: string[]; away: string[] } = { home: [], away: [] }
   private shiftStart: { home: number; away: number } = { home: 0, away: 0 }
+  /** Who started each period: the stream announces changes, never the units sent out for the opening draw. */
+  private readonly starters = new Map<number, { home: string[]; away: string[] }>()
+  private period = 0
 
   /** Goalie of record per side — seeded from the opening frame, kept current by saves. */
   private goalie: { home: string | null; away: string | null } = { home: null, away: null }
@@ -129,10 +133,13 @@ export class LiveBoxScoreBuilder {
     // Seed the goalies of record from the first positional frame, so a goal
     // scored before the first save is still charged to somebody.
     for (const ev of opts.stream) {
-      if (ev.type === 'frame') {
+      if (ev.type !== 'frame') continue
+      if (this.starters.size === 0) {
         this.goalie.home = ev.homeGoalie.player as string
         this.goalie.away = ev.awayGoalie.player as string
-        break
+      }
+      if (!this.starters.has(ev.period)) {
+        this.starters.set(ev.period, { home: ev.home.map((p) => p.player as string), away: ev.away.map((p) => p.player as string) })
       }
     }
   }
@@ -148,6 +155,7 @@ export class LiveBoxScoreBuilder {
     this.awayByPeriod = []
     this.onIce = { home: [], away: [] }
     this.shiftStart = { home: 0, away: 0 }
+    this.period = 0
   }
 
   private of(id: PlayerRef): Acc {
@@ -179,11 +187,18 @@ export class LiveBoxScoreBuilder {
       this.bump(this.homeByPeriod, ev.period, 0)
       this.bump(this.awayByPeriod, ev.period, 0)
     }
+    if (ev.period > this.period) {
+      this.period = ev.period
+      const out = this.starters.get(ev.period)
+      if (out) this.onIce = { ...out }
+    }
     switch (ev.type) {
       case 'goal': {
         const side = this.sideOf(ev.scorer)
         if (side === 'home') { this.homeGoals++; this.bump(this.homeByPeriod, ev.period, 1) }
         else { this.awayGoals++; this.bump(this.awayByPeriod, ev.period, 1) }
+        // A shootout adds one to the score and nothing to anybody's line.
+        if (isShootoutDecider(ev)) break
         if (ev.strength === 'pp') { if (side === 'home') this.homePpGoals++; else this.awayPpGoals++ }
         // SOG is NOT bumped here: the engine emits a `shot` event for every
         // attempt on net and the goal is the outcome of one of them, so the

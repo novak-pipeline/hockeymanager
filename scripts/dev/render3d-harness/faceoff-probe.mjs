@@ -167,6 +167,21 @@ for (const seed of flag('seed', '3').split(',')) {
             const bl = p.rig.bladeWorld()
             out.others.push({ team: p.team, x: +(rx * own).toFixed(1), z: +rz.toFixed(1), r: +Math.hypot(rx, rz).toFixed(1), foot: +Math.min(...fe).toFixed(1), opp: +(opp ?? 99).toFixed(1), toDot: Math.round(deg(p.angle - toDot)), upIce: Math.round(deg(p.angle - up)), speed: +Math.hypot(p.vx, p.vz).toFixed(1), blade: +bl.y.toFixed(2), clips: p.layer?.playing.join('+') })
           }
+          // the wings: turned to the dot, side by side, sticks clear of each other, skates on their own side
+          const wings = rest.filter((p) => { const x = p.rig.root.position.x - f.x, z = p.rig.root.position.z - f.z; return Math.abs(x) < 6 && Math.abs(z) > 14 && Math.abs(z) < 20 })
+          const xz = (s) => s.map((q) => [q[0], 0, q[2]])
+          // (the shaft, then the blade out to its toe: bladeWorld is its middle)
+          const parts = (p) => { const s = shaft(p); if (!s) return null; const h = s[0], m = p.rig.bladeWorld(); return [xz(s), xz([h, [2 * m.x - h[0], 0, 2 * m.z - h[2]]])] }
+          out.wings = [-1, 1].flatMap((sd) => {
+            const pr = wings.filter((p) => Math.sign(p.rig.root.position.z - f.z) === sd)
+            return pr.map((p) => {
+              const x = p.rig.root.position.x - f.x, z = p.rig.root.position.z - f.z
+              const own = Math.sign((p.team === W?.team ? W : Lo).rig.root.position.x - f.x) || 1
+              const him = pr.find((q) => q.team !== p.team)
+              const a = parts(p), b2 = him ? parts(him) : null
+              return { off: Math.round(Math.abs(deg(p.angle - Math.atan2(-x, -z)))), hip: +(x * own).toFixed(2), skate: +Math.min(...['L', 'R'].map((h) => (V(p.rig.bones['foot_' + h])[0] - f.x) * own)).toFixed(2), sticks: a && b2 ? +Math.min(...a.flatMap((u) => b2.map((v) => segDist(...u, ...v)))).toFixed(2) : null, blade: +((p.rig.bladeWorld().x - f.x) * own).toFixed(2) }
+            })
+          })
           if (lm) {
             const lx = lm.rig.root.position.x, lz = lm.rig.root.position.z
             out.linesman = { dx: +(lx - f.x).toFixed(1), dz: +(lz - f.z).toFixed(1), near: +Math.min(...ms.map((p) => Math.hypot(p.rig.root.position.x - lx, p.rig.root.position.z - lz))).toFixed(1) }
@@ -220,5 +235,8 @@ const ov = {}; for (const r of all) for (const [k, v] of Object.entries(r.ovl)) 
 console.log('  by pair:', Object.entries(ov).sort((a, c) => c[1] - a[1]).slice(0, 24).map(([k, v]) => `${k} ${v}`).join('; '))
 console.log(`centres: chests ${med(all.map((r) => r.gap?.chest))} heads ${med(all.map((r) => r.gap?.head))} skates ${med(all.map((r) => r.gap?.skates))} | off square root ${med(cs.map((x) => Math.abs(x.sq)))} chest ${med(cs.map((x) => Math.abs(x.chestSq)))} deg | lateral ${med(cs.map((x) => Math.abs(x.lat)))} | off the dot ${med(cs.map((x) => x.off))} | toes past the mark (2 ft) ${med(cs.map((x) => 2 - Math.min(x.toes[0][0], x.toes[1][0])))} | blade to dot ${med(cs.map((x) => Math.hypot(x.blade[0], x.blade[1])))} off the ice ${med(cs.map((x) => x.blade[2]))} | lean ${med(cs.map((x) => x.lean))} hip ${med(cs.map((x) => x.hipY))}`)
 console.log(`others: to dot ${med(o.filter((x) => x.r < 22).map((x) => Math.abs(x.toDot)))} deg, up ice ${med(o.filter((x) => x.r < 22).map((x) => Math.abs(x.upIce)))} deg (within 22 ft); skate in the circle ${o.filter((x) => x.foot < 15).length} of ${o.length}; nearest opponent ${med(o.filter((x) => x.r < 22).map((x) => x.opp))}; moving > 1 ft/s ${o.filter((x) => x.speed > 1).length}; blade up ${med(o.map((x) => x.blade))}`)
+const wg = all.flatMap((r) => (r.wings ?? []).map((w) => ({ ...w, end: Math.abs(r.dotX) > 30, mid: r.dotX === 0 })))
+for (const [n, g] of [['centre', wg.filter((w) => w.mid)], ['neutral', wg.filter((w) => !w.mid && !w.end)], ['end', wg.filter((w) => w.end)]])
+  console.log(`wings, ${n} dots (${g.length}): off the dot ${med(g.map((w) => w.off))} deg, over 35: ${g.filter((w) => w.off > 35).length}; sticks apart ${med(g.map((w) => w.sticks))} ft, crossed: ${g.filter((w) => w.sticks !== null && w.sticks < 0.05).length}; inner skate past his own ${n === 'end' ? 'hash mark (2.96 ft)' : 'side of the line'}: ${g.filter((w) => w.skate < (n === 'end' ? 2.96 : 0)).length} [${med(g.map((w) => w.skate))}]; hips off the line ${med(g.map((w) => w.hip))}`)
 console.log(`settle: last man ${med(all.map((r) => r.settle?.last))} s before the drop, centres ${med(all.map((r) => r.settle?.centre))}; pops set ${med(all.map((r) => r.pop.set))} draw ${med(all.map((r) => r.popDraw.d))}; puck jump ${med(all.map((r) => r.puckJump))}; hand to puck at the drop ${med(all.map((r) => r.handToPuck))}; linesman to dot ${med(all.map((r) => r.linesman && Math.hypot(r.linesman.dx, r.linesman.dz)))} nearest man ${med(all.map((r) => r.linesman?.near))}`)
 if (flag('json', null)) writeFileSync(flag('json', null), JSON.stringify(all, null, 1))

@@ -9,15 +9,15 @@
  * strict allowlist pattern before any file access is attempted.
  */
 import { isSkinTone } from '../domain/skinTone'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import type { IpcMain } from 'electron'
 import { isModId, parseJsonSafe, type ModManifest, type SaveModRef } from '../domain/modManifest'
 import { validateModDatabase } from '../data/modSchema'
 import {
-  LocalFolderSource, WorkshopSource, activeMods, applyKits, buildCatalog, readKits, readModState, saveRefs, writeModState,
+  LocalFolderSource, readDatabaseMeta, WorkshopSource, activeMods, applyKits, buildCatalog, readKits, readModState, saveRefs, writeModState,
   type CatalogMod, type ModSource,
 } from './modCatalog'
 import { SIZE_CAPS, imageInfo, resolveInside } from './modFiles'
@@ -25,6 +25,8 @@ import { builtInFaceDirs, readFaceIndex } from './facesArt'
 import { faceStage } from '../domain/facePool'
 import { prepareMod, type PrepareReport } from './modPackage'
 import { deleteEdited, listEdited, readDatabaseFile, readMarker, saveEdited, writeDatabaseFile, type EditedLeague } from './editedLeagues'
+import { asDataUrl, readMine, readPicked, readUniforms, saveMine } from './uniforms'
+import { isPicturePath, type UniformSet } from '../domain/uniform'
 import { csvFileName } from './listExport'
 import { version as GAME_VERSION } from '../../package.json'
 
@@ -238,6 +240,52 @@ async function importEdited(): Promise<EditedLeague | null> {
   const saved = saveEdited(editedDir(), getCatalog().map((m) => m.id), { title: db.meta.name, base, db })
   getCatalog(true)
   return saved
+}
+
+/* ─── uniforms (src/main/uniforms.ts) ─── */
+
+/** Every running mod's uniforms in load order (the last one for a club wins), and which pictures there are: "mod/file" with a
+ *  stamp of the file. A picture itself is asked for when it is worn: a league's worth is hundreds of megabytes. */
+export function runningUniforms(): { made: Array<{ club: string; set: UniformSet; mod: string }>; pictures: Record<string, string> } {
+  const made: Array<{ club: string; set: UniformSet; mod: string }> = [], pictures: Record<string, string> = {}
+  const running = activeMods(getCatalog()), named = new Map<string, string>()
+  // (a club may go by its id in a running database: the game knows it by its name)
+  if (running.some((m) => m.contents.uniforms)) for (const m of running) if (m.contents.database) for (const [id, name] of Object.entries(readDatabaseMeta(join(m.folder.path, 'database.json'))?.clubs ?? {})) if (name) named.set(id, name)
+  for (const m of running) {
+    if (!m.contents.uniforms) continue
+    const u = readUniforms(m.folder.path)
+    for (const c of u.clubs) made.push({ ...c, club: named.get(c.club) ?? c.club, mod: m.id })
+    for (const [file, path] of Object.entries(u.pictures)) { try { const st = statSync(path); pictures[`${m.id}/${file}`] = `${Math.round(st.mtimeMs)}-${st.size}` } catch { /* gone since: not worn */ } }
+  }
+  return { made, pictures }
+}
+
+/** One picture of a running mod's uniforms as a data URL, or null. Checked again: the file may have changed. */
+function uniformPicture(id: string): string | null {
+  const cut = id.indexOf('/'), mod = activeMods(getCatalog()).find((m) => m.id === id.slice(0, cut) && m.contents.uniforms)
+  const path = mod && isPicturePath(id.slice(cut + 1)) ? resolveInside(mod.folder.path, id.slice(cut + 1)) : null
+  try { return path && statSync(path).size <= SIZE_CAPS.image && imageInfo(readFileSync(path))?.format === 'png' ? asDataUrl(path) : null } catch { return null }
+}
+
+/** Ask for a PNG. Null when the player backed out; throws what is wrong with it. */
+async function pickUniformPicture(kind: 'sheet' | 'patchImage'): Promise<{ name: string; url: string } | null> {
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const opts = { properties: ['openFile' as const], filters: [{ name: 'PNG', extensions: ['png'] }] }
+  const r = await (win ? dialog.showOpenDialog(win, opts) : dialog.showOpenDialog(opts))
+  const path = r.canceled ? undefined : r.filePaths[0]
+  return path ? { name: basename(path).slice(0, 80), url: readPicked(path, kind) } : null
+}
+
+/** Ask where to, then write the blank sheet there. Null when the player backed out. */
+async function saveUniformTemplate(url: string): Promise<string | null> {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(url)
+  if (!m || url.length > SIZE_CAPS.image * 2) throw new Error('uniforms:template expects a PNG')
+  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+  const opts = { defaultPath: join(app.getPath('documents'), 'uniform-template.png'), filters: [{ name: 'PNG', extensions: ['png'] }] }
+  const r = await (win ? dialog.showSaveDialog(win, opts) : dialog.showSaveDialog(opts))
+  if (r.canceled || !r.filePath) return null
+  writeFileSync(r.filePath, Buffer.from(m[1]!, 'base64'))
+  return r.filePath
 }
 
 /* ─── face images ─── */
@@ -499,6 +547,24 @@ export function registerModIpc(ipcMain: IpcMain): void {
   })
 
   ipcMain.handle('edited:import', () => importEdited())
+
+  ipcMain.handle('uniforms:all', () => runningUniforms())
+  ipcMain.handle('uniforms:picture', (_event, id: unknown) => (typeof id === 'string' && id.length < 400 ? uniformPicture(id) : null))
+  ipcMain.handle('uniforms:mine', () => {
+    const u = readMine(editedDir())
+    return { id: u.id, clubs: u.clubs, pictures: Object.fromEntries(Object.entries(u.pictures).map(([f, p]) => [f, asDataUrl(p)])) }
+  })
+  ipcMain.handle('uniforms:save', (_event, req: unknown) => {
+    const r = (req ?? {}) as Record<string, unknown>
+    saveMine(editedDir(), r['club'], r['set'] ?? null, r['pictures'])
+    getCatalog(true)
+    return runningUniforms()
+  })
+  ipcMain.handle('uniforms:pick', (_event, kind: unknown) => pickUniformPicture(kind === 'patchImage' ? 'patchImage' : 'sheet'))
+  ipcMain.handle('uniforms:template', (_event, url: unknown) => {
+    if (typeof url !== 'string') throw new Error('uniforms:template expects a PNG')
+    return saveUniformTemplate(url)
+  })
 
   ipcMain.handle('mods:preview', (_event, id: unknown) => (isModId(id) ? readPreview(id) : null))
 

@@ -4,11 +4,13 @@ import { preloadCrestImages } from '@render2d/clubArt/crestImages'
 import { MotionConfig } from 'framer-motion'
 import { App } from './App'
 import { applyA11y, useA11y } from './lib/accessibility'
+import { watchForCrashes } from './lib/crashReport'
 import './index.css'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Root element #root not found')
 
+watchForCrashes()
 // Accessibility (Settings → Accessibility): palette, motion and text scale go on before the first paint.
 applyA11y()
 // The shipped club crests (a few KB each): decoded up front so the first match's sweaters and centre ice paint them.

@@ -27,7 +27,7 @@ export interface ProgressRowView {
   potentialDelta: number
   overallTrend: ProgressTrend
   potentialTrend: ProgressTrend
-  faceId?: number
+  faceId?: string
 }
 
 function trend(delta: number | undefined): ProgressTrend {

@@ -24,7 +24,6 @@
  * Pure + JSON-safe.
  */
 
-import { injuryDays } from './injuryTime'
 
 export type OfficialRegion = 'upper-body' | 'lower-body' | 'illness' | 'undisclosed'
 export type OfficialBand = 'day-to-day' | 'week-to-week' | 'month-to-month' | 'indefinitely'
@@ -46,7 +45,7 @@ export interface InjuryDisclosure {
   region: OfficialRegion
   band: OfficialBand
   stance: DisclosureStance
-  /** The healing clock at the start (league days; playoff nights in the spring). Never shown as games. */
+  /** The healing clock at the start (calendar days). Never shown as games. */
   truthGames: number
   /** How much of the clock has run (the career updates this each league day). Not club games. */
   gamesMissed: number
@@ -117,7 +116,7 @@ export function discloseInjury(args: {
   totalGames: number
   playoff: boolean
 }): InjuryDisclosure {
-  const trueBand = bandForDays(injuryDays(args.totalGames, args.playoff))
+  const trueBand = bandForDays(args.totalGames)
   const roll = (hash(`disc|${args.teamId}|${args.playerId}|${args.year}|${args.day}`) % 1000) / 1000
   const optimisticP = 0.22 + clubSecrecy(args.teamId) * 0.3 // 22–52 %
   const cautiousP = 0.12
@@ -173,7 +172,7 @@ export type DisclosureBeat = 'reveal' | 'worse' | 'ahead'
  */
 export function nextDisclosureBeat(d: InjuryDisclosure, daysSince: number, gamesRemaining: number): DisclosureBeat | null {
   const [bandMin, bandMax] = BAND_RANGE[d.band]
-  const out = injuryDays(d.gamesMissed, d.playoff)
+  const out = d.gamesMissed
   // Still out past everything the club said: the worst read, and it wins.
   if (!d.worse && !d.returned && gamesRemaining > 0 && out > bandMax && d.band !== 'indefinitely') return 'worse'
   // The diagnosis the club would not give. Only worth a story when it is a

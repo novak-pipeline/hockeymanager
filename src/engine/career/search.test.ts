@@ -927,7 +927,7 @@ describe('trade counter-offers (DEPTH 3)', () => {
   it('a near-miss proposal draws a concrete counter that adds a user asset — and is acceptable', () => {
     const data = generateLeague({ seed: 616 })
     const userId = data.league.teams[0]!
-    const c = new Career(data, userId, userId)
+    const c = new Career(data, 616, userId)
     c.startAtOffseason() // trading is open all summer
     const userPlayers = data.teams.get(userId)!.roster
       .map((id) => data.players.get(id)!)
@@ -983,7 +983,7 @@ describe('trade counter-offers (DEPTH 3)', () => {
   it('#184: a clear lowball bounces instantly; a fair-plus offer deliberates then completes', () => {
     const data = generateLeague({ seed: 616 })
     const userId = data.league.teams[0]!
-    const c = new Career(data, userId, userId)
+    const c = new Career(data, 616, userId)
     c.startAtOffseason()
     const userPlayers = data.teams.get(userId)!.roster.map((id) => data.players.get(id)!).filter((p) => p && !p.contract.noTradeClause)
 
@@ -1030,7 +1030,7 @@ describe('trade counter-offers (DEPTH 3)', () => {
   it('shopping a player brings back concrete offers from clubs that need him', () => {
     const data = generateLeague({ seed: 616 })
     const userId = data.league.teams[0]!
-    const c = new Career(data, userId, userId)
+    const c = new Career(data, 616, userId)
     c.startAtOffseason()
     const roster = data.teams.get(userId)!.roster
       .map((id) => data.players.get(id)!)

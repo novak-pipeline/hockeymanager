@@ -159,3 +159,49 @@ describe('a stale press conference does not survive a load (loop audit F19)', ()
     expect(loaded.getPressConference()).toBeNull()
   })
 })
+
+describe('a question about the season expires by the calendar', () => {
+  it('an April exit is not asked about on 29 May', () => {
+    const { career, c } = makeCareer(807)
+    c.phase = 'playoffs'
+    let today = '2027-04-24'
+    c.todayISO = () => today
+    c.askAboutTheExit('Winnipeg Brigade')
+    expect(career.getPressConference()?.question).toMatch(/Your season is over/)
+    expect(career.getPressConference()?.context).toContain('Winnipeg Brigade')
+    today = '2027-04-28'
+    expect(career.getPressConference()).not.toBeNull()
+    today = '2027-05-29'
+    expect(career.getPressConference()).toBeNull()
+  })
+
+  it('an old save with an undated question drops it once the summer is on', () => {
+    const { career, c } = makeCareer(808)
+    c.pressConference = { id: 'pc-undated', question: 'Your season is over.', context: '', day: c.currentDay, year: c.year }
+    expect(career.getPressConference()?.id).toBe('pc-undated')
+    c.phase = 'offseason'
+    expect(career.getPressConference()).toBeNull()
+  })
+})
+
+describe("the GM's own club is read off the table in season", () => {
+  it('a club well clear of the line is not called middle of the league on deadline day', () => {
+    const { c } = makeCareer(809)
+    c.phase = 'regularSeason'
+    c.currentDay = 120
+    for (const tid of c.data.league.teams) {
+      const mine = tid === c.userTeamId
+      Object.assign(c.standings.get(tid), { gamesPlayed: 60, wins: mine ? 35 : 27, losses: mine ? 20 : 27, overtimeLosses: mine ? 5 : 6, points: mine ? 75 : 60 })
+    }
+    c.tableReadCache = null
+    // The roster on paper is as ordinary as it gets.
+    const ranks = new Map(c.data.league.teams.map((t: string) => [t, 16]))
+    const read = c.livePostureFor(c.userTeamId, ranks)
+    expect(read.reason).toMatch(/^on pace to clear the playoff line by \d+ points$/)
+    expect(read.posture).toBe('contend')
+    // Before there is a table to read, it is the roster that speaks.
+    for (const tid of c.data.league.teams) Object.assign(c.standings.get(tid), { gamesPlayed: 3, points: 3 })
+    c.tableReadCache = null
+    expect(c.livePostureFor(c.userTeamId, ranks).reason).toMatch(/roster/)
+  })
+})

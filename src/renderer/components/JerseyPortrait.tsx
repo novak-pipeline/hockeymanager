@@ -77,6 +77,46 @@ function load(src: string, mask: string): Promise<Loaded> {
   return p
 }
 
+/** The portrait in the sweater, painted on `cv` at `n` pixels a side. `cv` gives null when it came too late. */
+async function paintPortrait(cv: () => HTMLCanvasElement | null, n: number, src: string, maskUrl: string, colours: JerseyColours, design: () => { kit: ResolvedKit | null; crest: CrestArt | null }): Promise<void> {
+  const crestUrl = design().crest?.image
+  const [{ img, mask }] = await Promise.all([load(src, maskUrl), crestUrl ? crestImageReady(crestUrl) : null])
+  const c = cv()
+  if (!c) return
+  c.width = n
+  c.height = n
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return
+  ctx.drawImage(mask, 0, 0, n, n)
+  const m = ctx.getImageData(0, 0, n, n).data
+  ctx.clearRect(0, 0, n, n)
+  ctx.drawImage(img, 0, 0, n, n)
+  const data = ctx.getImageData(0, 0, n, n)
+  const { kit, crest } = design()
+  const at = kit && n >= DESIGN_MIN_PX ? neckline(m, n) : null
+  let flat: Uint8ClampedArray | undefined
+  if (kit && at) {
+    ctx.clearRect(0, 0, n, n)
+    paintDesign(ctx, n, at, kit, crest)
+    flat = ctx.getImageData(0, 0, n, n).data
+  }
+  tintShirt(data.data, m, colours, shirtKey(data.data, m), flat)
+  ctx.putImageData(data, 0, 0)
+}
+
+/** The same picture off the page, for a screen inside the 3D arena; without a mask it is the photo as it is. */
+export async function portraitCanvas(p: { url: string; mask: string | null }, sweater: { palette: ClubPalette; kit?: KitSpec; crest?: CrestArt }, n: number): Promise<HTMLCanvasElement> {
+  const c = document.createElement('canvas')
+  if (p.mask) await paintPortrait(() => c, n, p.url, p.mask, jerseyColours(sweater.palette, sweater.kit), () => ({ kit: sweater.kit ? resolveKit(sweater.kit, sweater.palette) : null, crest: sweater.crest ?? null }))
+  else {
+    const img = await loadImage(p.url)
+    c.width = n
+    c.height = Math.round((n * img.height) / Math.max(1, img.width))
+    c.getContext('2d')?.drawImage(img, 0, 0, c.width, c.height)
+  }
+  return c
+}
+
 export function JerseyPortrait(props: {
   /** Portrait image URL (base shirt). */
   src: string
@@ -103,31 +143,7 @@ export function JerseyPortrait(props: {
   const designKey = resolved ? `${JSON.stringify(resolved.pattern ?? null)}:${props.crest?.image ?? props.crest?.layers.length ?? ''}` : ''
   useEffect(() => {
     let live = true
-    const crestUrl = design.current.crest?.image
-    void Promise.all([load(props.src, props.mask), crestUrl ? crestImageReady(crestUrl) : null]).then(([{ img, mask }]) => {
-      const cv = ref.current
-      if (!live || !cv) return
-      const n = Math.round(props.size * (window.devicePixelRatio || 1))
-      cv.width = n
-      cv.height = n
-      const ctx = cv.getContext('2d', { willReadFrequently: true })
-      if (!ctx) return
-      ctx.drawImage(mask, 0, 0, n, n)
-      const m = ctx.getImageData(0, 0, n, n).data
-      ctx.clearRect(0, 0, n, n)
-      ctx.drawImage(img, 0, 0, n, n)
-      const data = ctx.getImageData(0, 0, n, n)
-      const { kit, crest } = design.current
-      const at = kit && n >= DESIGN_MIN_PX ? neckline(m, n) : null
-      let flat: Uint8ClampedArray | undefined
-      if (kit && at) {
-        ctx.clearRect(0, 0, n, n)
-        paintDesign(ctx, n, at, kit, crest)
-        flat = ctx.getImageData(0, 0, n, n).data
-      }
-      tintShirt(data.data, m, { body, collar, shoulders }, shirtKey(data.data, m), flat)
-      ctx.putImageData(data, 0, 0)
-    }).catch(() => {})
+    void paintPortrait(() => (live ? ref.current : null), Math.round(props.size * (window.devicePixelRatio || 1)), props.src, props.mask, { body, collar, shoulders }, () => design.current).catch(() => {})
     return () => { live = false }
   }, [props.src, props.mask, props.size, body, collar, shoulders, designKey])
   return <canvas ref={ref} role="img" aria-label={props.alt ?? 'portrait'} className={props.className} style={{ ...(props.fill ? {} : { width: props.size, height: props.size }), display: 'block', ...props.style }} />

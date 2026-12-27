@@ -1,6 +1,7 @@
 // Frame cost of several versions of the picture, fair on a busy PC: every version is open at once and they take turns playing the
 // same second, so whatever else the machine is doing lands on all of them. Silent.
 //   R3D_PORT=5194 node scripts/dev/render3d-harness/perf-ab.mjs "before:spray=0&soft3=0" "now:" "q1:quality=1" [--at=134] [--rounds=8] [--dpr=2] [--cam=broadcast] [--style=arenaLights]
+// A version with port=NNNN in it is taken from that server: two commits side by side, each served from its own folder.
 // Prints per version: whole frame (GPU waited for), the CPU part, and the wait for the GPU after it (ms, medians of the rounds).
 import { chromium } from 'playwright-core'
 const args = process.argv.slice(2), flags = args.filter((a) => a.startsWith('--')), sets = args.filter((a) => !a.startsWith('--')).map((a) => [a.slice(0, a.indexOf(':')), a.slice(a.indexOf(':') + 1)])
@@ -14,7 +15,7 @@ const pages = []
 for (const [name, q] of sets) {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: Number(f('dpr', 1)) })
   page.on('pageerror', (e) => console.log(name, 'page error', String(e)))
-  await page.goto(`http://localhost:${process.env.R3D_PORT ?? 5194}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 5)}&engine=agent&model=owner&kits=1&cam=${f('cam', 'broadcast')}&style=${f('style', 'arenaLights')}&blur=1&${q}`)
+  await page.goto(`http://localhost:${/(?:^|&)port=(\d+)/.exec(q)?.[1] ?? process.env.R3D_PORT ?? 5194}/?hud=0&w=${w}&h=${h}&seed=${f('seed', 5)}&engine=agent&model=owner&kits=1&cam=${f('cam', 'broadcast')}&style=${f('style', 'arenaLights')}&blur=1&${q}`)
   await page.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
   await page.waitForTimeout(1200)
   await page.evaluate(() => {

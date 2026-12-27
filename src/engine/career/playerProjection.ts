@@ -62,6 +62,12 @@ export function potentialOverallOf(p: Player): number {
   return agedPotential(p)
 }
 
+/** What the one-year redraft ranks a kid on: what he is now, plus a share of what is left to come. */
+export function redraftScore(p: Player): number {
+  const now = ratedOverall(p)
+  return now + 0.4 * Math.max(0, agedPotential(p) - now)
+}
+
 /* ────────────────────────── depth-slot mapping ────────────────────────── */
 
 /**

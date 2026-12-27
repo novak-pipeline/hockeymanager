@@ -11,7 +11,7 @@
 import * as THREE from 'three'
 import { Arena } from '../arena'
 import type { ArenaArt } from '../arenaArt'
-import type { RafterBanner } from '../textures'
+import type { LogoImage, RafterBanner } from '../textures'
 
 const FT = 0.3048
 /**
@@ -50,6 +50,20 @@ export interface WindowState {
 /** Everything on the room's side of the glass (the upper bowl the suite sits under) is not drawn. */
 export const GLASS_CLIP = new THREE.Plane(new THREE.Vector3(1, 0, 0), -GLASS_X_FT)
 
+/**
+ * What goes home after the game: the instanced fans (procedural) or the impostor sheet (arena art). The seats stay. The
+ * art's seats are as many as its people and were once taken for them: a day without a game showed bare concrete.
+ */
+export function crowdOf(group: THREE.Object3D, seats: THREE.Object3D | null): THREE.InstancedMesh[] {
+  const out: THREE.InstancedMesh[] = []
+  group.traverse((o) => {
+    const im = o as THREE.InstancedMesh
+    if (!im.isInstancedMesh || im.count < 400 || im === seats) return
+    if ((im.material as THREE.Material).type !== 'MeshLambertMaterial') out.push(im)
+  })
+  return out
+}
+
 export class OfficeWindowArena {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 3, 2400)
@@ -62,7 +76,7 @@ export class OfficeWindowArena {
   private crowdBase = 1
 
   constructor(renderer: THREE.WebGLRenderer, colors: { home: number; away: number }, art: ArenaArt | null) {
-    this.arena = new Arena(renderer, colors, art)
+    this.arena = new Arena(renderer, colors, art, undefined, null, true)
     this.scene.add(this.arena.group)
     this.scene.environment = this.arena.environment
     this.scene.environmentIntensity = 1.15
@@ -85,7 +99,7 @@ export class OfficeWindowArena {
         if (unset) im.visible = false
         return
       }
-      if (!m.isMesh || m.name === 'crowd-impostors') return
+      if (!m.isMesh || m.name === 'crowd-impostors' || m.name === 'people-near') return
       m.geometry.computeBoundingBox()
       const bb = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld)
       const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3())
@@ -98,21 +112,22 @@ export class OfficeWindowArena {
     // The centre-hung video board shows a score and a clock, and there is no game in the office: it
     // stays dark (hidden); the rig's light rows stay.
     for (const ch of this.arena.ceiling.children) if (Math.abs(ch.position.y - 62) < 1 && Math.abs(ch.position.x) < 1) ch.visible = false
-    // the crowd: the instanced fans (procedural) or the impostor sheet (arena art); seats stay
-    this.arena.group.traverse((o) => {
-      const im = o as THREE.InstancedMesh
-      if (!im.isInstancedMesh || im.count < 400) return
-      if ((im.material as THREE.Material).type === 'MeshLambertMaterial') return
-      this.crowd.push(im)
-    })
-    const impostor = this.arena.group.getObjectByName('crowd-impostors')
-    if (impostor && !this.crowd.includes(impostor)) this.crowd.push(impostor)
-    // the impostor crowd is unlit (its own brightness): from a suite the stands sit in the rig's spill
-    this.crowdBright = (this.arena as unknown as { impostors?: { uniforms?: { uBright?: { value: number } } } }).impostors?.uniforms?.uBright ?? null
-    this.crowdBase = this.crowdBright?.value ?? 1
+    this.gatherCrowd()
     // aerial perspective: the far end of a big building is hazier and darker than the near boards
     this.scene.fog = new THREE.Fog(0x0b0e14, 260, 1100)
     this.buildLighting()
+  }
+
+  /** Who sits in the bowl (hidden while the house is dark). */
+  private gatherCrowd(): void {
+    this.crowd = crowdOf(this.arena.group, this.arena.seatMesh)
+    const impostor = this.arena.group.getObjectByName('crowd-impostors')
+    if (impostor && !this.crowd.includes(impostor)) this.crowd.push(impostor)
+    // (and the people in the rows at the glass, people.ts)
+    this.arena.group.traverse((o) => { if (o.name === 'people-near') this.crowd.push(o) })
+    // the impostor crowd is unlit (its own brightness): from a suite the stands sit in the rig's spill
+    this.crowdBright = (this.arena as unknown as { impostors?: { uniforms?: { uBright?: { value: number } } } }).impostors?.uniforms?.uBright ?? null
+    this.crowdBase = this.crowdBright?.value ?? 1
   }
 
   /** The same rig the match uses, minus shadows (no players to shadow). */
@@ -132,6 +147,9 @@ export class OfficeWindowArena {
   /** Club colours (home = the GM's club). */
   setColors(colors: { home: number; away: number }): void { this.arena.setColors(colors) }
 
+  /** The club's crest at centre ice and round the building (without it the ice carries the league's roundel). */
+  setCrest(crest: CanvasImageSource): void { this.arena.setLogos({ home: crest as LogoImage }) }
+
   /** The GM's own titles and retired numbers in the rafters (arena art only; none = bare rafters). */
   setBanners(b: RafterBanner[]): void { this.arena.setRafterBanners(b) }
 
@@ -145,6 +163,12 @@ export class OfficeWindowArena {
 
   private apply(): void {
     const off = this.state.level < 0.99
+    // the doors open: the people are only made when there is a night to come to
+    if (!off && this.arena.raiseCrowd()) {
+      this.arena.group.updateMatrixWorld(true)
+      this.gatherCrowd()
+      for (const c of this.crowd) c.traverse((o) => { o.matrixAutoUpdate = false })
+    }
     const k = this.brightness * (off ? Math.max(0.25, this.state.level * 0.75) : 1)
     for (const { light, base } of this.lights) light.intensity = base * k
     this.scene.environmentIntensity = 1.15 * k
@@ -169,7 +193,7 @@ export class OfficeWindowArena {
   update(time: number): void {
     const live = this.state.level >= 0.99
     this.arena.update(time, { homeScore: 0, awayScore: 0, period: 1, clock: '20:00', excite: live ? (this.state.playoffs ? 0.35 : 0.12) : 0, goalFlash: 0 })
-    if (this.arena.hasArt && live) this.arena.updateCrowd(time, this.camera, { homeCheer: 0, awayCheer: 0, excite: this.state.playoffs ? 0.35 : 0.1, hit: { x: 0, z: 0, strength: 0, radius: 1 } })
+    if (this.arena.hasArt && live) this.arena.updateCrowd(time, { homeCheer: 0, awayCheer: 0, excite: this.state.playoffs ? 0.35 : 0.1, hit: { x: 0, z: 0, strength: 0, radius: 1 } })
   }
 
   dispose(): void { this.arena.dispose() }

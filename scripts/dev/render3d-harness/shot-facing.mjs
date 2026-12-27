@@ -22,16 +22,18 @@ const res = await page.evaluate((n) => {
     while (R.clockPos < ev.playT - 0.02 && guard++ < 240) { c += 1000 / 60; R.animLoop(c) }
     const p = [...R.homePoses, ...R.awayPoses].find((q) => q.playerId === id && q.rig.visible)
     if (!p) continue
-    const netX = (p.worldX.pos > 0 ? 1 : -1) * 89 // the net he is attacking: the end he is in when he shoots
+    const netX = (ev.target.x > 0 ? 1 : -1) * 89 // the net he shoots at
     const toNet = Math.atan2(netX - p.worldX.pos, -p.worldZ.pos)
     const face = Math.abs(((((p.angle - toNet) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) * 57.3
     const bw = p.rig.bladeWorld ? p.rig.bladeWorld() : null
     const pk = R.puck
-    rows.push({ t: Math.round(ev.playT), type: ev.type, kind: ev.shotType, clips: p.layer ? p.layer.playing.join('+') : '', face: Math.round(face), body: +Math.hypot(pk.x - p.worldX.pos, pk.z - p.worldZ.pos).toFixed(1), blade: bw ? +Math.hypot(pk.x - bw.x, pk.z - bw.z).toFixed(1) : null })
+    // the sim's own facing, a quarter second apart up to the release (rad -> renderer yaw)
+    rows.push({ t: +ev.playT.toFixed(2), bh: ev.shotType === 'backhand', side: Math.round((((p.angle - toNet) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) * 57.3 - 180), rh: p.rig.rightHanded, type: ev.type, kind: ev.shotType, clips: p.layer ? p.layer.playing.join('+') : '', face: Math.round(face), body: +Math.hypot(pk.x - p.worldX.pos, pk.z - p.worldZ.pos).toFixed(1), blade: bw ? +Math.hypot(pk.x - bw.x, pk.z - bw.z).toFixed(1) : null })
   }
   return rows
 }, Number(flag('n', 60)))
 const med = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1]
-console.log(`shots ${res.length} | body off the net line: median ${med(res.map((r) => r.face))} deg, over 100 deg: ${res.filter((r) => r.face > 100).length} | puck from body: median ${med(res.map((r) => r.body))} ft, over 6 ft: ${res.filter((r) => r.body > 6).length} | puck from blade: median ${med(res.map((r) => r.blade ?? 0))} ft, over 2 ft: ${res.filter((r) => (r.blade ?? 0) > 2).length}`)
-for (const r of res.filter((r) => r.face > 100 || r.body > 6 || (r.blade ?? 0) > 2).slice(0, 10)) console.log(JSON.stringify(r))
+console.log(`shots ${res.length} | body off the net line: median ${med(res.map((r) => r.face))} deg, over 100 deg: ${res.filter((r) => r.face > 100 && r.kind !== 'tip').length} (tips apart) | puck from body: median ${med(res.map((r) => r.body))} ft, over 6 ft: ${res.filter((r) => r.body > 6).length} | puck from blade: median ${med(res.map((r) => r.blade ?? 0))} ft, over 2 ft: ${res.filter((r) => (r.blade ?? 0) > 2).length}`)
+// (a tip is timed at the point man's release: the man who tips it is nowhere near the puck yet, and stands with his back to the net)
+for (const r of res.filter((r) => r.kind !== 'tip' && (r.face > 100 || r.body > 6 || (r.blade ?? 0) > 2)).sort((a, b) => b.face - a.face).slice(0, Number(flag('list', 10)))) console.log(JSON.stringify(r))
 await b.close()

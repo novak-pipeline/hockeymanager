@@ -4,8 +4,10 @@
  * never how it ended: a rush is read the same way whether it scores or is cleared, so a cut can't give a goal away.
  * Pure; world feet, absolute playback seconds.
  */
+import { thirdGoals } from '../../render2d/highlights'
 import { playAbsT, type FrameEvent, type GameStream, type StoppageDetail } from '@domain'
 import { normXtoWorld, normYtoWorld } from '../math'
+import { FOUL_SHOWN_S, penaltyCalls } from '@render2d/broadcast/replayPackage'
 
 export type Side = 'home' | 'away'
 /** The net's end: the sign of its x. */
@@ -42,12 +44,13 @@ export interface Stop {
   why: StoppageDetail | 'goal' | 'periodEnd'
   side: Side | null
   /** Penalties called at it, the fight in it, the shoving after it. */
-  pens: Array<{ t: number; player: string }>
+  /** (cutAt: the picture stays on the foul until then; signed: the referee's sign is done) */
+  pens: Array<{ t: number; player: string; cutAt: number; signed: number }>
   fight: boolean
   scrum: boolean
   draw: Draw
 }
-export interface ReadGoal { t: number; scorer: string; side: Side; end: End; goalie: string }
+export interface ReadGoal { t: number; scorer: string; side: Side; end: End; goalie: string; /** His third of the night: hats. */ third?: true }
 export interface GameRead {
   duration: number
   shots: ReadShot[]
@@ -83,6 +86,11 @@ export const READ = {
 
 function hash(a: number, b: number): number {
   return Math.imul(a ^ b, 0x01000193) >>> 0
+}
+
+/** How long the picture that was on when a penalty was called stays: on the foul, before anything else is shown. */
+export function foulBeat(stop: { from: number; fight: boolean; pens: ReadonlyArray<{ cutAt: number }> }): number {
+  return stop.fight || !stop.pens.length ? 0 : Math.max(0, Math.min(FOUL_SHOWN_S, stop.pens[0]!.cutAt - stop.from))
 }
 
 export function readGame(stream: GameStream): GameRead {
@@ -121,6 +129,7 @@ export function readGame(stream: GameStream): GameRead {
   const shots: ReadShot[] = []
   const stops: Stop[] = []
   const goals: ReadGoal[] = []
+  const thirds = thirdGoals(stream)
   const hits: GameRead['hits'] = []
   const fights: GameRead['fights'] = []
   const pens: Array<{ from: number; to: number; side: Side }> = []
@@ -146,7 +155,7 @@ export function readGame(stream: GameStream): GameRead {
         const s = side.get(e.scorer as string) ?? 'home'
         const end: End = e.pos.x < 0 ? -1 : 1
         const f = frameAt(t - 0.5)
-        goals.push({ t, scorer: e.scorer as string, side: s, end, goalie: f ? (f[s === 'home' ? 'awayGoalie' : 'homeGoalie'].player as string) : '' })
+        goals.push({ t, scorer: e.scorer as string, side: s, end, goalie: f ? (f[s === 'home' ? 'awayGoalie' : 'homeGoalie'].player as string) : '', ...(thirds.has(e) ? { third: true as const } : {}) })
         // (a goal nothing shot: an own goal off a skate) counted as a chance like any other
         if (!last || t - last.t > 2.5) shots.push({ t, res: t, by: e.scorer as string, side: s, end })
         open ??= { from: t, why: 'goal', side: s, pens: [], fight: false, scrum: false }
@@ -159,8 +168,10 @@ export function readGame(stream: GameStream): GameRead {
     } else if (e.type === 'penalty') {
       const s = side.get(e.player as string) ?? 'home'
       if (e.minutes === 2) pens.push({ from: t, to: t + 150, side: s })
-      if (open) open.pens.push({ t, player: e.player as string })
-      else open = { from: t, why: 'penalty', side: s, pens: [{ t, player: e.player as string }], fight: false, scrum: false }
+      const c = penaltyCalls(stream).get(e)!
+      const pen = { t, player: e.player as string, cutAt: c.cutAt, signed: c.signAt + c.signS }
+      if (open) open.pens.push(pen)
+      else open = { from: t, why: 'penalty', side: s, pens: [pen], fight: false, scrum: false }
     } else if (e.type === 'whistle' || e.type === 'periodEnd') {
       open ??= { from: t, why: e.type === 'periodEnd' ? 'periodEnd' : (e.detail ?? (e.reason === 'goal' ? 'goal' : 'misc')), side: null, pens: [], fight: false, scrum: false }
       if (e.scrum) open.scrum = true

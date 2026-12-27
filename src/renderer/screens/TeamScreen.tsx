@@ -46,6 +46,7 @@ import { bumpRefresh, toast } from '../components/store'
 import { ThemeScope, useTeamColors } from '../components/ThemeScope'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
+import { titleYear } from '@engine/shared/seasonLabel'
 
 type TeamTab =
   | 'squad'
@@ -235,7 +236,6 @@ export function TeamScreen(props: { tab: TeamTab }): JSX.Element {
         case 'personnel':   return <PersonnelTab teamId={viewedTeamId} />
         case 'teamInfo':    return <TeamInfoTabReadOnly teamId={viewedTeamId} />
         case 'teamHistory': return <TeamHistoryTab teamId={viewedTeamId} />
-        case 'leagueSchedule':
         default:            return <ScheduleScreen teamId={viewedTeamId} />
       }
     }
@@ -502,7 +502,7 @@ function TeamHistoryTab(props: { teamId: string }): JSX.Element {
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div title="Peak ability"><OverallStars value={l.peakOverall} /></div>
-                  <div className="muted small">Retired {l.retiredYear}</div>
+                  <div className="muted small">Retired {titleYear(l.retiredYear)}</div>
                   <div className="small" style={{ color: l.status === 'Retired' ? 'var(--muted)' : 'var(--success)' }}>{l.status}</div>
                 </div>
               </div>

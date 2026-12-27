@@ -255,3 +255,17 @@ not have agreed it.
   but a bar would read better.
 - No screenshot yet of the in-season hot-seat state (the overdue state is
   checked).
+
+## His own contract is his to sign (2026-12-27)
+
+The board used to extend the GM by itself at the season review. Now it makes an offer (`gmContract.ts`
+`extensionTerms`, `Career.openExtensionTalks`), and the GM answers it on the GM Career screen until the draft opens.
+
+- **A year left**: an early offer that replaces the last year. After a failed season there is none, and a mail says why.
+- **Deal run out**: an offer for the job. Turning it down is leaving on an expired contract: nothing forfeited, the job market opens.
+- **Bargaining** uses the interview's rules (`negotiateContract`), three asks, then the offer is final. Clauses he
+  already has are free to keep and worth room when he gives one back.
+- **Turning down the early offer**: patience -8, confidence -4, clubs with an empty chair call more easily. The next
+  summer pays 10% more after a good year, or one take-it-or-leave-it year at up to 20% less after a bad one.
+- **No answer by the draft**: the early offer comes down; an expired deal runs one more year at the old salary. A mail
+  says which. Continue stops once on the press before the draft. Runs without a GM at the desk end the same way.

@@ -42,6 +42,7 @@ import {
   wantsHockeyStop,
 } from './animCatalog'
 import type { BoneName, PoseOverlay } from './athlete'
+import { blockedReleases } from './blockedRelease'
 import type * as THREE from 'three'
 
 export type ActionKind = 'shot' | 'save' | 'goal' | 'hit' | 'pass' | 'faceoff' | 'deke' | 'poke' | 'beaten'
@@ -69,6 +70,8 @@ export interface ActionCue {
   force?: number
   /** hit (agent engine, 2026-12-23): nobody hit him, he was tripped: he goes down forward along `push`, his own way */
   trip?: boolean
+  /** hit: a stick foul on him (FOUL_LOOK): nobody ran into him · poke: it was that foul (foulStick.ts) */
+  foul?: string
   hitKind?: 'boards' | 'openIce' | 'finish' | 'battle'
   /** hit (agent engine, additive): the physics put him on the ice (true) / kept him up (false) */
   knockdown?: boolean
@@ -82,6 +85,8 @@ export interface ActionCue {
   loserId?: string
   /** shot (agent engine): the release type */
   shotType?: string
+  /** shot (agent engine): the puck was brought to where he shoots it from (drawnFrom): a backhand really on his backhand side */
+  brought?: boolean
   /** shot (agent engine, W2): seconds the sim's shooter wound up — the swing is timed to it */
   windupS?: number
   /** deke (agent engine): which move */
@@ -177,6 +182,8 @@ export const CELLY_AFTER_GOAL_S = 1.3
 export const CELLY = { delay: CELLY_AFTER_GOAL_S }
 /** A blocked shot left the stick this long before the block (s): a stride's flight at a shot's pace. */
 const BLOCKED_RELEASE_S = 0.1
+/** Harness switch (?blocked=0): that for every one. */
+export const BLOCKED = { on: true }
 /** The goalie starts his reach at a goal this long after the shot leaves the stick (s). */
 const BEATEN_REACT_S = 0.08
 /** A "tip" from closer than this is the tipper's own shot (ft). */
@@ -188,6 +195,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
   let pendingSet: number | null = null
   let lastShot: { x: number; y: number; tx: number; ty: number; t: number } | null = null
   const tips = tipSplits(stream)
+  const blocks = BLOCKED.on ? blockedReleases(stream) : null
   for (const ev of stream) {
     if (isEvent(ev, 'shot')) {
       lastShot = { x: ev.from.x, y: ev.from.y, tx: ev.target.x, ty: ev.target.y, t: playAbsT(ev) }
@@ -198,7 +206,7 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.drawnFrom ? { brought: true } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
     } else if (isEvent(ev, 'missedShot')) {
       // a miss is still a shot: the shooter swings (it used to just leave his stick)
@@ -209,14 +217,16 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
         out.push({ kind: 'shot', absT: playAbsT(ev), nx: tip.px, ny: tip.py, actorId: tip.pointId, shotType: tip.shotType ?? (far ? 'slap' : 'wrist'), ...(tip.windupS !== undefined ? { windupS: tip.windupS } : {}) })
         out.push({ kind: 'shot', absT: playAbsT(ev) + tip.delay, nx: tip.tx, ny: tip.ty, actorId: ev.shooter, shotType: 'tip' })
       } else {
-        out.push({ kind: 'shot', absT: playAbsT(ev), nx: ev.from.x, ny: ev.from.y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
+        out.push({ kind: 'shot', absT: playAbsT(ev), nx: (ev.drawnFrom ?? ev.from).x, ny: (ev.drawnFrom ?? ev.from).y, actorId: ev.shooter, ...(ev.shotType ? { shotType: ev.shotType } : {}), ...(ev.drawnFrom ? { brought: true } : {}), ...(ev.windupS !== undefined ? { windupS: ev.windupS } : {}) })
       }
     } else if (isEvent(ev, 'blockedShot')) {
       // a blocked shot is still a shot: the shooter swings (owner, 2026-12-14: "sometimes I still can't see a shot
       // animation" - a quarter of every game's attempts are blocked and drew no swing). The event is stamped at the
       // block, a stride out from the release: the swing's contact goes in BLOCKED_RELEASE_S before it, from the
       // block spot (the release spot is not in the event; the block is between him and the net, near him)
-      out.push({ kind: 'shot', absT: playAbsT(ev) - BLOCKED_RELEASE_S, nx: ev.pos.x, ny: ev.pos.y, actorId: ev.shooter })
+      // (2026-12-24: from the puck's own frames where they show it; the fixed tenth of a second only where they do not)
+      const r = blocks?.get(ev)
+      out.push({ kind: 'shot', absT: r?.t ?? playAbsT(ev) - BLOCKED_RELEASE_S, nx: r?.x ?? ev.pos.x, ny: r?.y ?? ev.pos.y, actorId: ev.shooter })
     } else if (isEvent(ev, 'save')) {
       out.push({
         kind: 'save', absT: playAbsT(ev), nx: ev.pos.x, ny: ev.pos.y, actorId: ev.goalie, rebound: ev.rebound,
@@ -258,8 +268,19 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
       // a tripped man: the stick reaches in, his feet go, he goes on without them (the call itself comes at the whistle)
       const { playT, pos, vel } = ev.fell
       const v = Math.hypot(vel.x, vel.y)
-      out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false })
+      out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false, foul: ev.infraction })
       out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: Math.min(1, v / 32), knockdown: true, pinned: false, trip: true, ...(v > 0.5 ? { push: { x: vel.x / v, z: vel.y / v } } : {}) })
+    } else if (isEvent(ev, 'penalty') && ev.fouled && ev.drawnBy) {
+      // the foul itself, at its own moment (the call comes at the whistle)
+      const { playT, pos, vel } = ev.fouled, look = FOUL_LOOK[ev.infraction]
+      const hit = out.find((c) => c.kind === 'hit' && c.targetId === ev.drawnBy && Math.abs(c.absT - playT) < 0.15)
+      // (a check that was a foul is never a rub: he feels it)
+      if (hit) { if (hit.force !== undefined) hit.force = Math.max(hit.force, FOUL_HIT) }
+      else if (look) {
+        const v = Math.hypot(vel.x, vel.y)
+        out.push({ kind: 'poke', absT: playT, nx: pos.x, ny: pos.y, actorId: ev.player, targetId: ev.drawnBy, success: false, fromBehind: true, foul: ev.infraction })
+        out.push({ kind: 'hit', absT: playT, nx: pos.x, ny: pos.y, actorId: '', targetId: ev.drawnBy, force: look.force, hitKind: 'openIce', knockdown: false, pinned: false, receiverS: look.s, foul: ev.infraction, ...(v > 1 ? { push: { x: (-vel.x / v) * look.back, z: (-vel.y / v) * look.back } } : {}) })
+      }
     } else if (isEvent(ev, 'pass') && ev.completed) {
       out.push({ kind: 'pass', absT: playAbsT(ev), nx: ev.a.x, ny: ev.a.y, actorId: ev.from, targetId: ev.to })
     } else if ((ev as { type: string }).type === 'deke') {
@@ -299,8 +320,26 @@ export function extractActionCues(stream: GameStream): ActionCue[] {
   })
 }
 
+/**
+ * What a stick foul does to the man fouled, as it is drawn: how hard he is thrown (0..1) and for how long (s), whether he is hauled back
+ * against his own way (1) or sent on along it (-1). (The other man stays where the play has him: a few feet off, as far as his stick reaches.)
+ */
+export const FOUL_LOOK: Record<string, { force: number; s: number; back: 1 | -1 }> = {
+  hooking: { force: 0.9, s: 1.3, back: 1 },
+  holding: { force: 0.85, s: 1.2, back: 1 },
+  'holding the stick': { force: 0.65, s: 1, back: 1 },
+  slashing: { force: 0.65, s: 1, back: -1 },
+  'high-sticking': { force: 0.9, s: 1.2, back: 1 },
+  'cross-checking': { force: 0.95, s: 1.3, back: -1 },
+  interference: { force: 0.85, s: 1.2, back: -1 },
+}
+/** The least a check that was called a foul is drawn with. */
+const FOUL_HIT = 0.65
+
 /** Slowest a shot clip is stretched to cover a long wind-up (beyond this the swing reads as slow motion). */
 const SHOT_SWING_MIN_RATE = 0.55
+/** The puck rides a passer's blade this much before his clip begins (s). */
+const PASS_DRAW_S = 0.12
 /** A shot the sim wound up (windupS present) is drawn swinging for at least this long, so the set reads at 1×. */
 const SHOT_SWING_MIN_S = 0.4
 
@@ -329,6 +368,8 @@ export interface PlannedCue {
    * stretched (W3 S2, VT12: the drawn wind-up is never shorter than the sim's).
    */
   hold?: number
+  /** A tip off his shin or skate: no swing is played, his stick has no part in it (rink3dRenderer readSwings). */
+  offLeg?: boolean
 }
 
 /**
@@ -346,6 +387,9 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
     if (cue.kind === 'pass') {
       clip = 'pass'
       if (cue.targetId) lastPassTo.set(cue.targetId, cue.absT)
+      // (the draw back starts before the clip does, passMoves.ts: the puck is on his blade through it)
+      out.push({ cue, clip, lead: contact(clip), hold: PASS_DRAW_S })
+      continue
     } else if (cue.kind === 'shot') {
       const wx = normXtoWorld(cue.nx)
       const wz = normYtoWorld(cue.ny)
@@ -531,6 +575,7 @@ export class Choreographer {
       a.faceOverride = null
       a.followHL = this.baseFollowHL
       a.stopCooldown = 0
+      delete a.loco // (his mix of glide, stride and crossover is the old place's)
     }
   }
 
@@ -650,7 +695,7 @@ export class Choreographer {
       return
     }
     const a = this.find(c.actorId)
-    if (!a?.layer || !p.clip) return
+    if (!a?.layer || !p.clip || p.offLeg) return
     if (c.kind === 'deke') this.onDeke?.(c, !!c.targetId && !!this.find(c.targetId)?.rig.goalie)
     const rate = p.speed ?? 1
     // Keep the two-hand hold under the wide torso clip until the lower glove releases.

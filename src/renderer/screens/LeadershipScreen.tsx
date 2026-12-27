@@ -38,7 +38,7 @@ const NO_LEADERSHIP_ROWS: LeadershipRowView[] = []
 
 function LeadershipBar({ value, max, color }: { value: number; max: number; color: string }): JSX.Element {
   return (
-    <div className="meter" style={{ height: 5, width: 54 }} title={`${value}`}>
+    <div className="meter" style={{ height: 6, width: 96 }}>
       <div className="meter-fill" style={{ width: `${Math.min(100, (value / max) * 100)}%`, background: color }} />
     </div>
   )
@@ -155,22 +155,17 @@ export function LeadershipScreen(): JSX.Element {
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <PlayerFace faceId={r.faceId} name={r.name} size={24} />
                           <PlayerLink playerId={r.playerId} name={r.name} />
-                          {!r.captainEligible && !isGoalie && (
-                            <span className="muted" style={{ fontSize: 9 }} title="Lacks the standing to wear the C">(not C-eligible)</span>
-                          )}
                         </div>
                       </td>
                       <td className="num muted">{r.position}</td>
                       <td>
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <LeadershipBar value={r.leadership} max={99} color="var(--violet-h)" />
-                          <span className="small muted">{r.leadership}</span>
                         </div>
                       </td>
                       <td>
                         <div className="row" style={{ gap: 6, alignItems: 'center' }}>
                           <LeadershipBar value={r.influence} max={100} color="var(--accent, var(--violet-h))" />
-                          <span className="small muted">{r.influence}</span>
                         </div>
                       </td>
                       <td style={{ textAlign: 'center' }}>
@@ -180,7 +175,7 @@ export function LeadershipScreen(): JSX.Element {
                           <div className="row" style={{ gap: 4, justifyContent: 'center' }}>
                             <button
                               className={`btn btn-xs ${isCap ? 'btn-primary' : 'btn-ghost'}${isRoomPick ? ' lead-room-pick' : ''}`}
-                              disabled={busy || (!r.captainEligible && !isCap && !isRoomPick)}
+                              disabled={busy}
                               title={isCap ? 'Strip the C' : isRoomPick ? 'The room already follows him — name him captain' : 'Name captain'}
                               aria-pressed={isCap}
                               onClick={() => void setCaptain(isCap ? null : r.playerId)}
@@ -188,7 +183,7 @@ export function LeadershipScreen(): JSX.Element {
                             <button
                               className={`btn btn-xs ${isAlt ? 'btn-primary' : 'btn-ghost'}`}
                               disabled={busy || isCap || (!isAlt && altCount >= lead.maxAlternates)}
-                              title={isAlt ? 'Remove the A' : 'Name alternate'}
+                              title={isAlt ? 'Remove the A' : isCap ? 'He wears the C' : altCount >= lead.maxAlternates ? `All ${lead.maxAlternates} A's are taken: remove one first` : 'Name alternate'}
                               onClick={() => void toggleAlt(r.playerId)}
                             >A</button>
                           </div>

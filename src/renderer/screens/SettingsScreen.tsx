@@ -14,12 +14,13 @@ import { Panel, ScreenHeader } from '../components/ui'
 import { Icon } from '../components/primitives'
 import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
-import { ART_STYLE_OPTIONS, readArtStyle, readMocap, readMotionBlur, readQuality, writeArtStyle, writeMocap, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
+import { readClassic, writeClassic, type ClassicPrefs } from '../lib/classicLook'
+import { ERA_CHOICES } from '../../domain/classicEra'
+import { readMotionBlur, readQuality, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
 import { useMusic } from '../components/MusicMini'
-import type { ArtStyle } from '../../render3d/artStyle'
 import { QUALITY_MODES, type QualityMode } from '../../render3d/qualityLadder'
 import type { DashboardView } from '../../worker/protocol'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -29,6 +30,7 @@ import { toast } from '../components/store'
 import { TEXT_SCALES, useA11y, writeA11y } from '../lib/accessibility'
 import { useUnits, writeUnits } from '../lib/units'
 import { makeReport, openReports, type MadeReport } from '../lib/bugReport'
+import { openCrashFolder } from '../lib/crashReport'
 import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
@@ -135,7 +137,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           ))}
         </div>
         <div className={`settings-tabbody t-${tab}`} role="tabpanel">
-          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel /><UnitsPanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><HintsPanel /></div></>)}
+          {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel /><UnitsPanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><ClassicPanel /><HintsPanel /></div></>)}
           {tab === 'access' && (<><AccessibilityPanel /><div className="stack" style={{ gap: 16 }}><SavesPanel /><ReportPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
         </div>
@@ -156,37 +158,22 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <ReportPanel />
       {appearancePanel}
       <MatchGraphicsPanel />
+      <ClassicPanel />
       <MatchAudioPanel />
       <SoundtrackPanel />
     </section>
   )
 }
 
-/** Match graphics: the 3D rink's look and the experimental mocap clips. Read
- *  when a watched game builds its renderer, so a change lands next game. */
+/** Match graphics: the 3D rink's look and detail. Read when a watched game
+ *  builds its renderer, so a change lands next game. */
 function MatchGraphicsPanel(): JSX.Element {
-  const [style, setStyle] = useState<ArtStyle>(readArtStyle())
-  const [mocap, setMocap] = useState<boolean>(readMocap())
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
   const [quality, setQuality] = useState<QualityMode>(readQuality())
   return (
     <Panel title={t('settings.graphics')}>
       <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
         {t('settings.graphicsNote')}
-      </div>
-      <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
-        <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.artStyle')}</div>
-        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-          {ART_STYLE_OPTIONS.map((o) => (
-            <button
-              key={o.value}
-              className={`btn btn-sm${style === o.value ? ' btn-primary' : ''}`}
-              onClick={() => { writeArtStyle(o.value); setStyle(o.value) }}
-            >
-              {tMaybe(`settings.art.${o.value}`, o.label)}
-            </button>
-          ))}
-        </div>
       </div>
       <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
         <div style={{ fontSize: 12, fontWeight: 600 }}>{t('settings.quality')}</div>
@@ -210,12 +197,38 @@ function MatchGraphicsPanel(): JSX.Element {
         value={blur}
         onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
       />
-      <ToggleRow
-        label={t('settings.mocap')}
-        note={t('settings.mocapNote')}
-        value={mocap}
-        onChange={(v) => { writeMocap(v); setMocap(v) }}
-      />
+    </Panel>
+  )
+}
+
+/** The old broadcasts (lib/classicLook.ts). */
+function ClassicPanel(): JSX.Element {
+  const [p, setP] = useState<ClassicPrefs>(readClassic())
+  const set = (d: Partial<ClassicPrefs>): void => { writeClassic(d); setP({ ...p, ...d }) }
+  return (
+    <Panel title={t('classic.title')}>
+      <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>{t('classic.note')}</div>
+      <div className="stack" style={{ gap: 6, marginBottom: 'var(--sp-3)' }}>
+        <div className="row" role="group" aria-label={t('classic.title')} style={{ gap: 6, flexWrap: 'wrap' }}>
+          {ERA_CHOICES.map((e) => (
+            <button key={e} data-testid={`classic-${e}`} className={`btn btn-sm${p.era === e ? ' btn-primary' : ''}`} aria-pressed={p.era === e} onClick={() => set({ era: e })}>{t(`classic.${e}`)}</button>
+          ))}
+        </div>
+        <div className="muted small">{t(`classic.${p.era}Note`)}</div>
+      </div>
+      {p.era !== 'off' && (
+        <>
+          <label className="stack" style={{ gap: 4, marginBottom: 'var(--sp-3)' }}>
+            <div className="row" style={{ justifyContent: 'space-between' }}>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>{t('classic.strength')}</span>
+              <span className="muted small" style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(p.strength * 100)}%</span>
+            </div>
+            <input type="range" min={0} max={100} step={5} value={Math.round(p.strength * 100)} aria-label={t('classic.strength')} onChange={(e) => set({ strength: Number(e.target.value) / 100 })} />
+          </label>
+          <ToggleRow label={t('classic.gear')} note={t('classic.gearNote')} value={p.gear} onChange={(v) => set({ gear: v })} />
+          <ToggleRow label={t('classic.narrow')} note={t('classic.narrowNote')} value={p.narrow} onChange={(v) => set({ narrow: v })} />
+        </>
+      )}
     </Panel>
   )
 }
@@ -374,6 +387,10 @@ function ReportPanel(): JSX.Element {
           </div>
         )}
         {err && <div className="small" style={{ color: 'var(--bad)' }}>{err}</div>}
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <span className="muted small" style={{ flex: '1 1 220px' }}>{t('report.crashNote')}</span>
+          <button className="btn btn-sm" data-nav data-report="crash" disabled={!available} onClick={() => void openCrashFolder()}>{t('report.crashOpen')}</button>
+        </div>
         {!available && <div className="muted small">{t('report.desktopOnly')}</div>}
       </div>
     </Panel>

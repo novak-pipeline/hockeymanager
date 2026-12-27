@@ -98,12 +98,13 @@ function ScopeDropdown(props: {
 
   const nations = view.nations.filter((n) => match(n.label))
   const competitions = view.competitions.filter((c) => match(c.label))
-  const priorities: Array<{ label: string; target: ScoutTarget }> = [
+  const allPriorities: Array<{ label: string; target: ScoutTarget }> = [
     { label: 'Our players & prospects', target: { kind: 'ownProspects' } },
     { label: 'Next opponent', target: { kind: 'nextOpponent' } },
     ...(view.hasDraftClass ? [{ label: 'Whole draft class', target: { kind: 'draftClass' as const } }] : []),
     { label: 'Free agents', target: { kind: 'freeAgents' } },
-  ].filter((p) => match(p.label))
+  ]
+  const priorities = allPriorities.filter((p) => match(p.label))
   const nothing = priorities.length + nations.length + competitions.length === 0
 
   return (
@@ -701,8 +702,7 @@ function DepartmentBriefing({ b, rosterNeeds }: { b: ScoutingBriefingView; roste
           <div className="muted" style={{ fontSize: 10, letterSpacing: 0.6, textTransform: 'uppercase', margin: '14px 0 4px' }}>Blind spots</div>
           {b.blindSpots.length === 0 ? (
             <div className="muted small">
-              No sizeable youth pool is going completely unwatched — either your briefs reach them all,
-              or this database has no feeder leagues to watch.
+              None: every sizeable youth league has at least one of your scouts on it.
             </div>
           ) : (
             <table className="table" style={{ fontSize: 11 }}>

@@ -34,6 +34,11 @@ import {
 } from '../lib/tradeAssets'
 import { t } from '../i18n'
 
+/** What a front office is after, in words. */
+const PHILOSOPHY_LABEL: Record<string, string> = {
+  WinNow: 'Win now', FavorYoung: 'Pays for youth', RebuildProspects: 'Collects prospects', RebuildDraft: 'Collects picks', Balanced: 'Balanced',
+}
+
 // ─── asset chips ──────────────────────────────────────────────────────────────
 
 function OvrLabel({ badge }: { badge: PlayerBadge }): JSX.Element | null {
@@ -94,10 +99,10 @@ const PROSPECT_BLURB: Record<number, string> = {
   6: 'a once-a-decade talent; nobody moves him',
   5: 'projects as a star; it would take a haul',
   4: 'projects to the top of a lineup',
-  3: 'projects as an everyday NHL player, maybe more',
+  3: 'projects as an everyday player, maybe more',
   2: 'a real chance to make it',
-  1: 'a long way from the NHL',
-  0: 'a long way from the NHL',
+  1: 'a long way from the big club',
+  0: 'a long way from the big club',
 }
 
 const pickHint = (round: number | undefined, slot: number | undefined): TierHint | undefined =>
@@ -1184,6 +1189,10 @@ function ProposeTab(props: {
               Countering <b>{seededName}</b>'s offer — every player and pick they proposed is already
               on the board. Adjust what you like and send it back.
             </>
+          ) : props.seed!.myPlayerIds.length + props.seed!.myPickIds.length > 0 ? (
+            <>
+              A suggested deal with <b>{seededName}</b> is on the board below. Nothing has been sent. Change it, then send it yourself.
+            </>
           ) : (
             <>
               Enquiring with <b>{seededName}</b> — the man you clicked is already asked for.
@@ -1230,7 +1239,7 @@ function ProposeTab(props: {
             )}
             <div>
               <span style={{ color: 'var(--muted)', fontSize: 11, display: 'block', marginBottom: 2 }}>Philosophy</span>
-              <span className="chip" style={{ fontSize: 11 }}>{partner.philosophy}</span>
+              <span className="chip" style={{ fontSize: 11 }}>{PHILOSOPHY_LABEL[partner.philosophy] ?? partner.philosophy}</span>
             </div>
             <div>
               <span style={{ color: 'var(--muted)', fontSize: 11, display: 'block', marginBottom: 2 }}>Cap space</span>
@@ -1359,7 +1368,9 @@ function ProposeTab(props: {
           </button>
           {hasSelections && (
             <span className="muted" style={{ fontSize: 11 }}>
-              They'll take a day or two to weigh it — expect an acceptance, a counter, or a pass by inbox.
+              {data.deadlineLive
+                ? 'It is deadline day: they answer at once.'
+                : "They'll take a day or two to weigh it — expect an acceptance, a counter, or a pass by inbox."}
             </span>
           )}
         </div>
@@ -2396,7 +2407,7 @@ export function TradesScreen(): JSX.Element {
         <>
           {/* segmented tab bar */}
           <div className="tabs">
-            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What next season's roster is missing, and who could fill it">
+            <button className={`tab${tab === 'needs' ? ' active' : ''}`} onClick={() => setTab('needs')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="What the roster is missing, and who could fill it">
               <Icon size={14}><Icons.Squad /></Icon> Your needs
             </button>
             <button className={`tab${tab === 'offers' ? ' active' : ''}`} onClick={() => setTab('offers')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -2406,7 +2417,7 @@ export function TradesScreen(): JSX.Element {
               className={`tab${tab === 'build' ? ' active' : ''}`}
               onClick={() => setTab('build')}
               disabled={!data.tradingOpen}
-              title={data.tradingOpen ? undefined : 'The deadline has passed — no new deals.'}
+              title={data.tradingOpen ? undefined : data.tradeClosedReason ?? 'Trades are closed'}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Icon size={14}><Icons.Wrench /></Icon> Build a Trade

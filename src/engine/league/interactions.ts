@@ -30,6 +30,7 @@ export type InteractionKind =
   | 'unhappy'      // generally unsettled (low morale)
   | 'feud'         // friction with a teammate
   | 'tradeRequest' // formally wants out
+  | 'retiring'     // he is done playing and tells the GM first (retirementTalk.ts)
   | 'roleChange'   // the GM asked him to play a new role and he wants a word (docs/ROLES.md)
 
 export type ResponseTone = 'promise' | 'supportive' | 'firm' | 'dismissive'
@@ -142,6 +143,9 @@ export interface PlayerPromise {
   madeYear?: number
   /** dressed: the club's games played when promised. */
   baselineTeamGp?: number
+  /** A role promised in contract talks: the ice time (skaters, seconds a night) or share of the starts (goalies) that
+   *  keeps it. A summer promise has no minutes behind it to compare with, so the words set the bar. */
+  pledge?: { toi: number } | { starts: number }
   /** farmTrip: the affiliate whose run it is. */
   subject?: string
   /** What happened, written when it settles. */
@@ -210,6 +214,7 @@ const SPEAK_CHANCE: Record<InteractionKind, number> = {
   future: 0.22,
   iceTime: 0.20,
   feud: 0.18,
+  retiring: 0, // never raised on the dice: the summer decides who stops
   roleChange: 0, // never raised on the dice: only when the GM asks for a new role
 }
 

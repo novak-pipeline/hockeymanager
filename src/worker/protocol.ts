@@ -135,7 +135,7 @@ import type { OfficeView } from '@engine/career/views'
 export type { AchievementsView, AchievementViewRow, AchievementCategory } from '@engine/career/views'
 import type { AchievementsView } from '@engine/career/views'
 // Card packs (docs/CARD-PACKS.md) — additive.
-export type { CardBinderView, CardView, CardPackView, CardMissionView, CardLineView, CardReportView } from '@engine/career/views'
+export type { CardBinderView, CardView, CardPackView, CardMissionView, CardSlotView, CardLineView, CardReportView } from '@engine/career/views'
 import type { CardBinderView, CardPackView, CardReportView, CardView } from '@engine/career/views'
 import type { TeamLegendsView } from '@engine/career/views'
 export type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '@engine/career/views'
@@ -310,7 +310,16 @@ export type WorkerRequestBody =
       /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
       mentor?: boolean
       /** Custom league rules chosen for this career (src/data/careerRules.ts). Absent = the real ones. Additive. */
-      rules?: import('@data/careerRules').CareerRules }
+      rules?: import('@data/careerRules').CareerRules
+      /** Take the clubs as the finished fantasy draft left them (fantasyStart first). Additive. */
+      fantasy?: boolean }
+  /** The clubs of the league just built, as these rules leave them (who starts in which division). Additive. */
+  | { type: 'previewRules'; rules: import('@data/careerRules').CareerRules }
+  /** Open a fantasy draft on the league just built: every man in one pool, the GM's club as named. Additive. */
+  | { type: 'fantasyStart'; teamId: string; settings: import('@engine/league/fantasyDraft').FantasySettings; rules?: import('@data/careerRules').CareerRules
+      /** Take up a draft that was left. Additive. */
+      resume?: import('@engine/league/fantasyDraft').FantasyResume }
+  | { type: 'fantasyAct'; act: import('@engine/league/fantasyDraft').FantasyAct }
   /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
   | { type: 'leagueDatabase'; seed: number }
   /** The open career's own league rules, or null when it plays the real ones. Additive. */
@@ -373,6 +382,9 @@ export type WorkerRequestBody =
   | { type: 'getYearbook' }
   /** The GM watched or skipped the pending sequence. */
   | { type: 'markWrappedSeen'; year: number }
+  /** The night the Cup was won or lost, if it has not been watched (additive; render3d/cup). */
+  | { type: 'getCupNight' }
+  | { type: 'markCupNightSeen' }
   /* ── The Office (additive; docs/THE-OFFICE.md) ── */
   /** The GM's office: collectibles, slots, challenges, the room's state. */
   | { type: 'getOffice' }
@@ -392,6 +404,10 @@ export type WorkerRequestBody =
   | { type: 'getCardReport' }
   /** The GM looked at new cards (omit ids = all of them). */
   | { type: 'markCardsSeen'; cardIds?: string[] }
+  /** Chase one collection (null = let the printer pick). Answers with 'cards'. */
+  | { type: 'chaseCardSet'; setId: string | null }
+  /** The showcase page, in order. Answers with 'cards'. */
+  | { type: 'setCardShowcase'; cardIds: string[] }
   | { type: 'getTeamDynamics'; teamId: string }
   | { type: 'getDevCamp' }
   | { type: 'getDevCampInvites' }
@@ -525,6 +541,8 @@ export type WorkerRequestBody =
   | { type: 'getOffseason' }
   /** The draft lottery as drawn, for its event screen (null before the draw). */
   | { type: 'getDraftLottery' }
+  /** The lottery show has been watched or skipped: its result goes out (mail, order, pick slots). Answers 'draftLottery'. */
+  | { type: 'revealLottery' }
   /** The scouting combine, for its event screen (null before it is held). */
   | { type: 'getCombine' }
   /** Sit down with a prospect at the combine (rationed). */
@@ -566,6 +584,15 @@ export type WorkerRequestBody =
   /** The assistant GM shops one of the GM's men round the league. Additive. */
   | { type: 'shopAround'; playerId: string }
   | { type: 'getTradeTexts'; teamId: string }
+  // The phone (docs/PHONE.md): threads, one conversation, the phone book, and what you do on it.
+  | { type: 'getPhone' }
+  | { type: 'getPhoneThread'; threadId: string }
+  | { type: 'getPhoneBook' }
+  | { type: 'phoneAnswer'; talkId: string; optionId: string }
+  | { type: 'phoneStart'; threadId: string; story: string }
+  | { type: 'phoneCall'; talkId: string; act: 'take' | 'letGo' }
+  | { type: 'phoneRead'; threadId: string }
+  | { type: 'setPhoneRules'; reach: 'all' | 'work' | 'urgent'; agmTakesCalls: boolean }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }
   /** Playtest A6: the one-click escape from the trade-offer gate — the AGM
@@ -626,6 +653,8 @@ export type WorkerRequestBody =
   | { type: 'interviewGMJob'; teamId: string; answers: Record<string, string> }
   /** Resign as GM (offseason only); forfeits the rest of the contract. */
   | { type: 'resignGM' }
+  /** The GM answers the board's contract offer (GMProfileView.extension). 'rollover' = one more year on the old money. */
+  | { type: 'answerGMExtension'; action: 'sign' | 'ask' | 'decline' | 'rollover'; ask?: NonNullable<GMJobTerms['ask']> }
   /** Retire as a general manager (offseason): the farewell, the Hall's verdict, the career ends. */
   | { type: 'retireGM' }
   | { type: 'setWjRelease'; playerId: string; decision: 'loan' | 'keep' }
@@ -846,11 +875,15 @@ export type WorkerResponse = { id: number } & (
   | { type: 'pong'; at: number }
   | { type: 'version'; engine: string }
   | { type: 'teamList'; teams: TeamInfo[] }
+  /** The fantasy draft as it stands; `refused` when the last act could not be done. Additive. */
+  | { type: 'fantasyDraft'; draft: import('@engine/league/fantasyDraft').FantasyDraftView; refused?: import('@engine/league/fantasyDraft').FantasyRefusal }
   | { type: 'careerRules'; rules: import('@data/careerRules').CareerRules | null }
   | { type: 'leagueDatabase'; db: import('@data/modSchema').ModDatabase }
   /** Legacy v1 view — kept while the old hub still exists. */
   | { type: 'view'; view: ManagerView }
   | { type: 'watch'; view: ManagerView; game: WatchedGame | null }
+  /** Sent on the way to a 'watch' answer, under the same id: how far the game is, and who plays once it is known. Additive. */
+  | { type: 'watchOpening'; share: number; context?: BroadcastContext; clubs?: import('@engine/career/career').MatchClubs }
   /** DEV ONLY: golden scenarios found by devFindScenarios. */
   | { type: 'devScenarios'; scenarios: PinnedScenario[]; games: number; missing: string[] }
   /* ── v2 screens ── */
@@ -899,6 +932,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'inbox'; inbox: InboxView }
   | { type: 'teamLegends'; legends: TeamLegendsView }
   | { type: 'wrapped'; wrapped: WrappedYear | null }
+  | { type: 'cupNight'; night: import('@engine/story/afterGame').CupNight | null }
   | { type: 'yearbook'; yearbook: WrappedYearbookView }
   | { type: 'office'; office: OfficeView }
   | { type: 'achievements'; achievements: AchievementsView }
@@ -966,6 +1000,9 @@ export type WorkerResponse = { id: number } & (
   /** Result of shopping a player: how many offers came in + a summary line. */
   | { type: 'shopResult'; count: number; message: string }
   | { type: 'tradeTexts'; thread: TradeTextThreadView }
+  | { type: 'phone'; phone: import('@engine/phone/view').PhoneView }
+  | { type: 'phoneThread'; thread: import('@engine/phone/view').PhoneConversation | null }
+  | { type: 'phoneBook'; book: import('@engine/phone/view').PhoneBookRow[] }
   /** A free agent's agent's read on the market (may deflect). */
   | { type: 'agentRead'; text: string }
   /** Result of tabling a standing offer to a free agent. */
@@ -1048,5 +1085,6 @@ export type WorkerResponse = { id: number } & (
   | { type: 'faceClubs'; clubs: Record<string, string>; ages?: Record<string, number>; staff?: Record<string, string> }
   | { type: 'teamPlayerStats'; stats: TeamPlayerStatsView }
   | { type: 'teamStaff'; staff: import('@engine/career/views').StaffView }
-  | { type: 'error'; message: string }
+  /** `stack` only when the engine broke; a plain refusal ('the trade market is closed') has none. */
+  | { type: 'error'; message: string; stack?: string }
 )

@@ -83,11 +83,14 @@ export interface MomentCue {
   caption: string
   /** The storyline that earned it. */
   storylineId: string
+  /** tributeVideo: what the video board shows. */
+  tribute?: { name: string; games: number; goals: number; assists: number; years?: string; goalie: boolean }
 }
 
 /* ───────────────────────────── overlays ───────────────────────────── */
 
 export type OverlayKind =
+  | 'showTitle' | 'manPlate' | 'headToHead' // the pregame show over the action (3D)
   | 'arenaTitle'      // pregame: "TONIGHT · ARENA · AWY @ HOM"
   | 'storyCard'       // pregame: one earned storyline
   | 'startingLineup'  // pregame: the starting five + goalie, with faces
@@ -99,6 +102,7 @@ export type OverlayKind =
   | 'momentCaption'   // caption for a MomentCue
   | 'powerPlay'       // PP strip under the scorebug
   | 'fightCard'       // FIGHT lower-third: both fighters and the result
+  | 'faceoffLines'    // before a drop: both lines on the ice, by name
   | 'injuryCard'      // INJURY lower-third: who, what happened, how he got off
 
 export interface GoalDetail {
@@ -118,12 +122,17 @@ export interface PeriodDetail {
   home: { goals: number; shots: number }
   away: { goals: number; shots: number }
   /** Scorers this period, in order ("KAPRIZOV (PP) 4:12"). */
-  goals: Array<{ playerId: string; side: 'home' | 'away'; elapsed: string; strength: GoalDetail['strength'] }>
+  goals: Array<{ playerId: string; side: 'home' | 'away'; elapsed: string; strength: GoalDetail['strength']; period?: number }>
   final: boolean
 }
 
 export type OverlayData =
   | { kind: 'arenaTitle' }
+  /** The pregame show (pregameScript.ts): graphics that leave the action in the picture. */
+  | { kind: 'showTitle' }
+  | { kind: 'manPlate'; playerId: string; kicker: string; facts: Array<[string, string]> }
+  /** Two men, or two clubs when no ids are given; `form` = last games, newest first, letters W L O. */
+  | { kind: 'headToHead'; title: string; awayId?: string; homeId?: string; form?: { away: string; home: string }; rows: Array<[string, string, string]> }
   | { kind: 'storyCard'; storylineId: string; title: string; detail: string; playerId?: string; side: 'home' | 'away' }
   | { kind: 'startingLineup'; side: 'home' | 'away' }
   | { kind: 'goalieTape' }
@@ -134,7 +143,13 @@ export type OverlayData =
   | { kind: 'momentCaption'; moment: MomentKind; caption: string; playerId?: string }
   | { kind: 'powerPlay'; side: 'home' | 'away'; offenderId: string; infraction: string }
   /** The call (W2, owner: "there's a penalty and I don't know what it's for"): who, what, how long. */
-  | { kind: 'penaltyCall'; playerId: string; infraction: string; minutes: number }
+  | {
+    kind: 'penaltyCall'; playerId: string; infraction: string; minutes: number
+    /** Additive: the other men sent off at the same whistle (one plate for all of them: the last one covered the first). */
+    also?: Array<{ playerId: string; infraction: string; minutes: number }>
+  }
+  /** The men on the ice for the drop (player ids, forwards first), from the sim's own frame. */
+  | { kind: 'faceoffLines'; home: string[]; away: string[] }
   /** A man hurt (agent engine `injury`): who, and the line (engine/story/injuryWords.ts), up as he leaves the ice. */
   | { kind: 'injuryCard'; playerId: string; line: string }
   /** A fight (agent engine): both men, and the result line (fightCard.ts), up as the linesmen part them. */
@@ -195,6 +210,8 @@ export interface BroadcastPlan {
   pregame: PresentationCue[]
   /** Length of the open in wall ms (skippable). */
   pregameMs: number
+  /** Additive: the 3D view is to run its show behind the graphics (render3d/pregame). */
+  show?: { length: 'full' | 'short' | 'key'; /** Tonight's parts and when each runs (s). */ order?: Array<{ name: 'rookie' | 'warmup' | 'lights' | 'banner' | 'ceremony'; from: number; to: number }>; rookie?: { id: string; side: 'home' | 'away' }; /** The home club raises last spring's banner. */ banner?: true; /** When each graphic is up (s) and the men it is about. */ cards?: Array<{ at: number; hold: number; ids: string[] }> }
   /** Everything after puck drop, keyed by game absT. */
   game: PresentationCue[]
 }

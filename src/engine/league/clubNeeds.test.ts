@@ -107,8 +107,12 @@ describe('what a club needs', () => {
     const top = centres[0]!
     top.injuryStatus = { type: 'lower-body', gamesRemaining: 20 } as unknown as Player['injuryStatus']
     const hurt = clubNeeds(team, d.players, ctx).needs.find((n) => n.spot === 'C')
+    // A week out is three or four games: he still counts.
+    top.injuryStatus = { type: 'lower-body', gamesRemaining: 8 } as unknown as Player['injuryStatus']
+    const week = clubNeeds(team, d.players, ctx).needs.find((n) => n.spot === 'C')?.urgency ?? 0
     top.injuryStatus = null
     expect(hurt).toBeDefined()
+    expect(week).toBe(before)
     expect(hurt!.urgency).toBeGreaterThan(before)
     expect(hurt!.why).toContain(top.name)
   })

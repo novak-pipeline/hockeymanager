@@ -220,6 +220,12 @@ describe('the writing', () => {
 })
 
 describe('memories', () => {
+  it('are dated by the spring they were played in', () => {
+    const m = { year: 2026, kind: 'sweptBy' as const, games: '0-4' }
+    expect(memoryCallback(m, 'Buffalo', 'Detroit', 2027)).toBe('Last spring Buffalo swept Detroit out in four.')
+    expect(memoryCallback(m, 'Buffalo', 'Detroit', 2028)).toBe('In 2027 Buffalo swept Detroit out in four.')
+  })
+
   it('a finished series of ours leaves the memory it earned', () => {
     expect(memoryOf(facts('HHLHLLL'), 'col', 2025, false)?.kind).toBe('collapse')
     expect(memoryOf(facts('HHLHLLL'), 'stl', 2025, false)?.kind).toBe('comebackWin')

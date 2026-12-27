@@ -23,7 +23,7 @@ describe('goal reactions', () => {
     }
   })
   it('spaces coincident arrivals, holds their shoulders when the order changes and releases the group', () => {
-    const g = new GoalGather('s', 1)
+    const g = new GoalGather('s', 1, undefined, undefined, 'huddle')
     const men = ['s', 'a', 'b', 'c', 'd'].map(id => ({ id, x: 70, z: 0 }))
     g.step(men, 2)
     const slots = new Map(g.offsets)
@@ -56,6 +56,18 @@ describe('scorer reactions', () => {
     expect(pool.size).toBe(6)
     // an ordinary goal is mostly a pump and a point or a raised stick
     expect(simple / 256).toBeGreaterThan(0.5)
+  })
+  it('points only at a man who set him up', () => {
+    let points = 0
+    for (let i = 0; i < 256; i++) {
+      const id = 'p' + i
+      expect(new GoalGather(id, 1).reaction).not.toBe('point')
+      const g = new GoalGather(id, 1, 'a')
+      if (g.reaction === 'point') { points++; expect(g.points).toBe(true) }
+      expect(new GoalGather(id, 1, 'a', 'point').reaction).not.toBe('point')
+    }
+    expect(points / 256).toBeGreaterThan(0.25)
+    expect(points / 256).toBeLessThan(0.5)
   })
   it('lifts a late equalizer without reading ahead', () => {
     const tying = { side: 'home', period: 3, clock: 1150, scorer: 'p' }

@@ -19,11 +19,13 @@ import type {
   TeamColors
 } from '@domain'
 import { asPlayerId, asTeamId } from '@domain'
+import { DEFAULT_TACTICS } from '@data/generate'
 import { computeComposites } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
 import {
   applyResultMorale,
   effectiveResolve,
+  healOverSummer,
   rollInjuries,
   tickRecovery
 } from './condition'
@@ -166,7 +168,7 @@ function makeTeam(roster: PlayerId[], lines: Lines): Team {
     divisionId: 'Atlantic',
     roster,
     lines,
-    tactics: { forecheck: 'aggressive', breakout: 'controlled', powerPlay: 'overload', penaltyKill: 'passive', lineMatching: 'none' },
+    tactics: DEFAULT_TACTICS,
     finances: { budget: 10_000_000, salaryCap: 81_500_000, capUsed: 0, revenue: 0 },
     staff: { headCoachId: null, assistantCoachIds: [], scoutIds: [] }
   }
@@ -207,7 +209,6 @@ describe('rollInjuries', () => {
     // Force injury by using a deterministic rng that will roll a very high injury chance
     // We can confirm by checking with many participants — at least one gets hurt eventually.
     const rng = new Rng(1337)
-    const players = Array.from({ length: 50 }, () => makePlayer('W'))
     let someInjured = false
     for (let attempt = 0; attempt < 20 && !someInjured; attempt++) {
       const freshPlayers = Array.from({ length: 50 }, () => makePlayer('W'))
@@ -502,7 +503,7 @@ describe('applyResultMorale', () => {
 describe('effectiveResolve', () => {
   it('scales composites down at high fatigue', () => {
     const base = makePlayer('W', { fatigue: 100, morale: 60, form: 0 })
-    const resolver = effectiveResolve((id) => base)
+    const resolver = effectiveResolve(() => base)
     const resolved = resolver(base.id)
     // Every composite should be scaled down vs the raw
     for (const key in base.composites) {
@@ -515,7 +516,7 @@ describe('effectiveResolve', () => {
 
   it('scales composites up at high morale', () => {
     const base = makePlayer('W', { fatigue: 0, morale: 100, form: 0 })
-    const resolver = effectiveResolve((id) => base)
+    const resolver = effectiveResolve(() => base)
     const resolved = resolver(base.id)
     // Morale max gives a slight boost
     for (const key in base.composites) {
@@ -1109,5 +1110,32 @@ describe('repairLines', () => {
     // After repair, no injury issues should remain in even-strength slots
     const injuryIssues = issues.filter((msg) => msg.includes('injured'))
     expect(injuryIssues).toHaveLength(0)
+  })
+})
+
+describe('healOverSummer', () => {
+  const hurt = (games: number): Player =>
+    makePlayer('W', { injuryStatus: { kind: 'upperBody', gamesRemaining: games, description: 'upper-body injury', totalGames: games } })
+
+  it("clears June's knock long before camp, a day for a day", () => {
+    const p = hurt(2)
+    expect(healOverSummer([p], 250, 251)).toEqual([])
+    expect(healOverSummer([p], 251, 256)).toEqual([p.id])
+    expect(p.injuryStatus).toBeNull()
+  })
+
+  it('heals the same however the summer days are cut', () => {
+    const a = hurt(100)
+    const b = hurt(100)
+    healOverSummer([a], 200, 280)
+    for (let d = 200; d < 280; d++) healOverSummer([b], d, d + 1)
+    expect(a.injuryStatus!.gamesRemaining).toBe(20)
+    expect(b.injuryStatus!.gamesRemaining).toBe(20)
+  })
+
+  it('never makes a man worse when the clock stands still', () => {
+    const p = hurt(5)
+    healOverSummer([p], 260, 260)
+    expect(p.injuryStatus!.gamesRemaining).toBe(5)
   })
 })

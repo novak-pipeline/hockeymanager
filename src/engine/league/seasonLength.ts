@@ -25,6 +25,19 @@ export function seasonLength(): number {
   return current
 }
 
+let perDay = 0.47
+
+/** Install how often a club plays: its games over the league days they are spread across. */
+export function setGamesPerDay(games: number, days: number): void {
+  if (games > 0 && days > 0 && games <= days) perDay = games / days
+}
+
+/** Games a club plays in that many league days, on average. An injury clock (`gamesRemaining`, `totalGames`) counts
+ *  days, so anything that asks how many GAMES an injury costs goes through here; the Career counts its own schedule. */
+export function clubGamesInDays(days: number): number {
+  return Math.max(0, days) * perDay
+}
+
 /** Games per club a schedule gives its league: every game counts for two clubs. `fallback` when it is empty. */
 export function scheduleSeasonLength(scheduleGames: number, clubs: number, fallback: number): number {
   if (clubs <= 0 || scheduleGames <= 0) return fallback

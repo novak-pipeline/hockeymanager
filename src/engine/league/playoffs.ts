@@ -81,6 +81,9 @@ export interface SeedBracketArgs {
    *  (top 3 per division + 2 wildcards, bracketed A1-v-WC2 / A2-v-A3 / B1-v-WC1 /
    *  B2-v-B3). Absent → the legacy top-N-by-points seeding (back-compat). */
   teamDivision?: ReadonlyMap<TeamId, string>
+  /** Promotion and relegation: the conferences are divisions, best first. Each plays down to its own winner and the
+   *  first one's is the champion. */
+  tiers?: boolean
 }
 
 /**
@@ -163,7 +166,7 @@ export function seedBracket(args: SeedBracketArgs): PlayoffsState {
       topRank: args.standingsOrder.indexOf(seeds[0])
     }
   })
-  blocks.sort((a, b) => a.topRank - b.topRank)
+  if (!args.tiers) blocks.sort((a, b) => a.topRank - b.topRank)
 
   // Openers per conference in bracket order (1v4/2v3, or 1v8/4v5/2v7/3v6), so
   // pairing consecutive series each round advances the tree correctly.
@@ -176,13 +179,19 @@ export function seedBracket(args: SeedBracketArgs): PlayoffsState {
     }
   }
 
-  const rounds: PlayoffRound[] = roundNamesFor(qual).map((name, i) => ({
+  const names = args.tiers ? ['Quarterfinals', 'Semifinals', 'Division Final'].slice(-Math.round(Math.log2(qual))) : roundNamesFor(qual)
+  const rounds: PlayoffRound[] = names.map((name, i) => ({
     round: i + 1,
     name,
     series: i === 0 ? openers : []
   }))
 
-  return { year: args.year, bestOf, rounds, currentRound: 1, championTeamId: null }
+  return { year: args.year, bestOf, rounds, currentRound: 1, championTeamId: null, ...(args.tiers ? { tiers: true as const } : {}) }
+}
+
+/** Is this series the one that decides the championship? Division Two's final shares its round and is not. */
+export function isCupFinal(state: PlayoffsState, series: PlayoffSeries): boolean {
+  return series.round === state.rounds.length && (!state.tiers || state.rounds[series.round - 1]?.series[0]?.id === series.id)
 }
 
 /** Wins required to take a series, e.g. 4 for best-of-seven. */

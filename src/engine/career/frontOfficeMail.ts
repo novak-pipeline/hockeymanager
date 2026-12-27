@@ -13,6 +13,124 @@ export const FO_WELCOME_SUMMER: ContentVariant = {
   text2: `The draft is behind the league and the summer is yours: run development camp, re-sign the men you want to keep, work July 1, and pick your 23 out of training camp. The season will judge all of it.`,
 }
 
+/* ── a career that opens with a fantasy draft (engine/league/fantasyDraft.ts) ── */
+/** The welcome when the club was drafted. slots: {team} {count} */
+export const FO_WELCOME_FANTASY: ContentVariant = {
+  id: 'fo.welcome.fantasy',
+  text: `Welcome to the {team} front office`,
+  text2: `Your club is drafted and the staff has filled out the farm behind it. Everyone is under contract, so there is nobody to re-sign this June. The {count} players no club picked go on the market July 1. After that it's development camp, then training camp in September.`,
+}
+/** The papers on the draft. slots: {n} {first} {firstClub} {second} {secondClub} {third} {thirdClub} {best} {worst} {team} {rank} */
+export const FO_FANTASY_RECAP: ContentVariant = {
+  id: 'fo.fantasy.recap',
+  text: `{first} goes first as all {n} clubs draft from scratch`,
+  text2: `{firstClub} opened with {first}. {secondClub} took {second}, {thirdClub} took {third}. By our count {best} drafted the strongest club and {worst} the weakest. We have {team} at number {rank} of {n}.`,
+}
+/** The same when the GM's club came out best, or worst. */
+export const FO_FANTASY_RECAP_BEST: ContentVariant = {
+  id: 'fo.fantasy.recap.best',
+  text: `{first} goes first as all {n} clubs draft from scratch`,
+  text2: `{firstClub} opened with {first}. {secondClub} took {second}, {thirdClub} took {third}. By our count {team} drafted the strongest club of the {n}, and {worst} the weakest.`,
+}
+export const FO_FANTASY_RECAP_WORST: ContentVariant = {
+  id: 'fo.fantasy.recap.worst',
+  text: `{first} goes first as all {n} clubs draft from scratch`,
+  text2: `{firstClub} opened with {first}. {secondClub} took {second}, {thirdClub} took {third}. By our count {best} drafted the strongest club. {team} come out last of the {n}.`,
+}
+/** The first season's end. slots: {team} {was} {now} {n} {steal} {stealClub} {stealAt} {points} */
+export const FO_FANTASY_LATER: ContentVariant = {
+  id: 'fo.fantasy.later',
+  text: `One season after the draft: {team} finish number {now} of {n}`,
+  text2: `Last summer we had {team} at number {was} of {n} on what they drafted. The table has them at number {now}. The best pick after round three was {steal}: {stealClub} got him at number {stealAt}, and he finished with {points} points.`,
+}
+
+/* ── promotion and relegation ── slots: {up} {down} · {team} {place} */
+export const TIER_LEAGUE: ContentVariant = {
+  id: 'fo.tier.league',
+  text: `Going up: {up}`,
+  text2: `{down} drop into Division Two and lose the gate that comes with Division One. {up} take their places in the autumn.`,
+}
+export const TIER_OPEN_ONE: ContentVariant = {
+  id: 'fo.tier.open.one',
+  text: `{team} start in Division One`,
+  text2: `The league plays in two divisions of sixteen this year. We are in the top one. Eight make its playoffs and play for the championship. The last three go down to Division Two, where the gate and the budget are smaller.`,
+}
+export const TIER_OPEN_TWO: ContentVariant = {
+  id: 'fo.tier.open.two',
+  text: `{team} start in Division Two`,
+  text2: `The league plays in two divisions of sixteen this year. We are in the lower one. The first two in the table go up, and so does the winner of our playoffs. The championship is played for in Division One.`,
+}
+export const TIER_UP: ContentVariant = {
+  id: 'fo.tier.up',
+  text: `{team} are going up`,
+  text2: `{place} in Division Two was enough. Next season is in Division One, with a fuller building, a bigger budget and fifteen clubs that expect to beat us. The board will be happy to stay there for a year.`,
+}
+export const TIER_TITLE: ContentVariant = {
+  id: 'fo.tier.title',
+  text: `{team} win the Division Two playoffs and go up`,
+  text2: `We finished {place} in the table and won the playoffs, and the winner always goes up. Next season is in Division One. The money gets better and so does everybody we play.`,
+}
+export const TIER_DOWN: ContentVariant = {
+  id: 'fo.tier.down',
+  text: `{team} are relegated`,
+  text2: `{place} in Division One was not enough. Next season is in Division Two. Expect about a quarter off the gate and 15% off the owner's budget. The salary cap is the same in both divisions, so nobody has to go for cap reasons. Three clubs come back up every year.`,
+}
+
+/** The day before the GM's last game. slots: {place} {pts} {opp} {rivals} */
+export const TIER_EVE_DOWN: ContentVariant = {
+  id: 'fo.tier.eve.down',
+  text: `One game left, and a win keeps us up`,
+  text2: `We are {place} in Division One with {pts} points and we finish against {opp}. Win and nobody can push us into the last three. Lose and it is out of our hands. Still in it: {rivals}.`,
+}
+export const TIER_EVE_DOWN_HELP: ContentVariant = {
+  id: 'fo.tier.eve.down.help',
+  text: `One game left, and a win may not keep us up`,
+  text2: `We are {place} in Division One with {pts} points and we finish against {opp}. We need the win and we need somebody else to slip. The clubs to watch: {rivals}.`,
+}
+export const TIER_EVE_UP: ContentVariant = {
+  id: 'fo.tier.eve.up',
+  text: `One game left, and a win takes us up`,
+  text2: `We are {place} in Division Two with {pts} points and we finish against {opp}. Win and we are in the first two whatever the others do. Lose and it can still go through the playoffs. Still in it: {rivals}.`,
+}
+export const TIER_EVE_UP_HELP: ContentVariant = {
+  id: 'fo.tier.eve.up.help',
+  text: `One game left, and the first two are in reach`,
+  text2: `We are {place} in Division Two with {pts} points and we finish against {opp}. We need the win and a slip above us. If it doesn't come, the playoffs are the other way up. The clubs to watch: {rivals}.`,
+}
+/** The last night of the regular season. slots: {down} {up} {safe} {last} {safePts} {lastPts} */
+export const TIER_NIGHT: ContentVariant = {
+  id: 'fo.tier.night',
+  text: `Going down: {down}`,
+  text2: `{down} finish in the last three of Division One and are relegated. {safe} stayed up with {safePts} points, {last} go down with {lastPts}. {up} go up as the first two in Division Two. One more place goes to the winner of its playoffs.`,
+}
+export const TIER_NIGHT_LEVEL: ContentVariant = {
+  id: 'fo.tier.night.level',
+  text: `Going down: {down}`,
+  text2: `{down} finish in the last three of Division One and are relegated. {safe} and {last} ended level on points, and the tiebreak kept {safe} up. {up} go up as the first two in Division Two. One more place goes to the winner of its playoffs.`,
+}
+/** slots: {team} {place} */
+export const TIER_TITLE_UP: ContentVariant = {
+  id: 'fo.tier.title.up',
+  text: `{team} win the Division Two playoffs`,
+  text2: `We were going up already. Now we go up as the club that beat everybody else in Division Two, and the third place goes to the next club in the table.`,
+}
+/** The owner writes. slots: {team} {place} {owner} {gm} */
+export const TIER_BOARD_DOWN: ContentVariant = {
+  id: 'fo.tier.board.down',
+  text: `{owner}: this club should not be in Division Two`,
+  text2: `{gm}, nobody on the board planned for this. We will take in less and spend less next year, and I have to explain that to people who bought their seats for Division One. I want to be back up in a year. Come to the season review with a plan for it. {owner}`,
+}
+export const TIER_BOARD_DOWN_SEEN: ContentVariant = {
+  id: 'fo.tier.board.down.seen',
+  text: `{owner}: we go down, and we start again`,
+  text2: `{gm}, I looked at this roster in September and I knew the risk. It still hurts tonight. The budget will be smaller. Use the year to build something that stays up when it gets there. {owner}`,
+}
+export const TIER_BOARD_UP: ContentVariant = {
+  id: 'fo.tier.board.up',
+  text: `{owner}: thank you for tonight`,
+  text2: `{gm}, I have waited to write this letter. The budget goes up with the club, and so does the size of the job. Three clubs go down from Division One next spring and I don't want to be one of them. Enjoy it first. {owner}`,
+}
+
 /* ── free agency ── slots: {count} {names} {more} */
 export const FO_FA_OPEN: ContentVariant = {
   id: 'fo.fa.open',
@@ -141,6 +259,9 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 
 /** Every variant above, as one pool — for the translation check and the coverage table. */
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
+  FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
+  TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_UP, TIER_TITLE, TIER_DOWN,
+  TIER_EVE_DOWN, TIER_EVE_DOWN_HELP, TIER_EVE_UP, TIER_EVE_UP_HELP, TIER_NIGHT, TIER_NIGHT_LEVEL, TIER_TITLE_UP, TIER_BOARD_DOWN, TIER_BOARD_DOWN_SEEN, TIER_BOARD_UP,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED,
   ...Object.values(FO_RESULT).flatMap((r) => [r.home, r.away]),

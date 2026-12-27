@@ -2,8 +2,9 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { FACEOFF_LINEUP } from '@engine/agent/faceoff'
+import { ALL_DOTS_FT } from '@engine/agent/rink'
 import { AthleteRig } from './athlete'
-import { centreBlade, crouchRig, FACEOFF_POSE, FACEOFF_ROOM, faceoffRoom, linesmanBend, LINESMAN, stanceAt, type FaceoffCue } from './faceoffPose'
+import { centreBlade, crouchRig, FACEOFF_POSE, FACEOFF_ROOM, faceoffRoom, linesmanBend, LINESMAN, stanceAt, wingHold, wingSet, type FaceoffCue } from './faceoffPose'
 import { skaterPose } from './pose'
 
 const cue = (o: Partial<FaceoffCue> = {}): FaceoffCue => ({ t: 10, set: 8.6, x: 69, z: 22, winner: 'w', loser: 'l', tieUp: false, dir: { x: 1, z: 0 }, ...o })
@@ -58,6 +59,44 @@ describe('faceoff stance', () => {
     expect(r.has('q')).toBe(false)
     for (const o of r.values()) expect(Math.hypot(o.dx, o.dz)).toBeLessThanOrEqual(FACEOFF_ROOM.maxFt + 1e-9)
     expect(faceoffRoom(men, FACEOFF_ROOM.offS).size).toBe(0)
+  })
+
+  it('stands the wings beside each other, turned to the dot, on their own sides, sticks in their own lanes, at every dot', () => {
+    const off = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+    const bent = new Set<string>()
+    for (const d of ALL_DOTS_FT) for (let k = 0; k < 12; k++) {
+      const c = { t: 40 + k * 61.3, set: 38, x: d.x, z: d.y, winner: 'a', loser: 'b', tieUp: false }
+      for (const s of [-1, 1]) {
+        const men = ([1, -1] as const).map((own) => {
+          const x = d.x + own * FACEOFF_LINEUP.wingFt
+          const z = d.y + s * FACEOFF_LINEUP.hashFt
+          const id = `p${own}${s}${k}`
+          return { own, id, x, z, w: wingSet(c, id, x, z, c.t, k % 2 > 0) }
+        })
+        const lanes = men.map(({ own, id, x, z, w }) => {
+          const px = x + w.dx
+          expect(off(w.yaw, Math.atan2(d.x - px, d.y - z)) * 180 / Math.PI).toBeLessThan(35)
+          // his own side, both skates (about a foot either side of his hips) behind the hash mark at an end dot
+          expect((px - d.x) * own).toBeGreaterThan(Math.abs(d.x) > 30 ? 2.96 + 1 : 2)
+          expect(Math.hypot(px - d.x, z - d.y)).toBeGreaterThan(15.5)
+          expect(wingHold(c, id, c.t)).toBeGreaterThan(0.99)
+          bent.add(`${w.drop.toFixed(2)} ${w.widen.toFixed(2)} ${w.lean.toFixed(2)}`)
+          // the shaft on the ice, from his hands to the blade, for either hand
+          return [1, -1].map((h) => {
+            const at = (a: number, side: number) => ({ x: px + Math.sin(w.yaw) * a + Math.cos(w.yaw) * side, z: z + Math.cos(w.yaw) * a - Math.sin(w.yaw) * side })
+            return [at(0.8, 0), at(FACEOFF_POSE.wing.ahead, h * (FACEOFF_POSE.wing.side + 0.1))] as const
+          })
+        })
+        // (each stays on his own side of the line between them: no shaft can cross the other)
+        for (const [i, m] of men.entries()) for (const [a, b] of lanes[i]!) for (const p of [a, b]) expect((p.x - d.x) * m.own).toBeGreaterThan(0)
+        const gap = Math.abs(men[0]!.x + men[0]!.w.dx - men[1]!.x - men[1]!.w.dx)
+        expect(gap).toBeGreaterThan(4)
+        expect(gap).toBeLessThan(10.4)
+        // never two the same
+        expect(Math.abs(men[0]!.w.yaw + men[1]!.w.yaw) + Math.abs(men[0]!.w.dx + men[1]!.w.dx) + Math.abs(men[0]!.w.drop - men[1]!.w.drop)).toBeGreaterThan(0.01)
+      }
+    }
+    expect(bent.size).toBeGreaterThanOrEqual(48) // (every one of them his own)
   })
 
   it('has the linesman bent over the dot before he lets go and up again after', () => {

@@ -71,12 +71,21 @@ describe('match rust — heal', () => {
   })
 
   it('a longer absence means more rust (up to the cap)', () => {
-    const shortish = makePlayer({ injuryStatus: injury(1, 6) })
+    const shortish = makePlayer({ injuryStatus: injury(1, 12) })
     const long = makePlayer({ injuryStatus: injury(1, 20) })
     healOut(shortish)
     healOut(long)
     expect(long.rustGames!).toBeGreaterThan(shortish.rustGames!)
     expect(long.rustGames!).toBeLessThanOrEqual(6) // capped
+  })
+
+  it('the clock is days: a week out is three or four games and leaves no rust, five games missed does', () => {
+    const week = makePlayer({ injuryStatus: injury(1, 8) })
+    healOut(week)
+    expect(week.rustGames ?? 0).toBe(0)
+    const busy = makePlayer({ injuryStatus: injury(1, 8) })
+    tickRecovery({ players: [busy], playedToday: new Set(), rng: new Rng(7), gamesMissed: (_p, days) => (days === 8 ? 5 : 0) })
+    expect(busy.rustGames).toBe(2)
   })
 
   it('a day-to-day tweak leaves no rust', () => {

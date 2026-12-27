@@ -89,7 +89,7 @@ const COLUMN_KEYS: Record<string, MessageKey> = {
   Committed: 'col.committed',
   Players: 'col.players',
   'Cap space': 'col.capSpace',
-  'AHL GP': 'col.ahlGp',
+  'Farm GP': 'col.ahlGp',
   'W/G': 'col.winsGoals',
   'SV%/A': 'col.svA',
   'GAA/P': 'col.gaaP',

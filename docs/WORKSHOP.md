@@ -58,12 +58,66 @@ the Mods screen says so. `mods/nhl-ehm/mod.json` was written 2026-12-20 (git-ign
 ### kits.json
 
 ```json
-{ "teams": { "lhl-team-1": { "primary": "#111111", "secondary": "#FCAF17" }, "WPT": { "primary": "#007A78", "logoId": "Westpoint_Thunder" } } }
+{ "teams": { "lhl-team-1": { "primary": "#3B2A5E", "secondary": "#8FD3C7" }, "WPT": { "primary": "#007A78", "logoId": "Westpoint_Thunder" } } }
 ```
 
 Keys are a club's `externalId` or abbreviation (affiliates by `externalId`). Running kits mods are applied, in
-load order, to a database mod when a career is built from it. Full kit specs (stripes, yokes, crests) are not in
-this format yet: see §6.
+load order, to a database mod when a career is built from it.
+
+### Uniforms
+
+The easy way is the game's own editor: Mods, then Uniform editor (or a club's page, Change the sweaters). It writes the
+files below into `<userData>/mods/my-uniforms/`, which can be zipped and shared like any other mod.
+
+A club in `kits.json` may carry a `uniforms` block. Here the key may also be the club's **full name**, which works in every
+league, the game's own included. Unlike the colours above, uniforms are put on when the game draws a club, so they show in
+careers that are already running and come off when the mod is switched off.
+
+```json
+{ "teams": { "Northport Glaciers": { "uniforms": {
+  "home": {
+    "base": "primary",
+    "hem":    [{ "colour": "secondary", "width": 5 }, { "colour": "white", "width": 2 }],
+    "sleeve": [{ "colour": "#8FD3C7", "width": 5 }],
+    "shoulders": { "style": "yoke", "colour": "secondary" },
+    "collar": { "style": "laceUp", "colour": "secondary" },
+    "numbers": { "font": "serif", "fill": "white", "outline": "secondary" }
+  },
+  "third": { "sheet": "sheets/northport-third.png" },
+  "thirdNights": "often"
+} } } }
+```
+
+`home`, `away` and `third` are each optional, and so is every line in them: what is left out stays as the club has it.
+
+| Part | What it takes |
+|---|---|
+| `base`, `pants`, `helmet`, `cuffs`, `gloves` | a colour. A `helmet` you give is worn as given; without one a white sweater goes with a white helmet |
+| `hem`, `sleeve` | up to 8 stripes from the edge up: `{ "colour", "width" }`, width in cm (0.1 to 30); `[]` for none |
+| `hemShape` | `straight` `wave` `peaks` `zigzag` `arch` `vee` `slant` `steps` `scallops` |
+| `pattern` | `{ "style", "colour", "trim" }` with style `chestBand` `sash` `chevron` `crossBelts` `sidePanels` `pinstripes` `blanket` `rays` `raglan` `checkSleeves`; `null` takes the club's own off |
+| `shoulders` | `{ "style", "colour" }`: `none` `yoke` `contrastShoulders` `capeYoke` |
+| `collar` | `{ "style", "colour" }`: `crew` `vNeck` `laceUp` `crossover` `vNeckInsert` |
+| `socks` | `{ "base", "stripes" }` |
+| `numbers` | `{ "font", "fill", "outline" }`: `block` `serif` `rounded` `angular` `condensed` |
+| `name` | the same three, each optional: what is missing follows the number |
+| `patch`, `patchImage` | `"crest"` or `"none"`; or a PNG of 32 to 1024 pixels a side |
+| `sheet` | a painted sheet: square PNG, 512 to 4096 pixels a side, 4 MB at most |
+| `thirdNights` | beside the three sweaters: `never`, `some` (about one home game in six), `often` (one in three) |
+
+A **colour** is `#RRGGBB`, or one of the club's own (`primary`, `secondary`, `tertiary`), `white`, `black`, or `base` (the
+sweater's own colour). A picture's path is inside the mod folder: letters, digits, `-`, `_` and `.`, forward slashes.
+
+**Painted sheets.** `examples/mod-examples/uniform-template.png` shows where each garment lies, which way up, and in red
+what the game sews on by itself (crest, number, name, patches). Paint over it on a layer of its own and save that layer. Clear
+areas keep the kit's colours, so set those to match: helmet and gloves are never on the sheet. The flat drawings (portraits,
+2D rink, cards) take the sheet's main colours and its front and back.
+
+**What the game decides.** A number or name that would not read against its cloth is given a colour that does. When the two
+clubs would be hard to tell apart, the visitors change. The third sweater is never worn in the playoffs.
+
+**When a file is broken** the Mods screen says which club, which part and why; that part is left out and the rest is worn.
+Files are only ever read as text or pictures: sizes are checked before a picture is opened, and nothing in a mod is run.
 
 ### Load order and what runs
 
@@ -179,10 +233,8 @@ None of this has been done. In order:
 ## 6. Not done yet
 
 - The Workshop itself (§5).
-- Full kit specs in kits.json (stripes, yoke, collar, crest shapes from `src/domain/clubIdentity.ts`); kits mods
-  change primary/secondary colours and logo ids today.
-- Kits for the fictional world (kits.json applies to mod databases; the fictional league's identities come from the
-  generator).
+- Crest shapes in kits.json (a club's crest is changed with a logo picture today).
+- The `primary`/`secondary`/`logoId` lines of kits.json apply to mod databases only; `uniforms` work in every league.
 - An era database is treated like a database (own label and tag). Its season's cap goes in the database's own
   `rules.salaryCap` (ModRules); other era rules (no cap at all, old playoff formats) are not modelled.
 - A database opens in its own season: `rules.startYear` (a calendar year), else the first year of `meta.season`
@@ -195,6 +247,10 @@ None of this has been done. In order:
   `rules.maxTermOwnClub` and `rules.maxTermFreeAgent` (whole years, 1 to 10). They hold for every season of the career.
   Absent, a database at the real cap of its season follows the real rules year by year ($850,000 and 8/7 years in the
   summer of 2026, 7/6 once 2026-27 opens); one with a cap of its own keeps 8/7 and a minimum that moves with its cap.
+- A database can ask for an old broadcast: `rules.era` is `film` (black and white), `earlyColour`, `videotape`, or `byYear`,
+  which follows the season's first year (film before 1967, early colour before 1980, tape before 1998, then today's
+  picture). Watched games then open that way by themselves; Settings > Display > Old broadcasts turns it off or picks another.
+  Any other word is refused with a message. Dress the clubs of the period with `uniforms` in a kits mod.
 - A database with no `rules.salaryCap` opens at the game's default, $95.5M (it was $88M before 2026-12-21).
 - The example league opens some clubs over the cap (its synthesised contracts against the default ceiling); a
   `rules.salaryCap` in its database.json would settle that.
@@ -227,19 +283,33 @@ Mods screen treat an edited league like any other database.
 
 ## 8. Custom league rules
 
-New Career > League rules. The choices live in `src/data/careerRules.ts`, are written into the league when the career
+New Career > Rules and modes. The choices live in `src/data/careerRules.ts`, are written into the league when the career
 starts (`League.careerRules`) and stay in the save. No choice means no field and the real rules, exactly as before.
 
 | Rule | Real | Other choices | Read by |
 |---|---|---|---|
 | Season length | 82, then 84 | 56, 70, 82 | the schedule at the start and at every rollover (`League.gamesPerSeason`) |
+| Points | 2-2-1 | 3-2-1, 2-2-0 | the table, odds, clinching, and every read of a club's points share (`customRules.ts`) |
+| Playoff series | best of 7 | best of 5 | the bracket, the odds, series notes and labels |
+| Size of the cap | the real one | 20% or 50% higher | every signing and trade; the floor, the minimum and prices stay on the real one |
+| No-trade clauses | yes | none | talks, new deals, extensions; clauses in the database are taken off at the start |
+| Waivers | yes | none | send-downs by every club |
+| Trade deadline | early March | mid-January, late March | deadline day and the calendar |
 | Overtime | 5 min 3-on-3, shootout | 10 min, or 3-on-3 until a goal | both sims, regular season only |
 | Salary cap each summer | the real track | never moves, or up 8% | the rollover; floor, maximum and minimum follow the cap |
 | Longest contract | 8 and 7, then 7 and 6 | 5 and 4, 8 and 7 | every signing, AI clubs included |
 | Draft rounds | 7 | 4, 5 | pick assets, mock drafts, scouts and draft day |
 
 Season length needs the real shape (32 clubs, four divisions of eight); any other league keeps its own. To add a rule,
-first check that both sims, the AI clubs, every view and the rollover read it from one place. These were left out
-because they do not: 3-2-1 standings points, best-of-five series, the size of the playoff field, roster limits, the
-maximum contract's share of the cap, the deadline date, ties. The opening cap was left out because it would be a
-difficulty slider.
+first check that both sims, the AI clubs, every view and the rollover read it from one place. The new readers go
+through `src/engine/league/customRules.ts`, which the Career installs at every start and load.
+
+Left out, because the sim would not honour them everywhere:
+
+- **Roster limits.** 23 and 26 are written into about forty places (call-ups, camp, AI signings).
+- **Size of the playoff field.** Seeds, odds and clinching assume eight a conference.
+- **No cap at all.** The largest contract, the floor and offer sheets are shares of the cap. 50% higher rarely binds.
+- **A lower cap.** Clubs would open over it.
+- **No trade deadline.** Deadline day is an event in the calendar.
+- **Ties, or straight to a shootout.** Every result in the game has a winner, and overtime goals are part of the stats.
+- **The draft lottery.** It was being rewritten when these rules were added.

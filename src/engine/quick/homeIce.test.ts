@@ -41,7 +41,7 @@ describe('quick-sim home-ice advantage', () => {
     let home = 0
     let decided = 0
     let goals = 0
-    const N = 400
+    const N = 6000 // 400 games swing by five points of win rate on their own
     for (let i = 0; i < N; i++) {
       const q = quickSimGame(src, teamB, resolve, { seed: 8000 + i })
       goals += q.homeGoals + q.awayGoals
@@ -59,5 +59,5 @@ describe('quick-sim home-ice advantage', () => {
     const goalsPerTeam = goals / (N * 2)
     expect(goalsPerTeam).toBeGreaterThan(2.6)
     expect(goalsPerTeam).toBeLessThan(3.8)
-  })
+  }, 120_000)
 })

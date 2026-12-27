@@ -518,9 +518,9 @@ const PROSPECT_FARM: ContentVariant[] = pool('sys.farm', [
 ])
 
 const PROSPECT_TEEN: ContentVariant[] = pool('sys.teen', [
-  `{name} ({pos}, {age}) will play the season with {farm}, not {club}. He takes your one 19-year-old spot in the AHL this year.`,
+  `{name} ({pos}, {age}) will play the season with {farm}, not {club}. He takes your one farm spot for a 19-year-old this year.`,
   `You've used this season's 19-year-old exception on {name} ({pos}, {age}). He leaves {club} and plays the year on the farm with {farm}.`,
-  `{name} ({pos}, {age}) won't go back to {club}: he's your one major-junior 19-year-old allowed in the AHL this season, and he reports to {farm}.`,
+  `{name} ({pos}, {age}) won't go back to {club}: he's the one major-junior 19-year-old you may have on the farm this season, and he reports to {farm}.`,
 ])
 
 /** The mail when the GM brings a prospect in from his amateur club. */

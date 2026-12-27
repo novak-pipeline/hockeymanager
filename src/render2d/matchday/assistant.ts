@@ -417,11 +417,19 @@ export function assistantRead(inp: AssistantInput): AssistantRead {
   pos.sort((a, b) => b.weight - a.weight)
   neg.sort((a, b) => b.weight - a.weight)
   const key = `${inp.seed}|${inp.scope}|${inp.period}`
+  const { us: ourGoals, them: theirGoals } = scoreState(inp)
+  const lead = ourGoals - theirGoals
   const topPos = pos[0]
   const topNeg = neg[0]
   const working = topPos
     ? pick(topPos.lines, `${key}|w|${topPos.id}`)
-    : pick([
+    : pick(lead <= -2 ? [
+        `Nothing I'd write down. We're chasing this one and the score says so.`,
+        `Ask me after the next period. Down ${-lead}, I don't have a good answer yet.`,
+      ] : lead >= 2 ? [
+        `The scoreboard. Up ${lead}, and nobody has had to be a hero for it.`,
+        `We're finishing. Up ${lead}, on chances that weren't much better than theirs.`,
+      ] : [
         `Nobody's found an edge yet — it's an even game out there.`,
         `We're holding our own. No one's tilted the ice either way.`,
       ], `${key}|w`)

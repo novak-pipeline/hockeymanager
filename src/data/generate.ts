@@ -547,7 +547,7 @@ export function buildWeightedSchedule(
   // Track each team's running home−away balance so the odd "extra home" in
   // odd-meeting pairs goes to whoever is currently more away-heavy.
   const net = new Map<string, number>() // + = home-heavy
-  const bump = (id: string, d: number): void => net.set(id, (net.get(id) ?? 0) + d)
+  const bump = (id: string, d: number): void => { net.set(id, (net.get(id) ?? 0) + d) }
   // Per-pairing phase offset (golden-ratio low-discrepancy) so different pairings'
   // meetings don't all target the same handful of days. Without it every "first
   // meeting" piles near one day and the schedule clusters mid-season, leaving

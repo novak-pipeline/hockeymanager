@@ -82,6 +82,18 @@ describe('why a deal happened', () => {
     const lost = dealStory(facts({ missed: { teamId: 'b', playerId: 'x', name: 'Ivan Petrov', minute: 660 } }), new Set())
     expect(lost.buy).toMatch(/Petrov.*11:00|11:00.*Petrov/)
   })
+  it('says what the seller got when it was a young regular or a first', () => {
+    for (const reason of [null, 'expiring'] as const) for (let i = 0; i < 12; i++) {
+      const first = dealStory(facts({ key: `f${i}`, reason, first: 'a 2031 first', seller: club('Utah Canyoneers', 'Utah', 'contend') }), new Set())
+      expect(first.sell).toMatch(/a 2031 first/)
+      const kid = dealStory(facts({ key: `y${i}`, reason, first: 'a 2031 first', young: { name: 'Teo Lind', age: 22, years: 4 } }), new Set())
+      expect(kid.sell).toMatch(/Lind/)
+      expect(kid.sell).toMatch(/22.*four more years|four more years.*22/)
+      for (const t of [first.sell, kid.sell]) expect(t).not.toMatch(/[{}]|undefined|^[a-z]/)
+    }
+    // A man moved for his cap hit is still about the cap hit.
+    expect(dealStory(facts({ reason: 'capSqueeze', first: 'a 2031 first' }), new Set()).sell).toMatch(/cap|money|\$2 million/)
+  })
   it('puts the GM first: his need, then the shelf, then the price', () => {
     const base = { key: 'k', name: 'Alex Holm', group: 'D' as const, seller: 'Utah Canyoneers', fit: null, shelf: { before: 0, after: 0 }, prices: [] }
     expect(dealForYou(base, new Set())).toBeUndefined()
@@ -93,7 +105,7 @@ describe('why a deal happened', () => {
 
 describe('the day on a 32-club league', () => {
   let base: Career
-  beforeAll(() => { base = atDeadline(5211, 1) })
+  beforeAll(() => { base = atDeadline(5211, 1) }, 900_000)
 
   it('trades like a real deadline day, every deal a real roster move with a reason', () => {
     const c = copy(base)
@@ -142,6 +154,28 @@ describe('the day on a 32-club league', () => {
       expect(worth).toBeGreaterThanOrEqual(him * 0.75)
       expect(c.deadlineClock.notes.find((n: any) => n.offerId === o.offerId).reason).toMatch(/Need: .+\. [A-Z].+\.$/)
     }
+  })
+
+  it('a call that ends without his answer says what became of it', () => {
+    const c = copy(base)
+    const rang = new Map<string, string>()
+    const look = (): void => { for (const o of c.tradeOffers) rang.set(o.offerId, o.partnerTeamId as string) }
+    look()
+    for (let i = 0; i < 6; i++) { c.advanceDeadlineClock('block', { force: true }); look() }
+    // One he turned down himself is his own answer, not a call that went away.
+    const mine = c.tradeOffers[0]
+    if (mine) c.rejectTrade(mine.offerId)
+    const from = c.deadlineClock.minute
+    c.advanceDeadlineClock('buzzer', { force: true })
+    look()
+    const ends = c.getDeadlineDay().phoneEnds ?? []
+    expect(c.tradeOffers).toEqual([])
+    expect(ends.length).toBeGreaterThanOrEqual(rang.size - (mine ? 1 : 0))
+    for (const e of ends) expect(e.text).toMatch(/^[A-Z][^{}—]+[.?!"”]$/)
+    expect(ends.some((e: any) => e.fresh)).toBe(true)
+    const clock: DeadlineClockState = c.deadlineClock
+    for (const [i, e] of [...ends].reverse().entries()) expect(e.fresh).toBe(clock.phoneEnds![i]!.minute > from)
+    expect(copy(c).getDeadlineDay().phoneEnds).toEqual(ends)
   })
 
   it('an offer for a depth man can be taken, and he goes', () => {

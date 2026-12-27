@@ -527,16 +527,13 @@ describe('post-goal sequence and puck continuity', () => {
     const { out } = firstGameWithGoal()
     // Find the first regulation goal and the frames that immediately follow it.
     let goalIdx = -1
-    let goalPuckX = 0
-    let goalPuckY = 0
     let goalScorer: string | null = null
     for (let i = 0; i < out.stream.length; i++) {
       const ev = out.stream[i]
       if (isEvent(ev, 'goal') && (ev as any).period <= 3) {
         goalIdx = i
-        goalPuckX = (ev as any).pos.x   // shot origin, not net position
-        // The net where the puck ends up is on the attack side; use the
-        // actual frame puck position from the frames that follow.
+        // The goal's pos is the shot origin, not the net: the puck's resting
+        // place is read off the frames that follow.
         goalScorer = (ev as any).scorer
         break
       }

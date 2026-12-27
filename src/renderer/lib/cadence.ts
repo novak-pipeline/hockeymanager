@@ -81,6 +81,18 @@ export function receiptWorthAStop(r: ReceiptStopFacts, lastOfSeason = false): bo
   return r.homeGoals === 0 || r.awayGoals === 0
 }
 
+/** Mail ids count up ("n412"). */
+const mailNo = (id: string): number => Number(/^n(\d+)$/.exec(id)?.[1] ?? NaN)
+
+/**
+ * The mail this advance brought. An old item can enter the inbox late (a December story about a kid
+ * becomes ours the day we draft him); it is not today's news, so it must be newer than what was there.
+ */
+export function freshMail(items: readonly NewsItem[], beforeIds: ReadonlySet<string>): NewsItem[] {
+  const newest = Math.max(-1, ...[...beforeIds].map(mailNo).filter((n) => !Number.isNaN(n)))
+  return items.filter((i) => !beforeIds.has(i.id) && !(mailNo(i.id) < newest))
+}
+
 /**
  * Should the processing overlay HOLD after an advance, or close itself?
  * `hasReceipt` = a user game finished on this advance AND its result earns a

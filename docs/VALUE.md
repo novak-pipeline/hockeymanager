@@ -178,3 +178,56 @@ with a man is his age the assistant GM says so instead of "it does not touch the
 
 League trades a year, before and after (same leagues, first season): fictional 2029 123 -> 134, fictional 77 125 -> 126
 (target 70 to 130, so the made-up league sits at the top of it); import 2029 made 109.
+
+## Young, signed and already good (2026-12-27)
+
+Max, on deadline day: "trade value on stuff like this seems iffy". A contender sent a 22-year-old shutdown defenceman
+(overall 75, five years left on a fair deal) and its 1st for two months of a 28-year-old centre having a poor year. The
+defenceman was priced at 14.7, under his own club's 1st (18.3).
+
+**What was wrong, measured on that league**
+
+1. *Defencemen were read on points alone.* Among defencemen rated 72 or better, the quarter who attack most were read
+   1.3 points over their ratings and the quarter who defend most 1.2 under. Two and a half points of overall is about
+   45% in price. Forwards show no such tilt (the most defensive quarter reads 0.9 over), nor do goalies.
+2. *Years of control added nothing.* A fair deal for five years at 22 was priced like the same deal at 29.
+3. *Salary could be anybody.* To fit a rental under the cap the market sent back the cheapest man whose cap hit covered
+   the gap, and once he was in the deal the club still owed the seller a real piece: hence the 1st on top.
+
+**The model now**
+
+- A defenceman is read twice (`productionValue.ts`): his points, and his defending (kill time, minutes, goals for and
+  against next to his club's average). The kind of defenceman he is sets the shares. The better read counts, so a
+  puck-mover is never dragged under his points.
+- `controlShare` (`trades.ts`): seasons up to age 27 still in hand add up to 40% to an everyday player's worth, a signed
+  season in full and a restricted one a quarter. It fades for an overpaid deal, for a man who is not a regular yet, and
+  for a franchise price. Skaters only. An everyday player under 23 no longer takes the kid's discount on what he already is.
+- `isYoungRegular`: 25 or under, a lineup job, two years or more left. The league market never uses him as the salary
+  in a deal, and never sends him for a pending free agent.
+- The seller's line on deadline day says so when a young regular or a 1st came back.
+
+**Measured.** The defenceman above goes from 14.7 to 22.1, and his club now turns that deal down. All positive values on
+that league add up to 3% more (defencemen 5%, wingers 2%, centres 3%, goalies 0%); stars over 88, men of 30 or more and
+pending free agents have a median change of 0%. One season of the fictional league per seed, old code to new:
+
+| seed | trades | with a 1st | rentals, deadline week | median lighter side / heavier side |
+|---|---|---|---|---|
+| 2029 | 149 to 139 | 31 to 23 | 19 to 17 | 0.88 to 0.85 |
+| 2030 | 134 to 124 | 25 to 23 | 13 to 15 | 0.85 to 0.87 |
+| 2031 | 112 to 111 | 27 to 27 | 9 to 11 | 0.88 to 0.89 |
+
+By age, the 3% is 77% men of 20 to 25, 8% teenagers, 11% men of 26 to 29 and 4% men of 30 or more (defencemen only, read on
+their defending). With the rule below in the shared judge, season 2029 again has 139 trades, 23 with a 1st.
+
+**The same rule for the GM.** `youngForRental` (`trades.ts`) is the one definition, and `evaluateProposal` applies it to
+every club's answer, code `rental`. When a signed young regular leaves and a pending free agent is part of the return,
+the pieces that last (signed men, prospects, picks) must cover 90% of him, unless they already meet the club's price
+without the rental. With no pending free agent in the return it never applies, so a signed-for-signed deal is judged on
+its price as before, and adding a rental to a deal never turns a yes into a no.
+
+- The refusal names both men and what would change it. The counter (`rentalCounter`, `career.ts`) either asks for one
+  more small piece that lasts, or keeps the young man and offers a prospect, a pick or a lesser regular. It is checked
+  with the club's own answer, and what he offers stays under 95% of the market worth of what he gets. If his cap is the
+  only wall he asks the GM to keep half the rental's salary.
+- No club asks for the GM's signed young regular on top of its rental, or offers one of its own for his.
+- The assistant GM warns when the GM is about to send one for a rental, whatever the price says.

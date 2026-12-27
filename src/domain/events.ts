@@ -138,6 +138,11 @@ export type ShotEvent = GameEventBase & {
    */
   spot?: ShotSpot
   spotZ?: number
+  /**
+   * Additive (agent engine, 2026-12-24): where to DRAW the release, when that is not `from`: a backhand leaves his backhand side, and the
+   * engine keeps the puck on his forehand. The frames around it lead there and back. `from` is still where the shot was judged from.
+   */
+  drawnFrom?: XY
 }
 
 /**
@@ -199,6 +204,8 @@ export type MissedShotEvent = GameEventBase & {
   tippedFrom?: TipSource
   /** Additive (agent engine): on a tip, seconds from this event until the puck reaches the tipper's stick at `from`. */
   tipAfterS?: number
+  /** Additive (agent engine): see ShotEvent.drawnFrom. */
+  drawnFrom?: XY
 }
 
 /**
@@ -249,7 +256,12 @@ export type PokeCheckEvent = GameEventBase & {
   pos: XY
   /** Additive (agent engine, 2026-12-13): from behind a carrier with nobody else goal-side - the breakaway stick-lift. */
   fromBehind?: boolean
+  /** Additive (agent engine, 2026-12-25): what his stick did - a poke at the puck, a lift of the carrier's stick, a whack down at puck and stick. Absent = a poke. */
+  move?: StickMove
 }
+
+/** Additive (agent engine, 2026-12-25): the kinds of stick check (PokeCheckEvent.move). */
+export type StickMove = 'poke' | 'lift' | 'whack'
 
 export type SaveEvent = GameEventBase & {
   type: 'save'
@@ -276,6 +288,9 @@ export type GoalEvent = GameEventBase & {
   /** Additive (agent engine, 2026-12-22): where it went in (see ShotSpot) and how high (ft) it crossed the line. */
   spot?: ShotSpot
   spotZ?: number
+  /** Additive (2026-12-26): which goal of his night it is, this one included. Written on cut tapes only, which have lost the
+   *  ones before it; in a whole game's stream it is counted. */
+  tonight?: number
 }
 
 /** What kind of check it was (additive; agent engine). */
@@ -311,6 +326,8 @@ export type PenaltyEvent = GameEventBase & {
   drawnBy?: PlayerRef
   /** Additive (agent engine, 2026-12-23): a trip put `drawnBy` on the ice: when (absolute playback s, like `playT`; the call itself comes at the whistle), where, and the way he was going (ft/s). */
   fell?: { playT: number; pos: XY; vel: XY }
+  /** Additive (agent engine, 2026-12-25): the moment of the foul itself on `drawnBy`, whatever it did to him: when (as `fell`), where, and the way he was going (ft/s). */
+  fouled?: { playT: number; pos: XY; vel: XY }
 }
 
 export type TakeawayEvent = GameEventBase & {
@@ -530,6 +547,13 @@ export type FrameEvent = GameEventBase & {
   puckCarrier: PlayerRef | null
   /** Additive (agent engine): puck height above the ice in feet (chips, saucers, clears). */
   puckZ?: number
+  /**
+   * Additive (agent engine, 2026-12-24): the carried puck handled side to side. `puck` above already has it in; this is how far (ft, + = the
+   * carrier's forehand side) it was moved from where the sim had it, so a renderer can lead the hands by it. Absent = not moved.
+   */
+  puckSway?: number
+  /** He holds the carried puck to one side with a man near him, 0..1 (puckSway.ts): no swing in it. Absent = not. */
+  puckHeld?: number
   /**
    * Additive (agent engine, W3 S4): each side's phase and the play its system
    * runs in it, "phase:play" ("forecheck:2-1-2", "dzone:collapse",

@@ -206,7 +206,7 @@ export const NUMBERS_WRAPPED: Record<string, ContentVariant[]> = {
   ]),
   'clubs:unlucky': p('wcu', [
     ['{Club} deserved better', '{pts} points from play worth {fair}. They finished {tableRank} and played like {playRank}.'],
-    ['{gap} points that never came', '{Club} did enough for {fair} and ended on {pts}. That is a season of lost coin flips.'],
+    ['{gap} points that never came', '{Club} did enough for {fair} and ended on {pts}. Somebody else has the other {gap}.'],
   ]),
   'trade:won': p('wtw', [
     ['The trade that kept giving: {winShort}', 'Points and goalie wins since the deal {when}: {winV} for {winner}, {loseV} for {loser}. {best} is most of it.'],

@@ -28,7 +28,7 @@ export interface ModRow {
   enabled: boolean
   status: ModStatus
   problems: ModProblem[]
-  contents: { database: boolean; teamCount?: number; faces: number; logos: number; skinTones: boolean; kits: boolean; audio: number; bytes: number }
+  contents: { database: boolean; teamCount?: number; faces: number; logos: number; skinTones: boolean; kits: boolean; uniforms?: number; audio: number; bytes: number }
   order: number
 }
 

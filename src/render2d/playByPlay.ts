@@ -13,6 +13,7 @@ import type { GameEvent, GameStream, PlayerRef } from '@domain'
 import { periodBases } from './timeline'
 import { SAVE_LABEL, SPOT_LABEL } from './shotSpotWords'
 import { playAbsT } from '@domain'
+import { isShootoutDecider } from './matchday/matchStats'
 
 /** How loud a line is — the feed's density filter keys off this. */
 export type PlayWeight = 'key' | 'normal' | 'ambient'
@@ -125,6 +126,10 @@ export function buildPlayByPlay(
       case 'goal': {
         if (isHome(ev.scorer)) home++
         else away++
+        if (isShootoutDecider(ev)) {
+          push(ev, sideOf(ev.scorer), `${sideOf(ev.scorer) === 'home' ? abbrs.home : abbrs.away} win the shootout`, 'key')
+          break
+        }
         const tag = STRENGTH_TAG[ev.strength] ?? ''
         const helpers = ev.assists.length
           ? ` (${ev.assists.map((a) => shortName(names(a))).join(', ')})`

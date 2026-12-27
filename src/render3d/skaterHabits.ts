@@ -15,6 +15,7 @@
  *
  * Pure (no THREE): unit-tested in skaterHabits.test.ts.
  */
+import { ARM_DRIVE, armDrive } from './armDrive'
 import { followStep, type Spring } from './springs'
 
 export const HABITS = {
@@ -61,6 +62,11 @@ export const HABITS = {
   /** A look at the man he covers: when that man has moved this far (ft) since he last saw him, for this long (s). */
   glanceFt: 9,
   glanceS: 0.45,
+  /** On the puck, how near an opponent is changes his stance: pressed at the first (ft), alone at the second. Alone he stands up this much, pressed he
+   *  goes down this much (posture); and men differ by this much more on it than off it. */
+  pressFt: [6, 15],
+  carry: [0.24, 0.2],
+  carryOwn: 0.35,
   /** Play dead: how much lower than upright the man who recovers bent over stands, and how far apart they look (rad). */
   breath: 0.45,
   idleLook: 1.8,
@@ -90,6 +96,8 @@ export interface HabitInput {
   backward: number
   /** Play is dead. */
   dead: boolean
+  /** Backing up in front of the man with the puck, within a stick's length or two: one hand, the stick out at him (a poke check). */
+  guard?: boolean
   /** Yaw from his heading to what he watches (rad), and to the man he covers with where that man is (null = nobody). */
   watch: number
   mark: { yaw: number; x: number; z: number } | null
@@ -97,12 +105,16 @@ export interface HabitInput {
 
 export interface HabitState {
   /** His own numbers, 0..1 (stable per man). */
-  own: { stance: number; hand: number; stick: number; foot: number }
+  own: { stance: number; hand: number; stick: number; foot: number; arm: number }
   posture: Spring
   raise: Spring
   oneHand: Spring
   look: Spring
+  /** How far his arms go with his push (armDrive). */
+  arms: Spring
   /** How much he is in the play, 0..1 (eased only through what it drives). */
+  /** On the puck: 1 = alone with it, -1 = a man on him, 0 = off it. */
+  gear: number
   engaged: number
   /** Which way round he last looked, for a target behind him. */
   side: number
@@ -126,8 +138,8 @@ export function ownNumber(id: string, salt: number): number {
 
 export function newHabits(id: string): HabitState {
   return {
-    own: { stance: ownNumber(id, 1), hand: ownNumber(id, 2), stick: ownNumber(id, 3), foot: ownNumber(id, 4) },
-    posture: [0.5, 0], raise: [0, 0], oneHand: [0, 0], look: [0, 0], engaged: 1, side: 1, seen: null, glance: 0, fresh: true,
+    own: { stance: ownNumber(id, 1), hand: ownNumber(id, 2), stick: ownNumber(id, 3), foot: ownNumber(id, 4), arm: ownNumber(id, 5) },
+    posture: [0.5, 0], raise: [0, 0], oneHand: [0, 0], look: [0, 0], arms: [0, 0], engaged: 1, gear: 0, side: 1, seen: null, glance: 0, fresh: true,
     up: { on: false, t: 0, ask: 0 }, hand: { on: false, t: 0, ask: 0 },
   }
 }
@@ -156,7 +168,10 @@ export function wantPosture(i: HabitInput, engaged: number, stance: number): num
   const own = 0.3 * (stance - 0.5)
   // (a whistle: some stand up straight, some stay bent over their skates getting their breath)
   if (i.dead) return clamp(1 - HABITS.breath * (1 - stance) ** 2 - 0.35 * i.drive, 0, 1)
-  const rest = 1.03 + own * (i.open ? 0.4 : 1) - 0.5 * engaged - 0.16 * i.backward - (i.open ? 0.12 : 0)
+  // (Max: a carrier only ever skated in one relaxed stance. Alone he stands up over the puck, with a man on him he gets down over it)
+  const free = i.involved ? smooth(HABITS.pressFt[0], HABITS.pressFt[1], i.foeFt) : 0
+  const gear = i.involved ? mix([-HABITS.carry[1], HABITS.carry[0]], free) + HABITS.carryOwn * (stance - 0.5) * free : 0
+  const rest = 1.03 + gear + own * (i.open ? 0.4 : 1) - 0.5 * engaged - 0.16 * i.backward - (i.open ? 0.12 : 0)
   return clamp(rest - (0.44 + 0.14 * engaged) * i.drive - 0.12 * smooth(20, 28, i.speedFt), 0, 1)
 }
 
@@ -175,12 +190,13 @@ function settle(l: Latch, want: boolean, called: boolean, dt: number, fresh: boo
 export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState {
   const e = (s.engaged = engagement(i))
   const free = 1 - e
+  s.gear = i.involved && !i.dead ? 2 * smooth(HABITS.pressFt[0], HABITS.pressFt[1], i.foeFt) - 1 : 0
   const posture = wantPosture(i, e, s.own.stance)
   // both hands stay on the stick; one comes off only to pump the arm in a flat-out sprint
   const called = i.involved || e > HABITS.callAt
   const k = s.hand.on ? 1 : 0
   const sprint = !i.dead && i.backward < 0.3 && i.speedFt > HABITS.sprintFt[k]! && i.drive > HABITS.sprintDrive[k]!
-  const hand = settle(s.hand, sprint, called, dt, s.fresh)
+  const hand = settle(s.hand, sprint || !!i.guard, called && !i.guard, dt, s.fresh)
   const up = settle(s.up, free - 0.3 * i.drive > mix(HABITS.raiseAt, s.own.stick), called, dt, s.fresh) * (1 - 0.35 * i.drive) * (1 - 0.5 * i.backward)
 
   // the head: the puck, but a look at the man he covers when that man has moved since he last saw him
@@ -202,9 +218,10 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   else if (Math.abs(aim) > 0.2) s.side = Math.sign(aim)
   const look = clamp(aim, -(HABITS.chestMax + HABITS.neckMax), HABITS.chestMax + HABITS.neckMax)
 
+  const arms = armDrive(s.own.arm, i)
   if (s.fresh || dt <= 0) {
     if (s.fresh) {
-      s.posture = [posture, 0]; s.raise = [up, 0]; s.oneHand = [hand, 0]; s.look = [look, 0]
+      s.posture = [posture, 0]; s.raise = [up, 0]; s.oneHand = [hand, 0]; s.look = [look, 0]; s.arms = [arms, 0]
       s.fresh = false
     }
     return s
@@ -213,7 +230,21 @@ export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState
   followStep(s.raise, up, up < s.raise[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
   followStep(s.oneHand, hand, hand < s.oneHand[0] ? HABITS.stickDownHl : HABITS.stickUpHl, dt, HABITS.stickPush)
   followStep(s.look, look, HABITS.lookHl, dt, HABITS.lookPush)
+  followStep(s.arms, arms, i.involved ? ARM_DRIVE.calledHl : arms > s.arms[0] ? ARM_DRIVE.upHl : ARM_DRIVE.downHl, dt)
   return s
+}
+
+/** The least his blade lies out to his forehand side (rad). */
+const BLADE_OUT = 0.18
+/**
+ * Which way his blade lies when the puck is not his (rad round from straight ahead, + = out to his forehand): each man has
+ * his own habit, from a little to his forehand side to well out beside him, and it turns toward the puck he is waiting for. On the
+ * puck, and the harder he works, it comes back in front of him.
+ */
+export function bladeAim(own: number, look: number, engaged: number, drive: number, forehand: 1 | -1): number {
+  const rest = (1 - 0.55 * clamp(drive, 0, 1)) * (1 - 0.6 * clamp(engaged, 0, 1))
+  // (never straight ahead or across him: the stick held out like a lance, VT17)
+  return clamp(BLADE_OUT + 0.92 * own * ((rest - 0.18) / 0.82) + clamp(look * forehand * 0.4, -0.45, 0.45), BLADE_OUT, 1.1)
 }
 
 const three = (v: readonly number[], p: number): number => {

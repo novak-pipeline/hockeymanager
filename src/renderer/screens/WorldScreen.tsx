@@ -407,7 +407,7 @@ function useWorldHistory(): WorldHistoryView | null {
   return data ?? null
 }
 
-const seasonLabel = (y: number): string => `${y}–${String((y + 1) % 100).padStart(2, '0')}`
+const seasonLabel = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`
 
 type Ref = { playerId: string; name: string; teamAbbr: string; value: string }
 

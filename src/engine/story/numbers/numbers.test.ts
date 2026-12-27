@@ -103,7 +103,7 @@ describe('the models', () => {
   })
 
   it('a close trade has no winner', () => {
-    const t = (a: number, b: number): NTrade => ({ id: 'e1', year: 2025, day: 40, when: 'during the 2025–26 season', mine: false, sides: [{ teamId: 't0', assets: [], bySeason: [], value: a }, { teamId: 't1', assets: [], bySeason: [], value: b }] })
+    const t = (a: number, b: number): NTrade => ({ id: 'e1', year: 2025, day: 40, when: 'during the 2025-26 season', mine: false, sides: [{ teamId: 't0', assets: [], bySeason: [], value: a }, { teamId: 't1', assets: [], bySeason: [], value: b }] })
     expect(tradeRead(t(60, 50)).winner).toBeNull()
     expect(tradeRead(t(90, 30)).winner).toBe(0)
   })

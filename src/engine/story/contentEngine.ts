@@ -13,6 +13,7 @@
 import type { Rng } from '@engine/shared/rng'
 import { localizeSlots, localizeVariant, translatedLanguageOf } from './l10n/localize'
 import { expandPlurals } from './l10n/grammar'
+import { falseRuleTalk } from '@engine/league/customRules'
 
 /* ────────────────────────────── model ────────────────────────────── */
 
@@ -63,6 +64,7 @@ function condMatches(key: string, want: string | number | boolean, ctx: ContentC
 }
 
 export function isEligible(v: ContentVariant, ctx: ContentCtx): boolean {
+  if (falseRuleTalk(v.text) || (v.text2 !== undefined && falseRuleTalk(v.text2))) return false
   if (!v.conditions) return true
   return Object.entries(v.conditions).every(([k, want]) => condMatches(k, want, ctx))
 }
@@ -147,6 +149,21 @@ const SINGULAR: Record<string, string> = {
   points: 'point', goals: 'goal', games: 'game', assists: 'assist', wins: 'win', losses: 'loss',
   seasons: 'season', days: 'day', weeks: 'week', starts: 'start', nights: 'night', shots: 'shot',
   saves: 'save', years: 'year', minutes: 'minute', penalties: 'penalty', shutouts: 'shutout',
+}
+
+/** What "the NHL" can stand in front of: "the NHL roster" is a roster, "in the NHL with two minutes left" is the league. */
+const LEAGUE_NOUN = '(?:rosters?|drafts?|clubs?|teams?|games?|goals?|assists?|points?|seasons?|playoffs?|level|deals?|contracts?|free agen\\w+|records?|minimum|bench(?:es)?|schedule|trades?|cap|players?|jobs?|ice|awards?|regulars?|debuts?|careers?|minutes|ladder|calendar|side|sweaters?|jersey|coach(?:es)?|GMs?|rookies?|veterans?|scouts?|season|camps?|lineups?|spots?|markets?|forwards?|defencem[ae]n|goalies?|numbers|pace|average|leaders?|pay|money|standard|size|rink|starts?|shifts?|nights?|scoring|title|hockey)\\b'
+const THE_LEAGUE = new RegExp(`\\b([Tt])he NHL\\b(?!'s)(?!-)(?!\\s+${LEAGUE_NOUN})`, 'g')
+
+/** "29 NHL games" → "29 big-league games", "in the NHL" → "in the big league": for a league that isn't the NHL. */
+export function plainLeagueWords(s: string): string {
+  return s
+    .replace(THE_LEAGUE, '$1he big league')
+    .replace(/\bthe NHL's\b/g, "the league's").replace(/\bThe NHL's\b/g, "The league's")
+    .replace(/\bAn NHL\b/g, 'A big-league')
+    .replace(/\ban NHL\b/g, 'a big-league')
+    .replace(/(^|[.!?]\s+)NHL\b/g, '$1Big-league')
+    .replace(/\bNHL\b/g, 'big-league')
 }
 
 /**

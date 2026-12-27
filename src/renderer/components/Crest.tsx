@@ -13,6 +13,7 @@ import type { LeagueTeamsView } from '../../worker/protocol'
 import { crestColor } from './format'
 import { crestStyle, useTeamColors } from './ThemeScope'
 import { getLogo, logoIdFor } from '../lib/mods'
+import { useUniformsVersion } from '../lib/uniforms'
 import { useClient, useScreenData } from '../hooks/useSim'
 import type { ClubIdentity } from '@domain/clubIdentity'
 import { IdentityCrest } from './ClubArt'
@@ -173,10 +174,11 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
     }
     return m
   }, [data])
+  const made = useUniformsVersion()
   const identities = useMemo<IdentityMap>(() => {
     const m: IdentityMap = new Map()
     if (data) for (const t of [...data.nhl, ...data.ahl]) {
-      const identity = liveIdentity(t.identity, t.name)
+      const identity = liveIdentity(t.identity, t.name, t.abbreviation)
       if (identity && t.colors) {
         const v = { identity, colors: t.colors }
         m.set(t.teamId, v)
@@ -184,7 +186,7 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
       }
     }
     return m
-  }, [data])
+  }, [data, made])
   return (
     <TeamColorsContext.Provider value={map}>
       <TeamNamesContext.Provider value={names}>
@@ -192,6 +194,12 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
       </TeamNamesContext.Provider>
     </TeamColorsContext.Provider>
   )
+}
+
+/** A club's colours from the shared map (id or abbreviation); undefined until it is known. */
+export function useClubColors(teamId: string | undefined): { primary: number; secondary: number; tertiary?: number | undefined } | undefined {
+  const map = useContext(TeamColorsContext)
+  return teamId ? map.get(teamId) : undefined
 }
 
 /** Crest that reads colours from the shared provider — no per-instance fetch.

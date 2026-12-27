@@ -12,12 +12,26 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildIceCanvas, buildIceRoughnessCanvas, RINK_CORNER_R, RINK_HALF_L, RINK_HALF_W } from './iceCanvas'
 import { ICE_SURFACE_MAP, ICE_SURFACE_PARS, ICE_SURFACE_REFLECT, IceSurface, periodProgress, type IceSurfaceSpec } from './iceLook'
 import { SOFT_SHADOW_PARS } from './softShadow'
-import { nearestBoards, rinkOutline, stationsAlong, sweepProfile, type ProfilePoint } from './rinkShape'
-import { buildBenchBannerCanvas, buildBlobCanvas, buildDasherCanvas, buildNetCanvas, buildRafterBannerCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, paintJumbotron, type LogoImage, type RafterBanner } from './textures'
+import { nearestBoards, outlineLength, rinkOutline, postsAtLens, stationsAlong, type ProfilePoint } from './rinkShape'
+import type { ClassicEra } from '../domain/classicEra'
+import { paintedFascia, plainBoards, STREET } from './classic/oldArena'
+import { BANNER_W, bannerCloth, bannerSheet, hangCloth, paintRafterBanner, whenBannerFont, type BannerCloth } from './rafterBanner'
+import { buildBenchBannerCanvas, buildBlobCanvas, buildBoxWallCanvas, buildDasherCanvas, buildNetCanvas, buildRibbonCanvas, DASHER_PERIOD_FT, type LogoImage, type RafterBanner } from './textures'
+import { panelColour, Scoreboard, type BoardClubs, type BoardGuest, type BoardScorer } from './scoreboard'
+import { IceWear, type SheetSource } from './iceWear'
 import { mulberry32 } from './rng'
 import { kitFor } from './palette'
 import type { ArenaArt } from './arenaArt'
-import { ImpostorCrowd, NEAR_ROWS, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { FIXED_STAND } from './camera/broadcast'
+import { HouseLights, type HouseState } from './houseLights'
+import { StandLight, type StandLook } from './standLight'
+import { NearSide } from './nearSide'
+import { buildGoalRibbonCanvas, goalShow } from './goalShow'
+import { emptySeats, GLASS_ROWS, ImpostorCrowd, SEAT_FT, NEAR_ROWS, NEAR_SIDE_ROWS, NEAR_SINK_FT, nearSeatClear, variantOf, type CrowdColours, type CrowdReact, type FanSeat } from './crowdImpostor'
+import { bakePeopleCards, PeopleTables } from './people'
+import { CrowdBodies } from './crowdBodies'
+import { buildAisles, buildParapet, buildRinkside, buildRoofDeck, buildTopDeck, ClubDrapes, FrontWall, inAisle, buildConcourse, buildRoof, inPortal, keepClear, OUTLINE, rinksideStaff, stairWalkers, sweptMesh } from './arenaFit'
+import { BOARD_DETAIL, BOARD_SHINE, buildGlassMarksCanvas, GLASS_FRAGMENT, GLASS_PARS } from './rinkWall'
 
 /** The net's shudder when the puck rings the iron (Arena.ringNet): peak rad, ring rate, decay. */
 export const NET_RING = { rad: 0.035, hz: 9, decayS: 0.16 } as const
@@ -28,22 +42,10 @@ export const NET_X = 89
 /** Width (ft) of the glass pane that flexes when a man is driven into the boards. */
 const FLEX_W = 10
 
-const OUTLINE = rinkOutline(RINK_HALF_L, RINK_HALF_W, RINK_CORNER_R, 14)
 
 function srgb(tex: THREE.Texture): THREE.Texture {
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
-}
-
-function sweptMesh(profile: ProfilePoint[], mat: THREE.Material, offset = 0, uPeriod = 1): THREE.Mesh {
-  const out = offset === 0 ? OUTLINE : rinkOutline(RINK_HALF_L + offset, RINK_HALF_W + offset, RINK_CORNER_R + offset, 14)
-  const sw = sweepProfile(out, profile, uPeriod)
-  const g = new THREE.BufferGeometry()
-  g.setAttribute('position', new THREE.BufferAttribute(sw.positions, 3))
-  g.setAttribute('uv', new THREE.BufferAttribute(sw.uvs, 2))
-  g.setIndex(new THREE.BufferAttribute(sw.indices, 1))
-  g.computeVertexNormals()
-  return new THREE.Mesh(g, mat)
 }
 
 export interface ArenaState {
@@ -57,7 +59,13 @@ export interface ArenaState {
   goalFlash: number
   /** Whose goal it was: the board only celebrates the home club's. */
   goalSide?: 'home' | 'away'
+  /** Seconds since the last goal, and who scored it (the board shows him). */
+  sinceGoal?: number
+  scorer?: BoardScorer
 }
+
+/** How strong the goal show's beams are on the stands, against their everyday light. */
+const SHOW_LIGHT = 2.2
 
 /** Objects on this layer are drawn into the ice's planar reflection. */
 export const REFLECT_LAYER = 1
@@ -119,6 +127,8 @@ function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.V
         vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
         float strip = 1.0 - smoothstep(0.0, 0.065, abs(ray.y + 0.48));
         outgoingLight += (vec3(0.15, 0.24, 0.32) * grazing + vec3(0.32, 0.48, 0.65) * strip) * uHaze;
+        // the hole in the glass a TV camera shoots through: a pane right at the lens would lay its haze over the whole picture
+        diffuseColor.a *= smoothstep(5.0, 14.0, distance(vBenchW, cameraPosition));
         #include <opaque_fragment>`)
     }
   }
@@ -130,6 +140,25 @@ function openAtBenches<T extends THREE.Material>(mat: T, doors: { value: THREE.V
 const SNOWFLAKES = 5000
 const SNOW_TOP = 60
 
+/** How bright the lamps' own faces are. */
+const HOUSING_LIGHT = 3.2
+
+/** The wall behind a penalty box: over the head of a man sitting in front of it, under the first row behind. */
+const BOX_WALL_FT = 5.2
+
+/**
+ * How much is left of the near boards where they open for the wide camera (setNearCut): [upright faces, top of the rail]. The
+ * face the men lean on stays as a thin veil and the rail as a line, so it still reads as a wall; its back, the rail's outer
+ * side and the tops of the walls behind the boxes go.
+ */
+const NEAR_KEPT = { face: [0.12, 0.12], rail: [0, 0.5], skin: [0, 0], wall: 0.12 } as const
+/** 0..1: how far the near side is open here. Only for a camera behind these boards: from the ice they are solid, whatever the last one was. */
+const NEAR_WINDOW = `uniform vec3 uNearCut;
+float nearOpen(vec3 p) {
+  if (uNearCut.z <= 0.0 || p.z > -14.0 || cameraPosition.z > -${RINK_HALF_W.toFixed(1)}) return 0.0;
+  return uNearCut.z * (1.0 - smoothstep(uNearCut.y * 0.45, uNearCut.y * 1.9, abs(p.x - uNearCut.x)));
+}`
+
 export class Arena {
   readonly group = new THREE.Group()
   /** Rig + video board: hidden for the top-down camera, which sits above them. */
@@ -139,6 +168,8 @@ export class Arena {
     uReflectMatrix: { value: new THREE.Matrix4() },
     /** Light panels and pools painted on the ice by its shader (1 = as built, 0 = the real lights only). */
     uPanels: { value: 1 },
+    /** The rig's lamps mirrored in the sheet (0 = none): soft bright pools that travel with the camera. */
+    uLamps: { value: 0 },
     uReflectStrength: { value: 0 }, // ice reflections off (owner 2026-12-14: "just remove reflections")
   }
   /** The men's soft shadows on the ice (softShadow.ts); x = 0: three's own. */
@@ -163,14 +194,36 @@ export class Arena {
     this.boxDoors.value[side === 'home' ? 'x' : 'y'] = open
   }
   private readonly hazeUniform = { value: 1 }
+  private paneUniform: { value: THREE.Vector4 } | null = null
+  private readonly ribbonTint = { value: new THREE.Color() }
+  private railMat: THREE.MeshStandardMaterial | null = null
+  /** Puck streaks and smears, for the glass and the boards. */
+  private readonly marks = { value: null as THREE.Texture | null }
+  private railColor(): THREE.Color {
+    const c = new THREE.Color(this.homeColor), h = { h: 0, s: 0, l: 0 }
+    c.getHSL(h)
+    return c.setHSL(h.h, Math.min(h.s, 0.75), Math.min(0.2, Math.max(0.03, h.l * 0.55)))
+  }
   private readonly glowUniform = { value: 0 }
+  private glow = 0
+  /** How far the lamps over the ice are up, and their housings in the roof. */
+  private readonly rigUp = { value: 1 }
+  private housings: THREE.MeshStandardMaterial | null = null
   /** The boards' own brightness under the lights (0 = as built) and how much the glass hazes what is behind it (1 = as built). */
   setBoardLook(glow: number, haze: number): void {
-    this.glowUniform.value = glow
+    this.glow = glow
+    this.glowUniform.value = glow * this.rigUp.value
     this.hazeUniform.value = haze
+    if (this.paneUniform) this.paneUniform.value.w = Math.min(1, 0.4 + haze * 2)
   }
   private readonly nearCutUniform = { value: new THREE.Vector3(0, 26, 0) }
   private ribbonTex: THREE.CanvasTexture | null = null
+  private ribbonMat: THREE.MeshBasicMaterial | null = null
+  private goalRibbon: THREE.CanvasTexture | null = null
+  /** How far the man the camera is on stands (ft; far = nobody close): the marks on the glass behind him fade. */
+  readonly glassFocus = { value: 1e4 }
+  private readonly goalLamp = { value: new THREE.Vector4(0, 0, 0, 0) }
+  private readonly clubLight = new THREE.Color()
   private iceMap: THREE.Texture | null = null
   private iceLogo: (CanvasImageSource & { width: number; height: number }) | null = null
   /** Art style (artStyle.ts): a freshly flooded sheet, no skate scuffs. Off = the default look. */
@@ -180,11 +233,27 @@ export class Arena {
   setCenterLogo(img: (CanvasImageSource & { width: number; height: number }) | null): void {
     if (!this.iceMap) return
     this.iceLogo = img
-    this.iceMap.image = buildIceCanvas({ centerLogo: img, clean: this.cleanIce })
+    this.iceMap.image = buildIceCanvas({ centerLogo: img, clean: this.cleanIce, plain: this.old !== null })
     this.iceMap.needsUpdate = true
   }
 
   /** Art-style look test: repaint the sheet clean (no scuffs). */
+  /** This period's skate marks (iceWear.ts): `pxPerFt` 0 = none. */
+  setIceWear(pxPerFt: number): void {
+    if (this.wear && pxPerFt > 0) return this.wear.resize(pxPerFt)
+    this.wear?.dispose()
+    this.wear = pxPerFt > 0 ? new IceWear(pxPerFt, 4) : null
+    this.surface.uniforms.tSheet.value = this.wear?.target.texture ?? null
+    this.surface.uniforms.uSheet.value = this.wear ? 1 : 0
+  }
+  updateIceWear(src: SheetSource, t: number): void {
+    this.wear?.update(this.renderer, src, t)
+    const p = periodProgress(src.clockAt(t).text)
+    if (p !== null) this.surface.setPeriodProgress(p)
+  }
+  resetIceWear(): void { this.wear?.reset() }
+  get hasIceWear(): boolean { return this.wear !== null }
+  private wear: IceWear | null = null
   setCleanIce(on: boolean): void {
     if (this.cleanIce === on) return
     this.cleanIce = on
@@ -194,7 +263,7 @@ export class Arena {
   private homeLogo: LogoImage | null = null
   private awayLogo: LogoImage | null = null
   private dasherTex: THREE.CanvasTexture | null = null
-  private readonly benchBanners: Array<{ tex: THREE.CanvasTexture; home: boolean }> = []
+  private readonly benchBanners: Array<{ tex: THREE.CanvasTexture; home: boolean; box?: boolean }> = []
   /** Home-colour accents: video-board rings, the bowl trim bands. */
   private readonly accentMats: THREE.MeshStandardMaterial[] = []
 
@@ -209,7 +278,7 @@ export class Arena {
       this.homeLogo = logos.home
       this.setCenterLogo(logos.home)
       if (this.dasherTex) {
-        this.dasherTex.image = buildDasherCanvas(logos.home)
+        this.dasherTex.image = this.boardsCanvas(logos.home)
         this.dasherTex.needsUpdate = true
       }
     }
@@ -217,24 +286,46 @@ export class Arena {
     this.repaintClubArt()
   }
 
+  /** What the fans' clothes are chosen from: the clubs' colours, or the coats and shirts of the years before everybody wore a sweater. */
+  private crowdWear(): CrowdColours { return this.old && this.old !== 'videotape' ? { ...this.crowdColours, ...STREET } : this.crowdColours }
+  private boardsCanvas(logo?: LogoImage | null): HTMLCanvasElement { return this.old && this.old !== 'videotape' ? plainBoards(this.old) : buildDasherCanvas(logo) }
+  private ribbonCanvas(): HTMLCanvasElement { return this.old ? paintedFascia(this.homeColor) : buildRibbonCanvas(this.homeColor, this.homeLogo) }
+
   /** Ribbon, bench banners, accents and the video board — after a logo or colour change. */
   private repaintClubArt(): void {
     if (this.ribbonTex) {
-      this.ribbonTex.image = buildRibbonCanvas(this.homeColor, this.homeLogo)
+      this.ribbonTex.image = this.ribbonCanvas()
       this.ribbonTex.needsUpdate = true
     }
     for (const b of this.benchBanners) {
-      b.tex.image = buildBenchBannerCanvas(b.home ? this.homeColor : this.awayColor, b.home ? this.homeLogo : this.awayLogo ?? null)
+      const logo = b.home ? this.homeLogo : this.awayLogo ?? null
+      b.tex.image = b.box ? buildBoxWallCanvas(this.boxColour(b.home), logo) : buildBenchBannerCanvas(new THREE.Color(this.boxColour(b.home)).getHex(), logo)
       b.tex.needsUpdate = true
     }
+    const lit = panelColour(this.homeColor, this.crowdColours.homeAccent)
+    if (this.goalRibbon) {
+      this.goalRibbon.image = buildGoalRibbonCanvas(lit, this.names.home ?? '')
+      this.goalRibbon.needsUpdate = true
+    }
+    // (as light: its hue at one strength, whatever club it is)
+    this.clubLight.set(lit)
+    this.clubLight.multiplyScalar(1 / Math.max(this.clubLight.r, this.clubLight.g, this.clubLight.b, 0.05))
     for (const m of this.accentMats) m.emissive.setHex(this.homeColor)
-    this.jumboKey = ''
+    this.railMat?.color.copy(this.railColor())
+    this.ribbonTint.value.setHex(this.homeColor).multiplyScalar(this.houseNow.signs)
+    const pads = this.group.getObjectByName('bench-pads')
+    if (pads instanceof THREE.Mesh) (pads.material as THREE.MeshBasicMaterial).color.set(lit).lerp(new THREE.Color(0xa4a9b0), 0.8)
+    this.board?.setClubs(this.clubs())
+    this.nearSide?.paint(this.clubs())
+    this.near?.setCrests(this.homeLogo, this.awayLogo)
+    this.drapes?.paint(lit, `#${new THREE.Color(this.crowdColours.homeAccent ?? kitFor(this.homeColor, 'home').trim).getHexString()}`, this.homeLogo, this.names.home)
+    this.frontWall?.paint(lit, this.names.home ?? 'DYNASTY')
     if (this.rafterBanners.length) this.paintRafters()
   }
-  private jumboCanvas: HTMLCanvasElement | null = null
-  private jumboTex: THREE.CanvasTexture | null = null
-  private jumboKey = ''
+  private drapes: ClubDrapes | null = null
+  private frontWall: FrontWall | null = null
   private homeColor: number
+  private crowdColours: CrowdColours
   private awayColor: number
   private benchFans: THREE.InstancedMesh | null = null
   readonly blobTex: THREE.CanvasTexture
@@ -255,22 +346,34 @@ export class Arena {
    */
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    colors: { home: number; away: number },
-    private readonly art: ArenaArt | null = null
+    colors: CrowdColours,
+    private readonly art: ArenaArt | null = null,
+    environment?: THREE.WebGLRenderTarget,
+    /** A classic look (classic/oldArena.ts): the building of its years. null = today's. */
+    private readonly old: ClassicEra | null = null,
+    /** true: the seats are built and the people wait for `raiseCrowd` (an empty house needs none: the office's window) */
+    private readonly crowdLater = false
   ) {
     this.homeColor = colors.home
     this.awayColor = colors.away
+    this.crowdColours = colors
     this.blobTex = srgb(new THREE.CanvasTexture(buildBlobCanvas())) as THREE.CanvasTexture
-    this.envRT = this.buildEnvironment()
+    this.envRT = environment ?? Arena.buildEnvironment(renderer)
     this.surface = new IceSurface(this.renderer.capabilities.getMaxAnisotropy())
+    const marks = new THREE.CanvasTexture(buildGlassMarksCanvas())
+    marks.wrapS = marks.wrapT = THREE.RepeatWrapping
+    marks.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+    this.marks.value = marks
     this.buildIce()
     this.buildBoards()
     this.buildNets()
     this.buildBenches()
     this.buildPenaltyBoxes()
+    this.group.add(buildRinkside(this.stands, (m, key) => this.openNearWall(m, 0, key)))
     this.buildBowl()
     this.buildRig()
     this.buildJumbotron()
+    this.repaintClubArt()
     this.group.add(this.ceiling)
     this.group.add(this.rafters)
   }
@@ -341,11 +444,39 @@ export class Arena {
     m.specularIntensity = 0.6 * k
   }
 
+  /** The glass posts and the glass's top edge: colour and thickness (1 = as built). */
+  setPosts(color: number, thick: number): void {
+    if (!this.posts) return
+    const m = this.posts.mesh.material as THREE.MeshStandardMaterial
+    m.color.setHex(color)
+    this.posts.mesh.geometry.scale(thick, 1, thick)
+    this.glassEdge?.color.setHex(color).lerp(new THREE.Color(0xcfd8e0), 0.35)
+  }
+  private glassEdge: THREE.MeshStandardMaterial | null = null
+
   /** Crowd brightness and tint (artStyle.ts `crowd`). */
-  dimCrowd(bright: number, tint: number, rinkside = 0, overhead = 0): void {
-    this.impostors?.setLight(bright, tint, rinkside, overhead)
-    // seats sit under the people: with light from above they fall back too
-    if (this.seats) (this.seats.mesh.material as THREE.MeshLambertMaterial).color.setScalar(1 - 0.6 * overhead)
+  setCrowdLight(bright: number, tint: number, rinkside = 0, overhead = 0, building?: StandLook): void {
+    this.crowdLook = [bright, tint, rinkside, overhead]
+    if (building) this.standLook = building
+    this.setHouse(this.houseNow)
+  }
+  /** The light on everything in the stands but the people (standLight.ts). */
+  private readonly stands = new StandLight()
+  private standLook: StandLook | undefined
+  private crowdLook: [bright: number, tint: number, rinkside: number, overhead: number] | null = null
+  private houseNow: HouseState = { stands: 1, signs: 1, rig: 1 }
+  /** How far the house lights are up (1 = as in play, 0 = dark). The goal show and its beams stay as bright as they are. */
+  setHouse(h: HouseState): void {
+    this.rigUp.value = h.rig
+    this.ribbonTint.value.setHex(this.homeColor).multiplyScalar(h.signs)
+    this.glowUniform.value = this.glow * h.rig
+    if (this.housings) this.housings.emissiveIntensity = HOUSING_LIGHT * h.rig
+    this.houseNow = { ...h }
+    this.stands.set(this.standLook, h.stands)
+    if (!this.impostors || !this.crowdLook) return
+    this.impostors.setLight(...this.crowdLook)
+    const u = this.impostors.uniforms.uHouse.value, k = h.stands
+    u.set(u.x * k, u.y * k, u.z * k, u.w)
   }
 
   get environment(): THREE.Texture {
@@ -353,7 +484,7 @@ export class Arena {
   }
 
   // ── image-based lighting: an abstract arena (dark bowl, bright rig) ──────
-  private buildEnvironment(): THREE.WebGLRenderTarget {
+  static buildEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
     const env = new THREE.Scene()
     env.background = new THREE.Color(0x06080c)
     const bowl = new THREE.Mesh(
@@ -384,7 +515,7 @@ export class Arena {
     const jb = new THREE.Mesh(new THREE.BoxGeometry(26, 14, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.9, 0.9, 1.1) }))
     jb.position.y = 58
     env.add(jb)
-    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    const pmrem = new THREE.PMREMGenerator(renderer)
     const rt = pmrem.fromScene(env, 0.035, 0.5, 600)
     pmrem.dispose()
     env.traverse((o) => {
@@ -420,7 +551,7 @@ export class Arena {
       uv.setXY(i, (pos.getX(i) + L) / (2 * L), 1 - (pos.getZ(i) + Wd) / (2 * Wd))
     }
     const aniso = this.renderer.capabilities.getMaxAnisotropy()
-    const map = srgb(new THREE.CanvasTexture(buildIceCanvas()))
+    const map = srgb(new THREE.CanvasTexture(buildIceCanvas({ plain: this.old !== null })))
     this.iceMap = map
     map.anisotropy = aniso
     const rough = new THREE.CanvasTexture(buildIceRoughnessCanvas())
@@ -445,14 +576,18 @@ export class Arena {
       shader.uniforms.uReflectMatrix = u.uReflectMatrix
       shader.uniforms.uReflectStrength = u.uReflectStrength
       shader.uniforms.uPanels = u.uPanels
+      shader.uniforms.uLamps = u.uLamps
+      shader.uniforms.uRigUp = this.rigUp
       shader.uniforms.uSoftShadow = this.softShadow
       Object.assign(shader.uniforms, this.surface.uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflectMatrix;\nvarying vec4 vReflectUv;')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvReflectUv = uReflectMatrix * (modelMatrix * vec4(transformed, 1.0));')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
+        .replace('#include <common>', '#include <common>\nuniform sampler2D tReflect;\nuniform float uReflectStrength;\nuniform float uPanels;\nuniform float uRigUp;\nuniform float uLamps;\nvarying vec4 vReflectUv;' + ICE_SURFACE_PARS)
         .replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + SOFT_SHADOW_PARS)
+        // polished where nobody has been, dull where it is cut up and under snow
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (uSheet > 0.0) roughnessFactor = mix(mix(0.2, roughnessFactor, 0.25 + 0.5 * uSurface.x), 0.62, iceTop.x);')
         .replace('#include <map_fragment>', '#include <map_fragment>\n' + ICE_SURFACE_MAP)
         .replace(
           '#include <opaque_fragment>',
@@ -471,23 +606,49 @@ export class Arena {
   float panel = (1.0 - smoothstep(0.0, 11.0, bank.x)) * (1.0 - smoothstep(0.0, 13.0, bank.y));
   // Thin paired tubes inside each diffuse pool, broken up by the scuff map.
   float tube = (1.0 - smoothstep(0.0, 1.6, abs(bank.y - 1.15))) * (1.0 - smoothstep(2.0, 5.5, bank.x));
-  panel = uPanels * (0.16 * panel * panel + 0.0 * tube);
+  panel = uPanels * uRigUp * (0.16 * panel * panel + 0.0 * tube);
   float extent = 1.0 - smoothstep(1.0, 1.5, max(abs(rig.x) / 105.0, abs(rig.y) / 104.0));
   outgoingLight += vec3(0.54, 0.64, 0.76) * panel * smoothstep(0.38, 0.84, diffuseColor.g) * extent * (1.0 - smoothstep(0.22, 0.48, roughnessFactor));
+
+  if (uLamps > 0.0) {
+    // a row of lamps high over each side's stands (where a side camera finds them in the near ice); rough ice draws each one out toward the eye and breaks it up in the scuffs
+    vec2 off = mod(rig + vec2(24.0, 0.0), vec2(48.0, 1e4)) - vec2(24.0, 0.0);
+    off.y = abs(rig.y) - 150.0;
+    vec2 toEye = eye.xz / max(length(eye.xz), 1e-3);
+    float along = dot(off, toEye);
+    float side = length(off - along * toEye);
+    float lamp = exp(-(side * side) / 10.0 - (along * along) / 260.0) + 0.16 * exp(-(side * side) / 60.0 - (along * along) / 900.0);
+    // (from high up, as the wide camera looks, real ice shows next to nothing of them)
+    lamp *= mix(1.0, 0.2, smoothstep(0.22, 0.5, eye.y));
+    outgoingLight += vec3(1.0, 0.99, 0.96) * uLamps * lamp * (1.0 - smoothstep(70.0, 130.0, abs(rig.x))) * (1.0 - smoothstep(0.3, 0.75, roughnessFactor)) * (1.0 + 0.9 * iceTop.y * uSheet);
+  }
 
 ${ICE_SURFACE_REFLECT}
   if (uReflectStrength > 0.0) {
     vec2 ruv = vReflectUv.xy / vReflectUv.w;
-    vec2 px = vec2(0.0016, 0.0032);
-    vec3 refl = texture2D(tReflect, ruv).rgb * 0.36
-      + texture2D(tReflect, ruv + vec2(px.x, px.y)).rgb * 0.16
-      + texture2D(tReflect, ruv + vec2(-px.x, px.y)).rgb * 0.16
-      + texture2D(tReflect, ruv + vec2(px.x, -px.y)).rgb * 0.16
-      + texture2D(tReflect, ruv + vec2(-px.x, -px.y)).rgb * 0.16;
-    float gloss = 1.0 - smoothstep(0.15, 0.55, roughnessFactor);
-    float ndv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
-    float fres = 0.30 + 0.70 * pow(1.0 - ndv, 3.0);
-    outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 1.0) * step(0.001, dot(refl, vec3(1.0))));
+    float ndv = clamp(eye.y, 0.0, 1.0);
+    // a mirror at a glance, a smear from above: what stands in the ice is drawn out down the picture, more the steeper the
+    // look and the more the ice is cut up; the marks nudge it sideways
+    float smear = mix(0.0012, 0.0125, smoothstep(0.03, 0.55, ndv)) * (0.75 + 1.1 * iceTop.x);
+    // (never narrower than the mirror's own pixels, or its edges come out in steps: it is drawn at a half or a quarter of the size)
+    vec2 texel = 1.0 / vec2(textureSize(tReflect, 0));
+    float side = max(smear * 0.22, texel.x);
+    smear = max(smear, texel.y * 1.6);
+    ruv.x += (iceTop.y - 0.25) * 0.0022 * uSheet;
+    vec4 sum = vec4(0.0);
+    float turn = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    for (int i = -3; i <= 3; i++) {
+      float at = (float(i) + turn * 0.9) / 3.0, w = 1.0 - 0.72 * at * at;
+      vec4 t = texture2D(tReflect, ruv + vec2((mod(float(i) + 3.0, 2.0) - 0.5) * 2.0 * side * (0.6 + 0.8 * abs(turn) + 0.1 * float(i)), at * smear));
+      // (its alpha says how much of the pixel something stands in, so an edge is as soft as the filter makes it: asking
+      // whether there was any colour at all made whole square pixels of it. A lit lamp in it is not let run away)
+      sum += vec4(min(t.rgb, vec3(1.2)), t.a) * w;
+    }
+    float have = sum.a / 3.92;
+    vec3 refl = sum.rgb / max(sum.a, 1e-3);
+    float gloss = 1.0 - smoothstep(0.2, 0.62, roughnessFactor);
+    float fres = 0.24 + 1.5 * pow(1.0 - ndv, 4.0);
+    outgoingLight = mix(outgoingLight, refl, clamp(uReflectStrength * gloss * fres, 0.0, 0.75) * clamp(have, 0.0, 1.0));
   }
 }
 #include <opaque_fragment>`
@@ -511,46 +672,61 @@ ${ICE_SURFACE_REFLECT}
 
   // ── boards, glass, stanchions ──────────────────────────────────────────
   private buildBoards(): void {
-    const dasher = srgb(new THREE.CanvasTexture(buildDasherCanvas())) as THREE.CanvasTexture
+    const dasher = srgb(new THREE.CanvasTexture(this.boardsCanvas())) as THREE.CanvasTexture
     this.dasherTex = dasher
     this.surface.uniforms.tBoards.value = dasher
     this.surface.uniforms.uSurface.value.z = DASHER_PERIOD_FT
     dasher.wrapS = THREE.RepeatWrapping
     dasher.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
     const faceMat = new THREE.MeshStandardMaterial({ map: dasher, roughness: 0.32, side: THREE.DoubleSide })
-    // inner face (ice side) — v 0 at ice, 1 at top of boards
+    // inner face (ice side): the yellow kick plate stands a little proud of the boards above it
     // (drawn after the ice, the men and the marks on the ice, so the near side can fade over them)
-    const face = reflective(sweptMesh([{ o: 0, y: 0 }, { o: 0, y: BOARD_H }], faceMat, 0, DASHER_PERIOD_FT))
-    face.renderOrder = 1.9
+    const wall = sweptMesh([{ o: -0.06, y: 0 }, { o: -0.06, y: 0.7 }, { o: 0, y: 0.76 }, { o: 0, y: BOARD_H }], faceMat, 0, DASHER_PERIOD_FT)
+    const wp = wall.geometry.getAttribute('position'), wuv = wall.geometry.getAttribute('uv') as THREE.BufferAttribute
+    for (let i = 0; i < wp.count; i++) wuv.setY(i, wp.getY(i) / BOARD_H)
+    const face = reflective(wall)
+    // (from the seats: this face, then the rail, then the back of the boards; each over what is behind it)
+    face.renderOrder = 1.885
     this.group.add(face)
-    // cap rail + outer skin
-    const capMat = new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.5, side: THREE.DoubleSide })
-    this.softenNearBoards(faceMat, true)
-    this.softenNearBoards(capMat)
-    const cap = reflective(sweptMesh([{ o: 0, y: BOARD_H }, { o: 0, y: BOARD_H + 0.12 }, { o: 0.75, y: BOARD_H + 0.12 }, { o: 0.75, y: 0 }], capMat))
+    // the rail along the top (club colour, rounded, a hand's width over the ice) + outer skin
+    const capMat = new THREE.MeshStandardMaterial({ color: this.railColor(), roughness: 0.34, side: THREE.DoubleSide })
+    this.railMat = capMat
+    this.softenNearBoards(faceMat, NEAR_KEPT.face, true)
+    this.softenNearBoards(capMat, NEAR_KEPT.rail)
+    const T = BOARD_H + 0.12
+    const cap = reflective(sweptMesh([{ o: 0, y: T - 0.24 }, { o: -0.07, y: T - 0.2 }, { o: -0.09, y: T - 0.1 }, { o: -0.05, y: T - 0.015 }, { o: 0.03, y: T }, { o: 0.75, y: T }, { o: 0.75, y: 0 }], capMat))
     cap.renderOrder = 1.89
     this.group.add(cap)
 
-    // glass: faint, reflective, with a bright top edge
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xdfeaf2,
-      transparent: true,
-      forceSinglePass: true,
-      opacity: 0.09,
-      // ≥0.15: sharper GGX lobes overflow the half-float buffer under the
-      // key light and bloom turns the Inf pixel into a giant white blob
-      roughness: 0.16,
-      metalness: 0,
-      envMapIntensity: 1.6,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    })
+    // glass: clear panes that show themselves by their seams, their marks and what they mirror (rinkWall.ts)
+    const total = outlineLength(OUTLINE), postEvery = total / Math.round(total / 8)
+    const glassMat = new THREE.MeshBasicMaterial({ transparent: true, premultipliedAlpha: true, forceSinglePass: true, side: THREE.DoubleSide, depthWrite: false, fog: false })
+    const pane = { value: new THREE.Vector4(postEvery / 2, 2, total, 1) }
+    this.paneUniform = pane
+    glassMat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { boxDoors: this.boxDoors, tMarks: this.marks, uPane: pane, uRibbonTint: this.ribbonTint, uGoalLamp: this.goalLamp, uGlassFocus: this.glassFocus, uRigUp: this.rigUp })
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+varying vec3 vWallW; varying vec3 vWallN; varying float vWallS;`)
+        .replace('#include <project_vertex>', `#include <project_vertex>
+  vWallW = (modelMatrix * vec4(transformed, 1.0)).xyz; vWallN = normalize(mat3(modelMatrix) * vec3(uv.y > 1.5 ? 0.0 : 0.0, 0.0, 0.0) + wallOut(vWallW.xz)); vWallS = uv.x;`)
+        .replace('void main() {', `// out of the rink, square to the wall
+vec3 wallOut(vec2 p) { vec2 q = max(abs(p) - vec2(${(RINK_HALF_L - RINK_CORNER_R).toFixed(1)}, ${(RINK_HALF_W - RINK_CORNER_R).toFixed(1)}), 0.0); return normalize(vec3(q.x * sign(p.x), 0.0, q.y * sign(p.y)) + vec3(0.0, 1e-5, 0.0)); }
+void main() {`)
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+${GLASS_PARS}${gateShader}`)
+        .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  gate(vWallW); if (vWallW.z > 30.0 && abs(vWallW.x) > ${BENCH_OPEN.x0.toFixed(1)} && abs(vWallW.x) < ${BENCH_OPEN.x1.toFixed(1)}) discard;`)
+        .replace('#include <opaque_fragment>', `${GLASS_FRAGMENT}
+  gl_FragColor = vec4(rgb, clamp(cover, 0.0, 1.0));`)
+        .replace('#include <premultiplied_alpha_fragment>', '')
+    }
+    glassMat.customProgramCacheKey = () => 'rink-glass'
     const glass = sweptMesh([{ o: 0.35, y: BOARD_H + 0.12 }, { o: 0.35, y: BOARD_H + GLASS_H }], glassMat)
     glass.renderOrder = 2
-    openAtBenches(glassMat, this.boxDoors, this.hazeUniform)
     this.group.add(glass)
     const edgeMat = new THREE.MeshStandardMaterial({ color: 0xcfd8e0, roughness: 0.3, metalness: 0.4, side: THREE.DoubleSide })
-    this.buildGlassFlex(glassMat, edgeMat)
+    this.glassEdge = edgeMat
+    this.buildGlassFlex(edgeMat)
     this.group.add(sweptMesh([{ o: 0.28, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H }, { o: 0.42, y: BOARD_H + GLASS_H - 0.1 }], openAtBenches(edgeMat, this.boxDoors)))
 
     // stanchions every ~8 ft (skip the bench doors on the far side)
@@ -564,6 +740,24 @@ ${ICE_SURFACE_REFLECT}
       posts.setMatrixAt(i, m)
     })
     this.group.add(posts)
+    this.posts = { mesh: posts, at: st.map((s) => ({ x: s.x + s.nx * 0.35, z: s.z + s.nz * 0.35 })), hidden: '' }
+  }
+
+  private posts: { mesh: THREE.InstancedMesh; at: Array<{ x: number; z: number }>; hidden: string } | null = null
+
+  /** Per frame: the glass posts right beside a low camera behind the glass are taken out of its picture (postsAtLens). */
+  clearLens(cam: { x: number; y: number; z: number }): void {
+    const p = this.posts
+    if (!p) return
+    const out = postsAtLens(p.at, cam)
+    if (out.join() === p.hidden) return
+    p.hidden = out.join()
+    const m = new THREE.Matrix4()
+    p.at.forEach((q, i) => {
+      m.makeScale(1, out.includes(i) ? 0 : 1, 1).setPosition(q.x, 0, q.z)
+      p.mesh.setMatrixAt(i, m)
+    })
+    p.mesh.instanceMatrix.needsUpdate = true
   }
 
   /**
@@ -571,16 +765,20 @@ ${ICE_SURFACE_REFLECT}
    * dasher - a pinned man's legs, the puck on the wall. While the broadcast
    * camera's boom is up, the near dasher and cap fade to see-through in a
    * window around the play, so the pin reads; the glass above (and its flex)
-   * is untouched. (A true blend: the old screen-door dots crawled on every pan.)
+   * is untouched. One thin layer is left of them (`kept`: x the upright faces, y the top of the rail): three layers at 30% each
+   * lay over men and puck as a grey slab. (A true blend: the old screen-door dots crawled on every pan.)
    * `lines` also paints the blue, red and goal lines up the boards, as in a real rink.
    */
-  private softenNearBoards(mat: THREE.MeshStandardMaterial, lines = false): void {
+  private softenNearBoards(mat: THREE.MeshStandardMaterial, kept: readonly [number, number], lines = false): void {
     mat.transparent = true
     mat.forceSinglePass = true
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.boxDoors = this.boxDoors
       shader.uniforms.uNearCut = this.nearCutUniform
+      shader.uniforms.uKept = { value: new THREE.Vector2(...kept) }
       shader.uniforms.uGlow = this.glowUniform
+      shader.uniforms.uRigUp = this.rigUp
+      shader.uniforms.tMarks = this.marks
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>
 varying vec3 vCutWorld;`)
@@ -593,22 +791,42 @@ varying vec3 vCutWorld;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 varying vec3 vCutWorld;
-uniform vec3 uNearCut;
+${NEAR_WINDOW}
+uniform vec2 uKept;
 uniform float uGlow;
+uniform float uRigUp;
+uniform sampler2D tMarks;
 ${gateShader}`)
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   gate(vCutWorld);
-  float fadeKeep = 1.0;
-  if (uNearCut.z > 0.0 && vCutWorld.z < -14.0) {
-    float fx = 1.0 - smoothstep(uNearCut.y * 0.6, uNearCut.y, abs(vCutWorld.x - uNearCut.x));
-    float keep = 1.0 - 0.7 * uNearCut.z * fx;
-    fadeKeep = keep;
-  }`)
+  float fadeKeep = 1.0 - (1.0 - (vCutWorld.y > ${(BOARD_H - 0.14).toFixed(2)} ? uKept.y : uKept.x)) * nearOpen(vCutWorld);
+  if (fadeKeep < 0.01) discard;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
-${lines ? BOARD_LINES : ''}`)
-        .replace('#include <opaque_fragment>', 'diffuseColor.a = fadeKeep;\noutgoingLight += diffuseColor.rgb * uGlow;\n#include <opaque_fragment>')
+${lines ? BOARD_LINES + BOARD_DETAIL(DASHER_PERIOD_FT) : ''}`)
+        .replace('#include <opaque_fragment>', `diffuseColor.a = fadeKeep;\noutgoingLight += diffuseColor.rgb * uGlow;\n${BOARD_SHINE}\n${lines ? 'outgoingLight = mix(outgoingLight, vec3(0.3), nearOpen(vCutWorld)); // (its paint goes with it: the blue line on it lay on an official\'s legs)' : ''}\n#include <opaque_fragment>`)
     }
     mat.customProgramCacheKey = () => lines ? 'near-cut-lines' : 'near-cut'
+  }
+
+  /** The walls behind the penalty boxes and the desk between them open with the boards in front of them: legs and puck were behind them. */
+  private openNearWall(mat: THREE.Material, order: number, key: string): number {
+    const own = mat.onBeforeCompile
+    mat.transparent = true
+    mat.forceSinglePass = true
+    mat.onBeforeCompile = (shader, renderer) => {
+      own.call(mat, shader, renderer)
+      shader.uniforms.uNearCut = this.nearCutUniform
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCutWorld;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n  vCutWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vCutWorld;
+${NEAR_WINDOW}`)
+        .replace('#include <opaque_fragment>', `// only as far as it stands before the ice: where the line of sight comes down. Lower it is a wall, with the men's legs behind it
+  float land = cameraPosition.z + (vCutWorld.z - cameraPosition.z) * cameraPosition.y / max(cameraPosition.y - vCutWorld.y, 0.1);
+  diffuseColor.a = 1.0 - ${(1 - NEAR_KEPT.wall).toFixed(2)} * nearOpen(vCutWorld) * smoothstep(-43.8, -42.7, land);\n#include <opaque_fragment>`)
+    }
+    mat.customProgramCacheKey = () => key
+    return 1.9 + 0.005 * order
   }
 
   /** W3 S7: soften the near dasher around world x `x` by `strength` (0 = solid). */
@@ -622,14 +840,13 @@ ${lines ? BOARD_LINES : ''}`)
   // carries the read). Hidden when still. Visual only; never shatters.
   private flex: { pane: THREE.Mesh; rail: THREE.Mesh; base: Float32Array; baseRail: Float32Array; t: number; amp: number } | null = null
 
-  private buildGlassFlex(glassMat: THREE.MeshPhysicalMaterial, edgeMat: THREE.MeshStandardMaterial): void {
+  private buildGlassFlex( edgeMat: THREE.MeshStandardMaterial): void {
     const H = GLASS_H - 0.12
     const paneGeo = new THREE.PlaneGeometry(FLEX_W, H, 12, 4)
     paneGeo.translate(0, H / 2, 0)
     const railGeo = new THREE.BoxGeometry(FLEX_W, 0.1, 0.14, 12, 1, 1)
     railGeo.translate(0, H, 0)
-    const paneMat = glassMat.clone()
-    paneMat.opacity = 0.16
+    const paneMat = new THREE.MeshPhysicalMaterial({ color: 0xdfeaf2, transparent: true, opacity: 0.07, roughness: 0.16, side: THREE.DoubleSide, depthWrite: false })
     const pane = new THREE.Mesh(paneGeo, paneMat)
     pane.renderOrder = 2
     const rail = new THREE.Mesh(railGeo, edgeMat)
@@ -874,9 +1091,7 @@ ${lines ? BOARD_LINES : ''}`)
   // ── benches (far side, opposite the main camera) ─────────────────────────
   private buildBenches(): void {
     const z0 = RINK_HALF_W + 0.75
-    const deck = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 })
-    const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
-    const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
+    const deck = this.stands.surface({ color: 0x2c3038 }, 'plain'), seat = this.stands.surface({ color: 0x59606a }, 'plain'), back = this.stands.surface({ color: 0x7b818a }, 'plain')
     const fanGeo = this.fanGeometry(true)
     const count = 18
     const fans = new THREE.InstancedMesh(fanGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), count)
@@ -897,7 +1112,7 @@ ${lines ? BOARD_LINES : ''}`)
       const home = cx < 0
       const tex = srgb(new THREE.CanvasTexture(buildBenchBannerCanvas(color))) as THREE.CanvasTexture
       this.benchBanners.push({ tex, home })
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.6), new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.95, 0.95, 0.95) }))
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(30, 4.6), this.stands.surface({ map: tex }, 'plain'))
       banner.position.set(cx, 2.7, z0 + 5.98)
       banner.rotation.y = Math.PI
       this.group.add(banner)
@@ -917,26 +1132,44 @@ ${lines ? BOARD_LINES : ''}`)
     this.group.add(fans)
   }
 
+  /** A dark club's second colour: a man in black against a black wall is lost. */
+  private boxColour(home: boolean): string {
+    return home ? panelColour(this.homeColor, this.crowdColours.homeAccent) : panelColour(this.awayColor, this.crowdColours.awayAccent)
+  }
+
   /** The penalty boxes: near side, either side of centre (W2: a penalised man
    *  now has somewhere to go). Matches rink3dRenderer PENALTY_BOX. */
   private buildPenaltyBoxes(): void {
     const z0 = -(RINK_HALF_W + 0.75)
-    const deck = new THREE.MeshStandardMaterial({ color: 0x23272f, roughness: 0.9 })
-    const seat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.7 })
+    const deck = new THREE.MeshStandardMaterial({ color: 0x3a3e45, roughness: 0.9 })
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a7a66, roughness: 0.6 })
     const back = new THREE.MeshStandardMaterial({ color: 0x12161d, roughness: 0.8 })
-    const jambs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, BOARD_H + GLASS_H, 0.82), seat, 4)
+    const backOrder = this.openNearWall(back, 1, 'near-wall')
+    // the door frame: as deep as the boards up to the rail, over it a post like the other glass posts (it was a dark plank)
+    const frame = mergeGeometries([new THREE.BoxGeometry(0.12, BOARD_H, 0.82).translate(0, BOARD_H / 2, 0), new THREE.BoxGeometry(0.11, GLASS_H, 0.11).translate(0, BOARD_H + GLASS_H / 2, 0)])!
+    const jambs = new THREE.InstancedMesh(frame, new THREE.MeshStandardMaterial({ color: 0x8b939c, roughness: 0.5, metalness: 0.15 }), 4)
     let n = 0
     for (const cx of [-9, 9]) {
-      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, (BOARD_H + GLASS_H) / 2, z0 + 0.38))
+      for (const dx of [-1.88, 1.88]) jambs.setMatrixAt(n++, new THREE.Matrix4().makeTranslation(cx + dx, 0, z0 + 0.38))
       const floor = new THREE.Mesh(new THREE.BoxGeometry(10, 0.6, 5), deck)
       floor.position.set(cx, 0.3, z0 - 2.5)
       this.group.add(floor)
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(9, 1.6, 1.4), seat)
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(9, 1.6, 1.4), wood)
       bench.position.set(cx, 1.4, z0 - 4.2)
       this.group.add(bench)
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 4, 0.5), back)
-      wall.position.set(cx, 2, z0 - 5.3)
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(10.5, BOX_WALL_FT, 0.5), back)
+      wall.position.set(cx, BOX_WALL_FT / 2, z0 - 5.3)
+      wall.renderOrder = backOrder
       this.group.add(wall)
+      // (what the lens on the ice sees behind the man: his club's wall, not the bare steps)
+      const home = cx < 0
+      const tex = srgb(new THREE.CanvasTexture(buildBoxWallCanvas(this.boxColour(home)))) as THREE.CanvasTexture
+      this.benchBanners.push({ tex, home, box: true })
+      const faceMat = new THREE.MeshLambertMaterial({ map: tex, color: 0x9a9a9a })
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(10.5, BOX_WALL_FT), faceMat)
+      face.renderOrder = this.openNearWall(faceMat, 0, 'near-wall')
+      face.position.set(cx, BOX_WALL_FT / 2, z0 - 5.04)
+      this.group.add(face)
     }
     this.group.add(jambs)
   }
@@ -973,27 +1206,28 @@ ${lines ? BOARD_LINES : ''}`)
   // ── seating bowl + crowd ────────────────────────────────────────────────
   private buildBowl(): void {
     const rng = mulberry32(0xc40d)
-    const stepMat = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.92, side: THREE.DoubleSide })
+    const art = this.art
+    const stepMat = this.stands.surface({ color: 0x5c5f64, side: THREE.DoubleSide }, 'steps', NEAR_ROWS, 'transformed.y -= nearDrop(transformed, cameraPosition);')
     const tiers = [
       // Crowd sits in the spill of the rig, darker than the ice (broadcast look)
-      { o0: 9, y0: 4.5, rows: 20, depth: 2.8, rise: 1.25, light: 0.37 },
-      { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: 0.24 },
+      // (with the art it stops three rows short, under a concourse: no head reaches the ribbon board above it)
+      { o0: 9, y0: 4.5, rows: art ? 17 : 20, depth: 2.8, rise: 1.25, light: 0.37 },
+      { o0: 73, y0: 39, rows: 14, depth: 2.9, rise: 1.9, light: art ? 0.36 : 0.24 },
     ]
     const fans: FanSeat[] = []
     /** Every seat, filled or not: the art path puts a real seat at each. */
     const seatRows: FanSeat[] = []
-    const art = this.art
     if (art?.concrete) {
       // CC0 concrete (ambientCG) on the risers and treads, 8 ft a tile along the bowl
       stepMat.map = art.concrete
-      stepMat.color.setHex(0x3a3e47)
+      stepMat.color.setHex(0xa6a8ab)
     }
     // Rinkside: two rows right at the glass, on the far side and round the ends (not behind the benches; the camera's
     // side is filled further down).
-    for (const [o, y] of [[2.6, 1.1], [5.0, 2.3]] as const) {
+    for (const [o, y] of GLASS_ROWS) {
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
-        if (s.z < -16 || (s.z > 30 && Math.abs(s.x) < 43.5) || rng() < 0.05) continue
+        if (s.z < -16 || (s.z > 30 && Math.abs(s.x) < 43.8) || keepClear(s.x, s.z) || (art && inAisle(s.x, s.z)) || rng() < 0.03) continue
         const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.42 }
         seatRows.push(seat)
         fans.push(seat)
@@ -1006,33 +1240,47 @@ ${lines ? BOARD_LINES : ''}`)
         const y = t.y0 + r * t.rise
         prof.push({ o, y: y + t.rise }, { o: o + t.depth, y: y + t.rise })
         const row = rinkOutline(RINK_HALF_L + o + t.depth * 0.45, RINK_HALF_W + o + t.depth * 0.45, RINK_CORNER_R + o, 14)
-        const seats = stationsAlong(row, 2.15, rng() * 2)
+        const seats = stationsAlong(row, art ? SEAT_FT : 2.15, rng() * 2)
+        const gone = emptySeats(rng, r / t.rows, t === tiers[1])
         seats.forEach((s, i) => {
-          if (i % 15 === 7) return // aisle
+          if (art ? inAisle(s.x, s.z) || inPortal(s.x, s.z, r, tiers.indexOf(t)) : i % 15 === 7) return
           const seat = { x: s.x, y: y + t.rise, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: t.light * (1 - r * 0.012) }
           seatRows.push(seat)
-          if (rng() < 0.06) return // empty seat
+          if (gone()) return
           fans.push(seat)
         })
       }
       const stands = sweptMesh(prof, stepMat, 0, art?.concrete ? 8 : 1)
       this.group.add(stands)
     }
+    if (art) {
+      this.group.add(buildAisles(tiers, NEAR_ROWS, this.stands), buildConcourse(56.6, 25.75, this.stands), buildParapet(this.stands), buildTopDeck(this.stands))
+      this.drapes = new ClubDrapes(this.stands)
+      this.frontWall = new FrontWall(this.stands)
+      this.group.add(this.frontWall.group)
+      this.ceiling.add(buildRoof(this.stands), buildRoofDeck(this.stands), this.drapes.mesh)
+      // the floor the front rows stand on: two broad steps from the boards to the foot of the bowl (not at the benches, nor on
+      // the camera's side while the wide camera is on: its rows are lower then)
+      const deck = this.stands.surface({ color: 0x55585d, side: THREE.DoubleSide }, 'front-deck', '', '', 'if ((vStand.z < -16.0 && (cameraPosition.z < -60.0 && abs(cameraPosition.y) > 28.0 || (vStand.z < -40.0 && abs(vStand.x) < 15.5))) || (vStand.z > 30.0 && abs(vStand.x) < 43.4)) discard;')
+      this.group.add(sweptMesh([{ o: 0.9, y: 0 }, { o: 0.9, y: 1.1 }, { o: 3.7, y: 1.1 }, { o: 3.7, y: 2.3 }, { o: 6.1, y: 2.3 }, { o: 6.1, y: 3.4 }], deck))
+    }
     // The best seats in the house on the camera's side too (not behind the penalty boxes): the wide camera used to look
-    // over an empty ring there. They sit low enough that, from up there, a seated man's head stays under the ice line even
-    // where the boards fade for a battle (setNearCut); a low
-    // camera behind them does not see them at all (crowdImpostor.ts, NEAR_ROWS).
-    if (art) for (const [o, y] of [[5.0, 0.6], [7.1, 2.4]] as const) {
+    // over an empty ring there. Two low rows, and only the seats whose man, sitting, hides none of the boards or the ice from
+    // the wide camera (nearSeatClear); he stays down while it is on, and a low camera behind him does not see him at all
+    // (crowdImpostor.ts, NEAR_ROWS).
+    if (art) for (const [o, y] of NEAR_SIDE_ROWS) {
       const row = rinkOutline(RINK_HALF_L + o, RINK_HALF_W + o, RINK_CORNER_R + o, 14)
       for (const s of stationsAlong(row, 2.15, rng() * 2)) {
         if (s.z >= -16 || (s.z < -40 && Math.abs(s.x) < 16) || rng() < 0.05) continue
-        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.34 }
+        const seat = { x: s.x, y, z: s.z, ry: Math.atan2(-s.nx, -s.nz), light: 0.66 }
+        // (as he sits: sunk into his seat)
+        if (!nearSeatClear({ ...seat, y: y - NEAR_SINK_FT }, FIXED_STAND)) continue
         seatRows.push(seat)
         fans.push(seat)
       }
     }
     // back wall of the lower bowl up to the ribbon
-    const fasciaMat = new THREE.MeshStandardMaterial({ color: 0x0c0f14, roughness: 0.9, side: THREE.DoubleSide })
+    const fasciaMat = this.stands.surface({ color: 0x3b3f47, side: THREE.DoubleSide }, 'plain')
     this.group.add(sweptMesh([{ o: 65, y: 29.5 }, { o: 65, y: 33 }, { o: 71, y: 33 }, { o: 71, y: 38 }], fasciaMat))
     // home-colour trim: a lit band along the front of the lower bowl and under the club-level fascia
     const trim = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 2.3, side: THREE.DoubleSide })
@@ -1050,14 +1298,17 @@ ${lines ? BOARD_LINES : ''}`)
       lowTrim.customProgramCacheKey = () => 'low-trim'
     }
     this.group.add(sweptMesh([{ o: 5.95, y: 2.9 }, { o: 5.95, y: 3.65 }], lowTrim, 0, 64))
-    this.group.add(sweptMesh([{ o: 64.95, y: 30.2 }, { o: 64.95, y: 30.9 }], trim, 0, 64))
+    if (!art) this.group.add(sweptMesh([{ o: 64.95, y: 30.2 }, { o: 64.95, y: 30.9 }], trim, 0, 64))
 
     // LED ribbon on the club-level fascia (emissive, scrolls)
-    const ribbonTex = srgb(new THREE.CanvasTexture(buildRibbonCanvas(this.homeColor, this.homeLogo))) as THREE.CanvasTexture
+    const ribbonTex = srgb(new THREE.CanvasTexture(this.ribbonCanvas())) as THREE.CanvasTexture
     ribbonTex.wrapS = THREE.RepeatWrapping
     this.ribbonTex = ribbonTex
+    this.goalRibbon = srgb(new THREE.CanvasTexture(buildGoalRibbonCanvas('#000000', ''))) as THREE.CanvasTexture
+    this.goalRibbon.wrapS = THREE.RepeatWrapping
     const ribbonMat = new THREE.MeshBasicMaterial({ map: ribbonTex, side: THREE.DoubleSide, toneMapped: true, color: new THREE.Color(1.6, 1.6, 1.6) })
-    this.group.add(sweptMesh([{ o: 70.8, y: 34 }, { o: 70.8, y: 37.4 }], ribbonMat, 0, 64))
+    this.ribbonMat = ribbonMat
+    this.group.add(sweptMesh([{ o: art ? 64.7 : 70.8, y: 34 }, { o: art ? 64.7 : 70.8, y: 37.4 }], ribbonMat, 0, outlineLength(OUTLINE) / Math.round(outlineLength(OUTLINE) / 64)))
 
     if (art) this.buildArtCrowd(fans, seatRows, art)
     else this.buildProceduralCrowd(fans, rng)
@@ -1159,13 +1410,13 @@ ${lines ? BOARD_LINES : ''}`)
     const post = new THREE.BoxGeometry(0.3, 1.27, 0.5)
     post.translate(0, 0.64, -0.7)
     const geo = mergeGeometries([pan, back, post])!
-    const seatMat = new THREE.MeshLambertMaterial({ color: 0xffffff })
-    seatMat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-  if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
-        .replace('#include <common>', `#include <common>\n${NEAR_ROWS}`)
-    }
-    seatMat.customProgramCacheKey = () => 'bowl-seat'
+    const seatMat = this.stands.surface({ color: 0xffffff }, 'seat', NEAR_ROWS, `if (instanceMatrix[3].y >= 4.0) transformed.y -= nearDrop(instanceMatrix[3].xyz, cameraPosition);
+vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += up2.yx;
+//after//  if (nearRowHidden(instanceMatrix[3].xyz, instanceMatrix[2].xyz, cameraPosition)) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`)
+    this.house = new HouseLights(outlineLength(OUTLINE), fans, this.renderer.capabilities.getMaxAnisotropy(), this.stands)
+    this.group.add(this.house.group)
+    this.nearSide = new NearSide(this.renderer.capabilities.getMaxAnisotropy(), BOARD_H, (m) => this.softenNearBoards(m, NEAR_KEPT.skin), (m) => this.openNearWall(m, 2, 'near-wall'), this.stands)
+    this.group.add(this.nearSide.group)
     const seats = new THREE.InstancedMesh(geo, seatMat, seatRows.length)
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -1180,18 +1431,63 @@ ${lines ? BOARD_LINES : ''}`)
     this.seats = { mesh: seats, light }
     this.paintSeats()
     this.group.add(seats)
-    this.impostors = new ImpostorCrowd(fans, art, { home: this.homeColor, away: this.awayColor })
-    this.group.add(this.impostors.mesh)
+    this.seatPeople = () => this.buildPeople(fans, art)
+    if (!this.crowdLater) this.raiseCrowd()
   }
 
-  /** Seats in a dark club-tinted plastic, darker up the bowl (they sit in the rig's spill like the fans). */
+  private seatPeople: (() => void) | null = null
+  /** Let the people in, if they are still at the doors (`crowdLater`). Returns whether anybody came. */
+  raiseCrowd(): boolean {
+    const go = this.seatPeople
+    if (!go) return false
+    this.seatPeople = null
+    go()
+    if (this.homeLogo || this.awayLogo) this.near?.setCrests(this.homeLogo, this.awayLogo)
+    return true
+  }
+
+  private buildPeople(fans: FanSeat[], art: ArenaArt): void {
+    // everybody has a card; whoever is near the camera is drawn as a real body instead (crowdBodies.ts)
+    const tables = new PeopleTables(art.people), cards = bakePeopleCards(this.renderer, tables)
+    this.cards = cards
+    const cast = art.people.people, wear = (top: string): number => Math.max(0, cast.findIndex((p) => p.spec.top === top))
+    this.impostors = new ImpostorCrowd(fans, { variants: cast.map(variantOf), mask: cards.mask.texture, form: cards.form.texture }, this.crowdWear(), 1, [...rinksideStaff(wear), ...stairWalkers(cast.flatMap((p, i) => (p.spec.kid || p.spec.top === 'suit' ? [] : [i])))])
+    this.group.add(this.impostors.mesh)
+    this.near = new CrowdBodies(this.impostors.people, tables, this.impostors.uniforms, this.impostors.mesh.geometry.getAttribute('aBody') as THREE.InstancedBufferAttribute)
+    this.dressNear()
+    this.group.add(this.near.group)
+    // (the picture's haze is for the ice: over the stands it was a black curtain, and turned black cloth blue)
+    for (const o of [this.impostors.mesh, this.near.group]) o.traverse((x) => { if (x instanceof THREE.Mesh) (x.material as THREE.Material & { fog?: boolean }).fog = false })
+  }
+  private near: CrowdBodies | null = null
+  private cards: { mask: THREE.WebGLRenderTarget; form: THREE.WebGLRenderTarget } | null = null
+  private dressNear(): void {
+    this.near?.dress((i) => this.impostors!.coloursOf(i))
+  }
+  /** The people near the camera as real bodies (true) or everybody on cards. */
+  setPeopleNear(on: boolean): void {
+    if (this.near) this.near.enabled = on
+  }
+  /** Before a picture: who is near this camera (crowdBodies.ts). */
+  lookAtCrowd(camera: THREE.PerspectiveCamera, time: number): void {
+    this.near?.look(camera, time)
+  }
+  /** The stands in a dark house before the game: ImpostorCrowd.setPregame. */
+  setCrowdPregame(p: Parameters<ImpostorCrowd['setPregame']>[0]): void {
+    this.impostors?.setPregame(p)
+  }
+
+  /** The bowl's seats (arena art only): they stay when the people go home. */
+  get seatMesh(): THREE.InstancedMesh | null { return this.seats?.mesh ?? null }
+
+  /** Seats in the club's colour, a shade deeper than its sweater. */
   private paintSeats(): void {
     if (!this.seats) return
     const { mesh, light } = this.seats
     const c = new THREE.Color()
     const tint = new THREE.Color(this.homeColor)
     for (let i = 0; i < mesh.count; i++) {
-      c.setHex(0x2a2e37).lerp(tint, 0.16).multiplyScalar(0.5 + light[i]! * 0.8)
+      c.setHex(0x434343).lerp(tint, 0.6).multiplyScalar(0.55 + light[i]! * 0.8)
       mesh.setColorAt(i, c)
     }
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
@@ -1203,7 +1499,28 @@ ${lines ? BOARD_LINES : ''}`)
    */
   setRafterBanners(banners: RafterBanner[]): void {
     this.rafterBanners = banners
+    if (banners.length) whenBannerFont(() => this.paintRafters())
     this.paintRafters()
+  }
+
+  /** Banner night: the newest title is not up there yet (its place stays free), or it is. */
+  holdNewTitle(held: boolean): void {
+    if (this.titleHeld === held) return
+    this.titleHeld = held
+    if (this.rafterBanners.some((b) => b.kind === 'title') && this.rafters.children[0]) this.rafters.children[0].visible = !held
+  }
+  private titleHeld = false
+  /** The building's clock, for what hangs in its air. */
+  readonly clothTime = { value: 0 }
+  /** The newest title as it is painted and where it hangs (null = this building has none to hang). */
+  newTitle(): { x: number; y: number; z: number; paint: () => HTMLCanvasElement } | null {
+    const b = this.rafterBanners.find((q) => q.kind === 'title'), at = this.rafters.children[0]?.position
+    return b && at ? { x: at.x, y: at.y, z: at.z, paint: () => paintRafterBanner(b, this.bannerCloth(), this.homeLogo, this.names.home) } : null
+  }
+
+  private bannerCloth(): BannerCloth {
+    const { homeAccent, homeClub } = this.crowdColours
+    return bannerCloth(this.homeColor, [...(homeClub ?? []), ...(homeAccent === undefined ? [] : [homeAccent])])
   }
 
   private paintRafters(): void {
@@ -1219,18 +1536,18 @@ ${lines ? BOARD_LINES : ''}`)
     if (!this.art || !this.rafterBanners.length) return
     // two rows either side of the video board, over the far upper bowl, facing the gantry:
     // the titles (newest first) to the left as the camera sees them, the numbers to the right
-    const kit = kitFor(this.homeColor, 'home')
-    const W = 11
+    const cloth = this.bannerCloth()
+    const W = BANNER_W
     const gap = 3
-    const geo = new THREE.PlaneGeometry(W, W * (416 / 256))
+    const geo = bannerSheet()
     const titles = this.rafterBanners.filter((b) => b.kind === 'title').slice(0, 6)
     const numbers = this.rafterBanners.filter((b) => b.kind === 'number').slice(0, 6)
     const hang = (list: RafterBanner[], centreX: number): void => {
       const span = list.length * W + (list.length - 1) * gap
       list.forEach((b, i) => {
-        const tex = srgb(new THREE.CanvasTexture(buildRafterBannerCanvas(b, this.homeColor, kit.trim, this.homeLogo))) as THREE.CanvasTexture
+        const tex = srgb(new THREE.CanvasTexture(paintRafterBanner(b, cloth, this.homeLogo, this.names.home))) as THREE.CanvasTexture
         tex.anisotropy = 4
-        const mat = new THREE.MeshBasicMaterial({ map: tex, color: new THREE.Color(0.82, 0.82, 0.84), side: THREE.DoubleSide })
+        const mat = hangCloth(this.stands.surface({ map: tex, color: new THREE.Color(1.7, 1.7, 1.72), side: THREE.DoubleSide }, 'plain'), this.clothTime, i + (centreX > 0 ? 0 : 7))
         const mesh = new THREE.Mesh(geo.clone(), mat)
         // the camera looks toward +z: screen-left is +x, so the list runs from +x to -x
         mesh.position.set(centreX + span / 2 - W / 2 - i * (W + gap), 76, RINK_HALF_W + 58)
@@ -1241,19 +1558,20 @@ ${lines ? BOARD_LINES : ''}`)
     hang(titles, 46 + (titles.length * (W + gap)) / 2)
     hang(numbers, -46 - (numbers.length * (W + gap)) / 2)
     geo.dispose()
+    if (this.titleHeld && titles.length) this.rafters.children[0]!.visible = false
     for (const c of this.rafters.children) c.updateMatrix()
     this.rafters.updateMatrixWorld(true)
   }
 
   private buildBowlShell(): void {
     // roof
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(700, 500), new THREE.MeshBasicMaterial({ color: 0x030406 }))
+    const roof = new THREE.Mesh(new THREE.PlaneGeometry(700, 500), new THREE.MeshBasicMaterial({ color: 0x030406, fog: !this.art }))
     roof.rotation.x = Math.PI / 2
     roof.position.y = 105
     this.roof = roof
     this.group.add(roof)
     // outer wall behind the upper bowl
-    this.group.add(sweptMesh([{ o: 120, y: 60 }, { o: 125, y: 105 }], new THREE.MeshBasicMaterial({ color: 0x05070a, side: THREE.DoubleSide })))
+    this.group.add(sweptMesh([{ o: 120, y: 60 }, { o: 125, y: 105 }], new THREE.MeshBasicMaterial({ color: 0x0b0d11, fog: !this.art, side: THREE.DoubleSide })))
   }
 
   // ── overhead rig: trusses + light fixtures (emissive → bloom) ───────────
@@ -1266,11 +1584,8 @@ ${lines ? BOARD_LINES : ''}`)
     }
     const fixtures: THREE.Vector3[] = []
     for (const z of [-36, -12, 12, 36]) for (let x = -100; x <= 100; x += 12.5) fixtures.push(new THREE.Vector3(x, 85, z))
-    const fx = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(2.2, 0.6, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff6e8, emissiveIntensity: 3.2 }),
-      fixtures.length
-    )
+    this.housings = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xfff6e8, emissiveIntensity: HOUSING_LIGHT })
+    const fx = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.6, 2.2), this.housings, fixtures.length)
     const m = new THREE.Matrix4()
     fixtures.forEach((p, i) => fx.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)))
     this.ceiling.add(fx)
@@ -1278,89 +1593,87 @@ ${lines ? BOARD_LINES : ''}`)
 
   // ── center-hung video board ─────────────────────────────────────────────
   private buildJumbotron(): void {
-    const g = new THREE.Group()
-    g.position.set(0, 62, 0)
-    const shellMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, roughness: 0.6, metalness: 0.4 })
-    if (this.art?.metal) {
-      // CC0 metal plates (ambientCG) on the housing
-      shellMat.map = this.art.metal
-      shellMat.color.setHex(0x40444c)
+    this.board = new Scoreboard(this.clubs(), this.renderer.capabilities.getMaxAnisotropy(), this.stands, this.renderer, this.old === 'film' || this.old === 'earlyColour')
+    this.board.group.position.set(0, 62, 0)
+    this.ceiling.add(this.board.group)
+  }
+  /** What the scoreboard shows in place of the score, before a game (pregame/boardShow.ts); null = the score again. */
+  setBoardGuest(g: BoardGuest | null): void { this.board?.setGuest(g) }
+  private board: Scoreboard | null = null
+  private house: HouseLights | null = null
+  private nearSide: NearSide | null = null
+  private clubs(): BoardClubs { return { homeColor: this.homeColor, awayColor: this.awayColor, homeAccent: this.crowdColours.homeAccent, awayAccent: this.crowdColours.awayAccent, homeLogo: this.homeLogo, awayLogo: this.awayLogo, homeName: this.names.home, awayName: this.names.away } }
+
+  private names: { home?: string | undefined; away?: string | undefined } = {}
+  /** The clubs' names, for the scoreboard and the ribbon. */
+  setNames(home: string | undefined, away: string | undefined): void {
+    if (home === this.names.home && away === this.names.away) return
+    this.names = { home, away }
+    this.repaintClubArt()
+  }
+
+  /** The lamp behind a net is lit: the glass round it takes its light (0 = dark). */
+  setGoalLamp(x: number, y: number, z: number, k: number): void { this.goalLamp.value.set(x, y, z, k) }
+
+  /** After a home goal the building goes over to the club's colour for a few seconds (goalShow.ts). */
+  /** The pregame's hold on the building (pregame/lightShow.ts): `k` = how far down the house lights are, the club's colour going round the stands. */
+  showDim = { k: 0, turn: 0, club: new THREE.Color() }
+  get homeCrest(): (CanvasImageSource & { width: number; height: number }) | null { return this.homeLogo }
+  private updateShow(time: number, s: ArenaState): void {
+    const g = goalShow(s.sinceGoal ?? Infinity, s.goalSide === 'home'), c = this.clubLight
+    if (this.ribbonTex && this.goalRibbon && this.ribbonMat) {
+      const map = g.on > 0.5 && !this.old ? this.goalRibbon : this.ribbonTex
+      this.ribbonMat.map = map
+      map.offset.x = g.on > 0.5 ? (time * 0.055) % 1 : (time * 0.02) % 1
+      // (it dips as one picture gives way to the other, then swells a little once a second and a half)
+      if (this.old) this.ribbonMat.color.setScalar(0.5 * this.houseNow.signs)
+      else this.ribbonMat.color.setScalar(1.6 * this.houseNow.signs * (g.on > 0 && g.on < 1 ? 0.35 + 0.65 * Math.abs(g.on * 2 - 1) : 1) * (1 + 0.14 * g.on * Math.sin(time * 4.2)))
     }
-    const shell = new THREE.Mesh(new THREE.BoxGeometry(30, 16, 22), shellMat)
-    g.add(shell)
-    const c = document.createElement('canvas')
-    c.width = 512
-    c.height = 256
-    this.jumboCanvas = c
-    this.jumboTex = srgb(new THREE.CanvasTexture(c)) as THREE.CanvasTexture
-    const screenMat = new THREE.MeshBasicMaterial({ map: this.jumboTex, color: new THREE.Color(0.62, 0.62, 0.62) }) // (readable, never a lamp: it was 1.4 and bloomed)
-    const faces: Array<[number, number, number, number, number]> = [
-      // w, h, x, z, ry
-      [28, 14, 0, 11.05, 0],
-      [28, 14, 0, -11.05, Math.PI],
-      [20, 10, 15.05, 0, Math.PI / 2],
-      [20, 10, -15.05, 0, -Math.PI / 2],
-    ]
-    for (const [w, h, x, z, ry] of faces) {
-      const s = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat)
-      s.position.set(x, 0, z)
-      s.rotation.y = ry
-      g.add(s)
-    }
-    // LED rings top/bottom in home color
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: this.homeColor, emissiveIntensity: 0.6 })
-    this.accentMats.push(ringMat)
-    for (const y of [-8.6, 8.6]) {
-      const ring = new THREE.Mesh(new THREE.BoxGeometry(31, 1.2, 23), ringMat)
-      ring.position.y = y
-      g.add(ring)
-    }
-    // hanging cables
-    const cable = new THREE.MeshBasicMaterial({ color: 0x111111 })
-    for (const [x, z] of [[-12, -9], [12, -9], [-12, 9], [12, 9]] as const) {
-      const cb = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 40, 4), cable)
-      cb.position.set(x, 28, z)
-      g.add(cb)
-    }
-    this.ceiling.add(g)
-    this.updateJumbotron({ homeScore: 0, awayScore: 0, period: 1, clock: '20:00', excite: 0, goalFlash: 0 })
+    for (const m of this.accentMats) m.emissiveIntensity = 2.3 * this.houseNow.signs * (1 + 0.7 * g.on)
+    this.ribbonTint.value.setHex(this.homeColor).lerp(c, g.on).multiplyScalar(this.houseNow.signs)
+    this.crowdShow(c.r * g.on, c.g * g.on, c.b * g.on, g.turn)
+    this.house?.show(c, g.on)
+    const d = this.showDim
+    if (d.k > 0) { const b = d.k * d.k * 0.07; this.crowdShow(d.club.r * b, d.club.g * b, d.club.b * b, d.turn); this.house?.show(d.club, d.k * 0.12) }
+  }
+  private crowdShow(r: number, g: number, b: number, turn: number): void {
+    this.impostors?.uniforms.uShow.value.set(r * SHOW_LIGHT, g * SHOW_LIGHT, b * SHOW_LIGHT, turn)
   }
 
   private updateJumbotron(s: ArenaState): void {
-    if (!this.jumboCanvas || !this.jumboTex) return
-    const flashStep = s.goalFlash > 0 ? Math.floor(s.goalFlash * 4) : -1
-    const key = `${s.homeScore}|${s.awayScore}|${s.period}|${s.clock}|${s.goalSide === 'away' ? -1 : flashStep}`
-    if (key === this.jumboKey) return
-    this.jumboKey = key
     const p = periodProgress(s.clock)
     if (p !== null) this.surface.setPeriodProgress(p)
-    paintJumbotron(this.jumboCanvas, { ...s, homeColor: this.homeColor, awayColor: this.awayColor, homeLogo: this.homeLogo, awayLogo: this.awayLogo })
-    this.jumboTex.needsUpdate = true
+    this.board?.update(s)
   }
 
   /** Per-frame: crowd motion, ribbon scroll, video board. */
   update(time: number, s: ArenaState): void {
     this.crowdUniforms.uTime.value = time
+    this.clothTime.value = time
     this.crowdUniforms.uExcite.value = s.excite
-    if (this.ribbonTex) this.ribbonTex.offset.x = (time * 0.02) % 1
+    this.updateShow(time, s)
+    this.house?.update(time)
     this.updateJumbotron(s)
   }
 
   /**
-   * Per-frame, the impostor crowd (arena art): the camera it turns to and how it reacts
+   * Per-frame, the impostor crowd (arena art): how it reacts
    * (which side scored, a big hit near the boards, the building's mood). No-op without the art.
    */
-  updateCrowd(time: number, camera: THREE.Camera, react: CrowdReact): void {
-    this.impostors?.update(time, camera, react)
+  updateCrowd(time: number, react: CrowdReact): void {
+    this.impostors?.update(time, react)
   }
 
   /** Recolor team-dependent art when a new game loads. */
-  setColors(colors: { home: number; away: number }): void {
-    if (colors.home === this.homeColor && colors.away === this.awayColor) return
+  setColors(colors: CrowdColours): void {
+    const was = this.crowdColours
+    if (colors.home === was.home && colors.away === was.away && colors.homeAccent === was.homeAccent && colors.awayAccent === was.awayAccent && String(colors.homeClub) === String(was.homeClub) && String(colors.awayClub) === String(was.awayClub)) return
+    this.crowdColours = colors
     this.homeColor = colors.home
     this.awayColor = colors.away
     this.repaintClubArt()
-    this.impostors?.setColors(colors)
+    this.impostors?.setColors(this.crowdWear())
+    this.dressNear()
     this.paintSeats()
     if (this.benchFans) {
       const hk = kitFor(colors.home, 'home')
@@ -1372,8 +1685,17 @@ ${lines ? BOARD_LINES : ''}`)
   }
 
   dispose(): void {
+    this.near?.dispose()
+    this.frontWall?.dispose()
+    this.cards?.mask.dispose()
+    this.cards?.form.dispose()
     this.envRT.dispose()
     this.surface.dispose()
+    this.wear?.dispose()
+    this.board?.dispose()
+    this.house?.dispose()
+    this.drapes?.dispose()
+    this.nearSide?.dispose()
     this.group.traverse((o) => {
       if (o instanceof THREE.Mesh) {
         o.geometry.dispose()

@@ -111,6 +111,26 @@ describe('Season Wrapped — champion correctness', () => {
   })
 })
 
+describe('Season Wrapped — two divisions', () => {
+  // Eight clubs, four to a division: A to D above, E to H below, a final in each.
+  const s = (round: number, winnerId: string, loserId: string): WSeries => ({ round, roundName: round === 1 ? 'Semifinals' : 'Division Final', winnerId, loserId, winnerWins: 4, loserWins: 2 })
+  const facts = (user: string, second: WSeries[], two: WrappedFacts['two']): WrappedFacts => baseFacts({
+    userTeamId: user, championId: 'tA', playoffRounds: 2, series: [s(1, 'tA', 'tD'), s(1, 'tB', 'tC'), s(2, 'tA', 'tB'), ...second], predictedRank: 7, ...(two ? { two } : {}),
+  })
+  const words = (f: WrappedFacts): string => { const c = card(f, 'yourRun')!; return `${buildWrapped(f).tagline} | ${c.headline} ${c.body} | ${JSON.stringify(c.stats)} ${JSON.stringify(c.hero)}` }
+  it('winning Division Two is its own prize, and the place is the place in the division', () => {
+    const won = words(facts('tE', [s(1, 'tE', 'tH'), s(1, 'tF', 'tG'), s(2, 'tE', 'tF')], { mine: 'second', move: 'up' }))
+    expect(won).toMatch(/^Division Two playoff winners/)
+    expect(won).toContain('WINNERS')
+    expect(won).not.toMatch(/CHAMPIONS|Cup|5th|7th/)
+    expect(won).toContain('3rd') // picked seventh of eight, third of its four
+  })
+  it('going up without the title, and going down, are what the year is told as', () => {
+    expect(words(facts('tE', [s(1, 'tF', 'tE'), s(1, 'tG', 'tH'), s(2, 'tG', 'tF')], { mine: 'second', move: 'up' }))).toMatch(/^Promoted to Division One/)
+    expect(words(facts('tD', [], { mine: 'first', move: 'down' }))).toMatch(/^Relegated to Division Two/)
+  })
+})
+
 describe('Season Wrapped — no filler', () => {
   it('a quiet year is cover + your run + champion + outro, nothing invented', () => {
     const f = baseFacts()
@@ -246,10 +266,10 @@ describe('Season Wrapped — hindsight', () => {
       gotValue: 140, gaveValue: 35, gotNames: ['Young Gun'], gaveNames: ['Old Vet'],
       gotSummary: 'Young Gun', gaveSummary: 'Old Vet and a 2026 first-round pick', gotUnripe: false, gaveUnripe: false }
     const won = card(baseFacts({ hindsight: { draft: [], trades: [t], scout: [], walked: [] } }), 'hindsightTrade')!
-    expect(won.headline + won.body).toMatch(/won|winner/)
+    expect(won.headline + won.body).toMatch(/you won it|You got the better|You beat|still looks good/)
     expect(won.stats?.[0]?.value).toBe('140')
     const lost = card(baseFacts({ hindsight: { draft: [], trades: [{ ...t, gotValue: 20, gaveValue: 120 }], scout: [], walked: [] } }), 'hindsightTrade')!
-    expect(lost.headline + lost.body).toMatch(/got away|ages badly|still producing/)
+    expect(lost.headline + lost.body).toMatch(/you lost it|looks bad now|got the better of it|still bring up/)
     expect(kinds(baseFacts({ hindsight: { draft: [], trades: [{ ...t, gotValue: 60, gaveValue: 55 }], scout: [], walked: [] } }))).not.toContain('hindsightTrade')
   })
 

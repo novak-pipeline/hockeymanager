@@ -4,8 +4,8 @@ import { ART_STYLES, ArtStyleRuntime, artStyleSpec } from './artStyle'
 import { RENDER3D_DEFAULTS } from './rink3dRenderer'
 
 describe('art-style look test', () => {
-  it('the default look is untouched: current is the default and has no spec', () => {
-    expect(RENDER3D_DEFAULTS.artStyle).toBe('current')
+  it('TV Broadcast is the default; current has no spec', () => {
+    expect(RENDER3D_DEFAULTS.artStyle).toBe('tvBroadcast')
     expect(artStyleSpec('current')).toBeNull()
     expect(ART_STYLES).toEqual(['current', 'arenaLights', 'tvBroadcast', 'cleanBroadcast', 'cartoony'])
   })

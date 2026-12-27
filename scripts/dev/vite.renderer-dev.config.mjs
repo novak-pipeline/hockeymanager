@@ -9,6 +9,7 @@ const r = (p) => resolve(import.meta.dirname, '..', '..', p)
 
 export default defineConfig({
   root: r('src/renderer'),
+  ...(process.env.DEV_CACHE_DIR ? { cacheDir: process.env.DEV_CACHE_DIR } : {}),
   resolve: {
     alias: {
       '@domain': r('src/domain'),
@@ -20,7 +21,11 @@ export default defineConfig({
       '@renderer': r('src/renderer'),
     },
   },
+  assetsInclude: ['**/*.glb'],
   worker: { format: 'es' },
+  // (`vite build` with this config: the match screen as the shipped app runs it, for app-frames.mjs)
+  build: { target: 'esnext', minify: false, rollupOptions: { input: r('src/renderer/dev/broadcast-harness.html') } },
   plugins: [react()],
-  server: { port: 5179, strictPort: true },
+  // (the arena art lives outside the repo, npm run build:arena)
+  server: { port: 5179, strictPort: true, fs: { allow: [r('.'), r('../../../node_modules'), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`, ...(process.env.DEV_FS_ALLOW ? [process.env.DEV_FS_ALLOW] : [])] } },
 })

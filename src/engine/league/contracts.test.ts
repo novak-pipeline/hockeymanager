@@ -8,7 +8,8 @@ import {
   type PlayerId,
   type Position,
   type RawAttributes,
-  type Team
+  type Team,
+  type TeamId
 } from '@domain'
 import { computeComposites, overall } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'

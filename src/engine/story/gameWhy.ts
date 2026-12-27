@@ -534,8 +534,11 @@ const REPORT_LINES: ContentVariant[] = REPORT.map((v) => ({
 }))
 
 /** One sentence for the match report on what decided it. */
-export function reportWhyLine(why: GameWhy, key: string, us: string, opp: string): string {
-  const d = why.decisive
+export function reportWhyLine(why: GameWhy, key: string, us: string, opp: string, told = ''): string {
+  // The write-up may have told the goalie's night already ("made 30 saves"): then the next thing that went the same way.
+  const again = (x: WhyFactor): boolean => (x.kind === 'oppGoalie' || x.kind === 'ourGoalie') && told.includes(x.facts.goalie)
+  const first = why.decisive
+  const d = first && again(first) ? why.factors.find((x) => x.favours === first.favours && !again(x)) : first
   if (!d) return ''
   return spellLeads(renderStable(REPORT_LINES, ctxFor(d), `rw|${key}`, slotsFor(d, us, opp)))
 }

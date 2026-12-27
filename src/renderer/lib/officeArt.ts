@@ -8,7 +8,9 @@
  * Files arrive as bytes and are turned into blob: URLs once per session (the renderer's CSP allows
  * blob: for fetch and images), so re-entering the office does not re-read 30 MB from disk.
  */
-import type { OfficeManifest } from '@render3d/office/officeViewer'
+import type { OfficeLightFiles, OfficeManifest } from '@render3d/office/officeViewer'
+import { readFirstLook, type FirstLook } from './firstLook'
+import type { OfficeLight } from '@render3d/office/officeMood'
 
 interface OfficeBridge {
   status(): Promise<{ available: boolean; bytes?: number }>
@@ -22,10 +24,15 @@ function bridge(): OfficeBridge | null {
 export interface OfficeArt {
   manifest: OfficeManifest
   glbUrl: string
-  envUrl: string
+  /** art baked before the light states: one panorama, one set of probes */
+  envUrl?: string
   probeUrls: Record<string, string>
+  /** round 5 art: the files of one light state, read once */
+  lightFiles?: (light: OfficeLight) => Promise<OfficeLightFiles>
   /** the item library (scripts/blender/office/build_items.py); absent on older art builds */
   itemsUrl?: string
+  /** small copies of the pictures, for a door opened before the room is ready; empty on older art builds */
+  firstLook?: FirstLook
 }
 
 export type OfficeArtStatus = 'ready' | 'missing' | 'noBridge'
@@ -54,22 +61,49 @@ export function loadOfficeArt(): Promise<OfficeArt | null> {
   cached ??= (async () => {
     const b = bridge()
     if (!b) return null
-    const [mBytes, glb, env, items] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_env.hdr'), b.file('office_items.glb')])
-    if (!mBytes || !glb || !env) return null
+    const [mBytes, glb, items, first] = await Promise.all([b.file('manifest.json'), b.file('office.glb'), b.file('office_items.glb'), b.file('office_first.bin')])
+    if (!mBytes || !glb) return null
     const manifest = JSON.parse(new TextDecoder().decode(mBytes)) as OfficeManifest
-    const probeUrls: Record<string, string> = {}
-    await Promise.all(Object.keys(manifest.probes ?? {}).map(async (id) => {
-      if (!/^[a-z0-9_]{1,40}$/.test(id)) return
-      const bytes = await b.file(`probes/${id}.hdr`)
-      if (bytes) probeUrls[id] = toUrl(bytes, 'application/octet-stream')
-    }))
-    return {
+    const ids = Object.keys(manifest.probes ?? {}).filter((id) => /^[a-z0-9_]{1,40}$/.test(id))
+    const probes = async (pre: string): Promise<Record<string, string>> => {
+      const out: Record<string, string> = {}
+      await Promise.all(ids.map(async (id) => {
+        const bytes = await b.file(`probes/${pre}${id}.hdr`)
+        if (bytes) out[id] = toUrl(bytes, 'application/octet-stream')
+      }))
+      return out
+    }
+    const base = {
       manifest,
       glbUrl: toUrl(glb, 'model/gltf-binary'),
-      envUrl: toUrl(env, 'application/octet-stream'),
-      probeUrls,
+      firstLook: readFirstLook(first, { room: glb.byteLength, items: items?.byteLength ?? 0 }),
       ...(items ? { itemsUrl: toUrl(items, 'model/gltf-binary') } : {}),
     }
+    if (!manifest.states) {
+      const env = await b.file('office_env.hdr')
+      return env ? { ...base, envUrl: toUrl(env, 'application/octet-stream'), probeUrls: await probes('') } : null
+    }
+    // the room is lit two ways and only one of them is on the screen: the other is read the day it is needed
+    const lights = new Map<OfficeLight, Promise<OfficeLightFiles>>()
+    const read = async (light: OfficeLight): Promise<OfficeLightFiles> => {
+      const lm: Record<string, string> = {}
+      const [env, probeUrls] = await Promise.all([
+        b.file(`env_${light}.hdr`), probes(`${light}_`),
+        ...Object.keys(manifest.groups ?? {}).map(async (g) => {
+          const bytes = await b.file(`lm_${light}_${g}.webp`)
+          if (!bytes) throw new Error(`the office's ${light} light is incomplete`)
+          lm[g] = toUrl(bytes, 'image/webp')
+        }),
+      ])
+      if (!env) throw new Error(`the office's ${light} light is incomplete`)
+      return { lm, envUrl: toUrl(env as Uint8Array, 'application/octet-stream'), probeUrls: probeUrls as Record<string, string> }
+    }
+    const lightFiles = (light: OfficeLight): Promise<OfficeLightFiles> => {
+      let p = lights.get(light)
+      if (!p) { p = read(light); lights.set(light, p); p.catch(() => lights.delete(light)) }
+      return p
+    }
+    return { ...base, probeUrls: {}, lightFiles }
   })().catch(() => null)
   // a failed read may be fixed by building the art: let the next open try again
   void cached.then((a) => { if (!a) cached = null })

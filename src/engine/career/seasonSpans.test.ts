@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { Career } from './career'
-import { seasonSpans, spansOn } from './seasonSpans'
+import { draftDateISO, seasonSpans, spansOn, summerBeatDateISO } from './seasonSpans'
 import type { CalendarSpan } from './views'
 
 const covering = (spans: CalendarSpan[] | undefined, iso: string, id: string): boolean =>
@@ -53,5 +53,23 @@ describe('multi-day windows — one source for the calendar and the clock', () =
     expect(covering(cal.spans, `${y}-09-23`, 'camp')).toBe(false)
     expect(covering(cal.spans, `${y}-12-20`, 'holiday')).toBe(true)
     expect(cal.spans!.some((s) => s.id.startsWith('tradefreeze'))).toBe(true)
+  })
+})
+
+describe('the summer after a long Final', () => {
+  const beats = (finalISO?: string): string[] => [0, 1, 2, 3].map((b) => summerBeatDateISO(2027, b, finalISO))
+
+  it('keeps the usual days when there is no Final on record', () => {
+    expect(beats()).toEqual(['2027-05-01', '2027-05-05', '2027-06-01', '2027-06-18'])
+  })
+
+  it('never dates a beat before the night the Cup was won, and keeps them in order before the draft', () => {
+    for (const final of ['2027-05-20', '2027-05-31', '2027-06-03', '2027-06-13', '2027-06-19']) {
+      const b = beats(final)
+      expect(b[0]! >= final).toBe(true)
+      expect([...b].sort()).toEqual(b)
+      expect(b[3]! < draftDateISO(2027)).toBe(true)
+    }
+    expect(beats('2027-06-03')).toEqual(['2027-06-03', '2027-06-04', '2027-06-06', '2027-06-18'])
   })
 })

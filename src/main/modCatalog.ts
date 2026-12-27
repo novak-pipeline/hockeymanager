@@ -10,6 +10,7 @@ import {
   type ModKind, type ModManifest, type ModProblem, type ModStatus, type SaveModRef,
 } from '../domain/modManifest'
 import { SIZE_CAPS, isExecutableName, resolveInside, walkMod } from './modFiles'
+import { readUniforms } from './uniforms'
 
 /* ─── sources ─── */
 
@@ -80,6 +81,8 @@ export interface ModContents {
   logos: number
   skinTones: boolean
   kits: boolean
+  /** Clubs with uniforms of their own in kits.json. */
+  uniforms?: number
   audio: number
   bytes: number
 }
@@ -96,9 +99,9 @@ export interface CatalogEntry {
 }
 
 /** Database meta is parsed from a ~37 MB file; keep it per file version. */
-const dbMetaCache = new Map<string, { key: string; name?: string; author?: string; season?: string; teamCount: number }>()
+const dbMetaCache = new Map<string, { key: string; name?: string; author?: string; season?: string; teamCount: number; clubs: Record<string, string> }>()
 
-export function readDatabaseMeta(path: string): { name?: string; author?: string; season?: string; teamCount: number } | null {
+export function readDatabaseMeta(path: string): { name?: string; author?: string; season?: string; teamCount: number; /** full name by externalId, farm clubs too */ clubs: Record<string, string> } | null {
   let st
   try { st = statSync(path) } catch { return null }
   if (st.size > SIZE_CAPS.databaseJson) return null
@@ -110,15 +113,18 @@ export function readDatabaseMeta(path: string): { name?: string; author?: string
   const raw = parsed.value as Record<string, unknown>
   const meta = (raw['meta'] ?? {}) as Record<string, unknown>
   let teamCount = 0
+  const clubs: Record<string, string> = {}
+  const name = (t: unknown): void => { const r = t as Record<string, unknown> | null; if (r && typeof r['externalId'] === 'string') clubs[r['externalId']] = `${String(r['city'] ?? '')} ${String(r['nickname'] ?? '')}`.trim().slice(0, 64) }
   for (const conf of Array.isArray(raw['conferences']) ? raw['conferences'] : []) {
     for (const div of Array.isArray((conf as Record<string, unknown>)?.['divisions']) ? (conf as Record<string, unknown[]>)['divisions']! : []) {
       const teams = (div as Record<string, unknown>)?.['teams']
-      if (Array.isArray(teams)) teamCount += teams.length
+      if (Array.isArray(teams)) { teamCount += teams.length; for (const t of teams) { name(t); name((t as Record<string, unknown> | null)?.['affiliate']) } }
     }
   }
   const out = {
     key,
     teamCount,
+    clubs,
     ...(typeof meta['name'] === 'string' ? { name: meta['name'].slice(0, 128) } : {}),
     ...(typeof meta['author'] === 'string' ? { author: meta['author'].slice(0, 64) } : {}),
     ...(typeof meta['season'] === 'string' ? { season: meta['season'].slice(0, 32) } : {}),
@@ -166,6 +172,12 @@ export function readModFolder(folder: ModFolder): CatalogEntry {
     else if (lower.endsWith('.ogg')) contents.audio++
   }
   if (unsafe.length) problems.push({ code: 'unsafeFiles', files: unsafe.slice(0, 20) })
+
+  if (contents.kits) {
+    const made = readUniforms(folder.path)
+    if (made.clubs.length) contents.uniforms = made.clubs.length
+    if (made.notes.length) problems.push({ code: 'uniform', notes: made.notes.slice(0, 20) })
+  }
 
   const dbMeta = contents.database ? readDatabaseMeta(join(folder.path, 'database.json')) : null
   if (dbMeta) contents.teamCount = dbMeta.teamCount
@@ -282,7 +294,7 @@ export function readKits(folder: string): Record<string, KitOverride> {
   if (!file || !existsSync(file)) return {}
   try {
     if (statSync(file).size > SIZE_CAPS.json) return {}
-    const parsed = parseJsonSafe(readFileSync(file, 'utf8'), { maxBytes: SIZE_CAPS.json, maxDepth: 6 })
+    const parsed = parseJsonSafe(readFileSync(file, 'utf8'), { maxBytes: SIZE_CAPS.json, maxDepth: 12 })
     if (!parsed.ok) return {}
     const teams = (parsed.value as Record<string, unknown> | null)?.['teams']
     if (!teams || typeof teams !== 'object' || Array.isArray(teams)) return {}

@@ -526,7 +526,7 @@ describe('agent engine', () => {
     // Offensive-zone back passes stay in the NHL band (low-to-high in a
     // settled cycle is hockey; on the rush it isn't — see the scorecard).
     expect(ozBack / Math.max(1, ozPasses)).toBeLessThan(0.4)
-  }, 900000)
+  }, 2700000)
 
   it('the carrier makes plays (W3 S5, owner: "pass ping-pong", "breakaway skated into the corner")', () => {
     // src/engine/analysis/carrierPlay.ts on the sim stream. Bounds are the
@@ -565,7 +565,9 @@ describe('agent engine', () => {
     const dz = new Map<CoachSystemId, SeqCase<string>[]>()
     let labelled = 0
     for (const [k, [A, B]] of pairs.entries()) {
-      for (let i = 0; i < 4; i++) {
+      // (4 -> 12 games a pair, bounds unchanged: on 4 the trap read 33 of 71 against its 0.5; on 12 it reads 108 of 205, and 121 of 208 before TURN)
+      // (12 -> 24, bounds unchanged: the collapse lead read 0.118 on 12 with the units by position, 0.174 on 36)
+      for (let i = 0; i < 24; i++) {
         const [hs, as] = i % 2 === 0 ? [A, B] : [B, A]
         const h0 = team(k * 4 + i)
         const a0 = team(k * 4 + i + 8)
@@ -604,7 +606,7 @@ describe('agent engine', () => {
     expect(pressure('aggressiveForecheck') - pressure('defensiveShell')).toBeGreaterThan(VT15_GATE.pressureLead)
     // D zone: the shell's collapse reads as a collapse far more often than a box team's coverage
     expect(share(dz, 'defensiveShell', 'collapse') - share(dz, 'structuredTwoWay', 'collapse')).toBeGreaterThan(VT15_GATE.collapseLead)
-  }, 600000)
+  }, 1_200_000)
 
   it('VT15 special teams: the power play and the kill are legible, the PP scores like one (W3 S8)', () => {
     // Three special-teams set-ups against each other, home and away: the

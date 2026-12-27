@@ -40,9 +40,13 @@ export type ReadBlock =
   | 'winNowCore'
   /** He is in the first season of a long deal they gave him. */
   | 'justSigned'
+  /** Their signed young regular, for a pending free agent of ours. */
+  | 'rental'
 
 /** A practical aside about OUR side of the deal — most important first. */
 export type ReadNote =
+  /** We would be sending a signed young regular for a pending free agent. */
+  | 'youngForRental'
   /** We would be sending a contract nobody takes for free. */
   | 'deadMoney'
   /** The same, and we could still keep part of his salary. */
@@ -219,9 +223,20 @@ const BLOCK: Record<ReadBlock, ContentVariant[]> = {
     { id: 'agm.b.signed2', text: 'They only just committed to {target}. Nobody trades a man in the first season of a long contract.' },
     { id: 'agm.b.signed3', text: 'Wrong year to ask about {target}. His new deal there has barely started.' },
   ],
+  rental: [
+    { id: 'agm.b.rent1', text: '{target} is young and signed, and we are sending a man whose deal is up. {team} want more back that they can keep.' },
+    { id: 'agm.b.rent2', text: 'Nobody gives up {target} for a rental. It takes a signed player, a real prospect or high picks.' },
+    { id: 'agm.b.rent3', text: 'If our man walks in July, {team} have nothing left for {target}. They need more in it that lasts.' },
+  ],
 }
 
 const NOTE: Record<ReadNote, ContentVariant[]> = {
+  youngForRental: [
+    { id: 'agm.r.rent1', text: 'I would stop here, though. {piece} is young and signed, and the man coming back can leave this summer.' },
+    { id: 'agm.r.rent2', text: 'We would lose {piece} for years to get a rental. Send them a pick instead.' },
+    { id: 'agm.r.rent3', text: 'Keep {piece} out of it. He is under contract and we would be renting the man we get.' },
+    { id: 'agm.r.rent4', text: 'If their man walks in July, we gave away {piece}. I would not do it.' },
+  ],
   noRole: [
     { id: 'agm.r.role1', text: '{piece} would not crack their lineup, so to {team} he is a roster spot, not an asset.' },
     { id: 'agm.r.role2', text: 'They have no job for {piece}. He counts for close to nothing on their side.' },
@@ -516,7 +531,7 @@ export function agmWhyMorePool(): string[] {
  */
 export type DeskBlockKind =
   | 'cap' | 'yourCap' | 'shortG' | 'shortD' | 'shortF'
-  | 'noTrade' | 'justSigned' | 'winNowCore' | 'cornerstone' | 'class'
+  | 'noTrade' | 'justSigned' | 'winNowCore' | 'cornerstone' | 'class' | 'rental'
 
 const DESK_BLOCK: Record<DeskBlockKind, ContentVariant[]> = {
   cap: [
@@ -548,6 +563,9 @@ const DESK_BLOCK: Record<DeskBlockKind, ContentVariant[]> = {
   ],
   cornerstone: [
     { id: 'dk.b.cs1', text: '{team} build around {name}. Only a player of his class gets him.' },
+  ],
+  rental: [
+    { id: 'dk.b.rn1', text: '{team} won\'t move {name} for a rental. It takes a signed player, a real prospect or high picks.' },
   ],
   class: [
     { id: 'dk.b.cl1', text: '{team} want this led by a 1st, a real prospect or a lineup player. More pieces won\'t do it.' },

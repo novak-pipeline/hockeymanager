@@ -57,13 +57,13 @@ describe('office copy pools', () => {
   const ALL: Facts = {
     name: 'Tomas Rehak', n: 500, nth: '500th', stat: 'goal', statSingular: 'goal', statPlural: 'goals', date: 'Nov 12, 2026',
     opp: 'Port Ellery Gulls', forYou: 312, age: 31, overallOrd: '7th', draftYear: '2026', round: 1, gamesIn: 'nine games into his career',
-    pos: 'C', posLong: 'centre', club: 'Granite City Miners', year: '2026', division: 'Lakes Division', season: '2026–27', teamName: 'Granite City Miners',
+    pos: 'C', posLong: 'centre', club: 'Granite City Miners', year: '2026', division: 'Lakes Division', season: '2026-27', teamName: 'Granite City Miners',
     record: '52-21-9', pointsAhead: 6, pointsAheadText: '6 points', second: 'Kessington Kings', points: 113, topScorer: 'Eli Ward', topPoints: 91,
     trophy: 'Continental Cup', conference: 'Eastern Conference', series: '4–2', clinchScore: '3–1', games: 6, finalOpp: 'Port Ellery Gulls', playoffMvp: 'Mats Lindqvist',
     clinchGame: 6, captain: 'Tomas Rehak', yearsSince: 14, firstEver: 'yes', finalOppSentence: 'Port Ellery Gulls were the last club standing in the way.',
     outList: 'C Eli Ward and a 2027 R1 (GRC)', inList: 'D Jonah Okafor', otherGm: 'Dale Morrow', otherClub: 'Port Ellery Gulls', otherAbbr: 'PEG',
     inHead: 'D Jonah Okafor', outHead: 'C Eli Ward', outRest: 'a 2027 R1 (GRC)', award: 'Most Valuable Player', value: '104 PTS', signYear: '2025', contractYears: 6,
-    label: 'single-season points', oldName: 'Ray Buckley', oldValue: 131, oldYear: '1998–99', type: 'team', plaqueLine: '11 straight · 2026–27', startDate: 'Nov 2, 2026',
+    label: 'single-season points', oldName: 'Ray Buckley', oldValue: 131, oldYear: '1998-99', type: 'team', plaqueLine: '11 straight · 2026-27', startDate: 'Nov 2, 2026',
     endDate: 'Nov 25, 2026', firstOpp: 'Kessington Kings', endOpp: 'Port Ellery Gulls', endScore: '2–4', g: 9, a: 14, opp1: 'Kessington Kings', opp2: 'Port Ellery Gulls', saves: 61,
     number: 19, gpForYou: 811, pointsForYou: 640, home: 'Kamloops', why: '11 goals and 26 points', promise: 'make the playoffs', promiseQuote: 'I will make the playoffs.',
     detail: 'Ten wins in a row.', challengeName: 'Ten straight',
@@ -179,7 +179,7 @@ describe('collectibles from real career events', () => {
     for (let d = 1; d <= 12; d++) officeGame(s, w2, { day: d * 2, playoff: false, oppId: d % 2 ? 'a' : 'b', goalsFor: 4, goalsAgainst: 2, lines: [skater('p1')] })
     const wb = officeGame(s, w2, { day: 26, playoff: false, oppId: 'a', goalsFor: 1, goalsAgainst: 3, lines: [skater('p1')] }).find((i) => i.kind === 'streak')!
     expect(wb.facts['n']).toBe(12)
-    expect(wb.plaque).toBe('12 STRAIGHT · 2027–28')
+    expect(wb.plaque).toBe('12 STRAIGHT · 2027-28')
     noTells(wb.card, 'streak')
   })
 
@@ -267,7 +267,7 @@ describe('collectibles from real career events', () => {
     }
     const cups = s.items.filter((i) => i.kind === 'cup' && i.model === 'cup')
     expect(cups).toHaveLength(3)
-    expect(cups[0]!.plaque).toBe('CONTINENTAL CUP · 2026–27 CHAMPIONS')
+    expect(cups[0]!.plaque).toBe('CONTINENTAL CUP · 2026-27 CHAMPIONS')
     expect(s.slots['centre']).toBeDefined()
     expect(s.items.find((i) => i.id === s.slots['centre'])!.model).toBe('cup')
     expect(s.challenges['backToBack']?.done).toBe(true)
@@ -307,10 +307,10 @@ describe('season end', () => {
     expect(kinds).toContain('divisionTitle')
     expect(kinds).toContain('bestRecord')
     expect(kinds).toContain('award')
-    expect(s.items.find((i) => i.kind === 'award')!.plaque).toBe('MOD MVP TROPHY · TOMAS REHAK · 2026–27')
-    expect(s.items.find((i) => i.kind === 'bestRecord')!.plaque).toBe('MOD SHIELD · 2026–27')
+    expect(s.items.find((i) => i.kind === 'award')!.plaque).toBe('MOD MVP TROPHY · TOMAS REHAK · 2026-27')
+    expect(s.items.find((i) => i.kind === 'bestRecord')!.plaque).toBe('MOD SHIELD · 2026-27')
     const div = s.items.find((i) => i.kind === 'divisionTitle')!
-    expect(div.plaque).toBe('LAKES DIVISION CHAMPIONS · 2026–27')
+    expect(div.plaque).toBe('LAKES DIVISION CHAMPIONS · 2026-27')
     for (const it of s.items) noTells(it.card, it.kind)
     expect(s.challenges['quietRoom']?.done).toBe(true)
   })

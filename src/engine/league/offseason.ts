@@ -43,6 +43,7 @@ import {
 import { FIRST_NAMES, LAST_NAMES } from '@data'
 import { closeYouthAnchor, computeComposites, fadeRatingLift, invalidatePotentialRating, moveRatingAnchor, overall } from '@engine/ratings/composites'
 import { positionFactor } from './draftRankings'
+import { clubGamesInDays } from './seasonLength'
 import { analystEdge, overlookedRead } from '@engine/league/draftRankings'
 import { sharedMisread } from '@engine/league/ceilingRead'
 import { UNTARGETED_FOCUS_DRAG } from '@engine/league/practice'
@@ -219,7 +220,7 @@ function applyFrameSummer(p: Player, seasonAge: number, year: number, summerSeed
   const st = ensureFrame(p, year)
   const t = frameTraits(p, st)
   const rng = frameRng(summerSeed, p.id as unknown as string, year)
-  const injured = p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0
+  const injured = p.injuryStatus ? clubGamesInDays(p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0
   const mult = Math.max(0.6, Math.min(1.5, mod * (injured >= 40 ? 0.7 : injured >= 20 ? 0.85 : 1)))
   const s = frameSummer(t, seasonAge, mult, rng)
   if (p.weightKg !== undefined) {
@@ -619,7 +620,7 @@ export function developPlayers(args: {
       devModifier: devModValue,
       morale: p.morale,
       persona: workEthicOf(p.personality),
-      injuryGames: p.injuryStatus ? (p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0,
+      injuryGames: p.injuryStatus ? clubGamesInDays(p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining) : 0,
     }
     const yearRng = devYearRng(summerSeed, p.id as unknown as string, args.year)
     if (seasonAge < peakAge) {
@@ -790,7 +791,7 @@ export interface RetirementInput {
   /** Years left on his deal — a club paying him is a reason to keep playing. */
   yearsRemaining: number
   form?: RetirementForm | undefined
-  /** Currently-injured games remaining, if any. */
+  /** Club games his injury would still cost him, if he is hurt (never the clock's days). */
   injuryGamesRemaining?: number | undefined
   /** EHM durability attribute (1–99); high = chronically fragile. */
   injuryProneness?: number | undefined
@@ -913,7 +914,10 @@ export function processRetirements(args: {
   /** Men who have just committed to play on: an extension starting this summer. They still
    *  roll, so the draw order is unchanged, but they do not retire on a deal they never played. */
   stayingOn?: ReadonlySet<string>
-}): { retired: PlayerId[] } {
+  /** Men who tell their club first: drawn like everybody else, but named in `held` and left where they are
+   *  until the career layer has settled it (retirementTalk.ts). */
+  hold?: (p: Player) => boolean
+}): { retired: PlayerId[]; held: PlayerId[] } {
   const { players, teams, rng } = args
 
   const teamOf = new Map<PlayerId, Team>()
@@ -922,6 +926,7 @@ export function processRetirements(args: {
   }
 
   const retired: PlayerId[] = []
+  const held: PlayerId[] = []
   const retire = (p: Player): void => {
     retired.push(p.id)
     // First-class retirement marker: frozen from future aging/dev passes and
@@ -945,13 +950,16 @@ export function processRetirements(args: {
             role: p.role,
             yearsRemaining: p.contract.yearsRemaining,
             form: args.form ? args.form(p) : retirementFormFromStats(p),
-            injuryGamesRemaining: p.injuryStatus?.gamesRemaining,
+            injuryGamesRemaining: p.injuryStatus ? clubGamesInDays(p.injuryStatus.gamesRemaining) : undefined,
             injuryProneness: p.injuryProneness,
           })
         : 0
-    if (rng.chance(Math.max(byAge, washout)) && !args.stayingOn?.has(p.id as string)) retire(p)
+    if (rng.chance(Math.max(byAge, washout)) && !args.stayingOn?.has(p.id as string)) {
+      if (args.hold?.(p)) held.push(p.id)
+      else retire(p)
+    }
   }
-  return { retired }
+  return { retired, held }
 }
 
 /* ────────────────────────── draft classes ────────────────────────── */

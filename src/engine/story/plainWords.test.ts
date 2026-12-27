@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { StaffMember } from '@engine/league/staff'
 import { buildStaffRead } from '@engine/career/theWeek'
-import { reportProsCons, traitClauses } from '@engine/career/scoutReport'
+import { buildScoutReport, reportProsCons, traitClauses } from '@engine/career/scoutReport'
+import type { ScoutingState } from '@domain/scouting'
 import { buildScoutSummary } from '@engine/career/scoutSummary'
 import { classifyArchetype } from '@engine/league/archetypes'
 import { quickSimGame } from '@engine/quick/quickSim'
@@ -44,6 +45,20 @@ describe('scouting prose is made of sentences (4d)', () => {
       expect(text).toContain('a third-pair defenceman')
       expect(text).not.toMatch(/3rd-pair D|impressionistic|swing factor|throughline/)
     }
+  })
+
+  it('a write-up is sentences with a subject; the notes on a find card stay clipped', () => {
+    let clipped = 0
+    for (const p of players) for (const k of [30, 90]) {
+      const text = buildScoutReport(p, { knowledge: [[p.id as string, k]] } as unknown as ScoutingState, 3).generalImpressions
+      const name = p.name.replace(/\./g, '')
+      for (const line of text.replaceAll(p.name, name).split(/(?<=[.!?]) /)) {
+        expect(line, text).toMatch(new RegExp(`^(He|His|We|Send|Nothing|From|Early|It|${name.replace(/[^\p{L}\p{N} ]/gu, '.')})\\b`, 'u'))
+        expect(line, text).not.toMatch(/\b[Hh]e (a|an|the|not|very|hard|rarely caught|calm|loyal)\b|\bis is\b/)
+      }
+      if (reportProsCons(p, k, '', 20, 20).cons.some((c) => /^(Does|Can|Gets|Has|Is)/.test(c))) clipped++
+    }
+    expect(clipped).toBeGreaterThan(0)
   })
 })
 
@@ -124,5 +139,27 @@ describe('slots and numbers read as English (4d)', () => {
       if (last?.strength === 'en') expect(last.t, `seed ${seed}`).toBe(Math.max(...third.map((e) => e.t)))
     }
     expect(clockPhrase(3, 1225)).toBe('at 19:59 of the third')
+  })
+
+  it('quick-sim goals in one period come in order, with time for a faceoff between them', () => {
+    const teams = [...data.teams.values()].filter((t) => t.tier !== 'ahl').slice(0, 2)
+    let pairs = 0, tight = 0
+    for (let seed = 1; seed <= 400; seed++) {
+      const goals = quickSimGame(teams[0]!, teams[1]!, (id) => data.players.get(id)!, { seed }).stream.flatMap((e) => (e.type === 'goal' && e.period <= 3 ? [e] : []))
+      for (let i = 1; i < goals.length; i++) {
+        if (goals[i]!.period !== goals[i - 1]!.period) continue
+        const gap = goals[i]!.t - goals[i - 1]!.t
+        expect(gap, `seed ${seed}`).toBeGreaterThanOrEqual(0)
+        pairs++
+        if (gap < 9) tight++
+      }
+    }
+    expect(tight / pairs).toBeLessThan(0.01)
+  })
+
+  it('a goalie whose night the report told is not the reason again', () => {
+    const goalie = { kind: 'oppGoalie', favours: 'them', weight: 3, facts: { goalie: 'Sam Weir', saves: 38, stopped: 38 } }
+    const why = { decisive: goalie, factors: [goalie] } as unknown as GameWhy
+    expect(reportWhyLine(why, 'g1', 'Boston Bruins', 'Washington Capitals', 'Sam Weir made 38 saves.')).toBe('')
   })
 })

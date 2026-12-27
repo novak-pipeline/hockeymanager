@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CareerSeasonRecord, Player } from '@domain/player'
 import {
   canClaimFirstGoal,
+  debutAge,
   detectHistoryLeagueLabel,
   hasImportedHistory,
   importedCareerIn,
@@ -135,5 +136,21 @@ describe('isTrueRookieSeason', () => {
     expect(isTrueRookieSeason({ age: 20, simSeasons: 0, imported: null })).toBe(true)
     expect(isTrueRookieSeason({ age: 20, simSeasons: 1, imported: null })).toBe(false)
     expect(isTrueRookieSeason({ age: 29, simSeasons: 0, imported: null })).toBe(false)
+  })
+})
+
+describe('debutAge', () => {
+  const signed = (salary: number, entryLevel: boolean, extra: object = {}): Player =>
+    ({ age: 24, stats: [], contract: { salary, yearsRemaining: 2, ...(entryLevel ? { entryLevel: true } : {}) }, ...extra }) as unknown as Player
+
+  it('a 24-year-old on real money with no record is a man whose file we lack, not a debutant', () => {
+    const centre = signed(4_670_000, false)
+    expect(isTrueRookieSeason({ age: debutAge(centre), simSeasons: 0, imported: null })).toBe(false)
+    expect(canClaimFirstGoal({ age: debutAge(centre), knownGoalsBefore: 0, imported: null })).toBe(false)
+  })
+
+  it('leaves the kid on his first deal and the league-minimum hopeful alone', () => {
+    expect(debutAge(signed(925_000, true))).toBe(24)
+    expect(debutAge(signed(800_000, false))).toBe(24)
   })
 })

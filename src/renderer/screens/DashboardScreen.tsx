@@ -8,14 +8,13 @@ import type {
   DashboardView,
   InboxView,
   OffseasonView,
-  StandingRowView,
 } from '../../worker/protocol'
 import { useShellActions } from '../components/ActionsContext'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { fmtDate, fmtMoney } from '../components/format'
 import { newestFirst } from '../../engine/career/inboxHygiene'
-import { dayToDateISO, type WeekLoadView, type WeekPlanView } from '../../engine/career/views'
+import { dayToDateISO, type StandingRowView, type WeekLoadView, type WeekPlanView } from '../../engine/career/views'
 import { TeamCrest } from '../components/Crest'
 import { OverallStars } from '../components/Stars'
 import { Notice, Panel, ScreenHeader } from '../components/ui'
@@ -169,7 +168,7 @@ export function DashboardScreen(): JSX.Element {
       {d.championTeamName !== null && (
         <div className="dash-banner">
           <Icon size={20}><Icons.Trophy /></Icon>
-          <span>{d.championTeamName} are the {d.year} champions</span>
+          <span>{d.championTeamName} are the {d.year + 1} champions</span>
         </div>
       )}
 
@@ -217,7 +216,7 @@ export function DashboardScreen(): JSX.Element {
           onClick={() => nav.navigate('devCamp')}
         >
           <Icon size={18}><Icons.DevCamp /></Icon>
-          <span>Development camp is on the ice this week — the org kids, your staff first live reads.</span>
+          <span>Development camp is on the ice this week — the org kids, your staff's first live reads.</span>
         </button>
       )}
 
@@ -315,7 +314,7 @@ export function DashboardScreen(): JSX.Element {
                   <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="dash-series">
                     <span style={{ fontWeight: 700, fontSize: 15 }}>{d.nextGame.series.line}</span>
                     {d.nextGame.series.stakes && (
-                      <span className={`chip ${/Game 7|close it out/.test(d.nextGame.series.stakes) ? 'chip-danger' : 'chip-info'}`} style={{ fontSize: 11 }}>
+                      <span className={`chip ${/Game 7|deciding game|close it out/.test(d.nextGame.series.stakes) ? 'chip-danger' : 'chip-info'}`} style={{ fontSize: 11 }}>
                         {d.nextGame.series.stakes}
                       </span>
                     )}
@@ -379,7 +378,7 @@ export function DashboardScreen(): JSX.Element {
                 )}
               </div>
             ) : (
-              <span className="muted small">No fixture scheduled.</span>
+              <span className="muted small">{d.phase === 'playoffs' ? 'Nothing left on our schedule.' : 'No game scheduled.'}</span>
             )}
           </Panel>
           )}
@@ -474,9 +473,9 @@ export function DashboardScreen(): JSX.Element {
               once there are results to rank; it grows to fill the column.
               Summer gets the market instead. */}
           {d.phase !== 'offseason' && (
-            <Panel title={`${d.divisionName} Division`} className="dash-fill dash-fill-standings">
+            <Panel title={d.userTeam.twoDivisions ? d.divisionName : `${d.divisionName} Division`} className="dash-fill dash-fill-standings">
               <div className="dash-scroll">
-                <MiniTable rows={d.divisionStandings} userTeamId={d.userTeam.teamId} />
+                <MiniTable rows={d.divisionStandings} userTeamId={d.userTeam.teamId} first={d.userTeam.firstShown ?? 1} />
               </div>
             </Panel>
           )}
@@ -580,7 +579,7 @@ function LastResultHero(props: {
 }
 
 /** Compact division standings table with rank chips + user row highlight. */
-function MiniTable(props: { rows: StandingRowView[]; userTeamId: string }): JSX.Element {
+function MiniTable(props: { rows: StandingRowView[]; userTeamId: string; first: number }): JSX.Element {
   return (
     <div className="table-wrap">
       <table className="table">
@@ -600,14 +599,14 @@ function MiniTable(props: { rows: StandingRowView[]; userTeamId: string }): JSX.
           {props.rows.map((row, i) => {
             const isUser = row.teamId === props.userTeamId
             const rankCls =
-              i < 3 ? 'rank-chip top3' : i < 8 ? 'rank-chip top8' : 'rank-chip'
+              i + props.first <= 3 ? 'rank-chip top3' : i + props.first <= 8 ? 'rank-chip top8' : 'rank-chip'
             return (
               <tr
                 key={row.teamId}
                 className={isUser ? 'is-user' : undefined}
               >
                 <td>
-                  <span className={rankCls}>{i + 1}</span>
+                  <span className={rankCls}>{i + props.first}</span>
                 </td>
                 <td>
                   <span className="row" style={{ gap: 5 }}>
@@ -1152,11 +1151,11 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
       }}
     >
       <TeamCrest className="crest" teamId={d.userTeam.teamId} abbr={d.userTeam.name.slice(0, 2)} style={{ width: 44, height: 44, fontSize: 15 }} />
-      <div style={{ minWidth: 150, flex: '0 1 auto' }} title={`${d.userTeam.name} · ${d.leagueName} · ${d.year}`}>
+      <div style={{ minWidth: 150, flex: '0 1 auto' }} title={`${d.userTeam.name} · ${d.leagueName} · ${managedSeasonLabel(d.year, d.phase)}`}>
         <div className="dash-hero-name">{d.userTeam.name}</div>
         <div className="muted" style={{ fontSize: 12, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {/* the day first: it is what an ellipsis must never eat */}
-          {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : `Day ${d.day}/${d.totalDays}`}
+          {d.phase === 'offseason' ? (d.offseasonStageLabel ?? 'Offseason') : d.phase === 'playoffs' ? 'Playoffs' : `Day ${d.day}/${d.totalDays}`}
           {' '}· {managedSeasonLabel(d.year, d.phase)} · {d.leagueName}
         </div>
       </div>
@@ -1170,12 +1169,12 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
           <span className="dash-hero-pts">{s.points} pts</span>
         </div>
         <div className="muted" style={{ fontSize: 11 }}>
-          {played ? `#${d.userTeam.rank} overall · #${d.userTeam.conferenceRank} conf` : 'season ahead'}
+          {played ? d.userTeam.twoDivisions ? `#${d.userTeam.conferenceRank} in ${d.divisionName}` : `#${d.userTeam.rank} overall · #${d.userTeam.conferenceRank} conf` : 'season ahead'}
         </div>
       </div>
 
       {played && (
-        <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
+        <div className="row dash-hero-form" style={{ gap: 'var(--sp-2)', alignItems: 'center', flexShrink: 0 }}>
           <span className="chip chip-violet dash-hero-streak" style={{ fontSize: 11 }}>Streak {s.streak}</span>
           <LastFive value={s.lastFive} />
         </div>
@@ -1191,7 +1190,7 @@ function DashHero({ d, customize }: { d: DashboardView; customize: React.ReactNo
           <div className="dash-hero-cap" style={{ color: capColor }}>{fmtMoney(capFree)}</div>
         </div>
         {d.predictedRank !== undefined && played && (
-          <ExpectationChip predictedRank={d.predictedRank} currentRank={d.userTeam.rank} />
+          <ExpectationChip predictedRank={d.predictedRank} currentRank={d.userTeam.twoDivisions ? d.userTeam.conferenceRank : d.userTeam.rank} />
         )}
         {d.predictedRank !== undefined && !played && (
           <span className="chip chip-violet">Media pick: {d.predictedRank}{getOrdinalSuffix(d.predictedRank)}</span>
@@ -1262,6 +1261,8 @@ function WeekPlan({ week, onSetLoad, busy }: {
             <span className="chip chip-success" style={{ fontSize: 10 }}>Playoff spot clinched</span>
           ) : race.status === 'eliminated' ? (
             <span className="chip chip-danger" style={{ fontSize: 10 }}>Eliminated</span>
+          ) : (race.magic ?? 0) > 30 ? (
+            <span><b>{race.gap >= 0 ? `+${race.gap}` : race.gap} on the playoff line</b> <span className="muted">{race.vsTeam} first out</span></span>
           ) : race.magic !== undefined ? (
             <span><b>Magic number {race.magic}</b> <span className="muted">vs {race.vsTeam} · {race.gap >= 0 ? `+${race.gap}` : race.gap} on the line</span></span>
           ) : race.tragic !== undefined ? (
@@ -1305,8 +1306,11 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
   })()
   const all = (calendar?.entries ?? []).filter((e) => e.dateISO > todayISO && e.dateISO < horizonEnd)
   const gameDates = new Set(all.filter((e) => e.kind === 'game').map((e) => e.dateISO))
+  // A window's own row already says when it opens.
+  const opens = new Set((calendar?.spans ?? []).map((sp) => sp.startISO))
   const upcoming = all
     .filter((e) => !(e.kind === 'keydate' && e.label === 'Season Begins' && gameDates.has(e.dateISO)))
+    .filter((e) => !(e.kind === 'keydate' && / Opens$/.test(e.label) && opens.has(e.dateISO)))
     .sort((a, b) => a.dateISO.localeCompare(b.dateISO))
     .slice(0, 5)
 
@@ -1352,7 +1356,9 @@ function WeekAhead({ d, calendar, onOpenCalendar, onOpenOffseason, onWatch, onSe
               ? (d.offseasonStageLabel ?? 'The offseason')
               : d.nextGame && d.nextGame.date === todayISO
                 ? <>vs <TeamLink teamId={d.nextGame.opponentTeamId} name={d.nextGame.opponentName} /></>
-                : 'Training day — no fixture'}
+                : d.lastResult && d.lastResult.date === todayISO
+                  ? `Tonight's game is in the books: ${d.lastResult.awayAbbr} ${d.lastResult.awayGoals}–${d.lastResult.homeGoals} ${d.lastResult.homeAbbr}`
+                  : d.phase === 'playoffs' ? 'No game for us today' : 'Practice day, no game'}
           </div>
         </div>
         {offseason ? (

@@ -712,7 +712,7 @@ DECISION_EVENTS.push(
     headline: `Two clubs call about {last}`,
     scene:
       `Two clubs have called about {name} in two days, and the second offer was serious. He's {age}, on an expiring ` +
-      `deal, and one of the three best players in your room. The deadline is Friday.`,
+      `deal, and one of the three best players in your room. The deadline is days away.`,
     options: [
       {
         id: 'sell',
@@ -728,7 +728,7 @@ DECISION_EVENTS.push(
       },
       {
         id: 'extend-now',
-        label: `Try to extend him before Friday`,
+        label: `Try to extend him before the deadline`,
         effects: { morale: 6, promise: 'newDeal', leakChance: 0.3 },
         outcome: `You want the player and the asset. His agent now knows how badly you want the deal, and his number just went up.`,
       },
@@ -790,7 +790,7 @@ DECISION_EVENTS.push(
         id: 'bench-him',
         label: `Sit him. Let the backup run with it.`,
         effects: { morale: -14, roomMorale: 2, residue: 'wasScratched', leakChance: 0.45, act: 'benchStarter' },
-        outcome: `A benched starter is a story by Tuesday. You'll know in a month whether you saved his season or ended his time here.`,
+        outcome: `A benched starter is a story by the next morning skate. You'll know in a month whether you saved his season or ended his time here.`,
       },
     ],
   },
@@ -1068,7 +1068,7 @@ DECISION_EVENTS.push(
     speaker: 'owner',
     headline: `The owner wants a name for the renewal drive`,
     scene:
-      `Season-ticket renewals go out this spring and the club is {rank} in the conference. The owner put it simply: ` +
+      `Season-ticket renewals go out this spring and the club is {rank} in the {table}. The owner put it simply: ` +
       `"People renew for {name} and one other name they've heard of. Get me the other name before the deadline."`,
     options: [
       {
@@ -1435,7 +1435,7 @@ DECISION_EVENTS.push(
     speaker: 'agent',
     headline: `{last}'s agent says he would waive for a contender`,
     scene:
-      `{name}'s agent called the week of the deadline. The club is {rank} in the conference, {last} is {age} and has a ` +
+      `{name}'s agent called the week of the deadline. The club is {rank} in the {table}, {last} is {age} and has a ` +
       `no-trade clause, and he'd waive it for the right contender. "He's not demanding anything. He'd like one more real run."`,
     options: [
       {
@@ -1570,7 +1570,7 @@ DECISION_EVENTS.push(
         id: 'two-days',
         label: `"Take two days off the ice. Clear your head."`,
         effects: { morale: 5, roomRespect: -2, remember: 'backedHim' },
-        outcome: `He'll skip the optional skates and come back Thursday. Some of the veterans think slumps are fixed on the ice, not away from it.`,
+        outcome: `He'll skip the optional skates and be back in two days. Some of the veterans think slumps are fixed on the ice, not away from it.`,
       },
     ],
   },
@@ -1925,11 +1925,11 @@ export function decisionSlots(
  * tag); the slot test checks the pairing.
  */
 export type DecisionExtraSlot =
-  | 'pts' | 'goals' | 'sgp' | 'pim' | 'capHit' | 'mate' | 'nation' | 'said' | 'when' | 'toi' | 'rank'
+  | 'pts' | 'goals' | 'sgp' | 'pim' | 'capHit' | 'mate' | 'nation' | 'said' | 'when' | 'toi' | 'rank' | 'table'
 
 /** Which ctx condition guarantees each extra slot can be filled. */
 export const EXTRA_SLOT_NEEDS: Record<DecisionExtraSlot, readonly string[]> = {
   pts: ['seasonGp'], goals: ['seasonGp'], sgp: ['seasonGp'], pim: ['seasonPim'], capHit: [],
-  mate: ['mateAtRisk'], nation: ['overseas'], toi: ['toiDropMin'], rank: ['confRank'],
+  mate: ['mateAtRisk'], nation: ['overseas'], toi: ['toiDropMin'], rank: ['confRank'], table: ['confRank'],
   said: DECISION_MEMORY_TAGS, when: DECISION_MEMORY_TAGS,
 }

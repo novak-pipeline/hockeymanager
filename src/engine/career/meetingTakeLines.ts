@@ -387,17 +387,17 @@ export const NEED_POOL: ContentVariant[] = [
 
 export const FARM_POOL: ContentVariant[] = [
   v('tk.fm.f1', { stance: 'for' }, `{points} points in {games} games down there. What else does he have to do?`),
-  v('tk.fm.f2', { stance: 'for' }, `He's done everything we asked in the AHL. {points} in {games}.`),
+  v('tk.fm.f2', { stance: 'for' }, `He's done everything we asked on the farm. {points} in {games}.`),
   v('tk.fm.f3', { stance: 'for' }, `Bring him up. {points} in {games}, he's earned a look.`),
   v('tk.fm.f4', { stance: 'for' }, `{kid}'s outgrown that league. {points} points.`),
   v('tk.fm.f5', { stance: 'for' }, `How many more points does he need down there? He's got {points}.`),
   v('tk.fm.f6', { stance: 'for' }, `{kid}'s got {points} in {games}. He's ready, or close enough to find out.`),
   v('tk.fm.a1', { stance: 'against' }, `Points down there. I need him to defend up here.`),
-  v('tk.fm.a2', { stance: 'against' }, `AHL points don't kill penalties.`),
+  v('tk.fm.a2', { stance: 'against' }, `Farm points don't kill penalties.`),
   v('tk.fm.a3', { stance: 'against' }, `He comes up, he plays eight minutes. What does that do for him?`),
   v('tk.fm.a4', { stance: 'against' }, `I'm not taking out a guy I trust for a guy I don't know yet.`),
   v('tk.fm.a5', { stance: 'against' }, `Let him dominate down there another month. It won't hurt him.`),
-  v('tk.fm.a6', { stance: 'against' }, `Good for him. That's the AHL. Who sits up here so he can play?`),
+  v('tk.fm.a6', { stance: 'against' }, `Good for him. That's the farm. Who sits up here so he can play?`),
 ]
 
 export const VET_POOL: ContentVariant[] = [

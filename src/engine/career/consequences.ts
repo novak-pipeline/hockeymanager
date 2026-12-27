@@ -18,6 +18,7 @@
  * and it fades.
  */
 import { emptyGMMoney, type GMMoneyState, type GMApproach } from '@engine/league/gmContract'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /* ═══════════════════════════ 1. trade trust ═══════════════════════════ */
 
@@ -235,7 +236,7 @@ export function deriveIdentity(i: IdentityInput): GMIdentity {
   const wizard = recent.filter((h) => h.finalRank <= Math.ceil(h.teams / 3) && h.payrollRank > Math.ceil(h.teams / 2))
   if (wizard.length >= 1) {
     const h = wizard[wizard.length - 1]!
-    add('capWizard', `finished ${ordinal(h.finalRank)} in ${h.year} with the ${ordinal(h.payrollRank)}-highest payroll`)
+    add('capWizard', `finished ${ordinal(h.finalRank)} in ${seasonLabel(h.year)} with the ${ordinal(h.payrollRank)}-highest payroll`)
   }
   const kept = sum('promisesKept'), broken = sum('promisesBroken')
   const morale = recent.length ? recent.reduce((s, h) => s + h.roomMorale, 0) / recent.length : 0

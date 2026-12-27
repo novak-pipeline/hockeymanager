@@ -192,6 +192,15 @@ const GEAR = `
   ${COLOUR}
 }`
 
+/** The new skater's gear (newSkater.ts): his own masks say what a place is made of, his own map how it shines. */
+const NEW_GEAR = `
+{
+  if (gearM.b > 0.5) kitPart(vMapUv, 34.0, ${L.skin}, gearR.g, 0.25);
+  else if (gearM.r > 0.5 || gearR.b > 0.5 || gearR.g < 0.33) kitPart(vMapUv, 20.0, ${L.plastic}, gearR.g, 0.15);
+  else kitPart(vMapUv, 30.0, ${L.leather}, gearR.g, 0.45);
+  ${COLOUR}
+}`
+
 /** The committed Blender skater has no unwrap to speak of: planar on his bind pose, cloth where he is matte, grain where he shines. */
 const BODY = `#include <map_fragment>
 {
@@ -214,7 +223,7 @@ const TAPE = `#include <map_fragment>
   ${COLOUR}
 }`
 
-export type KitPart = 'clothes' | 'gear' | 'goalieGear' | 'body' | 'tape'
+export type KitPart = 'clothes' | 'gear' | 'goalieGear' | 'newGear' | 'body' | 'tape'
 
 /** Give a player's material its close-up detail (chains whatever already patches its shader). */
 export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part: KitPart, strength = 1): T {
@@ -232,7 +241,7 @@ export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part:
     shader.uniforms.uKitGoalie = { value: part === 'goalieGear' ? 1 : 0 }
     if (part === 'clothes') {
       const s = (m.userData.kitSheet ??= sheetUniforms(null, plainSlots(), null)) as SheetUniforms
-      Object.assign(shader.uniforms, { tKitSheet: s.sheet, uKitSlots: s.slots, uKitFrom: s.from, uKitTo: s.to })
+      Object.assign(shader.uniforms, { tKitSheet: s.sheet, uKitSlots: s.slots, uKitFrom: s.from, uKitTo: s.to, uKitLetter: s.letter })
     }
     let f = shader.fragmentShader
     if (part === 'body') {
@@ -245,7 +254,7 @@ export function applyKitDetail<T extends THREE.MeshStandardMaterial>(m: T, part:
       f = f.replace('#include <map_fragment>', part === 'tape' ? TAPE : CLOTHES)
     } else {
       // (after the gear's own recolouring, which follows the map)
-      f = f.replace('#include <color_fragment>', `${GEAR}\n#include <color_fragment>`)
+      f = f.replace('#include <color_fragment>', `${part === 'newGear' ? NEW_GEAR : GEAR}\n#include <color_fragment>`)
     }
     shader.fragmentShader = f
       .replace('#include <common>', '#include <common>\n' + PARS + (part === 'clothes' ? FOLDS + SHEET_PARS : ''))

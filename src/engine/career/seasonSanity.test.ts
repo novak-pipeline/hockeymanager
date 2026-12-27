@@ -16,7 +16,7 @@ import { generateLeague } from '@data/generate'
 import { gamesForSeason } from '@data/leagueRules'
 import { ratedOverall } from '@engine/ratings/composites'
 import { Career } from './career'
-import type { NewsItem } from './views'
+import type { NewsItem } from '@domain'
 
 describe('season sanity', () => {
   it('a full season produces a logical league (standings, cap, stats, playoffs, history)', () => {
@@ -29,9 +29,6 @@ describe('season sanity', () => {
     // edition's `seasonLengths`), so the second season is held to its own length.
     const expectedGPNow = (): number => Math.round((career.data.league.schedule.length * 2) / career.data.league.teams.length)
     const nhlIds = new Set(data.league.teams.map((id) => id as string))
-    const nhlNames = new Set(
-      data.league.teams.map((id) => data.teams.get(id)?.name ?? '').filter(Boolean),
-    )
     const userTid = data.league.teams[10] ?? data.league.teams[0]!
     const career = new Career(data, SEED, userTid)
 
@@ -110,7 +107,7 @@ describe('season sanity', () => {
     checkRostersAndCap(data, nhlIds, flag)
     checkPlayerStats(data, flag)
     checkCareerHistory(data, flag)
-    checkNoCrossTierTrades(news, nhlNames, flag)
+    checkNoCrossTierTrades(news, flag)
     checkRetirementsHaveNews(news, flag)
     checkInboxText(news, flag)
 
@@ -228,7 +225,7 @@ function checkCareerHistory(data: ReturnType<typeof generateLeague>, flag: (s: s
   }
 }
 
-function checkNoCrossTierTrades(news: NewsItem[], nhlNames: Set<string>, flag: (s: string) => void): void {
+function checkNoCrossTierTrades(news: NewsItem[], flag: (s: string) => void): void {
   for (const n of news) {
     if (n.category !== 'trade') continue
     // Only COMPLETED trades matter here — a "Trade offer from …" is a proposal,

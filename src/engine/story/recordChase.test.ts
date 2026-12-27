@@ -133,9 +133,9 @@ describe('chase words', () => {
   const slots: Record<string, string> = {
     name: 'Kid Rocket', surname: 'Rocket', club: 'Florida Panthers', n: '51', nStat: '51 goals', stat: 'goals', statOne: 'goal',
     proj: '58', projStat: '58 goals', rec: '50', recStat: '50 goals', holder: 'Old Timer',
-    holderLine: "Old Timer's 50 in 1990–91", HolderLine: "Old Timer's 50 in 1990–91",
+    holderLine: "Old Timer's 50 in 1990-91", HolderLine: "Old Timer's 50 in 1990-91",
     book: 'the Florida Panthers record for goals in a season', Book: 'The Florida Panthers record for goals in a season',
-    gp: '70', left: '12', leftGames: '12 games', gapStat: 'two goals', since: '2026–27',
+    gp: '70', left: '12', leftGames: '12 games', gapStat: 'two goals', since: '2026-27',
   }
 
   it('every stage of every kind has at least two lines, and every line fills', () => {

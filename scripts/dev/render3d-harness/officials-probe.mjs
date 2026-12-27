@@ -4,6 +4,7 @@
 //   middle     share of official-frames out in the middle of the ice (more than 14 ft off the side boards
 //              and not at a faceoff dot of his own): an official belongs on the boards
 //   dot        at each drop: officials other than the one dropping within 12 ft of the dot (crowding)
+//   dropper    how far the linesman dropping it is off his place beside the dot at the drop (ft)
 //   look       how far the puck is off where his HEAD points (deg, p50/p90)
 //   onFallen   frames an official's skate is within 1.5 ft of a man lying on the ice
 // With an outDir: broadcast stills (bc-NN.png) at --shots moments, and close stills of each official at a drop.
@@ -24,7 +25,7 @@ const secs = Number(flag('secs', 90)), shots = Number(flag('shots', 6))
 await page.evaluate(({ from, fo }) => {
   const R = window.__r3d
   R.renderer.setAnimationLoop(null)
-  window.__op = { c: performance.now(), n: 0, crew: {}, traffic: 0, near: [], middle: 0, dots: [], look: [], onFallen: 0, doneDrops: new Set() }
+  window.__op = { c: performance.now(), n: 0, crew: {}, traffic: 0, near: [], middle: 0, dots: [], late: [], look: [], onFallen: 0, doneDrops: new Set() }
   const f = fo >= 0 ? R.faceoffs[fo] : null
   R.seekFraction(f ? Math.max(0, f.set - 4) / window.__duration : from); R.setSpeed(1); R.play()
   for (let i = 0; i < 30; i++) { window.__op.c += 1000 / 60; R.animLoop(window.__op.c) }
@@ -64,6 +65,8 @@ for (let k = 0; k < shots; k++) {
         S.doneDrops.add(fo.t)
         const near = crew.filter((o) => Math.hypot(fo.x - o.worldX.pos, fo.z - o.worldZ.pos) < 12).length
         S.dots.push(Math.max(0, near - 1))
+        const dr = R.dropperFor.get(fo.t)
+        if (dr) S.late.push(Math.abs(Math.hypot(fo.x - dr.worldX.pos, fo.z - dr.worldZ.pos) - 3.2))
       }
     }
     R.renderer.render(R.scene, R.camera)
@@ -73,12 +76,13 @@ for (let k = 0; k < shots; k++) {
 const r = await page.evaluate(() => {
   const S = window.__op
   const q = (a, p) => { if (!a.length) return '-'; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(1) }
-  return { n: S.n, crew: S.crew, traffic: (100 * S.traffic / S.n).toFixed(1), near10: q(S.near, 0.1), middle: (100 * S.middle / S.n).toFixed(1), dots: S.dots, look50: q(S.look, 0.5), look90: q(S.look, 0.9), onFallen: S.onFallen }
+  return { n: S.n, crew: S.crew, traffic: (100 * S.traffic / S.n).toFixed(1), near10: q(S.near, 0.1), middle: (100 * S.middle / S.n).toFixed(1), dots: S.dots, late: S.late.map((x) => x.toFixed(1)), look50: q(S.look, 0.5), look90: q(S.look, 0.9), onFallen: S.onFallen }
 })
 console.log(`crew     official-frames ${r.n}; officials on the ice (count: frames) ${JSON.stringify(r.crew)}`)
 console.log(`traffic  within 3 ft of a skater ${r.traffic}%; nearest skater p10 ${r.near10} ft`)
 console.log(`middle   out in the middle of the ice ${r.middle}%`)
 console.log(`dot      drops ${r.dots.length}; others within 12 ft of the dot at the drop: ${JSON.stringify(r.dots)}`)
+console.log(`dropper  off his place at each drop (ft): ${r.late.join(' ')}`)
 console.log(`look     puck off his head's line p50/p90 ${r.look50}/${r.look90} deg`)
 console.log(`fallen   official skate within 1.5 ft of a man lying on the ice: ${r.onFallen} frames`)
 await b.close()

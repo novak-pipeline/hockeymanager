@@ -58,7 +58,7 @@ export interface DevelopmentRow {
   note: string
   /** The forward-looking line. Absent before the season has anything to say. Additive. */
   outlook?: DevelopmentOutlookView
-  faceId?: number
+  faceId?: string
   /** #174: the prospect's individual development focus (a GM directive that
    *  biases his growth). Absent = under the club/team default. */
   focus?: import('@engine/league/practice').PracticeFocus
@@ -105,7 +105,7 @@ export interface RosterAdviceMove {
   /** 'callup' = bring up from the AHL; 'senddown' = send to the AHL. */
   kind: 'callup' | 'senddown'
   reason: string
-  faceId?: number
+  faceId?: string
 }
 
 export interface DevelopmentCenterView {

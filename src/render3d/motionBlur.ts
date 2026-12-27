@@ -8,6 +8,7 @@
  * The men are skinned, so the last frame's bone matrices are kept per rig. Runs before bloom, in linear light.
  */
 import * as THREE from 'three'
+import { sleeveGlsl, type Sleeves } from './sleeves'
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 
 export const MOTION_BLUR = {
@@ -46,9 +47,14 @@ mat4 prevBone(const in float i) {
 void main() {
   #ifdef USE_SKINNING
     // (attached skinning: a bone's matrix takes the bind pose straight to the world)
-    vec4 p = bindMatrix * vec4(position, 1.0);
+    vec3 hung = position, before = position;
+    HANG
+    vec4 p = bindMatrix * vec4(hung, 1.0);
     vec4 now = getBoneMatrix(skinIndex.x) * p * skinWeight.x + getBoneMatrix(skinIndex.y) * p * skinWeight.y + getBoneMatrix(skinIndex.z) * p * skinWeight.z + getBoneMatrix(skinIndex.w) * p * skinWeight.w;
+    SWUNG_NOW
+    p = bindMatrix * vec4(before, 1.0);
     vec4 was = prevBone(skinIndex.x) * p * skinWeight.x + prevBone(skinIndex.y) * p * skinWeight.y + prevBone(skinIndex.z) * p * skinWeight.z + prevBone(skinIndex.w) * p * skinWeight.w;
+    SWUNG_WAS
   #else
     vec4 now = modelMatrix * vec4(position, 1.0);
     vec4 was = uPrev * vec4(position, 1.0);
@@ -58,6 +64,14 @@ void main() {
   vWas = projectionMatrix * viewMatrix * vec4(was.xyz, 1.0);
   gl_Position = vNow;
 }`
+
+/** The new skater's sleeves hang by the pose (sleeves.ts): the streak is cut from the cloth as drawn. */
+export function hungVert(h?: { sleeves: Sleeves; slot: number }): string {
+  if (!h) return VERT.replace(/HANG|SWUNG_\w+/g, '')
+  const at = h.slot.toFixed(1), to = (h.slot + 1).toFixed(1), main = `vec3 n = vec3(0.0, 1.0, 0.0), m; hangSleeve(getBoneMatrix(${at}), m, n); hangTrunk(getBoneMatrix(${to}), m, n); hung += m; hangSleeve(prevBone(${at}), m, n); hangTrunk(prevBone(${to}), m, n); before += m;`
+  const swung = (v: string, bones: string): string => `if (uv2.x < 0.6665 || position.y < 1.9) { vec3 q = vec3(0.0, 1.0, 0.0); ${v}.xyz += mat3(modelMatrix) * swingCloth(${bones}, position, q); }`
+  return VERT.replace('HANG', main).replace('SWUNG_NOW', swung('now', 'boneTexture')).replace('SWUNG_WAS', swung('was', 'uPrevBones')).replace('void main() {', `${sleeveGlsl(h.slot, h.sleeves).pars}\nattribute vec2 uv2;\nvoid main() {`)
+}
 
 const FRAG = `
 uniform float uScale;
@@ -115,7 +129,8 @@ void main() {
   if (len < 1.0) { gl_FragColor = c; return; }
   float me = textureLod(tVel, vUv, 0.0).z;
   float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  vec3 sum = vec3(0.0);
+  vec3 men = vec3(0.0), still = vec3(0.0);
+  float took = 0.0;
   for (int i = 0; i < 12; i++) {
     float t = (float(i) + 0.5 + j) / 12.0 - 0.5;
     vec2 at = vUv + v * t;
@@ -123,9 +138,15 @@ void main() {
     vec3 col = textureLod(tDiffuse, at, 0.0).rgb;
     // a mover's colour reaches here only if his own streak is that long; the still background never smears
     float reach = m.z * step(abs(t) * len, 0.5 * length(m.xy * uRes) + 0.75);
-    sum += mix(me > 0.5 && m.z < 0.5 ? col : c.rgb, col, reach);
+    men += col * reach;
+    took += reach;
+    still += (1.0 - reach) * (m.z < 0.5 ? col : c.rgb);
   }
-  gl_FragColor = vec4(sum / 12.0, c.a);
+  float left = 12.0 - took;
+  // Beside a man the background is what lies along the streak, not this pixel alone: the lens (lensBlur.ts) and the half-size
+  // mask leave a rim of his own dark cloth just outside him, and kept as it was it stood there as a dashed outline.
+  vec3 back = left > 0.5 ? mix(c.rgb, still / left, me > 0.5 ? 1.0 : smoothstep(0.0, 3.0, took)) : c.rgb;
+  gl_FragColor = vec4((men + back * left) / 12.0, c.a);
 }`
 
 export class MotionBlurPass extends Pass {
@@ -177,11 +198,18 @@ export class MotionBlurPass extends Pass {
     let it = this.items.get(src)
     if (it) return it
     const u: Item['u'] = { uPrev: { value: new THREE.Matrix4() }, uPrevBones: { value: null } }
-    const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...u, ...this.shared } })
+    const hung = src.userData.hung as { sleeves: Sleeves; slot: number } | undefined
+    const mat = new THREE.ShaderMaterial({ vertexShader: hungVert(hung), fragmentShader: FRAG, uniforms: { ...u, ...this.shared, ...(hung ? { tSleeves: { value: hung.sleeves.tex } } : {}) } })
     let clone: THREE.Mesh
     if (src instanceof THREE.SkinnedMesh) {
       const s = new THREE.SkinnedMesh(src.geometry, mat)
       s.bind(src.skeleton, src.bindMatrix)
+      // (never culled, so its size is never needed: three works it out bone by bone, slow, and it throws on a mesh whose
+      // weights name a bone the skeleton does not hold)
+      s.boundingSphere = new THREE.Sphere()
+      // (the new skater's lighter versions: his streak is cut from the one he is drawn with)
+      s.onBeforeRender = src.onBeforeRender
+      s.onAfterRender = src.onAfterRender
       clone = s
     } else clone = new THREE.Mesh(src.geometry, mat)
     clone.frustumCulled = false
@@ -193,9 +221,15 @@ export class MotionBlurPass extends Pass {
     return it
   }
 
-  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt: number): void {
+  /** The men as this pass draws them, for a first draw ahead of the game, and where it draws them. */
+  firstDraw(): { men: THREE.Scene; into: THREE.WebGLRenderTarget } {
+    this.follow()
+    this.forget()
+    return { men: this.movers, into: this.vel }
+  }
+
+  private follow(): void {
     for (const it of this.items.values()) it.clone.visible = false
-    const drawn: Item[] = []
     for (const r of this.roots()) {
       if (!r.visible) continue
       r.traverseVisible((o) => {
@@ -213,9 +247,12 @@ export class MotionBlurPass extends Pass {
         // (a man just shown has no last frame: nothing to streak from)
         if (it.fresh) this.keep(it)
         it.clone.visible = true
-        drawn.push(it)
       })
     }
+  }
+
+  override render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget, dt: number): void {
+    this.follow()
     this.shared.uScale.value = dt > 1e-4 ? Math.min(1.5, (MOTION_BLUR.shutterS * this.strength) / dt) : 0
     this.shared.uMaxMove.value = MOTION_BLUR.teleportFts * Math.max(dt, 1 / 240)
     const clear = renderer.getClearColor(new THREE.Color())

@@ -203,6 +203,7 @@ export function hallScore(c: HallCandidate): number {
     s += Math.min(14, c.cups * 3.5)
   }
   if (c.position !== 'G') s += c.careerGames >= 1300 ? 4 : c.careerGames >= 1000 ? 2 : 0
+  s += count('Playoff MVP') * 5
   s += Math.min(12, c.recordsHeld.length * 8)
   return s
 }
@@ -210,8 +211,10 @@ export function hallScore(c: HallCandidate): number {
 /** The records that are his outright. */
 function recordsHeldBy(state: RecordsState, id: string): string[] {
   const held: string[] = []
-  if (state.career.points[0]?.playerId === id) held.push('the all-time points record')
-  if (state.career.goals[0]?.playerId === id) held.push('the all-time goals record')
+  // An imported career board knows what men did for one club, so its leader is nobody's all-time leader.
+  const all = state.careerScope !== 'club'
+  if (all && state.career.points[0]?.playerId === id) held.push('the all-time points record')
+  if (all && state.career.goals[0]?.playerId === id) held.push('the all-time goals record')
   const ssp = state.singleSeason.points[0]
   if (ssp?.playerId === id) held.push(`the single-season points record (${ssp.value})`)
   const ssg = state.singleSeason.goals[0]
@@ -376,6 +379,31 @@ export function ensureHall(state: RecordsState): HallState {
   state.hall = hall
   return hall
 }
+
+/**
+ * Older saves with an imported record book filled their Hall from its career-points board: men "of the class of
+ * 1904" (the book has no year for a career mark), some with no games, some still playing. A man the save knows is
+ * nobody's placeholder: he goes back to his own career and the committee. The others were great players once, so
+ * they stay, under no year and with no more than the book really says.
+ */
+export function healPlaceholderHall(state: RecordsState, known: ReadonlySet<string>): void {
+  const made = (id: string): boolean => id.startsWith('hist-legend-')
+  state.retiredLegends = state.retiredLegends.filter((l) => !(made(l.playerId) && known.has(l.name)))
+  for (const l of state.retiredLegends) if (made(l.playerId)) l.hallIneligible = true
+  if (!state.hall) return
+  state.hall.members = state.hall.members.filter((m) => !(made(m.id) && known.has(m.name)))
+  for (const m of state.hall.members) {
+    if (!made(m.id) || m.classYear >= FIRST_CLASS_YEAR) continue
+    m.classYear = 0
+    m.preSave = true
+    const points = state.retiredLegends.find((l) => l.playerId === m.id)?.careerPoints
+    if (points) m.line = `${points.toLocaleString('en-US')} points for one club`
+    else delete m.line
+  }
+}
+
+/** No hockey hall of fame named a class before this; an earlier year is a year nobody knew. */
+const FIRST_CLASS_YEAR = 1940
 
 /** The mod's real Hall, as members of the league's past. Each shows by name and
  *  year whether or not the database has a record of the man. */
@@ -547,7 +575,7 @@ export function holdHallInduction(state: RecordsState, cls: HallClass): NewsSeed
  *  man the record book never counted as a candidate. */
 export function hallStatusLine(state: RecordsState, playerId: string, nextVoteYear: number, seed: number): string | null {
   const member = state.hall?.members.find((m) => m.playerId === playerId)
-  if (member) return `In the Hall, class of ${member.classYear}`
+  if (member) return member.classYear > 0 ? `In the Hall, class of ${member.classYear}` : 'In the Hall'
   const elected = state.hall?.classes.find((c) => !c.inducted && c.entries.some((e) => e.playerId === playerId))
   if (elected) return `Elected to the Hall in June ${elected.year}. Induction on ${hallDateWords(elected.inductionISO)}`
   const legend = state.retiredLegends.find((l) => l.playerId === playerId)

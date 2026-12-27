@@ -277,7 +277,7 @@ export function endzoneChooseEnd(
  * Compute camera world-position and look-at for each preset.
  *
  * broadcast  — elevated side view with damped x-follow of the puck.
- * overhead   — true top-down, rink fills frame (y ≈ 110).
+ * overhead   — over the play, leaning in from the near side (overheadFraming; it follows by camera/overhead.ts).
  * endzone    — behind the current attacking net; endzoneActiveSide must be
  *              updated separately via endzoneChooseEnd before calling.
  * follow     — behind-and-above the puck carrier along their velocity vector;
@@ -309,10 +309,7 @@ export function cameraTargetFor(
     }
 
     case 'overhead': {
-      // True top-down — camera directly above center, looking straight down.
-      // Slight x-follow so long-side rushes stay visible (10% amplitude, heavy damping applied by caller).
-      const fx = puckWx * 0.10
-      return { px: fx, py: 110, pz: 0, lx: fx, ly: 0, lz: 0 }
+      return overheadFraming(puckWx, 16 / 9, opts.puckWz ?? 0)
     }
 
     case 'endzone': {
@@ -344,14 +341,33 @@ export function cameraTargetFor(
       const bx = wx - Math.sin(angle) * backDist
       const bz = wz - Math.cos(angle) * backDist
       // Clamp camera inside rink bounds (boards at ±101ft X, ±43.5ft Z)
-      const clampedBx = Math.max(-101, Math.min(101, bx))
-      const clampedBz = Math.max(-43.5, Math.min(43.5, bz))
+      // (round the corners too: square ones put it 11 ft behind the glass there)
+      const { x: clampedBx, z: clampedBz } = clampToRink(bx, bz, -1)
       return {
         px: clampedBx, py: upY, pz: clampedBz,
         lx: wx, ly: 1, lz: wz
       }
     }
   }
+}
+
+/**
+ * The overhead picture: `half` the ice it has along the rink (ft), `dist` from the ice at least, `tilt` off straight down (rad): enough that
+ * a man has a body and legs, little enough that nobody hides anybody. `end`: as far as it looks past an end, `near`/`far`: how far to
+ * the near and the far boards the middle of the picture goes.
+ */
+export const OVERHEAD_VIEW = { half: 47, dist: 75, tilt: 0.65, end: 111, near: -21, far: 16 } as const
+
+/** The overhead camera for a picture this wide, over (`focusX`, `focusZ`), with `more` ft of ice to each side than usual. */
+export function overheadFraming(focusX: number, aspect: number, focusZ = 0, more = 0): CameraTarget {
+  const V = OVERHEAD_VIEW
+  const across = Math.tan((cameraFovFor('overhead') * Math.PI) / 360) * Math.max(0.5, aspect)
+  const dist = Math.max(V.dist, (V.half + Math.max(0, more)) / across)
+  const most = Math.max(0, V.end - dist * across)
+  const lx = Math.max(-most, Math.min(most, focusX))
+  // (a wider picture has both boards anyway: from less far to the side)
+  const lz = Math.max(V.near, Math.min(V.far, focusZ * 0.5 - 2.5))
+  return { px: lx, py: dist * Math.cos(V.tilt), pz: lz - dist * Math.sin(V.tilt), lx, ly: 0, lz }
 }
 
 /** Vertical field of view (degrees) per camera preset — broadcast is a long lens. */
@@ -361,7 +377,7 @@ export function cameraFovFor(preset: CameraPreset): number {
     case 'action':
     case 'director':
     case 'broadcast': return 25 // nominal (16:9); the live lens comes from broadcastFraming
-    case 'overhead': return 45
+    case 'overhead': return 38
     case 'endzone': return 55
     case 'follow': return 55
   }
@@ -559,7 +575,8 @@ export interface PuckTrack {
 }
 
 export const PUCK_HANDOFF_HL = 0.05
-export const PUCK_HANDOFF_SNAP_FT = 12
+/** (12 let go of a pass still on the drawn blade while the sim's was 14 ft on its way: the puck was there in one picture. It catches up in flight.) */
+export const PUCK_HANDOFF_SNAP_FT = 16
 /** A free puck's drawn step may exceed its target's by at most this speed (ft/s) while a correction bleeds off. */
 export const PUCK_CATCHUP_FTS = 3
 /**

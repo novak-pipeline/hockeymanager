@@ -263,7 +263,7 @@ export function ProcessingOverlay({
             className="btn btn-ghost"
             onClick={onClose}
             title="Close (return to your screen)"
-            style={{ position: 'absolute', top: 10, right: 10, width: 30, height: 30, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, fontSize: 18, lineHeight: 1 }}
+            style={{ position: 'absolute', top: 10, right: 10, width: 30, height: 30, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, fontSize: 18, lineHeight: 1, zIndex: 2 }}
           >
             &times;
           </button>
@@ -277,7 +277,7 @@ export function ProcessingOverlay({
             />
           ) : trending ? (
             <div className="card" style={{ padding: 'var(--sp-4)' }}>
-              <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--violet-h, #b9a7ff)', fontWeight: 800, marginBottom: 8 }}>
+              <div style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--violet-h, #b9a7ff)', fontWeight: 800, marginBottom: 8, paddingRight: 34 }}>
                 Trending
               </div>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
@@ -286,7 +286,7 @@ export function ProcessingOverlay({
                   {trending.headline}
                 </div>
               </div>
-              <div className="muted" style={{ fontSize: 13, lineHeight: 1.5, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+              <div className="muted" style={{ fontSize: 13, lineHeight: 1.5, whiteSpace: 'pre-line', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                 {trending.body}
               </div>
               {trending.press?.byline && (

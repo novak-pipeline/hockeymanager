@@ -28,7 +28,7 @@
 
 import type { GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
-import { highlightsFor, type HighlightMode } from './highlights'
+import { highlightsFor, thirdGoals, type HighlightMode } from './highlights'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -38,21 +38,27 @@ const LIVE_SPEED = 1
 /** A stoppage plays this long at 1× after the whistle before the cut (the call, the reaction). */
 const STOPPAGE_SHOWN_S = 3
 
+/** After a penalty: the referee's signal, then the man skating to the box, all of it (camera/director.ts PENALTY_SHOWN_S). */
+export const PENALTY_STOPPAGE_SHOWN_S = 9
+
 /**
  * After a GOAL the stoppage plays through the whole on-ice goal sequence
  * (celebration → bench → crowd; rink3dRenderer GOAL_SEQ ends at 8 s) and the
  * instant replay starts from the end of it, on this same game clock.
  */
-export const GOAL_STOPPAGE_SHOWN_S = 12.2
+export const GOAL_STOPPAGE_SHOWN_S = 11.2
 
-/** The cut lands this long before the drop: the set and the drop play at 1×. */
-const PRE_DROP_S = 4
+/** The cut lands this long before the drop: the tight shot of the draw with both lines' names, the set and the drop play at 1×. */
+export const PRE_DROP_S = 5
 
-/** After a fight the stoppage plays this long past the linesmen parting them (the FIGHT card goes up). */
-const FIGHT_TAIL_S = 4
+/** After a fight the stoppage plays this long past `boxAt`: the men are led to their doors (5 s) and the second goes in. */
+const FIGHT_TAIL_S = 6.3
 
 /** A stoppage shorter than this plays through (a cut would save nothing). */
 const MIN_CUT_S = 3
+
+/** ... but after a hat trick even this little is cut: nobody sees the hats go (hats.ts). */
+const HATS_CUT_S = 0.2
 
 /** Speed through skipped sections (a cut, never rendered as motion). */
 export const SKIP_SPEED = 30
@@ -158,23 +164,31 @@ function _planFull(stream: GameStream, duration: number): SpeedSegment[] {
   const at = (ev: GameStream[number]): number => playAbsT(ev, bases)
   const segs: SpeedSegment[] = []
   let cursor = 0
-  let whistle: { at: number; goal: boolean } | null = null
+  let whistle: { at: number; goal: boolean; pen?: boolean } | null = null
+  let lastPenAt = -Infinity
   let lastGoalAt = -Infinity
-  // a fight at this stoppage plays at 1× until the linesmen have them apart (+ a beat)
+  // a third goal of the night: the ice is full of hats, so the rest of that stoppage is always cut, however short
+  const thirds = thirdGoals(stream)
+  let hats = false
+  // a fight at this stoppage plays at 1× until both men are in the box
   let fightUntil = -Infinity
   for (const ev of stream) {
-    if (ev.type === 'goal') lastGoalAt = at(ev)
-    if (ev.type === 'fight') fightUntil = at(ev) + ev.separateAt + FIGHT_TAIL_S
+    if (ev.type === 'goal') {
+      lastGoalAt = at(ev)
+      hats = thirds.has(ev)
+    }
+    if (ev.type === 'penalty') { lastPenAt = at(ev); if (whistle) whistle.pen = true }
+    if (ev.type === 'fight') fightUntil = at(ev) + ev.boxAt + FIGHT_TAIL_S
     // a man down hurt: the stoppage plays until he is off the ice
     if (ev.type === 'injury' && ev.offS !== undefined) fightUntil = Math.max(fightUntil, at(ev) + ev.offS + 1)
     if (ev.type === 'whistle') {
       const w = at(ev)
-      whistle = { at: w, goal: ev.reason === 'goal' || w - lastGoalAt < 1.5 }
+      whistle = { at: w, goal: ev.reason === 'goal' || w - lastGoalAt < 1.5, pen: w - lastPenAt < 1.5 }
     } else if (ev.type === 'faceoff' && whistle !== null) {
       const drop = at(ev)
-      const from = Math.max(whistle.at + (whistle.goal ? GOAL_STOPPAGE_SHOWN_S : STOPPAGE_SHOWN_S), fightUntil < drop ? fightUntil : -Infinity)
+      const from = Math.max(whistle.at + (whistle.goal ? GOAL_STOPPAGE_SHOWN_S : whistle.pen ? PENALTY_STOPPAGE_SHOWN_S : STOPPAGE_SHOWN_S), fightUntil < drop ? fightUntil : -Infinity)
       const to = drop - PRE_DROP_S
-      if (to - from >= MIN_CUT_S && from > cursor) {
+      if (to - from >= (whistle.goal && hats ? HATS_CUT_S : MIN_CUT_S) && from > cursor) {
         segs.push({ fromAbsT: cursor, toAbsT: from, speed: LIVE_SPEED })
         segs.push({ fromAbsT: from, toAbsT: to, speed: SKIP_SPEED })
         cursor = to

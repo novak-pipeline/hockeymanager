@@ -189,7 +189,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
       </div>
 
       {moment.page === 'plan' && (
-        <div className="sm-panel wr-page">
+        <div className="sm-panel wr-page wr-plan">
         {plan && (
           <div className="dp-card" data-testid="dp-card">
             <div className="row" style={{ gap: 10, alignItems: 'flex-start', marginBottom: 6 }}>
@@ -273,6 +273,7 @@ export function PreDraftMeetingScreen(): JSX.Element {
             )}
           </div>
         )}
+          {plan && <PlanKids lines={mode === 'card' ? plan.lines : recut} kidOf={kidOf} />}
           {!plan && <div className="muted">No plan on the wall this year. The arguments and the board are on the other pages.</div>}
           <div className="muted small" style={{ marginTop: 10 }}>{view.needsLine}</div>
         </div>
@@ -377,6 +378,28 @@ export function PreDraftMeetingScreen(): JSX.Element {
       )}
       {moment.page === 'class' && view.classList && <div className="wr-page"><ClassListPanel list={view.classList} added={added} onAdd={(id) => void addToList(id)} /></div>}
     </section>
+  )
+}
+
+/** The kids behind the names on the card, under the pick each is expected at: where we and the public have him, and why. */
+function PlanKids(props: { lines: ReadonlyArray<{ overall: number; targets: string[]; options: string[] }>; kidOf: ReadonlyMap<string, PlanKid> }): JSX.Element | null {
+  const picks = props.lines.map((l) => ({ overall: l.overall, kids: (l.targets.length > 0 ? l.targets : l.options).slice(0, 3).flatMap((id) => props.kidOf.get(id) ?? []) })).filter((l) => l.kids.length > 0)
+  if (picks.length === 0) return null
+  return (
+    <div className="dp-kids" data-testid="dp-kids">
+      {picks.map((l) => (
+        <div key={l.overall} className="dp-kids-pick">
+          <h4>{ordinal(l.overall)}</h4>
+          {l.kids.map((k) => (
+            <div key={k.playerId} className="dp-kid">
+              <div><PlayerLink playerId={k.playerId} name={k.name} /> <span className="muted">{k.position}</span></div>
+              <div className="dp-kid-ranks">Ours {k.ourRank}, public {k.consensusRank}<SpreadDots ranks={k.spread ?? []} ours={k.ourRank} /></div>
+              {(k.why || !k.seen) && <div className="dp-kid-why">{k.seen ? k.why.charAt(0).toUpperCase() + k.why.slice(1) : 'None of our scouts has seen him'}</div>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   )
 }
 

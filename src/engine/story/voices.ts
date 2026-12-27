@@ -385,7 +385,7 @@ const SHOPPED_POOL: ContentVariant[] = [
   { id: 'v.shop.pro', conditions: { minProfessionalism: 14 },
     text: `Not going to comment on rumors. My job is to play hockey. That's exactly what I'll keep doing.` },
   { id: 'v.shop.vet', conditions: { minAge: 31 },
-    text: `I have been on the wrong end of one of those phone calls before. You play Tuesday either way.` },
+    text: `I have been on the wrong end of one of those phone calls before. You play the next one either way.` },
   { id: 'v.shop.loyal', conditions: { minLoyalty: 14 },
     text: `gave everything to this place. everything. and my name's in trade talks. hockey's a business, right? …right.` },
   { id: 'v.shop.cocky', conditions: { minAmbition: 14, maxProfessionalism: 10 },

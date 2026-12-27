@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FightBeat, GameStream } from '@domain'
 import { CLIPS } from './animCatalog'
-import { FightStager, extractFights, fightAt, fightProps, fightShots, linesmenSpots, loopAt, type StagedFight } from './fightChoreo'
+import { FightStager, extractFights, fightAt, fightProps, fightShots, gloveFall, dropGlove, linesmenSpots, loopAt, type StagedFight } from './fightChoreo'
 
 const beats: FightBeat[] = [
   { kind: 'drop', at: 0 },
@@ -85,6 +85,25 @@ describe('fight choreography', () => {
     expect(props.filter((p) => p.kind === 'glove')).toHaveLength(4)
     expect(props.filter((p) => p.kind === 'stick')).toHaveLength(2)
     for (const p of props) expect(p.until).toBe(125)
+    for (const p of props.filter((q) => q.kind === 'glove')) {
+      expect(gloveFall(p, 0).y).toBe(3)
+      expect(gloveFall(p, 0.2).y).toBeGreaterThan(1)
+      const lies = gloveFall(p, 1)
+      expect([lies.y, lies.turn]).toEqual([0, 0])
+      expect(Math.hypot(lies.x - p.x, lies.z - p.z)).toBeLessThan(1e-9)
+      // no jump and no jerk on the way: under 1 ft in a sixtieth, and it never comes back up
+      for (let s = 0; s < 1; s += 1 / 60) expect(gloveFall(p, s + 1 / 60).y).toBeLessThanOrEqual(gloveFall(p, s).y + 0.04)
+    }
+    // the stick falls from his hands too (it lay on empty ice, feet from where he let it go)
+    const stick = props.find((q) => q.kind === 'stick')!
+    dropGlove(stick, { x: 5, y: 3.4, z: 1 }, 10, 0)
+    expect(gloveFall(stick, 0)).toMatchObject({ x: 5, y: 3.4, z: 1 })
+    expect(Math.hypot(gloveFall(stick, 2).x - 9, gloveFall(stick, 2).z - 1)).toBeLessThan(2)
+    // let go by the drawn man: from his hand, and on the way he was going
+    const thrown = props.find((q) => q.kind === 'glove')!
+    dropGlove(thrown, { x: 5, y: 4.4, z: 1 }, 10, 0)
+    expect(gloveFall(thrown, 0)).toMatchObject({ x: 5, y: 4.4, z: 1 })
+    expect(Math.abs(gloveFall(thrown, 2).x - 9)).toBeLessThan(1.5)
     expect(fightAt([fight], 99)).toBeNull()
     expect(fightAt([fight], 105)).toBe(fight)
   })

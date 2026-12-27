@@ -219,7 +219,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                 <tr key={r.playerId}>
                   <td>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <PlayerFace faceId={r.faceId !== undefined ? String(r.faceId) : undefined} name={r.name} size={22} />
+                      <PlayerFace faceId={r.faceId} name={r.name} size={22} />
                       <PlayerLink playerId={r.playerId} name={r.name} />
                       {r.archetype && <span className="squad-arch" title={r.archetype.descriptors.join(' · ') || r.archetype.label}>{r.archetype.label}</span>}
                     </span>
@@ -306,7 +306,7 @@ export function DevelopmentScreen(props: { teamId?: string } = {}): JSX.Element 
                   <td className="num muted">{r.orgRank ?? '—'}</td>
                   <td>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <PlayerFace faceId={r.faceId !== undefined ? String(r.faceId) : undefined} name={r.name} size={22} />
+                      <PlayerFace faceId={r.faceId} name={r.name} size={22} />
                       <PlayerLink playerId={r.playerId} name={r.name} />
                       {r.archetype && <span className="squad-arch" title={r.archetype.descriptors.join(' · ') || r.archetype.label}>{r.archetype.label}</span>}
                     </span>

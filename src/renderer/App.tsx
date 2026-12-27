@@ -3,7 +3,7 @@ import { motion, MotionConfig } from 'framer-motion'
 import { SimClient } from '../worker/client'
 import { withModSkinTones } from './lib/skinTones'
 import type { CalendarView, DashboardView, PostgameReceiptView, TeamInfo, WatchedGame, WorkerResponse } from '../worker/protocol'
-import { receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
+import { freshMail, receiptWorthAStop, shouldHoldOverlay } from '@renderer/lib/cadence'
 import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engine/career/beatGates'
 import { syncCardCollection } from './lib/cardCollection'
 import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@renderer/lib/ironman'
@@ -11,6 +11,8 @@ import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, sav
 import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, readFacePoolIndex, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { RosterEditorScreen } from './screens/RosterEditorScreen'
+import { UniformEditorScreen } from './screens/UniformEditorScreen'
+import { loadUniforms } from './lib/uniforms'
 import { LeagueRulesScreen } from './screens/LeagueRulesScreen'
 import { canSetGames, type CareerRules } from '@data/careerRules'
 import { RosterEdit } from '@data/rosterEdit'
@@ -43,6 +45,7 @@ import { Notice } from './components/ui'
 import { SimContext, useClient, useScreenData } from './hooks/useSim'
 import { DashboardScreen } from './screens/DashboardScreen'
 import { InboxScreen } from './screens/InboxScreen'
+import { PhoneScreen } from './screens/PhoneScreen'
 import { MatchCenterScreen } from './screens/MatchCenterScreen'
 import { PlayerProfileScreen } from './screens/PlayerProfileScreen'
 import { CalendarScreen } from './screens/CalendarScreen'
@@ -92,28 +95,40 @@ import { music } from './lib/musicPlayer'
 import { TitleScreen, type ResumeInfo } from './screens/TitleScreen'
 import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen } from './screens/ClubPickerScreen'
+import { FantasyDraftScreen } from './screens/FantasyDraftScreen'
+import type { FantasyDraftView, FantasySettings } from '@engine/league/fantasyDraft'
+import { dropKeptDraft, keepDraft, readKeptDraft, resumeOf, type KeptDraft } from './lib/draftKeep'
 import { SaveManager, newSaveSlot } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
 import { HighlightsHost } from './components/playback/HighlightPlayer'
 import { useMyReplays } from './lib/replays'
 import { ClubCrest, MenuLoading, MenuSettingsFrame } from './components/MenuKit'
 import { WrappedHost } from './components/WrappedOverlay'
+import { CupNightHost } from './components/CupNightHost'
 import { ChoiceDialogHost, askChoice } from './components/ChoiceDialog'
 import { EncyclopediaScreen } from './screens/EncyclopediaScreen'
 import { useA11y } from './lib/accessibility'
 import { useShortcuts } from './hooks/useShortcuts'
 import { ShortcutOverlay } from './components/ShortcutOverlay'
 import { setReportSource } from './lib/bugReport'
+import { reportCrash, setCrashScreen } from './lib/crashReport'
 import { YearbookScreen } from './screens/YearbookScreen'
 import { viewerProbeEnabled } from '@render3d/viewerProbe'
 import { OfficeHub } from './components/OfficeHub'
+import { loadArenaArt } from '@render3d/arenaArt'
 import { PackOpeningHost } from './components/cards/PackOpening'
 import { CardsScreen } from './screens/CardsScreen'
-import { officeArtStatus, officeUnavailableNote, type OfficeArtStatus } from './lib/officeArt'
+import { officeArtStatus, officeUnavailableNote, loadOfficeArt, type OfficeArtStatus } from './lib/officeArt'
 import { t, useLanguage } from './i18n'
+import { preloadMatchModels } from '@render3d'
+import { CREATED } from '@render3d/opening'
+import { beginPicture, dropPicture, noteWatched } from './lib/earlyPicture'
+import type { WatchMode as PlayMode } from '../render2d/playbackDirector'
+import { ENGINE_SHARE, MatchLoading, openingFromContext, openingFromDashboard, type OpeningFacts } from './components/broadcast/MatchLoading'
+import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 
 /** The pre-career flow (F6): title → new career → club picker → the game. */
-type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'rules' | 'shell'
+type AppPhase = 'title' | 'setup' | 'picking' | 'settings' | 'mods' | 'editor' | 'uniforms' | 'rules' | 'fantasy' | 'shell'
 
 /** The front end's loading card stays up at least this long, so a fast hop
  *  reads as a beat (the contract going through) rather than a flicker. */
@@ -141,6 +156,14 @@ function writeWatchMode(v: WatchMode): void {
  * and calendar actions to every screen.
  */
 export function App(): JSX.Element {
+  // the office's files (35 MB) come off the disk while the title screen is up, not after the GM opens the door
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void loadArenaArt().catch(() => undefined)
+      void loadOfficeArt().then((a) => Promise.all([a?.lightFiles?.('day'), a?.lightFiles?.('evening')])).catch(() => undefined)
+    }, 700)
+    return () => clearTimeout(t)
+  }, [])
   // Language is an app setting; reading it here re-renders the whole tree when
   // Settings switches it, so the change applies without a restart.
   const uiLang = useLanguage()
@@ -173,6 +196,10 @@ export function App(): JSX.Element {
   const [editorBack, setEditorBack] = useState<'title' | 'setup'>('title')
   /** The league rules the next career starts with ({} = the real ones). */
   const [rules, setRules] = useState<CareerRules>({})
+  /** Open the next career with a fantasy draft, on these settings (null = the clubs keep their players). */
+  const [fantasy, setFantasy] = useState<FantasySettings | null>(null)
+  const [draftRoom, setDraftRoom] = useState<{ team: TeamInfo; first: FantasyDraftView; opts?: { boardCanFire: boolean; ironman: boolean } } | null>(null)
+  const [kept, setKept] = useState<KeptDraft | null>(() => readKeptDraft())
   // First-season mentor (docs/MENTOR.md): chosen on the contract screen, default on.
   const [mentor, setMentor] = useState(true)
 
@@ -199,13 +226,16 @@ export function App(): JSX.Element {
     void music.start()
   }, [phase])
 
+  // The crash log names the screen; inside a career the Shell does it.
+  useEffect(() => { if (phase !== 'shell') setCrashScreen(phase) }, [phase])
+
   // New game prose (inbox, news, reports) is written in the UI language from the next line on.
   useEffect(() => {
     if (client) void client.setLanguage(uiLang)
   }, [client, uiLang])
 
   useEffect(() => {
-    const c = new SimClient()
+    const c = new SimClient(undefined, (crash) => reportCrash('worker', crash))
     setClient(c)
     void c.version().then((res) => {
       if (res.type === 'version') setEngine(res.engine)
@@ -214,6 +244,7 @@ export function App(): JSX.Element {
     void readFacePoolIndex().then((index) => { if (index) void c.setFacePool(index) })
     // Discover available mods (non-blocking; silently empty on browser/no-mod)
     void listMods().then((mods) => setAvailableMods(mods))
+    void loadUniforms()
     // Read the saves so the title screen can offer Continue (a dev reload or a
     // restart drops you back into your game, not a blank new one) and so Load
     // has a list to show.
@@ -229,39 +260,41 @@ export function App(): JSX.Element {
 
   /** The Mods screen changed what runs: re-read the database list, drop a pick that is gone. */
   const refreshMods = (): void => {
+    void loadUniforms()
     void listMods().then((mods) => {
       setAvailableMods(mods)
       setSelectedModId((id) => (id && !mods.some((m) => m.id === id) ? '' : id))
     })
   }
 
-  const createLeague = async (): Promise<void> => {
-    if (!client || busy) return
+  /** Build the league the career starts from and hand back its clubs; null when it could not be (the reason is said). */
+  const buildLeague = async (modId: string, seed: number): Promise<TeamInfo[] | null> => {
+    if (!client || busy) return null
     setBusy(true)
-    setLoading(selectedModId
+    setLoading(modId
       ? { title: t('loading.modTitle'), detail: t('loading.modDetail') }
       : { title: t('loading.buildTitle'), detail: t('loading.buildDetail') })
     // The career remembers its mods (database + faces/kits running now); every save carries the list.
-    setCareerMods(modsForNewCareer(await runningMods(), selectedModId))
+    setCareerMods(modsForNewCareer(await runningMods(), modId))
     let res
-    if (selectedModId) {
+    if (modId) {
       // Load the real-roster mod database then send it to the worker.
-      const modData = await readModDatabase(selectedModId)
+      const modData = await readModDatabase(modId)
       if (!modData) {
-        toast(`Failed to load mod "${selectedModId}"`, 'error')
+        toast(`Failed to load mod "${modId}"`, 'error')
         setBusy(false)
         setLoading(null)
-        return
+        return null
       }
       // An edited league can be saved half-finished. It is refused here, with a count, not halfway into a season.
-      if (availableMods.find((m) => m.id === selectedModId)?.edited) {
+      if (availableMods.find((m) => m.id === modId)?.edited) {
         let bad = 1
         try { bad = new RosterEdit(modData as ModDatabase).issues().filter((i) => i.level === 'error').length } catch { /* unreadable counts as one */ }
         if (bad > 0) {
           toast(t('setup.broken', { count: bad }), 'error')
           setBusy(false)
           setLoading(null)
-          return
+          return null
         }
       }
       ;[res] = await Promise.all([client.newLeagueFromMod(modData, seed), beat()])
@@ -270,16 +303,57 @@ export function App(): JSX.Element {
     }
     setBusy(false)
     setLoading(null)
-    if (res.type === 'teamList') {
-      if (rules.games !== undefined && !canSetGames(res.teams)) {
+    if (res.type === 'error') toast(res.message, 'error')
+    return res.type === 'teamList' ? [...res.teams].sort((a, b) => b.strength - a.strength) : null
+  }
+
+  const createLeague = async (): Promise<void> => {
+    const list = await buildLeague(selectedModId, seed)
+    if (list) {
+      let clubs = list
+      if ((rules.games !== undefined || rules.tiers !== undefined) && !canSetGames(list)) {
         toast(t('setup.gamesDropped'))
-        setRules(({ games: _games, ...rest }) => rest)
+        setRules(({ games: _games, tiers: _tiers, ...rest }) => rest)
+      } else if (rules.tiers !== undefined && !fantasy && client) {
+        // The picker shows who starts in which division; after a fantasy draft that is not known yet.
+        const res = await client.previewRules(rules)
+        if (res.type === 'teamList') clubs = [...res.teams].sort((a, b) => b.strength - a.strength)
       }
-      setTeams([...res.teams].sort((a, b) => b.strength - a.strength))
+      setTeams(clubs)
       setPhase('picking')
-    } else if (res.type === 'error') {
-      toast(res.message, 'error')
     }
+  }
+
+  /** Take up the draft that was left: the same league from the same seed, played back to the same pick. */
+  const resumeDraft = async (d: KeptDraft): Promise<void> => {
+    if (!client) return
+    const list = await buildLeague(d.modId, d.seed)
+    const team = list?.find((x) => x.teamId === d.team.teamId)
+    if (!list || !team) return
+    setBusy(true)
+    setLoading({ title: t('fd.loading'), detail: t('fd.loadingDetail'), team: { name: team.name, abbr: team.abbreviation, colors: team.colors } })
+    const [res] = await Promise.all([client.fantasyStart(d.team.teamId, d.settings, d.rules, d.resume), beat()])
+    setBusy(false)
+    setLoading(null)
+    if (res.type !== 'fantasyDraft') {
+      if (res.type === 'error' && await askChoice({ title: t('fd.lostTitle'), body: t('fd.lostBody'), confirmLabel: t('fd.lostDrop'), cancelLabel: t('fd.lostKeep') })) { dropKeptDraft(); setKept(null) }
+      return
+    }
+    setSeed(d.seed)
+    setSelectedModId(d.modId)
+    setRules(d.rules)
+    setFantasy(d.settings)
+    setMentor(d.mentor)
+    setTeams(list)
+    setDraftRoom({ team, first: res.draft, ...(d.opts ? { opts: d.opts } : {}) })
+    setPhase('fantasy')
+  }
+  const keepStep = (v: FantasyDraftView): void => {
+    if (!draftRoom || !fantasy || (v.picks.length === 0 && v.queue.length === 0)) return
+    const { team, first, opts } = draftRoom
+    const d: KeptDraft = { v: 1, seed, modId: selectedModId, team: { teamId: team.teamId, name: team.name, abbreviation: team.abbreviation, colors: team.colors }, settings: v.settings, rules, ...(opts ? { opts } : {}), mentor, resume: resumeOf(v, first.pool ?? '') }
+    keepDraft(d)
+    setKept(d)
   }
 
   /** Open a save from disk — Continue on the title screen, or any row in the
@@ -318,15 +392,27 @@ export function App(): JSX.Element {
     }
   }
 
-  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }): Promise<void> => {
+  const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }, drafted = false): Promise<void> => {
     if (!client || busy) return
+    if (fantasy && !drafted && kept && !(await askChoice({ title: t('fd.replaceTitle'), body: t('fd.replaceBody', { team: kept.team.name }), confirmLabel: t('fd.replace'), cancelLabel: t('common.back') }))) return
     setBusy(true)
+    if (fantasy && !drafted) {
+      setLoading({ title: t('fd.loading'), detail: t('fd.loadingDetail'), team: { name: team.name, abbr: team.abbreviation, colors: team.colors } })
+      const [res] = await Promise.all([client.fantasyStart(team.teamId, fantasy, rules), beat()])
+      setBusy(false)
+      setLoading(null)
+      if (res.type === 'fantasyDraft') {
+        setDraftRoom({ team, first: res.draft, ...(opts ? { opts } : {}) })
+        setPhase('fantasy')
+      } else if (res.type === 'error') toast(res.message, 'error')
+      return
+    }
     setLoading({
       title: t('loading.welcome', { team: team.name }),
       detail: t('loading.welcomeDetail'),
       team: { name: team.name, abbr: team.abbreviation, colors: team.colors },
     })
-    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}), ...(Object.keys(rules).length > 0 ? { rules } : {}) }), beat()])
+    const [res] = await Promise.all([client.startCareer(team.teamId, 'offseason', { mentor, ...(drafted ? { fantasy: true } : {}), ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}), ...(opts?.ironman ? { ironmanId: newIronmanId() } : {}), ...(Object.keys(rules).length > 0 ? { rules } : {}) }), beat()])
     setBusy(false)
     setLoading(null)
     if (res.type === 'error') {
@@ -336,6 +422,7 @@ export function App(): JSX.Element {
     // Call ids are per-career counters that restart at zero, so a seen-set left
     // over from the last career would silently swallow this one's phone calls.
     resetPhoneSeen()
+    if (drafted) { dropKeptDraft(); setKept(null) }
     setUserTeam(team)
     setPhase('shell')
   }
@@ -347,6 +434,7 @@ export function App(): JSX.Element {
           {phase === 'title' && (
             <TitleScreen
               resume={resumeInfo}
+              openDraft={kept ? { team: kept.team.name, sub: t('title.draftSub', { team: kept.team.name, made: kept.resume.mine.length, rounds: kept.settings.rounds }), onResume: () => void resumeDraft(kept) } : null}
               saveCount={saves.length}
               savesLoading={!savesRead}
               busy={busy}
@@ -380,12 +468,26 @@ export function App(): JSX.Element {
               onEditRosters={() => { setEditorBack('setup'); setPhase('editor') }}
               rules={rules}
               onRules={() => setPhase('rules')}
+              fantasy={fantasy !== null}
+            />
+          )}
+          {phase === 'fantasy' && draftRoom && (
+            <FantasyDraftScreen
+              client={client}
+              team={draftRoom.team}
+              first={draftRoom.first}
+              busy={busy}
+              onDone={() => void pickTeam(draftRoom.team, draftRoom.opts, true)}
+              onStep={keepStep}
+              onBack={(left) => { setDraftRoom(null); if (left) toast(t('fd.kept')); setPhase(left ? 'title' : 'picking') }}
             />
           )}
           {phase === 'rules' && (
             <LeagueRulesScreen
               rules={rules}
               setRules={setRules}
+              fantasy={fantasy}
+              setFantasy={setFantasy}
               canSetGames={!selectedModId || availableMods.find((m) => m.id === selectedModId)?.teamCount === 32}
               onBack={() => setPhase('setup')}
             />
@@ -405,8 +507,10 @@ export function App(): JSX.Element {
               onBack={() => setPhase(modsBack)}
               backLabel={modsBack === 'setup' ? t('common.back') : t('common.mainMenu')}
               onChanged={refreshMods}
+              onUniforms={() => setPhase('uniforms')}
             />
           )}
+          {phase === 'uniforms' && <UniformEditorScreen backLabel={t('mods.title')} onBack={() => setPhase('mods')} />}
           {phase !== 'shell' && <ChoiceDialogHost />}
           {phase === 'picking' && (
             <ClubPickerScreen
@@ -414,6 +518,8 @@ export function App(): JSX.Element {
               busy={busy}
               mentor={mentor}
               setMentor={setMentor}
+              fantasy={fantasy !== null}
+              divisions={rules.tiers !== undefined}
               onPick={(t, o) => void pickTeam(t, o)}
               onBack={() => setPhase('setup')}
             />
@@ -463,8 +569,6 @@ async function clubInCareer(client: SimClient, fallbackName: string): Promise<Te
 function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const a11yMotion = useA11y().reducedMotion
   const client = useClient()
-  // Achievements: toast new unlocks after anything moves the career, and keep the install's record current.
-  useAchievementAnnouncer(client)
   const teamTheme = useGlobalTeamTheme(props.team.teamId)
   const themeMode = useUiStore((s) => s.themeMode)
   const baseTheme = themeMode === 'team' ? teamTheme : THEME_PRESETS[themeMode]
@@ -520,6 +624,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   )
 
   const [watched, setWatched] = useState<WatchedGame | null>(null)
+  const dashboardRef = useRef<DashboardView | null>(null)
+  /** The game on its way to the screen: what the loading screen says, and how far the engine is. */
+  const [opening, setOpening] = useState<{ facts: OpeningFacts; share: number; context?: BroadcastContext; picture?: number; onIce?: boolean; mode?: PlayMode } | null>(null)
+  // Achievements: toast new unlocks after anything moves the career, and keep the install's record current. Not while a game
+  // is opened or watched: it is already decided, and the toast would give the result away.
+  useAchievementAnnouncer(client, !!watched || !!opening)
   /** Where closing the match viewer lands (null = the dashboard). */
   const viewerReturnRef = useRef<'worldInternational' | null>(null)
   // The soundtrack plays between games; a watched game has its own sound and holds it.
@@ -532,6 +642,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // GameEvent stream: 'rink' = the 2D/3D viewer, 'sim' = the live gamecast
   // (play-by-play + a box score filling in). The choice sticks between games.
   const [watchMode, setWatchMode] = useState<WatchMode>(readWatchMode)
+  const watchModeRef = useRef(watchMode)
+  watchModeRef.current = watchMode
   // Where the Sim view had got to when the GM switched to the ice: the ice
   // picks the SAME game up at that moment instead of restarting at 20:00.
   const [iceStart, setIceStart] = useState<{ game: WatchedGame; absT: number } | null>(null)
@@ -564,12 +676,17 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
   /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
-   * away. `officeMounted` keeps the room warm for a minute after it is closed (no reload on a quick
+   * away. `officeMounted` keeps the room warm for three minutes after it is closed (no reload on a quick
    * return); `officePhone` releases the call overlay when the GM picks up in the office. */
   const [officeStatus, setOfficeStatus] = useState<OfficeArtStatus | null>(null)
   const [officeOpen, setOfficeOpen] = useState(false)
+  // Set while drawing, not after: a screen that fails to draw at all is still the one the crash log names.
+  setCrashScreen(watched ? 'match' : officeOpen ? 'office' : nav.screen)
   const [officeMounted, setOfficeMounted] = useState(false)
   const [officePhone, setOfficePhone] = useState(false)
+  /** Memory enough to keep the room standing between visits, and to make it before the first (not on a Deck). */
+  const [roomy] = useState(() => ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8 && !(window as unknown as { hockey?: { deck?: () => boolean } }).hockey?.deck?.())
+  const quiet = !watched && !opening && !processing && !busy && !simRun?.running
   const officeTimer = useRef<number | null>(null)
   useEffect(() => { void officeArtStatus().then(setOfficeStatus) }, [])
   const openOffice = useCallback((): void => {
@@ -586,8 +703,10 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     setOfficeOpen(false)
     setOfficePhone(false)
     if (officeTimer.current !== null) clearTimeout(officeTimer.current)
-    officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 60_000)
-  }, [])
+    if (!roomy) officeTimer.current = window.setTimeout(() => { officeTimer.current = null; setOfficeMounted(false) }, 180_000)
+  }, [roomy])
+  // a game takes the graphics card for itself: the closed room is let go at once
+  useEffect(() => { if ((watched || opening) && !officeOpen) setOfficeMounted(false) }, [watched, opening, officeOpen])
 
   // The shell-level dashboard fetch feeds the top nav; it refetches on every
   // refresh bump like any screen. Errors here are non-fatal.
@@ -595,6 +714,15 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
     () => client.getDashboard(),
     (r) => (r.type === 'dashboard' ? r.dashboard : null)
   )
+  const officeInReach = officeStatus === 'ready' && !!dashboard
+  // and the room itself is made while the GM reads: hidden, a step at a time, whenever the game has nothing to do
+  const officeWarms = officeInReach && roomy && quiet && !officeMounted
+  useEffect(() => {
+    if (!officeWarms) return
+    const t = window.setTimeout(() => setOfficeMounted(true), 800)
+    return () => clearTimeout(t)
+  }, [officeWarms])
+  dashboardRef.current = dashboard ?? null
 
   // Press conferences (docs/MEDIA-BEAT.md): the modal polls the engine itself;
   // Staff > Delegation turns it off, and an unanswered presser lapses quietly.
@@ -783,7 +911,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       const receiptRaw = recR && recR.type === 'postgameReceipt' ? recR.receipt : null
       const receipt = receiptRaw && dash && receiptRaw.day === dash.day ? receiptRaw : null
       if (receipt) pregameShownRef.current = null
-      const incoming = (inbox?.items ?? []).filter((i) => !beforeIds.has(i.id))
+      const incoming = freshMail(inbox?.items ?? [], beforeIds)
       // PHASE 0: a real moment that ARRIVED on this advance (deadline day, a
       // convened meeting, the boardroom, a trade offer worth your time) opens
       // itself — the scene replaces the overlay. No signpost, no extra press.
@@ -964,8 +1092,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           const list = men.map((m) => `${m.name} (${m.position}, ${m.age}): qualify at $${(m.qualifyingOffer / 1e6).toFixed(2)}M`).join('\n')
           void askChoice({
             title: men.length === 1 ? 'One RFA with no decision' : `${men.length} RFAs with no decision`,
-            body: `${list}\nNo tender by tonight and ${men.length === 1 ? 'he walks' : 'they walk'} at noon on July 1, unrestricted, and the club gets nothing.`,
-            confirmLabel: 'Go to July 1',
+            body: `${list}\nWithout a tender, ${men.length === 1 ? 'he walks' : 'they walk'} at noon on July 1, unrestricted, and the club gets nothing.`,
+            confirmLabel: 'Let them go',
             cancelLabel: 'Back to the list',
           }).then((ok) => {
             if (!ok) { navigate('offseason'); return }
@@ -1111,16 +1239,34 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
       watchNext: (mode?: WatchMode) => {
         void (async () => {
           if (mode) { setWatchMode(mode); writeWatchMode(mode) }
-          const res = await run(() => client.watch())
-          if (res && res.type === 'watch') {
-            if (res.game) setWatched(await withModSkinTones(res.game))
-            else toast('No user fixture next — simmed the day')
+          // The loading screen is up before the engine starts; its last part is the 3D match's own (MatchViewer).
+          const onIce = (mode ?? watchModeRef.current) === 'rink'
+          const in3d = onIce && localStorage.getItem('hockeyMatchRenderer') !== '2d'
+          noteWatched(onIce)
+          if (!busyRef.current) {
+            setOpening({ facts: openingFromDashboard(dashboardRef.current), share: 0, onIce })
+            if (in3d) preloadMatchModels()
           }
+          const part = onIce ? ENGINE_SHARE : 1
+          let begun = false
+          const res = await run(() => client.watch((o) => {
+            setOpening((was) => was && { ...was, share: o.share * part, ...(o.context ? { context: o.context, facts: openingFromContext(o.context) } : {}) })
+            // The clubs are known and the game is not played yet: the arena, the sweaters and the programs start now, beside it.
+            if (!in3d || begun || !o.clubs) return
+            begun = true
+            beginPicture(o.clubs, (share) => setOpening((was) => was && { ...was, picture: share * CREATED }))
+          }))
+          if (res && res.type === 'watch' && res.game) { setWatched(await withModSkinTones(res.game)); return }
+          dropPicture()
+          setOpening(null)
+          if (res) toast('No user fixture next — simmed the day')
         })()
       },
       watchIntl: (fixtureId: number) => {
         void (async () => {
+          if (!busyRef.current) setOpening({ facts: { where: '' }, share: 0 })
           const res = await run(() => client.watchIntlGame(fixtureId))
+          if (!(res && res.type === 'watch' && res.game)) setOpening(null)
           if (res && res.type === 'watch') {
             if (res.game) { viewerReturnRef.current = 'worldInternational'; setWatched(await withModSkinTones(res.game)) }
             else toast(t('intl.watchUnavailable'))
@@ -1187,6 +1333,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
 
   const closeViewer = useCallback(() => {
     setWatched(null)
+    setOpening(null)
+    dropPicture()
     // A watched international game hands back to the tournament page.
     setNav({ screen: viewerReturnRef.current ?? 'dashboard', params: {} })
     viewerReturnRef.current = null
@@ -1348,6 +1496,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         <TeamColorsProvider>
         <FaceClubsProvider>
         {keysOpen && <ShortcutOverlay screen={watched ? 'match' : nav.screen} onClose={() => setKeysOpen(false)} />}
+        {opening && !watched && <MatchLoading facts={opening.facts} share={opening.share + (1 - ENGINE_SHARE) * (opening.picture ?? 0)} step="game"
+          {...(opening.onIce ? { mode: opening.mode ?? null, onMode: (mode) => setOpening((was) => was && { ...was, mode }) } : {})} />}
         {watched ? (
           <div className="match-fullbleed" style={appTheme}>
             {watchMode === 'sim' ? (
@@ -1357,7 +1507,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 onWatchOnIce={(absT) => { setIceStart({ game: watched, absT }); setWatchMode('rink'); writeWatchMode('rink') }}
               />
             ) : (
-              <MatchViewer game={watched} onClose={closeViewer}
+              <MatchViewer game={watched} onClose={closeViewer} {...(opening ? { openingFrom: ENGINE_SHARE, openingContext: opening.context, pickedMode: opening.mode ?? null } : {})}
                 startAtAbsT={iceStart?.game === watched ? iceStart.absT : 0} />
             )}
           </div>
@@ -1384,6 +1534,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
                 <PhoneCallOverlay
                   hold={overlayHold || interruptOwner === 'presser' || textsLive || (officeOpen && !officePhone)}
                   onLive={setPhoneLive}
+                  floating={officeOpen}
                   onDone={(acted) => { setOfficePhone(false); if (acted) closeOffice() }}
                 />
                 {/* MEDIA-BEAT: pressers are back — rare (≤1 per 12 days), about
@@ -1431,7 +1582,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         {officeMounted && !watched && (
           <OfficeBoundary onError={() => { toast('The office hit a problem — back at the desk.', 'error'); setOfficeOpen(false); setOfficeMounted(false) }}>
             <OfficeHub
+              key={dashboard?.userTeam.teamId ?? ''}
               active={officeOpen}
+              quiet={quiet}
               dashboard={dashboard}
               onClose={closeOffice}
               onNavigate={navigate}
@@ -1444,6 +1597,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         <PackOpeningHost />
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
+        {/* The night the Cup was won (or lost), once, when the final was not watched to its end in 3D; then the mail about it. */}
+        <CupNightHost suppressed={!!watched || !!processing} theme={appTheme} onDone={(mail) => navigate('inbox', mail ? { newsId: mail } : undefined)} />
         <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
         {savesOpen && (
           <SaveManager
@@ -1491,7 +1646,9 @@ class OfficeBoundary extends Component<{ onError: () => void; children: ReactNod
     return { failed: true }
   }
 
-  override componentDidCatch(): void {
+  override componentDidCatch(error: Error): void {
+    setCrashScreen('office')
+    reportCrash('window', error)
     this.props.onError()
   }
 
@@ -1524,6 +1681,11 @@ class ScreenBoundary extends Component<
   ): { error: Error | null; lastScreen: ScreenId } | null {
     if (props.screen !== state.lastScreen) return { error: null, lastScreen: props.screen }
     return null
+  }
+
+  override componentDidCatch(error: Error): void {
+    setCrashScreen(this.props.screen)
+    reportCrash('window', error)
   }
 
   override render(): ReactNode {
@@ -1664,6 +1826,8 @@ function ScreenRouter(props: { screen: ScreenId; params: NavParams }): JSX.Eleme
       return <CombineScreen />
     case 'gmCareer':
       return <GMCareerScreen />
+    case 'phone':
+      return <PhoneScreen />
     case 'cards':
       return <CardsScreen />
     case 'mediaCircuit':

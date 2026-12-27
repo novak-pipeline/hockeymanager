@@ -362,6 +362,17 @@ describe('assistant read', () => {
     expect(read.suggestion.length).toBeGreaterThan(20)
   })
 
+  it('never calls it an even game when the score says otherwise', () => {
+    const quiet = { shots: 10, xg: 1, giveaways: 0, takeaways: 0, faceoffs: 0, powerPlays: 0, hits: 0, blocks: 0 }
+    for (const [home, away] of [[1, 3], [4, 1]] as const) {
+      const game = { ...st, home: { ...st.home, goals: home }, away: { ...st.away, goals: away } }
+      for (const seed of ['a', 'b', 'c', 'd', 'e']) {
+        const read = assistantRead({ game, us: team(quiet), them: team(quiet), userSide: 'home', ratings: [], scope: 'period', period: 1, seed })
+        expect(read.working).not.toMatch(/even game|either way/)
+      }
+    }
+  })
+
   it('a dead-air line for the game so far', () => {
     const line = assistantLiveLine({ game: st, us: st.home, them: st.away, userSide: 'home', ratings: rateMatch(st), scope: 'game', period: 3, seed: 's' })
     expect(line.length).toBeGreaterThan(10)

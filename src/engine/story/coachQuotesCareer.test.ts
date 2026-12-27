@@ -93,9 +93,8 @@ describe('coach quotes — career integration', () => {
       if (career.getInbox().items.some((n) => n.speaker !== undefined)) break
     }
 
-    const snap = career.exportSnapshot('test')
-    const data2 = generateLeague({ seed })
-    const restored = Career.fromSnapshot(snap, data2)
+    const snap = career.exportSnapshot('test', '2026-06-14')
+    const restored = Career.fromSnapshot(snap)
     const inbox = restored.getInbox()
 
     // Every coach-quote item from the original should be in the restored inbox too

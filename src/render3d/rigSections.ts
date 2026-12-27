@@ -1,6 +1,7 @@
 /** Index complete triangles by their strongest skin influence. Keep the original buffers and UV groups. */
 import { BufferAttribute, BufferGeometry, DoubleSide, Material, Vector3 } from 'three'
 import type { AthleteRig } from './athlete'
+import type { DetailLevels } from './detail'
 
 const firstPerson = new WeakMap<BufferGeometry,BufferGeometry>()
 
@@ -12,7 +13,9 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
   for (const [key,value] of Object.entries(source.attributes)) geo.setAttribute(key,value)
   const index: number[] = []
   const joints = source.getAttribute('skinIndex'), weights = source.getAttribute('skinWeight')
-  const names = r.mesh.skeleton.bones.map(b=>b.name)
+  // (the whole bought skater hangs on bones of his own, which come after ours: follow.ts)
+  const his = (r.mesh.skeleton as { follow?: { names: string[] } }).follow?.names ?? []
+  const names = [...r.mesh.skeleton.bones.map(b=>b.name), ...his]
   // Keep a border of complete faces around the shoulder seam. The interpolated
   // arm influence defines the visible edge, even on a coarse elbow mesh.
   const arm = eyes ? new Float32Array(joints.count) : null
@@ -20,20 +23,23 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
     for (let i=0;i<arm.length;i++) {
       for (let j=0;j<4;j++) {
         const name = names[joints.getComponent(i,j)] ?? ''
-        if (/^(cloth_fore|upperarm|uptwist|forearm|foretwist|hand|stick)/.test(name)) arm[i] = arm[i]! + weights.getComponent(i,j)
+        if (/^(cloth_fore|upperarm|uptwist|forearm|foretwist|hand|stick)|(Arm|Hand|Index|Middle|Ring|Little|Thumb)/.test(name)) arm[i] = arm[i]! + weights.getComponent(i,j)
       }
     }
     geo.setAttribute('armWeight',new BufferAttribute(arm,1))
   }
   const groups = source.groups.length ? source.groups : [{start:0,count:source.index?.count ?? joints.count,materialIndex:0}]
-  for (const group of groups) {
+  const levels = source.userData.levels as DetailLevels | undefined, kept: DetailLevels = []
+  const runs = levels ? levels.flatMap((l,level) => l.flatMap((r,materialIndex) => r ? [{...r,materialIndex,level}] : [])) : groups.map(g => ({...g,level:0}))
+  for (const group of runs) {
     const start = index.length
     const keep = (i: number) => {
       let k = 0
       for (let j=1;j<4;j++) if (weights.getComponent(i,j)>weights.getComponent(i,k)) k=j
       const name = names[joints.getComponent(i,k)] ?? ''
-      if (eyes) return /^(thigh|shin|foot)/.test(name)
+      if (eyes) return /^(thigh|shin|foot)|Leg|Foot|Toes/.test(name)
       // The owner's separate gear group also has glove cuffs bound to the lower arm.
+      if (his.length) return group.materialIndex !== 1 || !/Arm|Hand|Index|Middle|Ring|Little|Thumb/.test(name)
       return !name.startsWith('hand') && !(group.materialIndex===1 && /^fore/.test(name))
     }
     for (let i=group.start;i<group.start+group.count;i+=3) {
@@ -42,7 +48,14 @@ export function rigSection(r: AthleteRig, eyes: boolean) {
       const c = source.index?.getX(i+2) ?? i+2
       if ((arm && Math.max(arm[a]!,arm[b]!,arm[c]!) >= .56) || +keep(a)+ +keep(b)+ +keep(c)>=2) index.push(a,b,c)
     }
-    geo.addGroup(start,index.length-start,group.materialIndex)
+    if (!group.level) geo.addGroup(start,index.length-start,group.materialIndex)
+    ;(kept[group.level] ??= [])[group.materialIndex ?? 0] = {start,count:index.length-start}
+  }
+  // (his lighter versions, cut the same way: detail.ts)
+  if (levels) {
+    const full = kept[0]!.reduce((m,r) => r ? Math.max(m,r.start+r.count) : m,0)
+    Object.assign(geo.userData,{levels:kept,full})
+    geo.setDrawRange(0,full)
   }
   geo.setIndex(index)
   if (eyes) {

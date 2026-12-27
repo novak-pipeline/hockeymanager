@@ -16,7 +16,7 @@ import type {
   SeasonStats
 } from '@domain'
 import { asPlayerId } from '@domain'
-import type { PlayerRole } from '@domain'
+import type { PlayerRole, TeamTactics } from '@domain'
 import { computeComposites } from '@engine/ratings/composites'
 import {
   classifyArchetype,
@@ -28,7 +28,7 @@ import {
   styleFromTactics,
   ARCHETYPE_META
 } from './archetypes'
-import type { Archetype, TeamTactics } from './archetypes'
+import type { Archetype } from './archetypes'
 
 /* ───────────────────────── helpers ───────────────────────── */
 
@@ -588,7 +588,7 @@ describe('styleMatch', () => {
       makePlayer('C', 'playmaker', { physical: { speed: 80 }, technical: { passing: 88 } }),
       makePlayer('W', 'sniper', { physical: { speed: 80 }, technical: { wristShot: 85 } }),
       makePlayer('D', 'offensiveD', { physical: { speed: 74 } }),
-      makePlayer('D', 'puckMover', { physical: { speed: 76 } })
+      makePlayer('D', 'offensiveD', { physical: { speed: 76 } })
     ]
     const tactics = makeTactics({
       forecheck: 'trap',

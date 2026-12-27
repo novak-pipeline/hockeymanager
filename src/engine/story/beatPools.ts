@@ -503,9 +503,9 @@ export const MB_A: ContentVariant[] = [
   /* playoffs: {rank} {gap} {left} {nick} */
   { id: 'a.po.in.a', conditions: { topic: 'playoffs', verdict: 'in' }, text: `Yes. They are {gap} clear of the cut line with {left} to play. Things can go wrong, but I would bet on it.` },
   { id: 'a.po.in.b', conditions: { topic: 'playoffs', verdict: 'in' }, text: `On current form, yes. {gap} above the line is a cushion, not a lock. Do not book anything yet, but I think so.` },
-  { id: 'a.po.in.c', conditions: { topic: 'playoffs', verdict: 'in' }, text: `I think they are in. {gap} clear with {left} games left is a lot of hockey for a team to collapse in, and this one has not shown that.` },
-  { id: 'a.po.bub.a', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Honestly, coin flip. They are within {gap} of the line either way with {left} to go. The next ten games decide it.` },
-  { id: 'a.po.bub.b', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Bubble team. That is not a knock, that is the standings. {left} games left and nothing is settled.` },
+  { id: 'a.po.in.c', conditions: { topic: 'playoffs', verdict: 'in' }, text: `I think they are in. They are {gap} clear with {left} to play, and nothing they have done says they will fall apart.` },
+  { id: 'a.po.bub.a', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Honestly, coin flip. They are within {gap} of the line either way with {left} to go. The games that are left decide it.` },
+  { id: 'a.po.bub.b', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Bubble team. That is not a knock, that is the standings. They have {left} to play and nothing is settled.` },
   { id: 'a.po.bub.c', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `It will go down to the wire. I lean yes, barely, but I would not argue with anyone who leans the other way.` },
   { id: 'a.po.out.a', conditions: { topic: 'playoffs', verdict: 'out' }, text: `I don't see it. {gap} back with {left} to play means passing several teams, and they have not shown that kind of run.` },
   { id: 'a.po.out.b', conditions: { topic: 'playoffs', verdict: 'out' }, text: `Not this year. {gap} is a big hole. The honest conversation now is about next season.` },
@@ -625,6 +625,15 @@ export const PR_LEDE: ContentVariant[] = [
  * ctx: feature, plus per-feature verdicts. slots per feature in beatDesk.ts.
  */
 export const FT_HEAD: ContentVariant[] = [
+  { id: 'ft.rel.a', conditions: { feature: 'relegated' }, text: `The {nick} are going down` },
+  { id: 'ft.rel.b', conditions: { feature: 'relegated' }, text: `{record}, {place}, and Division Two for the {nick}` },
+  { id: 'ft.rel.c', conditions: { feature: 'relegated' }, text: `How the {nick} lost their place in Division One` },
+  { id: 'ft.pro.a', conditions: { feature: 'promoted' }, text: `The {nick} are a Division One club` },
+  { id: 'ft.pro.b', conditions: { feature: 'promoted' }, text: `Up: the {nick} did it at {record}` },
+  { id: 'ft.pro.c', conditions: { feature: 'promoted' }, text: `Division One is next for the {nick}` },
+  { id: 'ft.sur.a', conditions: { feature: 'survived' }, text: `The {nick} stay up by {gap}` },
+  { id: 'ft.sur.b', conditions: { feature: 'survived' }, text: `{place} is enough: the {nick} are still in Division One` },
+  { id: 'ft.sur.c', conditions: { feature: 'survived' }, text: `Three clubs went down, and the {nick} are not one of them` },
   { id: 'ft.tg.in.a', conditions: { feature: 'thanksgiving', inSpot: true }, text: `The Thanksgiving table: {nick} are in a playoff spot, and history likes that` },
   { id: 'ft.tg.in.b', conditions: { feature: 'thanksgiving', inSpot: true }, text: `{nick} at Thanksgiving: in position, and three of four teams here stay there` },
   { id: 'ft.tg.in.c', conditions: { feature: 'thanksgiving', inSpot: true }, text: `Thanksgiving check: {nick} {rank}, and the odds are on their side` },
@@ -676,6 +685,15 @@ export const FT_HEAD: ContentVariant[] = [
 ]
 
 export const FT_LEDE: ContentVariant[] = [
+  { id: 'ft.rel.l.a', conditions: { feature: 'relegated' }, text: `The {nick} finished {place} with {pts} points. The last place that stays up was {gap} away. Next season's schedule is against Division Two clubs, and a lot of season-ticket holders have a decision to make.` },
+  { id: 'ft.rel.l.b', conditions: { feature: 'relegated' }, text: `It took all winter and it ended tonight. {record} is {place} in Division One, and {place} goes down. {gm} has a summer to build a club that comes straight back.` },
+  { id: 'ft.rel.l.c', conditions: { feature: 'relegated' }, text: `{pts} points. The {nick} needed {gap} more to stay in Division One. People were still in their seats long after the last horn, and nobody was in a hurry to explain it to them.` },
+  { id: 'ft.pro.l.a', conditions: { feature: 'promoted' }, text: `The {nick} finished {place} in Division Two with {pts} points, and next season they play in Division One. The building will be fuller and the nights will be longer.` },
+  { id: 'ft.pro.l.b', conditions: { feature: 'promoted' }, text: `They stayed on the ice for a while afterwards and so did the crowd in its seats. {record}, {place} in Division Two, and up. {gm} now has to find out how much of this roster can play a level higher.` },
+  { id: 'ft.pro.l.c', conditions: { feature: 'promoted' }, text: `{pts} points took the {nick} out of Division Two. Three clubs come down to replace them and the two others going up. The hard schedule starts in October.` },
+  { id: 'ft.sur.l.a', conditions: { feature: 'survived' }, text: `Three clubs went down tonight and the {nick} were not one of them. They finished {place} with {pts} points, {gap} clear of the last three.` },
+  { id: 'ft.sur.l.b', conditions: { feature: 'survived' }, text: `Nobody at this club will hang anything on a wall for {place}. But {pts} points kept the {nick} in Division One with {gap} to spare, and {gm} gets to plan for the same league in the fall.` },
+  { id: 'ft.sur.l.c', conditions: { feature: 'survived' }, text: `It came down to {gap}. The {nick} finished {place} at {record}, and the three clubs under them are in Division Two next season.` },
   { id: 'ft.tg.l.in.a', conditions: { feature: 'thanksgiving', inSpot: true }, text: `Every year someone points it out, so it might as well be me: about three of every four teams in a playoff spot at American Thanksgiving are still in one in April. The {nick} are {rank} today with {pts} points from {gp} games.` },
   { id: 'ft.tg.l.in.b', conditions: { feature: 'thanksgiving', inSpot: true }, text: `Thanksgiving is the standings' first honest checkpoint. Roughly 76 percent of the teams holding a spot now make it. The {nick} are one of them, {rank} with {pts} points.` },
   { id: 'ft.tg.l.in.c', conditions: { feature: 'thanksgiving', inSpot: true }, text: `The {nick} sit {rank} at Thanksgiving, {pts} points in {gp} games. History says that holds three times in four.` },

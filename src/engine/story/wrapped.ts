@@ -26,6 +26,7 @@ import {
   RETIREMENT_POOL, RUN_POOL, SIGNING_POOL, SINCE_POOL, STAT_POOL, UPSET_POOL, WORST_CALL_POOL,
   YOUR_TRADE_POOL, OFF_ICE_POOL,
 } from './wrappedCopy'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /* ────────────────────────── persisted card model ────────────────────────── */
 
@@ -403,6 +404,8 @@ export interface WrappedFacts {
   qualifiers: string[]
   /** Conference of each club (for "missed by N points"). */
   conferenceOf: Record<string, string>
+  /** Promotion and relegation: his club's division this season, and whether it leaves it. */
+  two?: { mine: 'first' | 'second'; move: 'up' | 'down' | null }
   awards: WAward[]
   lines: WLine[]
   /** Your roster at the wrap point. */
@@ -516,15 +519,15 @@ function chip(p: WPlayer): WrappedPlayerChip {
 
 /** The coach you hired, graded. Slots: {coach} {inherited} {final} {hired}. ctx: band. */
 const YOUR_COACH_POOL: ContentVariant[] = [
-  { id: 'wr.yc.g.1', conditions: { band: 'good' }, text: `{coach} beat the roster`, text2: `You hired him in {hired}. The roster projected {inherited}; he finished {final}.` },
-  { id: 'wr.yc.g.2', conditions: { band: 'good' }, text: `Your hire, your win`, text2: `{coach} took a {inherited}-place roster to {final}. That gap is coaching.` },
-  { id: 'wr.yc.g.3', conditions: { band: 'good' }, text: `{coach} got more out of them`, text2: `Projected {inherited}. Finished {final}. The bench earned its money.` },
-  { id: 'wr.yc.m.1', conditions: { band: 'mid' }, text: `{coach} did what the roster said`, text2: `Projected {inherited}, finished {final}. No more, no less.` },
-  { id: 'wr.yc.m.2', conditions: { band: 'mid' }, text: `Your coach, on par`, text2: `{coach} finished {final} with a roster built for {inherited}.` },
-  { id: 'wr.yc.m.3', conditions: { band: 'mid' }, text: `A coach who held serve`, text2: `You hired {coach} in {hired}. The roster said {inherited}; the standings said {final}.` },
-  { id: 'wr.yc.b.1', conditions: { band: 'bad' }, text: `{coach} lost ground`, text2: `A {inherited}-place roster finished {final}. You picked him in {hired}.` },
+  { id: 'wr.yc.g.1', conditions: { band: 'good' }, text: '{coach} got more than the roster had', text2: 'You hired him in {hired}. The roster looked like {inherited} place, and he finished {final}.' },
+  { id: 'wr.yc.g.2', conditions: { band: 'good' }, text: 'You hired the right coach', text2: '{coach} took a roster built for {inherited} and finished {final}.' },
+  { id: 'wr.yc.g.3', conditions: { band: 'good' }, text: `{coach} got more out of them`, text2: 'The roster looked like {inherited} place. They finished {final}.' },
+  { id: 'wr.yc.m.1', conditions: { band: 'mid' }, text: '{coach} finished where he should', text2: 'The roster looked like {inherited} place, and they finished {final}.' },
+  { id: 'wr.yc.m.2', conditions: { band: 'mid' }, text: 'Your coach did his job', text2: `{coach} finished {final} with a roster built for {inherited}.` },
+  { id: 'wr.yc.m.3', conditions: { band: 'mid' }, text: '{coach}: about what you expected', text2: 'You hired him in {hired}. The roster looked like {inherited} place, and they finished {final}.' },
+  { id: 'wr.yc.b.1', conditions: { band: 'bad' }, text: '{coach} finished lower than he should have', text2: 'The roster was built for {inherited} and finished {final}. You hired him in {hired}.' },
   { id: 'wr.yc.b.2', conditions: { band: 'bad' }, text: `The hire that didn't work`, text2: `{coach} had a roster built for {inherited} and finished {final}.` },
-  { id: 'wr.yc.b.3', conditions: { band: 'bad' }, text: `Points left on the bench`, text2: `Projected {inherited}, finished {final}. {coach} was your call.` },
+  { id: 'wr.yc.b.3', conditions: { band: 'bad' }, text: 'The team should have been better', text2: 'The roster looked like {inherited} place and finished {final}. {coach} was your hire.' },
 ]
 
 function pickCopy(pool: ContentVariant[], ctx: ContentCtx, key: string, slots: Record<string, string>): { headline: string; body: string } {
@@ -602,11 +605,9 @@ const KICKER: Record<WrappedSection, string> = {
   outro: 'THAT WAS THE YEAR',
 }
 
-type RunResult = 'champ' | 'final' | 'semi' | 'second' | 'first' | 'missed'
+type RunResult = 'champ' | 'final' | 'semi' | 'second' | 'first' | 'missed' | 'lastFour' | 'd2title' | 'd2final' | 'd2semi' | 'relegated' | 'goingUp'
 
-export function seasonLabel(year: number): string {
-  return `${year}–${String((year + 1) % 100).padStart(2, '0')}`
-}
+export { seasonLabel }
 
 /** Every club a chart names, so the card keeps their colours. */
 function chartTeams(n: NumbersFinding): Set<string> {
@@ -647,18 +648,33 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
   const wonCup = f.championId !== null && f.championId === f.userTeamId
   const lostIn = userSeries.find((s) => s.loserId === f.userTeamId)
   const rounds = Math.max(1, f.playoffRounds)
+  const below = f.two?.mine === 'second'
+  const d2won = below && madePlayoffs && !lostIn
   const result: RunResult = wonCup ? 'champ'
+    : f.two?.move === 'down' ? 'relegated'
+    : f.two?.move === 'up' && !d2won ? 'goingUp'
     : !madePlayoffs ? 'missed'
+    : below ? (!lostIn ? 'd2title' : lostIn.round >= rounds ? 'd2final' : lostIn.round === rounds - 1 && rounds > 2 ? 'd2semi' : 'first')
+    : f.two && lostIn?.round === rounds - 1 && rounds > 2 ? 'lastFour'
     : lostIn ? (lostIn.round >= rounds ? 'final' : lostIn.round === rounds - 1 ? 'semi' : lostIn.round === 1 ? 'first' : 'second')
     : 'first'
-  const userRank = userSt?.rank ?? 0
-  const pred = f.predictedRank
+  // A club in Division Two is told its place there; the clubs above it played another table.
+  const above = below ? nTeams / 2 : 0
+  const field = f.two ? nTeams / 2 : nTeams
+  const userRank = userSt ? userSt.rank - above : 0
+  const pred = f.predictedRank === null ? null : Math.max(1, f.predictedRank - above)
   const vsPick = pred === null || userRank === 0 ? 'par'
     : userRank <= pred - 4 ? 'over' : userRank >= pred + 4 ? 'under' : 'par'
   const TAGLINE: Record<RunResult, string> = {
     champ: 'Champions',
     final: 'Lost in the Final',
     semi: 'Out in the conference final',
+    lastFour: 'Out in the semifinal',
+    d2title: 'Division Two playoff winners',
+    d2final: 'Lost the Division Two final',
+    d2semi: 'Out in the Division Two semifinal',
+    relegated: 'Relegated to Division Two',
+    goingUp: 'Promoted to Division One',
     second: 'Out in the second round',
     first: 'Out in the first round',
     missed: 'Missed the playoffs',
@@ -682,7 +698,7 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
   push({
     kind: 'cover', section: 'cover', kicker: `SEASON WRAPPED · ${seasonLabel(Y)}`,
     headline: `${user.name}`,
-    body: `${TAGLINE[result]}.${userRank ? ` ${cap(ordinal(userRank))} of ${nTeams} in the standings.` : ''}`,
+    body: `${TAGLINE[result]}.${userRank ? ` ${cap(ordinal(userRank))} of ${field} in ${f.two ? `Division ${below ? 'Two' : 'One'}` : 'the standings'}.` : ''}`,
     hero: { value: seasonLabel(Y), label: 'your season, wrapped' },
     stats: userSt ? [
       { value: record(userSt), label: 'W–L–OTL' },
@@ -715,7 +731,8 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
         : '.'
     }
     const finalOpp = lostIn ? (lostIn.winnerId) : wonCup ? userSeries[userSeries.length - 1]?.loserId : undefined
-    const forecastOut = pred !== null && f.qualifiers.length > 0 && pred > f.qualifiers.length
+    const spots = f.two ? f.qualifiers.length / 2 : f.qualifiers.length
+    const forecastOut = pred !== null && spots > 0 && pred > spots
     const copy = pickCopy(RUN_POOL, { result, vsPick, forecastOut }, key('run', f.userTeamId), {
       teamShort: user.short,
       oppShort: short(finalOpp),
@@ -728,12 +745,12 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
     push({
       kind: 'yourRun', section: 'you',
       ...copy,
-      hero: wonCup ? { value: 'CHAMPIONS', label: seasonLabel(Y) } : madePlayoffs && lostIn
+      hero: wonCup || result === 'd2title' ? { value: wonCup ? 'CHAMPIONS' : 'WINNERS', label: seasonLabel(Y) } : madePlayoffs && lostIn
         ? {
             value: lostIn.round >= rounds ? 'FINAL' : lostIn.round === rounds - 1 && rounds > 2 ? 'FINAL 4' : `ROUND ${lostIn.round}`,
             label: `out ${lostIn.loserWins}–${lostIn.winnerWins} to the ${short(lostIn.winnerId)}`,
           }
-        : { value: ordinal(userRank), label: `of ${nTeams}` },
+        : { value: ordinal(userRank), label: `of ${field}` },
       stats: [
         ...(pred ? [{ value: ordinal(pred), label: 'preseason pick' }] : []),
         { value: ordinal(userRank), label: 'final standing' },
@@ -1484,7 +1501,7 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
       headline: out.headline, body: out.body,
       hero: { value: record(userSt), label: 'W–L–OTL' },
       list: [
-        { label: 'Finish', value: userRank ? `${ordinal(userRank)} of ${nTeams}` : '—' },
+        { label: 'Finish', value: userRank ? `${ordinal(userRank)} of ${field}` : '—' },
         { label: 'Playoffs', value: TAGLINE[result] },
         ...(mvpCard?.players?.[0] ? [{ label: 'Your MVP', value: mvpCard.players[0].name, playerId: mvpCard.players[0].id }] : []),
         ...(yourFirst ? [{ label: 'Top pick', value: `${yourFirst.player.name} (#${yourFirst.overall})`, playerId: yourFirst.player.id }] : []),

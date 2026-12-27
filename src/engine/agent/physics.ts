@@ -66,6 +66,20 @@ export function capsFor(p: Player): Caps {
   }
 }
 
+/**
+ * TURN (docs/3D-NEXT-LEVEL.md "Backwards shot", 2026-12-24): how fast a skater's body can turn. His facing went round at 6-9 rad/s and
+ * reversed in one step: a man being checked turned 104 degrees in a quarter second, was "open to the net" for one instant of the spin
+ * and shot in it, and the drawn body (which cannot) was 146 degrees off the net. Now `base` + `agility` x his agility (0-1) rad/s
+ * (230-315 deg/s: a pivot from forward to backward in about 0.7 s), less x`speedK` at top speed, and the turn has to be started and
+ * stopped (`accel`, rad/s2).
+ */
+export const TURN = { on: true, base: 4, agility: 1.5, speedK: 0.3, accel: 30 }
+/** His top turning rate now (rad/s). */
+export function turnRate(b: Body): number {
+  const sp = clamp(speedOf(b) / b.caps.top, 0, 1)
+  return TURN.on ? (TURN.base + TURN.agility * clamp((b.caps.yaw - 6) / 3, 0, 1)) * (1 - TURN.speedK * sp) : b.caps.yaw * (1 - 0.45 * sp)
+}
+
 /** A skater's physical body. */
 export interface Body {
   player: Player
@@ -77,6 +91,8 @@ export interface Body {
   hx: number
   hy: number
   radius: number
+  /** How fast his facing is turning (rad/s, + = counter-clockwise): it takes time to start and to stop (TURN). */
+  w: number
   /** Mass in lb (equipment included). */
   mass: number
   caps: Caps
@@ -86,6 +102,8 @@ export interface Body {
   accMag: number
   /** Seconds left knocked off balance (after a hit) — no thrust, no control. */
   stun: number
+  /** ... and lying on the ice, not on his skates: he slides to a stop (SLIDE_DRAG). Cleared as the stun ends. */
+  down?: boolean
   /** Sprint left, seconds of all-out strides (SPRINT): spent going flat out, back while he cruises or glides. */
   tank: number
 }
@@ -100,6 +118,7 @@ export function makeBody(p: Player, x: number, y: number, faceX: number): Body {
     vy: 0,
     hx: faceX >= 0 ? 1 : -1,
     hy: 0,
+    w: 0,
     radius: 1.35,
     mass: kg * 2.2046 + 25,
     caps: capsFor(p),
@@ -160,20 +179,29 @@ function currentCap(b: Body): number {
   return b.caps.top * tiredF
 }
 
+/**
+ * Off balance he coasts: ft/s2 lost on his skates (a stagger), and lying on the ice (`down`: body and gloves drag). Both were 6 until
+ * 2026-12-24, so a man tripped at 23 ft/s slid 34 ft and got up doing 12.
+ */
+export const SLIDE_DRAG = { stagger: 6, down: 10 }
+
 /** Integrate one body for dt seconds under a command. */
 export function stepBody(b: Body, cmd: MoveCmd, dt: number): void {
   if (b.stun > 0) {
     // Off balance: coasting, no control.
     b.stun = Math.max(0, b.stun - dt)
+    b.w = 0
     const sp = speedOf(b)
     if (sp > 0) {
-      const dec = Math.min(sp, 6 * dt)
+      const drag = b.down ? SLIDE_DRAG.down : SLIDE_DRAG.stagger
+      const dec = Math.min(sp, drag * dt)
       b.vx -= (b.vx / sp) * dec
       b.vy -= (b.vy / sp) * dec
     }
     b.x += b.vx * dt
     b.y += b.vy * dt
-    b.accMag = 6
+    b.accMag = b.down ? SLIDE_DRAG.down : SLIDE_DRAG.stagger
+    if (b.stun <= 0) b.down = false
     return
   }
   const dx = cmd.tx - b.x
@@ -329,8 +357,14 @@ function turnFacing(b: Body, fx: number, fy: number, dt: number): void {
   let dA = tgt - cur
   while (dA > Math.PI) dA -= 2 * Math.PI
   while (dA < -Math.PI) dA += 2 * Math.PI
-  const rate = b.caps.yaw * (1 - 0.45 * clamp(speedOf(b) / b.caps.top, 0, 1))
-  const step = clamp(dA, -rate * dt, rate * dt)
+  const rate = turnRate(b)
+  let step = clamp(dA, -rate * dt, rate * dt)
+  if (TURN.on) {
+    // as fast as he can still stop on it
+    const want = Math.sign(dA) * Math.min(rate, Math.abs(dA) / dt, Math.sqrt(2 * TURN.accel * Math.abs(dA)))
+    b.w += clamp(want - b.w, -TURN.accel * dt, TURN.accel * dt)
+    step = b.w * dt
+  }
   const na = cur + step
   b.hx = Math.cos(na)
   b.hy = Math.sin(na)

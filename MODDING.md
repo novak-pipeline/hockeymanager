@@ -23,7 +23,7 @@ mods/
       <faceId>.png         ← player face images (optional)
     logos/
       <logoId>.png         ← team logo images (optional)
-    kits.json              ← club colour overrides (kits mods, optional)
+    kits.json              ← club colours and uniforms (kits mods, optional; docs/WORKSHOP.md, "Uniforms")
 ```
 
 A minimal `mod.json`:

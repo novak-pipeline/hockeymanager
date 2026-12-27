@@ -98,7 +98,7 @@ describe('shot spots (WORK-QUEUE W)', () => {
       else if (e.type === 'save') {
         saves++
         if (e.saveWith) named++
-      } else if (e.type === 'goal' && e.strength !== 'en') {
+      } else if (e.type === 'goal' && e.strength !== 'en' && !(e.period === 4 && e.t === 300)) { // (the shootout's winner has no shot in the stream)
         goals++
         if (e.spot) goalSpots++
       }

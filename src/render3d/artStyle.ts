@@ -15,7 +15,11 @@
  */
 import * as THREE from 'three'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import type { ContactSpec } from './contactShade'
+import type { ManLight } from './manLight'
+import type { FootShadeSpec } from './footShade'
 import type { IceSurfaceSpec } from './iceLook'
+import type { StandLook } from './standLight'
 
 export type ArtStyle = 'current' | 'arenaLights' | 'tvBroadcast' | 'cleanBroadcast' | 'cartoony'
 export const ART_STYLES: readonly ArtStyle[] = ['current', 'arenaLights', 'tvBroadcast', 'cleanBroadcast', 'cartoony']
@@ -51,7 +55,7 @@ export interface ArtStyleSpec {
   /** The light banks that replace the key's shadow (arenaLights). */
   banks?: BankSpec
   /** Crowd brightness (1 = as built), tint, light from above on the fans (0..1, uneven, heads first); fog colour; the contact shadow under each man (opacity). */
-  crowd?: { bright: number; tint: number; rinkside?: number; overhead?: number }
+  crowd?: { bright: number; tint: number; rinkside?: number; overhead?: number; building?: StandLook }
   /** The boards' brightness under the lights, and the glass's haze (Arena.setBoardLook). */
   boards?: { glow: number; haze: number }
   fog?: number
@@ -97,10 +101,16 @@ export interface ArtStyleSpec {
   rims: number
   envIntensity: number
   iceReflect: number
+  /** The lamps' shine on the ice (arena.ts `uLamps`). */
+  iceLamps?: number
+  /** Glass posts: colour and thickness (1 = as built). */
+  posts?: { color: number; thick: number }
   /** Skate cuts, snow and the boards' soft reflection (iceLook.ts). */
   iceSurface?: IceSurfaceSpec
   /** Repaint the sheet without skate scuffs. */
   cleanIce: boolean
+  /** Cut this game's own skate marks into the sheet (iceWear.ts). */
+  iceWear?: boolean
   bloom: number
   /** Display-space grade: saturation, contrast, vignette, warmth (+ = warm). */
   grade: { sat: number; contrast: number; vignette: number; warmth: number; lift: number }
@@ -109,6 +119,12 @@ export interface ArtStyleSpec {
   lens?: { soft: number; edge: number; mids: number; noise: number; knee: number }
   /** The closer cameras' opening (ft): how soft the picture goes off the subject (lensBlur.ts). */
   aperture?: number
+  /** Soft dark where things meet (contactShade.ts). */
+  contactShade?: ContactSpec
+  /** The faint overlapping shadows a man stands in, and the dark line under each blade (footShade.ts). */
+  footShade?: FootShadeSpec
+  /** Light off the ice and from the far lamps on the men (manLight.ts). */
+  manLight?: ManLight
   /** How deep the sweaters hang in folds, in cm (0 or none: as painted). */
   folds?: number
 }
@@ -182,48 +198,63 @@ const ARENA_LIGHTS: ArtStyleSpec = {
   // Solved for an even sheet (owner, 2026-12-15: "way too much glare in the middle ... too dark in the corners"):
   // the light on the ice is within 2% of its mean from corner to corner. High and far back, so the cones stay tight
   // enough for crisp shadows.
-  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.1, color: 0xfff6e8, fill: 0.46, fillColor: 0xe9effa, shadowRadius: 4, mapSize: 4096 },
-  crowd: { bright: 0.19, tint: 0xa9c0e4, rinkside: 1.9 },
+  banks: { x: 170, z: 95, y: 230, aimX: 11.2, aimZ: -15.4, angle: 0.563, penumbra: 0.277, intensity: 1.48, color: 0xfff6e8, fill: 0.62, fillColor: 0xe9effa, shadowRadius: 4, mapSize: 4096 },
+  crowd: { bright: 0.045, tint: 0xa9c0e4, rinkside: 1.9 },
   boards: { glow: 0.2, haze: 0.3 },
   fog: 0x07101d,
   background: 0x020409,
   contact: 1.6,
   icePanels: 0,
   iceGloss: 0,
-  toneMapping: THREE.ACESFilmicToneMapping,
-  exposure: 0.97,
-  hemi: { sky: 0xd3e0f5, ground: 0xb4c0cf, intensity: 0.42 },
+  // (Max, 2026-12-23: "the light also looks baked into the texture". Light came from every side at once and the old curve
+  // crushed a dark kit to one black shape. Now the banks draw him, little fills in, and the curve is the one Blender uses.)
+  toneMapping: THREE.AgXToneMapping,
+  exposure: 1.4,
+  // (the ground is the sheet: it throws the lamps back up under a visor and a chin; without it a face is all sockets and
+  // shadow. The sky stays as dim as it was, so the ice and the stands do not change)
+  hemi: { sky: 0x676e79, ground: 0xf4f8ff, intensity: 0.62 },
   key: 0.12,
-  rims: 0.6,
-  envIntensity: 0.22,
+  rims: 0.5,
+  envIntensity: 0.15,
   // (boards 0: the owner turned reflections in the ice off, 2026-12-14; 0.8 is the soft tint at the wall if he wants it)
-  iceSurface: { wear: 1, boards: 0 },
+  iceSurface: { wear: 1, boards: 0, tone: 0.72 },
   cleanIce: false,
   kitFlatten: 0,
   numberScale: 1,
-  bloom: 0.24,
-  grade: { sat: 1.1, contrast: 1.08, vignette: 0.1, warmth: -0.006, lift: 0 },
+  bloom: 0, // no halo round a lamp's shine on a helmet (Max, 2026-12-23)
+  grade: { sat: 1.22, contrast: 1.18, vignette: 0.1, warmth: -0.006, lift: 0 },
 }
 
 /**
  * The picture a TV camera hands over (Max, 2026-12-22: "photoreal footage ... from a graphics perspective"), against real
- * frames: white ice, gentler contrast on the men and nothing with a knife edge, in a building that stays dark.
+ * frames: white ice, gentler contrast on the men and nothing with a knife edge, in a building one can see.
  */
 const TV_BROADCAST: ArtStyleSpec = {
   ...ARENA_LIGHTS,
-  // (the stands stay dark: Max, 2026-12-22, "I liked the darkened crowd though"; under Arena Lights' number, as this exposure is higher)
-  crowd: { bright: 0.27, tint: 0xb4c3dc, rinkside: 1.9, overhead: 1 },
+  // (the stands read: people, club colours, seats and stairs. Max, 2026-12-24: "remove the heavy shadow on the crowd and give
+  // them and the arena some love". The ice stays the brightest thing in the picture)
+  crowd: { bright: 0.85, tint: 0xffffff, rinkside: 0.5, overhead: 0.25, building: { key: 0.27, bounce: 0.24, fill: 0.17 } },
   boards: { glow: 0.24, haze: 0.18 },
-  exposure: 1.05,
-  hemi: { sky: 0xeef0f2, ground: 0xc4c6c6, intensity: 0.5 },
+  exposure: 1.32,
+  hemi: { sky: 0x858687, ground: 0xfbfbfa, intensity: 0.62 },
   rims: 0.3,
-  bloom: 0.2,
-  grade: { sat: 0.94, contrast: 1, vignette: 0.05, warmth: 0.001, lift: 0.004 },
-  lens: { soft: 1.15, edge: 0.35, mids: 0.06, noise: 0.014, knee: 0.8 },
+  bloom: 0,
+  grade: { sat: 1.14, contrast: 1.26, vignette: 0.1, warmth: -0.004, lift: 0.002 },
+  lens: { soft: 1.15, edge: 0.35, mids: 0.08, noise: 0.014, knee: 0.8 },
   // (soft reflections of the boards and the men, no hard shadows: Max, 2026-12-22)
-  iceSurface: { wear: 1, boards: 0.8 },
-  iceReflect: 0.12,
+  iceSurface: { wear: 1, boards: 0.8, tone: 0.6 },
+  // (Max, 2026-12-24: the picture closer to the EA footage. Its ice mirrors the boards and the men, its lamps shine in
+  // the sheet, and its posts are thin; mid grey, as black ones ruled the wide picture off where real glass hardly shows)
+  iceReflect: 0.42,
+  iceLamps: 0.6,
+  // (the marks are this game's own, iceWear.ts: no painted ones under them)
+  cleanIce: true,
+  iceWear: true,
+  posts: { color: 0x8b939c, thick: 0.6 },
   aperture: 0.3,
+  contactShade: { reachFt: 1.8, strength: 1.7 },
+  footShade: { pool: 0.78, contact: 0.9 },
+  manLight: { bounce: 1.7, bounceFt: 3.5, edge: 4, edgeThin: 2.2 },
   folds: 2.2,
 }
 
@@ -237,6 +268,9 @@ export class ArtStyleRuntime {
   readonly upV = { value: new THREE.Vector3(0, 1, 0) }
   readonly pxToFt = { value: 0.001 }
   private readonly keyWorld = new THREE.Vector3()
+  /** Under this line of the picture (x·u + y·v + z < 0, in heights of it) are only the people in front of the wide camera: a little out of focus. */
+  private readonly nearFans = { value: new THREE.Vector3(0, 0, 1) }
+  private readonly ends = [new THREE.Vector3(), new THREE.Vector3()] as const
   private readonly m3 = new THREE.Matrix3()
   private readonly hidden = new THREE.MeshBasicMaterial({ visible: false })
 
@@ -250,6 +284,15 @@ export class ArtStyleRuntime {
     this.m3.setFromMatrix4(camera.matrixWorldInverse)
     this.keyDirV.value.copy(this.keyWorld).applyMatrix3(this.m3).normalize()
     this.upV.value.set(0, 1, 0).applyMatrix3(this.m3).normalize()
+    // the foot of the near boards, outside: straight across the picture; the corners bend up away from it
+    const line = this.nearFans.value, [a, b] = this.ends, wide = camera.position.z < -60 && camera.position.y > 28
+    if (wide) {
+      camera.updateProjectionMatrix()
+      a.set(camera.position.x - 12, 0, -43.6).project(camera)
+      b.set(camera.position.x + 12, 0, -43.6).project(camera)
+      const s = Math.sign(b.x - a.x) || 1, k = 1 / camera.aspect
+      line.set(-(b.y - a.y) * s, (b.x - a.x) * s, -(a.y * (b.x - a.x) - a.x * (b.y - a.y)) * s).divideScalar(Math.max(1e-6, Math.hypot((b.y - a.y) * k, b.x - a.x)))
+    } else line.set(0, 0, 1)
     this.pxToFt.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, heightPx)
   }
 
@@ -369,6 +412,7 @@ export class ArtStyleRuntime {
         uLens: { value: new THREE.Vector4(k?.soft ?? 0, k?.edge ?? 0, k?.mids ?? 0, k?.noise ?? 0) },
         uTick: { value: 0 },
         uKnee: { value: k?.knee ?? 1 },
+        uNearFans: { value: null },
       },
       vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D tDiffuse;
@@ -377,6 +421,7 @@ uniform float uLift;
 uniform vec4 uLens;
 uniform float uTick;
 uniform float uKnee;
+uniform vec3 uNearFans;
 varying vec2 vUv;
 #ifdef LENS
 vec3 ring(float r) {
@@ -390,7 +435,9 @@ vec3 ring(float r) {
 void main() {
   #ifdef LENS
     vec3 x = ring(uLens.x);
-    x += (x - ring(uLens.x * 3.0)) * uLens.y;
+    vec3 wide = ring(uLens.x * 3.0);
+    float near = smoothstep(0.0, 0.05, -dot(uNearFans, vec3(vUv * 2.0 - 1.0, 1.0)));
+    x += (x - wide) * mix(uLens.y, -0.8, near);
     x += uLens.z * 4.0 * x * (1.0 - x) * (1.0 - x);
   #else
     vec3 x = texture2D(tDiffuse, vUv).rgb;
@@ -410,6 +457,7 @@ void main() {
   gl_FragColor = vec4(clamp(x, 0.0, 1.0), 1.0);
 }`,
     })
+    pass.uniforms.uNearFans = this.nearFans // (after the pass has copied its own)
     if (k) {
       const draw = pass.render.bind(pass)
       pass.render = (...a) => {

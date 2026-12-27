@@ -56,6 +56,16 @@ export const DAILY_FLOOR = 64
 export const USER_FLOOR = 56
 export const TOP5_SIZE = 5
 
+/** One goal of a man's night, as the game sheet has it. */
+export interface NightGoal {
+  n: number
+  period: number
+  t: number
+  strength: GoalStrength
+  assists: string[]
+  scoreAfter: { home: number; away: number }
+}
+
 export interface HighlightMoment {
   /** `${gameKey}#${n}` — stable for the save. */
   id: string
@@ -85,6 +95,8 @@ export interface HighlightMoment {
   number?: number
   /** Goals tonight by the scorer, this one included (hat tricks). */
   tonight?: number
+  /** On a third goal: every goal he scored that night, in order (the clip shows them all). Additive. */
+  goals?: NightGoal[]
   /** prospectGoal: his place on the public draft board when the post went up, his league, the draft year. */
   rank?: number
   league?: string
@@ -123,6 +135,7 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
   let n = 0
   const score = { home: 0, away: 0 }
   const tonight = new Map<string, number>()
+  const nights = new Map<string, NightGoal[]>()
   const userClub = (homeSide: boolean): boolean => (homeSide ? c.homeTeamId : c.awayTeamId) === c.userTeamId
   const final = { home: c.homeGoals, away: c.awayGoals, overtime: c.decidedBy === 'overtime', shootout: c.decidedBy === 'shootout' }
   const homeWon = c.homeGoals > c.awayGoals
@@ -166,8 +179,12 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
       const goalNo = homeSide ? score.home : score.away
       const t = (tonight.get(sc) ?? 0) + 1
       tonight.set(sc, t)
-      // An empty-netter has no honest re-enactment (the net was empty because of a game we did not play): real tape only.
-      if (e.strength === 'en' && !real) continue
+      const night = nights.get(sc) ?? []
+      nights.set(sc, night)
+      night.push({ n: t, period: e.period, t: e.t, strength: e.strength, assists: e.assists.map((a) => a as string), scoreAfter: { ...score } })
+      // An empty-netter alone is not worth re-creating (the net was empty because of a game we did not play): real tape only.
+      // The one that made a hat trick is: his night is the moment, and the re-creation plays the last minute with the net empty.
+      if (e.strength === 'en' && !real && t !== 3) continue
       const isGwg = goalNo === gwgIndex && (homeSide ? homeWon : !homeWon)
       const tiedNow = score.home === score.away
       const lateClose = e.period === 3 && e.t >= LATE_CLOSE_S && Math.abs(before.home - before.away) <= 1
@@ -190,7 +207,7 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
       // one moment per goal: the biggest reason to show it
       cands.sort((a, b) => MOMENT_BASE[b.kind] - MOMENT_BASE[a.kind])
       const top = cands[0]!
-      push({ kind: top.kind, score: base(top.kind, homeSide) + (lateClose ? BONUS.lateClose : 0), ...common, ...(top.number !== undefined ? { number: top.number } : {}) })
+      push({ kind: top.kind, score: base(top.kind, homeSide) + (lateClose ? BONUS.lateClose : 0), ...common, ...(t === 3 ? { goals: night } : {}), ...(top.number !== undefined ? { number: top.number } : {}) })
       continue
     }
     if (!real) continue

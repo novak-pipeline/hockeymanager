@@ -18,7 +18,7 @@ export default defineConfig({
   root: here,
   // Own dep-optimizer cache: node_modules may be shared (worktree junction) with
   // a running electron-vite dev server — never clobber its node_modules/.vite.
-  cacheDir: resolve(tmpdir(), 'the-show-render3d-harness-vite'),
+  cacheDir: resolve(tmpdir(), process.env.HARNESS_CACHE ?? 'the-show-render3d-harness-vite'),
   resolve: {
     alias: {
       '@domain': resolve(root, 'src/domain'),
@@ -32,5 +32,6 @@ export default defineConfig({
   },
   assetsInclude: ['**/*.glb'],
   // the arena art lives outside the repo ($ARENA_LAB/export, npm run build:arena)
-  server: { fs: { allow: [root, ...(preview ? [preview] : []), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`] } },
+  // HARNESS_NO_HMR=1: an edit does not reload a page that is being filmed or measured
+  server: { ...(process.env.HARNESS_NO_HMR ? { hmr: false } : {}), fs: { allow: [root, ...(preview ? [preview] : []), `${(process.env.ARENA_LAB || 'K:/arena-lab').replace(/\\/g, '/')}/export`] } },
 })

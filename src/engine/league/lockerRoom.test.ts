@@ -3,7 +3,6 @@
  */
 import { describe, expect, it } from 'vitest'
 import type {
-  CompositeRatings,
   Contract,
   Lines,
   Personality,

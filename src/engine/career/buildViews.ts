@@ -95,7 +95,6 @@ import type {
 } from './views'
 import { dayToDateISO } from './views'
 import type { ScoutingState } from '@domain/scouting'
-import { injuryDays } from '@engine/story/injuryTime'
 import { readCeiling, developmentSpread, sharedMisread, type CeilingRead } from '@engine/league/ceilingRead'
 import { sinceDraft } from '@engine/league/frame'
 import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, seenCurrent, scoutFormBias, scoutsWhoSaw, YOUTH_MAX_AGE, scoutReadSpeed, SCOUT_SEEN_THRESHOLD, MAX_WATCH_LIST, type ScoutingCompetition, type ScoutCandidate } from '@engine/league/scouting'
@@ -110,8 +109,8 @@ import { buildMindset, type MindsetCtx } from '@engine/career/playerMindset'
 import type { LockerRoomState } from '@engine/league/lockerRoom'
 
 /** His injury with the days it will take, which is what every screen says out loud. */
-const injuryView = (p: Player, ctx: Pick<ViewCtx, 'playoffs'>): Injury | null =>
-  p.injuryStatus && { ...p.injuryStatus, days: injuryDays(p.injuryStatus.gamesRemaining, ctx.playoffs === true) }
+const injuryView = (p: Player): Injury | null =>
+  p.injuryStatus && { ...p.injuryStatus, days: p.injuryStatus.gamesRemaining }
 
 /** The Career state slice every builder reads. */
 export interface ViewCtx {
@@ -358,6 +357,12 @@ export function standingRowView(ctx: ViewCtx, s: Standing): StandingRowView {
   }
 }
 
+/** Promotion and relegation (engine/league/tiers.ts): eight to each division's playoffs, two straight up, three down. */
+const TIER_LINES: Record<string, Array<{ after: number; is: 'up' | 'playoffs' | 'down' }>> = {
+  tier1: [{ after: 8, is: 'playoffs' }, { after: 13, is: 'down' }],
+  tier2: [{ after: 2, is: 'up' }, { after: 8, is: 'playoffs' }],
+}
+
 export function buildStandingsView(ctx: ViewCtx): StandingsView {
   const rows = new Map<string, StandingRowView>()
   const overallRows = ctx.standingsSorted.map((s) => {
@@ -369,8 +374,10 @@ export function buildStandingsView(ctx: ViewCtx): StandingsView {
   const conferences = ctx.conferences.map((c) => ({
     name: c.name,
     rows: overallRows.filter((r) => ctx.teams.get(r.teamId as TeamId)!.conferenceId === c.id),
+    ...(TIER_LINES[c.id] ? { lines: TIER_LINES[c.id]! } : {}),
   }))
-  const divisions = ctx.divisions.map((d) => ({
+  // Two divisions (promotion and relegation) stand where the conferences are; the groups of eight only draw up the schedule.
+  const divisions = ctx.conferences.some((c) => TIER_LINES[c.id]) ? [] : ctx.divisions.map((d) => ({
     name: d.name,
     conferenceName:
       confName.get(ctx.conferences.find((c) => c.divisionIds.includes(d.id))?.id ?? '') ?? '',
@@ -471,7 +478,7 @@ export function buildSquadView(
         condition: conditionOf(p),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
-        injury: injuryView(p, ctx),
+        injury: injuryView(p),
         contract: contractView(p, ctx.dealYear),
         lineLabel: lineLabel(team, id),
         potentialStars: overallToStars(agedPotential(p)),
@@ -728,6 +735,8 @@ export interface MindsetBuildCtx {
   getPlayerName: (id: string) => string | null
   /** True when the player is on the user's own roster. */
   isOwn: boolean
+  /** The fatigue of his club's lineup, in the playoffs only (condition.ts, isTired). */
+  lineupFatigue?: readonly number[]
 }
 
 /**
@@ -744,8 +753,6 @@ function buildPositions(p: Player): Array<{ pos: string; level: 'Natural' | 'Acc
   const push = (pos: string, s: number): void => { out.push({ pos, level: lvl(s) }) }
   switch (p.position) {
     case 'C':  push('C', 100); push('LW', score(58)); push('RW', score(58)); break
-    case 'LW': push('LW', 100); push('RW', score(55)); push('C', score(46)); break
-    case 'RW': push('RW', 100); push('LW', score(55)); push('C', score(46)); break
     case 'W':  push(p.handedness === 'R' ? 'RW' : 'LW', 100); push(p.handedness === 'R' ? 'LW' : 'RW', score(70)); push('C', score(42)); break
     case 'D': {
       const nat = p.handedness === 'R' ? 'RD' : 'LD'
@@ -1019,6 +1026,7 @@ export function buildPlayerProfile(
       lockerRoom: mindsetCtx.lockerRoom,
       getPlayerName: mindsetCtx.getPlayerName,
       isOwn: mindsetCtx.isOwn,
+      ...(mindsetCtx.lineupFatigue ? { lineupFatigue: mindsetCtx.lineupFatigue } : {}),
       ...(fog ? { scouting: fog.scouting } : {}),
     }
     const built = buildMindset(p, mCtx)
@@ -1034,6 +1042,8 @@ export function buildPlayerProfile(
       || (fog?.scouting.watchList ?? []).some((w) => w.playerId === (p.id as string)),
     teamId,
     teamName,
+    // On the club's own roster; the career layer widens it to the farm and held rights.
+    isOwn: isOwnPlayer,
     positions: buildPositions(p),
     ...(teamColors !== undefined ? { teamColors } : {}),
     handedness: p.handedness,
@@ -1042,7 +1052,7 @@ export function buildPlayerProfile(
     morale: Math.round(p.morale),
     ...(mindsetCtx?.isOwn && p.moraleMemory?.length ? { moodFactors: moodFactorsView(p) } : {}),
     form: Math.round(p.form),
-    injury: injuryView(p, ctx),
+    injury: injuryView(p),
     contract: teamId ? contractView(p, ctx.dealYear) : null,
     potentialStars: potStars,
     overallTrend: trendOf(p.devTrend),
@@ -1402,7 +1412,7 @@ function assignmentLabel(
     }
     case 'division': {
       const d = ctx.divisions.find((div) => div.id === target.divisionId)
-      return d ? `Watching ${d.name} division` : 'Watching division'
+      return d ? `Watching ${d.name}${d.id.startsWith('tier') ? '' : ' division'}` : 'Watching division'
     }
     case 'competition': {
       if (target.competitionId === 'nhl') return 'Covering the league'
@@ -1904,7 +1914,7 @@ export function buildAhlSquadView(
   }
   const order: Record<Position, number> = { C: 0, W: 1, D: 2, G: 3 }
   const rows: SquadRowView[] = ahlTeam.roster
-    .map((id) => {
+    .map((id): SquadRowView | null => {
       const p = ctx.players.get(id)
       if (!p) return null
       const gp = ahlGp.get(id) ?? 0
@@ -1942,13 +1952,14 @@ export function buildAhlSquadView(
       const b = badge(p)
       return {
         ...b,
-        tier: 'ahl' as const,
+        tier: 'ahl',
         role: p.role,
         handedness: p.handedness,
+        positions: eligiblePositions(p),
         condition: Math.round(100 - Math.max(0, Math.min(100, p.fatigue))),
         morale: Math.round(p.morale),
         form: Math.round(p.form),
-        injury: injuryView(p, ctx),
+        injury: injuryView(p),
         contract: {
           salary: p.contract.salary,
           yearsRemaining: p.contract.yearsRemaining,
@@ -1963,7 +1974,7 @@ export function buildAhlSquadView(
         scratched: false,
         gameRatingForm: '',
         avgRating: 0,
-      } satisfies SquadRowView
+      }
     })
     .filter((r): r is SquadRowView => r !== null)
     .sort((a, b) => order[a.position] - order[b.position] || b.overall - a.overall)
@@ -2082,8 +2093,7 @@ export function buildCalendarView(ctx: CalendarCtx): CalendarView {
     // Offseason tentpoles (next calendar year) — the SAME dates the summer
     // clock stamps its beats with (PHASE 0): lottery → combine → awards →
     // draft → dev camp → free agency.
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-05-05`, label: 'Draft Lottery' })
-    entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-02`, label: 'Scouting Combine' })
+    // The lottery and the combine follow the Final, so their days are marked once it is over.
     entries.push({ kind: 'keydate', dateISO: `${ctx.year + 1}-06-18`, label: 'Awards Night' })
     entries.push({ kind: 'keydate', dateISO: draftDateISO(ctx.year + 1), label: 'Entry Draft' })
     entries.push({ kind: 'keydate', dateISO: faDateISO(ctx.year + 1, 0), label: 'Free Agency Opens' })

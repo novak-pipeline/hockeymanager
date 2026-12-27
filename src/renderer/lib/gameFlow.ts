@@ -236,3 +236,17 @@ export function shotsUpTo(flow: GameFlow, absT: number): FlowShot[] {
 export function chancesBetween(flow: GameFlow, from: number, to: number): BigChance[] {
   return flow.chances.filter((c) => c.absT > from && c.absT <= to)
 }
+
+/** The momentum box shows for this long once the game has swung (s), and a swing is this much of the bar inside `overS`. */
+export const FLOW_NEWS = { showS: 8, overS: 20, swing: 0.7 } as const
+
+/** True while a swing in momentum is news: inside the last `showS` the bar had moved `swing` from where it was `overS` before. */
+export function momentumNews(flow: GameFlow, absT: number): boolean {
+  const N = FLOW_NEWS
+  for (let s = 0; s < N.showS; s += 2) {
+    const t = absT - s
+    if (t - N.overS < 0) break
+    if (Math.abs(momentumAt(flow, t) - momentumAt(flow, t - N.overS)) >= N.swing) return true
+  }
+  return false
+}

@@ -20,6 +20,7 @@
  * Pure and JSON-safe.
  */
 import type { Contract, ContractPayYear } from '@domain'
+import { seasonLabel } from '@engine/shared/seasonLabel'
 
 /** A year's pay may move from the first year's by at most this share of it. */
 export const MAX_YEAR_STEP = 0.35
@@ -173,10 +174,7 @@ export function contractExpiryYear(c: Pick<Contract, 'yearsRemaining' | 'expiryY
   return dealYear + c.yearsRemaining
 }
 
-/** A season by its start year, the way every contract screen writes it: 2028-29. */
-export function seasonLabel(startYear: number): string {
-  return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`
-}
+export { seasonLabel }
 
 /** The last season a deal pays, from its expiry year. */
 export function lastSeasonLabel(expiryYear: number): string {

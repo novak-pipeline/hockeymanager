@@ -39,6 +39,9 @@ function season(o: Partial<BioSeason> & { year: number; clubShort: string }): Bi
     wins: o.wins ?? 0,
     shutouts: o.shutouts ?? 0,
     ...(o.savePct !== undefined ? { savePct: o.savePct } : {}),
+    ...(o.length !== undefined ? { length: o.length } : {}),
+    ...(o.leagueWords !== undefined ? { leagueWords: o.leagueWords } : {}),
+    ...(o.clubFull !== undefined ? { clubFull: o.clubFull } : {}),
   }
 }
 
@@ -68,6 +71,9 @@ function facts(o: Partial<BiographyFacts> & { playerId: string }): BiographyFact
     ...(o.intl !== undefined ? { intl: o.intl } : {}),
     ...(o.retiredYear !== undefined ? { retiredYear: o.retiredYear } : {}),
     ...(o.injury !== undefined ? { injury: o.injury } : {}),
+    ...(o.gaps !== undefined ? { gaps: o.gaps } : {}),
+    ...(o.ageYear !== undefined ? { ageYear: o.ageYear } : {}),
+    ...(o.cupsWon !== undefined ? { cupsWon: o.cupsWon } : {}),
     ...(o.clubShort !== undefined ? { clubShort: o.clubShort } : {}),
     ...(o.clubCity !== undefined ? { clubCity: o.clubCity } : {}),
   }
@@ -133,7 +139,7 @@ describe('biography — truth', () => {
     const text = bio.paragraphs.join(' ')
     // Naming the season he ARRIVED is right; calling the season in progress his
     // first is the bug (the empty in-sim ledger mistaken for an empty career).
-    // He arrived at 19 in 2011–12, and every one of those facts comes from
+    // He arrived at 19 in 2011-12, and every one of those facts comes from
     // the imported history: the in-sim ledger is empty.
     expect(text).toMatch(/(^|\D)19(\D|$)/)
     expect(text).toMatch(/(^|\D)62(\D|$)/)
@@ -236,6 +242,109 @@ describe('biography — truth', () => {
   })
 })
 
+describe('biography — the faults of the 2029 save', () => {
+  const men = Array.from({ length: 30 }, (_, i) => `p-${i}`)
+  const each = (o: Partial<BiographyFacts>): string[] => men.map((playerId) => prose(facts({ playerId, ...o })))
+
+  it('tells a finished season as finished, and never as "so far this season"', () => {
+    const seasons = [2024, 2026, 2027, 2028].map((year) => season({ year, clubShort: 'Wild', goals: 10 + (year % 5) }))
+    for (const text of each({ seasons, currentYear: 2028, clubShort: 'Wild' })) {
+      expect(text).not.toMatch(/this season|so far this|Through \d/)
+      expect(text).toMatch(/2028-29|[Ll]ast season|coming off|best year is the last/)
+    }
+  })
+
+  it('tells a goaltender in wins, playing or retired', () => {
+    const seasons = [2020, 2021, 2022, 2023, 2024].map((year, i) => season({ year, clubShort: 'Blues', gamesPlayed: 50, goals: 0, assists: 1, wins: 20 + i * 4, shutouts: 2, savePct: 0.91 }))
+    for (const o of [{ currentYear: 2025 }, { retiredYear: 2024, currentYear: 2025 }]) {
+      for (const text of each({ position: 'G', age: 34, seasons, clubShort: 'Blues', ...o })) {
+        expect(text).not.toMatch(/\bpoints?\b/)
+        expect(text).toMatch(/wins?\b|won/)
+      }
+    }
+  })
+
+  it('does not read a lockout year as a hole, or the year after it as a jump', () => {
+    const seasons = [
+      season({ year: 2011, clubShort: 'Kings', gamesPlayed: 80, goals: 20, assists: 25 }),
+      season({ year: 2012, clubShort: 'Kings', gamesPlayed: 36, goals: 9, assists: 11, length: 48 }),
+      season({ year: 2013, clubShort: 'Kings', gamesPlayed: 80, goals: 20, assists: 27 }),
+    ]
+    const bio = buildBiography(facts({ playerId: 'p-lock', seasons, clubShort: 'Kings' }))!
+    expect(bio.beats).not.toContain('thinYear')
+    const jump = [season({ year: 2012, clubShort: 'Kings', gamesPlayed: 48, goals: 15, assists: 20, length: 48 }), season({ year: 2013, clubShort: 'Kings', goals: 26, assists: 32 })]
+    expect(buildBiography(facts({ playerId: 'p-lock', seasons: jump, clubShort: 'Kings' }))!.beats).not.toContain('breakout')
+  })
+
+  it('says "never" and "all" only when no season is missing', () => {
+    const seasons = [2020, 2021, 2022, 2023, 2024, 2026].map((year) => season({ year, clubShort: 'Rangers' }))
+    const o = { seasons, clubShort: 'Rangers', draft: { year: 2016, round: 1, overall: 8, club: 'Flames' } }
+    for (const text of each({ ...o, gaps: [2025] })) expect(text).not.toMatch(/never played|never got|never wore|All |Every one|only NHL club/)
+    expect(buildBiography(facts({ playerId: 'p-1', ...o, gaps: [] }))!.beats).toContain('oneClub')
+  })
+
+  it('does not count a man\'s seasons when one of them is missing from the book', () => {
+    const seasons = [...[2018, 2019, 2020].map((year) => season({ year, clubShort: 'Senators' })), ...[2021, 2022, 2023, 2024, 2026].map((year) => season({ year, clubShort: 'Rangers' }))]
+    for (const text of each({ seasons, clubShort: 'Rangers', birthplace: 'Huddinge, Sweden', gaps: [2025] })) {
+      expect(text).not.toMatch(/(five|seven|eight) seasons/)
+      expect(text).toMatch(/Senators \(2018–2021\) and the Rangers \(2021–2027\)/)
+    }
+  })
+
+  it('does not make a rookie of a veteran whose past is older than the book', () => {
+    const seasons = [season({ year: 2025, clubShort: 'Ironsides', goals: 8, assists: 15 }), season({ year: 2026, clubShort: 'Sandhogs', gamesPlayed: 40, goals: 0, assists: 4 })]
+    for (const o of [{ currentYear: 2027 }, { currentYear: 2027, retiredYear: 2026 }]) {
+      for (const text of each({ age: 35, historyKnown: false, seasons, ...o })) {
+        expect(text).not.toMatch(/drafted|big league waited|NHL waited|first (NHL|taste)|broke in|came into|got to the|gave him his start|career line|only club|one season with/)
+      }
+    }
+    expect(each({ age: 35, historyKnown: false, seasons, currentYear: 2027, retiredYear: 2026 }).every((x) => /2025-26/.test(x) && /122 games and 27 points/.test(x))).toBe(true)
+  })
+
+  it('tells a retired man\'s game in the past tense', () => {
+    const years = [2016, 2017, 2018, 2019, 2020, 2021]
+    const kinds = [
+      { position: 'W' as const, goals: 30, assists: 12 }, { position: 'C' as const, goals: 8, assists: 45 },
+      { position: 'D' as const, goals: 10, assists: 45 }, { position: 'D' as const, goals: 1, assists: 6 },
+    ]
+    for (const { position, ...line } of kinds) for (const gamesPlayed of [70, 82]) {
+      const seasons = years.map((year) => season({ year, clubShort: 'Ironsides', gamesPlayed, ...line }))
+      for (const text of each({ age: 36, position, seasons, currentYear: 2022, retiredYear: 2021 })) {
+        expect(text).not.toMatch(/He (shoots|passes|makes|runs|defends|scores|plays on|does not miss)|he scores|he does is|is out there|has him out|goes through him|Clubs have|work is in|Referees know|Coaches can/)
+      }
+    }
+  })
+
+  it('says a season was up only when it was', () => {
+    const jr = (year: number, goals: number) => season({ year, clubShort: 'Chemici', top: false, league: 'Tipsport Extraliga', leagueWords: 'the Czech Extraliga', clubFull: 'Litvinov Chemici', gamesPlayed: 32, goals, assists: 2 })
+    for (const text of each({ age: 22, seasons: [jr(2028, 5), jr(2029, 1)] })) expect(text).not.toMatch(/up from|beat/)
+    expect(each({ age: 22, seasons: [jr(2028, 1), jr(2029, 5)] }).some((x) => /up from|beat/.test(x))).toBe(true)
+  })
+
+  it('does not call the deal with the club that drafted him a move, and does not boast of nothing', () => {
+    const mine = facts({ playerId: 'p-2', age: 20, seasons: [season({ year: 2028, clubShort: 'Penguins' })], currentYear: 2028, clubShort: 'Penguins', draft: { year: 2028, round: 1, overall: 7, club: 'Penguins' }, moves: [{ year: 2028, via: 'signing', toClubShort: 'Penguins' }] })
+    expect(buildBiography(mine)!.beats).not.toContain('movement')
+    for (const text of each({ position: 'G', age: 31, seasons: [season({ year: 2020, clubShort: 'Sharks', gamesPlayed: 3, goals: 0, assists: 0 })], retiredYear: 2029, currentYear: 2029 })) expect(text).not.toMatch(/\b0 (wins|shutouts|points|goals)/)
+    for (const text of each({ age: 23, seasons: [season({ year: 2028, clubShort: 'Sharks', gamesPlayed: 2, goals: 0, assists: 0 }), season({ year: 2029, clubShort: 'Sharks', gamesPlayed: 3, goals: 0, assists: 0 })] })) expect(text).not.toMatch(/\b0 (points|goals)/)
+  })
+
+  it('writes a man of two clubs with both, and medals as medals', () => {
+    const seasons = [season({ year: 2021, clubShort: 'Ducks' }), season({ year: 2022, clubShort: 'Ducks' }), season({ year: 2023, clubShort: 'Stars' })]
+    for (const text of each({ seasons, clubShort: 'Stars', nationality: 'Sweden', awards: [{ award: 'Olympic Gold', year: 2026, kind: 'intl' }] })) {
+      expect(text).toMatch(/[Tt]wo seasons with the Ducks and one with the Stars/)
+      expect(text).toMatch(/gold at the 2026 Olympics/)
+      expect(text).not.toMatch(/silverware|one seasons|only club/)
+    }
+  })
+
+  it('ages him by the season his age belongs to', () => {
+    // Summer: his birthday has been counted, the year has not turned. He was 18 in 2028.
+    const seasons = [season({ year: 2028, clubShort: 'Jets', gamesPlayed: 70 })]
+    const text = prose(facts({ playerId: 'p-3', age: 19, currentYear: 2029, ageYear: 2029, seasons: [...seasons, season({ year: 2029, clubShort: 'Jets' })], clubShort: 'Jets' }))
+    expect(text).toMatch(/\b18\b/)
+  })
+})
+
 /* ══════════════════════════ 2. BEHAVIOUR ══════════════════════════ */
 
 describe('biography — behaviour', () => {
@@ -298,7 +407,7 @@ describe('biography — behaviour', () => {
     expect(bio.beats).toContain('breakout')
     // 2020 is both the jump and the best season; it is told once.
     const text = bio.paragraphs.join(' ')
-    expect(text.match(/2020–21/g)?.length ?? 0).toBeLessThanOrEqual(1)
+    expect(text.match(/2020-21/g)?.length ?? 0).toBeLessThanOrEqual(1)
   })
 
   it('writes a prospect from the league he actually plays in', () => {
@@ -348,8 +457,8 @@ describe('biography — behaviour', () => {
   })
 
   it('labels seasons the way a record book does', () => {
-    expect(bioSeasonLabel(2029)).toBe('2029–30')
-    expect(bioSeasonLabel(2099)).toBe('2099–00')
+    expect(bioSeasonLabel(2029)).toBe('2029-30')
+    expect(bioSeasonLabel(2099)).toBe('2099-00')
   })
 })
 
@@ -406,6 +515,10 @@ describe('biography — craft', () => {
     debut: [{}, { debutAge: 23, debutGp: 41 }],
     breakout: [{}, { breakPts: 46, breakAge: 24 }],
     peak: [{}, { peakPts: 41, position: 'D' }],
+    known: [{}],
+    knownPast: [{}],
+    prospectMore: [{}],
+    unattached: [{}],
     awards: [{ awardCount: 1 }, { awardCount: 7 }],
     cups: [{ cups: 1 }, { cups: 5 }],
     record: [{}],
@@ -437,6 +550,17 @@ describe('biography — craft', () => {
           `${pool} selects nothing for ${JSON.stringify(ctx)} — the beat would vanish`,
         ).toBeGreaterThanOrEqual(1)
       }
+    }
+  })
+
+  it('every class a pool names has siblings, so no population gets one sentence', () => {
+    for (const [pool, variants] of Object.entries(BIOGRAPHY_POOLS)) {
+      const byClass = new Map<string, number>()
+      for (const v of variants) {
+        const c = String(v.conditions?.['c'] ?? v.conditions?.['rel'] ?? '')
+        if (c) byClass.set(c, (byClass.get(c) ?? 0) + 1)
+      }
+      for (const [c, n] of byClass) expect(n, `${pool}/${c}`).toBeGreaterThanOrEqual(2)
     }
   })
 

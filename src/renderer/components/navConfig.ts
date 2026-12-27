@@ -4,7 +4,7 @@ import { t } from '../i18n'
 
 /** Icon keys resolved to Phosphor glyphs by <NavIcon>. */
 export type IconKey =
-  | 'home' | 'inbox' | 'feed' | 'squad' | 'squadPlanner' | 'dynamics' | 'tactics'
+  | 'home' | 'inbox' | 'phone' | 'feed' | 'squad' | 'squadPlanner' | 'dynamics' | 'tactics'
   | 'dataHub' | 'staff' | 'training' | 'medical' | 'devCenter'
   | 'schedule' | 'competitions' | 'world' | 'scouting' | 'transfers'
   | 'clubInfo' | 'clubVision' | 'finances' | 'match' | 'cards' | 'freeAgents' | 'gmCareer' | 'offseason'
@@ -30,7 +30,7 @@ export interface NavItem {
   /** Render a badge: unread mail (dashboard.unreadNews), or how many things on
    *  the offseason desk wait on the GM (dashboard.offseasonDecisions), or sealed
    *  card packs (dashboard.cardPacks). */
-  badge?: 'unread' | 'offseason' | 'cards'
+  badge?: 'unread' | 'offseason' | 'cards' | 'phone'
 }
 
 /** Build the full FM-style sidebar (labels in the active language — call from a component that uses useT()) (phase adds Draft/Offseason/Playoffs to Competitions). */
@@ -56,6 +56,7 @@ export function buildNav(phase: DashboardView['phase']): NavItem[] {
     { id: 'inbox', label: t('nav.inbox'), icon: 'inbox', section: 'overview', screen: 'inbox', match: ['inbox'], badge: 'unread' },
     ...summer,
     ...spring,
+    { id: 'phone', label: t('nav.phone'), icon: 'phone', section: 'overview', screen: 'phone', match: ['phone'], badge: 'phone' },
     // Playtest #9 — the Feed used to be a SUB-TAB of the Inbox, which framed it
     // as exactly the thing it must not be: a second inbox. It isn't your mail;
     // it's the league talking, and you browse it because you want to, not

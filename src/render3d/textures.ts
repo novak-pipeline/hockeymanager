@@ -18,13 +18,14 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [c, ctx]
 }
 
-const BRANDS: Array<{ text: string; bg: string; fg: string }> = [
+/** `board`: its colours on the boards, where most real panels are white; the lit ribbon keeps the full colour. */
+const BRANDS: Array<{ text: string; bg: string; fg: string; board?: { bg: string; fg: string } }> = [
   { text: 'NORTHPEAK', bg: '#ffffff', fg: '#1b6fb3' },
-  { text: 'GLACIER AIR', bg: '#b3261e', fg: '#ffffff' },
+  { text: 'GLACIER AIR', bg: '#b3261e', fg: '#ffffff', board: { bg: '#ffffff', fg: '#b3261e' } },
   { text: 'IRONWOOD BANK', bg: '#ffffff', fg: '#2d4a2b' },
   { text: 'MAPLEFIELD', bg: '#10223f', fg: '#f2c14e' },
   { text: 'RIDGELINE TRUCKS', bg: '#ffffff', fg: '#222222' },
-  { text: 'KESTREL', bg: '#f28c28', fg: '#ffffff' },
+  { text: 'KESTREL', bg: '#f28c28', fg: '#ffffff', board: { bg: '#ffffff', fg: '#d8701a' } },
   { text: 'HALCYON MOBILE', bg: '#ffffff', fg: '#6a2c91' },
   { text: 'SUMMIT & CO', bg: '#0b6e4f', fg: '#ffffff' },
 ]
@@ -49,20 +50,22 @@ export const DASHER_PERIOD_FT = 96
  */
 export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
   const pxPerFt = 32
-  const [c, ctx] = canvas(DASHER_PERIOD_FT * pxPerFt, Math.round(3.5 * pxPerFt))
-  const H = c.height
+  // (drawn at twice that, so the lettering holds beside the lens)
+  const W = DASHER_PERIOD_FT * pxPerFt, H = Math.round(3.5 * pxPerFt)
+  const [c, ctx] = canvas(W * 2, H * 2)
+  ctx.scale(2, 2)
   ctx.fillStyle = '#f3f4f2'
-  ctx.fillRect(0, 0, c.width, H)
+  ctx.fillRect(0, 0, W, H)
   // kick plate (bottom ~9")
   const kick = Math.round(0.75 * pxPerFt)
   ctx.fillStyle = '#e9b820'
-  ctx.fillRect(0, H - kick, c.width, kick)
+  ctx.fillRect(0, H - kick, W, kick)
   ctx.fillStyle = 'rgba(0,0,0,0.18)'
-  ctx.fillRect(0, H - kick, c.width, 2)
+  ctx.fillRect(0, H - kick, W, 2)
   // puck marks on the kick plate & boards
   const rnd = mulberry32(0xb0a2d)
-  for (let i = 0; i < 160; i++) {
-    const x = rnd() * c.width
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * W
     const y = H - kick * (0.2 + rnd() * 1.9)
     ctx.fillStyle = `rgba(20,20,20,${0.05 + rnd() * 0.18})`
     ctx.beginPath()
@@ -73,7 +76,7 @@ export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
   const panelW = 12 * pxPerFt
   const top = Math.round(0.25 * pxPerFt)
   const ph = H - kick - top - 6
-  for (let i = 0; i * panelW < c.width; i++) {
+  for (let i = 0; i * panelW < W; i++) {
     const b = BRANDS[i % BRANDS.length]!
     const x = i * panelW + 8
     // the home club's own panels, mixed in with the sponsors (every third one)
@@ -83,9 +86,10 @@ export function buildDasherCanvas(logo?: LogoImage | null): HTMLCanvasElement {
       drawLogo(ctx, logo, x + 10, top + 4, panelW - 36, ph - 8)
       continue
     }
-    ctx.fillStyle = b.bg
+    const paint = b.board ?? b
+    ctx.fillStyle = paint.bg
     ctx.fillRect(x, top, panelW - 16, ph)
-    ctx.fillStyle = b.fg
+    ctx.fillStyle = paint.fg
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = `italic 900 ${Math.round(ph * 0.52)}px "Arial Black", Impact, sans-serif`
@@ -228,6 +232,7 @@ export function paintJerseySlot(atlas: HTMLCanvasElement, slot: number, kit: Kit
   const crestY = y(t0 + 0.6 * (t1 - t0))
   const cr = tH * 0.14
   for (const cx0 of [ox, ox + S]) {
+    if (kit.logo) { const cs = tH * 0.36; ctx.drawImage(kit.logo.canvas, cx0 - cs / 2, crestY - cs / 2, cs, cs); continue }
     ctx.fillStyle = css(kit.trim)
     ctx.beginPath()
     ctx.arc(cx0, crestY, cr, 0, Math.PI * 2)
@@ -309,66 +314,6 @@ export function buildNetCanvas(): HTMLCanvasElement {
   return c
 }
 
-/** Center-hung video board face. Redrawn only when the displayed state changes. */
-/** Off-white: pure white blooms into a lamp over the ice. */
-const BOARD_TEXT = '#d3d7dd'
-
-export function paintJumbotron(
-  c: HTMLCanvasElement,
-  s: { homeScore: number; awayScore: number; period: number; clock: string; homeColor: number; awayColor: number; goalFlash: number; goalSide?: 'home' | 'away'; homeLogo?: LogoImage | null; awayLogo?: LogoImage | null }
-): void {
-  const ctx = c.getContext('2d')!
-  const W = c.width
-  const H = c.height
-  ctx.fillStyle = '#04060a'
-  ctx.fillRect(0, 0, W, H)
-  // The building only shouts for its own club; a visitor's goal just changes the score. A slow swell, no strobe.
-  if (s.goalFlash > 0 && s.goalSide !== 'away') {
-    const swell = Math.floor(s.goalFlash * 4) % 4
-    const g = ctx.createLinearGradient(0, 0, 0, H)
-    g.addColorStop(0, css(s.homeColor))
-    g.addColorStop([0.75, 0.9, 1, 0.9][swell]!, '#05080e')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, W, H)
-    ctx.fillStyle = BOARD_TEXT
-    ctx.font = `italic 900 ${Math.round(H * 0.4)}px "Arial Black", Impact, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('GOAL', W / 2, H / 2)
-    if (s.homeLogo) {
-      drawLogo(ctx, s.homeLogo, 8, H * 0.3, H * 0.4, H * 0.4)
-      drawLogo(ctx, s.homeLogo, W - 8 - H * 0.4, H * 0.3, H * 0.4, H * 0.4)
-    }
-    return
-  }
-  const half = W / 2
-  for (const [i, col, score] of [[0, s.homeColor, s.homeScore], [1, s.awayColor, s.awayScore]] as const) {
-    const x = i * half
-    const g = ctx.createLinearGradient(x, 0, x, H)
-    g.addColorStop(0, css(col))
-    g.addColorStop(1, '#05080e')
-    ctx.fillStyle = g
-    ctx.fillRect(x + 6, 6, half - 12, H * 0.62)
-    ctx.fillStyle = BOARD_TEXT
-    ctx.font = `900 ${Math.round(H * 0.5)}px "Arial Black", Impact, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    // the matchup: each club's logo beside its score
-    const logo = i === 0 ? s.homeLogo : s.awayLogo
-    if (logo) {
-      drawLogo(ctx, logo, x + 14, 14, half * 0.42, H * 0.5)
-      ctx.fillText(String(score), x + half * 0.72, H * 0.34)
-    } else ctx.fillText(String(score), x + half / 2, H * 0.34)
-    ctx.font = `700 ${Math.round(H * 0.11)}px Arial, sans-serif`
-    ctx.fillText(i === 0 ? 'HOME' : 'AWAY', x + half / 2, H * 0.72)
-  }
-  ctx.fillStyle = '#f2c14e'
-  ctx.font = `700 ${Math.round(H * 0.14)}px "Courier New", monospace`
-  ctx.textAlign = 'center'
-  const per = s.period <= 3 ? `P${s.period}` : s.period === 4 ? 'OT' : `${s.period - 3}OT`
-  ctx.fillText(`${per}  ${s.clock}`, W / 2, H * 0.9)
-}
-
 /** An official's sweater in a procedural / Blender atlas slot: white with vertical black stripes, black socks. */
 export function paintOfficialSlot(atlas: HTMLCanvasElement, slot: number, kit: Kit): void {
   paintJerseySlot(atlas, slot, kit, 0, false)
@@ -391,53 +336,35 @@ export function paintOfficialSlot(atlas: HTMLCanvasElement, slot: number, kit: K
 export function buildBenchBannerCanvas(color: number, logo?: LogoImage | null): HTMLCanvasElement {
   const [c, ctx] = canvas(1024, 160)
   const g = ctx.createLinearGradient(0, 0, 0, c.height)
-  g.addColorStop(0, css(color))
+  // a pale padded wall, so a man in black stands out on it: the club's colour in a band along the top, its crest between the seams
+  g.addColorStop(0, '#c3c8cf')
+  g.addColorStop(1, '#7d838c')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.fillStyle = css(color)
+  ctx.fillRect(0, 0, c.width, 20)
+  for (let k = 1; k < 6; k++) { ctx.fillStyle = 'rgba(20,24,30,.4)'; ctx.fillRect((k * c.width) / 6 - 1, 20, 3, 140) }
+  if (logo) for (let k = 0; k < 3; k++) drawLogo(ctx, logo, 200 + k * 256, 28, 112, 60)
+  return c
+}
+
+/** The wall behind a penalty box: the club's colour, darker to the foot, its crest on either side of where the man sits. */
+export function buildBoxWallCanvas(color: string, logo?: LogoImage | null): HTMLCanvasElement {
+  const [c, ctx] = canvas(512, 256)
+  const g = ctx.createLinearGradient(0, 0, 0, c.height)
+  g.addColorStop(0, color)
+  g.addColorStop(0.6, color)
   g.addColorStop(1, '#0b0e14')
   ctx.fillStyle = g
   ctx.fillRect(0, 0, c.width, c.height)
-  if (logo) for (let k = 0; k < 4; k++) drawLogo(ctx, logo, 40 + k * 250, 16, 190, 128)
+  ctx.fillStyle = 'rgba(244, 244, 242, 0.85)'
+  ctx.fillRect(0, 8, c.width, 5)
+  if (logo) for (const x of [28, 344]) drawLogo(ctx, logo, x, 34, 140, 130)
   return c
 }
 
 /** One rafter banner (arena art): a championship or a retired number, from the club's own history. */
 export type RafterBanner = { kind: 'title'; year: number } | { kind: 'number'; number: number; name: string }
-
-/**
- * A rafter banner, portrait: the club colour field, a white border, the home crest when there is
- * one. Title banners read CHAMPIONS over the year; retired numbers carry the number
- * and the man's surname. Only the sim's own records go up — never an invented honour.
- */
-export function buildRafterBannerCanvas(b: RafterBanner, color: number, trim: number, logo?: LogoImage | null): HTMLCanvasElement {
-  const [c, ctx] = canvas(256, 416)
-  ctx.fillStyle = css(color)
-  ctx.fillRect(0, 0, c.width, c.height)
-  ctx.strokeStyle = '#f4f4f2'
-  ctx.lineWidth = 10
-  ctx.strokeRect(12, 12, c.width - 24, c.height - 24)
-  ctx.fillStyle = css(trim)
-  ctx.fillRect(12, c.height - 64, c.width - 24, 10)
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#f4f4f2'
-  if (b.kind === 'title') {
-    if (logo) drawLogo(ctx, logo, 58, 40, 140, 120)
-    ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText('CHAMPIONS', 128, logo ? 200 : 140)
-    // the year as the History screen gives it
-    ctx.font = 'bold 64px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText(String(b.year), 128, logo ? 268 : 220)
-  } else {
-    ctx.font = 'bold 150px "Arial Narrow", Arial, sans-serif'
-    ctx.fillText(String(b.number), 128, 170)
-    ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'
-    const name = b.name.toUpperCase()
-    const w = ctx.measureText(name).width
-    if (w > 200) ctx.setTransform(200 / w, 0, 0, 1, 128 * (1 - 200 / w), 0)
-    ctx.fillText(name, 128, 300)
-    ctx.setTransform(1, 0, 0, 1, 0, 0)
-  }
-  return c
-}
 
 /**
  * A coach's suit on the sweater's atlas cell (owner, 2026-11: "should have a

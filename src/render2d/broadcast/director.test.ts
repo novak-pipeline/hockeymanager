@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameEvent, GameStream } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { directBroadcast, powerPlayWindows, ppSecondsLeft, streamClockMap, BoothPicker, elapsedLabel, openForWatchMode, KEY_OPEN_MS } from './director'
+import { LINES_DOWN_S, LINES_UP_S } from './director'
 import { linesFor } from './commentaryLibrary'
 import type { CommentaryCue, MomentCue, OverlayCue, PresentationCue } from './types'
 
@@ -69,7 +70,7 @@ const milestone: BroadcastStoryline = {
 }
 const homecoming: BroadcastStoryline = {
   id: 'homecoming:a1', kind: 'homecoming', side: 'away', playerId: 'a1', title: 'HOMECOMING',
-  detail: 'Kaprizov returns', priority: 80, formerTeamName: 'Harbour Kings',
+  detail: 'Kaprizov returns', priority: 80, formerTeamName: 'Harbour Kings', tenure: { games: 612, goals: 150, assists: 210, years: '2017 to 2026' },
 }
 
 describe('presentation director', () => {
@@ -111,6 +112,15 @@ describe('presentation director', () => {
     const trib = moments(plan.game).filter((m) => m.moment === 'tributeVideo')
     expect(trib).toHaveLength(1)
     expect(trib[0]!.at).toBe(400) // the 400s whistle, first after 6:00
+    expect(trib[0]!.tribute).toMatchObject({ games: 612, years: '2017 to 2026', goalie: false })
+    // A penalty's whistle has the camera already: he waits for the next one.
+    const called = stream().map((e) => (e.type === 'whistle' && e.period === 1 && e.t === 400 ? { ...e, reason: 'penalty' as const } : e))
+    expect(moments(directBroadcast(called, ctx([homecoming]), { presentation: 'full' }).game).filter((m) => m.moment === 'tributeVideo').every((m) => m.at > 400)).toBe(true)
+    // Nothing on record to show him with: the ovation, and no board for a video that is not there.
+    const { tenure: _none, ...bare } = homecoming
+    const plain = directBroadcast(stream(), ctx([bare]), { presentation: 'full' })
+    expect(moments(plain.game).map((m) => m.moment)).toEqual(['standingOvation'])
+    expect(plain.game.some((c) => c.channel === 'shot' && c.shot === 'jumbotron')).toBe(false)
     // His goal against the old club is the revenge call.
     expect(commentary(plan.game).some((c) => c.moment === 'goal.revenge' && c.name?.playerId === 'a1')).toBe(true)
   })
@@ -239,6 +249,15 @@ describe('power play on the game clock (owner reel 2026-11b: the badge ran 1:58 
     expect(ppSecondsLeft(w!, map, 125)).toBe(70)
     expect(ppSecondsLeft(w!, map, 140)).toBe(60)
   })
+  it('several men sent off at one whistle: one plate, led by the call that stopped play, a man called twice once', () => {
+    const pen = (player: string, infraction: string): GameEvent => ({ type: 'penalty', period: 1, t: 50, playT: 50, player, infraction, minutes: 2 }) as unknown as GameEvent
+    const g = [ev({ type: 'faceoff', t: 0, period: 1, zone: 'neutral', winner: 'h1', pos: P }), pen('h2', 'interference'), pen('a1', 'roughing'), pen('h2', 'roughing')]
+    const plates = overlays(directBroadcast(g, ctx(), { presentation: 'full' }).game).filter((c) => c.data.kind === 'penaltyCall')
+    expect(plates.map((c) => c.data)).toEqual([
+      { kind: 'penaltyCall', playerId: 'h2', infraction: 'interference and roughing', minutes: 4, also: [{ playerId: 'a1', infraction: 'roughing', minutes: 2 }] },
+    ])
+  })
+
   it('counts down the penalty, not the time to a power-play goal still to come', () => {
     const g: GameStream = [...s.filter((e) => e.type !== 'frame' || (e.playT ?? 0) <= 160),
       { type: 'goal', period: 1, t: 120, playT: 150, scorer: 'a1', assists: [], strength: 'pp', pos: P } as unknown as GameEvent]
@@ -252,3 +271,38 @@ describe('power play on the game clock (owner reel 2026-11b: the badge ran 1:58 
   })
 })
 
+
+describe('the plate before a drop: who is out for it', () => {
+  const men = (ids: string[]) => ids.map((player) => ({ player, pos: P }))
+  const c = ctx()
+  for (const [id, side, position] of [['h3', 'home', 'LW'], ['h4', 'home', 'RW'], ['h5', 'home', 'D'], ['a3', 'away', 'C'], ['a4', 'away', 'RW'], ['a5', 'away', 'D']] as const) {
+    ;(c.players as Record<string, unknown>)[id] = { id, name: `Man ${id}`, side, position, seasonLine: '', seasonGoals: 0, seasonAssists: 0 }
+  }
+  const frame = (t: number, home: string[], away: string[]): GameEvent => ev({ type: 'frame', t, period: 1, home: men(home), away: men(away) })
+  const game = (dropAt: number): GameStream => [
+    ev({ type: 'faceoff', t: 0, period: 1, zone: 'neutral', winner: 'h1', pos: P }),
+    frame(50, ['h2', 'h1', 'h5'], ['a1', 'a2', 'a3']),
+    ev({ type: 'whistle', t: 100, period: 1, reason: 'icing' }),
+    frame(dropAt - 0.1, ['h2', 'h4', 'h1', 'h5', 'h3'], ['a5', 'a4', 'a3', 'a1']),
+    ev({ type: 'faceoff', t: dropAt, period: 1, zone: 'neutral', winner: 'h1', pos: P }),
+    ev({ type: 'gameEnd', t: 1200, period: 1 }),
+  ]
+  const plates = (s: GameStream, presentation: 'full' | 'compact' | 'off' = 'full') =>
+    overlays(directBroadcast(s, c, { presentation } as Parameters<typeof directBroadcast>[2]).game).filter((o) => o.data.kind === 'faceoffLines')
+
+  it('names exactly the men the sim has on the ice for that draw, wingers either side of the centre, the defence last', () => {
+    const [p, ...rest] = plates(game(112))
+    expect(rest).toEqual([])
+    expect(p!.data).toEqual({ kind: 'faceoffLines', home: ['h3', 'h1', 'h4', 'h2', 'h5'], away: ['a1', 'a3', 'a4', 'a5'] })
+  })
+  it('is up for four seconds and down before the puck is', () => {
+    const p = plates(game(112))[0]!
+    expect(p.at).toBeCloseTo(112 - LINES_UP_S, 5)
+    expect(p.at + p.holdMs / 1000).toBeCloseTo(112 - LINES_DOWN_S, 5)
+    expect(p.holdMs).toBeGreaterThanOrEqual(4000)
+  })
+  it('stays away when there is no time to read it, and with the presentation off', () => {
+    expect(plates(game(102))).toEqual([])
+    expect(plates(game(112), 'off')).toEqual([])
+  })
+})

@@ -10,7 +10,9 @@
  * Pure: the career layer supplies facts and applies the effects. Nothing here
  * stops Continue — the week is an agenda on the dashboard, never a gate.
  */
+import { TIRED_FATIGUE } from '../league/condition'
 import { plural } from '@engine/story/prose'
+import { pointsPerGame } from '@engine/league/customRules'
 
 /* ───────────────────────── the practice load ───────────────────────── */
 
@@ -116,10 +118,10 @@ export function raceNumbers(args: {
 }): { magic?: number; tragic?: number } {
   const { inSpot, userPts, userGamesLeft, rivalPts, rivalGamesLeft } = args
   if (inSpot) {
-    const magic = rivalPts + 2 * rivalGamesLeft - userPts + 1
+    const magic = rivalPts + pointsPerGame() * rivalGamesLeft - userPts + 1
     return { magic: Math.max(0, magic) }
   }
-  const tragic = userPts + 2 * userGamesLeft - rivalPts + 1
+  const tragic = userPts + pointsPerGame() * userGamesLeft - rivalPts + 1
   return { tragic: Math.max(0, tragic) }
 }
 
@@ -157,7 +159,7 @@ export function buildStaffRead(f: StaffReadFacts): { coach: string; lines: strin
   else lines.push(`A mixed week (${w}-${l}-${o}). I'll be showing them some of it on video.`)
 
   if (f.standout && f.standout.pts >= 3) lines.push(`${f.standout.name} was our best player: ${f.standout.pts} points in ${plural(f.standout.gp, 'game')}.`)
-  if (f.tiredest && f.tiredest.fatigue >= 45) lines.push(`${f.tiredest.name} is tired. I'd like to cut his minutes for a few games.`)
+  if (f.tiredest && f.tiredest.fatigue >= TIRED_FATIGUE) lines.push(`${f.tiredest.name} is tired. I'd like to cut his minutes for a few games.`)
   if (f.injuredCount >= 3) lines.push(`We have ${f.injuredCount} players hurt, so some guys are playing more than I'd like.`)
 
   const plan =

@@ -104,6 +104,16 @@ for (const size of sizes.split(',')) {
             await win.locator('.dd').waitFor({ timeout: 20000 })
             note(`profile and back: ${before} -> ${await clock()}; still picked: ${await win.locator('.mt-stake[aria-checked="true"]').count()}`)
           }
+          if ((await win.locator('.mt-confirm').innerText()).includes('trade desk')) {
+            // A package is only a suggestion: it opens the trade desk filled in, and nothing has been sent.
+            await press('.mt-confirm')
+            await win.waitForTimeout(2500)
+            await win.screenshot({ path: join(outDir, `package-${q}-${size}.png`) })
+            await press('button:has-text("Back"), button[title*="Back"], button[aria-label*="Back"]')
+            await win.locator('.dd').waitFor({ timeout: 20000 })
+            note(`package and back: question still open ${await win.locator('.mt-stakes').count()}`)
+            await win.locator('.mt-stake').last().click()
+          }
           await press('.mt-confirm')
           await shot(`answered-${q}`)
           continue
@@ -120,8 +130,8 @@ for (const size of sizes.split(',')) {
             await press('.dd-tabs button:has-text("Around the league")')
             await shot('mid-league')
           }
-          if (k === 'mid' && (await has('button:text-is("Counter")'))) {
-            await press('button:text-is("Counter")')
+          if (k === 'mid' && (await has('button:text-is("Open")'))) {
+            await press('button:text-is("Open")')
             await win.waitForTimeout(2500)
             await win.screenshot({ path: join(outDir, `counter-${size}.png`) })
             await press('button:has-text("Back"), button[title*="Back"], button[aria-label*="Back"]')

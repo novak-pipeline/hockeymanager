@@ -73,6 +73,7 @@ import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
+import { goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
 import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
@@ -102,6 +103,7 @@ import { attackPlayOrders, phaseForPlay, type PlayId } from './playbook'
 import { Director } from './director'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
 import { gameLevelAvg as sharedGameLevelAvg } from '@engine/shared/ratingLevel'
+import { Legs } from '@engine/shared/legs'
 
 const PERIOD_SECONDS = 1200
 const REGULATION_PERIODS = 3
@@ -122,14 +124,6 @@ const EXTRA_ATTACKER_SHOT_MULT = 1.25
 // Home last-change matching: how often a matching home bench answers the
 // opponent's top line with its checking line at even strength.
 const FULL_LINE_MATCH_P = 0.65
-// Goalie pull. The window (seconds of regulation remaining at which a trailing
-// team empties the net) widens with the deficit — you gamble earlier the more
-// you trail — indexed by deficit: down 1 ≈ 1:20, down 2 ≈ 1:40, down 3 ≈ 1:45.
-// Down 4+ teams stay honest. A coach's aggressiveness slider then pulls the
-// trigger earlier or later (0.8×…1.3× the window). Windows are held modest to
-// keep empty-net goals near the NHL rate (the engine converts 6v5 richly).
-const PULL_WINDOW_BY_DEFICIT: readonly number[] = [0, 80, 100, 105]
-const PULL_MAX_DEFICIT = 3
 const BENCH_X = 0.97
 const BENCH_Y = -0.85
 /** P(goal) for an unblocked shot at an empty net. */
@@ -200,17 +194,7 @@ export function sliderMult(val: number | undefined, lowEnd: number, highEnd: num
   return 1 + (v - 0.5) * 2 * (highEnd - 1)
 }
 
-/**
- * Seconds of regulation remaining at which a team trailing by `deficit` empties
- * the net for a sixth attacker. Returns 0 when a team should never pull (tied,
- * leading, or down 4+). The window widens with the deficit — you gamble earlier
- * the more you trail — and an aggressive bench (higher `aggressiveness`, 0–1)
- * pulls the trigger 0.8×…1.3× sooner. Exported for tests/calibration.
- */
-export function goaliePullWindow(deficit: number, aggressiveness: number | undefined): number {
-  if (deficit < 1 || deficit > PULL_MAX_DEFICIT) return 0
-  return PULL_WINDOW_BY_DEFICIT[deficit] * sliderMult(aggressiveness, 0.8, 1.3)
-}
+export { goaliePullWindow } from '@engine/shared/goaliePull'
 
 // Passing tempo: base per-tick chance, raised by defensive pressure and pace.
 /**
@@ -295,6 +279,8 @@ export function shotXg(puck: XY, attackSign: number): number {
 const FWD_LINE_WEIGHTS = [0.3, 0.27, 0.24, 0.19]
 const DEF_PAIR_WEIGHTS = [0.38, 0.34, 0.28]
 const SPECIAL_UNIT_WEIGHTS = [0.62, 0.38]
+/** How many men a coach trusts in 3v3 overtime. */
+const OT_ROTATION = 8
 
 /** Formation slots by on-ice skater count. 5v5 keeps [LW, C, RW, LD, RD]. */
 const SLOTS_BY_COUNT: Record<number, number[]> = {
@@ -337,6 +323,9 @@ export class TeamSim {
   readonly resolve: (id: PlayerId) => Player
   /** Mean lineup quality (≈ league avg 50) — the director's strength input. */
   readonly strength: number
+  /** Who has carried how much tonight (shared/legs.ts). */
+  readonly legs = new Legs()
+  private readonly isDefence = (id: string): boolean => this.resolve(id as PlayerId)?.position === 'D'
   /** Whether this side defends the +x or -x net this period (set per period). */
   defendsPositive = false
   goals = 0
@@ -422,7 +411,7 @@ export class TeamSim {
       const units = kind === 'pp' ? lines.powerPlayUnits : lines.penaltyKillUnits
       base =
         units.length > 0
-          ? units[weightedIndex(rng, units.map((_, i) => SPECIAL_UNIT_WEIGHTS[i] ?? 0.2))]
+          ? units[weightedIndex(rng, kind === 'pk' ? this.legs.weigh(units.map((_, i) => SPECIAL_UNIT_WEIGHTS[i] ?? 0.2), units, this.isDefence) : units.map((_, i) => SPECIAL_UNIT_WEIGHTS[i] ?? 0.2))]
           : []
     } else if (kind === 'ot') {
       base = this.bestSkaters(count, boxed)
@@ -432,16 +421,18 @@ export class TeamSim {
       // Otherwise the rotation rolls — tilted late in a tight game (bench
       // shortens toward the top lines) or a blowout (depth rolls). tilt 0 →
       // the exact base weights, byte-identical.
-      const fwd = matched ?? lines.forwards[weightedIndex(rng, tiltedWeights(FWD_LINE_WEIGHTS, tilt))]
+      const fwd = matched ?? lines.forwards[weightedIndex(rng, this.legs.weigh(tiltedWeights(FWD_LINE_WEIGHTS, tilt), lines.forwards, this.isDefence))]
       const pair = matched
         ? this.shutdownPair() ?? lines.defensePairs[weightedIndex(rng, DEF_PAIR_WEIGHTS)]
-        : lines.defensePairs[weightedIndex(rng, tiltedWeights(DEF_PAIR_WEIGHTS, tilt))]
+        : lines.defensePairs[weightedIndex(rng, this.legs.weigh(tiltedWeights(DEF_PAIR_WEIGHTS, tilt), lines.defensePairs, this.isDefence))]
       base = [...fwd, ...pair]
     }
     const out: PlayerId[] = []
     for (const id of base) if (!boxed.has(id) && !out.includes(id)) out.push(id)
     // A 3-man kill keeps one forward + both defensemen of the [F,F,D,D] unit.
     if (kind === 'pk' && count === 3 && out.length === 4) out.splice(1, 1)
+    // Four on four, four on three: a forward sits, not the only defenceman; three on three is two forwards and one.
+    if ((kind === 'ev' || kind === 'pp') && count < 5 && out.length === 5) out.splice(2, 1)
     // The 6th skater (goalie pulled) is the best finisher off the bench.
     if (count === 6 && out.length === 5) {
       const extra = this.bestExtraAttacker(out, boxed)
@@ -455,7 +446,9 @@ export class TeamSim {
     return out.slice(0, count)
   }
 
-  /** Top-n available skaters by overall, forwards listed first (3v3 OT). */
+  private readonly otTurns = new Map<string, number>()
+
+  /** 3v3 overtime: the best skaters go first, then the next ones; nobody plays all five minutes. Forwards listed first. */
   private bestSkaters(n: number, boxed: Set<PlayerId>): PlayerId[] {
     const lines = this.team.lines
     const seen = new Set<PlayerId>()
@@ -468,7 +461,14 @@ export class TeamSim {
     const overall = (p: Player): number =>
       p.composites.scoring + p.composites.playmaking + p.composites.skating + p.composites.defensiveZone
     candidates.sort((a, b) => overall(b) - overall(a) || (a.id < b.id ? -1 : 1))
-    const picked = candidates.slice(0, n)
+    const turns = (p: Player): number => this.otTurns.get(p.id as string) ?? 0
+    const order = candidates.slice(0, OT_ROTATION).sort((a, b) => turns(a) - turns(b) || overall(b) - overall(a) || (a.id < b.id ? -1 : 1))
+    // Two forwards at least, whoever is due: three defencemen came out for a turn, and one of them took the draw.
+    const isD = (p: Player): boolean => p.position === 'D'
+    const backs = order.filter(isD).slice(0, Math.max(1, n - 2))
+    let picked = order.filter((p) => !isD(p) || backs.includes(p)).slice(0, n)
+    if (picked.length < n) picked = [...picked, ...candidates.filter((p) => !isD(p) && !picked.includes(p))].slice(0, n)
+    for (const p of picked) this.otTurns.set(p.id as string, turns(p) + 1)
     picked.sort((a, b) => (a.position === 'D' ? 1 : 0) - (b.position === 'D' ? 1 : 0))
     return picked.map((p) => p.id)
   }
@@ -501,7 +501,9 @@ export class TeamSim {
     if (this._topLineAvg === undefined) {
       const offense = (p: Player): number => p.composites.scoring * 0.6 + p.composites.playmaking * 0.4
       let best = 0
-      for (const line of this.team.lines.forwards) {
+      // Lines can be short or empty at runtime (domain/team.ts), whatever the tuple type says.
+      const lines: ReadonlyArray<readonly PlayerId[]> = this.team.lines.forwards
+      for (const line of lines) {
         if (line.length === 0) continue
         const a = line.reduce((s, id) => s + offense(this.resolve(id)), 0) / line.length
         if (a > best) best = a
@@ -561,8 +563,14 @@ export class TeamSim {
     return best ? best.id : null
   }
 
-  shorthanded(): boolean {
-    return this.penalties.length > 0
+  /** Men short on the ice for penalties (never more than two, however many sit). */
+  menShort(): number {
+    return Math.min(2, this.penalties.length)
+  }
+
+  /** Fewer men out there than the other side: a man each in the box is four on four, not two penalty kills. */
+  shorthanded(opp: TeamSim): boolean {
+    return this.menShort() > opp.menShort()
   }
 
   /** Drop minors (and served fighting majors) as of absolute game-clock `absT`. */
@@ -645,8 +653,8 @@ export function pickAssists(rng: Rng, skaters: RSkater[], scorerId: PlayerId): P
  * always, even when a defenceman on the unit has a better faceoff rating (which
  * happens with synthesized/imported ratings). Prefer an actual centreman (the
  * best faceoff man among them if a line dresses two), then whoever sits in the
- * centre slot, and only as a last resort the best faceoff man on the ice
- * (special-teams / OT units may not have a natural centre out there).
+ * centre slot if he is a forward, then the best faceoff man among the forwards;
+ * a defenceman only when there is no forward out there at all.
  */
 export function takerIdxOf(unit: Unit): number {
   let best = -1
@@ -659,11 +667,12 @@ export function takerIdxOf(unit: Unit): number {
       best = i
   }
   if (best >= 0) return best
+  const fwd = (i: number): boolean => unit.skaters[i]?.player.position !== 'D'
   const centreSlot = unit.slots.indexOf(1)
-  if (centreSlot >= 0) return centreSlot
+  if (centreSlot >= 0 && centreSlot < unit.skaters.length && fwd(centreSlot)) return centreSlot
   best = 0
   for (let i = 1; i < unit.skaters.length; i++) {
-    if (unit.skaters[i].player.composites.faceoffWin > unit.skaters[best].player.composites.faceoffWin)
+    if (fwd(i) !== fwd(best) ? fwd(i) : unit.skaters[i].player.composites.faceoffWin > unit.skaters[best].player.composites.faceoffWin)
       best = i
   }
   return best
@@ -839,7 +848,8 @@ function simPeriod(
   }
 
   // A puck in flight (pass/shot/dump): advances by (vx,vy) per tick until it lands.
-  let flight: { vx: number; vy: number; ticks: number; onLand: () => void } | null = null
+  // (`as`: only the closures below assign it, which the compiler's flow analysis cannot see.)
+  let flight = null as { vx: number; vy: number; ticks: number; onLand: () => void } | null
 
   /**
    * When non-null the puck is DEAD at this position — it does not move and
@@ -852,7 +862,7 @@ function simPeriod(
    *   - The displacement invariant for the puck only needs to be enforced
    *     between frames that do NOT have a whistle/faceoff between them.
    */
-  let deadPuckPos: XY | null = null
+  let deadPuckPos = null as XY | null
 
   /**
    * Goal-celebration phase: runs for GOAL_CELEBRATION_TICKS before the engine
@@ -862,12 +872,12 @@ function simPeriod(
    *   - Conceding team's skaters peel away toward their own bench/blue-line.
    *   - Puck stays pinned at the net (deadPuckPos).
    */
-  let celebration: {
+  let celebration = null as {
     scoringTeam: TeamSim
     defTeam: TeamSim
     scorerPos: XY
     ticks: number
-  } | null = null
+  } | null
 
   const otherOf = (team: TeamSim): TeamSim => (team === home ? away : home)
   const carrierSkater = (): RSkater | undefined =>
@@ -888,11 +898,7 @@ function simPeriod(
       return { kind: 'ot', count: 3 + adv }
     }
     const extra = team.pulled ? 1 : 0
-    if (team.penalties.length > 0) {
-      return { kind: 'pk', count: clamp(5 - team.penalties.length + extra, 3, 6) }
-    }
-    if (opp.penalties.length > 0) return { kind: 'pp', count: clamp(5 + extra, 3, 6) }
-    return { kind: 'ev', count: clamp(5 + extra, 3, 6) }
+    return { kind: team.shorthanded(opp) ? 'pk' : opp.shorthanded(team) ? 'pp' : 'ev', count: 5 - team.menShort() + extra }
   }
 
   /** Credit time-on-ice for the shift just completed. #175: also split each
@@ -910,6 +916,7 @@ function simPeriod(
         else if (kind === 'pk') s.pkToi = (s.pkToi ?? 0) + dur
       }
       stat(ctx, team.unit.goalie.player.id).toi += dur
+      team.legs.skated(team.unit.skaters.map((r) => r.player.id as string), dur)
     }
     lastShift = upTo
   }
@@ -1068,8 +1075,8 @@ function simPeriod(
   /** Strength a goal right now would be recorded at. */
   const goalStrengthNow = (atk: TeamSim, def: TeamSim): GoalStrength => {
     if (def.pulled) return 'en'
-    const atkSH = atk.shorthanded()
-    const defSH = def.shorthanded()
+    const atkSH = atk.shorthanded(def)
+    const defSH = def.shorthanded(atk)
     if (defSH && !atkSH) return 'pp'
     if (atkSH && !defSH) return 'sh'
     return 'ev'
@@ -1722,8 +1729,8 @@ function simPeriod(
       defOrders = faceoffOrders(def.unit, def.attackSign(), pending.dot, takerIdxOf(def.unit))
     } else {
       const cIdx = carrier === null ? -1 : atk.unit.skaters.findIndex((r) => r.player.id === carrier)
-      const atkSH = atk.shorthanded()
-      const defSH = def.shorthanded()
+      const atkSH = atk.shorthanded(def)
+      const defSH = def.shorthanded(atk)
       const ppSetup = defSH && !atkSH && puck.x * a > 0.35 && cIdx >= 0
       const active = beat && beat.team === atk ? beat : null
       const play: PlayId = active ? active.play : defaultPlay(puck.x * a)
@@ -1835,7 +1842,7 @@ function simPeriod(
       pace: tempo.pace,
       passRisk: tempo.passRisk,
       oppTrap: def.team.tactics.forecheck === 'trap',
-      shorthanded: atk.shorthanded() && !def.shorthanded(),
+      shorthanded: atk.shorthanded(def),
       edge: edgeOf(atk)
     })
     if (pick === 'offside') {
@@ -2039,8 +2046,8 @@ function simPeriod(
     const presserDist = presser ? distFt(presser.pos, puck) : 99
     const pressure = clamp(1 - presserDist / 18, 0, 1)
 
-    const atkSH = atk.shorthanded()
-    const defSH = def.shorthanded()
+    const atkSH = atk.shorthanded(def)
+    const defSH = def.shorthanded(atk)
     let strengthMult = 1
     // On the PP, the attacking bench's PP coaching (ppEdge) and the defending
     // bench's kill (pkEdge, <1 = strong) both bend the shot rate. Absent → 1.0.
@@ -2104,7 +2111,7 @@ function simPeriod(
     //    rng, so games without a fight replay byte-for-byte.
     {
       const fp = ctx.fights
-      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && !atkSH && !defSH) {
+      if (fp && fp.next < fp.times.length && fp.times[fp.next] <= absNow && atk.menShort() + def.menShort() === 0) {
         fp.next++
         const pickFighter = (team: TeamSim): Player | null => {
           const sitting = new Set([...team.penalties, ...team.sidelined].map((b) => b.playerId as string))
@@ -2600,6 +2607,8 @@ export interface FullSimOptions {
   /** How sure of himself each goalie is tonight (league/goalieConfidence.ts), a multiplier close to 1 on the goals he
    *  gives up. Absent = 1, unchanged. */
   goalieConfidence?: (goalieId: string) => number
+  /** Told after each of the three regulation periods is played (the loading bar). Changes nothing. */
+  onPeriod?: (period: number) => void
 }
 
 /** One period of play, whatever engine animates it. */
@@ -2669,7 +2678,8 @@ export function runGame(
   const ctx: Ctx = {
     rng, stream: [], stats: new Map(), telemetry: opts.telemetry ?? null,
     levelAvg: gameLevelAvg(home, away, resolve),
-    scoringMult: playoffScoringMult(rules), intensity: opts.intensity,
+    scoringMult: playoffScoringMult(rules),
+    ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(opts.heat ? { heat: opts.heat } : {}),
     ...(fightTimes.length > 0 ? { fights: { times: fightTimes, next: 0, rng: fightRngFor(opts.seed) } } : {}),
     ...(injuryPlan ? { injury: { plan: injuryPlan, rng: inGameInjuryRngFor(opts.seed), done: false } } : {}),
@@ -2708,6 +2718,7 @@ export function runGame(
       }
     )
     absBase += PERIOD_SECONDS
+    opts.onPeriod?.(period)
   }
 
   let decidedBy: GameOutcome['decidedBy'] = 'regulation'

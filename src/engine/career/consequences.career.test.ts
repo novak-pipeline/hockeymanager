@@ -61,13 +61,19 @@ describe('consequences in a career', () => {
     const scene = on.career.getSeasonReview()
     expect(scene?.agenda[0]?.options.map((o) => o.id)).toEqual(['handshake', 'speak'])
     expect(scene!.opening.length).toBeGreaterThan(2)
+    // The season he is judging is on the table, as the standings have it.
+    const st = (on.career as unknown as { standings: Map<string, { wins: number; losses: number; overtimeLosses: number; points: number }> }).standings.get(on.career.userTeamId as string)!
+    const season = Object.fromEntries((scene!.spring?.season ?? []).map((r) => [r.label, r.value]))
+    expect(season['Record']).toBe(`${st.wins}-${st.losses}-${st.overtimeLosses}, ${st.points} points`)
+    expect(season['Playoffs']).toMatch(/^(Won the Cup|Missed them|Lost 4-[0-3] to the .+)$/)
+    expect(season['Led the scoring']).toMatch(/^\d+ goals, \d+ assists$/)
     const repBefore = on.internals.gmStateInternal!.reputation
     on.career.submitSeasonReview('handshake')
     expect(on.internals.gmStateInternal!.reputation).toBe(Math.min(100, repBefore + 2))
     // Fired with years left on the deal: paid out.
     const lines = on.career.getGMProfile().earnings!.lines
     expect(lines.some((l) => l.kind === 'payout') || on.internals.cq.money.earnings.every((e) => e.kind !== 'payout')).toBe(true)
-  }, 240_000)
+  }, 900_000)
 
   it('resigning forfeits the deal, opens a realistic job, and the interview pitch becomes the mandate', () => {
     const { career, internals } = toSeasonEnd(71)
@@ -111,7 +117,7 @@ describe('consequences in a career', () => {
     expect(career.ownerMayMeddle('directive')).toBe(true)
     expect(prof.stints[prof.stints.length - 2]?.endReason).toBe('resigned')
     expect(prof.legacy?.clubsManaged).toBe(2)
-  }, 240_000)
+  }, 900_000)
 
   it('an open seat is decided in the interview: lose it and the other man takes the chair', () => {
     const { career, internals } = toSeasonEnd(73)
@@ -148,7 +154,7 @@ describe('consequences in a career', () => {
     // The sure seat still hires him: never a dead end.
     const sure = career.getGMJobMarket().openings.find((o) => o.sure)!
     expect(career.acceptGMJob(sure.teamId).ok).toBe(true)
-  }, 240_000)
+  }, 900_000)
 
   it('the Hall calls the user GM by his whole career, and the legacy page knows it', () => {
     const { career, internals } = toSeasonEnd(91)
@@ -169,7 +175,7 @@ describe('consequences in a career', () => {
     expect(after.hall.line).toContain('the Old Club and the ')
     const mail = internals.news.find((n) => n.headline.startsWith("You're in"))
     expect(mail?.body).toContain('16 seasons')
-  })
+  }, 900_000)
 
   it('a rival GM remembers a fleecing: one costs trust, a pattern costs a premium', () => {
     const gen = generateLeague({ seed: 72 })

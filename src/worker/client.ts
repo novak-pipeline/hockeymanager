@@ -13,6 +13,7 @@ import type {
   WorkerRequestBody,
   WorkerResponse,
 } from './protocol'
+import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import type { TeamTactics } from '@domain'
 import type { SquadStatus, TradeStatus } from '@domain/player'
 import type { ScoutTarget, ScoutFocus } from '@domain/scouting'
@@ -26,15 +27,22 @@ export interface WorkerLike {
   postMessage(message: unknown): void
   terminate(): void
   onmessage: ((ev: MessageEvent<WorkerResponse>) => void) | null
+  onerror?: ((ev: ErrorEvent) => void) | null
 }
+
+/** The sim breaking, for the crash log: inside a request (with its stack), or outside one (the worker itself). */
+export interface WorkerCrash { message: string; stack?: string }
 
 interface Pending {
   resolve: (res: WorkerResponse) => void
   timer: ReturnType<typeof setTimeout>
+  /** News on the way to the answer ('watchOpening'): the request stays open. */
+  onOpening?: (o: { share: number; context?: BroadcastContext; clubs?: import('@engine/career/career').MatchClubs }) => void
 }
 
 /** Per-request deadline; expiry resolves `{ type: 'error', message: 'timeout' }`. */
 const REQUEST_TIMEOUT_MS = 20_000
+const WATCH_TIMEOUT_MS = 90_000
 
 /**
  * Promise-based wrapper around the sim worker — one typed method per
@@ -48,14 +56,25 @@ export class SimClient {
   private readonly pending = new Map<number, Pending>()
   private nextId = 1
 
-  constructor(worker?: WorkerLike) {
+  constructor(worker?: WorkerLike, onCrash?: (c: WorkerCrash) => void) {
     this.worker =
       worker ??
       (new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' }) as WorkerLike)
+    if (onCrash) {
+      this.worker.onerror = (ev) => onCrash({
+        message: ev.message || 'The sim worker failed to run',
+        stack: ev.error instanceof Error && ev.error.stack ? ev.error.stack : `at ${ev.filename || 'sim worker'}:${ev.lineno ?? 0}:${ev.colno ?? 0}`,
+      })
+    }
     this.worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
       const data: WorkerResponse | undefined = ev.data
       if (!data || typeof data.id !== 'number') return
+      if (data.type === 'error' && data.stack) onCrash?.({ message: data.message, stack: data.stack })
       const entry = this.pending.get(data.id)
+      if (data.type === 'watchOpening') {
+        entry?.onOpening?.({ share: data.share, ...(data.context ? { context: data.context } : {}), ...(data.clubs ? { clubs: data.clubs } : {}) })
+        return
+      }
       if (entry) {
         clearTimeout(entry.timer)
         this.pending.delete(data.id)
@@ -64,13 +83,13 @@ export class SimClient {
     }
   }
 
-  private send(req: WorkerRequestBody, timeoutMs = REQUEST_TIMEOUT_MS): Promise<WorkerResponse> {
+  private send(req: WorkerRequestBody, timeoutMs = REQUEST_TIMEOUT_MS, onOpening?: Pending['onOpening']): Promise<WorkerResponse> {
     const id = this.nextId++
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         if (this.pending.delete(id)) resolve({ id, type: 'error', message: 'timeout' })
       }, timeoutMs)
-      this.pending.set(id, { resolve, timer })
+      this.pending.set(id, { resolve, timer, ...(onOpening ? { onOpening } : {}) })
       this.worker.postMessage({ ...req, id } as WorkerRequest)
     })
   }
@@ -101,7 +120,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules; fantasy?: boolean }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -111,7 +130,20 @@ export class SimClient {
       ...(opts?.boardCanFire === false ? { boardCanFire: false } : {}),
       ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
       ...(opts?.rules ? { rules: opts.rules } : {}),
+      ...(opts?.fantasy ? { fantasy: true } : {}),
     }, 300_000)
+  }
+
+  /** The clubs as these rules leave them; answers with a teamList. */
+  previewRules(rules: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
+    return this.send({ type: 'previewRules', rules }, 120_000)
+  }
+  /** Open a fantasy draft for the club; the answer carries the whole board. */
+  fantasyStart(teamId: string, settings: import('@engine/league/fantasyDraft').FantasySettings, rules?: import('@data/careerRules').CareerRules, resume?: import('@engine/league/fantasyDraft').FantasyResume): Promise<WorkerResponse> {
+    return this.send({ type: 'fantasyStart', teamId, settings, ...(rules ? { rules } : {}), ...(resume ? { resume } : {}) }, 120_000)
+  }
+  fantasyAct(act: import('@engine/league/fantasyDraft').FantasyAct): Promise<WorkerResponse> {
+    return this.send({ type: 'fantasyAct', act }, 120_000)
   }
 
   /** The game's own league of a seed, as a mod database (the roster editor's starting point). */
@@ -153,8 +185,9 @@ export class SimClient {
     return this.send({ type: 'continue' })
   }
 
-  watch(): Promise<WorkerResponse> {
-    return this.send({ type: 'watch' })
+  /** `onOpening` hears how far the game is while it is made. A full game on a busy PC may take longer than any other answer. */
+  watch(onOpening?: Pending['onOpening']): Promise<WorkerResponse> {
+    return this.send({ type: 'watch' }, WATCH_TIMEOUT_MS, onOpening)
   }
 
   /** DEV ONLY (viewer-truth runner): a pinned exhibition, not applied to the career. */
@@ -279,6 +312,10 @@ export class SimClient {
     return this.send({ type: 'getDraftLottery' })
   }
 
+  revealLottery(): Promise<WorkerResponse> {
+    return this.send({ type: 'revealLottery' })
+  }
+
   getCombine(): Promise<WorkerResponse> {
     return this.send({ type: 'getCombine' })
   }
@@ -377,6 +414,15 @@ export class SimClient {
     return this.send({ type: 'markWrappedSeen', year })
   }
 
+  /** The Cup night not watched yet (null = none). */
+  getCupNight(): Promise<WorkerResponse> {
+    return this.send({ type: 'getCupNight' })
+  }
+
+  markCupNightSeen(): Promise<WorkerResponse> {
+    return this.send({ type: 'markCupNightSeen' })
+  }
+
   /** The Office (docs/THE-OFFICE.md): collectibles, challenges, the room's state. */
   getOffice(): Promise<WorkerResponse> {
     return this.send({ type: 'getOffice' })
@@ -410,6 +456,14 @@ export class SimClient {
 
   markCardsSeen(cardIds?: string[]): Promise<WorkerResponse> {
     return this.send(cardIds ? { type: 'markCardsSeen', cardIds } : { type: 'markCardsSeen' })
+  }
+
+  chaseCardSet(setId: string | null): Promise<WorkerResponse> {
+    return this.send({ type: 'chaseCardSet', setId })
+  }
+
+  setCardShowcase(cardIds: string[]): Promise<WorkerResponse> {
+    return this.send({ type: 'setCardShowcase', cardIds })
   }
 
   getDevCamp(): Promise<WorkerResponse> {
@@ -822,6 +876,15 @@ export class SimClient {
     return this.send({ type: 'shopAround', playerId })
   }
 
+  getPhone(): Promise<WorkerResponse> { return this.send({ type: 'getPhone' }) }
+  getPhoneThread(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'getPhoneThread', threadId }) }
+  getPhoneBook(): Promise<WorkerResponse> { return this.send({ type: 'getPhoneBook' }) }
+  phoneAnswer(talkId: string, optionId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneAnswer', talkId, optionId }) }
+  phoneStart(threadId: string, story: string): Promise<WorkerResponse> { return this.send({ type: 'phoneStart', threadId, story }) }
+  phoneCall(talkId: string, act: 'take' | 'letGo'): Promise<WorkerResponse> { return this.send({ type: 'phoneCall', talkId, act }) }
+  phoneRead(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneRead', threadId }) }
+  setPhoneRules(reach: 'all' | 'work' | 'urgent', agmTakesCalls: boolean): Promise<WorkerResponse> { return this.send({ type: 'setPhoneRules', reach, agmTakesCalls }) }
+
   getTradeTexts(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getTradeTexts', teamId })
   }
@@ -961,6 +1024,10 @@ export class SimClient {
 
   interviewGMJob(teamId: string, answers: Record<string, string>): Promise<WorkerResponse> {
     return this.send({ type: 'interviewGMJob', teamId, answers })
+  }
+
+  answerGMExtension(action: 'sign' | 'ask' | 'decline' | 'rollover', ask?: NonNullable<GMJobTerms['ask']>): Promise<WorkerResponse> {
+    return this.send({ type: 'answerGMExtension', action, ...(ask ? { ask } : {}) })
   }
 
   resignGM(): Promise<WorkerResponse> {
