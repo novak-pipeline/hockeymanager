@@ -471,8 +471,6 @@ async function clubInCareer(client: SimClient, fallbackName: string): Promise<Te
 function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const a11yMotion = useA11y().reducedMotion
   const client = useClient()
-  // Achievements: toast new unlocks after anything moves the career, and keep the install's record current.
-  useAchievementAnnouncer(client)
   const teamTheme = useGlobalTeamTheme(props.team.teamId)
   const themeMode = useUiStore((s) => s.themeMode)
   const baseTheme = themeMode === 'team' ? teamTheme : THEME_PRESETS[themeMode]
@@ -531,6 +529,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   const dashboardRef = useRef<DashboardView | null>(null)
   /** The game on its way to the screen: what the loading screen says, and how far the engine is. */
   const [opening, setOpening] = useState<{ facts: OpeningFacts; share: number; context?: BroadcastContext; picture?: number; onIce?: boolean; mode?: PlayMode } | null>(null)
+  // Achievements: toast new unlocks after anything moves the career, and keep the install's record current. Not while a game
+  // is opened or watched: it is already decided, and the toast would give the result away.
+  useAchievementAnnouncer(client, !!watched || !!opening)
   /** Where closing the match viewer lands (null = the dashboard). */
   const viewerReturnRef = useRef<'worldInternational' | null>(null)
   // The soundtrack plays between games; a watched game has its own sound and holds it.
