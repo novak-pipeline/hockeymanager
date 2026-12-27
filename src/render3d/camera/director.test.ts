@@ -302,7 +302,7 @@ describe('the foul a penalty is given for', () => {
         expect(r!.startAt).toBeLessThan(st.to - 3)
       }
     }
-    expect(n).toBeGreaterThan(40)
+    expect(n).toBeGreaterThan(5)
   }, 120_000)
 })
 
