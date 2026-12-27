@@ -22,7 +22,9 @@ off one long save. Code: `src/engine/league/retireeCareer.ts` (pure), the retire
 - **A record of every job**, with seasons, kept in the save. An older save reads it off its staffs when it loads.
 - **The ladder.** Three seasons on a bench before a head coach's job; four in the game before assistant GM; about seven
   before general manager. Big names get there sooner. At most two become assistant GM in a summer.
-- **Winters at home first**, zero to a few. Some who said they were finished come round, and say how long it took.
+- **Winters at home first**, zero to four. A club legend or a very long career means a year at least before another club
+  can have him; his own GM may ask sooner and may be told no. Some who said they were finished come round later.
+- **His last season counts at once** in what the news says he did for you (`gamesForUsToDate`), a traded man's by club.
 - **Clubs replace a man instead of adding chairs**, and an old club calls first about two times in three.
 - **The call.** Ring any man with 80 games for you, two seasons after he stopped. Once a season, and his no stands until
   the next. The page says beforehand that he may refuse. On July 1 one man with 200 games for you may ring first.
@@ -36,3 +38,20 @@ off one long save. Code: `src/engine/league/retireeCareer.ts` (pure), the retire
   no work to do is a name in a list, so it waits until there is something for him to do.
 - A general manager who used to play has no page of his own beyond his player page.
 - Goalie coach is an assistant with that specialty, as before.
+
+## Ten summers on the fictional league, same seed
+
+| | before | after |
+|---|---|---|
+| first jobs | 42 | 50 |
+| same year he stopped / later | 13 / 29 | 15 / 35 |
+| at a club he played for | 40 | 32 |
+| moves up | 0 | 3 (one head coach, two assistant GMs), and more in the last July |
+| assistant coaches, middle rating: former players / the rest | 41 / 62 | 59 / 63 |
+| scouts | 45 / 60 | 62 / 60 |
+| assistant GMs | 49 / 61 | 66 (two men) / 58 |
+| the fifteen biggest names with a job | 2 | 4 |
+| listed twice, or employed and on the market | 8 | 0 |
+
+No former player became a general manager in the ten summers: it takes about seven seasons of staff work. The unit test
+covers it. A man who said he was finished takes the call about 15 times in 100 with 100 games for the club, 30 with 600.

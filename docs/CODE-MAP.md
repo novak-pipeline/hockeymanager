@@ -231,6 +231,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `facekey.js` (17) Reproduce the facepack filename convention exactly: <first>_<last>_<d>_<m>_<yyyy>.png — lowercase, spaces -> '_', accents decomposed and stripped,…
 - `faces.js` (91) Fill facepack gaps for the 2026-27 DB.
 - `fetch.js` (31) Polite caching fetcher for NHL public API.
+- `history2025.py` (101) Adds the 2025-26 season to careerHistory in the real-roster mod (one row a club, regular season, all leagues). · walk, club
 - `merge_truth.js` (61) —
 - `plan.js` (75) Decide, for every player in the world, where he belongs for 2026-27.
 - `pull_cw.js` (27) —
@@ -610,7 +611,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (61506) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (61568) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -812,8 +813,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `prospectMoves.ts` (196) Where an organisation's prospect may go today: the big club, the farm, or nowhere yet, and why, in plain words (work queue L, docs/FARM-SYSTEM.md… · AmateurKind, MoveWindow, ClubSeason, CHL_FREE_SEASONS, CHL_FREE_AGE, AMATEUR_SEASON_CLOSE +7
 - `rebuildPlan.ts` (442) The rebuild plan: a promise with a clock (owner decision 2026-12-20, "no endless rebuilds"; docs/GM-CAREER-AUDIT.md gap 6). · PLAN_YOUNG_CORE, PLAN_YOUNG_GP, PLAN_PICKS, PLAN_CAP_SHARE, PLAN_POINTS_RISE, PLAN_HOLD_PLACES +32
 - `resignWindow.ts` (221) The re-signing window — offers answered over DAYS, not on the spot. · RESIGN_WINDOW_DAYS, DEV_CAMP_BEATS, ResignWindowClock, resignWindowClock, ResignVerdict, ResignResponse +3
-- `retireeJobs.ts` (206) What a retired man wants to do next. · RetireeTrack, RetireeRole, RetireeFacts, RetireePlan, RETIREE_ROLE_LABEL, RETIREE_MAX_AGE +8
-- `retirementTalk.ts` (138) RETIREMENT TALKS: one of the GM's own men has decided to stop, and he tells the GM before he tells anybody else (Max, 2026-12-27: "player that plans… · LeavingWhy, leavingWhy, RetireeMind, JobNo, JobYes, JobAnswer +5
+- `retireeCareer.ts` (163) A PLAYER'S SECOND CAREER: what he is worth in a staff job, how the years make him better at it, and when he is ready for the next rung… · SecondJob, SecondStint, SecondCareer, OldPlayerCall, seasonsWorked, seasonsToward +12
+- `retireeJobs.ts` (209) What a retired man wants to do next. · RetireeTrack, RetireeRole, RetireeFacts, RetireePlan, RETIREE_ROLE_LABEL, RETIREE_MAX_AGE +8
+- `retirementTalk.ts` (141) RETIREMENT TALKS: one of the GM's own men has decided to stop, and he tells the GM before he tells anybody else (Max, 2026-12-27: "player that plans… · LeavingWhy, leavingWhy, RetireeMind, JobNo, JobYes, JobAnswer +5
 - `rivalries.ts` (401) Rivalries — emergent rival pairings that make certain games intense. · RivalryReason, Rivalry, RivalriesState, NewsSeed, rivalryBetween, SeedRivalriesArgs +7
 - `roleTalk.ts` (201) How a player takes being asked to change roles (docs/ROLES.md §Players react). · RoleReaction, PushReason, RoleReactionResult, ROLE_TALK, roleChangeReaction, RoleTalkAnswer +6
 - `roles.ts` (379) Player roles and duties (docs/ROLES.md): the GM tells a skater what job he does on his line (sniper, playmaker, shutdown D…) and how to play it… · FORWARD_ROLES, DEFENCE_ROLES, DUTIES, ROLE_LABEL, DUTY_LABEL, ROLE_PRESTIGE +25
@@ -970,7 +972,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `intlStages.ts` (181) International tournaments, told over their real window (loop audit F18). · IntlBeat, INTL_LENGTH_DAYS, intlFormat, intlOpenBeat, intlQuartersBeat, intlSemisBeat +3
 - `juniorPathways.ts` (249) JUNIOR PATHWAYS — where a kid goes when junior is over. · PathwayMove, runJuniorPathways
 - `nationColors.ts` (63) NATIONAL TEAM COLOURS — fictional-by-default sweaters for the international game. · NationColors, nationColors, colorHex, colorsClash
-- `prospectChoice.ts` (297) WHERE HE PLAYS NEXT: a drafted kid picks his own programme each summer (work queue 11f). · ChoiceReason, ProgramOffer, ADVICE_WEIGHT, ProgramClub, collegeOffer, programClubs +6
+- `prospectChoice.ts` (311) WHERE HE PLAYS NEXT: a drafted kid picks his own programme each summer (work queue 11f). · ChoiceReason, ProgramOffer, ADVICE_WEIGHT, ProgramClub, collegeOffer, programClubs +6
 - `showcase.ts` (68) U18 TOURNAMENTS AS SCOUTING STOPS — how a draft-year kid's week at the U18 Worlds (April) or the Summer U18 Cup (August) moves the draft board. · U18_STOCK_RANGE, U18_EVENT_RANGE, u18LineGrade, u18StockFromRecord, combineU18Stock
 - `worldMoveProse.ts` (208) The words on players crossing between the NHL and the leagues around it: the agent's June call about an offer from home, the wire item when a man… · homeWarning, homeSigned, homeSignedYours, termWords, collegeOpen, collegeSigned +6
 - `worldSeason.ts` (273) OTHER LEAGUES THAT REMEMBER. · LeagueFormat, RESOLVE_ORDER, CHL_KEYS, MEMORIAL_CUP_ID, majorJuniorFinal, leagueFormat +7
@@ -1396,6 +1398,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `SimSpeed.tsx` (103) Sim speed: the button beside the sim controls with its panel, and the strip that shows a run of days going by. · SimSpeedButton, SimRun, stopLine, SimRunStrip
 - `StacksUpCard.tsx` (45) "How you stack up" — the club's rank across the league on every axis the front office tracks. · StacksUpCard
 - `StaffNotes.tsx` (37) What the GM has learned about one of his staff: how he leans, how often he was right, and the last things he argued for, with how each turned out. · StaffNotes
+- `StaffPlayingDays.tsx` (38) A staff man who used to play: what he did on the ice, the jobs he has had since, and who on the roster played with him. · StaffPlayingDays
 - `StaffStars.tsx` (13) Staff quality on screen: stars, and a word for how he reads a player. · StaffStars, judgmentWord
 - `Stars.tsx` (280) — · StarTier, STAR_TIERS, starTier, fmtStars, StarKind, StarRating +7
 - `StatBar.tsx` (76) Labelled horizontal progress bar for a single 0–99 attribute axis. · StatBarProps, StatBar
@@ -1617,7 +1620,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NewCareerScreen.tsx` (187) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
 - `OffseasonScreen.tsx` (1142) — · OffseasonScreen
 - `PhoneScreen.tsx` (257) The phone (docs/PHONE.md): who wrote on the left, one conversation on the right. · PhoneScreen
-- `PlayerProfileScreen.tsx` (3069) Player Profile — tabbed FM-style view. · PlayerProfileScreen
+- `PlayerProfileScreen.tsx` (3075) Player Profile — tabbed FM-style view. · PlayerProfileScreen
 - `PlayoffStatsScreen.tsx` (194) PlayoffStatsScreen — the playoffs' own statistics (docs/PLAYOFFS.md §5): skaters (GP, G, A, P, +/-, PIM, PPG, SHG, GWG, OTG, SOG, ATOI) and goalies… · PlayoffStatsScreen
 - `PlayoffsScreen.tsx` (503) The Playoffs (docs/PLAYOFFS.md §4): one screen, no scroll. · PlayoffsScreen
 - `PreDraftMeetingScreen.tsx` (463) The pre-draft war room — the scouting year's big meeting, a week before the draft. · PreDraftMeetingScreen

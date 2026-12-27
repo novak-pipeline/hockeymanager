@@ -39,6 +39,8 @@ export interface RetireeFacts {
   captainYears: number
   /** Seasons since his last as a player. Absent: he has just stopped. */
   yearsOut?: number
+  /** One of the great men of a club he played for (its books say so). */
+  legend?: boolean
 }
 
 export interface RetireePlan {
@@ -99,14 +101,15 @@ export function retireeReads(f: Pick<RetireeFacts, 'personality' | 'leadership' 
 }
 
 /** A career everybody in the league knows. */
-export const bigName = (f: Pick<RetireeFacts, 'careerGames' | 'careerPoints' | 'position'>): boolean =>
-  f.careerPoints >= 800 || f.careerGames >= 1100 || (f.position === 'G' && f.careerGames >= 650)
+export const bigName = (f: Pick<RetireeFacts, 'careerGames' | 'careerPoints' | 'position' | 'legend'>): boolean =>
+  f.legend === true || f.careerPoints >= 800 || f.careerGames >= 1100 || (f.position === 'G' && f.careerGames >= 650)
 
-/** Seasons at home first. Long careers and big names wait; a driven man is back at the rink in the fall. */
+/** Seasons at home first. Long careers wait; a driven man is back at the rink in the fall. A big name never is: he takes a year at
+ *  least, unless his own GM talks him out of it. */
 export function seasonsAway(f: RetireeFacts, baseline: number): number {
   const n = (stableSeed(`away|${f.playerId}`) % 100) / 100 * 3 + (f.careerGames >= 1000 ? 0.7 : 0) + (bigName(f) ? 0.8 : 0)
     - Math.max(0, (retireeDrive(f.personality) - baseline) / 3)
-  return Math.max(0, Math.min(4, Math.round(n)))
+  return Math.max(bigName(f) ? 1 : 0, Math.min(4, Math.round(n)))
 }
 
 const YEARS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']

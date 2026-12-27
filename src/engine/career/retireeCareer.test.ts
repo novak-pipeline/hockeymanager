@@ -6,6 +6,7 @@ import {
   aptitude, BENCH_TAIL_POOL, LADDER_POOL, OLD_PLAYER_CALL_POOL, OLD_PLAYER_RINGS_POOL, secondJudgment, secondRating, seasonsToward, seasonsWorked,
 } from '@engine/league/retireeCareer'
 import { retireePlan, type RetireeFacts } from '@engine/league/retireeJobs'
+import { jobAnswer, type RetireeMind } from '@engine/league/retirementTalk'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const career = (): any => { const data = generateLeague({ seed: 41 }); return new Career(data, 41, data.league.teams[0]!) }
@@ -77,6 +78,19 @@ describe('how good he is', () => {
     const later = retireePlan(f(1, 5), 10.5)
     expect(later.track).not.toBe('out')
     expect(later.reason).toMatch(/five seasons/i)
+  })
+})
+
+describe('a call to a man who said he was finished', () => {
+  it('is no more often than yes, but not a dead end, and years for the club count', () => {
+    const plan = { track: 'out' as const, away: 0, roles: [], wants: '', reason: '' }
+    const yes = (gamesHere: number, yearsOut?: number): number => Array.from({ length: 1000 }, (_, i) => jobAnswer({
+      plan, baseline: 10.5, ambition: 10, determination: 10, gamesHere, word: 0, morale: 50, payShare: 0.03, age: 38, family: 0.5, abroad: false, ...(yearsOut !== undefined ? { yearsOut } : {}),
+    } as RetireeMind, 'scout', i / 1000).yes).filter(Boolean).length / 1000
+    expect(yes(500, 3)).toBeGreaterThan(0.15)
+    expect(yes(500, 3)).toBeLessThan(0.5)
+    expect(yes(500, 3)).toBeGreaterThan(yes(80, 3) * 1.5)
+    expect(yes(500, 3)).toBeGreaterThan(yes(500) * 1.5)
   })
 })
 
@@ -171,6 +185,41 @@ describe('moving up', () => {
     expect(c.retireeForBench(c.data.league.teams[4], rng)).toBeNull()
     serve(c, p, 'assistantCoach', c.data.league.teams[4], 6)
     expect(c.retireeForBench(c.data.league.teams[4], { ...c.rngFor(1), next: () => 0.1, int: () => 0, normal: () => 60, float: () => 0.5 })?.formerPlayerId).toBe(p.id)
+  }, 60_000)
+})
+
+describe('a great man who has just stopped', () => {
+  it('is counted with the season he has just played, and only the games he played here', () => {
+    const c = career()
+    july(c)
+    c.staffBudgetNo = () => null
+    const [p, q] = men(c, 2)
+    for (const x of [p, q]) { retire(c, x, { year: c.year }); c.gp.set(x.id, 71) }
+    c.seasonClubs.set(q.id, [{ teamId: c.data.league.teams[3], gamesPlayed: 50 }, { teamId: c.userTeamId, gamesPlayed: 21 }])
+    expect(c.gamesForUsToDate(p)).toBe(711)
+    expect(c.gamesForUsToDate(q)).toBe(661)
+    expect(c.hireRetiree(p.id, 'assistantCoach', undefined, undefined, true).ok).toBe(true)
+    expect(c.news.find((n: any) => n.playerId === p.id).body).toContain('He played 711 games for this club')
+  }, 60_000)
+
+  it('no other club has him behind a bench within weeks; his own GM may still talk him into it', () => {
+    const f = (i: number, legend: boolean): RetireeFacts => ({
+      playerId: `g${i}`, name: 'A B', position: 'C', age: 38, personality: { ambition: 18, professionalism: 18, loyalty: 10, temperament: 14, determination: 18 },
+      leadership: 85, hockeySense: 80, careerGames: 700, careerPoints: 500, clubs: 1, captainYears: 5, ...(legend ? { legend: true } : {}),
+    })
+    for (let i = 0; i < 60; i++) expect(retireePlan(f(i, true), 10.5).away).toBeGreaterThanOrEqual(1)
+    expect(Array.from({ length: 60 }, (_, i) => retireePlan(f(i, false), 10.5).away).some((n) => n === 0)).toBe(true)
+    const c = career()
+    july(c)
+    c.staffBudgetNo = () => null
+    const p = retire(c, men(c, 1)[0], { year: c.year, games: 1200, drive: 20 })
+    for (let i = 0; i < 8; i++) c.aiRetireeHires()
+    expect(onStaffs(c, p.id)).toEqual([])
+    const row = c.getPlayer(p.id).retiree
+    expect(row.mayRefuse).toBe(true)
+    expect(row.roles.length).toBeGreaterThan(0)
+    // he said yes in their talk: that stands
+    expect(c.hireRetiree(p.id, 'assistantCoach', undefined, undefined, true).ok).toBe(true)
   }, 60_000)
 })
 

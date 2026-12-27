@@ -45537,7 +45537,7 @@ export class Career {
     replacement.contract = freshContract(replacement, this.dealYear, false)
     this.coachTenure.set(f.teamId, 0)
     const played = replacement.formerPlayerId !== undefined ? this.data.players.get(asPlayerId(replacement.formerPlayerId)) : undefined
-    const forUs = played ? this.gamesForUs(played) : 0
+    const forUs = played ? this.gamesForUsToDate(played) : 0
     const tail = played ? ` ${renderStable(BENCH_TAIL_POOL, { ours: forUs >= 80 }, `bnt|${played.id as string}|${this.year}`, {
       last: beatLastName(played.name), gp: this.careerTotalsOf(played.id).gamesPlayed.toLocaleString('en-US'), ours: forUs.toLocaleString('en-US'),
       seasons: Career.seasonWords(Math.max(1, seasonsWorked(this.stintsOf(played.id as string), this.dealYear))),
@@ -47501,6 +47501,7 @@ export class Career {
       clubs: Math.max(1, clubs.size),
       captainYears: captains.get(p.id as string) ?? 0,
       yearsOut: Math.max(0, this.year - (p.retiredYear ?? this.year)),
+      ...(this.clubStatus.records.some((r) => r.playerId === (p.id as string) && r.tier === 'legend') ? { legend: true } : {}),
     }
   }
 
@@ -47578,7 +47579,7 @@ export class Career {
 
   /** Men on the GM's roster who shared a dressing room with him: the most seasons together first. */
   private oldMatesOf(p: Player): Player[] {
-    const rooms = (x: Player): Set<string> => new Set(this.careerOf(x).filter((s) => s.top && s.source !== 'live' && s.club !== undefined && s.gamesPlayed >= 20 && !s.split).map((s) => `${s.year}|${s.club}`))
+    const rooms = (x: Player): Set<string> => new Set(this.careerOf(x).filter((s) => s.top && s.club !== undefined && s.gamesPlayed >= 20 && !s.split).map((s) => `${s.year}|${s.club}`))
     const his = rooms(p)
     if (his.size === 0) return []
     return this.userTeam.roster.map((id) => this.data.players.get(id)).filter((x): x is Player => !!x)
@@ -47604,7 +47605,7 @@ export class Career {
       playerId: p.id as string, position: p.position, games: t.gamesPlayed, points: t.points,
       lastSeason: seasonLabel(p.retiredYear ?? this.year),
       clubs: [...clubs].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([n]) => n),
-      forUs: this.gamesForUs(p), captainYears: this.captainYearsIndex().get(p.id as string) ?? 0,
+      forUs: this.gamesForUsToDate(p), captainYears: this.captainYearsIndex().get(p.id as string) ?? 0,
       seasonsOnStaff: seasonsWorked(this.stintsOf(p.id as string), this.dealYear), path: this.secondPathWords(p.id as string),
       mates: ours ? this.oldMatesOf(p).slice(0, 6).map((x) => ({ playerId: x.id as string, name: x.name })) : [],
       ...(ours && best ? { card: cardView(this.cardBinder(), best) } : {}),
@@ -47721,7 +47722,7 @@ export class Career {
     if (this.retiredAge(p) > RETIREE_MAX_AGE) return []
     if (this.oldPlayerCalls.some((c) => c.playerId === (p.id as string) && c.season === this.dealYear && !c.yes)) return []
     if (plan.track !== 'out') return this.retireeRolesNow(p, plan)
-    return this.careerTotalsOf(p.id).gamesPlayed >= RETIREE_MIN_GAMES && this.year - (p.retiredYear ?? this.year) >= 2 && this.gamesForUs(p) >= 80
+    return this.careerTotalsOf(p.id).gamesPlayed >= RETIREE_MIN_GAMES && this.year - (p.retiredYear ?? this.year) >= 2 && this.gamesForUsToDate(p) >= 80
       ? ['assistantCoach', 'scout'] : []
   }
 
@@ -47736,7 +47737,7 @@ export class Career {
     const roll = (n: number): number => this.rngFor(Career.RETIREE_NS, 14, Career.pidNum(id), n).next()
     const early = plan.track === 'out' ? 0 : plan.away - (this.year - (p.retiredYear ?? this.year))
     // How he felt about his last season has faded. A broken promise has not.
-    const mind: RetireeMind = { ...this.retireeMindOf(p), plan, age: this.retiredAge(p), morale: 50 }
+    const mind: RetireeMind = { ...this.retireeMindOf(p), plan, age: this.retiredAge(p), morale: 50, yearsOut: this.year - (p.retiredYear ?? this.year) }
     const a = early > 0 && roll(1) < 0.3 * early ? { yes: false, why: 'rest' as const } : jobAnswer(mind, role, roll(2))
     const an = (r: RetireeRole): string => { const w = Career.roleWords(r); return `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}` }
     const rather = plan.roles.find((r) => r !== 'headCoach' && r !== role) ?? 'assistantCoach'
@@ -47837,9 +47838,9 @@ export class Career {
     this.seatStaff(member, terms.salary, terms.years, outgoing)
     this.logStaff(`${p.name} joins the staff for ${Career.seasons(terms.years)} at ${payWords(terms.salary)}.`)
     const words = Career.roleWords(role)
-    const forUs = this.gamesForUs(p)
+    const forUs = this.gamesForUsToDate(p)
     const past = forUs >= 20
-      ? `He played ${forUs} games for this club, and his last season on the ice was ${seasonLabel(p.retiredYear)}.`
+      ? `He played ${forUs.toLocaleString('en-US')} games for this club, and his last season on the ice was ${seasonLabel(p.retiredYear)}.`
       : `His last season as a player was ${seasonLabel(p.retiredYear)}.`
     this.pushNews('contract', `${team.name} hire ${p.name} as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`,
       seat.replaces !== undefined
@@ -47873,7 +47874,7 @@ export class Career {
     const captains = this.captainYearsIndex()
     const man = this.retiredMen(Career.RETIREE_MARKET_YEARS)
       .filter((p) => !jobs.has(p.id as string) && !this.secondCareers.has(p.id as string) && (p.retiredYear ?? this.year) < this.year)
-      .map((p) => ({ p, here: this.gamesForUs(p) }))
+      .map((p) => ({ p, here: this.gamesForUsToDate(p) }))
       .filter((x) => x.here >= 200 && this.retireeMindOf(x.p).word >= 0)
       .map((x) => ({ ...x, plan: this.retireePlanOf(x.p, captains) }))
       .filter((x) => this.retireeReady(x.p, x.plan))
@@ -47895,7 +47896,7 @@ export class Career {
     this.interactions.unshift({
       id: `old-${this.year}-${p.id as string}`, playerId: p.id as string, teamId: this.userTeamId as string, year: this.year, day: this.currentDay,
       kind: 'oldHand', severity: 'mild', options, status: 'open',
-      message: renderStable(OLD_PLAYER_RINGS_POOL, { want: plan.track }, `opr|${p.id as string}`, { here: String(here), years: Career.seasonWords(out) }),
+      message: renderStable(OLD_PLAYER_RINGS_POOL, { want: plan.track }, `opr|${p.id as string}`, { here: here.toLocaleString('en-US'), years: Career.seasonWords(out) }),
     })
   }
 
@@ -47969,14 +47970,14 @@ export class Career {
       const team = this.data.teams.get(asTeamId(clubId))
       if (!team) continue
       const words = Career.roleWords(seat.role)
-      const forUs = this.gamesForUs(p)
+      const forUs = this.gamesForUsToDate(p)
       const ours = forUs >= 80
       const back = clubs.includes(clubId)
       const w = writeBeat({
         // (the lines for a man's first job are not true of his second)
         pool: ours ? OUR_RETIREE_JOB_POOL : path.length > 0 && !back ? RETIREE_JOB_POOL.filter((x) => x.id !== 'rj.backfalse.c' && x.id !== 'rj.backfalse.d') : RETIREE_JOB_POOL,
         ctx: ours ? {} : { back },
-        slots: { name: p.name, last: beatLastName(p.name), gp: String(forUs), team: team.name, job: `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`, season: seasonLabel(p.retiredYear!) },
+        slots: { name: p.name, last: beatLastName(p.name), gp: forUs.toLocaleString('en-US'), team: team.name, job: `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`, season: seasonLabel(p.retiredYear!) },
         key: `rj|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
       })
       if (w) this.pushNews('contract', w.headline, w.body,
@@ -48052,7 +48053,7 @@ export class Career {
   }
 
   private tellPromotion(p: Player, rung: 'agm' | 'gm', teamId: string, was: string, extra: Record<string, string> = {}): void {
-    const forUs = this.gamesForUs(p)
+    const forUs = this.gamesForUsToDate(p)
     const ours = forUs >= 80
     const c = this.careerTotalsOf(p.id).gamesPlayed
     const team = this.data.teams.get(asTeamId(teamId))
@@ -48135,6 +48136,15 @@ export class Career {
     const label = this.historyLeagueLabel()
     const before = (p.careerHistory ?? []).reduce((n, h) => n + (h.league === label && h.club === this.userTeam.name ? h.gamesPlayed : 0), 0)
     return p.stats.reduce((n, s) => n + (s.league !== 'ahl' && (s.teamId as string) === (this.userTeamId as string) ? s.gamesPlayed : 0), before)
+  }
+
+  /** The same with the season just played on it. The books take that season in at the rollover, and a man who stops in June is news
+   *  before then. Read off his live row, which knows a traded man's games by club. */
+  private gamesForUsToDate(p: Player): number {
+    const live = this.careerOf(p).find((s) => s.top && s.source === 'live')
+    const uid = this.userTeamId as string
+    const now = !live ? 0 : live.split ? live.split.reduce((n, c) => n + (c.teamId === uid ? c.gamesPlayed : 0), 0) : live.teamId === uid ? live.gamesPlayed : 0
+    return this.gamesForUs(p) + now
   }
 
   /* ────────────────────── the Hall ────────────────────── */
