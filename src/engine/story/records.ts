@@ -72,6 +72,8 @@ export interface AwardRecord {
    *  international medal/award. Absent = an NHL honour (the History awards tab
    *  lists only those). Optional/additive. */
   scope?: 'world' | 'intl'
+  /** The Cup only: what the run did to his price, as a share (economy.ts `cupLift`). Additive. */
+  lift?: number
 }
 
 export interface LegendRecord {

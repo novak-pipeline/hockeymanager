@@ -367,7 +367,8 @@ function ClockStrip(props: { data: DraftView }): JSX.Element {
 
 function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> }): JSX.Element {
   const { lottery } = props
-  const { orderAbbrs, movedUp } = lottery
+  const { orderAbbrs, movedUp, ownerAbbrs } = lottery
+  const movedOwner = movedUp ? ownerAbbrs?.[movedUp.to - 1] : undefined
 
   return (
     <div
@@ -409,7 +410,7 @@ function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> })
           }}
         >
           <span className="chip chip-hero" style={{ fontSize: 11 }}>
-            {movedUp.teamAbbr}
+            {movedOwner && movedOwner !== movedUp.teamAbbr ? `${movedOwner} (from ${movedUp.teamAbbr})` : movedUp.teamAbbr}
           </span>
           <span>
             won the first lottery draw, up from{' '}
@@ -434,7 +435,7 @@ function LotteryBanner(props: { lottery: NonNullable<TentpoleView['lottery']> })
             >
               {i + 1}.
             </span>
-            {abbr}
+            {ownerAbbrs?.[i] && ownerAbbrs[i] !== abbr ? <>{ownerAbbrs[i]} <span className="muted" style={{ fontSize: 10 }}>from {abbr}</span></> : abbr}
           </span>
         ))}
       </div>

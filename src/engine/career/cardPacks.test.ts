@@ -1,11 +1,11 @@
 /** Card packs, the pure half: printing, the seal, tiers, book value, callouts, missions, text. */
 import { describe, expect, it } from 'vitest'
 import {
-  cardHeat, cardTrend, cardValue, emptyCards, findSpikes, grantPack, markCardsSeen, markValues, normalizeCards, openPack, queueInsert,
+  bookValue, cardHeat, cardTrend, cardValue, emptyCards, notePeaks, repriceCards, findSpikes, grantPack, markCardsSeen, markValues, normalizeCards, openPack, queueInsert,
   MARKS_KEPT, PACK_SIZE, SPIKE_MAX_PER_SEASON,
-  type CardCandidate, type CardFacts, type CardState, type CardTier, type CardWorld, type LegendCandidate,
+  type Card, type CardCandidate, type CardFacts, type CardStanding, type CardState, type CardTier, type CardWorld, type LegendCandidate,
 } from './cardPacks'
-import { bankedStature, levelStature, tierOfRank } from './cardWorld'
+import { bankedStature, levelStature, madeIt, tierOfRank } from './cardWorld'
 import { finishMissions, missionList, wantedPlayers, type MissionWorld } from './cardMissions'
 import { cardsAfterDay, cardsSeasonEnd, cardsYearClose, type CardDay, type CardDesk } from './cardDesk'
 import { baseNote, cupGoalNote, foilNote, packMail, packReason, playoffNote, spikeMail, PACK_NAMES, type PackReasonFacts } from '@engine/story/cardCopy'
@@ -123,6 +123,8 @@ describe('opening', () => {
   it('fills in whatever an older save is missing', () => {
     const s = normalizeCards({ cards: [], packs: [], n: 4 }, 2030)
     expect(s).toMatchObject({ version: 1, n: 4, inserts: [], keys: [], missions: {}, startYear: 2030 })
+    const told = normalizeCards({ cards: [{ note: 'Al Man, Al Man broke the franchise record for career goals record (56), Oct 21, 2028.' }, { note: 'Al Man, 100th career goal, Dec 20, 2029.' }] as Card[] }, 2030)
+    expect(told.cards.map((c) => c.note)).toEqual(['Al Man broke the franchise record for career goals (56), Oct 21, 2028.', 'Al Man, 100th career goal, Dec 20, 2029.'])
   })
 })
 
@@ -135,13 +137,65 @@ describe('tier and book value', () => {
     expect(levelStature(200, 'F', 32)).toBeGreaterThan(levelStature(400, 'F', 32))
   })
 
-  it('makes a Bronze draft card of a future star valuable and lets a fading star fall, tier untouched', () => {
+  it('makes a Bronze draft card of a future star valuable', () => {
     const kid = { tier: 0 as CardTier, print: 'draft' as const, y: 2027 }
     const asAKid = cardValue(kid, levelStature(400, 'F', 32), 2027)
     const calder = cardValue(kid, levelStature(20, 'F', 32) + bankedStature({ awards: ['Rookie of the Year'], goals: 30, points: 70, gp: 80, shutouts: 0, hall: false }), 2029)
     expect(calder).toBeGreaterThan(asAKid * 10)
-    const star = { tier: 3 as CardTier, print: 'base' as const, y: 2027 }
-    expect(cardValue(star, levelStature(150, 'F', 32), 2030)).toBeLessThan(cardValue(star, levelStature(2, 'F', 32), 2027) * 0.6)
+  })
+
+  const card = (over: Partial<Card> = {}): Card => ({ id: 'c1', pid: 'p', name: 'A B', pos: 'C', y: 2028, tier: 1, print: 'base', fin: 'holo', note: '', from: 'opening', marks: [], ...over })
+  const guide = (year: number, st: CardStanding): CardWorld => ({ ...world({ year }), stature: () => st.now, standing: () => st })
+
+  it('banks a career: every part only grows, and a star of twenty seasons is worth more than a regular', () => {
+    const base = { awards: [] as string[], goals: 100, points: 250, gp: 400, shutouts: 0, hall: false }
+    const v = bankedStature(base)
+    for (const more of [{ goals: 101 }, { points: 251 }, { gp: 401 }, { awards: ['Stanley Cup'] }, { awards: ['Playoff MVP'] }, { hall: true }]) expect(bankedStature({ ...base, ...more }), JSON.stringify(more)).toBeGreaterThan(v)
+    const goalie = { awards: [], goals: 0, points: 3, gp: 300, shutouts: 20, wins: 150, pos: 'G', hall: false }
+    expect(bankedStature({ ...goalie, wins: 151 })).toBeGreaterThan(bankedStature(goalie))
+    expect(bankedStature({ ...goalie, shutouts: 21 })).toBeGreaterThan(bankedStature(goalie))
+    expect(bankedStature({ ...base, goals: 600, points: 1600, gp: 1400 })).toBeGreaterThan(v * 5)
+  })
+
+  it('never lets a made career lose value with age, and lifts it for the end of it and the Hall', () => {
+    const c = card()
+    notePeaks({ ...emptyCards(2028), cards: [c] }, guide(2028, { now: 140, kept: 1, lift: 0 }))
+    const best = bookValue(c, guide(2028, { now: 140, kept: 1, lift: 0 }))
+    let last = best
+    for (const [year, now] of [[2029, 120], [2030, 90], [2031, 60], [2032, 40]] as const) {
+      const v = bookValue(c, guide(year, { now, kept: 1, lift: 0 }))
+      expect(v).toBeGreaterThanOrEqual(last)
+      last = v
+    }
+    const retired = bookValue(c, guide(2032, { now: 60, kept: 1, lift: 20 }))
+    expect(retired).toBeGreaterThan(last)
+    expect(bookValue(c, guide(2032, { now: 150, kept: 1, lift: 110 }))).toBeGreaterThan(retired)
+  })
+
+  it('lets the hype on a young man settle when he never makes it', () => {
+    expect(madeIt({ gp: 30, hall: false })).toBeLessThan(0.15)
+    expect(madeIt({ gp: 300, hall: false })).toBe(1)
+    expect(madeIt({ gp: 150, pos: 'G', hall: false })).toBe(1)
+    const c = card({ tier: 0, fin: undefined as never })
+    notePeaks({ ...emptyCards(2028), cards: [c] }, guide(2028, { now: 80, kept: 0.1, lift: 0 }))
+    expect(bookValue(c, guide(2031, { now: 5, kept: madeIt({ gp: 60, hall: false }), lift: 0 }))).toBeLessThan(bookValue(c, guide(2028, { now: 80, kept: 0.1, lift: 0 })) / 3)
+  })
+
+  it('puts a binder priced by the first guide right at once, with no jump, no fall and no mail', () => {
+    // a Silver Holo printed at 230 that the old guide had at 223 last summer and 69 the day he retired
+    const s = normalizeCards({ n: 9, startYear: 2028, cards: [card({ marks: [230, 223] })] }, 2030)
+    expect(s.guide).toBeUndefined()
+    const w = guide(2030, { now: 28, kept: 1, lift: 0 })
+    repriceCards(s, w)
+    const c = s.cards[0]!
+    expect(bookValue(c, w)).toBeGreaterThanOrEqual(230)
+    expect(c.marks[0]).toBe(230)
+    expect(cardTrend(c, bookValue(c, w))).toBe(0)
+    expect(findSpikes(s, w)).toHaveLength(0)
+    const again = JSON.stringify(s)
+    repriceCards(s, w)
+    expect(JSON.stringify(s)).toBe(again)
+    expect(normalizeCards(JSON.parse(again) as CardState, 2030).guide).toBe(2)
   })
 
   it('keeps a few marks, the printed one always', () => {
@@ -276,6 +330,6 @@ describe('the words', () => {
       expect(t).not.toMatch(/undefined|NaN|\{|\}|\.\.|\bA [AEIO]| {2}/)
       expect(t).not.toMatch(/Stanley|Calder|\bNHL\b|1 assists|1 games/)
     }
-    expect(Object.keys(PACK_NAMES)).toHaveLength(10)
+    expect(Object.keys(PACK_NAMES)).toHaveLength(11)
   })
 })

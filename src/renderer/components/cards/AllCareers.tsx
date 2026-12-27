@@ -87,7 +87,7 @@ export function AllCareers(props: { currentId?: string; onNavigate: (screen: Scr
         </select>
         <FinishSelect cards={filed.map((f) => f.card)} value={finish} onChange={setFinish} />
         <select className="bn-sel" value={sort} onChange={(e) => setSort(e.target.value as Exclude<Sort, 'trend'>)} aria-label="Sort by">
-          {SORTS.filter((s) => s.id !== 'trend' && s.id !== 'new').map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          {SORTS.filter((s) => s.id !== 'trend' && s.id !== 'new' && s.id !== 'old').map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
         <span className="bn-count">{shown.length} shown</span>
       </div>

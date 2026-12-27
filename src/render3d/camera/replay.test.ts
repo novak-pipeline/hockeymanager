@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { planClose, planOpening, ReplayCamera, seesEndBoards } from './replay'
+import { atOnce, openingSteps, planClose, planOpening, planTight, ReplayCamera, seesEndBoards } from './replay'
 import { projectNdc } from './project'
+import { inTheWay } from './clearLine'
 import { postsAtLens, rinkOutline, stationsAlong } from '../rinkShape'
 
 describe('replay camera — package angles', () => {
@@ -125,6 +126,10 @@ describe('replay camera — package angles', () => {
       const open = planOpening(at, 100, net, 1.4, 16 / 9, 3.2)
       expect(open.opening).toBe('close')
       expect(planOpening(at, 100, net, 1.4, 16 / 9, 3.2)).toEqual(open)
+      // (a step a picture before the cut, or begun there and finished at the cut: the same plan)
+      const steps = openingSteps(at, 100, net, 1.4, 16 / 9, 3.2)
+      for (let i = 0; i < 5; i++) expect(steps.next().done).toBe(false)
+      expect(atOnce(steps)).toEqual(open)
       const c = new ReplayCamera(100, net, { opening: open.opening, finishS: 1.4, ...(open.closeStand ? { closeStand: open.closeStand } : {}) })
       let tall = 0
       let n = 0
@@ -146,5 +151,33 @@ describe('replay camera — package angles', () => {
     const at = (): { puck: { x: number; z: number }; men: { x: number; z: number }[] } => ({ puck: { x: 41, z: 0 }, men: [him, ...ring] })
     expect(planClose(at, 100, 1, 1.4)!.seen).toBeLessThan(0.8)
     expect(planOpening(at, 100, 1, 1.4).opening).not.toBe('close')
+  })
+})
+
+describe('a stick foul, close', () => {
+  it('has nobody in front of the man who does it, a mate close beside him neither', () => {
+    const him = { x: 0, z: 0 }, by = { x: 6, z: 0 }
+    for (const mate of [{ x: 6.5, z: -3 }, { x: 5, z: 3.5 }]) {
+      const c = planTight(() => ({ him, men: [by, mate], by }), 10)!
+      expect(inTheWay(c, by, [mate], 1)).toBeLessThan(0.15)
+    }
+  })
+  it('is seen from beside the two men, never along the stick, and nearer than a hit', () => {
+    for (const x of [-60, 0, 45]) for (let a = 0; a < 360; a += 30) {
+      const him = { x, z: 5 }
+      const by = { x: x + 5 * Math.cos((a * Math.PI) / 180), z: 5 + 5 * Math.sin((a * Math.PI) / 180) }
+      const c = planTight(() => ({ him, men: [by], by }), 10)!
+      const d = Math.hypot(c.x - him.x, c.z - him.z)
+      const along = Math.abs((by.x - him.x) * (c.x - him.x) + (by.z - him.z) * (c.z - him.z)) / (5 * d)
+      expect(along, `${x} ${a}`).toBeLessThan(0.75) // (over 41 degrees off the line between them)
+      const fov = (near: boolean): number => new ReplayCamera(10, 1, { mode: 'tight', tightStand: c, near }).step(0, 9, 16 / 9, { ...him, y: 3 }).fov
+      expect(fov(true)).toBeLessThan(fov(false) * 0.8)
+      // (a man of 6 ft 9 on his skates, helmet and all: whole in the picture, whichever of the two he is)
+      const pose = new ReplayCamera(10, 1, { mode: 'tight', tightStand: c, near: true }).step(0, 9, 16 / 9, { ...him, y: 3 })
+      for (const m of [him, by]) {
+        expect(projectNdc(pose, 16 / 9, m.x, 7.2, m.z).y, `head ${x} ${a}`).toBeLessThan(0.97)
+        expect(projectNdc(pose, 16 / 9, m.x, 0, m.z).y, `skates ${x} ${a}`).toBeGreaterThan(-1)
+      }
+    }
   })
 })

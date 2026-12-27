@@ -155,7 +155,7 @@ export function reenact(
   away: Team,
   resolve: (id: PlayerId) => Player,
   want: ReenactWant,
-  opts: { seed: number; goalies?: { home?: string; away?: string }; maxTries?: number; playoff?: boolean },
+  opts: { seed: number; goalies?: { home?: string; away?: string }; maxTries?: number; playoff?: boolean; /** Help a forward's finish from this try on (RE_LOAD_FROM). */ loadFrom?: number },
 ): Reenacted | null {
   const sheet = want.kind === 'goal' ? [want.scorer, ...(want.assists ?? [])] : []
   const h0 = withGoalie(home, opts.goalies?.home)
@@ -172,7 +172,7 @@ export function reenact(
   const tries = opts.maxTries ?? RE_MAX_TRIES
   let fallback: { stream: GameStream; hit: NonNullable<ReturnType<typeof findMatch>>; k: number } | null = null
   for (let k = 0; k < tries; k++) {
-    const loaded = want.kind === 'goal' && (scorerIsD || k >= RE_LOAD_FROM)
+    const loaded = want.kind === 'goal' && (scorerIsD || k >= (opts.loadFrom ?? RE_LOAD_FROM))
     const ctx: Ctx = {
       rng: new Rng(deriveSeed(opts.seed, 0x7e5, k)),
       stream: [],
@@ -186,6 +186,8 @@ export function reenact(
     const as = new TeamSim(a, resolve)
     hs.isHome = true
     if (want.kind === 'goal') (want.homeSide ? as : hs).goalieNight = RE_LEAKY_GOALIE
+    // Into an empty net: the end of the third, the other side a goal down, so their coach pulls his goalie as he would have.
+    if (want.kind === 'goal' && want.strength === 'en') (want.homeSide ? hs : as).goals = 1
     if (want.kind === 'goal' && want.pointShot) (want.homeSide ? hs : as).pointShooter = want.scorer
     // A power-play goal starts a man down for the other side; a shorthanded one a man down for the scorer's.
     if (want.kind === 'goal' && (want.strength === 'pp' || want.strength === 'sh')) {

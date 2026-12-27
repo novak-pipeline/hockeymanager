@@ -197,6 +197,11 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
   r.dzMidLost = ar.dzMiddleLost
   r.offCarried = ar.offsideCarried
   r.offOther = ar.offsideOther
+  r.bxBack = ar.box.filter((b) => b.back).length
+  r.bxClearBack = ar.box.filter((b) => b.back && b.clear).length
+  r.zoneOut = ar.out.length
+  r.zoneOutMan = ar.out.filter((o) => o.man < 12).length
+  r.zoneOutOff = ar.out.filter((o) => o.off).length
   // where the unblocked shots come from (analysis of the NHL's play-by-play, 60 games of 2023-24, a team-game: slot 12.3, wide 8.3, 30-55 ft 16.1, out 7.4)
   r.sfSlot = r.sfWide = r.sfMid = r.sfOut = 0
   for (const e of out.stream) if (e.type === 'shot' || e.type === 'missedShot') {
@@ -287,13 +292,13 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['top line min', k('toiTopF'), two], ['top pair min', k('toiTopD'), two], ['OZ share', k('oz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)], ['NZ share', k('nz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)],
     ['slot looks / game', k('looks'), () => 1], ['  shot', k('lookShot'), k('looks')], ['  passed back', k('lookBack'), k('looks')], ['  wasted', k('lookWasted'), k('looks')],
     ['open in the box / game', k('bx'), () => 1], ['  shot', k('bxShot'), k('bx')], ['  a better pass', k('bxGood'), k('bx')], ['  another pass', k('bxOther'), k('bx')], ['  carried out', k('bxOut'), k('bx')], ['  lost', k('bxLost'), k('bx')],
-    ['  shot, lane clear', k('bxClearShot'), k('bxClear')], ['  above 35 ft / game', k('bxHigh'), () => 1], ['  shot, above 35 ft', k('bxHighShot'), k('bxHigh')], ['  held, s', k('bxS'), k('bx')],
+    ['  shot, lane clear', k('bxClearShot'), k('bxClear')], ['  passed back', k('bxBack'), k('bx')], ['  passed back, lane clear', k('bxClearBack'), k('bxClear')], ['  above 35 ft / game', k('bxHigh'), () => 1], ['  shot, above 35 ft', k('bxHighShot'), k('bxHigh')], ['  held, s', k('bxS'), k('bx')],
     ['shots from the slot / team', k('sfSlot'), two], ['  in close but wide', k('sfWide'), two], ['  30-55 ft', k('sfMid'), two], ['  55 ft and out', k('sfOut'), two],
     ['half-wall passes / game (EV)', k('hw'), () => 1], ['  to the point', k('hwPoint'), k('hw')], ['  to the slot', k('hwSlot'), k('hw')], ['  back door', k('hwDoor'), k('hw')], ['  slot ones completed', k('hwSlotOk'), k('hwSlot')], ['  back door completed', k('hwDoorOk'), k('hwDoor')],
     ['held 3 s at the line / game', k('pt'), () => 1], ['  then deep', k('ptDeep'), k('pt')], ['  then a shot', k('ptShot'), k('pt')], ['  then lost', k('ptLost'), k('pt')],
     ['sent deep from the line / game', k('sentDeep'), () => 1],
     ['dump-ins, clears apart', (r) => (r.entDump ?? 0) - (r.entClear ?? 0), (r) => (r.entries ?? 0) - (r.entClear ?? 0)],
-    ['offsides carried / game', k('offCarried'), () => 1], ['offsides, other / game', k('offOther'), () => 1],
+    ['offsides carried / game', k('offCarried'), () => 1], ['offsides, other / game', k('offOther'), () => 1], ['carried back out, mates in / game', k('zoneOut'), () => 1], ['  a man within 12 ft', k('zoneOutMan'), k('zoneOut')], ['  offside after', k('zoneOutOff'), k('zoneOut')],
     ['passes / game', k('passes'), () => 1], ['  completed', k('passOk'), k('passes')], ['  picked off', k('passPicked'), k('passes')], ['  to nobody / game', k('passNobody'), () => 1], ['  run past him / game', k('passPast'), () => 1],
     ['held 3 s, a man on him / game', k('holds3'), () => 1], ['  hardly moving', k('holds3stood'), k('holds3')], ['own middle, covered / game', k('dzMid'), () => 1], ['  not completed', k('dzMidLost'), k('dzMid')],
     ['stick checks / game', k('sticks'), () => 1], ['  won', k('sticksWon'), k('sticks')], ['trips, hooks, slashes / team', k('stickCalls'), two], ['delayed calls / game', k('delayed'), () => 1], ['  goals in them / game', k('delayGoals'), () => 1], ['half wall to the slot (EV) / game', k('feeds'), () => 1], ['  to a man with 9 ft of room', k('feedsFree'), k('feeds')],

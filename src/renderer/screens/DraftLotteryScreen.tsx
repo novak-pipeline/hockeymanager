@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DraftLotteryView, LotteryClubView } from '../../engine/career/views'
+import { bumpRefresh } from '../components/store'
 import { CrestView } from '../components/Crest'
 import { useNav } from '../components/NavContext'
 import { useShellActions } from '../components/ActionsContext'
@@ -27,6 +28,14 @@ const ordinal = (n: number): string => {
 }
 /** "the worst record", "the 4th-worst record". */
 const worst = (seed: number): string => (seed === 1 ? 'worst' : `${ordinal(seed)}-worst`)
+
+/** The club that makes this pick: the one that owns it, not the one whose record earned it. */
+type Picker = Pick<LotteryClubView, 'teamId' | 'name' | 'abbr' | 'colors' | 'isUser'>
+const picker = (c: LotteryClubView): Picker => c.owner ?? c
+/** The pick is the GM's, by his own record or by a trade. */
+const isMine = (c: LotteryClubView): boolean => picker(c).isUser
+/** "Chicago's ..." */
+const poss = (n: string): string => (/s$/i.test(n) ? `${n}'` : `${n}'s`)
 
 /** Mix a colour toward white (t > 0) or black (t < 0). */
 function shade(n: number, t: number): string {
@@ -276,6 +285,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
   const drawOf = useMemo(() => new Map(draws.map((d, i) => [d.teamId, i])), [draws])
   const poolIdx = useMemo(() => new Map(data.pool.map((c, i) => [c.teamId, i])), [data.pool])
   const user = data.order.find((c) => c.isUser) ?? null
+  const mine = useMemo(() => data.order.filter(isMine).sort((a, b) => a.seed - b.seed), [data.order])
   const bySeed = useMemo(() => new Map(data.order.map((c) => [c.seed, c])), [data.order])
   const counts = useMemo(() => ballsFor(data.pool), [data.pool])
   const ballTotal = counts.reduce((n, v) => n + v, 0)
@@ -288,6 +298,17 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
   /** Which draws' balls are out of the drum (by draw index). */
   const [out, setOut] = useState<boolean[]>(() => draws.map(() => false))
   const [caption, setCaption] = useState(`${data.pool.length} clubs missed the playoffs. All ${data.pool.length} are in the drum, ${ballTotal} balls between them.`)
+
+  // The result is out once the board is full: the engine sends the mail and sets
+  // the order then, never before (Max: "i got a message about who won the lottery
+  // before i even started the event").
+  const client = useClient()
+  const revealed = useRef(!data.unseen)
+  useEffect(() => {
+    if (phase !== 'done' || revealed.current) return
+    revealed.current = true
+    void client.revealLottery().then((r) => { if (r.type !== 'error') bumpRefresh() })
+  }, [phase, client])
 
   const drumRef = useRef<Drum | null>(null)
   if (!drumRef.current) drumRef.current = new Drum(counts, data.year * 7919 + total)
@@ -400,17 +421,21 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
         const where = pick === 1 ? 'First overall' : `Pick ${pick}`
         if (di !== undefined) {
           const drawName = di === 0 ? 'first' : 'second'
-          setCaption(club.pick < club.seed
+          setCaption(club.owner
+            ? `${where}: ${poss(club.name)} ball won the ${drawName} draw, and the pick belongs to ${club.owner.isUser ? 'you' : club.owner.name}.`
+            : club.pick < club.seed
             ? `${where}: ${club.name} won the ${drawName} draw, up from ${ordinal(club.seed)}${club.seed - club.pick === (data.maxJump ?? 99) && club.pick > 1 ? `, the ${data.maxJump} places a winner is allowed` : ''}.`
             : club.pick === club.seed
               ? `${where}: ${club.name} won the ${drawName} draw and hold the pick their record gave them.`
               : `${where}: ${club.name} won the ${drawName} draw. They had the worst record and pick ${ordinal(club.pick)}.`)
           await wait(2600)
         } else if (club.seed === pick) {
-          setCaption(`${where}: ${club.name}. Where their record put them.`)
+          setCaption(club.owner
+            ? `${where}: ${club.owner.isUser ? 'yours' : club.owner.name}, from ${club.name}. Where their record put it.`
+            : `${where}: ${club.name}. Where their record put them.`)
           await wait(pick <= 3 ? 1500 : pick <= 8 ? 900 : 480)
         } else {
-          setCaption(`${where}: ${club.name}, ${club.pick - club.seed === 1 ? 'down a spot' : `down ${club.pick - club.seed} spots`}. A club below them won a draw.`)
+          setCaption(`${where}: ${club.owner ? `${club.owner.isUser ? 'yours' : club.owner.name}, from ` : ''}${club.name}, ${club.pick - club.seed === 1 ? 'down a spot' : `down ${club.pick - club.seed} spots`}. A club below them won a draw.`)
           await wait(pick <= 3 ? 1900 : 1300)
         }
       }
@@ -431,17 +456,31 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
 
   const running = phase !== 'idle' && phase !== 'done'
   const o = data.userOutside
-  const userLine = user
-    ? shownFrom <= user.pick
-      ? user.pick === 1
-        ? 'You pick first.'
-        : `You pick ${ordinal(user.pick)}${user.pick > user.seed ? `, ${user.pick - user.seed === 1 ? 'a spot' : `${user.pick - user.seed} spots`} lower than your record` : user.pick < user.seed ? `, up from ${ordinal(user.seed)}` : ''}.`
-      : `Your record: ${worst(user.seed)}. ${pct(user.oddsFirst ?? user.odds)} to pick first${user.oddsSecond !== undefined ? `, ${pct(user.oddsSecond)} to pick second` : ''}.`
-    : o
-      ? o.ownsPick
-        ? `You made the playoffs, so you are not in the lottery. You pick ${ordinal(o.slot)} in the first round.`
-        : `You made the playoffs, so you are not in the lottery. Your first-round pick, ${ordinal(o.slot)} overall, was traded away.`
-      : 'Your club is not in the lottery.'
+  const pickLine = (c: LotteryClubView): string => {
+    const from = c.owner ? `, from ${c.name}` : ''
+    if (shownFrom <= c.pick) {
+      if (c.pick === 1) return `You pick first${from}.`
+      if (c.owner) return `You pick ${ordinal(c.pick)}${from}.`
+      return `You pick ${ordinal(c.pick)}${c.pick > c.seed ? `, ${c.pick - c.seed === 1 ? 'a spot' : `${c.pick - c.seed} spots`} lower than your record` : c.pick < c.seed ? `, up from ${ordinal(c.seed)}` : ''}.`
+    }
+    const odds = `${pct(c.oddsFirst ?? c.odds)} to pick first${c.oddsSecond !== undefined ? `, ${pct(c.oddsSecond)} to pick second` : ''}`
+    return c.owner ? `You own ${poss(c.name)} pick (${worst(c.seed)} record): ${odds}.` : `Your record: ${worst(c.seed)}. ${odds}.`
+  }
+  // The best pick he holds in the draw speaks for him; any others are marked on the board.
+  const shownMine = mine.filter((c) => c.pick >= shownFrom)
+  const lead = (shownMine.length === mine.length ? [...mine].sort((a, b) => a.pick - b.pick)[0] : mine.find((c) => c.pick < shownFrom)) ?? null
+  const more = mine.length > 1 ? ` You hold ${mine.length} picks in this lottery.` : ''
+  const userLine = lead
+    ? `${pickLine(lead)}${more}`
+    : user
+      ? `Your first-round pick belongs to ${user.owner?.name ?? 'another club'}. You have nothing in the drum.`
+      : o
+        ? o.ownsPick
+          ? `You made the playoffs, so you are not in the lottery. You pick ${ordinal(o.slot)} in the first round.`
+          : `You made the playoffs, so you are not in the lottery. Your first-round pick, ${ordinal(o.slot)} overall, was traded away.`
+        : 'Your club is not in the lottery.'
+  const first = data.order[0]
+  const won = phase === 'done' && !!first && isMine(first)
 
   return (
     <div className={`lottery-stage${scale < 0.85 ? ' compact' : ''}`} data-testid="lottery-show" data-phase={phase} ref={stageRef}>
@@ -453,7 +492,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
           <div className="lottery-title">{data.year} Draft Lottery</div>
         </div>
         <div className="lottery-user" data-testid="lottery-user">
-          {user && <BallFace club={user} size={34} marked />}
+          {(lead ?? user) && <BallFace club={(lead ?? user)!} size={34} marked />}
           <span>{userLine}</span>
         </div>
         <div className="row" style={{ gap: 8 }}>
@@ -476,7 +515,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
           <div className={`lottery-drum${phase === 'tumble' || phase === 'draw' || phase === 'reveal' ? ' on' : ''}`} style={{ left: CX - DRUM_R - 8, top: CY - DRUM_R - 8, width: DRUM_R * 2 + 16, height: DRUM_R * 2 + 16 }} />
           {drumRef.current.balls.map((b, i) => (
             <div key={i} ref={(el) => { b.el = el }} className="lottery-ball" data-club={data.pool[b.club]!.teamId} style={{ width: BALL_R * 2, height: BALL_R * 2 }}>
-              <BallFace club={data.pool[b.club]!} size={BALL_R * 2} marked={!!data.pool[b.club]!.isUser} plain />
+              <BallFace club={data.pool[b.club]!} size={BALL_R * 2} marked={isMine(data.pool[b.club]!)} plain />
             </div>
           ))}
           <div className="lottery-glass" style={{ left: CX - DRUM_R - 8, top: CY - DRUM_R - 8, width: DRUM_R * 2 + 16, height: DRUM_R * 2 + 16 }} />
@@ -490,14 +529,14 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
                     <div className="lottery-tray">
                       {out[i] ? (
                         <div className="lottery-won" key={`${d.teamId}-${run.current}`} data-testid={i === 0 ? 'lottery-winner' : undefined}>
-                          <BallFace club={club} size={84} marked={club.isUser} />
+                          <BallFace club={club} size={84} marked={isMine(club)} />
                         </div>
                       ) : (
                         <div className="lottery-tray-empty">?</div>
                       )}
                     </div>
                     <div className="lottery-won-name" style={{ visibility: out[i] ? 'visible' : 'hidden' }}>{club.name}</div>
-                    <div className="lottery-won-sub" style={{ visibility: out[i] ? 'visible' : 'hidden' }}>picks {ordinal(d.pick)}</div>
+                    <div className="lottery-won-sub" style={{ visibility: out[i] ? 'visible' : 'hidden' }}>{club.owner ? `${ordinal(d.pick)}, owned by ${club.owner.isUser ? 'you' : club.owner.abbr}` : `picks ${ordinal(d.pick)}`}</div>
                   </div>
                 )
               })}
@@ -517,14 +556,15 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
               const shown = pick >= shownFrom
               const expected = bySeed.get(pick)
               const note = moveNote(club, drawOf.has(club.teamId))
+              const by = picker(club)
               return (
-                <div key={pick} className={`lottery-row${shown ? ' shown' : ''}${shown && club.isUser ? ' user' : ''}${pick === 1 && shown ? ' first' : ''}`} data-pick={pick} data-club={shown ? club.teamId : undefined}>
+                <div key={pick} className={`lottery-row${shown ? ' shown' : ''}${shown && by.isUser ? ' user' : ''}${pick === 1 && shown ? ' first' : ''}`} data-pick={pick} data-club={shown ? club.teamId : undefined} data-owner={shown ? by.teamId : undefined}>
                   <span className="lottery-pick">{pick}</span>
                   {shown ? (
                     <>
-                      <CrestView teamId={club.teamId} abbr={club.abbr} colors={club.colors} className="lottery-crest" />
-                      <span className="lottery-name">{club.name}</span>
-                      {club.isUser && <span className="lottery-you">YOU</span>}
+                      <CrestView teamId={by.teamId} abbr={by.abbr} colors={by.colors} className="lottery-crest" />
+                      <span className="lottery-name">{by.name}{club.owner && <span className="lottery-from"> from {club.abbr}</span>}</span>
+                      {by.isUser && <span className="lottery-you">YOU</span>}
                       <span className={`lottery-note${note.kind ? ` ${note.kind}` : ''}`}>{note.text}</span>
                     </>
                   ) : (
@@ -553,10 +593,10 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
             {data.pool.map((club, i) => {
               const placed = club.pick >= shownFrom
               return (
-                <div key={club.teamId} data-club={club.teamId} className={`lottery-odd${club.isUser ? ' user' : ''}${placed && club.pick === 1 ? ' first' : ''}${placed && club.pick !== 1 ? ' out' : ''}`} title={`${club.name}: ${worst(club.seed)} record, ${pct(club.odds)} of each draw`}>
+                <div key={club.teamId} data-club={club.teamId} className={`lottery-odd${isMine(club) ? ' user' : ''}${placed && club.pick === 1 ? ' first' : ''}${placed && club.pick !== 1 ? ' out' : ''}`} title={`${club.name}: ${worst(club.seed)} record, ${pct(club.odds)} of each draw${club.owner ? `. ${club.owner.name} own the pick` : ''}`}>
                   <span className="lottery-odd-seed">{club.seed}</span>
-                  <BallFace club={club} size={22} marked={club.isUser} />
-                  <div className="lottery-odd-name">{club.name}</div>
+                  <BallFace club={club} size={22} marked={isMine(club)} />
+                  <div className="lottery-odd-name">{club.name}{club.owner && <span className="lottery-from"> to {club.owner.isUser ? 'you' : club.owner.abbr}</span>}</div>
                   <span className="lottery-odds-num muted lottery-balls-col">{counts[i]}</span>
                   <span className="lottery-odds-num strong">{pct(club.oddsFirst ?? club.odds)}</span>
                   {twoDraws && <span className="lottery-odds-num">{pct(club.oddsSecond)}</span>}
@@ -579,6 +619,12 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
         </div>
       </div>
 
+      {won && (
+        <div className="lottery-yours" data-testid="lottery-yours">
+          <span className="lottery-yours-head">First overall is yours</span>
+          <span>{first!.owner ? `${first!.name} had the ${worst(first!.seed)} record. You own the pick.` : first!.seed === 1 ? 'The worst record held up.' : `Up from the ${worst(first!.seed)} record.`}{data.topProspect ? ` ${data.topProspect.name} is first on the public lists.` : ''}</span>
+        </div>
+      )}
       <div className="lottery-caption" aria-live="polite" data-testid="lottery-caption">{caption}</div>
     </div>
   )
@@ -588,10 +634,13 @@ function resultLine(data: DraftLotteryView): string {
   const first = data.order[0]
   if (!first) return ''
   const second = data.order[1]
-  const head = first.seed === 1
+  const head = first.owner
+    ? `${first.owner.isUser ? 'You' : first.owner.name} pick first, with ${poss(first.name)} pick.`
+    : first.seed === 1
     ? `${first.name} keep the first pick.`
     : `${first.name} pick first, up from the ${worst(first.seed)} record.`
   if (!second || (data.draws ?? []).length < 2) return head
+  if (second.owner) return `${head} ${second.owner.isUser ? 'You' : second.owner.name} pick second, with ${poss(second.name)} pick.`
   return `${head} ${second.name} pick second${second.seed > 2 ? `, up from ${ordinal(second.seed)}` : second.seed < 2 ? ', down one' : ''}.`
 }
 
@@ -671,6 +720,12 @@ const LOTTERY_CSS = `
 .lottery-stage.compact .lottery-row.first { font-size: 16px; }
 .lottery-stage.compact .lottery-note { font-size: 11.5px; }
 .lottery-stage.compact .lottery-rule { font-size: 12px; }
+.lottery-from { font-size: 12px; font-weight: 600; color: rgba(238,242,248,0.66); }
+.lottery-yours { margin-top: 12px; display: flex; align-items: baseline; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 12px 18px; border-radius: 10px; font-size: 15px;
+  color: #0b1322; background: linear-gradient(90deg, #ffe07a, #ffc93c 50%, #ffe07a); background-size: 200% 100%; animation: lottery-gold 1.1s ease both; }
+.lottery-yours-head { font-family: var(--display); font-size: 26px; font-weight: 800; text-transform: uppercase; line-height: 1; }
+@keyframes lottery-gold { 0% { background-position: 100% 0; transform: scale(.96); opacity: 0 } 100% { background-position: 0 0; transform: none; opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { .lottery-yours { animation: none; } }
 .lottery-caption { margin-top: 12px; min-height: 30px; font-size: 18px; font-weight: 650; text-align: center; }
 `
 

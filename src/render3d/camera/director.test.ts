@@ -237,6 +237,32 @@ describe.each(['calm', 'normal', 'lively'] as DirectorPace[])('the high end view
   })
 })
 
+describe('a hat trick', () => {
+  // (a goal for each side is made his third of the night: a seed is not the same game in every version of the runtime)
+  it('the hats are on the screen while they fall, and nothing after them but his ride along the bench', () => {
+    const seen = { home: 0, away: 0 }
+    for (const g of games) {
+      for (const goal of new Director(g, 'normal').game.goals) {
+        if (seen[goal.side]) continue
+        const played = g.map((e) => (e.type === 'goal' && Math.abs(playAbsT(e) - goal.t) < 3 && e.scorer === goal.scorer ? { ...e, tonight: 3 } : e.type === 'goal' ? { ...e, tonight: 1 } : e))
+        const d = new Director(played, 'normal')
+        const third = d.game.goals.find((x) => x.third)
+        const stop = d.game.stops.find((q) => third && third.t >= q.from - 1 && third.t < q.to)
+        if (!stop || !third || stop.to - third.t < 12) continue
+        const shots = d.shots.filter((s) => s.from >= third.t && s.from < third.t + 10.7)
+        const hats = shots.find((s) => s.view.cam === 'hats')
+        expect(hats, `${third.side} goal at ${third.t}`).toBeDefined()
+        expect(hats!.from - third.t).toBeCloseTo(third.side === 'home' ? 3.6 : 5.35, 5)
+        expect(hats!.to - hats!.from).toBeGreaterThanOrEqual(2.4)
+        for (const s of shots) expect(['hats', 'ride']).toContain(s.view.cam)
+        seen[third.side]++
+      }
+    }
+    expect(seen.home).toBeGreaterThan(0)
+    expect(seen.away).toBeGreaterThan(0)
+  })
+})
+
 describe('the ride along the bench', () => {
   it('is seen after every goal whose scorer skates it: the shot before it gives way (it was lost to that shot once)', () => {
     let rides = 0

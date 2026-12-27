@@ -140,6 +140,20 @@ export const APPROACH_POOL: ContentVariant[] = [
   { id: 'cq.ap.4', text: `Your phone rings: {club}`, text2: `{clubPoss} owner wants a new GM and has your name at the top of his list. The offer: {years} years, {money} a season. The roster projects {rank}. It stands until the draft opens.` },
 ]
 
+/** The board's new deal for its own GM. Slots: {owner} {years} {money} {left}.
+ *  ctx: kind ('early' | 'final' | 'proveIt'). */
+export const EXTENSION_POOL: ContentVariant[] = [
+  { id: 'cq.ex.e.1', conditions: { kind: 'early' }, text: `The board wants to extend you`, text2: `{owner} has a new contract on the table: {years} at {money} a season, starting next season in place of the last year of your deal. Sign it, ask for something else, or say no and work out the year you have left. The offer comes down when the draft opens.` },
+  { id: 'cq.ex.e.2', conditions: { kind: 'early' }, text: `A new contract, a year early`, text2: `You have one year left. {owner} would sooner settle it now: {years}, {money} a season. You can take it, bargain, or turn it down. After the draft opens it is gone and you go into your last year.` },
+  { id: 'cq.ex.e.3', conditions: { kind: 'early' }, text: `{owner} opens talks on your contract`, text2: `One year to run on your deal, and an offer to replace it: {years} at {money} a season. The number and the term can move, and so can the clauses. You have until the draft opens.` },
+  { id: 'cq.ex.f.1', conditions: { kind: 'final' }, text: `Your contract is up, and the board has an offer`, text2: `{owner} wants you back: {years} at {money} a season. Sign it, bargain, or let your deal run out and go to the job market. No answer by the time the draft opens and you stay on for one more year at your old salary.` },
+  { id: 'cq.ex.f.2', conditions: { kind: 'final' }, text: `The board offers you a new deal`, text2: `The season's last pay cheque closed out your contract. The new one reads {years} at {money} a season. You can sign, ask for more or walk away. If the draft opens first, the club keeps you one more year on the old money.` },
+  { id: 'cq.ex.f.3', conditions: { kind: 'final' }, text: `{owner} wants your signature`, text2: `Your deal has run out. The offer in front of you is {years}, {money} a season. Answer before the draft opens. Leave it unanswered and you carry on for a year at what you made this season.` },
+  { id: 'cq.ex.p.1', conditions: { kind: 'proveIt' }, text: `One year, take it or leave it`, text2: `You turned down {ownerPoss} offer last summer and the season went the other way. The new one is a single year at {money}, and he is not bargaining. You can sign it or leave for the job market. No answer by the draft and the club holds you to that same year.` },
+  { id: 'cq.ex.p.2', conditions: { kind: 'proveIt' }, text: `{owner} remembers last summer`, text2: `He offered you a contract a year ago and you said no. After this season he is offering one year at {money} and will not move off it. Sign, or leave when the draft opens. Say nothing and that year is your deal.` },
+  { id: 'cq.ex.p.3', conditions: { kind: 'proveIt' }, text: `A one-year offer from the board`, text2: `You bet on your last year and lost it. {owner} puts one season at {money} on the table, final. If you want out, the job market is open until the draft. Left alone, the one year stands.` },
+]
+
 /** The old club's press after the GM walks out. Slots: {gm} {club} {to}
  *  {left}. ctx: why ('poached' | 'resigned'). */
 export const WALKOUT_POOL: ContentVariant[] = [
@@ -223,5 +237,5 @@ export const OWNER_LETTER_HEAD_POOL: ContentVariant[] = [
 
 export const CONSEQUENCE_POOLS: Record<string, ContentVariant[]> = {
   GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL,
-  GOT_AWAY_POOL, APPROACH_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, TRADE_HINDSIGHT_LEAD_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
+  GOT_AWAY_POOL, APPROACH_POOL, EXTENSION_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, TRADE_HINDSIGHT_LEAD_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
 }

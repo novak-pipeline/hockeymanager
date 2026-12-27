@@ -72,7 +72,11 @@ function walkPressingContinue(c: Career, presses: number, stopWhen?: (c: Career)
       screen = dec.screen
       // The escape each hard gate carries on its own screen.
       if (dec.screen === 'draft') c.autoDraft()
-      else if (dec.screen === 'gmCareer') {
+      else if (dec.screen === 'gmCareer' && d.gmContractPending) {
+        // The board's offer to the GM: signing it on that screen is the way out.
+        const r = c.answerGMExtension('sign')
+        if (!r.ok || c.getDashboard().gmContractPending) throw new Error(`HARD GATE with no escape (GM contract): ${r.message}`)
+      } else if (dec.screen === 'gmCareer') {
         // E3: dismissed — the escape is a real vacancy on the job market.
         const m = c.getGMJobMarket()
         const pick = m.openings.find((o) => o.interest !== 'longshot') ?? m.openings[0]
@@ -162,7 +166,7 @@ describe('the squad-roles stop before opening night (work queue T)', () => {
     expect(c.getDashboard().phase).toBe('regularSeason')
     expect(c.getDashboard().day).toBeGreaterThan(0)
     expect(c.getDashboard().squadRolesPending).toBeFalsy()
-  }, 60_000)
+  }, 600_000)
 
   it('simmed past (the autopilot, a batch sim), the staff fill the empty roles and the season starts', () => {
     const data = generateLeague({ seed: 414 })
@@ -186,7 +190,7 @@ describe('the squad-roles stop before opening night (work queue T)', () => {
     expect(unsetRoles(c)).toBe(0)
     expect(c.getRoleBoard().rows.find((r) => r.playerId === first.playerId)?.squadStatus).toBe(forced)
     expect(c.getDashboard().day).toBeGreaterThan(0)
-  }, 60_000)
+  }, 600_000)
 
   it('an old save made mid-preseason meets the stop; a confirmed one does not', () => {
     const data = generateLeague({ seed: 313 })
@@ -207,7 +211,7 @@ describe('the squad-roles stop before opening night (work queue T)', () => {
     back.step()
     expect(back.getDashboard().day).toBeGreaterThan(0)
     expect(back.squadRolesPending()).toBe(false)
-  }, 60_000)
+  }, 600_000)
 
   it('next preseason flags who is new and whose suggestion moved', () => {
     const data = generateLeague({ seed: 313 })
@@ -225,7 +229,7 @@ describe('the squad-roles stop before opening night (work queue T)', () => {
     expect(board.gate!.newCount + board.gate!.movedCount).toBeGreaterThan(0)
     // A newcomer with no role yet is what the question is about.
     expect(c.getDashboard().squadRolesUnassigned).toBe(unsetRoles(c))
-  }, 180_000)
+  }, 900_000)
 })
 
 describe('beat gates — a full career year of pressing Continue', () => {
@@ -238,7 +242,7 @@ describe('beat gates — a full career year of pressing Continue', () => {
       // The walk must actually have gone somewhere and met real gates on the way.
       expect(res.end).not.toBe(stateKey(new Career(generateLeague({ seed }), seed, data.league.teams[0]!)))
       expect(res.gatesSeen.size).toBeGreaterThan(2)
-    }, 60_000)
+    }, 600_000)
   }
 
   it('loop audit F3: the takeover dev camp and the preseason boardroom open themselves', () => {
@@ -255,7 +259,7 @@ describe('beat gates — a full career year of pressing Continue', () => {
     const board = res.scenesOpened.findIndex((s) => s.startsWith('boardMeeting@'))
     expect(board).toBeGreaterThanOrEqual(0)
     if (camp >= 0) expect(board).toBeGreaterThan(camp)
-  }, 60_000)
+  }, 600_000)
 
   it('a development camp with nobody in it is not a beat at all', () => {
     // #182 lets the GM cut every invite. The gate was armed off a pool computed

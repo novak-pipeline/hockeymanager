@@ -5,6 +5,8 @@ import { Vector3 } from 'three'
 import type { AthleteRig } from './athlete'
 
 export interface Call { t: number; /** The whistle, when his sign comes later than that (a penalty: the foul is looked at first). */ whistle?: number; /** Until then the wide camera stays on this man (the one fouled, when the foul is on the tape), not on the referee. */ look?: { until: number; at: string | null }; kind: 'goal' | 'line' | 'penalty'; name: string; end: number; offender?: string; delay?: number; /** A penalty in a short stoppage: this long, without the point to the box. */ shortS?: number }
+/** A delayed call can come half a minute after the foul: by then the man fouled is anywhere, and the wide camera goes to the referee as before. */
+const FOUL_FRESH_S = 5
 export function officialCalls(stream: GameStream): Call[] {
   const calls: Call[] = []
   let delayed: number | undefined
@@ -25,7 +27,7 @@ export function officialCalls(stream: GameStream): Call[] {
     if (e.type === 'whistle' || e.type === 'periodEnd' || e.type === 'goal' || e.type === 'penalty') delayed = undefined
     if (e.type === 'goal') calls.push({ t: playAbsT(e), kind: 'goal', name: '', end: Math.sign(e.pos.x) })
     const pen = e.type === 'penalty' ? penaltyCalls(stream).get(e) : undefined
-    if (e.type === 'penalty' && pen) calls.push({ t: pen.signAt, whistle: pen.at, look: { until: pen.cutAt, at: pen.foul?.on ?? null }, ...(pen.signS < penaltySignalS(Infinity) ? { shortS: pen.signS } : {}), kind: 'penalty', offender: e.player, name: e.infraction.toLowerCase().replace(/[^a-z]/g, ''), end: 0 })
+    if (e.type === 'penalty' && pen) calls.push({ t: pen.signAt, whistle: pen.at, look: { until: pen.cutAt, at: pen.foul && pen.at - pen.foul.at < FOUL_FRESH_S ? pen.foul.on : null }, ...(pen.signS < penaltySignalS(Infinity) ? { shortS: pen.signS } : {}), kind: 'penalty', offender: e.player, name: e.infraction.toLowerCase().replace(/[^a-z]/g, ''), end: 0 })
     if (e.type === 'whistle' && (e.reason === 'icing' || e.reason === 'offside'))
       calls.push({ t: playAbsT(e), kind: 'line', name: e.reason, end: 0 })
   }

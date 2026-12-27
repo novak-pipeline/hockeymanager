@@ -4,6 +4,7 @@
  * never how it ended: a rush is read the same way whether it scores or is cleared, so a cut can't give a goal away.
  * Pure; world feet, absolute playback seconds.
  */
+import { thirdGoals } from '../../render2d/highlights'
 import { playAbsT, type FrameEvent, type GameStream, type StoppageDetail } from '@domain'
 import { normXtoWorld, normYtoWorld } from '../math'
 import { FOUL_SHOWN_S, penaltyCalls } from '@render2d/broadcast/replayPackage'
@@ -49,7 +50,7 @@ export interface Stop {
   scrum: boolean
   draw: Draw
 }
-export interface ReadGoal { t: number; scorer: string; side: Side; end: End; goalie: string }
+export interface ReadGoal { t: number; scorer: string; side: Side; end: End; goalie: string; /** His third of the night: hats. */ third?: true }
 export interface GameRead {
   duration: number
   shots: ReadShot[]
@@ -128,6 +129,7 @@ export function readGame(stream: GameStream): GameRead {
   const shots: ReadShot[] = []
   const stops: Stop[] = []
   const goals: ReadGoal[] = []
+  const thirds = thirdGoals(stream)
   const hits: GameRead['hits'] = []
   const fights: GameRead['fights'] = []
   const pens: Array<{ from: number; to: number; side: Side }> = []
@@ -153,7 +155,7 @@ export function readGame(stream: GameStream): GameRead {
         const s = side.get(e.scorer as string) ?? 'home'
         const end: End = e.pos.x < 0 ? -1 : 1
         const f = frameAt(t - 0.5)
-        goals.push({ t, scorer: e.scorer as string, side: s, end, goalie: f ? (f[s === 'home' ? 'awayGoalie' : 'homeGoalie'].player as string) : '' })
+        goals.push({ t, scorer: e.scorer as string, side: s, end, goalie: f ? (f[s === 'home' ? 'awayGoalie' : 'homeGoalie'].player as string) : '', ...(thirds.has(e) ? { third: true as const } : {}) })
         // (a goal nothing shot: an own goal off a skate) counted as a chance like any other
         if (!last || t - last.t > 2.5) shots.push({ t, res: t, by: e.scorer as string, side: s, end })
         open ??= { from: t, why: 'goal', side: s, pens: [], fight: false, scrum: false }

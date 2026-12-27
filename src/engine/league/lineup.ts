@@ -216,7 +216,7 @@ export function repairLines(team: Team, players: Map<PlayerId, Player>, fit: (p:
   // the holes. Goalie slots are pre-marked used so skater fills never poach an
   // occupant of the net.
   const used = new Set<PlayerId>()
-  for (const id of lines.goalies) if (id) used.add(id)
+  for (const id of lines.goalies) if (id && players.get(id)?.position === 'G') used.add(id)
   const slots = skaterSlots(lines)
   const holes: SlotRef[] = []
   for (const s of slots) {
