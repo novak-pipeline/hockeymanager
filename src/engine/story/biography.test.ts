@@ -301,6 +301,20 @@ describe('biography — the faults of the 2029 save', () => {
     expect(each({ age: 35, historyKnown: false, seasons, currentYear: 2027, retiredYear: 2026 }).every((x) => /2025-26/.test(x) && /122 games and 27 points/.test(x))).toBe(true)
   })
 
+  it('tells a retired man\'s game in the past tense', () => {
+    const years = [2016, 2017, 2018, 2019, 2020, 2021]
+    const kinds = [
+      { position: 'W' as const, goals: 30, assists: 12 }, { position: 'C' as const, goals: 8, assists: 45 },
+      { position: 'D' as const, goals: 10, assists: 45 }, { position: 'D' as const, goals: 1, assists: 6 },
+    ]
+    for (const { position, ...line } of kinds) for (const gamesPlayed of [70, 82]) {
+      const seasons = years.map((year) => season({ year, clubShort: 'Ironsides', gamesPlayed, ...line }))
+      for (const text of each({ age: 36, position, seasons, currentYear: 2022, retiredYear: 2021 })) {
+        expect(text).not.toMatch(/He (shoots|passes|makes|runs|defends|scores|plays on|does not miss)|he scores|he does is|is out there|has him out|goes through him|Clubs have|work is in|Referees know|Coaches can/)
+      }
+    }
+  })
+
   it('says a season was up only when it was', () => {
     const jr = (year: number, goals: number) => season({ year, clubShort: 'Chemici', top: false, league: 'Tipsport Extraliga', leagueWords: 'the Czech Extraliga', clubFull: 'Litvinov Chemici', gamesPlayed: 32, goals, assists: 2 })
     for (const text of each({ age: 22, seasons: [jr(2028, 5), jr(2029, 1)] })) expect(text).not.toMatch(/up from|beat/)
@@ -502,6 +516,7 @@ describe('biography — craft', () => {
     breakout: [{}, { breakPts: 46, breakAge: 24 }],
     peak: [{}, { peakPts: 41, position: 'D' }],
     known: [{}],
+    knownPast: [{}],
     prospectMore: [{}],
     unattached: [{}],
     awards: [{ awardCount: 1 }, { awardCount: 7 }],

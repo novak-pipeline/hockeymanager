@@ -494,6 +494,46 @@ const KNOWN_POOL: ContentVariant[] = [
   ...line('known', null, ['He has {careerPts} points in {careerGp} games.', 'His line so far is {careerG} goals and {careerA} assists in {careerGp} games.']),
 ]
 
+/** The same, for a man who has stopped. */
+const KNOWN_PAST_POOL: ContentVariant[] = [
+  ...line('knownPast', 'shooter', [
+    'He shot first: {careerG} of his {careerPts} points were goals.',
+    'What he did was score. {careerG} goals, {careerA} assists.',
+    'He was out there to finish.',
+  ]),
+  ...line('knownPast', 'passer', [
+    'He passed first: {careerA} of his {careerPts} points were assists.',
+    'He made his living setting up other people, with {careerA} assists to {careerG} goals.',
+    'The puck went through him. He had {careerA} assists and {careerG} goals.',
+  ]),
+  ...line('knownPast', 'puckMover', [
+    'He ran an offence from the back end.',
+    'For a defenseman he scored a lot: {careerPts} points in {careerGp} games.',
+    'Clubs had him for the offence. He had {careerA} assists from the blue line.',
+  ]),
+  ...line('knownPast', 'defender', [
+    'He defended. In {careerGp} games he scored {careerGoalsWord}.',
+    'Nobody had him out there to score.',
+    'His work was in his own end.',
+  ]),
+  ...line('knownPast', 'rough', [
+    'He played on the edge, with {careerPim} penalty minutes in {careerGp} games.',
+    'He sat for {careerPim} penalty minutes in {careerGp} games.',
+    'Referees knew him: {careerPim} penalty minutes in {careerGp} games.',
+  ]),
+  ...line('knownPast', 'iron', [
+    'He did not miss many nights. He played {careerGp} games out of {possible} in his seasons here.',
+    'In {seasonsWord} he missed {missedWord}.',
+    'Coaches could count on him dressing: {careerGp} games out of a possible {possible}.',
+  ]),
+  ...line('knownPast', 'goalie', [
+    'Over his career he stopped {careerSv} of the shots he faced.',
+    'His career save percentage was {careerSv}.',
+    'He had a {careerSv} save percentage over {careerGp} games.',
+  ]),
+  ...line('knownPast', null, ['He had {careerPts} points in {careerGp} games.']),
+]
+
 /* ── HONOURS ── */
 const AWARD_POOL: ContentVariant[] = [
   ...line('award', 'one', ['He won {awardList}.', 'He took home {awardList}.', 'He has won {awardList}.']),
@@ -1029,7 +1069,7 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
     const known = knownFor(facts, tops, totals, pim, holed)
     if (known) {
       const possible = tops.reduce((n, s) => n + lengthOf(s), 0)
-      say('known', KNOWN_POOL, known, 1, known === 'iron' || known === 'rough' ? 56 : 54, {
+      say('known', retired ? KNOWN_PAST_POOL : KNOWN_POOL, known, 1, known === 'iron' || known === 'rough' ? 56 : 54, {
         possible: commas(possible), missedWord: count(Math.max(0, possible - totals.gamesPlayed), 'game'),
         careerSv: shots.length > 0 ? svWords(shots.reduce((n, s) => n + s.savePct! * s.gamesPlayed, 0) / shots.reduce((n, s) => n + s.gamesPlayed, 0)) : '',
       })
@@ -1206,6 +1246,7 @@ export const BIOGRAPHY_POOLS: Record<string, ContentVariant[]> = {
   breakout: BREAKOUT_POOL,
   peak: PEAK_POOL,
   known: KNOWN_POOL,
+  knownPast: KNOWN_PAST_POOL,
   awards: AWARD_POOL,
   cups: CUP_POOL,
   record: RECORD_POOL,
