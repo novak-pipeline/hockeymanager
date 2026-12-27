@@ -950,7 +950,7 @@ export function MatchViewer(props: {
           // Stay paused until user picks a mode in the hero overlay
         })
         await turn(1)
-        if (!disposed) { setOpening(null); setReady(true) }
+        if (!disposed) { if (!props.cupOnly) setOpening(null); setReady(true) }
       })
       .catch((e: unknown) => {
         if (disposed) return
@@ -1704,7 +1704,11 @@ export function MatchViewer(props: {
 
   // (only the scenes after a game: they start by themselves)
   useEffect(() => {
-    if (props.cupOnly && ready && phase === 'hero' && !startAfter()) props.onClose()
+    if (!props.cupOnly || !ready || phase !== 'hero') return
+    if (!startAfter()) { props.onClose(); return }
+    // the loading screen stays until the men have been drawn: no glimpse of the empty rink before them
+    let left = 4, raf = requestAnimationFrame(function next() { if (left-- > 0) raf = requestAnimationFrame(next); else setOpening(null) })
+    return () => cancelAnimationFrame(raf)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
   useEffect(() => { if (props.cupOnly && err) props.onClose() }, [err, props.cupOnly]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -2276,7 +2280,7 @@ export function MatchViewer(props: {
 
       {/* ── The stage: viewport + match panel, the playback bar under them ── */}
       {/* (the intermission and the final screen come up over the page: a full view would hide them) */}
-      <div className={`match-stage${full && phase !== 'intermission' && phase !== 'postgame' ? ' full' : ''}`}>
+      <div className={`match-stage${props.cupOnly || (full && phase !== 'intermission' && phase !== 'postgame') ? ' full' : ''}`}>
       <div className="match-row" style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
 
         {/* ── Viewport ──────────────────────────────────────────────────── */}
@@ -2416,11 +2420,11 @@ export function MatchViewer(props: {
 
         {/* ── Match panel: stats / ratings / feed, beside the ice so it never
             covers the play (F-6). Works the same over 2D and 3D. ────────── */}
-        {panel !== 'closed' && liveStats && (
+        {!props.cupOnly && panel !== 'closed' && liveStats && (
           <LiveMatchPanel stats={liveStats} index={matchIndex} inks={inks}
             tab={panel} onTab={handlePanel} height={hostSize.h} feed={feed} />
         )}
-        {panel !== 'closed' && !liveStats && (
+        {!props.cupOnly && panel !== 'closed' && !liveStats && (
           <div style={tickerContainerStyle}>
             <div style={tickerHeaderStyle}>
               <span style={{ color: MUTED, fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1 }}>
