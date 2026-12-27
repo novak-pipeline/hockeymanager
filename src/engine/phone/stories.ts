@@ -38,6 +38,8 @@ export interface Story {
   /** Days before this story may come from anybody again; from the same man again. */
   every: number
   everyMan: number
+  /** `every` while something big is on (deadline week, July 1, a streak, the playoffs). */
+  hotEvery?: number
   /** You open it: your first message, and how long the answer takes. */
   mine?: { label: string; say: ContentVariant[]; wait: number; fx?: Fx }
   /** A call you let ring out: what he texts, and what he writes when you never call back. */
@@ -92,7 +94,7 @@ export const STORIES: Story[] = [
     { id: 'high', tone: 'push', say: L.ASK_ME_HIGH, reply: L.ASK_RE_HIGH, fx: (f) => [{ k: 'agent', name: agent(f), d: f.combative ? -3 : -1 }, ...(f.leaker ? [{ k: 'press' as const, playerId: id(f), agent: agent(f) }] : [])] },
     { id: 'wait', tone: 'straight', say: L.ASK_ME_WAIT, reply: L.ASK_RE_WAIT },
   ] } } },
-  { id: 'fa', medium: 'call', weight: 'answer', lapse: 3, every: 45, everyMan: 120,
+  { id: 'fa', medium: 'call', weight: 'answer', lapse: 3, every: 40, hotEvery: 4, everyMan: 60,
     letGo: { say: L.LETGO_AGENT, gone: L.GONE_AGENT, fx: (f) => [{ k: 'agent', name: agent(f), d: -2 }] },
     steps: {
       start: { say: [{ pool: L.FA_CALL }], options: [
@@ -107,7 +109,7 @@ export const STORIES: Story[] = [
     } },
 
   /* ── rival general managers ── */
-  { id: 'feeler', medium: 'call', weight: 'answer', lapse: 3, every: 24, everyMan: 50,
+  { id: 'feeler', medium: 'call', weight: 'answer', lapse: 3, every: 24, hotEvery: 4, everyMan: 50,
     letGo: { say: L.LETGO_GM, gone: L.GONE_GM, fx: (f) => [{ k: 'gm', teamId: team(f), d: -1 }] },
     steps: {
       start: { say: [{ pool: L.FEEL_CALL }], options: FEEL(true) },
@@ -123,6 +125,16 @@ export const STORIES: Story[] = [
     { id: 'won', tone: 'joke', say: L.LOOK_ME_WON, reply: L.LOOK_RE_WON, fx: (f) => [{ k: 'gm', teamId: team(f), d: f.warm ? 1 : -2 }] },
     { id: 'miss', tone: 'straight', say: L.LOOK_ME_MISS, reply: L.LOOK_RE_MISS, fx: (f) => [{ k: 'gm', teamId: team(f), d: 1 }] },
   ] } } },
+  { id: 'dlGm', medium: 'text', weight: 'work', lapse: 4, every: 3, everyMan: 200, steps: { start: { say: [{ pool: L.DLGM_OPEN }], options: [
+    { id: 'buy', tone: 'straight', say: L.DLGM_ME_BUY, reply: (f) => (f.mover ? L.DLGM_RE_BUY : L.DLGM_RE_BUY_NONE), fx: (f) => [{ k: 'gm', teamId: team(f), d: 1 }], link: (f) => ({ label: 'Open the trade desk', screen: 'trades', teamId: team(f) }) },
+    { id: 'listen', tone: 'warm', say: L.DLGM_ME_LISTEN, reply: L.DLGM_RE_LISTEN, fx: (f) => [{ k: 'gm', teamId: team(f), d: 1 }] },
+    { id: 'quiet', tone: 'cold', say: L.DLGM_ME_QUIET, reply: L.DLGM_RE_QUIET },
+  ] } } },
+  { id: 'poGm', medium: 'text', weight: 'work', lapse: 5, every: 20, everyMan: 300, steps: { start: { say: [{ pool: L.POGM_OPEN }], options: [
+    { id: 'thanks', tone: 'warm', say: L.POGM_ME_THANKS, reply: L.POGM_RE_THANKS, fx: (f) => [{ k: 'gm', teamId: team(f), d: 2 }] },
+    { id: 'joke', tone: 'joke', say: L.POGM_ME_JOKE, reply: L.POGM_RE_JOKE, fx: (f) => [{ k: 'gm', teamId: team(f), d: 1 }] },
+    { id: 'cold', tone: 'cold', say: L.POGM_ME_COLD, reply: L.POGM_RE_COLD, fx: (f) => [{ k: 'gm', teamId: team(f), d: -1 }] },
+  ] } } },
   { id: 'sound', medium: 'text', weight: 'work', lapse: 8, every: 0, everyMan: 14, mine: { label: 'Sound him out', say: L.SOUND_ME, wait: 1, fx: (f) => [{ k: 'contact', teamId: team(f) }] }, steps: {
     start: { say: [{ pool: (f) => (f.cold || !f.need ? L.SOUND_RE_COLD : f.mover ? L.SOUND_RE_MOVE : L.SOUND_RE) }], options: [
       { id: 'thanks', tone: 'straight', say: L.SOUND_ME_THANKS, reply: L.SOUND_RE_THANKS, when: (f) => !f.cold && !!f.need, fx: (f) => [{ k: 'gm', teamId: team(f), d: 1 }] },
@@ -131,10 +143,28 @@ export const STORIES: Story[] = [
   } },
 
   /* ── the coach, the scouts, the owner, the staff ── */
-  { id: 'tired', medium: 'text', weight: 'answer', lapse: 2, every: 14, everyMan: 40, steps: { start: { say: [{ pool: L.TIRED_OPEN }], options: [
+  { id: 'tired', medium: 'text', weight: 'answer', lapse: 2, every: 25, everyMan: 40, steps: { start: { say: [{ pool: L.TIRED_OPEN }], options: [
     { id: 'sit', tone: 'warm', say: L.TIRED_ME_SIT, reply: L.TIRED_RE_SIT, fx: (f) => [{ k: 'sit', playerId: id(f) }] },
     { id: 'play', tone: 'push', say: L.TIRED_ME_PLAY, reply: L.TIRED_RE_PLAY, fx: (f) => [{ k: 'morale', playerId: id(f), d: 1 }] },
     { id: 'yours', tone: 'straight', say: L.TIRED_ME_YOURS, reply: L.TIRED_RE_YOURS },
+  ] } } },
+  { id: 'dlCoach', medium: 'text', weight: 'work', lapse: 5, every: 60, everyMan: 60, steps: { start: { say: [{ pool: L.DLC_OPEN }], options: [
+    { id: 'look', tone: 'warm', say: L.DLC_ME_LOOK, reply: L.DLC_RE_LOOK, link: () => ({ label: 'Open the trade desk', screen: 'trades' }) },
+    { id: 'group', tone: 'straight', say: L.DLC_ME_GROUP, reply: L.DLC_RE_GROUP, fx: () => [{ k: 'room', d: 2 }] },
+    { id: 'cost', tone: 'push', say: L.DLC_ME_COST, reply: L.DLC_RE_COST },
+  ] } } },
+  { id: 'capt', medium: 'text', weight: 'work', lapse: 4, every: 25, everyMan: 25, steps: { start: { say: [{ pool: L.CAPT_OPEN }], options: [
+    { id: 'easy', tone: 'warm', say: L.CAPT_ME_EASY, reply: L.CAPT_RE_EASY, fx: () => [{ k: 'room', d: 2 }] },
+    { id: 'push', tone: 'push', say: L.CAPT_ME_PUSH, reply: L.CAPT_RE_PUSH, fx: (f) => [{ k: 'form', playerId: id(f), d: 0.6 }, { k: 'room', d: -1 }] },
+  ] } } },
+  { id: 'poCapt', medium: 'text', weight: 'work', lapse: 3, every: 5, everyMan: 5, steps: { start: { say: [{ pool: L.POCAPT_OPEN }], options: [
+    { id: 'calm', tone: 'warm', say: L.POCAPT_ME_CALM, reply: L.POCAPT_RE_CALM, fx: () => [{ k: 'room', d: 1 }] },
+    { id: 'push', tone: 'push', say: L.POCAPT_ME_PUSH, reply: L.POCAPT_RE_PUSH, fx: (f) => [{ k: 'form', playerId: id(f), d: 0.5 }] },
+  ] } } },
+  { id: 'poOwn', medium: 'text', weight: 'work', lapse: 4, every: 5, everyMan: 5, steps: { start: { say: [{ pool: L.POOWN_OPEN }], options: [
+    { id: 'room', tone: 'warm', say: L.POOWN_ME_ROOM, reply: L.POOWN_RE_ROOM, fx: () => [{ k: 'room', d: 2 }] },
+    { id: 'calm', tone: 'straight', say: L.POOWN_ME_CALM, reply: L.POOWN_RE_CALM, fx: () => [{ k: 'board', patience: 2 }] },
+    { id: 'big', tone: 'joke', say: L.POOWN_ME_BIG, reply: L.POOWN_RE_BIG, fx: () => [{ k: 'board', confidence: 2 }] },
   ] } } },
   { id: 'room', medium: 'text', weight: 'work', lapse: 5, every: 0, everyMan: 12, mine: { label: 'Ask how the room is', say: L.ROOM_ME, wait: 0 }, steps: { start: { say: [{ pool: L.ROOM_RE }], options: [
     { id: 'dinner', tone: 'warm', say: L.ROOM_ME_DINNER, reply: L.ROOM_RE_DINNER, when: (f) => !f.fed, fx: () => [{ k: 'room', d: 2 }], note: () => 'The team eats out on the club this week.', keep: true },

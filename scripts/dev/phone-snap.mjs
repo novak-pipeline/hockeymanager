@@ -3,15 +3,19 @@
  * (threads, a conversation, the phone book, a small window) and the ringing strip.
  *
  *   npx electron-vite build
- *   node scripts/dev/phone-snap.mjs --save=<career.json> --out=<dir>
+ *   node scripts/dev/phone-snap.mjs --save=<career.json> --out=<dir> [--faces=<a mod's faces folder>]
+ *
+ * --faces copies the pictures the save names into the scratch folder, so a worktree (which has no
+ * mods/) shows portraits too. The folder it reads is never written to, and nothing is committed.
  *
  * SAFETY (same as trade-texts-snap.mjs): HOCKEY_USER_DATA=<out>/userdata, off-screen, muted;
  * the real saves folder is fingerprinted before launch and checked afterwards.
  */
 import { _electron } from 'playwright-core'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -26,6 +30,20 @@ const before = fingerprint()
 const userData = join(OUT, `userdata-${Date.now()}`)
 mkdirSync(join(userData, 'saves'), { recursive: true })
 copyFileSync(SAVE, join(userData, 'saves', 'autosave.json'))
+const FACES = arg('faces', '')
+if (FACES) {
+  const raw = readFileSync(SAVE)
+  const text = (raw[0] === 0x1f ? gunzipSync(raw) : raw).toString()
+  const to = join(userData, 'mods', 'snap-faces', 'faces')
+  mkdirSync(to, { recursive: true })
+  writeFileSync(join(userData, 'mods', 'snap-faces', 'mod.json'), JSON.stringify({ manifestVersion: 1, id: 'snap-faces', title: 'Snapshot faces', author: 'local', version: '1.0.0', gameVersion: '*', kind: 'facepack' }))
+  let k = 0
+  for (const id of new Set([...text.matchAll(/"faceId":\s*"([A-Za-z0-9._'-]+)"/g)].map((m) => m[1]))) {
+    const from = join(FACES, `${id}.png`)
+    if (existsSync(from)) { copyFileSync(from, join(to, `${id}.png`)); k++ }
+  }
+  console.log(`  ${k} faces copied to the scratch folder`)
+}
 
 const app = await _electron.launch({ args: [join(root, 'out', 'main', 'index.js'), '--mute-audio'], cwd: root, env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1' } })
 let code = 0, n = 0
@@ -39,7 +57,8 @@ try {
     await win.waitForTimeout(700)
     await win.screenshot({ path: join(OUT, `${String(++n).padStart(2, '0')}-${slug}.png`) })
     const over = await win.evaluate(() => { const s = document.querySelector('.phone-screen'); const m = s?.closest('main') ?? document.scrollingElement; return m ? m.scrollHeight - m.clientHeight : -1 })
-    console.log(`  ${slug}: page overflow ${over}px`)
+    const pics = await win.evaluate(() => ({ faces: document.querySelectorAll('.phone-screen img, .phone-strip img').length, initials: document.querySelectorAll('.phone-screen div[aria-label], .phone-strip div[aria-label]').length }))
+    console.log(`  ${slug}: page overflow ${over}px, ${pics.faces} portraits, ${pics.initials} initials`)
   }
   await size(1760, 1000)
   await win.waitForSelector('.title-menu', { timeout: 90000 })

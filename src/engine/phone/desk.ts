@@ -63,10 +63,16 @@ export function slotsOf(f: PhoneFacts): Record<string, string> {
   }
   return out
 }
-/** The ledger runs over all years (year 0): a man should not say in March what he said last June. */
-function say(st: PhoneState, host: PhoneHost, pool: ContentVariant[], f: PhoneFacts, key: string): string {
+/** The ledger runs over all years (year 0): a man should not say in March what he said last June. It alone takes turns
+ *  in a fixed order, so a GM who makes his calls in the same order would hear the same line from the same man every time:
+ *  what was used in this thread lately is out first. */
+function say(st: PhoneState, host: PhoneHost, pool: ContentVariant[], f: PhoneFacts, key: string, threadId: string): string {
   const slots = slotsOf(f)
-  const got = pickFresh(pool, f, key, slots, { ledger: st.ledger, year: 0, day: host.day })
+  const thread = threadOf(st, threadId)
+  const used = thread.used ?? []
+  const ledger = { ledger: st.ledger, year: 0, day: host.day }
+  const got = pickFresh(pool.filter((x) => !used.includes(x.id)), f, key, slots, ledger) ?? pickFresh(pool, f, key, slots, ledger)
+  if (got) thread.used = [...used, got.id].slice(-24)
   if (st.ledger.length > 500) st.ledger.splice(0, st.ledger.length - 400)
   if (!got) return ''
   const text = renderTemplate(got.text, slots)
@@ -80,7 +86,7 @@ const properNames = (f: PhoneFacts): Set<string> => {
 }
 
 function speak(st: PhoneState, host: PhoneHost, talk: PhoneTalk, pool: ContentVariant[], byKey: string | undefined, key: string, gap: number): void {
-  const text = say(st, host, pool, talk.f, `${talk.id}|${key}`)
+  const text = say(st, host, pool, talk.f, `${talk.id}|${key}`, talk.threadId)
   if (!text) return
   const by = byKey ? String(talk.f[byKey] ?? '') : ''
   const kind = talk.medium === 'call' ? undefined : host.hand(byKey ? `${byKey}` : talk.threadId)
@@ -91,7 +97,7 @@ function speak(st: PhoneState, host: PhoneHost, talk: PhoneTalk, pool: ContentVa
 function optionsFor(st: PhoneState, host: PhoneHost, talk: PhoneTalk, step: StoryStep): void {
   talk.options = step.options
     .filter((o) => !o.when || o.when(talk.f))
-    .map((o) => ({ id: o.id, tone: o.tone, text: say(st, host, o.say, talk.f, `${talk.id}|${talk.step}|${o.id}`) }))
+    .map((o) => ({ id: o.id, tone: o.tone, text: say(st, host, o.say, talk.f, `${talk.id}|${talk.step}|${o.id}`, talk.threadId) }))
     .filter((o) => o.text)
 }
 
@@ -134,7 +140,7 @@ export function receive(st: PhoneState, host: PhoneHost, story: string, threadId
 
 /** The assistant GM took the call for you and says so. */
 export function agmTook(st: PhoneState, host: PhoneHost, f: PhoneFacts, key: string): void {
-  const text = say(st, host, FEEL_AGMLINE, f, key)
+  const text = say(st, host, FEEL_AGMLINE, f, key, 'agm')
   if (text) push(st, 'agm', '', text, host.today, 0)
   st.done.push(key)
 }
@@ -146,7 +152,7 @@ export function begin(st: PhoneState, host: PhoneHost, story: string, threadId: 
   const talk = newTalk(st, host, story, threadId, f)
   if (!talk) return null
   talk.byMe = true
-  push(st, threadId, 'me', say(st, host, mine.say, talk.f, `${talk.id}|me`), host.today, 2)
+  push(st, threadId, 'me', say(st, host, mine.say, talk.f, `${talk.id}|me`, threadId), host.today, 2)
   runFx(st, host, talk, mine.fx?.(talk.f) ?? [])
   if (mine.wait > 0) { talk.state = 'theirs'; talk.options = []; talk.pending = { on: addDays(host.today, mine.wait), option: '@start' } }
   else enter(st, host, talk, 'start', 4 + (stableSeed(talk.id) % 26))
@@ -205,7 +211,7 @@ export function pickUp(st: PhoneState, host: PhoneHost, talkId: string): PhoneTa
   const talk = st.talks.find((t) => t.id === talkId && t.state === 'ring')
   if (!talk) return null
   push(st, talk.threadId, '', '', host.today, 2, { call: 'taken' })
-  if (talk.f.letGo) push(st, talk.threadId, 'me', say(st, host, LATE_ME, talk.f, `${talk.id}|late`), host.today, 1)
+  if (talk.f.letGo) push(st, talk.threadId, 'me', say(st, host, LATE_ME, talk.f, `${talk.id}|late`, talk.threadId), host.today, 1)
   enter(st, host, talk, 'start', 1)
   return talk
 }
@@ -217,8 +223,22 @@ export function letGo(st: PhoneState, host: PhoneHost, talkId: string): PhoneTal
   talk.f.letGo = true
   push(st, talk.threadId, '', '', host.today, 0, { call: 'missed' })
   const def = storyOf(talk.story)
-  if (def?.letGo) push(st, talk.threadId, '', say(st, host, def.letGo.say, talk.f, `${talk.id}|letgo`), host.today, 3)
+  if (def?.letGo) push(st, talk.threadId, '', say(st, host, def.letGo.say, talk.f, `${talk.id}|letgo`, talk.threadId), host.today, 3)
   return talk
+}
+
+/** The reason for a talk is gone: it ends here, with a last word when he has one, and it costs nobody anything. */
+export function closeTalk(st: PhoneState, host: PhoneHost, talk: PhoneTalk, last?: { pool: ContentVariant[]; by?: string; f?: PhoneFacts }): void {
+  if (talk.state === 'ring' && !talk.f.letGo) push(st, talk.threadId, '', '', host.today, 0, { call: 'missed' })
+  if (last) {
+    if (last.f) Object.assign(talk.f, last.f)
+    // After a call that never came about, the last word is a text.
+    if (talk.medium === 'call') push(st, talk.threadId, '', say(st, host, last.pool, talk.f, `${talk.id}|over`, talk.threadId), host.today, 2)
+    else speak(st, host, talk, last.pool, last.by, 'over', 0)
+  }
+  talk.state = 'done'
+  talk.options = []
+  delete talk.pending
 }
 
 /** Every new day: answers that are due arrive, and what was left alone closes. */
@@ -239,7 +259,7 @@ export function settle(st: PhoneState, host: PhoneHost): void {
       const def = storyOf(talk.story)
       // Only a call the GM pressed away himself and never returned has a price.
       if (talk.state === 'ring' && talk.f.letGo && def?.letGo) {
-        push(st, talk.threadId, '', say(st, host, def.letGo.gone, talk.f, `${talk.id}|gone`), host.today, 0)
+        push(st, talk.threadId, '', say(st, host, def.letGo.gone, talk.f, `${talk.id}|gone`, talk.threadId), host.today, 0)
         runFx(st, host, talk, def.letGo.fx?.(talk.f) ?? [])
       } else if (talk.state === 'ring') push(st, talk.threadId, '', '', host.today, 0, { call: 'missed' })
       talk.state = 'done'

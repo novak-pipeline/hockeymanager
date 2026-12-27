@@ -168,6 +168,9 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     if (!atTradeDesk) return
     for (const o of trades?.incoming ?? []) markSeen(`trade:${o.offerId}`)
   }, [atTradeDesk, trades])
+  // The same for the board's offer once its own screen is open.
+  const boardId = nav.screen === 'gmCareer' ? phone?.board?.id : undefined
+  useEffect(() => { if (boardId) markSeen(boardId) }, [boardId])
 
   // Hold the line for the cooldown after a hang-up, then re-check.
   const now = Date.now()

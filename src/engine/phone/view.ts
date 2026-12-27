@@ -7,7 +7,15 @@ import type { Topic } from './scan'
 import { dayWords, type PhoneLink, type PhoneMsg, type PhoneOption, type PhoneRole, type PhoneState } from './types'
 
 /** Who is at the other end. */
-export interface PhoneContact { name: string; role: PhoneRole; sub: string; faceId?: string; playerId?: string; teamId?: string; teamAbbr?: string }
+export interface PhoneContact { name: string; role: PhoneRole; sub: string; faceId?: string; playerId?: string; teamId?: string; teamAbbr?: string; /** His club's colour (0xRRGGBB), behind the initials of a man with no picture. */ color?: number; /** A group chat: who is in it. */ faces?: Array<{ name: string; faceId?: string }> }
+
+/** Who he is to you today, beside the conversation. `mood` is his morale, for the word only. */
+export interface PhoneSide {
+  lines: Array<{ k: 'season' | 'contract' | 'injury' | 'forUs' | 'record' | 'standing' | 'lastDeal' | 'clients' | 'strength' | 'named' | 'wants' | 'trust'; v: string }>
+  mood?: number
+  promises: Array<{ text: string; status: 'open' | 'kept' | 'broken' }>
+  said: Array<{ text: string; on: string }>
+}
 
 export interface PhoneListRow extends PhoneContact {
   threadId: string
@@ -28,6 +36,8 @@ export interface PhoneView {
   rings: PhoneRing[]
   reach: PhoneState['reach']
   agmTakesCalls: boolean
+  /** The owner rings about the GM's own contract: once per offer. */
+  board?: { id: string; spoken: string }
 }
 /** Something older that belongs in this thread: a trade question, a call about a player. */
 export interface PhoneExtra { by: string; text: string; at: string; note?: true; call?: 'taken' }
@@ -42,6 +52,7 @@ export interface PhoneConversation extends PhoneContact {
   until?: string
   ringing?: true
   link?: PhoneLink
+  side?: PhoneSide
   topics: Array<{ story: string; label: string }>
 }
 export interface PhoneBookRow extends PhoneContact { threadId: string; topics: Array<{ story: string; label: string }> }
@@ -49,6 +60,8 @@ export interface PhoneBookRow extends PhoneContact { threadId: string; topics: A
 export interface PhoneSource {
   contact: (threadId: string) => PhoneContact | null
   extras: (threadId: string) => PhoneExtra[]
+  side?: (threadId: string) => PhoneSide | null
+  link?: (threadId: string) => PhoneLink | undefined
 }
 
 const merged = (st: PhoneState, threadId: string, src: PhoneSource): PhoneMsg[] => {
@@ -92,13 +105,16 @@ export function conversation(st: PhoneState, src: PhoneSource, threadId: string,
   if (!who) return null
   const talk = [...st.talks].reverse().find((t) => t.threadId === threadId)
   const open = talk && talk.state !== 'done' ? talk : undefined
+  const link = src.link?.(threadId) ?? talk?.link
+  const side = src.side?.(threadId)
   return {
     ...who, threadId, msgs: merged(st, threadId, src).slice(-60), options: open?.state === 'mine' ? open.options : [],
     ...(open ? { talkId: open.id, medium: open.medium } : {}),
     ...(open?.state === 'theirs' ? { sent: true as const } : {}),
     ...(open && open.state !== 'theirs' ? { until: dayWords(open.lapseOn) } : {}),
     ...(open?.state === 'ring' ? { ringing: true as const } : {}),
-    ...(talk?.link ? { link: talk.link } : {}),
+    ...(link ? { link } : {}),
+    ...(side ? { side } : {}),
     topics: topics.map((t) => ({ story: t.story, label: t.label })),
   }
 }

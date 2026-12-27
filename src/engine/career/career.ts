@@ -305,7 +305,7 @@ import {
 } from '@engine/career/consequences'
 import {
   GRUDGE_ASK_POOL, TRUST_HIT_POOL, REVENGE_POST_POOL, TRADE_REGRADE_POOL, COACH_GRADE_POOL, IDENTITY_PRESS_POOL,
-  GOT_AWAY_POOL, APPROACH_POOL, EXTENSION_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
+  GOT_AWAY_POOL, APPROACH_POOL, WALKOUT_POOL, FORMER_PLAYER_POOL, FAN_MOVE_POOL, ROOM_MOVE_POOL, OWNER_CLOSE_POOL, OWNER_LETTER_HEAD_POOL,
 } from '@engine/career/consequenceWords'
 import {
   baseOffer, askAllowance, bonusSchedule, negotiateContract, paySeason, closeContract, extensionTerms, signExtension, EXTENSION_ASKS, totalEarnings, earningsByClub,
@@ -782,8 +782,9 @@ import { readRoom } from './moodReasons'
 import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
 import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRoster as phoneWatchRoster, type PhoneMan, type PhoneWorld, type Voice as PhoneVoice } from '@engine/phone/scan'
 import { emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
-import { KID_DOUBT } from '@engine/phone/lines'
-import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSource, type PhoneView } from '@engine/phone/view'
+import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
+import { closeStale } from '@engine/phone/stale'
+import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
 import { traitShape } from './scoutEye'
 import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
@@ -6741,6 +6742,9 @@ export class Career {
     const team = this.userTeam
     const staff = this.getTeamStaff(uid as string)
     const men = team.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+    const weekAgo = addDaysISO(today, -6)
+    const capt = this.data.players.get(asPlayerId((team.captainId ?? this.lockerRooms.get(uid)?.captainId ?? '') as string))
+    const inked = new Set(this.pendingExtensions.map((e) => e.playerId))
     const topIds = new Set([...men].sort((a, b) => playerValue(b) - playerValue(a)).slice(0, 6).map((p) => p.id as string))
     const playing = this.phase === 'regularSeason' || this.phase === 'playoffs'
     const ours = this.data.league.schedule.filter((g) => g.homeTeamId === uid || g.awayTeamId === uid)
@@ -6773,6 +6777,11 @@ export class Career {
         ...(p.injuryStatus ? { hurt: { what: Career.hurtWords(p.injuryStatus.kind), days: p.injuryStatus.gamesRemaining, total: p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining } } : {}),
         ...(l ? { last: { date: l.date, opp: this.data.teams.get(asTeamId(l.opponentId))?.name ?? l.opponentAbbr, goals: l.goals, assists: l.assists, saves: l.saves, shotsAgainst: l.shotsAgainst, won: l.gf > l.ga } } : {}),
         dry,
+        ...(() => {
+          const week = log.filter((e) => e.date >= weekAgo && e.toi > 0)
+          return week.length > 0 ? { load: { games: week.length, min: Math.round(week.reduce((n, e) => n + e.toi, 0) / week.length / 60) } } : {}
+        })(),
+        ...(inked.has(p.id as string) ? { signed: true as const } : {}),
         ask: () => {
           if (!this.extensionEligibilityFor(p.id as string).eligible) return null
           const a = this.ownAsk(p)
@@ -6786,16 +6795,28 @@ export class Career {
       n.spot === 'G' ? p.position === 'G' : n.spot === 'C' ? p.position === 'C' : n.spot === 'W' ? p.position === 'W' : p.position === 'D')
     const bs = this.boardState
     const mood = bs.confidence
+    // Clubs with a series to play, while there is a bracket.
+    const stillIn = this.phase === 'playoffs' && this.playoffs ? new Set(this.playoffs.rounds[this.playoffs.rounds.length - 1]!.series
+      .flatMap((x) => (x.status === 'finished' ? [x.winnerTeamId as string] : [x.highSeedTeamId as string, x.lowSeedTeamId as string]))) : null
     return {
       today, playing, trading: this.tradingOpen(),
       club: { nick: clubNickname(team), city: team.city, games: done.length, place: `${ordinal(conf.findIndex((s) => s.teamId === uid) + 1)} in the conference` },
-      names: { coach: staff.headCoach.name, agm: staff.assistantGM.name, ...(team.captainId ? { captain: this.data.players.get(team.captainId)?.name ?? '' } : {}) },
+      names: { coach: staff.headCoach.name, agm: staff.assistantGM.name, ...(capt ? { captain: capt.name, captainId: capt.id as string } : {}) },
       men: men.map(man), run: season ? run : null,
       ...(lastG ? { lastGame: { date: dayToDateISO(this.year, lastG.day), teamId: score(lastG).opp as string, us: score(lastG).us, them: score(lastG).them } } : {}),
       next: season ? ours.filter((g) => !g.result).slice(0, 2).map((g) => ({ date: dayToDateISO(this.year, g.day), teamId: (g.homeTeamId === uid ? g.awayTeamId : g.homeTeamId) as string })) : [],
+      ...(season && this.deadlineDay >= this.currentDay ? { deadlineIn: this.deadlineDay - this.currentDay } : {}),
+      ...(this.phase === 'offseason' && this.offseason?.stage === 'freeAgency' && this.offseason.faDay <= 8 ? { july: true as const } : {}),
+      ...(() => { const n = season ? (this.userTradeLens().needs ?? []).find((x) => x.kind === 'player') : undefined; return n ? { myNeed: n.label } : {} })(),
+      ...(() => { const s = this.phoneSeries(); return s ? { series: s } : {} })(),
+      own: (id) => this.orgHolds(asPlayerId(id), uid),
+      kidIs: (id) => {
+        const p = this.data.players.get(asPlayerId(id))
+        return !p || p.draftOverall !== undefined || p.nhlDrafted ? 'gone' : this.isWatched(id) ? 'watched' : 'open'
+      },
       gms: nhl.map((tid) => {
         const g = this.gmPersonaFor(tid); const t = this.data.teams.get(tid)!
-        return { teamId: tid as string, name: g.name, club: t.name, city: t.city, persona: personaOf(tid), rel: this.relationshipWith(tid as string), tight: g.loyalty + g.patience >= 1 }
+        return { teamId: tid as string, name: g.name, club: t.name, city: t.city, persona: personaOf(tid), rel: this.relationshipWith(tid as string), tight: g.loyalty + g.patience >= 1, ...(stillIn && !stillIn.has(tid as string) ? { out: true as const } : {}) }
       }),
       board: { mood: mood >= 66 ? 'high' : mood >= 42 ? 'mid' : 'low', mandate: Career.PHONE_MANDATE[bs.mandate] ?? 'wins' },
       roomMorale: this.lockerRooms.get(uid)?.roomMorale ?? 60,
@@ -6816,12 +6837,35 @@ export class Career {
         return null
       },
       freeAgent: (rng) => {
+        // An agent needs a reason to dial: a man of yours went down, a hole he can see, or a man at home who is better than your last one.
+        const free = this.faPool.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.retiredYear === undefined && !p.injuryStatus)
+          .sort((a, b) => playerValue(b) - playerValue(a) || ((a.id as string) < (b.id as string) ? -1 : 1))
+        const fit = men.filter((p) => !p.injuryStatus).sort((a, b) => ratedOverall(b) - ratedOverall(a))
+        const D = fit.filter((p) => p.position === 'D').slice(0, 6), G = fit.filter((p) => p.position === 'G').slice(0, 2)
+        const dressed = [...fit.filter((p) => p.position === 'C' || p.position === 'W').slice(0, 12), ...D, ...G]
+        const lastAt = (pos: Player['position']): number => Math.min(99, ...dressed.filter((p) => p.position === pos).map((p) => ratedOverall(p)))
+        const better = (p: Player): boolean => ratedOverall(p) > lastAt(p.position)
+        const fitD = fit.filter((p) => p.position === 'D').length, fitF = fit.filter((p) => p.position === 'C' || p.position === 'W').length
+        const down = playing ? men.filter((p) => p.injuryStatus && p.injuryStatus.gamesRemaining >= 10 && better(p))
+          .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0] : undefined
         const need = (this.userTradeLens().needs ?? []).find((n) => n.kind === 'player')
-        if (!need) return null
-        const pool = this.faPool.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.retiredYear === undefined && fits(need, p) && ratedOverall(p) >= (need.bar ?? 0) - 4)
-          .sort((a, b) => playerValue(b) - playerValue(a)).slice(0, 4)
-        const p = pool[rng.int(Math.max(1, pool.length))]
-        return p ? { id: p.id as string, name: p.name, age: p.age, pos: Career.phonePos(p), agent: agentFor(p).name, ask: moneyWords(askTerms(p, this.year).salary) } : null
+        const ways: Array<{ why: 'hurt' | 'need' | 'thin' | 'better' | 'july'; pool: Player[] }> = [
+          ...(down ? [{ why: 'hurt' as const, pool: free.filter((p) => p.position === down.position && ratedOverall(p) >= lastAt(p.position) - 5) }] : []),
+          ...(need && playing ? [{ why: 'need' as const, pool: free.filter((p) => fits(need, p) && ratedOverall(p) >= (need.bar ?? 0) - 4) }] : []),
+          ...(playing && (fitD <= 6 || fitF <= 12) ? [{ why: 'thin' as const, pool: free.filter((p) => (fitD <= 6 ? p.position === 'D' : p.position === 'C' || p.position === 'W') && ratedOverall(p) >= lastAt(p.position) - 9) }] : []),
+          ...(playing || this.offseason?.stage === 'freeAgency' ? [{ why: playing ? 'better' as const : 'july' as const, pool: free.filter((p) => better(p) && (playing || !need || fits(need, p))) }] : []),
+          ...(this.offseason?.stage === 'freeAgency' ? [{ why: 'july' as const, pool: free.filter(better) }] : []),
+        ]
+        const way = ways.find((x) => x.pool.length > 0)
+        if (!way) return null
+        const pick = way.pool.slice(0, 4)
+        const p = pick[rng.int(pick.length)]!
+        const a = askTerms(p, this.year)
+        return {
+          id: p.id as string, name: p.name, age: p.age, pos: Career.phonePos(p), agent: agentFor(p).name, ask: moneyWords(a.salary), years: this.yearsWords(a.years), why: way.why,
+          ...(way.why === 'thin' ? { bodies: fitD <= 6 ? `${numberWord(fitD)} healthy defencemen` : `${numberWord(fitF)} healthy forwards` } : {}),
+          ...(way.why === 'hurt' ? { hurtLast: down!.name.split(' ').slice(1).join(' ') || down!.name } : {}),
+        }
       },
       kid: (scoutId, rng) => {
         const m = staff.scouts.find((s) => (s.id as string) === scoutId)
@@ -6860,7 +6904,7 @@ export class Career {
           const his = t.gave.playerIds.find((id) => stat(id, t) && this.orgHolds(asPlayerId(id), asTeamId(t.partnerId)))
           if (!mine || !his || this.phone.done.includes(`look:${t.id}`)) continue
           const nm = (id: string): string => this.data.players.get(asPlayerId(id))!.name.split(' ').slice(1).join(' ')
-          return { id: t.id, teamId: t.partnerId, ours: nm(mine), ourStat: stat(mine, t)!, theirs: nm(his), theirStat: stat(his, t)! }
+          return { id: t.id, teamId: t.partnerId, ours: nm(mine), ourStat: stat(mine, t)!, theirs: nm(his), theirStat: stat(his, t)!, oursId: mine, theirsId: his }
         }
         return null
       },
@@ -6886,6 +6930,23 @@ export class Career {
     }
   }
 
+  /** Our latest series this spring, as the men in it would tell it. */
+  private phoneSeries(): PhoneWorld['series'] | null {
+    const po = this.playoffs
+    const uid = this.userTeamId
+    if (!po || po.year !== this.year) return null
+    const s = po.rounds.flatMap((r) => r.series).filter((x) => x.highSeedTeamId === uid || x.lowSeedTeamId === uid).pop()
+    if (!s || s.games.length === 0) return null
+    const high = s.highSeedTeamId === uid
+    const day = s.games[s.games.length - 1]!.day
+    if (day === undefined) return null
+    const won = s.status === 'finished' && s.winnerTeamId === uid
+    return {
+      id: s.id, opp: `the ${clubNickname(this.data.teams.get(high ? s.lowSeedTeamId : s.highSeedTeamId)!)}`, us: high ? s.highSeedWins : s.lowSeedWins, them: high ? s.lowSeedWins : s.highSeedWins,
+      on: dayToDateISO(this.year, day), state: s.status !== 'finished' ? 'live' : won ? 'won' : 'lost', cup: won && po.championTeamId === uid,
+    }
+  }
+
   private static hurtWords(kind: string): string {
     return kind === 'concussion' ? 'concussion' : kind === 'illness' ? 'illness' : kind === 'upperBody' ? 'upper body thing' : 'lower body thing'
   }
@@ -6901,20 +6962,22 @@ export class Career {
         case 'coach': return { name: staff.headCoach.name, role: 'coach', sub: 'Head coach', ...face(staff.headCoach) }
         case 'agm': return { name: staff.assistantGM.name, role: 'agm', sub: 'Assistant GM', ...face(staff.assistantGM) }
         case 'owner': return { name: staff.owner.name, role: 'owner', sub: 'Owner', ...face(staff.owner) }
-        case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}` }
+        case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}`, faces: [staff.headCoach, staff.assistantGM].map((m) => ({ name: m.name, ...face(m) })) }
         case 'scout': { const m = staff.scouts.find((s) => (s.id as string) === id); return m ? { name: m.name, role: 'scout', sub: 'Scout', ...face(m) } : null }
         case 'agent': return { name: id, role: 'agent', sub: 'Player agent' }
         case 'family': return id === 'mom' ? { name: 'Mom', role: 'family', sub: 'Home' } : { name: 'Your nephew', role: 'family', sub: 'Home' }
         case 'gm': {
           const t = this.data.teams.get(asTeamId(id))
-          return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation } : null
+          return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation, color: t.colors.primary } : null
         }
         case 'player': case 'friend': {
           const p = this.data.players.get(asPlayerId(id))
           if (!p) return null
           const here = this.orgHolds(p.id, this.userTeamId)
           const org = here || p.retiredYear !== undefined ? null : this.holderOrgOf(p.id)
+          const club = here ? this.userTeam : org ? this.data.teams.get(org) : undefined
           return {
+            ...(club ? { color: club.colors.primary } : {}),
             name: p.name, role: p.retiredYear !== undefined ? 'friend' : here ? 'player' : 'former', playerId: id, ...face(p),
             sub: p.retiredYear !== undefined ? 'Retired' : here ? capFirst(Career.phonePos(p)) : org ? this.data.teams.get(org)?.name ?? '' : 'Free agent',
           }
@@ -6942,15 +7005,111 @@ export class Career {
       }
       return []
     }
-    return { contact, extras }
+    const offer = this.boardRing()
+    return {
+      contact, side: (threadId) => this.phoneSide(threadId),
+      extras: (threadId) => (threadId === 'owner' && offer ? [{ by: '', text: offer.spoken, at: `${offer.on}T18:00` }] : extras(threadId)),
+      link: (threadId) => (threadId === 'owner' && offer ? { label: 'Read the offer', screen: 'gmCareer' } : undefined),
+    }
+  }
+
+  /** The board's offer to the GM, in the owner's words. He rings about it once (lib/phoneCalls.ts); the paper itself is on the GM Career screen. */
+  private boardRing(): { id: string; spoken: string; on: string } | null {
+    const x = this.liveExtension()
+    if (!x) return null
+    const id = `board:${x.teamId}:${x.year}:${x.kind}`
+    return {
+      id, on: x.on ?? this.todayISO(),
+      spoken: renderStable(BOARD_RING, { kind: x.proveIt ? 'proveIt' : x.kind }, id, { years: this.yearsWords(x.first?.years ?? x.years), Years: capFirst(this.yearsWords(x.first?.years ?? x.years)), money: moneyWords(x.first?.salary ?? x.salary) }),
+    }
+  }
+
+  /** Beside the conversation: who he is to you today. Only what the GM knows anyway, in words. */
+  private phoneSide(threadId: string): PhoneSide | null {
+    const uid = this.userTeamId
+    const kind = threadId.split(':')[0]!
+    const id = threadId.slice(kind.length + 1)
+    const lines: PhoneSide['lines'] = []
+    const add = (k: PhoneSide['lines'][number]['k'], v: string | undefined): void => { if (v) lines.push({ k, v }) }
+    const deal = (c: { through: number } | undefined): string | undefined => (c ? `Through ${seasonLabel(c.through)}` : undefined)
+    const st = this.standings.get(uid)
+    const record = (s: typeof st): string | undefined => (s && s.gamesPlayed > 0 ? `${s.wins}-${s.losses}-${s.overtimeLosses}` : undefined)
+    const staff = this.getTeamStaff(uid as string)
+    let mood: number | undefined
+    let promises: PhoneSide['promises'] = []
+    switch (kind) {
+      case 'player': case 'friend': {
+        const p = this.data.players.get(asPlayerId(id))
+        if (!p) return null
+        const here = this.orgHolds(p.id, uid)
+        if (p.retiredYear === undefined) {
+          const t = this.totals.get(p.id); const gp = this.gp.get(p.id) ?? 0
+          if (gp > 0) add('season', p.position === 'G' ? `${plural(gp, 'game')}, ${plural(t?.saves ?? 0, 'save')}` : `${plural(gp, 'game')}, ${plural(t?.goals ?? 0, 'goal')}, ${plural(t?.assists ?? 0, 'assist')}`)
+          const left = p.contract.yearsRemaining
+          if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}`)
+          if (p.injuryStatus) add('injury', `${capFirst(Career.hurtWords(p.injuryStatus.kind))}, ${injurySpell(p.injuryStatus.gamesRemaining)}`)
+        }
+        const g = this.gamesForUs(p)
+        if (g > 0) add('forUs', plural(g, 'game'))
+        if (here) mood = p.morale
+        promises = this.playerPromises.filter((q) => q.playerId === id).slice(-4).reverse().map((q) => ({ text: q.text, status: q.status }))
+        break
+      }
+      case 'gm': {
+        const tid = asTeamId(id)
+        add('record', record(this.standings.get(tid)))
+        add('standing', Career.relWord(this.relationshipWith(id)))
+        add('lastDeal', this.dealMemoryLine(id)?.replace(/^Last deal: /, ''))
+        break
+      }
+      case 'agent': {
+        add('standing', standingOf(relationOf(this.agentRapport, id).rapport))
+        const his = this.userTeam.roster.map((x) => this.data.players.get(x)).filter((p): p is Player => !!p && agentFor(p).name === id).sort((a, b) => playerValue(b) - playerValue(a))
+        add('clients', prosaicList(his.slice(0, 5).map((p) => p.name)))
+        break
+      }
+      case 'coach': add('record', record(st)); add('contract', deal(staff.headCoach.contract)); add('strength', staff.headCoach.specialty); break
+      case 'agm': add('contract', deal(staff.assistantGM.contract)); add('strength', staff.assistantGM.specialty); break
+      case 'scout': {
+        const m = staff.scouts.find((s) => (s.id as string) === id)
+        if (!m) return null
+        add('contract', deal(m.contract)); add('strength', m.specialty)
+        const named = [...new Set(this.phone.talks.filter((t) => t.threadId === threadId && typeof t.f.name === 'string').map((t) => String(t.f.name)))]
+        add('named', prosaicList(named.slice(-4)))
+        break
+      }
+      case 'owner': {
+        const c = this.boardState.confidence
+        add('wants', capFirst(Career.PHONE_MANDATE[this.boardState.mandate] ?? ''))
+        add('trust', c >= 66 ? 'He is behind you' : c >= 42 ? 'He is watching' : 'He is losing faith')
+        break
+      }
+      case 'staff': add('record', record(st)); break
+    }
+    // Your own words, if any of them were worth keeping.
+    const said = this.phone.memory.filter((m) => m.threadId === threadId).slice(-2).reverse().map((m) => ({ text: m.said, on: m.on }))
+    return lines.length + promises.length + said.length > 0 || mood !== undefined ? { lines, ...(mood !== undefined ? { mood } : {}), promises, said } : null
+  }
+
+  private static relWord(v: number): string {
+    return v >= 75 ? 'Friendly' : v >= 60 ? 'Warm' : v >= 40 ? 'Cordial' : v >= 25 ? 'Frosty' : 'Hostile'
+  }
+
+  /** The GM may trade a man and open the phone the same evening: a question about him is over by then. */
+  private phoneFresh(): void {
+    if (this.phone.talks.some((t) => t.state !== 'done')) this.withTeamIndex(() => closeStale(this.phone, this.phoneHost(), this.phoneWorld()))
   }
 
   getPhone(): PhoneView {
+    this.phoneFresh()
+    const ring = this.boardRing()
     const extra = [
       ...this.tradeEnquiries.map((e) => (e.teamId === AGM_THREAD ? 'agm' : `gm:${e.teamId}`)),
       ...this.interactions.filter((i) => i.status === 'resolved' && !i.inPerson && !i.scene).map((i) => `player:${i.playerId}`),
     ]
-    return buildPhoneView(this.phone, this.phoneSource(), extra)
+    const view = buildPhoneView(this.phone, this.phoneSource(), ring ? [...extra, 'owner'] : extra)
+    // Once he has started to bargain he has plainly heard about it.
+    return ring && (this.liveExtension()?.asks ?? 0) === 0 ? { ...view, board: { id: ring.id, spoken: ring.spoken } } : view
   }
 
   getPhoneThread(threadId: string): PhoneConversation | null {
@@ -6969,6 +7128,7 @@ export class Career {
   }
 
   phoneAnswer(talkId: string, optionId: string): PhoneConversation | null {
+    this.phoneFresh()
     const t = phoneAnswerTalk(this.phone, this.phoneHost(), talkId, optionId)
     return t ? this.getPhoneThread(t.threadId) : null
   }
@@ -39789,12 +39949,7 @@ export class Career {
     })
     scene.spring.people = scene.cast.map((c) => this.boardPersonView(c))
     scene.spring.season = this.seasonInFiveLines(f.wonCup, f.madePlayoffs)
-    const x = this.liveExtension()
-    if (x) {
-      scene.opening.push({ speakerId: 'owner', text: x.kind === 'early'
-        ? `One more thing. You have a year left, and I'd rather not wait. ${capFirst(this.yearsWords(x.years))} at ${moneyWords(x.salary)}. The paper is on your desk until the draft.`
-        : `And your contract is up. ${capFirst(this.yearsWords(x.years))} at ${moneyWords(x.salary)}${x.proveIt ? ', and that is the number' : ''}. It's on your desk. I need an answer before the draft.` })
-    }
+    // His offer to the GM is a call of its own (boardRing): once is enough.
     return scene
   }
 
@@ -51159,14 +51314,9 @@ export class Career {
     m.lastYear = null
     m.extension = {
       teamId: uid, year: this.year, kind, salary: terms.salary, years: terms.years, clauses: { ...c.clauses }, asks: 0,
+      on: this.todayISO(), first: { salary: terms.salary, years: terms.years },
       ...(terms.proveIt ? { proveIt: true } : {}),
     }
-    const w = this.cqSay(EXTENSION_POOL, { kind: terms.proveIt ? 'proveIt' : kind }, `ex|${this.year}`, {
-      owner, ownerPoss: possessive(owner), years: this.yearsWords(terms.years), money: moneyWords(terms.salary),
-    })
-    this.pushNews('contract', w?.headline ?? 'The board offers you a new contract',
-      w?.body ?? `${owner} offers ${this.yearsWords(terms.years)} at ${moneyWords(terms.salary)} a season. Answer before the draft opens.`,
-      { teamId: uid, speaker: owner, salience: 88, action: { label: 'Answer the offer', screen: 'gmCareer' } })
   }
 
   private yearsWords(n: number): string {
@@ -52274,8 +52424,7 @@ ${owner}`, {
 
   /** Rival-GM standings for the GM Career screen (most → least friendly). */
   getGMRelationships(): GMRelationshipsView {
-    const label = (v: number): string =>
-      v >= 75 ? 'Friendly' : v >= 60 ? 'Warm' : v >= 40 ? 'Cordial' : v >= 25 ? 'Frosty' : 'Hostile'
+    const label = Career.relWord
     const rows = this.data.league.teams
       .filter((t) => (t as string) !== (this.userTeamId as string))
       .map((t) => {

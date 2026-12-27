@@ -25,16 +25,16 @@ const v = (voice: string, ...ts: string[]): Line[] => ts.map((t): Line => [t, { 
 /* ═════════════ a hurt player ═════════════ */
 
 export const HURT_OPEN = P('hurt.open',
-  ...v('quiet', 'Saw the trainer this morning. {Left} for the {injury}. Sorry.', 'Still {left} they say. I hate watching from upstairs.', '{Left} left on the {injury}. Doing everything they tell me.'),
-  ...v('loud', '{Left} more. I\'m going insane up in that press box.', 'Tell the trainers I\'m fine. They say {left}. I say tomorrow.', 'Has anyone ever died of watching hockey from the ninth floor? {Left} to go.'),
-  ...v('dry', '{Left} left. I have now watched every show there is.', 'Trainer says {left}. He also said that last week.', 'The {injury} and I have {left} left together. It isn\'t going to last after that.'),
+  ...v('quiet', 'Saw the trainer this morning. {Left} for the {injury}. Sorry.', 'Still {left} they say. I hate watching from upstairs.', '{Left} left on the {injury}. Doing everything they tell me.', '{Left} more with the {injury}. I ride the bike and count.', 'The trainer says {left}. I told him I can be patient. I lied.', 'Not long now. {Left}. I miss the small things, even the bus.'),
+  ...v('loud', '{Left} more. I\'m going insane up in that press box.', 'Tell the trainers I\'m fine. They say {left}. I say tomorrow.', 'Has anyone ever died of watching hockey from the ninth floor? {Left} to go.', '{Left}!! I\'ve started coaching the TV.', 'They won\'t let me on the ice. {Left}. I asked twice today.', 'Tell the guys I yell at them from the ninth floor. {Left} of this left.'),
+  ...v('dry', '{Left} left. I have now watched every show there is.', 'Trainer says {left}. He also said that last week.', 'The {injury} and I have {left} left together. It isn\'t going to last after that.', '{Left}. I know the name of everybody in the medical room and their kids.', 'Status report: {injury}, {left}, bad coffee.', '{Left} to go. My stick has started to forget me.'),
 )
 export const HURT_ME_REST = P('hurt.me.rest', 'Take the time it takes. Your spot is here when you get back.', 'No rush. I want you right, not early.', 'Do what the trainers say. Nobody is taking your stall.')
 export const HURT_ME_NEED = P('hurt.me.need', 'We miss you out there. Get back as fast as they let you.', 'I need you back. Push it as far as the trainers allow.', 'Every day counts for us. Get after the rehab.')
 export const HURT_ME_ROAD = P('hurt.me.road', 'Come on the next trip with us. No sense sitting at home.', 'Be around the boys. Meals, meetings, all of it.', 'You\'re still on this team. I want you in the room every day.')
 export const HURT_RE_REST = P('hurt.re.rest',
   ...v('quiet', 'Thanks. Needed to hear that.', 'Appreciate it. Really.', 'Ok. Thank you.'),
-  ...v('loud', 'Best boss in the league. Don\'t tell my agent I said that.', 'Ok ok. I\'ll be good.', 'You say no rush. You haven\'t met me.'),
+  ...v('loud', 'Best boss in the league. Don\'t tell my agent I said that.', 'Ok ok. I\'ll be good.', 'Easy for you to say. You get to choose your seat.'),
   ...v('dry', 'Finally somebody who isn\'t in a hurry.', 'Then I\'m going back to the couch. Doctor and GM approved.', 'Noted. Printing this out for the coach.'),
 )
 export const HURT_RE_NEED = P('hurt.re.need',
@@ -141,15 +141,33 @@ export const ASK_RE_HIGH = P('ask.re.high',
 export const ASK_RE_WAIT = P('ask.re.wait', 'No problem. You know where I am.', 'Take your time. Not too much of it.', 'Sure. He\'s in no hurry this week.')
 
 export const FA_CALL = P('fa.call',
-  'It\'s {agent}. I have {name} sitting at home with no contract. {Pos}, {age}. You\'re thin there and we both know it.',
-  '{agent} here. Quick one. {name} is still out there and he\'d come to you. {Age} years old, {pos}. He skates every morning.',
-  'Have you got a minute? {agent}. I represent {name}. Nobody has signed him yet and I don\'t understand it. He wants to play for you.',
+  ['It\'s {agent}. I have {name} sitting at home with no contract. {Pos}, {age}. You\'re thin there and we both know it.', { why: 'need' }],
+  ['{agent} here. Quick one. {name} is still out there and he\'d come to you. {Age} years old, {pos}. You need one.', { why: 'need' }],
+  ['Have you got a minute? {agent}. I represent {name}. Everybody can see you\'re short a {pos}, and he has no team. That\'s the whole call.', { why: 'need' }],
+  ['It\'s {agent}. I saw {hurtLast} went down. I have {name}, {pos}, no contract, and he skates every morning.', { why: 'hurt' }],
+  ['{agent} here. Sorry about {hurtLast}. I don\'t like calling on days like this, but {name} is free and he\'s a {pos}.', { why: 'hurt' }],
+  ['Have you got a minute? {agent}. You lost {hurtLast} and I have a {pos} with nothing to do. {name}. {Age}.', { why: 'hurt' }],
+  ['It\'s {agent}. I count {bodies} on your side. I have {name}, {pos}, and he\'s ready to fly.', { why: 'thin' }],
+  ['{agent} here. {Bodies}. That\'s all you have tonight if I read it right. {name} is a {pos} with no team.', { why: 'thin' }],
+  ['Have you got a minute? {agent}. One more bad night and you\'re dressing the trainer. {Bodies}, and I have {name} at home.', { why: 'thin' }],
+  ['It\'s {agent}. I went through your lineup last night. {name} is better than your last {pos} in it, and he\'s at home.', { why: 'better' }],
+  ['{agent} here. {name}. {Pos}, {age}, no team. You have men dressing who aren\'t as good and I think you know who.', { why: 'better' }],
+  ['Have you got a minute? {agent}. Nobody has signed {name} yet and I don\'t understand it. He\'d make your bottom of the lineup better tomorrow.', { why: 'better' }],
+  ['It\'s {agent}. {name} is on the market and he\'d be in your lineup tomorrow. I thought I\'d save us both some time.', { why: 'july' }],
+  ['{agent} here. {name}. {Pos}, {age}. He\'s better than the end of your lineup and he\'s listening to people this week.', { why: 'july' }],
+  ['Busy day, I know. {agent}. {name}, {pos}. He hasn\'t signed anywhere yet. Do you want to be in on it?', { why: 'july' }],
 )
 export const FA_ME_NUMBER = P('fa.me.number', 'What does he want?', 'Give me the number first.', 'How much?')
-export const FA_ME_WHY = P('fa.me.why', 'Why is he still at home?', 'If he\'s that good, why has nobody called?', 'What\'s wrong with him?')
+export const FA_ME_WHY = P('fa.me.why', ['Why is he still at home?', { july: false }], ['If he\'s that good, why has nobody called?', { july: false }], ['What\'s wrong with him?', { july: false }],
+  ['Why us?', { july: true }], ['How many of these calls have you made today?', { july: true }], ['What\'s the catch with him?', { july: true }],
+)
 export const FA_ME_NO = P('fa.me.no', 'We\'re fine there. Thanks for thinking of us.', 'Not for us. Good luck with him.', 'I have kids coming up in that spot. No.')
-export const FA_RE_NUMBER = P('fa.re.number', '{ask}, one year. That\'s a phone call, not a negotiation.', 'One year at {ask}. He wants a sweater, not a pension.', '{ask}. For one year. You have spent more on worse.')
-export const FA_RE_WHY = P('fa.re.why', 'Because he asked for too much in July. That one is on me. He\'d sign for {ask} now.', 'He\'s {age}, that\'s why. Everybody wants a kid. {ask} and he\'s yours.', 'He waited for a better offer and it didn\'t come. It happens. It\'s {ask} today.')
+export const FA_RE_NUMBER = P('fa.re.number', ['{ask}, one year. That\'s a phone call, not a negotiation.', { july: false }], ['One year at {ask}. He wants a sweater, not a pension.', { july: false }], ['{ask}. For one year. You have spent more on worse.', { july: false }],
+  ['{ask} a year, {years}. That\'s where he is today.', { july: true }], ['{Years} at {ask}. I didn\'t round it up for you.', { july: true }], ['{ask} per, {years}. If that\'s too much, better to say so now.', { july: true }],
+)
+export const FA_RE_WHY = P('fa.re.why', ['Because he asked for too much in July. That one is on me. He\'d sign for {ask} now.', { july: false }], ['He\'s {age}, that\'s why. Everybody wants a kid. {ask} and he\'s yours.', { july: false }], ['He waited for a better offer and it didn\'t come. It happens. It\'s {ask} today.', { july: false }],
+  ['You\'d play him and he wants to play. {ask}, {years}. There is no catch.', { july: true }], ['He\'s {age} and he wants to know where he lives in October. {ask} for {years}.', { july: true }], ['It\'s July. I call everybody who could use a {pos}. {ask}, {years}.', { july: true }],
+)
 export const FA_RE_NO = P('fa.re.no', 'Fair enough. You picked up, half of them don\'t.', 'Alright. I had to ask.', 'Ok. You have my number.')
 export const FA_ME_YES = P('fa.me.yes', 'Tell him I\'m interested. I\'ll look at it today.', 'Ok. Hold him for me a couple of days.', 'I can live with that. Let me look at my roster.')
 export const FA_ME_LATER = P('fa.me.later', 'Too much for a man with no team.', 'I\'ll pass at that price.', 'No. Call me if it changes.')
@@ -190,9 +208,12 @@ export const RIB_OPEN = P('rib.open',
   ['{us}-{them}. I turned it off in the third. Enjoy it.', { won: true }], ['You could have stopped at {less}. {us}-{them} is just rude.', { won: true }], ['My coach isn\'t speaking to anyone after {us}-{them}. Well played.', { won: true }], ['{us}-{them}. My owner called me twice. Thanks for that.', { won: true }],
   ['{them}-{us}. I\'d say sorry but I slept very well.', { won: false }], ['That was fun the other night. {them}-{us}. For me.', { won: false }], ['{them}-{us}. If you want to sell anything now, I\'m at my desk.', { won: false }], ['Don\'t take {them}-{us} too hard. We had bounces. A few.', { won: false }],
 )
-export const RIB_ME_JOKE = P('rib.me.joke', ['We were being polite. Wait for the next one.', { won: true }], ['Tell your goalie we said thank you.', { won: true }], ['I have it on in the office right now.', { won: true }], ['Frame it. You won\'t get another.', { won: false }], ['We felt sorry for you. Never again.', { won: false }], ['My intern was coaching.', { won: false }])
-export const RIB_ME_CLASS = P('rib.me.class', 'It evens out. Good luck the rest of the way.', 'Your team works. I wouldn\'t worry.', 'One night. We both know that.')
-export const RIB_ME_COLD = P('rib.me.cold', 'I\'m working. Is there anything else?', 'Is this a trade call or not?', 'Do you text everybody after games?')
+export const RIB_ME_JOKE = P('rib.me.joke', ['We were being polite. Wait for the next one.', { won: true }], ['Tell your goalie we said thank you.', { won: true }], ['I have it on in the office right now.', { won: true }], ['Frame it. You won\'t get another.', { won: false }], ['We felt sorry for you. Never again.', { won: false }], ['My intern was coaching.', { won: false }],
+  ['{us}-{them} has a nice ring to it. I may get it printed.', { won: true }], ['Send me the bill for your goalie\'s therapy.', { won: true }], ['I thought {city} played with five men too?', { won: true }],
+  ['Your guys can score {them}. Who knew.', { won: false }], ['We left our legs in the hotel. Did housekeeping find them?', { won: false }], ['Save some for the playoffs. You\'ll want them back.', { won: false }],
+)
+export const RIB_ME_CLASS = P('rib.me.class', 'It evens out. Good luck the rest of the way.', 'Your team works. I wouldn\'t worry.', 'One night. We both know that.', 'You\'ve built something decent in {city}. Nights like that happen.', 'Next time it goes the other way. It always does.', 'Forget the score. Good to hear from you.')
+export const RIB_ME_COLD = P('rib.me.cold', 'I\'m working. Is there anything else?', 'Is this a trade call or not?', 'Do you text everybody after games?', 'I don\'t do this after games. Good night.', 'Was there a question in there?', 'Save it for somebody in {city}.')
 export const RIB_RE_JOKE = P('rib.re.joke', 'Ha. Next one is mine.', 'I\'m saving this message.', 'You\'re lucky I like you.', 'Dinner is on you in {city}.')
 export const RIB_RE_CLASS = P('rib.re.class', 'Same to you. Call me if you\'re ever selling.', 'Classy. Annoying, but classy.', 'True. Talk soon.')
 export const RIB_RE_COLD = P('rib.re.cold', 'Wow. Ok.', 'Noted.', 'Forget it.')
@@ -210,17 +231,27 @@ export const LOOK_RE_WON = P('look.re.won',
   ['We\'ll see in two years.', { warm: false }], ['Is that so.', { warm: false }], ['I\'ll remember that next time you call.', { warm: false }],
 )
 export const LOOK_RE_MISS = P('look.re.miss', 'Not for sale. But that\'s nice to hear.', 'I\'ll tell him you said so.', 'Honest man. I\'ll buy you a beer for that.')
-export const SOUND_ME = P('sound.me', 'Quick one. What are you looking for these days?', 'What does your team need? Maybe I have it.', 'Anyone on your side I should ask about?', 'Are you buying or selling?')
+export const SOUND_ME = P('sound.me', 'Quick one. What are you looking for these days?', 'What does your team need? Maybe I have it.', 'Anyone on your side I should ask about?', 'Are you buying or selling?',
+  'What\'s missing in {city}?', 'If you could fix one thing on your roster tomorrow, what is it?', 'Making my round of calls. Where are you short?', 'What are the {club} shopping for?',
+  'Is there a spot in your lineup that keeps you up at night?', 'No offer yet, only a question. What would help you most?', 'Who in {city} could use a new address?', 'I\'m looking at my roster and thinking of yours. What do you need?',
+)
 export const SOUND_RE = P('sound.re',
-  ...v('shark', '{Need}. Yesterday. What have you got?', 'I buy {need} and I don\'t haggle long. Bring me a name.', '{Need}. If you have one, stop texting and call.'),
-  ...v('stone', '{Need}. That is the list.', 'We could use {need}. No hurry.', 'Looking at {need}. Nothing else.'),
-  ...v('straight', 'Honestly, {need}. We have been thin there for a while.', '{Need} would help us most. And you?', 'If you have {need} to spare, I\'m listening.'),
+  ...v('shark', '{Need}. Yesterday. What have you got?', 'I buy {need} and I don\'t haggle long. Bring me a name.', '{Need}. If you have that, stop texting and call.', 'You know what I want. {Need}.', '{Need}, and I\'m willing to overpay a little. A little.', 'Same as every good team. {Need}.'),
+  ...v('stone', '{Need}. That is the list.', 'We could use {need}. No hurry.', 'Looking at {need}. Nothing else.', '{Need}. We can wait until the price is right.', 'Our scouts say {need}. I agree with them.', 'For now, {need}.'),
+  ...v('straight', 'Honestly, {need}. We have been thin there for a while.', '{Need} would help us most. And you?', 'If you have {need} to spare, I\'m listening.', 'My coach asks me for {need} every morning.', 'We\'d be a better team with {need}. No secret.', '{Need}, if I\'m honest. The rest I can live with.'),
 )
 export const SOUND_RE_MOVE = P('sound.move', 'We want {need}. I\'d move {mover} for the right thing.', 'Looking for {need}. And {mover} can be had, since you ask.', '{Need}. Between us, {mover} isn\'t untouchable.', 'Bring me {need} and we can talk about {mover}.', 'We\'re after {need}. Ask me about {mover} some time.', 'My list is short: {need}. And I\'d listen on {mover}. That stays here.', 'You first? Fine. {Need}. {mover} could go the other way.')
 export const SOUND_RE_COLD = P('sound.cold', 'We\'re happy with our group.', 'Nothing for you at the moment.', 'I\'ll call you if that changes.', 'We\'re staying quiet for now.')
-export const SOUND_ME_THANKS = P('sound.me.thanks', 'Good to know. That stays with me.', 'Thanks. I\'ll look at my side.', 'Understood. Not a word to anyone.')
-export const SOUND_ME_GIVE = P('sound.me.give', 'I might have something there. Give me a few days.', 'Let me look at who I can spare.', 'I\'ll send you something if I can make it work.')
-export const SOUND_RE_THANKS = P('sound.re.thanks', 'Appreciate that.', 'Good. Talk soon.', 'You know where I am.', 'Ok. I\'ll keep an eye on the phone.', 'Good talk. Rare in this league.', 'Same goes for you. If you need something, ask.', 'Fine. Say hi to your coach.', 'Deal.')
+export const SOUND_ME_THANKS = P('sound.me.thanks', 'Good to know. That stays with me.', 'Thanks. I\'ll look at my side.', ['Understood. Not a word to anyone about {mover}.', { hasMover: true }],
+  '{Need}. Ok, I wrote it down.', 'Clear. If I hear of {need} somewhere, I\'ll think of you.', 'So {need}. You and half the league.', 'Fair. I don\'t have {need} lying around, but now I know.', 'Thanks for being straight with me.', 'That helps. I\'ll keep {city} in mind.',
+  ['{mover}, huh. I\'ll sleep on that.', { hasMover: true }], ['I didn\'t expect to hear {mover}. Thanks for telling me.', { hasMover: true }], ['I know {mover}. That one I have to think about.', { hasMover: true }], ['{mover} is a name I like. Let me think.', { hasMover: true }],
+)
+export const SOUND_ME_GIVE = P('sound.me.give', 'I might have something there. Give me a few days.', 'Let me look at who I can spare.', 'I\'ll send you something if I can make it work.',
+  '{Need}? I may be able to help with that.', 'I can think of a man of mine for that. Let me run the numbers.', 'You need {need}, I need a thing or two. We should talk.', 'Let me see what {need} would cost me.', 'There could be a deal in this. I\'ll put something together.',
+  ['What if we started with {mover} and worked from there?', { hasMover: true }], ['{mover} for the right man of mine. I could see that.', { hasMover: true }], ['Keep {mover} on your side of the table until you hear from me.', { hasMover: true }],
+)
+export const SOUND_RE_THANKS = P('sound.re.thanks', 'Appreciate that.', 'Good. Talk soon.', 'You know where I am.', 'Ok. I\'ll keep an eye on the phone.', 'Good talk. Rare in this league.', 'Same goes for you. If you need something, ask.', 'Fine. Say hi to your coach.', 'Deal.',
+  'Ok. Ball is on your side now.', 'Thanks for asking. Not many do.', 'I\'ll be around.', 'Good. Now let me get back to my coffee.', 'Understood. Safe travels this week.', 'Alright. Call before you text next time, I\'m old.', 'That\'s fair.', 'You too. Good luck out there.')
 
 /* ═════════════ the coach ═════════════ */
 
@@ -385,3 +416,116 @@ export const LETGO_GM = P('letgo.gm', 'Tried you. Call me back when you have a m
 export const LETGO_AGENT = P('letgo.agent', 'Tried to reach you. I have a player for you. Call me before {until}.', 'You\'re busy, I get it. {last} won\'t wait past {until}.', 'It\'s {agent}. Call me. I think you want this one.')
 export const GONE_GM = P('gone.gm', 'Never mind {last}. I went another way.', 'You didn\'t call back. It\'s off the table.', 'Too late. We moved on.')
 export const GONE_AGENT = P('gone.agent', 'I stopped waiting for your call. Next time pick up.', 'Forget {last}. I\'m talking to other people now.', 'No answer is an answer. Ok.')
+
+/* ═════════════ the reason is gone: one last word ═════════════ */
+
+export const OVER_HURT = P('over.hurt',
+  ...v('quiet', 'They cleared me. Good to be back.', 'Doctor signed the paper. I can play.', 'Back in the room. Thanks for everything.'),
+  ...v('loud', 'I\'M BACK. Somebody tell the coach.', 'Free at last. Give my seat upstairs to somebody boring.', 'Cleared!! Tell everybody to pass me the puck.'),
+  ...v('dry', 'They let me out. The popcorn upstairs was fine.', 'Cleared to play. My couch will miss me.', 'The trainer and I are finished with each other.'),
+)
+export const OVER_TIRED = P('over.tired', 'Forget what I said about {last}. The rest did it, he looks fine.', 'Never mind {last}. He jumped around this morning like a kid.', '{last} got his legs back. No need for an answer.')
+export const OVER_SHUT = P('over.shut',
+  ...v('shark', 'Window\'s closed. You missed a good one.', 'Too late for both of us. The window is shut.', 'And that\'s the window. I\'ll be back when it opens.'),
+  ...v('stone', 'The window is closed. Another time.', 'No more trades now. That settles it.', 'It is too late for a deal. Good luck.'),
+  ...v('straight', 'Trades are closed, so that\'s that. We\'ll pick it up when it opens again.', 'Well, the window shut on us. Next time.', 'Too late to do anything now. No harm done.'),
+)
+export const OVER_FEELHURT = P('over.feelhurt',
+  ...v('shark', 'Saw {last} got hurt. I\'ll pass for now.', 'Heard about {last}. Call me when he skates.', '{last} is hurt, so I\'m out. Bad luck for you.'),
+  ...v('stone', '{last} is injured. I withdraw the question.', 'I read about {last}. We look elsewhere.', 'With {last} hurt there is nothing to discuss.'),
+  ...v('straight', 'Sorry about {last}. Forget my call, get him healthy.', 'I heard about {last}. Let us leave it there. Hope it isn\'t bad.', 'Tough news on {last}. We\'ll talk another time.'),
+)
+export const OVER_FA = P('over.fa', '{last} signed with {newClub}. You can cross him off.', 'For your files: {last} is with {newClub} now.', '{newClub} got {last}. Next time pick up a bit faster.')
+export const OVER_ASK = P('over.ask', '{last} signed, so that question is answered. Pleasure.', 'It\'s signed. {last} is happy, I\'m happy.', 'Ink is dry on {last}. We don\'t need the rest of this chat.')
+export const OVER_SKID = P('over.skid', 'We won one. I\'ll sleep tonight. Forget the question.', 'That\'s the skid done. Leave everything as it is.', 'Finally. One win and they\'re singing in there. Never mind.')
+export const OVER_OWNLOSS = P('over.ownloss', 'A win. Good. You do not have to answer that.', 'That is better. I take back half of what I wrote.', 'We won. My wife says I can talk to people again.')
+export const OVER_OWNWIN = P('over.ownwin', 'Well. It was nice while it lasted.', 'All streaks end. I was hoping for one more week.', 'Back to losing sleep. It was a good run.')
+export const OVER_KID = P('over.kid', '{last} is drafted now. You can forget my question.', 'Too late on {last}. He heard his name at the draft.', 'The draft answered it for you. {last} is taken.')
+export const OVER_XMAS = P('over.xmas', 'Christmas was nice. Your plate is in the freezer.', 'We kept a chair for you. Next year then.', 'It\'s over now. Your father ate your dessert.')
+export const OVER_DLC = P('over.dlc', 'Deadline is gone. I coach the men I have. It\'s fine.', 'So that\'s our team. Good. Now I know who to yell at.', 'Trades are closed. I\'ll make it work.')
+
+/* ═════════════ deadline week ═════════════ */
+
+export const DLGM_OPEN = P('dlgm.open',
+  ...v('shark', '{Left} to the deadline. Buying, selling or hiding?', '{Left}. I make my moves early so I can laugh on the day. What are you doing?', 'Everybody is lying to me this week. {Left} to go. Where are you?'),
+  ...v('stone', '{Left} until the deadline. Do you plan something?', 'I ask everyone once. {Left} to go. Buyer or seller?', 'Deadline in {left}. Tell me if I should count on you.'),
+  ...v('straight', '{Left} to the deadline. Are you doing anything or can I stop refreshing?', 'Checking in before it gets silly. {Left}. Are you in the market?', '{Left} left. If there\'s something we can do for each other, let us do it before the last hour.'),
+)
+export const DLGM_ME_BUY = P('dlgm.me.buy', 'Buying. Who could I get from {city}?', 'I\'d add somebody. What would you move?', 'In the market, yes. Give me one name of yours.', 'Buying, if the price is sane. Who is available over there?')
+export const DLGM_ME_LISTEN = P('dlgm.me.listen', 'I listen to everybody until the clock runs out.', 'Open to ideas. If you have a serious one, send it.', 'Haven\'t decided. Convince me.', 'My phone is on. That\'s all I can say today.')
+export const DLGM_ME_QUIET = P('dlgm.me.quiet', 'Neither. I like my team.', 'Nothing planned. Boring year.', 'We\'re done. I\'ll watch the rest of you panic.', 'Hiding.')
+export const DLGM_RE_BUY = P('dlgm.re.buy', '{mover}. For the right price.', 'You could ask me about {mover}.', 'I\'d talk about {mover}. Not much else.', 'If it\'s {mover}, we can start today.')
+export const DLGM_RE_BUY_NONE = P('dlgm.re.none', 'Nobody I want to lose. But put a name in front of me.', 'I\'m not selling much. Try me.', 'My list is empty. Lists change this week.')
+export const DLGM_RE_LISTEN = P('dlgm.re.listen', 'Same here. Good.', 'Fine. Then we both sit by the phone.', 'That\'s a yes with extra steps.', 'Ok. At least you answered.')
+export const DLGM_RE_QUIET = P('dlgm.re.quiet', 'Lucky man.', 'I don\'t believe you, but fine.', 'Then go home early on the day. I would.', 'Ha. Enjoy the show.')
+
+export const DLC_OPEN = P('dlc.open',
+  '{Left} to the deadline. If you ask what I want, it\'s {need}. If you don\'t ask, I manage.',
+  'I know you\'re busy this week. {Need}. That\'s my whole letter to Santa.',
+  'The boys read the rumours all day. For what it\'s worth, I\'d take {need}.',
+  '{Left}. I can win with this group. I could win easier with {need}.',
+)
+export const DLC_ME_LOOK = P('dlc.me.look', 'I see it too. I\'m looking. No promises.', '{Need} is on my list as well.', 'If the price is right you get your man.')
+export const DLC_ME_GROUP = P('dlc.me.group', 'We go with this group. You can tell them that.', 'I believe in the ones we have. Say it in the room.', 'Nobody is leaving. Tell them to stop reading.')
+export const DLC_ME_COST = P('dlc.me.cost', 'And who would you give up for it?', 'What would you pay?', 'Name the man you\'d lose for that.')
+export const DLC_RE_LOOK = P('dlc.re.look', 'That\'s all I ask.', 'Good. I say nothing to the players.', 'Then I let you work.')
+export const DLC_RE_GROUP = P('dlc.re.group', 'They\'ll like hearing that. I do too.', 'I tell them in the morning. That helps.', 'Good. Then we stop looking at phones and practise.')
+export const DLC_RE_COST = P('dlc.re.cost', 'Now you see why I coach and you sign the papers.', 'Nobody I like. So, difficult.', 'Not the kids. After that it\'s your problem.')
+
+/* ═════════════ the captain, on a run ═════════════ */
+
+export const CAPT_OPEN = P('capt.open',
+  ['{Streak} straight. The room is so loud I had to go outside to write this.', { kind: 'W' }], ['{Streak} in a row. Nobody is allowed to change seats on the plane now.', { kind: 'W' }], ['We\'ve won {streak}. The guys are having fun. Thought you should know it from inside.', { kind: 'W' }],
+  ['{Streak} losses. We\'re not hiding from it. I wanted you to hear that from us.', { kind: 'L' }], ['We talked after the game, only players. {Streak} straight is on us.', { kind: 'L' }], ['{Streak} in a row. Nobody is pointing fingers. I would tell you.', { kind: 'L' }],
+)
+export const CAPT_ME_EASY = P('capt.me.easy',
+  ['Don\'t touch anything. Not even the music.', { kind: 'W' }], ['Tell them I\'m proud of them. Then hide the newspapers.', { kind: 'W' }], ['Enjoy it. You earned it, all of you.', { kind: 'W' }],
+  ['I\'m not blowing this up. Tell the room that.', { kind: 'L' }], ['I believe you. Same team, same faith.', { kind: 'L' }], ['Thanks for telling me. I\'m with you guys.', { kind: 'L' }],
+)
+export const CAPT_ME_PUSH = P('capt.me.push',
+  ['Good. Don\'t let them get comfortable.', { kind: 'W' }], ['Nobody hands out anything for {streak}. Keep them hungry.', { kind: 'W' }], ['I want one more. And you leading it.', { kind: 'W' }],
+  ['Talking is fine. I want to see it on the ice.', { kind: 'L' }], ['Then lead them out of it.', { kind: 'L' }], ['You wear the letter. The next one is yours.', { kind: 'L' }],
+)
+export const CAPT_RE_EASY = P('capt.re.easy', 'They\'ll like that.', 'I\'ll tell them. Thanks.', 'Ok. That goes a long way in here.', 'Will do.')
+export const CAPT_RE_PUSH = P('capt.re.push', 'Got it. I\'ll start with myself.', 'Fair. You\'ll see it.', 'Ok. Some of them won\'t like it. I\'ll do it anyway.', 'Understood.')
+
+/* ═════════════ the playoffs ═════════════ */
+
+export const POCAPT_OPEN = P('pocapt.open',
+  ['We\'re up {us}-{them} on {opp}. Nobody in here says it out loud.', { lead: 'up' }], ['{us}-{them}. {opp} went quiet. I didn\'t say that.', { lead: 'up' }], ['Up {us}-{them}. The guys are calm. It\'s almost scary.', { lead: 'up' }],
+  ['Down {them}-{us}. It\'s not over in here. Not close.', { lead: 'down' }], ['{them}-{us} for {opp}. We know what we did wrong. We watched it twice.', { lead: 'down' }], ['We\'re behind {them}-{us}. Quiet room after. Good quiet, I think.', { lead: 'down' }],
+  ['{us}-{them}. It\'s a new series now.', { lead: 'even' }], ['All square with {opp}. Everybody has a bruise and nobody is complaining.', { lead: 'even' }], ['{us}-{them} against {opp}. This is why we play.', { lead: 'even' }],
+)
+export const POCAPT_ME_CALM = P('pocapt.me.calm', 'I trust this room. Get some sleep.', 'One game at a time. You know how this works.', 'Nothing to add. You guys have it.', 'Eat, sleep, play. I\'ll worry for all of us.')
+export const POCAPT_ME_PUSH = P('pocapt.me.push', 'Next one is the biggest one yet. Be the best man on the ice.', 'They look at you now. Show them.', 'I want {opp} to hate playing against you.', 'Leave nothing for the summer.')
+export const POCAPT_RE_CALM = P('pocapt.re.calm', 'Thanks. We\'re good.', 'I\'ll pass it on. See you at the rink.', 'Sleep. Ha. I\'ll try.', 'That helps.')
+export const POCAPT_RE_PUSH = P('pocapt.re.push', 'That\'s the plan.', 'I\'ve been waiting my whole life for these.', 'You\'ll get all of it.', 'Ok. Watch.')
+export const POOWN_OPEN = P('poown.open',
+  ['We beat {opp}. I have not sat down for an hour.', { cup: false }], ['{Opp} go home and we do not. I like that sentence.', { cup: false }], ['We are through. I shook hands with people I do not know.', { cup: false }],
+  ['We won it. I do not have words. Come and find me.', { cup: true }], ['Champions. I am an old fool and I am crying in a parking lot.', { cup: true }], ['I waited so long for this. Thank you. Thank you.', { cup: true }],
+)
+export const POOWN_ME_ROOM = P('poown.me.room', 'Go down and tell the boys. They\'d love it.', 'It\'s theirs. Go shake their hands.', 'Thank the players. I only watched.')
+export const POOWN_ME_CALM = P('poown.me.calm', 'We enjoy it tonight. Tomorrow I\'m back at the desk.', 'One evening of joy, then work.', 'I\'m happy too. Quietly.')
+export const POOWN_ME_BIG = P('poown.me.big', 'You hired the right man.', 'Told you. This group is special.', 'Remember tonight when we talk money.')
+export const POOWN_RE_ROOM = P('poown.re.room', 'I am on my way down.', 'Yes. You are right. I am going.', 'I will bring something to drink.')
+export const POOWN_RE_CALM = P('poown.re.calm', 'You are a strange man. Good night.', 'Fine. Tonight, then.', 'I will be happy loudly for both of us.')
+export const POOWN_RE_BIG = P('poown.re.big', 'Ha. Tonight you can say anything.', 'Tonight I agree.', 'I will deny that I read this.')
+export const POGM_OPEN = P('pogm.open',
+  ...v('shark', 'We\'re done for the year and you\'re still playing. I hate it. Good luck.', 'I\'m watching you on my couch. That\'s your fault somehow. Go win.', 'No games left here. Beat them, then I can say I only miss out on the best.'),
+  ...v('stone', 'Our season is over. I wish you luck with yours.', 'You still play and we do not. Well done.', 'I will watch your next one. Good luck.'),
+  ...v('straight', 'We\'re finished here. I\'m pulling for you guys now.', 'Clean desks in {city}. Enjoy it, these weeks are the good ones.', 'Season\'s over for us. Go have fun with it. I mean that.'),
+)
+export const POGM_ME_THANKS = P('pogm.me.thanks', 'Thanks. That means something from you.', 'Appreciate it. {City} will be back.', 'Kind of you. Get some rest.')
+export const POGM_ME_JOKE = P('pogm.me.joke', 'I\'ll send you a hat.', 'How\'s the golf?', 'Save me a seat on the couch, just in case.')
+export const POGM_ME_COLD = P('pogm.me.cold', 'Busy here. Bye.', 'No time. We\'re working.', 'Call me in July.')
+export const POGM_RE_THANKS = P('pogm.re.thanks', 'Any time. Now get off the phone.', 'Of course. Talk in the summer.', 'You\'d do the same.')
+export const POGM_RE_JOKE = P('pogm.re.joke', 'Terrible. Thanks for asking.', 'Ha. Fair enough.', 'I walked into that one.')
+export const POGM_RE_COLD = P('pogm.re.cold', 'Right. Good luck.', 'Ok then.', 'Sure.')
+
+/* ═════════════ the owner rings about the GM's own contract ═════════════ */
+
+export const BOARD_RING = P('board.ring',
+  ['It is about your contract. You have a year left and I would rather not wait. {Years} at {money} a season. Read it and tell me before the draft.', { kind: 'early' }], ['Good news for once. I want to keep you. {Years}, {money} a season. The paper is ready and I need an answer before the draft.', { kind: 'early' }], ['One year left on your deal. I do not like that. {Years} at {money}. Have a look, we have until the draft.', { kind: 'early' }],
+  ['Your contract is up and I want you back. {Years} at {money} a season. I need an answer before the draft.', { kind: 'final' }], ['Your deal ran out. The new one says {years}, {money} a season. Read it, and tell me before the draft.', { kind: 'final' }], ['I am not looking for another GM. {Years} at {money}. It is written down, it only needs your name. Before the draft, please.', { kind: 'final' }],
+  ['You said no to me last summer and then we had this season. {Years}, {money}. That is the number. I need to know before the draft.', { kind: 'proveIt' }], ['I will be short. {Years} at {money}, and I am not bargaining this time. Answer before the draft.', { kind: 'proveIt' }], ['{Years} at {money}. Show me something and we talk again. You have until the draft to sign it.', { kind: 'proveIt' }],
+)

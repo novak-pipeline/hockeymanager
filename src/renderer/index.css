@@ -1485,7 +1485,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .phone-strip-say .btn { white-space: normal; text-align: left; height: auto; }
 
 /* ── the phone screen ── threads left, one conversation right; each side scrolls, the page never does. */
-.phone-screen { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); gap: var(--sp-3); height: 100%; min-height: 0; }
+.phone-screen { display: grid; grid-template-columns: minmax(230px, 330px) minmax(0, 760px) minmax(210px, 1fr); gap: var(--sp-3); height: 100%; min-height: 0; }
 .phone-list, .phone-talk { display: flex; flex-direction: column; min-height: 0; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius-sm); overflow: hidden; }
 .phone-list-head { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); }
 .phone-filters { display: flex; gap: 4px; }
@@ -1510,6 +1510,19 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 /* A short talk sits by the replies, not at the top of an empty page. */
 .phone-msgs > :first-child { margin-top: auto; }
 .phone-talk-empty { align-items: center; justify-content: center; }
+.phone-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; max-width: 420px; overflow-y: auto; padding: 18px 16px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.phone-side-who { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.phone-side dl { display: flex; flex-direction: column; gap: 9px; margin: 0; }
+.phone-side dt, .phone-side h4 { margin: 0 0 2px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.phone-side dd { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.phone-side-block p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.4; }
+.phone-promise { font-size: 12px; color: var(--muted); }
+.phone-promise.kept { color: var(--green); }
+.phone-promise.broken { color: var(--red); }
+.phone-faces { position: relative; display: block; flex-shrink: 0; }
+.phone-faces > span { position: absolute; top: 0; left: 0; }
+.phone-faces > span + span { top: auto; left: auto; right: 0; bottom: 0; }
+@media (max-width: 1100px) { .phone-screen { grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); } .phone-side { display: none; } }
 .phone-day { margin: 10px 0 6px; text-align: center; font-size: 11px; color: var(--muted); }
 .phone-event { margin: 5px 0; text-align: center; }
 .phone-event.missed { color: var(--red); }

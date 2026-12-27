@@ -79,7 +79,7 @@ export interface PhoneTalk {
 /** What you told somebody, kept so he can say it back. */
 export interface PhoneMemory { threadId: string; story: string; key: string; said: string; on: string; year: number; ref?: string }
 
-export interface PhoneThreadState { id: string; msgs: PhoneMsg[]; read: number; /** How close (family and friends), 0-100. */ close?: number }
+export interface PhoneThreadState { id: string; msgs: PhoneMsg[]; read: number; /** How close (family and friends), 0-100. */ close?: number; /** The lines used in it lately: two people do not hear the same answer from each other every month. */ used?: string[] }
 
 export interface PhoneState {
   threads: PhoneThreadState[]
@@ -101,6 +101,8 @@ export interface PhoneState {
   agmTakesCalls: boolean
   /** Practice goes back to what it was on this day (the group chat's "day off"). */
   practiceBack?: { on: string; focus: string }
+  /** The days somebody got in touch, the last two weeks of them: the week's cap reads this. */
+  came?: string[]
   /** The nephew's favourite player. */
   favourite?: string
 }
