@@ -22,7 +22,11 @@ await p.evaluate(({ W, H, fps }) => {
   let now = performance.now(); performance.now = () => now
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')
   window.__pregame(); R.ownerAtlasUp?.flush()
-  const draw = R.composer.render.bind(R.composer), S = window.__show
+  const plain = R.composer.render.bind(R.composer), S = window.__show
+  // (sharp from front to back, and whoever stands before the hand is cut away)
+  if (R.lensPass) R.lensPass.enabled = false
+  let near = 0.5
+  const draw = (...a) => { const c = R.camera, was = c.near; c.near = near; c.updateProjectionMatrix(); plain(...a); c.near = was; c.updateProjectionMatrix() }
   const step = () => { R.composer.render = () => {}; R.setDebugCamera(null); R.animLoop((now += 1000 / fps)); R.composer.render = draw }
   const V = R.camera.position.constructor
   window.__goto = (part, t) => { const q = S.parts.find((x) => x.name === part || x.name.startsWith(part)); if (!q) return false; const to = q.from + t - S.secs; while (R.clockPos < to - 1e-6) step(); return true }
@@ -32,13 +36,17 @@ await p.evaluate(({ W, H, fps }) => {
   window.__shoot = (mid, ft, view, type = 'image/png') => {
     const d = lens().sub(mid); d.y *= 0.6; d.normalize()
     if (view === 'side') { d.y = 0.25; d.applyAxisAngle(new V(0, 1, 0), 1.2).normalize() }
+    if (view === 'other') { d.y = 0.25; d.applyAxisAngle(new V(0, 1, 0), Math.PI) }
     if (view === 'top') { d.multiplyScalar(0.45); d.y = 1; d.normalize() }
-    const D = 5.2, q = mid.clone().addScaledVector(d, D)
+    const D = 5.2; near = D - ft * 0.42
+    const q = mid.clone().addScaledVector(d, D)
     R.setDebugCamera({ px: q.x, py: q.y, pz: q.z, lx: mid.x, ly: mid.y, lz: mid.z, fov: (2 * Math.atan(ft / 2 / D) * 180) / Math.PI })
     R.animLoop(now); g.drawImage(R.renderer.domElement, 0, 0, W, H)
     return c.toDataURL(type, 0.93).split(',')[1]
   }
-  window.__mid = (who) => { const l = window.__drawnHands(R).filter((x) => who.split('+').includes(`${x.id} ${x.h}`)); const m = new V(); for (const x of l) m.add(x.mid); return m.divideScalar(l.length || 1) }
+  // (a goalie's: where his glove and his blocker are)
+  window.__goalieHands = () => ['home', 'away'].flatMap((t) => { const p = R[`${t}GoaliePose`]; return !p?.rig.visible ? [] : ['L', 'R'].map((h) => ({ id: `g-${t}`, h, mid: p.rig.bones[`hand_${h}`].localToWorld(p.rig.gripPalm[h].clone()), turn: 0, flex: 0, side: 0 })) })
+  window.__mid = (who) => { const l = window.__drawnHands(R).concat(window.__goalieHands()).filter((x) => who.split('+').includes(`${x.id} ${x.h}`)); const m = new V(); for (const x of l) m.add(x.mid); return m.divideScalar(l.length || 1) }
 }, { W, H, fps })
 if (film) {
   const [part, from, secs, who] = film.split(':')
@@ -55,11 +63,11 @@ if (film) {
     // the hands that do something: near the lens first, one of a clasped pair only
     const list = await p.evaluate(({ who, max }) => {
       const R = window.__r3d, S = window.__show, c = S.camera(R.clockPos + S.secs).pose, V = R.camera.position.constructor, eye = new V(c.px, c.py, c.pz), look = new V(c.lx, c.ly, c.lz).sub(eye).normalize(), took = []
-      return window.__drawnHands(R).filter((x) => (who ? who.split(',').includes(`${x.id} ${x.h}`) : x.mid.y > 3.05 && x.mid.clone().sub(eye).normalize().dot(look) > Math.cos((c.fov * 0.85 * Math.PI) / 180)))
+      return window.__drawnHands(R).concat(window.__goalieHands()).filter((x) => (who ? who.split(',').includes(`${x.id} ${x.h}`) : x.mid.y > 3.05 && x.mid.clone().sub(eye).normalize().dot(look) > Math.cos((c.fov * 0.85 * Math.PI) / 180)))
         .sort((a, b) => a.mid.distanceTo(eye) - b.mid.distanceTo(eye)).filter((x) => !took.some((q) => q.distanceTo(x.mid) < 0.35) && took.push(x.mid)).slice(0, max)
         .map((x) => ({ who: `${x.id} ${x.h}`, at: x.mid.toArray(), txt: `turn ${x.turn.toFixed(0)} flex ${x.flex.toFixed(0)} side ${x.side.toFixed(0)}${x.hold ? ` off ${x.hold.off.toFixed(2)} face ${x.hold.face.toFixed(0)}` : ''}` }))
     }, { who: opt('who', ''), max: Number(opt('max', 6)) })
-    for (const q of list) for (const view of opt('view', 'lens,side').split(',')) {
+    for (const q of list) for (const view of opt('view', 'lens,top,other').split(',')) {
       const x = await p.evaluate(([at, ft, view]) => { const V = window.__r3d.camera.position.constructor; return window.__shoot(new V(...at), ft, view) }, [q.at, Number(opt('ft', 1.7)), view])
       writeFileSync(join(args[0], `${String(n++).padStart(3, '0')}_${part}_${t}_${q.who.replace(' ', '')}_${view}__${q.txt.replaceAll(' ', '_')}.png`), Buffer.from(x, 'base64'))
     }

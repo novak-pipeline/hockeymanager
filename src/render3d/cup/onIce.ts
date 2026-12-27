@@ -42,7 +42,7 @@ export class OnIce {
   private readonly put = (g: THREE.Group, p: PropAt): void => { g.visible = true; g.position.set(p.p[0], p.p[1], p.p[2]); g.rotation.set(p.tilt, p.yaw, 0, 'YXZ') }
 
   /** Every man of the stretch at `s` seconds into it, and `all` seconds into the whole. */
-  frame(part: ShowPart, s: number, all: number, men: readonly DrawnMan[], beatOf: (m: DrawnMan) => number): void {
+  frame(part: ShowPart, s: number, all: number, men: readonly DrawnMan[], beatOf: (m: DrawnMan) => number, where: (id: string) => Spot | null = () => null): void {
     this.falling?.at(all)
     const act = part.act
     if (!act) return
@@ -53,13 +53,14 @@ export class OnIce {
       const m = drawn.get(id)
       if (m) return { x: m.rig.root.position.x, z: m.rig.root.position.z, yaw: m.angle }
       for (const k of sides) if (part[k].goalie === id) return act.goalie?.[k]?.(s).at ?? null
-      return null
+      // (out of the picture he is not drawn, but the man beside him who is in it has his hand all the same)
+      return where(id)
     }
     for (const [id, m] of drawn) {
       this.strip(m.rig)
       const me: Now = { ...at(id)!, v: Math.hypot(m.vx, m.vz), beat: beatOf(m) }
       const body = act.body(id, s, me, at)
-      const hand = (h: 'L' | 'R'): Fingers => body.hands?.[h] ?? (body.point === h ? 'point' : body.fists ? 'fist' : 'soft')
+      const hand = (h: 'L' | 'R'): Fingers => body[h].hand ?? body.hands?.[h] ?? (body.point === h ? 'point' : body.fists ? 'fist' : 'soft')
       holdHands(m.rig, hand('L'), hand('R'))
       this.heads.wear(m.rig, id, act.head?.(id) ?? AS_HE_PLAYS)
       wear(m.rig, body)
@@ -88,7 +89,7 @@ export class OnIce {
   /** Everything back as it was. */
   end(): void {
     this.heads.end()
-    for (const rig of this.bare) { rig.posed('L', false); rig.posed('R', false); bareHands(rig, false); rig.bones.stick.scale.setScalar(1); rig.bones.stick_blade.scale.setScalar(1) }
+    for (const rig of this.bare) { rig.posed('L', null); rig.posed('R', null); bareHands(rig, false); rig.bones.stick.scale.setScalar(1); rig.bones.stick_blade.scale.setScalar(1) }
     this.bare.clear()
     this.falling?.dispose()
     const mats = new Set<THREE.Material>()

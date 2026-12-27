@@ -8,6 +8,8 @@
  */
 import * as THREE from 'three'
 import type { AthleteRig } from '../athlete'
+import { limbQuats } from '../fightPose'
+import { solveTwoBone } from '../pose'
 
 const V = THREE.Vector3, Q = THREE.Quaternion
 /** What a wrist does (rad): turned either way, palm or back, to the thumb's or the little finger's side. It comes in softly from three quarters on. */
@@ -52,10 +54,12 @@ export interface ArmGoal {
   palm: THREE.Vector3 | null
   fingers: THREE.Vector3 | null
   fk: number
+  /** How slack the wrist is (0..1): a hand between two places lies on along its forearm. */
+  slack?: number
   /** The way his elbow would go by itself. */
   out: THREE.Vector3
 }
-export interface ArmSolved { upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; /** How far the hand ends from its place (ft), and past which of its limits it was asked to go (rad). */ miss: number; over: number }
+export interface ArmSolved { /** His elbow and wrist (his own frame, ft). */ elbow: THREE.Vector3; wrist: THREE.Vector3; upper: THREE.Quaternion; fore: THREE.Quaternion; hand: THREE.Quaternion; /** How far the hand ends from its place (ft), and past which of its limits it was asked to go (rad). */ miss: number; over: number }
 
 /** Swings of the elbow to try (rad). */
 const SWINGS = [-1.25, -0.85, -0.45, 0, 0.45, 0.85, 1.25] as const
@@ -98,7 +102,7 @@ function once(S: THREE.Vector3, g: ArmGoal, a: number, b: number, reach: number,
       const turn = 2 * Math.atan2(qr.y, qr.w), t = Math.atan2(Math.sin(turn), Math.cos(turn))
       qt.setFromAxisAngle(O.set(0, 1, 0), -t).multiply(qr)
       if (qt.w < 0) qt.set(-qt.x, -qt.y, -qt.z, -qt.w)
-      const n = Math.hypot(qt.x, qt.z), k = n > 1e-6 ? (2 * Math.atan2(n, qt.w)) / n : 0, sx = qt.x * k, fz = qt.z * k, t1 = soft(t, WRIST.turn), s1 = soft(sx, WRIST.side), f1 = soft(fz, WRIST.flex)
+      const n = Math.hypot(qt.x, qt.z), k = n > 1e-6 ? (2 * Math.atan2(n, qt.w)) / n : 0, sx = qt.x * k, fz = qt.z * k, held = 1 - (g.slack ?? 0), t1 = soft(t, WRIST.turn) * (0.4 + 0.6 * held), s1 = soft(sx, WRIST.side) * held, f1 = soft(fz, WRIST.flex) * held
       over = Math.max(0, Math.abs(t) - WRIST.turn) + Math.max(0, Math.abs(fz) - WRIST.flex) + Math.max(0, Math.abs(sx) - WRIST.side)
       bent = 0.5 * (t / WRIST.turn) ** 2 + 0.55 * (fz / WRIST.flex) ** 2 + 0.5 * (sx / WRIST.side) ** 2 + 2.5 * over
       const m = Math.hypot(s1, f1)
@@ -111,10 +115,10 @@ function once(S: THREE.Vector3, g: ArmGoal, a: number, b: number, reach: number,
   }
 }
 
-/** The arm for it. `S` his shoulder in his own frame, `a` and `b` the two bones, `reach` the share of their length it may open to. */
-export function solveArm(S: THREE.Vector3, g: ArmGoal, a: number, b: number, reach: number, frame: HandFrame, h: 'L' | 'R'): ArmSolved {
+/** The arm for it. `S` his shoulder in his own frame, `a` and `b` the two bones, `reach` the share of their length it may open to, `wrist` where the arm ends in the hand's bone. */
+export function solveArm(S: THREE.Vector3, g: ArmGoal, a: number, b: number, reach: number, frame: HandFrame, h: 'L' | 'R', wrist?: THREE.Vector3): ArmSolved {
   // (the hold in the hand's own straight frame)
-  const hold = frame.palm.clone().lerp(frame.fist, g.closed).applyQuaternion(frame.turn.clone().invert()), side = h === 'L' ? 1 : -1
+  const hold = frame.palm.clone().lerp(frame.fist, g.closed).sub(wrist ?? O.set(0, 0, 0)).applyQuaternion(frame.turn.clone().invert()), side = h === 'L' ? 1 : -1
   let theta = 0
   if (g.palm) {
     const cost = SWINGS.map((t) => {
@@ -132,5 +136,11 @@ export function solveArm(S: THREE.Vector3, g: ArmGoal, a: number, b: number, rea
   U.subVectors(E, S).normalize()
   X.set(1, 0, 0).applyQuaternion(qf)
   Yv.copy(U).negate(); Zv.crossVectors(X, Yv).normalize(); X.crossVectors(Yv, Zv)
-  return { upper: new Q().setFromRotationMatrix(M.makeBasis(X, Yv, Zv)), fore: qf.clone(), hand: qh.clone().multiply(qt.copy(frame.turn).invert()), miss, over }
+  return { elbow: E.clone(), wrist: W.clone(), upper: new Q().setFromRotationMatrix(M.makeBasis(X, Yv, Zv)), fore: qf.clone(), hand: qh.clone().multiply(qt.copy(frame.turn).invert()), miss, over }
+}
+/** Two bones from `S` to a wrist, the elbow out toward `out`. */
+export function armTo(S: THREE.Vector3, wrist: THREE.Vector3, out: THREE.Vector3, a: number, b: number): { upper: THREE.Quaternion; fore: THREE.Quaternion } {
+  const upper = new Q(), fore = new Q(), { elbow, hand } = solveTwoBone(S, wrist, a, b, out.clone().multiplyScalar(3).add(S))
+  limbQuats(S, new V(elbow.x, elbow.y, elbow.z), new V(hand.x, hand.y, hand.z), out, 1, upper, fore)
+  return { upper, fore }
 }

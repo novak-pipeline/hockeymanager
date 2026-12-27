@@ -20,9 +20,10 @@ window.__drawnHands = (R) => {
       const fore = C.clone().sub(E).normalize(), crook = S.clone().sub(E); crook.addScaledVector(fore, -crook.dot(fore)); const bend = deg(Math.asin(Math.min(1, crook.length() / S.distanceTo(E)))); crook.normalize()
       // straight wrist: fingers on along the forearm. Neutral turn: the thumb on the side the elbow folds to. + = the palm turned up/back to him (supinated)
       const flex = deg(Math.asin(Math.max(-1, Math.min(1, D.dot(new V().crossVectors(T, fore).multiplyScalar(h === 'L' ? -1 : 1).normalize()))))), side_ = deg(Math.asin(Math.max(-1, Math.min(1, D.dot(T.clone().addScaledVector(fore, -T.dot(fore)).normalize())))))
+      const o = sk.armBones(h, false), oE = o.E.applyMatrix4(W), oS = o.S.applyMatrix4(W), oW = o.W.applyMatrix4(W)
       const t = T.clone().addScaledVector(fore, -T.dot(fore)).normalize(), turn = deg(Math.atan2(new V().crossVectors(crook, t).dot(fore), crook.dot(t))) * (h === 'L' ? -1 : 1)
       const hold = p.rig.root.userData.holds?.[h]
-      out.push({ id: p.playerId, h, mid, palm: P, thumb: T, down: D, S, E, W: C, turn, flex, side: side_, bend, hold: hold && { off: mid.distanceTo(new V(...hold.p)), face: hold.palm ? deg(P.angleTo(new V(...hold.palm))) : 0, closed: !!hold.closed }, pose: p })
+      out.push({ id: p.playerId, h, mid, palm: P, thumb: T, down: D, S, E, W: C, turn, flex, side: side_, bend, gap: { S: S.distanceTo(oS), E: E.distanceTo(oE), W: C.distanceTo(oW), dE: E.clone().sub(oE).toArray(), our: [oS.distanceTo(oE), oE.distanceTo(oW)], his: [S.distanceTo(E), E.distanceTo(C)] }, hold: hold && { p: hold.p, off: mid.distanceTo(new V(...hold.p)), face: hold.palm ? deg(P.angleTo(new V(...hold.palm))) : 0, closed: !!hold.closed }, pose: p })
     }
   }
   return out

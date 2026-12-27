@@ -7280,7 +7280,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const deker = this.dekeMove && snap0.carrier === null ? this.dekerOf(snap0) : null
     const snap = deker ? { ...snap0, carrier: deker as PlayerId } : snap0
     this.lastSnap = snap
-    if (dt <= 0) this.startV = startSpeeds(tl.sampleAt(absT - START_V_S / 2), tl.sampleAt(absT + START_V_S / 2), START_V_S, MAX_RENDER_SPEED)
+    if (dt <= 0) {
+      // (at a cut of the show, from the first moment of the new stretch: a moment earlier he was somewhere else, and he slid a foot or two into his place)
+      const from = Math.max(absT - START_V_S / 2, this.pre ? this.pre.partAt(absT).from - this.pre.show.secs + 1e-4 : -Infinity), to = absT + START_V_S / 2
+      this.startV = startSpeeds(tl.sampleAt(from), tl.sampleAt(to), to - from, MAX_RENDER_SPEED)
+    }
     this.anticipatePickup(absT, snap, dt <= 0)
     this.lastCarrier = snap.carrier
     // grip inputs (gripState.ts): each man's job (agent engine) and who has the puck (sticky through a loose puck)
@@ -7390,7 +7394,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.lastWordFor.clear()
     if (this.pre && this.afterMen) {
       const s = this.clockPos + this.pre.show.secs, part = this.pre.partAt(this.clockPos)
-      this.afterMen.frame(part, s - part.from, s, this.allPoses() as unknown as DrawnMan[], (m) => this.core.beat(m.rig))
+      this.afterMen.frame(part, s - part.from, s, this.allPoses() as unknown as DrawnMan[], (m) => this.core.beat(m.rig), (id) => this.pre?.where(id, this.clockPos) ?? null)
     }
     for (const p of this.allPoses()) p.rig.tick(simDt, p.playerId)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px

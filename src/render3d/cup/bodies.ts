@@ -45,7 +45,7 @@ export function cheering(id: string, s: number, arms: 'both' | 'L' | 'R' = 'both
 /** Clapping, hands in front of his chest. */
 export function clapping(id: string, s: number, low: Low = 0): Body {
   const b = easy(id, s, low), a = own(id, 4), q = own(id, 16), high = low > 0.4 ? 0 : q > 0.82 ? 1.5 : q < 0.25 ? -0.55 : 0, open = 0.08 + 0.34 * (0.5 + 0.5 * Math.cos(TAU * (s * (2.1 + 0.4 * a) + a)))
-  const arm = (l: 1 | -1): Arm => ({ at: [l * open, 4.42 + high + 0.25 * (a - 0.5) + 0.1 * l * (a - 0.5), 1.72 - 0.2 * Math.max(0, high)], out: [l * (high > 0 ? 1 : 0.75), high > 0 ? -0.4 : -1, -0.15], palm: [-l, 0, 0] })
+  const arm = (l: 1 | -1): Arm => ({ at: [l * open, 4.42 + high + 0.25 * (a - 0.5) + 0.1 * l * (a - 0.5), 1.72 - 0.2 * Math.max(0, high)], out: [l * (high > 0 ? 1 : 0.75), high > 0 ? -0.4 : -1, -0.15], palm: [-l, 0, 0], hand: 'open' })
   return { ...b, L: arm(1), R: arm(-1) }
 }
 
@@ -135,7 +135,8 @@ export function shaking(id: string, s: number, me: Spot, him: Spot, k: number, w
   // with the palm in, which is how a hand comes across to a man in front; flat on his chest no wrist folds back far enough)
   const cr = Math.cos(him.yaw), sr = Math.sin(him.yaw), ux = dx / dist, uz = dz / dist, off = 0.2 * (0.5 - 0.5 * Math.cos(TAU * 1.55 * s)) * (1 - ease(0.8, 1, word) * 0.4)
   const pats: NonNullable<Arm['world']> = { p: [him.x - cr * (0.98 + off) - ux * 0.05, 4.5, him.z + sr * (0.98 + off) - uz * 0.05], k: word, palm: [cr, -0.15, -sr], fingers: [ux, 0.45, uz] }
-  const both: NonNullable<Arm['world']> = { p: [mine.p[0] + mine.palm[0] * 0.2 + ux * 0.2, mine.p[1] + 0.02, mine.p[2] + mine.palm[2] * 0.2 + uz * 0.2], k: word, palm: [-mine.palm[0], 0, -mine.palm[2]], fingers: [ux, -0.1, uz] }
+  // (over the top of the clasp, across the back of his wrist: his elbow is out, so the forearm comes in from the side and the hand lies on along it)
+  const m = mine.palm, both: NonNullable<Arm['world']> = { p: [mine.p[0] + m[0] * 0.13 + ux * 0.16, mine.p[1] + 0.14, mine.p[2] + m[2] * 0.13 + uz * 0.16], k: word, palm: [-m[0] * 0.72, -0.68, -m[2] * 0.72], fingers: [ux * 0.75 - m[0] * 0.6, 0.05, uz * 0.75 - m[2] * 0.6] }
   const L: Arm = word > 0 ? { ...b.L, out: toward(b.L.out, [0.8, -0.6, 0.1], word), world: pat ? pats : both } : b.L
   return {
     ...b, L, R, hands: { L: pat && word > 0.3 ? 'open' : 'soft', R: k > 0.55 ? 'clasp' : k > 0.05 ? 'open' : 'soft' },
@@ -149,15 +150,18 @@ export function cupHeld(lift: number, s: number): { at: V3; tilt: number } {
   const k = ease(0, 1, lift), bob = 0.05 * Math.sin(TAU * 0.7 * s) * k
   return { at: [0, 2.95 + 3.2 * k + bob, 1.22 - 0.72 * k + 0.42 * Math.sin(Math.PI * k)], tilt: 0.12 * (1 - k) - 0.06 * k }
 }
+/** On its way up a hand lets go of its handle and goes under the foot, the left one first: 0 on the handle, 1 under the foot. */
+export const regrip = (lift: number, l: 1 | -1): number => (l > 0 ? ease(0.16, 0.4, lift) : ease(0.3, 0.54, lift))
 /**
  * His arms with it: `L` and `R` = where his two hands go in the building. Before him a fist is closed round each handle, thumb up; overhead
  * the flat of each hand is under the edge of the foot, its fingers up along it. `whole`: standing (1) or skating with it (0).
  */
 export function withCup(id: string, s: number, lift: number, L: V3, R: V3, yaw: number, whole: number): Body {
   const b = easy(id, s), k = ease(0, 1, lift), c = Math.cos(yaw), n = Math.sin(yaw), up = ease(0.2, 0.75, lift)
-  const arm = (l: 1 | -1, p: V3): Arm => ({
+  // (the fingers come up with the Cup, whatever the hand is on)
+  const arm = (l: 1 | -1, p: V3, under: number): Arm => ({
     at: [l * 0.75, 4 + 2.7 * k, 1.1], out: [l * (0.55 + 0.45 * k), -0.9 + 0.35 * k, -0.2 + 0.35 * k],
-    world: { p, k: 1, palm: [-l * c, 0.42 * up, l * n], fingers: [n * (1 - up) + 0.25 * l * c * up, 0.12 + 0.88 * up, c * (1 - up) - 0.25 * l * n * up], closed: up < 0.5 },
+    world: { p, k: 1, palm: [-l * c, 0.42 * up, l * n], fingers: [n * (1 - up) + 0.25 * l * c * up, 0.12 + 0.88 * up, c * (1 - up) - 0.25 * l * n * up], closed: under < 0.5 }, hand: under < 0.5 ? 'fist' : 'soft',
   })
-  return { ...b, whole, hands: up < 0.5 ? { L: 'fist', R: 'fist' } : { L: 'soft', R: 'soft' }, hip: [b.hip[0], 2.94 + 0.08 * k, -0.08, 0], trunk: [b.trunk[0] * 0.4, 0.12 - 0.08 * k, 0], look: [b.look[0] * 0.5, 0.18 - 0.42 * k], L: arm(1, L), R: arm(-1, R) }
+  return { ...b, whole, hip: [b.hip[0], 2.94 + 0.08 * k, -0.08, 0], trunk: [b.trunk[0] * 0.4, 0.12 - 0.08 * k, 0], look: [b.look[0] * 0.5, 0.18 - 0.42 * k], L: arm(1, L, regrip(lift, 1)), R: arm(-1, R, regrip(lift, -1)) }
 }

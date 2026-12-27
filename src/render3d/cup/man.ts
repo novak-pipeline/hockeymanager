@@ -8,7 +8,7 @@ import type { AthleteRig } from '../athlete'
 import { keyWhole } from '../swingRig'
 import { setIn } from '../pointCelly'
 import type { Fingers } from '../officialHands'
-import { handFrame, solveArm } from './hand'
+import { armTo, handFrame, solveArm } from './hand'
 
 export type V3 = [number, number, number]
 export interface Spot { x: number; z: number; yaw: number }
@@ -21,6 +21,8 @@ export interface Arm {
   palm?: V3
   /** The way its fingers go (none = on along the forearm, as far as the palm allows). */
   fingers?: V3
+  /** How this hand is held (none = as the body says). */
+  hand?: Fingers
   /** A place in the building (rink ft) the palm is on by `k` (0..1), and the ways palm and fingers look there. `closed`: it is what his fist is round. */
   world?: { p: V3; k: number; palm?: V3; fingers?: V3; closed?: boolean }
 }
@@ -58,7 +60,7 @@ function mixArm(a: Arm, b: Arm, k: number): Arm {
   const palm = opt(a.palm, b.palm, k), fingers = opt(a.fingers, b.fingers, k), wa = a.world, wb = b.world
   // (a place in the building belongs to one of the two: it comes and goes by weight, it is never averaged with another)
   const world = wa && wb ? (k < 0.5 ? { ...wa, k: wa.k * (1 - 2 * k) } : { ...wb, k: wb.k * (2 * k - 1) }) : wa ? { ...wa, k: wa.k * (1 - k) } : wb ? { ...wb, k: wb.k * k } : undefined
-  return { at: mixN(a.at, b.at, k), out: mixN(a.out, b.out, k), ...(palm ? { palm } : {}), ...(fingers ? { fingers } : {}), ...(world ? { world } : {}) }
+  return { at: mixN(a.at, b.at, k), out: mixN(a.out, b.out, k), ...(palm ? { palm } : {}), ...(fingers ? { fingers } : {}), ...((k < 0.5 ? a : b).hand ? { hand: (k < 0.5 ? a : b).hand! } : {}), ...(world ? { world } : {}) }
 }
 /** One body on its way to another. */
 export function mixBody(a: Body, b: Body, k: number): Body {
@@ -90,13 +92,18 @@ function armOn(rig: AthleteRig, h: 'L' | 'R', arm: Arm): void {
     if (w.palm) { const q = v3(w.palm).normalize().transformDirection(inv); palm = palm ? palm.normalize().lerp(q, w.k) : q }
     if (w.fingers) { const q = v3(w.fingers).normalize().transformDirection(inv); fingers = fingers ? fingers.normalize().lerp(q, w.k) : q; fk = fk ? 1 : w.k }
   }
-  const s = solveArm(S, { at, palm, fingers, fk, closed: w?.closed ? w.k : 0, out: v3(arm.out).normalize() }, rig.dims.upperArm, rig.dims.forearm, REACH, handFrame(rig, h), h)
+  // (on the arm that is in the picture: the bought skater's shoulder, bones and wrist are not where ours are)
+  const his = rig.ownArm(h), chest = B.chest.getWorldQuaternion(new THREE.Quaternion()).premultiply(rig.root.getWorldQuaternion(new THREE.Quaternion()).invert()), from = his ? his.S.clone().applyQuaternion(chest).add(S) : S
+  const goal = { at, palm, fingers, fk, closed: w?.closed ? w.k : 0, slack: w ? 0.75 * Math.min(1, 6 * w.k * (1 - w.k)) : 0, out: v3(arm.out).normalize() }, s = solveArm(from, goal, his?.a ?? rig.dims.upperArm, his?.b ?? rig.dims.forearm, REACH, handFrame(rig, h), h, his?.W)
+  const elbow = s.elbow.clone().sub(from)
+  // (ours then only has to bring the hand there)
+  if (his) { const { upper, fore } = armTo(S, s.wrist.clone().sub(his.W.applyQuaternion(s.hand)), elbow, rig.dims.upperArm, rig.dims.forearm); s.upper = upper; s.fore = fore }
   // (what it was told to be on, for scripts/dev/render3d-harness/drawn-hands.js)
   if (w && w.k > 0.98) (rig.root.userData.holds ??= {})[h] = { p: w.p, palm: w.palm, closed: !!w.closed, miss: s.miss, over: s.over }
   setIn(rig, B[`upperarm_${h}`], s.upper, 1)
   setIn(rig, B[`forearm_${h}`], s.fore, 1)
   setIn(rig, B[`hand_${h}`], s.hand, 1)
-  rig.posed(h)
+  rig.posed(h, elbow)
 }
 
 /** The body on his bones: over whatever the frame had posed. */
