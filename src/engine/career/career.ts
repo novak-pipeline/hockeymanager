@@ -17872,10 +17872,30 @@ export class Career {
    *  summer takeover never held one.) */
   private dropHeldDraftPicks(): void {
     // A save from before 2026-12-27 can hold an offer sheet's compensation pick twice (payOfferSheet): the copy was the
-    // GM's, so it stays and the rival's goes. A draft whose order is already set is left as it stands.
-    if (!this.offseason?.draft) {
-      const last = new Map(this.picks.map((p, i) => [`${p.year}|${p.round}|${p.originalTeamId as string}`, i]))
-      this.picks = this.picks.filter((p, i) => last.get(`${p.year}|${p.round}|${p.originalTeamId as string}`) === i)
+    // GM's, so it stays and the rival's goes. An order already set is closed up the same way, with the GM's plan for it, until
+    // the first name is called; after that it is left as it stands.
+    const drafting = this.offseason?.draft
+    if (!drafting || drafting.selections.length === 0) {
+      const key = (p: DraftPick): string => `${p.year}|${p.round}|${p.originalTeamId as string}`
+      const last = new Map(this.picks.map((p, i) => [key(p), i]))
+      this.picks = this.picks.filter((p, i) => last.get(key(p)) === i)
+      if (drafting && new Set(drafting.order.map(key)).size < drafting.order.length) {
+        const was = drafting.order
+        drafting.order = was.filter((p, i) => was.findIndex((q) => key(q) === key(p)) === i)
+        const slotNow = new Map(drafting.order.map((p, i) => [key(p), i + 1]))
+        const plan = this.preDraftPlan
+        if (plan?.byPick && plan.draftYear === drafting.year) {
+          const lines = new Map<number, { overall: number; targets: string[]; bpa: boolean }>()
+          for (const l of plan.byPick) {
+            const pick = was[l.overall - 1]
+            const overall = pick ? slotNow.get(key(pick))! : l.overall
+            const have = lines.get(overall)
+            if (have) have.targets = [...new Set([...have.targets, ...l.targets])]
+            else lines.set(overall, { ...l, overall })
+          }
+          plan.byPick = [...lines.values()]
+        }
+      }
     }
     const os = this.offseason
     if (this.phase !== 'offseason' || !os || os.stage === 'awards' || os.stage === 'draft') return
@@ -60419,6 +60439,7 @@ ${owner}`, {
     }))
     // A summer-takeover save from before 2026-12-14 still carries picks for the
     // draft that had already been held (phantom, tradable assets): drop them.
+    career.preDraftPlan = snapshot.preDraftPlan ? structuredClone(snapshot.preDraftPlan) : null
     career.dropHeldDraftPicks()
     career.offerSheets = snapshot.offerSheets ? snapshot.offerSheets.map((s) => ({ ...s })) : []
     career.waiverWire = snapshot.waiverWire ? snapshot.waiverWire.map((w) => ({ ...w })) : []
@@ -60588,7 +60609,6 @@ ${owner}`, {
     career.lastStaffMeeting = snapshot.lastStaffMeeting ?? null
     career.staffMemory = snapshot.staffMeetingMemory ? structuredClone(snapshot.staffMeetingMemory) : emptyStaffMemory()
     career.preDraftScene = (snapshot.preDraftScene as PreDraftScene | undefined) ?? null
-    career.preDraftPlan = snapshot.preDraftPlan ? structuredClone(snapshot.preDraftPlan) : null
     career.preDraftLines = snapshot.preDraftLines ? [...snapshot.preDraftLines] : []
     career.weekOverride = snapshot.theWeek?.override ? { ...snapshot.theWeek.override } : null
     career.weekDevLog = [...(snapshot.theWeek?.devLog ?? [])]

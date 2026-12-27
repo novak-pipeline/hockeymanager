@@ -64,6 +64,30 @@ describe('the lottery holds its result', () => {
     expect(mail.dateISO).toBe(pressed.news.find((n: any) => n.headline === mail.headline).dateISO)
   })
 
+  it('an old save with a pick twice in the order closes up on loading, with the GM\'s plan for it', () => {
+    const k = fork()
+    k.revealLottery()
+    const uid = k.userTeamId as string
+    const same = (p: any, q: any): boolean => p.year === q.year && p.round === q.round && p.originalTeamId === q.originalTeamId
+    const order = k.offseason.draft.order
+    const names = order.map((p: any) => `${p.round}|${p.originalTeamId}`)
+    const paid = order.find((p: any, i: number) => i > 0 && p.originalTeamId !== uid)
+    const at = order.indexOf(paid)
+    paid.ownerTeamId = uid
+    k.picks.find((p: any) => same(p, paid)).ownerTeamId = uid
+    order.splice(at + 1, 0, { ...paid })
+    k.picks.unshift({ ...paid, ownerTeamId: paid.originalTeamId })
+    k.preDraftPlan = { draftYear: year, locked: [], boosted: [], dnd: [], plan: 'bpa', delegated: false,
+      byPick: [{ overall: at + 1, targets: ['a'], bpa: false }, { overall: at + 2, targets: ['b'], bpa: false }, { overall: at + 9, targets: ['c'], bpa: true }] }
+    const loaded = Career.fromSnapshot(JSON.parse(JSON.stringify(k.exportSnapshot('t', new Date(0).toISOString())))) as any
+    const now = loaded.offseason.draft.order
+    expect(now.map((p: any) => `${p.round}|${p.originalTeamId}`)).toEqual(names)
+    expect(now.every((p: any, i: number) => p.overall === i + 1)).toBe(true)
+    expect(now[at].ownerTeamId).toBe(uid)
+    expect(loaded.picks.filter((p: any) => same(p, paid)).map((p: any) => p.ownerTeamId)).toEqual([uid])
+    expect(loaded.preDraftPlan.byPick).toEqual([{ overall: at + 1, targets: ['a', 'b'], bpa: false }, { overall: at + 8, targets: ['c'], bpa: true }])
+  })
+
   it('the winning pick is the club\'s that owns it', () => {
     const k = fork()
     const uid = k.userTeamId as string
