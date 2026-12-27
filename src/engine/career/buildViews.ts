@@ -735,6 +735,8 @@ export interface MindsetBuildCtx {
   getPlayerName: (id: string) => string | null
   /** True when the player is on the user's own roster. */
   isOwn: boolean
+  /** The fatigue of his club's lineup, in the playoffs only (condition.ts, isTired). */
+  lineupFatigue?: readonly number[]
 }
 
 /**
@@ -1024,6 +1026,7 @@ export function buildPlayerProfile(
       lockerRoom: mindsetCtx.lockerRoom,
       getPlayerName: mindsetCtx.getPlayerName,
       isOwn: mindsetCtx.isOwn,
+      ...(mindsetCtx.lineupFatigue ? { lineupFatigue: mindsetCtx.lineupFatigue } : {}),
       ...(fog ? { scouting: fog.scouting } : {}),
     }
     const built = buildMindset(p, mCtx)

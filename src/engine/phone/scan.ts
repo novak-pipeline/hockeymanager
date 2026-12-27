@@ -24,6 +24,8 @@ export interface PhoneMan {
   determined: boolean
   morale: number
   fatigue: number
+  /** Tired by the staff's rule (condition.ts, isTired); in the playoffs he must stand out. Absent = the level alone. */
+  worn?: boolean
   /** One of the club's best half-dozen. */
   top: boolean
   /** Games for this club, all seasons. */
@@ -172,7 +174,7 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   if (w.playing && w.run?.kind === 'L' && w.run.n >= 6) out.push({ story: 'ownLoss', threadId: 'owner', key: `ownloss:${w.run.from}`, f: { streak: num(w.run.n), from: w.run.from } })
   if (w.playing && w.run?.kind === 'W' && w.run.n >= 6) out.push({ story: 'ownWin', threadId: 'owner', key: `ownwin:${w.run.from}`, f: { streak: num(w.run.n), from: w.run.from } })
   if (w.playing) {
-    const beat = w.men.filter((m) => m.top && !m.hurt && !m.goalie && m.fatigue >= TIRED_AT && (m.load?.games ?? 0) >= TIRED_GAMES).sort((a, b) => b.fatigue - a.fatigue)[0]
+    const beat = w.men.filter((m) => m.top && !m.hurt && !m.goalie && m.fatigue >= TIRED_AT && m.worn !== false && (m.load?.games ?? 0) >= TIRED_GAMES).sort((a, b) => b.fatigue - a.fatigue)[0]
     const soon = w.next[0] && dayGap(t, w.next[0].date) <= 2
     if (beat && soon) out.push({ story: 'tired', threadId: 'coach', soon: true, f: manFacts(beat) })
   }
