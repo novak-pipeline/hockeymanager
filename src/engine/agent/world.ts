@@ -27,6 +27,8 @@ export interface Side {
   roles: Map<Body, string>
   /** The skater assigned to pressure the carrier (defending), if any. */
   presser: Body | null
+  /** SLOT_MAN: the man who holds the middle of his own end. */
+  slotMan?: Body | null
   /** Each skater's plan: role, job, mark (plans.ts). */
   plans: Map<Body, Plan>
   /** The side's shape state and sticky decisions (plans.ts). */
