@@ -10,6 +10,8 @@ const SHOTS: Record<OfficeShotName, OfficeShot> = {
   phone: shot([0.13, 1.2, -0.88], [0.59, 0.79, -1.55], 42),
   trophies: shot([-0.35, 1.62, 0.25], [3.4, 1.5, -0.05], 62),
   door: shot([0.55, 1.62, 0.2], [-3.5, 1.3, 0.35], 62),
+  board: shot([-1.3, 1.62, -1.6], [-3.5, 1.56, -1.62], 50),
+  tv: shot([-1.62, 1.42, 0.55], [-1.62, 1.4, 3], 48),
 }
 
 describe('office glides', () => {
