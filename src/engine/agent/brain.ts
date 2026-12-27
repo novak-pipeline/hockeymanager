@@ -360,6 +360,13 @@ export const SLOT_BACK = { on: true, backK: 0.5, lane: 0.3, carryLane: 0.4 }
 export const SLOT_STEP = { on: true, s: 0.9, ft: 6, k: 1.2, lane: 0.2, doorFt: 14, fwd: 0 }
 /** Where the step may go: (forward, across) in shares of `ft`. */
 const SLOT_STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [0.7, 0.7], [0.7, -0.7], [0.2, 1], [0.2, -1]]
+/**
+ * FAR_SHOT (Max, 2026-12-27: slot = shoot stays, the weak shots from distance pay for it; the NHL has 16.1 a team from 30-55 ft, we had 20).
+ * Two in three of ours from there came with a man on him or no lane. From `minFt` to `maxFt` of the net at even strength, with a man within
+ * `roomFt`, less than `lane` of the way open, or from `screenFt` with nobody of ours in front of the goalie, a shot is worth `k` of itself: he
+ * holds it, moves it or puts it deep (in the slot with room he still takes his step, and shoots with `stepLane` of the way open). A one-timer stays, and so does the point (beyond `maxFt`).
+ */
+export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 6, lane: 0.5, screenFt: 42, netFt: 14, k: 0.1, stepLane: 0.35 }
 /** The area a good look is had from (SLOT_LOOK), whatever is in the lane. */
 function slotArea(x: number, y: number, a: number): boolean {
   const q = fromNet(x, y, a)
@@ -2013,8 +2020,15 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // (the far post first: he is alone with the net open)
     for (const o of feeds) o.ev = Math.max(o.ev, top * (o.act.kind === 'pass' && o.act.at.x * a > WALL_FEED.doorX && o.act.at.y * c.y < 0 && Math.abs(o.act.at.y) < WALL_FEED.doorY ? WALL_FEED.doorK : WALL_FEED.k))
   }
+  // FAR_SHOT: from distance with a man on him, no lane or no screen, it is not thrown at the net
+  let weakFar = false
+  if (FAR_SHOT.on && adv > BLUE_X && !me.powerPlay && !opp.pulled && !me.pulled && !breakaway && !overdue && !(moment > 0) && dNetMe > FAR_SHOT.minFt && dNetMe < FAR_SHOT.maxFt) {
+    weakFar = myRoom < FAR_SHOT.roomFt || laneOpen(opps, c.x, c.y, a) < FAR_SHOT.lane ||
+      (dNetMe > FAR_SHOT.screenFt && !slotArea(c.x, c.y, a) && !me.skaters.some((b) => b !== c && Math.hypot(b.x - a * GOAL_X, b.y) < FAR_SHOT.netFt))
+    if (weakFar) for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= FAR_SHOT.k
+  }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
-  if (SLOT_LOOK.on && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
+  if (SLOT_LOOK.on && !weakFar && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
     const me0 = fromNet(c.x, c.y, a)
     const here = Math.max(dangerAt(opps, c.x, c.y, a), 0.01)
     const shot = opts.find((o) => o.act.kind === 'shoot')
@@ -2085,7 +2099,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     if (SLOT_STEP.on) for (const o of opts) if (o.act.kind !== 'shoot') top = Math.max(top, o.ev)
     if (step && top > 0) opts.push({ ev: top * SLOT_STEP.k, act: step.act })
     // (the power play may wait for its lane: PP_LANE)
-    if (top > 0 && (back > 0 || SLOT_STEP.on) && lane >= (SLOT_STEP.on ? SLOT_STEP.lane : SLOT_BACK.lane) && !me.powerPlay) {
+    // (FAR_SHOT: nor does he shoot from distance with a man on him; it still does not go back out)
+    if (top > 0 && !(weakFar && myRoom < FAR_SHOT.roomFt) && (back > 0 || SLOT_STEP.on) && lane >= (weakFar ? FAR_SHOT.stepLane : SLOT_STEP.on ? SLOT_STEP.lane : SLOT_BACK.lane) && !me.powerPlay) {
       const shot = opts.find((o) => o.act.kind === 'shoot')
       if (shot) shot.ev = Math.max(shot.ev, top)
       else opts.push({ ev: top, act: { kind: 'shoot' } })
