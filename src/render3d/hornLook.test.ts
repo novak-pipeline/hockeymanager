@@ -117,4 +117,32 @@ describe('the end of the game', () => {
     expect(mates.length).toBeGreaterThanOrEqual(2)
     expect(side === 'home' ? s.homeGoalie : s.awayGoalie).toEqual(side === 'home' ? end.homeGoalie : end.awayGoalie)
   })
+
+  it('the puck that ended the game stays in the net, and a loose one never goes through it', () => {
+    const last = timeline().sampleAt(horns[0]! - 0.02)!
+    const scorer = last.homeIds![0] as string
+    const N = { x: X(1), y: Z(1) }
+    const walk = (x: number, z: number, vx: number, vz: number, won?: Won): ((u: number) => { x: number; z: number }) => {
+      const at = { ...last, puck: { x: x / N.x, y: z / N.y } }
+      const w = hornWalk(at, { ...last, puck: { x: (x - vx * 0.25) / N.x, y: (z - vz * 0.25) / N.y } }, 0.25, won)
+      return (u) => { const p = w(u).puck; return { x: X(p.x), z: Z(p.y) } }
+    }
+    for (const end of [-1, 1]) for (const z of [-2.6, 0, 2.6]) for (const vz of [-30, 0, 30]) {
+      // (0.02 s short of the line, at the speed of the shot)
+      const w = walk(end * 87.4, z, end * 110, vz, { side: 'home', scorer })
+      for (let u = 0; u < 5; u += 1 / 60) {
+        const p = w(u)
+        expect(p.x * end).toBeLessThan(92.4)
+        expect(Math.abs(p.z)).toBeLessThan(3)
+        if (u > 0.4) expect(p.x * end).toBeGreaterThan(89)
+      }
+    }
+    for (const end of [-1, 1]) for (const [x, z, vx, vz] of [[80, 0, 40, 0], [80, 4, 38, -8], [91, 10, 0, -40], [97, 1, -40, 0]] as const) {
+      const w = walk(end * x, z, end * vx, vz)
+      for (let u = 0; u < 4; u += 1 / 60) {
+        const p = w(u)
+        expect(p.x * end > 89 && p.x * end < 92.4 && Math.abs(p.z) < 3).toBe(false)
+      }
+    }
+  })
 })

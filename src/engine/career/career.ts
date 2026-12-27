@@ -1259,6 +1259,7 @@ import {
   baselineInjuryChance,
 } from '@engine/league/condition'
 import { repairLines, coachSetLineup, coachAdjustedScore, canDress } from '@engine/league/lineup'
+import { reshapeUnits, standIn, type SpecialKind } from '@engine/league/specialUnits'
 import { FARM_RATING_BAR, FARM_TARGETS, renewFarmDepth, stockFarms } from '@engine/league/farmDepth'
 import { buildCoachProfile, profileToTactics, coachFit, nudgeProfileForDirection, specialTeamsEdges, SYSTEM_FAVORS, SYSTEM_META, type CoachSystemId } from '@engine/league/coachProfile'
 import {
@@ -5954,6 +5955,8 @@ export class Career {
         const inPp2 = pp2 ? pp2.findIndex((id) => (id as string) === pid) : -1
         if (pp2 && inPp2 >= 0) pp2[inPp2] = displaced
         pp1[vIdx] = player.id
+        // (the GM's own word: it is his board now)
+        if (this.gmBoard) this.gmBoard.powerPlayUnits = structuredClone(units)
         const vetName = this.data.players.get(displaced)?.name ?? 'The veteran'
         return { ok: true, message: `(${last} is on the first unit; ${vetName} drops ${inPp2 >= 0 ? 'to the second' : 'off it'}.)` }
       }
@@ -12791,24 +12794,21 @@ export class Career {
     // A man off the even-strength lines must also be off the special teams —
     // repairLines only rebuilds a unit that is illegal by health or roster, so
     // without this a scratch would still take a power-play shift.
-    const fixUnits = (units: PlayerId[][], score: (p: Player) => number): void => {
+    const fixUnits = (units: PlayerId[][], kind: SpecialKind): void => {
       for (const unit of units) {
         for (let i = 0; i < unit.length; i++) {
           const cur = unit[i]
           if (!cur || !scratched.has(cur as string)) continue
-          const inUnit = new Set(unit.map((x) => x as string))
-          const replacement = [...dressed]
-            .filter((id) => !inUnit.has(id) && !scratched.has(id))
-            .map((id) => this.data.players.get(id as PlayerId))
-            .filter((p): p is Player => !!p)
-            .sort((a, b) => score(b) - score(a))[0]
+          const men = [...dressed].filter((id) => !scratched.has(id)).map((id) => this.data.players.get(id as PlayerId)).filter((p): p is Player => !!p)
+          const mates = unit.filter((x) => x !== cur).map((x) => this.data.players.get(x)).filter((p): p is Player => !!p)
+          const replacement = standIn(kind, this.data.players.get(cur), mates, new Set(units.flat() as string[]), men)
           if (!replacement) continue
           unit[i] = replacement.id
         }
       }
     }
-    fixUnits(team.lines.powerPlayUnits, (p) => p.composites.scoring + p.composites.playmaking)
-    fixUnits(team.lines.penaltyKillUnits, (p) => p.composites.defensiveZone + p.composites.takeaway)
+    fixUnits(team.lines.powerPlayUnits, 'pp')
+    fixUnits(team.lines.penaltyKillUnits, 'pk')
 
     // A scratched starter hands the net to the other goalie.
     const [g1, g2] = team.lines.goalies
@@ -22495,7 +22495,27 @@ export class Career {
       if (there >= 0 && occupant) now[there]!.set(occupant)
       moved = true
     }
+    // ...and on his special teams, where a stand-in the GM never put there has his place.
+    const dressed = new Set<PlayerId>([...lines.forwards.flat(), ...lines.defensePairs.flat()])
+    for (const key of ['powerPlayUnits', 'penaltyKillUnits'] as const) {
+      const his = new Set(board[key].flat())
+      board[key].forEach((unit, u) => unit.forEach((id, i) => {
+        const at = lines[key][u]?.[i]
+        if (!at || at === id || his.has(at) || !healthy(id) || !dressed.has(id) || lines[key].some((x) => x.includes(id))) return
+        lines[key][u]![i] = id
+      }))
+    }
     if (moved) repairLines(team, this.data.players)
+  }
+
+  /** Saves from before 2026-12-27 carry units the game drew up by rating alone (three defencemen, no centre): built again once. */
+  private reshapeOldUnits(): void {
+    const men = (team: Team, lines: Lines): Player[] => {
+      const out = new Set<PlayerId>([...lines.forwards.flat(), ...lines.defensePairs.flat()])
+      return team.roster.filter((id) => out.has(id)).map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && p.position !== 'G' && canDress(p))
+    }
+    for (const team of this.data.teams.values()) if (team.lines?.forwards && team.lines.defensePairs) reshapeUnits(team.lines, men(team, team.lines), this.data.players)
+    for (const lines of [this.gmBoard, ...this.lineSetups.map((s) => s.lines)]) if (lines) reshapeUnits(lines, men(this.userTeam, lines), this.data.players)
   }
 
   setTactics(tactics: TeamTactics): void {
@@ -58266,6 +58286,7 @@ ${owner}`, {
       ...(this.lineSetups.length > 0 ? { lineSetups: structuredClone(this.lineSetups) } : {}),
       ...(this.gmBoard ? { gmBoard: structuredClone(this.gmBoard) } : {}),
       coachOwnsLines: this.coachOwnsLines,
+      unitsShaped: true,
       moodDesk: structuredClone(this.moodDesk),
       wireNeeds: structuredClone([...this.wireNeedMemo]),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
@@ -58896,6 +58917,7 @@ ${owner}`, {
     }
     // A save from before 2026-12-27 can hold a talk with a man already traded.
     career.closeDepartedTalks()
+    if (!snapshot.unitsShaped) career.reshapeOldUnits()
     return career
   }
 
