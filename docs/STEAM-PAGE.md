@@ -133,13 +133,13 @@ Sizes read on Valve's public pages 2026-12-27 (`/doc/store/assets`, `/standard`,
 | Asset | Size | Needed | Rules that matter | Draft |
 |---|---|---|---|---|
 | Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | done |
-| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | done |
+| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | first version, the Cup's rim is cut off |
 | Main capsule | 1232×706 | yes | as the header | done |
 | Vertical capsule | 748×896 | yes | as the header | done |
 | Page background | 1438×810 | no | quiet; Steam tints it | done |
-| Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 6 picked, more in reserve |
-| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | v1, silent |
-| Trailer thumbnail | 1920×1080 frame of the video | no | no words | done |
+| Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 6 picked, 6 in reserve; some to be taken again |
+| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | not cut yet |
+| Trailer thumbnail | 1920×1080 frame of the video | no | no words | not made yet |
 | Library capsule | 600×900 | yes, before release | name, no other words | done |
 | Library header | 920×430 | yes, before release | as the header | done |
 | Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | done |
@@ -147,12 +147,12 @@ Sizes read on Valve's public pages 2026-12-27 (`/doc/store/assets`, `/standard`,
 | Shortcut icon | 256×256 ICO or PNG | yes | | done |
 | App icon | 184×184 JPG | yes | | done |
 
-All art is composed from the game's own pictures and type, by script, on this PC. No image generator touched it, and the
+All art is composed from the game's own pictures and type, by script (`scripts/release/store/`), on this PC. No image generator touched it, and the
 bought player model never left the machine. The capsules show a sweater and crest from the shipped fictional league.
 
 ## Trailer
 
-`build/steam-store/trailer/`. It has no sound. **A cleared music track is still needed.** Valve wants AAC audio, so the
+Not cut yet. It goes in `build/steam-store/trailer/` and will have no sound. **A cleared music track is still needed.** Valve wants AAC audio, so the
 final file is made again once there is one.
 
 ## Where each feature line was checked (2026-12-27)
