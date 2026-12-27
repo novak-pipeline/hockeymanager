@@ -57,8 +57,6 @@ export const STALE: Record<string, Rule> = {
   poOwn: (f, w) => over(!!w.series && w.series.opp !== f.opp && w.series.us + w.series.them > 0),
   how: never,
   down: (f, w) => { const m = man(f, w); return over(!m || !m.hurt) },
-  neph: mine,
-  favGone: (f, w) => over(w.own(pid(f))),
   old: (f, w) => over(!w.whereIs(pid(f))?.retired),
 }
 

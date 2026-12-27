@@ -359,27 +359,6 @@ export const DOWN_RE_NEXT = P('down.re.next', 'I\'ll say exactly that in the roo
 export const DOWN_RE_MARKET = P('down.re.market', 'On it. The trade desk is open on my side.', 'I\'ll have names tomorrow. They won\'t be cheap.', 'Ok. Everybody knows we\'re short, so expect prices.')
 export const DOWN_RE_HIM = P('down.re.him', 'I\'m with him now. He says thanks.', 'Good. I\'ll go by after practice.', 'He\'ll like that. So will the others.')
 
-/* ═════════════ home ═════════════ */
-
-export const NEPH_OPEN = P('neph.open',
-  'did you see {last}?? {Line}!!',
-  '{last} is the best player on your team. {Line}. I\'m just saying',
-  'I told everyone at school {last} would do that. {Line}!!!',
-  'can you tell {last} my name. he had {line}',
-)
-export const NEPH_ME_SIGN = P('neph.me.sign', 'He\'s signing a stick for you as we speak.', 'I told him about you. There is a puck in the mail.', 'Come to a game. I\'ll show you his stall.')
-export const NEPH_ME_SCHOOL = P('neph.me.school', 'I saw it! Now do your homework.', 'Yes. Bed. It\'s late.', 'He practises every day. Do you?')
-export const NEPH_ME_BUSY = P('neph.me.busy', 'At work, talk later.', 'Busy. Say hi to everyone.', 'Yes. Good game.')
-export const NEPH_RE_SIGN = P('neph.re.sign', 'WHAT', 'you\'re the best ever', 'no way no way no way', 'I\'m never washing it')
-export const NEPH_RE_SCHOOL = P('neph.re.school', 'boring', 'ok fine', 'you sound like my teacher')
-export const NEPH_RE_BUSY = P('neph.re.busy', 'ok', 'k', 'you\'re always busy')
-export const FAVGONE_OPEN = P('favgone.open', 'you traded {last}', 'why did you trade {last}. he was MY player', 'I know it\'s your job but why {last}', 'I have his sweater. what do I do with it now')
-export const FAVGONE_ME_TRUE = P('favgone.me.true', 'I know. I\'m sorry. We needed something else, and I had to choose.', 'It was hard for me too. Sometimes a trade helps the team and still hurts.', 'You can keep liking him. I still do.')
-export const FAVGONE_ME_NEW = P('favgone.me.new', 'Wait until you see {newFav}. I\'ll get you his sweater.', 'Give {newFav} a chance. Trust me.', 'I think {newFav} is your next one.')
-export const FAVGONE_ME_BIZ = P('favgone.me.biz', 'That\'s hockey, buddy.', 'It\'s a business.', 'You\'ll understand when you\'re older.')
-export const FAVGONE_RE_TRUE = P('favgone.re.true', 'ok. can I still wear it', 'ok. thank you for telling me', 'I hope he scores but not against us')
-export const FAVGONE_RE_NEW = P('favgone.re.new', '{newFav} is ok I guess', 'can he sign it', 'fine. but if you trade him too I\'m done')
-export const FAVGONE_RE_BIZ = P('favgone.re.biz', 'I hate business', 'ok', 'you say that every time')
 /* ═════════════ the old friend ═════════════ */
 
 export const OLD_OPEN = P('old.open',

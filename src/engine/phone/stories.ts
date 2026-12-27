@@ -195,16 +195,6 @@ export const STORIES: Story[] = [
   ] } } },
 
   /* ── home ── */
-  { id: 'neph', medium: 'text', weight: 'home', lapse: 5, every: 45, everyMan: 45, steps: { start: { say: [{ pool: L.NEPH_OPEN }], options: [
-    { id: 'sign', tone: 'warm', say: L.NEPH_ME_SIGN, reply: L.NEPH_RE_SIGN, fx: (f) => [{ k: 'family', d: 8 }, { k: 'morale', playerId: id(f), d: 1 }] },
-    { id: 'school', tone: 'joke', say: L.NEPH_ME_SCHOOL, reply: L.NEPH_RE_SCHOOL, fx: () => [{ k: 'family', d: 3 }] },
-    { id: 'busy', tone: 'cold', say: L.NEPH_ME_BUSY, reply: L.NEPH_RE_BUSY, fx: () => [{ k: 'family', d: -4 }] },
-  ] } } },
-  { id: 'favGone', medium: 'text', weight: 'home', lapse: 6, every: 0, everyMan: 0, steps: { start: { say: [{ pool: L.FAVGONE_OPEN }], options: [
-    { id: 'true', tone: 'warm', say: L.FAVGONE_ME_TRUE, reply: L.FAVGONE_RE_TRUE, fx: () => [{ k: 'family', d: 6 }] },
-    { id: 'new', tone: 'joke', say: L.FAVGONE_ME_NEW, reply: L.FAVGONE_RE_NEW, when: (f) => !!f.newFav, fx: () => [{ k: 'family', d: 4 }] },
-    { id: 'biz', tone: 'cold', say: L.FAVGONE_ME_BIZ, reply: L.FAVGONE_RE_BIZ, fx: () => [{ k: 'family', d: -6 }] },
-  ] } } },
   { id: 'old', medium: 'text', weight: 'home', lapse: 8, every: 60, everyMan: 120, steps: { start: { say: [{ pool: L.OLD_OPEN }], options: [
     { id: 'come', tone: 'warm', say: L.OLD_ME_COME, reply: L.OLD_RE_COME, fx: (f) => [{ k: 'room', d: 1 }, { k: 'friendsOf', playerId: id(f), d: 2 }] },
     { id: 'joke', tone: 'joke', say: L.OLD_ME_JOKE, reply: L.OLD_RE_JOKE, fx: (f) => [{ k: 'friendsOf', playerId: id(f), d: 1 }] },
