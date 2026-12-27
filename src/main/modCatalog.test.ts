@@ -30,7 +30,7 @@ const manifest = (id: string, over: Record<string, unknown> = {}): string =>
 const db = (name = 'Fixture League'): string => JSON.stringify({
   formatVersion: 1, meta: { name, author: 'Fixture', season: '1987-88' },
   conferences: [{ name: 'East', divisions: [{ name: 'A', teams: [
-    { externalId: 'fx-1', city: 'Northport', nickname: 'Gulls', abbreviation: 'NPG', primary: '#3B2A5E', secondary: '#222222', players: [], affiliate: { externalId: 'fx-1a', primary: '#333333', secondary: '#444444' } },
+    { externalId: 'fx-1', city: 'Northport', nickname: 'Gulls', abbreviation: 'NPG', primary: '#111111', secondary: '#222222', players: [], affiliate: { externalId: 'fx-1a', primary: '#333333', secondary: '#444444' } },
     { externalId: 'fx-2', city: 'Southgate', nickname: 'Owls', abbreviation: 'SGO', primary: '#555555', secondary: '#666666', players: [] },
   ] }] }],
 })
