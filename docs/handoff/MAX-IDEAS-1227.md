@@ -10,13 +10,13 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
   (the mail: "The board has extended your contract: 3 more years at $2.3 million a season. Your clauses carry over.")
 - [x] C1 (in the base) "Card value shouldn't go down if a player declines over time" (Crosby 2028-29 Silver Holo: 69, was 230 the day it was printed).
   "especially if they had a great career, it should be based on their career (how much they won, points)"
-- [ ] S1 "stick glitch sometimes detaches / floats during faceoffs"
-- [ ] H1 "Hall of fame, history, actual historical stats from this database, information, and the bio writing all needs work"
+- [x] (in the base) S1 "stick glitch sometimes detaches / floats during faceoffs"
+- [x] (in the base) H1 "Hall of fame, history, actual historical stats from this database, information, and the bio writing all needs work"
 
 ## Money and people
 - [x] (in the base) L4 "if a team wins a cup players will expect a bit more money (within reason) next contract. winning should raise players market value a bit"
 - [x] (in the base) L5 "player that plans on retiring reach out to you first, with option to give them a job but its not guaranteed they will want one in retirement"
-- [ ] T1 "phone call / texting revamp"
+- [x] (in the base) T1 "phone call / texting revamp": docs/PHONE.md; one season measured on the save copy and on the fictional league
 
 ## Playoffs and the Cup
 - [x] (in the base) P1 "playoff polish / special things, ceremony, handshakes after a series (even if only viewing key moments)"
@@ -36,10 +36,10 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
 
 ## Ways to play
 - [ ] M1 "custom jersey mods"
-- [ ] M2 "a mode where you fantasy draft players from your data base"
-- [ ] M3 "a mode where it changes league rules so there's relegation and promotion to higher or lower leages like football manager (maybe even option
+- [x] (in the base) M2 "a mode where you fantasy draft players from your data base"
+- [ ] (first version in the base, off unless chosen; gaps being closed) M3 "a mode where it changes league rules so there's relegation and promotion to higher or lower leages like football manager (maybe even option
   to buy / sell players but that might be too much)". Buying and selling: only an idea so far, a design note, not built.
-- [ ] M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
+- [x] (in the base) M4 "option to change league rules" (part of it exists: the league rules editor; say what is missing)
 - [ ] M5 "any other things players may want to do": suggestions for Max to pick from, not built.
 
 ## State at 06:25, 27 December
@@ -50,6 +50,11 @@ is in the team base and measured. A thing Max reported as wrong goes before a ne
   a17ed569 lurches · adfe3476 stick-foul cost (98b32b1a, waits for its last tests; check that its test's line for slashes is fair) · a40b5bad offsides and slot (last 60 games).
 - NEXT: O1 office · M1 jerseys with O3 classic look · O2 sounds. The 5-hour usage was at 79 % at 06:22 (new window 07:20): start nothing new before that.
 - Asked Max (their save): the doubled first-round pick, keep or remove; reopen the GM's contract talk or leave it. Also: is 782 right for a legend's Silver Holo; the pace of sets.
+- T1 phone in the base (30309af4). M1 + O3 started 07:35 (ac9a6329). M3 gaps: a33444c2. Skating round 13: a17ed569. Fouls merged (950b0c9c).
+- **08:02: d5e28916 is in Max's normal game** (backup K:/hockey-saves-backup/2026-12-27-before-morning-update; smoke run no errors). The banner-night guard (2095d1f7) follows it into the game; its crash's cause is still unknown, ten runs going.
+- The second full set runs on 63e93fc6 (adds phone, history, modes, attack, fouls, lurches, the stick at the draw).
+- H1 in the base (252a5bf9). O1 office started 07:20 (a6220fec). The suite on d5e28916 fails three beatGateAudit tests: the test's walker did not know the board's offer; fixed in 34a1f9a8 (9 passed), so they do not hold d5e28916 back.
+- Asked Max: add the 2025-26 season to the mod database (about 1,300 public NHL pages; back up database.json; patch the save on a copy first).
 - Small: the lottery's order list cuts off "from ..." in rows 2 to 9; the yearly recap names no lottery winner when the pick was traded; playoff nights spread (about four series a night).
 
 ## Card ideas for Max to pick from (C4, not built)

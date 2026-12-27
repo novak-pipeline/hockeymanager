@@ -310,7 +310,12 @@ export type WorkerRequestBody =
       /** First-season mentor (docs/MENTOR.md): the GM's choice at signing. Absent = off. */
       mentor?: boolean
       /** Custom league rules chosen for this career (src/data/careerRules.ts). Absent = the real ones. Additive. */
-      rules?: import('@data/careerRules').CareerRules }
+      rules?: import('@data/careerRules').CareerRules
+      /** Take the clubs as the finished fantasy draft left them (fantasyStart first). Additive. */
+      fantasy?: boolean }
+  /** Open a fantasy draft on the league just built: every man in one pool, the GM's club as named. Additive. */
+  | { type: 'fantasyStart'; teamId: string; settings: import('@engine/league/fantasyDraft').FantasySettings; rules?: import('@data/careerRules').CareerRules }
+  | { type: 'fantasyAct'; act: import('@engine/league/fantasyDraft').FantasyAct }
   /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
   | { type: 'leagueDatabase'; seed: number }
   /** The open career's own league rules, or null when it plays the real ones. Additive. */
@@ -575,6 +580,15 @@ export type WorkerRequestBody =
   /** The assistant GM shops one of the GM's men round the league. Additive. */
   | { type: 'shopAround'; playerId: string }
   | { type: 'getTradeTexts'; teamId: string }
+  // The phone (docs/PHONE.md): threads, one conversation, the phone book, and what you do on it.
+  | { type: 'getPhone' }
+  | { type: 'getPhoneThread'; threadId: string }
+  | { type: 'getPhoneBook' }
+  | { type: 'phoneAnswer'; talkId: string; optionId: string }
+  | { type: 'phoneStart'; threadId: string; story: string }
+  | { type: 'phoneCall'; talkId: string; act: 'take' | 'letGo' }
+  | { type: 'phoneRead'; threadId: string }
+  | { type: 'setPhoneRules'; reach: 'all' | 'work' | 'urgent'; agmTakesCalls: boolean }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }
   /** Playtest A6: the one-click escape from the trade-offer gate — the AGM
@@ -855,6 +869,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'pong'; at: number }
   | { type: 'version'; engine: string }
   | { type: 'teamList'; teams: TeamInfo[] }
+  /** The fantasy draft as it stands; `refused` when the last act could not be done. Additive. */
+  | { type: 'fantasyDraft'; draft: import('@engine/league/fantasyDraft').FantasyDraftView; refused?: import('@engine/league/fantasyDraft').FantasyRefusal }
   | { type: 'careerRules'; rules: import('@data/careerRules').CareerRules | null }
   | { type: 'leagueDatabase'; db: import('@data/modSchema').ModDatabase }
   /** Legacy v1 view — kept while the old hub still exists. */
@@ -978,6 +994,9 @@ export type WorkerResponse = { id: number } & (
   /** Result of shopping a player: how many offers came in + a summary line. */
   | { type: 'shopResult'; count: number; message: string }
   | { type: 'tradeTexts'; thread: TradeTextThreadView }
+  | { type: 'phone'; phone: import('@engine/phone/view').PhoneView }
+  | { type: 'phoneThread'; thread: import('@engine/phone/view').PhoneConversation | null }
+  | { type: 'phoneBook'; book: import('@engine/phone/view').PhoneBookRow[] }
   /** A free agent's agent's read on the market (may deflect). */
   | { type: 'agentRead'; text: string }
   /** Result of tabling a standing offer to a free agent. */

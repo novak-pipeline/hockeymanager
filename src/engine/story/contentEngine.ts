@@ -13,6 +13,7 @@
 import type { Rng } from '@engine/shared/rng'
 import { localizeSlots, localizeVariant, translatedLanguageOf } from './l10n/localize'
 import { expandPlurals } from './l10n/grammar'
+import { falseRuleTalk } from '@engine/league/customRules'
 
 /* ────────────────────────────── model ────────────────────────────── */
 
@@ -63,6 +64,7 @@ function condMatches(key: string, want: string | number | boolean, ctx: ContentC
 }
 
 export function isEligible(v: ContentVariant, ctx: ContentCtx): boolean {
+  if (falseRuleTalk(v.text) || (v.text2 !== undefined && falseRuleTalk(v.text2))) return false
   if (!v.conditions) return true
   return Object.entries(v.conditions).every(([k, want]) => condMatches(k, want, ctx))
 }

@@ -26,6 +26,7 @@ import { ratedOverall } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
 import { askTerms, ownClubAsk, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
 import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
+import { clausesAllowed } from './customRules'
 import { entryLevelAsk, type ProspectStance } from './entryLevel'
 import { elcOpeningLine, elcRoundLine, type OfferBand, type ValueKey } from './contractProse'
 
@@ -154,7 +155,7 @@ export function priorityWeights(player: Player): PriorityWeights {
     0.35 + (player.age >= 29 ? 0.35 : player.age >= 26 ? 0.15 : 0) - (p.determination - 10.5) / 19 * 0.3
   const loyalty = 0.2 + (p.loyalty - 10.5) / 19 * 0.7
   // Trade protection: veterans and families want roots.
-  const clauses = player.age >= 27 ? 0.25 + (p.loyalty - 10.5) / 19 * 0.3 : 0.08
+  const clauses = !clausesAllowed() ? 0 : player.age >= 27 ? 0.25 + (p.loyalty - 10.5) / 19 * 0.3 : 0.08
   const sum = money + term + loyalty + clauses
   return { money: money / sum, term: term / sum, loyalty: loyalty / sum, clauses: clauses / sum }
 }

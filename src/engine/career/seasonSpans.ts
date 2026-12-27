@@ -14,6 +14,7 @@
  */
 import { dayToDateISO } from './views'
 import type { CalendarSpan } from './views'
+import { deadlineShare } from '@engine/league/customRules'
 import { LEAGUE_RULES, ruleMonthDay } from '@data/leagueRules'
 
 /** A month/day moved by `n` days (a non-leap reference year: summer dates never touch Feb 29). */
@@ -49,9 +50,9 @@ export function summerBeatDateISO(year: number, beat: number, finalISO?: string)
   const day = after > usual ? after : usual
   return day > eve ? eve : day
 }
-/** The trade deadline's match day: the rules edition's share of the way to the last match day. */
+/** The trade deadline's match day: the rules edition's share of the way to the last match day, or the career's own. */
 export function tradeDeadlineDay(lastMatchDay: number): number {
-  return Math.floor(lastMatchDay * LEAGUE_RULES.tradeDeadlineShare)
+  return Math.floor(lastMatchDay * (deadlineShare() ?? LEAGUE_RULES.tradeDeadlineShare))
 }
 
 /* ───────────────────────── the summer clock ───────────────────────── */

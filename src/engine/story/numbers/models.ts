@@ -5,6 +5,7 @@
  * written down in the design document; a model that turned out to be noise is not here.
  */
 import type { NClub, NMan, NRow, NTrade, NumbersFacts, NVersion } from './types'
+import { pointsPerGame } from '@engine/league/customRules'
 
 const sum = <T>(xs: readonly T[], f: (x: T) => number): number => xs.reduce((s, x) => s + f(x), 0)
 export const round = (n: number, d = 0): number => Math.round(n * 10 ** d) / 10 ** d
@@ -140,7 +141,7 @@ export function lineFit(xs: Array<[number, number]>): [a: number, b: number] {
 export function clubReads(f: Pick<NumbersFacts, 'clubs'>, minGames = 15): ClubRead[] {
   const cs = f.clubs.filter((c) => c.gp >= minGames && c.xgf + c.xga > 0)
   if (cs.length < 8) return []
-  const base = cs.map((club) => ({ club, ptsPct: club.pts / (2 * club.gp), share: club.gf / Math.max(1, club.gf + club.ga), xShare: club.xgf / (club.xgf + club.xga) }))
+  const base = cs.map((club) => ({ club, ptsPct: club.pts / (pointsPerGame() * club.gp), share: club.gf / Math.max(1, club.gf + club.ga), xShare: club.xgf / (club.xgf + club.xga) }))
     // Half goals, half chances: inside the sim that mix sees the next half season better than either alone.
     .map((r) => ({ ...r, play: (r.share + r.xShare) / 2 }))
   const [a, b] = lineFit(base.map((r) => [r.play, r.ptsPct]))
@@ -148,7 +149,7 @@ export function clubReads(f: Pick<NumbersFacts, 'clubs'>, minGames = 15): ClubRe
   const table = rankBy((r) => r.ptsPct); const play = rankBy((r) => r.play)
   return base.map((r) => {
     const fair = a + b * r.play
-    return { ...r, fair, gapPts: (r.ptsPct - fair) * 2 * r.club.gp, tableRank: table.get(r.club.id)!, playRank: play.get(r.club.id)! }
+    return { ...r, fair, gapPts: (r.ptsPct - fair) * pointsPerGame() * r.club.gp, tableRank: table.get(r.club.id)!, playRank: play.get(r.club.id)! }
   })
 }
 

@@ -18,6 +18,7 @@
 import type { StaffMember } from '@engine/league/staff'
 import { markUsed, type ContentUse } from '@engine/story/contentEngine'
 import { possessive, REGULAR_SEASON_TALK } from '@engine/story/prose'
+import { falsePointsTalk } from '@engine/league/customRules'
 
 /* ─────────────────────────── public API ─────────────────────────── */
 
@@ -82,7 +83,7 @@ export function coachQuote(
 ): string {
   const demeanor = coach.demeanor ?? 'calm'
   const pool = QUOTE_POOL[situation][demeanor]
-  const skip = facts.playoff ? (i: number): boolean => REGULAR_SEASON_TALK.test(pool[i]!) : undefined
+  const skip = (i: number): boolean => (facts.playoff ? REGULAR_SEASON_TALK.test(pool[i]!) : falsePointsTalk(pool[i]!))
   const idx = firstAllowed(stableIndex(seed, situation, pool.length), pool.length, skip)
   if (!noRepeat) return fillTemplate(pool[idx]!, facts)
   const chosen = rotate(idx, pool.length, (i) => quoteVariantId(situation, demeanor, i), noRepeat, skip)
@@ -226,7 +227,7 @@ export function coachHeadline(
   const bySituation = HEADLINE_POOL[situation]
   const pool = Array.isArray(bySituation) ? bySituation : bySituation[demeanor]
   const key = Array.isArray(bySituation) ? 'any' : demeanor
-  const skip = facts.playoff ? (i: number): boolean => REGULAR_SEASON_TALK.test(pool[i]!) : undefined
+  const skip = (i: number): boolean => (facts.playoff ? REGULAR_SEASON_TALK.test(pool[i]!) : falsePointsTalk(pool[i]!))
   const idx = firstAllowed(stableIndex(seed ^ 0x51ed, situation, pool.length), pool.length, skip)
   if (!noRepeat) return fillTemplate(pool[idx]!, facts)
   const chosen = rotate(idx, pool.length, (i) => `hl.${situation}.${key}.${i}`, noRepeat, skip)

@@ -46,6 +46,8 @@ export interface TeamDescriptor {
   strength: number
   /** Where this team finished last season (1 = best). Absent for expansion/unknown. */
   lastYearRank?: number
+  /** 1 = Division Two under promotion and relegation: it can't be picked above a Division One club. */
+  tier?: number
 }
 
 /** A news item seed returned by this module. The career layer stamps id/day/year/read. */
@@ -143,7 +145,7 @@ export function buildPreseasonOdds(args: {
   }))
 
   // Sort descending: highest score = rank 1.
-  scored.sort((a, b) => b.score - a.score)
+  scored.sort((a, b) => (a.tier ?? 0) - (b.tier ?? 0) || b.score - a.score)
 
   // Assign ranks and blurbs.
   const preseason = scored.map((t, i) => {

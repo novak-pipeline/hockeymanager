@@ -202,7 +202,7 @@ export function PlayoffsScreen(): JSX.Element {
 function StakesChip(props: { label: string }): JSX.Element | null {
   const { label } = props
   if (!label) return null
-  const loud = /Game 7|close it out/.test(label)
+  const loud = /Game 7|deciding game|close it out/.test(label)
   return <span className={`chip ${loud ? 'chip-danger' : 'chip-info'}`} data-testid="series-stakes">{label}</span>
 }
 
@@ -367,7 +367,7 @@ function SeriesBox(props: { id: string; slot: Slot; userTeamId: string; winsNeed
   const mine = sides.some((x) => x?.teamId === userTeamId)
   const hot = !!winner && winner.teamId === userTeamId
   const games = s?.games.length ?? 0
-  const decider = s && !s.finished && /Game 7|close it out/.test(s.stakesLabel ?? '')
+  const decider = s && !s.finished && /Game 7|deciding game|close it out/.test(s.stakesLabel ?? '')
   const cls = ['po-box', big ? 'po-box-big' : '', mine ? 'has-user' : '', open ? 'is-open' : '', s ? '' : 'is-tbd'].filter(Boolean).join(' ')
   const body = (
     <>
@@ -397,7 +397,7 @@ function SeriesBox(props: { id: string; slot: Slot; userTeamId: string; winsNeed
       {s && games > 0 && (
         <div className="po-foot">
           <span>{s.seriesLine ?? s.statusLabel}</span>
-          {decider && <span className="chip chip-danger po-foot-chip">{(s.stakesLabel ?? '').startsWith('Game 7') ? 'G7' : 'Close-out'}</span>}
+          {decider && <span className="chip chip-danger po-foot-chip">{(s.stakesLabel ?? '').startsWith('Game 7') ? 'G7' : (s.stakesLabel ?? '').endsWith('deciding game') ? 'Decider' : 'Close-out'}</span>}
         </div>
       )}
     </>

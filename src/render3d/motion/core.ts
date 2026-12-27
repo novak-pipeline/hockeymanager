@@ -80,6 +80,8 @@ export const CORE = {
   /** ...and he only gets up while his legs are easy: from the first effort (0..1, slowly followed) less, at the second not at all. */
   gearEasy: [0.35, 0.75],
   gearFt: [1, 4],
+  /** Of the bend of his back in a take and in a pass: this much is his own, the rest the pose's (swingRig.ts atOwnLean). */
+  passLean: 0.8,
   /** An upright man carries himself upright while he is at ease. With the play on him this share of it is left; this slowly (half-life, s), between these postures. */
   carriage: [0.2, 0.8, 0.2, 0.6],
   /** How far his back goes down into each push (rad), and by when in the push it is up again (0..1 of the stride). */
@@ -329,11 +331,11 @@ export class SkatingCore {
     return { support: down.length === 1 ? down[0]! : 'both', push: pushing, need: s.need[0], move }
   }
 
-  /** How hard he digs in to stop (0..1), and the beat of his stride for the hands (-1..1, + = the blade-side leg out). */
+  /** How hard he digs in to stop (0..1), and the beat of his stride for the hands (-1..1, + = the blade-side leg out), now or `ahead` s on: the hands lead the skate. That comes in with the push (a push is not known before it starts). */
   brake(rig: AthleteRig): number { return this.men.get(rig)?.stop[0] ?? 0 }
-  beat(rig: AthleteRig): number {
+  beat(rig: AthleteRig, ahead = 0): number {
     const s = this.men.get(rig)
-    return s ? SIDES.reduce((a, h) => a + (s.legs[h].u >= 0 ? sideOf(h) * s.legs[h].amp * (track(pushOf(s, s.legs[h].kind).twist, s.legs[h].u) / 0.36) : 0), 0) : 0
+    return s ? SIDES.reduce((a, h) => a + (s.legs[h].u >= 0 ? sideOf(h) * s.legs[h].amp * (track(pushOf(s, s.legs[h].kind).twist, Math.min(1, s.legs[h].u + (ahead * Math.min(1, s.legs[h].u / 0.15)) / s.legs[h].secs)) / 0.36) : 0), 0) : 0
   }
   /** Where his hips are off his spot (ft, authored frame): the settled hold hangs from them. */
   readonly hipAt = V()

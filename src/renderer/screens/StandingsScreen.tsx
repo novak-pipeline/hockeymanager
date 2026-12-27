@@ -137,7 +137,7 @@ function StandingsBody(props: {
           )}
           {data.conferences[confIdx] && (
             <Panel title={data.conferences[confIdx].name}>
-              <StandingsTable rows={data.conferences[confIdx].rows} playoffLine={4} />
+              <StandingsTable rows={data.conferences[confIdx].rows} playoffLine={4} {...(data.conferences[confIdx].lines ? { lines: data.conferences[confIdx].lines } : {})} />
             </Panel>
           )}
         </div>
@@ -188,8 +188,11 @@ function StandingsBody(props: {
 function StandingsTable(props: {
   rows: StandingRowView[]
   playoffLine: number | null
+  /** Promotion and relegation: these lines in place of the one above. */
+  lines?: Array<{ after: number; is: 'up' | 'playoffs' | 'down' }>
 }): JSX.Element {
-  const { rows, playoffLine } = props
+  const { rows } = props
+  const lines = props.lines ?? (props.playoffLine === null ? [] : [{ after: props.playoffLine, is: 'playoffs' as const }])
   const nav = useNav()
   const userTeamId = useUserTeamId()
   const client = useClient()
@@ -222,18 +225,18 @@ function StandingsTable(props: {
         <tbody>
           {sorted.map((row, i) => (
             <Fragment key={row.teamId}>
-              {playoffLine !== null && inStandingsOrder && i === playoffLine && (
-                <tr style={{ pointerEvents: 'none' }}>
+              {inStandingsOrder && lines.filter((l) => l.after === i).map((l) => (
+                <tr key={l.is} style={{ pointerEvents: 'none' }}>
                   <td
                     colSpan={12}
                     style={{
                       padding: 0,
-                      borderTop: '2px solid var(--accent)',
+                      borderTop: `2px solid var(--${l.is === 'up' ? 'good' : l.is === 'down' ? 'bad' : 'accent'})`,
                       lineHeight: 0,
                     }}
                   />
                 </tr>
-              )}
+              ))}
               <tr className={row.teamId === userTeamId ? 'is-user' : undefined}>
                 <td className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{row.rank}</td>
                 <td>

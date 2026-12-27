@@ -263,7 +263,7 @@ export function detectStreakOutlier(ctx: SalienceCtx): SalienceCandidate[] {
       ? pickLine(`streakw-${teamId}-${ctx.year}-${band}`, [
           `The ${t.name} have won ${len} straight. ${len >= 10 ? 'Nobody has beaten them in weeks.' : 'A run like that moves a club up the table in a hurry.'}`,
           `${len} wins in a row for the ${t.name}. ${len >= 10 ? 'The next club to beat them will be on every highlight show.' : 'Nobody wants to see them on the schedule this week.'}`,
-          `That is ${len} straight wins for the ${t.name}: ${len * 2} points, none dropped. ${len >= 10 ? 'Most clubs go a whole season without a run that long.' : 'Those points count the same in April.'}`,
+          `That is ${len} straight wins for the ${t.name}: none dropped. ${len >= 10 ? 'Most clubs go a whole season without a run that long.' : 'Those points count the same in April.'}`,
         ])
       : pickLine(`streakl-${teamId}-${ctx.year}-${band}`, [
           `That is ${len} losses in a row for the ${t.name}. ${len >= 10 ? 'Coaches get fired over runs like this.' : 'The coach will be asked about it every day until they win one.'}`,

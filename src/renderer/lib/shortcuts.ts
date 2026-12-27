@@ -45,6 +45,7 @@ export const GLOBAL_SHORTCUTS: readonly Shortcut[] = [
   { keys: 'O', key: 'o', label: 'keys.office', action: { kind: 'builtin' } },
   { keys: 'H', key: 'h', label: 'keys.goHome', action: { kind: 'go', screen: 'dashboard' } },
   { keys: 'I', key: 'i', label: 'keys.goInbox', action: { kind: 'go', screen: 'inbox' } },
+  { keys: 'P', key: 'p', label: 'keys.goPhone', action: { kind: 'go', screen: 'phone' } },
   { keys: 'R', key: 'r', label: 'keys.goRoster', action: { kind: 'go', screen: 'squad' } },
   { keys: 'T', key: 't', label: 'keys.goTactics', action: { kind: 'go', screen: 'tactics' } },
   { keys: 'C', key: 'c', label: 'keys.goCalendar', action: { kind: 'go', screen: 'calendar' } },

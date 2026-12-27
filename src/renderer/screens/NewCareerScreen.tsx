@@ -41,6 +41,8 @@ export function NewCareerScreen(props: {
   /** The league rules chosen so far ({} = the real ones), and the way to change them. */
   rules?: CareerRules
   onRules?: () => void
+  /** The career will open with a fantasy draft. */
+  fantasy?: boolean
 }): JSX.Element {
   const [showSeed, setShowSeed] = useState(false)
   const ruleCount = Object.keys(props.rules ?? {}).length
@@ -169,7 +171,7 @@ export function NewCareerScreen(props: {
           )}
           {props.onRules && (
             <button className="mk-ghost" onClick={props.onRules} data-nav disabled={props.busy} data-testid="league-rules">
-              <Icon size={16}><Icons.League /></Icon> {ruleCount > 0 ? t('setup.rulesChanged', { count: ruleCount }) : t('setup.rules')}
+              <Icon size={16}><Icons.League /></Icon> {t('modes.title')}{ruleCount > 0 || props.fantasy ? `: ${[props.fantasy ? t('fd.title') : null, ruleCount > 0 ? t('setup.rulesChanged', { count: ruleCount }) : null].filter(Boolean).join(', ')}` : ''}
             </button>
           )}
         </div>
