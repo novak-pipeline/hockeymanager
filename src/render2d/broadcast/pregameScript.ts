@@ -16,14 +16,16 @@ export const SHOW_SECS: Record<ShowLength, { rookie: number; warmup: number; war
 }
 export interface PartTime { name: ShowPartName; from: number; to: number }
 
-export function runningOrder(length: ShowLength, rookie: boolean): PartTime[] {
+/** `night`: the game's seed; the light show runs up to two seconds longer on some nights, taken off the warm-up, so that no two shows cut at the same seconds. */
+export function runningOrder(length: ShowLength, rookie: boolean, night?: number): PartTime[] {
+  const more = night === undefined || length !== 'full' || rookie ? 0 : (Math.imul((night ^ (night >>> 13)) >>> 0, 0x5bd1e995) >>> 0) % 3
   const P = SHOW_SECS[length], out: PartTime[] = []
   const add = (name: ShowPartName, secs: number): void => { const from = out[out.length - 1]?.to ?? 0; if (secs > 0) out.push({ name, from, to: from + secs }) }
   // (short modes open on the lights: the picture that says it is game night)
   if (length !== 'full') add('lights', P.lights)
   if (rookie) add('rookie', P.rookie)
-  add('warmup', rookie ? P.warmupAfterRookie : P.warmup)
-  if (length === 'full') { add('lights', P.lights); if (P.ceremony) add('ceremony', P.ceremony.reduce((a, b) => a + b, 0)) }
+  add('warmup', (rookie ? P.warmupAfterRookie : P.warmup) - more)
+  if (length === 'full') { add('lights', P.lights + more); if (P.ceremony) add('ceremony', P.ceremony.reduce((a, b) => a + b, 0)) }
   return out
 }
 /** The long lap: out of the gate, round, and from here (share of its time) the picture is on his team-mates. */
@@ -83,7 +85,7 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
   const out: ShowGraphic[] = [], rookie = rookieOf(ctx), lap = length !== 'key' && rookie !== null
   let s = seed >>> 0
   const roll = (): number => { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0; return ((s ^ (s >>> 13)) >>> 0) / 4294967296 }
-  for (const p of runningOrder(length, lap)) {
+  for (const p of runningOrder(length, lap, seed)) {
     const len = p.to - p.from
     if (p.name === 'lights') {
       const title = len > 6 ? COUNT_S + 0.7 : 0.3

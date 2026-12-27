@@ -46,6 +46,23 @@ describe('the show', () => {
     expect(last).toBeGreaterThan(5)
   })
 
+  it('two nights are not filmed alike: the light show and the anthem', () => {
+    const of = (seed: number): string[] => {
+      const s = planShow({ home: club('home'), away: club('away'), lefty: () => true, seed, length: 'full', order: runningOrder('full', false, seed), colours: { home: 0x1f4fbf, homeAccent: 0xffffff } }), out: string[] = []
+      // (every half second a picture, and no gap between two of them)
+      s.shots!.forEach((q, i) => { if (i) expect(q.from).toBeCloseTo(s.shots![i - 1]!.to) })
+      for (let t = 20; t < s.secs; t += 0.5) {
+        const q = s.shots!.find((c) => t >= c.from && t < c.to), p = q?.cam(0, 0)
+        if (q && /^(lights|anthem)/.test(q.name)) out.push(`${t} ${q.name} ${Math.sign(p!.px)}`)
+      }
+      return out
+    }
+    const nights = [1, 2, 3, 4, 5, 6, 7, 8].map((s) => of(s * 7919)), same: number[] = []
+    nights.forEach((a, i) => nights.slice(i + 1).forEach((b) => same.push(a.filter((k) => b.includes(k)).length / a.length)))
+    expect(same.reduce((a, b) => a + b, 0) / same.length).toBeLessThan(0.5) // (0.65 or 1 for any two before: only the side of the bowl changed)
+    expect(Math.max(...same)).toBeLessThan(0.95)
+  })
+
   it('runs as long as each watch mode allows', () => {
     const secs = (l: 'full' | 'short' | 'key', r: boolean): number => runningOrder(l, r).at(-1)!.to
     for (const r of [false, true]) { expect(secs('full', r)).toBeGreaterThan(45); expect(secs('full', r)).toBeLessThan(70); expect(secs('short', r)).toBeLessThan(15) }

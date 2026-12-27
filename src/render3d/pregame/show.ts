@@ -7,7 +7,7 @@ import type { Drill, HalfPlan } from './warmup'
 import { planHalf, SHOOTING } from './warmup'
 import { mulberry32 } from '../rng'
 import type { Show, ShowPart } from './stage'
-import { callAt, runningOrder, SHOW_SECS, type ShowLength, BOWL_TO, COUNT_S, MATES_AT } from '@render2d/broadcast/pregameScript'
+import { callAt, runningOrder, SHOW_SECS, type PartTime, type ShowLength, BOWL_TO, COUNT_S, MATES_AT } from '@render2d/broadcast/pregameScript'
 import { BLUE_FT, planCeremony, type Spot0 } from './ceremony'
 import { beside, move, trackOf, type ShowShot3 } from './shots'
 import { crossed, gateShot, clubShot, depthOf, goalieShot, manShot, netShot, type Men, type OnIce } from './scout'
@@ -31,6 +31,8 @@ export interface ShowInput {
   lefty: (id: string) => boolean
   seed: number
   length: ShowLength
+  /** The parts and their times as the graphics have them; left out, the plain running order. */
+  order?: readonly PartTime[]
   /** The man in his first game, if there is one. */
   rookie?: { id: string; side: 'home' | 'away' }
   colours: { home: number; homeAccent: number }
@@ -62,7 +64,7 @@ export function planShow(inp: ShowInput): Show {
 /** The same in small pieces, so that it can be worked out while the viewer still chooses how to watch. */
 export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undefined> {
   const rng = mulberry32(inp.seed ^ 0x9e37), look = mulberry32(inp.seed ^ 0x3c6e) /* the cameras' own dice: what is filmed never changes what is done */, one = <T>(l: readonly T[]): T => l[Math.floor(rng() * l.length)]!
-  const order = runningOrder(inp.length, !!inp.rookie).filter((o) => !inp.only || o.name === inp.only)
+  const night = mulberry32(inp.seed ^ 0x51ab) /* which of its ways each part is filmed tonight */, order = (inp.order ?? runningOrder(inp.length, !!inp.rookie)).map((p) => ({ ...p })).filter((o) => !inp.only || o.name === inp.only)
   const skip = inp.only ? order[0]?.from ?? 0 : 0
   if (inp.only) { const d = skip; for (const o of order) { o.from -= d; o.to -= d } }
   const parts: ShowPart[] = [], shots: ShowShot3[] = []
@@ -198,12 +200,13 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       const d = rng() < 0.5 ? 1 : -1
       if (secs > 6) {
         // the count on the scoreboard and the whole bowl; then over the home goalie onto his men on the picture; then low, with one of them through the beams
-        const t1 = BOWL_TO, t2 = (BOWL_TO + secs) / 2, e = clubs.home.end
-        const runs = h.ids.map((id) => ({ id, q: manShot(all, trackOf(h, id), id, t2, secs, look, { dist: [10, 13, 16], high: [3, 4.2], ly: 3.6, clear: true, deep: true, yaw: faceOf(h, id) }) })).map((r) => ({ ...r, deep: depthOf(r.q.cam, trackOf(h, r.id), t2, secs) })), worth = (t: { ok: number; pass: number; cut: number; lens: number }): number => (t.pass < 0.04 && !t.cut && !t.lens ? 2 : 0) + t.ok, top = Math.max(...runs.map((r) => worth(r.q.take) + 2 * r.deep))
+        // (on every other night the man comes first and the goalie's end after him, and the cut between them is not always half way)
+        const t1 = BOWL_TO, share = 0.42 + 0.16 * night(), manFirst = night() < 0.5, t2 = t1 + (secs - t1) * share, e = clubs.home.end, [r0, r1, n0, n1] = manFirst ? [t1, t2, t2, secs] : [t2, secs, t1, t2]
+        const runs = h.ids.map((id) => ({ id, q: manShot(all, trackOf(h, id), id, r0!, r1!, look, { dist: [10, 13, 16], high: [3, 4.2], ly: 3.6, clear: true, deep: true, yaw: faceOf(h, id) }) })).map((r) => ({ ...r, deep: depthOf(r.q.cam, trackOf(h, r.id), r0!, r1!) })), worth = (t: { ok: number; pass: number; cut: number; lens: number }): number => (t.pass < 0.04 && !t.cut && !t.lens ? 2 : 0) + t.ok, top = Math.max(...runs.map((r) => worth(r.q.take) + 2 * r.deep))
         const run = runs.find((r) => worth(r.q.take) + 2 * r.deep > top - 0.001)!
         shots.push({ from: o.from, to: o.from + t1, name: 'lights-bowl', cam: countThenBowl(d, COUNT_S, t1) })
-        shots.push({ from: o.from + t1, to: o.from + t2, name: 'lights-net', cam: netShot(all, e, t1, t2, look).cam })
-        shots.push({ from: o.from + t2, to: o.to, name: 'lights-run', cam: run.q.cam, about: run.id, rule: 'man' })
+        const two: ShowShot3[] = [{ from: o.from + n0!, to: o.from + n1!, name: 'lights-net', cam: netShot(all, e, n0!, n1!, look).cam }, { from: o.from + r0!, to: o.from + r1!, name: 'lights-run', cam: run.q.cam, about: run.id, rule: 'man' }]
+        shots.push(...two.sort((a, b) => a.from - b.from))
       } else film([{ share: 1, name: 'lights-bowl', cam: move([d * 34, 62, -112], [0, -2, 2], [d * 24, 59, -109], [0, -2, 2], 40) }])
     } else {
       const [intros, anthem, go] = SHOW_SECS.full.ceremony!, seed = Math.floor(rng() * 1e9)
@@ -224,10 +227,18 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
         shots.push({ from: o.from + board, to: o.from + to, name: `intro-${i}`, cam, about: c.id, rule: 'man' })
       }
       const a = o.from + intros
-      shots.push({ from: a, to: a + anthem * 0.52, name: 'anthem-line', cam: move([x - e * 15, 5.3, -19], [x, 4.3, -8], [x - e * 15, 5.3, -9], [x, 4.3, 2], 34) })
-      shots.push({ from: a + anthem * 0.52, to: a + anthem - 0.9, name: 'anthem-wide', cam: move([e * 64, 19, -36], [e * 6, 0, 3], [e * 60, 18, -36], [e * 4, 0, 3], 42) })
-      // the lights come up on the whole bowl, seen from low in a corner
-      shots.push({ from: a + anthem - 0.9, to: a + anthem + 1.7, name: 'lights-up', cam: move([e * 70, 11, -34], [-e * 20, 13, 26], [e * 64, 11, -34], [-e * 24, 13, 26], 58) })
+      // the anthem in two pictures: along the line of men, the two lines from the corner, or both of them from high behind the other goal;
+      // any two, in either order. (All of them over the ice, clear of the scoreboard.)
+      const ways: Array<{ name: string; cam: ShowShot3['cam'] }> = [
+        { name: 'anthem-line', cam: move([x - e * 15, 5.3, -19], [x, 4.3, -8], [x - e * 15, 5.3, -9], [x, 4.3, 2], 34) },
+        { name: 'anthem-wide', cam: move([e * 64, 19, -36], [e * 6, 0, 3], [e * 60, 18, -36], [e * 4, 0, 3], 42) },
+        { name: 'anthem-high', cam: move([-e * 74, 27, 10], [e * 14, 0, 1], [-e * 66, 24, 7], [e * 16, 0, 0], 40) },
+      ]
+      const first = Math.floor(night() * 3), second = (first + 1 + Math.floor(night() * 2)) % 3, cut = 0.44 + 0.14 * night()
+      shots.push({ from: a, to: a + anthem * cut, ...ways[first]! }, { from: a + anthem * cut, to: a + anthem - 0.9, ...ways[second]! })
+      // the lights come up on the whole bowl, seen from low in one corner or the other
+      const c = night() < 0.5 ? e : -e
+      shots.push({ from: a + anthem - 0.9, to: a + anthem + 1.7, name: 'lights-up', cam: move([c * 70, 11, -34], [-c * 20, 13, 26], [c * 64, 11, -34], [-c * 24, 13, 26], 58) })
       // (from here it is the game's own camera: it is already where play will find it)
     }
   }

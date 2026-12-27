@@ -1603,7 +1603,7 @@ export function MatchViewer(props: {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
     const men = Object.values(bctx.players).filter((p) => p.position !== 'G').sort((a, b) => worth(b) - worth(a))
     const of = (side: 'home' | 'away'): string[] => men.filter((p) => p.side === side).map((p) => p.id)
-    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }
+    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.order ? { order: show.order } : {}), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}) }
   }
 
   /** Skip the open (click or Space): straight to puck drop. */
