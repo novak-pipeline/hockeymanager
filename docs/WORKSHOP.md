@@ -58,7 +58,7 @@ the Mods screen says so. `mods/nhl-ehm/mod.json` was written 2026-12-20 (git-ign
 ### kits.json
 
 ```json
-{ "teams": { "lhl-team-1": { "primary": "#111111", "secondary": "#FCAF17" }, "WPT": { "primary": "#007A78", "logoId": "Westpoint_Thunder" } } }
+{ "teams": { "lhl-team-1": { "primary": "#3B2A5E", "secondary": "#8FD3C7" }, "WPT": { "primary": "#007A78", "logoId": "Westpoint_Thunder" } } }
 ```
 
 Keys are a club's `externalId` or abbreviation (affiliates by `externalId`). Running kits mods are applied, in
@@ -78,7 +78,7 @@ careers that are already running and come off when the mod is switched off.
   "home": {
     "base": "primary",
     "hem":    [{ "colour": "secondary", "width": 5 }, { "colour": "white", "width": 2 }],
-    "sleeve": [{ "colour": "#FCAF17", "width": 5 }],
+    "sleeve": [{ "colour": "#8FD3C7", "width": 5 }],
     "shoulders": { "style": "yoke", "colour": "secondary" },
     "collar": { "style": "laceUp", "colour": "secondary" },
     "numbers": { "font": "serif", "fill": "white", "outline": "secondary" }
