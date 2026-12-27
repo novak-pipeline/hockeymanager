@@ -39,6 +39,15 @@ describe('international tournaments', () => {
     for (const l of r.lines) expect(l.gp).toBeLessThanOrEqual(7)
   })
 
+  it('the best man of every nation is on a line, never lost in the net', () => {
+    const { players } = world()
+    for (const sq of selectSquads({ pool: players.values(), players, fieldSize: 12, tactics: DEFAULT_TACTICS, tag: 't' })) {
+      const { roster, lines } = sq.team
+      expect(lines.goalies.every((id) => players.get(id)?.position === 'G'), sq.nation).toBe(true)
+      expect([...lines.forwards.flat(), ...lines.defensePairs.flat(), ...lines.goalies], sq.nation).toContain(roster[0])
+    }
+  })
+
   it('is deterministic for a seed', () => {
     const a = world(); const b = world()
     const sa = selectSquads({ pool: a.players.values(), players: a.players, fieldSize: 12, tactics: DEFAULT_TACTICS, tag: 't' })

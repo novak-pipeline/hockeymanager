@@ -86,6 +86,8 @@ export interface GateFlags {
   combinePending?: boolean
   /** The pre-draft war room is sitting (awards night, the week of the draft). */
   preDraftMeetingPending?: boolean
+  /** His own new contract is unanswered and the next press opens the draft. */
+  gmContractPending?: boolean
   /** Camp has broken and the season's squad roles are not set (work queue T):
    *  Continue stops on Roster Planner > Roles before opening night. */
   squadRolesPending?: boolean
@@ -173,6 +175,9 @@ const SHOW_GATES: ReadonlySet<string> = new Set(['draftLottery', 'combine'])
 /** What Continue says in the war room while it is still sitting. */
 export const WAR_ROOM_WAITING = 'The war room is sitting. Make your calls, or let the head scout run the room.'
 
+/** What Continue says at the GM's own unanswered contract. */
+export const GM_CONTRACT_WAITING = 'The board needs an answer on your contract before the draft. Sign it, ask for something else, or turn it down.'
+
 /** What Continue says on the Roles tab while the season's roles are not set. */
 export const ROLES_WAITING = 'Set the season\'s roles, or let the staff fill the ones you have not set.'
 
@@ -241,6 +246,10 @@ export function routeContinue(args: {
   // or hands the room to the head scout himself. In the room, the press asks which.
   if (d?.preDraftMeetingPending) {
     return { kind: 'hardGate', screen: 'preDraftMeeting', alreadyThere: screen === 'preDraftMeeting', message: WAR_ROOM_WAITING }
+  }
+  // His own contract, on the last press before the draft: it never runs out behind his back.
+  if (d?.gmContractPending) {
+    return { kind: 'hardGate', screen: 'gmCareer', alreadyThere: screen === 'gmCareer', message: GM_CONTRACT_WAITING }
   }
   // The season's roles, before opening night (Max, 2026-12-21): a stop, like the war room. Continue walks the
   // GM onto Roster Planner > Roles; in the room the press asks whether the staff fill the roles he left empty.

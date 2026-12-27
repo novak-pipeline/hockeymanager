@@ -3,9 +3,13 @@ import {
   archiveSeason,
   emptyRecords,
   isSyntheticPlayerId,
+  openGoalieBoards,
+  putCareerMarks,
+  seasonsToStartYears,
   recordWatch,
   registerRetirements,
   seedRecordsHistory,
+  type RecordEntry,
   type RecordsState,
   type SeasonLine,
 } from './records'
@@ -738,5 +742,43 @@ describe('multi-season integration', () => {
     expect(hallEligibleYear(2011)).toBe(2015)
     expect(hallBallot(state, 2014, 1)).toHaveLength(0)
     expect(hallBallot(state, 2015, 1).map((b) => b.candidate.id)).toEqual(['p1'])
+  })
+})
+
+describe('career boards and seasons read from the whole record', () => {
+  const entry = (playerId: string, name: string, value: number, year = 1900): RecordEntry => ({ playerId, playerName: name, value, teamAbbr: 'AAA', year })
+
+  it('puts a man who is still playing on the board once, with the higher of the book and his own total', () => {
+    const s = emptyRecords()
+    s.career.points = [entry('hist-old-great', 'Old Great', 1500), entry('hist-still-here', 'Still Here', 900)]
+    putCareerMarks(s, [
+      { playerId: 'p9', name: 'Still Here', marks: { points: { value: 950, teamAbbr: 'BBB', year: 2027 } } },
+      { playerId: 'p8', name: 'New Man', marks: { points: { value: 400, teamAbbr: 'CCC', year: 2027 } } },
+    ])
+    expect(s.career.points.map((e) => [e.playerId, e.value])).toEqual([['hist-old-great', 1500], ['p9', 950], ['p8', 400]])
+    // twice is the same as once
+    putCareerMarks(s, [{ playerId: 'p9', name: 'Still Here', marks: { points: { value: 950, teamAbbr: 'BBB', year: 2027 } } }])
+    expect(s.career.points.filter((e) => e.playerId === 'p9')).toHaveLength(1)
+  })
+
+  it('opens the goaltenders\' boards of an old save from the clubs\' books', () => {
+    const s = emptyRecords()
+    const books = [{ club: 'Bay Bulls', type: 'Most career wins', year: 1900, value: 688, player: 'Old Goalie' }, { club: 'Elsewhere', type: 'Most career wins', year: 1900, value: 700, player: 'Not Ours' }]
+    openGoalieBoards(s, books, new Map([['Bay Bulls', 'BBB']]))
+    putCareerMarks(s, [{ playerId: 'p1', name: 'New Goalie', marks: { wins: { value: 477, teamAbbr: 'CCC', year: 2029 } } }])
+    openGoalieBoards(s, books, new Map([['Bay Bulls', 'BBB']]))
+    expect(s.career.wins!.map((e) => [e.playerName, e.value])).toEqual([['Old Goalie', 688], ['New Goalie', 477]])
+  })
+
+  it('gives an old save its imported champions a start year, once, and leaves its own seasons alone', () => {
+    const s = emptyRecords()
+    const none = { points: null, goals: null, wins: null }
+    s.seasons = [
+      { year: 2024, championTeamId: null, championName: 'Imported', presidentsTeamName: null, userTeamRank: 0, leaders: none },
+      { year: 2026, championTeamId: null, championName: 'Played', presidentsTeamName: null, userTeamRank: 4, leaders: none },
+    ]
+    seasonsToStartYears(s)
+    seasonsToStartYears(s)
+    expect(s.seasons.map((x) => x.year)).toEqual([2023, 2026])
   })
 })

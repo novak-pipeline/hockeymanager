@@ -48,7 +48,11 @@ export interface PlayoffStatBook {
   lines: Record<string, PlayoffStatLine>
   /** Earlier springs, newest first. */
   past: Array<{ year: number; lines: PlayoffStatLine[] }>
+  /** Springs that have dropped off `past`, added up per man, so a long career keeps its playoff totals. Optional/additive. */
+  older?: Record<string, PlayoffCareerSum>
 }
+
+export interface PlayoffCareerSum { springs: number; gp: number; g: number; a: number; w: number; so: number }
 
 /** One player's line in one game, as the engines report it (GamePlayerStat's shape). */
 export interface PlayoffGameStat {
@@ -89,7 +93,15 @@ export function openPlayoffSpring(book: PlayoffStatBook, year: number): void {
   if (book.year === year) return
   const done = Object.values(book.lines)
   if (done.length > 0) {
-    book.past = [{ year: book.year, lines: done }, ...book.past.filter((p) => p.year !== book.year)].slice(0, PAST_SPRINGS_KEPT)
+    book.past = [{ year: book.year, lines: done }, ...book.past.filter((p) => p.year !== book.year)]
+    for (const spring of book.past.splice(PAST_SPRINGS_KEPT)) {
+      const older = (book.older ??= {})
+      for (const l of spring.lines) {
+        if (l.gp <= 0) continue
+        const s = (older[l.id] ??= { springs: 0, gp: 0, g: 0, a: 0, w: 0, so: 0 })
+        s.springs++; s.gp += l.gp; s.g += l.g; s.a += l.a; s.w += l.w; s.so += l.so
+      }
+    }
   }
   book.year = year
   book.lines = {}

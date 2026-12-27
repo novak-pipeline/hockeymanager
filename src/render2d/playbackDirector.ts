@@ -28,7 +28,7 @@
 
 import type { GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
-import { highlightsFor, type HighlightMode } from './highlights'
+import { highlightsFor, thirdGoals, type HighlightMode } from './highlights'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -56,6 +56,9 @@ const FIGHT_TAIL_S = 6.3
 
 /** A stoppage shorter than this plays through (a cut would save nothing). */
 const MIN_CUT_S = 3
+
+/** ... but after a hat trick even this little is cut: nobody sees the hats go (hats.ts). */
+const HATS_CUT_S = 0.2
 
 /** Speed through skipped sections (a cut, never rendered as motion). */
 export const SKIP_SPEED = 30
@@ -164,10 +167,16 @@ function _planFull(stream: GameStream, duration: number): SpeedSegment[] {
   let whistle: { at: number; goal: boolean; pen?: boolean } | null = null
   let lastPenAt = -Infinity
   let lastGoalAt = -Infinity
+  // a third goal of the night: the ice is full of hats, so the rest of that stoppage is always cut, however short
+  const thirds = thirdGoals(stream)
+  let hats = false
   // a fight at this stoppage plays at 1× until both men are in the box
   let fightUntil = -Infinity
   for (const ev of stream) {
-    if (ev.type === 'goal') lastGoalAt = at(ev)
+    if (ev.type === 'goal') {
+      lastGoalAt = at(ev)
+      hats = thirds.has(ev)
+    }
     if (ev.type === 'penalty') { lastPenAt = at(ev); if (whistle) whistle.pen = true }
     if (ev.type === 'fight') fightUntil = at(ev) + ev.boxAt + FIGHT_TAIL_S
     // a man down hurt: the stoppage plays until he is off the ice
@@ -179,7 +188,7 @@ function _planFull(stream: GameStream, duration: number): SpeedSegment[] {
       const drop = at(ev)
       const from = Math.max(whistle.at + (whistle.goal ? GOAL_STOPPAGE_SHOWN_S : whistle.pen ? PENALTY_STOPPAGE_SHOWN_S : STOPPAGE_SHOWN_S), fightUntil < drop ? fightUntil : -Infinity)
       const to = drop - PRE_DROP_S
-      if (to - from >= MIN_CUT_S && from > cursor) {
+      if (to - from >= (whistle.goal && hats ? HATS_CUT_S : MIN_CUT_S) && from > cursor) {
         segs.push({ fromAbsT: cursor, toAbsT: from, speed: LIVE_SPEED })
         segs.push({ fromAbsT: from, toAbsT: to, speed: SKIP_SPEED })
         cursor = to

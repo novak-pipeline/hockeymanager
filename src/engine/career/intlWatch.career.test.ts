@@ -106,8 +106,8 @@ describe('international tournaments, game by game', () => {
       expect(home.filter((id) => ids.has(id)).length).toBeGreaterThanOrEqual(15)
       expect(away.filter((id) => ids.has(id)).length).toBeGreaterThanOrEqual(15)
       expect(r.box!.reduce((s, [, g]) => s + g, 0)).toBe(r.homeGoals + r.awayGoals - (r.decidedBy === 'shootout' ? 1 : 0))
-      // Group games use the 3-on-3 + shootout rules; knockouts never go to a shootout.
-      if (f.stage !== 'group') expect(r.decidedBy).not.toBe('shootout')
+      // Group games use the 3-on-3 + shootout rules; a knockout can end in one too, the final never does (IIHF; shared/rules.ts).
+      if (f.stage === 'final') expect(r.decidedBy).not.toBe('shootout')
     }
     // The tables are the results: 3/2/1 points, every nation four games.
     for (let gi = 0; gi < 2; gi++) {

@@ -3,7 +3,8 @@
  * and what the collection is worth, over several careers on autopilot.
  *   CARD_COUNTS=<out.txt> [CARD_SEASONS=4] [CARD_CLUBS=0,7,15] [MODDB=<database.json>|none] [CARD_SAVE=<dir>]
  *   npx vitest run src/engine/career/cardPacks.harness.test.ts
- * CARD_OPEN=1 opens every pack each summer. CARD_SAVE also writes <dir>/saves/autosave.json (the last career, half its packs opened) for the
+ * CARD_OPEN=1 opens every pack each summer and prints how far every curated set is; CARD_CHASE=1 also chases one
+ * set at a time, the way a GM would. CARD_SAVE also writes <dir>/saves/autosave.json (the last career, half its packs opened) for the
  * real-app capture (scripts/dev/cards-snap.mjs).
  */
 import { describe, expect, it } from 'vitest'
@@ -40,12 +41,18 @@ describe.skipIf(!OUT)('card pack counts', () => {
         let got = career.getCardsView().packs.filter((p) => !seen.has(p.id))
         if (process.env.CARD_OPEN) {
           got = []
+          if (process.env.CARD_CHASE) {
+            const open = career.getCardsView().missions.filter((m) => m.slots && !m.done).sort((a, b) => (a.need - a.have) - (b.need - b.have))[0]
+            career.chaseCardSet(open?.id ?? null)
+          }
           for (let left = career.getCardsView().packs; left.length > 0; left = career.getCardsView().packs) for (const p of left) { got.push(p); career.openCardPack(p.id) }
         }
         for (const p of got) seen.add(p.id)
         const cup = got.some((p) => p.theme === 'cup')
         ;(cup ? cupYears : perSeason).push(got.length)
         rows.push(`  ${got[0]?.seasonLabel} ${cup ? 'CUP ' : ''}${got.length}: ${got.map((p) => `${p.theme} (${p.reason})`).join(' | ')}`)
+        if (process.env.CARD_OPEN) rows.push(`    sets: ${career.getCardsView().missions.filter((m) => m.slots).map((m) => `${m.name} ${m.have}/${m.need}${m.done ? ` done ${m.doneLabel}` : ''}${m.owed ? ' (pack owed)' : ''}${m.slots!.some((x) => x.gone) ? ' gone' : ''}`).join(' | ')}`)
+        writeFileSync(`${OUT}.part`, [...lines, ...rows].join('\n'))
       }
       const snap = career.exportSnapshot('Cards', '2026-01-01')
       const { cards: _cards, ...rest } = snap

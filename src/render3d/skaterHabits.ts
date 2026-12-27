@@ -62,6 +62,11 @@ export const HABITS = {
   /** A look at the man he covers: when that man has moved this far (ft) since he last saw him, for this long (s). */
   glanceFt: 9,
   glanceS: 0.45,
+  /** On the puck, how near an opponent is changes his stance: pressed at the first (ft), alone at the second. Alone he stands up this much, pressed he
+   *  goes down this much (posture); and men differ by this much more on it than off it. */
+  pressFt: [6, 15],
+  carry: [0.24, 0.2],
+  carryOwn: 0.35,
   /** Play dead: how much lower than upright the man who recovers bent over stands, and how far apart they look (rad). */
   breath: 0.45,
   idleLook: 1.8,
@@ -108,6 +113,8 @@ export interface HabitState {
   /** How far his arms go with his push (armDrive). */
   arms: Spring
   /** How much he is in the play, 0..1 (eased only through what it drives). */
+  /** On the puck: 1 = alone with it, -1 = a man on him, 0 = off it. */
+  gear: number
   engaged: number
   /** Which way round he last looked, for a target behind him. */
   side: number
@@ -132,7 +139,7 @@ export function ownNumber(id: string, salt: number): number {
 export function newHabits(id: string): HabitState {
   return {
     own: { stance: ownNumber(id, 1), hand: ownNumber(id, 2), stick: ownNumber(id, 3), foot: ownNumber(id, 4), arm: ownNumber(id, 5) },
-    posture: [0.5, 0], raise: [0, 0], oneHand: [0, 0], look: [0, 0], arms: [0, 0], engaged: 1, side: 1, seen: null, glance: 0, fresh: true,
+    posture: [0.5, 0], raise: [0, 0], oneHand: [0, 0], look: [0, 0], arms: [0, 0], engaged: 1, gear: 0, side: 1, seen: null, glance: 0, fresh: true,
     up: { on: false, t: 0, ask: 0 }, hand: { on: false, t: 0, ask: 0 },
   }
 }
@@ -161,7 +168,10 @@ export function wantPosture(i: HabitInput, engaged: number, stance: number): num
   const own = 0.3 * (stance - 0.5)
   // (a whistle: some stand up straight, some stay bent over their skates getting their breath)
   if (i.dead) return clamp(1 - HABITS.breath * (1 - stance) ** 2 - 0.35 * i.drive, 0, 1)
-  const rest = 1.03 + own * (i.open ? 0.4 : 1) - 0.5 * engaged - 0.16 * i.backward - (i.open ? 0.12 : 0)
+  // (Max: a carrier only ever skated in one relaxed stance. Alone he stands up over the puck, with a man on him he gets down over it)
+  const free = i.involved ? smooth(HABITS.pressFt[0], HABITS.pressFt[1], i.foeFt) : 0
+  const gear = i.involved ? mix([-HABITS.carry[1], HABITS.carry[0]], free) + HABITS.carryOwn * (stance - 0.5) * free : 0
+  const rest = 1.03 + gear + own * (i.open ? 0.4 : 1) - 0.5 * engaged - 0.16 * i.backward - (i.open ? 0.12 : 0)
   return clamp(rest - (0.44 + 0.14 * engaged) * i.drive - 0.12 * smooth(20, 28, i.speedFt), 0, 1)
 }
 
@@ -180,6 +190,7 @@ function settle(l: Latch, want: boolean, called: boolean, dt: number, fresh: boo
 export function stepHabits(s: HabitState, i: HabitInput, dt: number): HabitState {
   const e = (s.engaged = engagement(i))
   const free = 1 - e
+  s.gear = i.involved && !i.dead ? 2 * smooth(HABITS.pressFt[0], HABITS.pressFt[1], i.foeFt) - 1 : 0
   const posture = wantPosture(i, e, s.own.stance)
   // both hands stay on the stick; one comes off only to pump the arm in a flat-out sprint
   const called = i.involved || e > HABITS.callAt

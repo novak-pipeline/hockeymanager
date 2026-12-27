@@ -49,7 +49,7 @@ export async function listReplays(): Promise<Array<Record<string, unknown>>> {
     const id = file.endsWith('.json') ? file.slice(0, -5) : ''
     if (!ID.test(id)) continue
     try {
-      const { stream: _stream, names: _n, numbers: _u, hands: _h, homePlayerIds: _p, ...meta } = JSON.parse(await readReplay(id)) as Record<string, unknown>
+      const { stream: _stream, parts: _parts, names: _n, numbers: _u, hands: _h, homePlayerIds: _p, ...meta } = JSON.parse(await readReplay(id)) as Record<string, unknown>
       if (meta['id'] === id) out.push(meta)
     } catch {
       continue

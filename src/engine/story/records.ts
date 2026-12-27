@@ -30,6 +30,8 @@ export interface RecordEntry {
   year: number
 }
 
+export { YEAR_UNKNOWN } from './recordYears'
+
 export interface SeasonArchive {
   year: number
   /** Team id of playoff champion, null when playoffs not run. */
@@ -40,7 +42,13 @@ export interface SeasonArchive {
   runnerUpName?: string
   /** Best regular-season club (Presidents' Trophy equivalent). */
   presidentsTeamName: string | null
-  /** User team's final regular-season rank (1 = best). */
+  /** The Final as it went, champion's games first: "4–2". Seasons played in the save. Optional/additive. */
+  finalScore?: string
+  /** The playoffs' most valuable man. Optional/additive. */
+  playoffMvp?: { playerId: string; name: string; teamAbbr: string; line?: string }
+  /** How far the GM's club got ("Lost in the second round"). Optional/additive. */
+  userResult?: string
+  /** User team's final regular-season rank (1 = best); 0 for a season before the save. */
   userTeamRank: number
   leaders: {
     points: RecordEntry | null
@@ -48,6 +56,9 @@ export interface SeasonArchive {
     wins: RecordEntry | null
   }
 }
+
+/** The award id the playoffs' most valuable man is filed under. */
+export const PLAYOFF_MVP = 'Playoff MVP'
 
 export interface AwardRecord {
   year: number
@@ -61,6 +72,8 @@ export interface AwardRecord {
    *  international medal/award. Absent = an NHL honour (the History awards tab
    *  lists only those). Optional/additive. */
   scope?: 'world' | 'intl'
+  /** The Cup only: what the run did to his price, as a share (economy.ts `cupLift`). Additive. */
+  lift?: number
 }
 
 export interface LegendRecord {
@@ -100,7 +113,16 @@ export interface RecordsState {
     assists: RecordEntry[]
     points: RecordEntry[]
     gamesPlayed: RecordEntry[]
+    wins?: RecordEntry[]
+    shutouts?: RecordEntry[]
   }
+  /**
+   * What the career boards measure. 'club' = what a man did for ONE club: an imported book knows each franchise's
+   * leaders and nothing more, so nobody on it can be called the league's all-time leader. Absent = whole careers.
+   */
+  careerScope?: 'club'
+  /** Every season row carries its start year. Absent on older saves, whose imported champions carried the spring. */
+  seasonsByStart?: true
   seasons: SeasonArchive[]
   awards: AwardRecord[]
   retiredLegends: LegendRecord[]
@@ -182,6 +204,7 @@ export function seedRecordsHistory(args: SeedHistoryArgs): RecordsState {
   const { teams, currentYear, rand, makeName } = args
   const yearsBack = args.yearsBack ?? 15
   const state = emptyRecords()
+  state.seasonsByStart = true
   if (teams.length === 0) return state
 
   // A few franchises carry dynasty pedigree — they win more often, like the
@@ -308,6 +331,8 @@ const CAREER_RECORD_TYPES: Record<string, keyof RecordsState['career']> = {
   'Most career assists': 'assists',
   'Most career points': 'points',
   'Most career games': 'gamesPlayed',
+  'Most career wins': 'wins',
+  'Most career shutouts': 'shutouts',
 }
 
 /** True for the placeholder ids the record book gives names that were never
@@ -344,6 +369,8 @@ export function seedRecordsFromHistory(args: {
 }): RecordsState {
   const { history, teams, currentYear } = args
   const state = emptyRecords()
+  state.seasonsByStart = true
+  state.careerScope = 'club'
   if (teams.length === 0) return state
 
   const clubNames = new Set(teams.map((t) => t.name))
@@ -393,9 +420,11 @@ export function seedRecordsFromHistory(args: {
   }
   if (bestComp && bestOverlap > 0) {
     for (const row of bestComp) {
-      if (row.year >= currentYear || !row.champion) continue
+      // The source dates a title by the spring it was won in; every season here goes by the autumn it began.
+      const year = row.year - 1
+      if (year >= currentYear || !row.champion) continue
       state.seasons.push({
-        year: row.year,
+        year,
         championTeamId: (idOf.get(row.champion) as string | undefined) ?? null,
         championName: row.champion,
         ...(row.runnerUp ? { runnerUpName: row.runnerUp } : {}),
@@ -626,6 +655,67 @@ export interface ArchiveSeasonArgs {
   userRank: number
   seasonLines: SeasonLine[]
   awards: Array<{ award: string; playerId: string; name: string; teamAbbr: string; value: string }>
+  /** How the spring went, when the caller knows. */
+  spring?: SpringFacts
+  /** His career marks from the whole record (story/careerRecord.ts). Without it the boards add this season to
+   *  what they hold, which is right only for a man whose career began in the save. */
+  careerMarks?: (playerId: string) => CareerMarks | null
+}
+
+/** The parts of a finished spring the archive keeps. */
+export type SpringFacts = Pick<SeasonArchive, 'runnerUpName' | 'finalScore' | 'playoffMvp' | 'userResult'>
+
+export type CareerBoardKey = 'goals' | 'assists' | 'points' | 'gamesPlayed' | 'wins' | 'shutouts'
+export type CareerMarks = Partial<Record<CareerBoardKey, { value: number; teamAbbr: string; year: number }>>
+
+/** A save from before the career boards for goaltenders: open them with the clubs' own books, which it did keep. */
+export function openGoalieBoards(state: RecordsState, books: readonly ImportedClubRecord[], abbrOf: ReadonlyMap<string, string>): void {
+  for (const [type, key] of [['Most career wins', 'wins'], ['Most career shutouts', 'shutouts']] as const) {
+    if (state.career[key]?.length) continue
+    const board = books.filter((r) => r.type === type && r.value > 0 && r.player && abbrOf.has(r.club))
+      .map((r) => ({ value: r.value, playerId: histId(r.player, `${key}${r.year}`), playerName: r.player, teamAbbr: abbrOf.get(r.club)!, year: r.year }))
+      .sort((a, b) => b.value - a.value)
+    if (board.length > 0) state.career[key] = board
+  }
+}
+
+/**
+ * Put the men the save knows on the career boards with what they have really done, in place of whatever the board
+ * held for them. A name the book already had (an imported mark for a man who is still playing) becomes that man; the
+ * book's number stays when it is the higher one, because the book can know a season the save does not.
+ */
+export function putCareerMarks(state: RecordsState, men: Iterable<{ playerId: string; name: string; marks: CareerMarks }>): void {
+  const keys: CareerBoardKey[] = ['goals', 'assists', 'points', 'gamesPlayed', 'wins', 'shutouts']
+  const known = [...men]
+  const byName = new Map(known.map((m) => [m.name, m] as const))
+  const ids = new Set(known.map((m) => m.playerId))
+  for (const key of keys) {
+    const old = state.career[key] ?? []
+    const bookValue = new Map<string, RecordEntry>()
+    const rest: RecordEntry[] = []
+    for (const e of old) {
+      const live = isSyntheticPlayerId(e.playerId) ? byName.get(e.playerName) : undefined
+      if (live) { if (e.value > (bookValue.get(live.playerId)?.value ?? 0)) bookValue.set(live.playerId, e) }
+      else if (!ids.has(e.playerId)) rest.push(e)
+    }
+    const mine: RecordEntry[] = []
+    for (const m of known) {
+      const now = m.marks[key]
+      const book = bookValue.get(m.playerId)
+      if (book && book.value > (now?.value ?? 0)) mine.push({ ...book, playerId: m.playerId })
+      else if (now && now.value > 0) mine.push({ value: now.value, playerId: m.playerId, playerName: m.name, teamAbbr: now.teamAbbr, year: now.year })
+    }
+    const board = [...rest, ...mine].sort((a, b) => b.value - a.value || (a.playerId < b.playerId ? -1 : 1)).slice(0, TOP_N)
+    if (board.length > 0 || state.career[key] !== undefined) state.career[key] = board
+  }
+}
+
+/** An older save's imported champions carry the spring of the title. Give them their season, once. */
+export function seasonsToStartYears(state: RecordsState): void {
+  if (state.seasonsByStart) return
+  // The fabricated past has scoring leaders and was dated by its autumn all along; the imported one has none.
+  for (const s of state.seasons) if (s.userTeamRank === 0 && !s.leaders.points && !s.leaders.goals && !s.leaders.wins) s.year -= 1
+  state.seasonsByStart = true
 }
 
 export interface ArchiveSeasonResult {
@@ -697,7 +787,7 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
     }
 
     /* ── career boards ── */
-    if (!isGoalie) {
+    if (!isGoalie && !args.careerMarks) {
       state.career = rebuildCareerBoardsFromLines(
         state.career,
         line.playerId,
@@ -709,6 +799,14 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
         line.gamesPlayed,
       )
     }
+  }
+
+  if (args.careerMarks) {
+    const marks = args.careerMarks
+    putCareerMarks(state, seasonLines.flatMap((l) => {
+      const m = marks(l.playerId)
+      return m ? [{ playerId: l.playerId, name: l.name, marks: m }] : []
+    }))
   }
 
   /* ── did the season's best actually take a record off the book? ── */
@@ -762,6 +860,7 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
     year,
     championTeamId: champion?.teamId ?? null,
     championName: champion?.name ?? null,
+    ...(args.spring ?? {}),
     presidentsTeamName: presidentsName,
     userTeamRank: userRank,
     leaders: {
@@ -771,6 +870,8 @@ export function archiveSeason(args: ArchiveSeasonArgs): ArchiveSeasonResult {
     },
   }
   state.seasons.push(archive)
+  const mvp = args.spring?.playoffMvp
+  if (mvp) state.awards.push({ year, award: PLAYOFF_MVP, playerId: mvp.playerId, playerName: mvp.name, teamAbbr: mvp.teamAbbr, value: mvp.line ?? '' })
 
   /* ── awards ── */
   for (const a of awards) {

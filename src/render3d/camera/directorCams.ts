@@ -14,7 +14,7 @@ import type { End } from './directorRead'
 import { ClearLine, inTheWay, whereIn, type Mover } from './clearLine'
 import { COMING_HOME, comingFov, comingStand } from './comingHome'
 
-export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl' | 'together'
+export type StandKind = 'endzone' | 'chase' | 'lowDot' | 'sideDot' | 'man' | 'ride' | 'boxDoor' | 'comingHome' | 'bowl' | 'together' | 'hats'
 
 export interface StandInput {
   dt: number
@@ -105,6 +105,16 @@ export const BOWL = { y: 7, z: -30, look: { x: 62, y: 30, z: 46 }, fov: 62, XS: 
 export function bowlPose(end: 1 | -1, x = 0): CamPose {
   return { px: x, py: BOWL.y, pz: BOWL.z, lx: x + end * BOWL.look.x, ly: BOWL.look.y, lz: BOWL.look.z, fov: BOWL.fov }
 }
+/**
+ * A hat trick (render2d/hats.ts): from high on the near side of centre, over his end of the ice to the far stands, so that the hats
+ * are seen leaving the seats, against the glass and coming down on the white; a slow push in, no turn. `few` (the visitors' man): closer.
+ */
+export const HATS_SHOT = { x: 14, y: 31, z: -72, look: { x: 62, y: 0, z: 2 }, fov: 37, few: 32, push: 5, inS: 6 } as const
+export function hatsPose(end: 1 | -1, few: boolean, s: number): CamPose {
+  const H = HATS_SHOT
+  const u = Math.max(0, Math.min(1, s / H.inS))
+  return { px: end * H.x, py: H.y, pz: H.z, lx: end * H.look.x, ly: H.look.y, lz: H.look.z, fov: (few ? H.few : H.fov) - H.push * u * u * (3 - 2 * u) }
+}
 /** Where along the ice it stands: nobody within `clearFt` in front of it at any of the moments looked at. */
 export function bowlX(end: 1 | -1, moments: ReadonlyArray<ReadonlyArray<{ x: number; z: number }>>): number {
   const crowd = (x: number): number => {
@@ -133,11 +143,13 @@ export function togetherPose(x: number, z: number, side: 1 | -1, s: number): Cam
 /** Down on the dot over the wingers' heads, from the broadcast side (the ice side of a dot under the near boards). */
 export function sideDotPose(x: number, z: number, along = 0): CamPose {
   const toward = x === 0 ? 0 : -Math.sign(x)
-  const pz = Math.max(-39, z - 28)
+  // (from inside the near wingers, looking a little past the dot: from 4 ft further back their heads and shoulders stood along the bottom
+  // of the picture, cut off by it, at nearly every second draw)
+  const pz = Math.max(-39, z - 24)
   // (the same ice in the picture at every dot, near boards or far: the centres and the wingers either side of them)
   const out = 9 + along
-  const far = Math.hypot(out, 13.2, z + 1 - pz)
-  return { px: x + toward * out, py: 15, pz, lx: x, ly: 1.8, lz: z + 1, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
+  const far = Math.hypot(out, 13.2, z + 2 - pz)
+  return { px: x + toward * out, py: 15, pz, lx: x, ly: 1.8, lz: z + 2, fov: (2 * Math.atan(9 / far) * 180) / Math.PI }
 }
 
 /** The linesman bends over the dot this far on its boards side (faceoffPose.ts LINESMAN.standFt). */
@@ -324,6 +336,9 @@ export class StandCamera {
         // (a slow push in: from when it began)
         if (first) this.from = inp.t
         return togetherPose(this.at.x, this.at.z, this.at.along === 1 ? 1 : -1, inp.t - this.from)
+      case 'hats':
+        if (first) this.from = inp.t
+        return hatsPose(this.at.end, this.at.along === 1, inp.t - this.from)
       case 'bowl':
         return bowlPose(this.at.end, this.at.x)
       case 'endzone': {

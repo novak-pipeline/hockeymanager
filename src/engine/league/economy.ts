@@ -79,10 +79,49 @@ export function setAskModifier(fn: ((p: Player) => number) | null): void {
   askModifier = fn
 }
 
+/**
+ * WHAT A CUP DOES TO A PRICE (Max, 2026-12-27: "if a team wins a cup players
+ * will expect a bit more money (within reason) next contract"). By what he did
+ * in the run: a man along for the ride a little, a regular a little more, the
+ * club's leading scorers and the goalie who played it more, the playoff MVP
+ * most. The ask and the clubs' own pay read (trades.ts `fairSalaryFor` on him)
+ * both use it, so what he wants and what he is worth move together.
+ */
+export function cupLift(a: { games: number; clubGames: number; points: number; rankInClub: number; goalie: boolean; mvp: boolean }): number {
+  if (a.mvp) return 0.12
+  const share = a.games / Math.max(1, a.clubGames)
+  if (a.goalie) return share >= 0.6 ? 0.08 : 0.015
+  if (share < 0.25) return 0.01
+  if (a.points > 0 && a.rankInClub <= 3) return 0.08
+  if (a.points > 0 && a.rankInClub <= 6) return 0.055
+  return share >= 0.6 ? 0.035 : 0.02
+}
+
+/** How much of it is left, by the summers since: all of it, then 60%, then a quarter. */
+export function cupFade(yearsAgo: number): number {
+  return yearsAgo <= 0 ? 1 : yearsAgo === 1 ? 0.6 : yearsAgo === 2 ? 0.25 : 0
+}
+
+/** Two Cups in three springs is as much as winning can add. */
+export const MAX_CUP_LIFT = 0.15
+
+let cupLiftRead: ((p: Player) => number) | null = null
+
+export function setCupLift(fn: ((p: Player) => number) | null): void {
+  cupLiftRead = fn
+}
+
+/** A champion's multiplier on his price. 1 for everybody else. */
+export function cupLiftFor(p: Player): number {
+  const v = cupLiftRead?.(p) ?? 0
+  return Number.isFinite(v) ? 1 + Math.max(0, Math.min(MAX_CUP_LIFT, v)) : 1
+}
+
 export function askModifierFor(p: Player): number {
-  if (!askModifier) return 1
+  const ring = cupLiftFor(p)
+  if (!askModifier) return ring
   const m = askModifier(p)
-  return Number.isFinite(m) ? Math.max(0.8, Math.min(1.35, m)) : 1
+  return Number.isFinite(m) ? Math.max(0.8, Math.min(1.35, m * ring)) : ring
 }
 
 /**

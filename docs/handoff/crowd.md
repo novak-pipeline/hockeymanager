@@ -188,3 +188,17 @@ have under a lamp. The far side, seen from the front, does not change.
 Measure: `near-stand.mjs <prefix> [--q=homeClub=VAN]` (stills left, right and middle; dark tenth / middle / bright tenth of the near heads, the ice).
 Gold club, share of near heads that are black: left .17 -> .11, right .06 -> .03, middle .28 -> .21 (what is left is chair backs and dark sweaters); ice 186 to 194 as before.
 Left dark on purpose: the walkway between the boards and the first row, and the chair backs.
+
+## Faces near the lens (2026-12-27, C5)
+
+How near the game's own cameras come (`near-faces.mjs`, one game, 1080 picture): largest fan head 64 px in the action camera, 40 in goal replays, 20 in the end zone.
+
+- `fanSkin` (people.ts, cards and bodies alike): skin gets light of its own (`SKIN_LIFT`), hair, beards and hats 0.7 of it.
+- `FACE_NEAR` (crowdBodies.ts): lids, nose wings, lips and folds as heights, uneven skin, a point of light in the eye. Fades in between about 45 and 110 px, so nothing far off
+  flickers. Work the heights out for the WHOLE face, not only its skin: a slope is a difference with the next pixel, and a skipped one made black specks along brows and hairlines.
+- A flat cap lay lower than its wearer's skull and showed a hole of scalp from above: what comes through is painted as cap (`kind.z` 2.3). Hair strands are softer and no longer parallel.
+
+Same moments, before -> after (brightness of 255): skin in the replay 85 -> 92, action camera 71 -> 75 and 75 -> 80, end zone 98 -> 99; the stands as a whole +1; ice 176 to 192, unchanged.
+Crowd on minus off on the graphics card stayed in the noise before and after (quietest tenth, ms: by the glass .00 / -.02, front rows .01 / .01).
+**Still weak:** the change is small at the size replays show; black chair backs and dark sweaters still make the near stand dark from the action camera; hands are coarse; collars and
+sleeves tear on some sweaters. One replay pair differed in lens blur between runs, so it is left out.
