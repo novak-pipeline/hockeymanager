@@ -5,6 +5,7 @@ Budget: at most 2 Claude agents + Astra at once, background work at idle/below-n
 Taste calls (design docs, look of jerseys/crests, prose) go to Max before code ships; everything else proceeds.
 
 ## In the normal game since 2026-12-26 evening (Max: "ok can you put all the new stuff into the normal build")
+- [ ] RUNNING (job 8, a6d1e316eb6aef883) Max 2026-12-26: "also add if someone gets a hat trick they throw a bunch of hats on the ice, and ensure if a hat trick is posted on the feed it shows a cut of all 3 goals and then the hats".
 - [x] Skaters at their own height in 3D, 5 ft 8 to 6 ft 9 (5206e4c2; check with scripts/dev/render3d-harness/heights.mjs). Max: goalies stay one size; height does not go into hits, only weight does.
 `improve-loop` = the team base at 0ef05c04 (branch `before-new-3d-1226` is the version before it; saves backed up in K:\hockey-saves-backup).
 In: the new 3D (first and second pass, anti-jank so far), Max's recorded notes of 25 December except what is open below, the shooting and defending
