@@ -122,10 +122,10 @@ export function growHair(m: THREE.MeshStandardMaterial, s: Skull): void {
     float cropped = 0.0;${own ? `
     // (cropped hair stands up: no locks, a fine even nap, and its edge thins out)
     if (uMan > 0.5) { cropped = 1.0 - smoothstep(0.3, 0.9, uManGrow.x); float nap = 0.5 * grain(vRest.xy * 190.0 + vRest.z * 130.0) + 0.5 * grain(vRest.zy * 260.0 + vRest.x * 90.0); strand_ = mix(clamp((strand_ - 0.5) * 1.7 + 0.5, 0.0, 1.0), 0.3 + 0.4 * nap, cropped); lock_ = 0.5 + (lock_ - 0.5) * 0.3 * (1.0 - cropped) + (nap - 0.5) * 0.5; fine = nap; }` : ''}
-    float over_ = overHair() + (lock_ - 0.5) * 0.3 + (fine - 0.5) * 0.14;${own ? `
+    float over_ = overHair() + (lock_ - 0.5) * ${own ? 'mix(0.3, 0.12, uMan)' : '0.3'} + (fine - 0.5) * ${own ? 'mix(0.14, 0.07, uMan)' : '0.14'};${own ? `
     // (gone back at the temples and thin on top)
     if (uMan > 0.5 && uManGrow.y > 0.0) over_ -= uManGrow.y * (0.42 * smoothstep(0.02, 0.2, vRest.z) + 0.1);` : ''}
-    hairOn = smoothstep(-0.03 - 0.05 * cropped, 0.1 + 0.16 * cropped, over_ - ${own ? 'uMan * 0.06' : '0.0'});
+    hairOn = smoothstep(-0.03 - 0.05 * cropped${own ? ' - 0.07 * uMan' : ''}, 0.1 + 0.16 * cropped${own ? ' + 0.12 * uMan' : ''}, over_ - ${own ? 'uMan * 0.05' : '0.0'});
     if (hairOn > 0.0) {
       float who = fract(vWorn.w * 7.31);
       vec3 hair = who < 0.44 ? vec3(0.04, 0.022, 0.012) : who < 0.7 ? vec3(0.013, 0.009, 0.008) : who < 0.88 ? vec3(0.1, 0.058, 0.028) : who < 0.95 ? vec3(0.12, 0.04, 0.016) : vec3(0.075, 0.07, 0.066);${own ? '\n      if (uMan > 0.5) { hair = min(uManHair * 1.1, mix(uManSkin * 0.42, vec3(1.0), smoothstep(0.0, 0.1, uManGrow.x))); hairOn *= mix(0.6, 1.0, smoothstep(0.0, 0.3, uManGrow.x)); }' : ''}
