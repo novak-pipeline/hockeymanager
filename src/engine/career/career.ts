@@ -17872,10 +17872,30 @@ export class Career {
    *  summer takeover never held one.) */
   private dropHeldDraftPicks(): void {
     // A save from before 2026-12-27 can hold an offer sheet's compensation pick twice (payOfferSheet): the copy was the
-    // GM's, so it stays and the rival's goes. A draft whose order is already set is left as it stands.
-    if (!this.offseason?.draft) {
-      const last = new Map(this.picks.map((p, i) => [`${p.year}|${p.round}|${p.originalTeamId as string}`, i]))
-      this.picks = this.picks.filter((p, i) => last.get(`${p.year}|${p.round}|${p.originalTeamId as string}`) === i)
+    // GM's, so it stays and the rival's goes. An order already set is closed up the same way, with the GM's plan for it, until
+    // the first name is called; after that it is left as it stands.
+    const drafting = this.offseason?.draft
+    if (!drafting || drafting.selections.length === 0) {
+      const key = (p: DraftPick): string => `${p.year}|${p.round}|${p.originalTeamId as string}`
+      const last = new Map(this.picks.map((p, i) => [key(p), i]))
+      this.picks = this.picks.filter((p, i) => last.get(key(p)) === i)
+      if (drafting && new Set(drafting.order.map(key)).size < drafting.order.length) {
+        const was = drafting.order
+        drafting.order = was.filter((p, i) => was.findIndex((q) => key(q) === key(p)) === i)
+        const slotNow = new Map(drafting.order.map((p, i) => [key(p), i + 1]))
+        const plan = this.preDraftPlan
+        if (plan?.byPick && plan.draftYear === drafting.year) {
+          const lines = new Map<number, { overall: number; targets: string[]; bpa: boolean }>()
+          for (const l of plan.byPick) {
+            const pick = was[l.overall - 1]
+            const overall = pick ? slotNow.get(key(pick))! : l.overall
+            const have = lines.get(overall)
+            if (have) have.targets = [...new Set([...have.targets, ...l.targets])]
+            else lines.set(overall, { ...l, overall })
+          }
+          plan.byPick = [...lines.values()]
+        }
+      }
     }
     const os = this.offseason
     if (this.phase !== 'offseason' || !os || os.stage === 'awards' || os.stage === 'draft') return
@@ -19878,6 +19898,8 @@ export class Career {
       const club = t ? this.nhlClubFor(t) : null
       if (club) this.clubStatus.retiredFrom.push([id as string, club])
     }
+    // His club says it with the retirement, not weeks later when the books close.
+    this.retireLegendNumbers()
 
     // A retiree's next job is his own business and the hiring club's: the GM
     // offers from the profile or the Job Market, AI clubs hire on July 1.
@@ -26325,6 +26347,26 @@ export class Career {
       { teamId: this.userTeamId as string, action: { label: 'See the offers', screen: 'squad', tab: 'system' } })
   }
 
+  /** A summer saved when every kid heard from one school only, and all of them from the same one:
+   *  each hears from his own schools now. The one the GM already pointed him to stays on the list. */
+  private widenCollegeOffers(): void {
+    const summer = this.prospectSummer
+    const comps = this.data.league.competitions
+    if (!summer || summer.year !== this.year || this.phase !== 'offseason' || !comps) return
+    const lone = summer.plans.filter((x) => x.offers.filter((o) => o.kind === 'college').length === 1)
+    if (lone.length === 0) return
+    const clubs = programClubs(comps, this.data.teams, this.data.players, this.year + 1)
+    const homes = new Map(this.choosers(clubs).map((x) => [x.p.id as string, x] as const))
+    for (const plan of lone) {
+      const at = homes.get(plan.playerId)
+      if (!at) continue
+      const schools = offersFor({ p: at.p, from: at.from, clubs, signed: this.signedEntryLevel(at.p) }).filter((o) => o.kind === 'college')
+      if (schools.length === 0) continue
+      const kept = plan.offers.filter((o) => o.kind !== 'college' || (o.teamId === plan.advice && !schools.some((x) => x.teamId === o.teamId)))
+      plan.offers = [...kept, ...schools].sort((a, b) => b.score - a.score || (a.teamId < b.teamId ? -1 : 1))
+    }
+  }
+
   private prospectAdviceTrust(p: Player): number {
     const home = this.prospectHomeOf(p)
     return adviceTrust(p, home ? this.prospectStanceFor(p, home) : 'ready')
@@ -31996,9 +32038,6 @@ export class Career {
       const minor = offer.minorSalary ?? 0
       if (minor < elcMinorFloor() || minor > elcMinorCeiling()) out.push(`The minor-league wage has to sit between ${m(elcMinorFloor())} and ${m(elcMinorCeiling())}.`)
       if (offer.clause !== 'none') out.push('A first contract carries no trade protection.')
-      const exposure = this.perfBonusExposure() + (offer.perfBonus ?? 0)
-      const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
-      if (exposure > cushion) out.push(`That takes your outstanding performance bonuses past the ${m(Math.round(cushion))} cushion.`)
       return out
     }
     const tooLong = kind === 'freeAgent' ? this.marketTermBreach(offer.years) : this.ownTermBreach(offer.years)
@@ -32021,6 +32060,23 @@ export class Career {
     }
     if ((offer.perfBonus ?? 0) > 0) out.push('Performance bonuses are for first contracts.')
     return out
+  }
+
+  /**
+   * Outstanding bonuses never stop a signing (the rule charges them, it does not
+   * forbid them): what the kids on the big club earn past the ceiling lands on
+   * next season's cap (settlePerformanceBonuses). Said once the club is past the
+   * size of the bonus cushion, so the bill is no surprise.
+   */
+  private bonusWarningLine(offer: ContractOffer): string | undefined {
+    const adds = offer.perfBonus ?? 0
+    if (adds <= 0) return undefined
+    const exposure = this.perfBonusExposure() + adds
+    const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
+    if (exposure <= cushion) return undefined
+    const m = (n: number): string => `$${(n / 1e6).toFixed(1)}M`
+    return `You can sign him. If all your young players hit every bonus, you'd owe ${m(exposure)}. ` +
+      `Any of that you can't fit under this season's cap comes off next season's. Players in the minors or juniors don't earn bonuses.`
   }
 
   /** Performance bonuses the club could owe in a season, on deals already signed. */
@@ -32201,7 +32257,7 @@ export class Career {
     const band = offerBand({ player, state, offer, clubFit: this.clubFitFor(player, state.kind) })
     const last = player.name.split(' ').slice(-1)[0] ?? player.name
     const read = offerReadLine(band, `${playerId}-${state.rounds.length}`, { last, agent: agentFor(player).name })
-    const veteranRule = this.veteranRuleLine(state.kind, player, offer)
+    const veteranRule = state.kind === 'entryLevel' ? this.bonusWarningLine(offer) : this.veteranRuleLine(state.kind, player, offer)
     return { band, read, problems, salary: offer.salary, years: offer.years, ...(veteranRule ? { veteranRule } : {}) }
   }
 
@@ -43828,11 +43884,12 @@ export class Career {
   }
 
   /** Legends (and the longest-serving icons) who retired from their club get
-   *  their number retired there, with a ceremony at next season's home opener. */
-  private retireLegendNumbers(): void {
+   *  their number retired there, with a ceremony at next season's home opener.
+   *  `only`: just this club's. */
+  private retireLegendNumbers(only?: TeamId): void {
     const retiredFrom = new Map(this.clubStatus.retiredFrom)
     for (const r of this.clubStatus.records) {
-      if (r.historical || r.numberRetired !== undefined) continue
+      if (r.historical || r.numberRetired !== undefined || (only && r.teamId !== (only as string))) continue
       if (!(r.tier === 'legend' || (r.tier === 'icon' && r.seasons >= 10))) continue
       const p = this.data.players.get(asPlayerId(r.playerId))
       if (!p || p.retiredYear === undefined || p.jerseyNumber === undefined) continue
@@ -43851,7 +43908,7 @@ export class Career {
       r.numberRetired = num
       this.clubStatus.ceremonies.push({ teamId: r.teamId, year: ceremonyYear, number: num, name: p.name, playerId: r.playerId })
       const own = r.teamId === (this.userTeamId as string)
-      const { headline, body } = numberRetirementNews(r, team.name, num, ceremonyYear)
+      const { headline, body } = numberRetirementNews(this.withLastSeason(r, p), team.name, num, ceremonyYear)
       this.pushNews(own ? 'milestone' : 'league', headline, body, {
         teamId: r.teamId, playerId: r.playerId, ...(own ? {} : { digest: true as const }),
       })
@@ -43860,6 +43917,18 @@ export class Career {
         headline: `${team.abbreviation} retire No. ${num} for ${p.name}`,
         userInvolved: own,
       })
+    }
+  }
+
+  /** His club record with the season just played on it: the books only take it in at the rollover. */
+  private withLastSeason(r: ClubStatusRecord, p: Player): ClubStatusRecord {
+    const gp = this.gp.get(p.id) ?? 0
+    if (gp === 0 || r.lastYear >= this.year) return r
+    const t = this.totals.get(p.id)
+    const goals = t?.goals ?? 0, assists = t?.assists ?? 0
+    return {
+      ...r, seasons: r.seasons + 1, lastYear: this.year, games: r.games + gp, goals: r.goals + goals, assists: r.assists + assists,
+      points: r.points + goals + assists, wins: r.wins + (this.goalieWins.get(p.id) ?? 0), shutouts: r.shutouts + (this.shutouts.get(p.id) ?? 0),
     }
   }
 
@@ -60419,6 +60488,7 @@ ${owner}`, {
     }))
     // A summer-takeover save from before 2026-12-14 still carries picks for the
     // draft that had already been held (phantom, tradable assets): drop them.
+    career.preDraftPlan = snapshot.preDraftPlan ? structuredClone(snapshot.preDraftPlan) : null
     career.dropHeldDraftPicks()
     career.offerSheets = snapshot.offerSheets ? snapshot.offerSheets.map((s) => ({ ...s })) : []
     career.waiverWire = snapshot.waiverWire ? snapshot.waiverWire.map((w) => ({ ...w })) : []
@@ -60588,7 +60658,6 @@ ${owner}`, {
     career.lastStaffMeeting = snapshot.lastStaffMeeting ?? null
     career.staffMemory = snapshot.staffMeetingMemory ? structuredClone(snapshot.staffMeetingMemory) : emptyStaffMemory()
     career.preDraftScene = (snapshot.preDraftScene as PreDraftScene | undefined) ?? null
-    career.preDraftPlan = snapshot.preDraftPlan ? structuredClone(snapshot.preDraftPlan) : null
     career.preDraftLines = snapshot.preDraftLines ? [...snapshot.preDraftLines] : []
     career.weekOverride = snapshot.theWeek?.override ? { ...snapshot.theWeek.override } : null
     career.weekDevLog = [...(snapshot.theWeek?.devLog ?? [])]
@@ -60696,6 +60765,7 @@ ${owner}`, {
     career.prospectSeasonOverNoted = new Set(snapshot.prospectSeasonOverNoted ?? [])
     career.campBrokeYear = snapshot.campBrokeYear ?? null
     career.prospectSummer = snapshot.prospectSummer ? structuredClone(snapshot.prospectSummer) : null
+    career.widenCollegeOffers()
     career.elcWarned = new Set(snapshot.elcWarned ?? [])
     career.campPromises = (snapshot.campPromises ?? []).map((c) => ({ ...c }))
     career.agentRapport = normalizeAgentRapport(snapshot.agentRapport)
@@ -60983,6 +61053,8 @@ ${owner}`, {
     // its history, and a current one refreshes each story line to today's copy.
     // Tiers only ever rise, and nothing is announced.
     career.evaluateClubStatusNow(true)
+    // A summer saved before clubs retired a number with the retirement: yours says it now.
+    if (career.phase === 'offseason') career.retireLegendNumbers(career.userTeamId)
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
     if (!snapshot.juniorCampRule) career.repairSignedJuniors()

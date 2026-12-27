@@ -64,3 +64,25 @@ biggest risers · another card look for each decade · a rival GM who collects a
 For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whether 782 is right for a legend's Silver Holo.
 - **Found 27 Dec, for the list:** a game tires every man about the same, ice time does not count (a top-pair man is no more tired than a fourth liner). Needs its own measured job with recalibration. Third batch so far: sticks on passes (406b96a2), rest a man for real (262cc674).
 - **27 Dec 12:50:** second batch (6f9995d0) is in Max's normal game: full set green after two fixes, smoke check clean. Third batch in test (fcb76411): sounds (O2, waits for Max's ears), fast office, tiredness limits and real rest, sticks on passes.
+
+## Max's answers, 27 December afternoon
+
+- Sounds: yes to the new crowd, to free recordings and to files that need a credit (in the normal game since 14:20). Freesound sign-in and download are Max's step.
+- 2025-26 season into the mod database: YES. Back up database.json first; NHL API numbers only; new careers.
+- Doubled pick in the save: remove. DONE in 3d61a9b3 (heals on loading), goes in when the game is closed.
+- GM contract: stays as it is in the save; the talks are fixed for the next time.
+- Next game mode: expansion club. YES.
+- Promotion/relegation draft order: "not sure, should be how soccer is". Taken as: no lottery and no reward for losing by luck, order by where a club finished; staying up is the prize. Youth academies instead of a draft is the full soccer way: asked.
+- Steam store page: YES (running).
+- Handshakes do not clasp, hands in celebrations twisted or backwards: running (Cup agent, round three).
+- 3D faces / face generation: Max asks when. NEXT free agent slot, before the expansion mode: pilot of eight men whose 3D face is the face on the portrait; then the pool.
+
+## Max while playing, 27 December ~15:00
+
+- "afilliate clubs (one below our ahl team)": running (agent a33444, docs/handoff/ECHL-AFFILIATES.md).
+- "right now for in the system it suggests only one college for every prosepect": DONE. It was the same school for everybody: one school a league, and the strongest always won. Each kid now hears from two to four schools of his own; a summer already saved is widened on loading, the GM's pick stays.
+- "That takes your outstanding performance bonuses past the $9.3M cushion, i cant give entry level deals because of t his": DONE. Bonuses never block a signing now, the offer warns; the bill (what big-club kids earn past the ceiling) already lands on next season.
+- "and we need work on retired players transitioning to staff": running (agent a6786d, docs/handoff/RETIREES-TO-STAFF.md).
+- The doubled pick: the save's draft was run (autosave 14:57) before the heal could go in, so the extra picks were used. Nothing to heal any more.
+- 2025-26 season for the mod: numbers fetched (K:/nhl-data/landings-2026-12), scripts/dev/mod-refresh/history2025.py writes it; ready in K:/nhl-data/mod-2025/database.json, goes in after a check in the game.
+- "crosby retired but i didnt see the penguins retire his number": the club waited for the rollover to say it. It now comes with the retirement (and on loading a summer save), his last season in the numbers; banner at the home opener as before.

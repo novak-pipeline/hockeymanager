@@ -345,6 +345,20 @@ describe('exploit guards at the table', () => {
     expect(r.problems.length).toBeGreaterThan(0)
   })
 
+  it('a full book of performance bonuses never stops a first contract: it warns, and he signs', () => {
+    const { career, user, home } = world()
+    for (const p of home.OHL) rights(p, user, 2025)
+    const p = willing(career, home.OHL)
+    const v = career.startNegotiation(p.id as string)
+    const offer = { salary: v.askSalary, years: v.askYears, signingBonusPct: v.askBonusPct, clause: 'none' as const, twoWay: true, perfBonus: 850_000, minorSalary: v.askMinorSalary ?? 0 }
+    expect(career.readNegotiationOffer(p.id as string, offer).veteranRule).toBeUndefined()
+    c(career).perfBonusExposure = () => 50_000_000
+    const read = career.readNegotiationOffer(p.id as string, offer)
+    expect(read.problems).toEqual([])
+    expect(read.veteranRule).toMatch(/^You can sign him/)
+    expect(career.submitNegotiationOffer(p.id as string, offer).signed).toBe(true)
+  })
+
   it('the offer screen states the 35-and-over charge, and it is the one a retirement leaves', () => {
     const { career, p } = veteranTalks()
     p.age = 36
