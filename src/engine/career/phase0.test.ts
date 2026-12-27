@@ -240,9 +240,18 @@ describe('calendar pack (PHASE 0)', () => {
     expect(career.getDashboard().date >= final).toBe(true)
     // The spring's champions carry the spring's year.
     expect(c.news.some((n: any) => new RegExp(`\\b${c.year + 1}\\b`).test(n.headline) && n.category === 'playoffs')).toBe(true)
+    // Nobody is told who won before awards night (Max, 2026-12-27).
+    expect(career.getOffseason()!.awards).toBeNull()
+    // The vote itself, read past the hold.
+    const voted = (): NonNullable<ReturnType<typeof career.getOffseason>>['awards'] => {
+      c.awardsHeld = () => false
+      const a = career.getOffseason()!.awards
+      delete c.awardsHeld
+      return a
+    }
     // The trophies carry the fictional league's own names.
-    expect(career.getOffseason()!.awards!.map((a) => a.award).join(' ')).not.toMatch(/Art Ross/)
-    const winners = (): string[] => career.getOffseason()!.awards!.map((a) => `${a.award}: ${a.winner.playerId}`)
+    expect(voted()!.map((a) => a.award).join(' ')).not.toMatch(/Art Ross/)
+    const winners = (): string[] => voted()!.map((a) => `${a.award}: ${a.winner.playerId}`)
     const announced = winners()
     const sizes: number[] = []
     const labels: string[] = []

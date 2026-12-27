@@ -6613,6 +6613,8 @@ export interface LotteryClubView {
   /** True chance of leaving the lottery with the first / second overall pick, percent. */
   oddsFirst?: number
   oddsSecond?: number
+  /** The club that holds this one's first-round pick, when it was traded: it makes the selection. Additive. */
+  owner?: { teamId: string; name: string; abbr: string; colors: { primary: number; secondary: number }; isUser: boolean }
 }
 
 /** The draft lottery, as the sim drew it. The show only reveals this. */
@@ -6637,6 +6639,8 @@ export interface DraftLotteryView {
   userOutside?: { name: string; abbr: string; slot: number; ownsPick: boolean }
   /** The class's top-ranked prospect on the public lists. */
   topProspect?: { playerId: string; name: string; position: string; club?: string }
+  /** The result has not been shown to the GM yet. Additive. */
+  unseen?: boolean
 }
 
 /** One prospect at the scouting combine. */
@@ -6710,6 +6714,8 @@ export interface TentpoleView {
     /** First overall at index 0 (team abbreviations). */
     orderAbbrs: string[]
     movedUp: { teamAbbr: string; from: number; to: number } | null
+    /** Who makes each of those picks (same order), when a club traded its own. Additive. */
+    ownerAbbrs?: string[]
   } | null
   /** Pre-draft combine results, once run. */
   combine: CombineRowView[] | null

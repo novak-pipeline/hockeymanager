@@ -258,6 +258,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'offseason', offseason: must().getOffseason() }
     case 'getDraftLottery':
       return { id: req.id, type: 'draftLottery', lottery: must().getDraftLottery() }
+    case 'revealLottery': {
+      const c = must()
+      c.revealLottery()
+      return { id: req.id, type: 'draftLottery', lottery: c.getDraftLottery() }
+    }
     case 'getCombine':
       return { id: req.id, type: 'combine', combine: must().getCombine() }
     case 'combineInterview': {

@@ -956,6 +956,7 @@ import {
   runCombine,
   runDeadlineDay,
   runLottery,
+  lotteryNews,
   lotteryOdds,
   LOTTERY_MAX_JUMP,
   runTournament,
@@ -2559,6 +2560,8 @@ export class Career {
     pool?: Array<{ teamId: string; odds: number; first?: number; second?: number }>
     draws?: Array<{ teamId: string; seed: number; pick: number }>
     playoffTeamIds?: string[]
+    /** Who held each lottery club's first-rounder when the draw was shown (club id, holder id). */
+    owners?: Array<[string, string]>
   } | null = null
 
   /* ── franchise drama + League hub (Wave 4) ── */
@@ -4672,6 +4675,19 @@ export class Career {
     return lines
   }
 
+  /** The trophies are voted and archived the week the season ends and read out
+   *  on awards night, the third press of the summer. Until then no screen names a winner. */
+  private awardsHeld(): boolean {
+    const os = this.offseason
+    return this.phase === 'offseason' && os?.stage === 'awards' && (os.summerBeat ?? 0) < 3 && this.boardState.firedAtYear === null
+  }
+
+  /** The honours as the public knows them: this season's voted trophies wait for awards night. */
+  private announcedAwards(): Career['recordsState']['awards'] {
+    if (!this.awardsHeld()) return this.recordsState.awards
+    return this.recordsState.awards.filter((a) => a.year !== this.year || a.scope !== undefined || a.award === 'Stanley Cup' || /medal|Olympic|World Championship/.test(a.award))
+  }
+
   private awardsForArchive(): Array<{
     award: string
     playerId: string
@@ -5159,7 +5175,7 @@ export class Career {
     }
 
     // 4. Honours: won in this save (dated) plus imported championship counts.
-    const awards = this.recordsState.awards
+    const awards = this.announcedAwards()
       .filter((a) => a.playerId === pidStr && a.award !== 'Stanley Cup')
       .sort((a, b) => a.year - b.year)
       .map((a) => ({ award: a.award, year: a.year }))
@@ -18429,6 +18445,100 @@ export class Career {
     if (this.news.length > NEWS_LIMIT) this.news.length = NEWS_LIMIT
   }
 
+  /** The lottery is drawn and the GM has not been shown it. While this is true
+   *  nothing in the game may know the order: no mail, no slot on a pick, no
+   *  draft board, no trade made on the back of it. */
+  private lotteryHidden(): boolean {
+    return this.offseason?.lotteryHeld === true
+  }
+
+  /** This summer's draft with its order, or null while the lottery is still to be shown. */
+  private knownDraft(): DraftState | null {
+    return this.lotteryHidden() ? null : this.offseason?.draft ?? null
+  }
+
+  /**
+   * The lottery's result goes out: the show has been watched or skipped, or
+   * Continue walked past it. The news is written here, from who holds each pick
+   * today, then the picks take their slots and the draft floor opens on them.
+   */
+  revealLottery(): boolean {
+    const os = this.offseason
+    if (!os?.lotteryHeld) return false
+    delete os.lotteryHeld
+    this.draftRankCache = null
+    const l = this.lastLottery
+    if (l?.seedTeamIds && l.orderTeamIds && l.draws) {
+      const holder = new Map(this.lotteryOwners())
+      l.owners = [...holder]
+      this.pushSeeds(lotteryNews({
+        year: l.year ?? this.year + 1,
+        seedTeamIds: l.seedTeamIds.map(asTeamId),
+        orderTeamIds: l.orderTeamIds.map(asTeamId),
+        draws: l.draws,
+        drawOdds: (l.pool ?? []).map((x) => x.odds),
+        nameOf: (id) => this.data.teams.get(id)?.name ?? (id as string),
+        ownerOf: (id) => asTeamId(holder.get(id as string) ?? (id as string)),
+      }))
+      if (this.boardState.firedAtYear === null) this.mailOurLotteryPick(holder)
+    }
+    if (os.draft) {
+      this.stampDraftSlots()
+      // The draft floor: AI clubs move up and down before the first pick.
+      this.draftFloorMarket(os.draft)
+      this.stampDraftSlots()
+    }
+    return true
+  }
+
+  /** Lottery club id → who holds its first-rounder: as the show had it, else as the books stand. */
+  private lotteryOwners(): Array<[string, string]> {
+    const l = this.lastLottery
+    if (!l?.orderTeamIds) return []
+    if (l.owners) return l.owners
+    const year = l.year ?? this.year + 1
+    // The order keeps a pick after it is used; the ledger does not.
+    const from = this.offseason?.draft?.year === year ? this.offseason.draft.order : this.picks
+    const owner = new Map(from.filter((p) => p.year === year && p.round === 1).map((p) => [p.originalTeamId as string, p.ownerTeamId as string]))
+    return l.orderTeamIds.map((id) => [id, owner.get(id) ?? id])
+  }
+
+  /** The assistant GM on what the draw did to a pick of ours, or to the one we traded away. */
+  private mailOurLotteryPick(holder: Map<string, string>): void {
+    const l = this.lastLottery
+    if (!l?.orderTeamIds || !l.draws) return
+    const uid = this.userTeamId as string
+    const name = (id: string): string => this.data.teams.get(asTeamId(id))?.name ?? id
+    const year = l.year ?? this.year + 1
+    const agm = this.getTeamStaff(uid).assistantGM?.name
+    const refs = { teamId: uid, salience: 85, ...(agm ? { speaker: agm } : {}), action: { label: 'Open the draft board', screen: 'draft' as const } }
+    const first = l.orderTeamIds[0]!
+    const topId = this.data.league.draftClasses.find((c) => c.year === year)?.prospects[0]?.playerId
+    const top = topId ? this.data.players.get(topId)?.name : undefined
+    const topLine = top ? ` ${top} is first on the public lists.` : ''
+    if (holder.get(first) === uid) {
+      const seed = l.seedTeamIds!.indexOf(first) + 1
+      const record = seed === 1 ? 'the worst record in the league' : `the ${Career.nth(seed)}-worst record`
+      this.pushNews('draft', 'We pick first overall',
+        first === uid
+          ? `We went in with ${record} and came out with the first pick in ${year}.${topLine} The phone will ring about it.`
+          : `${name(first)} finished with ${record}, and their first-round pick is ours. That makes it our first overall in ${year}.${topLine} The phone will ring about it.`,
+        refs)
+      return
+    }
+    const up = l.draws.find((d) => holder.get(d.teamId) === uid && d.teamId !== uid)
+    if (up) {
+      this.pushNews('draft', `We pick ${Career.nth(up.pick)}, from ${name(up.teamId)}`,
+        `${possessive(name(up.teamId))} ball came out in the lottery, and their first-round pick is ours. It is the ${Career.nth(up.pick)} pick in ${year}.`, refs)
+      return
+    }
+    const gone = l.draws.find((d) => d.teamId === uid && holder.get(uid) !== uid)
+    if (gone) {
+      this.pushNews('draft', `Our ball won, and ${name(holder.get(uid)!)} own the pick`,
+        `We traded that first-rounder. It came out ${Career.nth(gone.pick)} overall, and ${name(holder.get(uid)!)} make the selection.`, refs)
+    }
+  }
+
   /** The staged summer (PHASE 0): each press releases the next dated beat;
    *  the press after awards night opens the entry draft. */
   private advanceSummerBeat(os: OffseasonState): boolean {
@@ -18438,6 +18548,8 @@ export class Career {
       if (this.preDraftScene) this.delegatePreDraftMeeting()
       return this.openEntryDraft(os)
     }
+    // Pressed past the lottery without watching it: the result is out now.
+    this.revealLottery()
     this.releaseStagedNews(beat)
     os.summerBeat = beat + 1
     // Awards night is the week of the draft: the lottery is drawn, the
@@ -19099,7 +19211,9 @@ export class Career {
           nameOf: (id) => this.data.teams.get(id)?.name ?? (id as string),
         })
         this.tentpoles.lotteryDone = true
-        this.pushSeeds(lottery.newsSeeds)
+        // Drawn, and told to nobody: the news, the order and the draft floor wait
+        // for the show (revealLottery), or for the press that walks past it.
+        os.lotteryHeld = true
         const abbrOfTeam = (id: TeamId): string => this.data.teams.get(id)?.abbreviation ?? (id as string)
         this.lastLottery = {
           orderAbbrs: lottery.order.map(abbrOfTeam),
@@ -19133,9 +19247,6 @@ export class Career {
           laterRoundsWorstFirst: [...nonPlayoffWorstFirst, ...playoffWorstFirst],
         })
         // The draft floor: AI clubs move up and down before the first pick.
-        this.stampDraftSlots()
-        this.draftFloorMarket(os.draft)
-        this.stampDraftSlots()
         // The scouts' calls go on file the morning of the draft, to be judged
         // in two seasons against how the kids actually turned out.
         this.finishScoutErrands(Infinity)
@@ -19196,6 +19307,7 @@ export class Career {
           if (k >= cStart) n.dateISO = this.summerBeatISO(1)
         }
         if (this.boardState.firedAtYear !== null) {
+          this.revealLottery()
           this.releaseStagedNews(3)
           return this.openEntryDraft(os)
         }
@@ -19844,7 +19956,7 @@ export class Career {
    * after every selection, because who is left changes what a slot is worth.
    */
   private stampDraftSlots(): void {
-    const d = this.offseason?.draft
+    const d = this.knownDraft()
     if (!d) return
     this.linkDraftOrderToLedger()
     const made = d.selections.length
@@ -21086,6 +21198,11 @@ export class Career {
       })
       this.newsCounter = counter
       item.id = `card${++this.cards.n}`
+      // A card that jumps on a trophy waits for the night the trophy is given.
+      if (this.awardsHeld() && this.cardAwards().some((a) => m.headline.includes(a.award) || m.body.includes(a.award))) {
+        this.news = this.news.filter((x) => x !== item)
+        this.stagedNews.push({ beat: 2, item })
+      }
     }
   }
 
@@ -41286,7 +41403,7 @@ export class Career {
     // (fictional by default, a mod's real ones when it supplies them).
     const trophyNames = officeNames(this.data.league.name, this.data.league.trophyNames)
     const awardName = (id: string): string => (id === 'Stanley Cup' ? trophyNames.championship : trophyNames.award(id))
-    const playerAwards: Array<{ award: string; year?: number }> = this.recordsState.awards
+    const playerAwards: Array<{ award: string; year?: number }> = this.announcedAwards()
       .filter((a) => a.playerId === (pid as string))
       .sort((a, b) => b.year - a.year)
       .map((a) => ({ award: awardName(a.award), year: a.year }))
@@ -42063,7 +42180,7 @@ export class Career {
       clubs: this.nhlClubRefs(),
       players,
       historyLabel: this.historyLeagueLabel(),
-      awards: this.recordsState.awards,
+      awards: this.announcedAwards(),
       clubSeasons: this.clubSeasonMap(),
       retiredFrom: new Map(this.clubStatus.retiredFrom),
       draftedBy,
@@ -44421,7 +44538,7 @@ export class Career {
    * pick. The pre-draft board and the combine's interview targets aim at kids we can actually reach from it.
    */
   private userFirstDraftSlot(): number | null {
-    const order = this.offseason?.draft?.order
+    const order = this.knownDraft()?.order
     if (!order) return null
     const i = order.findIndex((pk) => pk.ownerTeamId === this.userTeamId)
     return i >= 0 ? i + 1 : null
@@ -44600,6 +44717,11 @@ export class Career {
     // Only if the pick is still ours: "we pick 13th" was said over a first-rounder traded in November.
     const stillOurs = pickIdx >= 0 && d.order[pickIdx]?.ownerTeamId === this.userTeamId
     const lottery = inDraw && seedIdx >= 0 && stillOurs ? { from: seedIdx + 1, to: pickIdx + 1 } : null
+    // A drawn ball whose pick we traded for: the best news of the summer, and it is not our own record's.
+    const holderOf = new Map(this.lotteryOwners())
+    const wonByTrade = (l?.draws ?? [])
+      .filter((x) => x.teamId !== uid && holderOf.get(x.teamId) === uid && d.order[x.pick - 1]?.ownerTeamId === this.userTeamId)
+      .sort((a, b) => a.pick - b.pick)[0]
     // The system's young depth (same count the draft-day advice uses).
     const depth: Record<'F' | 'D' | 'G', number> = { F: 0, D: 0, G: 0 }
     const counted = new Set<string>()
@@ -44625,6 +44747,7 @@ export class Career {
       coach: sp(ts.headCoach, 'hc', 'Head Coach'),
       picks,
       lottery,
+      ...(wonByTrade ? { lotteryPick: { to: wonByTrade.pick, club: this.data.teams.get(asTeamId(wonByTrade.teamId))?.name ?? '' } } : {}),
       board,
       depth,
       deficit,
@@ -52853,7 +52976,7 @@ ${owner}`, {
 
   /** Our picks in the coming draft: exact once the order is drawn, off the table before it. */
   private ourComingPicks(): OurPick[] {
-    const d = this.offseason?.draft
+    const d = this.knownDraft()
     if (d && !this.draftComplete()) {
       return d.order.flatMap((pk, i) => (i >= d.selections.length && pk.ownerTeamId === this.userTeamId ? [{ overall: i + 1, round: pk.round, about: false }] : []))
     }
@@ -55856,9 +55979,8 @@ ${owner}`, {
   }
 
   getDraft(): DraftView | null {
-    const os = this.offseason
-    if (!os?.draft) return null
-    const d = os.draft
+    const d = this.knownDraft()
+    if (!d) return null
     const cls = this.data.league.draftClasses.find((c) => c.year === d.year)
     const rankOf = new Map(cls?.prospects.map((p) => [p.playerId as string, p.rank]) ?? [])
     const taken = new Set(d.selections.map((s) => s.playerId as string))
@@ -56046,7 +56168,7 @@ ${owner}`, {
     const capUsed = capUsedFor(team, this.data.players, this.capSummerOf) + this.userDeadCap
     const capUsedThisSeason = capUsedFor(team, this.data.players) + this.userDeadCap
     const awards =
-      os.stage === 'awards' || os.stage === 'draft'
+      (os.stage === 'awards' && !this.awardsHeld()) || os.stage === 'draft'
         ? this.computeAwards().map((a) => ({ ...a, award: this.trophyNames().award(a.award) }))
         : null
     return {
@@ -56250,6 +56372,7 @@ ${owner}`, {
     const seedOf = new Map(l.seedTeamIds.map((id, i) => [id, i + 1]))
     const pickOf = new Map(l.orderTeamIds.map((id, i) => [id, i + 1]))
     const oddsOf = new Map((l.pool ?? []).map((x) => [x.teamId, x]))
+    const holderOf = new Map(this.lotteryOwners())
     const club = (id: string): LotteryClubView | null => {
       const t = this.data.teams.get(asTeamId(id))
       if (!t) return null
@@ -56260,6 +56383,11 @@ ${owner}`, {
         ...(odds !== undefined ? { odds: odds.odds } : {}),
         ...(odds?.first !== undefined ? { oddsFirst: odds.first } : {}),
         ...(odds?.second !== undefined ? { oddsSecond: odds.second } : {}),
+        ...(() => {
+          const o = holderOf.get(id)
+          const ot = o !== undefined && o !== id ? this.data.teams.get(asTeamId(o)) : undefined
+          return ot ? { owner: { teamId: o!, name: ot.name, abbr: ot.abbreviation, colors: { primary: ot.colors.primary, secondary: ot.colors.secondary }, isUser: o === (this.userTeamId as string) } } : {}
+        })(),
       }
     }
     // Lottery clubs only. A save from before every non-playoff club was in the
@@ -56286,6 +56414,7 @@ ${owner}`, {
     const topClub = topP ? this.worldClubInfoByPid().get(topP.id as string)?.club : undefined
     return {
       year, order, pool, winnerTeamId: l.winnerTeamId, userTeamId: this.userTeamId as string,
+      ...(this.lotteryHidden() ? { unseen: true } : {}),
       draws: draws.map((d) => ({ ...d })),
       maxJump: l.draws ? LOTTERY_MAX_JUMP : Math.max(0, pool.length - 1),
       ...(userOutside ? { userOutside } : {}),
@@ -57610,7 +57739,7 @@ ${owner}`, {
       seasons: [...r.seasons],
       // NHL honours only — other leagues' trophies and international medals
       // live on player profiles and the World screen (scope-tagged).
-      awards: r.awards.filter((a) => a.scope === undefined),
+      awards: this.announcedAwards().filter((a) => a.scope === undefined),
       legends: [...r.retiredLegends],
       franchises: this.buildFranchiseHistory(),
       hall: this.buildHallView(),
@@ -57815,9 +57944,10 @@ ${owner}`, {
             bGave: [...t.bGave],
           }))
         : null,
-      lottery: this.lastLottery
+      lottery: this.lastLottery && !this.lotteryHidden()
         ? {
             orderAbbrs: [...this.lastLottery.orderAbbrs],
+            ...(this.lastLottery.orderTeamIds ? { ownerAbbrs: this.lotteryOwners().map(([, id]) => abbrFor(id)) } : {}),
             movedUp: this.lastLottery.movedUp ? { ...this.lastLottery.movedUp } : null,
           }
         : null,

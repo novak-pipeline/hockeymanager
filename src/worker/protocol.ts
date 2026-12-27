@@ -525,6 +525,8 @@ export type WorkerRequestBody =
   | { type: 'getOffseason' }
   /** The draft lottery as drawn, for its event screen (null before the draw). */
   | { type: 'getDraftLottery' }
+  /** The lottery show has been watched or skipped: its result goes out (mail, order, pick slots). Answers 'draftLottery'. */
+  | { type: 'revealLottery' }
   /** The scouting combine, for its event screen (null before it is held). */
   | { type: 'getCombine' }
   /** Sit down with a prospect at the combine (rationed). */

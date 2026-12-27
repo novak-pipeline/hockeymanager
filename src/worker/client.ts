@@ -299,6 +299,10 @@ export class SimClient {
     return this.send({ type: 'getDraftLottery' })
   }
 
+  revealLottery(): Promise<WorkerResponse> {
+    return this.send({ type: 'revealLottery' })
+  }
+
   getCombine(): Promise<WorkerResponse> {
     return this.send({ type: 'getCombine' })
   }
