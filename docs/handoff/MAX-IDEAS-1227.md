@@ -63,3 +63,16 @@ a team photo card after a Cup with the whole roster on the back · "moment" card
 biggest risers · another card look for each decade · a rival GM who collects and writes about his finds.
 For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whether 782 is right for a legend's Silver Holo.
 - **Found 27 Dec, for the list:** a game tires every man about the same, ice time does not count (a top-pair man is no more tired than a fourth liner). Needs its own measured job with recalibration. Third batch so far: sticks on passes (406b96a2), rest a man for real (262cc674).
+- **27 Dec 12:50:** second batch (6f9995d0) is in Max's normal game: full set green after two fixes, smoke check clean. Third batch in test (fcb76411): sounds (O2, waits for Max's ears), fast office, tiredness limits and real rest, sticks on passes.
+
+## Max's answers, 27 December afternoon
+
+- Sounds: yes to the new crowd, to free recordings and to files that need a credit (in the normal game since 14:20). Freesound sign-in and download are Max's step.
+- 2025-26 season into the mod database: YES. Back up database.json first; NHL API numbers only; new careers.
+- Doubled pick in the save: remove. DONE in 3d61a9b3 (heals on loading), goes in when the game is closed.
+- GM contract: stays as it is in the save; the talks are fixed for the next time.
+- Next game mode: expansion club. YES.
+- Promotion/relegation draft order: "not sure, should be how soccer is". Taken as: no lottery and no reward for losing by luck, order by where a club finished; staying up is the prize. Youth academies instead of a draft is the full soccer way: asked.
+- Steam store page: YES (running).
+- Handshakes do not clasp, hands in celebrations twisted or backwards: running (Cup agent, round three).
+- 3D faces / face generation: Max asks when. NEXT free agent slot, before the expansion mode: pilot of eight men whose 3D face is the face on the portrait; then the pool.
