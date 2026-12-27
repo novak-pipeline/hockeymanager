@@ -7,8 +7,8 @@
 //   npm run build:office -- --force            (redo every step)
 //
 // The art never enters git (CC0 props + the bake are ~40 MB). It lands in $OFFICE_LAB
-// (default K:/office-lab); the game reads $OFFICE_LAB/export at runtime and falls back to the
-// normal UI when it is missing. Needs Blender 5.1+ ($BLENDER) and Python 3 with Pillow + numpy
+// (default K:/office-lab): the room, baked by day and in the evening, in export-r5/, the item library in export/.
+// The game reads both at runtime and falls back to the normal UI when the room is missing. Needs Blender 5.1+ ($BLENDER) and Python 3 with Pillow + numpy
 // ($PYTHON, default `python`). Network: api.polyhaven.com only (public API, no account).
 import { spawnSync } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -95,7 +95,7 @@ try {
   console.error(`\nbuild:office failed: ${e instanceof Error ? e.message : e}`)
   process.exit(1)
 }
-const glb = join(LAB, 'export/office.glb')
+const glb = join(LAB, 'export-r5/office.glb')
 if (existsSync(glb)) {
   const mb = statSync(glb).size / 1e6
   console.log(`\noffice.glb ${mb.toFixed(1)} MB${mb > 40 ? '  (OVER the 40 MB budget — lower --webp-quality or --res-scale)' : ''}`)
