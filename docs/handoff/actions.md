@@ -475,16 +475,20 @@ the last word took that for a hand that had let go. It keeps its best round now 
 Only the man at the dot gets this. Given to every hold, passes and shots too, it made open play worse (seed 7, 2 min: hand jerks 3.7 -> 5.1 a minute, elbows
 7.8 -> 10.3; the butt end jumped 10 times instead of 4 outside passes and shots in 4 min), so everything else keeps the old solve.
 
-40 draws, seeds 12, 41, 95 (none tuned on), a glove over .35 ft off the shaft, before -> after:
-| | times | pictures | worst (ft) |
-|---|---|---|---|
-| after a jump, all men | 1221 -> 22 | 7703 -> 68 | 8.1 -> 1.5 |
-| centres, played through | 43 -> 3 | 173 -> 45 | 1.2 -> .8 |
-| wings and backs, played through | 6 -> 6 | 33 -> 33 | 1.6 -> 1.6 |
+It is used for the reach only. The first version (a26648ea) also used it to choose the hold: that put the shaft in a centre's own legs or trunk in 70 of 3982
+pictures at 60 fps where the old code had 3.
 
-At a choppy pace (28 draws, seeds 41 and 7): centres 12 times -> 0; a centre's shaft in his own legs or trunk in 74 -> 29 of 3564 pictures of the set.
+On base 458e22a9, the same draws before -> after, a glove over .35 ft off the shaft:
+| | draws | times | pictures | worst (ft) |
+|---|---|---|---|---|
+| after a jump, all men, 60 fps (seeds 12, 95) | 16 | 473 -> 9 | 2457 -> 29 | 4.6 -> 1.3 |
+| centres, played through, 60 fps (12, 95) | 16 | 20 -> 1 | 54 -> 2 | 1.1 -> .7 |
+| centres, played through, choppy (41, 7) | 31 | 16 -> 3 | 25 -> 5 | 1.0 -> .8 |
 
-Left: two centres (seed 95, draws 16 and 24) set with the low glove .6 to .8 ft off for a third of a second. There `clearHold` turns a good hold out of the
-low arm's reach to free a thigh. Tried: a higher price for a glove off the shaft (.7 -> 2.5). It put the shaft in a centre's legs in 141 of 3194 pictures
-instead of 42, so it is out. The way is a stance that leaves the shaft room, not a price. Single pictures at 1.4 to 1.8 s after a drop are play, not the draw.
-Not a stick, and not explained: on two of the 40 draws the meter has the puck 28 ft from the linesman's wrist about 5 s before the drop. It may be a puck that is hidden then.
+A centre's shaft in his own legs or trunk: 3 -> 0 of 3980 pictures at 60 fps, 102 -> 94 of 3962 choppy. The jump row was counted with the first version and not again;
+only a centre's hold differs since. Before the merge, on 40 draws of seeds 12, 41 and 95, the first version took jumps from 1221 to 22 times.
+
+Left: wings and backs lose the shaft for a picture or a few now and then in play from .7 s after the drop (3 times in 16 draws, up to .9 ft, not changed by this).
+Tried and out: a higher price for a glove off the shaft when the hold is chosen (.7 -> 2.5): the shaft went through the centre's legs three times as often.
+The drop itself was filmed from one close side only, and the difference there is small; the jump is plain from the broadcast camera too.
+Film: `K:/Hockey Game/build/next-level/3/faceoff-1227/`.
