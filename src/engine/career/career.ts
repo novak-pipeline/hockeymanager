@@ -83,7 +83,7 @@ import {
   officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
-import { emptyCards, markCardsSeen, normalizeCards, openPack, type CardState } from './cardPacks'
+import { emptyCards, markCardsSeen, normalizeCards, openPack, repriceCards, type CardState } from './cardPacks'
 import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
@@ -21013,6 +21013,7 @@ export class Career {
       ahlTotals: this.ahlTotals, ahlGp: this.ahlGp, worldTotals: this.worldSim.totals, worldGp: this.worldSim.gp,
       homeLeague: this.historyLeagueLabel(),
       career: (pid) => this.careerTotalsOf(pid),
+      goalieCareerWins: (p) => this.goalieCareerOf(p).wins, playoffMvps: this.playoffMvpCounts(),
       imported: (p) => this.importedCareerOf(p),
       read: (p, key) => {
         const id = p.id as string
@@ -21025,6 +21026,7 @@ export class Career {
       awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
       retired: this.recordsState.retiredLegends,
     })
+    repriceCards(this.cards, world)
     const nameOf = (pid: string): string => this.data.players.get(asPlayerId(pid))?.name ?? this.cards.cards.find((c) => c.pid === pid)?.name ?? 'a retired player'
     const man = (pid: string): { pid: string; name: string } => ({ pid, name: nameOf(pid) })
     const drafts = new Map<number, Array<{ pid: string; name: string }>>()
@@ -21048,6 +21050,14 @@ export class Career {
         parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
       },
     }
+  }
+
+  /** Player id → playoff MVP awards, from the chronicle of the finals this save has played. */
+  private playoffMvpCounts(): Map<string, number> {
+    const out = new Map<string, number>()
+    const won = ` ${this.trophyNames().playoffMvp}`
+    for (const e of this.chronicle.events) if (e.kind === 'award' && e.playerIds[0] && e.headline.endsWith(won)) out.set(e.playerIds[0], (out.get(e.playerIds[0]) ?? 0) + 1)
+    return out
   }
 
   /** Player id → the club the all-time book lists him with. */

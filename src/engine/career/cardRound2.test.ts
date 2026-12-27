@@ -8,7 +8,7 @@ import { scoutLine } from '@engine/story/cardCopy'
 import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
 import {
-  cardHeat, cardValue, emptyCards, finishOf, grantPack, isRookieCard, markValues, queueInsert, rollFinish, FINISH_ODDS, FINISH_RUN,
+  bookValue, cardHeat, cardValue, emptyCards, finishOf, grantPack, isRookieCard, markValues, notePeaks, queueInsert, rollFinish, FINISH_ODDS, FINISH_RUN,
   type Card, type CardCandidate, type CardFacts, type CardFinish, type CardTier, type CardWorld, type LegendCandidate,
 } from './cardPacks'
 import { isRookieSeason, missingLastSeason } from './cardWorld'
@@ -204,6 +204,35 @@ describe('over a real career', () => {
     expect(rookies).toBeGreaterThan(0)
     for (const l of w.legends()) { const p = data.players.get(asPlayerId(l.pid)); if (p) expect(p.retiredYear, l.facts.name).toBeDefined() }
   }, 600_000)
+
+  it('no regular loses a point the day he gets old, stops, or goes into the Hall', () => {
+    const live = career as unknown as { cardState: CardState; cardDesk(): { world: CardWorld }; recordsState: { hall: { members: unknown[] } } }
+    // a new league has no past: give the best men the career they would have had
+    const top = live.cardDesk().world
+    const men = top.pool().filter((c) => c.where === 'club').map((c) => data.players.get(asPlayerId(c.pid)) as Player).filter((p) => p.age >= 27 && p.stats.some((x) => x.league !== 'ahl' && x.gamesPlayed > 60))
+      .sort((a, b) => top.stature(b.id as string) - top.stature(a.id as string)).slice(0, 12)
+    const past = men.map((p) => p.stats)
+    for (const p of men) p.stats = Array.from({ length: 6 }, (_, i) => ({ ...p.stats.find((x) => x.league !== 'ahl')!, season: top.year - 1 - i })).reverse()
+    const w = live.cardDesk().world
+    for (const p of men) expect(w.standing!(p.id as string).kept, p.name).toBe(1)
+    expect(men.length).toBe(12)
+    const s = emptyCards(w.year)
+    s.cards = men.map((p, i) => ({ ...w.facts(p.id as string)!, id: `c${i}`, pid: p.id as string, y: w.year, tier: 2, print: 'base', note: '', from: 'opening', marks: [] }) as Card)
+    notePeaks(s, w)
+    const was = s.cards.map((c) => bookValue(c, w))
+    const keep = men.map((p) => p.composites)
+    for (const p of men) p.composites = Object.fromEntries(Object.entries(p.composites).map(([k, v]) => [k, Math.max(1, v - 30)])) as unknown as Player['composites']
+    const old = s.cards.map((c) => bookValue(c, live.cardDesk().world))
+    for (const p of men) p.retiredYear = w.year
+    const gone = s.cards.map((c) => bookValue(c, live.cardDesk().world))
+    live.recordsState.hall.members.push({ id: men[0]!.id, playerId: men[0]!.id, name: men[0]!.name, category: 'player', classYear: w.year })
+    const hall = bookValue(s.cards[0]!, live.cardDesk().world)
+    live.recordsState.hall.members.pop()
+    men.forEach((p, i) => { p.composites = keep[i]!; p.stats = past[i]!; delete p.retiredYear })
+    old.forEach((v, i) => expect(v, men[i]!.name).toBeGreaterThanOrEqual(was[i]!))
+    gone.forEach((v, i) => expect(v, men[i]!.name).toBeGreaterThan(old[i]!))
+    expect(hall).toBeGreaterThan(gone[0]! * 1.2)
+  }, 120_000)
 
   it('reports its cards for the All Careers binder, the same after a reload, one slot and key each', () => {
     for (const p of career.getCardsView().packs) career.openCardPack(p.id)
