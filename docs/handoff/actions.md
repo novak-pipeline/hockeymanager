@@ -489,6 +489,23 @@ Tried and out: only taking care in the solve (`SURE_ARM`) for these poses: 11 ->
 **Cuts, Key Moments, replays, clips:** all go through the same jump, so the faceoff fix covers them. Seeds 12 and 41: 366 holds after a cut, all whole at
 once; a glove off 11 times, 23 pictures, worst 1.2 ft. In play 2 starts still come from nothing (seed 12 p40 560.8, seed 41 p27 1195.3), not traced.
 
+## The group hug: level sticks, and men who sit low (27 Dec)
+- **Level sticks.** `clearShafts` looked for any clear line, and a stick on its way up is often clear while it lies level at the others' shoulders: there it
+  stayed. A level line now costs 3 s more than any other, and a stick that has room goes back down to the ice (`LEVEL.on`, goalContact.ts).
+- **Sitting low.** A man who came in on a hard stop only got the same lift as the rest, from a foot lower down. His hips now come to at least .76 of his legs'
+  length, no higher than his legs reach (his skates come in under him instead), and he begins to stand as he comes in (`STAND.low`, `STAND.wait`).
+
+Every picture from 2.5 to 7 s after 12 or so goals (seeds 95, 31, 523, 60 fps), before -> after: a stick level at the shoulders 20.6 -> 7.9 s; a stick through a
+team-mate 7.2 -> 5.5 s (1.4 -> 1.3, 2.1 -> 1.8, 3.7 -> 2.4), in 81 -> 81 separate moments; a stick turning faster than 9 rad/s 522 -> 374 pictures.
+Choppy (seed 31): level 1.0 -> .7 s, through .3 -> .3 s. Hips under .76 after 3.8 s: 0 of 438 -> 0 of 432 on this base (8 of 886 before it), so the low man
+is gone with or without this; what shows is that they come up a little sooner (seed 95 1809.8 p40, 3.6 s: .71 -> .80).
+
+**Falls short:** the stick through a team-mate is down by a quarter, not gone, and just as often. Most are three or four pictures as men arrive at 10 ft/s, faster
+than a stick can get out of the way. Longest left: seed 95 2732.1 p12 6.7 to 6.9 s, seed 95 1436.3 p20 2.5 to 2.7 s.
+Tried and out (same goals, seconds through): keeping clear of where the others will be in .15 and .3 s, and a price on a way there that goes through a man. Both
+came out worse than without (through 5.5 -> 6.6 to 7.5 s). Next idea: hold the last men a step further out until the sticks have settled.
+Film: `K:/Hockey Game/build/next-level/3/hug-1227/` (the level stick is plain on both cameras, the standing up hardly shows).
+
 ## Sticks at a faceoff (Max, 27 Dec: "stick glitch sometimes detaches / floats during faceoffs")
 Two causes, both measured on the drawn gloves with `faceoff-sticks.mjs` (every draw, all ten men, from the walk to the dot until 2 s after the drop, and after
 jumps to five moments round each drop).

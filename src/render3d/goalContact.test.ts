@@ -117,7 +117,7 @@ it('keeps the butt end and the blade of his stick out of the ice', () => {
 it('stands a man up for the hug over his skates, out of any stride: nobody hangs in the air or keeps a leg out beside him', () => {
   const r = new AthleteRig(false, 0, new MeshStandardMaterial()), B = r.bones, at = (b: keyof typeof B) => new Vector3().setFromMatrixPosition(B[b].matrixWorld)
   const rest = new Map(Object.values(B).map((b) => [b, [b.position.clone(), b.quaternion.clone()] as const]))
-  for (const yaw of [0, 2]) for (const [out, sit] of [[0, 0], [0.9, 0.5], [1.2, 0.9], [-0.4, 0.3]] as const) {
+  for (const yaw of [0, 2]) for (const [out, sit] of [[0, 0], [0.9, 0.5], [1.2, 0.9], [-0.4, 0.3], [0.7, 1.3]] as const) {
     let last: Vector3[] | undefined
     for (let w = 0; w <= 1.0001; w += 0.05) {
       for (const [b, [p, q]] of rest) { b.position.copy(p); b.quaternion.copy(q) }
@@ -130,6 +130,8 @@ it('stands a man up for the hug over his skates, out of any stride: nobody hangs
       if (last) now.forEach((p, i) => expect(p.distanceTo(last![i]!), `${out} ${w}`).toBeLessThan(0.45))
       last = now
     }
+    // (however low he came in: he does not sit among men who stand)
+    expect(at('hips').y, `${out} ${sit}`).toBeGreaterThan(r.dims.skate + STAND.low * (r.dims.thigh + r.dims.shin) - 0.02)
     for (const h of ['L', 'R'] as const) {
       expect(Math.abs(at(`foot_${h}`).y - r.dims.skate), `${out} ${sit} ${h}`).toBeLessThan(0.03)
       const leg = at(`foot_${h}`).sub(at(`thigh_${h}`)).applyAxisAngle(new Vector3(0, 1, 0), -yaw)
