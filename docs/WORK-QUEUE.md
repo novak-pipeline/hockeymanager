@@ -532,6 +532,8 @@ Q. (Max 2026-12-21, end of the list) Much better sound effects. Some are OK, but
    reacts to the game (shots, chances, hits, the score, period), real goal horns and crowd roars that build and
    decay, stick, skate and boards foley. NOTE for agents: the no-audio rule still holds for test runs and
    videos; sound work is judged by Max listening, never played by an agent.
+   STATUS 2026-12-27: first pass built (docs/SOUNDS.md: every sound, what was wrong, the shopping list). Waiting on
+   Max: listen (build/next-level/sounds/listen.html), and a yes or no to the downloads.
 H. Writing: every new line above follows the game-writing skill and the prose audit; sample sheets before screens.
 
 ## Next, in order
