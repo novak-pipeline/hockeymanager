@@ -120,6 +120,8 @@ export interface ReplayCameraOptions {
 
 /** How wide the tight picture is on a stick foul (ft): the two men and the stick between them. */
 const NEAR_FT = 13.5
+/** And how much higher it looks (ft): a man of 6 ft 9 on his skates lost his head over the top edge, with a quarter of the picture empty under his feet. */
+const NEAR_UP_FT = 1.1
 
 /** A net in the way of a low lens counts like two men (its posts). */
 const NETS: readonly Spot[] = [-1, 1].flatMap((s) => [-2.5, 2.5].map((z) => ({ x: s * 90, z })))
@@ -265,6 +267,11 @@ export function planTight(at: (t: number) => { him: Spot; men: readonly Spot[]; 
       const s = at(t)
       if (!s) continue
       sum += inTheWay(c, s.him, [...s.men, ...NETS]) * (t > hitAbsT - 0.3 ? 1.5 : 0.8)
+      // (a foul with the stick: while it is done, nobody in front of the man who does it either, a mate at his shoulder no less than one near the lens)
+      if (s.by && Math.abs(t - hitAbsT + 0.05) < 0.4) {
+        const third = s.men.filter((m) => m !== s.by)
+        sum += 2.5 * (inTheWay(c, s.by, third, 1) + inTheWay(c, s.him, third, 1))
+      }
       n++
     }
     let along = 0
@@ -527,10 +534,11 @@ export class ReplayCamera {
     // the puck stops dead in the net and the look runs on past it: eased to a stop at the goal line, or the camera
     // behind the net ends up staring down at its own boards
     const lx = a === 'behindNet' || a === 'shooterSide' ? this.net * easeTo(this.net * this.lx.pos, 80, 87) : this.lx.pos
-    const D = Math.hypot(lx - s.x, s.y - R.look.y, this.lz.pos - s.z)
+    const ly = R.look.y + (a === 'tight' && this.near ? NEAR_UP_FT : 0)
+    const D = Math.hypot(lx - s.x, s.y - ly, this.lz.pos - s.z)
     const halfW = Math.atan(this.width.pos / 2 / Math.max(1, D))
     const fov = Math.max(a === 'close' ? REPLAY_CAM.closeMinFov : REPLAY_CAM.minFov, Math.min(a === 'behindNet' || a === 'save' ? REPLAY_CAM.nearFov : REPLAY_CAM.maxFov, (2 * Math.atan(Math.tan(halfW) / Math.max(0.5, aspect)) * 180) / Math.PI))
-    const pose: CamPose = { px: s.x, py: s.y, pz: s.z, lx, ly: R.look.y, lz: this.lz.pos, fov }
+    const pose: CamPose = { px: s.x, py: s.y, pz: s.z, lx, ly, lz: this.lz.pos, fov }
     // the rail camera tilts down until its top edge is in the far glass (the puck stays in the picture)
     if (a === 'rail') {
       for (let i = 0; i < 24 && this.railTop(pose) > REPLAY_CAM.rail.topFt; i++) {

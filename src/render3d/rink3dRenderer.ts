@@ -5970,7 +5970,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   /** Returns the stretch the clip should keep to (absolute s) when the camera's plan found one: a save with nobody skating across him. */
   setReplay(goalAbsT: number | null, opts: ReplayTerms = {}): { from: number; to: number } | null {
-    this.replaySubject = null
+    this.replaySubject = this.replayBy = null
     // (a whistle's replay comes back to the moment it left: a landing all the same, or the director finishes the old shot for a blink)
     if (this.replayCam) this.dirLastT = -1
     if (goalAbsT === null || !this.timeline) {
@@ -5985,6 +5985,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.replaysAhead.delete(key)
     this.replayCam = plan.cam()
     this.replaySubject = opts.subject ?? null
+    this.replayBy = opts.by ?? null
     return plan.keep
   }
   /**
@@ -6064,6 +6065,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** The replay package's tight clips follow a man (a hit replay: the man it was done to). */
   private replaySubject: string | null = null
+  private replayBy: string | null = null
   /** Rivalry heat (story/rivalryHeat.ts), 0..1: the crowd never settles below it. */
   private crowdHeat = 0
   setCrowdHeat(h: number): void {
@@ -8957,7 +8959,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const taking = pose.mode === 'play' && !pose.official && !nt && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig) ? this.takeFor(pose) : null
     const fouls = pose.mode === 'play' && !pose.official && !kept && !gu && !ip && !this.hitPhys?.isActive(pose.rig) ? this.foulFor(pose) : null
     if (fouls) {
-      keyRig(pose.rig, fouls, fouls.w, { ...fouls.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'take' })
+      keyRig(pose.rig, fouls, fouls.w, { ...fouls.blade, wide: 0 }, 1, true, { now: this.clockPos, dt: simDt, of: 'foul' })
       pose.rig.settleTwist()
       this.idles.delete(pose)
     } else if (taking) {
@@ -11063,8 +11065,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const real = tape ? { x: normXtoWorld(tape.x), z: normYtoWorld(tape.y) } : drawn
       const at = Math.hypot(real.x - drawn.x, real.z - drawn.z) > 8 ? real : drawn
       const subj = this.replaySubject ? this.allPoses().find((q) => q.playerId === this.replaySubject && q.rig.visible) : undefined
+      // (a stick foul: a little toward the man who does it while he is near, and ahead of them as they go: the man fouled left the picture on one side)
+      const by = subj && this.replayBy ? this.allPoses().find((q) => q.playerId === this.replayBy && q.rig.visible) : undefined
+      const toBy = by && subj ? 0.4 * Math.max(0, Math.min(1, (10 - Math.hypot(by.worldX.pos - subj.worldX.pos, by.worldZ.pos - subj.worldZ.pos)) / 3)) : 0
+      const sx = subj ? subj.worldX.pos + (by ? (by.worldX.pos - subj.worldX.pos) * toBy : 0) : 0, sz = subj ? subj.worldZ.pos + (by ? (by.worldZ.pos - subj.worldZ.pos) * toBy : 0) : 0
       const pose = subj
-        ? this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: subj.worldX.pos, y: 3, z: subj.worldZ.pos })
+        ? this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: sx, y: 3, z: sz }, by ? [{ x: sx + subj.vx * 0.6, z: sz + subj.vz * 0.6 }] : [])
         : this.replayCam.step(gameDt, this.clockPos, this.camera.aspect, { x: at.x, y: pm.y, z: at.z }, ahead)
       if (this.replayCam.cut) this.camCutFrame = true
       this.syncSprings(pose)

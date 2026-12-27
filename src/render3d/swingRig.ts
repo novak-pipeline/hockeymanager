@@ -158,7 +158,7 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3, down
   if (most > 0) { const a = dir.angleTo(fallback); if (a > 1e-4) dir.copy(fallback.clone().normalize().lerp(dir, (most * Math.tanh(a / most)) / a)).normalize() }
   if (down > 0) {
     // (`down`: the blade stays on the ice whatever the low hand can reach; the shaft turns about the top hand onto it)
-    const y = Math.min(0.97, Math.max(0, (hi.y - RIDE.iceFt - lift) / (rig.dims.stickLen - RIDE.knobFt)))
+    const y = Math.min(0.97, Math.max(lift > 3 ? -0.5 : 0 /* (a stick up at a man's face points up) */, (hi.y - RIDE.iceFt - lift) / (rig.dims.stickLen - RIDE.knobFt)))
     const flat = V().set(dir.x, 0, dir.z).normalize().multiplyScalar(Math.sqrt(1 - y * y))
     dir.lerp(flat.setY(y), down).normalize()
   }
@@ -171,10 +171,10 @@ export function shaftThroughPalms(rig: AthleteRig, fallback: THREE.Vector3, down
 
 type Laid = { S0: THREE.Vector3; S1: THREE.Vector3; G: THREE.Vector3; clear: (G: THREE.Vector3) => void; toe: THREE.Vector3; lift: number; blade: { x: number; z: number } | undefined; /** how much of the way round him the hands go (0..1) */ part: number; chest: number; gap: number }
 /** (a pass he makes off one he is still taking: each has its own) */
-const ROOMS = { pass: new WeakMap<AthleteRig, RoomState>(), take: new WeakMap<AthleteRig, RoomState>() }
+const ROOMS = { pass: new WeakMap<AthleteRig, RoomState>(), take: new WeakMap<AthleteRig, RoomState>(), foul: new WeakMap<AthleteRig, RoomState>() }
 /** The hold a pass or a take is laid over, as it was drawn from last (left shot's frame): the blade by its way and distance from the top hand. */
 type Under = { at: number; a: number; far: number; up: number; hand: THREE.Vector3; toe: THREE.Vector3 }
-const UNDER = { pass: new WeakMap<AthleteRig, Under>(), take: new WeakMap<AthleteRig, Under>() }
+const UNDER = { pass: new WeakMap<AthleteRig, Under>(), take: new WeakMap<AthleteRig, Under>(), foul: new WeakMap<AthleteRig, Under>() }
 /** The top hand taken `turn` round the blade's spot and `up` (left shot's frame). */
 const turned = (G: THREE.Vector3, spot: { x: number; z: number }, turn: number, up: number): THREE.Vector3 => {
   const x = G.x - spot.x, z = G.z - spot.z, c = Math.cos(turn), s = Math.sin(turn)
@@ -294,7 +294,7 @@ export function clearHold(rig: AthleteRig, now: number, dt: number, quick = 1, l
  * `arms`: how much of the keyed hands and blade he has yet; under 1 his own keep the puck while the body moves under them.
  * No `hip`: only from the waist up, his legs keep skating; `blade.lift` / `blade.wide`: the blade over the ice, and WIDE_FT for this move. Returns nothing; the bones are left with their world matrices current.
  */
-export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }, ice = 0, level = false, room?: { now: number; dt: number; of: 'pass' | 'take'; /** him a moment from now, so the arms are out of the way in time */ next?: { p: Upper; w: number; blade: { x: number; z: number; lift?: number; wide?: number } } | null | undefined }, arms = 1): void {
+export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?: { x: number; z: number; lift?: number; wide?: number }, ice = 0, level = false, room?: { now: number; dt: number; of: 'pass' | 'take' | 'foul'; /** him a moment from now, so the arms are out of the way in time */ next?: { p: Upper; w: number; blade: { x: number; z: number; lift?: number; wide?: number } } | null | undefined }, arms = 1): void {
   if (w <= 0.001 || rig.goalie || !rig.stick) return
   const B = rig.bones
   const m = rig.mirrorW > 0.5 ? -1 : 1
