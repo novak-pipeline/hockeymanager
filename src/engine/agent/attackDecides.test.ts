@@ -10,7 +10,8 @@ import { type AttackRead, attackRead } from '@engine/analysis/attackRead'
 import { agentSimGame } from './agentSim'
 import { LINE_HOLD, POINT_DEEP, SLOT_BACK, SLOT_LOOK, WALL_FEED } from './brain'
 
-const GAMES = 3
+// three games were too few: the old play's share of high looks shot ran from 0.22 to 0.30 between blocks of three (0.26 over twelve)
+const GAMES = 12
 const data = generateLeague({ seed: 99 })
 const res = (id: PlayerId): Player => data.players.get(id)!
 const team = (i: number) => data.teams.get(data.league.teams[i % data.league.teams.length]!)!

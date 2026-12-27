@@ -2,14 +2,14 @@
  * A good look in the slot is shot (brain.ts SLOT_LOOK; the looks are drawn from the picture by analysis/slotLook.ts, not from the
  * engine's own rules). Owner 2026-12-14 and 2026-12-22: "a great position in the slot and pass it backwards instead of just shooting".
  * Numbers and the cause: docs/SLOT-LOOKS.md. Before the rule, 14% of looks went back and 10% were wasted (the look still on, no
- * better man there, and he passed it back or carried it out); both bounds fail with SLOT_LOOK off.
+ * better man there, and he passed it back or carried it out); both bounds fail with SLOT_LOOK and SLOT_BACK off.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { type SlotLook, lookSplit, slotLooks } from '@engine/analysis/slotLook'
 import { agentSimGame } from './agentSim'
-import { SLOT_LOOK } from './brain'
+import { SLOT_BACK, SLOT_LOOK } from './brain'
 
 const data = generateLeague({ seed: 99 })
 const res = (id: PlayerId): Player => data.players.get(id)!
@@ -23,7 +23,7 @@ const looks = (games: number): SlotLook[] => {
 }
 
 describe('good looks in the slot', () => {
-  afterEach(() => { SLOT_LOOK.on = true })
+  afterEach(() => { SLOT_LOOK.on = true; SLOT_BACK.on = true })
 
   it('are shot, not passed back or carried out, and he is no robot', () => {
     const s = lookSplit(looks(8))
@@ -38,6 +38,7 @@ describe('good looks in the slot', () => {
 
   it('the judge sees the old fault: without the rule the same bounds fail', () => {
     SLOT_LOOK.on = false
+    SLOT_BACK.on = false // it cures part of the same fault by itself
     const s = lookSplit(looks(8))
     expect(s.wasted / s.n).toBeGreaterThan(0.05)
     expect(s.by['pass back'] / s.n).toBeGreaterThan(0.09)

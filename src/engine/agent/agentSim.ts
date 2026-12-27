@@ -393,7 +393,7 @@ export const EARLY_MATE = { on: true, v0: 12, v1: 20, lateS: 1.2, read: 0.05, re
  * now and then does not (`p`, less the better he reads the game, `readK`): he goes after the puck and the linesman blows it `s0` to
  * `s1` s later. Every man always tagged up.
  */
-export const NO_TAG = { on: true, p: 0.8, readK: 0.6, s0: 0.5, s1: 1.2 }
+export const NO_TAG = { on: true, p: 0.65, readK: 0.6, s0: 0.5, s1: 1.2 }
 /**
  * The blue line is 1 ft wide (centred on BLUE_X) and belongs to the zone the
  * puck is in (rule 83.1): the puck enters a zone, or leaves it, only when it
