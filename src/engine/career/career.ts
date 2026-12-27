@@ -484,7 +484,7 @@ import {
 } from './staffRoom'
 import { buildPoAsk, PO_ASK_MAX, poMemories, poOpening, poReactions, settlePo, soreLoser, type PoCall, type PoFacts, type PoLine, type PoMoment, type PoPicture } from './playoffRoom'
 import { checkingLineIdx, shutdownPairIdx, topLineIdx } from '../league/matchup'
-import { INJURY_NOUN_BY_DESCRIPTION, TIRED_FATIGUE } from '../league/condition'
+import { INJURY_NOUN_BY_DESCRIPTION, isTired, TIRED_FATIGUE } from '../league/condition'
 import { spoken, type PitchEvidence, type TakeCallback } from './meetingTakes'
 import {
   SCOUT_ASK_MAX, SCOUT_CALLS_KEPT, buildLookAsk, buildProAsk, buildSplitAsk, ord, scoutCallRecord, scoutOpening, scoutReads, settleLook, settlePro, settleSplit, splitEnds,
@@ -6977,7 +6977,7 @@ export class Career {
       const persona = agentFor(p)
       return {
         id: p.id as string, name: p.name, age: p.age, pos: Career.phonePos(p), goalie: p.position === 'G', voice: this.phoneVoice(p),
-        determined: p.personality.determination >= 13, morale: p.morale, fatigue: p.fatigue ?? 0, top: topIds.has(p.id as string), games: this.gamesForUs(p), agent: persona.name,
+        determined: p.personality.determination >= 13, morale: p.morale, fatigue: p.fatigue ?? 0, worn: this.isTiredMan(p), top: topIds.has(p.id as string), games: this.gamesForUs(p), agent: persona.name,
         ...(p.injuryStatus ? { hurt: { what: Career.hurtWords(p.injuryStatus.kind), days: p.injuryStatus.gamesRemaining, total: p.injuryStatus.totalGames ?? p.injuryStatus.gamesRemaining } } : {}),
         ...(l ? { last: { date: l.date, opp: this.data.teams.get(asTeamId(l.opponentId))?.name ?? l.opponentAbbr, goals: l.goals, assists: l.assists, saves: l.saves, shotsAgainst: l.shotsAgainst, won: l.gf > l.ga } } : {}),
         dry,
@@ -19394,7 +19394,7 @@ export class Career {
       const a = man(pa), b = man(pb)
       if (a.gp < 15) continue
       out.push({
-        facts: { ...common, kind: 'dress', a, b, spot: (pa.position === 'D' ? PAIR : LINE)[tier]!, ...withSer(a, b), ...idle(a.id), ...((pb.fatigue ?? 0) >= TIRED_FATIGUE && (pa.fatigue ?? 0) <= TIRED_FATIGUE / 2 ? { tired: true } : {}) },
+        facts: { ...common, kind: 'dress', a, b, spot: (pa.position === 'D' ? PAIR : LINE)[tier]!, ...withSer(a, b), ...idle(a.id), ...(this.isTiredMan(pb) && (pa.fatigue ?? 0) <= TIRED_FATIGUE / 2 ? { tired: true } : {}) },
         actions: pair('line', a, b, tier), weight: 0.45 + late + (ratedOverall(pa) - ratedOverall(pb)) * 0.03,
       })
     }
@@ -42265,7 +42265,7 @@ export class Career {
       }
     }
     this.weekPtsMark = now
-    const tired = roster.filter((p) => p.injuryStatus === null).sort((a, b) => (b.fatigue ?? 0) - (a.fatigue ?? 0))[0]
+    const tired = roster.filter((p) => p.injuryStatus === null && this.isTiredMan(p)).sort((a, b) => (b.fatigue ?? 0) - (a.fatigue ?? 0))[0]
     const loadNow = this.weekLoadFor(week)
     const facts = this.weekFacts(week)
     const race = this.raceOf(this.userTeamId)
@@ -42882,6 +42882,7 @@ export class Career {
       lockerRoom,
       getPlayerName: (id) => this.data.players.get(asPlayerId(id))?.name ?? null,
       isOwn: isOwnPlayer,
+      ...this.playoffLineupFatigue(this.teamOf(pid)),
     }
 
     const userScouts = this.getTeamStaff(this.userTeamId as string).scouts
@@ -44333,13 +44334,15 @@ export class Career {
     const fitLabel = fit >= 78 ? 'Strong' : fit >= 66 ? 'Good' : fit >= 55 ? 'Adequate' : 'Poor'
     const m = profile.meta
 
+    // After a back-to-back half a lineup is tired: the coach names the worst two, not a list.
+    const worn = new Set(roster.filter((p) => p.injuryStatus === null && p.position !== 'G' && !p.resting && this.isTiredMan(p))
+      .sort((a, b) => b.fatigue - a.fatigue).slice(0, 2).map((p) => p.id as string))
     const flagged: StaffMeetingSummaryView['flagged'] = []
     for (const p of roster) {
       if (p.injuryStatus !== null) continue
-      const condition = Math.round(100 - p.fatigue)
       let issue: 'slumping' | 'unhappy' | 'tired' | null = null
       let detail = ''
-      if (condition < 40) { issue = 'tired'; detail = `Worn down — condition ${condition}` }
+      if (worn.has(p.id as string)) { issue = 'tired'; detail = this.tiredWords(p) }
       else if (p.morale < 30) { issue = 'unhappy'; detail = 'Unhappy with his role or situation' }
       else if (p.form <= -3) { issue = 'slumping'; detail = 'Cold stretch — production has dried up' }
       if (issue) {
@@ -44760,7 +44763,7 @@ export class Career {
     const restedLately = new Set(this.staffCalls.filter((c) => c.kind === 'rest' && c.year === this.year && this.currentDay - c.day < 35).map((c) => c.aId))
     for (const id of [...lines.forwards.flat(), ...lines.defensePairs.flat()]) {
       const p = ok(id)
-      if (!p || (p.fatigue ?? 0) < TIRED_FATIGUE || restedLately.has(p.id as string)) continue
+      if (!p || !this.isTiredMan(p) || restedLately.has(p.id as string)) continue
       const since = dayToDateISO(this.year, Math.max(0, this.currentDay - 13))
       const games = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => !e.playoff && e.date >= since && e.toi > 0).length
       out.push({
@@ -47199,6 +47202,24 @@ export class Career {
       if (r) receipts.push(r)
     }
     return receipts
+  }
+
+  /** In the playoffs, how tired the whole lineup is; in the season nothing (condition.ts, isTired). */
+  private playoffLineupFatigue(teamId: TeamId | null | undefined): { lineupFatigue?: number[] } {
+    const lines = this.phase === 'playoffs' && teamId ? this.data.teams.get(teamId)?.lines : undefined
+    if (!lines) return {}
+    return { lineupFatigue: [...lines.forwards.flat(), ...lines.defensePairs.flat()].map((id) => this.data.players.get(id)?.fatigue).filter((f): f is number => f !== undefined) }
+  }
+
+  /** Is one of our men tired enough for the staff to say so? */
+  private isTiredMan(p: Player): boolean {
+    return isTired(p.fatigue ?? 0, this.playoffLineupFatigue(this.userTeamId).lineupFatigue)
+  }
+
+  private tiredWords(p: Player): string {
+    const from = addDaysISO(this.todayISO(), -6)
+    const n = (this.playerGameLog.get(p.id as string) ?? []).filter((e) => e.date >= from && e.toi > 0).length
+    return n >= 3 ? `Heavy legs. ${capFirst(numberWord(n))} games in the last seven nights` : 'Heavy legs. He could use a night off'
   }
 
   /** Dispatch a single accepted proposal to the real mutation API. */

@@ -23,6 +23,7 @@ import type { StaffMember } from '@engine/league/staff'
 import { Rng } from '@engine/shared/rng'
 import { CHECKER_ROLES, isFinisher, lineRoleOf, lineSynergy } from '@engine/league/archetypes'
 import { systemFitMultiplier } from '@engine/league/systemFit'
+import { isTired } from '@engine/league/condition'
 import { buildUnits, repairUnits } from '@engine/league/specialUnits'
 
 const FORWARD_LINE_COUNT = 4
@@ -543,7 +544,7 @@ export function coachSetLineup(args: {
   const scratchReasons: Record<string, 'slumping' | 'unhappy' | 'tired'> = {}
   for (const p of roster) {
     if (!canDress(p) || dressed.has(p.id as string)) continue
-    if (100 - p.fatigue < 35) scratchReasons[p.id as string] = 'tired'
+    if (p.resting || isTired(p.fatigue)) scratchReasons[p.id as string] = 'tired'
     else if (p.morale < 25) scratchReasons[p.id as string] = 'unhappy'
     else if (p.form <= -3) scratchReasons[p.id as string] = 'slumping'
   }
