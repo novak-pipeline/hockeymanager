@@ -18,7 +18,7 @@ import { SKIN_TONES } from '../domain/skinTone'
 import * as THREE from 'three'
 import { mulberry32 } from './rng'
 import { boardsRoom } from './rinkShape'
-import { CARD, CARD_OF, CARD_VIEWS, cardSheet, FAN_LIGHT, OUT_FT, PEOPLE_POSES, poseIx, type PeoplePose, type Person, type PersonColours, type Top } from './people'
+import { CARD, CARD_OF, CARD_VIEWS, cardSheet, FAN_LIGHT, FAN_SKIN, HAIR_LIFT, OUT_FT, PEOPLE_POSES, poseIx, type PeoplePose, type Person, type PersonColours, type Top } from './people'
 import type { CrowdMood } from './crowdMood'
 
 export const NEAR_BOWL_DROP_FT = 4
@@ -653,6 +653,7 @@ varying vec3 vTorch;`)
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 ${FAN_LIGHT}
+${FAN_SKIN}
 uniform sampler2D uMask;
 uniform sampler2D uForm;
 uniform float uBright;
@@ -685,7 +686,7 @@ varying vec3 vTorch;`)
   base = fanCloth(mix(base, vec3(0.72), white));
   vec2 nn = q.xy * 2.0 - 1.0;
   vec3 n = normalize(vRight * nn.x + vUp * nn.y + vBack * sqrt(max(0.05, 1.0 - dot(nn, nn))));
-  diffuseColor.rgb = base * fanLight(n, q.z, vFwd, vHigh, vHow.y, vHow.z, clamp(length(nn), 0.0, 1.0)) * uTint * uBright * vHow.x;
+  diffuseColor.rgb = base * fanSkin(fanLight(n, q.z, vFwd, vHigh, vHow.y, vHow.z, clamp(length(nn), 0.0, 1.0)), (m.g + ${HAIR_LIFT} * m.b) * (1.0 - white), n, vFwd, q.z) * uTint * uBright * vHow.x;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.96, 1.05), torch);
   diffuseColor.a = 1.0;
 }`)
