@@ -183,3 +183,7 @@ Until now every champion asked 4% more for two summers, whatever he did, and the
 next three 5.5%, a regular 3.5%, a man who hardly dressed 1%. All of it the first summer, 60% the next, a quarter the
 third, never more than 15% together. The ask and the market's fair salary for him both carry it, so paying the new ask
 does not read as an overpay (docs/VALUE.md).
+
+Measured (seed 515, 2026-12-27). One champion's 23 men the summer after: asks up 0 to 12%, 3.5% for a regular, 12% for the playoff MVP ($7.7M to $8.7M). Four seasons with the lift and without it, mean salary as a share of the cap: 3.676, 3.535, 3.534, 3.563% against 3.674, 3.551, 3.526, 3.574%. No drift.
+
+An offer sheet's compensation is the suitor's own picks changing hands. Until 2026-12-27 a rival paid the GM with new copies and kept its own, so one pick could stand in the draft twice (`payOfferSheet`).

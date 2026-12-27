@@ -16779,6 +16779,12 @@ export class Career {
    *  the books. (The engine's own draft removes them as it makes them; a
    *  summer takeover never held one.) */
   private dropHeldDraftPicks(): void {
+    // A save from before 2026-12-27 can hold an offer sheet's compensation pick twice (payOfferSheet): the copy was the
+    // GM's, so it stays and the rival's goes. A draft whose order is already set is left as it stands.
+    if (!this.offseason?.draft) {
+      const last = new Map(this.picks.map((p, i) => [`${p.year}|${p.round}|${p.originalTeamId as string}`, i]))
+      this.picks = this.picks.filter((p, i) => last.get(`${p.year}|${p.round}|${p.originalTeamId as string}`) === i)
+    }
     const os = this.offseason
     if (this.phase !== 'offseason' || !os || os.stage === 'awards' || os.stage === 'draft') return
     const held = os.year + 1
@@ -19290,7 +19296,7 @@ export class Career {
         for (const seed of dev.newsSeeds) {
           const p = this.resolve(seed.playerId)
           // (told after the retirements: a man who has just finished has no ice time to wonder about)
-          if (p.retiredYear !== undefined) continue
+          if (p.retiredYear !== undefined || this.hasToldUsHeIsDone(seed.playerId as string)) continue
           // Only the GM's own men: another club's teenager improving over a
           // winter shows on the ice, and nobody files a story about it.
           if (!this.ownOrgIds().has(seed.playerId as string)) continue
@@ -27174,6 +27180,22 @@ export class Career {
     return slots
   }
 
+  /** The compensation changes hands: the paying club's own picks, never new ones. (Until 2026-12-27 a rival paid the
+   *  GM with a copy and kept its own, so one pick stood on the books, and in the draft, twice.) A pick traded away
+   *  while the sheet was out is made good with the next one it holds in that round. Returns what was paid. */
+  private payOfferSheet(from: TeamId, to: TeamId, slots: Array<{ year: number; round: number }>): Array<{ year: number; round: number }> {
+    const paid: Array<{ year: number; round: number }> = []
+    for (const slot of slots) {
+      const held = this.picks.filter((pk) => pk.round === slot.round && pk.ownerTeamId === from && pk.year >= slot.year)
+        .sort((a, b) => a.year - b.year || Number(b.originalTeamId === from) - Number(a.originalTeamId === from))
+      const pick = held.find((pk) => pk.year === slot.year && pk.originalTeamId === from) ?? held[0]
+      if (!pick) continue
+      pick.ownerTeamId = to
+      paid.push({ year: pick.year, round: pick.round })
+    }
+    return paid
+  }
+
   /** #183: which of the compensation picks you don't OWN. Real rule: offer-sheet
    *  compensation must be the offering team's own picks, one per consecutive draft
    *  for repeated rounds — a sheet you can't cover is null and void. Returns the
@@ -27321,13 +27343,7 @@ export class Career {
     repairLines(this.userTeam, this.data.players)
     const slots = this.offerSheetCompSlots(salary)
     const rounds = slots.map((s) => s.round)
-    for (const slot of slots) {
-      const own = this.picks.find(
-        (pk) => pk.year === slot.year && pk.round === slot.round && (pk.originalTeamId as string) === (this.userTeamId as string) && (pk.ownerTeamId as string) === (this.userTeamId as string)
-      )
-      if (own) own.ownerTeamId = owner.id
-      else this.picks.push({ year: slot.year, round: slot.round, originalTeamId: this.userTeamId, ownerTeamId: owner.id })
-    }
+    this.payOfferSheet(this.userTeamId, owner.id, slots)
     this.adjustRelationship(owner.id as string, -8)
     recordAcquisition(this.chronicle, { playerId, teamId: this.userTeamId as string, year: this.year, via: 'signing' })
     this.pushNews(
@@ -28229,15 +28245,19 @@ export class Career {
       // tenders one, and the better the player the likelier — but never a
       // certainty (it used to be: every 78+ RFA drew one, from whichever club
       // happened to be first in the list).
+      const sheetFor = (aggression: number): number => Math.min(maxContract(), Math.round(ask.salary * (1.05 + 0.15 * aggression))) // overpay to pry him loose
       const bidders = rivals
         .map((t) => ({ t, gm: this.gmPersonaFor(t.id) }))
         .filter(({ t, gm }) => gm.aggression >= 0.5 && capUsedFor(t, this.data.players) + ask.salary * 1.15 <= t.finances.salaryCap)
+        // Own picks only, as for every other sheet: the suitor must hold the compensation itself.
+        .filter(({ t, gm }) => this.offerSheetCompSlots(sheetFor(gm.aggression)).every((slot) => this.picks.some((pk) =>
+          pk.year === slot.year && pk.round === slot.round && pk.originalTeamId === t.id && pk.ownerTeamId === t.id)))
       if (bidders.length === 0) continue
       const hottest = bidders.sort((a, b) => b.gm.aggression - a.gm.aggression || (a.t.id < b.t.id ? -1 : 1))[0]!
       const chance = Math.min(0.6, Math.max(0, (ovr - 66) / 22)) * (0.4 + hottest.gm.aggression)
       if (!rng.chance(chance)) continue
       const suitor = hottest.t
-      const salary = Math.min(maxContract(), Math.round(ask.salary * (1.05 + 0.15 * hottest.gm.aggression))) // overpay to pry him loose
+      const salary = sheetFor(hottest.gm.aggression)
       // The real match window is 7 days; here it's the days you have left in
       // June. Let it run out and the decision gets made for you.
       const decideDay = Math.min(RESIGN_WINDOW_DAYS, this.resignDay + (late ? 2 : 3))
@@ -28509,10 +28529,7 @@ export class Career {
     this.shapeAiDeals([{ playerId: player.id, teamId: suitor.id }])
     // Compensation: the rival's own picks come to you — one per consecutive draft
     // for repeated rounds (a club has only one of its own 1st per year).
-    const slots = this.offerSheetCompSlots(sheet.salary)
-    for (const slot of slots) {
-      this.picks.push({ year: slot.year, round: slot.round, originalTeamId: suitor.id, ownerTeamId: this.userTeamId })
-    }
+    const slots = this.payOfferSheet(suitor.id, this.userTeamId, this.offerSheetCompSlots(sheet.salary))
     this.resignStatus.delete(asPlayerId(playerId))
     this.offerSheets = this.offerSheets.filter((s) => s.playerId !== playerId)
     this.resignOffers = this.resignOffers.filter((o) => o.playerId !== playerId)
