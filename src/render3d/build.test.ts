@@ -6,10 +6,13 @@ describe('body sizes', () => {
     expect(buildOf('a', { heightCm: 193, weightKg: 98 }).tall).toBeGreaterThan(1.03)
     expect(buildOf('a', { heightCm: 185, weightKg: 100 }).wide).toBeGreaterThan(1.04)
     expect(buildOf('a', { heightCm: 185, weightKg: 80 }).wide).toBeLessThan(0.96)
-    const giant = buildOf('a', { heightCm: 206, weightKg: 130 }), small = buildOf('a', { heightCm: 165, weightKg: 62 })
-    expect(giant).toEqual({ tall: 1.06, wide: 1.08 })
-    expect(small.tall).toBe(0.94)
-    expect(small.wide).toBeGreaterThanOrEqual(0.92)
+    const giant = buildOf('a', { heightCm: 216, weightKg: 145 }), small = buildOf('a', { heightCm: 145, weightKg: 32 })
+    expect(giant).toEqual({ tall: 1.12, wide: 1.1 })
+    expect(small.tall).toBe(0.88)
+    expect(small.wide).toBeGreaterThanOrEqual(0.9)
+  })
+  it('gives every height in the league its own: 5 ft 8 to 6 ft 9, in proportion', () => {
+    for (const cm of [173, 178, 185, 193, 201, 206]) expect(buildOf('a', { heightCm: cm, weightKg: 90 }).tall).toBeCloseTo(cm / 185.5, 6)
   })
   it('gives a man without numbers a size of his own, and ten men ten sizes', () => {
     expect(buildOf('p1')).toEqual(buildOf('p1'))
