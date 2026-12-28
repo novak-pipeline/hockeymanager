@@ -669,7 +669,9 @@ export function MatchViewer(props: {
       if (!p?.faceId) continue
       // (a man back in his old building is on its board in its sweater)
       const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName, game.homeAbbr)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName, game.awayAbbr)] as const
-      void getPortrait(p.faceId).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
+      // (at the age his 3D head has: `dhm-0423@36`)
+      const age = Number(game.playerHeads?.[id]?.split('@')[1]) || undefined
+      void getPortrait(p.faceId, age, true).then((q) => q && portraitCanvas(q, sweaterOf(colours, identity), 384)).then((c) => { if (c) faces.set(id, c) }).catch(() => {})
     }
   }, [game, bctx])
   const inks = useMemo(() => sideInks(game.homeColors), [game])

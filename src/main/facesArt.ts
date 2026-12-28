@@ -1,7 +1,7 @@
 /**
  * Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). Read by mods.ts after every running mod, so a facepack always wins.
  *
- * The pack is `faces.json` beside a `faces/` folder, and a `heads/` folder for the 3D view (optional): `<id>.shape.gz` (how the head bends, the same at every age), `<id>.a<age>.webp` (his colouring) and `<id>.json` (skin, eyes and hair by age). It never enters git; the first of these that has it is used:
+ * The pack is `faces.json` beside a `faces/` folder (256 px), a `large/` folder with the same men at 640 px for the cards (optional), and a `heads/` folder for the 3D view (optional): `<id>.shape.gz` (how the head bends, the same at every age), `<id>.a<age>.webp` (his colouring) and `<id>.json` (skin, eyes and hair by age). It never enters git; the first of these that has it is used:
  *   1. $HOCKEY_FACES_ART
  *   2. <userData>/faces-pack
  *   3. packaged: resources/art/faces; unpackaged: $FACE_LAB/export (default K:/facegen-lab/export), then <repo>/assets/faces
@@ -36,6 +36,14 @@ function packDir(): string | null {
 export function builtInFaceDirs(): string[] {
   const dir = packDir()
   return dir ? [join(dir, 'faces')] : []
+}
+
+/** The same man's bigger picture and its mask, beside the faces/ folder of the built-in pack; null for a mod's folder. */
+export function largeFace(facesDir: string, name: string): { dir: string; picture: string; mask: string } | null {
+  const dir = packDir()
+  if (!dir || facesDir !== join(dir, 'faces')) return null
+  const large = join(dir, 'large')
+  return existsSync(join(large, name)) ? { dir: large, picture: name, mask: name.replace(/\.webp$/i, '.mask.webp') } : null
 }
 
 /** faces.json, parsed; null without a pack or with a broken one. */

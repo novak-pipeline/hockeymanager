@@ -40,7 +40,7 @@ const start = (f, n) => { const b = Buffer.alloc(n), h = openSync(join(res, f), 
 const faceDir = join(res, 'art/faces')
 if (existsSync(join(faceDir, 'faces.json'))) {
   const index = JSON.parse(readFileSync(join(faceDir, 'faces.json'), 'utf8')).faces ?? {}
-  const promised = new Set(Object.entries(index).flatMap(([id, f]) => f.stages.flatMap((a) => [`faces/${id}.a${a}.webp`, `faces/${id}.a${a}.mask.png`])))
+  const promised = new Set(Object.entries(index).flatMap(([id, f]) => f.stages.flatMap((a) => [`faces/${id}.a${a}.webp`, `faces/${id}.a${a}.mask.png`, `large/${id}.a${a}.webp`, `large/${id}.a${a}.mask.webp`])))
   const there = new Set(walk(faceDir))
   const gone = [...promised].filter((f) => !there.has(f))
   const heads = [...there].filter((f) => f.startsWith('heads/') && f.endsWith('.head') && f.slice(6, -5) in index)

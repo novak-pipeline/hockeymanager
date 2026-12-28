@@ -88,18 +88,57 @@ def shirt_mask(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     lab, _ = ndimage.label(neck)
     centre = lab[w // 2] or (np.bincount(lab[lab > 0]).argmax() if (lab > 0).any() else 0)
     neck = lab == centre if centre else np.zeros(w, bool)
-    # the inside of the back of the collar shows above the neckline: dark, not skin; it is shirt too
-    lining = ~skinish & (a[..., 2] >= a[..., 0]) & (lum < 70)
-    for x in np.nonzero(neck)[0]:
-        y = int(top[x]) - 1
-        while y > top[x] - h * 0.07 and lining[y, x]:
-            m[y, x] = True
-            y -= 1
-    cw = max(4, int(h * 0.026))  # collar rib depth
+    # Under a beard the collar goes nearly black, and the inside of its back shows dark beside the neck. Both are shirt:
+    # cold dark cloth that hangs together with the shirt, a short way up, until skin (warm) or the backdrop (lighter).
+    calm = ndimage.gaussian_filter(rgb.astype(np.float32), (h / 512, h / 512, 0))
+    cr, cg, cb = calm[..., 0], calm[..., 1], calm[..., 2]
+    calm_lum = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
+    cloth = (cb - cr >= 1) & ((calm_lum < 36) | ((cb - cg > 9) & (calm_lum < 70)))
+    cols = np.nonzero(neck)[0]
+    if len(cols):
+        # he stands in the middle: a neckline read on one side only runs as far on the other
+        lo, hi = min(cols[0], w - 1 - cols[-1]), max(cols[-1], w - 1 - cols[0])
+        if hi - lo > 1.12 * (cols[-1] - cols[0]):
+            neck[lo:hi + 1] = True
+            cols = np.nonzero(neck)[0]
+        # Long hair falls on the shoulders and can be as dark as the cloth: nothing above the line of the shoulder, carried
+        # on to the neck, is shirt.
+        x = np.arange(w)
+        ceiling = np.zeros(w)
+        lines = []
+        for end, step in ((cols[0], -1), (cols[-1], 1)):
+            out = step * (x - end)  # how far outside the neck
+            on = (out > w * 0.05) & (out < w * 0.2) & (top < h)
+            if on.sum() > w * 0.08:
+                fall, start = np.polyfit(out[on], top[on], 1)
+                lines.append((x <= w // 2 if step < 0 else x > w // 2, np.maximum(0, out), fall, start))
+        for half, out, fall, start in lines:
+            # a shoulder too dark to read is as high as the other one, give or take
+            start = min(start, min(o[3] for o in lines) + h * 0.02)
+            ceiling[half] = (start + fall * out - h * 0.035)[half]
+        m &= rows >= ceiling[None, :]
+        near = np.ones((h, w), bool)
+        # (what is only dark, not plainly navy, has to be closer to that line)
+        reach = (rows >= ceiling[None, :] + h * 0.022) & (ndimage.distance_transform_edt(~m) < h * 0.12)
+        m = ndimage.binary_propagation(m, mask=m | (cloth & reach))
+        # no specks left in the cloth, no teeth along its edge
+        disc = np.hypot(*np.mgrid[-4:5, -4:5]) <= max(2, h / 200)
+        small = np.hypot(*np.mgrid[-2:3, -2:3]) <= max(1, h / 512)
+        clean = ndimage.binary_opening(ndimage.binary_closing(np.pad(m, 8, mode='edge'), disc), small)[8:-8, 8:-8]
+        m = np.where(near, ndimage.binary_fill_holes(clean) | (m & (rows >= h - 8)), m)
     sw = max(6, int(h * 0.075))  # shoulder yoke depth
-    depth = rows - top[None, :]
-    collar = m & neck[None, :] & (depth < cw)
-    shoulder = m & ~neck[None, :] & (depth < sw)
+    # the rib is as wide all the way round: measured from the neck's own skin, not straight down
+    collar = np.zeros((h, w), bool)
+    if len(cols):
+        bare = ~m & ~backdrop & (rows > h * 0.45)
+        # (from where his skin begins to where it ends: hair on the shoulders is no neck)
+        skin = (cr - cb > 6) & (calm_lum > 10) & (rows < top[None, :]) & (rows > top[None, :] - h * 0.12)
+        warm = [c for c in cols if skin[:, c].sum() > h * 0.02] or cols
+        inner = len(cols) // 8  # (never less than this much of the neckline, however dark it is there)
+        bare[:, :min(warm[0], cols[inner])] = bare[:, max(warm[-1], cols[-1 - inner]) + 1:] = False
+        if bare.any():
+            collar = m & (ndimage.distance_transform_edt(~bare) < max(4, h * 0.032))
+    shoulder = m & ~neck[None, :] & ~collar & (rows - np.argmax(m, axis=0)[None, :] < sw)
     return m, collar, shoulder
 
 

@@ -59,7 +59,7 @@ interface ModsBridge {
   read(id: string): Promise<unknown>
   face(faceId: string): Promise<string | null>
   faceMask?(faceId: string): Promise<string | null>
-  portrait?(faceId: string, age?: number): Promise<{ url: string; mask: string | null; staged: boolean } | null>
+  portrait?(faceId: string, age?: number, large?: boolean): Promise<{ url: string; mask: string | null; staged: boolean } | null>
   facePool?(): Promise<unknown>
   scene?(name: string): Promise<string | null>
   logo?(logoId: string): Promise<string | null>
@@ -150,16 +150,19 @@ async function turned(url: string): Promise<string> {
 
 const portraits = new Map<string, Promise<Portrait | null>>()
 
+/** Pixels a side of the built-in portraits' small pictures; anything drawn bigger asks for the large one. */
+export const SMALL_FACE_PX = 256
+
 /** The face image with its shirt mask (null mask = show it as it is); null when he has no face. Cached per session. */
-export function getPortrait(faceId: string, age?: number): Promise<Portrait | null> {
+export function getPortrait(faceId: string, age?: number, large = false): Promise<Portrait | null> {
   // built-in faces change at the same few ages for everyone, so a birthday between two of them loads nothing new
-  const key = age === undefined ? faceId : `${faceId}@${isPoolFace(faceId) ? faceStage(FACE_STAGES, age) : age}`
+  const key = `${age === undefined ? faceId : `${faceId}@${isPoolFace(faceId) ? faceStage(FACE_STAGES, age) : age}`}${large && isPoolFace(faceId) ? '+' : ''}`
   let p = portraits.get(key)
   if (!p) {
     p = (async () => {
       const both = bridge()?.portrait
       if (both) {
-        const got = await both(faceId, age).catch(() => null)
+        const got = await both(faceId, age, large).catch(() => null)
         // (he shares the face with somebody far away: his picture is mirrored before the sweater goes on, so the crest is not)
         return got && faceMirrored(faceId) ? { ...got, url: await turned(got.url), mask: got.mask && (await turned(got.mask)) } : got
       }

@@ -62,7 +62,7 @@ extraResources:
     filter: [manifest.json, '*.ogg']
   - from: K:/facegen-lab/export
     to: art/faces
-    filter: [faces.json, 'faces/*.webp', 'faces/*.mask.png']
+    filter: [faces.json, 'faces/*.webp', 'faces/*.mask.png', 'large/*.webp']
   # The same men's 3D heads, sealed (scripts/release/sealHeads.ts makes them in every build). Never the loose ones.
   - from: src/render3d/assets/owner/sealed/heads
     to: art/faces/heads

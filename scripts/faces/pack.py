@@ -1,6 +1,7 @@
 """Contact sheets and the finished face pack, for scripts/faces/make-pool.py.
 
-Export writes what the game reads: faces/<id>.a<age>.webp at 256 px, the shirt mask beside it, and faces.json. A man goes
+Export writes what the game reads: faces/<id>.a<age>.webp at 256 px with the shirt mask beside it, the same two again in
+large/ for the cards and big portraits, and faces.json. A man goes
 in only when all four ages passed the mask check, and his skin tone is measured off the picture, not taken from the prompt.
 His 3D head goes beside them in heads/ (src/main/facesArt.ts) when it has been fitted: one shape, a colouring for each age.
 """
@@ -18,6 +19,11 @@ from tone import STEPS, skin_lightness, tone_of  # noqa: F401
 
 SIZE = 256
 QUALITY = 86
+# a 330 px card shows him 620 px wide on a 2x screen; 768 looks the same there and is a third bigger
+LARGE = 640
+# (below 90 the dark cloth comes out in squares, and a light sweater painted over it shows them)
+LARGE_QUALITY = 90
+LARGE_MASK = 512
 
 _spec = importlib.util.spec_from_file_location("shirt_mask", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dev", "faces", "shirt-mask.py"))
 masks = importlib.util.module_from_spec(_spec)
@@ -47,8 +53,13 @@ def look(path):
     wrong = faults(rgb, m)
     if not 0.12 <= m.mean() <= 0.40:
         wrong.append(f"shirt {m.mean():.0%}")
-    if collar.sum() < rgb.shape[0] * rgb.shape[1] * 0.0015:
-        wrong.append("no collar")
+    if collar.sum() < rgb.shape[0] * rgb.shape[1] * 0.0145:
+        wrong.append("collar not whole")
+    # from the neck out a shoulder only falls: where the mask climbs, it took hair or backdrop for cloth
+    line, on = np.argmax(m, axis=0).astype(int), np.nonzero(collar.any(axis=0))[0]
+    sides = [line[:on[0]][::-1], line[on[-1] + 1:]] if len(on) else []
+    if any((np.maximum.accumulate(side) - side).max(initial=0) > rgb.shape[0] * 0.022 for side in sides):
+        wrong.append("shoulder line")
     return im, (m, collar, shoulder), wrong
 
 
@@ -92,11 +103,17 @@ def write_head(fits, out, man):
     return True
 
 
+def levels(mask):
+    """Sixteen steps are plenty for a soft edge, and pack to a third."""
+    return mask.point(lambda v: round(v / 17) * 17)
+
+
 def export(args, men, orig, out):
-    faces, heads = f"{out}/faces", f"{out}/heads"
+    faces, heads, large = f"{out}/faces", f"{out}/heads", f"{out}/large"
     fits = os.path.join(os.path.dirname(orig), "heads", "fits")  # make-pool.py heads
     with_head = set()
     os.makedirs(faces, exist_ok=True)
+    os.makedirs(large, exist_ok=True)
     index = {}
     held, off = [], []
     for m in men:
@@ -112,8 +129,12 @@ def export(args, men, orig, out):
             stem = f"{faces}/{m['id']}.a{a}"
             k = im.height / 512
             soft = [masks.soft(b, r * k) for b, r in zip(layers, (1.2, 1.0, 2.0))]
-            Image.merge("RGB", soft).resize((SIZE, SIZE), Image.LANCZOS).save(stem + ".mask.png", optimize=True)
+            mask = Image.merge("RGB", soft)
+            levels(mask.resize((SIZE, SIZE), Image.LANCZOS)).save(stem + ".mask.png", optimize=True)
             im.resize((SIZE, SIZE), Image.LANCZOS).save(stem + ".webp", "WEBP", quality=QUALITY, method=6)
+            stem = f"{large}/{m['id']}.a{a}"
+            levels(mask.resize((LARGE_MASK, LARGE_MASK), Image.LANCZOS)).save(stem + ".mask.webp", "WEBP", lossless=True, quality=100, method=6)
+            im.resize((LARGE, LARGE), Image.LANCZOS).save(stem + ".webp", "WEBP", quality=LARGE_QUALITY, method=6)
         tone = tone_of(np.asarray(seen[28][0]))
         if tone is None:
             held.append(f"{m['id']} (no skin found)")
@@ -124,16 +145,17 @@ def export(args, men, orig, out):
             with_head.add(m["id"])
         index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES)}
     # the index says what ships: anything else left in the folder is from an older cast
-    for name in os.listdir(faces):
-        if name.split(".")[0] not in index:
-            os.remove(f"{faces}/{name}")
+    for folder in (faces, large):
+        for name in os.listdir(folder):
+            if name.split(".")[0] not in index:
+                os.remove(f"{folder}/{name}")
     for name in os.listdir(heads) if os.path.isdir(heads) else []:
         if name.split(".")[0] not in with_head:
             os.remove(f"{heads}/{name}")
     with open(f"{out}/faces.json.tmp", "w", encoding="utf-8") as f:
         json.dump({"version": 1, "faces": index}, f, separators=(",", ":"))
     shutil.move(f"{out}/faces.json.tmp", f"{out}/faces.json")
-    size = sum(e.stat().st_size for e in os.scandir(faces))
+    size = sum(e.stat().st_size for folder in (faces, large) for e in os.scandir(folder))
     print(f"{len(index)} men exported, {size / 1e6:.1f} MB ({size / max(1, len(index)) / 1024:.0f} KB a man); held back by the checks: {len(held)}; {len(with_head)} with a 3D head")
     for line in held:
         print("  " + line)

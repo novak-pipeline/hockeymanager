@@ -82,7 +82,7 @@ describe('the package check', () => {
       rmSync(join(dir, 'res', f))
     }
     const face = (f: string, b: string | Uint8Array = 'x'): void => put(`res/art/faces/${f}`, b)
-    face('faces.json', '{"faces":{"dhm-0001":{"stages":[28]}}}'); face('faces/dhm-0001.a28.webp'); face('faces/dhm-0001.a28.mask.png'); face('heads/dhm-0001.head', sealPack(files, randomBytes(32)))
+    face('faces.json', '{"faces":{"dhm-0001":{"stages":[28]}}}'); face('faces/dhm-0001.a28.webp'); face('faces/dhm-0001.a28.mask.png'); face('large/dhm-0001.a28.webp'); face('large/dhm-0001.a28.mask.webp'); face('heads/dhm-0001.head', sealPack(files, randomBytes(32)))
     expect(run()).toMatch(/^0[^]*1 with a 3D head/)
     face('heads/dhm-0001.head', 'open')
     expect(run()).toMatch(/^1[^]*not sealed: 1 heads/)

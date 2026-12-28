@@ -9,7 +9,7 @@ import { crestArt } from '@render2d/clubArt/crest'
 import type { ClubPalette } from '@render2d/clubArt/colour'
 import type { ClubIdentity, KitSpec } from '@domain/clubIdentity'
 import { useClient } from '../hooks/useSim'
-import { getPortrait, type Portrait } from '../lib/mods'
+import { getPortrait, SMALL_FACE_PX, type Portrait } from '../lib/mods'
 import { isPoolFace } from '@domain/facePool'
 import { useClubIdentity, useTeamColorMap } from './Crest'
 import { JerseyPortrait } from './JerseyPortrait'
@@ -72,21 +72,22 @@ export function useFaceSweater(faceId: string | undefined, canWear: boolean): Sw
 
 /**
  * The picture of the man with this face, at the age he is today (or at `age`: a card shows him as he was). Undefined
- * while it is being looked up, null when he has none. Only a face that changes with age waits for the career's answer.
+ * while it is being looked up, null when he has none. `px` is how wide it will be drawn. Only a face that changes with age waits for the career's answer.
  */
-export function usePortrait(faceId: string | undefined, age?: number): Portrait | null | undefined {
+export function usePortrait(faceId: string | undefined, age?: number, px = 0): Portrait | null | undefined {
   const { ages, want } = useContext(FaceClubsContext)
   const [got, setGot] = useState<{ faceId: string; portrait: Portrait | null } | null>(null)
   const staged = faceId !== undefined && age === undefined && (isPoolFace(faceId) || (got?.faceId === faceId && got.portrait?.staged === true))
   useEffect(() => { if (staged) want() }, [staged, want])
   const known = age ?? (staged && faceId !== undefined ? ages?.[faceId] : undefined)
   const wait = staged && ages === null
+  const large = px * (globalThis.devicePixelRatio || 1) > SMALL_FACE_PX
   useEffect(() => {
     if (!faceId || wait) return
     let live = true
-    void getPortrait(faceId, known).then((portrait) => { if (live) setGot({ faceId, portrait }) })
+    void getPortrait(faceId, known, large).then((portrait) => { if (live) setGot({ faceId, portrait }) })
     return () => { live = false }
-  }, [faceId, known, wait])
+  }, [faceId, known, wait, large])
   if (!faceId) return null
   return got?.faceId === faceId ? got.portrait : undefined
 }

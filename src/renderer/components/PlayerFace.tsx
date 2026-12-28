@@ -79,7 +79,7 @@ interface PlayerFaceProps {
  * otherwise shows an initials avatar on the team's primary colour.
  */
 export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFaceProps): JSX.Element {
-  const portrait = usePortrait(faceId)
+  const portrait = usePortrait(faceId, undefined, size)
   const [broken, setBroken] = useState<string | null>(null)
   const sweater = useFaceSweater(faceId, !!portrait?.mask)
 

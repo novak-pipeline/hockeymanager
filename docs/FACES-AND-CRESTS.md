@@ -346,7 +346,8 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
 ## Built 2026-12-23: the plumbing for made-up men's portraits
 
 - **The pack.** `faces.json` names every identity (`dhm-0001`...) with its skin tone, hair class and age stages (20, 28,
-  36, 55); beside it `faces/<id>.a<age>.webp` at 256 px and `faces/<id>.a<age>.mask.png`. It lives outside this public repo in
+  36, 55); beside it `faces/<id>.a<age>.webp` at 256 px and `faces/<id>.a<age>.mask.png`, and the same men in `large/` at 640 px (mask
+  `.mask.webp`, 512 px) for cards and anything drawn over 256 real pixels: a 330 px card shows him 620 px wide on a 2x screen. It lives outside this public repo in
   `K:/facegen-lab/export` (`FACE_LAB` moves the lab, `HOCKEY_FACES_ART` points at any pack). The packager copies it to
   `resources/art/faces`, and `check-package.mjs` fails a build in which a promised picture or mask is missing.
   `src/main/facesArt.ts` finds it. Without a pack the game looks as before.
@@ -475,8 +476,8 @@ scalp, picked by his portrait's hair, with the hairline measured on the portrait
 **Skin** is taken down to what skin can reflect (`manFace.ts`): the studio made it up to 0.9 bright and the rink's lamps turned fair men white.
 
 **In the app.** `WatchedGame.playerHeads` (also in clips and saved replays) names each made-up man's head and age, `lib/heads.ts` asks the
-main process, `facesArt.ts` reads `heads/<id>.shape.gz`, `<id>.a<age>.webp`, `<id>.json`. About 96 KB a man on top of 43 KB of
-portraits, so 1,200 men are about 170 MB and 2,000 about 280 MB. No head in the pack: the general head in his own tone.
+main process, `facesArt.ts` reads `heads/<id>.shape.gz`, `<id>.a<age>.webp`, `<id>.json`. About 96 KB a man on top of 153 KB of
+portraits (measured on 165 men, 123 KB of it the large pictures), so 1,200 men are about 300 MB and 2,000 about 510 MB; portraits alone 188 and 313 MB. No head in the pack: the general head in his own tone.
 `scripts/dev/face-3d-snap.mjs` photographs it in the real app. **Judge faces there or with `man-faces.mjs` in the `tvBroadcast` look**, the only
 one the game offers: the harness once used another, and a shader fault that took every skater's head off went unseen.
 

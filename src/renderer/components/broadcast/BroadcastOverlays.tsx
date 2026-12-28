@@ -78,7 +78,7 @@ const posLabel = (p: string): string => (p === 'LW' || p === 'RW' ? p : p)
 export function FaceCutout(props: { player: BroadcastPlayer | undefined; color: string; className?: string; style?: CSSProperties }): JSX.Element {
   const { player } = props
   const faceId = player?.faceId
-  const portrait = usePortrait(faceId)
+  const portrait = usePortrait(faceId, undefined, 256)
   const [broken, setBroken] = useState(false)
   const sweater = useFaceSweater(faceId, !!portrait?.mask)
   const initials = player ? player.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() : ''

@@ -21,7 +21,7 @@ import {
   type CatalogMod, type ModSource,
 } from './modCatalog'
 import { SIZE_CAPS, imageInfo, resolveInside } from './modFiles'
-import { builtInFaceDirs, readFaceIndex, readHead } from './facesArt'
+import { builtInFaceDirs, largeFace, readFaceIndex, readHead } from './facesArt'
 import { faceBase, faceStage } from '../domain/facePool'
 import { prepareMod, type PrepareReport } from './modPackage'
 import { deleteEdited, listEdited, readDatabaseFile, readMarker, saveEdited, writeDatabaseFile, type EditedLeague } from './editedLeagues'
@@ -352,8 +352,9 @@ export interface FaceImages {
 /**
  * The first source that has this face, whole: the picture and the mask always come from the same pack. A pack with age
  * stages shows the one for his age (28 when nobody knows it); one plain `faces/<faceId>.png` is the same at any age.
+ * `large` asks for the built-in pack's bigger picture, for a card; a mod's photo has the size it has.
  */
-export async function readPortrait(asked: string, age?: number): Promise<FaceImages | null> {
+export async function readPortrait(asked: string, age?: number, large = false): Promise<FaceImages | null> {
   assertFaceId(asked)
   // (men who share a built-in face share its files; the screens turn the picture round for every other one)
   const faceId = faceBase(asked)
@@ -362,6 +363,11 @@ export async function readPortrait(asked: string, age?: number): Promise<FaceIma
     if (!face) continue
     const stage = faceStage([...face.stages.keys()], age ?? 28)
     const name = stage !== undefined ? face.stages.get(stage)! : face.plain!
+    const big = large ? largeFace(src.dir, name) : null
+    if (big) {
+      const [url, mask] = await Promise.all([imageUrl(big.dir, big.picture), imageUrl(big.dir, big.mask)])
+      if (url && mask) return { url, mask, staged: stage !== undefined }
+    }
     const url = await imageUrl(src.dir, name)
     if (!url) return null
     return { url, mask: await imageUrl(src.dir, name.replace(/\.[a-z]+$/i, '.mask.png')), staged: stage !== undefined }
@@ -601,9 +607,9 @@ export function registerModIpc(ipcMain: IpcMain): void {
   })
 
   /** Picture and mask in one go, at the man's age. */
-  ipcMain.handle('mods:portrait', (_event, faceId: unknown, age: unknown) => {
-    if (typeof faceId !== 'string') throw new Error('mods:portrait expects (faceId: string, age?: number)')
-    return readPortrait(faceId, typeof age === 'number' && Number.isFinite(age) ? age : undefined)
+  ipcMain.handle('mods:portrait', (_event, faceId: unknown, age: unknown, large: unknown) => {
+    if (typeof faceId !== 'string') throw new Error('mods:portrait expects (faceId: string, age?: number, large?: boolean)')
+    return readPortrait(faceId, typeof age === 'number' && Number.isFinite(age) ? age : undefined, large === true)
   })
 
   /** The built-in portraits' index (faces.json) for the career to hand out, or null when the pack is not installed. */

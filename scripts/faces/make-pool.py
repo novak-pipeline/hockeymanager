@@ -455,7 +455,7 @@ def status(args):
     r = rejects()
     print(f"rejects so far: {sum(len(e.get('why', [])) for e in r.values())}")
     if os.path.isdir(f"{EXPORT}/faces"):
-        size = sum(e.stat().st_size for e in os.scandir(f"{EXPORT}/faces"))
+        size = sum(e.stat().st_size for part in ("faces", "large") if os.path.isdir(f"{EXPORT}/{part}") for e in os.scandir(f"{EXPORT}/{part}"))
         print(f"exported: {size / 1e6:.1f} MB")
 
 
@@ -474,6 +474,8 @@ def main():
             p.add_argument("--pilot", action="store_true", help="the first pictures of the eight pilot men instead of the pool")
         if name == "sheet":
             p.add_argument("--out", default=f"{POOL}/sheets")
+        if name == "export":
+            p.add_argument("--out", default=EXPORT, help="somewhere else for a trial pack; HOCKEY_FACES_ART points the game at it")
         if name == "heads":
             p.add_argument("--owner", required=True, help="the git-ignored folder with whole_skater.bin and face_marks.json")
             p.add_argument("--landmarks", required=True, help="MediaPipe's face_landmark.tflite, wherever it lies on this PC")
@@ -499,7 +501,7 @@ def main():
         heads(args, [the_man(n) for n in range(args.start, args.count + 1)])
     else:
         import pack
-        {"sheet": pack.sheet, "check": pack.check, "export": pack.export}[args.do](args, [the_man(n) for n in range(args.start, args.count + 1)], ORIG, EXPORT)
+        {"sheet": pack.sheet, "check": pack.check, "export": pack.export}[args.do](args, [the_man(n) for n in range(args.start, args.count + 1)], ORIG, getattr(args, "out", EXPORT))
 
 
 if __name__ == "__main__":

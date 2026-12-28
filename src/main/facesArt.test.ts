@@ -24,6 +24,9 @@ beforeAll(() => {
     writeFileSync(join(pack, 'faces', `${id}.a${a}.webp`), `${id} at ${a}`)
     writeFileSync(join(pack, 'faces', `${id}.a${a}.mask.png`), `mask ${a}`)
   }
+  mkdirSync(join(pack, 'large'))
+  writeFileSync(join(pack, 'large', 'dhm-0001.a28.webp'), 'dhm-0001 at 28, large')
+  writeFileSync(join(pack, 'large', 'dhm-0001.a28.mask.webp'), 'large mask')
   mkdirSync(join(pack, 'heads'))
   writeFileSync(join(pack, 'heads', 'dhm-0001.shape.gz'), gzipSync('his shape'))
   writeFileSync(join(pack, 'heads', 'dhm-0001.a28.webp'), 'his skin')
@@ -49,6 +52,13 @@ describe('the built-in face pack', () => {
       expect([text(p?.url), text(p?.mask), p?.staged]).toEqual([`dhm-0001 at ${stage}`, `mask ${stage}`, true])
     }
     expect(text(await readFace('dhm-0001'))).toBe('dhm-0001 at 28')
+  })
+
+  it('has a bigger picture for a card, and the small one where there is none', async () => {
+    const at = async (id: string, age: number): Promise<string[]> => { const p = await readPortrait(id, age, true); return [text(p?.url), p?.mask ? text(p.mask) : ''] }
+    expect(await at('dhm-0001', 27)).toEqual(['dhm-0001 at 28, large', 'large mask'])
+    expect(await at('dhm-0001', 40)).toEqual(['dhm-0001 at 36', 'mask 36'])
+    expect(await at('dhm-0002', 28)).toEqual(['my own man', ''])
   })
 
   it('gives men who share a face the same picture, and the 3D view his head at an age the pack has', async () => {
