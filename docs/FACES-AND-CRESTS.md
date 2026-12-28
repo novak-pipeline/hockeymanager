@@ -136,8 +136,17 @@ are non-commercial anyway.
 
 - League generation and every newgen (draft class, youth intake, staff hire from outside) call
   `pickFace({ tone, age, seed, taken })`: filter the pool by tone, drop identities in use, pick deterministically from
-  the player id hash (same as `DrawnPlayer`'s picker, so a seed gives the same league). Nation only nudges hair colour
-  odds; we never store or guess race.
+  the player id hash (same as `DrawnPlayer`'s picker, so a seed gives the same league).
+- **Country** (Max, 2026-12-28). `cast.py` casts every invented man for a country, and `faces.json` says which (`from`, a second
+  choice after it: a Canadian of Ukrainian family also fits Ukraine). A made-up player gets a face of his country, then of a
+  neighbour (`src/domain/roots.ts`), and shares one of those before he takes a stranger's. His skin tone follows his country
+  too (`src/domain/skinTone.ts`, the one place for it). Canada and the USA have every background, and some men of other
+  countries have parents from elsewhere: no country has only one look. This describes our invented portraits only. Nothing is
+  read off, stored about or guessed for a real person or a mod's photo.
+- **Old saves.** A man keeps the face he has unless it is plainly from the wrong part of the world (`outOfPlace`); then he gets
+  another, once. Hall members, record holders, men on a card or with 400 games keep theirs whatever it is.
+- **Greats from before the career** (the invented record book) have faces for good too: `pastFaces` in the save, by name, shown
+  on legend cards, in the Hall and under Legends. Men of an imported book are real: they keep the drawing.
 - The pool is stratified by tone with a floor per tone, not only by `FICTIONAL_SWATCH_PERCENT` (17/28/27/21/3/2/1/1),
   so the darker swatches still have at least about 60 distinct men each.
 - **Recycling.** An identity returns to the pool when its last holder has been retired 8+ seasons and is not notable

@@ -3,6 +3,7 @@
 Export writes what the game reads: faces/<id>.a<age>.webp at 256 px with the shirt mask beside it, the same two again in
 large/ for the cards and big portraits, and faces.json. A man goes
 in only when all four ages passed the mask check, and his skin tone is measured off the picture, not taken from the prompt.
+The countries he can come from (`from`) are how he was cast before he was drawn (cast.py), never a guess from the picture.
 His 3D head goes beside them in heads/ (src/main/facesArt.ts) when it has been fitted: one shape, a colouring for each age.
 """
 import gzip
@@ -143,7 +144,7 @@ def export(args, men, orig, out):
             off.append(f"{m['id']}: cast as {m['wanted_tone']}, measured {tone}")
         if write_head({a: f"{fits}/{m['id']}.a{a}" for a in cast.STAGES if os.path.exists(f"{fits}/{m['id']}.a{a}.head.png")}, heads, m["id"]):
             with_head.add(m["id"])
-        index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES)}
+        index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES), "from": cast.lands_of(m)}
     # the index says what ships: anything else left in the folder is from an older cast
     for folder in (faces, large):
         for name in os.listdir(folder):

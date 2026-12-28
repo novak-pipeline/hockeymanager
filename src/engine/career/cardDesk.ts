@@ -461,7 +461,8 @@ export function cardView(b: BinderSource, c: Card): CardView {
     ...(since.length > 0 ? { since } : {}), ...(story ? { story } : {}),
     id: c.id, playerId: c.pid, hasProfile: b.hasProfile(c.pid), name: c.name, pos: c.pos,
     ...(c.age !== undefined ? { age: c.age } : {}), ...(c.num !== undefined ? { number: c.num } : {}),
-    ...(c.faceId ? { faceId: c.faceId } : {}),
+    // (a legend printed before he had a portrait gets it now)
+    ...((face) => (face ? { faceId: face } : {}))(c.faceId ?? (legend ? w.legend?.(c.pid)?.facts.faceId : undefined)),
     ...(c.tid ? { teamId: c.tid } : {}), ...(c.team ? { team: c.team } : {}),
     ...(team ? { teamAbbr: team.abbr, colors: { ...team.colors } } : {}),
     year: c.y, seasonLabel: legend ? (yearsOf(leg) ?? 'Legends') : seasonOf(c.y),

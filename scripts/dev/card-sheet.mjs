@@ -34,7 +34,7 @@ try {
     await win.goto(`${base}?view=${name}&w=${args.w || 300}${extra ? `&${extra}` : ''}`)
     await win.waitForSelector('.gc', { timeout: 60000 })
     await win.waitForTimeout(1200)
-    await win.screenshot({ path: join(OUT, `${name}${extra ? `-${extra.replace(/\W+/g, '')}` : ''}.png`) })
+    await win.screenshot({ path: join(OUT, `${name}${extra ? `-${extra.replace(/\W+/g, '').slice(0, 40)}` : ''}.png`) })
     if (name === 'finishes') for (const [i, p] of [[1, [0.15, 0.2]], [2, [0.85, 0.7]]]) {
       // every card under the same light, from two sides
       await win.evaluate(([x, y]) => { for (const e of document.querySelectorAll('.gc')) { e.style.setProperty('--px', x); e.style.setProperty('--py', y); e.style.setProperty('--lit', '1') } }, p)

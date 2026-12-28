@@ -3,10 +3,11 @@ import type { AppIcon } from '../components/icons'
 import type { HistoryView } from '../../worker/protocol'
 import { YEAR_UNKNOWN } from '@engine/story/recordYears'
 import type { DraftClassHistoryView, FranchiseHistoryView, HallBallotRow, HallMemberView, HallView, SeasonStoryView, TradeTreeNodeView, TradeTreeView } from '@engine/career/views'
-import type { LegendRecord, RecordEntry, SeasonArchive } from '@engine/story/records'
+import type { RecordEntry, SeasonArchive } from '@engine/story/records'
 import { PlayerLink, TeamLink, useNav } from '../components/NavContext'
 import { Notice, Panel, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
+import { PlayerFace } from '../components/PlayerFace'
 import { Icons } from '../components/icons'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 
@@ -612,7 +613,8 @@ function Plaque(props: { member: HallMemberView }): JSX.Element | null {
   const head = (label: string): JSX.Element => <div className="muted small" style={{ marginBottom: 4 }}>{label}</div>
   return (
     <div className="panel" data-testid="hall-plaque" style={{ padding: 'var(--sp-4)', border: `1px solid ${GOLD_BORDER}`, background: `linear-gradient(135deg, ${GOLD_DIM} 0%, var(--bg1) 55%)` }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', alignItems: m.faceId ? 'center' : 'baseline', gap: 12, flexWrap: 'wrap' }}>
+        {m.faceId && <PlayerFace faceId={m.faceId} name={m.name} size={64} />}
         <span style={{ fontSize: 22, fontWeight: 800 }}><HallName playerId={m.playerId} name={m.name} /></span>
         <span style={{ color: GOLD, fontWeight: 600 }}>{m.classYear > 0 ? t('history.hall.class', { year: m.classYear }) : t('history.hall.beforeSave')}</span>
         {m.position && <span className="muted">{m.position}</span>}
@@ -768,7 +770,7 @@ function HallTab(props: { hall: HallView }): JSX.Element {
   )
 }
 
-function LegendsTab(props: { legends: LegendRecord[] }): JSX.Element {
+function LegendsTab(props: { legends: HistoryView['legends'] }): JSX.Element {
   const { legends } = props
 
   if (legends.length === 0) {
@@ -817,7 +819,7 @@ function LegendsTab(props: { legends: LegendRecord[] }): JSX.Element {
   )
 }
 
-function LegendCard(props: { legend: LegendRecord }): JSX.Element {
+function LegendCard(props: { legend: HistoryView['legends'][number] }): JSX.Element {
   const { legend } = props
   const t = useT()
 
@@ -859,7 +861,8 @@ function LegendCard(props: { legend: LegendRecord }): JSX.Element {
           marginBottom: 'var(--sp-3)',
         }}
       >
-        <div>
+        {legend.faceId && <PlayerFace faceId={legend.faceId} name={legend.name} size={52} />}
+        <div style={{ flex: 1, minWidth: 0 }}>
           {/* A name off the record book has no profile to open: PlayerLink
               renders it as plain text. */}
           <PlayerLink playerId={legend.playerId} name={legend.name} className="legend-name" />
