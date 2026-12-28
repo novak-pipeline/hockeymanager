@@ -301,6 +301,7 @@ import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildS
 import { confidenceAfterNight, confidenceFactor, confidenceLevel, confidenceNetChange, confidenceRest, confidenceStory, expectedSavePct } from '@engine/league/goalieConfidence'
 import { addMark, BIG_GAME_EDGE, COMEBACK_MISSED, COMEBACK_PLAYED, hasMark, playoffMen, seasonsInARow, SOLD_SEASONS, type PlayerMark } from '@engine/league/lastingMarks'
 import { pickOutdoorGames, type OutdoorPick } from '@engine/league/outdoorGames'
+import { NIGHT_HELD_POOL, NIGHT_SET_POOL, NIGHT_SOON_POOL, REMIND_DAYS, nightRows, nightYears, setNights, type NumberNight } from '@engine/story/numberNight'
 import { GOALIE_MIND_POOL, MARK_POOL, OUR_RETIREE_JOB_POOL, OUTDOOR_NAMED_POOL, OUTDOOR_RESULT_POOL } from '@engine/story/soulPools'
 import { afterGameTitle, carrierCard, endOfGame, lapOrder, mvpFacts, type AfterGame, type AfterSide, type Champion, type CupNight } from '@engine/story/afterGame'
 import { pickHitter, playerSafetyFine, lineNickname, connSmythe, beardsLine, beardsHeadline, dayWithTheCup, ebugVignette, NICKNAME_MIN_GP, NICKNAME_MIN_PPG, type HitterCandidate, type PlayoffLine } from '@engine/story/hockeySoul'
@@ -549,6 +550,7 @@ import {
   homecomingNews,
   keyPlayersOf,
   numberRetirementNews,
+  clubStatLine,
   storyLine,
   tierNews,
   CLUB_TIER_LABEL,
@@ -1854,6 +1856,8 @@ export interface WatchedGame {
   /** The home club's rafters (3D arena art): its championship years, newest first, and its retired
    *  numbers. Additive; older saves / callers lack it (no banners hung). */
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
+  /** The man whose number the GM's club raises before this game: his looks are in the maps above under his id, he is on neither side. Additive. */
+  honoured?: { id: string; name: string; number: number }
   /** Played outside. Additive. */
   outdoor?: OutdoorView
   /** The game ended a series: what the scenes after it need (render3d/cup). Additive. */
@@ -15862,6 +15866,7 @@ export class Career {
     const recovery = tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng, gamesMissed: (p, days) => missedIn(p, days, day - days) })
     this.restGoalieMinds(day)
     this.outdoorDesk(day)
+    this.numberNightDesk(day)
     // A cleared injury on your club: note the return, and flag if he'll be
     // shaking off rust for a few games (a long layoff carries match rust).
     // Broadcast "back in the lineup": forget anyone who has since played (his
@@ -19205,16 +19210,18 @@ export class Career {
     const playerHands: Record<string, 'L' | 'R'> = {}
     const playerSizes: Record<string, [number, number]> = {}
     const playerNumbers: Record<string, number> = {}
-    for (const id of [...h.roster, ...a.roster]) {
-      const p = this.resolve(id)
-      playerNames[id as string] = p.name
+    // The man whose number goes up tonight is dressed like the others, from the same books, but he is on neither side.
+    const b = this.lastBroadcast, honoured = b?.numberNight && b.homeTeamId === (h.id as string) && b.awayTeamId === (a.id as string) ? b.numberNight : null
+    for (const id of [...h.roster, ...a.roster, ...(honoured?.here ? [asPlayerId(honoured.playerId)] : [])]) {
+      const p = this.resolve(id), guest = (id as string) === honoured?.playerId
+      if (!guest) playerNames[id as string] = p.name
       playerHands[id as string] = p.handedness
       if (p.heightCm !== undefined && p.weightKg !== undefined) playerSizes[id as string] = [p.heightCm, p.weightKg]
       playerSkinTones[id as string] = resolveSkinTone(id, p)
       playerBuilds[id as string] = bodyBuild(p)
       if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
-      if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, p.age); this.faceMemory.seen.add(id as string) } else if (p.faceId !== undefined) playerPhotos[id as string] = p.faceId
-      if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
+      if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, guest ? this.ageNow(p) : p.age); this.faceMemory.seen.add(id as string) } else if (p.faceId !== undefined) playerPhotos[id as string] = p.faceId
+      if (p.jerseyNumber !== undefined && !guest) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
       ...Career.matchClubs(h, a),
@@ -19233,8 +19240,10 @@ export class Career {
       playerLetters: { ...this.lettersOf(h.id), ...this.lettersOf(a.id) },
       homeRafters: {
         titles: (this.recordsState?.seasons ?? []).filter((s) => s.championTeamId === (home as string)).map((s) => s.year).sort((x, y) => y - x),
-        retired: (h.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
+        // (one whose night is still to come is not up there; tonight's is, once it has risen)
+        retired: (h.retiredNumbers ?? []).filter((r) => r.number === honoured?.number || !this.bannerWaits(home as string, r.number)).map((r) => ({ number: r.number, player: r.player })),
       },
+      ...(honoured ? { honoured: { id: honoured.playerId, name: honoured.name, number: honoured.number } } : {}),
       stream,
     }
   }
@@ -23594,7 +23603,7 @@ export class Career {
       puckCase: officeCasePucks(s).map((i) => i.id),
       rafters: {
         titles: (this.recordsState?.seasons ?? []).filter((x) => x.championTeamId === uid).map((x) => x.year).sort((a, b) => b - a),
-        retired: (this.userTeam.retiredNumbers ?? []).map((r) => ({ number: r.number, player: r.player })),
+        retired: (this.userTeam.retiredNumbers ?? []).filter((r) => !this.bannerWaits(uid, r.number)).map((r) => ({ number: r.number, player: r.player })),
       },
       teamId: uid,
       city: this.userTeam.city,
@@ -25141,6 +25150,7 @@ export class Career {
       `A fresh sheet of ice. ${this.matchDays.length} game days until the playoffs.`
     )
     this.pushSeeds(odds.newsSeeds)
+    this.numberNightDesk(0)
   }
 
   private pointsLeader(): { name: string; points: number } | null {
@@ -42456,7 +42466,10 @@ export class Career {
       (g) => g.homeTeamId === homeId && g.result !== undefined && g.result !== null && g.day < day,
     )
 
+    const night = playoff ? null : this.numberNightOf(homeId, day)
+
     return {
+      ...(night ? { numberNight: night } : {}),
       gameKey: `${this.year}:${day}:${homeId as string}:${awayId as string}`,
       year: this.year,
       playoff,
@@ -42479,9 +42492,11 @@ export class Career {
         homeIsDefendingChampion,
         homeOpener,
         ...(lastSeason && homeIsDefendingChampion ? { championshipYear: titleYear(lastSeason.year) } : {}),
-        jerseyRetirements: this.clubStatus.ceremonies
-          .filter((c) => c.teamId === (homeId as string) && c.year === this.year)
-          .map((c) => ({ playerId: c.playerId, name: c.name, number: c.number })),
+        jerseyRetirements: homeId === this.userTeamId
+          ? night ? [{ playerId: night.playerId, name: night.name, number: night.number, tonight: true as const }] : []
+          : this.clubStatus.ceremonies
+            .filter((c) => c.teamId === (homeId as string) && c.year === this.year)
+            .map((c) => ({ playerId: c.playerId, name: c.name, number: c.number })),
         players: facts,
       })],
       liveStory: this.buildLiveStoryFacts(home, away, day, playoff, facts),
@@ -45282,12 +45297,15 @@ export class Career {
     this.sampleConfidence(true)
     this.evaluateClubStatusNow(false)
     this.retireLegendNumbers()
+    // A night this season never got to: the banner goes up all the same.
+    for (const c of this.ownCeremonies()) if (!c.held && c.year === this.year) this.holdNumberNight(c, 0)
     // Ceremonies older than the coming season are spent.
     this.clubStatus.ceremonies = this.clubStatus.ceremonies.filter((c) => c.year > this.year)
   }
 
   /** Legends (and the longest-serving icons) who retired from their club get
-   *  their number retired there, with a ceremony at next season's home opener.
+   *  their number retired there, with a ceremony next season: at the home opener,
+   *  or for the GM's own club on the night numberNight.ts finds.
    *  `only`: just this club's. */
   private retireLegendNumbers(only?: TeamId): void {
     const retiredFrom = new Map(this.clubStatus.retiredFrom)
@@ -45311,7 +45329,7 @@ export class Career {
       r.numberRetired = num
       this.clubStatus.ceremonies.push({ teamId: r.teamId, year: ceremonyYear, number: num, name: p.name, playerId: r.playerId })
       const own = r.teamId === (this.userTeamId as string)
-      const { headline, body } = numberRetirementNews(this.withLastSeason(r, p), team.name, num, ceremonyYear)
+      const { headline, body } = numberRetirementNews(this.withLastSeason(r, p), team.name, num, ceremonyYear, own)
       this.pushNews(own ? 'milestone' : 'league', headline, body, {
         teamId: r.teamId, playerId: r.playerId, ...(own ? {} : { digest: true as const }),
       })
@@ -45322,6 +45340,62 @@ export class Career {
       })
     }
   }
+
+  private ownCeremonies(): ClubStatusState['ceremonies'] { return this.clubStatus.ceremonies.filter((c) => c.teamId === (this.userTeamId as string)) }
+  /** The GM's club has retired this number and its banner has not gone up yet. */
+  private bannerWaits(teamId: string, number: number): boolean {
+    return teamId === (this.userTeamId as string) && this.ownCeremonies().some((c) => c.number === number && !c.held && (c.year > this.year || (c.year === this.year && this.phase === 'regularSeason')))
+  }
+  private gameOfNight(c: ClubStatusState['ceremonies'][number]): ScheduledGame | undefined {
+    return c.year === this.year && c.gameId !== undefined ? this.data.league.schedule.find((g) => (g.id as string) === c.gameId) : undefined
+  }
+
+  /**
+   * The nights of the GM's own retired numbers, once a day: one that has been played was held (watched or simmed), one without a
+   * date gets one and a notice, one that was announced long ago is mentioned again a few days before.
+   */
+  private numberNightDesk(day: number): void {
+    if (this.phase !== 'regularSeason') return
+    const mine = this.ownCeremonies().filter((c) => c.year === this.year && !c.held)
+    if (mine.length === 0) return
+    for (const c of mine) if (this.gameOfNight(c)?.result) this.holdNumberNight(c, day)
+    const uid = this.userTeamId, home = this.data.league.schedule.filter((g) => g.homeTeamId === uid)
+    const last = this.recordsState.seasons.reduce<(typeof this.recordsState.seasons)[number] | null>((a, b) => (a && a.year > b.year ? a : b), null)
+    const fresh = setNights(this.ownCeremonies().filter((c) => c.year === this.year), home.map((g) => ({ id: g.id as string, day: g.day, played: !!g.result, outdoor: !!g.outdoor })), !!last && last.year >= this.year - 1 && (last.championTeamId === (uid as string) || last.championName === this.userTeam.name))
+    const opener = Math.min(...home.map((g) => g.day))
+    for (const c of mine) {
+      const g = this.gameOfNight(c), now = fresh.includes(c)
+      if (c.held || !g || (!now && (c.reminded || g.day - day > REMIND_DAYS))) continue
+      // (announced inside the last days it needs no reminder)
+      if (!now || g.day - day <= REMIND_DAYS + 3) c.reminded = true
+      const here = this.data.players.has(asPlayerId(c.playerId))
+      this.writeNight(c, now ? NIGHT_SET_POOL : NIGHT_SOON_POOL, now ? { opener: here ? (g.day === opener ? 'yes' : 'no') : 'gone' } : {}, { date: longDate(dayToDateISO(this.year, g.day)), opp: this.clubNick(g.awayTeamId as string) }, day)
+    }
+  }
+  /** It is in the rafters from now on. */
+  private holdNumberNight(c: ClubStatusState['ceremonies'][number], day: number): void {
+    c.held = true
+    const g = this.gameOfNight(c), r = this.clubStatus.records.find((q) => q.playerId === c.playerId && q.teamId === c.teamId)
+    if (g && r) this.writeNight(c, NIGHT_HELD_POOL, { here: this.data.players.has(asPlayerId(c.playerId)) ? 'yes' : 'no' }, { opp: this.clubNick(g.awayTeamId as string), line: clubStatLine(r) }, day)
+  }
+  private writeNight(c: ClubStatusState['ceremonies'][number], pool: typeof NIGHT_SET_POOL, ctx: Record<string, string>, slots: Record<string, string>, day: number): void {
+    const w = writeBeat({ pool, ctx, slots: { name: c.name, last: beatLastName(c.name), n: String(c.number), ...slots }, key: `number|${pool[0]!.id}|${c.playerId}|${c.year}`, ledger: this.contentLedger, year: this.year, day })
+    if (w) this.pushNews('milestone', w.headline, w.body, { teamId: c.teamId, playerId: c.playerId, salience: 60 })
+  }
+  /** What the picture and the board say of the man whose number goes up before this game. */
+  private numberNightOf(homeId: TeamId, day: number): NumberNight | null {
+    if (homeId !== this.userTeamId) return null
+    const c = this.ownCeremonies().find((q) => !q.held && this.gameOfNight(q)?.day === day), r = c && this.clubStatus.records.find((q) => q.playerId === c.playerId && q.teamId === c.teamId)
+    if (!c || !r) return null
+    const p = this.data.players.get(asPlayerId(c.playerId)), all = p && this.careerKnownFor(p) ? sumSeasons(this.careerOf(p).filter((s) => s.top)) : null
+    return {
+      storylineId: `jersey:${c.playerId}`, playerId: c.playerId, name: c.name, number: c.number, position: r.position, here: !!p,
+      years: nightYears(r), club: nightRows(r.position, r), career: all && all.gamesPlayed >= r.games ? nightRows(r.position, { ...all, games: all.gamesPlayed }) : [],
+      ...(p?.faceId !== undefined ? { faceId: p.faceId } : {}), ...(p ? { age: this.ageNow(p) } : {}),
+    }
+  }
+  /** A retired man's age stands still in the books: how old he is this season. */
+  private ageNow(p: Player): number { return p.age + (p.retiredYear === undefined ? 0 : Math.max(0, this.year - p.retiredYear)) }
 
   /** His club record with the season just played on it: the books only take it in at the rollover. */
   private withLastSeason(r: ClubStatusRecord, p: Player): ClubStatusRecord {
@@ -63424,6 +63498,8 @@ ${owner}`, {
     career.evaluateClubStatusNow(true)
     // A summer saved before clubs retired a number with the retirement: yours says it now.
     if (career.phase === 'offseason') career.retireLegendNumbers(career.userTeamId)
+    // A season saved before the nights had dates: what is still to come gets one, what is past was held.
+    career.numberNightDesk(career.currentDay)
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
     if (!snapshot.juniorCampRule) career.repairSignedJuniors()
