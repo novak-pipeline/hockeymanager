@@ -614,5 +614,5 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Max 2026-12-27, spoken trailer notes (docs/handoff/MAX-TRAILER-1227.md): trailer v2 (running); an empty net is shot at, not cycled round (running); arms through the boards while the starters wait at the bench; a replay camera that pulls out and jumps; card fronts as they used to be, pack opening as it is now, with the new faces; the captain's patchy beard.
 
 - [ ] Store covers round three (Max 2026-12-28: "i dont like the color palette of the art, they look too much like some ad not a game. and i dont like old manager guy as a figure head"): lit cinematic scenes, players as heroes, the game's own blue, ice and amber.
-- [ ] Sounds round two (merged 2026-12-28, in the normal game after a green full test run): crowd, goals, slap shot and boards from real arena recordings. Waits for Max's ears (build/next-level/sounds-2/listen.html); goal horn unchanged until Freesound 131930 arrives.
+- [x] Sounds round two (in the normal game since 2026-12-28 04:33, 11af3584, 7,586 tests): crowd, goals, slap shot and boards from real arena recordings. Waits for Max's ears (build/next-level/sounds-2/listen.html); goal horn unchanged until Freesound 131930 arrives.
 - [ ] Arms through the boards at the bench (Max, trailer 0:29): job 6 has it.
