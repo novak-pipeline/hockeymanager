@@ -839,7 +839,9 @@ describe('loadModDatabase — wider-world competitions (#95)', () => {
     const link = (ext: string): string | undefined => data.teams.get(by(ext) as never)!.lowerAffiliateId as string | undefined
     expect(link(named.externalId)).toBe(by('ext-team-71'))
     expect(link('ext-team-0')).toBeUndefined()
-    new Career(data, 7, data.league.teams[0]!)
+    // Off in the game as it ships (Career.secondAffiliates); this keeps the tying itself working.
+    Career.secondAffiliates = true
+    try { new Career(data, 7, data.league.teams[0]!) } finally { Career.secondAffiliates = false }
     expect(link(named.externalId)).toBe(by('ext-team-71'))
     const all = data.league.teams.map((id) => data.teams.get(id)!.lowerAffiliateId as string)
     expect(all.filter((x) => x === by('ext-team-70'))).toHaveLength(2)
