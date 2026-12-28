@@ -526,5 +526,18 @@ Clip-through, all pairs added up (%): 503 1.07 to 1.05, 58 1.11 to 0.85, 207 0.9
 apart or somewhat bigger (601 p37, 602 p28: a foot lifted across in the turn to backwards; 604 p43: the end of a push). An old fault, still there, worth its own round.
 Twelve seeds added up, off to on: blade 119.6 to 118.5, elbow 87.1 to 82.9, hand 35.6 to 36.3, head 149.4 to 147.8, foot 7.2 to 7.2, knee 40.9 to 42.0.
 
-**NEXT STEP:** only the film, when the graphics card is free: server on 5202, then `film18.sh` (ready): seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s) and a first stride after
-the boards (seed 64 p20 241 or p27 2332.3), before beside now; watch at real speed and picture by picture, also choppy. Then node types once more, stop the server, report.
+**The film said no (28 December).** Seed 603 p3 1566.5 to 1569.8 swayed almost as much as before; the slide meter had counted only quick slides. First strides off the boards (seed 64 p20, p27):
+no difference to the eye. New measure, `build/next-level/2/swing.mjs` + `swing.py`: every swing of the hips of 0.25 ft or more over his spot, however slow. Three seeds (603 607 608), feet a minute:
+
+| | carrier, man near | carrier, open | everybody else | p3 in the film, ft in 3.3 s |
+|---|---|---|---|---|
+| all off | 54 | 29 | 35 | 5.0 |
+| as filmed (quick lean on every dip under 2 ft/s) | 29 | 17 | 21 | 4.0 |
+| now: quick only after half a second of standing, or over the boards | 24 | 15 | 20 | 2.2 |
+| `foreS` 0.5 instead of 0.3 | 15 | 10 | 15 | 1.5 |
+| no lean into speed changes at all | 2 | 2 | 4 | 0.2 |
+
+So the lean into his own speed changes is nearly all of it, and `foreFrom` had undone the cure for the men it was meant for. The speed changes themselves are the ENGINE'S (its own frames there: 9.4 5.9
+1.2 1.5 3.2 4.8 2.5 2.2 6.2 9.5 5.5 7.6 ft/s); the line between frames does not make them (`dips.mjs`, engine, line and drawn man counted alike).
+
+**NEXT STEP:** `r22.txt` has the dips a game on three seeds; the coordinator decides about the engine (not to be changed yet). Then film again, `film18.sh` (`bc-film.mjs`: the game's own broadcast camera, 1080p).

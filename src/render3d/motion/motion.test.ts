@@ -188,6 +188,13 @@ describe('the skating core', () => {
       expect(Math.max(...z) - Math.min(...z), id).toBeLessThan(0.35)
     }
   })
+  it('nor when a dip takes him down to walking pace for a moment: that is not a start', () => {
+    const men = ['p1', 'p2', 'p4', 'p38'], swing = men.map((id) => {
+      const z = skate(id, 6, (t, v) => 12 * (4.5 + 4 * Math.cos((2 * Math.PI * t) / 1.3) - v), () => 0, { v0: 8, posture: 0 }).filter((q) => q.t > 2).map((q) => q.head.z)
+      return Math.max(...z) - Math.min(...z)
+    })
+    expect(swing.reduce((a, b) => a + b, 0) / men.length).toBeLessThan(0.6)
+  })
   it('and from a standstill his weight goes forward with the first stride, not after it', () => {
     for (const id of ['p1', 'p2', 'p4', 'p38']) {
       const r = skate(id, 1.5, (t) => (t > 0.5 ? 15 : 0), () => 0, { posture: 0.2 }), at = (t: number): number => r.find((q) => q.t >= t)!.head.z
