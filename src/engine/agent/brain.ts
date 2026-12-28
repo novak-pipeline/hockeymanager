@@ -496,11 +496,11 @@ export function laneRead(p: Body['player']): number {
 }
 /**
  * STYLE_PRICE (28 December): a coach's risk sliders were not read by the watched game, so an attacking style cost nothing. `pass` (passRisk):
- * a man in a high-risk team trusts a tight pass more than he should - it is judged at comp^(1 - `passK` x (passRisk - 0.5) x 2) and picked off
+ * a man in a high-risk team trusts a tight pass more than he should - it is judged at comp^(`passMid` - `passK` x (passRisk - 0.5) x 2) and picked off
  * at its real rate. `pinch`: a D goes down the wall after their carrier `pinchFt` further per point of pinch over `pinchRef` (less under it),
  * and is `pinchS` s quicker to go; when they get by him he is behind the play.
  */
-export const STYLE_PRICE = { pass: false, passK: 0.8, pinch: false, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
+export const STYLE_PRICE = { pass: false, passMid: 1, passK: 0.8, pinch: false, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
 /**
  * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
  * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
@@ -1843,7 +1843,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       v *= clamp(f.open / (slotMan ? DANGER_PLAY.slotOpenRef : 11), 0.2, givesGround ? 1 : 1.2)
       const cost = posValue(f.R.x, f.R.y, -a, VAL.ozRisk)
       // (STYLE_PRICE: how good he believes the pass is)
-      const sees = STYLE_PRICE.pass ? Math.pow(comp, clamp(1 - STYLE_PRICE.passK * (me.tactics.tempo.passRisk - 0.5) * 2, 0.3, 2)) : comp
+      const sees = STYLE_PRICE.pass ? Math.pow(comp, clamp(STYLE_PRICE.passMid - STYLE_PRICE.passK * (me.tactics.tempo.passRisk - 0.5) * 2, 0.1, 2)) : comp
       let ev = sees * v - (1 - sees) * cost * 0.8 * tilt.risk
       if (!gains) {
         ev -= PROGRESS.noGainK * tilt.progress * Math.max(v, 0)

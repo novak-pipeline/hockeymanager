@@ -306,3 +306,21 @@ The goal-side man who is quickest there gets onto the line from the puck to the 
   higher box, all together (100 games each): slot shots 20.2 to 21.1 against 20.6, all noise. It needs something new.
 - Known: the `EN_LAST` test in `emptyNet.test.ts` fails since `OFF_DRAW` (its rule-off half reads 0.75 on eight games, limit 0.63: other games
   come out of the same seeds). Limit left alone; it is settled with the empty net.
+
+## A strong club flattens its opponents (28 December)
+
+Max: a good club should win a lot, but not every game by 40 shots to 10. Equal rosters, one difference, made-up leagues; noise in brackets.
+All tables below are built and OFF; with them off a game is identical field for field (8 of 8).
+
+- Roster gap: shot share for ten more rating points, watched (quick sim): skating +4.9 (0), passing +2.3 (+1.5), hands +1.8 (+0.2), defensive
+  sense 0 (+1.5), sticks +0.1 (+1.9); +-0.6, 1500 games. `SKATE_EDGE` (skating differences count half) with `LANE_READ` (reading the play picks
+  passes off) and `GAP_PLAY.read` 10: skating +3.5, defensive sense +0.8, sticks +0.7; goals, shots and save share stay within noise.
+- Tactics: `passRisk` was not read by the watched game and `defensivePinch` was rounded away. `STYLE_PRICE` reads both. Three choices are simply
+  better than their opposites (+-0.7): not dumping it in, risky passes, the aggressive kill. Pinch, pace and shot eagerness do little.
+- Dumping .25 over .75: 2.8 points with `LINE_STAND` (the defender standing a carrier up at the line gets a real chance at the puck), 1.4 with
+  `CAUGHT` as well (after a pick-off or a strip a man going up ice turns 0.6 s late): better, but the two are only just outside noise of each other.
+- Risky passes .75 over .25: 2.4 without `CAUGHT`, 2.5 with it. The late turn does not price them. Next: `STYLE_PRICE.passMid`, so that the middle
+  setting is the best one and both ends cost.
+- The aggressive kill over the box: +1.5 either way. A tighter box (`PK_PLAY.gapPassive` 9) does not help. Next: a shorter chase.
+- `BENCH_PLANS` (league/counters.ts): other coaches use the one-game counter plan by the user's rules. Not played through a career yet.
+- `standingsSpread.harness.test.ts`: `SS_PARITY`, `SS_BEST`, `SS_WATCH`. Not run yet.
