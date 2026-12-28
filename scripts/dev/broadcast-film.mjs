@@ -13,7 +13,7 @@
  * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `run`: seconds in, evaluate `js` in the page (jump to the end of a Key Moments game).
  * `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
  * `fps`: 60 = sixty pictures a second, one animation frame each (step-frames.mjs); 30 when left out.
- * `bare`: no control bar at all, the picture fills the frame (the store's trailer).
+ * `bare`: no control bar at all, the picture fills the frame (the store's trailer). `clean`: only the 3D picture, no scorebug, plates or cards either.
  * `at` = game second to start from (the viewer's own hand-over). { "list": true } only prints the goals and the draws.
  */
 import { chromium } from 'playwright-core'
@@ -61,8 +61,10 @@ for (const j of jobs) {
   // the models and the picture load in real time, with the game's own clock still
   for (let i = 0; i < 400 && !(await page.evaluate(() => !!document.querySelector('.match-canvas canvas') && !!window.__r3dViewer)); i++) { await page.clock.runFor(20); await page.waitForTimeout(100) }
   if (j.bare) await page.addStyleTag({ content: '.pb { display: none !important }' })
-  if (!j.window) await page.keyboard.press('f')
   if (j.drop) { for (let i = 0; i < 60; i++) { await page.clock.runFor(33); await page.waitForTimeout(40) } await page.getByText({ full: 'Full Game', extended: 'Extended', key: 'Key Moments' }[j.drop], { exact: true }).first().click({ timeout: 5000 }) }
+  // (the key works only once play has begun, not in the show before it: `clean` fills the window by itself)
+  for (let i = 0; !j.window && i < 20 && !(await page.evaluate(() => !!document.querySelector('.match-stage.full'))); i++) { await page.keyboard.press('f'); await page.clock.runFor(33); await page.waitForTimeout(40) }
+  if (j.clean) await page.addStyleTag({ content: 'body * { visibility: hidden !important } .match-canvas canvas { visibility: visible !important } .match-canvas { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100vh !important; max-width: none !important; aspect-ratio: auto !important; border-radius: 0 !important }' })
   if (!j.drop) for (let i = 0; i < 10; i++) { await page.clock.runFor(33); await page.waitForTimeout(30) }
   await page.addStyleTag({ content: `.pb, .bc-skip { ${j.bar ? '' : 'visibility: hidden !important;'} }` })
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS / (j.every ?? 1)), '-c:v', 'mjpeg', '-i', '-', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '17', '-preset', 'fast', '-movflags', '+frag_keyframe+empty_moov', `${dir}/${j.name}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] })

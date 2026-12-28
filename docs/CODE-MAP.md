@@ -100,7 +100,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `autopilot-dashboard.mjs` (208) —
 - `autopilot-watch.mjs` (58) —
 - `before-after-film.mjs` (156) —
-- `broadcast-film.mjs` (108) —
+- `broadcast-film.mjs` (110) broadcast-film.mjs — the REAL match viewer (picture, scorebug, wipes, cards, plates) filmed frame by frame on a stepped clock: timers, animation…
 - `broadcast-snaps.mjs` (64) —
 - `build-kit-detail.py` (70) Pack flat material pictures into src/render3d/assets/kit-detail.webp (src/render3d/kitDetail.ts). · noise, drawn, tile
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
@@ -494,7 +494,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/release/store
 
-- `app-shots.mjs` (151) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
+- `app-shots.mjs` (169) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
 - `capsules.py` (146) Store capsules put together on this PC from the game's own renders (ice-stills.mjs) and type (docs/STEAM-PAGE.md). · arr, img, cover, grade, confetti, line +13
 - `cover-cut.py` (41) Cuts the people of cover-prompts.py out of their green ground: python scripts/release/store/cover-cut.py <out folder> <picture.png>... · cut
 - `cover-extend.py` (117) More room round the chosen cover picture, for the tall and the very wide Steam sizes: the picture itself stays pixel for pixel, only what lies… · send, match, upload, paint
@@ -508,7 +508,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `scene.py` (363) One lit scene for a store cover: a figure (cover-cut.py) set in a drawn arena, everything under the same lamps, and the name as a solid thing in… · blur, lin, fbm, col, dots, lamps +14
 - `store-set.py` (162) Every picture Steam asks for, from the cover Max chose (the captain lifts the Cup): each size has its own layout. · logo_png, lift, rgb, hero, background, icon +1
 - `trailer-song.py` (49) Cuts the trailer's music out of a longer song on the beat times in the list, without playing it: python scripts/release/store/trailer-song.py… · loud
-- `trailer.py` (171) The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a second. · find, ease, caption, put_caption, title, slate +1
+- `trailer.py` (173) The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a second. · find, ease, caption, put_caption, title, slate +1
 
 ## scripts/sfx
 
