@@ -106,6 +106,8 @@ export interface World {
   noTag?: Body | null
   /** His shot was called off, he could not face the net (brain.ts SHOT_OFF): when. */
   shotOff?: { by: Body; t: number } | null
+  /** The last puck drop: when, the two who took it, and whether the winner's coach called the shot (brain.ts OFF_DRAW). */
+  drop?: { t: number; by: [Body, Body]; shoot: boolean } | null
   /** Since when the current carrier has had the puck within 30 ft of the net he attacks (-1: not in close). */
   nearSince: number
   nearBy: Body | null

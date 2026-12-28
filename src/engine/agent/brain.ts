@@ -373,6 +373,20 @@ const SLOT_STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [0.7, 0.7]
  */
 export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 8, lane: 0.7, screenFt: 36, netFt: 14, k: 0, stepLane: 0.35, slotRoomFt: 6 }
 /**
+ * CARRY_TURN (28 December 2026, found by the skating job; Max: "the lurching forward"): the time a heading takes the carrier was worked out from
+ * his speed alone, so straight back at 20 ft/s cost what straight on did. He stopped and set off again 136 times a game, two in three of
+ * them for one needless order to turn round. Now the stop and the new start are in it: `k` x his speed x (1 - cos of the turn) / his brake.
+ * Off until the slot is defended against it: at 0.5 slot shots go from 18.7 to 20.5 a team and shots on goal from 31.4 to 32.7 (240 games).
+ */
+export const CARRY_TURN = { on: false, k: 0.5 }
+/**
+ * OFF_DRAW (28 December 2026, the count of slot shots): on a tied-up draw the puck lay at the dot, and the centre who dug it out shot it 0.75 s
+ * after the drop, from 29.5 ft with the other centre 4 ft away: 3.5 times a team-game, a quarter of all our shots from 20 to 30 ft. For `s`
+ * seconds after the drop the two who took it move it (back to the point, out to the wall), unless the coach called the quick strike or he sees
+ * the chance (`p`).
+ */
+export const OFF_DRAW = { on: true, s: 1.6, p: 0.12 }
+/**
  * SHOT_OFF: past the net after a deke he has his back to it, in tight the shot is off at once, and with SLOT_LOOK leaving him nothing but the
  * shot he chose it again and again and stood there with the puck (VT16's camping). For `s` seconds he skates it or moves it (a pass from in tight comes first, by `passK`).
  * `turnS`: with room in the slot, and this long into his touch at most, he turns to the net instead (gliding on, `turnV` of his top speed) and
@@ -1467,7 +1481,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (Math.hypot(qx - c.x, qy - c.y) < VAL.minCarry) continue
       // Danger areas: in his own end he does not skate it into his own slot with a forechecker about
       if (ownSlotRule && inSlotFt(qx, qy, -a)) continue
-      const tc = Math.hypot(qx - c.x, qy - c.y) / Math.max(sp * 0.5 + c.caps.top * 0.45, 10)
+      const far = Math.hypot(qx - c.x, qy - c.y)
+      const round = CARRY_TURN.on && sp > 0.5 ? (CARRY_TURN.k * sp * (1 - ((qx - c.x) * c.vx + (qy - c.y) * c.vy) / (far * sp))) / c.caps.brake : 0
+      const tc = far / Math.max(sp * 0.5 + c.caps.top * 0.45, 10) + round
       const ret = retention(c, { x: qx, y: qy }, tc, opps)
       const protect = hd.protect
       const qClose = Math.hypot(a * GOAL_X - qx, qy) < INCLOSE.radius
@@ -2128,7 +2144,13 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   const shotOff = SHOT_OFF.on && !!w.shotOff && w.shotOff.by === c && w.t - w.shotOff.t < SHOT_OFF.s && opts.some((o) => o.act.kind !== 'shoot')
-  if (shotOff) {
+  const offDraw = OFF_DRAW.on && !!w.drop && !w.drop.shoot && w.drop.by.includes(c) && w.t - w.drop.t < OFF_DRAW.s && !opp.pulled &&
+    stableDraw(w.drop.t, (c.player.id as string) + ':draw') >= OFF_DRAW.p && opts.some((o) => o.act.kind !== 'shoot')
+  if (offDraw) {
+    const rest = opts.filter((o) => o.act.kind !== 'shoot')
+    opts.length = 0
+    opts.push(...rest)
+  } else if (shotOff) {
     const from = fromNet(c.x, c.y, a).d
     const turn = heldS < SHOT_OFF.turnS && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a)
     const rest = opts.filter((o) => o.act.kind !== 'shoot' && !(turn && o.act.kind === 'pass' && fromNet(o.act.at.x, o.act.at.y, a).d > from + SLOT_LOOK.betterFt))

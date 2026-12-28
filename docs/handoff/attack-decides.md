@@ -292,3 +292,17 @@ The goal-side man who is quickest there gets onto the line from the puck to the 
 - With the rule the tries from close end as the NHL's do. The goals that go missing are the long ones: ours go in a third as often as the NHL's from the
   shooter's own end, and half as often are tried from the neutral zone. The soft defending hid that.
 - The NHL writes a blocked shot's zone from the blocker's side. The zone row in the table above read it from the shooter's and was wrong.
+
+## The slot count and the draw (28 December)
+
+- The pile of shots from 29 ft (3.5 a team, about 1 at every other foot) was not `FAR_SHOT`. The end-zone dot is 29.7 ft from the net: on a
+  tied-up draw the centre who dug the puck out shot it 0.75 s after the drop. `OFF_DRAW`: for 1.6 s the two who took the draw move it instead,
+  unless the coach called the quick strike, or one time in eight. There is no step left at 30 ft, so `FAR_SHOT` is unchanged.
+- 300 games (3000-3299), off -> on, a team: 29 ft 3.49 -> 1.29, slot 20.6 -> 18.6, 20-30 ft 12.4 -> 10.2 (NHL 4.2), shots on goal 32.4 -> 31.4,
+  goals 2.95 -> 3.02 (noise). The puck goes back out of the box 8.7 times a game instead of 6.1: some of it is the draw going to the point.
+- `CARRY_TURN` (the carrier pays for turning round): built, OFF. 240 games, 0 / 0.25 / 0.5: slot shots 18.7 / 19.1 / 20.5, shots on goal
+  31.4 / 31.7 / 32.7, goals 2.97 / 3.05 / 3.13, offsides 4.4 / 3.8 / 3.6, takeaways 21.4 / 19.7 / 18.0.
+- Defending the slot against 0.5 with what is there does not work: `HOUSE` quicker and tighter (180 games), `SLOT_SIDE`, `HIGH_MAN` with a
+  higher box, all together (100 games each): slot shots 20.2 to 21.1 against 20.6, all noise. It needs something new.
+- Known: the `EN_LAST` test in `emptyNet.test.ts` fails since `OFF_DRAW` (its rule-off half reads 0.75 on eight games, limit 0.63: other games
+  come out of the same seeds). Limit left alone; it is settled with the empty net.

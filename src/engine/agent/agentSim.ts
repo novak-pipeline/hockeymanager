@@ -1759,6 +1759,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     w.lastTouch = clean ? win : null
     propelledBy = clean ? win : null
     w.passTo = target
+    w.drop = { t: now, by: [hC, aC], shoot: play === 'quick-strike' }
     flight = { kind: 'loose', side: clean ? win : null, from: winner, releaseAdv: -99, untouched: false, tried: tries(hC, aC) }
     void lose
     // The two who took it are in each other's sticks for a beat: over the dot with no stride in them until one gets
