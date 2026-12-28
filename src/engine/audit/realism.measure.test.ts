@@ -14,6 +14,7 @@ import { generateLeague } from '@data/generate'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { analyzeGame } from '@engine/analysis/analyze'
 import { attackRead } from '@engine/analysis/attackRead'
+import { emptyNet } from '@engine/analysis/emptyNet'
 import { oddPlay } from '@engine/analysis/oddPlay'
 import { lookSplit, slotLooks } from '@engine/analysis/slotLook'
 import { judgeSpecialTeams } from '@engine/analysis/specialTeams'
@@ -168,6 +169,15 @@ function readGame(out: ReturnType<typeof quick.quickSimGame>, home: Team, away: 
   r.lookShot = s.by.shot
   r.lookBack = s.by['pass back']
   r.lookWasted = s.wasted
+  // the leaders and the empty net (Max, 2026-12-27)
+  for (const k of ['es', 'esTry', 'esTryS', 'esS', 'esZone', 'esZoneTry', 'esZoneS', 'esOpenS', 'esPp', 'esPpTry', 'esPpGoal', 'esNear', 'esMid', 'esFar']) r[k] = 0
+  for (const x of emptyNet(out.stream)) {
+    const did = x.end === 'goal' || x.end === 'attempt'
+    inc('es'); inc('esS', x.s)
+    if (did) { inc('esTry'); inc('esTryS', x.s); inc(x.shotFrom! > 25 ? 'esNear' : x.shotFrom! > -25 ? 'esMid' : 'esFar') }
+    if (x.zoneS > 0) { inc('esZone'); inc('esZoneS', x.zoneS); inc('esOpenS', x.openS); if (did) inc('esZoneTry') }
+    if (x.pp) { inc('esPp'); if (did) inc('esPpTry'); if (x.end === 'goal') inc('esPpGoal') }
+  }
   // what the attack decides (Max's reel, 2026-12-25, part A)
   const ar = attackRead(out.stream)
   for (const k of ['bx', 'bxShot', 'bxGood', 'bxOther', 'bxOut', 'bxLost', 'bxHigh', 'bxHighShot', 'bxClear', 'bxClearShot', 'bxS', 'hw', 'hwPoint', 'hwSlot', 'hwDoor', 'hwSlotOk', 'hwDoorOk', 'pt', 'ptDeep', 'ptShot', 'ptLost', 'ptIn']) r[k] = 0
@@ -287,6 +297,7 @@ it.skipIf(MODE !== 'read')('realism ledger, read', () => {
     ['last minute x', (r) => r.last60! * 19, (r) => r.p3! - r.last60!], ['last minute goals / game', k('last60'), () => 1], ['  into the empty net', k('last60en'), () => 1], ['  by the trailing side', k('last60puller'), () => 1],
     ['EN goals / game', k('en'), () => 1], ['puller goals / game', k('pullerGoal'), () => 1], ['tying goals, last 2 min / game', k('lateTie'), () => 1], ['empty-net s / game', k('enSec'), () => 1], ['pulls / game', k('pulls'), () => 1], ['left at the pull, s', k('pullLeft'), k('pulls')],
     ['EN attempts / game', k('enAtt'), () => 1], ['EN SOG / game', k('enSog'), () => 1], ['puller attempts / game', k('pullerAtt'), () => 1], ['puller SOG / game', k('pullerSog'), () => 1],
+    ['leaders win it, net empty / game', k('es'), () => 1], ['  and try the net', k('esTry'), k('es')], ['  s until the try', k('esTryS'), k('esTry')], ['  s held a try', k('esS'), k('esTry')], ['  in their zone: try it', k('esZoneTry'), k('esZone')], ['  s there a time', k('esZoneS'), k('esZone')], ['  s there with a clear lane', k('esOpenS'), k('esZone')], ['  tries from their zone', k('esNear'), () => 1], ['  from between the lines', k('esMid'), () => 1], ['  from their own end', k('esFar'), () => 1],
     ['PP %', k('ppGoal'), k('ppOpp')], ['PP opps / team', k('ppOpp'), two], ['PP goals / team', k('ppGoal'), two], ['home win %', k('homeWin'), () => 1], ['past regulation %', k('ot'), () => 1],
     ['faceoffs / game', k('faceoff'), () => 1], ['icings / game', k('icing'), () => 1], ['goalie freezes / game', k('freeze'), () => 1], ['penalties / team', k('penalty'), two],
     ['top line min', k('toiTopF'), two], ['top pair min', k('toiTopD'), two], ['OZ share', k('oz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)], ['NZ share', k('nz'), (r) => (r.oz ?? 0) + (r.nz ?? 0) + (r.dz ?? 0)],

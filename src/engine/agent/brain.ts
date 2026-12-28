@@ -1054,6 +1054,24 @@ export const EN_LANE = { reactS: 0.3, stepFtS: 8 }
  * (`lateIn`, `lateIced`): the NHL's empty net is hit twice as often in the last minute as before it (0.54 and 0.27 goals a minute).
  */
 export const EN_SENSE = { on: true, minIn: 0.65, iced: 0.08, lateS: 60, lateIn: 0.33, lateIced: 0.02 }
+/**
+ * EN_PLAY (Max, 2026-12-27: "whenever there's an empty net, they're like cycling the puck ... if there's an empty net they just shoot it"):
+ * holding their zone was worth more to the leaders than the goal, so a man with the whole net open carried it on nine times in ten, power
+ * play or not. From his own blue line on, every play is now worth its odds of ending in the net: the shot from here, the shot from where he
+ * can skate it (`carryK`), the shot of the man he gives it to (`passK`). Under `minIn` nobody has a look and he plays on. A shot from short
+ * of centre that misses is an icing: it costs `iced`, or `icedOne` with a one-goal lead (a third of that in the last `lastS` seconds).
+ * In his own end with a man on him (`farPress`) and the lane open he tries the long one now and then (`farP`, `farOne` a goal up);
+ * else, from `outPress` on, it goes off the glass (`outP`). Between the lines only some let it go (`midP`); the others skate it in.
+ */
+export const EN_PLAY = { on: true, minIn: 0.35, carryK: 0.9, passK: 0.88, openFt: 5, iced: 0.12, icedOne: 0.25, lastS: 20, farPress: 0.35, farLane: 0.7, farP: 0.5, farOne: 0.15, farAdv: -85, midP: 0.4, outPress: 0.25, outP: 0.8 }
+/** The odds of a shot at the empty net from here going in, as he reads them. */
+export function emptyLook(opps: readonly Body[], x: number, y: number, a: number, pressure = 0): number {
+  const dx = GOAL_X - x * a
+  if (dx < 1) return 0
+  const wide = (Math.atan2(Math.abs(y), dx) * 180) / Math.PI
+  const miss = (1 - clamp(1.05 - Math.hypot(dx, y) / 180, 0.3, 0.95)) * (1 + pressure * 0.35)
+  return clamp(1 - miss, 0, 1) * laneOpen(opps, x, y, a, 0, EN_SHOT_SPEED) * clamp((85 - wide) / 20, 0, 1)
+}
 export function enReach(s1: number, speed: number): number {
   return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
 }
@@ -2131,6 +2149,40 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const shot = opts.find((o) => o.act.kind === 'shoot')
       if (shot) shot.ev = Math.max(shot.ev, top)
       else opts.push({ ev: top, act: { kind: 'shoot' } })
+    }
+  }
+  // EN_PLAY: their net is empty and he goes for it
+  if (EN_PLAY.on && opp.pulled && w.puck.x * a < GOAL_X - 1) {
+    const last = w.left !== undefined && w.left <= EN_PLAY.lastS ? 1 / 3 : 1
+    const oneUp = me.sim.goals - opp.sim.goals <= 1
+    const here = emptyLook(opps, c.x, c.y, a, pressure) - (adv < 0 && !me.shorthanded ? (oneUp ? EN_PLAY.icedOne : EN_PLAY.iced) * last : 0)
+    if (adv > -BLUE_X) {
+      const lets = adv > BLUE_X || stableDraw(w.carrierSince, (c.player.id as string) + ':mid') < EN_PLAY.midP
+      const scored: Option[] = lets ? [{ ev: here, act: { kind: 'shoot' } }] : []
+      for (const o of opts) {
+        const act = o.act
+        if (act.kind === 'pass' && nearestTo(opps, act.at.x, act.at.y).d > EN_PLAY.openFt) {
+          scored.push({ ev: EN_PLAY.passK * passCompletion({ x: c.x, y: c.y }, act.at, act.speed, c, opps) * emptyLook(opps, act.at.x, act.at.y, a), act })
+        } else if (act.kind === 'carry' && !act.protect) {
+          const q = { x: act.cmd.tx, y: act.cmd.ty }
+          const tc = Math.hypot(q.x - c.x, q.y - c.y) / Math.max(sp * 0.5 + c.caps.top * 0.45, 10)
+          scored.push({ ev: EN_PLAY.carryK * retention(c, q, tc, opps) * emptyLook(opps, q.x, q.y, a), act })
+        }
+      }
+      if (scored.some((o) => o.ev >= EN_PLAY.minIn)) {
+        opts.length = 0
+        opts.push(...scored)
+      }
+    } else if (adv > EN_PLAY.farAdv && pressure >= EN_PLAY.farPress && laneOpen(opps, c.x, c.y, a, 0, EN_SHOT_SPEED) >= EN_PLAY.farLane &&
+      stableDraw(w.carrierSince, (c.player.id as string) + ':far') < (oneUp && last === 1 ? EN_PLAY.farOne : EN_PLAY.farP)) {
+      opts.length = 0
+      opts.push({ ev: 1, act: { kind: 'shoot' } })
+    } else if (pressure >= EN_PLAY.outPress && stableDraw(w.carrierSince, (c.player.id as string) + ':out') < EN_PLAY.outP) {
+      const outs = opts.filter((o) => o.act.kind === 'dump')
+      if (outs.length > 0) {
+        opts.length = 0
+        opts.push(...outs)
+      }
     }
   }
   const choose = (act: CarrierAction): CarrierAction => {
