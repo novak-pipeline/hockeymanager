@@ -10,6 +10,7 @@ import { RigBone } from './rigBone'
 import { PRESS_SLOTS } from './press'
 import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
+import { inRail, turnClear, type Rail } from './rail'
 import { readArm, readTrunk, SleeveMemory, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 import { readCrease } from './creases'
 import type { ArmBones } from './armTruth'
@@ -49,6 +50,8 @@ const SEAT = { most: 0.75, held: 0.45, free: 0.8 }
 const GRASP_S = 0.22
 /** ...and goes no quicker than this over our hand to the shaft (ft/s): a stick drawn out of it in one picture does not take the glove along. */
 const PULL_FTS = 12
+/** ...and starts and stops no harder than this (ft/s²): from standing to that speed in one picture was a jump of its own. */
+const PULL_FTS2 = 300
 /** ...nor turns onto its line quicker than this (rad/s). */
 const LAY_RADS = 10
 /** How quickly his elbow goes over to a better place (1/s, a spring that does not swing past): of two good ones now this is a little better, now that. */
@@ -85,7 +88,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly p: THREE.Vector3[]
   private readonly limbs: Limb[]
   /** Each hand's own seat on the shaft, and how it is turned with it. */
-  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; /** 0 on the stick, 1 let go of, on its way between. */ gone: number; /** how far the glove is moved over our hand, to the shaft */ pull: THREE.Vector3; /** and how it is turned over it, onto the shaft's line */ lay: THREE.Quaternion; /** his elbow's swing from ours, and how fast it goes */ swing: [number, number]; rides: number[] }>
+  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; /** 0 on the stick, 1 let go of, on its way between. */ gone: number; /** how far the glove is moved over our hand, to the shaft, and how fast that goes (ft/s) */ pull: THREE.Vector3; pace: number; /** and how it is turned over it, onto the shaft's line */ lay: THREE.Quaternion; /** his elbow's swing from ours, and how fast it goes */ swing: [number, number]; rides: number[] }>
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
@@ -128,9 +131,14 @@ export class FollowSkeleton extends THREE.Skeleton {
   tick(dt: number, who: string | null): void { this.since = who === this.who ? this.since + Math.max(0, dt) : Infinity; this.who = who }
   /** 0..1: this glove is AT something (a shoulder, a bottle): it keeps its place when his arm is shorter than ours. */
   readonly placed = { L: 0, R: 0 }
+  /** The boards he leans on, if any. */
+  rail: Rail | null = null
   private readonly placedWas = { L: 0, R: 0 }
   /** This empty hand is posed to the inch, wrist and all (cup/man.ts): it is drawn just so, with his elbow out this way from his shoulder (his mesh's space). */
   readonly posed: { L: THREE.Vector3 | null; R: THREE.Vector3 | null } = { L: null, R: null }
+  /** The side an elbow goes to (from the line between shoulder and wrist; null = he finds his own), and how strictly (0..1: his chest and the boards do not turn it any more). */
+  readonly side: { L: THREE.Vector3 | null; R: THREE.Vector3 | null } = { L: null, R: null }
+  readonly strict = { L: 0, R: 0 }
   /** His own arm for whoever poses it so: his shoulder off ours (in our chest's frame, as last drawn), his two bones, and his wrist in our hand's frame. */
   ownArm(h: 'L' | 'R'): { S: THREE.Vector3; a: number; b: number; W: THREE.Vector3 } {
     const l = this.limbs.find((x) => x.arm && x.s === (h === 'L' ? 1 : -1))!, held = this.fast[l.end]
@@ -171,7 +179,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (const h of this.fast) if (h) { const e = h[1].elements; e[3] = e[7] = e[11] = 0; e[15] = 1 }
     this.lay = this.at.map((a) => new M().makeTranslation(-a.x, -a.y, -a.z))
     this.limbs = []
-    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, gone: 0, pull: new V(), lay: new Q(), swing: [0, 0], rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
+    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, gone: 0, pull: new V(), pace: 0, lay: new Q(), swing: [0, 0], rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
     const id = (n: string): number => this.id.get(n)!
     for (const [side, k, s] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) for (const arm of [true, false]) {
       const [a, b, c] = (arm ? ['UpperArm', 'LowerArm', 'Hand'] : ['UpperLeg', 'LowerLeg', 'Foot']).map((n) => id(side + n)) as [number, number, number]
@@ -252,7 +260,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     D.divideScalar(d || 1)
     // our own elbow or knee says which way his bends
     T.subVectors(this.ourP(n3), this.ourP(n1)).normalize()
-    const told = l.arm && this.empty ? this.posed[l.s > 0 ? 'L' : 'R'] : null
+    const told = l.arm && this.empty ? this.posed[l.s > 0 ? 'L' : 'R'] ?? this.side[l.s > 0 ? 'L' : 'R'] : null
     if (told) { E.copy(told); T.copy(D) } else E.subVectors(this.ourP(n2), this.ourP(n1))
     E.addScaledVector(T, -E.dot(T))
     const bent = smooth(0.03, 0.18, E.length())
@@ -286,7 +294,7 @@ export class FollowSkeleton extends THREE.Skeleton {
           const side = Math.max(0, Math.abs(w0[2]! - wE[2]! * ct - wH[2]! * st) - WRIST.side), flex = Math.max(0, Math.abs(w0[0]! - wE[0]! * ct - wH[0]! * st) - WRIST.flex), back = Math.max(0, -(w0[1]! - wE[1]! * ct - wH[1]! * st))
           bend = grip * (WRIST.sideCost * side * side + WRIST.flexCost * flex * flex + WRIST.backCost * back * back)
         }
-        const k = Math.exp(-(deep * 26 + bend + t * t * (told ? 3 : 0.55)) * 7)
+        const k = Math.exp(-(deep * 26 + bend + t * t * (told ? 3 + 60 * this.strict[l.s > 0 ? 'L' : 'R'] : 0.55)) * 7)
         sum += t * k; w += k
       }
       const want = sum / w, sw = seat!.swing
@@ -295,7 +303,11 @@ export class FollowSkeleton extends THREE.Skeleton {
         sw[0] = want + (y + v) * e; sw[1] = (sw[1] - SWING_W * v) * e
         if (Math.abs(sw[0] - want) > 0.002) this.grasping = true
       }
-      const t = sw[0]
+      let t = sw[0]
+      if (this.rail) {
+        const e = new V(), rail = this.rail, turned = (k: number): THREE.Vector3 => e.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out * Math.cos(t + k)).addScaledVector(H, out * Math.sin(t + k))
+        t += turnClear((k) => inRail(rail, A, turned(k), C), l.s > 0 ? 1 : -1, told ? 2.4 - 2 * this.strict[l.s > 0 ? 'L' : 'R'] : 2.4)
+      }
       E.multiplyScalar(Math.cos(t)).addScaledVector(H, Math.sin(t))
     }
     G.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out)
@@ -391,7 +403,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     const on = 1 - smooth(0, 1, h.gone), angle = Math.acos(Math.min(1, C.dot(D)))
     h.free = this.bareHands ? 0 : 1 - on
     E.multiplyScalar(1 - smooth(0, 1, gone)).sub(h.pull)
-    const far = E.length(), step = PULL_FTS * this.step
+    const far = E.length(), step = Math.min(PULL_FTS, h.pace + PULL_FTS2 * this.step, Math.sqrt(2 * PULL_FTS2 * far)) * this.step
+    if (this.step > 0) h.pace = this.step < Infinity ? Math.min(far, step) / this.step : 0
     if (far > step) { E.multiplyScalar(step / far); this.grasping = true }
     h.pull.add(E)
     Q2.setFromUnitVectors(D, C)

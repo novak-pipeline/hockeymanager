@@ -138,24 +138,24 @@ Sizes read on Valve's public pages 2026-12-28 (`/standard`, `/libraryassets`, `/
 
 | Asset | Size | Needed | Rules that matter | Draft |
 |---|---|---|---|---|
-| Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | layout ready, waits for the wider picture |
-| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | layout ready, waits for the wider picture |
-| Main capsule | 1232×706 | yes | as the header | layout ready, waits for the wider picture |
-| Vertical capsule | 748×896 | yes | as the header | layout ready, waits for the wider picture |
-| Page background | 1438×810 | no | quiet; Steam tints it | layout ready, waits for the wider picture |
+| Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | done, 28 December |
+| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | done, 28 December |
+| Main capsule | 1232×706 | yes | as the header | done, 28 December |
+| Vertical capsule | 748×896 | yes | as the header | done, 28 December |
+| Page background | 1438×810 | no | quiet; Steam tints it | done, 28 December |
 | Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 12 taken, in the order to upload them |
 | Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | rough cut, silent |
 | Trailer thumbnail | 1920×1080 frame of the video | no | no words | done |
-| Library capsule | 600×900 | yes, before release | name, no other words | layout ready, waits for the wider picture |
-| Library header | 920×430 | yes, before release | as the header | layout ready, waits for the wider picture |
-| Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | layout ready, waits for the wider picture |
+| Library capsule | 600×900 | yes, before release | name, no other words | done, 28 December |
+| Library header | 920×430 | yes, before release | as the header | done, 28 December |
+| Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | done, 28 December |
 | Library logo | 1280 wide and/or 720 tall, PNG | yes, before release | the name only, clear background | done |
 | Shortcut icon | 256×256 ICO or PNG | yes | | done |
 | App icon | 184×184 JPG | yes | | done |
 
 Max chose the cover on 2026-12-28: the captain in black lifts the Cup, with the name in forged white (`forged`; `steel` is one
 word away). `scripts/release/store/store-set.py` lays out every size from it, checks sizes and formats, and makes the contact
-sheet; the tall and the very wide ones use the same picture with more room painted round it, the picture itself untouched.
+sheet (`build/steam-store/overview-store-set.jpg`; the files are in `build/steam-store/final/`); the tall and the very wide ones use the same picture with more room painted round it, the picture itself untouched.
 The bought player model never went into an image tool and never left the machine. The screenshots are
 straight from the game on the fictional league; only the light show is cut in to lose the window's edge. The words on the
 manager screens and the names on the ice were checked against the real roster database with `real-names.py`.

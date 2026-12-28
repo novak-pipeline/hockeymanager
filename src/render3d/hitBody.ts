@@ -63,6 +63,8 @@ export const MEET = {
   holdS: 0.07, leastS: 0.18, mostS: 1.2,
   /** The fastest he goes in all (ft/s), and how much of it the pull may add. */
   topFt: 30, pullFt: 14,
+  /** And how much of it letting him go again may add or take off: he skates on at the engine's speed. */
+  outFt: 3,
 } as const
 
 /** The share of the meeting place in where a man is drawn, `u` s from contact: `inS` to come to it, `outS` to be let go. */

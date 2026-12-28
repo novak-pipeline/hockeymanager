@@ -1,5 +1,5 @@
 """Every picture Steam asks for, from the cover Max chose (the captain lifts the Cup): each size has its own layout.
-  python scripts/release/store/store-set.py <picture.png> <folder with tall/wide/hero from cover-extend.py> <out folder> [forged|steel] [tall,wide,hero seeds, e.g. 1,1,1]
+  python scripts/release/store/store-set.py <picture.png> <folder with tall/wide/hero from cover-extend.py> <out folder> [forged|steel] [tall,wide,hero seeds, 3,3,3 when left out]
 Sizes and rules: partner.steamgames.com/doc/store/assets (standard, libraryassets, community), read 28 December 2026. Writes the files, checks them and makes overview.jpg."""
 import os
 import sys
@@ -16,9 +16,9 @@ from scene import GRADES, K, blur, dress, lin, name  # noqa: E402
 CAPSULES = {
     "header_capsule_920x430.png": ((920, 430), "wide", dict(at=[.5, .475, 1], name=[.035, .36, .46], dark=.55)),
     "small_capsule_462x174.png": ((462, 174), "wide", dict(at=[.5, .43, .985], name=[.022, .14, .515], dark=.55)),
-    "main_capsule_1232x706.png": ((1232, 706), "wide", dict(at=[.5, .52, 1], name=[.035, .40, .47], dark=.55)),
+    "main_capsule_1232x706.png": ((1232, 706), "wide", dict(at=[.55, .436, .93], name=[.032, .40, .425], dark=.55)),
     "vertical_capsule_748x896.png": ((748, 896), "tall", dict(at=[.5, .485, 1], name=[.06, .70, .88], dark=.75)),
-    "library_capsule_600x900.png": ((600, 900), "tall", dict(at=[.5, .52, 1], name=[.05, .705, .90], dark=.75)),
+    "library_capsule_600x900.png": ((600, 900), "tall", dict(at=[.5, .52, 1], name=[.05, .705, .90], dark=.75, floor=.72)),
     "library_header_920x430.png": ((920, 430), "wide", dict(at=[.5, .475, 1], name=[.035, .36, .46], dark=.55)),
 }
 
@@ -60,6 +60,19 @@ def hero(src, wide, scale=.317 * 1.875, at=(615 * 1.875, 231 * 1.875)):
     # (the Cup's rim is close to the picture's upper edge: only a thin seam there)
     keep = np.clip((d - 3) / 42, 0, 1)[..., None]
     im = lift(np.clip(base * (1 - keep) + top * keep, 0, 1), 1.2, 1.35)
+    # a pale patch the painter left over the Cup's rim: the dark air on both sides of it, drawn across (it belongs to hero_3)
+    y0, y1, x0, x1 = 380, 446, 1840, 2000
+    p, t = im[y0:y1, x0:x1], np.linspace(0, 1, x1 - x0, dtype=np.float32)[None, :, None]
+    sky = blur(p[:, :14].mean(1, keepdims=True), 1.5) * (1 - t) + blur(p[:, -14:].mean(1, keepdims=True), 1.5) * t
+    yy, xx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
+    rim = 432.5 + ((xx - 1915) / 47) ** 2 * 7.5
+    m = np.clip((rim - 1 - yy) / 2, 0, 1) * np.clip((yy - y0) / 12, 0, 1) * np.clip(np.minimum(xx - x0, x1 - xx) / 14, 0, 1)
+    im[y0:y1, x0:x1] = p * (1 - m[..., None]) + sky * m[..., None]
+    # the amber is one accent, not a fire: less of it the further right it goes
+    r = np.clip(np.linspace(-1, 1, W, dtype=np.float32) * 1.6 - .12, 0, 1)[None, :, None]
+    warm = np.clip((im[..., :1] - im[..., 2:]) * 3, 0, 1) * r
+    grey = im.mean(-1, keepdims=True)
+    im = im * (1 - warm) + grey * np.float32((.62, .43, .27)) * warm
     X = np.abs(np.linspace(-1, 1, W, dtype=np.float32))
     return Image.fromarray(((im * (1 - .45 * np.clip(X - .35, 0, 1) ** 1.2)[None, :, None]).clip(0, 1) * 255).round().astype(np.uint8))
 
@@ -113,6 +126,7 @@ def overview(out):
     put("library_capsule_600x900.png", 760, 800, 560)
     put("library_logo_1280.png", 1350, 800, 640)
     put("page_background_1438x810.png", 1350, 1150, 860)
+    d.text((2030, 1100), "app icon  184 x 184: the same Cup", font=ImageFont.truetype(FONT, 22), fill=(233, 242, 248))
     put("shortcut_icon_256x256.png", 2030, 800, 256)
     k = Image.open(os.path.join(out, "app_icon_184x184.jpg"))
     for i, z in enumerate((64, 32, 24)):
@@ -121,20 +135,21 @@ def overview(out):
     # what Steam always shows of the hero
     q = 2340 / 3840
     d.rectangle([30 + 1490 * q, 1770 + 430 * q, 30 + 2350 * q, 1770 + 810 * q], outline=(255, 182, 72), width=2)
+    d.text((30 + 1490 * q + 10, 1770 + 430 * q - 30), "never cut by Steam (this frame is not in the file)", font=ImageFont.truetype(FONT, 22), fill=(255, 182, 72))
     S.save(os.path.join(out, "..", "overview-store-set.jpg"), quality=92)
 
 
 if __name__ == "__main__":
     src, ext, out = sys.argv[1:4]
     make = (sys.argv[4:] or ["forged"])[0]
-    pics = {k: f"{ext}/{k}_{s}.png" for k, s in zip(("tall", "wide", "hero"), (sys.argv[5] if len(sys.argv) > 5 else "1,1,1").split(","))}
+    pics = {k: f"{ext}/{k}_{s}.png" for k, s in zip(("tall", "wide", "hero"), (sys.argv[5] if len(sys.argv) > 5 else "3,3,3").split(","))}
     os.makedirs(out, exist_ok=True)
     for f, ((w, h), pic, lay) in CAPSULES.items():
         dress(pics[pic], w * K, h * K, lay, make).resize((w, h), Image.LANCZOS).save(f"{out}/{f}")
     logo_png(make).save(f"{out}/library_logo_1280.png")
     hero(src, pics["hero"]).save(f"{out}/library_hero_3840x1240.png")
     background(src).save(f"{out}/page_background_1438x810.png")
-    cup = (1278 - 226, 126, 452)
+    cup = (1278 - 221, 121, 442)
     icon(pics["wide"], 256, cup).save(f"{out}/shortcut_icon_256x256.png")
     icon(pics["wide"], 184, cup).save(f"{out}/app_icon_184x184.jpg", quality=95, subsampling=0)
     for f in sorted(os.listdir(out)):

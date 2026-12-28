@@ -51,4 +51,20 @@ describe('follower lead: the drawn skater sits on the sim body instead of traili
     // a seek (dt 0) starts over
     expect(followLeadStep(l, 50, 0, 0, 0, MAX).vx).toBe(0)
   })
+  it('aimed at where he will really be, no change of speed is drawn bigger than it is (his eased speed drew it a fifth bigger)', () => {
+    // 15 ft/s, up and down by 4 and back once a second: he eases up and goes on, he does not stop
+    const path = (t: number) => 15 * t + (4 / (2 * Math.PI)) * Math.sin(2 * Math.PI * t)
+    const swing = (aim: (t: number, x: number, l: FollowLead) => number): number => {
+      let s: Spring1D = { pos: 0, vel: 15 }, l: FollowLead | null = null, lo = Infinity, hi = 0
+      for (let i = 1; i <= 360; i++) {
+        const x = path(i * DT), was = s.pos
+        l = followLeadStep(l, x, 0, DT, DT, MAX)
+        s = springStep(s, aim(i * DT, x, l), DT, HL)
+        if (i > 180) { lo = Math.min(lo, (s.pos - was) / DT); hi = Math.max(hi, (s.pos - was) / DT) }
+      }
+      return hi - lo
+    }
+    expect(swing((_t, x, l) => x + l.vx * springLeadS(HL, DT))).toBeGreaterThan(9)
+    expect(swing((t) => path(t + springLeadS(HL, DT)))).toBeLessThan(8)
+  })
 })

@@ -436,3 +436,150 @@ Film: `build/next-level/2/film/brake/hard-stops-before-now.mp4` (seed 31 p38 436
 
 What is left: the back, not the hips: 17 of the 21 are trunk only, 7 to 10 degrees (31 p17 436.97 and 424.07, p18 428.55; the poke check 31 p39 415.58).
 A deke that begins in a stop still drops the hips 0.3 to 0.4 ft (31 p12 414.38, 401 p30 348.62). Head and blade jerks on seed 64 are a little up.
+
+## Round 14 (27 December): back lurches, and a deke that begins in a stop (what was open here is answered in Round 15)
+
+Causes: the crossover's share of the lean followed `crossDir`, which flips in a frame (an upright man rose 16 degrees for one step); the turn to
+backward swapped the seat's bend for the posture's at once; poke, pass and deke clips laid their own bend on every man; in a stop the drops of the stop,
+the deke and the pressed gear added up with no floor. Numbers in `CORE`, each 0 = the old way: `crossS`, `bendS`, `stopSit` ([0, 0.12]), `clipBend`
+(`bend` per clip in `plugs.ts`). The old way: `--set='{"crossS":0,"bendS":0,"stopSit":[0,0.12],"clipBend":0}'`.
+
+**Tried and taken out:** `bendS` on the whole seat (work too): stick through thigh, seed 503 at 300 and 2500, 0.43% against 0.31% without it.
+
+Base 2d9325f3, one tree, off and on (code of 7d056879):
+
+| | before | now |
+|---|---|---|
+| lurches, 60 / choppy (31:400 501:700 207:180 502:1200 58:1386 503:2600) | 24 / 28 | 11 / 12 |
+| of those on seeds 501 502 503 (never used for tuning lurches), 60 / choppy | 12 / 14 | 6 / 7 |
+| all clip-through pairs added, seed 503 | 0.88% | 0.95% |
+| the same, seeds 504 / 207 / 58 | 1.46 / 1.06 / 0.64% | 1.47 / 0.98 / 0.70% |
+| jerks a skater-minute, seed 64: hand, foot, head, blade, knee, elbow | 3.32 0.09 11.95 11.57 2.85 7.49 | 3.41 0.28 11.76 12.43 2.85 7.78 |
+
+Seed 503 was used to choose the `bendS` change, so for clip-through only 504 is unseen.
+
+To do: (1) name the extra blade and foot jerks on seed 64 (`--joint=blade`, off and on, then one number at a time); (2) seed 503 p40 at 311 s, 16 of the
+extra frames, came in some runs and not in others: repeat off and on before calling it chance; (3) seed 23 jerks; (4) `film14.sh`, look at the strips;
+nothing of this round has been looked at yet. Tools: `r14b.sh`, `iso.sh` (one number off at a time), `whox.py` (two clip-who files beside each other).
+
+## Round 15 (27 December): the surge. Code 7c9118ef, NOT CLEARED: jerks and clip-through of `foreS` still to be counted, film not shot
+
+**Max's "lurching forward" and the carrier's rocking near a man: found.** With a man on him the engine changes the carrier's speed about twice a second.
+The core leaned him against every bit of it at once (`pullZ`), which threw his hips up to a foot forward and back over skates that went on evenly: seed 603
+p38 1579.6 to 1581.1, skates 4 to 9 ft/s, hips 1, 10, 3, 11, 1. `lurch.mjs` cannot see it: it is travel, not bend. `CORE.foreS` (0.3 s, 0 = old way)
+lets that lean come and go slowly; in a stop it keeps its own quick pace. What is left in that moment is his path speeding up and slowing (job 10).
+
+Meter `build/next-level/2/fore.mjs`: slides of 0.35 ft or more one way in half a second, a minute. Off and on, one tree:
+
+| | carrier, man near | carrier, open | everybody else |
+|---|---|---|---|
+| seed 603 (tuned on) | 70 to 30 | 47 to 15 | 37 to 16 |
+| seed 605 (unseen) | 70 to 29 | 32 to 16 | 48 to 19 |
+| seed 605, choppy | 70 to 31 | 32 to 19 | 50 to 19 |
+| seed 606 (unseen) | 74 to 20 | 66 to 24 | 45 to 17 |
+
+**Round 14's open questions.** Clip-through: `clip-who.mjs` let the page play live for two seconds first, so no two runs were alike; fixed, repeats are now
+the same to the digit: seed 58 0.72% off and on, seed 503 0.93% off, 0.95% on. Jerks of round 14 alone, six seeds (64 23 601 602 603 604): blade down on five of
+six, foot level or down on five; elbow level or up on five of six (all six added up 45.2 to 46.8). The body is within 1 to 4 degrees at those moments: the hands start the
+pass from a slightly other spot and the whip shows in another joint. All joints added up: 206.8 to 207.0.
+
+Lurches with everything on, against everything off: 31:400 501:700 207:180 502:1200, 21 to 7 (60), 24 to 8 (choppy); 605:1500, 0 to 0 and 2 to 0.
+
+**To do:** `r16b.sh` from the jerk runs on (seed 64 came out: elbow 7.49 to 6.83, blade 11.57 to 11.29, knee 2.85 to 2.47, head 11.95 to 12.90, not explained);
+`r16c.sh` (lurches 58:1386 503:2600, clip-through 503 58 207 605); `film16.sh`; look at a start from a standstill: the lean into it comes later now.
+
+**Newest base (0df75696, with the slot-shooting work: other games, so off and on were both run again), code BEFORE `foreFrom`:** slides a minute, carrier with
+a man near / open / the rest: seed 603 67 56 43 to 18 30 15; 607 (unseen) 95 38 39 to 34 15 17; 608 (unseen) 83 43 43 to 31 7 17. Lurches 58:1386 503:2600, 13 to 4 (60),
+15 to 6 (choppy); 31:400 607:1200 off 22 and 19, on not run. Jerks: seed 64 head 14.01 to 14.68, elbow 8.35 to 8.16, blade 12.29 to 11.42, foot 0.77 to 0.96; seed 23 head 9.93 to
+10.05, elbow 6.30 to 5.08, blade 8.72 to 8.60.
+
+**The head jerks of seed 64:** men in their first strides after the boards (p20 241.0, p27 2332.3). They straighten up, the head goes back, and the quick lean into the
+first stride used to take half of that away; `foreS` brought it too late. `CORE.foreFrom` ([2, 0.9]; first number 0 = without): from a stand, for 0.9 s, the lean
+is quick again. In the bare core his head is 0.26 to 0.42 ft forward 0.35 s after he sets off, without it at most 0.11. Not yet seen in the game.
+
+**28 December, base 859fcd4b merged (89b58efb):** near tests 78 of 78 with the final limits, types 0 and 0 from fresh build files. The four meters (jerks, slides, lurches,
+clip-through) step their own fixed clock and draw nothing, so they do not need the graphics card. `build/next-level/2/r18.sh` runs what is missing, one after another, into `r18.txt`
+(finished jerk runs in `jk/` are skipped; the runs before `foreFrom` are in `before-foreFrom/`). It needs the server on 5202 and `zz-jank-nodraw.mjs` copied into
+`scripts/dev/render3d-harness/` (not for git; delete it afterwards).
+
+**`foreFrom` did not reach the men it was written for** (seed 64, same numbers with and without it): a man over the boards gets a new record in the core while he already moves, so
+"slower than 2 ft/s" never came. A new record now starts with the quick lean (c386a679). Seed 64 head jerks 14.68, then 14.11; off 14.01.
+
+**All counts on c386a679, everything off to everything on** (`r18.txt`; off of 64 23 601 in `r17c.txt`):
+
+| a minute | off | on |
+|---|---|---|
+| slides, carrier with a man near, 603 / 607 / 608 | 67 / 95 / 83 | 34 / 37 / 45 (before the quick first strides 18 / 34 / 31) |
+| slides, everybody else | 43 / 39 / 43 | 22 / 20 / 20 |
+| lurches, 58:1386 503:2600 31:400 607:1200, 60 and choppy | 35 and 34 | 13 and 15 |
+| jerks, six seeds added up: blade | 62.5 | 63.4 |
+| elbow | 42.0 | 39.4 |
+| hand | 17.7 | 18.1 |
+| head | 75.6 | 75.0 |
+| foot | 3.2 | 3.0 |
+| **knee** | 17.7 | **18.8, up on five of six** |
+
+Clip-through, all pairs added up (%): 503 1.07 to 1.05, 58 1.11 to 0.85, 207 0.95 to 0.88, 605 1.15 to 0.92.
+
+**The knees: not a fault of this round.** Each half alone gives the same small rise (17.7 off; 18.4 without `foreS`, 18.8 with only `foreS`), and six more seeds (605 to 610) are level:
+23.22 to 23.17, 45 jerks gone, 46 new. All twelve: 68 gone, 83 new, within chance. The three strongest new ones, frame by frame: the same quick foot in both versions, a few frames
+apart or somewhat bigger (601 p37, 602 p28: a foot lifted across in the turn to backwards; 604 p43: the end of a push). An old fault, still there, worth its own round.
+Twelve seeds added up, off to on: blade 119.6 to 118.5, elbow 87.1 to 82.9, hand 35.6 to 36.3, head 149.4 to 147.8, foot 7.2 to 7.2, knee 40.9 to 42.0.
+
+**The film said no (28 December).** Seed 603 p3 1566.5 to 1569.8 swayed almost as much as before; the slide meter had counted only quick slides. First strides off the boards (seed 64 p20, p27):
+no difference to the eye. New measure, `build/next-level/2/swing.mjs` + `swing.py`: every swing of the hips of 0.25 ft or more over his spot, however slow. Three seeds (603 607 608), feet a minute:
+
+| | carrier, man near | carrier, open | everybody else | p3 in the film, ft in 3.3 s |
+|---|---|---|---|---|
+| all off | 54 | 29 | 35 | 5.0 |
+| as filmed (quick lean on every dip under 2 ft/s) | 29 | 17 | 21 | 4.0 |
+| now: quick only after half a second of standing, or over the boards | 24 | 15 | 20 | 2.2 |
+| `foreS` 0.5 instead of 0.3 | 15 | 10 | 15 | 1.5 |
+| no lean into speed changes at all | 2 | 2 | 4 | 0.2 |
+
+So the lean into his own speed changes is nearly all of it, and `foreFrom` had undone the cure for the men it was meant for. The speed changes themselves are the ENGINE'S (its own frames there: 9.4 5.9
+1.2 1.5 3.2 4.8 2.5 2.2 6.2 9.5 5.5 7.6 ft/s); the line between frames does not make them (`dips.mjs`, engine, line and drawn man counted alike).
+
+### Why the engine stops him (2026-12-28, nothing in the engine changed)
+
+- **The p3 film** (`build/next-level/2/film/s19/surge-p3-three-ways.mp4`, before / as filmed / 1c71ac5a): the middle rock is clearly smaller, the swing after it as wide as before. Better, not cured. The 2.2 ft (from 5.0) flatters it.
+- **Dips of 4 ft/s, the carrier, 48 games** (seeds 5300-5311, 5400-5439 count alike): about 80 a game with a man within 12 ft, 57 in the open (0.25 s looks; `dips.mjs` on the smoother stream finds fewer, ~70 and ~30).
+- **The reason** (`tm.trace`, 8 games, seeds 5200-5207): two thirds are ONE order to turn round, not a target that flips. True flips (told another way, then back, or a new way out after changing his mind) are a sixth. A mate offside, a knock, a tie-up, a lower speed asked: a few a game together. 48 of ~130 turning orders a game come with the nearest man OVER 20 ft off.
+- **The cause:** `decideCarrier` (`src/engine/agent/brain.ts`) works out how long a heading takes from his speed alone, `tc = distance / max(sp * 0.5 + top * 0.45, 10)`. Straight back at 20 ft/s costs what straight on costs; the stop and the new start are not in it.
+- **Tried on a scratch copy** (`build/next-level/2/engcopy`, `r23.sh`; `TRY.turn`): the time to stop and start added, `tc + turn * sp * (1 - cos) / caps.brake`. 40 games not tuned on: dips 136 -> 81 a game at turn 1. But goals rose 5.8 -> 7.1, so it needs the realism ledger and a retune. Sticking to one choice (`VAL.carryKeep` x3, x8; `carryDir` at any speed) takes off 9-25% (12 games) and costs 16-32% of the passes: worse. Turn 0.5: 136 -> 97, goals 6.8.
+- **Decided:** the turn cost goes into the engine at 0.5 with job a40b5bad. This job keeps out of the engine.
+
+### The dips the drawing added (2026-12-28)
+
+- **Cause, without the puck:** the follow (`updatePose`). To take off its own lag it aimed ahead along his eased speed of the last 0.1 s, a guess that comes late, and drew every change of speed up to 1.23 times as big (one or two a second). Falls of 3 ft/s became dips of 4. **Fix:** `placeAhead` reads off the line where he will be (`followAhead`); the guess stays only where the line jumps.
+- **Cause, with the puck:** the same, and his stand-off from the puck (`offStep`), up to 2 ft/s along his own way. **Fix:** 0.7 ft/s along it at speed (`CARRY_OFF.alongFtS`), 2 to the side as before.
+- Switched off one at a time and no part of it: release lead, room at the boards, joining from the bench, check spacing (seeds 603, 607).
+- **Drawn dips of 4 ft/s, 4 x 60 s on each of 605, 608, 610, 612 (not tuned on):** with the puck 21 -> 11 (the line 14), of them with the engine falling under 4 at the time 5 -> 0. Without it 340 -> 252 (the line 273), with the engine under 4: 72 -> 17, and of those 17 most are men jumping at a stoppage or a check.
+- **The two men in a check.** `contactAt` held each still on the meeting place for 0.07 s, then threw him after the play (p20, seed 610, 1428.17: 30 to 16 to 25 ft/s on a force of 0.24). **Fix:** he keeps the offset he had at the contact and it fades at `MEET.outFt` 3 ft/s, so he goes on at the engine's speed.
+- **In Node, no browser** (`build/next-level/2/zz-hit.measure.test.ts`, copy into `src/render3d`, `HM=1`; the real `contactAt`, the springs copied; 8 unseen games, 402 checks): dips with the engine falling under 2 ft/s: hitters 122 -> 4, men hit who stay up 44 -> 0. The two drawn under 1.5 ft apart after the contact: 15 -> 3 checks (engine 0); half of them within 2.52 -> 2.42 ft. Furthest off the engine's place, 95%: 3.8 to 4.9 -> 1.2 ft.
+- **The 0.7 rule, same games:** all dips 766 -> 770, those with the engine under 4 ft/s 58 -> 33. Kept for that. It costs 0.09 ft: he is 0.41 ft instead of 0.32 off where his stick wants him (his blade's need taken as a constant 1.5 ft), so look at the blade on the puck in the browser counts.
+- p33 (seed 607, 351.47) falls 18 to 10 with no hit within 1.3 s: its target stands 2 ft off the line. Not explained.
+
+**Counted, 1c71ac5a against d6c7ce4d (the blade: against 50dc2d29).** Nothing drawn, same seconds.
+
+| | before | now |
+|---|---|---|
+| hips rocking over his spot, carrier with a man near / in the open / everybody else (ft a minute, seeds 603 607 608) | 24.3 / 15.4 / 20.0 | 18.5 / 13.4 / 18.2 |
+| surges a minute with the puck, seeds 605 608 610 612 (engine's line: 3.1 3.3 3.4 1.3) | 11.2 11.2 13.7 5.2 | 6.1 3.3 3.4 1.3 |
+| surges a minute without it, seeds 605 608 610 612 | 6.1 5.8 6.7 6.2 | 2.4 2.1 2.0 1.7 |
+| jerks a minute, six seeds: head / blade / hand / elbow / knee / foot | 11.1 / 9.5 / 3.3 / 7.1 / 3.2 / 0.28 | 10.8 / 9.6 / 3.3 / 6.8 / 2.8 / 0.42 |
+| clip-through, % of skater-frames, seeds 503 58 207 605 | 1.00 0.87 0.92 0.92 | 1.06 0.98 0.79 0.78 |
+| blade to puck, middle, seeds 605 608 610 612 | 0.03 0.13 0.01 0.11 ft | 0.03 0.13 0.01 0.12 ft |
+| blade to puck, 90% under | 0.31 0.67 0.74 0.33 ft | 0.31 0.74 0.79 0.42 ft |
+
+Trunk lurches: the same or a touch fewer in all four windows. The feet are 17 jerks before and 26 now, most just over the line, other men and other moments, no one cause; knees went down by more. Clip-through on 503 and 58 is stick through thigh and shin, 10 to 60 frames; single moments, not looked into further.
+
+**The 0.7 rule stays:** without it (`?off=2,8,2`) the worst tenth is 0.30 0.63 0.66 0.36 ft, at most an inch and a half nearer, and surges with the puck are 8.1 4.5 5.7 3.9 against 6.1 3.3 3.4 1.3.
+
+**Wingers after a draw** (d6c7ce4d): the set held a wing on a fixed spot and changed sides as he crossed the dot's line: 12, 27, 10 ft/s in three pictures against the engine's 10 (seed 607 p33, 351.17). Counted from where he left it now (`wingFrom`). Found with `parts.mjs` in `build/next-level/2` (what each part adds to a man's place).
+
+**Filmed (28 December, `build/next-level/2/film/s20`), before beside now, looked at picture by picture; not played.** The check (p20 seed 610): clearly better, also from the game camera: he no longer halts dead and shoots off. p3: a little better, the slide back along the boards nearly gone, but he still stops, starts and stops again (9, 0.7, 4.9, 1.1, 9 ft/s): the engine's own order. p36 seed 605: a little better (13, 5, 10 ft/s, now 12.5, 6.5, 10). p23 seed 608 and p35 seed 605: the same; their dips are the engine's (22 to 12, 25 to 16), and "gone" in the dip count only meant just under its threshold. The newest foot jerk (p18 seed 604, 220.17): not to be seen in either view.
+
+**The lurch of a carrier is NOT gone at the game camera.** What is left waits for the turn cost in the engine.
+
+**NEXT STEP:** the same films again (`film20.sh`, `film20b.sh`) once the turn cost is in. Keep the worktree `build/next-level/2/old-1c71` until then.
