@@ -600,7 +600,7 @@ Not now: online leagues. Not needed for Steam: code signing.
 ## Status 27 Dec, evening
 - [x] Jersey patterns in the editor; retired players on the staff; no family on the phone; second affiliates off; farm lineups weekly (installed at 6e05df03)
 - [x] Handshakes and hands in the Cup scenes (merged at cd5cab20, full tests on the mini PC, to install)
-- [ ] Faces: eight shown to Max, waits for the yes to the 2,000 portraits; hair and "always a face" being built
+- [ ] Faces: code in the team base since 2026-12-28 (78f621f4: portraits, 3D heads, always a face, sealed files). Portraits of 2,000 men run at night until about 2027-01-04, then side views for the 3D heads, then the pack.
 - [ ] Phone: calls on the phone, short and lively (Max: trades unchanged, no extra complexity)
 - [ ] Club legend as adviser; Steam page pictures (due 31 Dec)
 - [x] In the normal game since 2026-12-28 02:18 (859fcd4b, 7,585 tests): phone calls round two, slot shooting, a computer trade falls through when the buyer has filled the place, Steam page fixes. Slot shots still above the NHL (20 against 12).
@@ -618,3 +618,5 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Arms through the boards at the bench (Max, trailer 0:29): job 6 has it.
 - [x] Empty net (Max: "they just shoot it"): in the normal game since 2026-12-28 06:42 (ad93aa42). Leaders with the puck in the zone try the net 76% of the time (27% before), 1.8 s with the puck instead of 10; empty-net goals 0.41 a game (NHL 0.39). Film after the portraits' night; the game after a green full test run.
 - [x] Expansion club mode (yes from Max 2026-12-27), in the normal game since 2026-12-28 07:15 (efa89201, 7,609 tests): merged into the team base 2026-12-28 06:05 (09a0477e), with the kept draft and honest cap numbers (58b77ea9). Joining an existing career as a new club: after release.
+- [ ] Card fronts back to the look Max liked (Max 2026-12-27: "the old way that we did the cards, I liked more, but I do like the way that the packs look more"): in the team base with the faces; waits for Max's yes and legend A or B before the normal game.
+- [ ] Playoff nights like the NHL's: running since 2026-12-28 08:30.
