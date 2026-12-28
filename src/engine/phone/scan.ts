@@ -150,10 +150,6 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
     const at = age <= 200 ? w.whereIs(g.id) : null
     if (!at) continue
     if (g.how === 'traded' && at.club && !at.retired) {
-      if (st.favourite === g.id && age <= 10) {
-        const fresh = w.men.filter((m) => m.top && !m.goalie && m.id !== g.id)[0]
-        out.push({ story: 'favGone', threadId: 'family:nephew', key: `favgone:${g.id}`, soon: true, f: { playerId: g.id, name: at.name, last: last(at.name), ...(fresh ? { newFav: last(fresh.name), newFavId: fresh.id } : {}) } })
-      }
       const base: PhoneFacts = { playerId: g.id, name: at.name, last: last(at.name), club: at.club, city: at.city ?? at.club, games: g.games, voice: at.voice, agent: at.agent, playing: w.playing }
       if (age >= 1 && age <= 8 && g.games >= 60) out.push({ story: 'bye', threadId: `player:${g.id}`, key: `bye:${g.id}:${g.on}`, soon: true, f: base })
       const said = [...st.memory].reverse().find((m) => m.threadId === `player:${g.id}` && m.story === 'bye')
@@ -213,8 +209,6 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   for (const m of w.men) {
     if (w.playing && m.hurt && m.hurt.total >= 10 && m.hurt.days >= 3 && m.hurt.days <= m.hurt.total * 0.6) out.push({ story: 'hurt', threadId: `player:${m.id}`, key: `hurt:${m.id}:${addDays(t, m.hurt.days).slice(0, 7)}`, f: { ...manFacts(m), playing: true } })
   }
-  const fav = w.men.find((m) => m.id === st.favourite)
-  if (fav && goodNight(fav, t)) out.push({ story: 'neph', threadId: 'family:nephew', key: `neph:${fav.last!.date}`, f: manFacts(fav) })
   // What everybody is talking about comes before an ordinary week.
   return [...out.filter((c) => BIG.has(c.story)), ...out.filter((c) => !BIG.has(c.story))]
 }
@@ -263,7 +257,6 @@ export function phoneDay(st: PhoneState, host: PhoneHost, world: () => PhoneWorl
     // The phone starts today: old promises are not news.
     const w = look()
     for (const k of w.kept) st.done.push(`kept:${k.id}`)
-    pickFavourite(st, w)
     st.lastOf['*'] = addDays(host.today, -1)
     return
   }
@@ -272,7 +265,6 @@ export function phoneDay(st: PhoneState, host: PhoneHost, world: () => PhoneWorl
   const w = look()
   const hot = hotOf(w)
   st.came = (st.came ?? []).filter((d) => dayGap(d, host.today) < 7)
-  if (!w.men.some((m) => m.id === st.favourite) && !st.gone.some((g) => g.id === st.favourite && dayGap(g.on, host.today) <= 10)) pickFavourite(st, w)
   // A week that is full stays full, whatever happens in it.
   if (st.came.length >= HOT.week) return
   const take = (c: Candidate): boolean => {
@@ -281,7 +273,6 @@ export function phoneDay(st: PhoneState, host: PhoneHost, world: () => PhoneWorl
     st.lastOf['*'] = host.today
     st.came!.push(host.today)
     if (storyOf(c.story)!.medium === 'call') st.lastOf['call'] = host.today
-    if (c.story === 'favGone' && typeof c.f.newFavId === 'string') st.favourite = c.f.newFavId
     return true
   }
   const plain = reasons(st, w)
@@ -341,12 +332,6 @@ function agentCall(w: PhoneWorld, rng: Rng): Candidate | null {
 
 const kidFacts = (k: { id: string; name: string; age: number; pos: string; club: string; reason: string; doubt?: string }): PhoneFacts =>
   ({ playerId: k.id, name: k.name, last: last(k.name), age: k.age, pos: k.pos, club: k.club, reason: k.reason, ...(k.doubt ? { doubt: k.doubt } : {}) })
-
-function pickFavourite(st: PhoneState, w: PhoneWorld): void {
-  const top = w.men.filter((m) => m.top && !m.goalie)
-  const m = top[stableSeed(`fav|${w.club.nick}`) % Math.max(1, top.length)]
-  if (m) st.favourite = m.id
-}
 
 /* ─────────────────────────── you start ─────────────────────────── */
 

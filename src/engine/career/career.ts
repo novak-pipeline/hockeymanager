@@ -802,7 +802,7 @@ import { roomPull, soreMen } from '@engine/league/roomTrust'
 import { readRoom } from './moodReasons'
 import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
 import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRoster as phoneWatchRoster, type PhoneMan, type PhoneWorld, type Voice as PhoneVoice } from '@engine/phone/scan'
-import { dayWords, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
+import { emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
 import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
 import { closeStale } from '@engine/phone/stale'
 import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
@@ -7216,8 +7216,7 @@ export class Career {
           const age = this.data.players.get(asPlayerId(id ?? ''))?.age ?? 28
           return age <= 23 ? 'kid' : age <= 31 ? 'player' : 'vet'
         }
-        // The family's pools are written the way they type.
-        return kind === 'family' ? undefined : 'boss'
+        return 'boss'
       },
       apply: (e, f) => this.applyPhoneEffect(e, f),
     }
@@ -7274,7 +7273,6 @@ export class Career {
       case 'press':
         if (man) this.pushNews('contract', `${possessive(man.name)} camp and the club are apart`, `${e.agent} says the two sides have talked about a new deal for ${man.name} and the club called the number too high.`, { playerId: e.playerId, teamId: this.userTeamId as string })
         return
-      case 'family': return
     }
   }
 
@@ -7516,7 +7514,6 @@ export class Career {
         case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}`, faces: [staff.headCoach, staff.assistantGM].map((m) => ({ name: m.name, ...face(m) })) }
         case 'scout': { const m = staff.scouts.find((s) => (s.id as string) === id); return m ? { name: m.name, role: 'scout', sub: 'Scout', ...face(m) } : null }
         case 'agent': return { name: id, role: 'agent', sub: 'Player agent' }
-        case 'family': return id === 'mom' ? null : { name: 'Your nephew', role: 'family', sub: 'Home' }
         case 'gm': {
           const t = this.data.teams.get(asTeamId(id))
           return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation, color: t.colors.primary } : null
@@ -7636,16 +7633,6 @@ export class Career {
         break
       }
       case 'staff': add('record', record(st)); break
-      case 'family': {
-        const th = this.phone.threads.find((x) => x.id === threadId)
-        const c = th?.close ?? 60
-        add('close', c >= 75 ? 'Close' : c >= 50 ? 'Fine' : c >= 30 ? 'You should call more' : 'You barely talk')
-        const fav = id === 'nephew' && this.phone.favourite ? this.data.players.get(asPlayerId(this.phone.favourite)) : undefined
-        add('favourite', fav?.name)
-        const mine = th?.msgs.filter((m) => m.by === 'me').at(-1)
-        add('lastWrote', mine ? dayWords(mine.at.slice(0, 10)) : undefined)
-        break
-      }
     }
     // Your own words, if any of them were worth keeping.
     const said = this.phone.memory.filter((m) => m.threadId === threadId).slice(-2).reverse().map((m) => ({ text: m.said, on: m.on }))

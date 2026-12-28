@@ -8,7 +8,7 @@ import { TALL } from '../goalie/after'
 import { withPart, type Shape } from '../goalie/shapes'
 import { mulberry32 } from '../rng'
 import type { CamPose } from '../camera/project'
-import { cheering, clapping, cupHeld, easy, HUG, hugging, kneeling, onHisKnees, pointing, spent, withCup } from './bodies'
+import { cheering, clapping, cupHeld, easy, HUG, hugging, kneeling, onHisKnees, pointing, spent, withCup, regrip } from './bodies'
 import { handshakeStretches, lineHead, type HandshakeInput } from './handshake'
 import type { HeadLook } from './heads'
 import { ease, inRink, mixBody, own, type Arm, type Body, type Spot, type V3 } from './man'
@@ -32,7 +32,7 @@ function gripAt(c: PropAt, l: 1 | -1, g: V3 = CUP.grip): V3 {
   return [c.p[0] + l * g[0] * cos + z * sin, c.p[1] + y, c.p[2] - l * g[0] * sin + z * cos]
 }
 /** ... and it moves down from the handle to the foot as the Cup goes up over his head: no arm is long enough for the handles up there. */
-const gripUp = (lift: number, from: V3 = CUP.grip): V3 => { const k = ease(0.2, 0.75, lift); return from.map((v, i) => v + (CUP.base[i]! - v) * k) as V3 }
+const gripUp = (lift: number, l: 1 | -1, from: V3 = CUP.grip): V3 => { const k = regrip(lift, l); return from.map((v, i) => v + (CUP.base[i]! - v) * k) as V3 }
 /** The Cup in a man's hands. */
 const heldBy = (m: Spot, lift: number, s: number): PropAt => { const h = cupHeld(lift, s); return { p: inRink(m, h.at), yaw: m.yaw, tilt: h.tilt } }
 const mixProp = (a: PropAt, b: PropAt, k: number): PropAt => ({ p: a.p.map((v, i) => v + (b.p[i]! - v) * k) as V3, yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * k, tilt: a.tilt + (b.tilt - a.tilt) * k })
@@ -42,7 +42,7 @@ function round(me: Spot, him: Spot, l: 1 | -1, k: number, from?: Arm): Arm {
   const dx = me.x - him.x, dz = me.z - him.z, d = Math.hypot(dx, dz) || 1, bx = -Math.sin(him.yaw), bz = -Math.cos(him.yaw)
   // (from wherever the arm was: up in the air, mostly)
   const m = (a: V3, b: V3): V3 => a.map((v, i) => v + (b[i]! - v) * k) as V3, at: V3 = [l * 1.3, 4.4, 0.5], out: V3 = [l * 0.8, -0.5, -0.5]
-  return { ...(from?.palm ? { palm: from.palm } : {}), at: from ? m(from.at, at) : at, out: from ? m(from.out, out) : out, world: { p: [him.x + (dx / d) * 0.72 + bx * 0.38, 5.02, him.z + (dz / d) * 0.72 + bz * 0.38], k, palm: [-bx * 0.6, -0.8, -bz * 0.6] } }
+  return { ...(k > 0.4 ? { hand: 'soft' as const } : {}), ...(from?.palm ? { palm: from.palm } : {}), at: from ? m(from.at, at) : at, out: from ? m(from.out, out) : out, world: { p: [him.x + (dx / d) * 0.72 + bx * 0.38, 5.02, him.z + (dz / d) * 0.72 + bz * 0.38], k, palm: [-bx * 0.85, -0.5, -bz * 0.85], fingers: [-dx / d - bx * 0.2, 0.45, -dz / d - bz * 0.2] } }
 }
 /** A goalie with both hands up, bent. */
 const joyful = (s: number, k: number): Shape => {
@@ -148,8 +148,8 @@ function best(o: CupInput): Stretch | null {
   const body: Act['body'] = (id, s, now, at) => {
     if (id !== m.id) return sad ? (own(id, 22) < 0.6 ? clapping(id, s, 0.7) : easy(id, s, 0.8)) : ring.body(id, s, now, at)
     const b = easy(id, s, sad ? 0.8 : 0.05, now.v), c = prop(now, s), k = ease(1.15, 1.75, s), up = sad ? 0 : ease(3, 4, s)
-    const arm = (l: 1 | -1, base: Arm): Arm => ({ ...base, out: [l * 0.8, -0.8, -0.2], world: { p: gripAt(c, l, AWARD.grip), k, palm: [-l * Math.cos(now.yaw), 0, l * Math.sin(now.yaw)] } })
-    return { ...b, trunk: [b.trunk[0], b.trunk[1] + 0.16 * k * (1 - ease(2, 2.8, s)), 0], look: [b.look[0] * 0.5, sad ? 0.4 : 0.32 * k * (1 - ease(2.6, 3.2, s)) - 0.18 * up], L: arm(1, b.L), R: arm(-1, b.R) }
+    const arm = (l: 1 | -1, base: Arm): Arm => ({ ...base, out: [l * 0.8, -0.8, -0.2], world: { p: gripAt(c, l, AWARD.grip), k, palm: [-l * Math.cos(now.yaw), 0, l * Math.sin(now.yaw)], fingers: [Math.sin(now.yaw), -0.8 + 0.5 * ease(1.75, 2.7, s) + 0.25 * up, Math.cos(now.yaw)] } })
+    return { ...b, trunk: [b.trunk[0], b.trunk[1] + 0.3 * k * (1 - ease(1.9, 2.8, s)), 0], look: [b.look[0] * 0.5, sad ? 0.4 : 0.32 * k * (1 - ease(2.6, 3.2, s)) - 0.18 * up], L: arm(1, b.L), R: arm(-1, b.R) }
   }
   const goalie = keeper ? { [m.side]: (s: number): { at: Spot; shape: Shape } => ({ at: { x: 3.35, z: TABLE.z + 0.9, yaw: Math.PI + 0.12 }, shape: joyful(s * 0.55, sad ? 0 : ease(2.6, 3.5, s) * (1 - ease(5.2, 6.2, s))) }) } : {}
   const mine = keeper ? mates : [{ id: m.id, path: me }, ...mates]
@@ -167,7 +167,7 @@ function lift(name: string, o: CupInput, secs: number, shots: Stretch['shots'], 
   const up = (s: number): number => ease(2.35, 3.7, s), prop = (q: Spot, s: number): PropAt => mixProp(onTable(), heldBy(q, up(s), s), ease(1.75, 2.45, s))
   const body: Act['body'] = (id, s, now, at) => {
     if (id === cap) {
-      const c = prop(now, s), k = ease(1.05, 1.65, s), b = withCup(id, s, up(s), gripAt(c, 1, gripUp(up(s))), gripAt(c, -1, gripUp(up(s))), now.yaw, 1), glad = 0.08 * ease(3.6, 4.4, s) * Math.sin(TAU * 0.55 * s)
+      const c = prop(now, s), k = ease(1.05, 1.65, s), b = withCup(id, s, up(s), gripAt(c, 1, gripUp(up(s), 1)), gripAt(c, -1, gripUp(up(s), -1)), now.yaw, 1), glad = 0.08 * ease(3.6, 4.4, s) * Math.sin(TAU * 0.55 * s)
       const bend = 0.22 * k * (1 - ease(1.7, 2.4, s))
       return mixBody(easy(id, s, 0, now.v), { ...b, trunk: [b.trunk[0] + glad, b.trunk[1] + bend, 0], look: [b.look[0], b.look[1] + bend] }, k)
     }
@@ -213,7 +213,7 @@ function pass(from: string, to: string, o: CupInput, n: number): Stretch {
       if (!r) return easy(id, s)
       const c = cup(r, s), up = ease(1.55, 2.6, s), k = id === from ? 1 - ease(0.95, 1.45, s) : ease(-0.6, 0.35, s)
       // (one Cup: the giver's left hand and the taker's right are on the same handle, one over the other)
-      const flip = id === to ? -1 : 1, g = id === from ? CUP.grip : gripUp(up, CUP.low), b = withCup(id, s, id === to ? up : 0, gripAt(c, flip as 1 | -1, g), gripAt(c, -flip as 1 | -1, g), now.yaw, 1)
+      const flip = id === to ? -1 : 1, g = (l: 1 | -1): V3 => (id === from ? CUP.grip : gripUp(up, l, CUP.low)), b = withCup(id, s, id === to ? up : 0, gripAt(c, flip as 1 | -1, g(1)), gripAt(c, -flip as 1 | -1, g(-1)), now.yaw, 1)
       const free = id === from ? mixBody(easy(id, s), cheering(id, s), ease(2.1, 2.8, s)) : easy(id, s)
       return mixBody(free, b, k)
     }
@@ -230,7 +230,7 @@ function picture(o: CupInput): Stretch {
   const side = o.winner, ids = o[side].ids, cap = captainOf(o), rest = ids.filter((id) => id !== cap)
   const front = [rest[1], rest[3], cap, rest[2], rest[4]].filter((x): x is string => !!x), back = [rest[0], ...rest.slice(5, 12)].filter((x): x is string => !!x), zf = 2, zb = 5
   const row = (l: string[], gap: number, z: number, bend: number): Array<{ id: string; path: Path; x: number }> => l.map((id, i) => { const x = (i - (l.length - 1) / 2) * gap; return { id, x, path: stand(x, z - bend * x * x, Math.PI + x * 0.028) } })
-  const F = row(front, 3.05, zf, 0.012), B = row(back, 2.32, zb, 0.012), c: PropAt = { p: [0, 0.02, zf - 1.35], yaw: Math.PI, tilt: 0 }
+  const F = row(front, 3.05, zf, 0.012), B = row(back, 2.32, zb, 0.012), c: PropAt = { p: [0, 0.02, zf - 1.25], yaw: Math.PI, tilt: 0 }
   c.p[0] = F.find((q) => q.id === cap)!.x
   // the last of the back row is late; the man he will stand beside calls him in
   const late = B.length > 3 ? B[0]! : null
@@ -251,7 +251,7 @@ function picture(o: CupInput): Stretch {
     }
     const k = kneeling(id, s), n = F.findIndex((q) => q.id === id), sway: Body = { ...k, hip: [k.hip[0] + 0.05 * shift, k.hip[1], k.hip[2], k.hip[3]], trunk: [k.trunk[0] + 0.06 * shift, k.trunk[1], k.trunk[2] - 0.04 * shift], look: [k.look[0] + talk, k.look[1] - 0.12 * loose] }
     if (id !== cap) { const up = cheering(id, s), one = n % 2 ? { L: up.L } : { R: up.R }, low = (a: Arm): Arm => ({ ...a, at: [a.at[0], a.at[1] - 1.05, a.at[2]] }); return mixBody(sway, { ...sway, fists: true, ...(one.L ? { L: low(one.L) } : { R: low(one.R!) }) }, loose) }
-    const arm = (g: 1 | -1): Arm => ({ at: [g * 0.6, 2, 1.2], out: [g, 0, -0.3], world: { p: gripAt(c, g, [0.62, 1.72, 0]), k: 1, palm: [g, 0, 0] } })
+    const arm = (g: 1 | -1): Arm => ({ at: [g * 0.6, 2, 1.2], out: [g, 0, -0.3], world: { p: gripAt(c, g, [0.46, 1.86, 0.05]), k: 1, palm: [g, -0.15, 0], fingers: [0, -0.7, -0.7] } })
     return { ...sway, hip: [0, 1.95, -0.02, 0], trunk: [0, 0.24, 0], look: [k.look[0] + talk * 0.5, -0.02], L: arm(1), R: arm(-1) }
   }
   const mine = [...F, ...B].map(({ id, path }) => ({ id, path })), blink = (s: number): number => FLASH.reduce((m, t) => Math.max(m, s < t ? 0 : Math.exp(-(s - t) / 0.07)), 0)

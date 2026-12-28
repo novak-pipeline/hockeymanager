@@ -96,7 +96,7 @@ export function forearmsOn(f: NonNullable<Follows['follow']>): THREE.BufferGeome
   g.setIndex(index)
   return g
 }
-const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; soft?: THREE.BufferGeometry; pointL?: THREE.BufferGeometry; pointR?: THREE.BufferGeometry; arms: THREE.BufferGeometry | null }>()
+const shapes = new WeakMap<object, { fists: THREE.BufferGeometry; /** other ways to hold the two hands, by `left|right` */ held: Map<string, THREE.BufferGeometry>; arms: THREE.BufferGeometry | null }>()
 
 /** His gloves off, fists on (or back). Made once a man; everything goes back exactly as it was. */
 export function bareFists(rig: AthleteRig, on: boolean): void {
@@ -105,7 +105,7 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
     if (!on) return
     const f = (rig.mesh.skeleton as Follows).follow!
     let shape = shapes.get(f)
-    if (!shape) shapes.set(f, (shape = { fists: fistsOn(f), arms: forearmsOn(f) }))
+    if (!shape) shapes.set(f, (shape = { fists: fistsOn(f), held: new Map(), arms: forearmsOn(f) }))
     const skin = b?.skin ?? handSkin()
     b?.cut.dispose()
     let fists = b?.fists
@@ -134,12 +134,14 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
   snugCuffs(rig, on ? CUFF : 0)
 }
 
-/** His bare hands closed, or half open, or one of them with a finger out (after a game: cup/). Nothing while his gloves are on. */
-export function closeHands(rig: AthleteRig, closed: boolean, point?: 'L' | 'R'): void {
+/** How his bare hands are held, each by itself (after a game: cup/). Nothing while his gloves are on. */
+export function holdHands(rig: AthleteRig, left: Fingers, right: Fingers): void {
   const b = had.get(rig)
   if (!b?.fists.visible) return
-  const f = (rig.mesh.skeleton as Follows).follow!, shape = shapes.get(f)!
-  b.fists.geometry = point === 'L' ? (shape.pointL ??= fistsOn(f, 'point', 'soft')) : point === 'R' ? (shape.pointR ??= fistsOn(f, 'soft', 'point')) : closed ? shape.fists : (shape.soft ??= fistsOn(f, 'soft'))
+  const f = (rig.mesh.skeleton as Follows).follow!, shape = shapes.get(f)!, key = `${left}|${right}`
+  let g = left === 'fist' && right === 'fist' ? shape.fists : shape.held.get(key)
+  if (!g) shape.held.set(key, (g = fistsOn(f, left, right)))
+  b.fists.geometry = g
 }
 
 const GLOVE = /Arm|Hand|Index|Middle|Ring|Little|Thumb/

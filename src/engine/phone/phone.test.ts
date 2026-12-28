@@ -189,8 +189,6 @@ describe('phone talks', () => {
     ['poCapt: another game', 'poCapt', { us: 2, them: 1, lead: 'up' }, { series: live }, { series: { ...live, us: 3 } }, false],
     ['poOwn: the next series is on', 'poOwn', { cup: false }, { series: { ...live, state: 'won' } }, { series: { ...live, id: 's2', opp: 'Norra', us: 1, them: 0 } }, false],
     ['down: he is back', 'down', { coach: 'Rolf Haas', agm: 'Pia Lind' }, { men: [hurtMan] }, {}, false],
-    ['neph: his favourite left', 'neph', {}, {}, { men: [] }, false],
-    ['favGone: he came back', 'favGone', {}, {}, { own: () => true }, false],
     ['old: he is playing again', 'old', {}, { whereIs: () => ({ ...away, retired: true }) }, { whereIs: () => away }, false],
   ]
   it.each(CASES)('a question dies with its reason. %s', (_name, story, f, before, after, word) => {

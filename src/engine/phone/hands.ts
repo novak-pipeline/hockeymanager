@@ -14,7 +14,7 @@ export interface Hand {
   bursts: boolean
 }
 
-export type HandKind = 'kid' | 'player' | 'vet' | 'boss' | 'family'
+export type HandKind = 'kid' | 'player' | 'vet' | 'boss'
 
 export function handOf(kind: HandKind, key: string): Hand {
   const r = stableSeed(`hand|${key}`) % 100
@@ -22,7 +22,6 @@ export function handOf(kind: HandKind, key: string): Hand {
     case 'kid': return { lower: r < 60, bare: true, bursts: r % 2 === 0 }
     case 'player': return { lower: r < 22, bare: r < 75, bursts: r % 5 === 0 }
     case 'vet': return { lower: false, bare: r < 35, bursts: false }
-    case 'family': return { lower: false, bare: r < 40, bursts: r % 2 === 0 }
     case 'boss': return { lower: false, bare: false, bursts: false }
   }
 }
