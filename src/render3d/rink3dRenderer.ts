@@ -199,6 +199,8 @@ import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
 import { RisingBanner } from './pregame/bannerNight'
 import { carpet, Honoured } from './pregame/honoured'
 import type { NightMan } from './pregame/numberNight'
+import { agedFace, between, greyAt, laterHead, shownSkin } from './faceAge'
+import { own } from './cup/man'
 import { bannerFontReady } from './rafterBanner'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
@@ -3967,7 +3969,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (m.way) waiting.shift()
     }
     this.placeSips()
-    for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
+    for (const [rig, c] of this.coachHairs) if (rig === this.guest?.fig.rig) c.hair.visible = false /* (tonight he is another man, with hair of his own) */; else c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
   }
 
   /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */
@@ -5357,7 +5359,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private showFailed = false
   /** The night a number goes up: the man himself, in the assistant coach's suit (pregame/honoured.ts). */
-  private guest: { man: Honoured; fig: BenchFig } | null = null
+  private guest: { man: Honoured; fig: BenchFig; drop?: () => void } | null = null
   private guestOn(g: NonNullable<Show['guest']>): void {
     const b = this.bench?.home, fig = b?.assistants.shift()
     if (!fig) return
@@ -5369,9 +5371,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     putFace(gear, null)
     putLook(gear, head ? null : look, colour)
     // (a made-up man has his own face, at the age he is now; a real one the nearest look, never an invented face)
-    if (head) void loadManFace(head).then((face: ManFace | null) => { if (this.guest?.fig === fig) putFace(gear, face) })
-    const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home), age = Number(info?.head?.split('@')[1]) || 45
-    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, Math.max(0, Math.min(0.75, (age - 38) / 30))), fig }
+    const age = g.age ?? (Number(info?.head?.split('@')[1]) || 45), later = head && laterHead(head)
+    if (head) void Promise.all([loadManFace(head), later && between(age) > 0 ? loadManFace(later) : null]).then(([face, old]) => {
+      if (this.guest?.fig !== fig) return
+      if (face) rig.onSkin?.(shownSkin(face.skin))
+      if (!face || !old) return putFace(gear, face)
+      const now = agedFace(this.renderer, face, old, between(age))
+      this.guest.drop = now.drop
+      putFace(gear, now.face)
+    })
+    const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home)
+    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, greyAt(age, own(id, 78))), fig }
     this.warmGuest(this.guest.man)
   }
   /** What only he wears is asked of the driver while the lights still play: left to his first picture, that one stood still for a second and a half. */
@@ -5402,6 +5412,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!g) return
     this.guest = null
     g.man.end()
+    g.fig.rig.onSkin?.(g.fig.rig.skin)
+    g.drop?.()
     const gear = [g.fig.rig.mesh.material].flat()[3] ?? [g.fig.rig.mesh.material].flat()[1]
     putFace(gear, null); putLook(gear, null)
     // (back behind the bench, as if he had just been told off for the night)
@@ -7581,7 +7593,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const s = this.clockPos + this.pre.show.secs, now = this.guest && this.pre.show.guest?.at(s, this.guest.man.legs)
       const his = this.pre.show.parts.find((p) => p.name === 'number'), early = !!his && s < his.from
       if (early) this.guest?.man.rehearse(s)
-      else this.guest?.man.pose(now?.at ?? null, now?.body ?? null)
+      else this.guest?.man.pose(now?.at ?? null, now?.body ?? null, this.pre.show.guest?.smile(s) ?? 0)
       if (this.guest && !early) this.guest.man.ground.visible = this.pre.partAt(this.clockPos).name === 'number'
       if (this.pre.show.taps) for (const p of this.allPoses()) {
         const t = p.playerId && !p.rig.goalie && p.rig.visible ? this.pre.show.taps(p.playerId, s) : null

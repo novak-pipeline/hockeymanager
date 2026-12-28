@@ -341,7 +341,11 @@ if (q.has('pregame')) {
   // (number night: one of the home men stands in for the retired one)
   const his = q.has('number') || only === 'number', man = d.home[7]!
   if (his) r.setRafterBanners([9, 17, 24].map((n, i) => ({ kind: 'number' as const, number: n, name: ['Hallberg', 'Novotny', 'Reyes'][i]! })))
-  const number = { id: man, name: 'Marcus Hallberg', number: 9, here: !q.has('gone'), years: 'Here 2009 to 2028', rows: [['Games', '1,214'], ['Goals', '412'], ['Points', '988']] as Array<[string, string]>, of: 'Career numbers' }
+  const number = { id: man, name: 'Marcus Hallberg', number: 9, here: !q.has('gone'), years: 'Here 2009 to 2028', rows: [['Games', '1,214'], ['Goals', '412'], ['Points', '988']] as Array<[string, string]>, of: 'Career numbers', age: Number(q.get('age') ?? 42) }
+  // (&head=<folder>/dhm-0280.a36&face=<picture>&tone=3&age=42: a made-up man's own head and portrait, files from outside the repo)
+  if (his && q.has('tone')) (labels[man] as { skinTone?: number }).skinTone = Number(q.get('tone'))
+  if (his && q.has('head')) r.setHeads((id) => (id === man ? q.get('head') : null))
+  if (his && q.has('face')) { const im = new Image(); im.src = q.get('face')!; r.setShowFaces((id) => (id === man && im.complete && im.width ? im : null)) }
   // (tonight's times, as the match screen has them; the cards share the warm-up out between them)
   const night = Number(q.get('show') ?? seed), order = runningOrder('full', q.has('debut') || only === 'rookie', night, raise, his ? (number.here ? 'with' : 'gone') : null), warm = order.find((p) => p.name === 'warmup')!, cards = q.has('debut') ? 2 : 4, each = (warm.to - warm.from - 3.6) / cards
   const show = r.planPregame({ ...(raise ? { banner: true as const } : {}), ...(his ? { number } : {}), seed: night, length: (q.get('length') ?? 'full') as 'full', ...((q.get('length') ?? 'full') === 'full' ? { order } : {}), dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].slice(0, cards).map((ids, i) => ({ at: warm.from + 3.6 + i * each, hold: each - 0.7, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
