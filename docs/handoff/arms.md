@@ -148,3 +148,10 @@ swing but not its roll. The BLADE still rolls at once at those hand-overs: not l
 In a hit nothing after the physics eases him, and `turnStick` asked yes or no whether the low glove was on the shaft (0.45 ft): one that hung just there was
 pulled onto a stick turned off the boards for a picture and let go again (12395 ft/s2). It goes along by how much it is on it.
 A free glove on its way back to the shaft starts and stops with a push now (`PULL_FTS2`), not at full speed at once.
+
+### Going on, and what the bench costs
+
+- A man walks to the boards or to his seat at 8 ft/s at most (`benchWalkS`, `benchWalkAt`), gets up 1.4 s before he climbs (2.3 s with a long way) and climbs over within 5 ft of the door. The moment he climbs is the engine's and did not change.
+- His body follows the walk itself; only where he started from fades out. Held back while his arms' way was looked for, he ran after his own walk at up to 17 ft/s.
+- The arms' ways are looked for in steps after the posing (`seek`), 1 to 4 to a picture; whoever waits is not posed. Men who go on come first, with a short search, and the full one only if that finds nothing clear.
+- Left: about one man in ten climbs over 3 to 7 ft from where he waited, because somebody is at the boards there by then (the base did it too, up to 6 ft). Coaches start to cheer in one picture (a hand 2 ft). Coming off the rail into the walk a hand goes about 0.5 ft in a picture at 60, 1.4 at worst, and the forearm up to 0.3 ft into the boards on big men; the full search does no better.

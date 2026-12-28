@@ -33,7 +33,7 @@ interface Arm { S: THREE.Vector3; W: THREE.Vector3; pole: THREE.Vector3; hand: T
 /** A stick as it is drawn, in the rink: its heel, which way it lies, and whose glove it is in, if it does not lie by itself. */
 interface Stick { held: Hand | null; heel: THREE.Vector3; q: THREE.Quaternion; /** In his glove: how it lies in it, and where on it his palm is. */ inHand: THREE.Quaternion; palm: THREE.Vector3 }
 interface Held { stick: Stick | null; strict: number; root: THREE.Vector3; /** Where his spine bends. */ back: THREE.Vector3; yaw: THREE.Quaternion; hips: THREE.Vector3; body: THREE.Quaternion[]; chest: THREE.Matrix4; arms: Record<Hand, Arm> }
-export interface BenchMove { from: Held; t0: number; up: boolean; ways?: Way[]; /** The way he is looking for now. */ search?: Generator<void, Way, void>; /** All he needs to look for it: where he goes over to, and the boards. */ quest?: { rig: AthleteRig; to: Held; rail: Rail | null; head: THREE.Vector3 }; way?: Record<Hand, Way>; rise?: number; /** So much longer than usual: he has to come from his seat. */ slow?: number }
+export interface BenchMove { from: Held; t0: number; up: boolean; /** He has to be off to the boards: the short search first. */ off?: boolean; hard?: boolean; ways?: Way[]; /** The way he is looking for now. */ search?: Generator<void, Way, void>; /** All he needs to look for it: where he goes over to, and the boards. */ quest?: { rig: AthleteRig; to: Held; rail: Rail | null; head: THREE.Vector3 }; way?: Record<Hand, Way>; rise?: number; /** So much longer than usual: he has to come from his seat. */ slow?: number }
 /** A glove's way: where it sets off toward and where it comes in from (from its old and its new place), and which side his elbow is on, moment by moment. */
 interface Way { to: THREE.Vector3; c: THREE.Vector3; d: THREE.Vector3; side: THREE.Vector3[]; cost: number; /** The furthest his elbow or wrist goes in one of its steps (ft). */ quick: number }
 /** ...and no faster than so far in a second. */
@@ -136,13 +136,15 @@ const bend = (a: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3, b: THREE.Vec
 /** How a glove may set off or come in: out to his side, up, ahead (ft). */
 const SETS: Array<[number, number, number]> = []
 for (const o of [0, 0.9, 2]) for (const u of [0, 1, 2.1]) for (const f of [0, 0.9, 1.9, -0.9]) SETS.push([o, u, f])
+/** The first few to try for a man who has to be off: up, out and back from the boards. */
+const SHORT = SETS.filter(([o, , f]) => o < 1 && f <= 0)
 /** A way is looked at in so many moments, an elbow in so many places round the line from shoulder to wrist, and so many of the ways a glove may take are tried with the whole arm. */
 const STEPS = 24, ROUND = 24, TRY = 4
 /** What a way costs (per ft): in the boards or his body, and an elbow going fast (per ft squared). */
 const COST = { deep: 20, trunk: 14, go: 5 } as const
 
 /** The best way over for a glove and its elbow. Points are from where he stands; the boards move with him. */
-function* plan(rig: AthleteRig, head: THREE.Vector3, h: Hand, a: Held, b: Held, up: boolean, rail: Rail | null, rise: number): Generator<void, Way, void> {
+function* plan(rig: AthleteRig, head: THREE.Vector3, h: Hand, a: Held, b: Held, up: boolean, rail: Rail | null, rise: number, short: boolean): Generator<void, Way, void> {
   const s = h === 'L' ? 1 : -1, A = a.arms[h], B = b.arms[h], la = rig.dims.upperArm, lb = rig.dims.forearm, most = 0.97 * (la + lb)
   const side = new THREE.Vector3(s, 0, 0).applyQuaternion(b.yaw), front = new THREE.Vector3(0, 0, 1).applyQuaternion(b.yaw), low = new THREE.Vector3(0.7 * s, -0.75, -0.2).applyQuaternion(b.yaw)
   // his shoulder, his chest and the boards at every moment
@@ -179,10 +181,10 @@ function* plan(rig: AthleteRig, head: THREE.Vector3, h: Hand, a: Held, b: Held, 
     cheap = Math.min(cheap, sum)
     return sum + 0.12 * (c.distanceTo(A.W) + c.distanceTo(d) + d.distanceTo(B.W))
   }
-  const from = SETS.map(([o, u, f]) => A.W.clone().addScaledVector(side, o).addScaledVector(front, f).setY(A.W.y + u)), into = SETS.map(([o, u, f]) => B.W.clone().addScaledVector(side, o).addScaledVector(front, f).setY(B.W.y + u))
+  const sets = short ? SHORT : SETS, from = sets.map(([o, u, f]) => A.W.clone().addScaledVector(side, o).addScaledVector(front, f).setY(A.W.y + u)), into = sets.map(([o, u, f]) => B.W.clone().addScaledVector(side, o).addScaledVector(front, f).setY(B.W.y + u))
   const ways: Array<{ c: THREE.Vector3; d: THREE.Vector3; cost: number }> = []
   for (const [i, c] of from.entries()) {
-    if (i === from.length / 2) yield
+    if (!short && i === from.length / 2) yield
     for (const d of into) { const cost = alone(c, d); if (cost < Infinity) ways.push({ c, d, cost }) }
   }
   yield
@@ -191,7 +193,7 @@ function* plan(rig: AthleteRig, head: THREE.Vector3, h: Hand, a: Held, b: Held, 
   // (each of them another way: the first few in a row were all the same one)
   const tried: THREE.Vector3[] = []
   for (const w of ways) {
-    if (tried.length >= TRY) break
+    if (tried.length >= (short ? TRY / 2 : TRY)) break
     const half = bend(A.W, w.c, w.d, B.W, 0.5)
     if (tried.some((t) => t.distanceToSquared(half) < 0.12)) continue
     tried.push(half)
@@ -274,10 +276,13 @@ export function seek(m: BenchMove, t: number): void {
   const q = m.quest, ways = (m.ways ??= [])
   if (!q || m.way) return
   m.t0 = t
-  const next = (m.search ??= plan(q.rig, q.head, ways.length % 2 ? 'R' : 'L', m.from, q.to, m.up, q.rail, ways.length < 2 ? 0 : RISE)).next()
+  const next = (m.search ??= plan(q.rig, q.head, ways.length % 2 ? 'R' : 'L', m.from, q.to, m.up, q.rail, ways.length < 2 ? 0 : RISE, m.off === true && !m.hard)).next()
   if (!next.done) return
-  ways.push(next.value)
   delete m.search
+  // (none of the few is clear: all of them, then)
+  if (m.off && !m.hard && next.value.cost > HARD) { m.hard = true; return }
+  delete m.hard
+  ways.push(next.value)
   const [L, R, L2, R2] = ways
   if (!R2 && !(R && !(q.rail && Math.max(L!.cost, R.cost) > HARD))) return
   const better = R2 !== undefined && L2!.cost + R2.cost < L!.cost + R!.cost - 0.5
@@ -296,7 +301,8 @@ export function applyMove(rig: AthleteRig, m: BenchMove, t: number, rail: Rail |
   while (!m.way && mayPlan()) seek(m, t)
   if (!m.way) m.t0 = t
   const { body, arms } = moveAt(m, t), p = m.up ? PACE.up : PACE.down, k = Math.max(0, Math.min(1, ((t - m.t0) / m.slow - p.lag) / p.arms)) * STEPS
-  rig.root.position.copy(a.root).lerp(b.root, body)
+  // (on his feet and walking he goes at his walk's pace: held back at first, he ran to catch up with it)
+  rig.root.position.copy(a.root).sub(m.quest.to.root).multiplyScalar(1 - body).add(b.root)
   rig.root.quaternion.copy(a.yaw).slerp(b.yaw, body)
   B.hips.position.copy(a.hips).lerp(b.hips, body)
   BODY.forEach((n, i) => B[n].quaternion.copy(a.body[i]!).slerp(b.body[i]!, body))

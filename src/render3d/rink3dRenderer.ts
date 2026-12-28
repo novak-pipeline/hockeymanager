@@ -278,7 +278,7 @@ const PASS_FT = 3.4
 /** A bench's boards are climbed no further from its door than this (ft). */
 const BENCH_HALF_FT = 12
 /** The men going on get up from the bench so long before they climb over (s; `far` those with a long way), and climb over no further than this from their door (ft). */
-const GO_S = { near: 1.2, far: 2.1, along: 5 } as const
+const GO_S = { near: 1.4, far: 2.3, along: 5 } as const
 /** From the bench to the ice (s). */
 const LAND_S = 0.75
 /** Skating through the penalty box's door (ft/s). */
@@ -3795,8 +3795,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           // (each to a place of his own along the boards: they climbed over out of one heap)
           // (and over the boards near where he is, not all of them at the door)
           const door = BENCH_GATE[team].x, d = { x: doorSpot(Math.max(door - GO_S.along, Math.min(door + GO_S.along, f.pos.x)), this.goingOver(team, absT).concat(this.goingOff(team === 'home' ? this.homePoses : this.awayPoses)), PASS_FT), z: BENCH_Z - 0.6 }
-          const dur = Math.min(GO_S.far - 0.1, benchWalkS(f.pos.x, f.pos.z, d.x, d.z))
-          if (soon.has(id) || dur > GO_S.near - 0.1) {
+          const dur = Math.min(GO_S.far - 0.3, benchWalkS(f.pos.x, f.pos.z, d.x, d.z))
+          if (soon.has(id) || dur > GO_S.near - 0.3) {
             this.goSpot.set(id, { team, x: d.x, t: absT, s: soon.has(id) ? GO_S.near : GO_S.far })
             f.walk = { fx: f.pos.x, fz: f.pos.z, tx: d.x, tz: d.z, t0: absT, dur }
           }
@@ -3905,7 +3905,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const doing = serving ? 'box' : walking ? (f.walk && absT - f.walk.t0 >= f.walk.dur ? 'door' : 'walk') : `${act?.kind ?? (mood === 'calm' ? `calm${variants.get(f.id) ?? ''}` : mood)}|${look.reach ? look.reach.hand : cellys?.get(f.id) ?? dejected?.get(f.id) ?? ''}`
         if (doing !== f.doing) {
           const lively = mood === 'celebrate' || act !== null
-          f.move = live && dt > 0 && f.doing !== undefined && f.doing !== 'box' && !serving && f.posed !== '' && f.rig.visible && f.spot.pose !== 'coach' && !f.rig.goalie ? { from: hold(f.rig), t0: absT, up: lively } : undefined
+          f.move = live && dt > 0 && f.doing !== undefined && f.doing !== 'box' && !serving && f.posed !== '' && f.rig.visible && f.spot.pose !== 'coach' && !f.rig.goalie ? { from: hold(f.rig), t0: absT, up: lively, ...(doing === 'walk' ? { off: true } : {}) } : undefined
           f.doing = doing
         } else if (f.move && (!live || absT < f.move.t0 || moveAt(f.move, absT).done)) f.move = undefined
         // (he turns after the play in his own time)
@@ -3926,7 +3926,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
         if (same && !f.rig.visible) continue
         // (still looking for his way: he waits as he is)
-        if (f.move?.quest && !f.move.way) { f.move.t0 = absT; waiting.push(f); continue }
+        if (f.move?.quest && !f.move.way) { f.move.t0 = absT; if (f.walk && doing === 'walk') f.walk.t0 = absT; waiting.push(f); continue }
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${look.arms ? armsKey(look.arms) : ''}`
         if (key === f.posed && !f.move) continue
         const structural = !same
@@ -3945,8 +3945,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     // the ways of those who wait, first of all of whoever has to go on: as many steps as the posing left time for
-    waiting.sort((a, b) => Number(!!b.walk) - Number(!!a.walk))
-    for (let n = Math.max(1, Math.min(4, Math.floor(budget / 2))); n > 0 && waiting.length; n--) {
+    waiting.sort((a, b) => Number(!!b.move!.off) - Number(!!a.move!.off))
+    for (let n = Math.max(waiting[0]?.move?.off ? 3 : 1, Math.min(4, Math.floor(budget / 2))); n > 0 && waiting.length; n--) {
       const m = waiting[0]!.move!
       seek(m, absT)
       if (m.way) waiting.shift()
