@@ -52,7 +52,7 @@ try {
   await shot('2-back')
   await win.click('.ue-turn .mk-chip >> nth=0')
   await colour('Sweater', 'Colour', '#4b2e83')
-  await choose('Sweater', 'Pattern', 'chestBand')
+  await win.click('[data-testid="ue-pat-chestBand"]')
   await choose('Sweater', 'Shoulders', 'yoke')
   await choose('Number and name', 'Number lettering', 'serif')
   await part('Stripes').locator('button:has-text("Add a stripe")').first().click()
@@ -79,6 +79,18 @@ try {
   const kits = join(userData, 'mods', 'my-uniforms', 'kits.json')
   check(existsSync(kits) && Object.values(JSON.parse(readFileSync(kits, 'utf8')).teams)[0].uniforms.home.base === '#4b2e83', 'the file holds the new home sweater')
   // the example league, with a painted sheet
+  // the designs and the patterns, picked from their pictures
+  await win.click('[data-testid="ue-home"]')
+  for (const d of ['jagged', 'fade']) { await win.click(`[data-testid="ue-design-${d}"]`); await shot(`d-${d}`) }
+  await win.locator('.ue-looks').nth(1).scrollIntoViewIfNeeded()
+  for (const p of ['camo', 'halves', 'bolt', 'shards', 'claws']) { await win.click(`[data-testid="ue-pat-${p}"]`); await shot(`p-${p}`) }
+  await win.click('[data-testid="ue-pat-camo"]')
+  await win.click('[data-testid="ue-back"]')
+  await shot('p-camo-back')
+  await win.click('.ue-turn .mk-chip >> nth=0')
+  await win.click('[data-testid="ue-save"]')
+  await win.waitForFunction(() => document.querySelector('[data-testid="ue-save"]').disabled, null, { timeout: 10000 })
+  check(readFileSync(kits, 'utf8').includes('"camo"'), 'a picked pattern is in the file')
   await win.selectOption('.ue-clubs select', 'lakeland-league')
   await win.waitForTimeout(500)
   await win.click('.ue-club:has-text("Northport")')

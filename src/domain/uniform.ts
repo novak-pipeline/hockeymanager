@@ -12,7 +12,8 @@ export const KIT_ROLES = ['primary', 'secondary', 'tertiary', 'white', 'black', 
 export const SHOULDER_STYLES: readonly ShoulderStyle[] = ['none', 'yoke', 'contrastShoulders', 'capeYoke']
 export const COLLAR_STYLES: readonly CollarStyle[] = ['crew', 'vNeck', 'laceUp', 'crossover', 'vNeckInsert']
 export const NUMBER_FONT_KEYS: readonly NumberFont[] = ['block', 'serif', 'rounded', 'angular', 'condensed']
-export const PATTERNS: readonly SweaterPattern[] = ['chestBand', 'sash', 'chevron', 'crossBelts', 'sidePanels', 'pinstripes', 'blanket', 'rays', 'raglan', 'checkSleeves']
+export const PATTERNS: readonly SweaterPattern[] = ['chestBand', 'sash', 'chevron', 'crossBelts', 'sidePanels', 'pinstripes', 'blanket', 'rays', 'raglan', 'checkSleeves',
+  'twinBands', 'jaggedBand', 'centreStripe', 'halves', 'quarters', 'diagonal', 'bars', 'hoops', 'fade', 'slashes', 'shards', 'claws', 'bolt', 'cross', 'diamonds', 'checker', 'stars', 'camo']
 export const HEM_SHAPES: readonly HemShape[] = ['straight', 'wave', 'peaks', 'zigzag', 'arch', 'vee', 'slant', 'steps', 'scallops']
 export const THIRD_NIGHTS = ['never', 'some', 'often'] as const
 export type ThirdNights = (typeof THIRD_NIGHTS)[number]

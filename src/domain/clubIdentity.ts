@@ -75,6 +75,43 @@ export type SweaterPattern =
   | 'raglan'
   /** Checked flannel sleeves. */
   | 'checkSleeves'
+  /* The uniform editor's further patterns (Max, 2026-12-27: "different patterns"). */
+  /** Two narrow bands, over and under the crest. */
+  | 'twinBands'
+  /** A chest band with a saw-tooth edge. */
+  | 'jaggedBand'
+  /** One broad stripe from collar to hem. */
+  | 'centreStripe'
+  /** Two halves, two colours. */
+  | 'halves'
+  /** Four quarters, two colours. */
+  | 'quarters'
+  /** Split from shoulder to hip. */
+  | 'diagonal'
+  /** Broad vertical stripes. */
+  | 'bars'
+  /** Fine lines round the body. */
+  | 'hoops'
+  /** The hem's colour fading into the body. */
+  | 'fade'
+  /** Three slanted strokes under the crest. */
+  | 'slashes'
+  /** Splinters rising from the hem. */
+  | 'shards'
+  /** Claw marks from both flanks. */
+  | 'claws'
+  /** A bolt from shoulder to hip. */
+  | 'bolt'
+  /** A cross set off the middle, like a northern flag. */
+  | 'cross'
+  /** A row of diamonds across the chest. */
+  | 'diamonds'
+  /** A checked belt over the hem. */
+  | 'checker'
+  /** Stars scattered over the hem. */
+  | 'stars'
+  /** Camouflage. */
+  | 'camo'
 
 /** The line the hem stripes follow round the sweater. */
 export type HemShape =

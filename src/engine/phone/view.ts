@@ -11,7 +11,7 @@ export interface PhoneContact { name: string; role: PhoneRole; sub: string; face
 
 /** Who he is to you today, beside the conversation. `mood` is his morale, for the word only. */
 export interface PhoneSide {
-  lines: Array<{ k: 'season' | 'contract' | 'injury' | 'forUs' | 'record' | 'standing' | 'lastDeal' | 'clients' | 'strength' | 'named' | 'wants' | 'trust' | 'close' | 'favourite' | 'lastWrote'; v: string }>
+  lines: Array<{ k: 'season' | 'contract' | 'injury' | 'forUs' | 'record' | 'standing' | 'lastDeal' | 'clients' | 'strength' | 'named' | 'wants' | 'trust'; v: string }>
   mood?: number
   promises: Array<{ text: string; status: 'open' | 'kept' | 'broken' }>
   said: Array<{ text: string; on: string }>

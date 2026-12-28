@@ -178,6 +178,13 @@ export function onFriendKept(s: MoodDeskState, h: MoodHost, signed: Player): voi
   }
 }
 
+/** You gave a former player a job. The men who shared a room with him are glad to see him: a small thing, and it fades. */
+export function onOldMateHired(s: MoodDeskState, h: MoodHost, hired: { name: string; job: string }, mates: readonly Player[]): void {
+  for (const p of mates) {
+    react(s, h, p, 'oldMate', MEMORY_NOTES.oldMate(hired.name, hired.job), 1, { friendFull: hired.name })
+  }
+}
+
 /** His name in trade talk, or what you said about him in front of the cameras. */
 export function onPublicWord(s: MoodDeskState, h: MoodHost, p: Player, what: 'leak' | 'backed' | 'doubted'): void {
   if (!h.roster().some((x) => x.id === p.id)) return

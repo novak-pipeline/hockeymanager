@@ -253,6 +253,11 @@ function Hero({ club, primary, secondary }: { club: ClubInfoView; primary: strin
                 Farm: {club.affiliate.name} ›
               </button>
             )}
+            {club.lowerAffiliate && (
+              <button type="button" className="ci-chip ci-chip-link" title={club.lowerAffiliate.league} onClick={() => nav.navigate('squad', { teamId: club.lowerAffiliate!.teamId })}>
+                {t('lower.chip', { club: club.lowerAffiliate.name })} ›
+              </button>
+            )}
             {club.honours && club.honours.cups.length > 0 && (
               <span className="ci-chip ci-chip-gold">{club.honours.cups.length} {club.honours.cups.length === 1 ? 'Cup' : 'Cups'}</span>
             )}

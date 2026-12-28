@@ -10,6 +10,7 @@ import type { ClubIdentity, KitColour, KitSpec, StripeBand } from '@domain/clubI
 import { COLLAR_STYLES, HEM_SHAPES, NUMBER_FONT_KEYS, PATTERNS, plainKits, SHOULDER_STYLES, STRIPE_LIMITS, THIRD_NIGHTS, UNIFORM_KEYS, type UniformKey, type UniformSet } from '@domain/uniform'
 import { cssHex, hexOfRole, lum, type ClubPalette } from '@render2d/clubArt/colour'
 import { crestArt } from '@render2d/clubArt/crest'
+import { DESIGN_IDS, wearDesign } from '@render2d/clubArt/jerseyDesigns'
 import { dropTried, madeFor, tryPicture } from '@render2d/clubArt/customUniforms'
 import { resolveKit } from '@render2d/clubArt/kit'
 import { ownIdentity } from '@render2d/clubArt/liveIdentity'
@@ -215,6 +216,8 @@ function Editor({ club, clubs, set, pictures, onSaved, onDirty }: {
   const says = (w: KitWarning): string => t(`ue.w.${w.code}` as MessageKey, { kit: w.kit ? word('kit', w.kit) : '' })
 
   const s = kit.spec
+  const accent = wearDesign('sash', s, pal).pattern!.colour
+  const wearPattern = (v: '' | (typeof PATTERNS)[number]): void => change({ pattern: v ? { style: v, colour: s.pattern?.colour ?? accent, trim: s.pattern?.trim ?? 'white' } : undefined } as never)
   return (
     <>
       <section className="ue-stage">
@@ -256,9 +259,18 @@ function Editor({ club, clubs, set, pictures, onSaved, onDirty }: {
             </select>
             <button className="btn" onClick={() => put({ spec: own[KIT_OF[key]] })} data-testid="ue-reset">{t('ue.reset')}</button>
           </Part>
+          <Part title={t('ue.p.designs')}>
+            <div className="ue-looks" role="group" aria-label={t('ue.p.designs')}>
+              {DESIGN_IDS.map((d) => { const spec = wearDesign(d, s, pal); return <Look key={d} name={word('design', d)} on={cut(spec) === cut(s)} id={`ue-design-${d}`} onClick={() => put({ ...kit, spec })} kit={resolveKit(spec, pal)} /> })}
+            </div>
+          </Part>
           <Part title={t('ue.p.sweater')}>
             <Colour label={t('ue.base')} v={s.base} pal={pal} body={now.body} onChange={(c) => change({ base: c }, 'base')} noBase />
-            <Pick label={t('ue.pattern')} v={s.pattern?.style ?? ''} list={['', ...PATTERNS]} say={(v) => word('pattern', v || 'none')} onChange={(v) => change({ pattern: v ? { style: v as (typeof PATTERNS)[number], colour: s.pattern?.colour ?? 'secondary', trim: s.pattern?.trim ?? 'white' } : undefined } as Partial<KitSpec>)} />
+            <p>{t('ue.pattern')}</p>
+            <div className="ue-looks" role="group" aria-label={t('ue.pattern')}>
+              {(['', ...PATTERNS] as const).map((v) => <Look key={v} name={word('pattern', v || 'none')} on={(s.pattern?.style ?? '') === v} id={`ue-pat-${v || 'none'}`} onClick={() => wearPattern(v)}
+                kit={resolveKit({ ...patternOnly(s), ...(v ? { pattern: { style: v, colour: s.pattern?.colour ?? accent, trim: s.pattern?.trim ?? 'white' } } : {}) }, pal)} />)}
+            </div>
             {s.pattern && <Colour label={t('ue.patternColour')} v={s.pattern.colour} pal={pal} body={now.body} onChange={(c) => change({ pattern: { ...s.pattern!, colour: c } }, 'pc')} />}
             {s.pattern && <Colour label={t('ue.patternTrim')} v={s.pattern.trim ?? s.pattern.colour} pal={pal} body={now.body} onChange={(c) => change({ pattern: { ...s.pattern!, trim: c } }, 'pt')} />}
             <Pick label={t('ue.shoulders')} v={s.shoulders.style} list={SHOULDER_STYLES} say={(v) => word('shoulder', v)} onChange={(v) => change({ shoulders: { colour: s.shoulders.colour ?? 'secondary', style: v } })} />
@@ -304,6 +316,16 @@ function Editor({ club, clubs, set, pictures, onSaved, onDirty }: {
       </section>
     </>
   )
+}
+
+/** What a design decides about a sweater, to mark the one that is worn. */
+const cut = (k: KitSpec): string => JSON.stringify([k.hem, k.sleeve, k.hemShape ?? 'straight', k.pattern ?? null, k.shoulders.style, k.collar])
+/** The sweater without its pattern and stripes: a small picture shows the pattern alone. */
+const patternOnly = (k: KitSpec): KitSpec => { const { pattern: _p, hemShape: _h, sheet: _s, ...rest } = k; return { ...rest, hem: [], sleeve: [], shoulders: { style: 'none' } } }
+
+/** One small sweater to pick. */
+function Look({ kit, name, on, id, onClick }: { kit: ReturnType<typeof resolveKit>; name: string; on: boolean; id: string; onClick: () => void }): JSX.Element {
+  return <button type="button" className={`ue-look${on ? ' on' : ''}`} aria-pressed={on} title={name} aria-label={name} data-testid={id} onClick={onClick}><JerseySwatch kit={kit} size={50} title={name} /></button>
 }
 
 /* ────────────────────────── the man ────────────────────────── */

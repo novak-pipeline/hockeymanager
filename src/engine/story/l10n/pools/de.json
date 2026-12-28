@@ -1207,6 +1207,66 @@
       "text": "{owner}: Danke für diesen Abend",
       "text2": "{gm}, auf diesen Brief habe ich gewartet. Das Budget steigt mit dem Klub, die Aufgabe wächst mit. Im nächsten Frühjahr steigen drei Klubs aus Division One ab, und ich will nicht dazugehören. Genießen Sie es erst einmal. {owner}",
       "src": "7611b813"
+    },
+    "fo.lower.send": {
+      "text": "{name} geht zu {club}",
+      "text2": "{name} ({pos}, {age}) wechselt von {farm} zu {club}, wo im Lineup ein Platz für ihn ist. Sein Vertrag ändert sich nicht, er bleibt Ihr Spieler. Sie können ihn jeden Tag auf die Farm zurückholen.",
+      "src": "18bceb77"
+    },
+    "fo.lower.up": {
+      "text": "{name} zurück bei {farm}",
+      "text2": "{name} ({pos}, {age}) kommt von {club} zurück zu {farm}.",
+      "src": "42a22e75"
+    },
+    "fo.lower.short": {
+      "text": "{farm} holt {name} von {club} zurück",
+      "text2": "{farm} fehlen gesunde Spieler ({need}), also ist {name} auf dem Weg von {club} nach oben.",
+      "src": "0c1c7d4f"
+    },
+    "fo.lower.advise.goalie": {
+      "text": "{name} bekommt kein Tor",
+      "text2": "{name} ist {age} und bei {farm} der dritte Mann. Dritte Torhüter ziehen sich nicht um. {club} würde ihn spielen lassen, und wir haben ihn an dem Tag zurück, an dem wir ihn brauchen. Ich würde ihn schicken. Sie finden es auf der Kaderseite, bei der Farm.",
+      "src": "d4c0c9d3"
+    },
+    "fo.lower.advise.kid": {
+      "text": "{name} schaut von der Pressetribüne zu",
+      "text2": "{name} ist {age} und steht nicht im Lineup von {farm}. {club} würde ihn jeden Abend spielen lassen. Ich würde ihn runterschicken, bis ein Platz frei wird. Sie finden es auf der Kaderseite, bei der Farm.",
+      "src": "f4f8c709"
+    },
+    "fo.lower.advise.up": {
+      "text": "{name} hat sich eine Chance bei {farm} verdient",
+      "text2": "{name} ist bei {club} in Form. Ich würde ihn hochholen und sehen, ob das gegen bessere Spieler hält. Seine Zahlen stehen auf der Kaderseite, bei der Farm.",
+      "src": "18a035cf"
+    },
+    "fo.lower.home.one": {
+      "text": "{names} ist zurück bei {farm}",
+      "text2": "Die Saison der {league} ist vorbei, {names} steht wieder im Kader der Farm.",
+      "src": "023c68de"
+    },
+    "fo.lower.home": {
+      "text": "Ihre Spieler aus der {league} sind zurück bei {farm}",
+      "text2": "Die Saison der {league} ist vorbei. {names} stehen wieder im Kader der Farm.",
+      "src": "2ed743b4"
+    },
+    "fo.lower.switch": {
+      "text": "Unser neuer Klub in der {league}: {to}",
+      "text2": "Die Vereinbarung mit {from} ist ausgelaufen. Ab dieser Saison spielen die Männer, die wir eine Stufe tiefer schicken, für {to}.",
+      "src": "5534c52d"
+    },
+    "fo.lower.switch.other": {
+      "text": "{team} wechselt von {from} zu {to}",
+      "text2": "{team} hat einen neuen Partner in der {league}. {to} übernimmt die Spieler ab dieser Saison, {from} behält den anderen Partner.",
+      "src": "dd626c3d"
+    },
+    "fo.lower.advise.kid.b": {
+      "text": "Keine Eiszeit für {name}",
+      "text2": "{farm} hat ein volles Lineup, und {name} ({age}) steht nicht drin. Er braucht Spiele mehr als Trainingseinheiten. {club} hat einen Platz für ihn. Ein Klick auf der Kaderseite, bei der Farm, genügt.",
+      "src": "cee1a455"
+    },
+    "fo.lower.advise.kid.c": {
+      "text": "Ein Platz für {name} bei {club}",
+      "text2": "{name} ist {age}, und bei {farm} sitzt er draußen. {club} würde ihn sofort ins Lineup stellen. Verletzt sich auf der Farm jemand, ist er einen Tag entfernt. Der Knopf ist auf der Kaderseite, bei der Farm.",
+      "src": "4e333abd"
     }
   }
 }

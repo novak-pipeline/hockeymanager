@@ -63,7 +63,7 @@ describe.skipIf(!enabled)('refreshed real-roster mod', () => {
       if (prevPhase === 'regularSeason') {
         const rows = career.getStandings().overall
         for (const r of rows) {
-          expect(r.gamesPlayed, `${r.abbreviation} GP`).toBe(82)
+          expect(r.gamesPlayed, `${r.abbreviation} GP`).toBe(84) // 84 from 2026-27 (leagueRules.ts)
           expect(r.points, `${r.abbreviation} points math`).toBe(2 * r.wins + r.overtimeLosses)
         }
         const top = [...rows].sort((a, b) => b.points - a.points).slice(0, 6)

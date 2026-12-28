@@ -789,6 +789,18 @@ export class SimClient {
     return this.send({ type: 'hireRetiree', playerId, role })
   }
 
+  adviserJob(kind: 'kid' | 'talk' | 'word', playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserJob', kind, playerId })
+  }
+
+  adviserStay(): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserStay' })
+  }
+
+  adviserLetGo(): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserLetGo' })
+  }
+
   getCoachMarket(): Promise<WorkerResponse> {
     return this.send({ type: 'getCoachMarket' })
   }
@@ -1424,6 +1436,18 @@ export class SimClient {
   }
 
   /** Assign an NHL player to the user's AHL affiliate. */
+  getLowerFarm(): Promise<WorkerResponse> {
+    return this.send({ type: 'getLowerFarm' })
+  }
+
+  sendLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'sendLower', playerId })
+  }
+
+  recallLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'recallLower', playerId })
+  }
+
   sendDown(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'sendDown', playerId })
   }

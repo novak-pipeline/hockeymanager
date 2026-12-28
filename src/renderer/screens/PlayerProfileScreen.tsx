@@ -981,10 +981,17 @@ function TabProfile({
 
   if (d.retiree) {
     const r = d.retiree
-    cards.push({ key: 'afterHockey', cols: [L, M, R], est: 170, node: (
+    cards.push({ key: 'afterHockey', cols: [L, M, R], est: 170 + Math.min(6, r.path?.length ?? 0) * 18 + (r.said || r.mayRefuse ? 36 : 0), node: (
       <Panel title="After hockey">
         <div style={{ fontWeight: 700 }}>{r.status === 'hired' ? r.job : r.wants}</div>
         {r.status !== 'hired' && <p className="small" style={{ margin: '4px 0 0' }}>{r.reason}</p>}
+        {r.said && <p className="small" style={{ margin: '4px 0 0' }}>{t('staffPast.said')} {r.said}</p>}
+        {r.mayRefuse && <p className="muted small" style={{ margin: '4px 0 0' }}>{t('staffPast.mayRefuse')}</p>}
+        {r.path && r.path.length > 0 && (
+          <div data-testid="after-hockey-path" style={{ margin: '6px 0' }}>
+            {r.path.slice(0, 6).map((x) => <div key={x} className="small">{x}</div>)}
+          </div>
+        )}
         <InfoRow label="Last season" value={r.lastSeason} />
         <InfoRow label="Last club" value={r.lastClub} />
         {r.hallStatus && <InfoRow label="The Hall" value={r.hallStatus} />}

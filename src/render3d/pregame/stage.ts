@@ -128,7 +128,8 @@ export class PregameStage {
     const X = h.x[i]!, Z = h.z[i]!, Y = h.yaw[i]!
     return { x: X[k]! + (X[k + 1]! - X[k]!) * u, z: Z[k]! + (Z[k + 1]! - Z[k]!) * u, yaw: Y[k]! + wrap(Y[k + 1]! - Y[k]!) * u }
   }
-  private where(id: string, t: number): { x: number; z: number; yaw: number } | null {
+  /** Where a man of this moment is, drawn or not. */
+  where(id: string, t: number): { x: number; z: number; yaw: number } | null {
     const p = this.partAt(t)
     for (const side of SIDES) { const i = p[side].ids.indexOf(id); if (i >= 0) return this.pos(p[side], i, t + this.show.secs - p.from) }
     return null
