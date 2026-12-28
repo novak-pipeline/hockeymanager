@@ -211,7 +211,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/dev/card-sheet
 
 - `pack.tsx` (66) Dev only: the wrappers side by side (?view=wraps), the binder with a small made-up collection (?view=binder), or one pack on the opening stage with…
-- `sheet.tsx` (53) Dev only: cards with made-up facts, side by side, for judging finishes and frames (scripts/dev/card-sheet.mjs).
+- `sheet.tsx` (55) Dev only: cards with made-up facts, side by side, for judging finishes and frames (scripts/dev/card-sheet.mjs).
 
 ## scripts/dev/faces
 
@@ -1089,6 +1089,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/render2d/faces
 
+- `backdrop.ts` (134) Lifts a man off a plain studio backdrop, so a portrait photo can stand in front of something else: a card's ice, his number and the foil… · Cut, cutBackdrop
 - `jerseyTint.ts` (101) Portraits in the club's jersey (docs/FACES-AND-CRESTS.md): every generated portrait wears one plain navy base shirt, and a mask made at generation… · JerseyColours, shirtKey, tintShirt, Neckline, neckline
 
 ## src/render2d/matchday
@@ -1472,12 +1473,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `AllCareers.tsx` (111) All Careers (docs/CARD-PACKS.md): every card pulled in any career on this machine, whether its save still exists or not. · AllCareers
 - `CardBinder.tsx` (344) The binder (docs/CARD-PACKS.md): sealed packs waiting on top, then every card by season, tier and club with the GM's own front page above them, the… · Sort, SORTS, TIERS, FINISHES, PAGE, hasFinish +5
 - `CardFinish.tsx` (32) The layers of a printed finish (finish.css). · FinishLayers
-- `CardPortrait.tsx` (47) The portrait slot on a card (docs/CARD-PACKS.md). · CardPortrait
+- `CardPortrait.tsx` (114) The portrait slot on a card (docs/CARD-PACKS.md). · CardPortrait
 - `CardSets.tsx` (51) The curated sets in the binder (docs/CARD-PACKS.md): an album page per set with a pocket for every man. · SetPages
-- `DrawnPlayer.tsx` (337) A player with no photo, drawn in shadow and lit from behind in his club's colours (docs/CARD-PACKS.md). · PortraitProps, DrawnPlayer
-- `GameCard.tsx` (309) One card, front and back (docs/CARD-PACKS.md). · inkVars, TIER_GLOW, glowOf, fmtValue, useTilt, lineOf +2
+- `DrawnPlayer.tsx` (100) A player with no photo: a shoulders-up drawing in shadow, lit from behind in his club's colours (docs/CARD-PACKS.md). · PortraitProps, DrawnPlayer
+- `GameCard.tsx` (277) One card, front and back (docs/CARD-PACKS.md). · inkVars, TIER_GLOW, glowOf, fmtValue, useTilt, lineOf +2
 - `PackOpening.tsx` (415) Opening a pack (docs/CARD-PACKS.md): the sealed wrapper on a dark sheet of ice. · useCardUi, PackOpeningHost
 - `PackWrapper.tsx` (74) The sealed pack (docs/CARD-PACKS.md): a crimped foil pouch. · PackWrapper
+- `cardFit.ts` (23) Fits a surname to the blue line of a card, whatever its length (docs/CARD-PACKS.md). · NAME_ROOM, NAME_FULL, nameSize
 - `finishArt.ts` (192) Textures for the printed finishes (docs/CARD-PACKS.md), drawn once on a canvas the first time a card needs them and handed to finish.css as CSS… · SHARD_GROUPS, ensureFoil, ensureArt
 
 ## src/renderer/components/editor

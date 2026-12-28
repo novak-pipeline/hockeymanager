@@ -1,5 +1,5 @@
 // Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
-//   node scripts/dev/card-sheet.mjs --out=<dir> [--views=finishes,rookie,legend,backs,portraits] [--w=300] [--size=1400x520] [--fps] [--mods=<folder holding mods/>]
+//   node scripts/dev/card-sheet.mjs --out=<dir> [--views=finishes,prints,names,rookie,legend,backs,portraits] [--w=300] [--size=1400x520] [--fps] [--mods=<folder holding mods/>]
 // Needs a build (npm run build) for the main process. Offscreen, muted, throwaway user data.
 import { _electron } from 'playwright-core'
 import { createServer } from 'vite'

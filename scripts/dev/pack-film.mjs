@@ -1,7 +1,7 @@
 // Film a pack opening with made-up cards, silent and offscreen: no save and no build needed.
-//   node scripts/dev/pack-film.mjs --out=<dir> [--shots=wraps,binder,3,holo,prism,gold,one,cup] [--theme=opening] [--clip] [--drag] [--reduced] [--size=1280x720]
+//   node scripts/dev/pack-film.mjs --out=<dir> [--shots=wraps,binder,3,holo,prism,gold,one,cup] [--theme=opening] [--clip] [--drag] [--reduced] [--soft] [--size=1280x720]
 // Each shot name is the best card of the pack (0–3 a plain tier, a finish, or cup). --clip also writes <shot>/f*.jpg + list.txt for
-// ffmpeg's concat demuxer. Runs a bare Electron window of its own; it never opens the game or its data.
+// ffmpeg's concat demuxer. --soft draws without the graphics card. Runs a bare Electron window of its own; it never opens the game or its data.
 import { _electron } from 'playwright-core'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -21,7 +21,7 @@ const base = `http://localhost:${server.config.server.port}/scripts/dev/card-she
 const main = join(OUT, 'main.cjs')
 writeFileSync(main, `const { app, BrowserWindow } = require('electron'); app.commandLine.appendSwitch('mute-audio')
 app.whenReady().then(() => { const w = new BrowserWindow({ show: false, width: ${W}, height: ${H}, useContentSize: true, webPreferences: { offscreen: true, backgroundThrottling: false } }); w.webContents.setAudioMuted(true); w.webContents.setFrameRate(60); w.loadURL('about:blank') })`)
-const app = await _electron.launch({ args: [main, `--user-data-dir=${join(OUT, 'ud')}`, '--mute-audio'], timeout: 180000 })
+const app = await _electron.launch({ args: [main, `--user-data-dir=${join(OUT, 'ud')}`, '--mute-audio', ...(args.soft ? ['--disable-gpu'] : [])], timeout: 180000 })
 try {
   const win = await app.firstWindow({ timeout: 180000 })
   win.setDefaultTimeout(240000)

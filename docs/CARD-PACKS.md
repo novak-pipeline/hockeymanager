@@ -80,8 +80,21 @@ Bronze. Never upgraded, and the same on every reload (seed = career seed + pack 
 | One of one | 1 in 1,500 | one pack in 300 | 1/1 | black steel turned on a lathe, red fire in the grooves |
 
 Any finish: 1 card in 16, so about one pack in 4. The goal that wins your Cup is always a one of one; that one is
-earned, not rolled. Book value: ×2, ×3.5, ×6, ×10. The full spectrum belongs to Holo alone: a Diamond card has an icy
-edge, an award foil satin stock.
+earned, not rolled. Book value: ×2, ×3.5, ×6, ×10.
+
+**The front.** Every card has the first front (15 December): white board, club ice in the window, the blue line with the
+name, a puck with his position. Max liked it more than the frames of round two, so there is one front and what differs
+is printed on it (28 December):
+
+- The metal edge and the word at the foot are the tier. Only a one of one breaks that: black board, red edge.
+- A finish fills the window behind the man and shows faintly through the board. Its number stands at the foot.
+- Chips in the top corner say what kind of card it is: red for a rookie (`RC` when there are others beside it), blue for
+  the playoffs, gold for an award, dark for a legend or a signed card, and the finish in its own colours.
+- A legend is on cream stock, with the Hall and a retired number under his club.
+- The rainbow of a Diamond, an award and a signed card is in the window, behind the man, never across his face.
+- A surname is sized to the line by its measured width (`cardFit.ts`).
+
+The backs are those of round two.
 
 In the opening each finish has its own tell while the card is face down: the spectrum runs round a Holo's edge, the
 cover cracks in three blows, it is gilded from the bottom up, or the lights go out and something red beats behind it.
@@ -102,7 +115,7 @@ are ALL finished scrolls at about 40 fps that way and at 3 if they all drift, so
 ## Rookie Cards
 
 A card is a Rookie Card (`Card.rc`) when it is printed in the man's first season in the league, whichever pack it
-comes from, or is his draft-day card. It has the banner, the RC badge, the draft line, and his rookie season on the back
+comes from, or is his draft-day card. It has the red chip on the front, and the draft line and his rookie season on the back
 (filled in as he plays, final at the season's end). His standing counts 1.6 times on it, so it moves further with his
 career than any other print of the same finish, the one of one aside.
 
@@ -147,9 +160,12 @@ effect on any career.
 
 ## Portraits and backs
 
-A player with no photo is drawn (`DrawnPlayer.tsx`), picked once from his id: 5 skater and 3 goalie poses, 4 helmets,
-3 visors, 4 cuts of hair, beards, 3 sweaters, 4 masks. Build follows his listed weight and the stick is on the side he
-shoots. The scouting line on the back is the club's own read (1–20 as the profile shows it, fog of war included): his
+A portrait is painted at the size the card needs (192 to 768 px wide, so a 1,000 px picture is not wasted), in the sweater
+of the club on the card. A studio photo on a plain backdrop is cut off it first (`cutBackdrop`, `src/render2d/faces/backdrop.ts`):
+the backdrop is read off the edges and followed inward, so the ice, the number and the foil stay visible behind him.
+There is always a little air over his hair. A cut-out picture (mod facepacks) stands in the window as it is; a photo with
+a real background fills it. A player with no photo is a drawn figure in shadow in his club's colours (`DrawnPlayer.tsx`).
+The scouting line on the back is the club's own read (1–20 as the profile shows it, fog of war included): his
 best traits at 15 or more and the hole in his game at 7 or less, else his role.
 
 ## Book value
@@ -195,7 +211,7 @@ the awards are in and every 28 days of the season.
 | Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `chaseCardSet`, `setCardShowcase`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
 | Card and cover / wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` / `PackWrapper.tsx`, `wrapper.css` |
 | Finishes | `CardFinish.tsx` (layers), `finish.css` (light and looks), `finishArt.ts` (textures) |
-| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: mod face, else `DrawnPlayer.tsx`. The face/jersey compositor replaces the body of `CardPortrait` |
+| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
 | Binder | `CardBinder.tsx`, `CardSets.tsx` (album pages), `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
 | Sound | `src/renderer/lib/cardSounds.ts`: the pack's own tear, flip and reveal, crowd and horn for the big ones, at the match volume settings (docs/SOUNDS.md) |
@@ -210,7 +226,7 @@ the awards are in and every 28 days of the season.
   opens a pack in the built app, browses the binder, saves, loads and compares.
 - `node scripts/dev/pack-film.mjs --out=<dir> --shots=wraps,binder,3,holo,prism,gold,one,cup [--theme=set] [--clip] [--reduced]`:
   the wrappers, the binder and the opening with made-up cards, silent, no save or build needed.
-- `node scripts/dev/card-sheet.mjs --out=<dir> --views=finishes,rookie,legend,backs,portraits,grid [--fps]`: made-up cards
+- `node scripts/dev/card-sheet.mjs --out=<dir> --views=finishes,prints,names,rookie,legend,backs,portraits,grid [--fps]`: made-up cards
   side by side, for judging a look without a save.
 - `node scripts/dev/card-finishes-snap.mjs --userdata=<dir> --out=<dir> --names="Save A,Save B" [--clip]`: finishes, Rookie
   Cards, legends, the opening and All Careers in the built app, over several saves.
