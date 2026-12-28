@@ -271,3 +271,6 @@ Same 200 games, generated league, before -> after (only the 149 with a pulled go
 - Shooting alone put the goals at 0.7 to 0.9 a game. What brought them back is off the puck: the leaders do not chase their own clear up
   the ice, and the trailing side's defence steps up for it.
 - The switch works only late in the third for the side that leads: a goalie off for a delayed call changes nothing.
+- On the power play the proof is thin. The reader's `pp` flag also counted the seconds before the extra man was on (fixed 2026-12-28: it needs a live
+  penalty). Read again, the 16 before and 18 now games saved for the film hold a real one in few games: 4 times in the zone before, 29 s with the puck,
+  2 tries; 2 times now, 1.4 s, 1 try. The table above never used the flag.
