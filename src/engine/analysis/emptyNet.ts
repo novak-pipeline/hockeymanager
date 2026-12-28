@@ -18,7 +18,7 @@ export interface EmptySpell {
   /** Where they won it, ft up ice from centre. */
   from: number
   lead: number
-  /** As many of ours as of theirs with their goalie out: a man of theirs is in the box. */
+  /** A man of theirs is in the box: a live penalty, and no more of them than of ours (the count alone is also level while their extra man comes on). */
   pp: boolean
   end: 'goal' | 'attempt' | 'lost' | 'stopped'
   /** Seconds from winning it to that end. */
@@ -30,10 +30,14 @@ export interface EmptySpell {
   shotFrom: number | null
 }
 
+const clock = (e: { period: number; t: number }): number => (e.period - 1) * 1200 + e.t
+
 export function emptyNet(stream: GameStream): EmptySpell[] {
   const out: EmptySpell[] = []
   let cur = null as EmptySpell | null
   let home = new Set<string>()
+  const side = new Map<string, 'h' | 'a'>()
+  const boxed = { h: -1, a: -1 }
   let theirsAt = -1
   let prev = -1
   let open = null as 'h' | 'a' | null
@@ -46,6 +50,8 @@ export function emptyNet(stream: GameStream): EmptySpell[] {
   }
   const frame = (f: FrameEvent, at: number): void => {
     home = new Set(f.home.map((s) => s.player as string))
+    for (const s of f.home) side.set(s.player as string, 'h')
+    for (const s of f.away) side.set(s.player as string, 'a')
     const lead = goals.h - goals.a
     // (the leaders' side while the others' net is empty: a goalie on the bench stands at centre, off to the side)
     open = f.period === 3 && lead > 0 && Math.abs(f.awayGoalie.pos.x) < 0.5 ? 'h' : f.period === 3 && lead < 0 && Math.abs(f.homeGoalie.pos.x) < 0.5 ? 'a' : null
@@ -64,7 +70,7 @@ export function emptyNet(stream: GameStream): EmptySpell[] {
     }
     theirsAt = -1
     const x = f.puck.x * 100 * a, y = f.puck.y * 42.5 * a
-    if (!cur) cur = { playT: at, from: x, lead: Math.abs(lead), pp: mine.length >= theirs.length, end: 'lost', s: 0, zoneS: 0, openS: 0, shotFrom: null }
+    if (!cur) cur = { playT: at, from: x, lead: Math.abs(lead), pp: clock(f) < boxed[open === 'h' ? 'a' : 'h'] && mine.length >= theirs.length, end: 'lost', s: 0, zoneS: 0, openS: 0, shotFrom: null }
     if (x < 25) return
     cur.zoneS += dt
     const L = Math.max(1, Math.hypot(89 - x, y))
@@ -79,7 +85,10 @@ export function emptyNet(stream: GameStream): EmptySpell[] {
   for (const e of stream) {
     const at = playAbsT(e)
     if (e.type === 'frame') frame(e, at)
-    else if (e.type === 'whistle' || e.type === 'periodEnd') close('stopped', at)
+    else if (e.type === 'penalty') {
+      const w = side.get(e.player as string)
+      if (w && e.minutes < 10) boxed[w] = Math.max(boxed[w], clock(e) + e.minutes * 60)
+    } else if (e.type === 'whistle' || e.type === 'periodEnd') close('stopped', at)
     else if (e.type === 'shot' || e.type === 'missedShot' || e.type === 'blockedShot') {
       if (open && home.has(e.shooter as string) === (open === 'h')) {
         const last = out[out.length - 1]
