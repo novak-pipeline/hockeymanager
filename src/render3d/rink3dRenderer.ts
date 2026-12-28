@@ -3673,6 +3673,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (f.id !== id) {
       f.id = id
+      // (posed as himself in this picture: he sat there as the man before him, his stick in the other glove, until his turn came)
+      f.posed = ''
       f.act = null
       f.turn = f.doing = f.move = f.bump = undefined
       this.paintBench(f, num)
@@ -3878,7 +3880,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const reaches = !walking && mood === 'celebrate' && f.spot.z > 0 && (f.spot.pose === 'standing' || (f.spot.pose === 'seated' && !standAt.some((q) => Math.abs(q - f.pos.x) < SEAT_BUMP_CLEAR_FT)))
         const nearest = passing.reduce((q, w) => (Math.abs(w - f.pos.x) < Math.abs(q) ? w - f.pos.x : q), 99)
         f.bump = reaches ? stepBump(f.bump, Math.abs(nearest) < BUMP_REACH_FT ? nearest : null, absT, dt) : undefined
-        const has = f.rig.goalie || f.spot.pose === 'coach' || f.spot.z < 0 || (f.spot.pose === 'standing' && !walking) ? null : stickHand(variants.get(f.id) ?? 0, f.id)
+        const has = f.rig.goalie || f.spot.pose === 'coach' || f.spot.z < 0 || (f.spot.pose === 'standing' && !walking) ? null : stickHand(f.id)
         const bare: BenchLook = serving ? serving.look : walking
           ? { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.12, yaw: 0, headYaw: 0, headPitch: 0.05, stick: 'none', standing: true, arms: { L: hang(Math.sin((x + z) * 1.9)), R: hang(-Math.sin((x + z) * 1.9)) } }
           : benchLook(f.spot.pose, variants.get(f.id) ?? 0, f.spot.z < 0 ? (mood === 'slump' ? 'slump' : 'calm') : mood, f.id, lookYaw, act ? absT - act.t0 : f.spot.pose === 'coach' && mood === 'calm' ? absT : moodT, act?.kind ?? null, {
@@ -3892,8 +3894,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // on his feet at a seat: a stride out from the bench (not inside it); reaching over the boards: up at them
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
         if (look.reach && f.bump && !has) look.reach.hand = f.bump.hand
-        // (whatever he does next he goes over to from how he was drawn last: benchMoves.ts)
-        const doing = serving ? 'box' : walking ? 'walk' : `${act?.kind ?? mood}|${look.reach ? look.reach.hand : cellys?.get(f.id) ?? dejected?.get(f.id) ?? ''}`
+        // (whatever he does next he goes over to from how he was drawn last: benchMoves.ts. At the door he turns to the ice, and a line change may have him sit another way)
+        const doing = serving ? 'box' : walking ? (f.walk && absT - f.walk.t0 >= f.walk.dur ? 'door' : 'walk') : `${act?.kind ?? (mood === 'calm' ? `calm${variants.get(f.id) ?? ''}` : mood)}|${look.reach ? look.reach.hand : cellys?.get(f.id) ?? dejected?.get(f.id) ?? ''}`
         if (doing !== f.doing) {
           const lively = mood === 'celebrate' || act !== null
           f.move = live && dt > 0 && f.doing !== undefined && f.doing !== 'box' && !serving && f.posed !== '' && f.rig.visible && f.spot.pose !== 'coach' && !f.rig.goalie ? { from: hold(f.rig), t0: absT, up: lively } : undefined

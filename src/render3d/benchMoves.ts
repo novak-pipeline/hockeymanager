@@ -104,7 +104,7 @@ function carry(rig: AthleteRig, a: Stick | null, b: Stick | null, k: number): vo
     if (off > 1e-4) q.slerp(short, Math.min(1, GIVES / off))
     heel.copy(palmOf(rig, b.held)).sub(up.copy(from.palm).lerp(b.palm, k).applyQuaternion(q))
   } else {
-    const from = a ?? b, u = from.held ? THREE.MathUtils.smoothstep(k, 0, 0.45) : THREE.MathUtils.smoothstep(k, 0.5, 1), end = (x: Stick): THREE.Vector3 => V().set(0, len, 0).applyQuaternion(x.q).add(x.heel)
+    const from = a ?? b, u = b.held ? THREE.MathUtils.smoothstep(k, 0.5, 1) : THREE.MathUtils.smoothstep(k, 0, 0.75), end = (x: Stick): THREE.Vector3 => V().set(0, len, 0).applyQuaternion(x.q).add(x.heel)
     q.copy(from.q).slerp(b.q, u)
     // (its knob stays on the floor)
     heel.copy(end(from).lerp(end(b), u)).addScaledVector(up.set(0, 1, 0).applyQuaternion(q), -len)

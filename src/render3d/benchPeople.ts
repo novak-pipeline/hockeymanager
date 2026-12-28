@@ -190,9 +190,9 @@ export function benchVariety<T>(men: ReadonlyArray<{ x: number; id: string }>, k
 
 /**
  * Which glove a man on the bench has his stick in: his right, with the left on it too while he sits, or only his left, the right one on his
- * thigh (free for a drink). He never lets go of it there: a stick parked in front of him had its blade in his face.
+ * thigh (free for a drink). His own for good: by how he sits, it changed gloves whenever a line change had him sit another way. He never lets go of it there: a stick parked in front of him had its blade in his face.
  */
-export function stickHand(variant: number, id: string): 'L' | 'R' { const v = variant % SEAT_VARIANTS; return v === 1 || (v !== 2 && benchHash(id) <= 0.6) ? 'R' : 'L' }
+export const stickHand = (id: string): 'L' | 'R' => (benchHash(id) <= 0.72 ? 'R' : 'L')
 
 /** Which cheer each man on the bench gives, never his neighbour's. A fist on the boards is for the men who stand at them (`at`), and they have no stick to hold up: it lies behind the boards. */
 export function benchCellys(men: ReadonlyArray<{ x: number; id: string; at: boolean }>): Map<string, Celly> {
