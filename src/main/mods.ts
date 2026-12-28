@@ -9,6 +9,7 @@
  * strict allowlist pattern before any file access is attempted.
  */
 import { isSkinTone } from '../domain/skinTone'
+import { readLook, type ManLook } from '../domain/manLook'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -396,32 +397,43 @@ function tonesFrom(file: string, out: Record<string, number>): void {
   } catch { /* a broken file never blocks a match */ }
 }
 
-/**
- * Every running mod's optional skin-tones.json (faceId -> palette index 0..7),
- * merged; the mod last in the load order wins. Bad entries are skipped. With
- * `dirs`, scans those mods directories directly (tests, tools).
- */
-export function readSkinTones(dirs?: string[]): Record<string, number> {
-  const out: Record<string, number> = {}
+function looksFrom(file: string, out: Record<string, ManLook>): void {
+  try {
+    if (statSync(file).size > SIZE_CAPS.json) return
+    const parsed = parseJsonSafe(readFileSync(file, 'utf8'), { maxBytes: SIZE_CAPS.json, maxDepth: 4 })
+    if (!parsed.ok || !parsed.value || typeof parsed.value !== 'object') return
+    for (const [id, v] of Object.entries(parsed.value)) { const look = readLook(v); if (look && !Object.hasOwn(out, id)) out[id] = look }
+  } catch { /* a broken file never blocks a match */ }
+}
+
+/** One file of every running mod, merged by `from`; the mod last in the load order wins. With `dirs`, scans those mods directories directly (tests, tools). */
+function fromMods<T>(name: string, has: 'skinTones' | 'looks', from: (file: string, out: Record<string, T>) => void, dirs?: string[]): Record<string, T> {
+  const out: Record<string, T> = {}
   if (dirs) {
     for (const dir of dirs) {
       if (!existsSync(dir)) continue
       try {
         for (const d of readdirSync(dir, { withFileTypes: true })) {
-          const file = join(dir, d.name, 'skin-tones.json')
-          if (d.isDirectory() && existsSync(file)) tonesFrom(file, out)
+          const file = join(dir, d.name, name)
+          if (d.isDirectory() && existsSync(file)) from(file, out)
         }
       } catch { continue }
     }
     return out
   }
   for (const mod of activeByPriority()) {
-    if (!mod.contents.skinTones) continue
-    const file = resolveInside(mod.folder.path, 'skin-tones.json')
-    if (file) tonesFrom(file, out)
+    if (!mod.contents[has]) continue
+    const file = resolveInside(mod.folder.path, name)
+    if (file) from(file, out)
   }
   return out
 }
+
+/** Every running mod's optional skin-tones.json (faceId -> palette index 0..7). Bad entries are skipped. */
+export const readSkinTones = (dirs?: string[]): Record<string, number> => fromMods('skin-tones.json', 'skinTones', tonesFrom, dirs)
+
+/** Every running mod's optional looks.json (faceId -> hair and beard in words, domain/manLook.ts). Words the game does not know are left out. */
+export const readLooks = (dirs?: string[]): Record<string, ManLook> => fromMods('looks.json', 'looks', looksFrom, dirs)
 
 /* ─── team logos (mods/<mod>/logos/<logoId>.png) ─── */
 
@@ -627,6 +639,7 @@ export function registerModIpc(ipcMain: IpcMain): void {
   })
 
   ipcMain.handle('mods:skinTones', () => readSkinTones())
+  ipcMain.handle('mods:looks', () => readLooks())
 
   ipcMain.handle('mods:logo', (_event, logoId: unknown) => {
     if (typeof logoId !== 'string') throw new Error('mods:logo expects (logoId: string)')

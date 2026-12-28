@@ -1187,6 +1187,7 @@ export const en = {
   'mods.c.logos': { one: '{count} logo', other: '{count} logos' },
   'mods.c.kits': 'kit colours',
   'mods.c.skinTones': 'skin tones',
+  'mods.c.looks': 'hair and beards',
   'mods.c.audio': { one: '{count} sound', other: '{count} sounds' },
   'mods.p.invalid': 'mod.json has problems: {errors}',
   'mods.p.duplicate': 'Same id as a mod already in the {source}. This copy stays off.',

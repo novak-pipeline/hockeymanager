@@ -1181,6 +1181,7 @@ export const ru: PartialMessages = {
   'mods.c.logos': { one: '{count} логотип', few: '{count} логотипа', many: '{count} логотипов', other: '{count} логотипа' },
   'mods.c.kits': 'цвета формы',
   'mods.c.skinTones': 'оттенки кожи',
+  'mods.c.looks': 'причёски и бороды',
   'mods.c.audio': { one: '{count} звук', few: '{count} звука', many: '{count} звуков', other: '{count} звука' },
   'mods.p.invalid': 'В mod.json ошибки: {errors}',
   'mods.p.duplicate': 'Тот же id, что у уже установленного мода ({source}). Эта копия остаётся выключенной.',

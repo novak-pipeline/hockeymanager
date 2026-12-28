@@ -1181,6 +1181,7 @@ export const fi: PartialMessages = {
   'mods.c.logos': { one: '{count} logo', other: '{count} logoa' },
   'mods.c.kits': 'peliasujen värit',
   'mods.c.skinTones': 'ihonsävyt',
+  'mods.c.looks': 'hiukset ja parrat',
   'mods.c.audio': { one: '{count} ääni', other: '{count} ääntä' },
   'mods.p.invalid': 'mod.json-tiedostossa on ongelmia: {errors}',
   'mods.p.duplicate': 'Sama tunnus kuin jo olemassa olevalla modilla ({source}). Tämä kopio pysyy pois päältä.',

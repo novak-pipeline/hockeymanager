@@ -147,3 +147,15 @@ describe('portraits in a career', () => {
     expect(photo.faceId).toBe('nhl-2')
   })
 })
+
+it('a watched game says which men have a photo of their own, and never gives such a man a made-up one\'s head', () => {
+  const c = start(), real = [...c.data.players.values()].filter((p) => p.retiredYear === undefined).slice(0, 400)
+  for (const p of real) p.faceId = `mod_${p.id}`
+  c.handOutFaces(pool(8 * 1200))
+  const [a, b] = c.data.league.teams, g = c.devExhibition(a as string, b as string, 3, 'classic')
+  const photo = Object.keys(g.playerPhotos!), drawn = Object.keys(g.playerHeads!)
+  expect(photo.length).toBeGreaterThan(20)
+  for (const id of photo) expect(g.playerPhotos![id]).toBe(`mod_${id}`)
+  expect(drawn.filter((id) => g.playerPhotos![id])).toEqual([])
+  expect(g.playerLooks).toBeUndefined() // (the app fills it in from the mod's file; a save never has it)
+})

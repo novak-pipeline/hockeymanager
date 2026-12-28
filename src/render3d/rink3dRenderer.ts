@@ -155,6 +155,8 @@ import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
 import { headStart, loadManFace, putFace, type ManFace } from './manFace'
+import { putLook } from './manHair'
+import { hairOf } from './cup/heads'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
@@ -3418,6 +3420,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private paintBench(f: BenchFig, num: number | null): void {
     const kit = f.rig.kit ?? (f.team === 'home' ? this.homeKit : this.awayKit)
     if (f.id) f.rig.setSkinTone(resolveSkinTone(f.id, this.labels[f.id]))
+    if (f.id && kit !== COACH_KIT) this.wearHead(f.rig, f.id as PlayerId, () => f.id as PlayerId | null)
     if (f.id) f.rig.setBuild(buildOf(f.id, this.labels[f.id]))
     if (f.id) f.rig.cutStick(seedOf(f.id))
     const goalie = f.rig.goalie
@@ -4676,13 +4679,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private headUrl: ((id: PlayerId) => string | null) | null = null
   setHeads(url: ((id: PlayerId) => string | null) | null): void {
     this.headUrl = url
-    for (const p of this.allPoses()) if (p.playerId) this.wearHead(p, p.playerId)
+    for (const p of this.allPoses()) if (p.playerId) this.wearHead(p.rig, p.playerId, () => p.playerId)
+    for (const f of this.benchFigs()) if (f.id && f.rig.kit !== COACH_KIT) this.wearHead(f.rig, f.id as PlayerId, () => f.id as PlayerId | null)
   }
-  private wearHead(pose: PlayerPose, id: PlayerId): void {
-    const m = pose.rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, headOf = (): string | null => this.headUrl?.(id) ?? this.labels[id]?.head ?? null, base = headOf()
+  /** `now` = who wears this body when a face has been read. */
+  private wearHead(rig: AthleteRig, id: PlayerId, now: () => PlayerId | null): void {
+    const look = this.labels[id]?.look, m = rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, headOf = (): string | null => this.headUrl?.(id) ?? this.labels[id]?.head ?? null, base = headOf()
     // (until it is read he has the general head in his own tone, never another man's face)
     putFace(gear, null)
-    if (base) void loadManFace(base).then((face: ManFace | null) => { if (pose.playerId === id && headOf() === base) putFace(gear, face) })
+    putLook(gear, base ? null : look, look && !look.hair ? hairOf(id, rig.skin, look).colour : undefined)
+    if (base) void loadManFace(base).then((face: ManFace | null) => { if (now() === id && headOf() === base) putFace(gear, face) })
   }
 
   /**
@@ -4698,7 +4704,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const info = id ? this.labels[id] : undefined
     if (id) pose.rig.setSkinTone(resolveSkinTone(id, info))
     if (id) wearFace(pose.rig, id, resolveSkinTone(id, info))
-    if (id) this.wearHead(pose, id)
+    if (id) this.wearHead(pose.rig, id, () => pose.playerId)
     if (id) pose.rig.setBuild(buildOf(id, info))
     if (id) pose.rig.cutStick(seedOf(id))
     // a right-handed shooter's pose is mirrored (athlete.ts mirrorPose); goalies keep theirs

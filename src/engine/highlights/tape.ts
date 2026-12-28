@@ -60,6 +60,8 @@ export interface HighlightClip {
   skinTones?: Record<string, number>
   /** WatchedGame.playerHeads of these men. */
   heads?: Record<string, string>
+  /** WatchedGame.playerPhotos of these men. */
+  photos?: Record<string, string>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
   /** domain/bodyBuild.ts; older tapes lack it. */

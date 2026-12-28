@@ -1180,6 +1180,7 @@ export const sv: PartialMessages = {
   'mods.c.logos': { one: '{count} logga', other: '{count} loggor' },
   'mods.c.kits': 'matchställsfärger',
   'mods.c.skinTones': 'hudtoner',
+  'mods.c.looks': 'hår och skägg',
   'mods.c.audio': { one: '{count} ljud', other: '{count} ljud' },
   'mods.p.invalid': 'mod.json har problem: {errors}',
   'mods.p.duplicate': 'Samma id som en modd som redan finns i {source}. Den här kopian förblir avslagen.',

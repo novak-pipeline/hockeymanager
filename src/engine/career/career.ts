@@ -23,6 +23,7 @@ import { headKey, isPoolFace, type PoolFace } from '../../domain/facePool'
 import { isMadeUp, JUNIOR_RANK, settleFaces, type FacePlace } from './faceDesk'
 import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
+import type { ManLook } from '../../domain/manLook'
 import type { LeagueData } from '@data/generate'
 import { buildSchedule, buildWeightedSchedule, budgetForCap } from '@data/generate'
 import {
@@ -1836,6 +1837,10 @@ export interface WatchedGame {
   playerFaceIds?: Record<string, string>
   /** The built-in face each made-up man has and his age (`dhm-0423@27`): his 3D head is made after his portrait. Additive. */
   playerHeads?: Record<string, string>
+  /** Face-pack ids of the real men in a mod: its looks.json says what hair and beard they have. Additive. */
+  playerPhotos?: Record<string, string>
+  /** Filled in by the app from that file (renderer/lib/looks.ts), never by the career. Additive. */
+  playerLooks?: Record<string, ManLook>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
   playerHands?: Record<string, 'L' | 'R'>
   /** Height (cm) and weight (kg) of each player whose data holds both: the 3D view draws his build. Additive. */
@@ -10005,6 +10010,7 @@ export class Career {
     const sizes: Record<string, [number, number]> = {}
     const builds: Record<string, BodyBuild> = {}
     const heads: Record<string, string> = {}
+    const photos: Record<string, string> = {}
     for (const pid of men) {
       const p = this.data.players.get(pid as PlayerId)
       if (!p) continue
@@ -10013,7 +10019,7 @@ export class Career {
       if (p.heightCm !== undefined && p.weightKg !== undefined) sizes[pid] = [p.heightCm, p.weightKg]
       skinTones[pid] = resolveSkinTone(pid as PlayerId, p)
       builds[pid] = bodyBuild(p)
-      if (isPoolFace(p.faceId)) { heads[pid] = headKey(p.faceId, p.age); this.faceMemory.seen.add(pid) }
+      if (isPoolFace(p.faceId)) { heads[pid] = headKey(p.faceId, p.age); this.faceMemory.seen.add(pid) } else if (p.faceId !== undefined) photos[pid] = p.faceId
       if (p.jerseyNumber !== undefined) numbers[pid] = p.jerseyNumber
     }
     return {
@@ -10022,7 +10028,7 @@ export class Career {
       home: this.tapeTeam(homeTeamId), away: this.tapeTeam(awayTeamId),
       from: cut.from, to: cut.to, at: cut.at,
       homePlayerIds: men.filter((m) => home.has(m)),
-      names, numbers, hands, skinTones, sizes, builds, heads,
+      names, numbers, hands, skinTones, sizes, builds, heads, photos,
       letters: { ...this.lettersOf(homeTeamId as TeamId), ...this.lettersOf(awayTeamId as TeamId) },
       stream: cut.stream,
     }
@@ -19195,6 +19201,7 @@ export class Career {
     const playerBuilds: Record<string, BodyBuild> = {}
     const playerFaceIds: Record<string, string> = {}
     const playerHeads: Record<string, string> = {}
+    const playerPhotos: Record<string, string> = {}
     const playerHands: Record<string, 'L' | 'R'> = {}
     const playerSizes: Record<string, [number, number]> = {}
     const playerNumbers: Record<string, number> = {}
@@ -19206,7 +19213,7 @@ export class Career {
       playerSkinTones[id as string] = resolveSkinTone(id, p)
       playerBuilds[id as string] = bodyBuild(p)
       if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
-      if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, p.age); this.faceMemory.seen.add(id as string) }
+      if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, p.age); this.faceMemory.seen.add(id as string) } else if (p.faceId !== undefined) playerPhotos[id as string] = p.faceId
       if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
@@ -19221,6 +19228,7 @@ export class Career {
       playerBuilds,
       playerFaceIds,
       playerHeads,
+      playerPhotos,
       playerNumbers,
       playerLetters: { ...this.lettersOf(h.id), ...this.lettersOf(a.id) },
       homeRafters: {

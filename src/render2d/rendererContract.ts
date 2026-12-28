@@ -21,6 +21,7 @@ import type { CrestArt } from './clubArt/crest'
  *     appears in the skater array.
  */
 import type { BodyBuild } from '../domain/bodyBuild'
+import type { ManLook } from '../domain/manLook'
 
 export interface RinkColors {
   home: number
@@ -54,6 +55,8 @@ export interface PlayerLabel {
   skinTone?: number
   /** His 3D head, by the name the head pack knows it (WatchedGame.playerHeads). Omitted = the general head in his tone. */
   head?: string
+  /** Hair and beard of a real man in a mod, in words (WatchedGame.playerLooks). Omitted = from his id. */
+  look?: ManLook
   lastName: string
   /** Jersey number — omitted when unavailable (e.g. quick-sim, tests). */
   number?: number

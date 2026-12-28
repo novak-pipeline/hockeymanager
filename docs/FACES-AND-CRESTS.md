@@ -440,9 +440,10 @@ face is a few pixels the plain tone does. To be measured with `man-cost.mjs` aga
 **Licence.** The bends are differences measured on the bought head and the colour pictures lie on its unwrap, so both are treated as
 made from it: git-ignored, and shipped only inside the sealed pack. The generator only ever sees its own pictures.
 
-**Men of a real-roster mod** keep their own photo in the menus, and it is never given to a generator or measured. Their 3D
-head is put together from plain traits the data already has or the modder writes down: skin tone (`skin-tones.json`), hair
-colour, beard, and heavy or lean from height and weight, on one of a dozen general head shapes picked by his id. That is no likeness of a
+**Men of a real-roster mod** keep their own photo in the menus. It is never given to a generator and never goes on the 3D head. The
+man on the ice is the general head with plain traits: skin tone (`skin-tones.json`), hair colour, hair kind and beard
+(`looks.json`, words read off the mod's pictures by `scripts/modding/read-looks.mjs` or written by hand; no face shape is read or
+kept), and his build from height and weight. That is no likeness of a
 real person, and none is claimed. Missing traits: chosen by id, the same man for good.
 
 **The eight** are in `cast.py` (`PILOT`): ages 19 to 38, tones 0 to 7, four with beard or moustache and two with stubble, a goalie, lean to very big. Run `make-pool.py run --pilot`, then

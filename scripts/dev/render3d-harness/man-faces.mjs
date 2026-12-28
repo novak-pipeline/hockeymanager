@@ -1,6 +1,7 @@
 // Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py). Silent.
 //   R3D_PORT=5193 node scripts/dev/render3d-harness/man-faces.mjs <outDir> <headsDir> <who,who,...> [--shots=front,quarter,side,bare,barequarter,play,wide] [--px=900] [--turn=24 (frames of a lamp going round each)] [--style=arenaLights] [--plain=1 (faces off)]
 // Writes <who>-<shot>.png. `bare` = without helmet and visor (the head and hair the Cup scenes give him, cup/heads.ts); `play` = as the close camera has him; `wide` = from where the broadcast camera stands.
+// --looks=brown/long/full,red/short/none,... = a real man's hair, cut and beard in words (looks.json) on the general head, one a name in the list; --tones=0,2,... his skin; --soft=1 = drawn by the processor, no graphics card (slow).
 // `mask` = the goalie's own rig in his mask; `celly` = after a goal, without helmet (goes last: it moves the game on). --turn writes <who>-turn-NN.jpg.
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -10,15 +11,17 @@ const args = process.argv.slice(2), [out, heads, list] = args, who = list.split(
 const opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
 const px = Number(opt('px', 900)), shots = opt('shots', 'front,quarter,side,bare,barequarter').split(','), base = '/@fs/' + resolve(heads).replace(/\\/g, '/')
 mkdirSync(out, { recursive: true })
-const b = await chromium.launch({ executablePath: opt('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'), headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
+const b = await chromium.launch({ executablePath: opt('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe'), headless: true, args: opt('soft', '') ? ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] })
 const p = await b.newPage({ viewport: { width: px, height: px } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 400)))
 p.on('console', (m) => (m.type() === 'error' || /no face|not loaded|Shader|unavailable/.test(m.text())) && console.log(m.text().slice(0, 900)))
 await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&w=${px}&h=${px}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=${opt('style', 'tvBroadcast')}`)
-await p.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
+await p.waitForFunction(() => '__r3d' in window, null, { timeout: 600000 })
 await p.waitForTimeout(4000)
 await p.exposeFunction('keep', (n, u) => writeFileSync(`${out}/${n}.png`, Buffer.from(u.split(',')[1], 'base64')))
-await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
+p.setDefaultTimeout(0)
+const words = opt('looks', '') ? opt('looks').split(',').map((l) => { const [hair, cut, beard] = l.split('/'); return { hair, cut, beard } }) : null, tones = opt('tones', '') ? opt('tones').split(',').map(Number) : null
+await p.evaluate(async ({ src, who, base, shots, at, plain, turn, words, tones }) => {
   const R = window.__r3d
   R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
   const draw = R.composer.render.bind(R.composer)
@@ -33,6 +36,7 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
   const cam = R.camera, V3 = cam.position.constructor, up = new V3(0, 1, 0)
   const men = R.homePoses.filter((q) => q.rig.visible && !q.rig.goalie), home = men[1]
   const { loadManFace, putFace } = await import(src + '/manFace.ts')
+  const { putLook } = await import(src + '/manHair.ts')
   const rig = home.rig, gear = rig.mesh.material[1], B = rig.bones
   const chest = new V3(0, 0, 1).transformDirection(B.chest.matrixWorld); chest.y = 0; chest.normalize(); const a0 = Math.atan2(chest.x, chest.z)
   const ahead = () => new V3(0, 0, 1).transformDirection(B.head.matrixWorld)
@@ -41,7 +45,8 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
   const tv = cam.position.clone(), tvFov = cam.fov, keeper = R.allPoses().filter((q) => q.rig.goalie && q.rig.visible && q.playerId)[0]
   const looks = { front: [8, 3.6, 0.1], quarter: [42, 3.6, 0.1], side: [88, 3.6, 0.1], back: [135, 3.6, 0.1], bareback: [135, 3.6, 0.1], bare: [8, 3.6, 0.1], barequarter: [42, 3.6, 0.1], bareside: [88, 3.6, 0.1], play: [28, 9, 0.6], line: [14, 5.2, 0.1], wide: null, mask: [14, 4.2, 0.1] }
   for (const [k, w] of who.entries()) {
-    const face = plain ? null : await loadManFace(`${base}/${w}`), tone = face?.tone ?? 2
+    const face = plain || words ? null : await loadManFace(`${base}/${w}`), tone = tones?.[k] ?? face?.tone ?? 2
+    if (words) putLook(gear, words[k])
     for (const s of shots) {
       if (s === 'celly') continue
       if (s === 'mask') {
@@ -107,5 +112,5 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
   const t = g.bones.head.getWorldPosition(new V3()), a = best().a
   cam.position.set(t.x + Math.sin(a) * 7.5, t.y + 0.2, t.z + Math.cos(a) * 7.5); cam.fov = 30; cam.lookAt(t.x, t.y - 0.35, t.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   for (const w of who) { const face = plain ? null : await loadManFace(`${base}/${w}`); g.setSkinTone(face?.tone ?? 2); putFace(dress, face); bare(g, w, true); R.scene.updateMatrixWorld(true); draw(1 / 60); draw(1 / 60); await window.keep(`${w}-celly`, R.renderer.domElement.toDataURL('image/png')) }
-}, { src: '/@fs/' + resolve('src/render3d').replace(/\\/g, '/'), who, base, shots, at: Number(opt('at', 0.2)), plain: !!opt('plain', ''), turn: Number(opt('turn', 0)) })
+}, { src: '/@fs/' + resolve('src/render3d').replace(/\\/g, '/'), who, base, shots, at: Number(opt('at', 0.2)), plain: !!opt('plain', ''), turn: Number(opt('turn', 0)), words, tones })
 await b.close()
