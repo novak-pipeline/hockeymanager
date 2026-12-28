@@ -1,7 +1,7 @@
 """Cut, synthesise, loudness-normalise and encode the match soundscape (npm run build:sfx, 'process').
 
 Reads the CC0 previews fetched into $SFX_LAB/src, writes Ogg/Opus files + manifest.json into
-$SFX_LAB/export-r2. Every cut is deterministic (onset/segment detection on the recording, picked by
+$SFX_LAB/export-r3. Every cut is deterministic (onset/segment detection on the recording, picked by
 rank), so a rebuild gives the same set. Loudness targets (BS.1770, see audiolib):
   one-shots     max momentary -16 LUFS   (the runtime mix sets their relative levels)
   crowd one-offs max momentary -18 LUFS
@@ -19,10 +19,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # our own script
 import numpy as np  # noqa: E402
 import audiolib as A  # noqa: E402
 import crowd as C  # noqa: E402
+import arena as R  # noqa: E402
 
 LAB = os.environ.get('SFX_LAB', 'K:/sfx-lab').replace('\\', '/')
 SRC = os.path.join(LAB, 'src')
-OUT = os.path.join(LAB, os.environ.get('SFX_EXPORT', 'export-r2'))  # export/ is the first set (2026-10-31), kept to compare with
+RAW = os.path.join(LAB, 'raw')  # whole files the owner downloaded with their account (sources.json, "raw")
+OUT = os.path.join(LAB, os.environ.get('SFX_EXPORT', 'export-r3'))  # export/ is the first set (2026-10-31), kept to compare with; export-r2 is the set before the real arenas
 SR = A.SR
 RNG = np.random.default_rng(1977)
 
@@ -35,7 +37,8 @@ CEIL = -3.0
 
 def load(fid):
     if fid not in _cache:
-        _cache[fid] = A.decode(os.path.join(SRC, f'fs{fid}.mp3'))
+        raw = os.path.join(RAW, f'fs{fid}.wav')
+        _cache[fid] = A.decode(raw if os.path.exists(raw) else os.path.join(SRC, f'fs{fid}.mp3'))
     return _cache[fid]
 
 
@@ -111,6 +114,16 @@ def pick_onsets(fid, n, win, pre=0.006, thresh_db=14, cen=(0, 1e9), times=None, 
 
 def region(fid, a, b):
     return [cut(load(fid), a, b)]
+
+
+def rink(t, win, pre=0.004):
+    """One hit out of the game in the empty rink (542620), its room noise taken off, the echo left on."""
+    x = to_mono(load(542620))
+    n = R.denoise(cut(x, t - 0.05, t + win + 0.1), cut(x, t - 0.42, t - 0.06))
+    n = n[:, int((0.05 - pre) * SR):int((0.05 + win) * SR)]
+    # the microphone stood far off, so the hall is nearly as loud as the hit: bring the hit forward (the game adds a hall of its own)
+    u = np.clip(np.arange(n.shape[1]) / SR - pre - 0.02, 0, None)
+    return norm_peak(A.fade((n * (0.3 + 0.7 * np.exp(-u / 0.07))).astype(np.float32), 0.001, win * 0.5), -3)
 
 
 def loudest_window(fid, length, hop=0.25):
@@ -483,7 +496,10 @@ def build_set():
     add('stick_receive', 'oneshot', pick_onsets(154778, 5, 0.14, spacing=0.3), hp=200, lp=6000)
     # shots
     add('shot_wrist', 'oneshot', pick_onsets(422610, 5, 0.38, spacing=2.0), hp=150)
-    add('shot_slap', 'oneshot', pick_onsets(416981, 5, 0.7, cen=(1800, 1e9), spacing=3.0), hp=80)
+    # a real slap shot in an empty rink, from behind the net, with that rink's own echo; a stick close by
+    # (the practice recording) for the crack the far microphone lost
+    near_slap = pick_onsets(416981, 5, 0.7, cen=(1800, 1e9), spacing=3.0)
+    add('shot_slap', 'oneshot', [mix(rink(t, w), norm_peak(A.fade(near_slap[i], 0.001, 0.3), -6)) for i, (t, w) in enumerate(((158.74, 0.95), (112.27, 0.34), (61.27, 0.95), (189.27, 0.95), (11.15, 0.95)))], hp=70)
     # saves
     add('save_pad', 'oneshot', [load(614064)[:, :int(0.5 * SR)]] + pick_segments(519262, 2, rel_db=-20, tail=0.3) + pick_onsets(481921, 1, 0.3, times=[1.105]), lp=2600, hp=60)
     add('save_glove', 'oneshot', pick_onsets(432502, 3, 0.22, spacing=0.5) + pick_segments(164499, 1, rel_db=-20, min_len=0.004, tail=0.22) + pick_segments(816984, 1, rel_db=-20, min_len=0.004, tail=0.22), hp=120)
@@ -492,14 +508,16 @@ def build_set():
     irons = pick_segments(406490, 1, rel_db=-24, tail=1.0) + pick_segments(336000, 1, rel_db=-30, tail=0.45) + pick_segments(734237, 1, rel_db=-30, tail=1.2)
     add('post', 'oneshot', irons + [resample(irons[0], 1.12), resample(irons[2], 1.19)], hp=300)
     # boards and glass (puck)
-    add('boards_puck', 'oneshot', pick_onsets(450719, 4, 0.55, spacing=1.0) + pick_onsets(521010, 1, 0.3, times=[8.35]), hp=70)
+    add('boards_puck', 'oneshot', [rink(t, w) for t, w in ((47.38, 1.0), (64.45, 1.0), (166.66, 1.0), (63.55, 0.9))] + pick_onsets(450719, 2, 0.55, spacing=1.0), hp=60)
     add('glass_puck', 'oneshot', pick_onsets(446253, 3, 0.3, times=[2.145, 6.1, 10.13, 17.85], spacing=0.6) + pick_segments(406261, 1, rel_db=-24, tail=0.5) + pick_onsets(483499, 1, 0.3, times=[1.685]), hp=150)
     # bodies
     thuds = [load(614064)[:, :int(0.45 * SR)]] + pick_segments(519262, 3, rel_db=-20, tail=0.35) + pick_onsets(481921, 1, 0.35, times=[1.105])
     woods = pick_onsets(521010, 5, 0.45, spacing=0.6)
     s161 = segments(load(161996), rel_db=-6, min_gap=0.05)
     big = cut(load(161996), s161[0][0] - 0.01, s161[0][0] + 1.0) if s161 else woods[0]
-    add('boards_body', 'oneshot', [big] + [mix(norm_peak(woods[i % len(woods)], -3), norm_peak(A.lowpass(thuds[i % len(thuds)], 1500), -2)) for i in range(4)], hp=40)
+    # the wall of a real rink giving way (the puck's boom off it, an octave part down: a man is heavier), the body on top
+    wall = [A.lowpass(resample(rink(t, 1.0), r), 2600) for t, r in ((47.38, 0.72), (166.66, 0.68), (64.45, 0.75), (101.47, 0.8))]
+    add('boards_body', 'oneshot', [mix(norm_peak(A.fade(big, 0.001, 0.6), -2), norm_peak(wall[1], -6))] + [mix(norm_peak(wall[i], -3), norm_peak(A.lowpass(thuds[i % len(thuds)], 1500), -2), norm_peak(woods[i % len(woods)], -10)) for i in range(4)], hp=40)
     glass_k = pick_onsets(446253, 3, 0.4, times=[14.31, 10.6, 10.865], spacing=0.2)
     add('glass_body', 'oneshot', [mix(norm_peak(glass_k[i % len(glass_k)], -4), norm_peak(A.lowpass(thuds[(i + 1) % len(thuds)], 1600), -1), norm_peak(woods[(i + 2) % len(woods)], -8)) for i in range(4)], hp=40)
     add('check', 'oneshot', [A.lowpass(t, 2200) for t in thuds], hp=40)
@@ -546,12 +564,22 @@ def build_set():
     def yell(secs, copies, seed, scatter):
         """Voices up front, the mass of a very large crowd behind them."""
         return C.stack(shout, secs, copies, 1.6, seed=seed, aligned=True, scatter=scatter) + 0.55 * C.stack(far, secs, 3, 1.5, seed=seed + 7)
-    # one-offs: everybody starts together, nobody can be picked out
-    add('crowd_roar', 'crowd', lambda: [C.swell(hall(yell(12.0, 9, 40 + i, 0.1), 0.2), 0.28, 3.4 + 0.3 * i, 2.7) for i in range(4)], target=-18, fin=0.02, fout=2.5)
-    add('crowd_cheer', 'crowd', lambda: [C.swell(hall(yell(5.0, 7, 50 + i, 0.16), 0.2), 0.3, 0.7 + 0.2 * i, 1.2) for i in range(4)], target=-19, fin=0.02, fout=1.2)
-    # a chance: the buzz jumps and drops again. No "ooh" recording in it (that was the "wooo")
-    add('crowd_swell', 'crowd', lambda: [C.swell(hall(C.stack([buzz[0], near[1], buzz[1]], 3.2, 7, 2.0, seed=60 + i), 0.2), 0.32, 0.35, 0.75, dull=1000) for i in range(4)], target=-20, fin=0.03, fout=0.9)
-    add('crowd_groan', 'crowd', lambda: [C.swell(hall(C.stack(sigh, 3.6, 9, 2.0, seed=70 + i, aligned=True, scatter=0.1), 0.22), 0.16, 0.9, 0.9, dull=900) for i in range(4)], target=-19, fin=0.03, fout=0.9)
+
+    # ── two full buildings (arena.py): as they were, not built up ──
+    def real(name, over=13.0):
+        # (the biggest goal has one held note in it from its second second on: held down harder)
+        return [R.clean(cut(load(f), a, b), 220 if name == 'roar' else 140, 6.0 if a == 445.6 else over) for f, a, b in R.TAKES[name]]
+
+    def stretch(name, layers, over=12.0, xf=1.2):
+        return R.bed([R.clean(cut(load(f), a, b), 220 if name == 'roar' else 140, over) for f, a, b in R.BEDS[name]], layers, xf=xf)
+    house = R.wide(stretch('roar', 3, xf=0.7))
+    # a goal: the real thing leads, the roar of the same building holds it and lets it down
+    add('crowd_roar', 'crowd', lambda: [R.reaction(t, house, 12.0, i, up=0.35, hold=3.6 + 0.3 * i, tau=2.7, under_db=-3.5, away=2.2, dull=3200) for i, t in enumerate(real('roar'))], target=-18, fin=0.02, fout=2.5)
+    add('crowd_cheer', 'crowd', lambda: [R.reaction(t, house, 5.0, i, up=0.4, hold=0.8, tau=1.2, under_db=-9) for i, t in enumerate(real('cheer'))], target=-19, fin=0.02, fout=1.2)
+    # a chance: everybody sees it. Rises, and lets go
+    add('crowd_swell', 'crowd', lambda: [R.reaction(t, house, min(4.4, t.shape[1] / SR), i, up=0.8, hold=0.4, tau=0.7, under_db=-12) for i, t in enumerate(real('swell'))], target=-20, fin=0.08, fout=1.0)
+    # missed, or it is in the wrong net: the 'oh' of a full building
+    add('crowd_groan', 'crowd', lambda: [R.reaction(t, house, 3.6, i, up=0.25, hold=0.3, tau=0.7, under_db=-14) for i, t in enumerate(real('groan'))], target=-19, fin=0.03, fout=0.9)
     add('crowd_boo', 'crowd', lambda: [C.swell(hall(C.stack(boos, 6.0, 7, 2.5, seed=80 + i), 0.2), 0.7, 2.4, 1.5, dull=900) for i in range(4)], target=-19, fin=0.1, fout=1.2)
     # the visitors' few hundred, high up on the far side: few voices, far away
     add('crowd_away', 'crowd', lambda: [C.swell(A.lowpass(hall(C.stack(shout, 5.0, 3, 1.5, seed=90 + i, aligned=True, scatter=0.3), 0.5), 3200), 0.4, 1.3, 1.2) for i in range(3)], target=-20, fin=0.03, fout=1.2)
@@ -564,14 +592,14 @@ def build_set():
     ]
     add('crowd_clap', 'crowd', lambda: [reverb(C.claps(7.0, p, seed=i), 0.3)[:, :int(8 * SR)] for i, p in enumerate(ask)], target=-20, fin=0.01, fout=1.0, synth='synthesised')
     # beds (stereo). The game never loops them end to end: it plays overlapping stretches from anywhere in them.
-    a = steadiest_window(506454, 40)
-    add('bed_calm', 'bed', lambda: [wrap(C.stack([seamless(506454, a, a + 40)], 40, 2, 1.0, seed=1))], target=-26)
-    add('bed_murmur', 'bed', lambda: [wrap(C.stack([seamless(506454, a, a + 40), seamless(260123, 0.2, 21.5)], 36, 4, 1.5, seed=2), 0.3)], target=-26)
-    add('bed_hot', 'bed', lambda: [wrap(C.stack(buzz, 40, 3, 1.5, seed=3))], target=-26)
-    add('bed_roar', 'bed', lambda: [wrap(C.stack(near, 36, 6, 1.6, seed=4) + 0.5 * C.stack(far, 36, 2, 1.5, seed=11))], target=-26)
+    add('bed_calm', 'bed', lambda: [stretch('calm', 2)], target=-26)
+    add('bed_murmur', 'bed', lambda: [stretch('murmur', 2)], target=-26)
+    add('bed_hot', 'bed', lambda: [stretch('hot', 3)], target=-26)
+    # the held roar: the arenas' own, over the packed crowd of the last set, which has the length they lack
+    add('bed_roar', 'bed', lambda: [bed_roar(house, wrap(C.stack(near, 36, 6, 1.6, seed=4) + 0.5 * C.stack(far, 36, 2, 1.5, seed=11)))], target=-26)
     add('bed_boo', 'bed', lambda: [wrap(C.stack(boos, 30, 6, 2.5, seed=5))], target=-26)
-    r0 = steadiest_window(148175, 30)
-    add('bed_room', 'bed', lambda: [make_loop(cut(load(148175), r0, r0 + 30))], target=-30)
+    # the empty rink between two plays has five clean seconds: their sound (fans, ice plant, hall), drawn out to half a minute
+    add('bed_room', 'bed', lambda: [R.air([cut(load(542620), a, b) for a, b in ((148.3, 150.4), (150.7, 151.8), (152.9, 153.8))], 30, seed=3)], target=-30)
     add('bed_chant', 'bed', lambda: [wrap(C.stack([seamless(678542, 0, 21.8)], 30, 5, 1.5, seed=6))], target=-26)
 
     # ── away from the ice, and the shows (synthesised) ──
@@ -588,6 +616,16 @@ def build_set():
     add('card_flip', 'oneshot', [card_flip(i) for i in range(4)], target=-22, synth='synthesised')
     add('hat_land', 'oneshot', [pat(i) for i in range(5)], target=-22, synth='synthesised')
     return S
+
+
+def bed_roar(house, mass):
+    n = mass.shape[1]
+    h = np.take(house, np.arange(n), axis=1, mode='wrap')
+    u = lambda x: x / np.sqrt((x ** 2).mean())  # noqa: E731
+    f = int(1.5 * SR)  # house does not end where mass ends: cross its end into its beginning
+    k = np.linspace(0, 1, f) * np.pi / 2
+    h[:, -f:] = h[:, -f:] * np.cos(k) + np.take(house, np.arange(-f, 0), axis=1, mode='wrap') * np.sin(k)
+    return u(h) + 0.6 * u(mass)
 
 
 def finish(key, spec, clip):
