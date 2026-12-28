@@ -1,0 +1,2 @@
+On hold (2026-12-27). Written: an opt-in `evenOut` schedule for 33 clubs in `src/data/generate.ts` (off everywhere, so no career uses it) and its tests, which have not been run yet; no typecheck either. Do not merge.
+Next: run `src/data/generate.test.ts`, then build `src/engine/league/expansion.ts` (the club, protection lists, the draft), the worker messages, the two screens, the first June and season, and the mails. Plan: `docs/HOCKEY-SOUL.md`, "The expansion draft".
