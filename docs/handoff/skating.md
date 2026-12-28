@@ -480,7 +480,7 @@ Meter `build/next-level/2/fore.mjs`: slides of 0.35 ft or more one way in half a
 
 **Round 14's open questions.** Clip-through: `clip-who.mjs` let the page play live for two seconds first, so no two runs were alike; fixed, repeats are now
 the same to the digit: seed 58 0.72% off and on, seed 503 0.93% off, 0.95% on. Jerks of round 14 alone, six seeds (64 23 601 602 603 604): blade down on five of
-six, foot level or down on five; elbow level or up on five of six (all six added up 45.2 to 46.9). The body is within 1 to 4 degrees at those moments: the hands start the
+six, foot level or down on five; elbow level or up on five of six (all six added up 45.2 to 46.8). The body is within 1 to 4 degrees at those moments: the hands start the
 pass from a slightly other spot and the whip shows in another joint. All joints added up: 206.8 to 207.0.
 
 Lurches with everything on, against everything off: 31:400 501:700 207:180 502:1200, 21 to 7 (60), 24 to 8 (choppy); 605:1500, 0 to 0 and 2 to 0.
