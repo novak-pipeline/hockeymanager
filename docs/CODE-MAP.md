@@ -549,7 +549,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/agent
 
 - `agentSim.ts` (5137) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
-- `brain.ts` (3839) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +99
+- `brain.ts` (3903) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +102
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (255) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +7
 - `faceoff.ts` (78) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -582,6 +582,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `carrierPlay.ts` (300) W3 S5 detectors: the puck carrier (W3-DESIGN item 4), read off the event stream. · PING, BREAKAWAY, ODD, BREAKAWAY_NET_SIDE, CarrierPlayReport, DIST_EDGES +3
 - `compare.ts` (211) compare(distributions, targets) → Scorecard: every metric with our value, the target, its pass band, pass/fail, and the trend against the previous… · Confidence, MetricTarget, MatchTargets, Verdict, ScorecardRow, Scorecard +2
 - `danger.ts` (286) DANGER AREAS AND HOCKEY SENSE, read off the event stream (owner, 2026-12-05: "there needs to be an understanding of the danger areas like the slot:… · DANGER, inSlot, DangerKey, SWARM, SwarmReport, DangerReport +2
+- `emptyNet.ts` (102) WHAT THE LEADERS DO WITH AN EMPTY NET, counted off the event stream (Max, 2026-12-27: "whenever there's an empty net, they're like cycling the puck"). · EMPTY_READ, EmptySpell, emptyNet
 - `faceoffRule.ts` (189) Where a faceoff belongs (NHL rule 76), judged from the stoppage alone — the owner's reel S2 notes on ozCycleShot and faceoffWinPlay: "they're not… · DotKind, DotSpec, DRAWN_DOTS, dotXY, expectedDot, FaceoffJudged +3
 - `flow.ts` (417) GAME FLOW, read off the event stream (owner, 2026-12-05: "I can't stand how much lull states there are where a player is basically standing still… · FLOW, SHARP, RinkArea, FlowLull, FlowReport, BackPassClass +5
 - `goalGeometry.ts` (91) Goal geometry truth (W3 S3; owner, reel S2 breakaway: "the puck went in from behind the net at impossible angle"). · GOAL_GEOM, PuckPoint, GoalCase, crossesMouth, releaseAngle, judgeGoalGeometry
