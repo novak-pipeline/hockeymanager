@@ -12,7 +12,7 @@ import { renderTemplate } from '@engine/story/contentEngine'
 import { pickFresh, stableSeed } from '@engine/story/prose'
 import type { PlayerInteraction, ResponseTone } from '@engine/league/interactions'
 import { slotsOf } from './desk'
-import { DEAL_BEATS, DOUBT_POOL, GOOD_SAY, HELLO_POOL, JOKE_SAY, LESS_POOL, MATTER_POOL, OTHER_END_POOL, REACT_POOL, splitAct, TALK_ONLY_POOL, TURN_POOL, type CallAct, type CallShape, type CallVoice } from './callVoice'
+import { BACKED_OFF_POOL, DEAL_BEATS, DOUBT_POOL, GOOD_SAY, HELLO_POOL, JOKE_SAY, LESS_POOL, MATTER_POOL, OTHER_END_POOL, REACT_POOL, splitAct, TALK_ONLY_POOL, TURN_POOL, type CallAct, type CallShape, type CallVoice } from './callVoice'
 import { ASK_POOL, BEAT_POOL, CLOSE_POOL, HOLD_POOL, LATER_POOL, NO_CALL_POOL, SAY, SAY_BACK, SAY_COACH, SAY_LATER, SCENE_FORM, TOLD_POOL } from './playerCallLines'
 import { addDays, dayWords, type PhoneFacts, type PhoneLink, type PhoneOption } from './types'
 
@@ -281,13 +281,16 @@ function reaction(i: PlayerInteraction, h: CallHost, r: CallRead, x: { tone: Res
 }
 
 /** Hand the answer to the career and hang up on his last words. */
-function finish(i: PlayerInteraction, h: CallHost, optionId: string, terms: CallTerms, beatTone?: ResponseTone, extra = 0, bye?: string): void {
+function finish(i: PlayerInteraction, h: CallHost, optionId: string, terms: CallTerms, beatTone?: ResponseTone, extra = 0, bye?: string, note?: string): void {
   const t = talkOf(i)
   const beat = beatTone ? Math.max(-BEAT_MAX, Math.min(BEAT_MAX, Math.round(h.taste(beatTone) / 6) + extra)) : Math.max(-BEAT_MAX, Math.min(BEAT_MAX, extra))
   const r = h.read()
   const f = r.f
   const out = h.resolve(optionId, terms, beat)
+  // (no money for him: that job is not offered again on this call)
+  if (!out.ok && optionId.startsWith('job:')) (t.refused ??= []).push(optionId)
   if (!out.ok) { put(i, h, '', out.note ?? '', { note: true }); t.step = 'first'; t.options = firstOptions(i, h, h.read()); return }
+  if (note && out.note) out.note = i.outcome = note
   if (out.said) put(i, h, '', unquote(out.said))
   if (out.left) { t.step = 'first'; t.options = firstOptions(i, h, h.read()); return }
   const heft = r.call?.heft[optionId]?.morale ?? 0
@@ -434,8 +437,11 @@ export function answerCall(i: PlayerInteraction, h: CallHost, optionId: string):
       if (r.voice === 'hot' || (r.voice === 'vet' && r.serious)) finish(i, h, softer(i, 'firm', 'supportive'), {}, undefined, -1, lessLine(i, h, r, 'refuse'))
       else finish(i, h, pick, smallTerms(t.less ?? 'dressed'), undefined, 0, lessLine(i, h, r, 'take'))
       return true
-    case 'vague': case 'asof': case 'fair': finish(i, h, softer(i, 'supportive', 'firm'), {}, undefined, -1); return true
-    case 'wait': finish(i, h, softer(i, 'firm', 'supportive'), {}, undefined, -1); return true
+    case 'vague': case 'wait': {
+      finish(i, h, id === 'wait' ? softer(i, 'firm', 'supportive') : softer(i, 'supportive', 'firm'), {}, undefined, -1, line(i, h, BACKED_OFF_POOL, { voice: r.voice }, r.f, 'off'), 'You took it back before it was a promise. Nothing went in the book.')
+      return true
+    }
+    case 'asof': case 'fair': finish(i, h, softer(i, 'supportive', 'firm'), {}, undefined, -1); return true
     case 'make': t.pick = 'promise'; toTerms(i, h, r); return true
     case 'mean': finish(i, h, pick, {}, undefined, -1); return true
     case 'open': finish(i, h, pick, {}, 'supportive'); return true

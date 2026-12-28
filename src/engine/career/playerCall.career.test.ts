@@ -12,7 +12,7 @@ import { rememberMorale } from '@engine/league/moraleMemory'
 import { talkKindOf, talkOptionsFor } from '@engine/league/moodReactions'
 import { answerCall, takeCall } from '@engine/phone/playerCall'
 import { SCENE_CALLS } from '@engine/phone/sceneCalls'
-import { ALIVE_POOLS, GOOD_SAY, JOKE_SAY, voiceOf, type CallVoice } from '@engine/phone/callVoice'
+import { ALIVE_POOLS, BACKED_OFF_POOL, GOOD_SAY, JOKE_SAY, voiceOf, type CallVoice } from '@engine/phone/callVoice'
 import { ASK_POOL, BEAT_POOL, CLOSE_POOL, HOLD_POOL, LATER_POOL, SAY, TOLD_POOL } from '@engine/phone/playerCallLines'
 import { DECISION_EVENTS, decisionOptions } from '@engine/story/decisionEvents'
 import { CLUB_SCENES } from '@engine/story/clubScenes'
@@ -263,6 +263,17 @@ describe('a player calls', () => {
     takeCall(i, c.callHost(i))
     const words = i.talk!.said.map((l) => l.text).join(' ').toLowerCase()
     expect(words).toContain(broken.text.toLowerCase())
+  })
+
+  it('a word without a day is no promise, and he does not thank you for it', () => {
+    const p = men().find((x) => x.position !== 'G')!
+    const i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') })
+    const n = c.playerPromises.length
+    run(i, (ids) => ids.find((x) => x === 'b:vague') ?? 'say:promise')
+    expect(c.playerPromises.length).toBe(n)
+    expect(i.outcome).toMatch(/Nothing went in the book/)
+    const last = i.talk!.said.filter((l) => l.by === '' && !l.note).at(-1)!.text
+    expect(BACKED_OFF_POOL.some((v) => v.text.endsWith(last))).toBe(true)
   })
 
   it('good news needs nothing fixed, and nobody is hurt when you miss it', () => {

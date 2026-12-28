@@ -328,4 +328,15 @@ export const DEAL_BEATS: Record<string, ContentVariant[]> = {
   thats: L('d.thats', {}, 'That\'s what I can keep. I won\'t promise the rest.', 'It\'s that or nothing. I don\'t want to lie to you.', 'No. That\'s the one I\'m sure of.'),
 }
 
-export const ALIVE_POOLS: Record<string, ContentVariant[]> = { HELLO_POOL, MATTER_POOL, TALK_ONLY_POOL, REACT_POOL, DOUBT_POOL, TURN_POOL, OTHER_END_POOL, LESS_POOL, ...DEAL_BEATS }
+/** You gave your word and then would not put a day on it. */
+export const BACKED_OFF_POOL: ContentVariant[] = [
+  ...V('off', {}, {
+    hot: ['[snaps] Then it\'s nothing. Don\'t say it if it\'s nothing.', 'No date. Of course. Save it for somebody new.', '[hangs] Call me when you have a date.'],
+    joker: ['No date. So I\'ll put it next to my lottery tickets.', 'Good. I\'ll tell my calendar to relax.', '[sighs] I had a pen ready and everything.'],
+    quiet: ['[quiet] Then I\'d rather you hadn\'t said it.', 'I see. Without a day it\'s only talk.', 'All right. I won\'t count on it, then.'],
+    rookie: ['Oh. So it\'s more of a maybe.', '[quiet] OK. I got a bit excited there. Sorry.', 'Right. I won\'t tell anybody, then.'],
+    vet: ['[sighs] I\'ve heard that one from three GMs.', 'No date, no promise. I know how it works.', 'Then let\'s both forget you said it.'],
+  }),
+]
+
+export const ALIVE_POOLS: Record<string, ContentVariant[]> = { HELLO_POOL, MATTER_POOL, TALK_ONLY_POOL, REACT_POOL, DOUBT_POOL, TURN_POOL, OTHER_END_POOL, LESS_POOL, BACKED_OFF_POOL, ...DEAL_BEATS }

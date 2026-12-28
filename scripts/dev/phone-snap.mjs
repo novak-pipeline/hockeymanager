@@ -7,7 +7,7 @@
  *
  * --call photographs one player's call instead, all at 1366x768: the strip, the news line and the
  * office phone (each must open the call on the phone), the ring, him talking, a question, an answer,
- * the line going dead. --say=<n> picks the n-th answer (0 is the first). --way=office|word|page starts
+ * the line going dead. --say=<n> picks the n-th answer (0 is the first), --then=<n> the ones after it. --way=office|word|page starts
  * it from the office phone, "Have a word" (Dynamics) or an old player's page (--man=<name>) instead.
  *
  * --faces copies the pictures the save names into the scratch folder, so a worktree (which has no
@@ -101,6 +101,8 @@ try {
     if (way === 'word') {
       await nav('Dynamics')
       await win.waitForTimeout(2500)
+      if (arg('man', '')) await win.locator(`main button:has-text("${arg('man', '')}"), main tr:has-text("${arg('man', '')}")`).first().click({ timeout: 5000 }).catch(() => {})
+      await win.waitForTimeout(800)
       const b = win.locator('button:has-text("Have a word")')
       await b.first().waitFor({ timeout: 10000 })
       await snap('dynamics')
@@ -131,6 +133,7 @@ try {
     }
     const line = win.locator('.inbox-call:not(.done)')
     if (await line.count()) { await line.first().click(); await onPhone('inbox line'); await snap('call-ring') }
+    if (!way && rang && arg('answer', 'strip') === 'strip') { await nav('Home'); await win.waitForTimeout(1500) }
     if (rang && await strip.count()) { await strip.first().click(); await onPhone('ringing strip') } else {
       if (!await stage.count()) { await nav('Phone'); await onPhone('his thread'); await snap('call-ring') }
       const take = win.locator('.phone-stage-ring .btn-primary')
@@ -143,11 +146,11 @@ try {
     const heard = () => win.waitForFunction(() => !!document.querySelector('.phone-say, .phone-ask') || /./.test(document.querySelector('.phone-stage .phone-foot .btn-primary')?.textContent ?? ''), null, { timeout: 40000 })
     await heard()
     await snap('call-your-turn')
-    if (await win.locator('.phone-ask').count()) { await win.locator('.phone-ask').first().click(); await win.waitForTimeout(500); await heard(); await snap('call-asked') }
+    if (await win.locator('.phone-asks .phone-ask').count()) { await win.locator('.phone-asks .phone-ask').first().click(); await win.waitForTimeout(500); await heard(); await snap('call-asked') }
     const want = Number(arg('say', '0'))
     for (let k = 0; k < 5 && await win.locator('.phone-say').count(); k++) {
       const says = win.locator('.phone-say')
-      await says.nth(Math.min(k === 0 ? want : 0, await says.count() - 1)).click()
+      await says.nth(Math.min(k === 0 ? want : Number(arg('then', '0')), await says.count() - 1)).click()
       await win.waitForTimeout(900)
       await snap(`call-said-${k + 1}`)
       await heard()

@@ -13,6 +13,13 @@ import { t } from '../i18n'
 const beat = (text: string): number => Math.min(2400, 550 + text.length * 22)
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
+/** The thread whose call fills the Phone page now. The strip stays away for that one: one phone, one Answer button. */
+let onStage: string | null = null
+const watchers = new Set<() => void>()
+const setStage = (id: string | null): void => { onStage = id; for (const w of watchers) w() }
+export const stageThread = (): string | null => onStage
+export const watchStage = (w: () => void): (() => void) => { watchers.add(w); return () => { watchers.delete(w) } }
+
 /** It is ringing on this page: not a call you let go, or one you owe him. */
 export function isRinging(thread: PhoneConversation): boolean {
   return !!thread.ringing && !!thread.talk && !thread.talk.door && !thread.talk.promised && thread.msgs[thread.msgs.length - 1]?.call !== 'missed'
@@ -34,6 +41,7 @@ export function PhoneCallStage({ thread, face, busy, over, onTake, onLetGo, onCl
   // Back on the page in the middle of a call: what was said before your last word is not said again.
   const [seen, setSeen] = useState(() => lines.map((m) => m.by === 'me').lastIndexOf(true) + 1)
   const [secs, setSecs] = useState(0)
+  useEffect(() => { setStage(thread.threadId); return () => setStage(null) }, [thread.threadId])
   const boxRef = useRef<HTMLDivElement>(null)
   const next = ringing ? undefined : lines[seen]
   const talking = next !== undefined

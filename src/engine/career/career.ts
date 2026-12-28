@@ -6173,7 +6173,9 @@ export class Career {
     if (this.phase !== 'regularSeason') return
     // Let the season start first: the scenes read this season's facts.
     if (day < (this.matchDays[0] ?? 0) + 7) return
-    if (day - this.lastDecisionDay < Career.DECISION_COOLDOWN_DAYS) return
+    // After a man rang with good news the next scene stays away as long again: he took its place.
+    const rest = this.interactions[0]?.kind === 'good' ? 2 : 1
+    if (day - this.lastDecisionDay < Career.DECISION_COOLDOWN_DAYS * rest) return
     if (this.talkWeekFull(day)) return
     if (this.interactions.some((i) => i.status === 'open')) return
     if (this.beatGateLive()) return
@@ -7974,7 +7976,7 @@ export class Career {
             made.dueDay = third?.day ?? made.dueDay
             Object.assign(made, { keep: 'net', need: 1, count: 0, text: `you start one of the next three games` })
           } else if (terms.due !== undefined) made.text = promiseWords(made, by) ?? made.text
-          i.outcome = (i.outcome ?? '').replace(/“[^”]*” — went in the book\./, `“${made.text}” — went in the book.`)
+          i.outcome = (i.outcome ?? '').replace(/“[^”]*”, went in the book\./, `“${made.text}”, went in the book.`)
           if (terms.beside || terms.net || terms.dressed) i.talk!.link = { label: 'Open the lines', screen: 'tactics' }
         }
         const notes = [...(i.outcome ? [i.outcome] : [])]
@@ -8851,7 +8853,7 @@ export class Career {
       this.interactions.unshift({
         id: `pi${this.interactionCounter++}`, playerId: id, teamId: uid as string, year: this.year, day, kind: 'good', severity: 'mild', about, status: 'open',
         message: about === 'firstGoal' ? 'I got my first goal. I wanted to say thank you.' : about === 'milestone' ? `That was ${games} games for this team. I wanted to say thank you.` : `I'm back. I missed ${spell} games. I wanted to say thank you.`,
-        options: [{ id: 'supportive', label: 'Tell him you are happy for him', tone: 'supportive' }, { id: 'firm', label: 'Tell him to keep going', tone: 'firm' }, { id: 'dismissive', label: 'Cut it short', tone: 'dismissive' }],
+        options: [{ id: 'supportive', label: '“I am happy for you. Enjoy it.”', tone: 'supportive' }, { id: 'firm', label: '“Good. Now do it again.”', tone: 'firm' }, { id: 'dismissive', label: '“Good. I have another call.”', tone: 'dismissive' }],
       })
       return
     }
@@ -8996,7 +8998,7 @@ export class Career {
           if (promise.dueDay !== undefined) promise.dueDay = Math.max(this.currentDay + 1, Math.min(promise.dueDay, this.lastRegularDay()))
         }
         this.playerPromises.push(promise)
-        interaction.outcome = `${result.outcome} Your words — “${promise.text}” — went in the book.`
+        interaction.outcome = `${result.outcome} Your words, “${promise.text}”, went in the book.`
       }
     }
 

@@ -18,12 +18,13 @@
  *   2. It shows only spoken words — never the card's narration or its UI hints.
  */
 import { ringPhone } from '../lib/momentSounds'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { InboxView, OwnerRequestView } from '../../worker/protocol'
 import type { StaffView, TradesView } from '@engine/career/views'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
+import { stageThread, watchStage } from './PhoneCallStage'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { pickCall, type PhoneCall } from '../lib/phoneCalls'
@@ -67,7 +68,7 @@ function logCall(e: CallLogEntry): void {
   try { localStorage.setItem(LOG_KEY, JSON.stringify([e, ...readCallLog().filter((x) => x.id !== e.id)].slice(0, 10))) } catch { /* ignore */ }
 }
 
-function markSeen(id: string): void {
+export function markSeen(id: string): void {
   const s = seenSet()
   s.add(id)
   try {
@@ -140,7 +141,9 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
     return () => clearTimeout(t)
   }, [quiet])
 
-  const live = line ? line.call : quiet || props.hold ? null : call
+  // While a call fills the Phone page the next man waits, and that call itself rings there: his face, the same two buttons.
+  const stage = useSyncExternalStore(watchStage, stageThread, stageThread)
+  const live = line ? line.call : quiet || props.hold || (stage !== null && call?.threadId !== stage) ? null : call
   const onLive = props.onLive
   const isLive = live !== null
   useEffect(() => { onLive?.(isLive) }, [onLive, isLive])
@@ -159,7 +162,7 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
   const talkRef = useRef<HTMLDivElement>(null)
   useEffect(() => { const el = talkRef.current; if (el) el.scrollTop = el.scrollHeight }, [line])
 
-  if (!live) return null
+  if (!live || (!line && stage !== null)) return null
 
   const answer = async (): Promise<void> => {
     // A player's call has the room of the Phone page; the strip only rang.

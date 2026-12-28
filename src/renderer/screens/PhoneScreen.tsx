@@ -11,6 +11,7 @@ import { PlayerFace } from '../components/PlayerFace'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { isRinging, PhoneCallStage } from '../components/PhoneCallStage'
+import { markSeen } from '../components/PhoneCallOverlay'
 import { openPhoneLink } from '../components/PhoneCallOverlay'
 import { bumpRefresh } from '../components/store'
 import { momentSound } from '../lib/momentSounds'
@@ -60,7 +61,7 @@ export function PhoneScreen(): JSX.Element {
 
   // Another way in while the page is already open (a ring on the strip, a news link).
   const linked = nav.params?.threadId
-  useEffect(() => { if (linked) { setBook(null); setTyping(0); setOpenId(linked); void load(linked) } }, [linked, load])
+  useEffect(() => { if (linked) { setBook(null); setTyping(0); setOpenId(linked); void load(linked) } }, [linked, load, nav.params])
 
   const open = (id: string): void => { setBook(null); setOver(null); setTyping(0); setOpenId(id) }
   /** Show what came back, with his part held for a beat when he answers at once. */
@@ -148,8 +149,8 @@ export function PhoneScreen(): JSX.Element {
       ) : thread && onCall ? (
         <>
           <PhoneCallStage key={`${thread.threadId}|${thread.msgs.filter((m) => m.call === 'taken').length}`} thread={thread} face={(size) => <Face who={thread} size={size} />} busy={busy} over={ended}
-            onTake={() => void act(() => client.phoneCall(thread.talkId!, 'take'), thread.msgs.length)}
-            onLetGo={() => void act(() => client.phoneCall(thread.talkId!, 'letGo'), thread.msgs.length)}
+            onTake={() => { markSeen(thread.talkId!.replace(/^pi:/, '')); void act(() => client.phoneCall(thread.talkId!, 'take'), thread.msgs.length) }}
+            onLetGo={() => { markSeen(thread.talkId!.replace(/^pi:/, '')); void act(() => client.phoneCall(thread.talkId!, 'letGo'), thread.msgs.length) }}
             onClose={() => setOver(null)}
             says={<CallSays thread={thread} busy={busy} onSay={(id) => void act(() => client.phoneAnswer(thread.talkId!, id), thread.msgs.length)} />} />
           <Side thread={thread} side={thread.side} bare />
