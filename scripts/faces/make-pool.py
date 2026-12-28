@@ -9,6 +9,9 @@
     $PY -s scripts/faces/make-pool.py reject 17:55 "other man"   # only that age is made again
     $PY -s scripts/faces/make-pool.py fronts --who 17,17:55      # flat front, three-quarter and side view of man 17
     $PY -s scripts/faces/make-pool.py run --pilot                # the eight men of the 3D pilot; then fronts --who p1,...,p8
+    $PY -s scripts/faces/make-pool.py check --count 2400         # pictures with a frame, marks on the shirt, no collar
+    $PY -s scripts/faces/make-pool.py fronts --who 1-2000 --views side --hours 8   # what the 3D heads are read from
+    $PY -s scripts/faces/make-pool.py heads --count 2000 --owner <folder> --landmarks <face_landmark.tflite>   # the 3D heads, processor only
     $PY -s scripts/faces/make-pool.py export --count 120         # -> $FACE_LAB/export, what the game and the package read
 
 Everything lives in $FACE_LAB/pool (default K:/facegen-lab/pool), outside the public repo: orig/ the full-size
@@ -358,7 +361,9 @@ def fronts(args):
     """Flat views of the same man for the face of his 3D player, made from his own portraits: --who 1,2,3 or 1:20,1:55."""
     out = f"{LAB}/out/front-tests"
     jobs = []
-    for who in args.who.split(","):
+    people = [w for part in args.who.split(",") for w in (map(str, range(int(part.split("-")[0]), int(part.split("-")[1]) + 1)) if "-" in part else [part])]
+    end = time.time() + args.hours * 3600
+    for who in people:
         n, _, ages = who.partition(":")
         m = the_man(n)
         age = int(ages or 28)
@@ -373,7 +378,7 @@ def fronts(args):
     try:
         server.start()
         for i, (m, age, view, dst) in enumerate(jobs):
-            if os.path.exists(f"{POOL}/STOP"):
+            if time.time() > end or os.path.exists(f"{POOL}/STOP"):
                 break
             if i % 6 == 0:
                 wait_for_room(server.proc.pid, 3)
@@ -383,6 +388,31 @@ def fronts(args):
             print(f"{m['id']} at {age}, {view}: {took:.0f} s", flush=True)
     finally:
         server.stop()
+
+
+def heads(args, men):
+    """The 3D heads (shape.py) of the men who have all their portraits and a side view. No graphics card; leaves out who is done."""
+    import cast as c
+    gnm, work, here = f"{LAB}/gnm", f"{POOL}/heads", os.path.dirname(os.path.abspath(__file__))
+    views, points, fits = (f"{work}/{d}" for d in ("views", "points", "fits"))
+    for d in (views, points, fits):
+        os.makedirs(d, exist_ok=True)
+    todo = [m for m in men if os.path.exists(f"{LAB}/out/front-tests/{m['id']}.a28.side.png") and all(os.path.exists(orig(m, a)) for a in c.STAGES) and not all(os.path.exists(f"{fits}/{m['id']}.a{a}.head.json") for a in c.STAGES)]
+    print(f"{len(todo)} heads to make", flush=True)
+    for at in range(0, len(todo), 20):
+        some = todo[at:at + 20]
+        fronts_, sides = [], []
+        for m in some:
+            for a in c.STAGES:
+                fronts_.append(f"{views}/{m['id']}.a{a}.front.png")
+                shutil.copyfile(orig(m, a), fronts_[-1])
+            sides.append(f"{views}/{m['id']}.a28.side.png")
+            shutil.copyfile(f"{LAB}/out/front-tests/{m['id']}.a28.side.png", sides[-1])
+        low = {"creationflags": subprocess.IDLE_PRIORITY_CLASS} if os.name == "nt" else {}
+        for py, *job in ([args.python, f"{here}/landmarks.py", args.landmarks, points, *fronts_], [f"{gnm}/venv/Scripts/python.exe", f"{here}/read_gnm.py", gnm, points, *fronts_, *sides], [args.python, f"{here}/shape.py", args.owner, gnm, views, points, fits, *(m["id"] for m in some)]):
+            subprocess.run([py, "-B", *job], check=True, **low)
+        for f in fronts_ + sides:
+            os.remove(f)
 
 
 def reject(args):
@@ -428,7 +458,7 @@ def status(args):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="do", required=True)
-    for name in ("run", "status", "sheet", "export"):
+    for name in ("run", "status", "sheet", "check", "heads", "export"):
         p = sub.add_parser(name)
         p.add_argument("--count", type=int, default=0)
         p.add_argument("--start", type=int, default=1)
@@ -440,9 +470,14 @@ def main():
             p.add_argument("--pilot", action="store_true", help="the first pictures of the eight pilot men instead of the pool")
         if name == "sheet":
             p.add_argument("--out", default=f"{POOL}/sheets")
+        if name == "heads":
+            p.add_argument("--owner", required=True, help="the git-ignored folder with whole_skater.bin and face_marks.json")
+            p.add_argument("--landmarks", required=True, help="MediaPipe's face_landmark.tflite, wherever it lies on this PC")
+            p.add_argument("--python", default="python", help="one with numpy, opencv and Pillow; GNM's reader uses its own")
     p = sub.add_parser("fronts")
     p.add_argument("--who", required=True)
     p.add_argument("--views", default="front,three,side")
+    p.add_argument("--hours", type=float, default=1000)
     p.add_argument("--models")
     p = sub.add_parser("reject")
     p.add_argument("who")
@@ -456,9 +491,11 @@ def main():
         fronts(args)
     elif args.do == "reject":
         reject(args)
+    elif args.do == "heads":
+        heads(args, [the_man(n) for n in range(args.start, args.count + 1)])
     else:
         import pack
-        (pack.sheet if args.do == "sheet" else pack.export)(args, [the_man(n) for n in range(args.start, args.count + 1)], ORIG, EXPORT)
+        {"sheet": pack.sheet, "check": pack.check, "export": pack.export}[args.do](args, [the_man(n) for n in range(args.start, args.count + 1)], ORIG, EXPORT)
 
 
 if __name__ == "__main__":

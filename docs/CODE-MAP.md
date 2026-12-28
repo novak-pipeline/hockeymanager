@@ -123,7 +123,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draft-plan-snap.mjs` (166) Photo walk for the draft plan (docs/DRAFT-PLAN-DESIGN.md) and the re-signing window's day count (work queue J), in the BUILT app.
 - `draftside-snap.mjs` (186) Photo walk for the draft, scouting and offseason screens: launch the real built app off a throwaway user-data folder, load one prepared save, and…
 - `electron-quiet.mjs` (128) —
-- `face-3d-snap.mjs` (92) The real app's 3D match with men from the built-in face pack: a close-up of each man on the ice beside the portrait the pack has of him, the usual…
+- `face-3d-snap.mjs` (101) The real app's 3D match with men from the built-in face pack: a close-up of each man on the ice beside the portrait the pack has of him, the usual…
 - `face-pool-snap.mjs` (125) Photo walk for the built-in portraits: the squad list, a profile, the Trade Center and a card pack, the same man young, old and as a coach, and how…
 - `face-snap.mjs` (73) Photo walk for portraits in the club sweater: the same player's profile and his club's squad before and after a trade, and the farm club's crest.
 - `feed-inline-snap.mjs` (188) Work queue R: milestone mail clip, highlight cameras, inline Feed video.
@@ -287,6 +287,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `arm-probe.mjs` (65) Arm probe: how fast each skater's upper arms, forearms and elbows move frame to frame on a fixed 60 Hz clock, by what he is doing.
 - `arm-shots.mjs` (69) Arms from close by: the scorer, his mates and both benches at set moments, for judging hands and elbows.
 - `arm-truth.mjs` (86) What every arm does through the goal celebrations, on the bench and behind it: OUR bones beside the DRAWN man's (src/render3d/armTruth.ts).
+- `beard-stills.mjs` (48) The beards of the Cup night, close: the captain with the Cup up in the show's own camera, then each bearded man without a helmet from the front.
 - `bench-cost.mjs` (47) What the bench's own small life costs a frame: on and off in turns in one page, the same second each time.
 - `body-truth.mjs` (184) Is the DRAWN man in a shape a body can be in?
 - `carrier-rock.mjs` (50) The puck carrier as drawn, rocking: how often his chest turns, or he and the puck go across his line, one way and back and one way again with each…
@@ -344,6 +345,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `grip-debug.mjs` (29) Dev: dump the rig dims and where each hand sits on the shaft for a few skaters (grip tuning).
 - `grip-dist.mjs` (36) Dev: distribution of the grip measures (gripTruth.ts) over a few seconds of play — for setting VT17's thresholds.
 - `grip-probe.mjs` (135) Grip probe (VT17's measure on the harness): how the DRAWN skaters hold their sticks over a stretch of play, plus close-up stills of each grip state.
+- `hair-cost.mjs` (48) What the hair of the after-game scenes costs a frame (manHair.ts, worn through cup/heads.ts): one page, the same scene, the hair drawn and not drawn…
 - `handle-probe.mjs` (48) Stickhandling (src/render3d/stickhandle.ts): the drawn puck and blade in the carrier's own forehand frame, frame by frame, against the sim's puck.
 - `head-shots.mjs` (82) A skater's head, neck and collar close up, in the same frozen skating frame for every variant: head up, turned, dropped.
 - `heights.mjs` (50) The same men, the same play, drawn at other heights: how high their heads are over the ice, how far a limb has to be pulled longer to reach its…
@@ -444,8 +446,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cast.py` (170) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · pick, tone_of, man, negative, master_prompt, age_prompt +1
 - `fit.py` (248) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +9
 - `landmarks.py` (53) Measures a generated face: MediaPipe's 468 points on each picture, on the processor (a tenth of a second each). · points, main
-- `make-pool.py` (466) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +19
-- `pack.py` (124) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · look, write_head, export, sheet
+- `make-pool.py` (503) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +20
+- `pack.py` (167) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · faults, look, check, write_head, export, sheet
 - `tone.py` (48) Reads the skin tone (domain/skinTone.ts, 0 to 7) off a portrait. · lightness, skin_lightness, tone_of, tone_for
 
 ## scripts/mocap
@@ -473,8 +475,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/release
 
-- `check-package.mjs` (67) Opens a finished package and fails when something private is in it or something the game needs is not.
-- `notices.mjs` (71) THIRD-PARTY-NOTICES.txt, written from what is really installed: every production package in package-lock.json with its own licence text, the fonts,…
+- `check-package.mjs` (71) Opens a finished package and fails when something private is in it or something the game needs is not.
+- `notices.mjs` (75) THIRD-PARTY-NOTICES.txt, written from what is really installed: every production package in package-lock.json with its own licence text, the fonts,…
+- `sealHeads.ts` (36) Run by every build (electron.vite.config.ts): seals the made-up men's 3D heads (docs/FACES-AND-CRESTS.md), one small file a man, so the game opens… · sealHeads
 - `sealSkater.ts` (36) Run by every build (electron.vite.config.ts): seals the bought skater's files (whole.py's) into one pack, in the git-ignored owner folder, and gives… · SKATER_FILES, RAW_SKATER, sealSkater, keepRawSkaterOut
 
 ## scripts/sfx
@@ -624,7 +627,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (61259) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (61281) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -642,7 +645,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draftClassArticle.ts` (87) Draft-class breakdown article — an EliteProspects-style "Breaking down the 20XX NHL Draft" feature, generated from the analyst board. · DraftClassArticle, buildDraftClassArticle
 - `draftGrades.ts` (407) Draft grades: the league's report card the morning after, and the honest re-grades three and five years on. · DraftLetter, DraftBoardKind, DraftPosGroup, draftPosGroup, GradedPick, DraftClubFacts +29
 - `dynamics.ts` (835) Team Dynamics view builder (FM-style "Dynamics" screen, hockey-flavoured). · DynamicsTier, SocialGroupKind, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup, DynamicsFacts +3
-- `faceDesk.ts` (201) Hands out the built-in portraits (domain/facePool.ts): who in a career has a face from the pool, who goes first when it runs low, when a retired… · FACE_REST, isMadeUp, isMadeUpStaff, FacePlace, FaceRound, settleFaces +1
+- `faceDesk.ts` (322) Hands out the built-in portraits (domain/facePool.ts): who in a career has a face from the pool, who goes first when it runs low, when a retired… · FACE_REST, isMadeUp, isMadeUpStaff, FacePlace, FaceRound, clash +2
 - `farmReassign.ts` (81) Farm-system reassignment — the offseason "development gate" that sorts a club's NHL roster and its AHL affiliate by ability, so the best players are… · FarmSplitArgs, FarmSplit, farmSplit
 - `frontOfficeMail.ts` (269) Front-office mail that used to be literal strings in career.ts — the welcome note, free agency opening, the frenzy, captaincy, recalls, trade… · FO_WELCOME_SUMMER, FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER +36
 - `gmFiring.ts` (206) The firing, told across the table (docs/GM-CAREER-AUDIT.md, gap 1). · FiringFacts, FiringLine, ordinal, firingCase, firingLines, FIRED_OPTIONS +1
@@ -719,7 +722,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (197) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (7834) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +347
+- `views.ts` (7836) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +347
 - `warRoomAsk.ts` (143) The war room's items as arguments (scoutRoom.ts): the same choices, ids and defaults preDraftMeeting.ts builds, with the scouts who saw the kid… · WarRoomAsk, warRoomAsks
 - `watching.ts` (406) Watching: the stash-and-check list (docs/LISTS-DESIGN.md, Max 2026-12-21: "I just stash a ton of people on my watch list then check it every now and… · WatchFacts, WatchCtx, snapshotOf, moneyProse, ordinal, goneReason +4
 - `worldHistoryView.ts` (345) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +7
@@ -999,7 +1002,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardCollection.ts` (87) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
 - `crashLog.ts` (129) The crash log: when the main process, the window or the sim worker fails, one entry (time, version, screen, stack) goes on the end of… · CRASH_FILE, CRASH_FILE_MAX, CRASHES_PER_RUN, CrashWhere, Crash, withoutHome +7
 - `editedLeagues.ts` (148) Leagues made in the roster editor, stored as ordinary database mods (docs/WORKSHOP.md, "The roster editor"): one folder each in <userData>/mods,… · EDITOR_FILE, EditedBase, EditedLeague, readMarker, listEdited, saveEdited +3
-- `facesArt.ts` (73) Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). · facesArtDirs, builtInFaceDirs, readFaceIndex, HeadFile, readHead
+- `facesArt.ts` (85) Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). · facesArtDirs, builtInFaceDirs, readFaceIndex, HeadFile, readHead
 - `index.ts` (219) —
 - `listExport.ts` (34) A player list saved as a CSV file (Lists → More → Save as a CSV file). · csvFileName, exportListCsv, registerListExportIpc
 - `modCatalog.ts` (338) The mod catalog: every mod folder from every ModSource (the local mods folder now, Steam Workshop subscriptions later), read through mod.json (or a… · ModOrigin, ModFolder, ModSource, LocalFolderSource, WorkshopSource, ModContents +15
@@ -1192,7 +1195,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `liveBlend.ts` (162) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
 - `loneArm.ts` (194) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +9
 - `manFace.ts` (161) A face of his own for the whole skater (docs/FACES-AND-CRESTS.md, "One face in both"): scripts/faces/fit.py bends the head to an invented man's… · FACE_CORNERS, FACE_ROW, FACE_RECT, FaceInfo, FaceHair, ManFace +13
-- `manHair.ts` (169) Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands. · HAIR_KINDS, HairKind, CUTS, LINE_X, PLAIN_LINE, HairSkin +5
+- `manHair.ts` (180) Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands. · HAIR_KINDS, HairKind, CUTS, LINE_X, PLAIN_LINE, HairSkin +6
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
@@ -1354,7 +1357,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1855) — · App
+- `App.tsx` (1858) — · App
 - `MatchViewer.tsx` (2690) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (36) —

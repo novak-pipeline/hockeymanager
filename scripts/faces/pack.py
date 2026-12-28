@@ -24,17 +24,53 @@ masks = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(masks)
 
 
+def faults(rgb, shirt):
+    """What the generator now and then adds to a good portrait: a frame round the picture, white marks or letters at the hem."""
+    grey = rgb @ [0.299, 0.587, 0.114]
+    h, w = grey.shape
+    n = max(2, w // 150)
+    upper = grey[:h // 2]
+    edges = [(upper[:, :n], upper[:, 4 * n:8 * n]), (upper[:, -n:], upper[:, -8 * n:-4 * n]), (grey[:n], grey[4 * n:8 * n])]
+    wrong = ["frame"] if max(abs(np.median(a) - np.median(b)) for a, b in edges) > 20 else []
+    at = int(h * 0.86)
+    low, on = grey[at:], shirt[at:] > 0
+    if on.any() and ((low > low[on].mean() + 90) & on).mean() > 4e-4:
+        wrong.append("marks on the shirt")
+    return wrong
+
+
 def look(path):
     """One original: picture, mask layers and what is wrong with it."""
     im = Image.open(path).convert("RGB")
     rgb = np.asarray(im)
     m, collar, shoulder = masks.shirt_mask(rgb)
-    wrong = []
+    wrong = faults(rgb, m)
     if not 0.12 <= m.mean() <= 0.40:
         wrong.append(f"shirt {m.mean():.0%}")
     if collar.sum() < rgb.shape[0] * rgb.shape[1] * 0.0015:
         wrong.append("no collar")
     return im, (m, collar, shoulder), wrong
+
+
+def check(args, men, orig, _out):
+    """Lists the pictures with something wrong, to look at and reject. Not while a run is going: it may be using the file."""
+    seen = bad = 0
+    for m in men:
+        prime = None
+        for a in sorted(cast.STAGES, key=lambda s: s != 28):
+            p = f"{orig}/{m['id']}.a{a}.png"
+            if os.path.exists(p):
+                seen += 1
+                im, _, wrong = look(p)
+                tone = tone_of(np.asarray(im))
+                if a == 28:
+                    prime = tone
+                elif None not in (tone, prime) and abs(tone - prime) > 1:
+                    wrong.append(f"skin tone {tone}, at 28 it is {prime}")
+                if wrong:
+                    bad += 1
+                    print(f"{m['id'][4:].lstrip('0')}:{a}  {', '.join(wrong)}", flush=True)
+    print(f"{bad} of {seen} pictures")
 
 
 def write_head(fits, out, man):
@@ -57,7 +93,9 @@ def write_head(fits, out, man):
 
 
 def export(args, men, orig, out):
-    faces = f"{out}/faces"
+    faces, heads = f"{out}/faces", f"{out}/heads"
+    fits = os.path.join(os.path.dirname(orig), "heads", "fits")  # make-pool.py heads
+    with_head = set()
     os.makedirs(faces, exist_ok=True)
     index = {}
     held, off = [], []
@@ -82,16 +120,21 @@ def export(args, men, orig, out):
             continue
         if abs(tone - m["wanted_tone"]) > 1:
             off.append(f"{m['id']}: cast as {m['wanted_tone']}, measured {tone}")
+        if write_head({a: f"{fits}/{m['id']}.a{a}" for a in cast.STAGES if os.path.exists(f"{fits}/{m['id']}.a{a}.head.png")}, heads, m["id"]):
+            with_head.add(m["id"])
         index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES)}
     # the index says what ships: anything else left in the folder is from an older cast
     for name in os.listdir(faces):
         if name.split(".")[0] not in index:
             os.remove(f"{faces}/{name}")
+    for name in os.listdir(heads) if os.path.isdir(heads) else []:
+        if name.split(".")[0] not in with_head:
+            os.remove(f"{heads}/{name}")
     with open(f"{out}/faces.json.tmp", "w", encoding="utf-8") as f:
         json.dump({"version": 1, "faces": index}, f, separators=(",", ":"))
     shutil.move(f"{out}/faces.json.tmp", f"{out}/faces.json")
     size = sum(e.stat().st_size for e in os.scandir(faces))
-    print(f"{len(index)} men exported, {size / 1e6:.1f} MB ({size / max(1, len(index)) / 1024:.0f} KB a man); held back by the mask check: {len(held)}")
+    print(f"{len(index)} men exported, {size / 1e6:.1f} MB ({size / max(1, len(index)) / 1024:.0f} KB a man); held back by the checks: {len(held)}; {len(with_head)} with a 3D head")
     for line in held:
         print("  " + line)
     if off:

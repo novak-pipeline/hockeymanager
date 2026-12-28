@@ -449,10 +449,15 @@ real person, and none is claimed. Missing traits: chosen by id, the same man for
 
 ## The pilot's result and what the game does now (2026-12-27)
 
-**Shape: Google GNM, small reader, no 729 points.** A man's portrait and side view are read by the 468-point reader, GNM's
-identity is fitted to them (about 3 s), and its difference from GNM's own mean head is laid on ours by our own script. It gave a more
-natural shape than bending to the points alone; its 729-point reader gave nothing extra and was dropped. The scripts still live
-in `K:/facegen-lab/gnm` and must move to `scripts/faces/` before a pool is made with them. The bought head never went into any model.
+**Shape: Google GNM.** GNM's small reader finds 729 points on a man's portrait and side view (`read_gnm.py`), GNM's identity is fitted
+to them, and its difference from GNM's own mean head is laid on ours by our own arithmetic (`shape.py`). That gave a more natural shape
+than bending our head straight to the points. MediaPipe's 468 points (`landmarks.py`) place his colouring. `gnm_marks.json` says which of
+GNM's points each hand-set mark is. The bought head never went into any model. The scripts moved here on 2026-12-28 and
+give the approved pilot heads again to the last bit (three of the eight compared).
+
+**The order for the pool**: `make-pool.py run`, `check` (and `reject`, never while a run is going), `fronts --views side`, `heads`, `export`, then a build.
+`heads` needs no graphics card, about 35 s a man at low priority on a busy PC. A smile in a portrait leaves dark folds on the 3D
+face; the pool's prompts keep mouths at rest.
 
 **Before anything made with GNM ships** (its `LICENSE` read 2026-12-27; not legal advice):
 - The model and code are Apache-2.0. Put the full licence text and a line such as "Head shapes made with GNM (Google), Apache License 2.0,
@@ -460,9 +465,9 @@ in `K:/facegen-lab/gnm` and must move to `scripts/faces/` before a pool is made 
 - The same file also holds an MIT notice (Copyright (c) 2022 Salvador Medina) for the tongue meshes. We use no tongue, but
   take the whole file over and the question never comes up.
 - No Google name or mark in the store text beyond that credit. `scripts/release/notices.mjs` lists npm packages only, so this
-  entry has to be added by hand. **Not done yet.**
-- The 3D heads are measured on the bought head, so they ship **sealed** like the skater. **Not done yet**: `heads/` is plain, and
-  `check-package.mjs` fails a package that has it, which is the guard until then. `pack.py export` does not write heads yet either.
+  entry is written there by hand, with GNM's whole licence file from `scripts/release/licences/`. **Done 2026-12-28.**
+- The 3D heads are measured on the bought head, so they ship **sealed** like the skater (done 2026-12-28): `sealHeads.ts` makes
+  one `<id>.head` a man in every build, `facesArt.ts` opens only the ones it needs, and `check-package.mjs` fails a package with a loose or open one.
 
 **Hair** (`src/render3d/manHair.ts`): six kinds (shaved, buzz, short, curly, medium, long) in thin layers grown from the man's own
 scalp, picked by his portrait's hair, with the hairline measured on the portrait. Mouths are at rest in every new prompt.
@@ -507,6 +512,11 @@ the news or the feed, a Hall of Famer or long career. If both are fixed they sta
 
 **Not good enough yet across the NHL.** Most pairs that stay are men who are both fixed (page opened, or changed once already). In some, one could
 still change by the rule and did not; the likely reason, not checked, is that no face near his tone was free of men who matter.
+
+**Changed 2026-12-28, 18 seasons not measured yet:** three faces in five are kept for men who matter (`forTheMany`, pools of 400 and more).
+Far-off men who may still rise share the others; men with next to no chance may share any. The day a man first matters (the NHL, or
+drafted or on a farm club with a real chance of it) he gets a kept face, if he wore a shared one. That is his one change.
+`faceMemory.mattered` remembers it, so the day comes once. The table above is the version before.
 
 The hair (`manHair.ts`) is drawn only in the scenes after a game, so a game pays nothing for it. `hair-cost.mjs` measures those scenes:
 on an RTX 5090, 0.3 to 0.7 ms of graphics a frame (median of three scenes, busy PC). Men in helmets have since been given only the hair that
