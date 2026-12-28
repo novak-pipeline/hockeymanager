@@ -106,3 +106,22 @@ describe('a man turning round his puck', () => {
     expect(m.x).toBeCloseTo(0, 6)
   })
 })
+
+describe('and it takes no speed off him', () => {
+  const run = (go?: { vx: number; vz: number }): { back: number; side: number } => {
+    const back = newOff(), side = newOff()
+    let b = 0, s = 0
+    for (let i = 0; i < 60; i++) {
+      offStep(back, 0, -2, 1 / 60, go)
+      offStep(side, 2, 0, 1 / 60, go)
+      b = Math.max(b, Math.abs(back.vz)); s = Math.max(s, Math.abs(side.vx))
+    }
+    return { back: b, side: s }
+  }
+  it('drifts back from the puck slowly while he skates, and to the side of it as fast as before', () => {
+    const on = run({ vx: 0, vz: 15 })
+    expect(on.back).toBeLessThanOrEqual(CARRY_OFF.alongFtS + 1e-6)
+    expect(on.side).toBeGreaterThan(1.8)
+    expect(run({ vx: 0, vz: 0.2 }).back).toBeGreaterThan(1.8)
+  })
+})

@@ -72,8 +72,10 @@ export function backStep(m: Back, over: number | null, room: number, hard: numbe
  * Both stands together, on the ice: how far he is drawn off the engine's spot, and how fast that may change. They are measured from the way he
  * faces, so a man turning with two feet of them was swung round his puck at 6 ft/s and more, on top of his own speed (seed 12, 934.6, p0: the
  * engine 7 to 15 ft/s, drawn 1 to 15). `ftS` is the most the drawing adds to his speed or takes off it, and `ftS2` how fast that comes on.
+ * Along the way he is going it is `alongFtS` (from `fullV` ft/s up): there it is speed itself, and 2 ft/s off a man easing up and on again
+ * as he goes was seen as a stop and a start the engine never asked for.
  */
-export const CARRY_OFF = { ftS: 2, ftS2: 8 }
+export const CARRY_OFF = { ftS: 2, ftS2: 8, alongFtS: 0.7, fullV: 4 }
 export interface Off { x: number; z: number; vx: number; vz: number }
 export const newOff = (): Off => ({ x: 0, z: 0, vx: 0, vz: 0 })
 /** He stands in a man or the boards there: his offset is cut to the `room` ft there is along it, as fast as `mustS` allows. */
@@ -87,11 +89,19 @@ export function offRoom(m: Off, room: number, dt: number): Off {
   else if (out > 0) { m.vx -= nx * out; m.vz -= nz * out }
   return m
 }
-/** One step toward (wx, wz). */
-export function offStep(m: Off, wx: number, wz: number, dt: number): Off {
+/** One step toward (wx, wz). `go`: how the engine has him going (ft/s), if known. */
+export function offStep(m: Off, wx: number, wz: number, dt: number, go?: { vx: number; vz: number }): Off {
   if (dt <= 0) return m
   const gx = wx - m.x, gz = wz - m.z, gap = Math.hypot(gx, gz), v = gap > 1e-6 ? Math.min(CARRY_OFF.ftS, Math.sqrt(2 * CARRY_OFF.ftS2 * gap), gap / dt) / gap : 0
-  const ax = gx * v - m.vx, az = gz * v - m.vz, a = Math.hypot(ax, az), k = a > CARRY_OFF.ftS2 * dt ? (CARRY_OFF.ftS2 * dt) / a : 1
+  let tvx = gx * v, tvz = gz * v
+  const sp = go ? Math.hypot(go.vx, go.vz) : 0
+  if (go && sp > 0.5) {
+    const ux = go.vx / sp, uz = go.vz / sp, w = tvx * ux + tvz * uz
+    const most = CARRY_OFF.ftS + (CARRY_OFF.alongFtS - CARRY_OFF.ftS) * Math.min(1, sp / CARRY_OFF.fullV), over = w - Math.max(-most, Math.min(most, w))
+    tvx -= ux * over
+    tvz -= uz * over
+  }
+  const ax = tvx - m.vx, az = tvz - m.vz, a = Math.hypot(ax, az), k = a > CARRY_OFF.ftS2 * dt ? (CARRY_OFF.ftS2 * dt) / a : 1
   m.vx += ax * k
   m.vz += az * k
   m.x += m.vx * dt

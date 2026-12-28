@@ -413,7 +413,7 @@ if (q.get('armswing') === '1') r.armSwing = true
 if (q.get('hands') === '0') r.carryHands = false
 if (q.get('stand') === '0') r.carryBack = false
 if (q.has('back')) { const [v, a, m] = q.get('back')!.split(',').map(Number); CARRY_BACK.ftS = v!; if (a) CARRY_BACK.ftS2 = a; if (m) CARRY_BACK.midS = m } // (?back=<ft/s>[,<ft/s2>,<s>]: how he drifts back from it)
-if (q.has('off')) { const [v, a] = q.get('off')!.split(',').map(Number); CARRY_OFF.ftS = v!; if (a) CARRY_OFF.ftS2 = a } // (?off=<ft/s>[,<ft/s2>]: how fast the whole offset may move)
+if (q.has('off')) { const [v, a, w] = q.get('off')!.split(',').map(Number); CARRY_OFF.ftS = v!; if (a) CARRY_OFF.ftS2 = a; if (w) CARRY_OFF.alongFtS = w } // (?off=<ft/s>[,<ft/s2>[,<ft/s along his way>]]: how fast the whole offset may move)
 if (q.get('aside') === '0') r.carrySide = false // (?aside=<ft>[,<most>]: he stands to the side of the puck he carries)
 else if (q.has('aside')) { r.carrySide = true; const [ft, most] = q.get('aside')!.split(',').map(Number); CARRY_ASIDE.ft = ft!; if (most) CARRY_ASIDE.maxFt = most }
 if (q.get('sway') === '0') r.puckCurve = false

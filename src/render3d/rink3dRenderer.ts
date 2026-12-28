@@ -250,7 +250,7 @@ import { FOUL_STICKS, foulPose } from './foulStick'
 import { bareHands, fingers, handShapes } from './officialHands'
 import { lyingGear, lyingGlove } from './fightGear'
 import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
-import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
+import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingFrom, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -1511,7 +1511,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (over > 0) { wx -= bx * over; wz -= bz * over }
       offRoom(m, this.roomAt(pose, s, bx, bz, tx, tz, [0], CARRY_STAND.hardFt, CARRY_STAND.wallHardFt), dt)
     }
-    return offStep(m, wx, wz, dt)
+    return offStep(m, wx, wz, dt, (id ?? pose.playerId) ? this.aheadMen.get((id ?? pose.playerId) as string) : undefined)
   }
   private carryStand(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): number {
     const m = this.standBack.get(pose) ?? newBack()
@@ -1987,9 +1987,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const T = this.meetTimes(h, id)
       const w = meetShare(t - h.t, T.in, T.out)
       if (w <= 0) continue
-      // (on his way in he keeps his own stride, only shifted: drawn towards a fixed place he had his own way to it on top of the shift.
-      // Once they have met he is where they met, and let go from there)
-      const s = t < h.t ? T.off : this.meetOff(h, id, { x: tx, z: tz })
+      // (he keeps his own stride all the way, in and out, only shifted: held on the place itself he stood still for a moment
+      // and was thrown after the play, 30 to 16 to 25 ft/s on a brush the engine skated through)
+      const s = T.off
       // (two hits close together: whichever is nearer its contact has him, all of him at the contact itself)
       const k = w / (1.0001 - w)
       sum += k; none *= 1 - w
@@ -2037,7 +2037,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return (all[id] = {
       off,
       in: meetTime((d) => at(h.t - d), () => off, h.by === id ? MEET.pullFt : Infinity),
-      out: meetTime((d) => at(h.t + d), (p) => this.meetOff(h, id, p), Infinity),
+      out: meetTime((d) => at(h.t + d), () => off, MEET.outFt),
     })
   }
 
@@ -2227,7 +2227,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const id = pose.playerId as string | null
     if (!c || id === null || pose.official || pose.rig.goalie || pose.mode !== 'play' || this.foRoles.get(id) !== 'wing') return null
     const w = wingHold(c, id, this.clockPos) * (this.clockPos < c.t ? 1 - smoothstep01(3, 7, Math.hypot(pose.vx, pose.vz)) : 1)
-    return w > 0.001 ? { set: wingSet(c, id, x, z, this.clockPos, pose.rig.rightHanded), w } : null
+    if (w <= 0.001) return null
+    const at = this.wingLine(c, id, x, z)
+    return { set: wingSet(c, id, at.x, at.z, this.clockPos, pose.rig.rightHanded), w }
+  }
+
+  /** The place his set is counted from (wingFrom): (x, z) now, the place he left it from after. */
+  private wingLine(c: FaceoffCue, id: string, x: number, z: number): { x: number; z: number } {
+    return wingFrom(c, id, this.clockPos, (t) => {
+      if (t >= this.clockPos) return { x, z }
+      const s = this.timeline?.sampleAt(t), h = s?.homeIds?.indexOf(id as PlayerId) ?? -1
+      const q = h >= 0 ? s?.home[h] : s?.away[s.awayIds?.indexOf(id as PlayerId) ?? -1]
+      return q ? { x: normXtoWorld(q.x), z: normYtoWorld(q.y) } : { x, z }
+    })
   }
 
   /** The blade's spot for a man in the faceoff stance (world ft): a centre's over the dot, a wing's between him and his man. */
@@ -2269,7 +2281,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (id === c.winner) twist += s * 0.3 * smoothstep01(0.06, 0.3, u)
     }
     if (role === 'wing') {
-      const W = wingSet(c, id, pose.worldX.pos, pose.worldZ.pos, this.clockPos, pose.rig.rightHanded)
+      const at = this.wingLine(c, id, pose.worldX.pos, pose.worldZ.pos)
+      const W = wingSet(c, id, at.x, at.z, this.clockPos, pose.rig.rightHanded)
       const m = pose.rig.rightHanded ? -1 : 1 // (mirrored after, as above)
       return { p: { lean: lean + W.lean, twist, look: 0.3, drop: W.drop, widen: W.widen, flat: true, roll: m * W.roll, head: m * W.head }, w }
     }
@@ -7505,6 +7518,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.injuryOffsets(snap)
     this.fightFrame(absT, snap, simDt, dt === 0) // FIGHT-POSE hook: the pair's frame, before the two men are posed
     // Skaters: rigs are bound to PLAYERS, not timeline slots (see lineChange.ts)
+    this.placeAhead(dt)
     this.syncSide('home', this.homePoses, snap.home, snap.homeIds, dt, simDt, puckWx, puckWz, snap.homeFacing)
     this.syncSide('away', this.awayPoses, snap.away, snap.awayIds, dt, simDt, puckWx, puckWz, snap.awayFacing)
     if (this.pre) this.preDone(snap)
@@ -8851,6 +8865,32 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return { x: v.x * wall, z: v.z * wall }
   }
 
+  /**
+   * How far the play takes him in the next `s` wall seconds (world ft), read off the line. The follow used to aim along his eased speed, a
+   * guess that comes late: every change of speed was drawn up to 1.23 times as big (one or two a second), so a man who eased off by 3 ft/s
+   * was seen to stop and go. Aimed at where he really will be, the spring only ever rounds it off. Null: no line, or a jump in it.
+   */
+  followAhead = true
+  private readonly aheadMen = new Map<string, { x: number; z: number; vx: number; vz: number }>()
+  private aheadClock = -1
+  /** Once a frame, before the men are placed. */
+  private placeAhead(dt: number): void {
+    this.aheadMen.clear()
+    const was = this.aheadClock
+    this.aheadClock = this.clockPos
+    if (!this.followAhead || this.pre || !this.timeline || was < 0 || dt <= 0) return
+    // (as fast as the clock really ran this frame: slowed for a goal, sped up, held)
+    const ran = (this.clockPos - was) / dt, s = springLeadS(PLAYER_FOLLOW_HL, dt) * ran, most = MAX_RENDER_SPEED * s + 0.1
+    if (ran < 0 || ran > 8) return
+    const a = this.timeline.sampleAt(this.clockPos), b = this.timeline.sampleAt(this.clockPos + s)
+    for (const [ids, at, had, from] of [[b?.homeIds, b?.home, a?.homeIds, a?.home], [b?.awayIds, b?.away, a?.awayIds, a?.away]] as const) ids?.forEach((id, i) => {
+      const q = at?.[i], w = from?.[had?.indexOf(id) ?? -1]
+      if (!id || !q || !w) return
+      const x = normXtoWorld(q.x) - normXtoWorld(w.x), z = normYtoWorld(q.y) - normYtoWorld(w.y)
+      if (Math.hypot(x, z) <= most) this.aheadMen.set(id as string, { x, z, vx: s > 0 ? x / s : 0, vz: s > 0 ? z / s : 0 })
+    })
+  }
+
   private updatePose(pose: PlayerPose, wx: number, wz: number, dt: number, simDt: number, puckWx: number, puckWz: number, maxSpeed = MAX_RENDER_SPEED, simFacing?: number, followHL = pose.followHL, turned?: { yaw: number; w: number }): void {
     // the engine's own body facing (agent engine: backward-skating D, pivots) → renderer yaw
     let simAngle = simFacing !== undefined ? Math.atan2(Math.cos(simFacing), Math.sin(simFacing)) : null
@@ -8872,8 +8912,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // boards and a skate to the door keep the plain follow.
       pose.lead = followLeadStep(pose.lead, wx, wz, dt, gameStepDt(dt, this.speed, this.playing), maxSpeed)
       const ls = pose.mode === 'play' && hl <= PLAYER_FOLLOW_HL ? springLeadS(hl, dt) : 0
-      pose.worldX = springStep(pose.worldX, wx + pose.lead.vx * ls, dt, hl)
-      pose.worldZ = springStep(pose.worldZ, wz + pose.lead.vz * ls, dt, hl)
+      // (where he WILL be, off the line itself; his eased speed of the last tenth of a second only where the line has no answer)
+      const on = ls > 0 && pose.playerId ? this.aheadMen.get(pose.playerId as string) : undefined
+      pose.worldX = springStep(pose.worldX, wx + (on ? on.x : pose.lead.vx * ls), dt, hl)
+      pose.worldZ = springStep(pose.worldZ, wz + (on ? on.z : pose.lead.vz * ls), dt, hl)
       // Nothing skates faster than a skater: a jump in the stream becomes a skate.
       // (W3 S8, VT2: a skater's speed in GAME time - at a fast-forwarded stoppage
       // the sim's men cover the ice faster per wall second, and so do their rigs)
@@ -9411,12 +9453,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.coreOwn.set(pose, eased)
     if (eased <= 0) { this.core.drop(rig); this.coreNow.set(pose, 0); return 0 }
     const ask = noAsk()
-    let clip = 0, trunk = 0, set = false
+    let clip = 0, trunk = 0, bend = 0, set = false
     for (const a of pose.layer?.acting() ?? []) {
       const plug = a.w > 0 ? plugFor(a.name) : null
       if (!plug) continue
       if (plug.legs === 'clip') { clip = Math.max(clip, a.w); continue }
       trunk = Math.max(trunk, a.w * (plug.trunk ?? 1))
+      bend = Math.max(bend, plug.bend ?? 0)
       if (plug.legs === 'set') set = true
       if (plug.ask) addAsk(ask, plug.ask(a.t, a.contact, a.args), a.w)
     }
@@ -9429,7 +9472,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, bend, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
