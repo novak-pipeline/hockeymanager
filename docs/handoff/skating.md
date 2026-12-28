@@ -502,5 +502,24 @@ clip-through) step their own fixed clock and draw nothing, so they do not need t
 (finished jerk runs in `jk/` are skipped; the runs before `foreFrom` are in `before-foreFrom/`). It needs the server on 5202 and `zz-jank-nodraw.mjs` copied into
 `scripts/dev/render3d-harness/` (not for git; delete it afterwards).
 
-**NEXT STEP:** 1. read `r18.txt`, put the numbers here. 2. When the graphics card is free: film seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s) and a first stride
-after the boards (seed 64 p20 241 or p27 2332.3), `film16.sh` with those moments; watch at real speed and picture by picture.
+**`foreFrom` did not reach the men it was written for** (seed 64, same numbers with and without it): a man over the boards gets a new record in the core while he already moves, so
+"slower than 2 ft/s" never came. A new record now starts with the quick lean (c386a679). Seed 64 head jerks 14.68, then 14.11; off 14.01.
+
+**All counts on c386a679, everything off to everything on** (`r18.txt`; off of 64 23 601 in `r17c.txt`):
+
+| a minute | off | on |
+|---|---|---|
+| slides, carrier with a man near, 603 / 607 / 608 | 67 / 95 / 83 | 34 / 37 / 45 (before the quick first strides 18 / 34 / 31) |
+| slides, everybody else | 43 / 39 / 43 | 22 / 20 / 20 |
+| lurches, 58:1386 503:2600 31:400 607:1200, 60 and choppy | 35 and 34 | 13 and 15 |
+| jerks, six seeds added up: blade | 62.5 | 63.4 |
+| elbow | 42.0 | 39.4 |
+| hand | 17.7 | 18.1 |
+| head | 75.6 | 75.0 |
+| foot | 3.2 | 3.0 |
+| **knee** | 17.7 | **18.8, up on five of six** |
+
+Clip-through, all pairs added up (%): 503 1.07 to 1.05, 58 1.11 to 0.85, 207 0.95 to 0.88, 605 1.15 to 0.92.
+
+**NEXT STEP:** 1. why the knee jerks go up: `r19.sh` counts them with `foreS` alone (`fo`) and without it (`nf`). 2. When the graphics card is free: film seed 603 p3 1566.8 to
+1569.4 (a man near, five slides in 2.5 s) and a first stride after the boards (seed 64 p20 241 or p27 2332.3), `film16.sh` with those moments; watch at real speed and picture by picture.
