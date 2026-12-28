@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import type { CupNight } from '@engine/story/afterGame'
 import { MatchViewer } from '../MatchViewer'
 import { useClient } from '../hooks/useSim'
+import { withModSkinTones } from '../lib/skinTones'
 import { useUiStore } from './store'
 
 export function CupNightHost(props: { suppressed: boolean; onLive?: (live: boolean) => void; theme: CSSProperties | undefined; onDone: (mail?: string) => void }): JSX.Element | null {
@@ -15,8 +16,11 @@ export function CupNightHost(props: { suppressed: boolean; onLive?: (live: boole
   useEffect(() => {
     if (props.suppressed) return
     let live = true
-    void client.getCupNight().then((r) => {
-      if (live && r.type === 'cupNight') setNight(r.night && !seen.current.has(r.night.season) ? r.night : null)
+    void client.getCupNight().then(async (r) => {
+      if (r.type !== 'cupNight') return
+      // (a mod's own skin tones, hair and beards, as in a game he watches)
+      const next = r.night && !seen.current.has(r.night.season) ? { ...r.night, game: await withModSkinTones(r.night.game) } : null
+      if (live) setNight(next)
     }).catch(() => { /* nothing to show */ })
     return () => { live = false }
   }, [client, version, props.suppressed])

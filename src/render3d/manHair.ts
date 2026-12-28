@@ -85,15 +85,19 @@ export function hairBelow(g: THREE.BufferGeometry, top: number): THREE.BufferGeo
 export interface HairUniforms { uHair: { value: THREE.Color }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: THREE.Vector4 }; uTop: { value: number }; uCrown: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null } }
 
 /** The words of a mod's looks.json as colours (sRGB). */
-export const HAIR_HEX: Record<HairColour, number> = { black: 0x17110d, 'dark brown': 0x2a1a10, brown: 0x4a311c, 'light brown': 0x73532f, blond: 0xab8357, red: 0x70422a, grey: 0x86827b }
+export const HAIR_HEX: Record<HairColour, number> = { black: 0x17110d, 'dark brown': 0x2a1a10, brown: 0x4a311c, 'light brown': 0x704d31, blond: 0xab8357, red: 0x70422a, grey: 0x86827b }
 /** How much hair his jaw, chin and lip carry (0 to 1), and how long it is (1 = a beard of some weeks). */
 export type BeardCut = readonly [jaw: number, chin: number, lip: number, long: number]
 export const BEARD_CUTS: Record<Beard, BeardCut> = { none: [0, 0, 0, 1], stubble: [0.36, 0.4, 0.4, 0.35], moustache: [0, 0, 0.95, 1], goatee: [0, 0.92, 0.88, 1.1], short: [0.82, 0.88, 0.85, 0.9], full: [1, 1, 1, 1.9] }
 
 /** How much beard grows at a place of his head at rest; `k` = a BeardCut. The hair in layers and the shade on his skin (wholeSkater.ts) both ask it. */
-export const BEARD_GLSL = `float beardHere(vec3 p, vec4 k) {
+export const BEARD_GLSL = `// (a fair man's beard is darker and redder than the hair on his head: in one colour with it, it looks painted on)
+vec3 beardColour(vec3 hair) { return hair * mix(vec3(1.0), vec3(0.74, 0.55, 0.62), smoothstep(0.05, 0.2, hair.g) * smoothstep(1.15, 1.6, hair.r / max(hair.b, 0.01))); }
+float beardHere(vec3 p, vec4 k) {
   float a = abs(p.x), top = mix(5.53, 5.76, smoothstep(0.235, 0.03, p.z));
-  float jaw = smoothstep(top + 0.035, top - 0.045, p.y) * smoothstep(5.36, 5.42, p.y) * smoothstep(-0.05, 0.0, p.z) * mix(k.x, k.y, smoothstep(0.14, 0.1, a) * smoothstep(0.1, 0.16, p.z));
+  // (no two cheeks grow to one line: the edge wanders and thins out over a finger's breadth)
+  float stray = sin(p.x * 61.0 + p.z * 37.0) * sin(p.y * 83.0 + p.x * 29.0) + 0.6 * sin(p.x * 143.0 - p.z * 97.0) * sin(p.y * 171.0 + p.z * 53.0);
+  float jaw = smoothstep(top + 0.045, top - 0.06, p.y + 0.011 * stray) * smoothstep(5.36, 5.42, p.y) * smoothstep(-0.05, 0.0, p.z) * mix(k.x, k.y, smoothstep(0.14, 0.1, a) * smoothstep(0.1, 0.16, p.z));
   // (from under the nose out and a little down past the corners of the mouth, thinner in the groove and running out to nothing)
   float up = 5.648 - 2.3 * a * a, low = 5.59 - 2.2 * a * a;
   float lip = smoothstep(low - 0.008, low + 0.012, p.y) * smoothstep(up + 0.01, up - 0.022, p.y) * smoothstep(0.158, 0.085, a) * mix(0.55, 1.0, smoothstep(0.0, 0.018, a)) * smoothstep(0.19, 0.25, p.z) * k.z;
@@ -199,9 +203,9 @@ ${BEARD_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
     float lock_ = mix(soft3(vSkin * vec3(110.0, 30.0, 14.0)), turn, uCurl.x); gloss = 0.04 + mix(0.7, 1.5, smoothstep(0.01, 0.15, uHair.g)) * lock_ * lock_ * (0.4 + 0.6 * one);
     diffuseColor.rgb = max(uHair, vec3(0.011, 0.0095, 0.008)) * (0.42 + 0.75 * vShell.x) * (0.45 + 1.1 * mix(clump, lock_, 0.5)) * (0.85 + 0.3 * one) * mix(1.0, 0.65 + 0.6 * turn, uCurl.x);
     // (a beard is close to the skin: its roots do not go black, or it is a mask of dots)
-    if (beard) diffuseColor.rgb = mix(uHair, vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
+    if (beard) diffuseColor.rgb = mix(beardColour(uHair), vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
   }`).replace('#include <lights_fragment_begin>', '// (hair in layers would shine like one sheet of plastic)\nmaterial.specularColor *= gloss; material.specularF90 = 0.2;\n#include <lights_fragment_begin>')
   }
-  m.customProgramCacheKey = () => 'man-hair-v5'
+  m.customProgramCacheKey = () => 'man-hair-v6'
   return m
 }

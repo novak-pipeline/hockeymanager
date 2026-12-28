@@ -154,7 +154,7 @@ def age_prompt(m, stage, seen=None):
     deep = DEEP_WORDS.get(seen)
     if stage == 20 and deep:  # (youth came out as light skin)
         text = text.replace("This same man as", f"This same man, with the same {deep} skin, as").replace("a leaner, fresher face, smooth young skin, no lines", "a leaner face without lines")
-        if seen > 3:  # (an olive man came out orange)
+        if seen > 4:  # (an olive man came out orange with this sentence)
             stays += f" His face, ears and neck are plainly {deep}, exposed so that the skin keeps its full depth of colour, not pale and not washed out by the light."
     return text + stays
 

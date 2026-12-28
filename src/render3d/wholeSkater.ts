@@ -177,10 +177,14 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     // his skin is as it was made for tone 3; the others are that picture darker or lighter
     vec3 tone = uSkin / vec3(${asMade.r.toFixed(4)}, ${asMade.g.toFixed(4)}, ${asMade.b.toFixed(4)});
     tone = pow(tone, mix(vec3(1.0), vec3(0.6), step(1.0, tone)));
+    // (the picture is of a fair man: his flush, made darker, is brick red. The darker the skin, the more it keeps only that picture's light and shade)
+    float deep = smoothstep(0.75, 0.25, dot(tone, vec3(0.333))) * k.b * 0.8;
+    float shade_ = dot(c, vec3(0.3, 0.5, 0.2)) / dot(vec3(${asMade.r.toFixed(4)}, ${asMade.g.toFixed(4)}, ${asMade.b.toFixed(4)}), vec3(0.3, 0.5, 0.2));
     // (the whites of his eyes are nobody's skin)
     float eye = step(vMapUv.y, 0.56) * step(0.5, vMapUv.y);
     skin = k.b * (1.0 - eye) * step(vMapUv.x, 0.5) * step(0.5, vMapUv.y);
-    diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));${FACE_FRAG.colour}
+    diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));
+    diffuseColor.rgb = mix(diffuseColor.rgb, uSkin * vec3(0.94, 1.03, 1.05) * shade_, deep * (1.0 - eye) * step(k.r + k.g, 0.5));${FACE_FRAG.colour}
     // what a mod's words say of a real man, on the general head: his beard as shade on the skin (close up single hairs), and his hair at the neck and before the ear, where his helmet ends
     if (uManOn < 0.5 && skin > 0.3 && vRest.y > 5.3 && vRest.y < 5.9) {
       vec3 p = vRest;
@@ -189,7 +193,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
       if (grows > 0.01) {
         vec2 h = p.xy * vec2(330.0, 210.0) + p.z * 260.0;
         float one = mix(grain(h), 0.5, smoothstep(0.35, 1.2, max(length(dFdx(h)), length(dFdy(h)))));
-        diffuseColor.rgb = mix(diffuseColor.rgb, uLookHair * vec3(0.85, 0.68, 0.78) * (0.4 + 0.7 * one), clamp(grows * (0.55 + 0.6 * one), 0.0, 0.93));
+        diffuseColor.rgb = mix(diffuseColor.rgb, beardColour(uLookHair) * (0.4 + 0.7 * one), clamp(grows * (0.55 + 0.6 * one), 0.0, 0.93 - 0.2 * smoothstep(0.05, 0.2, uLookHair.g)));
         skin *= 1.0 - 0.85 * grows;
       }
     }
@@ -252,7 +256,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   if (skin > 0.3) {
     vec3 lit_ = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.02));
     float l = dot(lit_, vec3(0.333)), turn_ = smoothstep(0.0, 0.12, l) * smoothstep(0.75, 0.2, l);
-    reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.16, 0.95, 0.9), turn_ * skin);
+    reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.16, 0.95, 0.9), turn_ * skin * smoothstep(0.02, 0.25, diffuseColor.g));
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.05, 0.985, 0.965), skin);
   }
   if (shell) {
@@ -264,7 +268,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v15'
+  m.customProgramCacheKey = () => 'whole-gear-v16'
   return m
 }
 
