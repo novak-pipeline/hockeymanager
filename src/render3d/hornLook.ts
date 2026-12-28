@@ -101,6 +101,8 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
   const mouth = NETS[1].x
   const netted = Math.abs(pz) < NET_HALF_W + 0.5 && (Math.abs(px) > mouth && Math.abs(px) < mouth + NET_DEPTH || (won?.scorer !== undefined && Math.abs(px) > mouth - 25))
   if (netted && won?.scorer && Math.abs(px) < mouth + 1) pvx = puckEnd * Math.max(25, pvx * puckEnd)
+  // (a high one falls: it was on the ice in the next picture)
+  let [up, pvy] = [Math.max(0, Math.min(netted ? 3.7 : 9, last.puckZ ?? 0)), 0]
 
   const snap = (t = 0): PosSnapshot => {
     // (their goalie comes out to them)
@@ -110,7 +112,7 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
     const pick = (side: 'home' | 'away'): Man[] => men.filter((m) => m.side === side)
     const { focus: _focus, homeJobs: _h, awayJobs: _a, ...rest } = last
     return {
-      ...rest, carrier: null, puck: toNorm(px, pz), puckZ: 0,
+      ...rest, carrier: null, puck: toNorm(px, pz), puckZ: up,
       ...(won && !hero ? (won.side === 'home' ? { homeGoalie: met } : { awayGoalie: met }) : {}),
       home: pick('home').map((m) => toNorm(m.x, m.z)), away: pick('away').map((m) => toNorm(m.x, m.z)),
       ...(last.homeFacing ? { homeFacing: pick('home').map((m) => m.face) } : {}),
@@ -176,6 +178,8 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
       m.x = at.x
       m.z = at.z
     }
+    pvy -= 32 * STEP
+    up = Math.max(0, up + pvy * STEP)
     const k = Math.exp(-STEP / 1.4)
     pvx *= k
     pvz *= k
@@ -213,7 +217,7 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
     const [a, b, f] = [film[i]!, film[i + 1]!, k - i]
     const [hf, af] = [turn(a.homeFacing, b.homeFacing, f), turn(a.awayFacing, b.awayFacing, f)]
     return {
-      ...a, puck: mix(a.puck, b.puck, f), homeGoalie: mix(a.homeGoalie, b.homeGoalie, f), awayGoalie: mix(a.awayGoalie, b.awayGoalie, f), home: a.home.map((p, j) => mix(p, b.home[j]!, f)), away: a.away.map((p, j) => mix(p, b.away[j]!, f)),
+      ...a, puck: mix(a.puck, b.puck, f), puckZ: a.puckZ! + (b.puckZ! - a.puckZ!) * f, homeGoalie: mix(a.homeGoalie, b.homeGoalie, f), awayGoalie: mix(a.awayGoalie, b.awayGoalie, f), home: a.home.map((p, j) => mix(p, b.home[j]!, f)), away: a.away.map((p, j) => mix(p, b.away[j]!, f)),
       ...(hf ? { homeFacing: hf } : {}), ...(af ? { awayFacing: af } : {}),
     }
   }
