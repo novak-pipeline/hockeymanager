@@ -117,9 +117,9 @@ PILOT = [
 ]
 
 
-def negative(m):
+def negative(m, age=28):
     """What must not show: for nearly everyone that includes any scar at all."""
-    return NEG + ", open mouth, teeth, smile, smirk, grin" + ("" if m["scarred"] else ", scar, scars, broken nose")  # (the 3D head has closed lips)
+    return NEG + ", open mouth, teeth, smile, smirk, grin" + ("" if m["scarred"] else ", scar, scars, broken nose") + (", grey hair, white hair, grey beard, old man, middle-aged, deep wrinkles" if age == 36 else "")  # (the 3D head has closed lips)
 
 
 def master_prompt(m):
@@ -136,8 +136,8 @@ KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye col
 
 
 def age_prompt(m, stage):
-    # (told only to keep it, the model made a dark man light at 20 and at 55)
-    stays = f" As in the picture he has {TONE_WORDS[m['wanted_tone']]}, no lighter." if m["wanted_tone"] >= 4 else ""
+    # (told only to keep it, the model made a dark man light at 20 and at 55, or gave him another family)
+    stays = f" He is {m['origin']} and, as in the picture, has {TONE_WORDS[m['wanted_tone']]}, no lighter." if m["wanted_tone"] >= 4 else ""
     return _aged(m, stage) + stays
 
 
@@ -146,9 +146,9 @@ def _aged(m, stage):
         return (f"This same man as a 20-year-old adult university hockey player, eight years younger: a leaner, fresher face, smooth young skin, no lines. {m['colour'].capitalize()} hair, {m['hair']['20']}. "
                 f"{m['fuzz']['20'].capitalize()}. {KEEP}")
     if stage == 36:
-        hair = {"hairline receding at the temples": "with the hairline starting to recede", "hair thinning on top": "a little thinner than before", "going bald on top": "clearly thinning on top",
-                "shaves his head once it thins": "cut very short and receding"}.get(m["fate"], m["hair"]["36"])
-        return (f"This same man eight years older, 36, a veteran hockey player: first lines at the eyes and forehead, slightly rougher skin, he {m['fill']}. {m['colour'].capitalize()} hair, {hair}. "
+        hair = {"hairline receding at the temples": "the hairline a touch higher than before", "hair thinning on top": f"{m['hair']['36']}", "going bald on top": "short, the hairline a little higher than before",
+                "shaves his head once it thins": "cut very short"}.get(m["fate"], m["hair"]["36"])
+        return (f"This same man only a few years later, 35, still an active player in top shape: the same young man's face with the first faint lines beside his eyes. {m['colour'].capitalize()} hair without any grey, {hair}. "
                 f"{m['fuzz']['36'].capitalize()}. {KEEP}")
     if stage == 46:
         return (f"This same man ten years older, 46: deeper lines at the eyes, mouth and forehead, {hair_late(m, 46)}. {m['fuzz']['55'].capitalize()}. {KEEP}")

@@ -294,7 +294,7 @@ def age_job(m, age, source, rec):
     redo = rejects().get(str(m["n"]), {}).get("redo", {}).get(str(age), 0)
     refs = [orig(m, source)] + ([orig(m, 28)] if source != 28 and rec["twice"] else [])
     lead = "Picture 1 and Picture 2 are the same man, at two ages; start from Picture 1. " if len(refs) > 1 else ""
-    return {"prompt": lead + cast.age_prompt(m, age), "negative": cast.negative(m), "refs": refs, "seed": m["seed"] + age + redo * 1000, "steps": rec["edit"], "guided": rec["guided"], "cfg": CFG, "size": rec["size"]}
+    return {"prompt": lead + cast.age_prompt(m, age), "negative": cast.negative(m, age), "refs": refs, "seed": m["seed"] + age + redo * 1000, "steps": rec["edit"], "guided": rec["guided"], "cfg": CFG, "size": rec["size"]}
 
 
 def master_job(m, rec):
