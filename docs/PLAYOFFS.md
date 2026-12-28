@@ -81,10 +81,9 @@ for it. Simmed past or delegated, a hurt man stays out and the head coach's side
 - **Louder buildings**: home-ice edge 0.06 in the playoffs (0.045 in the regular season).
 - **Watched game**: the same goalie run factor through the shared game shell, and a playoff edge on intensity (+0.10, +0.04 a round, +0.10 in an elimination game, +0.05 Game 7,
   capped 0.35) through the existing `intensity` input, which the watched engine reads as hit appetite and a shorter fuse.
-- **Wear over a run** (career): the bracket plays every night where the NHL plays every other, so a 7-game series
-  took the contender's skaters from fatigue 6 to 46 (condition 54%) by Game 7 of round two. Each man who dressed
-  now sheds 4 fatigue on the off-day after a playoff game (a full rest day is 12): wear still builds through a long
-  series, and the break between rounds takes most of it off. Injuries keep their game-count clock.
+- **Wear over a run** (career): each man who dressed sheds 4 fatigue on every day off, in a series or
+  between two: wear still builds through a long series, and the break between rounds takes most of it off. Injuries
+  run on the calendar: every day between two nights comes off them (section 7).
 - Regular season: untouched. Every change is behind `rules === 'playoff'` or an option the regular season never passes.
 
 ### Presentation
@@ -208,8 +207,6 @@ strong because its rosters are spread wider than the real league's.
   shell now also takes the goalie run factor (`goalieRun`) in the playoffs. Its own playoff numbers (goals, hits under
   the intensity edge, overtime share) have not been measured here: that needs the agent engine's scorecard run with
   `rules: 'playoff'`. Reported, not changed.
-- **Real rest days**: the off-day recovery stands in for a calendar with days between games; dates on the calendar
-  still advance one day per game night.
 - **3D dressing beyond the pregame card**: a playoff patch and a white-out crowd colour for the home team are render3d
   work; kept out to stay clear of the animation agent.
 - **Voice**: B5.4 names playoff pressers for voice; the elimination/Cup presser still uses the existing text presser.
@@ -259,3 +256,60 @@ every way of watching, and is skipped with the button, Space or Escape.
 How to look: `?after=series|won|lost[&won=away][&mvp=g]` and `?pregame=banner&titles=3` on the render test page;
 `?after=series|won|lost|night` and `?banner=1` on the broadcast test page. `scripts/dev/render3d-harness/cup-hands.mjs` measures how far
 every palm is from what it holds, the fastest hand or foot, and the nearest two men.
+
+## 7. The nights (28 December 2026)
+
+Every series of a round used to play on the same nights: eight games, then none. Now they take turns.
+
+**What the NHL does.** Counted from the league's public schedule (`api-web.nhle.com/v1/schedule/<date>`, the playoffs of 2023, 2024,
+2025 and 2026; dates and round numbers only):
+
+| | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|
+| first game to last, days | 58 | 66 | 60 | 58 |
+| round 1: days it took, most games in a night | 15, 4 | 16, 4 | 16, 4 | 16, 4 |
+| round 1: series opening on day 1 / 2 / 3 / 4 | 4/4/0/0 | 2/4/2/0 | 2/3/2/1 | 3/4/1/0 |
+| round 2: most games in a night | 3 | 2 | 2 | 2 |
+| round 3: most games in a night | 1 | 1 | 1 | 1 |
+| last game of round 1 to the first of round 2, days | 1 | 0 | 1 | -1 |
+
+In those 344 games no club played two nights running. From one game to the next is two days, and three about a third of the
+time when the series changes rinks. The Final takes a second day off on most of its moves.
+
+**The rules** (`src/engine/league/playoffNights.ts`, pure and seeded from its own stream):
+- A round's nights are set when its pairings are, for all the games it may need, and kept on each series (`gameDays`).
+- Round 1 opens two days after the season's last night, over two or three days. A later round opens one to three days after the
+  round before it ends; no club starts one without two clear days. A round never starts before the one before it is over.
+- At most half the series of a round play on a night: four, two, one. The Final is alone.
+- A club plays every other day, with none, one or two second days off a series (two in the Final), only where the series moves. No back-to-backs.
+- The Cup is won at least six days before the draft, whose date does not move. When a long season leaves too little room, the
+  days off go first, then the staggered start, down to the length the playoffs had before.
+
+**What reads the dates.** The career steps from night to night (`nextNight`), whoever plays. The GM's own next game has its own date
+(`userPlayoffGame`): dashboard, calendar (the next game and those no result can cancel), match-day frame, the series page
+(every date to come, "if needed" from the first that may not be), the gameday piece and the staff meeting (both on the eve), "stop
+before our games", "to our next game". On the other nights Continue names the date and rolls on; the scores go to the Feed, and
+a series that ends is still his mail. Injuries lose every calendar day, games missed are counted by date.
+
+**Old saves.** A round without `gameDays` is finished as it was, all its series together every other night; the next round gets nights.
+
+**Measured** (`PN_RUN=1 PN_LEAGUES=6 PN_SPRINGS=100`, `playoffNights.harness.test.ts`: the same 600 springs of six generated 32-team
+leagues, fatigue and injuries included):
+
+| | before | now |
+|---|---|---|
+| round 1, share of days with 0 / 1 / 2 / 3 / 4 / 5 or more games | 46 / 2 / 3 / 3 / 3 / 42% | 2 / 11 / 18 / 29 / 40 / 0% |
+| round 2, days with 0 / 1 / 2 / 3 / 4 games | 46 / 6 / 7 / 6 / 37% | 6 / 39 / 55 / 0 / 0% |
+| round 3, days with 0 / 1 / 2 games | 46 / 10 / 44% | 14 / 86 / 0% |
+| the Final, days with 0 / 1 game | 45 / 55% | 51 / 49% |
+| from a game of a series to the next | 2 days | 2 days (83%), 3 (17%) |
+| a club's last game to game 1 of its next round | 3 to 9 days | 3 to 14, half of them 3 or 4 |
+| last game of a round to the first of the next | 3 days | 1 (30%), 2 (43%), 3 (27%) |
+| last night of the season to the Cup, days: shortest / median / longest | 46 / 54 / 60 | 47 / 58 / 67 |
+| series won by the higher seed | 60.7% | 60.5% |
+| games won by the home club | 54.5% | 54.4% |
+| series over in 4 / 5 / 6 / 7 | 21 / 29 / 27 / 23% (5.52 games) | 21 / 28 / 28 / 24% (5.54 games) |
+| fatigue of the finalists' regulars before the Final | 25.5 | 21.2 |
+
+The standard error of a winning share here is about half a point, of the average length about 0.01 game each. The rest rate matters: at 6
+a day between series instead of 4 the finalists came in at 17.6 and series grew to 5.57 games, so 4 it is.

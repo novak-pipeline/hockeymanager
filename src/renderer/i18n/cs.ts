@@ -1628,6 +1628,7 @@ export const cs: PartialMessages = {
   'po.ot': 'PR',
   'po.multiOt': '{n}. PR',
   'po.next': 'Další',
+  'po.ifNeeded': 'bude-li třeba',
   'po.memories': 'Jara, na která klub vzpomíná',
   'po.waiting': 'Čeká se na: {round}',
   'po.close': 'Zavřít',

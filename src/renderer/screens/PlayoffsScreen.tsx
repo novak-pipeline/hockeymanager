@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PlayoffBracketView, SeriesView, WorkerResponse } from '../../worker/protocol'
 import { TeamCrest } from '../components/Crest'
 import { Notice, ScreenHeader } from '../components/ui'
+import { fmtDate } from '../components/format'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { useClient, useScreenData } from '../hooks/useSim'
@@ -197,7 +198,7 @@ export function PlayoffsScreen(): JSX.Element {
         ? <TwoSidedBracket layout={layout} data={data} userTeamId={userTeamId} winsNeeded={winsNeeded} openId={openId} onOpen={setOpenId} />
         : <ColumnBracket data={data} userTeamId={userTeamId} winsNeeded={winsNeeded} openId={openId} onOpen={setOpenId} />}
 
-      {opened && <SeriesModal series={opened} roundName={roundName(opened.round)} winsNeeded={winsNeeded} onClose={() => setOpenId(null)} />}
+      {opened && <SeriesModal series={opened} roundName={roundName(opened.round)} onClose={() => setOpenId(null)} />}
     </section>
   )
 }
@@ -225,7 +226,7 @@ function YourSeries(props: { series: SeriesView; roundName: string; meetingDue: 
         <b>{lo.abbr}</b>
         <TeamCrest className="crest" teamId={lo.teamId} abbr={lo.abbr.slice(0, 2)} style={{ width: 24, height: 24, fontSize: 10 }} />
       </span>
-      <span className="muted small" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{series.seriesLine ?? series.statusLabel}</span>
+      <span className="muted small" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{series.seriesLine ?? series.statusLabel}{series.upcoming?.[0] ? ` · ${fmtDate(series.upcoming[0].date)}` : ''}</span>
       <StakesChip label={series.stakesLabel ?? ''} />
       <span style={{ flex: 1 }} />
       <button className="btn" onClick={onOpen}>{t('po.openSeries')}</button>
@@ -422,8 +423,8 @@ function SeriesBox(props: { id: string; slot: Slot; userTeamId: string; winsNeed
 }
 
 /** A series opened from the bracket: every game (score, overtime, who won it) and the story. */
-function SeriesModal(props: { series: SeriesView; roundName: string; winsNeeded: number; onClose: () => void }): JSX.Element {
-  const { series, roundName, winsNeeded, onClose } = props
+function SeriesModal(props: { series: SeriesView; roundName: string; onClose: () => void }): JSX.Element {
+  const { series, roundName, onClose } = props
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
@@ -431,7 +432,6 @@ function SeriesModal(props: { series: SeriesView; roundName: string; winsNeeded:
   }, [onClose])
   const hi = series.highSeed
   const lo = series.lowSeed
-  const maxGames = winsNeeded * 2 - 1
   const lines = series.storylines ?? []
   const leaders = series.leaders ?? []
   return (
@@ -472,9 +472,15 @@ function SeriesModal(props: { series: SeriesView; roundName: string; winsNeeded:
                   </tr>
                 )
               })}
-              {!series.finished && series.games.length < maxGames && (
-                <tr><td className="muted">G{series.games.length + 1}</td><td colSpan={5} className="muted">{t('po.next')}</td></tr>
-              )}
+              {(series.upcoming ?? []).map((g, i) => (
+                <tr key={g.gameNumber} className="muted">
+                  <td>G{g.gameNumber}</td>
+                  <td>{g.awayAbbr}</td>
+                  <td>@</td>
+                  <td>{g.homeAbbr}</td>
+                  <td colSpan={2} className="small">{fmtDate(g.date)}{i === 0 ? ` · ${t('po.next')}` : g.ifNeeded ? ` · ${t('po.ifNeeded')}` : ''}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
           {(lines.length > 0 || leaders.length > 0) && (

@@ -1627,6 +1627,7 @@ export const fr: PartialMessages = {
   'po.ot': 'Prol.',
   'po.multiOt': '{n}e prol.',
   'po.next': 'Suivant',
+  'po.ifNeeded': 'si nécessaire',
   'po.memories': 'Les printemps dont le club se souvient',
   'po.waiting': 'En attente : {round}',
   'po.close': 'Fermer',

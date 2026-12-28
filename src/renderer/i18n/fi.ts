@@ -1628,6 +1628,7 @@ export const fi: PartialMessages = {
   'po.ot': 'JA',
   'po.multiOt': '{n}. JA',
   'po.next': 'Seuraava',
+  'po.ifNeeded': 'tarvittaessa',
   'po.memories': 'Keväät, jotka seura muistaa',
   'po.waiting': 'Odottaa: {round}',
   'po.close': 'Sulje',

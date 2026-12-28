@@ -1081,9 +1081,10 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         // PHASE 0: Continue rolls straight through a quiet league day (nothing
         // for you, no game of yours) to the next thing that matters — the
         // match-day frame, a scene, a real story — like FM's Continue. Bounded,
-        // and never past a hard gate or out of the regular season.
+        // and never past a hard gate or into the summer.
         const nextDec = dash ? routeContinue({ dashboard: dash, screen: 'dashboard', lastRoute: null }) : null
-        if (dash && dash.phase === 'regularSeason' && dash.day > 0 && nextDec?.kind === 'advance' && rollRef.current < 6) {
+        // In the playoffs too, over the nights only other series play, while his club is in it.
+        if (dash && (dash.phase === 'regularSeason' || (dash.phase === 'playoffs' && !dash.playoffSkip)) && dash.day > 0 && nextDec?.kind === 'advance' && rollRef.current < 6) {
           rollRef.current++
           const ms = PACE_MS[readSimSpeed().pace]
           if (ms > 0) setProcessing((p) => (p ? { ...p, dateISO: dash.date } : p))

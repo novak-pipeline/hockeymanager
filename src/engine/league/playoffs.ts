@@ -200,9 +200,9 @@ export function seriesWinsNeeded(state: PlayoffsState): number {
 }
 
 /**
- * The next unplayed game of every unfinished series in the current round —
- * one per series, so all series advance in lockstep (one game per playoff
- * match day). Empty once the champion is decided.
+ * The next unplayed game of every unfinished series in the current round, one
+ * per series. Which night each is played on is playoffNights.ts's business.
+ * Empty once the champion is decided.
  */
 export function pendingGames(state: PlayoffsState): PendingSeriesGame[] {
   const round = state.rounds[state.currentRound - 1]
@@ -274,7 +274,7 @@ export function applyGameResult(
 }
 
 /** 2-2-1-1-1: the higher seed hosts games 1 and 2, then every odd game from 5. */
-function highSeedHosts(gameNumber: number): boolean {
+export function highSeedHosts(gameNumber: number): boolean {
   if (gameNumber <= 2) return true
   if (gameNumber <= 4) return false
   return gameNumber % 2 === 1

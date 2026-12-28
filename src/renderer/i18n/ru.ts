@@ -1628,6 +1628,7 @@ export const ru: PartialMessages = {
   'po.ot': 'ОТ',
   'po.multiOt': '{n}-й ОТ',
   'po.next': 'Следующий',
+  'po.ifNeeded': 'если потребуется',
   'po.memories': 'Вёсны, которые помнит клуб',
   'po.waiting': 'Ждём: {round}',
   'po.close': 'Закрыть',

@@ -15,7 +15,7 @@
  * Determinism: all randomness flows through seeded Rngs derived from the
  * career seed. Wall-clock time only ever appears in save metadata.
  */
-import { DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpell, playoffNightsIn } from '@engine/story/injuryTime'
+import { DAY_TO_DAY_MAX, injurySpell, playoffNightsIn } from '@engine/story/injuryTime'
 import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
@@ -126,7 +126,10 @@ import {
   seriesWinsNeeded,
   isCupFinal,
   conferenceSeeds,
+  highSeedHosts,
+  type PendingSeriesGame,
 } from '@engine/league/playoffs'
+import { certainGames, nextGameDay, nextNight, planRound, playoffGamesBetween } from '@engine/league/playoffNights'
 import { playoffSimOptions, springSeed } from '@engine/league/playoffFeel'
 import {
   emptyPlayoffStatBook,
@@ -11720,22 +11723,33 @@ export class Career {
     return p.injuryStatus ? Math.max(1, p.injuryStatus.gamesRemaining) : 0
   }
 
-  /** Games a club plays in the `span` league days after `from`: what an injury of that length really costs. A playoff
-   *  night (past the last day of the schedule) is a game of its own. */
+  /** Playoff games of a club after day `from`, up to day `to`: the ones it has played by their dates, and one every other
+   *  night for days still to come while it is in it. A club outside the bracket counts nights the same way (its own league's). */
+  private playoffGamesIn(clubId: string, from: number, to: number): number {
+    const start = Math.max(from, this.lastRegularDay())
+    if (to <= start) return 0
+    const all = this.playoffs?.rounds.flatMap((r) => r.series) ?? []
+    const mine = all.filter((s) => (s.highSeedTeamId as string) === clubId || (s.lowSeedTeamId as string) === clubId)
+    if (mine.length === 0) return playoffNightsIn(to - start)
+    const now = Math.max(this.currentDay, ...all.flatMap((s) => s.games.map((g) => g.day ?? 0)))
+    const out = mine.some((s) => s.winnerTeamId && (s.winnerTeamId as string) !== clubId) || !!this.playoffs!.championTeamId
+    return playoffGamesBetween(this.playoffs!, clubId, start, to) + (out ? 0 : playoffNightsIn(to - Math.max(start, now)))
+  }
+
+  /** Games a club plays in the `span` league days after `from`: what an injury of that length really costs, playoff
+   *  games included. */
   private clubGamesIn(teamId: string, from: number, span: number): number {
-    const last = this.lastRegularDay()
     const played = this.data.league.schedule.filter((g) => ((g.homeTeamId as string) === teamId || (g.awayTeamId as string) === teamId) && g.day > from && g.day <= from + span).length
-    return played + playoffNightsIn(from + span - Math.max(from, last))
+    return played + this.playoffGamesIn(teamId, from, from + span)
   }
 
   /** Counts the club games a man misses in the `days` league days after `from`, on his own club's schedule (NHL, AHL
-   *  or a simulated league). Playoff nights count as in `clubGamesIn`. The calendar is built once, on first use. */
+   *  or a simulated league). Playoff games count as in `clubGamesIn`. The calendar is built once, on first use. */
   private gamesMissedIn(): (p: Player, days: number, from: number) => number {
     let calendar: Map<string, number[]> | undefined
     return (p, days, from) => {
       calendar ??= this.devClubDays()
-      const last = this.lastRegularDay()
-      return (calendar.get(p.id as string) ?? []).filter((d) => d > from && d <= from + days).length + playoffNightsIn(from + days - Math.max(from, last))
+      return (calendar.get(p.id as string) ?? []).filter((d) => d > from && d <= from + days).length + this.playoffGamesIn((this.teamOf(p.id) as string | null) ?? '', from, from + days)
     }
   }
 
@@ -12063,9 +12077,10 @@ export class Career {
     if (playoff) {
       const po = this.playoffs
       if (!po || po.championTeamId) return
-      const g = pendingGames(po).find((x) => x.homeTeamId === this.userTeamId || x.awayTeamId === this.userTeamId)
-      if (!g) return
-      gameDay = day + 1
+      // Written on the eve, as in the season: other series may play the nights between.
+      const g = this.userPlayoffGame()
+      if (!g || !this.gameNext()) return
+      gameDay = g.day
       home = g.homeTeamId === this.userTeamId
       oppId = home ? g.awayTeamId : g.homeTeamId
     } else {
@@ -18987,6 +19002,13 @@ export class Career {
     }
   }
 
+  /** The GM's club's next playoff game and the night it is played; null out of the bracket or between rounds. */
+  private userPlayoffGame(): (PendingSeriesGame & { day: number }) | null {
+    const po = this.playoffs
+    const g = po && pendingGames(po).find((x) => x.homeTeamId === this.userTeamId || x.awayTeamId === this.userTeamId)
+    return g ? { ...g, day: nextGameDay(po, g.seriesId, this.currentDay)! } : null
+  }
+
   /** The next day on the calendar has a game of the GM's own club on it. */
   private gameNext(): boolean {
     if (this.phase === 'regularSeason') {
@@ -18995,7 +19017,8 @@ export class Career {
       return next !== undefined && this.userGameDays().has(next)
     }
     if (this.phase !== 'playoffs' || !this.playoffs) return false
-    return pendingGames(this.playoffs).some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
+    const mine = this.userPlayoffGame()
+    return mine !== null && mine.day === nextNight(this.playoffs, this.currentDay)?.day
   }
 
   /**
@@ -19287,6 +19310,7 @@ export class Career {
     this.conformActiveRosters()
     this.resolveExpiredWaivers(this.currentDay + Career.WAIVER_WINDOW_DAYS)
     this.playoffs = seedBracket(this.playoffSeedArgs())
+    this.setRoundNights()
     openPlayoffSpring(this.playoffStatBook, this.year)
     this.tickAdviser(true)
     this.phase = 'playoffs'
@@ -19332,11 +19356,11 @@ export class Career {
 
   /* ── E1: the affiliate's playoff run ── */
 
-  /** Fatigue a man who dressed sheds on the playoff off-day (REST_RECOVERY is 12). */
+  /** Fatigue a man sheds on a day off in the playoffs, in a series or between two (measured: docs/PLAYOFFS.md, section 7). */
   private static readonly PLAYOFF_OFF_DAY_RECOVERY = 4
-  /** Calendar days from one playoff night to the next in a series (every other night), and before a round's game 1. */
-  private static readonly PLAYOFF_GAME_GAP = 2
-  private static readonly PLAYOFF_ROUND_GAP = 3
+  /** The last night of the Final is at least this many days before the draft: the awards come between. */
+  private static readonly DRAFT_CLEAR_DAYS = 6
+  private static readonly PO_NIGHTS_NS = 9422
 
   private static readonly FARM_PO_NS = 9421
   /** Season in which the affiliate's playoff trip was offered (once a year). */
@@ -19454,19 +19478,57 @@ export class Career {
     return ahl.roster.some((r) => (r as string) === (id as string)) ? 1.08 : 1
   }
 
-  /** The night the pending playoff games are played. The NHL's rhythm on the calendar (Max, 2026-12-21: 'all of the
-   *  playoff games on back to back nights'): a series every other night, two clear days before game 1 of a round.
-   *  Every screen that names the next game asks here, so it never says tomorrow for a game two days off. */
-  private nextPlayoffDay(games: ReadonlyArray<{ gameNumber: number }>): number {
-    return this.currentDay + (games.some((g) => g.gameNumber === 1) ? Career.PLAYOFF_ROUND_GAP : Career.PLAYOFF_GAME_GAP)
+  /** Give the round about to start its nights (playoffNights.ts): the series take turns, about half of them a night. */
+  private setRoundNights(): void {
+    const po = this.playoffs
+    if (!po) return
+    const season = this.lastRegularDay()
+    const day = (iso: string): number => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000)
+    const last = new Map<string, number>()
+    for (const g of this.data.league.schedule) for (const t of [g.homeTeamId as string, g.awayTeamId as string]) last.set(t, Math.max(last.get(t) ?? 0, g.day))
+    for (const [t] of last) {
+      const d = this.lastPlayoffGame(t)
+      if (d !== null) last.set(t, d)
+    }
+    planRound(po, {
+      lastNight: po.currentRound === 1 ? season : this.currentDay,
+      lastPlayed: (id) => last.get(id as string) ?? season,
+      latest: day(draftDateISO(this.year + 1)) - day(dayToDateISO(this.year, 0)) - Career.DRAFT_CLEAR_DAYS,
+      seed: deriveSeed(this.seed, this.year, Career.PO_NIGHTS_NS, po.currentRound),
+    })
   }
 
-  /** One playoff "day": every unfinished series in the round plays one game. */
+  /** The day of a club's latest playoff game before `before`; null when it has not played one this spring. */
+  private lastPlayoffGame(clubId: string, before = Infinity): number | null {
+    let d: number | null = null
+    for (const s of this.playoffs?.rounds.flatMap((r) => r.series) ?? []) {
+      if ((s.highSeedTeamId as string) !== clubId && (s.lowSeedTeamId as string) !== clubId) continue
+      for (const g of s.games) if (g.day !== undefined && g.day < before && (d === null || g.day > d)) d = g.day
+    }
+    return d
+  }
+
+  /** What the days off since the last night of hockey are worth to a man's legs, tonight (`day`) included when his club
+   *  is idle. The day after a playoff game was paid the night it was played. */
+  private playoffRest(day: number, played: ReadonlySet<PlayerId>): (p: Player) => number {
+    const paid = new Map<string, number>()
+    return (p) => {
+      const club = (this.teamOf(p.id) as string | null) ?? ''
+      if (!paid.has(club)) paid.set(club, (this.lastPlayoffGame(club, day) ?? -1) + 1)
+      const off = Math.max(0, day - this.currentDay - (played.has(p.id) ? 1 : 0))
+      const after = paid.get(club)!
+      return (off - (after > this.currentDay && after < day + (played.has(p.id) ? 0 : 1) ? 1 : 0)) * Career.PLAYOFF_OFF_DAY_RECOVERY
+    }
+  }
+
+  /** One night of the playoffs: the series whose game falls on it play. */
   private playPlayoffDay(watchUser: boolean): WatchedGame | null | undefined {
     const po = this.playoffs
     if (!po || po.championTeamId) return undefined
-    const games = pendingGames(po)
-    if (games.length === 0) return undefined
+    const night = nextNight(po, this.currentDay)
+    if (!night) return undefined
+    const { day, games } = night
+    const round = po.currentRound
     // A pre-game meeting simmed past: the staff make the calls (their own
     // recommendation on each), never a penalty for leaving it to them.
     if (this.staffMeetingScene !== null) this.autoDelegateStaffMeeting()
@@ -19476,7 +19538,6 @@ export class Career {
     this.prepareTeamsForDay()
     let watched: WatchedGame | null = null
     const played = new Set<PlayerId>()
-    const day = this.nextPlayoffDay(games)
     const beatOutcomes: GameOutcome[] = []
     const decidedTonight: PlayoffSeries[] = []
 
@@ -19610,14 +19671,14 @@ export class Career {
 
     const dayRng = this.rngFor(7005, day)
     const missedIn = this.gamesMissedIn()
-    // (a playoff night is two days after the last one: his absence starts that many nights back, or in the season before)
-    const nights = day - this.lastRegularDay()
-    const since = (days: number): number => (days <= nights * PLAYOFF_NIGHT_DAYS ? day - playoffNightsIn(days) : this.lastRegularDay() - (days - nights * PLAYOFF_NIGHT_DAYS))
-    tickRecovery({ players: this.data.players.values(), playedToday: played, rng: dayRng, days: PLAYOFF_NIGHT_DAYS, gamesMissed: (p, days) => missedIn(p, days, since(days)) })
+    // Every day since the last night of hockey counts, to an injury and to tired legs.
+    this.withTeamIndex(() => tickRecovery({
+      players: this.data.players.values(), playedToday: played, rng: dayRng,
+      days: day - this.currentDay, rest: this.playoffRest(day, played), gamesMissed: (p, days) => missedIn(p, days, day - days),
+    }))
     this.restGoalieMinds(day)
-    // The playoffs play every other night, like the NHL: the day off between
-    // games is a partial rest for the men who dressed (docs/PLAYOFFS.md §3). Wear still builds through a long series; the break between rounds
-    // takes most of it off. Injuries are not touched (a game-count clock).
+    // Nobody plays two nights running: the day after a game is a partial rest for the men who dressed (docs/PLAYOFFS.md §3).
+    // Wear still builds through a long series; the break between rounds takes most of it off.
     for (const pid of played) {
       const p = this.data.players.get(pid)
       if (p) p.fatigue = Math.max(0, p.fatigue - Career.PLAYOFF_OFF_DAY_RECOVERY)
@@ -19625,9 +19686,11 @@ export class Career {
     const userPlayedTonight = games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
     if (!this.playoffSkipping) this.writeLeagueSeriesEnds(decidedTonight, userPlayedTonight, day)
     this.currentDay = day
+    if (po.currentRound !== round) this.setRoundNights()
     // Out of it: last night's scores and where each series stands, one mail a
     // night (held while the GM's own skip runs; that stretch gets one digest).
-    if (!this.playoffSkipping && !games.some((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)) {
+    // Still in it, the other series' nights go to the Feed; a series decided is his mail either way.
+    if (!this.playoffSkipping && !userPlayedTonight) {
       const toWin = seriesWinsNeeded(po)
       const allSeries = po.rounds.flatMap((r) => r.series)
       // City, or the nickname where two clubs share one ("Islanders", not "New York").
@@ -19654,7 +19717,7 @@ export class Career {
       if (night && !po.championTeamId) {
         const headline = stories.length === 1 ? stories[0]!.headline : night.headline
         const lead = stories.map((u) => (stories.length === 1 ? u.body : `${u.headline}. ${u.body}`)).join('\n')
-        this.pushNews('playoffs', headline, lead ? `${lead}\n\n${night.body}` : night.body)
+        this.pushNews('playoffs', headline, lead ? `${lead}\n\n${night.body}` : night.body, stories.length > 0 || this.userOutOfPlayoffs() ? {} : { reach: 'ambient' })
       }
     }
     // The scouts work through the spring: junior and European playoffs are on.
@@ -19682,8 +19745,10 @@ export class Career {
     this.cardsDay(day, beatOutcomes, true)
     this.highlightsDay(day, beatOutcomes, true)
     // The beat covers every playoff game of yours: grades, injuries, gameday.
-    if (beatOutcomes.some((o) => o.homeTeamId === this.userTeamId || o.awayTeamId === this.userTeamId)) {
-      this.runBeatDay(day, beatOutcomes, true)
+    if (userPlayedTonight) this.runBeatDay(day, beatOutcomes, true)
+    else if (!this.userOutOfPlayoffs()) {
+      this.updateDisclosures(day)
+      this.maybeGameday(day, true)
     }
 
     this.settleUserLineup()
@@ -20205,7 +20270,9 @@ export class Career {
   private maybeConvenePlayoffMeeting(): void {
     const po = this.playoffs
     if (!po || po.championTeamId || this.phase !== 'playoffs' || this.staffMeetingScene !== null) return
-    const next = pendingGames(po).find((g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)
+    // On the eve of the game: with other series playing in between, who is fit and who is hurt can still change.
+    if (!this.gameNext()) return
+    const next = this.userPlayoffGame()
     const series = next && po.rounds.flatMap((r) => r.series).find((x) => x.id === next.seriesId)
     if (!next || !series) return
     const facts = this.seriesFacts(series)
@@ -23472,7 +23539,7 @@ export class Career {
     const uid = this.userTeamId as string
     const homeToday = this.phase === 'regularSeason'
       ? this.data.league.schedule.some((g) => g.day === this.currentDay + 1 && (g.homeTeamId as string) === uid && !g.result)
-      : this.phase === 'playoffs'
+      : this.phase === 'playoffs' && this.gameNext()
     return {
       gmName: this.ensureGM().name,
       clubName: this.userTeam.name,
@@ -42553,11 +42620,9 @@ export class Career {
       home = g.homeTeamId === this.userTeamId
       oppId = home ? g.awayTeamId : g.homeTeamId
     } else if (this.phase === 'playoffs' && this.playoffs) {
-      const pending = pendingGames(this.playoffs).find(
-        (x) => x.homeTeamId === this.userTeamId || x.awayTeamId === this.userTeamId
-      )
-      if (!pending) return null
-      day = this.nextPlayoffDay(pendingGames(this.playoffs))
+      const pending = this.userPlayoffGame()
+      if (!pending || !this.gameNext()) return null
+      day = pending.day
       home = pending.homeTeamId === this.userTeamId
       oppId = home ? pending.awayTeamId : pending.homeTeamId
       playoff = true
@@ -43807,16 +43872,14 @@ export class Career {
         ...outdoorField(nextSched, this.currentDay + 2),
       }
     } else if (this.phase === 'playoffs' && this.playoffs) {
-      const pending = pendingGames(this.playoffs).find(
-        (g) => g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId
-      )
+      const pending = this.userPlayoffGame()
       if (pending) {
         const home = pending.homeTeamId === this.userTeamId
         const opp = this.data.teams.get(home ? pending.awayTeamId : pending.homeTeamId)!
         const gi = gameIntensity(this.rivalriesState, this.userTeamId as string, opp.id as string)
         const os = this.standings.get(opp.id)
         const oppCoach = this.getTeamStaff(opp.id as string).headCoach
-        const nextDay = this.nextPlayoffDay(pendingGames(this.playoffs))
+        const nextDay = pending.day
         nextGame = {
           day: nextDay,
           date: dayToDateISO(this.year, nextDay),
@@ -43890,6 +43953,11 @@ export class Career {
     // beat) and never a destination room. Real moments open themselves as
     // scenes when they arrive (beatGates.sceneToOpen); only the hard gates —
     // which genuinely stop the clock — say what they need.
+    const onward = (day: number): string => {
+      const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+      const [, m, d] = dayToDateISO(this.year, day).split('-')
+      return `Continue to ${MONTHS[parseInt(m ?? '1', 10) - 1]} ${parseInt(d ?? '1', 10)}`
+    }
     const continueLabel = (() => {
       // A rival's counter to the GM's own offer holds the calendar in any phase.
       if (counterGate) return 'Continue — answer the counter-offer'
@@ -43914,12 +43982,12 @@ export class Career {
         }
         const next = this.matchDays.find((d) => d > this.currentDay)
         if (next === undefined) return 'Continue to playoffs'
-        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-        const [, m, d] = dayToDateISO(this.year, next).split('-')
-        return `Continue to ${MONTHS[parseInt(m ?? '1', 10) - 1]} ${parseInt(d ?? '1', 10)}`
+        return onward(next)
       }
       if (this.phase === 'playoffs') {
-        return this.userOutOfPlayoffs() ? 'Continue — tonight in the playoffs' : 'Continue — next playoff games'
+        if (this.userOutOfPlayoffs()) return 'Continue — tonight in the playoffs'
+        const night = this.playoffs && nextNight(this.playoffs, this.currentDay)
+        return !night || this.gameNext() ? 'Continue — next playoff games' : onward(night.day)
       }
       // E3: dismissed — nothing moves until he takes a new chair.
       if (this.boardState.firedAtYear !== null) return 'Take a new job to continue'
@@ -57909,13 +57977,15 @@ ${owner}`, {
 
   getCalendarView(): CalendarView {
     const lastMatchDay = this.matchDays[this.matchDays.length - 1] ?? 0
-    // Playoffs begin the day after the regular season ends (same convention as
-    // the career phase machine, which flips to 'playoffs' after the last match day).
+    // The first round opens two days after the last night (playoffNights.ts).
+    const openers = this.phase === 'playoffs' ? (this.playoffs?.rounds[0]?.series ?? []).flatMap((s) => s.games[0]?.day ?? s.gameDays?.[0] ?? []) : []
     const playoffsStartDay = this.phase === 'offseason'
       ? null
-      : this.phase !== 'regularSeason' || lastMatchDay > 0
-        ? lastMatchDay + 1
-        : null
+      : openers.length > 0
+        ? Math.min(...openers)
+        : this.phase !== 'regularSeason' || lastMatchDay > 0
+          ? lastMatchDay + 2
+          : null
     const vs = this.viewSchedule()
     // In the summer the deadline and playoff marks belong to the coming season.
     const upcoming = this.phase === 'offseason'
@@ -58008,15 +58078,17 @@ ${owner}`, {
           })
         }
       }
-      const next = pendingGames(po).find((g) => g.homeTeamId === uid || g.awayTeamId === uid)
-      if (next) {
+      // The games of our series that are sure to be played: the next one, and the ones after it that no result can cancel.
+      const live = this.userPlayoffGame()
+      const ser = live && po.rounds.flatMap((r) => r.series).find((s) => s.id === live.seriesId)
+      for (const next of ser ? certainGames(po, ser, this.currentDay) : []) {
+        const { day } = next
         const home = next.homeTeamId === uid
         const opp = this.data.teams.get(home ? next.awayTeamId : next.homeTeamId)
-        const day = this.nextPlayoffDay(pendingGames(po))
         view.entries.push({
           kind: 'game', dateISO: dayToDateISO(this.year, day), day, gameId: `${next.seriesId}-g${next.gameNumber}`,
           opponentAbbr: opp?.abbreviation ?? '?', opponentName: `${opp?.name ?? '?'} · Game ${next.gameNumber}`, home,
-          result: null, isNext: true,
+          result: null, isNext: next.gameNumber === live!.gameNumber,
         })
       }
       view.entries.sort((a, b) => a.dateISO.localeCompare(b.dateISO))
@@ -60522,6 +60594,18 @@ ${owner}`, {
           }
         }),
         ...(conference ? { conference } : {}),
+        ...(() => {
+          const next = projected ? null : nextGameDay(po, s.id, this.currentDay)
+          if (next === null) return {}
+          const sure = s.games.length + need - Math.max(s.highSeedWins, s.lowSeedWins)
+          return {
+            upcoming: (s.gameDays?.slice(s.games.length) ?? [next]).map((d, i) => {
+              const n = s.games.length + 1 + i
+              const [home, away] = highSeedHosts(n) ? [high, low] : [low, high]
+              return { gameNumber: n, date: dayToDateISO(this.year, i === 0 ? next : d), homeAbbr: home.abbreviation, awayAbbr: away.abbreviation, ...(n > sure ? { ifNeeded: true as const } : {}) }
+            }),
+          }
+        })(),
         ...(projected ? {} : this.seriesStoryView(s)),
       }
     }

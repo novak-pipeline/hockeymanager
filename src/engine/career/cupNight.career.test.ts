@@ -14,6 +14,7 @@ function gameSeven(seed: number, last: boolean): Career {
   const po = inner.playoffs!, s = po.rounds[0]!.series[0]!, other = s.highSeedTeamId === user ? s.lowSeedTeamId : s.highSeedTeamId
   Object.assign(s, { highSeedTeamId: user, lowSeedTeamId: other, highSeedWins: 3, lowSeedWins: 3 })
   s.games = Array.from({ length: 6 }, (_, i) => ({ gameId: `x-g${i + 1}`, gameNumber: i + 1, homeTeamId: [0, 1, 4].includes(i) ? user : other, awayTeamId: [0, 1, 4].includes(i) ? other : user, homeGoals: 2, awayGoals: i % 2, decidedBy: 'regulation', day: 1 })) as unknown as typeof s.games
+  s.gameDays = s.games.concat(s.games[0]!).map(() => 1) // (game seven is the next night's)
   if (last) { po.rounds = [{ ...po.rounds[0]!, series: [s] }] } else po.rounds[0]!.series = po.rounds[0]!.series.filter((x) => x === s || (x.highSeedTeamId !== user && x.lowSeedTeamId !== user))
   return career
 }
