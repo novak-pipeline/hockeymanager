@@ -604,3 +604,8 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Phone: calls on the phone, short and lively (Max: trades unchanged, no extra complexity)
 - [ ] Club legend as adviser; Steam page pictures (due 31 Dec)
 - Next: slot shooting, smoother skating, expansion-club mode, sounds round two, playoff nights, ice time tiring players
+
+- [ ] Small: leaving the home office while its programs are still being built logs "reading 'isReady'" (three's compileAsync polls a material that dispose() has thrown away; compileSeen in src/render3d/office/officeViewer.ts). Seen on a busy PC in 6e05df03 and c946c2fd; the game carries on. Poll the programs ourselves and stop when `gone`.
+- Frame rate, 27 Dec, old (6e05df03) and new (c946c2fd) turn about on a busy PC: 37.5 and 40.7 against 43.9 and 64.4. The Cup round costs nothing measurable; repeat on a quiet PC.
+- [ ] Max 2026-12-27: real players in a mod get the closest match in hair colour, hair length, beard, skin tone (done, skin-tones.json) and build, read from the mod's own pictures into a small list of plain words beside the mod; hand-correctable; never his photo or face shape. After the faces pack.
+- Max 2026-12-27: GitHub stays public for now. Hero art round two: like a Football Manager or NHL game cover, own look. Portraits (2,000) wait for Max's ok tonight.

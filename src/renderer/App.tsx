@@ -671,6 +671,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   }, [])
   /** A text thread is open on the phone: nobody rings over it. */
   const [textsLive, setTextsLive] = useState(false)
+  /** Season Wrapped or Cup night has the whole screen: calls and pressers wait until it closes. */
+  const [wrappedLive, setWrappedLive] = useState(false)
+  const [cupNightLive, setCupNightLive] = useState(false)
   // F6: the save/load manager, opened from the topbar's Save/Load buttons.
   const [savesOpen, setSavesOpen] = useState(false)
   /* The Office (docs/THE-OFFICE.md): a loaded career opens at the desk; the office is one click
@@ -1484,7 +1487,7 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   // Loop audit F4: something already owns the screen — the processing overlay
   // or a live scene's room — so the phone and the presser wait their turn.
   const overlayHold =
-    processing !== null ||
+    processing !== null || wrappedLive || cupNightLive ||
     liveBeatGates(dashboard).some((g) => g.key !== 'scoutDigest' && g.screen === nav.screen)
 
   return (
@@ -1596,8 +1599,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         {/* Season Wrapped: plays the year the draft just closed as an event,
           * and any yearbook page on request. Held while a match is on screen. */}
         {/* The night the Cup was won (or lost), once, when the final was not watched to its end in 3D; then the mail about it. */}
-        <CupNightHost suppressed={!!watched || !!processing} theme={appTheme} onDone={(mail) => navigate('inbox', mail ? { newsId: mail } : undefined)} />
-        <WrappedHost suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
+        <CupNightHost onLive={setCupNightLive} suppressed={!!watched || !!processing} theme={appTheme} onDone={(mail) => navigate('inbox', mail ? { newsId: mail } : undefined)} />
+        <WrappedHost onLive={setWrappedLive} suppressed={!!watched} onOpenYearbook={() => navigate('yearbook')} />
         {savesOpen && (
           <SaveManager
             mode="manage"

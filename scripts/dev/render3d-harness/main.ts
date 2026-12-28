@@ -29,7 +29,9 @@ import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
-import { preloadCrestImages } from '@render2d/clubArt/crestImages'
+import { crestImageReady, preloadCrestImages } from '@render2d/clubArt/crestImages'
+import { setMadeUniforms, wearMade } from '@render2d/clubArt/customUniforms'
+import { readUniformSet } from '@domain/uniform'
 import { Rink3dRenderer, type CameraPreset } from '@render3d'
 import { CUBIC_SAMPLING } from '@render3d/animLayer'
 import { INERTIA } from '@render3d/inertia'
@@ -107,6 +109,26 @@ if (q.get('kits') === '1' || (q.has('homeClub') && q.get('kits') !== '0')) {
   await preloadCrestImages() // as the game does at start-up
   if (home.identity) colors.homeKit = teamKitArt(home.identity, home.colors, 'home', home.abbreviation)
   if (away.identity) colors.awayKit = teamKitArt(away.identity, away.colors, 'away', away.abbreviation)
+}
+// ?sweater=scripts/release/store/sweater: the home side in a sweater of nobody's (the store art): a folder with a uniform.json,
+// its `uniforms` block as the uniform editor writes it, and a crest picture
+declare const __REPO__: string // vite.config.mjs
+const sweater = q.get('sweater')
+if (sweater) {
+  const at = `/@fs/${__REPO__}/${sweater}`
+  const own = await (await fetch(`${at}/uniform.json`)).json() as { name: string; abbreviation: string; colors: { primary: string; secondary: string }; crest: string; uniforms: unknown }
+  const { set, problems } = readUniformSet(own.uniforms)
+  if (!set || problems.length) throw new Error(`uniform.json: ${JSON.stringify(problems)}`)
+  const hex = (c: string): number => parseInt(c.slice(1), 16)
+  const palette = { primary: hex(own.colors.primary), secondary: hex(own.colors.secondary) }
+  setMadeUniforms([{ club: own.name, set, mod: 'store' }], {}, () => Promise.resolve(null))
+  const crest = `${at}/${own.crest}`
+  await crestImageReady(crest)
+  colors.home = palette.primary
+  colors.homeClub = [palette.primary, palette.secondary]
+  colors.homeName = own.name
+  const art = teamKitArt(wearMade(undefined, own.name)!, palette, 'home', own.abbreviation)
+  colors.homeKit = { ...art, crest: { ...art.crest, image: crest } }
 }
 // ?round=2: the owner clothes rounded off (roundCloth.ts)
 if (q.has('round')) ROUND.pieces = Number(q.get('round'))

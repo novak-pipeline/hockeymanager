@@ -31,7 +31,9 @@ export type InteractionKind =
   | 'feud'         // friction with a teammate
   | 'tradeRequest' // formally wants out
   | 'retiring'     // he is done playing and tells the GM first (retirementTalk.ts)
+  | 'prospect'     // you rang a drafted kid about where he plays next (phone/prospectCall.ts)
   | 'oldHand'      // a former player of the club rings for a job (retireeCareer.ts)
+  | 'good'         // nothing to fix: a first goal, back from an injury, a round number of games (phone/callVoice.ts)
   | 'roleChange'   // the GM asked him to play a new role and he wants a word (docs/ROLES.md)
 
 export type ResponseTone = 'promise' | 'supportive' | 'firm' | 'dismissive'
@@ -81,6 +83,12 @@ export interface PlayerInteraction {
   cause?: import('@domain').MoraleMemoryKind
   /** You asked HIM in (the Dynamics screen). Optional/additive. */
   byGm?: true
+  /** An authored scene that is a call: his opening, in his own words (phone/sceneCalls.ts). Optional/additive. */
+  spoken?: string
+  /** The conversation so far (phone/playerCall.ts). Absent = nobody has picked up yet. Optional/additive. */
+  talk?: import('@engine/phone/playerCall').CallTalk
+  /** A confrontation: what you did to him. Optional/additive. */
+  about?: 'shopped' | 'scratched' | 'sentDown' | 'firstGoal' | 'backFromInjury' | 'milestone'
 }
 
 /** Result of applying a GM response — caller mutates state from these. */
@@ -96,7 +104,7 @@ export interface InteractionResult {
 
 /* ─────────────────────────── promises (LW5) ─────────────────────────── */
 
-export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip'
+export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip' | 'elc' | 'visit' | 'camp'
 
 /**
  * How an ice-time promise is judged (U, 2026-12-22). "More ice time" and "you
@@ -107,11 +115,13 @@ export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip'
  *  - minutesDown: his minutes a night come down (rest down the stretch)
  *  - dressed:     he dresses for most of the club's games
  *  - stays:       he is still on the roster on the due date
+ *  - beside:      he plays `need` games on a line (or pair) with `mate`
+ *  - net:         he starts one of the next three games
  */
-export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays'
+export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays' | 'beside' | 'net'
 
 /** Every kind that can enter the ledger (the audit test walks these). */
-export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip']
+export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip', 'elc', 'visit', 'camp']
 
 /**
  * A promise the GM made to a player's face. JSON-safe; lives in the save.
@@ -147,6 +157,10 @@ export interface PlayerPromise {
   /** A role promised in contract talks: the ice time (skaters, seconds a night) or share of the starts (goalies) that
    *  keeps it. A summer promise has no minutes behind it to compare with, so the words set the bar. */
   pledge?: { toi: number } | { starts: number }
+  /** beside, net: who with, how many games it takes, and how many there have been. */
+  mate?: { id: string; name: string }
+  need?: number
+  count?: number
   /** farmTrip: the affiliate whose run it is. */
   subject?: string
   /** What happened, written when it settles. */
@@ -217,6 +231,8 @@ const SPEAK_CHANCE: Record<InteractionKind, number> = {
   feud: 0.18,
   retiring: 0, // never raised on the dice: the summer decides who stops
   roleChange: 0, // never raised on the dice: only when the GM asks for a new role
+  prospect: 0, // you rang him
+  good: 0, // never raised on the dice: something good has to have happened
   oldHand: 0, // never raised on the dice: July 1 decides who rings
 }
 
@@ -309,7 +325,7 @@ function messageFor(p: Player, kind: InteractionKind, feudName: string | null, s
     case 'unhappy':
     default:
       return pick([
-        `Something's been off with me lately. Can we sit down and talk?`,
+        `Something's been off with me lately. Have you got a few minutes?`,
         `I'm not enjoying it right now. I wanted you to hear that from me.`,
         `Honestly, I'm not in a good place with how things are going. Can we talk?`,
       ])
@@ -544,19 +560,19 @@ export function outcomeLine(kind: InteractionKind, tone: ResponseTone, delta: nu
           : `${last} said he'd handle it, in a tone that suggested he'd tried that already.`
     }
     return band === 'good' || band === 'ok' || band === 'flat'
-      ? `${last} shrugged and went back to the room. The problem went with him.`
-      : `${last} left without saying much. He came to you with a problem and is leaving with the same one.`
+      ? `${last} let it go for now. The problem is still there.`
+      : `${last} didn't say much after that. He brought you a problem and he still has it.`
   }
   switch (tone) {
     case 'promise':
       return band === 'good'
-        ? `${last} shook your hand on it. He will remember exactly what you said.`
+        ? `${last} took you at your word. He will remember exactly what you said.`
         : band === 'ok' || band === 'flat'
           ? `${last} took the promise. He has heard promises in this business before.`
-          : `${last} heard the promise and didn't look like he believed it.`
+          : `${last} heard the promise and didn't sound like he believed it.`
     case 'supportive':
       return band === 'good'
-        ? `${last} left lighter than he came in.`
+        ? `${last} sounded lighter at the end than at the start.`
         : band === 'ok'
           ? `${last} appreciated being heard, even if nothing was promised.`
           : band === 'flat'
@@ -564,12 +580,12 @@ export function outcomeLine(kind: InteractionKind, tone: ResponseTone, delta: nu
             : `${last} wanted something concrete and got a pat on the back. It showed.`
     case 'firm':
       return band === 'good' || band === 'ok'
-        ? `${last} nodded. He came for a straight answer and got one.`
+        ? `${last} took it well. He wanted a straight answer and got one.`
         : band === 'flat'
           ? `${last} took it without much reaction.`
           : band === 'sour'
             ? `${last} didn't like the answer, but he took it.`
-            : `${last} walked out stiff. He wanted help and got a lecture.`
+            : `${last} went quiet on you. He wanted help and got a lecture.`
     case 'dismissive':
     default:
       return band === 'good' || band === 'ok' || band === 'flat'

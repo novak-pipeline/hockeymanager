@@ -74,6 +74,21 @@ function keepOf(pr: PlayerPromise): PromiseKeep {
 }
 
 /** The ledger row for one promise. `baselineToi` is his minutes a night when promised. */
+/** What he was told, short enough to be quoted back. For a promise made by a choice that is a direction ("Give him a specific job") and not speech. */
+export function promiseWords(pr: Pick<PlayerPromise, 'kind' | 'keep' | 'pledge'>, by: string): string | undefined {
+  if (pr.kind === 'newDeal') return 'you will get a new contract'
+  if (pr.kind === 'exploreTrade') return 'I will find you a new club'
+  if (pr.kind !== 'iceTime' || pr.pledge) return undefined
+  switch (pr.keep ?? 'minutesUp') {
+    case 'minutesUp': return `more ice time by ${by}`
+    case 'holdMinutes': return `you keep your minutes until ${by}`
+    case 'minutesDown': return `lighter nights until ${by}`
+    case 'dressed': return `you will be in the lineup most nights until ${by}`
+    case 'stays': return `you stay here until ${by}`
+    default: return undefined
+  }
+}
+
 export function describePromise(pr: PlayerPromise): PromiseRow {
   const due = ledgerDate(promiseDueISO(pr))
   const before = (pr.baselineGp ?? 0) > 0 ? toiPerGame(pr.baselineToi ?? 0, pr.baselineGp ?? 0) : null
@@ -111,6 +126,14 @@ export function describePromise(pr: PlayerPromise): PromiseRow {
           about = 'A place in the lineup'
           keepRule = `Kept if he dresses for most of the club's games through ${due}.`
           break
+        case 'beside':
+          about = `A look beside ${pr.mate?.name ?? 'a better line'}`
+          keepRule = `Kept once he has played ${pr.need ?? 5} games with ${pr.mate?.name ?? 'him'}, by ${due}. So far: ${pr.count ?? 0}.`
+          break
+        case 'net':
+          about = 'A start in net'
+          keepRule = `Kept once he starts a game, by ${due}.`
+          break
         case 'stays':
           about = 'He stays with the club'
           keepRule = `Kept if he is still on the roster on ${due}. Trading him or sending him down breaks it.`
@@ -129,6 +152,18 @@ export function describePromise(pr: PlayerPromise): PromiseRow {
     case 'farmTrip':
       about = pr.subject ? `Watching the ${pr.subject} playoff run in person` : 'Watching the farm club\'s playoff run in person'
       keepRule = `Kept by being in the building until the farm's playoffs end, ${due}.`
+      break
+    case 'elc':
+      about = 'A first contract'
+      keepRule = `Kept if he has signed with you by ${due}. Broken if he has not, or if you trade his rights.`
+      break
+    case 'visit':
+      about = 'A scout comes to see him'
+      keepRule = `Kept once a scout of yours is sent to watch him during the season, by ${due}.`
+      break
+    case 'camp':
+      about = 'A place at development camp'
+      keepRule = `Kept if he is on the list when development camp ends, by ${due}.`
       break
   }
   const outcome = pr.status === 'open'

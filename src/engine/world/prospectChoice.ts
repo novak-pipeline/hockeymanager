@@ -287,11 +287,71 @@ export interface ProgramDecision {
   swayed: boolean
 }
 
-/** He decides. Null with nothing on the table. */
-export function decide(offers: ProgramOffer[], advice?: { teamId: string; trust: number }): ProgramDecision | null {
+/* ── the GM rings him and makes a case (engine/phone/prospectCall.ts) ── */
+
+/** What a case can be built on: the things he weighs, his body, or nothing much. */
+export type CaseReason = ChoiceReason | 'body' | 'gut'
+/** Why he likes one place over another, told only when it is true. */
+export type WhyHis = ChoiceReason | 'outgrown' | 'taste'
+/** The most a call can be worth, promise and all: a clear favourite stays his favourite. */
+export const CALL_MAX = 0.95
+
+/** Still light for his height, and young enough for a year in the gym to matter. */
+export const stillLight = (p: Player): boolean =>
+  p.position !== 'G' && p.age <= 19 && p.weightKg !== undefined && p.heightCm !== undefined && p.weightKg <= 0.82 * (p.heightCm - 100)
+
+/** The reasons that are true of `o` against his favourite, the ones he cares about most first. */
+export function caseFor(p: Player, o: ProgramOffer, lean: ProgramOffer): CaseReason[] {
+  const out: CaseReason[] = []
+  if (o.rank < lean.rank && o.rank <= o.spots) out.push('ice')
+  if (o.strength > lean.strength * 1.02) out.push('level')
+  if (o.kind === 'college' && lean.kind !== 'college') out.push('school')
+  if (o.parts.home > lean.parts.home + 0.05) out.push('home')
+  if (o.stay) out.push('settled')
+  // Men's hockey is the hard place for a light kid; anywhere else gives him the year.
+  if (stillLight(p) && lean.kind === 'men' && o.kind !== 'men') out.push('body')
+  return out.sort((a, b) => caseWeight(p, b, 1) - caseWeight(p, a, 1))
+}
+
+/** How much a reason moves him: what he cares about, and how far he trusts you. */
+export function caseWeight(p: Player, why: CaseReason, trust: number): number {
+  const t = tastes(p)
+  const amb = p.personality.ambition / 20
+  const care = why === 'level' ? t.level / 1.25 : why === 'ice' ? t.ice / 1.1 : why === 'school' ? t.school / 0.8
+    : why === 'home' ? t.home / 0.8 : why === 'settled' ? t.settled / 1.4 : why === 'body' ? 0.3 + (1 - amb) * 0.6 : 0.1
+  return 0.3 * Math.min(1, care) * (0.5 + 0.5 * trust)
+}
+
+/** What your word is worth to him. A kid you let down barely hears it. */
+export function wordWeight(word: 'elc' | 'visit' | 'camp', stance: 'ready' | 'wantsPath' | 'holdout' | 'returning', trust: number, listed: boolean): number {
+  const w = word === 'elc' ? { wantsPath: 0.4, ready: 0.3, holdout: 0.15, returning: 0.05 }[stance]
+    : word === 'visit' ? 0.15 : listed ? 0.05 : 0.15
+  return w * (0.35 + 0.65 * trust)
+}
+
+/** Why he likes `o` better than `against`, in the terms that are true today. */
+export function whyHis(o: ProgramOffer, against: ProgramOffer | undefined): WhyHis {
+  if (!against) return 'taste'
+  const keys = ['level', 'ice', 'school', 'home', 'settled'] as const
+  const top = [...keys].sort((a, b) => (o.parts[b] - against.parts[b]) - (o.parts[a] - against.parts[a]))
+  for (const k of top) {
+    if (o.parts[k] - against.parts[k] < 0.05) break
+    if (k === 'level') {
+      if (o.strength > against.strength * 1.02) return 'level'
+      if (against.stay) return 'outgrown'
+      continue
+    }
+    if (k === 'ice' && o.rank >= against.rank) continue
+    return k
+  }
+  return 'taste'
+}
+
+/** He decides. Null with nothing on the table. `weight` replaces the plain advice when you made your case on the phone. */
+export function decide(offers: ProgramOffer[], advice?: { teamId: string; trust: number; weight?: number }): ProgramDecision | null {
   const alone = offers[0]
   if (!alone) return null
-  const scored = offers.map((o) => ({ o, s: o.score + (advice && advice.teamId === o.teamId ? ADVICE_WEIGHT * advice.trust : 0) }))
+  const scored = offers.map((o) => ({ o, s: o.score + (advice && advice.teamId === o.teamId ? advice.weight ?? ADVICE_WEIGHT * advice.trust : 0) }))
   scored.sort((a, b) => b.s - a.s || (a.o.teamId < b.o.teamId ? -1 : 1))
   const offer = scored[0]!.o
   return { offer, alone, swayed: offer.teamId !== alone.teamId }

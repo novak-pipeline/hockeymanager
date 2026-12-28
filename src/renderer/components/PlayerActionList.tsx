@@ -164,6 +164,13 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
       case 'viewProfile': return go('player', { playerId: id })
       case 'viewContract': onClose(); props.onViewContract?.(); return
       case 'compare': onClose(); props.onCompare?.(); return
+      case 'callOldPlayer': {
+        const r = await client.callOldPlayer(id)
+        if (r.type === 'phoneThread' && r.thread) { bumpRefresh(); return go('phone', { threadId: r.thread.threadId }) }
+        if (r.type === 'error') toast(r.message, 'error')
+        onClose()
+        return
+      }
       case 'contract': return go('negotiation', { playerId: id })
       case 'campInvite': {
         if (busy) return

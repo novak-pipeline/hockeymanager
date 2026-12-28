@@ -9,9 +9,14 @@ import { injurySpell } from '@engine/story/injuryTime'
 import { prosaicList, plural, stableSeed } from '@engine/story/prose'
 import { agmTook, openTalkIn, receive, settle, type PhoneHost } from './desk'
 import { TIRED_FATIGUE } from '@engine/league/condition'
+import { unquote } from '@engine/league/moraleMemory'
 import { closeStale } from './stale'
 import { storyOf } from './stories'
 import { addDays, dayGap, whenSaid, type PhoneFacts, type PhoneState } from './types'
+
+/** What you told him, ready to stand between a line's own quote marks: the promise is kept as the answer you clicked,
+ *  marks and full stop included. */
+const myWords = (text: string): string => unquote(text.replace(/^Promised at the table: /, '')).replace(/\.$/, '')
 
 export type Voice = 'quiet' | 'loud' | 'dry'
 export interface PhoneMan {
@@ -70,7 +75,9 @@ export interface PhoneWorld {
   gms: PhoneGm[]
   board: { mood: 'high' | 'mid' | 'low'; mandate: string }
   roomMorale: number
-  kept: Array<{ id: string; playerId: string; text: string; on: string }>
+  kept: Array<{ id: string; playerId: string; text: string; on: string; /** What you did, in his words. */ did?: string }>
+  /** Promises that come due within days. `left`: the games still to come. */
+  near: Array<{ id: string; playerId: string; text: string; by: string; /** Days to go. */ in: number; left?: string; one?: boolean }>
   scouts: Array<{ id: string; name: string }>
   /** Lazy looks, only asked for when the phone may ring. */
   feeler: (rng: Rng) => { teamId: string; playerId: string; need: string } | null
@@ -176,7 +183,11 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   }
   for (const k of w.kept) {
     const m = w.men.find((x) => x.id === k.playerId)
-    if (m) out.push({ story: 'kept', threadId: `player:${m.id}`, key: `kept:${k.id}`, f: { ...manFacts(m), promise: k.text, when: whenSaid(k.on, t) } })
+    if (m) out.push({ story: 'kept', threadId: `player:${m.id}`, key: `kept:${k.id}`, soon: true, f: { ...manFacts(m), promise: myWords(k.text), when: whenSaid(k.on, t), ...(k.did ? { did: k.did } : {}) } })
+  }
+  for (const k of w.near) {
+    const m = w.men.find((x) => x.id === k.playerId)
+    if (m && k.in >= 2) out.push({ story: 'near', threadId: `player:${m.id}`, key: `near:${k.id}`, soon: true, f: { ...manFacts(m), promise: myWords(k.text), by: k.by, ref: k.id, ...(k.left ? { left: k.left, games: k.one ? 'game' : 'games' } : {}) } })
   }
   // The big days bring their own people.
   if (w.deadlineIn !== undefined && w.deadlineIn >= 1 && w.deadlineIn <= 7) {
@@ -212,7 +223,7 @@ export function reasons(st: PhoneState, w: PhoneWorld): Candidate[] {
   // What everybody is talking about comes before an ordinary week.
   return [...out.filter((c) => BIG.has(c.story)), ...out.filter((c) => !BIG.has(c.story))]
 }
-const BIG = new Set(['poOwn', 'poCapt', 'dlCoach', 'dlGm', 'capt', 'tired', 'ownWin', 'ownLoss', 'poGm'])
+const BIG = new Set(['near', 'kept', 'poOwn', 'poCapt', 'dlCoach', 'dlGm', 'capt', 'tired', 'ownWin', 'ownLoss', 'poGm'])
 
 /* ─────────────────────────── the day ─────────────────────────── */
 

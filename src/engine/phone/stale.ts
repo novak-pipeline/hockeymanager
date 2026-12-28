@@ -28,6 +28,7 @@ const never: Rule = () => 'open'
 export const STALE: Record<string, Rule> = {
   hurt, askHurt: hurt,
   praise: mine, slump: mine, slumpPush: mine, kept: mine,
+  near: (f, w) => over(!w.near.some((n) => n.id === f.ref)),
   bye: (f, w) => over(w.own(pid(f)) || !!w.whereIs(pid(f))?.retired),
   face: (f, w) => over(dayGap(String(f.gameOn ?? w.today), w.today) > 0),
   hi: (f, w) => over(w.own(pid(f)) || w.whereIs(pid(f))?.club !== f.club),
