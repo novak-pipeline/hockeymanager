@@ -443,12 +443,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/faces
 
-- `cast.py` (170) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · pick, tone_of, man, negative, master_prompt, age_prompt +1
+- `cast.py` (194) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · pick, tone_of, man, negative, master_prompt, age_prompt +1
 - `fit.py` (248) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +9
 - `landmarks.py` (53) Measures a generated face: MediaPipe's 468 points on each picture, on the processor (a tenth of a second each). · points, main
-- `make-pool.py` (503) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +20
+- `make-pool.py` (507) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +20
 - `pack.py` (167) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · faults, look, check, write_head, export, sheet
-- `tone.py` (48) Reads the skin tone (domain/skinTone.ts, 0 to 7) off a portrait. · lightness, skin_lightness, tone_of, tone_for
+- `read_gnm.py` (44) Reads our own invented portraits with Google GNM's small reader: 729 points of its head and how sure each is (processor, about 0.3 s each). · main
+- `shape.py` (143) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +2
+- `tone.py` (47) Reads the skin tone (domain/skinTone.ts, 0 to 7) off a portrait. · lightness, skin_lightness, tone_of, tone_for
 
 ## scripts/mocap
 
@@ -627,7 +629,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (61281) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (61280) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -645,7 +647,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `draftClassArticle.ts` (87) Draft-class breakdown article — an EliteProspects-style "Breaking down the 20XX NHL Draft" feature, generated from the analyst board. · DraftClassArticle, buildDraftClassArticle
 - `draftGrades.ts` (407) Draft grades: the league's report card the morning after, and the honest re-grades three and five years on. · DraftLetter, DraftBoardKind, DraftPosGroup, draftPosGroup, GradedPick, DraftClubFacts +29
 - `dynamics.ts` (835) Team Dynamics view builder (FM-style "Dynamics" screen, hockey-flavoured). · DynamicsTier, SocialGroupKind, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup, DynamicsFacts +3
-- `faceDesk.ts` (322) Hands out the built-in portraits (domain/facePool.ts): who in a career has a face from the pool, who goes first when it runs low, when a retired… · FACE_REST, isMadeUp, isMadeUpStaff, FacePlace, FaceRound, clash +2
+- `faceDesk.ts` (279) Hands out the built-in portraits (domain/facePool.ts): who in a career has a face from the pool, who goes first when it runs low, when a retired… · FACE_REST, isMadeUp, isMadeUpStaff, FacePlace, FaceRound, clash +2
 - `farmReassign.ts` (81) Farm-system reassignment — the offseason "development gate" that sorts a club's NHL roster and its AHL affiliate by ability, so the best players are… · FarmSplitArgs, FarmSplit, farmSplit
 - `frontOfficeMail.ts` (269) Front-office mail that used to be literal strings in career.ts — the welcome note, free agency opening, the frenzy, captaincy, recalls, trade… · FO_WELCOME_SUMMER, FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER +36
 - `gmFiring.ts` (206) The firing, told across the table (docs/GM-CAREER-AUDIT.md, gap 1). · FiringFacts, FiringLine, ordinal, firingCase, firingLines, FIRED_OPTIONS +1

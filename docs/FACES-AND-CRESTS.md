@@ -516,6 +516,9 @@ still change by the rule and did not; the likely reason, not checked, is that no
 **Tried and dropped (2026-12-28):** keeping three faces in five for men who matter, with the one change on the day a man first matters. It gave
 25 NHL pairs by 2031, where the rule above had 4. In most pairs left over, one man had used up his one change, so changing early makes it worse.
 
+Also tried and dropped (18 seasons in both worlds): letting a man change again as long as the GM has never seen him. Fictional world: 45 NHL pairs at the
+end against 38; mod: 25 against 31; no clear gain. Both rules end with men the GM knows, whose faces are fixed. A larger pool is the next step, not another rule.
+
 The hair (`manHair.ts`) is drawn only in the scenes after a game, so a game pays nothing for it. `hair-cost.mjs` measures those scenes:
 on an RTX 5090, 0.3 to 0.7 ms of graphics a frame (median of three scenes, busy PC). Men in helmets have since been given only the hair that
 shows, a third fewer triangles in the one scene compared; the time after that is not measured cleanly yet.
