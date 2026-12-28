@@ -1210,6 +1210,66 @@
       "text": "{owner} : merci pour ce soir",
       "text2": "{gm}, j’attendais d’écrire cette lettre. Le budget monte avec le club, et la tâche aussi. Trois clubs descendront de Division One au printemps prochain et je ne veux pas en être. Profitez-en d’abord. {owner}",
       "src": "7611b813"
+    },
+    "fo.lower.send": {
+      "text": "{name} envoyé à {club}",
+      "text2": "{name} ({pos}, {age}) quitte {farm} pour {club}, où une place l’attend dans la formation. Son contrat ne change pas et il reste votre joueur. Vous pouvez le ramener au club-école n’importe quel jour.",
+      "src": "18bceb77"
+    },
+    "fo.lower.up": {
+      "text": "{name} de retour avec {farm}",
+      "text2": "{name} ({pos}, {age}) remonte de {club} et rejoint {farm}.",
+      "src": "42a22e75"
+    },
+    "fo.lower.short": {
+      "text": "{farm} rappelle {name} de {club}",
+      "text2": "{farm} manque de joueurs en santé ({need}), alors {name} remonte de {club}.",
+      "src": "0c1c7d4f"
+    },
+    "fo.lower.advise.goalie": {
+      "text": "{name} n’a pas de filet",
+      "text2": "{name} a {age} ans et il est troisième dans la hiérarchie de {farm}. Un troisième gardien ne s’habille pas. {club} lui donnerait des départs, et on peut le ravoir le jour où on en a besoin. Je l’enverrais. C’est sur la page de l’effectif, sous le club-école.",
+      "src": "d4c0c9d3"
+    },
+    "fo.lower.advise.kid": {
+      "text": "{name} regarde les matchs de la passerelle",
+      "text2": "{name} a {age} ans et il n’est pas dans la formation de {farm}. {club} le ferait jouer tous les soirs. Je l’enverrais en bas jusqu’à ce qu’une place s’ouvre. C’est sur la page de l’effectif, sous le club-école.",
+      "src": "f4f8c709"
+    },
+    "fo.lower.advise.up": {
+      "text": "{name} a mérité un essai avec {farm}",
+      "text2": "{name} est en feu avec {club}. Je le rappellerais pour voir si ça tient contre de meilleurs joueurs. Ses chiffres sont sur la page de l’effectif, sous le club-école.",
+      "src": "18a035cf"
+    },
+    "fo.lower.home.one": {
+      "text": "{names} est de retour avec {farm}",
+      "text2": "La saison est terminée dans la {league} et {names} est de nouveau dans l’effectif du club-école.",
+      "src": "023c68de"
+    },
+    "fo.lower.home": {
+      "text": "Vos joueurs de la {league} sont de retour avec {farm}",
+      "text2": "La saison est terminée dans la {league}. {names} sont de nouveau dans l’effectif du club-école.",
+      "src": "2ed743b4"
+    },
+    "fo.lower.switch": {
+      "text": "Nouveau club pour nous dans la {league} : {to}",
+      "text2": "L’entente avec {from} est arrivée à échéance. À partir de cette saison, les joueurs que nous envoyons un niveau plus bas jouent pour {to}.",
+      "src": "5534c52d"
+    },
+    "fo.lower.switch.other": {
+      "text": "{team} quitte {from} pour {to}",
+      "text2": "{team} change de club affilié dans la {league}. {to} accueille ses joueurs dès cette saison, et {from} garde son autre partenaire.",
+      "src": "dd626c3d"
+    },
+    "fo.lower.advise.kid.b": {
+      "text": "Pas de temps de glace pour {name}",
+      "text2": "La formation de {farm} est complète et {name}, {age} ans, n’y est pas. Il a plus besoin de matchs que d’entraînements. {club} a une place pour lui. Tout se fait sur la page de l’effectif, sous le club-école.",
+      "src": "cee1a455"
+    },
+    "fo.lower.advise.kid.c": {
+      "text": "Une place pour {name} avec {club}",
+      "text2": "{name} a {age} ans et {farm} le laisse de côté. {club} le mettrait tout de suite dans sa formation. Si quelqu’un se blesse au club-école, il est à une journée de route. Le bouton est sur la page de l’effectif, sous le club-école.",
+      "src": "4e333abd"
     }
   }
 }

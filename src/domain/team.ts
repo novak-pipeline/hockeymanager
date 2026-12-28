@@ -111,6 +111,12 @@ export interface Team {
    */
   affiliateId?: TeamId
   /**
+   * Set on NHL teams only, in a world that plays the league one level under the
+   * farm: the club there this one may send men to (engine/league/lowerFarm.ts).
+   * One of those clubs can serve two big clubs. Optional/additive.
+   */
+  lowerAffiliateId?: TeamId
+  /**
    * Head-coach roster-fit (0–100), computed by the career layer when the coach's
    * system is applied. The sim turns it into a small (~±1.5%) shot-conversion
    * multiplier. Absent = neutral (no effect). Never set by the sim engine itself.

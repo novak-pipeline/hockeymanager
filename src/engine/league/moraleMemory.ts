@@ -60,6 +60,7 @@ export const MEMORY_SPEC: Record<MoraleMemoryKind, KindSpec> = {
   // and most are gone inside two months.
   friendTraded:        { weight: -4,  cap: -8,  halfLife: 30 },
   friendKept:          { weight: 2.5, cap: 4,   halfLife: 35 },
+  oldMate:             { weight: 1.5, cap: 2.5, halfLife: 40 },
   captainNamed:        { weight: 5,   cap: 6,   halfLife: 90 },
   passedOver:          { weight: -4,  cap: -6,  halfLife: 40 },
   letterTaken:         { weight: -6,  cap: -8,  halfLife: 50 },
@@ -242,6 +243,8 @@ export const MEMORY_NOTES = {
       : `${friend} is gone too. ${count} of his friends since ${since}`,
   friendKept: (friend: string) => (_c: number, since: string): string =>
     `${friend}, a good friend of his, signed on again on ${since}`,
+  oldMate: (mate: string, job: string) => (_c: number, since: string): string =>
+    `You hired ${mate}, an old teammate of his, as ${job} on ${since}`,
   captainNamed: (_c: number, since: string): string =>
     `You gave him the C on ${since}`,
   passedOver: (captain: string) => (_c: number, since: string): string =>

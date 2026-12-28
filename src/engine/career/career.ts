@@ -84,7 +84,7 @@ import {
   officeSeasonLabel, officeSeriesWon, officeSoul, normalizeOffice, setCupFacts, casePucks as officeCasePucks, officeVariant,
   type OfficeGameLine, type OfficeNames, type OfficeState, type OfficeWorld,
 } from './office'
-import { emptyCards, markCardsSeen, normalizeCards, openPack, repriceCards, type CardState } from './cardPacks'
+import { emptyCards, markCardsSeen, normalizeCards, openPack, repriceCards, revealOrder, type CardState } from './cardPacks'
 import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
@@ -325,6 +325,10 @@ import {
 import { writeCardTeaser, writeOwnPiece, writeRegrade, writeRegradeTeaser, writeReportCard, writeReview, type DraftDesk } from '@engine/story/draftGradeWriter'
 import { projectProspect, hashSigned, type ProspectProjection } from '@engine/career/prospectModel'
 import { nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey } from '@engine/league/leagueStrength'
+import {
+  beatsLastFarmMan, byNeed, FARM_KEEP, farmExtras, grpOf, linkLowerClubs, LOWER_GAME_WEIGHT, LOWER_LOG, LOWER_MAX_MEN, LOWER_POINTS_PAR,
+  lowerGate, lowerLeague, needsGames, runningHot, seatAssigned, spreadSchedule, switchLowerClub, type LowerFacts,
+} from '@engine/league/lowerFarm'
 import { AMATEUR_SEASON_CLOSE, chlBound, prospectMoves, type AmateurKind, type ClubSeason, type MoveWindow, type ProspectMoveRead } from '@engine/league/prospectMoves'
 import {
   applyPlanChange, buildPlanBoard, PLAN_SLOTS, planGroupOf,
@@ -511,6 +515,8 @@ import {
   TIER_DOWN, TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_TITLE, TIER_UP,
   FO_WELCOME_SUMMER, FO_CAP_UP, FO_CAP_UP_OVER, FO_RULES_BOTH, FO_RULES_MIN, FO_RULES_TERMS, FO_FA_OPEN, FO_FA_OPEN_MORE, FO_FRENZY, FO_FRENZY_GM, FO_FRENZY_ITEM, FO_FRENZY_DAY2,
   FO_AI_EXTENSION_HEAD, FO_CAPTAIN, FO_RECALL, FO_ASSIGN, FO_ASSIGN_WAIVERS, FO_TRADE_WEIGHING, FO_TRADE_MOVED, FO_RESULT,
+  FO_LOWER_SEND, FO_LOWER_UP, FO_LOWER_SHORT, FO_LOWER_ADVISE_GOALIE, FO_LOWER_ADVISE_KID, FO_LOWER_ADVISE_KID_B, FO_LOWER_ADVISE_KID_C, FO_LOWER_ADVISE_UP, FO_LOWER_HOME, FO_LOWER_HOME_ONE,
+  FO_LOWER_SWITCH, FO_LOWER_SWITCH_OTHER,
 } from './frontOfficeMail'
 import { pickSeasonal, BOARD_DELEGATED_POOL, BOARD_CONCLUDED_POOL, BOARD_DEADLINE_POOL, BOARD_REVIEW_POOL, BOARD_SKIPPED_REVIEW_POOL } from './boardMail'
 import {
@@ -619,9 +625,15 @@ import {
   RETIREE_MAX_AGE,
   RETIREE_MIN_GAMES,
   RETIREE_ROLE_LABEL,
+  bigName,
+  type RetireeFacts,
   type RetireePlan,
   type RetireeRole,
 } from '@engine/league/retireeJobs'
+import {
+  BENCH_SEASONS, BENCH_TAIL_POOL, LADDER_POOL, OLD_PLAYER_CALL_POOL, OLD_PLAYER_RINGS_POOL, readyForAgm, readyForGm, seasonsWorked,
+  type OldPlayerCall, type SecondCareer, type SecondJob, type SecondStint,
+} from '@engine/league/retireeCareer'
 import { JOB_ANSWER_POOL, jobAnswer, LEAVING_POOL, leavingWhy, ONE_MORE_POOL, oneMoreYear, type LeavingWhy, type RetireeMind } from '@engine/league/retirementTalk'
 import {
   canClaimFirstGoal,
@@ -783,12 +795,12 @@ import { roomPull, soreMen } from '@engine/league/roomTrust'
 import { readRoom } from './moodReasons'
 import { answer as phoneAnswerTalk, begin as phoneBegin, letGo as phoneLetGo, markRead as phoneMarkRead, pickUp as phonePickUp, type PhoneHost } from '@engine/phone/desk'
 import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRoster as phoneWatchRoster, type PhoneMan, type PhoneWorld, type Voice as PhoneVoice } from '@engine/phone/scan'
-import { dayWords, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
+import { emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
 import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
 import { closeStale } from '@engine/phone/stale'
 import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
 import { traitShape } from './scoutEye'
-import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
+import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onOldMateHired, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
   applyInteractionResponse,
   type InteractionHistory,
@@ -1496,6 +1508,7 @@ import {
 } from './buildViews'
 import {
   dayToDateISO,
+  type LowerFarmView,
   type AgmReportView,
   type AgmRankedPlayerView,
   type DataHubView,
@@ -1616,6 +1629,7 @@ import {
   type RetireeMarketRow,
   type RetireeMarketView,
   type RetireeProfileView,
+  type StaffFormerPlayerView,
   type GoalieMindView,
   type OutdoorView,
   type PlayerMarkView,
@@ -2758,6 +2772,7 @@ export class Career {
     // objects on each competition; player gp/totals are restored from the
     // snapshot below for loaded careers.
     this.worldSim = initWorldSimState(this.data.league.competitions ?? [])
+    this.setUpLowerFarms()
     this.normalizeContracts() // #185: strip illegal NTCs (runs for new + loaded)
     this.fromSave = restored
     this.installEconomy() // wage index + performance-sensitive asks (economy.ts)
@@ -3244,6 +3259,7 @@ export class Career {
   /** True when `playerId` sits on a wider-world amateur (non-pro) team — i.e. a
    *  junior/college/European prospect, not a signed pro on an NHL/AHL roster. */
   private isAmateurWorldPlayer(playerId: PlayerId): boolean {
+    if (this.data.players.get(playerId)?.lowerFarm?.active) return false // a pro on loan one level under the farm
     for (const c of this.data.league.competitions ?? []) {
       if (isProLeagueAbbrev(c.abbrev)) continue
       for (const tid of c.teamIds) {
@@ -4490,6 +4506,324 @@ export class Career {
     })
   }
 
+  /* ──────────── one level below the farm (engine/league/lowerFarm.ts) ──────────── */
+
+  /**
+   * Off since 27 December 2026: Max doesn't want clubs sharing a second affiliate, or think one is needed. With it off
+   * no club has one, and everything below sleeps. The tests turn it on, so it still works if he wants it back.
+   */
+  static secondAffiliates = false
+
+  private lowerComp(): Competition | undefined {
+    return Career.secondAffiliates ? lowerLeague(this.data.league.competitions) : undefined
+  }
+
+  private isLowerMan(p: Player | undefined): p is Player & { lowerFarm: NonNullable<Player['lowerFarm']> } {
+    return !!p?.lowerFarm?.active
+  }
+
+  /** The men a big club has down there today. */
+  private lowerMen(org: Team): Player[] {
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    return (club?.roster ?? []).map((id) => this.data.players.get(id)).filter((p): p is Player => this.isLowerMan(p) && p.lowerFarm.org === org.id)
+  }
+
+  /**
+   * Tie every big club to a club one level under its farm (new careers, and saves from before there were any), and lay
+   * the farm-level leagues over the whole season instead of a game a day from opening night. A season under way keeps
+   * the calendar it has.
+   */
+  private setUpLowerFarms(): void {
+    const comp = lowerLeague(this.data.league.competitions)
+    if (!Career.secondAffiliates) {
+      for (const id of this.data.league.teams) delete this.data.teams.get(id)?.lowerAffiliateId
+      if (comp) this.spreadFarmCalendars(comp)
+      return
+    }
+    if (!comp) return
+    const bigs = this.data.league.teams.map((id) => this.data.teams.get(id)).filter((t): t is Team => !!t && !!t.affiliateId)
+    const lowers = comp.teamIds.map((id) => this.data.teams.get(id)).filter((t): t is Team => !!t)
+    const here = new Set(comp.teamIds)
+    if (bigs.some((t) => !t.lowerAffiliateId || !here.has(t.lowerAffiliateId))) {
+      const given = new Map(bigs.flatMap((t) => (t.lowerAffiliateId && here.has(t.lowerAffiliateId) ? [[t.id, t.lowerAffiliateId] as const] : [])))
+      const links = linkLowerClubs(bigs, lowers, given)
+      for (const t of bigs) t.lowerAffiliateId = links.get(t.id)!
+    }
+    this.spreadFarmCalendars(comp)
+  }
+
+  private spreadFarmCalendars(comp: Competition): void {
+    // The last nights stay clear, so both leagues are done when the big league is.
+    const days = this.matchDays.slice(0, Math.max(2, this.matchDays.length - 3))
+    spreadSchedule(comp.schedule, days)
+    if (this.data.league.ahlSchedule) spreadSchedule(this.data.league.ahlSchedule, days)
+  }
+
+  /** Summer: now and then a big club changes its partner down there. Its own stream, so nothing else moves. */
+  private maybeSwitchLowerClub(): void {
+    const comp = this.lowerComp()
+    if (!comp) return
+    const rng = new Rng(deriveSeed(this.seed, Career.LOWER_NS, this.year))
+    if (!rng.chance(0.35)) return
+    const bigs = this.data.league.teams.map((id) => this.data.teams.get(id)!).filter((t) => t.lowerAffiliateId)
+    const lowers = comp.teamIds.map((id) => this.data.teams.get(id)!).filter(Boolean)
+    const sw = switchLowerClub(bigs, lowers, new Map(bigs.map((t) => [t.id, t.lowerAffiliateId!])), rng.next())
+    if (!sw) return
+    const big = this.data.teams.get(sw.big)!
+    const from = this.data.teams.get(sw.from)!, to = this.data.teams.get(sw.to)!
+    big.lowerAffiliateId = to.id
+    const mine = big.id === this.userTeamId
+    const mail = say(mine ? FO_LOWER_SWITCH : FO_LOWER_SWITCH_OTHER, { team: big.name, from: from.name, to: to.name, league: comp.name })
+    this.pushNews('league', mail.headline, mail.body, mine ? { teamId: to.id as string, salience: 55 } : { teamId: big.id as string, channel: 'wire', salience: 20 })
+  }
+
+  private static readonly LOWER_NS = 0x10e7
+
+  private lowerFacts(p: Player, org: Team): LowerFacts | null {
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    const farm = org.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+    const comp = this.lowerComp()
+    if (!club || !farm || !comp) return null
+    const men = this.lowerMen(org)
+    const group = grpOf(p)
+    return {
+      name: p.name, age: p.age, group,
+      entryLevel: this.signedEntryLevel(p),
+      bigDeal: onNhlPay(p),
+      bigGames: this.careerTotalsOf(p.id).gamesPlayed,
+      noMove: holdsNoMove(p),
+      injured: p.injuryStatus !== null,
+      juniorAge: p.age < 20 && (p.juniorReturnTeamId !== undefined || this.teenAhlSlot?.playerId === (p.id as string)),
+      unsigned: this.pickOnPaper(p),
+      farmHealthy: farm.roster.filter((id) => { const m = this.data.players.get(id); return !!m && !m.injuryStatus && grpOf(m) === group }).length,
+      club: club.name, farm: farm.name,
+      men: men.length, goalies: men.filter((m) => m.position === 'G').length,
+      inSeason: this.phase === 'regularSeason',
+      gamesLeft: comp.schedule.some((g) => !g.result && g.day > this.currentDay),
+    }
+  }
+
+  /** Move him from the farm to the club below it and give him a spot in its lineup. */
+  private placeLower(p: Player, org: Team, farm: Team, club: Team): void {
+    farm.roster = farm.roster.filter((id) => id !== p.id)
+    club.roster.push(p.id)
+    p.lowerFarm = { org: org.id, club: club.id, day: this.currentDay, active: true }
+    repairLines(farm, this.data.players)
+    this.seatLower(club)
+  }
+
+  /** Every healthy assigned man has a spot in the lineup he was sent to play in. */
+  private seatLower(club: Team): void {
+    const man = (id: PlayerId): Player | undefined => this.data.players.get(id)
+    const ours = (id: PlayerId): boolean => this.isLowerMan(man(id))
+    repairLines(club, this.data.players)
+    for (const p of club.roster.map(man)) if (this.isLowerMan(p) && canDress(p)) seatAssigned(club, p, man, ours)
+  }
+
+  private bringHome(p: Player, farm: Team): void {
+    const club = this.data.teams.get(p.lowerFarm!.club)
+    if (club) {
+      club.roster = club.roster.filter((id) => id !== p.id)
+      repairLines(club, this.data.players)
+    }
+    if (!farm.roster.includes(p.id)) farm.roster.push(p.id)
+    p.lowerFarm = { ...p.lowerFarm!, active: false }
+    repairLines(farm, this.data.players)
+  }
+
+  /** The GM sends a man from his farm to the club one level under it. */
+  sendLower(playerId: string): { ok: true; note: string } | { ok: false; reason: string } {
+    const org = this.userTeam
+    const farm = this.userFarm
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!farm || !club || !p) return { ok: false, reason: 'You have no club at that level.' }
+    if (!farm.roster.includes(p.id)) return { ok: false, reason: `Only a man on the farm can go to ${club.name}. Send him to the farm first.` }
+    const gate = lowerGate(this.lowerFacts(p, org)!)
+    if (!gate.ok) return { ok: false, reason: `${gate.why}.` }
+    this.placeLower(p, org, farm, club)
+    const mail = say(FO_LOWER_SEND, { name: p.name, club: club.name, pos: p.position, age: String(p.age), farm: farm.abbreviation })
+    this.pushNews('contract', mail.headline, mail.body, { playerId, teamId: club.id as string })
+    this.noteLowerMove(`${farm.abbreviation} assign ${p.name} to ${club.name}.`)
+    return { ok: true, note: `${p.name} is off to ${club.name}.` }
+  }
+
+  /** And brings him back to the farm. The road to the big club goes through there. */
+  recallLower(playerId: string): { ok: true; note: string } | { ok: false; reason: string } {
+    const farm = this.userFarm
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!farm || !this.isLowerMan(p) || p.lowerFarm.org !== this.userTeamId) return { ok: false, reason: 'He is not with your club down there.' }
+    const club = this.data.teams.get(p.lowerFarm.club)
+    this.bringHome(p, farm)
+    const mail = say(FO_LOWER_UP, { name: p.name, club: club?.name ?? '', pos: p.position, age: String(p.age), farm: farm.name })
+    this.pushNews('contract', mail.headline, mail.body, { playerId, teamId: farm.id as string })
+    this.noteLowerMove(`${farm.abbreviation} recall ${p.name} from ${club?.name ?? 'the club below'}.`)
+    return { ok: true, note: `${p.name} is back with ${farm.name}.` }
+  }
+
+  private noteLowerMove(summary: string): void {
+    this.transactionLedger = recordTransaction(this.transactionLedger, {
+      day: this.currentDay, year: this.year, kind: 'release', teamIds: [this.userTeamId as string], summary,
+    }).ledger
+  }
+
+  /** Their last few games, for who is running hot. */
+  private logLowerGame(home: Team, away: Team, res: GameOutcome): void {
+    for (const id of [...home.roster, ...away.roster]) {
+      const p = this.data.players.get(id)
+      if (!this.isLowerMan(p)) continue
+      const s = res.playerStats.get(id)
+      if (!s || s.toi <= 0) continue
+      p.lowerFarm.log = [...(p.lowerFarm.log ?? []), { p: s.goals + s.assists, sa: s.shotsAgainst, sv: s.saves }].slice(-LOWER_LOG)
+    }
+  }
+
+  /**
+   * Daily: a farm that can't dress a team gets its men back from below, the GM's included. Weekly: AI clubs send the
+   * goalie who never dresses and the scratched kids, and bring up whoever has outgrown the level; the GM's assistant
+   * says when one of his is stuck.
+   */
+  private tickLowerFarms(day: number, weekly: boolean): void {
+    const comp = this.lowerComp()
+    if (!comp || this.phase !== 'regularSeason') return
+    const man = (id: PlayerId): Player | undefined => this.data.players.get(id)
+    for (const tid of this.data.league.teams) {
+      const org = this.data.teams.get(tid)
+      const farm = org?.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+      const club = org?.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+      if (!org || !farm || !club) continue
+      const isUser = tid === this.userTeamId
+      const down = this.lowerMen(org)
+      for (const g of ['G', 'D', 'F'] as const) {
+        let fit = farm.roster.filter((id) => { const m = man(id); return !!m && canDress(m) && grpOf(m) === g }).length
+        for (const p of down.filter((m) => grpOf(m) === g && canDress(m)).sort((a, b) => ratedOverall(b) - ratedOverall(a))) {
+          if (fit >= FARM_KEEP[g]) break
+          this.bringHome(p, farm)
+          fit++
+          if (isUser) {
+            const mail = say(FO_LOWER_SHORT, { name: p.name, club: club.name, farm: farm.name, need: g === 'G' ? 'goalies' : g === 'D' ? 'defencemen' : 'forwards' })
+            this.pushNews('contract', mail.headline, mail.body, { playerId: p.id as string, teamId: farm.id as string })
+          }
+        }
+      }
+      if (!weekly) continue
+      if (isUser) { this.adviseLower(day, org, farm, club); continue }
+      for (const p of this.lowerMen(org)) if (canDress(p) && p.position !== 'G' && beatsLastFarmMan(p, farm, man)) this.bringHome(p, farm)
+      let sent = 0
+      for (const p of farmExtras(farm, man).filter((m) => needsGames(m) && !beatsLastFarmMan(m, farm, man)).sort(byNeed)) {
+        if (sent >= 2) break
+        if (!lowerGate(this.lowerFacts(p, org)!).ok) continue
+        this.placeLower(p, org, farm, club)
+        sent++
+      }
+    }
+    if (weekly) for (const id of comp.teamIds) {
+      const club = this.data.teams.get(id)
+      if (club?.roster.some((pid) => this.isLowerMan(man(pid)))) this.seatLower(club)
+    }
+  }
+
+  /** What the assistant GM would do about the GM's men on the farm and below it, best case first. */
+  private lowerIdeas(): Array<{ p: Player; move: 'down' | 'up'; why: string }> {
+    const org = this.userTeam
+    const farm = this.userFarm
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    if (!farm || !club || this.phase !== 'regularSeason') return []
+    const man = (id: PlayerId): Player | undefined => this.data.players.get(id)
+    const last = (p: Player | undefined): string => p?.name.split(' ').slice(-1)[0] ?? ''
+    const out: Array<{ p: Player; move: 'down' | 'up'; why: string }> = []
+    for (const p of this.lowerMen(org)) {
+      if (!canDress(p) || !runningHot(p.lowerFarm!.log, p.position === 'G')) continue
+      const log = p.lowerFarm!.log!
+      const sa = log.reduce((n, g) => n + g.sa, 0)
+      if (p.position === 'G' ? !beatsLastFarmMan(p, farm, man) : ratedOverall(p) + 2 < Math.min(...farm.lines.forwards.flat().concat(farm.lines.defensePairs.flat()).map(man).filter((m): m is Player => !!m && grpOf(m) === grpOf(p)).map(ratedOverall))) continue
+      out.push({ p, move: 'up', why: p.position === 'G'
+        ? `He has stopped ${(log.reduce((n, g) => n + g.sv, 0) / sa).toFixed(3).replace(/^0/, '')} of his shots over his last ${log.length} starts there`
+        : `He has ${log.reduce((n, g) => n + g.p, 0)} points in his last ${log.length} games there` })
+    }
+    const [g1, g2] = farm.lines.goalies.map(man)
+    // (a man who is better than one who dresses belongs in the farm lineup, not a level down)
+    for (const p of farmExtras(farm, man).filter((m) => needsGames(m) && !beatsLastFarmMan(m, farm, man)).sort(byNeed)) {
+      const f = this.lowerFacts(p, org)
+      if (!f || !lowerGate(f).ok) continue
+      out.push({ p, move: 'down', why: p.position === 'G'
+        ? `${last(g1)} and ${last(g2)} have the two goalie spots on the farm, so he never dresses`
+        : `He is outside the farm's lineup, with ${f.farmHealthy} healthy ${f.group === 'D' ? 'defencemen for six' : 'forwards for twelve'} spots` })
+    }
+    return out
+  }
+
+  /** One mail about one man, once a season for him and at most every three weeks. */
+  private adviseLower(day: number, org: Team, farm: Team, club: Team): void {
+    if (day < 14 || (this.lowerAdvice && this.lowerAdvice.year === this.year && day - this.lowerAdvice.day < 21)) return
+    const told = this.lowerAdvice?.year === this.year ? this.lowerAdvice.told : []
+    const idea = this.lowerIdeas().find((x) => !told.includes(`${x.move}:${x.p.id as string}`))
+    if (!idea) return
+    this.lowerAdvice = { year: this.year, day, told: [...told, `${idea.move}:${idea.p.id as string}`] }
+    const agm = this.getTeamStaff(org.id as string).assistantGM
+    const variant = idea.move === 'up' ? FO_LOWER_ADVISE_UP : idea.p.position === 'G' ? FO_LOWER_ADVISE_GOALIE : [FO_LOWER_ADVISE_KID, FO_LOWER_ADVISE_KID_B, FO_LOWER_ADVISE_KID_C][told.length % 3]!
+    const mail = say(variant, { name: idea.p.name, club: club.name, farm: farm.name, age: String(idea.p.age) })
+    this.pushNews('contract', mail.headline, mail.body, {
+      playerId: idea.p.id as string, teamId: farm.id as string, salience: 55,
+      speaker: agm.name, ...(agm.faceId !== undefined ? { speakerFaceId: agm.faceId } : {}),
+    })
+  }
+
+  private lowerAdvice: { year: number; day: number; told: string[] } | null = null
+
+  /** That league is done: everybody goes back to his farm, before any summer business. */
+  private endLowerSeason(): void {
+    const comp = this.lowerComp()
+    if (!comp) return
+    const mine: string[] = []
+    for (const tid of this.data.league.teams) {
+      const org = this.data.teams.get(tid)
+      const farm = org?.affiliateId ? this.data.teams.get(org.affiliateId) : undefined
+      if (!org || !farm) continue
+      for (const p of this.lowerMen(org)) {
+        this.bringHome(p, farm)
+        if (tid === this.userTeamId) mine.push(p.name)
+      }
+    }
+    if (mine.length === 0) return
+    const mail = say(mine.length === 1 ? FO_LOWER_HOME_ONE : FO_LOWER_HOME, { names: joinList(mine), farm: this.userFarm?.name ?? '', league: comp.name })
+    this.pushNews('contract', mail.headline, mail.body, { teamId: (this.userTeam.affiliateId as string | undefined) ?? (this.userTeamId as string), salience: 40 })
+  }
+
+  /** The club one level under the farm, as the Roster page shows it. */
+  getLowerFarmView(): LowerFarmView {
+    const org = this.userTeam
+    const comp = this.lowerComp()
+    const club = org.lowerAffiliateId ? this.data.teams.get(org.lowerAffiliateId) : undefined
+    const farm = this.userFarm
+    if (!comp || !club || !farm) return { hasClub: false, teamId: '', name: '', league: '', place: '', sharedWith: [], record: null, seasonOver: false, max: LOWER_MAX_MEN, rows: [], ideas: [], farmGates: [] }
+    const table = orderWorldStandings([...(this.worldSim.standings.get(comp.id)?.values() ?? [])])
+    const at = table.findIndex((s) => s.teamId === club.id)
+    const st = table[at]
+    const seen = (p: Player): PlayerBadge => badge(p, this.fogCtx())
+    return {
+      hasClub: true, teamId: club.id as string, name: club.name, league: comp.name, place: club.city,
+      sharedWith: this.data.league.teams.map((id) => this.data.teams.get(id)!).filter((t) => t.id !== org.id && t.lowerAffiliateId === club.id).map((t) => t.name),
+      record: st ? { wins: st.wins, losses: st.losses, otl: st.overtimeLosses, points: st.points, rank: at + 1, of: table.length } : null,
+      seasonOver: this.phase !== 'regularSeason' || !comp.schedule.some((g) => !g.result && g.day > this.currentDay),
+      max: LOWER_MAX_MEN,
+      rows: this.lowerMen(org).sort((a, b) => ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1)).map((p) => {
+        const t = this.worldSim.totals.get(p.id) as WorldStatLine | undefined
+        return {
+          ...seen(p),
+          gp: this.worldSim.gp.get(p.id) ?? 0, goals: t?.goals ?? 0, assists: t?.assists ?? 0,
+          ...(p.position === 'G' ? { savePct: t && t.shotsAgainst > 0 ? t.saves / t.shotsAgainst : 0, wins: t?.w ?? 0 } : {}),
+          hot: runningHot(p.lowerFarm!.log, p.position === 'G'),
+          sinceISO: dayToDateISO(this.year, p.lowerFarm!.day),
+          ...(p.injuryStatus ? { injury: p.injuryStatus.description } : {}),
+        }
+      }),
+      ideas: this.lowerIdeas().slice(0, 3).map((x) => ({ playerId: x.p.id as string, name: x.p.name, position: x.p.position, age: x.p.age, move: x.move, why: x.why })),
+      farmGates: farm.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+        .map((p) => ({ playerId: p.id as string, ...lowerGate(this.lowerFacts(p, org)!) })),
+    }
+  }
+
   /** What he is doing this season in every league he has played in it. */
   private liveSeasonsOf(p: Player): CareerSeason[] {
     const pid = p.id
@@ -4517,16 +4851,18 @@ export class Career {
     if (farm > 0) {
       out.push({
         year: this.year, top: false, league: 'farm', source: 'live', ...line(this.ahlTotals.get(pid), farm),
-        ...place(team?.tier === 'ahl' ? (team.id as string) : (team?.affiliateId as string | undefined)), wins: 0, losses: 0, shutouts: 0,
+        ...place(team?.tier === 'ahl' ? (team.id as string) : p.lowerFarm?.active ? (this.data.teams.get(p.lowerFarm.org)?.affiliateId as string | undefined) : (team?.affiliateId as string | undefined)), wins: 0, losses: 0, shutouts: 0,
       })
     }
     const world = this.worldSim.gp.get(pid) ?? 0
     if (world > 0) {
       const t = this.worldSim.totals.get(pid) as WorldStatLine | undefined
-      const comp = team ? (this.data.league.competitions ?? []).find((c) => c.teamIds.includes(team.id)) : undefined
+      // Back on the farm, his games one level down still belong to that club.
+      const where = team?.tier === 'world' ? team : p.lowerFarm ? this.data.teams.get(p.lowerFarm.club) : undefined
+      const comp = where ? (this.data.league.competitions ?? []).find((c) => c.teamIds.includes(where.id)) : undefined
       out.push({
         year: this.year, top: false, league: comp?.name ?? 'Other leagues', source: 'live', ...line(t, world),
-        ...place(team?.tier === 'world' ? (team.id as string) : null), wins: t?.w ?? 0, losses: (t?.l ?? 0) + (t?.otl ?? 0), shutouts: t?.so ?? 0,
+        ...place((where?.id as string | undefined) ?? null), wins: t?.w ?? 0, losses: (t?.l ?? 0) + (t?.otl ?? 0), shutouts: t?.so ?? 0,
       })
     }
     return out
@@ -6466,7 +6802,8 @@ export class Career {
    *  only when he was traded after it was raised. */
   private closeDepartedTalks(): void {
     for (const i of this.interactions) {
-      if (i.status !== 'open' || i.teamId !== (this.userTeamId as string)) continue
+      // (an old player asking for work left the club long ago)
+      if (i.status !== 'open' || i.teamId !== (this.userTeamId as string) || i.kind === 'oldHand') continue
       const p = this.data.players.get(asPlayerId(i.playerId))
       const feudArc = this.feud.arcs.find((a) => a.interactionId === i.id && a.status === 'raised')
       const other = feudArc ? this.data.players.get(asPlayerId(feudArc.bId)) : undefined
@@ -6869,8 +7206,7 @@ export class Career {
           const age = this.data.players.get(asPlayerId(id ?? ''))?.age ?? 28
           return age <= 23 ? 'kid' : age <= 31 ? 'player' : 'vet'
         }
-        // The family's pools are written the way they type.
-        return kind === 'family' ? undefined : 'boss'
+        return 'boss'
       },
       apply: (e, f) => this.applyPhoneEffect(e, f),
     }
@@ -6927,7 +7263,6 @@ export class Career {
       case 'press':
         if (man) this.pushNews('contract', `${possessive(man.name)} camp and the club are apart`, `${e.agent} says the two sides have talked about a new deal for ${man.name} and the club called the number too high.`, { playerId: e.playerId, teamId: this.userTeamId as string })
         return
-      case 'family': return
     }
   }
 
@@ -7169,7 +7504,6 @@ export class Career {
         case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}`, faces: [staff.headCoach, staff.assistantGM].map((m) => ({ name: m.name, ...face(m) })) }
         case 'scout': { const m = staff.scouts.find((s) => (s.id as string) === id); return m ? { name: m.name, role: 'scout', sub: 'Scout', ...face(m) } : null }
         case 'agent': return { name: id, role: 'agent', sub: 'Player agent' }
-        case 'family': return id === 'mom' ? { name: 'Mom', role: 'family', sub: 'Home' } : { name: 'Your nephew', role: 'family', sub: 'Home' }
         case 'gm': {
           const t = this.data.teams.get(asTeamId(id))
           return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation, color: t.colors.primary } : null
@@ -7289,16 +7623,6 @@ export class Career {
         break
       }
       case 'staff': add('record', record(st)); break
-      case 'family': {
-        const th = this.phone.threads.find((x) => x.id === threadId)
-        const c = th?.close ?? 60
-        add('close', c >= 75 ? 'Close' : c >= 50 ? 'Fine' : c >= 30 ? 'You should call more' : 'You barely talk')
-        const fav = id === 'nephew' && this.phone.favourite ? this.data.players.get(asPlayerId(this.phone.favourite)) : undefined
-        add('favourite', fav?.name)
-        const mine = th?.msgs.filter((m) => m.by === 'me').at(-1)
-        add('lastWrote', mine ? dayWords(mine.at.slice(0, 10)) : undefined)
-        break
-      }
     }
     // Your own words, if any of them were worth keeping.
     const said = this.phone.memory.filter((m) => m.threadId === threadId).slice(-2).reverse().map((m) => ({ text: m.said, on: m.on }))
@@ -8043,6 +8367,7 @@ export class Career {
 
     // docs/ROLES.md: a player talking over the role you asked him to play.
     if (interaction.kind === 'retiring') return this.answerRetirement(interaction, player, optionId)
+    if (interaction.kind === 'oldHand') return this.answerOldHand(interaction, player, optionId)
     if (interaction.kind === 'roleChange') return { ok: true, message: this.answerRoleTalk(interaction, player, optionId) }
 
     // A feud scene: the coach's question, answered with a real act.
@@ -13984,6 +14309,24 @@ export class Career {
   }
 
   /**
+   * Weekly: the farm coaches dress their best men. Nobody else sets these boards, and they used to be drawn once and only
+   * mended for injuries, so a man sent down or signed later never got in ahead of a clearly weaker one.
+   */
+  private freshenFarmLines(): void {
+    for (const teamId of this.data.league.teams) {
+      const id = this.data.teams.get(teamId)?.affiliateId
+      const farm = id ? this.data.teams.get(id) : undefined
+      if (!farm) continue
+      this.autoUpgradeLines(farm)
+      const pair = farm.lines.goalies
+      const bench = farm.roster.map((x) => this.data.players.get(x)).filter((p): p is Player => !!p && p.position === 'G' && canDress(p) && !pair.includes(p.id))
+        .sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+      const second = pair[1] ? this.data.players.get(pair[1]) : undefined
+      if (bench && second && ratedOverall(bench) > ratedOverall(second) + 3) pair[1] = bench.id
+    }
+  }
+
+  /**
    * Keep every NHL team's coach roster-fit current as rosters evolve (trades,
    * call-ups, injuries) so the small on-ice coach-fit edge tracks reality rather
    * than the season-opening snapshot. Measures the tactics actually in use.
@@ -15425,12 +15768,14 @@ export class Career {
     }
     // ── wider world: sim other leagues' games on this match day ──────────
     this.tickWorld(nextDay)
+    this.tickLowerFarms(nextDay, Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7))
     // ── AI coaches re-jig their lines weekly so combinations evolve with form,
     //    morale and health (the user's only while his coach runs them). ───────────
     if (Math.floor(nextDay / 7) > Math.floor(this.currentDay / 7)) {
       this.reviewAiFarmPromotions(nextDay)
       this.returnJuniorBoundTeens()
       this.reoptimizeAiLines(nextDay)
+      this.freshenFarmLines()
       this.generateWaiverPlacements(nextDay)
     }
     // ── owner meddling: occasionally (~every 6 weeks, and not always), the owner
@@ -15774,6 +16119,7 @@ export class Career {
     const gap = SENIOR_BREAK_DAYS[kind]
     for (const g of this.data.league.schedule) if (g.day >= SENIOR_EVENT_DAY) g.day += gap
     this.refreshMatchDays()
+    this.setUpLowerFarms() // the break moved the nights the leagues below play on
   }
 
   private repairWorldRosters(comps: Competition[]): void {
@@ -15904,6 +16250,7 @@ export class Career {
     // Archive every player's season in this league into his career history —
     // AFTER the rookie award read the old history.
     this.archiveWorldLines(comp, teamOfPid)
+    const lowerYours = comp.id === this.lowerComp()?.id ? new Set(this.lowerMen(this.userTeam).map((p) => p.id as string)) : new Set<string>()
     if (canonicalLeagueKey(comp.abbrev, comp.name) === 'NCAA') {
       this.markCollegeExits(comp)
       this.openCollegeMarket(comp, champ?.name)
@@ -15912,7 +16259,7 @@ export class Career {
     if (champ) {
       const yours = champ.roster
         .map((id) => this.data.players.get(id))
-        .filter((p): p is Player => !!p && (p.rightsTeamId as string | undefined) === (this.userTeamId as string))
+        .filter((p): p is Player => !!p && ((p.rightsTeamId as string | undefined) === (this.userTeamId as string) || lowerYours.has(p.id as string)))
       const major = ['KHL', 'SHL', 'LIIGA', 'NL', 'OHL', 'WHL', 'QMJHL', 'NCAA', 'DEL', 'EXTRALIGA', 'MHL', 'USHL'].includes(canonicalLeagueKey(comp.abbrev, comp.name))
       if (major || yours.length > 0) {
         const lines = [
@@ -15942,6 +16289,7 @@ export class Career {
         userInvolved: champ.roster.some((id) => (this.data.players.get(id)?.rightsTeamId as string | undefined) === (this.userTeamId as string)),
       })
     }
+    if (comp.id === this.lowerComp()?.id) this.endLowerSeason()
   }
 
   /** A one-time line about the world leagues, fresh across the season (shared ledger). */
@@ -16099,7 +16447,8 @@ export class Career {
       const t = this.worldSim.totals.get(pid) as WorldStatLine | undefined
       if (!p || !t) continue
       if ((p.careerHistory ?? []).some((r) => r.year === this.year && r.gamesPlayed === gp)) continue
-      const w = where.get(pid as string)
+      const low = p.lowerFarm ? this.data.teams.get(p.lowerFarm.club) : undefined
+      const w = where.get(pid as string) ?? (low ? { team: low, comp: this.lowerComp()! } : undefined)
       this.pushWorldLine(p, w?.team.name ?? '—', w?.comp.name ?? 'Other leagues', gp, t)
     }
   }
@@ -17264,6 +17613,7 @@ export class Career {
       rng: this.rngFor(7401, day), // prospects in other leagues can be injured too
       onGame: (g) => {
         if (board) this.logProspectGoals(day, board, g)
+        this.logLowerGame(g.home, g.away, g.result)
         tonight.push({ key: `${g.home.id as string}|${g.away.id as string}`, comp: g.competition, home: g.home, away: g.away, res: g.result })
       },
     })
@@ -17315,6 +17665,9 @@ export class Career {
         for (const pid of team.roster) m.set(pid as string, comp.strength)
       }
     }
+    // A man brought back up keeps what he did one level down.
+    const lower = this.lowerComp()
+    if (lower) for (const p of this.data.players.values()) if (p.lowerFarm) m.set(p.id as string, lower.strength)
     return m
   }
 
@@ -17343,6 +17696,16 @@ export class Career {
     if (t) args.nhl = t
     if (at) args.ahl = at
     if (wt) args.world = wt
+    // Sent one level under the farm: he is judged against men, at that level's own scoring. Matching his par there is
+    // the most it says for him, so running up points against weaker men never beats holding a job on the farm.
+    if (p.lowerFarm && wt && args.worldGp > 0) {
+      if (p.position === 'G') args.world = { ...wt, saves: Math.min(wt.saves, wt.shotsAgainst * expectedPointsFor(0, 'G', p.role)) }
+      else {
+        const par = proParPoints(overall(p.composites, p.position), p.position) * args.worldGp
+        args.worldStrength = 1
+        args.world = { ...wt, goals: Math.min(par, (wt.goals + wt.assists) / LOWER_POINTS_PAR), assists: 0 }
+      }
+    }
     return combinedDevProduction(args)
   }
 
@@ -17358,7 +17721,7 @@ export class Career {
     const nhlShare = nhlGp / Math.max(1, nhlGp + (this.ahlGp.get(id) ?? 0))
     const expected = proParPoints(ovr, p.position) * (1 + (this.proParScale - 1) * nhlShare)
     const strength = worldStrength.get(id as string)
-    if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH) return expected
+    if (strength === undefined || strength >= JUNIOR_LEAGUE_STRENGTH || p.lowerFarm) return expected
     const proGames = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0)
     return (this.worldSim.gp.get(id) ?? 0) > proGames ? juniorParPoints(ovr, p.position) : expected
   }
@@ -17383,7 +17746,7 @@ export class Career {
    *  whose club's games are not simulated gets the same credit as a pick with no club:
    *  an empty game log there means nobody kept one, not that he sat out. */
   private combinedDevGames(id: PlayerId, unattached?: ReadonlySet<string>, clubGames?: ReadonlyMap<string, number>): number {
-    const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0) + this.wjDevGames(id as string)
+    const games = (this.gp.get(id) ?? 0) + (this.ahlGp.get(id) ?? 0) + (this.worldSim.gp.get(id) ?? 0) * (this.data.players.get(id)?.lowerFarm ? LOWER_GAME_WEIGHT : 1) + this.wjDevGames(id as string)
     if (games === 0 && unattached?.has(id as string)) return UNATTACHED_DEV_GAMES
     const schedule = clubGames?.get(id as string)
     return schedule !== undefined && schedule < SIMULATED_SCHEDULE_MIN ? Math.max(games, UNATTACHED_DEV_GAMES) : games
@@ -17872,10 +18235,30 @@ export class Career {
    *  summer takeover never held one.) */
   private dropHeldDraftPicks(): void {
     // A save from before 2026-12-27 can hold an offer sheet's compensation pick twice (payOfferSheet): the copy was the
-    // GM's, so it stays and the rival's goes. A draft whose order is already set is left as it stands.
-    if (!this.offseason?.draft) {
-      const last = new Map(this.picks.map((p, i) => [`${p.year}|${p.round}|${p.originalTeamId as string}`, i]))
-      this.picks = this.picks.filter((p, i) => last.get(`${p.year}|${p.round}|${p.originalTeamId as string}`) === i)
+    // GM's, so it stays and the rival's goes. An order already set is closed up the same way, with the GM's plan for it, until
+    // the first name is called; after that it is left as it stands.
+    const drafting = this.offseason?.draft
+    if (!drafting || drafting.selections.length === 0) {
+      const key = (p: DraftPick): string => `${p.year}|${p.round}|${p.originalTeamId as string}`
+      const last = new Map(this.picks.map((p, i) => [key(p), i]))
+      this.picks = this.picks.filter((p, i) => last.get(key(p)) === i)
+      if (drafting && new Set(drafting.order.map(key)).size < drafting.order.length) {
+        const was = drafting.order
+        drafting.order = was.filter((p, i) => was.findIndex((q) => key(q) === key(p)) === i)
+        const slotNow = new Map(drafting.order.map((p, i) => [key(p), i + 1]))
+        const plan = this.preDraftPlan
+        if (plan?.byPick && plan.draftYear === drafting.year) {
+          const lines = new Map<number, { overall: number; targets: string[]; bpa: boolean }>()
+          for (const l of plan.byPick) {
+            const pick = was[l.overall - 1]
+            const overall = pick ? slotNow.get(key(pick))! : l.overall
+            const have = lines.get(overall)
+            if (have) have.targets = [...new Set([...have.targets, ...l.targets])]
+            else lines.set(overall, { ...l, overall })
+          }
+          plan.byPick = [...lines.values()]
+        }
+      }
     }
     const os = this.offseason
     if (this.phase !== 'offseason' || !os || os.stage === 'awards' || os.stage === 'draft') return
@@ -19556,6 +19939,7 @@ export class Career {
     this.warnExpiringFarmDeals()
     // Any world league not yet crowned is crowned now (a short NHL spring).
     this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
+    this.endLowerSeason()
     // The kids who came up for the stretch go back to junior for the summer.
     this.endLateSeasonMoves()
     // The summer's spending is managed against NEXT season's cap — advance the
@@ -19878,6 +20262,8 @@ export class Career {
       const club = t ? this.nhlClubFor(t) : null
       if (club) this.clubStatus.retiredFrom.push([id as string, club])
     }
+    // His club says it with the retirement, not weeks later when the books close.
+    this.retireLegendNumbers()
 
     // A retiree's next job is his own business and the hiring club's: the GM
     // offers from the profile or the Job Market, AI clubs hire on July 1.
@@ -20929,7 +21315,11 @@ export class Career {
         this.hallVoteIfDue() // no-op once held: a summer that skipped the window still votes
         this.closeStaffWindow()
         os.stage = 'freeAgency'
+        this.syncSecondCareers()
+        this.oldPlayerRings()
         this.aiRetireeHires()
+        this.retireesMoveUp()
+        this.syncSecondCareers()
         this.ensureStaffTerms()
         os.faDay = 0
         // The class as it stands at the open, richest ask first: the top of it
@@ -23544,6 +23934,9 @@ export class Career {
       this.tickWorldPostseason(Number.MAX_SAFE_INTEGER)
       this.archiveRemainingWorldLines()
     }
+    this.endLowerSeason()
+    for (const p of this.data.players.values()) if (p.lowerFarm) delete p.lowerFarm
+    this.maybeSwitchLowerClub()
     // Club status: log every club's season, then let the finished season's
     // history earn standings and retire numbers.
     this.closeClubSeason(sorted)
@@ -23647,6 +24040,7 @@ export class Career {
     // Reset the wider world for the new season (standings, stats, game results).
     if (this.data.league.competitions) {
       resetWorldSim(this.worldSim, this.data.league.competitions)
+      this.setUpLowerFarms()
       // World Renewal: junior age-outs, college commits, the new youth cohort.
       this.renewWorld()
       // Nobody is still away at last season's tournaments.
@@ -23686,6 +24080,8 @@ export class Career {
     this.phase = 'regularSeason'
     this.rolloverYearBumped = false
     this.coverStaffDesks()
+    this.settleOldHands()
+    this.syncSecondCareers()
     // Season-open checkpoint: every AI GM commits to a stance for the year.
     this.pendingLeagueDeals = []
     this.commitPostures('season')
@@ -26183,7 +26579,7 @@ export class Career {
   private systemProspects(): Player[] {
     const nhl = this.userTeam
     const ahl = nhl.affiliateId ? this.data.teams.get(nhl.affiliateId) : undefined
-    const mine = new Set<string>([...nhl.roster, ...(ahl?.roster ?? [])].map((id) => id as string))
+    const mine = new Set<string>([...nhl.roster, ...(ahl?.roster ?? []), ...this.lowerMen(nhl).map((p) => p.id)].map((id) => id as string))
     const out: Player[] = []
     for (const p of this.data.players.values()) {
       if ((p.rightsTeamId as string | undefined) !== (this.userTeamId as string) || p.retiredYear !== undefined) continue
@@ -26323,6 +26719,26 @@ export class Career {
       `${prosaicList(more > 0 ? [...names, `${more} more`] : names)} ${plans.length === 1 ? 'has' : 'have'} other places to play next season. ` +
       `The offers are on the In the System page. You can tell ${plans.length === 1 ? 'him' : 'each of them'} what you would do, and the choice is ${plans.length === 1 ? 'his' : 'theirs'}. They settle it before opening night.`,
       { teamId: this.userTeamId as string, action: { label: 'See the offers', screen: 'squad', tab: 'system' } })
+  }
+
+  /** A summer saved when every kid heard from one school only, and all of them from the same one:
+   *  each hears from his own schools now. The one the GM already pointed him to stays on the list. */
+  private widenCollegeOffers(): void {
+    const summer = this.prospectSummer
+    const comps = this.data.league.competitions
+    if (!summer || summer.year !== this.year || this.phase !== 'offseason' || !comps) return
+    const lone = summer.plans.filter((x) => x.offers.filter((o) => o.kind === 'college').length === 1)
+    if (lone.length === 0) return
+    const clubs = programClubs(comps, this.data.teams, this.data.players, this.year + 1)
+    const homes = new Map(this.choosers(clubs).map((x) => [x.p.id as string, x] as const))
+    for (const plan of lone) {
+      const at = homes.get(plan.playerId)
+      if (!at) continue
+      const schools = offersFor({ p: at.p, from: at.from, clubs, signed: this.signedEntryLevel(at.p) }).filter((o) => o.kind === 'college')
+      if (schools.length === 0) continue
+      const kept = plan.offers.filter((o) => o.kind !== 'college' || (o.teamId === plan.advice && !schools.some((x) => x.teamId === o.teamId)))
+      plan.offers = [...kept, ...schools].sort((a, b) => b.score - a.score || (a.teamId < b.teamId ? -1 : 1))
+    }
   }
 
   private prospectAdviceTrust(p: Player): number {
@@ -29911,6 +30327,7 @@ export class Career {
         if (p && c && live(c) && (c.entryLevel || onNhlPay(p))) ids.add(pid as string)
       }
     }
+    for (const p of this.lowerMen(team)) if (live(p.contract) && (p.contract.entryLevel || onNhlPay(p))) ids.add(p.id as string)
     for (const p of this.data.players.values()) {
       if ((p.rightsTeamId as string | undefined) === (teamId as string) && this.signedEntryLevel(p)) {
         ids.add(p.id as string)
@@ -31996,9 +32413,6 @@ export class Career {
       const minor = offer.minorSalary ?? 0
       if (minor < elcMinorFloor() || minor > elcMinorCeiling()) out.push(`The minor-league wage has to sit between ${m(elcMinorFloor())} and ${m(elcMinorCeiling())}.`)
       if (offer.clause !== 'none') out.push('A first contract carries no trade protection.')
-      const exposure = this.perfBonusExposure() + (offer.perfBonus ?? 0)
-      const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
-      if (exposure > cushion) out.push(`That takes your outstanding performance bonuses past the ${m(Math.round(cushion))} cushion.`)
       return out
     }
     const tooLong = kind === 'freeAgent' ? this.marketTermBreach(offer.years) : this.ownTermBreach(offer.years)
@@ -32021,6 +32435,23 @@ export class Career {
     }
     if ((offer.perfBonus ?? 0) > 0) out.push('Performance bonuses are for first contracts.')
     return out
+  }
+
+  /**
+   * Outstanding bonuses never stop a signing (the rule charges them, it does not
+   * forbid them): what the kids on the big club earn past the ceiling lands on
+   * next season's cap (settlePerformanceBonuses). Said once the club is past the
+   * size of the bonus cushion, so the bill is no surprise.
+   */
+  private bonusWarningLine(offer: ContractOffer): string | undefined {
+    const adds = offer.perfBonus ?? 0
+    if (adds <= 0) return undefined
+    const exposure = this.perfBonusExposure() + adds
+    const cushion = this.userTeam.finances.salaryCap * BONUS_CUSHION_SHARE
+    if (exposure <= cushion) return undefined
+    const m = (n: number): string => `$${(n / 1e6).toFixed(1)}M`
+    return `You can sign him. If all your young players hit every bonus, you'd owe ${m(exposure)}. ` +
+      `Any of that you can't fit under this season's cap comes off next season's. Players in the minors or juniors don't earn bonuses.`
   }
 
   /** Performance bonuses the club could owe in a season, on deals already signed. */
@@ -32201,7 +32632,7 @@ export class Career {
     const band = offerBand({ player, state, offer, clubFit: this.clubFitFor(player, state.kind) })
     const last = player.name.split(' ').slice(-1)[0] ?? player.name
     const read = offerReadLine(band, `${playerId}-${state.rounds.length}`, { last, agent: agentFor(player).name })
-    const veteranRule = this.veteranRuleLine(state.kind, player, offer)
+    const veteranRule = state.kind === 'entryLevel' ? this.bonusWarningLine(offer) : this.veteranRuleLine(state.kind, player, offer)
     return { band, read, problems, salary: offer.salary, years: offer.years, ...(veteranRule ? { veteranRule } : {}) }
   }
 
@@ -43436,6 +43867,15 @@ export class Career {
       ...(tradeClosedReason !== undefined ? { tradeClosedReason } : {}),
       onNhlRoster,
       onFarm,
+      ...(() => {
+        const low = this.userTeam.lowerAffiliateId ? this.data.teams.get(this.userTeam.lowerAffiliateId) : undefined
+        if (!p || !low) return {}
+        if (this.isLowerMan(p) && p.lowerFarm.org === this.userTeamId) return { lowerFarm: { club: low.name, there: true, open: true } }
+        const facts = onFarm ? this.lowerFacts(p, this.userTeam) : null
+        if (!facts) return {}
+        const gate = lowerGate(facts)
+        return { lowerFarm: { club: low.name, there: false, open: gate.ok, ...(gate.ok ? {} : { reason: gate.why }) } }
+      })(),
       freeAgent,
       ...(tradePartnerId !== undefined ? { tradePartnerId } : {}),
       draftProspect: profile.honours.nhlDraftEligible && !profile.honours.nhlDrafted && !profile.isOwn,
@@ -43566,6 +44006,8 @@ export class Career {
     if (tid === undefined) return false
     if ((tid as string) === (this.userTeamId as string)) return true
     const affId = this.userTeam.affiliateId
+    const p = this.data.players.get(id)
+    if (this.isLowerMan(p) && p.lowerFarm.org === this.userTeamId) return true
     return affId !== undefined && (tid as string) === (affId as string)
   }
 
@@ -43574,6 +44016,7 @@ export class Career {
     const affId = this.userTeam.affiliateId
     const ahl = affId !== undefined ? this.data.teams.get(affId) : undefined
     if (ahl) for (const id of ahl.roster) ids.add(id as string)
+    for (const p of this.lowerMen(this.userTeam)) ids.add(p.id as string)
     return ids
   }
 
@@ -43701,6 +44144,7 @@ export class Career {
       for (const id of t.roster) out.set(id as string, tid as string)
       const aff = t.affiliateId ? this.data.teams.get(t.affiliateId) : undefined
       if (aff) for (const id of aff.roster) if (!out.has(id as string)) out.set(id as string, tid as string)
+      for (const p of this.lowerMen(t)) out.set(p.id as string, tid as string)
     }
     return out
   }
@@ -43828,11 +44272,12 @@ export class Career {
   }
 
   /** Legends (and the longest-serving icons) who retired from their club get
-   *  their number retired there, with a ceremony at next season's home opener. */
-  private retireLegendNumbers(): void {
+   *  their number retired there, with a ceremony at next season's home opener.
+   *  `only`: just this club's. */
+  private retireLegendNumbers(only?: TeamId): void {
     const retiredFrom = new Map(this.clubStatus.retiredFrom)
     for (const r of this.clubStatus.records) {
-      if (r.historical || r.numberRetired !== undefined) continue
+      if (r.historical || r.numberRetired !== undefined || (only && r.teamId !== (only as string))) continue
       if (!(r.tier === 'legend' || (r.tier === 'icon' && r.seasons >= 10))) continue
       const p = this.data.players.get(asPlayerId(r.playerId))
       if (!p || p.retiredYear === undefined || p.jerseyNumber === undefined) continue
@@ -43851,7 +44296,7 @@ export class Career {
       r.numberRetired = num
       this.clubStatus.ceremonies.push({ teamId: r.teamId, year: ceremonyYear, number: num, name: p.name, playerId: r.playerId })
       const own = r.teamId === (this.userTeamId as string)
-      const { headline, body } = numberRetirementNews(r, team.name, num, ceremonyYear)
+      const { headline, body } = numberRetirementNews(this.withLastSeason(r, p), team.name, num, ceremonyYear)
       this.pushNews(own ? 'milestone' : 'league', headline, body, {
         teamId: r.teamId, playerId: r.playerId, ...(own ? {} : { digest: true as const }),
       })
@@ -43860,6 +44305,18 @@ export class Career {
         headline: `${team.abbreviation} retire No. ${num} for ${p.name}`,
         userInvolved: own,
       })
+    }
+  }
+
+  /** His club record with the season just played on it: the books only take it in at the rollover. */
+  private withLastSeason(r: ClubStatusRecord, p: Player): ClubStatusRecord {
+    const gp = this.gp.get(p.id) ?? 0
+    if (gp === 0 || r.lastYear >= this.year) return r
+    const t = this.totals.get(p.id)
+    const goals = t?.goals ?? 0, assists = t?.assists ?? 0
+    return {
+      ...r, seasons: r.seasons + 1, lastYear: this.year, games: r.games + gp, goals: r.goals + goals, assists: r.assists + assists,
+      points: r.points + goals + assists, wins: r.wins + (this.goalieWins.get(p.id) ?? 0), shutouts: r.shutouts + (this.shutouts.get(p.id) ?? 0),
     }
   }
 
@@ -45452,15 +45909,21 @@ export class Career {
     ts.headCoach = replacement
     replacement.contract = freshContract(replacement, this.dealYear, false)
     this.coachTenure.set(f.teamId, 0)
-    if (replacement.formerPlayerId !== undefined) this.updateLegendStatus(replacement.formerPlayerId, `Head Coach, ${team.name}`)
+    const played = replacement.formerPlayerId !== undefined ? this.data.players.get(asPlayerId(replacement.formerPlayerId)) : undefined
+    const forUs = played ? this.gamesForUsToDate(played) : 0
+    const tail = played ? ` ${renderStable(BENCH_TAIL_POOL, { ours: forUs >= 80 }, `bnt|${played.id as string}|${this.year}`, {
+      last: beatLastName(played.name), gp: this.careerTotalsOf(played.id).gamesPlayed.toLocaleString('en-US'), ours: forUs.toLocaleString('en-US'),
+      seasons: Career.seasonWords(Math.max(1, seasonsWorked(this.stintsOf(played.id as string), this.dealYear))),
+    })}` : ''
+    if (played) this.syncSecondCareers()
     // The new man's system takes hold immediately — that is the point of the change.
     const roster = team.roster.map((id) => this.resolve(id))
     team.tactics = profileToTactics(replacement.profile, roster, team.tactics)
     team.coachSystem = replacement.profile.system
     team.coachFit = coachFit(replacement.profile, roster)
-    this.pushNews(f.category, f.headline, `${f.body} ${replacement.name} takes over behind the bench.`, {
+    this.pushNews(f.category, f.headline, `${f.body} ${replacement.name} takes over behind the bench.${tail}`, {
       teamId: f.teamId,
-      salience: 58,
+      salience: forUs >= 80 ? 68 : 58,
     })
     const tx = recordTransaction(this.transactionLedger, {
       day: this.currentDay,
@@ -45646,7 +46109,8 @@ export class Career {
     const ev = args.pool.find((e) => e.id === args.eventId)
     if (!ev) return null
     // One conversation at a time — a GM's desk is not a queue of dilemmas.
-    if (args.allowBusy !== true && this.interactions.some((i) => i.status === 'open')) return null
+    // (an old player asking for work can wait all summer and holds nothing else up)
+    if (args.allowBusy !== true && this.interactions.some((i) => i.status === 'open' && i.kind !== 'oldHand')) return null
     // At most one scene a week (STORY-ALIVE pillar 2), for every scene. A
     // one-moment beat (the rematch, the draft-floor call) that falls inside
     // the week is not raised; its own default stands, as if the AGM took it.
@@ -47345,6 +47809,12 @@ export class Career {
   private static readonly RETIREE_MARKET_YEARS = 10
   private static readonly ASSISTANT_COACH_CAP = 8
   private static readonly AI_SCOUT_CAP = 14
+  /** Assistants a club keeps before a newcomer takes a chair instead of adding one. */
+  private static readonly AI_BENCH = 5
+  /** Every staff job a former player has held. Serialized additively; read off the staffs on an older save. */
+  private secondCareers = new Map<string, SecondCareer>()
+  /** What old players said when the GM rang, the latest season's only. */
+  private oldPlayerCalls: OldPlayerCall[] = []
   /** The league's median drive, read once so a man's answer never changes. */
   private retireeBaseline: number | null = null
 
@@ -47378,6 +47848,10 @@ export class Career {
 
   /** What he wants to do now, from who he was. The same answer every time. */
   private retireePlanOf(p: Player, captains: Map<string, number> = this.captainYearsIndex()): RetireePlan {
+    return retireePlan(this.retireeFactsOf(p, captains), this.retireeDriveBaseline())
+  }
+
+  private retireeFactsOf(p: Player, captains: Map<string, number> = this.captainYearsIndex()): RetireeFacts {
     const c = this.careerTotalsOf(p.id)
     // Clubs in this league, by name: the imported career and the seasons played here.
     const clubs = new Set<string>()
@@ -47387,7 +47861,7 @@ export class Career {
     }
     const label = this.historyLeagueLabel()
     for (const h of p.careerHistory ?? []) if (h.league === label) clubs.add(h.club)
-    return retireePlan({
+    return {
       playerId: p.id as string,
       name: p.name,
       position: p.position,
@@ -47399,12 +47873,124 @@ export class Career {
       careerPoints: c.points,
       clubs: Math.max(1, clubs.size),
       captainYears: captains.get(p.id as string) ?? 0,
-    }, this.retireeDriveBaseline())
+      yearsOut: Math.max(0, this.year - (p.retiredYear ?? this.year)),
+      ...(this.clubStatus.records.some((r) => r.playerId === (p.id as string) && r.tier === 'legend') ? { legend: true } : {}),
+    }
+  }
+
+  /** Ready to work, as far as he is concerned: his time at home is up, or he has worked on a staff before. */
+  private retireeReady(p: Player, plan: RetireePlan): boolean {
+    return plan.track !== 'out' && (this.year - (p.retiredYear ?? this.year) >= plan.away || this.secondCareers.has(p.id as string))
+  }
+
+  private stintsOf(playerId: string): readonly SecondStint[] {
+    return this.secondCareers.get(playerId)?.path ?? []
+  }
+
+  /**
+   * THE RECORD of every former player's staff jobs, read off the staffs themselves, whatever moved him: a hire, a poaching, a
+   * firing, a deal that ran out. A year on the job also makes him better at it, so his quality is read again here. A man with
+   * a job is not on the market as well.
+   */
+  private syncSecondCareers(): void {
+    const seats: Array<{ m: StaffMember; teamId: string }> = []
+    for (const [teamId, ts] of this.teamStaffMap) {
+      for (const m of [ts.headCoach, ts.assistantGM, ...ts.assistantCoaches, ...ts.scouts]) if (m.formerPlayerId !== undefined) seats.push({ m, teamId })
+    }
+    const jobs = this.retireeJobIndex()
+    for (const [id, job] of jobs) {
+      const rec = this.secondCareers.get(id) ?? { playerId: id, path: [] }
+      this.secondCareers.set(id, rec)
+      const last = rec.path[rec.path.length - 1]
+      if (last && last.to === undefined && last.teamId === job.teamId && last.role === job.role) continue
+      if (last && last.to === undefined) this.endStint(rec)
+      // A save from before the record: his deal says since when.
+      const m = rec.path.length === 0 ? seats.find((x) => x.m.formerPlayerId === id)?.m : undefined
+      const since = m?.contract?.since ?? m?.startedYear
+      const retired = this.data.players.get(asPlayerId(id))?.retiredYear
+      const from = since !== undefined && retired !== undefined ? Math.max(retired + 1, Math.min(since, this.dealYear)) : this.dealYear
+      rec.path.push({ role: job.role as SecondJob, teamId: job.teamId, from: Math.min(from, this.dealYear) })
+      const words = Career.roleWords(job.role)
+      this.updateLegendStatus(id, `${job.role === 'headCoach' ? 'Head Coach' : capFirst(words)}, ${this.data.teams.get(asTeamId(job.teamId))?.name ?? 'a club'}`)
+    }
+    for (const rec of this.secondCareers.values()) {
+      const last = rec.path[rec.path.length - 1]
+      if (last && last.to === undefined && !jobs.has(rec.playerId)) { this.endStint(rec); this.updateLegendStatus(rec.playerId, 'Retired') }
+    }
+    this.staffDesk.market = this.staffDesk.market.filter((m) => m.formerPlayerId === undefined || !jobs.has(m.formerPlayerId))
+    if (seats.length === 0 && !this.staffDesk.market.some((m) => m.formerPlayerId !== undefined)) return
+    const captains = this.captainYearsIndex()
+    for (const m of [...seats.map((x) => x.m), ...this.staffDesk.market]) {
+      const p = m.formerPlayerId !== undefined ? this.data.players.get(asPlayerId(m.formerPlayerId)) : undefined
+      if (!p) continue
+      const now = this.retireeAsStaff(p, m.role as RetireeRole, captains)
+      m.rating = now.rating
+      m.judgment = now.judgment
+      m.leans ??= now.leans!
+      m.demeanor ??= now.demeanor!
+      if (m.specialty === undefined && now.specialty !== undefined) m.specialty = now.specialty
+      if (m.faceId === undefined && now.faceId !== undefined) m.faceId = now.faceId
+    }
+  }
+
+  /** His job is over. A job that never saw a season is no job. */
+  private endStint(rec: SecondCareer): void {
+    const last = rec.path[rec.path.length - 1]
+    if (!last) return
+    if (last.from > this.year) rec.path.pop()
+    else last.to = this.year
+  }
+
+  /** His jobs in words, the latest first. */
+  private secondPathWords(playerId: string): string[] {
+    return [...this.stintsOf(playerId)].reverse().map((s) => {
+      const club = this.data.teams.get(asTeamId(s.teamId))?.name ?? 'a club'
+      const when = s.to === undefined ? `since ${seasonLabel(s.from)}` : s.to === s.from ? seasonLabel(s.from) : `${seasonLabel(s.from)} to ${seasonLabel(s.to)}`
+      return `${capFirst(Career.roleWords(s.role))}, ${club}, ${when}`
+    })
+  }
+
+  /** Men on the GM's roster who shared a dressing room with him: the most seasons together first. */
+  private oldMatesOf(p: Player): Player[] {
+    const rooms = (x: Player): Set<string> => new Set(this.careerOf(x).filter((s) => s.top && s.club !== undefined && s.gamesPlayed >= 20 && !s.split).map((s) => `${s.year}|${s.club}`))
+    const his = rooms(p)
+    if (his.size === 0) return []
+    return this.userTeam.roster.map((id) => this.data.players.get(id)).filter((x): x is Player => !!x)
+      .map((x) => ({ x, n: [...rooms(x)].filter((k) => his.has(k)).length }))
+      .filter((r) => r.n > 0)
+      .sort((a, b) => b.n - a.n || ((a.x.id as string) < (b.x.id as string) ? -1 : 1))
+      .map((r) => r.x)
+  }
+
+  /** What a staff man did on the ice, for his page. */
+  private staffFormerOf(m: StaffMember, ours: boolean): StaffFormerPlayerView | undefined {
+    const p = m.formerPlayerId !== undefined ? this.data.players.get(asPlayerId(m.formerPlayerId)) : undefined
+    if (!p) return undefined
+    const t = this.careerTotalsOf(p.id)
+    const best = revealOrder(this.cards.cards.filter((c) => c.pid === (p.id as string))).pop()
+    const clubs = new Map<string, number>()
+    for (const s of this.careerOf(p)) {
+      if (!s.top) continue
+      if (s.split) for (const c of s.split) { const n = this.data.teams.get(asTeamId(c.teamId))?.name; if (n) clubs.set(n, (clubs.get(n) ?? 0) + c.gamesPlayed) }
+      else if (s.club !== undefined) clubs.set(s.club, (clubs.get(s.club) ?? 0) + s.gamesPlayed)
+    }
+    return {
+      playerId: p.id as string, position: p.position, games: t.gamesPlayed, points: t.points,
+      lastSeason: seasonLabel(p.retiredYear ?? this.year),
+      clubs: [...clubs].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([n]) => n),
+      forUs: this.gamesForUsToDate(p), captainYears: this.captainYearsIndex().get(p.id as string) ?? 0,
+      seasonsOnStaff: seasonsWorked(this.stintsOf(p.id as string), this.dealYear), path: this.secondPathWords(p.id as string),
+      mates: ours ? this.oldMatesOf(p).slice(0, 6).map((x) => ({ playerId: x.id as string, name: x.name })) : [],
+      ...(ours && best ? { card: cardView(this.cardBinder(), best) } : {}),
+    }
   }
 
   /** Every former player on a staff anywhere, read off the staffs themselves. */
-  private retireeJobIndex(): Map<string, { teamId: string; role: StaffMember['role'] }> {
-    const jobs = new Map<string, { teamId: string; role: StaffMember['role'] }>()
+  private retireeJobIndex(): Map<string, { teamId: string; role: StaffMember['role'] | 'gm' }> {
+    const jobs = new Map<string, { teamId: string; role: StaffMember['role'] | 'gm' }>()
+    for (const [teamId, g] of this.gmPersonas) {
+      if (g.formerPlayerId !== undefined && g.dismissedYear === undefined && teamId !== (this.userTeamId as string)) jobs.set(g.formerPlayerId, { teamId, role: 'gm' })
+    }
     for (const [teamId, ts] of this.teamStaffMap) {
       const note = (m: StaffMember): void => {
         if (m.formerPlayerId !== undefined) jobs.set(m.formerPlayerId, { teamId, role: m.role })
@@ -47419,7 +48005,9 @@ export class Career {
   private retiredMen(maxYears: number): Player[] {
     const out: Player[] = []
     for (const p of this.data.players.values()) {
-      if (p.retiredYear === undefined || this.year - p.retiredYear > maxYears) continue
+      if (p.retiredYear === undefined) continue
+      // Men who have worked on a staff lately are still names, however long ago they played.
+      if (this.year - p.retiredYear > maxYears && !this.stintsOf(p.id as string).some((s) => this.year - (s.to ?? this.year) <= 3)) continue
       if (this.retiredAge(p) > RETIREE_MAX_AGE) continue
       if (this.careerTotalsOf(p.id).gamesPlayed < RETIREE_MIN_GAMES) continue
       out.push(p)
@@ -47428,18 +48016,23 @@ export class Career {
   }
 
   /** A retiree as a staff member. Same man, same quality whoever asks. */
-  private retireeAsStaff(p: Player, role: RetireeRole): StaffMember {
+  private retireeAsStaff(p: Player, role: RetireeRole, captains?: Map<string, number>): StaffMember {
+    const f = this.retireeFactsOf(p, captains)
+    const path = this.stintsOf(p.id as string)
+    const first = path.find((s) => s.role === role)
     const member = hireRetiredPlayer({
       player: p,
       role,
+      record: { baseline: this.retireeDriveBaseline(), captainYears: f.captainYears, clubs: f.clubs, path, season: this.dealYear },
       rng: new Rng(deriveSeed(this.seed, Career.RETIREE_NS, Career.pidNum(p.id as string))),
     })
+    if (first) member.startedYear = first.from
     if (role === 'headCoach') member.profile = buildCoachProfile(member, new Rng(deriveSeed(this.seed, Career.COACH_PROFILE_NS, Career.pidNum(p.id as string))))
     return member
   }
 
-  private static roleWords(role: StaffMember['role']): string {
-    return role === 'headCoach' ? 'head coach' : role === 'assistantCoach' ? 'assistant coach'
+  private static roleWords(role: StaffMember['role'] | 'gm'): string {
+    return role === 'gm' ? 'general manager' : role === 'headCoach' ? 'head coach' : role === 'assistantCoach' ? 'assistant coach'
       : role === 'assistantGM' ? 'assistant GM' : 'scout'
   }
 
@@ -47469,7 +48062,9 @@ export class Career {
       ...(lastClub !== undefined ? { lastClub } : {}),
       wants: plan.wants,
       reason: plan.reason,
+      ...(this.stintsOf(p.id as string).length > 0 ? { path: this.secondPathWords(p.id as string) } : {}),
     }
+    const call = this.oldPlayerCalls.find((c) => c.playerId === (p.id as string) && c.season === this.dealYear)
     const hall = hallStatusLine(this.recordsState, p.id as string, this.nextHallVoteYear(), this.seed)
     const withHall = hall !== null ? { hallStatus: hall } : {}
     if (job) {
@@ -47482,15 +48077,48 @@ export class Career {
         roles: [],
       }
     }
-    if (plan.track === 'out' || this.retiredAge(p) > RETIREE_MAX_AGE) {
-      return { ...base, ...withHall, status: 'out', onYourStaff: false, roles: [] }
+    const roles = this.rolesToOffer(p, plan)
+    if (roles.length === 0) {
+      return { ...base, ...withHall, status: 'out', onYourStaff: false, roles: [], ...(call && !call.yes ? { said: call.line } : {}) }
     }
     return {
       ...base, ...withHall,
       status: 'open',
       onYourStaff: false,
-      roles: this.retireeRolesNow(p, plan).map((role) => ({ role, label: RETIREE_ROLE_LABEL[role], ...this.retireeSeatNote(role) })),
+      ...(this.mayRefuse(p, plan) ? { mayRefuse: true as const } : {}),
+      roles: roles.map((role) => ({ role, label: RETIREE_ROLE_LABEL[role], ...this.retireeSeatNote(role) })),
     }
+  }
+
+  /** Jobs the GM can put to him today. A man who played for the club can be asked even when he has said he is finished. */
+  private rolesToOffer(p: Player, plan: RetireePlan): RetireeRole[] {
+    if (this.retiredAge(p) > RETIREE_MAX_AGE) return []
+    if (this.oldPlayerCalls.some((c) => c.playerId === (p.id as string) && c.season === this.dealYear && !c.yes)) return []
+    if (plan.track !== 'out') return this.retireeRolesNow(p, plan)
+    return this.careerTotalsOf(p.id).gamesPlayed >= RETIREE_MIN_GAMES && this.year - (p.retiredYear ?? this.year) >= 2 && this.gamesForUsToDate(p) >= 80
+      ? ['assistantCoach', 'scout'] : []
+  }
+
+  /** He has not said he is looking: the GM rings him, and he may say no. */
+  private mayRefuse(p: Player, plan: RetireePlan): boolean {
+    return !this.retireeReady(p, plan) && !this.oldPlayerCalls.some((c) => c.playerId === (p.id as string) && c.season === this.dealYear && c.yes)
+  }
+
+  /** The GM rings an old player. One call a season, and his answer stands until the next. */
+  private ringOldPlayer(p: Player, plan: RetireePlan, role: RetireeRole): OldPlayerCall {
+    const id = p.id as string
+    const roll = (n: number): number => this.rngFor(Career.RETIREE_NS, 14, Career.pidNum(id), n).next()
+    const early = plan.track === 'out' ? 0 : plan.away - (this.year - (p.retiredYear ?? this.year))
+    // How he felt about his last season has faded. A broken promise has not.
+    const mind: RetireeMind = { ...this.retireeMindOf(p), plan, age: this.retiredAge(p), morale: 50, yearsOut: this.year - (p.retiredYear ?? this.year) }
+    const a = early > 0 && roll(1) < 0.3 * early ? { yes: false, why: 'rest' as const } : jobAnswer(mind, role, roll(2))
+    const an = (r: RetireeRole): string => { const w = Career.roleWords(r); return `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}` }
+    const rather = plan.roles.find((r) => r !== 'headCoach' && r !== role) ?? 'assistantCoach'
+    const line = renderStable(OLD_PLAYER_CALL_POOL, { yes: a.yes ? 'yes' : 'no', why: a.why }, `opc|${id}|${this.dealYear}`, { job: an(role), rather: an(rather) })
+    const call: OldPlayerCall = { playerId: id, season: this.dealYear, yes: a.yes, line }
+    // The wrong job is not a no to every job: he has said which one he would take.
+    if (a.yes || a.why !== 'role') this.oldPlayerCalls = [...this.oldPlayerCalls.filter((c) => c.playerId !== id && c.season === this.dealYear), call]
+    return call
   }
 
   /** Retired men looking for work, for the Job Market. */
@@ -47498,11 +48126,18 @@ export class Career {
     const jobs = this.retireeJobIndex()
     const ownOrg = new Set(this.clubStatus.retiredFrom.filter(([, c]) => c === (this.userTeamId as string)).map(([id]) => id))
     const captains = this.captainYearsIndex()
+    // A man who has just lost a staff job is on the list already, under the job he had.
+    const listed = new Set(this.staffDesk.market.map((m) => m.formerPlayerId))
     const rows: RetireeMarketRow[] = []
     for (const p of this.retiredMen(Career.RETIREE_MARKET_YEARS)) {
-      if (jobs.has(p.id as string)) continue
+      if (jobs.has(p.id as string) || listed.has(p.id as string)) continue
       const plan = this.retireePlanOf(p, captains)
       if (plan.track === 'out') continue
+      // Only men who are looking. The GM's own old players show either way: he has their number.
+      const looking = this.retireeReady(p, plan)
+      if (!looking && !ownOrg.has(p.id as string)) continue
+      const roles = this.rolesToOffer(p, plan)
+      if (roles.length === 0) continue
       const c = this.careerTotalsOf(p.id)
       const lastClubId = this.clubStatus.retiredFrom.find(([id]) => id === (p.id as string))?.[1]
       const lastClub = lastClubId ? this.data.teams.get(asTeamId(lastClubId))?.name : undefined
@@ -47516,12 +48151,12 @@ export class Career {
         ...(lastClub !== undefined ? { lastClub } : {}),
         careerGames: c.gamesPlayed,
         wants: plan.wants,
-        reason: plan.reason,
+        reason: looking ? plan.reason : `${plan.reason} He is taking time at home first, so he may turn you down.`,
         playedForYou: ownOrg.has(p.id as string),
-        roles: this.retireeRolesNow(p, plan).map((role) => ({
+        roles: roles.map((role) => ({
           role,
           label: RETIREE_ROLE_LABEL[role],
-          rating: this.retireeAsStaff(p, role).rating,
+          rating: this.retireeAsStaff(p, role, captains).rating,
           ...this.retireeSeatNote(role),
         })),
       })
@@ -47539,9 +48174,12 @@ export class Career {
     if (this.retireeJobIndex().has(playerId)) return { ok: false, message: `${p.name} already has a job in the game.` }
     const plan = this.retireePlanOf(p)
     // `asked`: the GM put it to him the day he stopped, and he said yes (answerRetirement).
-    if (!asked && plan.track === 'out') return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
-    if (!asked && !plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
-    if (!asked && !this.retireeRolesNow(p, plan).includes(role)) return { ok: false, message: `${p.name} wants to learn the job as an assistant before he runs a bench.` }
+    const offers = this.rolesToOffer(p, plan)
+    const told = this.oldPlayerCalls.find((c) => c.playerId === playerId && c.season === this.dealYear)
+    if (!asked && told && !told.yes) return { ok: false, message: `You called ${p.name} already this season. ${told.line}` }
+    if (!asked && plan.track === 'out' && offers.length === 0) return { ok: false, message: `${p.name} is done with the game. He is not taking the call.` }
+    if (!asked && plan.track !== 'out' && !plan.roles.includes(role)) return { ok: false, message: `${p.name} is not looking for that job.` }
+    if (!asked && !offers.includes(role)) return { ok: false, message: `${p.name} wants to learn the job as an assistant before he runs a bench.` }
     const ts = this.getTeamStaff(this.userTeamId as string)
     // The man the GM names makes the room; without one, the club's own rule does.
     const named = replacesId ? this.staffList(ts, role)?.find((m) => m.id === replacesId) : undefined
@@ -47550,10 +48188,20 @@ export class Career {
 
     const team = this.userTeam
     const member = this.retireeAsStaff(p, role)
+    // He was not looking, so he is asked before anybody talks about money.
+    let answer = ''
+    if (!asked && this.mayRefuse(p, plan)) {
+      const poor = role === 'headCoach' ? null : this.staffBudgetNo(role, (agreed ?? this.candidateTerms(member)).salary - (named ? this.roomFrom(named) : 0))
+      if (poor) return { ok: false, message: poor }
+      const call = this.ringOldPlayer(p, plan, role)
+      if (!call.yes) return { ok: false, message: `${p.name}: ${call.line}` }
+      answer = `${p.name}: ${call.line} `
+    }
     if (role === 'headCoach') {
       this.installUserHeadCoach(member, agreed)
-      this.updateLegendStatus(playerId, `Head Coach, ${team.name}`)
-      return { ok: true, message: `${p.name} hired as head coach.` }
+      this.syncSecondCareers()
+      this.tellOldMates(p, 'head coach')
+      return { ok: true, message: `${answer}${p.name} hired as head coach.` }
     }
     const terms = agreed ?? this.candidateTerms(member)
     const no = this.staffBudgetNo(role, terms.salary - (named ? this.roomFrom(named) : 0))
@@ -47563,9 +48211,9 @@ export class Career {
     this.seatStaff(member, terms.salary, terms.years, outgoing)
     this.logStaff(`${p.name} joins the staff for ${Career.seasons(terms.years)} at ${payWords(terms.salary)}.`)
     const words = Career.roleWords(role)
-    const forUs = this.gamesForUs(p)
+    const forUs = this.gamesForUsToDate(p)
     const past = forUs >= 20
-      ? `He played ${forUs} games for this club, and his last season on the ice was ${seasonLabel(p.retiredYear)}.`
+      ? `He played ${forUs.toLocaleString('en-US')} games for this club, and his last season on the ice was ${seasonLabel(p.retiredYear)}.`
       : `His last season as a player was ${seasonLabel(p.retiredYear)}.`
     this.pushNews('contract', `${team.name} hire ${p.name} as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`,
       seat.replaces !== undefined
@@ -47577,8 +48225,75 @@ export class Career {
       teamIds: [this.userTeamId as string],
       summary: `${team.abbreviation} hire ${p.name} as ${words}.`,
     }).ledger
-    this.updateLegendStatus(playerId, `${words[0]!.toUpperCase()}${words.slice(1)}, ${team.name}`)
-    return { ok: true, message: `${p.name} hired as ${words}.` }
+    this.syncSecondCareers()
+    const mates = this.tellOldMates(p, words)
+    return { ok: true, message: `${answer}${p.name} hired as ${words}.${mates}` }
+  }
+
+  /** The men in the room who played with him take it well: three at most, a little each, and it shows on their pages. */
+  private tellOldMates(p: Player, job: string): string {
+    const mates = this.oldMatesOf(p).slice(0, 3)
+    if (mates.length === 0) return ''
+    onOldMateHired(this.moodDesk, this.moodHost(), { name: p.name, job }, mates)
+    return ` ${proseList(mates.map((m) => m.name))} played with him.`
+  }
+
+  /* ── an old player rings the GM ── */
+
+  /** July 1, before the other clubs hire: one man who gave the club real years, and is ready to work, tries the GM first. Once in his life. */
+  private oldPlayerRings(): void {
+    if (this.boardState.firedAtYear !== null || this.gmRetiredState) return
+    const jobs = this.retireeJobIndex()
+    const captains = this.captainYearsIndex()
+    const man = this.retiredMen(Career.RETIREE_MARKET_YEARS)
+      .filter((p) => !jobs.has(p.id as string) && !this.secondCareers.has(p.id as string) && (p.retiredYear ?? this.year) < this.year)
+      .map((p) => ({ p, here: this.gamesForUsToDate(p) }))
+      .filter((x) => x.here >= 200 && this.retireeMindOf(x.p).word >= 0)
+      .map((x) => ({ ...x, plan: this.retireePlanOf(x.p, captains) }))
+      .filter((x) => this.retireeReady(x.p, x.plan))
+      .sort((a, b) => b.here - a.here || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))[0]
+    if (!man) return
+    const { p, plan, here } = man
+    const out = this.year - p.retiredYear!
+    const options: PlayerInteraction['options'] = []
+    for (const role of ['assistantCoach', 'scout', 'assistantGM'] as const) {
+      if (!plan.roles.includes(role)) continue
+      const seat = this.retireeSeatNote(role)
+      if (seat.shutReason) continue
+      const words = Career.roleWords(role)
+      options.push({ id: `job:${role}`, label: `Hire him as ${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}${seat.replaces ? ` (${seat.replaces} makes way)` : ''}`, tone: 'supportive' })
+    }
+    options.push({ id: 'later', label: 'Nothing for him now', tone: 'firm' })
+    // On the record as a man who wants to work: he does not ring twice.
+    this.secondCareers.set(p.id as string, { playerId: p.id as string, path: [] })
+    this.interactions.unshift({
+      id: `old-${this.year}-${p.id as string}`, playerId: p.id as string, teamId: this.userTeamId as string, year: this.year, day: this.currentDay,
+      kind: 'oldHand', severity: 'mild', options, status: 'open',
+      message: renderStable(OLD_PLAYER_RINGS_POOL, { want: plan.track }, `opr|${p.id as string}`, { here: here.toLocaleString('en-US'), years: Career.seasonWords(out) }),
+    })
+  }
+
+  private static seasonWords(n: number): string { return `${numberWord(n)} ${n === 1 ? 'season' : 'seasons'}` }
+
+  private answerOldHand(i: PlayerInteraction, p: Player, optionId: string): { ok: boolean; message: string } {
+    let line = `You told ${p.name} you have nothing for him now. Other clubs will hear he is looking.`
+    if (optionId.startsWith('job:')) {
+      const r = this.hireRetiree(p.id as string, optionId.slice(4) as RetireeRole, undefined, undefined, true)
+      if (!r.ok) return r
+      line = r.message
+    }
+    i.status = 'resolved'; i.chosenOptionId = optionId; i.outcome = line; i.resolvedDay = this.currentDay
+    return { ok: true, message: line }
+  }
+
+  /** Opening night: a man who never heard back stops waiting. No harm done. */
+  private settleOldHands(): void {
+    for (const i of this.interactions) {
+      if (i.kind !== 'oldHand' || i.status !== 'open') continue
+      i.status = 'resolved'
+      i.chosenOptionId = 'ignored'
+      i.outcome = `${this.data.players.get(asPlayerId(i.playerId))?.name ?? 'He'} never heard back from you and is looking elsewhere.`
+    }
   }
 
   /** The NHL clubs a man played for, the last one first, the GM's own left out:
@@ -47602,74 +48317,182 @@ export class Career {
     const aiTeams = this.data.league.teams.map((t) => t as string).filter((t) => t !== (this.userTeamId as string))
     if (aiTeams.length === 0) return
     const captains = this.captainYearsIndex()
-    const open = this.retiredMen(6)
-      .filter((p) => !jobs.has(p.id as string))
+    // He has asked the GM and is waiting for the answer.
+    const waiting = new Set(this.interactions.filter((i) => i.kind === 'oldHand' && i.status === 'open').map((i) => i.playerId))
+    const open = this.retiredMen(Career.RETIREE_MARKET_YEARS)
+      .filter((p) => !jobs.has(p.id as string) && !waiting.has(p.id as string))
       .map((p) => ({ p, plan: this.retireePlanOf(p, captains) }))
-      .filter((x) => x.plan.track !== 'out')
-      .sort((a, b) => this.careerTotalsOf(b.p.id).gamesPlayed - this.careerTotalsOf(a.p.id).gamesPlayed)
+      .filter((x) => this.retireeReady(x.p, x.plan))
+      .sort((a, b) => this.careerTotalsOf(b.p.id).gamesPlayed - this.careerTotalsOf(a.p.id).gamesPlayed || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))
+    const fresh = new Set<StaffMember>()
     let hired = 0
     for (const { p, plan } of open) {
       if (hired >= Career.RETIREE_AI_HIRES) break
-      // Some go straight to work. Most take a year off first.
-      if (rng.next() > (p.retiredYear === this.year ? 0.2 : 0.45)) continue
-      // Head-coach jobs open through the carousel; the summer hires everyone else.
-      const role = plan.roles.find((r) => r !== 'headCoach')
-      if (!role) continue
+      if (rng.next() > 0.45) continue
+      // Head-coach jobs open through the carousel, and an office is earned: a man who wants one starts by scouting.
+      const path = this.stintsOf(p.id as string)
+      const big = bigName(this.retireeFactsOf(p, captains))
+      const role: RetireeRole = plan.track === 'coach' ? 'assistantCoach'
+        : plan.track === 'frontOffice' && (big || readyForAgm(path, this.dealYear, big)) ? 'assistantGM' : 'scout'
       const clubs = this.aiClubsOf(p)
-      const clubId = clubs[0] ?? aiTeams[rng.int(aiTeams.length)]!
-      const ts = this.getTeamStaff(clubId)
-      const member = this.retireeAsStaff(p, role)
-      if (role === 'assistantGM') {
-        if (member.rating < ts.assistantGM.rating - 5) continue
-        ts.assistantGM = member
-      } else {
-        const list = role === 'scout' ? ts.scouts : ts.assistantCoaches
-        const cap = role === 'scout' ? Career.AI_SCOUT_CAP : Career.ASSISTANT_COACH_CAP
-        if (list.length >= cap) {
-          const weakest = list.reduce((a, b) => (b.rating < a.rating ? b : a))
-          list.splice(list.indexOf(weakest), 1)
-        }
-        list.push(member)
-      }
+      // An old club calls first more often than not. The rest of the time it is whoever has a chair.
+      const clubId = clubs.length > 0 && rng.next() < 0.65 ? clubs[rng.next() < 0.6 ? 0 : rng.int(clubs.length)]! : aiTeams[rng.int(aiTeams.length)]!
+      const seat = this.seatRetiree(p, role, clubId, captains, fresh) ?? (role === 'assistantGM' ? this.seatRetiree(p, 'scout', clubId, captains, fresh) : null)
+      if (!seat) continue
       hired++
       const team = this.data.teams.get(asTeamId(clubId))
       if (!team) continue
-      const words = Career.roleWords(role)
-      const forUs = this.gamesForUs(p)
+      const words = Career.roleWords(seat.role)
+      const forUs = this.gamesForUsToDate(p)
       const ours = forUs >= 80
+      const back = clubs.includes(clubId)
       const w = writeBeat({
-        pool: ours ? OUR_RETIREE_JOB_POOL : RETIREE_JOB_POOL, ctx: ours ? {} : { back: clubs.includes(clubId) },
-        slots: { name: p.name, last: beatLastName(p.name), gp: String(forUs), team: team.name, job: `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`, season: seasonLabel(p.retiredYear!) },
+        // (the lines for a man's first job are not true of his second)
+        pool: ours ? OUR_RETIREE_JOB_POOL : path.length > 0 && !back ? RETIREE_JOB_POOL.filter((x) => x.id !== 'rj.backfalse.c' && x.id !== 'rj.backfalse.d') : RETIREE_JOB_POOL,
+        ctx: ours ? {} : { back },
+        slots: { name: p.name, last: beatLastName(p.name), gp: forUs.toLocaleString('en-US'), team: team.name, job: `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}`, season: seasonLabel(p.retiredYear!) },
         key: `rj|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
       })
       if (w) this.pushNews('contract', w.headline, w.body,
-        { teamId: clubId, playerId: p.id as string, ...(ours ? { salience: 45 } : { digest: true }) })
-      this.updateLegendStatus(p.id as string, `${words[0]!.toUpperCase()}${words.slice(1)}, ${team.name}`)
+        { teamId: clubId, playerId: p.id as string, ...(ours ? { salience: 45 } : big ? { salience: 35 } : { digest: true }) })
     }
+  }
+
+  /** Put him in a chair at an AI club. Null: no club gives him this one. */
+  private seatRetiree(p: Player, role: RetireeRole, clubId: string, captains: Map<string, number>, fresh: Set<StaffMember>): StaffMember | null {
+    const ts = this.getTeamStaff(clubId)
+    const club = this.data.teams.get(asTeamId(clubId))?.name ?? 'a club'
+    const member = this.retireeAsStaff(p, role, captains)
+    member.contract = { salary: payRate(member, this.dealYear), through: this.dealYear + 1, since: this.dealYear }
+    member.startedYear ??= this.dealYear
+    if (role === 'assistantGM') {
+      if (fresh.has(ts.assistantGM) || member.rating < ts.assistantGM.rating - 5) return null
+      this.staffToMarket(ts.assistantGM, club)
+      ts.assistantGM = member
+    } else {
+      const list = role === 'scout' ? ts.scouts : ts.assistantCoaches
+      if (list.length >= (role === 'scout' ? Career.AI_SCOUT_CAP : Career.AI_BENCH)) {
+        const out = list.filter((m) => !fresh.has(m)).sort((a, b) => a.rating - b.rating || (a.id < b.id ? -1 : 1))[0]
+        if (!out) return null
+        this.staffToMarket(out, club)
+        list.splice(list.indexOf(out), 1)
+      }
+      list.push(member)
+    }
+    fresh.add(member)
+    return member
+  }
+
+  /** The summer's promotions: a former player who has put in his seasons scouting gets an assistant GM's chair, at his own club or one
+   *  that needs him more. Two a summer at most. The GM's own men are left alone. */
+  private retireesMoveUp(): void {
+    const rng = this.rngFor(Career.RETIREE_NS, 12)
+    const captains = this.captainYearsIndex()
+    const clubs = this.data.league.teams.map((t) => t as string).filter((t) => t !== (this.userTeamId as string))
+    const men: Array<{ p: Player; m: StaffMember; from: string }> = []
+    for (const tid of clubs) {
+      for (const m of this.getTeamStaff(tid).scouts) {
+        const p = m.formerPlayerId !== undefined ? this.data.players.get(asPlayerId(m.formerPlayerId)) : undefined
+        if (!p) continue
+        const f = this.retireeFactsOf(p, captains)
+        const plan = this.retireePlanOf(p, captains)
+        if (plan.track === 'scout' && seasonsWorked(this.stintsOf(p.id as string), this.dealYear) < 8) continue
+        if (plan.track === 'coach' || !readyForAgm(this.stintsOf(p.id as string), this.dealYear, bigName(f))) continue
+        men.push({ p, m, from: tid })
+      }
+    }
+    let moved = 0
+    for (const { p, m, from } of rng.shuffle(men)) {
+      if (moved >= 2) break
+      if (rng.next() > 0.5) continue
+      const as = this.retireeAsStaff(p, 'assistantGM', captains)
+      const weakest = [...clubs].sort((a, b) => this.getTeamStaff(a).assistantGM.rating - this.getTeamStaff(b).assistantGM.rating || (a < b ? -1 : 1))[0]!
+      const to = as.rating >= this.getTeamStaff(from).assistantGM.rating - 2 ? from : as.rating >= this.getTeamStaff(weakest).assistantGM.rating + 3 ? weakest : null
+      if (to === null) continue
+      const seat = this.seatRetiree(p, 'assistantGM', to, captains, new Set())
+      if (!seat) continue
+      const list = this.getTeamStaff(from).scouts
+      list.splice(list.indexOf(m), 1)
+      this.fillScoutSeat(from, rng)
+      moved++
+      this.tellPromotion(p, 'agm', to, 'a scout')
+    }
+  }
+
+  /** The chair a promoted man leaves goes to somebody new. */
+  private fillScoutSeat(teamId: string, rng: Rng): void {
+    const next = this.newStaffMan('scout', rng, new Set())
+    this.getTeamStaff(teamId).scouts.push({ ...next, contract: freshContract(next, this.dealYear, false) })
+  }
+
+  private tellPromotion(p: Player, rung: 'agm' | 'gm', teamId: string, was: string, extra: Record<string, string> = {}): void {
+    const forUs = this.gamesForUsToDate(p)
+    const ours = forUs >= 80
+    const c = this.careerTotalsOf(p.id).gamesPlayed
+    const team = this.data.teams.get(asTeamId(teamId))
+    if (!team) return
+    const w = writeBeat({
+      pool: LADDER_POOL, ctx: { rung, ours },
+      slots: {
+        name: p.name, last: beatLastName(p.name), team: team.name, gp: c.toLocaleString('en-US'), ours: forUs.toLocaleString('en-US'), was,
+        seasons: Career.seasonWords(Math.max(1, seasonsWorked(this.stintsOf(p.id as string), this.dealYear))), ...extra,
+      },
+      key: `lad|${rung}|${p.id as string}`, ledger: this.contentLedger, year: this.year, day: this.currentDay,
+    })
+    if (w) this.pushNews(rung === 'gm' ? 'league' : 'contract', w.headline, w.body, { teamId, playerId: p.id as string, salience: rung === 'gm' ? (ours ? 72 : 58) : ours ? 50 : 34 })
+  }
+
+  /** A former player ready to run an AI club, if one of them gets the job: the club's own assistant GM, then one who played there, then the
+   *  man with the most seasons in. He leaves his old chair to somebody new. */
+  private formerPlayerForGm(teamId: string): { p: Player; was: string } | null {
+    const rng = this.rngFor(Career.RETIREE_NS, 13, Career.pidNum(teamId))
+    if (rng.next() > 0.4) return null
+    const captains = this.captainYearsIndex()
+    const men: Array<{ p: Player; at: string; n: number }> = []
+    for (const [tid, ts] of this.teamStaffMap) {
+      const id = ts.assistantGM.formerPlayerId
+      const p = id !== undefined && tid !== (this.userTeamId as string) ? this.data.players.get(asPlayerId(id)) : undefined
+      if (!p || !readyForGm(this.stintsOf(p.id as string), this.dealYear, bigName(this.retireeFactsOf(p, captains)))) continue
+      men.push({ p, at: tid, n: seasonsWorked(this.stintsOf(p.id as string), this.dealYear) })
+    }
+    const rank = (x: { p: Player; at: string }): number => (x.at === teamId ? 2 : this.aiClubsOf(x.p).includes(teamId) ? 1 : 0)
+    const pick = men.sort((a, b) => rank(b) - rank(a) || b.n - a.n || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))[0]
+    if (!pick) return null
+    const next = this.newStaffMan('assistantGM', rng, new Set())
+    const ts = this.getTeamStaff(pick.at)
+    ts.assistantGM = { ...next, contract: freshContract(next, this.dealYear, false) }
+    return { p: pick.p, was: 'an assistant GM' }
   }
 
   /** The jobs open to him today: a bench of his own only after {@link HEAD_COACH_WAIT} seasons off the ice. */
   private retireeRolesNow(p: Player, plan: RetireePlan): RetireeRole[] {
     const ready = this.year - (p.retiredYear ?? this.year) >= HEAD_COACH_WAIT
-    return plan.roles.filter((r) => r !== 'headCoach' || ready)
+    const path = this.stintsOf(p.id as string)
+    // A man nobody had down for a head coach earns it from the assistant's chair.
+    const earned = !plan.roles.includes('headCoach') && seasonsWorked(path, this.dealYear, ['assistantCoach', 'headCoach']) > BENCH_SEASONS
+    return [...plan.roles.filter((r) => r !== 'headCoach' || ready), ...(earned ? ['headCoach' as const] : [])]
   }
 
   /** A retired man ready for an AI bench, if a club wants one: this club's own assistant, then an old player of the
    *  club, then an assistant elsewhere or the biggest career. The GM's own assistants are never taken. */
   private retireeForBench(teamId: string, rng: Rng): StaffMember | null {
-    if (rng.next() > 0.35) return null
+    if (rng.next() > 0.45) return null
     const jobs = this.retireeJobIndex()
     const captains = this.captainYearsIndex()
+    const rating = new Map<PlayerId, number>()
     const ready = this.retiredMen(Career.RETIREE_MARKET_YEARS).filter((p) => {
       const job = jobs.get(p.id as string)
       if (job && (job.role !== 'assistantCoach' || job.teamId === (this.userTeamId as string))) return false
-      return this.retireeRolesNow(p, this.retireePlanOf(p, captains)).includes('headCoach')
-    })
+      // Nobody gets a bench on his name alone: he has done his seasons as an assistant.
+      if (seasonsWorked(this.stintsOf(p.id as string), this.dealYear, ['assistantCoach', 'headCoach']) < BENCH_SEASONS) return false
+      if (!this.retireeRolesNow(p, this.retireePlanOf(p, captains)).includes('headCoach')) return false
+      const r = this.retireeAsStaff(p, 'headCoach', captains).rating
+      rating.set(p.id, r)
+      return r >= 52
+    }).sort((a, b) => rating.get(b.id)! - rating.get(a.id)! || ((a.id as string) < (b.id as string) ? -1 : 1))
     if (ready.length === 0) return null
-    const games = new Map(ready.map((p) => [p.id, this.careerTotalsOf(p.id).gamesPlayed]))
     const pick = ready.find((p) => jobs.get(p.id as string)?.teamId === teamId) ??
-      ready.find((p) => this.aiClubsOf(p).includes(teamId)) ??
-      [...ready].sort((a, b) => Number(jobs.has(b.id as string)) - Number(jobs.has(a.id as string)) || games.get(b.id)! - games.get(a.id)!)[0]!
+      ready.find((p) => this.aiClubsOf(p).includes(teamId)) ?? ready[0]!
     const from = jobs.get(pick.id as string)
     if (from) {
       // His seat goes to a new man, so the bench he leaves is not short.
@@ -47686,6 +48509,15 @@ export class Career {
     const label = this.historyLeagueLabel()
     const before = (p.careerHistory ?? []).reduce((n, h) => n + (h.league === label && h.club === this.userTeam.name ? h.gamesPlayed : 0), 0)
     return p.stats.reduce((n, s) => n + (s.league !== 'ahl' && (s.teamId as string) === (this.userTeamId as string) ? s.gamesPlayed : 0), before)
+  }
+
+  /** The same with the season just played on it. The books take that season in at the rollover, and a man who stops in June is news
+   *  before then. Read off his live row, which knows a traded man's games by club. */
+  private gamesForUsToDate(p: Player): number {
+    const live = this.careerOf(p).find((s) => s.top && s.source === 'live')
+    const uid = this.userTeamId as string
+    const now = !live ? 0 : live.split ? live.split.reduce((n, c) => n + (c.teamId === uid ? c.gamesPlayed : 0), 0) : live.teamId === uid ? live.gamesPlayed : 0
+    return this.gamesForUs(p) + now
   }
 
   /* ────────────────────── the Hall ────────────────────── */
@@ -48373,6 +49205,13 @@ export class Career {
     if (replacesId && list && !out) return no('He has already left.')
     const over = this.staffBudgetNo(role, pay - (out ? this.roomFrom(out) : 0))
     if (over) return no(over)
+    // An old player who was not looking: he says yes or no to the job before he hears a number.
+    const old = former ? this.data.players.get(asPlayerId(former.playerId)) : undefined
+    const oldPlan = old ? this.retireePlanOf(old) : undefined
+    if (old && oldPlan && this.mayRefuse(old, oldPlan)) {
+      const call = this.ringOldPlayer(old, oldPlan, role as RetireeRole)
+      if (!call.yes) return no(`${old.name}: ${call.line}`)
+    }
     const a = answerStaffOffer(c, pay, term, role)
     if (a === 'signed') {
       const r = former ? this.hireRetiree(former.playerId, role as RetireeRole, { salary: pay, years: term }, replacesId) : this.hireStaff(role, m.id, replacesId, { salary: pay, years: term })
@@ -49058,6 +49897,7 @@ export class Career {
     const prevGen = idx >= 0 ? (this.gmPersonas[idx]![1].generation ?? 0) : 0
     const taken = new Set(this.gmPersonas.map(([, p]) => p.name))
     taken.add(replacing)
+    const former = name ? null : this.formerPlayerForGm(teamId)
     const successor = buildGmPersona({
       seed: this.seed,
       teamId,
@@ -49067,10 +49907,14 @@ export class Career {
     })
     // The man who won the interview over the user takes the chair by name.
     if (name) successor.name = name
+    if (former) { successor.name = former.p.name; successor.formerPlayerId = former.p.id as string }
     if (idx >= 0) this.gmPersonas[idx] = [teamId, successor]
     else this.gmPersonas.push([teamId, successor])
     this.gmRelationships.delete(teamId)
-    this.pushNews(
+    if (former) {
+      this.tellPromotion(former.p, 'gm', teamId, former.was, { old: replacing, style: successor.styleLabel })
+      this.syncSecondCareers()
+    } else this.pushNews(
       'league',
       `${team.name} name ${successor.name} general manager`,
       `${team.name} have hired ${successor.name} to run the hockey department, replacing ${replacing}. ` +
@@ -55660,6 +56504,7 @@ ${owner}`, {
       trackRecord: this.scoutTrackRecord(scoutId),
       credit: this.withTeamIndex(() => this.scoutCreditOf(scoutId)),
       ...(() => { const n = this.staffNotesOn(staff.name); return n ? { notes: n } : {} })(),
+      ...(() => { const f = this.staffFormerOf(staff, true); return f ? { former: f } : {} })(),
     }
   }
 
@@ -56965,6 +57810,8 @@ ${owner}`, {
         ...(legend !== undefined ? { formerPlayer: legend } : {}),
       }, sketchLedger)
       if (sketch !== null) row.biography = sketch.paragraphs.map((x) => this.leagueWords(x))
+      const former = this.staffFormerOf(m, tid === this.userTeamId)
+      if (former) row.former = former
       return row
     }
 
@@ -57604,6 +58451,7 @@ ${owner}`, {
     const ahl = team.affiliateId ? this.data.teams.get(team.affiliateId) : undefined
     if (ahl?.roster.includes(pid)) return true
     const p = this.data.players.get(pid)
+    if (this.isLowerMan(p) && p.lowerFarm.org === orgTeamId) return true
     return !!p && (p.rightsTeamId as string | undefined) === (orgTeamId as string)
   }
 
@@ -59860,6 +60708,7 @@ ${owner}`, {
     const divisionRank = this.divisionStanding(tid, sorted).rank
     const st = this.standings.get(tid)
     const affiliateTeam = team.affiliateId ? this.data.teams.get(team.affiliateId) : undefined
+    const lowerTeam = team.lowerAffiliateId ? this.data.teams.get(team.lowerAffiliateId) : undefined
     const board = isUser ? this.getBoard() : null
     const rivalries = this.getRivalries().rivalries
       .filter((r) => r.teamAId === (tid as string) || r.teamBId === (tid as string))
@@ -59886,6 +60735,7 @@ ${owner}`, {
       affiliate: affiliateTeam
         ? { teamId: affiliateTeam.id as unknown as string, name: affiliateTeam.name, abbreviation: affiliateTeam.abbreviation }
         : null,
+      ...(lowerTeam ? { lowerAffiliate: { teamId: lowerTeam.id as string, name: lowerTeam.name, league: this.lowerComp()?.name ?? '' } } : {}),
       mandate: board?.mandate ?? '',
       mandateText: board?.mandateText ?? '',
       targetRank: board?.targetRank ?? 0,
@@ -60378,8 +61228,11 @@ ${owner}`, {
       unitsShaped: true,
       moodDesk: structuredClone(this.moodDesk),
       wireNeeds: structuredClone([...this.wireNeedMemo]),
+      ...(this.lowerAdvice ? { lowerAdvice: structuredClone(this.lowerAdvice) } : {}),
       ...(this.coachMarket ? { coachMarket: structuredClone(this.coachMarket) } : {}),
       staffDesk: structuredClone(this.staffDesk),
+      secondCareers: structuredClone([...this.secondCareers.values()]),
+      oldPlayerCalls: structuredClone(this.oldPlayerCalls),
       boardState: structuredClone(this.boardState),
       rivalriesState: structuredClone(this.rivalriesState),
       specialTeams: structuredClone(this.specialTeams),
@@ -60419,6 +61272,7 @@ ${owner}`, {
     }))
     // A summer-takeover save from before 2026-12-14 still carries picks for the
     // draft that had already been held (phantom, tradable assets): drop them.
+    career.preDraftPlan = snapshot.preDraftPlan ? structuredClone(snapshot.preDraftPlan) : null
     career.dropHeldDraftPicks()
     career.offerSheets = snapshot.offerSheets ? snapshot.offerSheets.map((s) => ({ ...s })) : []
     career.waiverWire = snapshot.waiverWire ? snapshot.waiverWire.map((w) => ({ ...w })) : []
@@ -60588,7 +61442,6 @@ ${owner}`, {
     career.lastStaffMeeting = snapshot.lastStaffMeeting ?? null
     career.staffMemory = snapshot.staffMeetingMemory ? structuredClone(snapshot.staffMeetingMemory) : emptyStaffMemory()
     career.preDraftScene = (snapshot.preDraftScene as PreDraftScene | undefined) ?? null
-    career.preDraftPlan = snapshot.preDraftPlan ? structuredClone(snapshot.preDraftPlan) : null
     career.preDraftLines = snapshot.preDraftLines ? [...snapshot.preDraftLines] : []
     career.weekOverride = snapshot.theWeek?.override ? { ...snapshot.theWeek.override } : null
     career.weekDevLog = [...(snapshot.theWeek?.devLog ?? [])]
@@ -60696,6 +61549,7 @@ ${owner}`, {
     career.prospectSeasonOverNoted = new Set(snapshot.prospectSeasonOverNoted ?? [])
     career.campBrokeYear = snapshot.campBrokeYear ?? null
     career.prospectSummer = snapshot.prospectSummer ? structuredClone(snapshot.prospectSummer) : null
+    career.widenCollegeOffers()
     career.elcWarned = new Set(snapshot.elcWarned ?? [])
     career.campPromises = (snapshot.campPromises ?? []).map((c) => ({ ...c }))
     career.agentRapport = normalizeAgentRapport(snapshot.agentRapport)
@@ -60839,6 +61693,7 @@ ${owner}`, {
     career.coachOwnsLines = snapshot.coachOwnsLines ?? !snapshot.gmBoard
     // The insiders' weekly read of each club's need: without it a reload mid-week re-read it and the desk changed its story.
     career.wireNeedMemo = new Map(structuredClone(snapshot.wireNeeds ?? []))
+    career.lowerAdvice = snapshot.lowerAdvice ? structuredClone(snapshot.lowerAdvice) : null
     career.moodDesk = snapshot.moodDesk ? { ...emptyMoodDesk(career.year), ...structuredClone(snapshot.moodDesk) } : emptyMoodDesk(career.year)
     career.emergencyCallups = new Map(snapshot.emergencyCallups ?? [])
     career.callupNote = snapshot.callupNote ?? null
@@ -60983,6 +61838,8 @@ ${owner}`, {
     // its history, and a current one refreshes each story line to today's copy.
     // Tiers only ever rise, and nothing is announced.
     career.evaluateClubStatusNow(true)
+    // A summer saved before clubs retired a number with the retirement: yours says it now.
+    if (career.phase === 'offseason') career.retireLegendNumbers(career.userTeamId)
     if (!snapshot.gmSignsRule) career.migrateToGmSigns()
     if (!snapshot.worldMarketRule) career.rehomeStrandedAmateurs()
     if (!snapshot.juniorCampRule) career.repairSignedJuniors()
@@ -60995,7 +61852,11 @@ ${owner}`, {
     career.installContractRules()
     // Staff deals. A save from before them gives every man one; in the summer they start next season.
     if (snapshot.staffDesk) career.staffDesk = structuredClone(snapshot.staffDesk)
+    for (const r of snapshot.secondCareers ?? []) career.secondCareers.set(r.playerId, structuredClone(r))
+    career.oldPlayerCalls = structuredClone(snapshot.oldPlayerCalls ?? [])
     career.ensureStaffTerms(career.dealYear)
+    // A save from before their careers were kept: read off the staffs, and every man judged by who he is.
+    career.syncSecondCareers()
     if (!snapshot.staffDesk) career.setStaffBudget()
     career.syncScoutRoster()
     // A war room still waiting on the GM is rebuilt from today's board and rules, so a save made while it sat

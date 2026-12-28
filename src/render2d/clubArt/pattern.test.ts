@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FRANCHISES } from '@data/clubs'
+import { PATTERNS, readUniformSet } from '@domain/uniform'
 import { contrast } from './testContrast'
+import { DESIGN_IDS, wearDesign } from './jerseyDesigns'
 import { bodyShapes, sleeveCloth } from './pattern'
 import { crestKeyline, resolveKit, shoulderNumber, type ResolvedKit } from './kit'
 
@@ -69,5 +71,30 @@ describe('sweater patterns', () => {
     }
     expect(crestKeyline(kitOf('SEA', 'home'))).not.toBeNull()
     expect(crestKeyline(kitOf('BOS', 'away'))).toBeNull()
+  })
+
+  const spec = FRANCHISES[0]!.identity!.kits.home, colours = pal(FRANCHISES[0]!)
+  it('every pattern leaves the cloth under a number plain, and no two look alike', () => {
+    const seen = new Map<string, string>()
+    for (const style of PATTERNS) {
+      const k = resolveKit({ ...spec, hem: [], sleeve: [], shoulders: { style: 'none' }, pattern: { style, colour: 'secondary', trim: 'white' } }, colours)
+      const sig = layout(k)
+      expect(seen.get(sig), style).toBeUndefined()
+      seen.set(sig, style)
+      if (style === 'pinstripes') continue
+      for (let x = -0.5; x <= 0.5; x += 0.1) for (let y = 0.35; y <= 0.7; y += 0.05) expect(colourAt(k, 'back', x, y), `${style} at ${x.toFixed(1)},${y.toFixed(2)}`).toBe(k.body)
+    }
+  })
+
+  it('every design differs from the others on every club, and its file is read back whole', () => {
+    for (const c of FRANCHISES) for (const which of ['home', 'away', 'alternate'] as const) {
+      const all = DESIGN_IDS.map((d) => wearDesign(d, c.identity!.kits[which], pal(c)))
+      expect(new Set(all.map((k) => JSON.stringify(k))).size).toBe(DESIGN_IDS.length)
+      for (const k of all) if (k.pattern) expect(resolveKit(k, pal(c)).pattern!.hex, `${c.abbreviation} ${which}`).not.toBe(resolveKit(k, pal(c)).body)
+    }
+    for (const d of DESIGN_IDS) {
+      const { problems } = readUniformSet({ home: wearDesign(d, spec, colours) })
+      expect(problems, d).toEqual([])
+    }
   })
 })

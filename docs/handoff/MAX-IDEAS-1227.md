@@ -64,3 +64,48 @@ biggest risers · another card look for each decade · a rival GM who collects a
 For Max to judge: the pace of sets (`CHASE_ODDS`, `SETS_PER_SUMMER`), and whether 782 is right for a legend's Silver Holo.
 - **Found 27 Dec, for the list:** a game tires every man about the same, ice time does not count (a top-pair man is no more tired than a fourth liner). Needs its own measured job with recalibration. Third batch so far: sticks on passes (406b96a2), rest a man for real (262cc674).
 - **27 Dec 12:50:** second batch (6f9995d0) is in Max's normal game: full set green after two fixes, smoke check clean. Third batch in test (fcb76411): sounds (O2, waits for Max's ears), fast office, tiredness limits and real rest, sticks on passes.
+
+## Max's answers, 27 December afternoon
+
+- Sounds: yes to the new crowd, to free recordings and to files that need a credit (in the normal game since 14:20). Freesound sign-in and download are Max's step.
+- 2025-26 season into the mod database: YES. Back up database.json first; NHL API numbers only; new careers.
+- Doubled pick in the save: remove. DONE in 3d61a9b3 (heals on loading), goes in when the game is closed.
+- GM contract: stays as it is in the save; the talks are fixed for the next time.
+- Next game mode: expansion club. YES.
+- Promotion/relegation draft order: "not sure, should be how soccer is". Taken as: no lottery and no reward for losing by luck, order by where a club finished; staying up is the prize. Youth academies instead of a draft is the full soccer way: asked.
+- Steam store page: YES (running).
+- Handshakes do not clasp, hands in celebrations twisted or backwards: running (Cup agent, round three).
+- 3D faces / face generation: Max asks when. NEXT free agent slot, before the expansion mode: pilot of eight men whose 3D face is the face on the portrait; then the pool.
+
+## Max while playing, 27 December ~15:00
+
+- "afilliate clubs (one below our ahl team)": running (agent a33444, docs/handoff/ECHL-AFFILIATES.md).
+- "right now for in the system it suggests only one college for every prosepect": DONE. It was the same school for everybody: one school a league, and the strongest always won. Each kid now hears from two to four schools of his own; a summer already saved is widened on loading, the GM's pick stays.
+- "That takes your outstanding performance bonuses past the $9.3M cushion, i cant give entry level deals because of t his": DONE. Bonuses never block a signing now, the offer warns; the bill (what big-club kids earn past the ceiling) already lands on next season.
+- "and we need work on retired players transitioning to staff": running (agent a6786d, docs/handoff/RETIREES-TO-STAFF.md).
+- The doubled pick: the save's draft was run (autosave 14:57) before the heal could go in, so the extra picks were used. Nothing to heal any more.
+- 2025-26 season for the mod: numbers fetched (K:/nhl-data/landings-2026-12), scripts/dev/mod-refresh/history2025.py writes it; INSTALLED 27 Dec ~17:15 (a full season simulated from it; the old file is mods/nhl-ehm/database.pre-2025-26-stats.bak.json). New careers only.
+- "crosby retired but i didnt see the penguins retire his number": the club waited for the rollover to say it. It now comes with the retirement (and on loading a summer save), his last season in the numbers; banner at the home opener as before.
+- 27 Dec, later: "lets delay the soccer league style features for now": no more work on promotion/relegation (draft order without a lottery, no-draft academies, buying and selling players). What is already in stays as an optional rule. Do not start it again until Max asks.
+- "the goalies pants (beneath pads) look like they need to be fixed they look too skinny": done, 49d726c5.
+- Steam page: may lead with the 3D game, YES ("yes the 3d is good enough to show now, but we need variations with the faces on the models / the face generator for new gens / fictional players sorted"). Faces are the top job; the final Steam pictures and trailer wait for them.
+
+## Max, 27 December ~17:00
+
+- "i dont like how calls from players just take you to the inbox and make you pick one of 4 responses" (keeps: "i like the new page for it / texting"): running, phone round two (agent af0dc5, docs/PHONE.md).
+- "and remove the messages from mom": DONE ccb4a139, older saves lose the thread.
+- "allow players to select different jersey designs as well in the jersey editor, like different paterns": DONE 2ebe6cec (28 patterns, 16 designs, picked from pictures).
+- "did you sort out the proper history and bio writing / hall of fame stuff": bios, plaques and record book are in the game since the morning. Read on Max's save: true and readable; "has won ... in 2030" fixed. Left: great players from before the save have club records only.
+- Second affiliate: c7a23046 merged, Farm tab looked at in summer and in season on the save. Found there: farm coaches never changed a drawn lineup, so a better man sent down never played; now weekly (freshenFarmLines). Slot shooting: c29d3c36, not to merge before its gate. Switched off the same evening, see the end.
+
+## Max's answers, 27 December evening
+
+- **Second affiliate: OFF** (`Career.secondAffiliates`). Clubs shouldn't share one, and Max doubts one is needed at all. What matters: prospects go to college if they choose, and maybe the GM gets a little more say. Today: each summer his drafted kids weigh several schools and clubs, the GM tells each which he prefers (In the System), the kid decides. More say = open idea, not decided.
+- Kept from that work: farm coaches dress their best men weekly, farm leagues play over the whole season.
+- **Steam page: not "The Lift".** Polished hero images made with an AI model, with real gameplay pictures alongside. Rules: text-only prompts or our own original art, never the bought model or its renders, no real players, names or logos; tick Steam's AI disclosure.
+- **Google GNM test approved** (54 MB head model, 33 MB face reader, in K:/facegen-lab/gnm). After the pilot of eight.
+- **Club legend as adviser: YES**, with real work (a young player, a free agent's decision, an unhappy veteran). Running.
+- **Phone call to a prospect about where he plays: YES.** With the phone job.
+- **Mini PC** (`ssh minipc`, K:\Claude Code\mini-pc\README.md): Node and Git approved; tests and simulations to move there once one run compares well. Never saves, the bought model or real-player data on it.
+- **Spoken AI phone calls: SKIPPED** for the release (asked about Scam With Your Friends: Whisper on the PC, DeepSeek/OpenRouter online). Maybe after release; don't raise it before.
+- **The phone, Max's direction (27 Dec):** trades stay the way they are (no trading on the line); the phone must not make the game more complex; warm messages from players stay ("I like how players will send you messages about how they're happy for the time here"); a call never opens the inbox; no family members on it. My wider plan (tips to distrust, overlapping calls) was turned down: don't bring it back.

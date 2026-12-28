@@ -124,7 +124,7 @@ export function callFromInteraction(
     return {
       ...base,
       callerName: it.playerName,
-      callerRole: 'Player',
+      callerRole: it.kind === 'oldHand' ? 'Former player' : 'Player',
       ...(it.faceId ? { faceId: it.faceId } : {}),
       spoken: it.message,
     }
@@ -201,7 +201,8 @@ export function pickCall(args: {
 
   for (const it of inbox?.interactions ?? []) {
     // A man hanging them up is not angry, so his talk is filed as mild; it is a call all the same.
-    if ((it.severity !== 'serious' && it.kind !== 'retiring') || seen.has(it.id)) continue
+    // (an old player asking for work rings too)
+    if ((it.severity !== 'serious' && it.kind !== 'retiring' && it.kind !== 'oldHand') || seen.has(it.id)) continue
     const call = callFromInteraction(it, staff)
     if (call) return call
   }

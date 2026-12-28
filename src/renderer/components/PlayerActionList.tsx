@@ -229,6 +229,8 @@ export function PlayerActionList(props: PlayerActionListProps): JSX.Element {
         } finally { setBusy(false); onClose() }
         return
       }
+      case 'sendLower': return run(() => client.sendLower(id), `${name} sent to ${f?.lowerFarm?.club ?? 'the club below'}.`)
+      case 'recallLower': return run(() => client.recallLower(id), `${name} is back on the farm.`)
       case 'recall': return run(() => client.callUp(id), `${name} called up.`)
       case 'sendDown': {
         if (f?.juniorTicket) {
