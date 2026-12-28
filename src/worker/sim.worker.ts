@@ -160,7 +160,6 @@ function handle(req: WorkerRequest): WorkerResponse {
       fantasy = { draft: new FantasyDraft(data, asTeamId(req.teamId), req.settings, pendingSeed), data, teamId: req.teamId }
       if (req.resume && !fantasy.draft.resume(req.resume)) {
         fantasy = null
-      expansion = null
         throw new Error('This draft was made from another version of the player database.')
       }
       return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(true) }
@@ -178,6 +177,10 @@ function handle(req: WorkerRequest): WorkerResponse {
       const club = buildTeamList(data).find((t) => t.teamId === (team.id as string))!
       // A database's June draft has been held; the game's own league still has its draft to come.
       expansion = { draft: new ExpansionDraft(data, team, pendingSeed, data.league.season.year + (pendingMod ? 2 : 1)), data }
+      if (req.resume && !expansion.draft.resume(req.resume)) {
+        expansion = null
+        throw new Error('This draft was made from another version of the player database.')
+      }
       return { id: req.id, type: 'expansionDraft', draft: expansion.draft.view(true), club }
     }
     case 'expansionAct': {
@@ -204,7 +207,6 @@ function handle(req: WorkerRequest): WorkerResponse {
         const { draft, data } = fantasy
         const { freeAgents } = draft.finish()
         fantasy = null
-      expansion = null
         career = new Career(data, pendingSeed, asTeamId(req.teamId))
         if (req.boardCanFire === false) career.setBoardCanFire(false)
         if (req.ironmanId) career.setIronman(req.ironmanId)

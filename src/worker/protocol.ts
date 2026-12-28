@@ -325,7 +325,9 @@ export type WorkerRequestBody =
       resume?: import('@engine/league/fantasyDraft').FantasyResume }
   | { type: 'fantasyAct'; act: import('@engine/league/fantasyDraft').FantasyAct }
   /** Put a brand new club into the league just built and open its expansion draft. Additive. */
-  | { type: 'expansionStart'; club: import('@engine/league/expansion').ExpansionClubSpec; rules?: import('@data/careerRules').CareerRules }
+  | { type: 'expansionStart'; club: import('@engine/league/expansion').ExpansionClubSpec; rules?: import('@data/careerRules').CareerRules
+      /** What was done in a draft that was left; refused when the board isn't the same. */
+      resume?: import('@engine/league/expansion').ExpansionResume }
   | { type: 'expansionAct'; act: import('@engine/league/expansion').ExpansionAct }
   /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
   | { type: 'leagueDatabase'; seed: number }

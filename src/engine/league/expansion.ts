@@ -15,6 +15,7 @@
 import type { ClubIdentity, Player, PlayerId, Position, ScheduledGame, Team, TeamColors, TeamId } from '@domain'
 import { asTeamId } from '@domain'
 import type { LeagueData } from '@data/generate'
+import { LEAGUE_RULES, editionMinSalary, onEditionTrack } from '@data/leagueRules'
 import { budgetForCap, buildLines, buildSchedule, buildWeightedSchedule, freshStanding } from '@data/generate'
 import { overallToStars, ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { Rng, deriveSeed } from '@engine/shared/rng'
@@ -143,6 +144,7 @@ export interface ExpansionRow {
   age: number
   stars: number
   ceiling?: number
+  /** What he counts on a big club next season: his deal, or the league minimum for a man on farm pay. */
   salary: number
   years: number
   /** Last season on file: games, goals, assists; a goalie's games, wins and goals against. */
@@ -176,6 +178,8 @@ export interface ExpansionOffer {
 export interface ExpansionDraftView {
   /** Everybody open, and every club's list. Sent once, with the first view. */
   board?: ExpansionRow[]
+  /** Names the board, for a resume (ExpansionResume). Comes with it. */
+  boardKey?: string
   lists?: ExpansionList[]
   team: { teamId: string; name: string; abbr: string }
   /** Club to the man chosen from it. */
@@ -186,6 +190,9 @@ export interface ExpansionDraftView {
   capUsed: number
   cap: number
   floor: number
+  /** The first morning's books with this list: what the big club costs, the room left, and who starts on the farm
+   *  (his pay is off the cap down there). */
+  morning: { used: number; room: number; big: number; farm: number }
   /** Why the list can't go in yet; empty when it can. */
   open: Array<'clubs' | 'F' | 'D' | 'G' | 'over' | 'floor'>
   /** What the staff would do with the club asked about, or null. */
@@ -199,6 +206,18 @@ export type ExpansionAct =
   | { kind: 'reset' }
   | { kind: 'offer'; id: string; answer: 'accept' | 'more' | 'decline' | 'undo' }
 export type ExpansionRefusal = 'gone' | 'agreed'
+/** What the GM had done in a draft that was left: enough to do it again on the same board. */
+export interface ExpansionResume {
+  /** ExpansionDraft.boardKey of the draft that was left. */
+  board: string
+  picks: string[]
+  offers: Array<{ id: string; state: ExpansionOffer['state']; asked?: true }>
+}
+/** Where the draft stands, as the engine takes it back. */
+export const expansionResumeOf = (v: ExpansionDraftView, board: string): ExpansionResume => ({
+  board, picks: Object.values(v.picks),
+  offers: v.offers.filter((o) => o.asked || o.state !== 'open').map((o) => ({ id: o.id, state: o.state, ...(o.asked ? { asked: true as const } : {}) })),
+})
 
 /** What stays in the save (League.expansion). */
 export interface ExpansionRecord {
@@ -214,6 +233,20 @@ export interface ExpansionRecord {
   firstDraft?: number
   /** Set when the one-year look back has run. */
   lookedBack?: number
+}
+
+/** Next season's league minimum as the career will install it, and the oldest pay a deal keeps (Career.installContractRules). */
+function comingMinimum(data: LeagueData, cap: number): { min: number; signed: number } {
+  const { league } = data
+  const year = league.season.year
+  const base = league.economy?.baseCap
+  const indexed = (n: number): number => Math.round((n * (base && base > 0 ? cap / base : 1)) / 25_000) * 25_000
+  const own = league.ownContractRules?.minSalary
+  if (own !== undefined || !onEditionTrack(cap, data.teams.get(league.teams[0]!)?.finances.capSeason ?? year)) {
+    const min = indexed(own ?? LEAGUE_RULES.leagueMinSalary)
+    return { min, signed: min }
+  }
+  return { min: editionMinSalary(year + 1), signed: editionMinSalary(year - 1) }
 }
 
 interface Man { p: Player; teamId: TeamId; big: boolean; worth: number; row: ExpansionRow }
@@ -238,6 +271,8 @@ export class ExpansionDraft {
   /** Clubs whose first-rounders are on the table. */
   private readonly firsts = new Set<string>()
   private readonly cap: number
+  /** Next season's league minimum, and the pay from which a deal stays as it was signed. */
+  private readonly pay0: { min: number; signed: number }
   private readonly clubs: TeamId[]
   private finished = false
 
@@ -245,6 +280,7 @@ export class ExpansionDraft {
   constructor(private readonly data: LeagueData, private readonly team: Team, private readonly seed: number, private readonly firstPicks: number) {
     this.clubs = data.league.teams.filter((id) => id !== team.id)
     this.cap = team.finances.salaryCap
+    this.pay0 = comingMinimum(data, this.cap)
     for (const id of this.clubs) this.protect(data.teams.get(id)!)
     const all = [...this.men.values()].sort((a, b) => b.worth - a.worth || (a.row.id < b.row.id ? -1 : 1))
     all.forEach((m, i) => { m.row.rank = i + 1 })
@@ -313,6 +349,9 @@ export class ExpansionDraft {
     for (const m of open) this.men.set(m.row.id, m)
   }
 
+  /** His cap hit with the new club: up there a farm deal pays the league minimum (contracts.ts, onNhlSideOfDeal). */
+  private hit(p: Player): number { return p.contract.salary >= this.pay0.signed ? p.contract.salary : this.pay0.min }
+
   /** What a man is worth to a club that starts from nothing: half what he does this winter, half what he can be moved for. */
   private worth(p: Player): number { return 0.55 * onIceValue(p) + 0.45 * playerValue(p) - 0.35 * contractBurden(p) }
 
@@ -324,7 +363,7 @@ export class ExpansionDraft {
     return {
       id: p.id as string, teamId: teamId as string, name: p.name, position: p.position, age: p.age, stars: overallToStars(now), rank: 0,
       ...(p.age < 25 ? { ceiling: overallToStars(Math.max(now, Math.min(97, ratedPotential(p) + miss))) } : {}),
-      salary: p.contract.salary, years: p.contract.yearsRemaining,
+      salary: this.hit(p), years: p.contract.yearsRemaining,
       ...(last ? { last: { league: last.league, gp: last.gamesPlayed, g: last.goals, a: last.assists, ...(p.position === 'G' ? { w: last.wins, ga: last.goalsAgainst } : {}) } } : {}),
     }
   }
@@ -391,7 +430,7 @@ export class ExpansionDraft {
 
   private tally(picks: ReadonlyMap<string, string>): { F: number; D: number; G: number; C: number; W: number; cap: number } {
     const n = { F: 0, D: 0, G: 0, C: 0, W: 0, cap: 0 }
-    for (const id of picks.values()) { const m = this.men.get(id)!; n[groupOf(m.p.position)]++; if (m.p.position === 'C' || m.p.position === 'W') n[m.p.position]++; n.cap += m.p.contract.salary }
+    for (const id of picks.values()) { const m = this.men.get(id)!; n[groupOf(m.p.position)]++; if (m.p.position === 'C' || m.p.position === 'W') n[m.p.position]++; n.cap += m.row.salary }
     return n
   }
   /** `strict` weighs the money rules harder, for a list the first search leaves just outside them. */
@@ -481,6 +520,36 @@ export class ExpansionDraft {
     return { ok: true }
   }
 
+  /** Names this board and its phone calls, so a database changed since is noticed. */
+  private boardKey(): string {
+    return hash(`${this.seed}|${this.firstPicks}|${this.cap}|${[...this.men.values()].map((m) => `${m.row.id}:${m.row.teamId}:${m.row.rank}:${m.row.salary}`).join()}|${[...this.limit].map(([id, most]) => `${id}:${Math.round(most * 100)}`).join()}`).toString(36)
+  }
+
+  /** Do again what the GM had done in a draft he left. False when this is not that board. */
+  resume(r: ExpansionResume): boolean {
+    if (r.board !== this.boardKey()) return false
+    for (const o of r.offers) {
+      if (o.asked && !this.answer(o.id, 'more').ok) return false
+      if (o.state !== 'open' && !this.answer(o.id, o.state === 'agreed' ? 'accept' : 'decline').ok) return false
+    }
+    return r.picks.every((id) => this.act({ kind: 'take', id }).ok)
+  }
+
+  /** Who starts where: 13 forwards, eight defencemen and two goalies with the big club, the best first; the rest report to the farm. */
+  private split(taken: readonly Man[]): { big: Player[]; down: Player[] } {
+    const now = [...taken].sort((a, b) => ratedOverall(b.p) - ratedOverall(a.p) || (a.row.id < b.row.id ? -1 : 1))
+    const seats = { ...DRESSED, D: 8, G: 2 }
+    const big: Player[] = [], left: Player[] = []
+    for (const m of now) if (seats[m.p.position] > 0) { seats[m.p.position]--; big.push(m.p) } else left.push(m.p)
+    const down = left.filter((p) => { const up = p.position !== 'D' && p.position !== 'G' && big.length < 23; if (up) big.push(p); return !up })
+    return { big, down }
+  }
+  private morning(): ExpansionDraftView['morning'] {
+    const { big, down } = this.split([...this.picks.values()].map((id) => this.men.get(id)!))
+    const used = big.reduce((s, p) => s + this.hit(p), 0)
+    return { used, room: this.cap - used, big: big.length, farm: down.length }
+  }
+
   private open(): ExpansionDraftView['open'] {
     const n = this.tally(this.picks)
     const out: ExpansionDraftView['open'] = []
@@ -499,10 +568,10 @@ export class ExpansionDraft {
   view(withBoard = false): ExpansionDraftView {
     const n = this.tally(this.picks)
     return {
-      ...(withBoard ? { board: [...this.men.values()].map((m) => m.row).sort((a, b) => a.rank - b.rank), lists: this.lists } : {}),
+      ...(withBoard ? { board: [...this.men.values()].map((m) => m.row).sort((a, b) => a.rank - b.rank), boardKey: this.boardKey(), lists: this.lists } : {}),
       team: { teamId: this.team.id as string, name: this.team.name, abbr: this.team.abbreviation },
       picks: Object.fromEntries(this.picks), offers: this.offers.map((o) => ({ ...o, picks: [...o.picks] })),
-      count: { F: n.F, D: n.D, G: n.G }, min: this.min, capUsed: n.cap, cap: this.cap, floor: Math.round(this.cap * EXPANSION_FLOOR),
+      count: { F: n.F, D: n.D, G: n.G }, min: this.min, capUsed: n.cap, cap: this.cap, floor: Math.round(this.cap * EXPANSION_FLOOR), morning: this.morning(),
       open: this.open(), advice: Object.fromEntries([...this.filled()].filter(([c]) => !this.picks.has(c))),
     }
   }
@@ -537,12 +606,7 @@ export class ExpansionDraft {
       deals: this.offers.filter((o) => o.state === 'agreed').map((o) => ({ teamId: o.teamId, kind: o.kind, playerId: o.playerId, name: this.men.get(o.playerId)!.p.name, picks: o.picks })),
       farm: [],
     }
-    // The best 13 forwards, eight defencemen and two goalies start with the big club; the rest report to the farm.
-    const now = [...taken].sort((a, b) => ratedOverall(b.p) - ratedOverall(a.p) || (a.row.id < b.row.id ? -1 : 1))
-    const seats = { ...DRESSED, D: 8, G: 2 }
-    const big: Player[] = [], left: Player[] = []
-    for (const m of now) if (seats[m.p.position] > 0) { seats[m.p.position]--; big.push(m.p) } else left.push(m.p)
-    const down = left.filter((p) => { const up = p.position !== 'D' && p.position !== 'G' && big.length < 23; if (up) big.push(p); return !up })
+    const { big, down } = this.split(taken)
     // Bodies for the farm: men the deepest farms can spare, one from each, nobody a club would miss.
     const need = { ...FARM }
     for (const p of down) need[p.position]--

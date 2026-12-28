@@ -842,7 +842,7 @@ function SummerRunUp({ os }: { os: OffseasonView }): JSX.Element {
           ))}
         </div>
       ) : (
-        <span className="muted small">The trophies are handed out on awards night, before the draft.</span>
+        <span className="muted small">{os.firstJune ? 'The lottery and the combine come first, then your first entry draft.' : 'The trophies are handed out on awards night, before the draft.'}</span>
       )}
       <span className="muted small">
         {expiring === 0

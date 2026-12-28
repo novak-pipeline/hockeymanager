@@ -38,6 +38,9 @@
 .fd-advice.xd-advice { margin: 0 12px 10px; }
 .xd-money { position: relative; }
 .xd-money u { position: absolute; top: 0; bottom: 0; width: 2px; background: #f3c969; }
+.xd-morning { margin: 10px 0; font-size: 12.5px; }
+.xd-morning div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.xd-morning span { color: var(--mk-dim); }
 .xd-rules { margin: 10px 0; font-size: 12.5px; }
 .xd-rules div { display: flex; justify-content: space-between; padding: 2px 0; color: #f3c969; }
 .xd-rules div.ok, .xd-ready { color: #8fd6a8; }

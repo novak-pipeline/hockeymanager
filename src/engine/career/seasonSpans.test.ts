@@ -56,6 +56,28 @@ describe('multi-day windows — one source for the calendar and the clock', () =
   })
 })
 
+describe('the next entry draft on the calendar', () => {
+  it('is this summer\'s from the end of the season until it has been held, then next year\'s', () => {
+    const data = generateLeague({ seed: 717 })
+    const c = new Career(data, 717, data.league.teams[2])
+    const next = (): string[] => {
+      const cal = c.getCalendarView()
+      return cal.entries.flatMap((e) => (e.kind === 'keydate' && e.label === 'Entry Draft' && e.dateISO >= (cal.todayISO ?? '') ? [e.dateISO] : []))
+    }
+    const june = draftDateISO(data.league.season.year + 1), after = draftDateISO(data.league.season.year + 2)
+    expect(next()).toEqual([june])
+    const seen = new Set<string>()
+    for (let i = 0; i < 400; i++) {
+      const os = c.getOffseason()
+      if (os?.stage === 'awards') { expect(next()).toEqual([june, after]); seen.add('awards') }
+      if (c.draftPending()) { expect(next()[0]).toBe(june); seen.add('draft'); c.autoDraft(); expect(next()).toEqual([after]) }
+      if (os?.stage === 'resign') { expect(next()).toEqual([after]); seen.add('resign'); break }
+      c.step()
+    }
+    expect([...seen].sort()).toEqual(['awards', 'draft', 'resign'])
+  }, 600_000)
+})
+
 describe('the summer after a long Final', () => {
   const beats = (finalISO?: string): string[] => [0, 1, 2, 3].map((b) => summerBeatDateISO(2027, b, finalISO))
 

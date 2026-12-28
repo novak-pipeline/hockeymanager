@@ -3,8 +3,11 @@ import { FRANCHISES } from '@data/clubs'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { Player } from '@domain'
 import { asTeamId } from '@domain'
-import { EXPANSION_FARM_ID, EXPANSION_FLOOR, EXPANSION_TEAM_ID, ExpansionDraft, addExpansionClub, clubSpecProblems, type ExpansionClubSpec } from '@engine/league/expansion'
-import { holdsNoMove } from '@engine/league/contracts'
+import { EXPANSION_FARM_ID, EXPANSION_FLOOR, EXPANSION_TEAM_ID, ExpansionDraft, addExpansionClub, clubSpecProblems, expansionResumeOf, type ExpansionClubSpec } from '@engine/league/expansion'
+import { holdsNoMove, leagueMinSalary, onNhlPay } from '@engine/league/contracts'
+import { EXPANSION_IDEAS } from '@data/expansionClubs'
+import { dropBrokenDraft, keepDraft, readKeptDraft, type KeptExpansion } from '../../renderer/lib/draftKeep'
+import { specOfForm, type ClubForm } from '../../renderer/lib/clubForm'
 import { Career } from './career'
 
 const club = (division: string): ExpansionClubSpec => ({
@@ -126,6 +129,73 @@ describe('the expansion draft', () => {
     expect(run()).toBe(run())
   })
 
+  it('left midway and taken up again, it is the same draft', () => {
+    const { data: a, draft: d } = found(9)
+    const v = d.view(true)
+    const [x, y, z] = v.offers
+    d.act({ kind: 'offer', id: x!.id, answer: 'more' })
+    d.act({ kind: 'offer', id: x!.id, answer: 'accept' })
+    d.act({ kind: 'offer', id: y!.id, answer: 'decline' })
+    d.act({ kind: 'offer', id: z!.id, answer: 'more' })
+    for (const r of v.board!.filter((r) => ![x, y, z].some((o) => o!.teamId === r.teamId)).slice(0, 3)) d.act({ kind: 'take', id: r.id })
+    // Through the disk and back, the club's look with it.
+    const disk = new Map<string, string>()
+    const store = { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, s: string) => void disk.set(k, s), removeItem: (k: string) => void disk.delete(k) }
+    const idea = EXPANSION_IDEAS[0]!
+    const form = { city: idea.city, nickname: idea.nickname, abbreviation: idea.abbreviation, division: 'x', colours: [...idea.colours], shape: idea.shape, emblem: idea.emblem, design: idea.design, farm: { ...idea.farm } } as ClubForm
+    const bookmark: KeptExpansion = { v: 1, kind: 'expansion', seed: 9, modId: '', team: { teamId: EXPANSION_TEAM_ID, name: 'Us', abbreviation: 'US' }, form, rules: {}, mentor: true, clubs: 32, resume: expansionResumeOf(d.view(), v.boardKey!) }
+    keepDraft(bookmark, store)
+    const kept = readKeptDraft(store) as KeptExpansion
+    expect(kept).toEqual(bookmark)
+    expect(specOfForm(kept.form)).toEqual(specOfForm(form))
+    const { data: b, draft: e } = found(9)
+    expect(e.resume(kept.resume)).toBe(true)
+    expect(e.view()).toEqual(d.view())
+    d.act({ kind: 'rest' }); e.act({ kind: 'rest' })
+    expect(e.finish()).toEqual(d.finish())
+    expect(b.league.teams.map((id) => b.teams.get(id)!.roster)).toEqual(a.league.teams.map((id) => a.teams.get(id)!.roster))
+
+    // Another league's board is refused, and so is a man or a deal that isn't there.
+    expect(found(10).draft.resume(kept.resume)).toBe(false)
+    expect(found(9).draft.resume({ ...kept.resume, picks: ['nobody'] })).toBe(false)
+    expect(found(9).draft.resume({ ...kept.resume, offers: [{ id: 'o99', state: 'agreed' }] })).toBe(false)
+    // What can't be read goes, and says so once.
+    const key = [...disk.keys()][0]!, whole = disk.get(key)!
+    const spoil = (p: object): string => JSON.stringify({ ...JSON.parse(whole), ...p })
+    for (const bad of [whole.slice(0, 200), 'null', '7', spoil({ form: null }), spoil({ form: { ...form, colours: [1, 2] } }), spoil({ form: { ...form, shape: 'blob' } }), spoil({ form: { ...form, farm: undefined } }), spoil({ resume: null }), spoil({ resume: { ...kept.resume, offers: [null] } }), spoil({ seed: 'x' }), spoil({ team: null })]) {
+      disk.set(key, bad)
+      expect(readKeptDraft(store), bad.slice(0, 40)).toBeNull()
+      expect(dropBrokenDraft(store)).toBe(true)
+      expect(dropBrokenDraft(store)).toBe(false)
+    }
+    disk.set(key, whole)
+    expect(dropBrokenDraft(store)).toBe(false)
+    expect(disk.get(key)).toBe(whole)
+  })
+
+  it('shows the money the GM has on the first morning, and nobody up top is under the league minimum', () => {
+    for (const seed of [11, 21]) {
+      const { data: league, draft: d } = found(seed)
+      const board = d.view(true).board!
+      // Somebody on farm pay is on the list, at what he costs up top.
+      const cheap = board.find((r) => league.players.get(r.id as Player['id'])!.contract.salary < 500_000)!
+      d.act({ kind: 'take', id: cheap.id })
+      d.act({ kind: 'rest' })
+      const v = d.view()
+      expect(v.morning.big + v.morning.farm).toBe(32)
+      expect(v.capUsed).toBe(Object.values(v.picks).reduce((s, id) => s + board.find((r) => r.id === id)!.salary, 0))
+      d.finish()
+      const c = new Career(league, seed, asTeamId(EXPANSION_TEAM_ID))
+      c.startAtOffseason(undefined, true)
+      expect(cheap.salary).toBe(leagueMinSalary())
+      expect(Math.min(...board.map((r) => r.salary))).toBeGreaterThanOrEqual(775_000)
+      const dash = c.getDashboard()
+      expect(dash.capUsed).toBe(v.morning.used)
+      expect(dash.salaryCap - dash.capUsed).toBe(v.morning.room)
+      for (const id of league.league.teams) for (const p of league.teams.get(id)!.roster) expect(onNhlPay(league.players.get(p)!)).toBe(true)
+    }
+  })
+
   it('says what is wrong with a club before it joins', () => {
     const clubs = [{ name: 'Boston Ironsides', abbreviation: 'BOS' }]
     const ok = club('')
@@ -152,6 +222,10 @@ describe('a career as the GM of a new club', () => {
     cap()
     expect(c.getOffseason()?.stage).toBe('awards')
     expect(c.getDashboard().continueLabel).toBe('Continue to the combine')
+    // No season came before this June: no trophies in the labels, the calendar or the desk, and the draft on its own day.
+    const days = c.getCalendarView().entries.filter((e) => e.kind === 'keydate')
+    expect(days.some((e) => e.kind === 'keydate' && e.label === 'Awards Night' && e.dateISO.startsWith(`${data.league.season.year + 1}`))).toBe(false)
+    expect(c.getOffseason()).toMatchObject({ firstJune: true, awards: null, stageLabel: 'Before the draft' })
     // June: third in the draw, and the picks of the deals on our books.
     const lot = c.getDraftLottery()!
     expect(lot.pool).toHaveLength(17)
@@ -160,6 +234,7 @@ describe('a career as the GM of a new club', () => {
     const mine = (c as unknown as { picks: Array<{ ownerTeamId: string; originalTeamId: string; year: number; round: number }> }).picks.filter((p) => p.ownerTeamId === uid)
     for (const d of deals) for (const r of d.picks) expect(mine.some((p) => p.originalTeamId === d.teamId && p.year === r.year && p.round === r.round)).toBe(true)
     const founded = data.league.season.year
+    const labels: string[] = []
     let saved = false, firstClass = 0
     const phase = (): string => (c as unknown as { phase: string }).phase
     for (let i = 0; i < 900 && c.data.league.season.year < founded + 2; i++) {
@@ -176,6 +251,8 @@ describe('a career as the GM of a new club', () => {
         expect(save(Career.fromSnapshot(JSON.parse(save(c))))).toBe(save(c))
         saved = true
       }
+      if (c.data.league.season.year === founded && c.getOffseason()?.stage === 'awards') labels.push(c.getDashboard().continueLabel ?? '')
+      if (c.data.league.season.year === founded + 1 && phase() === 'offseason') expect(c.getOffseason()?.firstJune).toBeUndefined()
       c.step()
       if (c.data.league.season.year === founded + 1 && phase() === 'playoffs' && c.data.league.schedule.every((g) => g.result)) {
         const played = new Map<string, number>()
@@ -185,6 +262,8 @@ describe('a career as the GM of a new club', () => {
       }
     }
     expect(saved).toBe(true)
+    expect(labels.slice(0, 2)).toEqual(['Continue to the combine', 'Continue to draft week'])
+    expect(labels.join()).not.toMatch(/award/i)
     expect(firstClass).toBeGreaterThanOrEqual(6) // it drafted in its first June
     expect(c.data.league.season.year).toBe(founded + 2)
     expect(c.data.league.expansion?.firstDraft).toBe(founded + 1)

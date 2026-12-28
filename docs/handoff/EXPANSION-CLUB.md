@@ -8,6 +8,10 @@ A way to start a career, chosen under Rules and modes. Off by default; a normal 
    form, division, colours, crest, sweater design and farm club. The uniform editor opens on the same sweaters.
 3. The contract, then the expansion draft (`ExpansionDraftScreen.tsx`): one man from each club, side offers on the phone,
    the staff fills whatever he leaves.
+   The draft is bookmarked from its first moment (`src/renderer/lib/draftKeep.ts`, the same single place the fantasy draft
+   uses): the club's form, the seed, database, rules, contract answers, picks and deals. "Continue your draft" on the main
+   menu builds the league again and does the same things on it. The board has a key; another board is refused and the GM
+   can drop the bookmark. A bookmark that can't be read is taken away with one line saying so.
 4. The game's own league: the draft lottery (third in the draw), combine, entry draft, July 1, camp, season. An imported
    database has held its June draft already, so there the career starts with development camp, and next June's lottery
    gives the place instead.
@@ -25,6 +29,10 @@ en.wikipedia.org/wiki/2021_NHL_expansion_draft.
 - Differences: every man open has a contract for next season (the real rule asks for 20), there is no window for pending
   free agents and no ban on buyouts, and the ceiling is the coming cap. When a club has more no-move men than places, the
   extra ones waive; the screen names them.
+
+- Money: the 60 to 100% rule counts the whole list. A man on farm pay is listed and counted at next season's league
+  minimum, which is what he costs with the big club. The screen also shows the first morning: 23 start with the big club,
+  nine on the farm, where pay is off the cap (the game's rule for every club), so the room is larger than the list says.
 
 ## Where it lives
 - `src/engine/league/expansion.ts`: the club and its farm, protection, side offers, the staff's list, the draft.
@@ -44,8 +52,5 @@ en.wikipedia.org/wiki/2021_NHL_expansion_draft.
   byte for byte the same as before this work.
 
 ## Not done
-- In May the Draft tab names next year's draft date. Every career does this before its lottery; found here, not touched.
-- The first June still shows the "awards" steps although no season came before it.
-- A draft left before the list is handed in is lost (the fantasy draft is kept; this one is not).
 - The league never adds a club in the middle of a career, so an existing club never writes a protection list.
 - The owner's letters, revenge posts and lottery news are English only, like the pools beside them.
