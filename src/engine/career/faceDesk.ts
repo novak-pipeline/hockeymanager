@@ -44,7 +44,7 @@ export interface FacePlace {
   draft?: number
   /** 0 to 1: how likely he plays in the NHL in the years ahead. He keeps his face, so two who may both get there should not share one today. */
   reach?: number
-  /** In the NHL, or a prospect likely to be: nobody else who matters has his face. */
+  /** In the NHL, or a prospect likely to be: the whole pool is searched for him. */
   matters?: boolean
   staff?: boolean
   /** The GM's own club or its farm team. */
@@ -74,13 +74,16 @@ export interface FaceRound {
   staffFaces: Record<string, number>
 }
 
-/** Two who may not look alike: men of one club, two who matter, two of one draft class (a junior far down the list aside). */
-export function clash(a: FacePlace, b: FacePlace): boolean {
-  if (a.level === 'gone' || b.level === 'gone') return false
-  if (a.club !== undefined && a.club === b.club && a.level !== 'world') return true
-  if (a.staff || b.staff) return false
-  if (a.matters && b.matters) return true
-  return a.draft !== undefined && a.draft === b.draft && (a.reach ?? 0) > 0.25 && (b.reach ?? 0) > 0.25
+/**
+ * How bad it is that two look alike: 3 at one club, 2 both in the NHL, 1 in one draft class (a junior far down the list aside), 0 nobody will see.
+ * Two prospects are no clash until they get there: a man changed early has used up his one change.
+ */
+export function clash(a: FacePlace, b: FacePlace): 0 | 1 | 2 | 3 {
+  if (a.level === 'gone' || b.level === 'gone') return 0
+  if (a.club !== undefined && a.club === b.club && a.level !== 'world') return 3
+  if (a.staff || b.staff) return 0
+  if (a.level === 'nhl' && b.level === 'nhl') return 2
+  return a.draft !== undefined && a.draft === b.draft && (a.reach ?? 0) > 0.25 && (b.reach ?? 0) > 0.25 ? 1 : 0
 }
 
 /** Whose face can no longer be changed: whoever meets him with the same one has to give way. */
@@ -250,17 +253,21 @@ function partTwins(r: FaceRound, holders: Map<string, Holder[]>, taken: Set<stri
       if (!w) break
       if (!byTone) { byTone = new Map(); for (const f of r.pool) { const l = byTone.get(f.tone); if (l) l.push(f); else byTone.set(f.tone, [f]) } }
       const was = r.pool.find((f) => f.id === base), tone = w.player && isSkinTone(w.player.skinTone) ? w.player.skinTone : was?.tone ?? resolveSkinTone(w.id)
+      const now = list.reduce((n, o) => (o === w ? n : Math.max(n, clash(o.at, w.at))), 0)
       const h = faceHash(`part:${w.id}`), age = w.player ? r.ageOf(w.player) : r.year - (w.staff![0]!.born ?? r.year - 50), stage = faceStage(FACE_STAGES, age)!
       let best: { face: PoolFace; cost: number } | undefined
       for (const t of [tone, tone + 1, tone - 1]) {
         const faces = byTone.get(t) ?? []
         for (let i = 0; i < faces.length; i++) {
           const face = faces[(h + i) % faces.length]!, have = holders.get(face.id) ?? []
-          if (face.id === base || !face.stages.includes(stage) || have.some((o) => o.at.mine || clash(o.at, w.at))) continue
-          const cost = (t === tone ? 0 : 60) + have.length * 4 + have.reduce((n, o) => n + (fixed(r, o) ? 200 : 40) * (o.at.reach ?? 0) * (w.at.reach ?? 0), 0)
+          if (face.id === base || !face.stages.includes(stage) || have.some((o) => o.at.mine)) continue
+          // (a smaller clash is better than the one he is in, when no face is without)
+          const worst = have.reduce((n, o) => Math.max(n, clash(o.at, w.at)), 0)
+          if (worst >= now) continue
+          const cost = worst * 1000 + (t === tone ? 0 : 60) + have.length * 4 + have.reduce((n, o) => n + (fixed(r, o) ? 200 : 40) * (o.at.reach ?? 0) * (w.at.reach ?? 0), 0)
           if (!best || cost < best.cost) best = { face, cost }
         }
-        if (best) break
+        if (best && best.cost < 1000) break
       }
       const have = best ? holders.get(best.face.id) ?? [] : []
       // (a free one that a staff man of old mail still wears is not free)

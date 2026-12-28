@@ -163,16 +163,17 @@ float beardHere(vec3 p) {
     // (at the line itself no single hair stands out: a cell of it is a step)
     if (!beard) one = mix(0.5, one, smoothstep(0.35, 0.95, here));
     float edge_ = mix(0.4, 0.12, smoothstep(0.3, 0.95, here));
-    float cover = beard ? step(want, one) : vShell.x < 0.03 ? here * here * (3.0 - 2.0 * here) * 0.96 : smoothstep(want - edge_, want + edge_, one) * smoothstep(0.1, 0.95, here) * smoothstep(room + 0.12, room - 0.04, vShell.x + 0.2 * (clump - 0.5));
+    // (a beard: shadow on the skin first, single hairs over it near by, and from afar as much as the hairs would cover: a hard step there is bald patches)
+    float cover = beard ? (vShell.x < 0.03 ? here * 0.8 : mix(smoothstep(want - 0.1, want + 0.1, one), clamp(1.0 - want, 0.0, 1.0), far_)) : vShell.x < 0.03 ? here * here * (3.0 - 2.0 * here) * 0.96 : smoothstep(want - edge_, want + edge_, one) * smoothstep(0.1, 0.95, here) * smoothstep(room + 0.12, room - 0.04, vShell.x + 0.2 * (clump - 0.5));
     if (here < 0.03 || cover < 0.04) discard;
     diffuseColor.a = min(cover, 1.0);
     // (locks: some catch the light, some lie in the shade of the next)
     float lock_ = mix(soft3(vSkin * vec3(110.0, 30.0, 14.0)), turn, uCurl.x); gloss = 0.04 + mix(0.7, 1.5, smoothstep(0.01, 0.15, uHair.g)) * lock_ * lock_ * (0.4 + 0.6 * one);
     diffuseColor.rgb = max(uHair, vec3(0.011, 0.0095, 0.008)) * (0.42 + 0.75 * vShell.x) * (0.45 + 1.1 * mix(clump, lock_, 0.5)) * (0.85 + 0.3 * one) * mix(1.0, 0.65 + 0.6 * turn, uCurl.x);
     // (a beard is close to the skin: its roots do not go black, or it is a mask of dots)
-    if (beard) diffuseColor.rgb = mix(uHair, vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.8 + 0.35 * clump);
+    if (beard) diffuseColor.rgb = mix(uHair, vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
   }`).replace('#include <lights_fragment_begin>', '// (hair in layers would shine like one sheet of plastic)\nmaterial.specularColor *= gloss; material.specularF90 = 0.2;\n#include <lights_fragment_begin>')
   }
-  m.customProgramCacheKey = () => 'man-hair-v3'
+  m.customProgramCacheKey = () => 'man-hair-v4'
   return m
 }
