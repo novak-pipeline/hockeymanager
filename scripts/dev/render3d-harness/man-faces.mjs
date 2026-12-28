@@ -14,7 +14,7 @@ const b = await chromium.launch({ executablePath: opt('chrome', 'C:/Program File
 const p = await b.newPage({ viewport: { width: px, height: px } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 400)))
 p.on('console', (m) => (m.type() === 'error' || /no face|not loaded|Shader|unavailable/.test(m.text())) && console.log(m.text().slice(0, 900)))
-await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&w=${px}&h=${px}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=${opt('style', 'arenaLights')}`)
+await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5193}/?hud=0&w=${px}&h=${px}&seed=${opt('seed', 3)}&engine=agent&model=owner&kits=1&cam=broadcast&blur=0&style=${opt('style', 'tvBroadcast')}`)
 await p.waitForFunction(() => '__r3d' in window, null, { timeout: 120000 })
 await p.waitForTimeout(4000)
 await p.exposeFunction('keep', (n, u) => writeFileSync(`${out}/${n}.png`, Buffer.from(u.split(',')[1], 'base64')))

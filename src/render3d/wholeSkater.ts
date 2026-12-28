@@ -226,7 +226,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   if (glove) { material.roughness = clamp(mix(0.42, 0.85, gloveWorn), 0.3, 1.0); material.specularColor *= 1.3; }
   if (skate) { material.roughness = clamp(mix(material.roughness * mix(0.75, 1.15, gloveWorn), 0.95, snow), 0.2, 1.0); material.diffuseColor = mix(material.diffuseColor, diffuseColor.rgb, snow); }
   // (a wet face shines broadly on brow, nose and cheeks)
-  if (skin > 0.3) material.roughness = clamp(mix(material.roughness, 0.36, 0.75 * vWorn.z * skin) - 0.15 * bead, 0.2, 1.0);
+  if (skin > 0.3) material.roughness = clamp(mix(material.roughness, mix(0.36, 0.5, uManOn), 0.75 * vWorn.z * skin) - mix(0.15, 0.07, uManOn) * bead, 0.2, 1.0);
   if (manEye > 0.5) { material.roughness = 0.08; normal = nonPerturbedNormal; }
   bool shell = vMapUv.x > 0.5 && vMapUv.y > 0.5;
   if (shell) {
@@ -250,7 +250,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v12'
+  m.customProgramCacheKey = () => 'whole-gear-v14'
   return m
 }
 

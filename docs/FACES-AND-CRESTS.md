@@ -354,7 +354,7 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
   always come from the same pack.
 - **Who gets which face.** `src/engine/career/faceDesk.ts` hands faces to made-up players, newgens and staff only; a real
   player in a mod never gets one. One living man per face in the whole league, so no two on a club or in a scene can
-  share. The GM's own club is served first, then the league by ability. Skin tone is written with the face, so the 3D
+  share (true until 2026-12-27: see "Always a face" below). The GM's own club is served first, then the league by ability. Skin tone is written with the face, so the 3D
   player matches. The match is by tone, and Nordic and Baltic men lean to fair hair.
 - **Ageing.** `faceStage` in `src/domain/facePool.ts` moves a man to the next picture two years before its age.
 - **After retirement** a face rests 8 seasons, or 3 when the pool is dry. A player who goes behind the bench keeps his.
@@ -446,3 +446,44 @@ real person, and none is claimed. Missing traits: chosen by id, the same man for
 
 **The eight** are in `cast.py` (`PILOT`): ages 19 to 38, tones 0 to 7, four with beard or moustache and two with stubble, a goalie, lean to very big. Run `make-pool.py run --pilot`, then
 `fronts --who p1,p2,p3,p4,p5,p6,p7,p8`. The full pool waits until Max likes them.
+
+## The pilot's result and what the game does now (2026-12-27)
+
+**Shape: Google GNM, small reader, no 729 points.** A man's portrait and side view are read by the 468-point reader, GNM's
+identity is fitted to them (about 3 s), and its difference from GNM's own mean head is laid on ours by our own script. It gave a more
+natural shape than bending to the points alone; its 729-point reader gave nothing extra and was dropped. The scripts still live
+in `K:/facegen-lab/gnm` and must move to `scripts/faces/` before a pool is made with them. The bought head never went into any model.
+
+**Before anything made with GNM ships** (its `LICENSE` read 2026-12-27; not legal advice):
+- The model and code are Apache-2.0. Put the full licence text and a line such as "Head shapes made with GNM (Google), Apache License 2.0,
+  modified" in the game's third-party notices, and say that the shapes were changed. There is no NOTICE file to carry along.
+- The same file also holds an MIT notice (Copyright (c) 2022 Salvador Medina) for the tongue meshes. We use no tongue, but
+  take the whole file over and the question never comes up.
+- No Google name or mark in the store text beyond that credit. `scripts/release/notices.mjs` lists npm packages only, so this
+  entry has to be added by hand. **Not done yet.**
+- The 3D heads are measured on the bought head, so they ship **sealed** like the skater. **Not done yet**: `heads/` is plain, and
+  `check-package.mjs` fails a package that has it, which is the guard until then. `pack.py export` does not write heads yet either.
+
+**Hair** (`src/render3d/manHair.ts`): six kinds (shaved, buzz, short, curly, medium, long) in thin layers grown from the man's own
+scalp, picked by his portrait's hair, with the hairline measured on the portrait. Mouths are at rest in every new prompt.
+
+**Skin** is taken down to what skin can reflect (`manFace.ts`): the studio made it up to 0.9 bright and the rink's lamps turned fair men white.
+
+**In the app.** `WatchedGame.playerHeads` (also in clips and saved replays) names each made-up man's head and age, `lib/heads.ts` asks the
+main process, `facesArt.ts` reads `heads/<id>.shape.gz`, `<id>.a<age>.webp`, `<id>.json`. About 96 KB a man on top of 43 KB of
+portraits, so 1,200 men are about 170 MB and 2,000 about 280 MB. No head in the pack: the general head in his own tone.
+`scripts/dev/face-3d-snap.mjs` photographs it in the real app. **Judge faces there or with `man-faces.mjs` in the `tvBroadcast` look**, the only
+one the game offers: the harness once used another, and a shader fault that took every skater's head off went unseen.
+
+### Always a face
+
+The fictional world has about 10,600 made-up men and 530 staff, so no pool gives each his own. `faceDesk.ts`:
+1. A free face, NHL and farm first, then drafted and draft-eligible men, then the rest.
+2. Retired men's faces after 8 seasons, or 3, or 1 when the pool is short. Hall of Famers, retired numbers and long careers keep theirs.
+3. Else he shares one. Never with a man of the same club if any other will do, then not with the GM's men, not two who may
+   both reach the NHL, not two of one draft class, and near his own skin tone. The second man is `dhm-0423a`, the next `b`; every other one
+   has the picture mirrored (not in 3D).
+
+A man keeps his face for life, so men who shared from far away can meet later through trades.
+`faceSeasons.harness.test.ts` measures it.
+

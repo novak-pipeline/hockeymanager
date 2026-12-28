@@ -150,7 +150,11 @@ export const FACE_FRAG = {
         vec2 q = (h - vec2(${u0}, ${v0})) / vec2(${(u1 - u0).toFixed(3)}, ${(v1 - v0).toFixed(3)});
         vec4 his = textureGrad(tManFace, q, dFdx(vMapUv) * vec2(${(2 / (u1 - u0)).toFixed(4)}, ${(-2 / (v1 - v0)).toFixed(4)}), dFdy(vMapUv) * vec2(${(2 / (u1 - u0)).toFixed(4)}, ${(-2 / (v1 - v0)).toFixed(4)}));
         manFace = q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 ? his.a : 0.0;
-        diffuseColor.rgb = mix(plain_, his.rgb, manFace);
+        vec3 own_ = mix(plain_, his.rgb, manFace);
+        // His colours are as bright as the studio made them, up to 0.9: no skin throws back more than about 0.6, and under the
+        // lamps of a rink the fair men went white. Dark skin is hardly touched; what is taken down keeps its colour.
+        float lit_ = dot(own_, vec3(0.2126, 0.7152, 0.0722));
+        diffuseColor.rgb = max(mix(vec3(lit_), own_, 1.0 + 0.14 * smoothstep(0.1, 0.5, lit_)), vec3(0.0)) / (1.0 + 1.6 * lit_);
       }
     }`,
 }

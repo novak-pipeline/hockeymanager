@@ -56,15 +56,25 @@ try {
   await probe('pause')
   await win.waitForTimeout(1500)
   await shot('usual-camera')
-  const men = await win.evaluate(() => (window.__viewerProbe.peek() ?? []).slice(-1)[0]?.rigs.filter((r) => r.visible && r.id).map((r) => r.id) ?? [])
+  const onIce = () => win.evaluate(() => (window.__viewerProbe.peek() ?? []).slice(-1)[0]?.rigs.filter((r) => r.visible && r.id).map((r) => r.id) ?? [])
   const list = []
-  for (const id of men) {
-    if (!(await probe('closeUp', 'face', id))) continue
+  const base = (id) => faces.get(id)?.face.replace(/[a-z]$/, '')
+  const closeUp = async (id) => {
+    if (!(await probe('closeUp', 'face', id))) return
     await win.waitForTimeout(500)
-    const who = faces.get(id)
     await shot(`face-${list.length}`)
-    if (who) copyFileSync(join(pack, 'faces', `${who.face.replace(/[a-z]$/, '')}.a28.webp`), join(outDir, `face-${list.length}.portrait.webp`))
-    list.push({ id, ...who })
+    if (base(id)) copyFileSync(join(pack, 'faces', `${base(id)}.a28.webp`), join(outDir, `face-${list.length}.portrait.webp`))
+    list.push({ id, ...faces.get(id) })
+  }
+  for (const id of await onIce()) await closeUp(id)
+  // (then shift by shift, until each face of a small pack has been on the ice)
+  for (let t = 70; t < 1100 && list.length < 24; t += 45) {
+    await probe('closeUp', null)
+    await probe('jumpTo', t)
+    await until(t + 1.5)
+    await probe('pause')
+    await win.waitForTimeout(700)
+    for (const id of await onIce()) if (base(id) && !list.some((m) => base(m.id) === base(id))) await closeUp(id)
   }
   writeFileSync(join(outDir, 'men.json'), JSON.stringify(list, null, 1))
   await probe('closeUp', null)
