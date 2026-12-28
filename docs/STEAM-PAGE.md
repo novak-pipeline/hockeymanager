@@ -113,7 +113,7 @@ fictional players and staff". Don't tick it before they are in: Valve asks about
 | Menu and meeting pictures | `assets/scenes`, the set of 2026-12-14 (Seedream, with Nano Banana for wording). The `fe-*` ones are the game's own 3D arena, not AI | [ ] |
 | Club crests | Qwen-Image 2512, run locally (`src/render2d/clubArt/crests/README.md`) | [ ] |
 | Cloth, leather and tape | `assets/kit-detail.webp`, from text prompts (Qwen-Image) (docs/3D-ANIM-HANDOFF.md). If our own skater ever replaces the bought one, add "and a pair of skates" (Tripo, docs/SKATER-REWORK.md) | [ ] |
-| Title music | "Octane Riff", made with Suno: **confirm the plan allowed commercial use**. The eleven menu tracks (ACE-Step) are not in the build folder today; add "menu music" if they go in | [ ] |
+| Title music | "Octane Riff", made with Suno. Max confirmed on 2026-12-27 it is fine to use. The eleven menu tracks (ACE-Step) are not in the build folder today; add "menu music" if they go in | [ ] |
 | Store and library picture | Qwen-Image 2512 (Apache 2.0) on Max's own PC, from written prompts only: no input picture, no real name, club or brand. The prompts are kept in `scripts/release/store/hero-prompts.json`. The title is our own type, set afterwards | [ ] |
 | Player portraits | **Not in the build today** (docs/FACES-AND-CRESTS.md). Same local model if they go in | [ ] |
 | Written text and translations | templates drafted with AI, checked by the prose audit, edited | [ ] |

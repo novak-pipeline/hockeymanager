@@ -39055,6 +39055,15 @@ export class Career {
       const p = this.data.players.get(id)
       return !p || !(p.contract.yearsRemaining <= 1 && isRental(p))
     })) return false
+    // Nor does a buyer close on a man it has no job for any more: it may have filled
+    // his place while the talks ran. (A cap dump is paid for, not wanted.)
+    if (d.shape !== 'pickSwap' && d.shape !== 'capDump') {
+      const leaving = (d.buyerPlayerIds ?? []).map((id) => this.data.players.get(id)).filter((p): p is Player => !!p)
+      if (d.playerIds.some((id) => {
+        const p = this.data.players.get(id)
+        return !p || clubRoleOf(p, buyer, this.data.players, { arriving: true, leaving }) === 'fringe'
+      })) return false
+    }
     // Neither club closes at a price that has stopped making sense since.
     if (dealOutOfLine(d, this.data.players, this.year)) return false
     const org = new Set(buyerProspects(buyer, this.data.teams, this.data.players).map((p) => p.id as string))

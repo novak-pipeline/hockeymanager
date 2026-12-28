@@ -30,7 +30,7 @@ describe('buildReplay', () => {
   it('a third goal keeps the first two and the hats; any other clip is the one tape it always was', () => {
     const data = generateLeague({ seed: 7 })
     const [h, a] = [data.teams.get(data.league.teams[3]!)!, data.teams.get(data.league.teams[7]!)!]
-    const { stream } = agentSimGame(h, a, (id: PlayerId): Player => data.players.get(id)!, { seed: 303 })
+    const { stream } = agentSimGame(h, a, (id: PlayerId): Player => data.players.get(id)!, { seed: 314 })
     const names = Object.fromEntries([...h.roster, ...a.roster].map((id) => [id as string, data.players.get(id)!.name]))
     const game = { stream, homePlayerIds: h.roster.map(String), homeName: h.name, awayName: a.name, homeAbbr: h.abbreviation, awayAbbr: a.abbreviation, homeColors: h.colors, awayColors: a.colors, playerNames: names, playerNumbers: {}, playerHands: {}, playerLetters: {} } as unknown as WatchedGame
     const { at, scorer } = hatTricks(stream, () => true)[0]!

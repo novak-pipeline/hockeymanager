@@ -44,7 +44,7 @@ Two things learned the hard way, both about the disk and not the model:
 "Octane Riff" (the owner's own track, 2026-12-15) loops on the title and new-career menus and fades out when a
 career opens. It is `THEME` in `src/renderer/lib/soundtrack.ts`, outside the shuffled list. Audio:
 `assets/music/octane-riff.ogg` (git-ignored like the rest; made from the owner's mp3, silent tail trimmed, tags
-removed). **Before release:** it was made with Suno, so confirm it was generated on a plan that grants commercial use.
+removed). Made with Suno; Max confirmed on 2026-12-27 that it is fine to use.
 
 ## Hard rules
 
