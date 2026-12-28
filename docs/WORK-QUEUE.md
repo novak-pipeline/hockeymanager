@@ -596,3 +596,14 @@ Not now: online leagues. Not needed for Steam: code signing.
 - 2026-12-20 Story design doc (054bb606), approved
 - 2026-12-20 Inbox: Remind me (80ddd401), Needs me filter (6a255772)
 - 2026-12-19 Team cohesion reads the current lines (247d8804)
+
+## Status 27 Dec, evening
+- [x] Jersey patterns in the editor; retired players on the staff; no family on the phone; second affiliates off; farm lineups weekly (installed at 6e05df03)
+- [x] Handshakes and hands in the Cup scenes (merged at cd5cab20, full tests on the mini PC, to install)
+- [ ] Faces: eight shown to Max, waits for the yes to the 2,000 portraits; hair and "always a face" being built
+- [ ] Phone: calls on the phone, short and lively (Max: trades unchanged, no extra complexity)
+- [ ] Club legend as adviser; Steam page pictures (due 31 Dec)
+- Next: slot shooting, smoother skating, expansion-club mode, sounds round two, playoff nights, ice time tiring players
+
+- [ ] Small: leaving the home office while its programs are still being built logs "reading 'isReady'" (three's compileAsync polls a material that dispose() has thrown away; compileSeen in src/render3d/office/officeViewer.ts). Seen on a busy PC in 6e05df03 and c946c2fd; the game carries on. Poll the programs ourselves and stop when `gone`.
+- Frame rate, 27 Dec, old (6e05df03) and new (c946c2fd) turn about on a busy PC: 37.5 and 40.7 against 43.9 and 64.4. The Cup round costs nothing measurable; repeat on a quiet PC.

@@ -35,7 +35,7 @@ const input = (over: Partial<DraftAdviceInput>): DraftAdviceInput => ({
   name: 'Colby MacQuarrie', group: 'D', pipeline: 3, clearBest: false, scoutSawHim: true, systemLean: 'D',
   consensusRank: 212, pickNo: 230, role: 'Top-pair D', isBest: false, unseen: false,
   production: { gp: 55, g: 13, a: 15, pts: 28, isHistory: false, league: 'NAHL', club: 'Fairbanks' },
-  comp: { name: 'Patrik Nylander', blurb: 'elite defensive instincts, shot-blocker' },
+  comp: { name: 'Patrik Nyman', blurb: 'elite defensive instincts, shot-blocker' },
   ...over,
 })
 
@@ -264,8 +264,8 @@ describe('the words on a card', () => {
   it('each speaker brings his own evidence', () => {
     const scout = writeDraftAdvice(input({ voice: 'scout', reason: 'value' }))
     const agm = writeDraftAdvice(input({ voice: 'agm', reason: 'value' }))
-    expect(scout).toContain('Patrik Nylander')
-    expect(agm).not.toContain('Patrik Nylander')
+    expect(scout).toContain('Patrik Nyman')
+    expect(agm).not.toContain('Patrik Nyman')
     expect(agm).toMatch(/28|13/)
     expect(scout).toMatch(/top-pair defenceman/)
   })

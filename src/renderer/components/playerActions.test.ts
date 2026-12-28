@@ -37,6 +37,18 @@ function subject(over: Partial<PlayerActionSubject> = {}): PlayerActionSubject {
 const ids = (s: PlayerActionSubject, onProfile = true): string[] => buildPlayerActions(s, { onProfile }).map((a) => a.id)
 const get = (s: PlayerActionSubject, id: string) => buildPlayerActions(s, { onProfile: true }).find((a) => a.id === id)
 
+describe('the club one level under the farm', () => {
+  it('names the club going down, says why when he can not go, and offers the way back', () => {
+    const farm = (lowerFarm: NonNullable<PlayerActionFacts['lowerFarm']>, onFarm = true): PlayerActionSubject => subject({ isOwn: true, actionFacts: facts({ onFarm, lowerFarm }) })
+    expect(get(farm({ club: 'Boxcar Junction Hobos', there: false, open: true }), 'sendLower')).toMatchObject({ label: 'Send to Boxcar Junction Hobos' })
+    expect(get(farm({ club: 'Hobos', there: false, open: false, reason: 'He is hurt' }), 'sendLower')?.disabledReason).toBe('He is hurt')
+    const there = farm({ club: 'Hobos', there: true, open: true }, false)
+    expect(ids(there)).toContain('recallLower')
+    expect(ids(there)).not.toContain('sendLower')
+    expect(ids(subject())).not.toContain('sendLower')
+  })
+})
+
 describe('a retired man', () => {
   const open = (over: Partial<NonNullable<PlayerActionSubject['retiree']>> = {}): NonNullable<PlayerActionSubject['retiree']> => ({
     lastSeason: '2030-31', wants: 'Wants to coach', reason: 'He wants to coach.',

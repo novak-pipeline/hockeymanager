@@ -66,17 +66,13 @@ describe('the phone in a career', () => {
     expect(c.tradeOffers).toContain(other)
     c.tradeOffers = []
   })
-  it('says beside every talk who the person is, family included', () => {
-    c.phone.favourite = c.userTeam.roster[0]
-    const ids = ['coach', 'agm', 'owner', 'staff', 'family:mom', 'family:nephew', `gm:${c.phoneWorld().gms[0].teamId}`, `player:${c.userTeam.roster[0]}`, `scout:${c.getTeamStaff(c.userTeamId).scouts[0].id}`]
+  it('says beside every talk who the person is', () => {
+    const ids = ['coach', 'agm', 'owner', 'staff', `gm:${c.phoneWorld().gms[0].teamId}`, `player:${c.userTeam.roster[0]}`, `scout:${c.getTeamStaff(c.userTeamId).scouts[0].id}`]
     for (const id of ids) {
       const side = c.phoneSide(id)
       expect(side?.lines.length, id).toBeGreaterThan(0)
       for (const l of side.lines) expect(l.v, `${id} ${l.k}`).toMatch(/^(?!.*(undefined|NaN)).+$/)
     }
-    receive(c.phone, c.phoneHost(), 'mom', 'family:mom', { when: 'any', playing: true })
-    c.phone.threads.find((t: any) => t.id === 'family:mom').msgs.push({ n: 9999, by: 'me', text: 'Sunday.', at: `${c.todayISO()}T18:00` })
-    expect(c.phoneSide('family:mom').lines.map((l: any) => l.k)).toContain('lastWrote')
   })
   it('the phone book only lists people with something to talk about, by name', () => {
     const book = c.getPhoneBook()

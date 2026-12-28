@@ -116,7 +116,7 @@ export function buildSquadFitNotes(args: BuildSquadFitArgs): SquadFitNote[] {
       tone: 'plus',
       text:
         incumbents.length === 0 || aheadOfHim === 0
-          ? `Nobody ${where} stands between him and real minutes , so he gets ${role} minutes as soon as he's ready.`
+          ? `Nobody ${where} stands between him and real minutes, so he gets ${role} minutes as soon as he's ready.`
           : `There is room for him ${where}. Only ${incumbents
               .slice(0, aheadOfHim)
               .map((i) => i.name)

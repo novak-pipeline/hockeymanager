@@ -42,6 +42,8 @@ export interface GmPersona {
   /** Set when ownership dismissed him and the chair is still empty; the
    *  persona is replaced outright when the successor is named. */
   dismissedYear?: number
+  /** He used to play: his player record. Additive. */
+  formerPlayerId?: string
   /** The stance he committed to at the last checkpoint (optional — older saves
    *  start with none and commit at the next checkpoint). */
   postureMemory?: PostureMemory

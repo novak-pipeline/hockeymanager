@@ -1209,6 +1209,66 @@
       "text": "{owner}: díky za dnešní večer",
       "text2": "{gm}, na tenhle dopis jsem čekal. S klubem roste rozpočet i úkol. Příští jaro z Division One sestoupí tři kluby a já mezi nimi být nechci. Nejdřív si to užijte. {owner}",
       "src": "7611b813"
+    },
+    "fo.lower.send": {
+      "text": "{name} posílán do {club}",
+      "text2": "{name} ({pos}, {age}) jde z {farm} do {club}, kde je pro něj místo v sestavě. Smlouva se nemění a zůstává vaším hráčem. Na farmu ho můžete vrátit kterýkoli den.",
+      "src": "18bceb77"
+    },
+    "fo.lower.up": {
+      "text": "{name} zpět v {farm}",
+      "text2": "{name} ({pos}, {age}) přichází z {club} do {farm}.",
+      "src": "42a22e75"
+    },
+    "fo.lower.short": {
+      "text": "{farm} povolávají zpět z {club}: {name}",
+      "text2": "{farm} mají málo zdravých hráčů ({need}), takže {name} míří z {club} nahoru.",
+      "src": "0c1c7d4f"
+    },
+    "fo.lower.advise.goalie": {
+      "text": "{name} nemá kde chytat",
+      "text2": "{name} má {age} let a v {farm} je až třetí. Třetí brankář se nepřevléká. V {club} by chytal a zpátky ho máme v den, kdy ho budeme potřebovat. Já bych ho poslal. Najdete to na stránce soupisky, pod farmou.",
+      "src": "d4c0c9d3"
+    },
+    "fo.lower.advise.kid": {
+      "text": "{name} sleduje zápasy z tribuny",
+      "text2": "{name} má {age} let a v sestavě {farm} není. V {club} by hrál každý večer. Poslal bych ho dolů, dokud se místo neuvolní. Najdete to na stránce soupisky, pod farmou.",
+      "src": "f4f8c709"
+    },
+    "fo.lower.advise.up": {
+      "text": "{name} si zaslouží šanci v {farm}",
+      "text2": "{name} má v {club} formu. Povolal bych ho a uvidíme, jestli to vydrží proti lepším hráčům. Čísla jsou na stránce soupisky, pod farmou.",
+      "src": "18a035cf"
+    },
+    "fo.lower.home.one": {
+      "text": "{names} je zpět v {farm}",
+      "text2": "Sezona {league} skončila a {names} je znovu na soupisce farmy.",
+      "src": "023c68de"
+    },
+    "fo.lower.home": {
+      "text": "Vaši hráči z {league} jsou zpět v {farm}",
+      "text2": "Sezona {league} skončila. {names} jsou znovu na soupisce farmy.",
+      "src": "2ed743b4"
+    },
+    "fo.lower.switch": {
+      "text": "Náš nový klub v {league}: {to}",
+      "text2": "Dohoda s {from} vypršela. Od této sezony hrají hráči, které pošleme o úroveň níž, za {to}.",
+      "src": "5534c52d"
+    },
+    "fo.lower.switch.other": {
+      "text": "{team} mění {from} za {to}",
+      "text2": "{team} mají nového partnera v {league}. Od této sezony jejich hráče přebírá {to}, {from} zůstává druhý partner.",
+      "src": "dd626c3d"
+    },
+    "fo.lower.advise.kid.b": {
+      "text": "{name} nemá žádný čas na ledě",
+      "text2": "{farm} mají plnou sestavu a {name} ({age}) v ní není. Zápasy potřebuje víc než tréninky. V {club} pro něj místo je. Stačí říct na stránce soupisky, pod farmou.",
+      "src": "cee1a455"
+    },
+    "fo.lower.advise.kid.c": {
+      "text": "Místo pro hráče {name} v {club}",
+      "text2": "{name} má {age} let a v {farm} sedí mimo sestavu. V {club} by ho do ní dali hned. Když se na farmě někdo zraní, je den cesty daleko. Tlačítko je na stránce soupisky, pod farmou.",
+      "src": "4e333abd"
     }
   }
 }

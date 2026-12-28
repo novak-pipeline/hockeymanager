@@ -3,6 +3,8 @@
  * and the players he's watching / has surfaced. Reached by clicking a scout name.
  */
 import { StaffNotes } from '../components/StaffNotes'
+import { StaffPlayingDays } from '../components/StaffPlayingDays'
+import { PlayerFace } from '../components/PlayerFace'
 import { useState } from 'react'
 import type { ScoutCreditRowView, ScoutProfileView } from '../../engine/career/views'
 import { PlayerLink, useNav } from '../components/NavContext'
@@ -68,7 +70,8 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
           {/* Header card */}
           <Panel>
             <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
-              <div>
+              {data.former && <PlayerFace faceId={data.faceId} name={data.name} size={64} />}
+              <div style={{ flex: '1 1 320px' }}>
                 <div style={{ fontWeight: 700, fontSize: 18 }}>{data.name}</div>
                 <div className="muted small" style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
                   Scout
@@ -107,7 +110,7 @@ export function ScoutProfileScreen({ scoutId }: { scoutId: string }): JSX.Elemen
             ))}
           </div>
 
-          {tab === 'notes' && <Panel title="Notes"><StaffNotes notes={data.notes} /></Panel>}
+          {tab === 'notes' && <Panel title="Notes"><StaffNotes notes={data.notes} />{data.former && <StaffPlayingDays former={data.former} />}</Panel>}
 
           {tab === 'attributes' && (
             <Panel title="Scouting Attributes">

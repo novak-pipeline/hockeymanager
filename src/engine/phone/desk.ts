@@ -71,8 +71,11 @@ function say(st: PhoneState, host: PhoneHost, pool: ContentVariant[], f: PhoneFa
   const thread = threadOf(st, threadId)
   const used = thread.used ?? []
   const ledger = { ledger: st.ledger, year: 0, day: host.day }
-  const got = pickFresh(pool.filter((x) => !used.includes(x.id)), f, key, slots, ledger) ?? pickFresh(pool, f, key, slots, ledger)
-  if (got) thread.used = [...used, got.id].slice(-24)
+  // All of them used here: the one he said longest ago comes back first. The ledger is shared by every thread, so its own
+  // turn-taking can hand one scout the same line each time.
+  let got: ContentVariant | null = null
+  for (let from = 0; !got && from <= used.length; from++) got = pickFresh(pool.filter((x) => !used.includes(x.id, from)), f, key, slots, ledger)
+  if (got) thread.used = [...used, got.id].slice(-48)
   if (st.ledger.length > 500) st.ledger.splice(0, st.ledger.length - 400)
   if (!got) return ''
   const text = renderTemplate(got.text, slots)
@@ -153,20 +156,15 @@ export function begin(st: PhoneState, host: PhoneHost, story: string, threadId: 
   if (!talk) return null
   talk.byMe = true
   push(st, threadId, 'me', say(st, host, mine.say, talk.f, `${talk.id}|me`, threadId), host.today, 2)
-  runFx(st, host, talk, mine.fx?.(talk.f) ?? [])
+  runFx(host, talk, mine.fx?.(talk.f) ?? [])
   if (mine.wait > 0) { talk.state = 'theirs'; talk.options = []; talk.pending = { on: addDays(host.today, mine.wait), option: '@start' } }
   else enter(st, host, talk, 'start', 4 + (stableSeed(talk.id) % 26))
   return talk
 }
 
-function runFx(st: PhoneState, host: PhoneHost, talk: PhoneTalk, fx: PhoneEffect[]): string[] {
+function runFx(host: PhoneHost, talk: PhoneTalk, fx: PhoneEffect[]): string[] {
   const notes: string[] = []
   for (const e of fx) {
-    if (e.k === 'family') {
-      const t = threadOf(st, talk.threadId)
-      t.close = Math.max(0, Math.min(100, (t.close ?? 60) + e.d))
-      continue
-    }
     const r = host.apply(e, talk.f)
     if (r && r.facts) Object.assign(talk.f, r.facts)
     if (r && r.note) notes.push(r.note)
@@ -185,7 +183,7 @@ export function answer(st: PhoneState, host: PhoneHost, talkId: string, optionId
     st.memory.push({ threadId: talk.threadId, story: talk.story, key: opt.id, said: shown.text, on: host.today, year: host.year })
     if (st.memory.length > 80) st.memory.shift()
   }
-  const notes = runFx(st, host, talk, opt.fx?.(talk.f) ?? [])
+  const notes = runFx(host, talk, opt.fx?.(talk.f) ?? [])
   const own = opt.note?.(talk.f)
   if (own) notes.push(own)
   if (opt.wait && talk.medium === 'text') {
@@ -260,7 +258,7 @@ export function settle(st: PhoneState, host: PhoneHost): void {
       // Only a call the GM pressed away himself and never returned has a price.
       if (talk.state === 'ring' && talk.f.letGo && def?.letGo) {
         push(st, talk.threadId, '', say(st, host, def.letGo.gone, talk.f, `${talk.id}|gone`, talk.threadId), host.today, 0)
-        runFx(st, host, talk, def.letGo.fx?.(talk.f) ?? [])
+        runFx(host, talk, def.letGo.fx?.(talk.f) ?? [])
       } else if (talk.state === 'ring') push(st, talk.threadId, '', '', host.today, 0, { call: 'missed' })
       talk.state = 'done'
       talk.options = []

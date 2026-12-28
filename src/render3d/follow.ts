@@ -129,6 +129,14 @@ export class FollowSkeleton extends THREE.Skeleton {
   /** 0..1: this glove is AT something (a shoulder, a bottle): it keeps its place when his arm is shorter than ours. */
   readonly placed = { L: 0, R: 0 }
   private readonly placedWas = { L: 0, R: 0 }
+  /** This empty hand is posed to the inch, wrist and all (cup/man.ts): it is drawn just so, with his elbow out this way from his shoulder (his mesh's space). */
+  readonly posed: { L: THREE.Vector3 | null; R: THREE.Vector3 | null } = { L: null, R: null }
+  /** His own arm for whoever poses it so: his shoulder off ours (in our chest's frame, as last drawn), his two bones, and his wrist in our hand's frame. */
+  ownArm(h: 'L' | 'R'): { S: THREE.Vector3; a: number; b: number; W: THREE.Vector3 } {
+    const l = this.limbs.find((x) => x.arm && x.s === (h === 'L' ? 1 : -1))!, held = this.fast[l.end]
+    if (this.ourQ('chest').lengthSq() < 0.5 || this.ourP('chest').lengthSq() === 0) this.update()
+    return { S: this.carried(l.root, l.root, new V()).sub(this.ourP(l.our[0])).applyQuaternion(this.ourQ('chest').clone().invert()), a: l.l1 * this.build.tall, b: l.l2 * this.build.tall, W: held ? this.at[l.end]!.clone().applyMatrix4(held[1]) : new V() }
+  }
   /** His hands are meshes on OUR hand bones (officialHands.ts), so his cuffs stay there. */
   bareHands = false
   /** 0..1: this hand's index finger out straight, the others still closed (pointCelly.ts). */
@@ -244,7 +252,9 @@ export class FollowSkeleton extends THREE.Skeleton {
     D.divideScalar(d || 1)
     // our own elbow or knee says which way his bends
     T.subVectors(this.ourP(n3), this.ourP(n1)).normalize()
-    E.subVectors(this.ourP(n2), this.ourP(n1)); E.addScaledVector(T, -E.dot(T))
+    const told = l.arm && this.empty ? this.posed[l.s > 0 ? 'L' : 'R'] : null
+    if (told) { E.copy(told); T.copy(D) } else E.subVectors(this.ourP(n2), this.ourP(n1))
+    E.addScaledVector(T, -E.dot(T))
     const bent = smooth(0.03, 0.18, E.length())
     F.set(0, 0, l.arm ? -1 : 1).applyQuaternion(this.ourQ(n1))
     E.normalize().multiplyScalar(bent).addScaledVector(F, 1 - bent)
@@ -276,7 +286,7 @@ export class FollowSkeleton extends THREE.Skeleton {
           const side = Math.max(0, Math.abs(w0[2]! - wE[2]! * ct - wH[2]! * st) - WRIST.side), flex = Math.max(0, Math.abs(w0[0]! - wE[0]! * ct - wH[0]! * st) - WRIST.flex), back = Math.max(0, -(w0[1]! - wE[1]! * ct - wH[1]! * st))
           bend = grip * (WRIST.sideCost * side * side + WRIST.flexCost * flex * flex + WRIST.backCost * back * back)
         }
-        const k = Math.exp(-(deep * 26 + bend + t * t * 0.55) * 7)
+        const k = Math.exp(-(deep * 26 + bend + t * t * (told ? 3 : 0.55)) * 7)
         sum += t * k; w += k
       }
       const want = sum / w, sw = seat!.swing
@@ -329,6 +339,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private wrist(l: Limb, h: FollowSkeleton['seats'][number], c: THREE.Vector3): void {
     const w = h.free * (1 - this.finger[l.s > 0 ? 'L' : 'R'])
     if (w <= 0) {
+      if (this.posed[l.s > 0 ? 'L' : 'R']) return
       // (a stick carried in one hand lies loose in the fist: it lies a little across it before the wrist folds sideways)
       const lone = this.follow.loose ? 0 : this.seats[l.s > 0 ? 1 : 0]!.free
       if (lone <= 0) return
@@ -364,7 +375,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     const stick = this.empty ? undefined : this.our.get('stick'), q = this.q[h.hand]!, p = this.p[h.hand]!
     h.q.copy(q)
     h.m.makeRotationFromQuaternion(q).setPosition(p)
-    h.free = this.follow.loose || this.bareHands ? 0 : 1
+    h.free = this.follow.loose || this.bareHands || (this.empty && this.posed[h.s > 0 ? 'L' : 'R']) ? 0 : 1
     if (stick === undefined) return
     A.copy(GRIP); D.copy(AXIS); A.x *= h.s; D.x *= h.s
     R.copy(q).invert()

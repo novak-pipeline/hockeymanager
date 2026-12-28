@@ -981,10 +981,17 @@ function TabProfile({
 
   if (d.retiree) {
     const r = d.retiree
-    cards.push({ key: 'afterHockey', cols: [L, M, R], est: 170, node: (
+    cards.push({ key: 'afterHockey', cols: [L, M, R], est: 170 + Math.min(6, r.path?.length ?? 0) * 18 + (r.said || r.mayRefuse ? 36 : 0), node: (
       <Panel title="After hockey">
         <div style={{ fontWeight: 700 }}>{r.status === 'hired' ? r.job : r.wants}</div>
         {r.status !== 'hired' && <p className="small" style={{ margin: '4px 0 0' }}>{r.reason}</p>}
+        {r.said && <p className="small" style={{ margin: '4px 0 0' }}>{t('staffPast.said')} {r.said}</p>}
+        {r.mayRefuse && <p className="muted small" style={{ margin: '4px 0 0' }}>{t('staffPast.mayRefuse')}</p>}
+        {r.path && r.path.length > 0 && (
+          <div data-testid="after-hockey-path" style={{ margin: '6px 0' }}>
+            {r.path.slice(0, 6).map((x) => <div key={x} className="small">{x}</div>)}
+          </div>
+        )}
         <InfoRow label="Last season" value={r.lastSeason} />
         <InfoRow label="Last club" value={r.lastClub} />
         {r.hallStatus && <InfoRow label="The Hall" value={r.hallStatus} />}
@@ -1681,6 +1688,7 @@ function TabPositions({ d }: { d: PlayerProfileView }): JSX.Element {
 }
 
 function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
+  const nav = useNav()
   const units = useUnits()
   const h = d.honours
   const hasIntl = h.intlApps > 0
@@ -1694,6 +1702,11 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
         <InfoRow label="Nationality" value={d.bio.nationality} />
         <InfoRow label="Birthplace" value={d.bio.birthplace} />
         <InfoRow label="Jersey number" value={d.bio.jerseyNumber !== undefined ? `#${d.bio.jerseyNumber}` : undefined} />
+        {d.isOwn && !d.retiree && !d.unsignedPick && (
+          <button type="button" className="btn btn-xs btn-ghost" style={{ marginBottom: 5 }} onClick={() => nav.navigate('leadership')}>
+            Change his number →
+          </button>
+        )}
         <InfoRow label="Height" value={d.bio.heightCm !== undefined ? fmtHeight(d.bio.heightCm, units) : undefined} />
         <InfoRow label="Weight" value={d.bio.weightKg !== undefined ? fmtWeight(d.bio.weightKg, units) : undefined} />
         {!d.bio.nationality && !d.bio.birthplace && !d.bio.heightCm && !d.bio.weightKg && (

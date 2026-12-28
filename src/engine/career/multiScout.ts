@@ -276,7 +276,7 @@ function scoutOneLiner(
  *
  * Keyed by archetype; each pool entry is { name, blurb }.
  */
-const ARCHETYPE_COMPS: Record<string, Array<{ name: string; blurb: string }>> = {
+export const ARCHETYPE_COMPS: Record<string, Array<{ name: string; blurb: string }>> = {
   sniper: [
     { name: 'A.J. Hartwell', blurb: 'elite wrist shot, great release' },
     { name: 'Marcus Levin', blurb: 'pure goal scorer, one-timer specialist' },
@@ -309,11 +309,11 @@ const ARCHETYPE_COMPS: Record<string, Array<{ name: string; blurb: string }>> = 
   ],
   twoWayDefenseman: [
     { name: 'Marc Duchamp', blurb: 'steady all-around blueliner, high-floor defender' },
-    { name: 'Adam Krejci', blurb: 'contributes at both ends without big risk' },
+    { name: 'Adam Kratochvil', blurb: 'contributes at both ends without big risk' },
   ],
   shutdownDefenseman: [
     { name: 'Viktor Salo', blurb: 'deployed against top lines, suffocates opponents' },
-    { name: 'Patrik Nylander', blurb: 'elite defensive instincts, shot-blocker' },
+    { name: 'Patrik Nyman', blurb: 'elite defensive instincts, shot-blocker' },
   ],
   puckMover: [
     { name: 'Jonas Halvorsen', blurb: 'transitions puck quickly, excellent skating D' },

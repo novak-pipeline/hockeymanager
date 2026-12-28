@@ -76,6 +76,7 @@ support and docs; mod DB 2025-26 history re-pull; one shared strength model acro
 - **3D as a headline feature.** The 2D match is the shipped view. 3D work is capped at **one session a week until
   2027-02-01**, then frozen; the reel decides whether it ships as a hidden dev view or a beta toggle (2b #8).
   Screenshots and trailer don't depend on it.
+  **Changed by Max, 2026-12-27:** the 3D is good enough to lead the store page, its pictures and the trailer.
 - **The Office hub**: ships only if it is stable as it stands; no new work. Otherwise the menu shell is the hub.
 - **Steam Next Fest and a demo.** February 2027 Next Fest is cancelled; June 2027 (06-14 to 06-21) requires
   release *after* 06-21, so it doesn't fit an April launch. No demo for 1.0.
