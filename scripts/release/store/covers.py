@@ -187,10 +187,10 @@ def boss(w, h, P, s):
     im = ground(w, h, INK)
     layer(im, poly(w, h, [(.36, 0), (1, 0), (1, 1), (.24, 1)]), HOT)
     layer(im, burst(w, h, .74, .45, 26, .1, 4) * poly(w, h, [(.36, 0), (1, 0), (1, 1), (.24, 1)]), (205, 10, 66))
-    stand(im, halftone(P["roar"], (92, 0, 38), (255, 128, 176), 4 * K), .84 if not s else .93, -.1, 1.75 if not s else 1.9, shadow=0)
+    stand(im, halftone(P["roar"], (92, 0, 38), (255, 128, 176), 4 * K), .885 if not s else .955, -.1, 1.75 if not s else 1.9, shadow=0)
     layer(im, scratches(w, h, 26, 7), BONE, .28)
-    stand(im, grade(P["boss"]), .59 if not s else .72, .06, 1.25 if not s else 1.7, (BONE, 3 * K))
-    name(im, .27 if not s else .31, .5, .5 if not s else .58)
+    stand(im, grade(P["boss"]), .665 if not s else .755, .05, 1.25 if not s else 1.7, (BONE, 3 * K))
+    name(im, .262 if not s else .305, .5, .48 if not s else .57)
     return im
 
 
@@ -201,21 +201,31 @@ def roar(w, h, P, s):
     layer(im, poly(w, h, [(0, 0), (.3, 0), (.42, 1), (0, 1)]), INK)
     layer(im, spray(w, h, .68, .75, 900, 5), BONE)
     stand(im, grade(P["roar"]), .7 if not s else .75, .02, 1.2 if not s else 1.6, (INK, 3 * K))
-    layer(im, spray(w, h, .72, 1.05, 500, 6, fan=.7) * (np.arange(h)[:, None] > h * .72), (255, 255, 255))    # never over the face
+    low = np.clip((np.arange(h)[:, None] / h - .66) / .3, 0, 1) ** 1.5      # thickest at the foot, gone before the face
+    if not s:       # at capsule size it reads as a white beard
+        layer(im, sum(spray(w, h, x, 1.1, 150, 6 + i, fan=.5) for i, x in enumerate((.52, .7, .9))) * low, (255, 255, 255))
     name(im, .27 if not s else .31, .52, .5 if not s else .58, bar=GOLD)
     return im
 
 
 def eyes(w, h, P, s):
     im = ground(w, h, HOT)
-    p = grade(P["eyes"], 1.25)
-    k = max(w / p.width, h / p.height) * 1.04
+    layer(im, burst(w, h, .5, .3, 30, .1, 4), (205, 10, 66))
+    p = P["eyes"].copy()
+    glare, other = (535, 150, 675, 322), (990, 150, 1130, 322)        # a square lamp in the visor looks like tape: skin from the other side of his forehead
+    m = Image.new("L", (140, 172))
+    ImageDraw.Draw(m).rectangle((14, 0, 126, 160), fill=255)
+    p.paste(p.crop(other).transpose(Image.FLIP_LEFT_RIGHT), glare[:2], m.filter(ImageFilter.GaussianBlur(7)))
+    p = grade(p, 1.15)
+    k, at = (1.0 if not s else 1.12) * w / p.width, .29 if not s else .27          # the eyes are 40% down the picture
     p = p.resize((round(p.width * k), round(p.height * k)), Image.LANCZOS)
-    im.alpha_composite(p, (0, 0), ((p.width - w) // 2, max(0, round(p.height * .42 - h * .3)))) if p.height * .58 >= h * .7 else im.paste(p, (-(p.width - w) // 2, round(h * .3 - p.height * .42)), p)
-    torn(im, tear(w, h, .1, .05, 3, -.06), 3, INK, True)
-    torn(im, tear(w, h, .5, .06, 8, .05), 8, INK, False)
-    layer(im, scratches(w, h, 18, 9, 0) * (np.arange(h)[:, None] > h * .6), HOT, .5)
-    name(im, .5, .735 if not s else .7, .56 if not s else .44)
+    full = Image.new("RGBA", im.size)
+    full.paste(p, (round((w - p.width) / 2), round(h * at - p.height * .405)))
+    im.alpha_composite(full)
+    torn(im, tear(w, h, .07 if not s else .03, .04, 3, -.05), 3, INK, True)
+    torn(im, tear(w, h, .5, .05, 8, .04), 8, INK, False)
+    layer(im, scratches(w, h, 18, 9, 0) * (np.arange(h)[:, None] > h * .62), HOT, .5)
+    name(im, .5, .735 if not s else .725, .56 if not s else .47)
     return im
 
 

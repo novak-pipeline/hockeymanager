@@ -100,7 +100,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `autopilot-dashboard.mjs` (208) —
 - `autopilot-watch.mjs` (58) —
 - `before-after-film.mjs` (156) —
-- `broadcast-film.mjs` (103) —
+- `broadcast-film.mjs` (107) broadcast-film.mjs — the REAL match viewer (picture, scorebug, wipes, cards, plates) filmed frame by frame on a stepped clock: timers, animation…
 - `broadcast-snaps.mjs` (64) —
 - `build-kit-detail.py` (70) Pack flat material pictures into src/render3d/assets/kit-detail.webp (src/render3d/kitDetail.ts). · noise, drawn, tile
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
@@ -472,13 +472,18 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/release/store
 
-- `app-shots.mjs` (74) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
+- `app-shots.mjs` (151) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
 - `capsules.py` (146) Store capsules put together on this PC from the game's own renders (ice-stills.mjs) and type (docs/STEAM-PAGE.md). · arr, img, cover, grade, confetti, line +13
+- `cover-cut.py` (41) Cuts the people of cover-prompts.py out of their green ground: python scripts/release/store/cover-cut.py <out folder> <picture.png>... · cut
+- `cover-prompts.py` (40) The people on the store covers, from written words only: python scripts/release/store/cover-prompts.py <out.json> Each is an invented adult on a…
+- `covers.py` (331) The store covers, built in layers from the cut-out people (cover-cut.py), our own drawn graphics and our own logo (logo.py): python… · ground, layer, poly, burst, noise, scratches +18
 - `hero.py` (43) The store's pre-made pictures (docs/STEAM-PAGE.md): made on this PC from text alone, lettered here with our own type. · clean, cut, shaded, card
 - `ice-stills.mjs` (100) Key-art stills from the game's own 3D, for the store capsules (docs/STEAM-PAGE.md).
+- `logo.py` (114) The game's name as a logo, drawn here letter by letter (no font in it): python scripts/release/store/logo.py <out.png> [ink\|bone] · word, dynasty, flat, logo
 - `overview.py` (45) One sheet with everything in the store folder: python scripts/release/store/overview.py <store dir> · font, name
 - `real-names.py` (34) Real names on the store's screens: python scripts/release/store/real-names.py <real roster database.json> <folder with the shots' .txt> ["Extra… · walk
-- `trailer.py` (99) The store trailer, cut from a list: film clips and real screens, a short line on some, the title at the end. · find, line_layer, title_frame, frames
+- `trailer-song.py` (49) Cuts the trailer's music out of a longer song on the beat times in the list, without playing it: python scripts/release/store/trailer-song.py… · loud
+- `trailer.py` (167) The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a second. · find, ease, caption, put_caption, title, slate +1
 
 ## scripts/sfx
 
@@ -546,8 +551,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (5136) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
-- `brain.ts` (3797) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +97
+- `agentSim.ts` (5137) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +26
+- `brain.ts` (3839) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +99
 - `carrierTilt.ts` (133) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +5
 - `constraints.ts` (255) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +7
 - `faceoff.ts` (78) Where ten men line up for a faceoff (NHL rule 76), in feet, and which way each one faces. · FACEOFF_LINEUP, FaceoffLineup, faceoffLineup, faceoffFacing
@@ -570,7 +575,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `systems.ts` (304) W3 S4 — 5-ON-5 SYSTEMS AS DATA (docs/gameplan-2026-09-28/W3-DESIGN.md item 3). · forecheckShape, FORECHECK_CAP, DZ_COLLAPSE, dZoneShape, DZ_GAP, MAN_COVER +11
 - `telemetry.ts` (246) Agent-engine telemetry: motion quality, possession, rules, physical play. · CarrierTrace, AgentTelemetry, emptyAgentTelemetry, histPct
 - `templates.ts` (299) ROLE-POSITION TEMPLATES — where each role wants to be, per situation, as DATA. · RoleSpot, BREAKOUT, TRANSITION, RUSH, CYCLE, CYCLE_POINT +12
-- `world.ts` (185) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, CarrierRead, World, BoardPlay, CarrierAction, sideOf +6
+- `world.ts` (187) Shared state types for the agent engine: the two sides on the ice, the puck, and who controls it. · Side, CarrierRead, World, BoardPlay, CarrierAction, sideOf +6
 
 ## src/engine/analysis
 
@@ -627,8 +632,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (63097) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
-- `career.ts` (63097) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `career.ts` (63097) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
@@ -870,8 +873,6 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playerCallLines.ts` (506) What is said on a player's call (docs/PHONE.md, "When a player calls"). · ASK_POOL, TOLD_POOL, SAY, SAY_COACH, SAY_LATER, SAY_BACK +9
 - `prospectCall.ts` (147) You ring a drafted kid in the summer to make your case for where he plays next (docs/PHONE.md, "You ring a prospect"). · ProspectWord, ProspectPlace, ProspectRead, ProspectCallHost, takeProspectCall, answerProspectCall
 - `prospectCallLines.ts` (219) The words of a call to a drafted kid about where he plays next (prospectCall.ts). · P_HELLO, P_ASK, P_SAY, P_TOLD, P_WHYTHERE, P_GO +6
-- `scan.ts` (400) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
-- `scan.ts` (400) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
 - `scan.ts` (400) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
 - `sceneCalls.ts` (104) The authored scenes that are a phone call (docs/PHONE.md). · SceneCall, openerOf, SCENE_CALLS, SAY_AGM
 - `stale.ts` (76) When a question dies (docs/PHONE.md): he plays again, he was traded, he signed, the streak is over, the game is played. · STALE, closeStale
@@ -1692,7 +1693,5 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/worker
 
 - `client.ts` (1551) — · WorkerLike, WorkerCrash, SimClient
-- `protocol.ts` (1103) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
-- `protocol.ts` (1103) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
 - `protocol.ts` (1103) Message contract between the React UI thread and the sim Web Worker. · WorkerRequestBody, WorkerRequest, WorkerResponse
 - `sim.worker.ts` (1347) / <reference lib="webworker" />

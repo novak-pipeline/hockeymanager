@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { stepFrames } from '../../dev/step-frames.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const [out, file] = process.argv.slice(2)
@@ -44,11 +45,12 @@ async function film(win, cdp, path, acts, start) {
   await win.evaluate(stage)
   await win.clock.install()
   await win.clock.pauseAt(await win.evaluate(() => Date.now() + 200))
+  const step = await stepFrames(win, FPS)
   const enc = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(FPS), '-i', '-', '-an', '-c:v', 'libx264', '-threads', '6', '-preset', 'medium', '-crf', '12', '-pix_fmt', 'yuv420p', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', path], { stdio: ['pipe', 'inherit', 'inherit'] })
   let [x, y] = start, press = 0, n = 0
   const frame = async () => {
     if (press > 0) press = press + 1 / 24 >= 1 ? 0 : press + 1 / 24
-    await win.clock.runFor(n % 3 === 2 ? 16 : 17)
+    await step()
     await win.evaluate(([a, b, p, dt]) => { window.__film.at(a, b, p); window.__film.step(dt) }, [x, y, press, 1000 / FPS])
     const jpg = Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 96 })).data, 'base64')
     if (!enc.stdin.write(jpg)) await new Promise((ok) => enc.stdin.once('drain', ok))
@@ -77,6 +79,7 @@ async function film(win, cdp, path, acts, start) {
     enc.stdin.end()
     await new Promise((ok) => enc.on('close', ok))
     await win.evaluate(() => window.__film?.off())
+    await step.off()
     await win.clock.resume()
   }
   console.log('film', path, (n / FPS).toFixed(2), 's', JSON.stringify(marks))
