@@ -122,23 +122,36 @@ def negative(m, age=28):
     return NEG + ", open mouth, teeth, smile, smirk, grin" + ("" if m["scarred"] else ", scar, scars, broken nose") + (", grey hair, white hair, grey beard, old man, middle-aged, deep wrinkles" if age == 36 else "")  # (the 3D head has closed lips)
 
 
+# (a tone named once in the middle of the prompt came out far too light: the darker ones are said first and again at the end)
+DEEP_WORDS = {4: "warm brown", 5: "rich brown", 6: "deep brown", 7: "very dark brown"}
+
+
 def master_prompt(m):
+    deep = DEEP_WORDS.get(m["wanted_tone"])
     age = m.get("age", 28)
     who = f"{age}-year-old man" + (" in his twenties" if 20 <= age < 30 else "")
     years = "A fresh young adult face, smooth skin." if age < 22 else "Young, unlined skin." if age < 32 else "First fine lines at the eyes and forehead."
-    return (f"Roster headshot of an ordinary-looking {who}, {m['origin']}, a professional ice hockey player nobody would call a model. {years} {m['face'].capitalize()}, {m['nose']}, {m['eyes']} eyes, "
+    return (f"Roster headshot of an ordinary-looking {who}{f" with {deep} skin" if deep else ""}, {m['origin']}, a professional ice hockey player nobody would call a model. {years} {m['face'].capitalize()}, {m['nose']}, {m['eyes']} eyes, "
             f"{m['brows']}, {m['ears']}, {m['mouth']}, {TONE_WORDS[m['wanted_tone']]}, {m['skin']}. {m['colour'].capitalize()} hair, {m['hair']['28']}. {m['fuzz']['28'].capitalize()}. "
-            f"{m['build'].capitalize()}. {m['mood'].capitalize()}, mouth closed. {SET.capitalize()}. An {PHOTO}.").replace("eyes, brown eyes", "brown eyes")
+            f"{m['build'].capitalize()}. {m['mood'].capitalize()}, mouth closed. {SET.capitalize()}. An {PHOTO}."
+            + (f" His face, ears and neck are plainly {deep}, exposed so that the skin keeps its full depth of colour, not pale and not washed out by the light." if deep else "")).replace("eyes, brown eyes", "brown eyes")
 
 
 KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye colour, nose, mouth, ears and skin tone, no new marks or scars. Keep the same pose, framing, size in the frame, lighting, grey backdrop and "
         "plain navy crew-neck top. The result is an " + PHOTO + ".")
 
 
-def age_prompt(m, stage):
+def age_prompt(m, stage, seen=None):
+    """`seen`: the tone read off his picture at 28. All his ages follow that one, whatever he was cast as."""
+    seen = m["wanted_tone"] if seen is None else seen
     # (told only to keep it, the model made a dark man light at 20 and at 55, or gave him another family)
-    stays = f" He is {m['origin']} and, as in the picture, has {TONE_WORDS[m['wanted_tone']]}, no lighter." if m["wanted_tone"] >= 4 else ""
-    return _aged(m, stage) + stays
+    stays = f" He is {m['origin']} and, as in the picture, has {TONE_WORDS[seen]}: exactly the skin colour of the picture, no lighter and no darker." if max(seen, m["wanted_tone"]) >= 4 else ""
+    text = _aged(m, stage)
+    deep = DEEP_WORDS.get(seen)
+    if stage == 20 and deep:  # (youth came out as light skin)
+        text = text.replace("This same man as", f"This same man, with the same {deep} skin, as").replace("a leaner, fresher face, smooth young skin, no lines", "a leaner face without lines")
+        stays += f" His face, ears and neck are plainly {deep}, exposed so that the skin keeps its full depth of colour, not pale and not washed out by the light."
+    return text + stays
 
 
 def _aged(m, stage):

@@ -29,10 +29,9 @@ def skin_lightness(rgb):
     return float(np.percentile(lit, 35))
 
 
-# Where one tone ends and the next begins, in the studio light of these portraits, which is brighter than the flat
-# swatches. Set by eye on the 16 portraits there were on 2026-12-23, which covered tones 0 to 6; the last step is a
-# guess until a man of tone 7 has been made. Check against the first batch.
-STEPS = (73.9, 69.2, 65.0, 61.5, 58.5, 50.0, 38.0)
+# Where one tone ends and the next begins: halfway between the game's own swatches (domain/skinTone.ts). The steps set by eye on
+# the first 16 portraits read one to two tones too light; beside the swatches these agree with the eye (60 men, 2026-12-28).
+STEPS = (81.4, 76.3, 71.3, 65.8, 58.0, 47.0, 35.1)
 
 
 def tone_of(rgb):
