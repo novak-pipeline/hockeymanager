@@ -439,12 +439,15 @@ function roundRobin(ids: TeamId[]): [TeamId, TeamId][][] {
 }
 
 /** Balanced circle-method schedule; exported so season rollover can rebuild it. */
-export function buildSchedule(teamIds: TeamId[], roundRobins: number, season: number): ScheduledGame[] {
+export function buildSchedule(teamIds: TeamId[], roundRobins: number, season: number, opts: { evenOut?: boolean } = {}): ScheduledGame[] {
+  // An odd number of clubs (a league with an expansion club): each round one club draws the empty seat and rests.
+  const rest = '' as TeamId
+  const seats = opts.evenOut && teamIds.length % 2 === 1 ? [...teamIds, rest] : teamIds
   const games: ScheduledGame[] = []
   let day = 0
   let gameNum = 0
   for (let rr = 0; rr < roundRobins; rr++) {
-    const rounds = roundRobin(teamIds)
+    const rounds = roundRobin(seats).map((r) => (seats === teamIds ? r : r.filter(([a, b]) => a !== rest && b !== rest)))
     for (const round of rounds) {
       // Stagger each round across TWO match days so not every club plays on the
       // same night — realistic off-days + a longer (≈8-month) season span. The
@@ -488,6 +491,35 @@ export interface WeightedScheduleOptions {
   /** Games per club in the full 32-club shape (default: the rules edition's length for `season`, `gamesForSeason`:
    *  82 in 2025-26, 84 from 2026-27). A mod's own length (`League.gamesPerSeason`) is passed here. */
   gamesPerSeason?: number
+  /** A league whose divisions are not all one size (an expansion club): every club still plays the season's length,
+   *  and as many games at home as away. Off, the count is the full shape's and nothing here changes. */
+  evenOut?: boolean
+}
+
+/**
+ * Which side of each odd meeting hosts it, so that every club hosts as many as it travels for (within one when its
+ * count is odd). Starts from the order given and turns whole chains of games round until nobody is ahead.
+ */
+function evenHosts(pairs: ReadonlyArray<readonly [string, string]>): Array<readonly [string, string]> {
+  const out = pairs.map((p) => [...p] as [string, string])
+  const net = new Map<string, number>()
+  for (const [h, a] of out) { net.set(h, (net.get(h) ?? 0) + 1); net.set(a, (net.get(a) ?? 0) - 1) }
+  for (const from of [...net.keys()].sort()) {
+    while (net.get(from)! >= 2) {
+      // The shortest chain of hostings from him to a club that travels more than it hosts.
+      const via = new Map<string, number>([[from, -1]])
+      const line = [from]
+      let to: string | undefined
+      for (let i = 0; i < line.length && to === undefined; i++) {
+        out.forEach(([h, a], k) => { if (to === undefined && h === line[i] && !via.has(a)) { via.set(a, k); line.push(a); if (net.get(a)! < 0) to = a } })
+      }
+      if (to === undefined) break
+      net.set(from, net.get(from)! - 2)
+      net.set(to, net.get(to)! + 2)
+      for (let at = to; at !== from;) { const k = via.get(at)!; const [h, a] = out[k]!; out[k] = [a, h]; at = h }
+    }
+  }
+  return out
 }
 
 /**
@@ -581,19 +613,45 @@ export function buildWeightedSchedule(
     return drop % 2 === 1 && n % 2 === 0 && d === n / 2
   }
 
+  // Divisions of different sizes: each works out for itself how many division meetings bring its clubs to the season's
+  // length, and drops them round the cycle, nearest neighbours first (whole rounds of them in a short season).
+  const divDrop = new Map<string, number>()
+  const divisionMeetings = (a: ScheduleTeam, b: ScheduleTeam): number => {
+    if (!opts.evenOut) return isDivisionNeighbour(a, b) ? divM - 1 : divM
+    const members = divMembers.get(String(a.divisionId))!
+    const n = members.length
+    let drop = divDrop.get(String(a.divisionId))
+    if (drop === undefined) {
+      const conf = teams.filter((t) => t.conferenceId === a.conferenceId).length - n
+      drop = Math.min((n - 1) * divM, Math.max(0, (n - 1) * divM + conf * confM + (teams.length - n - conf) * interM - fullShapeGames))
+      divDrop.set(String(a.divisionId), drop)
+    }
+    const raw = Math.abs(divIndex.get(a.id as string)! - divIndex.get(b.id as string)!)
+    const d = Math.min(raw, n - raw)
+    const left = drop % (n - 1)
+    const one = d <= Math.floor(left / 2) || (left % 2 === 1 && n % 2 === 0 && d === n / 2)
+    return divM - Math.floor(drop / (n - 1)) - (one ? 1 : 0)
+  }
+  const meetingsOf = (a: ScheduleTeam, b: ScheduleTeam): number =>
+    a.divisionId === b.divisionId ? divisionMeetings(a, b) : a.conferenceId === b.conferenceId ? confM : interM
+  const extraHome = new Set<string>()
+  if (opts.evenOut) {
+    const odd = teams.flatMap((a, i) => teams.slice(i + 1).filter((b) => meetingsOf(a, b) % 2 === 1).map((b) => [a.id as string, b.id as string] as const))
+    for (const [h, a] of evenHosts(odd)) extraHome.add(`${h}|${a}`)
+  }
+
   let pairingIdx = 0
   for (let i = 0; i < teams.length; i++) {
     for (let j = i + 1; j < teams.length; j++) {
       const a = teams[i]!, b = teams[j]!
-      const meetings =
-        a.divisionId === b.divisionId ? (isDivisionNeighbour(a, b) ? divM - 1 : divM)
-        : a.conferenceId === b.conferenceId ? confM
-        : interM
+      const meetings = meetingsOf(a, b)
       if (meetings <= 0) continue
       // Base split: floor(m/2) home each (net-neutral). The odd one goes to the
       // currently more away-heavy team so league-wide home/away stays even.
       let aHome = Math.floor(meetings / 2)
-      if (meetings % 2 === 1) {
+      if (meetings % 2 === 1 && opts.evenOut) {
+        if (extraHome.has(`${a.id}|${b.id}`)) aHome++
+      } else if (meetings % 2 === 1) {
         const aNet = net.get(a.id as string) ?? 0
         const bNet = net.get(b.id as string) ?? 0
         if (aNet <= bNet) { aHome++; bump(a.id as string, 1); bump(b.id as string, -1) }

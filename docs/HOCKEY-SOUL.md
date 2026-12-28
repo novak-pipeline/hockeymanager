@@ -1,7 +1,7 @@
 # Hockey soul: the five leftovers
 
 Asked for by Max on 2026-09-26, picked up 2026-12-23 as item 19 of `docs/WORK-QUEUE.md`. Four are built. The fifth, the
-expansion draft, is a plan (last section): it needs a 33rd club, which is a large new system.
+expansion draft, is a way to start a career; a club that joins mid-career is still a plan (last section).
 
 ## The audit
 
@@ -11,7 +11,7 @@ expansion draft, is a plan (last section): it needs a 33rd club, which is a larg
 | Goalie confidence | `player.form`, a hidden hot/off night, a playoff run factor. Nothing the GM could read, and nothing with a cause | A state that follows from his own nights, in words | Built |
 | Lasting traits | Style badges read off the ratings; `devYear` | Anything earned from an event | Built |
 | Old players as staff | Most of it: a plan for every retiree, the Job Market, summer hires by the other clubs, news, Hall, biography | Sheets that fit the man; a wait before a head job; any memory of the games he played for us | Finished |
-| Expansion draft | Nothing: an unused `'expansion'` acquisition kind and a club "character" word | A new club, protection lists, the draft, a 33-club league | Plan below |
+| Expansion draft | Nothing: an unused `'expansion'` acquisition kind and a club "character" word | A new club, protection lists, the draft, a 33-club league | Start as the new club: built. Mid-career: plan below |
 
 ## How each one works
 
@@ -72,7 +72,10 @@ Measured 2026-12-23, seed 2029: the fictional league (eight seasons) and the imp
 
 Photo walk: `src/engine/career/soulSnapSave.harness.test.ts`, then `scripts/dev/soul-snap.mjs`.
 
-## The expansion draft: a plan, not built
+## The expansion draft
+
+**Built 2026-12-28 as a way to start a career:** you run the new club (`docs/handoff/EXPANSION-CLUB.md`). What follows is the
+older plan for the other half, a club that joins in the middle of a career. That half is not built.
 
 **Why not now.** The league is 32 clubs in more places than the club list: the schedule (four divisions of eight give
 exactly 82 or 84 games), the playoff field, trade-value and draft-board code that assumes 32 picks a round

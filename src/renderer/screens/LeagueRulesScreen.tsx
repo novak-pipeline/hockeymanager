@@ -26,6 +26,9 @@ export function LeagueRulesScreen(props: {
   /** The fantasy draft's settings, or null when the clubs keep their players. */
   fantasy: FantasySettings | null
   setFantasy: (f: FantasySettings | null) => void
+  /** The career starts as a brand new club. */
+  expansion: boolean
+  setExpansion: (on: boolean) => void
 }): JSX.Element {
   useT()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -45,6 +48,16 @@ export function LeagueRulesScreen(props: {
         <span className="nc-top-spacer" />
       </header>
       <main className="ms-panel lr-panel mk-enter d1">
+        <h2 className="lr-head">{t('xc.title')}</h2>
+        <div className="lr-row">
+          <div><div className="lr-name">{t('xc.set.on')}</div><div className="lr-note">{t('xc.set.onNote')}</div></div>
+          <div className="mk-chips" role="radiogroup" aria-label={t('xc.set.on')}>
+            {[false, true].map((on) => (
+              <button key={String(on)} className={`mk-chip${on === props.expansion ? ' on' : ''}`} role="radio" aria-checked={on === props.expansion} data-nav data-testid={`expansion-${on ? 'on' : 'off'}`}
+                onClick={() => props.setExpansion(on)}>{t(on ? 'fd.set.yes' : 'fd.set.no')}</button>
+            ))}
+          </div>
+        </div>
         <h2 className="lr-head">{t('fd.title')}</h2>
         <div className="lr-row">
           <div><div className="lr-name">{t('fd.set.on')}</div><div className="lr-note">{t('fd.set.onNote')}</div></div>

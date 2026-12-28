@@ -6850,6 +6850,8 @@ export interface DraftLotteryView {
   topProspect?: { playerId: string; name: string; position: string; club?: string }
   /** The result has not been shown to the GM yet. Additive. */
   unseen?: boolean
+  /** A new club was given its place in the draw, so the seeds are odds and not records. Additive. */
+  seeded?: boolean
 }
 
 /** One prospect at the scouting combine. */

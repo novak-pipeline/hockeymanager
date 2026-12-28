@@ -344,6 +344,14 @@ const AGREED_POOL: ContentVariant[] = [
   { id: 'plan.agreed.d', text: `{lengthCap} years, starting now. I don't need wins this season. I need to see young men playing, picks in the cupboard, cap room for later and the points going the right way. Then {target} or better.` },
 ]
 
+/** The same agreement with a club that has no past to rebuild from. */
+const NEW_CLUB_POOL: ContentVariant[] = [
+  { id: 'plan.new.a', text: `I paid for a hockey team and I got an empty dressing room and a list of names. You've filled the first part. You have {lengthWord} seasons to build the rest. Play the kids, keep our picks, leave cap room for the summer we need it. By the end of it I want {target} or better.` },
+  { id: 'plan.new.b', text: `{lengthCap} seasons. That's what I've told the board a new club needs, and that's what you have. I'll be watching the kids' ice time, the picks, the cap and the points. The standings can wait until the {lengthWord} years are up. Then I want {target} or better.` },
+  { id: 'plan.new.c', text: `Nobody in this building has won a game for us yet, so I won't start by asking for forty. You get {lengthWord} seasons. Use them on young players and draft picks, and don't spend a cap we'll need later. {targetCap} or better when they're done.` },
+  { id: 'plan.new.d', text: `Every man you took was somebody else's spare. I know what that makes our first winter. So we agree on {lengthWord} seasons: kids in the lineup, picks kept, room under the cap, points going up. After that it's {target} or better.` },
+]
+
 const EXTENDED_POOL: ContentVariant[] = [
   { id: 'plan.ext.a', text: `The {lengthWord} years are up and we finished {rank}. On the standings alone that's the end of it. But you hit {metWord} of the four marks, the points went from {lastPoints} to {points}, and I can see it turning. One more season. {targetCap} or better.` },
   { id: 'plan.ext.b', text: `I was ready to write a different letter. {rankCap} isn't where I wanted us. {metCap} of the four marks were met, though, and {points} points is real progress. You've earned one more year. Make it count: {target} or better.` },
@@ -391,11 +399,11 @@ const ONPLAN_POOL: ContentVariant[] = [
   { id: 'plan.on.c', text: `On the rebuild, {metWord} of the four marks this season, and {leftWord} season{leftS} left to climb to {target}.` },
 ]
 
-export type PlanLetterKind = 'agreed' | 'extended' | 'overdue' | 'held' | 'hotSeat' | 'hotSeatSept' | 'climbed' | 'onPlan'
+export type PlanLetterKind = 'agreed' | 'extended' | 'overdue' | 'held' | 'hotSeat' | 'hotSeatSept' | 'climbed' | 'onPlan' | 'newClub'
 
 const POOLS: Record<PlanLetterKind, ContentVariant[]> = {
   agreed: AGREED_POOL, extended: EXTENDED_POOL, overdue: OVERDUE_POOL, held: HELD_POOL,
-  hotSeat: HOT_SEAT_POOL, hotSeatSept: HOT_SEAT_SEPT_POOL, climbed: CLIMBED_POOL, onPlan: ONPLAN_POOL,
+  hotSeat: HOT_SEAT_POOL, hotSeatSept: HOT_SEAT_SEPT_POOL, climbed: CLIMBED_POOL, onPlan: ONPLAN_POOL, newClub: NEW_CLUB_POOL,
 }
 
 export const PLAN_LETTER_POOLS = POOLS
@@ -438,4 +446,5 @@ export const PLAN_HEADLINES: Record<PlanLetterKind, (club: string) => string> = 
   hotSeatSept: (c) => `The ${c} GM starts the season on the hot seat`,
   climbed: (c) => `The ${c} rebuild is over`,
   onPlan: (c) => `${c} rebuild progress`,
+  newClub: (c) => `The ${c} owner puts a number on it`,
 }
