@@ -95,3 +95,23 @@ and the elbow goes over on a spring (`SWING_W`). A man nobody ticks (the bench) 
 A man put down somewhere else gets `afresh()`. Not `forget()`: his cloth calls that in every picture he is out of frame, and at any quick arm.
 **Measuring the drawn arm:** call `skeleton.update()` first, then `armBones(h, true)` times `mesh.matrixWorld`. Without the update a page that does not draw reads
 old bones and then a leap: 8000 ft/s2 that was not there.
+
+## Arms and the bench boards (Max on the trailer, 0:29)
+Measured on the drawn man (gloves, hung sleeves), posed by `poseBench` at his real place, five sizes, three men, both benches; the boards
+as arena.ts draws them (top at 3.62 ft, z 42.42 to 43.25). `benchRail.test.ts` holds it.
+
+| in the boards at the deepest (ft; middle / worst) | before | now |
+|---|---|---|
+| leaning, calm | .16 / .26 | 0 / .06 |
+| leaning, head down | .33 / .36 | 0 / .01 |
+| up off the boards, arms hanging | .24 / .41 | 0 / 0 |
+| cheers: stick up, fist pump, banging the boards | .17 to .27 / .41 | 0 / .06 |
+| glove out for the scorer (the other arm) | .09 / .34 | 0 / 0 |
+
+Causes, each by itself: (1) the top was taken .16 ft too high and the wrist laid .04 over it, a glove is .3 thick; (2) nothing kept an elbow
+up, in our pose or in the drawn man's own choice of elbow (`FollowSkeleton.rail`); (3) hanging arms and cheers did not know of the boards;
+(4) short men, and any man hanging his head, bent until their shoulders lay on the rail, where no arm has room (`leanOver`).
+And (5), older: a man at the boards turned 75 degrees in one picture, both arms with him, whenever the puck went past. He takes about two
+seconds now (`turnAtBoards`), one glove sliding along the rail and down behind it: at most .08 ft in the boards on the way.
+
+Not done: a change of mood (calm to a cheer) still happens in one picture. Not looked at yet: no pictures were allowed.

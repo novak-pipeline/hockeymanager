@@ -212,7 +212,7 @@ import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
-import { armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
+import { leanOver, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
 import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass, PASS_FACE, passFacing } from './passMoves'
 import { ManWear, sweatAt } from './manWear'
@@ -717,6 +717,8 @@ interface BenchFig {
   act: { kind: BenchAct; t0: number; until: number } | null
   /** The look he is held in, and where his head is (the camera frames it). */
   look: BenchLook | null
+  /** How far he has turned to the play, standing at the boards. */
+  turn?: BenchTurn | undefined
   headAt: { x: number; y: number; z: number } | null
   posedWall: number
   /** Drinking: how far the bottle is up (0..1), and where it is (its foot, and the way its spout points). */
@@ -3508,7 +3510,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // the turns on top of the clip frame: lean (about his side axis), head turn (world up), nod
     const B = r.bones
     const side = this.benchV.set(Math.cos(heading), 0, -Math.sin(heading))
-    if (look.lean) this.turnBone(B.spine, side, look.lean)
+    // (whoever he is: a man waiting at the door, or up from his seat to bump gloves, as well)
+    const atBoards = z > 0 && z < BENCH_Z + 2
+    if (look.lean > 0 && atBoards && !r.goalie) leanOver(r, look.lean, BOARD_H + 0.12, (by) => this.turnBone(B.spine, side, by))
+    else if (look.lean) this.turnBone(B.spine, side, look.lean)
     if (face) {
       this.aimFace(r, B.neck, face, 0.5)
       this.aimFace(r, B.head, face, 1)
@@ -3521,7 +3526,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const arms = r.goalie ? (look.standing ? null : BENCH_ARMS.thighs) : look.arms ?? restArms(look)
     if (arms) {
       const inv = r.root.matrixWorld.clone().invert()
-      poseBenchArms(r, arms, z > 0 && spot.pose === 'standing' ? { at: new THREE.Vector3(x, BOARD_H + 0.28, RINK_HALF_W + 0.42).applyMatrix4(inv), across: new THREE.Vector3(0, 0, -1).transformDirection(inv) } : null)
+      poseBenchArms(r, arms, atBoards ? { at: new THREE.Vector3(x, BOARD_H + 0.12, RINK_HALF_W + 0.42).applyMatrix4(inv), across: new THREE.Vector3(0, 0, -1).transformDirection(inv) } : null)
     }
     // (a coach's bare hands: fists when he cheers, a finger at the play)
     if (this.benchCivilians.has(r)) { const h = arms?.to && (arms.w ?? 0) > 0.4 ? 'point' : arms?.fists ? 'fist' : 'open'; fingers(r, h, h === 'point' ? 'open' : h) }
@@ -3608,6 +3613,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (id === null || spot === null) {
       f.id = null
       f.spot = null
+      f.turn = undefined
       f.posed = ''
       f.shown = false
       f.walk = null
@@ -3822,6 +3828,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           })
         // on his feet at a seat: a stride out from the bench (not inside it); reaching over the boards: up at them
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
+        // (he turns after the play in his own time)
+        f.turn = f.spot.pose === 'standing' && f.spot.z > 0 && !walking ? turnAtBoards(f.turn, look.yaw, lookYaw, mood === 'calm', dt) : undefined
+        const turning = f.turn !== undefined && Math.abs(f.turn.v) > 0.05
+        if (f.turn) look.yaw = f.turn.at
         f.look = look
         // (aimed, not turned on top of the frame: the seated frame bows, and every head hung at the same angle)
         const idle = !this.benchLife || !f.rig.visible ? undefined : f.spot.pose === 'coach' ? { kind: 'play', w: 0, toward: 1 } as const : idles?.get(f.id)
@@ -3838,7 +3848,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${look.arms ? armsKey(look.arms) : ''}`
         if (key === f.posed) continue
         const structural = !same
-        const moving = mood !== 'calm' || act !== null || (serving && f.boxAt !== undefined && absT >= f.boxAt && absT - f.boxAt < 3.5)
+        const moving = turning || mood !== 'calm' || act !== null || (serving && f.boxAt !== undefined && absT >= f.boxAt && absT - f.boxAt < 3.5)
         // the head follows the play a few times a second, and only on screen
         if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
@@ -3870,9 +3880,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (!f.shown || !f.spot || f.spot.z < 0 || f.walk || f.look?.stick !== 'rest' || !f.id || n >= m.count) continue
         const sx = f.pos.x + (benchHash(f.id) < 0.5 ? 0.7 : -0.7)
         if (standX.some((x) => Math.abs(x - sx) < 1.5)) continue
-        // the blade on the bench floor, the shaft against the dasher
+        // the blade on the bench floor, the shaft against the shelf behind the boards (it went through it to reach them)
         q.setFromEuler(new THREE.Euler(-0.19, 0, (benchHash(f.id) - 0.5) * 0.25))
-        mat.compose(this.benchV.set(sx, BENCH_FLOOR_Y, BENCH_STAND_Z - 0.4), q, this.benchScale)
+        mat.compose(this.benchV.set(sx, BENCH_FLOOR_Y, BENCH_STAND_Z - 0.12), q, this.benchScale)
         m.setMatrixAt(n++, mat)
       }
     }

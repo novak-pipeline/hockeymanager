@@ -10,6 +10,7 @@ import { RigBone } from './rigBone'
 import { PRESS_SLOTS } from './press'
 import { MIDDLE, type Build } from './build'
 import { SWING_SLOTS } from './swing'
+import { inRail, turnClear, type Rail } from './rail'
 import { readArm, readTrunk, SleeveMemory, sleeveShares, SLEEVE_SLOTS } from './sleeves'
 import { readCrease } from './creases'
 import type { ArmBones } from './armTruth'
@@ -128,6 +129,8 @@ export class FollowSkeleton extends THREE.Skeleton {
   tick(dt: number, who: string | null): void { this.since = who === this.who ? this.since + Math.max(0, dt) : Infinity; this.who = who }
   /** 0..1: this glove is AT something (a shoulder, a bottle): it keeps its place when his arm is shorter than ours. */
   readonly placed = { L: 0, R: 0 }
+  /** The boards he leans on, if any. */
+  rail: Rail | null = null
   private readonly placedWas = { L: 0, R: 0 }
   /** This empty hand is posed to the inch, wrist and all (cup/man.ts): it is drawn just so, with his elbow out this way from his shoulder (his mesh's space). */
   readonly posed: { L: THREE.Vector3 | null; R: THREE.Vector3 | null } = { L: null, R: null }
@@ -295,7 +298,11 @@ export class FollowSkeleton extends THREE.Skeleton {
         sw[0] = want + (y + v) * e; sw[1] = (sw[1] - SWING_W * v) * e
         if (Math.abs(sw[0] - want) > 0.002) this.grasping = true
       }
-      const t = sw[0]
+      let t = sw[0]
+      if (this.rail) {
+        const e = new V(), rail = this.rail, turned = (k: number): THREE.Vector3 => e.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out * Math.cos(t + k)).addScaledVector(H, out * Math.sin(t + k))
+        t += turnClear((k) => inRail(rail, A, turned(k), C), l.s > 0 ? 1 : -1)
+      }
       E.multiplyScalar(Math.cos(t)).addScaledVector(H, Math.sin(t))
     }
     G.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out)

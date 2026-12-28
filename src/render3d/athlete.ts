@@ -30,6 +30,7 @@
 import { SKIN_TONES } from '../domain/skinTone'
 import { PUMP, pump } from './armDrive'
 import { elbowTurn } from './elbowWay'
+import type { Rail } from './rail'
 import { FollowSkeleton } from './follow'
 import { MIDDLE, type Build } from './build'
 import { sleeveDepth } from './sleeves'
@@ -1749,6 +1750,8 @@ export class AthleteRig {
   gripState: string | null = null
 
   /** This glove is AT something (0..1, until the next pose): the drawn man's keeps its place there (follow.ts). */
+  /** The boards he stands at (rail.ts, in the root's frame): the drawn man's elbows stay out of them. Said anew with every pose. */
+  lean(rail: Rail | null): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.rail = rail }
   place(h: 'L' | 'R', w: number): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.placed[h] = w }
   /** This empty hand is posed to the inch, until told otherwise (null): the drawn man's is where ours is and turned as ours, his elbow out this way from his shoulder (follow.ts). */
   posed(h: 'L' | 'R', elbow: THREE.Vector3 | null): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.posed[h] = elbow }
