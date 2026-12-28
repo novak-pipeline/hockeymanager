@@ -497,10 +497,10 @@ export function laneRead(p: Body['player']): number {
 /**
  * STYLE_PRICE (28 December): a coach's risk sliders were not read by the watched game, so an attacking style cost nothing. `pass` (passRisk):
  * a man in a high-risk team trusts a tight pass more than he should - it is judged at comp^(`passMid` - `passK` x (passRisk - 0.5) x 2) and picked off
- * at its real rate. `pinch`: a D goes down the wall after their carrier `pinchFt` further per point of pinch over `pinchRef` (less under it),
+ * at its real rate. `passPick`: that decides WHICH pass he likes (the longer one, the closing lane, the middle), not how often he passes. `pinch`: a D goes down the wall after their carrier `pinchFt` further per point of pinch over `pinchRef` (less under it),
  * and is `pinchS` s quicker to go; when they get by him he is behind the play.
  */
-export const STYLE_PRICE = { pass: false, passMid: 1, passK: 0.8, pinch: false, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
+export const STYLE_PRICE = { pass: false, passMid: 1, passK: 0.8, passPick: true, pinch: false, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
 /**
  * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
  * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
@@ -1236,6 +1236,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const outs: Option[] = []
   /** WALL_FEED: passes off the half wall to the slot and the back door he has seen. */
   const feeds: Option[] = []
+  // STYLE_PRICE.passPick: what each pass looks worth to a man who dares, over what it is worth
+  const dared: Array<{ o: Option; d: number }> = []
   const eager = (0.7 + me.tactics.tempo.shotEagerness * 0.6) * (me.powerPlay ? 1.1 : 1)
   const cur = posValue(c.x, c.y, a)
   const sp = speedOf(c)
@@ -1843,7 +1845,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       v *= clamp(f.open / (slotMan ? DANGER_PLAY.slotOpenRef : 11), 0.2, givesGround ? 1 : 1.2)
       const cost = posValue(f.R.x, f.R.y, -a, VAL.ozRisk)
       // (STYLE_PRICE: how good he believes the pass is)
-      const sees = STYLE_PRICE.pass ? Math.pow(comp, clamp(STYLE_PRICE.passMid - STYLE_PRICE.passK * (me.tactics.tempo.passRisk - 0.5) * 2, 0.1, 2)) : comp
+      const dares = STYLE_PRICE.pass ? (me.tactics.tempo.passRisk - 0.5) * 2 : 0
+      const sees = STYLE_PRICE.pass && !STYLE_PRICE.passPick ? Math.pow(comp, clamp(STYLE_PRICE.passMid - STYLE_PRICE.passK * dares, 0.1, 2)) : comp
       let ev = sees * v - (1 - sees) * cost * 0.8 * tilt.risk
       if (!gains) {
         ev -= PROGRESS.noGainK * tilt.progress * Math.max(v, 0)
@@ -1862,8 +1865,22 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (dropTo) ev += ST_TILT.drop
       const o: Option = { ev, act: { kind: 'pass', to: f.r, at: f.R, speed: f.speed, oneTimer } }
       opts.push(o)
+      if (STYLE_PRICE.pass && STYLE_PRICE.passPick) {
+        const looks = Math.pow(comp, clamp(STYLE_PRICE.passMid - STYLE_PRICE.passK * dares, 0.1, 2))
+        dared.push({ o, d: (looks - comp) * (v + cost * 0.8 * tilt.risk) })
+      }
       if (pointOut(f)) outs.push(o)
       else if (halfWall && wallFeed(f, comp)) feeds.push(o)
+    }
+    // (the risk he runs decides WHICH pass he likes best, never whether he passes: his favourite is worth what the best pass was worth)
+    if (dared.length > 1) {
+      let best = -Infinity
+      let liked = -Infinity
+      for (const { o, d } of dared) {
+        best = Math.max(best, o.ev)
+        liked = Math.max(liked, o.ev + d)
+      }
+      for (const { o, d } of dared) o.ev += d + best - liked
     }
   }
 
@@ -2376,7 +2393,7 @@ function supportTable(w: World, me: Side, withPuck: boolean, px: number): RoleSp
   }
   if (me.shorthanded && px < (S8_DEV.pkUp ? -BLUE_X : -10)) return n <= 3 ? PK_TRIANGLE : S8_DEV.pk ? pkShape(me.playbook.pk) : penaltyKill(me.tactics.specialTeams.penaltyKill)
   // W3 S8: the kill up ice - the aggressive kill forechecks, the passive one stands up at its blue line
-  if (S8_DEV.pkUp && me.shorthanded && n === 4 && m === 5 && !me.pulled) return pkPresserCap(me.playbook) === Infinity ? PK_UP_PRESS : PK_UP_STACK
+  if (S8_DEV.pkUp && me.shorthanded && n === 4 && m === 5 && !me.pulled) return pkPresserCap(me.playbook) > 0 ? PK_UP_PRESS : PK_UP_STACK
   // (TRAP_SPRING.counterPress: the trap that has just lost it in their end - a rebound, a battle, their D on a dump-in -
   // hunts it for `retrieveS` the way a 1-2-2 would before it falls back into the 1-3-1)
   const counterPress = evenFive && TRAP_SPRING.on && TRAP_SPRING.counterPress && (me.playbook.forecheck === '1-3-1' || (TRAP_SPRING.shell && me.playbook.forecheck === '1-4')) && w.control === opp && w.t - w.possSince < TRAP_SPRING.retrieveS && w.possStartAdv < -BLUE_X
