@@ -105,7 +105,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `build-kit-detail.py` (70) Pack flat material pictures into src/render3d/assets/kit-detail.webp (src/render3d/kitDetail.ts). · noise, drawn, tile
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
 - `card-hitch.mjs` (69) —
-- `card-sheet.mjs` (51) Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
+- `card-sheet.mjs` (52) Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
 - `cards-snap.mjs` (130) Walk the card packs in the REAL built app: open a sealed pack, browse the binder, save, reload.
 - `classic-viewer-snap.mjs` (36) —
 - `cliFlags.mjs` (73) Command-line flags for the dev runners (viewer-truth / the reel). · unCaret, readFlag, strayArgs
@@ -214,7 +214,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/dev/card-sheet
 
 - `pack.tsx` (66) Dev only: the wrappers side by side (?view=wraps), the binder with a small made-up collection (?view=binder), or one pack on the opening stage with…
-- `sheet.tsx` (57) Dev only: cards with made-up facts, side by side, for judging finishes and frames (scripts/dev/card-sheet.mjs).
+- `sheet.tsx` (73) Dev only: cards with made-up facts, side by side, for judging finishes and frames (scripts/dev/card-sheet.mjs).
 
 ## scripts/dev/faces
 
@@ -378,7 +378,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
 - `lurch.mjs` (85) How often a man's whole body lurches: his trunk's pitch and his hips' height (and how far they are ahead of his skates) against his own average over…
-- `main.ts` (642) —
+- `main.ts` (643) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
 - `man-faces.mjs` (117) Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py).
@@ -475,7 +475,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `look-reader.mjs` (268) Reads plain words off a face picture: hair colour, hair kind, beard. · readPng, measure, hairy, words
 - `prepare-upload.mjs` (75) —
-- `read-looks.mjs` (70) — · byHand, addLooks, asText, faceIds
+- `read-looks.mjs` (69) Reads hair colour, hair kind and beard off a face pack's pictures and writes them as plain words to looks.json beside database.json, so the 3D… · byHand, addLooks, asText, faceIds
 
 ## scripts/music
 
@@ -606,7 +606,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `carrierPlay.ts` (300) W3 S5 detectors: the puck carrier (W3-DESIGN item 4), read off the event stream. · PING, BREAKAWAY, ODD, BREAKAWAY_NET_SIDE, CarrierPlayReport, DIST_EDGES +3
 - `compare.ts` (211) compare(distributions, targets) → Scorecard: every metric with our value, the target, its pass band, pass/fail, and the trend against the previous… · Confidence, MetricTarget, MatchTargets, Verdict, ScorecardRow, Scorecard +2
 - `danger.ts` (286) DANGER AREAS AND HOCKEY SENSE, read off the event stream (owner, 2026-12-05: "there needs to be an understanding of the danger areas like the slot:… · DANGER, inSlot, DangerKey, SWARM, SwarmReport, DangerReport +2
-- `emptyNet.ts` (102) WHAT THE LEADERS DO WITH AN EMPTY NET, counted off the event stream (Max, 2026-12-27: "whenever there's an empty net, they're like cycling the puck"). · EMPTY_READ, EmptySpell, emptyNet
+- `emptyNet.ts` (111) WHAT THE LEADERS DO WITH AN EMPTY NET, counted off the event stream (Max, 2026-12-27: "whenever there's an empty net, they're like cycling the puck"). · EMPTY_READ, EmptySpell, emptyNet
 - `faceoffRule.ts` (189) Where a faceoff belongs (NHL rule 76), judged from the stoppage alone — the owner's reel S2 notes on ozCycleShot and faceoffWinPlay: "they're not… · DotKind, DotSpec, DRAWN_DOTS, dotXY, expectedDot, FaceoffJudged +3
 - `flow.ts` (417) GAME FLOW, read off the event stream (owner, 2026-12-05: "I can't stand how much lull states there are where a player is basically standing still… · FLOW, SHARP, RinkArea, FlowLull, FlowReport, BackPassClass +5
 - `goalGeometry.ts` (91) Goal geometry truth (W3 S3; owner, reel S2 breakaway: "the puck went in from behind the net at impossible angle"). · GOAL_GEOM, PuckPoint, GoalCase, crossesMouth, releaseAngle, judgeGoalGeometry
@@ -684,7 +684,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `inboxHygiene.ts` (165) Inbox hygiene (loop audit 3 F16, story audit 2026-10 §2): the inbox reached 309 unread by June because every item stayed unread forever and every… · InboxPriority, INBOX_SHELF_DAYS, withKnownCategory, newsDate, newestFirst, daysBetween +6
 - `interview.ts` (137) Player interviews — the scouting-roleplay layer. · InterviewQuestion, INTERVIEW_QUESTIONS, InterviewAnswer, answerInterviewQuestion
 - `livingLedger.ts` (434) The Living Ledger — Layer 0 of the Narrative Engine (docs/NARRATIVE-ENGINE.md). · WorldActionKind, WorldAction, LedgerReactionKind, PendingLedgerReaction, ResidueKind, ResidueFlag +8
-- `matchNight.ts` (494) Match night (P6, B6.1–B6.3) — the pure presentation logic behind the pregame frame and the postgame receipts for SIMMED user games. · MatchKeySide, MatchKeysArgs, buildMatchKeys, TurningPointGoal, findTurningPoint, RatedGameLine +4
+- `matchNight.ts` (499) Match night (P6, B6.1–B6.3) — the pure presentation logic behind the pregame frame and the postgame receipts for SIMMED user games. · MatchKeySide, MatchKeysArgs, buildMatchKeys, TurningPointGoal, findTurningPoint, RatedGameLine +4
 - `meetingTakeLines.ts` (734) What the staff say to EACH OTHER in a meeting — the variant pools behind the take model (meetingTakes.ts, docs/MEETINGS-VOICES.md). · EYE_POOL, UNSOLD_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL +24
 - `meetingTakes.ts` (535) TAKES — the structured model under every staff argument in a meeting (docs/MEETINGS-VOICES.md, docs/MEETINGS-DESIGN.md "takes, not tables"). · VoiceRole, Demeanor, Register, registerOf, TakeSpeaker, firstNameOf +18
 - `mentor.ts` (410) The first-season mentor (docs/MENTOR.md): the assistant GM walks a new GM through his first year, one short note at the moment each thing first… · MentorState, freshMentorState, hydrateMentorState, MentorFacts, MentorShowMe, inFirstYear +10
@@ -1235,7 +1235,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `liveBlend.ts` (162) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
 - `loneArm.ts` (194) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +9
 - `manFace.ts` (161) A face of his own for the whole skater (docs/FACES-AND-CRESTS.md, "One face in both"): scripts/faces/fit.py bends the head to an invented man's… · FACE_CORNERS, FACE_ROW, FACE_RECT, FaceInfo, FaceHair, ManFace +13
-- `manHair.ts` (208) Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands. · HAIR_KINDS, HairKind, CUTS, LINE_X, PLAIN_LINE, HairSkin +13
+- `manHair.ts` (212) Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands. · HAIR_KINDS, HairKind, CUTS, LINE_X, PLAIN_LINE, HairSkin +13
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
@@ -1265,7 +1265,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (11730) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (11745) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1304,7 +1304,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `wayRound.ts` (88) Round other people, early. · OnIce, WAY_ROUND, wayRound, leaveStep, doorSpot
 - `wholeCoach.ts` (119) The coaches with the new head (docs/SKATER-REWORK.md): TODAY's man in a suit without his own head and hands, the bought skater's head and neck on… · HAIR, wholeCoach
 - `wholeGoalie.ts` (175) The new skater dressed as a goalie (docs/SKATER-REWORK.md): his head, sweater, pants and socks (wholeSkater.ts), let out for the padding under them,… · GOALIE_FIT, GOALIE_PANTS, pick, Part, join, wholeGoalie +2
-- `wholeSkater.ts` (300) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
+- `wholeSkater.ts` (304) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
 
 ## src/render3d/camera
 
@@ -1341,7 +1341,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cupNight.ts` (299) The night the Cup is won. · CupInput, cupStretches
 - `hand.ts` (147) An arm of the scenes after a game, from the shoulder to the bare palm: the palm on a place, looking a way, its fingers a way, and an elbow and a… · WRIST, HandFrame, handFrame, ArmGoal, ArmSolved, solveArm +1
 - `handshake.ts` (138) The end of a series: both clubs in two lines past each other at centre ice, gloves off, a hand for every man and now and then a word; the goalies… · HandshakeInput, LINE, lineHead, progress, handshakeStretches
-- `heads.ts` (273) Heads after the last horn: the helmet off or a champions' cap on, hair, the beard of a long spring, a smile. · HeadLook, AS_HE_PLAYS, smiling, hairFor, hairOf, Heads
+- `heads.ts` (281) Heads after the last horn: the helmet off or a champions' cap on, hair, the beard of a long spring, a smile. · HeadLook, AS_HE_PLAYS, smiling, hairFor, hairOf, Heads
 - `man.ts` (126) A man of the scenes after a game (the handshake line, the Cup): his whole body as numbers, how one body turns into another, and the numbers on his… · V3, Spot, Arm, Body, ANKLE, mixBody +6
 - `onIce.ts` (101) The scenes after a game on the men the renderer draws: sticks and gloves gone from the first picture to the last, each man's body put on him after… · DrawnMan, AfterLook, OnIce
 - `part.ts` (63) One unbroken stretch of the scenes after a game, as the show's stage plays it (pregame/stage.ts): where every man is, said as paths, plus what this… · Side, Now, PropAt, Props, Act, Path +5
@@ -1399,7 +1399,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1984) — · App
-- `MatchViewer.tsx` (2692) — · MatchViewer
+- `MatchViewer.tsx` (2693) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (36) —
 
@@ -1414,7 +1414,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `CollegeChip.tsx` (16) CollegeChip: a college player's class year on a list row ("So", with the full word on hover). · CollegeChip
 - `CommandPalette.tsx` (225) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
 - `Crest.tsx` (236) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, clubLogoUrl, CrestView, Crest, TeamColorsProvider, useClubColors +5
-- `CupNightHost.tsx` (40) The night the Cup was won, or lost in the final, for a GM who did not see it at the end of a watched 3D game: he simulated it, watched it in 2D, or… · CupNightHost
+- `CupNightHost.tsx` (44) The night the Cup was won, or lost in the final, for a GM who did not see it at the end of a watched 3D game: he simulated it, watched it in 2D, or… · CupNightHost
 - `Dropdown.tsx` (232) — · Dropdown
 - `FaceClubs.tsx` (112) FaceClubs — which club each portrait belongs to today, so any portrait on any screen wears the player's current club's sweater without the screen… · FaceClubsProvider, Sweater, sweaterOf, useSweater, useFaceSweater, usePortrait +1
 - `FlagIcon.tsx` (129) — · FlagIcon
@@ -1500,13 +1500,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `AllCareers.tsx` (111) All Careers (docs/CARD-PACKS.md): every card pulled in any career on this machine, whether its save still exists or not. · AllCareers
 - `CardBinder.tsx` (344) The binder (docs/CARD-PACKS.md): sealed packs waiting on top, then every card by season, tier and club with the GM's own front page above them, the… · Sort, SORTS, TIERS, FINISHES, PAGE, hasFinish +5
 - `CardFinish.tsx` (32) The layers of a printed finish (finish.css). · FinishLayers
-- `CardPortrait.tsx` (99) The portrait slot on a card (docs/CARD-PACKS.md). · CardPortrait
+- `CardPortrait.tsx` (107) The portrait slot on a card (docs/CARD-PACKS.md). · CardPortrait
 - `CardSets.tsx` (51) The curated sets in the binder (docs/CARD-PACKS.md): an album page per set with a pocket for every man. · SetPages
+- `DrawnLegend.tsx` (258) A legend with no photo, drawn in shadow and lit from behind in his club's colours (docs/CARD-PACKS.md): bareheaded in a lace-up sweater, a goalie in… · DrawnLegend
 - `DrawnPlayer.tsx` (100) A player with no photo: a shoulders-up drawing in shadow, lit from behind in his club's colours (docs/CARD-PACKS.md). · PortraitProps, DrawnPlayer
-- `GameCard.tsx` (277) One card, front and back (docs/CARD-PACKS.md). · inkVars, TIER_GLOW, glowOf, fmtValue, useTilt, lineOf +2
+- `GameCard.tsx` (311) One card, front and back (docs/CARD-PACKS.md). · inkVars, TIER_GLOW, glowOf, fmtValue, useTilt, lineOf +2
 - `PackOpening.tsx` (415) Opening a pack (docs/CARD-PACKS.md): the sealed wrapper on a dark sheet of ice. · useCardUi, PackOpeningHost
 - `PackWrapper.tsx` (74) The sealed pack (docs/CARD-PACKS.md): a crimped foil pouch. · PackWrapper
-- `cardFit.ts` (23) Fits a surname to the blue line of a card, whatever its length (docs/CARD-PACKS.md). · NAME_ROOM, NAME_FULL, nameSize
+- `cardFit.ts` (34) Fits a surname to its place on a card, whatever its length (docs/CARD-PACKS.md). · NamePlace, LINE, PLATE, nameSize
 - `finishArt.ts` (192) Textures for the printed finishes (docs/CARD-PACKS.md), drawn once on a canvas the first time a card needs them and handed to finish.css as CSS… · SHARD_GROUPS, ensureFoil, ensureArt
 
 ## src/renderer/components/editor

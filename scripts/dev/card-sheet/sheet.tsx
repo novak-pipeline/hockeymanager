@@ -40,6 +40,22 @@ const sets: Record<string, () => JSX.Element[]> = {
   finishes: () => kinds.map((f, i) => <GameCard key={f} live card={card({ ...fin(f), faceId: FACES[i]!, name: ['Sid Crosling', 'Cole McDay', 'Dav Pastor', 'Nate McKin'][i]! }, i)} width={W} />),
   drawn: () => kinds.map((f, i) => <GameCard key={f} card={card({ ...fin(f), pos: i === 1 ? 'G' : 'C' }, i + 1)} width={W} />),
   plain: () => [0, 1, 2, 3].map((t) => <GameCard key={t} card={card({ ...tier(t as 0), faceId: FACES[t]! }, t)} width={W} />),
+  // six cards of a season and three legends, side by side as in the binder; ?faces=1 gives them the first men of the face pack in use
+  mixed: () => {
+    const face = (id: string): Partial<CardView> => (q.has('faces') ? { faceId: id } : {})
+    const old = (name: string, years: string, club: number, num: number, o: Partial<CardView>, l: Partial<NonNullable<CardView['legend']>>): JSX.Element => <GameCard key={name} card={card({ ...lg, name, seasonLabel: years, number: num, age: undefined as never, ...o, legend: { ...lg.legend!, years, rafters: num, ...l } }, club)} width={W} />
+    return [
+      <GameCard key="1" card={card({ name: 'Anders Lindqvist', number: 14, age: 28, ...tier(0), ...face('dhm-0009') }, 0)} width={W} />,
+      <GameCard key="2" card={card({ ...rc, name: 'Mattias Ek', number: 86, age: 20, ...tier(1), print: 'rookie', ...face('dhm-0001') }, 4)} width={W} />,
+      <GameCard key="3" card={card({ name: 'Teddy Marchetti-Vaughn', number: 27, age: 28, pos: 'LW', ...tier(2), ...face('dhm-0044') }, 1)} width={W} />,
+      old('Pavel Reilly', '1994–2011', 2, 19, face('dhm-0005'), { hall: 2014 }),
+      <GameCard key="4" card={card({ name: 'Olli Vanhala', number: 31, age: 36, pos: 'G', ...tier(3), ...face('dhm-0023') }, 3)} width={W} />,
+      <GameCard key="5" card={card({ name: 'Cole Haverstock', number: 9, age: 28, pos: 'D', ...tier(2), ...fin('prism'), ...face('dhm-0014') }, 0)} width={W} />,
+      old('Bartholomew Featherstonehaugh', '1971–1988', 1, 7, { pos: 'D', ...face('dhm-0066') }, { inHall: false, hall: undefined as never }),
+      <GameCard key="6" card={card({ name: 'Jonas Berg', number: 61, age: 28, pos: 'RW', ...tier(1), ...fin('gold'), ...face('dhm-0072') }, 2)} width={W} />,
+      old('Torsten Vale', '1982–1999', 0, 1, { pos: 'G', ...fin('gold'), print: 'auto', printLabel: 'Signed' }, { hall: 2003 }),
+    ]
+  },
   prints: () => [<GameCard key="a" card={card({ ...rc, ...tier(0), print: 'draft', printLabel: 'Draft day' })} width={W} />, <GameCard key="b" card={card({ ...tier(1), print: 'playoff', printLabel: 'Playoffs' }, 1)} width={W} />, <GameCard key="c" card={card({ ...tier(2), print: 'foil', printLabel: 'Award foil' }, 2)} width={W} />, <GameCard key="d" card={card({ ...rc, ...tier(3), ...fin('prism'), print: 'playoff', printLabel: 'Playoffs' }, 3)} width={W} />],
   names: () => ['Bo Li', 'Marek Dvorak-Hill', 'Sebastian Vatanen-Kowalczyk', 'Konstantin Aleksandrovich-Petrov'].map((name, i) => <GameCard key={name} card={card({ name, ...tier(i as 0), team: i > 1 ? 'Saskatchewan Wheat Barons' : 'Iron City' }, i)} width={W} />),
   rookie: () => [<GameCard key="a" card={card({ ...rc, faceId: FACES[1]!, ...tier(1) })} width={W} />, <GameCard key="b" back card={card({ ...rc, ...tier(1) })} width={W} />, <GameCard key="c" live card={card({ ...rc, ...fin('holo'), ...tier(1) }, 1)} width={W} />, <GameCard key="d" card={card({ ...rc, print: 'draft', printLabel: 'Draft day', note: '2027 draft, round 1, 4th overall by the Harbour Kings.', rookieLine: undefined as never, lines: [{ label: '2026–27', league: 'Ontario Hockey League', gp: 60, g: 41, a: 50 }], ...tier(0) }, 2)} width={W} back />],

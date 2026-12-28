@@ -82,15 +82,16 @@ Bronze. Never upgraded, and the same on every reload (seed = career seed + pack 
 Any finish: 1 card in 16, so about one pack in 4. The goal that wins your Cup is always a one of one; that one is
 earned, not rolled. Book value: ×2, ×3.5, ×6, ×10.
 
-**The front.** Every card has the first front (15 December): white board, club ice in the window, the blue line with the
+**The front.** Every card but a legend has the first front (15 December): white board, club ice in the window, the blue line with the
 name, a puck with his position. Max liked it more than the frames of round two, so there is one front and what differs
-is printed on it (28 December):
+is printed on it. A legend keeps the vintage one, also Max's choice (28 December):
 
 - The metal edge and the word at the foot are the tier. Only a one of one breaks that: black board, red edge.
 - A finish fills the window behind the man and shows faintly through the board. Its number stands at the foot.
 - Chips in the top corner say what kind of card it is: red for a rookie (`RC` when there are others beside it), blue for
-  the playoffs, gold for an award, dark for a legend or a signed card, and the finish in its own colours.
-- A legend is on cream stock, with the Hall and a retired number under his club.
+  the playoffs, gold for an award, dark for a signed card, and the finish in its own colours.
+- A legend (`LegendFront`) is brown old stock with an arched window, the man in sepia, a seal for the Hall and a retired
+  number at the foot. A finish shows on its edge and, softly, behind him.
 - The rainbow of a Diamond, an award and a signed card is in the window, behind the man, never across his face.
 - A surname is sized to the line by its measured width (`cardFit.ts`).
 
@@ -164,7 +165,8 @@ A portrait is painted at the size the card needs (192 to 768 px wide, so a 1,000
 of the club on the card. A studio photo on a plain backdrop is cut off it first (`cutBackdrop`, `src/render2d/faces/backdrop.ts`):
 the backdrop is read off the edges and followed inward, so the ice, the number and the foil stay visible behind him.
 There is always a little air over his hair. A cut-out picture (mod facepacks) stands in the window as it is; a photo with
-a real background fills it. A player with no photo is a drawn figure in shadow in his club's colours (`DrawnPlayer.tsx`).
+a real background fills it. A player with no photo is a drawn figure in shadow in his club's colours (`DrawnPlayer.tsx`),
+a legend one from before helmets (`DrawnLegend.tsx`).
 The scouting line on the back is the club's own read (1–20 as the profile shows it, fog of war included): his
 best traits at 15 or more and the hole in his game at 7 or less, else his role.
 
@@ -211,7 +213,7 @@ the awards are in and every 28 days of the season.
 | Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `chaseCardSet`, `setCardShowcase`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
 | Card and cover / wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` / `PackWrapper.tsx`, `wrapper.css` |
 | Finishes | `CardFinish.tsx` (layers), `finish.css` (light and looks), `finishArt.ts` (textures) |
-| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` |
+| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` or `DrawnLegend.tsx` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
 | Binder | `CardBinder.tsx`, `CardSets.tsx` (album pages), `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
 | Sound | `src/renderer/lib/cardSounds.ts`: the pack's own tear, flip and reveal, crowd and horn for the big ones, at the match volume settings (docs/SOUNDS.md) |
