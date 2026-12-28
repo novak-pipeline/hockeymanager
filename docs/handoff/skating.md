@@ -578,4 +578,8 @@ Trunk lurches: the same or a touch fewer in all four windows. The feet are 17 je
 
 **Wingers after a draw** (d6c7ce4d): the set held a wing on a fixed spot and changed sides as he crossed the dot's line: 12, 27, 10 ft/s in three pictures against the engine's 10 (seed 607 p33, 351.17). Counted from where he left it now (`wingFrom`). Found with `parts.mjs` in `build/next-level/2` (what each part adds to a man's place).
 
-**NEXT STEP:** the film, on the card: `film20.sh` (p3, p23 seed 608, p35 seed 605, the hitter p20 seed 610 who went 27, 1, 34 ft/s through his check and goes 27, 22, 21 now), old tree on port 5203, this one on 5202. Then remove the worktree `build/next-level/2/old-1c71`.
+**Filmed (28 December, `build/next-level/2/film/s20`), before beside now, looked at picture by picture; not played.** The check (p20 seed 610): clearly better, also from the game camera: he no longer halts dead and shoots off. p3: a little better, the slide back along the boards nearly gone, but he still stops, starts and stops again (9, 0.7, 4.9, 1.1, 9 ft/s): the engine's own order. p36 seed 605: a little better (13, 5, 10 ft/s, now 12.5, 6.5, 10). p23 seed 608 and p35 seed 605: the same; their dips are the engine's (22 to 12, 25 to 16), and "gone" in the dip count only meant just under its threshold. The newest foot jerk (p18 seed 604, 220.17): not to be seen in either view.
+
+**The lurch of a carrier is NOT gone at the game camera.** What is left waits for the turn cost in the engine.
+
+**NEXT STEP:** the same films again (`film20.sh`, `film20b.sh`) once the turn cost is in. Keep the worktree `build/next-level/2/old-1c71` until then.
