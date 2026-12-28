@@ -156,7 +156,7 @@ import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
 import { headStart, loadManFace, putFace, type ManFace } from './manFace'
 import { putLook } from './manHair'
-import { hairOf } from './cup/heads'
+import { hairOf, Heads } from './cup/heads'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
@@ -5090,6 +5090,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   destroy(): void {
     this.renderer.setAnimationLoop(null)
+    this.warmHeads?.end()
     this.batch.dispose()
     this.hatRain.dispose()
     this.hitPhys?.dispose()
@@ -5283,6 +5284,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private preLight: LightShow | null = null
   /** The scenes after a game (cup/): the men without sticks and gloves, the Cup. */
   private afterMen: AfterMen | null = null
+  /** The heads the driver was asked about, kept so their programs stay. */
+  private warmHeads: Heads | null = null
+  /** For a game that ends a series: the hair, caps and teeth of its scenes are made ready while it loads. Left to the first picture without a helmet, that one stood still for a second. */
+  warmAfterShow(): void {
+    const rig = this.allPoses().find((p) => !p.official && !p.rig.goalie)?.rig
+    if (!rig || this.warmHeads) return
+    this.warmHeads = new Heads([0, 0, 0])
+    this.warmHeads.warm(rig, (parts) => {
+      const list = { traverse: (f: (o: THREE.Object3D) => void) => parts.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene
+      this.renderer.setRenderTarget(this.composer.readBuffer)
+      void this.renderer.compileAsync(list, this.camera, this.scene).catch(() => { /* made when first drawn */ })
+      this.renderer.setRenderTarget(null)
+    })
+  }
   /**
    * The handshake line, the Cup: a show that runs when the game is over, from this moment on. The clock stays at the end for everybody
    * else; when `afterShowOver` says so the last picture stays up.

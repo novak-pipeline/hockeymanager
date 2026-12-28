@@ -845,6 +845,7 @@ export function MatchViewer(props: {
         if (r instanceof Rink3dRenderer) {
           renderer3dRef.current = r
           r.setEventStream(game.stream)
+          if (game.after) r.warmAfterShow()
           const probe = probeRef.current
           if (probe) {
             probe.geometry = r.probeGeometry()

@@ -262,6 +262,14 @@ export class Heads {
     this.worn.delete(rig)
   }
 
+  /** Everything a head can wear on `rig` for the length of `ask` (which asks the driver for its programs), then as he was. */
+  warm(rig: AthleteRig, ask: (parts: THREE.Object3D[]) => void): void {
+    this.wear(rig, 'warm', { helmet: 'cap', smile: 2 })
+    const parts = this.worn.get(rig)?.parts
+    if (parts) ask(parts)
+    this.off(rig)
+  }
+
   /** Every man has the head he plays with again (before his gloves go back on). */
   end(): void {
     for (const rig of [...this.worn.keys()]) this.off(rig)

@@ -349,6 +349,7 @@ if (q.has('after')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const d = { home: dressed(home), away: dressed(away) }
   const show = r.planAfterShow({ dressed: d, winner: (q.get('won') ?? 'home') as 'home', captains: { home: d.home[1]!, away: d.away[0]! }, seed: Number(q.get('show') ?? seed), colours: { home: [colors.home, 0xffffff], away: [colors.away, 0xffffff] }, ...(q.get('after') !== 'series' ? { cup: { ours: q.get('after') as 'won', lap: (q.get('won') === 'away' ? d.away : d.home).slice(4, 8), mvp: q.get('mvp') === 'g' ? { id: r.goalieIds()[q.get('won') === 'away' ? 'away' : 'home'], side: (q.get('won') ?? 'home') as 'home' } : { id: (q.get('won') === 'away' ? d.away : d.home)[2]!, side: (q.get('won') ?? 'home') as 'home' } } } : {}) })
+  if (q.get('warm') !== '0') r.warmAfterShow()
   Object.assign(window, { __show: show, __pregame: () => r.startAfterShow(show!) })
 }
 // ?pace=1: true real-time speed at 1x (the default is the renderer's own watch pace, 0.8)
