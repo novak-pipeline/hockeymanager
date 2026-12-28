@@ -133,6 +133,31 @@ def hair_colour(img, L, k, thin):
     g = hair @ [.2126, .7152, .0722]; return np.clip(np.median(hair[g <= np.percentile(g, 18 if thin else 60)], 0) * min(k, 1.2), .006, .4)
 
 
+LINE_X = np.linspace(-.2, .2, 9)  # src/render3d/manHair.ts
+
+
+def cut(hair):
+    """Which of the game's six cuts his hair is (src/render3d/manHair.ts HAIR_KINDS), from the words he was made from."""
+    has = lambda *w: any(q in hair for q in w)
+    return ("shaved" if has("shaved", "bald head") else "buzz" if has("buzz", "very short", "crew", "brush cut", "cornrow") else "long" if has("shoulder", "mullet", "locs") else "curly" if has("curl", "afro", "twists")
+            else "medium" if has("medium", "shaggy", "swept", "slicked") else "short")
+
+
+def hairline(head, places, img, skin_at, hair):
+    """How high his skin goes over the brow, at nine places across it (rest pose, ft): read from his picture through the places of the head's corners in it."""
+    n = 240; F = head.F[head.skin[head.F[:, 0]]]; xy = lambda p: np.stack([(p[:, 0] + .24) / .48 * n, (6.22 - p[:, 1]) / .48 * n, p[:, 2]], 1); T = xy(head.P)[F]; I, B, _ = raster(T, n, n); on = I >= 0
+    px = (places[F][np.maximum(I, 0)] * B[..., None]).sum(2).astype("f4"); got = cv2.remap(cv2.GaussianBlur(lin(img[..., ::-1] / 255.).astype("f4"), (0, 0), img.shape[0] / 400), px[..., 0], px[..., 1], cv2.INTER_LINEAR)
+    # from his forehead's colour to his hair's: how far along is each place?
+    a, b = np.log(np.maximum(skin_at, 1e-3)), np.log(np.maximum(hair, 1e-3)); d = b - a; t = ((np.log(np.maximum(got, 1e-3)) - a) @ d) / max(d @ d, 1e-3); out = []
+    for x in LINE_X:
+        c = int((x + .24) / .48 * n); k = slice(max(c - 5, 0), c + 6); col = np.where(on[:, k], t[:, k], np.nan); col = np.array([np.nanmedian(r) if np.isfinite(r).any() else 1. for r in col]); y = 5.88
+        for j in range(int((6.22 - 5.90) / .48 * n), 0, -1):
+            y = 6.22 - j * .48 / n
+            if col[max(j - 4, 0):j + 1].min() > .45: break
+        out.append(y)
+    out = np.array(out); return np.convolve(np.r_[out[0], out, out[-1]], [.2, .6, .2], "valid").clip(5.93, 6.17)
+
+
 def harmonics(n):
     x, y, z = n[..., 0], n[..., 1], n[..., 2]; return np.stack([np.ones_like(x), x, y, z, x * y, y * z, x * z, x * x - y * y, 3 * z * z - 1], -1)
 
@@ -210,7 +235,7 @@ def main():
             fuzz, hair = man["fuzz"]["28"], man["hair"]["28"]; thick = .034 if "full" in fuzz or "playoff" in fuzz else .014 if "beard" in fuzz or "goatee" in fuzz else 0
             rgb, alpha, skin, more, k = colour(head, P, img, back, L, float(s @ [.2126, .7152, .0722]), "clean" in fuzz); P = beard(head, P, rgb, alpha, skin, thick)
             long = 0 if "shaved" in hair or "bald" in hair else .15 if "buzz" in hair else .35 if "fade" in hair or "crew" in hair else 1.15 if "medium" in hair or "curly" in hair else .7
-            more |= {"hair": {"colour": hair_colour(img, L, k, "reced" in hair).round(4).tolist(), "long": long, "back": .8 if "reced" in hair else .25}}; info |= more | {"tone": tone, "skin": skin.round(4).tolist(), "iris": iris(img, L).round(4).tolist()}
+            more |= {"hair": {"colour": hair_colour(img, L, k, "reced" in hair).round(4).tolist(), "long": long, "back": .8 if "reced" in hair else .25, "kind": cut(hair)}}; info |= more | {"tone": tone, "skin": skin.round(4).tolist(), "iris": iris(img, L).round(4).tolist()}
             cv2.imwrite(f"{out}/{w}.head.png", (np.concatenate([srgb(np.clip(rgb[..., ::-1], 0, 1)), alpha[..., None]], 2) * 255).round().astype("u1"))
         # the head's own fine normals, turned as far as the surface under them has turned
         n0, n1 = head.N, head.normals(P); info["moved"] = float(np.linalg.norm(P - head.P, axis=1).max())

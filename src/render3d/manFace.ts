@@ -4,10 +4,13 @@
  * head's corners only), the colouring over the front of the face, his skin on the rest, his eyes drawn in his own colour.
  */
 import * as THREE from 'three'
+import type { HairKind } from './manHair'
 
 /** The head is the first of the gear's corners, in the skater's and the goalie's lists alike. */
 export const FACE_CORNERS = 6279
-const ROW = 128
+/** How many places a row of its shape picture has. */
+export const FACE_ROW = 128
+const ROW = FACE_ROW
 /** The part of the head's unwrap his picture covers (u0, v0, u1, v1; v down): fit.py RECT. */
 export const FACE_RECT = [0.32, 0.4, 0.68, 0.78] as const
 /** The bought head's own skin as painted, linear: divided out, so what is left is its grain. */
@@ -15,7 +18,7 @@ const PLAIN = [0.71, 0.312, 0.206] as const
 
 export interface FaceInfo { /** His skin tone's number (domain/skinTone.ts), as read off his portrait. */ tone?: number; skin: [number, number, number]; iris: [number, number, number]; hair?: FaceHair }
 /** How his hair grows when his helmet is off: colour (linear), how far it stands off on the crown (1 = usual, 0 = shaved), how far his hairline has gone back (0 to 1). */
-export interface FaceHair { colour: [number, number, number]; long: number; back: number }
+export interface FaceHair { colour: [number, number, number]; long: number; back: number; /** Which cut it is, and his hairline over the brow (manHair.ts). */ kind?: HairKind; line?: number[] }
 export interface ManFace extends FaceInfo { shape: THREE.DataTexture; picture: THREE.Texture }
 
 export interface FaceUniforms { uMan: { value: number }; uManFrom: { value: number }; tManShape: { value: THREE.Texture }; tManFace: { value: THREE.Texture }; uManSkin: { value: THREE.Vector3 }; uManIris: { value: THREE.Vector3 }; uManHair: { value: THREE.Vector3 }; uManGrow: { value: THREE.Vector2 } }
@@ -88,6 +91,7 @@ export function loadManFace(base: string): Promise<ManFace | null> {
 export function putFace(gear: THREE.Material | undefined, face: ManFace | null): void {
   const u = gear?.userData.face as FaceUniforms | undefined
   if (!u) return
+  gear!.userData.man = face
   const b = blank()
   u.uMan.value = face ? 1 : 0
   u.tManShape.value = face?.shape ?? b.shape
@@ -99,9 +103,10 @@ export function putFace(gear: THREE.Material | undefined, face: ManFace | null):
 }
 
 export const FACE_VERT = {
-  pars: 'uniform float uMan; uniform int uManFrom; uniform highp sampler2D tManShape;',
+  // (a mesh cut from this one, cup/heads.ts, says itself which corner each point was; on the whole man the attribute is absent and reads 0)
+  pars: 'attribute float manCorner; uniform float uMan; uniform int uManFrom; uniform highp sampler2D tManShape;',
   normal: `
-  int manAt = gl_VertexID - uManFrom;
+  int manAt = (manCorner > 0.5 ? int(manCorner + 0.5) - 1 : gl_VertexID) - uManFrom;
   bool manOn = uMan > 0.5 && manAt >= 0 && manAt < ${FACE_CORNERS};
   if (manOn) objectNormal = normalize(objectNormal + texelFetch(tManShape, ivec2((manAt * 2 + 1) % ${ROW}, (manAt * 2 + 1) / ${ROW}), 0).xyz);`,
   move: `

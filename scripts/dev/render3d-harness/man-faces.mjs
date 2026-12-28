@@ -1,6 +1,6 @@
 // Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py). Silent.
 //   R3D_PORT=5193 node scripts/dev/render3d-harness/man-faces.mjs <outDir> <headsDir> <who,who,...> [--shots=front,quarter,side,bare,barequarter,play,wide] [--px=900] [--turn=24 (frames of a lamp going round each)] [--style=arenaLights] [--plain=1 (faces off)]
-// Writes <who>-<shot>.png. `bare` = without helmet and visor (the hair of classic/oldGear.ts); `play` = as the close camera has him; `wide` = from where the broadcast camera stands.
+// Writes <who>-<shot>.png. `bare` = without helmet and visor (the head and hair the Cup scenes give him, cup/heads.ts); `play` = as the close camera has him; `wide` = from where the broadcast camera stands.
 // `mask` = the goalie's own rig in his mask; `celly` = after a goal, without helmet (goes last: it moves the game on). --turn writes <who>-turn-NN.jpg.
 import { createRequire } from 'node:module'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -27,7 +27,9 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
   R.seekFraction(at)
   for (let i = 0; i < 120; i++) { c += 1000 / 60; R.animLoop(c) }
   R.ownerAtlasUp?.flush(); if (R.lensPass) R.lensPass.enabled = false
-  const { bareHeaded, bareSkull, growHair } = await import(src + '/classic/oldGear.ts')
+  const { Heads } = await import(src + '/cup/heads.ts')
+  let heads = new Heads([0x111111])
+  const bare = (r, w, on) => { heads.end(); heads = new Heads([0x111111]); heads.wear(r, w, { helmet: on ? 'off' : 'on', smile: 0 }) }
   const cam = R.camera, V3 = cam.position.constructor, up = new V3(0, 1, 0)
   const men = R.homePoses.filter((q) => q.rig.visible && !q.rig.goalie), home = men[1]
   const { loadManFace, putFace } = await import(src + '/manFace.ts')
@@ -36,10 +38,8 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
   const ahead = () => new V3(0, 0, 1).transformDirection(B.head.matrixWorld)
   { const f = ahead(), y = Math.atan2(f.x, f.z) - a0; R.turnBone(B.neck, up, -Math.atan2(Math.sin(y), Math.cos(y)) * 0.45); R.turnBone(B.head, up, -Math.atan2(Math.sin(y), Math.cos(y)) * 0.55); R.scene.updateMatrixWorld(true)
     const g = ahead(), across = new V3().crossVectors(up, new V3(g.x, 0, g.z)).normalize(), p0 = Math.asin(Math.max(-1, Math.min(1, g.y))); R.turnBone(B.neck, across, p0 * 0.45); R.turnBone(B.head, across, p0 * 0.55); R.scene.updateMatrixWorld(true) }
-  const helmeted = rig.mesh.geometry.getAttribute('position'), bare = bareHeaded(R.owner.fresh.template), skull = bareSkull(bare)
-  const haired = R.wearerGear('home', false, null, R.owner.fresh.whole); growHair(haired, skull)
   const tv = cam.position.clone(), tvFov = cam.fov, keeper = R.allPoses().filter((q) => q.rig.goalie && q.rig.visible && q.playerId)[0]
-  const looks = { front: [8, 3.6, 0.1], quarter: [42, 3.6, 0.1], side: [88, 3.6, 0.1], bare: [8, 3.6, 0.1], barequarter: [42, 3.6, 0.1], bareside: [88, 3.6, 0.1], play: [28, 9, 0.6], line: [14, 5.2, 0.1], wide: null, mask: [14, 4.2, 0.1] }
+  const looks = { front: [8, 3.6, 0.1], quarter: [42, 3.6, 0.1], side: [88, 3.6, 0.1], back: [135, 3.6, 0.1], bareback: [135, 3.6, 0.1], bare: [8, 3.6, 0.1], barequarter: [42, 3.6, 0.1], bareside: [88, 3.6, 0.1], play: [28, 9, 0.6], line: [14, 5.2, 0.1], wide: null, mask: [14, 4.2, 0.1] }
   for (const [k, w] of who.entries()) {
     const face = plain ? null : await loadManFace(`${base}/${w}`), tone = face?.tone ?? 2
     for (const s of shots) {
@@ -51,9 +51,8 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
         g.setSkinTone(tone); cam.position.set(t.x + Math.sin(a) * d, t.y + 0.1, t.z + Math.cos(a) * d); cam.fov = 26; cam.lookAt(t.x, t.y + 0.12, t.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); R.scene.updateMatrixWorld(true)
         draw(1 / 60); draw(1 / 60); await window.keep(`${w}-mask`, R.renderer.domElement.toDataURL('image/png')); continue
       }
-      const no = s.startsWith('bare') || s === 'line', m = no ? haired : gear
-      rig.mesh.material[1] = m; rig.setSkinTone(tone); putFace(m, face)
-      rig.mesh.geometry.setAttribute('position', no ? bare.position : helmeted)
+      const no = s.startsWith('bare') || s === 'line'
+      rig.setSkinTone(tone); putFace(gear, face); bare(rig, w, no)
       const t = B.head.getWorldPosition(new V3())
       if (s === 'wide') { cam.position.copy(tv); cam.fov = tvFov } else { const [az, d, h] = looks[s], a = a0 + az * Math.PI / 180; cam.position.set(t.x + Math.sin(a) * d, t.y + h, t.z + Math.cos(a) * d); cam.fov = 26 }
       cam.lookAt(t.x, t.y + 0.12, t.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); R.scene.updateMatrixWorld(true)
@@ -65,7 +64,7 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
       const t = B.head.getWorldPosition(new V3()), a = a0 + 14 * Math.PI / 180, lamp = new R.keyLight.constructor(0xffffff, 3.2), lights = [], env = R.scene.environmentIntensity
       R.scene.traverse((o) => { if (o.isLight) lights.push([o, o.intensity]) }); R.scene.add(lamp, lamp.target); lamp.target.position.copy(t)
       for (const [l, i] of lights) l.intensity = i * 0.3
-      R.scene.environmentIntensity = env * 0.45; rig.mesh.material[1] = haired; rig.setSkinTone(tone); putFace(haired, face); rig.mesh.geometry.setAttribute('position', bare.position)
+      R.scene.environmentIntensity = env * 0.45; rig.setSkinTone(tone); putFace(gear, face); bare(rig, w, true)
       cam.position.set(t.x + Math.sin(a) * 3.6, t.y + 0.1, t.z + Math.cos(a) * 3.6); cam.fov = 26; cam.lookAt(t.x, t.y + 0.12, t.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
       for (let i = 0; i < turn; i++) {
         const q = a + (i / turn) * Math.PI * 2; lamp.position.set(t.x + Math.sin(q) * 8, t.y + 2.5, t.z + Math.cos(q) * 8); R.scene.updateMatrixWorld(true)
@@ -103,11 +102,10 @@ await p.evaluate(async ({ src, who, base, shots, at, plain, turn }) => {
   for (let i = 0; i < 200 && R.goalSeq && R.gather; i++) { step(); if (i % 6) continue; const q = best(); if (q && (!pick || q.score > pick.score)) pick = q }
   R.seekFraction(Math.max(0, gt - 2) / window.__duration); R.play()
   for (let i = 0; i < 900 && !(R.goalSeq && R.gather && R.goalSeq.t >= pick.t - 1e-3); i++) step()
-  const man = ice(), g = man.rig, dress = R.wearerGear(man.team, false, null, R.owner.fresh.whole); growHair(dress, skull)
+  const man = ice(), g = man.rig, dress = g.mesh.material[1]
   if (R.lensPass) R.lensPass.enabled = false
-  g.mesh.material = [...g.mesh.material]; g.mesh.material[1] = dress; g.mesh.geometry.setAttribute('position', bare.position)
   const t = g.bones.head.getWorldPosition(new V3()), a = best().a
   cam.position.set(t.x + Math.sin(a) * 7.5, t.y + 0.2, t.z + Math.cos(a) * 7.5); cam.fov = 30; cam.lookAt(t.x, t.y - 0.35, t.z); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
-  for (const w of who) { const face = plain ? null : await loadManFace(`${base}/${w}`); g.setSkinTone(face?.tone ?? 2); putFace(dress, face); R.scene.updateMatrixWorld(true); draw(1 / 60); draw(1 / 60); await window.keep(`${w}-celly`, R.renderer.domElement.toDataURL('image/png')) }
+  for (const w of who) { const face = plain ? null : await loadManFace(`${base}/${w}`); g.setSkinTone(face?.tone ?? 2); putFace(dress, face); bare(g, w, true); R.scene.updateMatrixWorld(true); draw(1 / 60); draw(1 / 60); await window.keep(`${w}-celly`, R.renderer.domElement.toDataURL('image/png')) }
 }, { src: '/@fs/' + resolve('src/render3d').replace(/\\/g, '/'), who, base, shots, at: Number(opt('at', 0.2)), plain: !!opt('plain', ''), turn: Number(opt('turn', 0)) })
 await b.close()

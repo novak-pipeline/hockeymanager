@@ -7,6 +7,8 @@ import * as THREE from 'three'
 import { BONE_NAMES, type AthleteRig } from '../athlete'
 import type { DetailLevels } from '../detail'
 import { SKIN_TONES } from '../../domain/skinTone'
+import { cutHair, HAIR_KINDS, hairCloth, hairGeometry, hairLike, PLAIN_LINE, type HairKind, type HairSkin, type HairUniforms } from '../manHair'
+import type { FaceUniforms, ManFace } from '../manFace'
 import { ease, own } from './man'
 
 export interface HeadLook { helmet: 'on' | 'off' | 'cap'; /** 0 as he plays, 1 a smile, 2 a wide one with teeth in it. */ smile: 0 | 1 | 2 }
@@ -16,8 +18,7 @@ type Named = { follow?: { names: string[] } }
 /** Groups of his mesh (athlete.ts ownerGeometry). */
 const GEAR = 1, VISOR = 2
 /** Where his lips meet, how wide his mouth is, and the lower edge of a cap (rest pose, ft). */
-const LIPS_Y = 5.5685, MOUTH = 0.105, CAP_Y = 5.93
-const SHELLS = 9, BEARD = 4
+const LIPS_Y = 5.5685, MOUTH = 0.105, CAP_Y = 5.93, RIM_Y = 5.72
 
 const gauss = (d: number, w: number): number => Math.exp(-(d * d) / (w * w))
 /** Where a point of his face goes when he smiles: the corners up and out, the cheeks with them, and (wide) the jaw down. */
@@ -79,7 +80,7 @@ function without(src: THREE.BufferGeometry, names: readonly string[], drop: Drop
 }
 
 interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
-interface Skin { pos: Float32Array; nor: Float32Array; uv: Float32Array; bone: Uint16Array; weight: Float32Array; tris: Uint32Array }
+interface Skin extends HairSkin { uv: Float32Array }
 const shapes = new WeakMap<object, HeadShapes>()
 
 /** The skin of his head by itself: only the points it needs. */
@@ -90,7 +91,7 @@ function skinOf(src: THREE.BufferGeometry, names: readonly string[]): Skin {
     const t = [0, 1, 2].map((k) => src.index?.getX(i + k) ?? i + k)
     if (t.every(is.skin)) tris.push(...t.map(get))
   }
-  const n = from.length, A = (k: string): THREE.BufferAttribute => src.getAttribute(k) as THREE.BufferAttribute, s: Skin = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), uv: new Float32Array(n * 2), bone: new Uint16Array(n * 4), weight: new Float32Array(n * 4), tris: new Uint32Array(tris) }
+  const n = from.length, A = (k: string): THREE.BufferAttribute => src.getAttribute(k) as THREE.BufferAttribute, s: Skin = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), uv: new Float32Array(n * 2), bone: new Uint16Array(n * 4), weight: new Float32Array(n * 4), tris: new Uint32Array(tris), from: new Uint32Array(from) }
   from.forEach((i, k) => {
     for (let j = 0; j < 3; j++) { s.pos[k * 3 + j] = A('position').getComponent(i, j); s.nor[k * 3 + j] = A('normal').getComponent(i, j) }
     for (let j = 0; j < 2; j++) s.uv[k * 2 + j] = A('uv').getComponent(i, j)
@@ -99,13 +100,12 @@ function skinOf(src: THREE.BufferGeometry, names: readonly string[]): Skin {
   return s
 }
 
-function made(parts: { pos: ArrayLike<number>; nor: ArrayLike<number>; bone: ArrayLike<number>; weight: ArrayLike<number>; index: ArrayLike<number>; uv?: ArrayLike<number>; col?: ArrayLike<number>; shell?: ArrayLike<number> }): THREE.BufferGeometry {
+function made(parts: { pos: ArrayLike<number>; nor: ArrayLike<number>; bone: ArrayLike<number>; weight: ArrayLike<number>; index: ArrayLike<number>; uv?: ArrayLike<number>; col?: ArrayLike<number>}): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(), f = (k: string, a: ArrayLike<number>, n: number): void => { g.setAttribute(k, new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), n)) }
   f('position', parts.pos, 3); f('normal', parts.nor, 3)
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(parts.bone), 4)); f('skinWeight', parts.weight, 4)
   if (parts.uv) f('uv', parts.uv, 2)
   if (parts.col) f('color', parts.col, 3)
-  if (parts.shell) f('shell', parts.shell, 2)
   g.setIndex(new THREE.BufferAttribute(new Uint32Array(parts.index), 1))
   return g
 }
@@ -113,29 +113,10 @@ function made(parts: { pos: ArrayLike<number>; nor: ArrayLike<number>; bone: Arr
 function smileOf(s: Skin, much: 1 | 2): THREE.BufferGeometry {
   const pos = s.pos.slice(), p = new THREE.Vector3()
   for (let i = 0; i < pos.length; i += 3) smiling(p.fromArray(pos, i), much).toArray(pos, i)
-  return made({ pos, nor: s.nor, uv: s.uv, bone: s.bone, weight: s.weight, index: s.tris })
-}
-
-/** Hair and beard as thin layers over the skin, each let through where a hair stands (`shell`: how far out 0..1, 1 = a layer of the beard). */
-function hairOf(s: Skin): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], bone: number[] = [], weight: number[] = [], shell: number[] = [], index: number[] = []
-  const lay = (keep: (x: number, y: number, z: number) => boolean, layers: number, beard: 0 | 1): void => {
-    const tris: number[] = []
-    for (let i = 0; i < s.tris.length; i += 3) if ([0, 1, 2].some((k) => { const v = s.tris[i + k]! * 3; return keep(s.pos[v]!, s.pos[v + 1]!, s.pos[v + 2]!) })) tris.push(s.tris[i]!, s.tris[i + 1]!, s.tris[i + 2]!)
-    const used = [...new Set(tris)], to = new Map(used.map((v, i) => [v, i]))
-    for (let l = 0; l < layers; l++) {
-      const first = pos.length / 3
-      for (const v of used) {
-        for (let j = 0; j < 3; j++) { pos.push(s.pos[v * 3 + j]!); nor.push(s.nor[v * 3 + j]!) }
-        for (let j = 0; j < 4; j++) { bone.push(s.bone[v * 4 + j]!); weight.push(s.weight[v * 4 + j]!) }
-        shell.push(l / (layers - 1), beard)
-      }
-      for (const v of tris) index.push(first + to.get(v)!)
-    }
-  }
-  lay((_x, y, z) => y > 5.86 || (z < 0.09 && y > 5.44), SHELLS, 0)
-  lay((_x, y, z) => y < 5.82 && y > 5.34 && z > -0.1, BEARD, 1)
-  return made({ pos, nor, bone, weight, shell, index })
+  const g = made({ pos, nor: s.nor, uv: s.uv, bone: s.bone, weight: s.weight, index: s.tris })
+  // (his own face goes on this one too: which corner of him each point was, counted from one)
+  g.setAttribute('manCorner', new THREE.BufferAttribute(Float32Array.from(s.from, (i) => i + 1), 1))
+  return g
 }
 
 /** Upper teeth on their arch and the dark behind them. `gap`: one of them stayed on some ice. */
@@ -199,60 +180,12 @@ function capSheet(colours: readonly number[]): THREE.CanvasTexture {
 const star = (x: CanvasRenderingContext2D, cx: number, cy: number, r: number): void => { x.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, q = i % 2 ? r * 0.42 : r; x.lineTo(cx + Math.cos(a) * q, cy + Math.sin(a) * q) } x.closePath(); x.fill() }
 
 const HAIR = [0x1b120c, 0x2a1a10, 0x3b2616, 0x4d331d, 0x6b4a28, 0x8a683c, 0xa5814d, 0x7a3c1c] as const
-/** His hair: what colour, how long, how much of a beard the spring has left on him (0..1). Dark skin has dark hair. */
-export function hairFor(id: string, skin: number): { colour: number; long: number; beard: number } {
+/** His hair when no portrait says it: what colour, which cut, how much of it, how much of a beard the spring has left on him (0..1). Dark skin has dark hair. */
+export function hairFor(id: string, skin: number): { colour: number; kind: HairKind; long: number; beard: number } {
   const tone = SKIN_TONES.indexOf(skin as (typeof SKIN_TONES)[number]), n = tone >= 5 ? 1 : tone === 4 ? 3 : HAIR.length
-  return { colour: HAIR[Math.floor(own(id, 71) * n)]!, long: 0.022 + 0.045 * own(id, 72) ** 1.5, beard: own(id, 73) < 0.22 ? 0.12 : 0.45 + 0.55 * own(id, 74) }
-}
-
-function hairCloth(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, side: THREE.DoubleSide })
-  const u = { uHair: { value: new THREE.Color() }, uLong: { value: 0.04 }, uBeard: { value: 0.6 }, uTop: { value: 9 }, uCrown: { value: 1 } }
-  Object.assign(m.userData, u)
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 shell; uniform float uLong; varying vec3 vSkin; varying vec2 vShell;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-  { vSkin = position; vShell = shell;
-    float up = smoothstep(5.84, 6.06, position.y), len = shell.y > 0.5 ? 0.02 : uLong * mix(0.34, 1.0, up);
-    // (pressed flat by the helmet all night, and swept back)
-    transformed += normalize(normal) * (0.004 + len * shell.x * 0.72) + vec3(0.0, -0.18, -0.55) * len * shell.x * shell.x * (1.0 - shell.y);
-  }`)
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform vec3 uHair; uniform float uBeard; uniform float uTop; uniform float uCrown; varying vec3 vSkin; varying vec2 vShell;
-float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-float soft3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
-float hairHere(vec3 p) {
-  float a = abs(p.x), z = p.z;
-  // the hairline: over the brow, back at the temples, down before the ear, round it, down to the neck
-  float line = mix(6.035, 5.985, smoothstep(0.08, 0.2, a));
-  line = mix(line, 5.76, smoothstep(0.11, 0.0, z)); line = mix(line, 5.86, smoothstep(0.0, -0.03, z)); line = mix(line, 5.49, smoothstep(-0.11, -0.17, z));
-  float k = smoothstep(line - 0.02, line + 0.025, p.y + 0.02 * (soft3(p * 45.0) - 0.5));
-  return k * smoothstep(0.075, 0.1, length((vec3(a, p.y, z) - vec3(0.295, 5.735, -0.075)) * vec3(0.7, 1.0, 1.0)));
-}
-float beardHere(vec3 p) {
-  float a = abs(p.x), top = mix(5.53, 5.76, smoothstep(0.235, 0.03, p.z));
-  float jaw = smoothstep(top + 0.02, top - 0.025, p.y) * smoothstep(5.36, 5.42, p.y) * smoothstep(-0.05, 0.0, p.z);
-  float lip = smoothstep(5.585, 5.6, p.y) * smoothstep(5.65, 5.63, p.y) * smoothstep(0.125, 0.1, a) * smoothstep(0.23, 0.27, p.z);
-  float side = smoothstep(0.095, 0.125, a) * smoothstep(0.17, 0.14, a) * smoothstep(5.62, 5.58, p.y) * smoothstep(0.18, 0.22, p.z);
-  return max(jaw, max(lip, side)) * smoothstep(0.85, 1.15, length(vec2(a / 0.112, (p.y - 5.566) / 0.032)));
-}`).replace('#include <color_fragment>', `#include <color_fragment>
-  { bool beard = vShell.y > 0.5;
-    if (vSkin.y > uTop && !beard) discard;
-    float here = beard ? beardHere(vSkin) * uBeard : hairHere(vSkin) * uCrown;
-    // (one cell, one hair: drawn out along the way it lies; clumps where it is wet)
-    vec3 q = beard ? vSkin * vec3(330.0, 210.0, 330.0) : vSkin * vec3(190.0, 95.0, 60.0);
-    float far_ = smoothstep(0.35, 1.3, max(length(dFdx(q)), length(dFdy(q)))), one = mix(hash3(floor(q)), 0.5, 0.7 * far_), clump = soft3(beard ? vSkin * 40.0 : vSkin * vec3(60.0, 26.0, 16.0));
-    float want = 1.0 - here * (beard ? 0.96 - 0.55 * vShell.x : 1.06 - 0.8 * vShell.x * vShell.x - 0.35 * vShell.x * (1.0 - clump));
-    if (here < 0.03 || one < want) discard;
-    diffuseColor.rgb = uHair * (0.42 + 0.75 * vShell.x) * (0.7 + 0.6 * clump) * (0.85 + 0.3 * one);
-    // (a beard is close to the skin: its roots do not go black, or it is a mask of dots)
-    if (beard) diffuseColor.rgb = mix(uHair, vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.8 + 0.35 * clump);
-  }`)
-  }
-  m.customProgramCacheKey = () => 'cup-hair-v2'
-  return m
+  // (dark skin: cropped or curly; the others mostly short, one in four with some of it to swing)
+  const k = own(id, 72), kind: HairKind = HAIR_KINDS[tone >= 5 ? (k < 0.2 ? 0 : k < 0.6 ? 1 : 3) : k < 0.04 ? 0 : k < 0.18 ? 1 : k < 0.62 ? 2 : k < 0.74 ? 3 : k < 0.92 ? 4 : 5]!
+  return { colour: HAIR[Math.floor(own(id, 71) * n)]!, kind, long: 0.8 + 0.4 * own(id, 77), beard: own(id, 73) < 0.22 ? 0.12 : 0.45 + 0.55 * own(id, 74) }
 }
 
 interface Worn { key: string; was: THREE.BufferGeometry; parts: THREE.SkinnedMesh[] }
@@ -275,7 +208,7 @@ export class Heads {
     if (!s) {
       let skin: Skin | null = null
       const get = (): Skin => (skin ??= skinOf(src, names))
-      shapes.set(names, (s = { smile: {}, hair: hairOf(get()), cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
+      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
     }
     const parts: THREE.SkinnedMesh[] = [], add = (g: THREE.BufferGeometry, m: THREE.Material, name: string, shadow = true): void => {
       const q = new THREE.SkinnedMesh(g, m)
@@ -290,8 +223,20 @@ export class Heads {
     }
     const h = hairFor(id, rig.skin), m = this.hair.get(rig) ?? hairCloth()
     this.hair.set(rig, m)
-    m.userData.uHair.value.setHex(h.colour); m.userData.uLong.value = h.long; m.userData.uBeard.value = h.beard; m.userData.uTop.value = look.helmet === 'cap' ? CAP_Y + 0.01 : 9; m.userData.uCrown.value = bare ? 1 : 0
+    const u = m.userData as unknown as HairUniforms, gear = mats[GEAR]!
+    // (under a helmet only what comes out below it is drawn)
+    u.uTop.value = look.helmet === 'cap' ? CAP_Y + 0.01 : bare ? 9 : RIM_Y
     add(s.hair, m, 'cup-hair', false)
+    // (his own face may still be on its way: his hair changes when it comes)
+    let on: ManFace | null | undefined
+    parts.at(-1)!.onBeforeRender = () => {
+      const face = (gear.userData.man as ManFace | null | undefined) ?? null
+      if (face === on) return
+      on = face
+      if (face) return hairLike(u, face, (gear.userData.face as FaceUniforms).uManFrom.value)
+      u.uHair.value.setHex(h.colour); u.uBeard.value = h.beard; u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]
+      cutHair(u, h.kind, h.long)
+    }
     if (look.helmet === 'cap') {
       add(s.cap, (this.cap ??= new THREE.MeshStandardMaterial({ map: capSheet(this.colours), roughness: 0.9, side: THREE.DoubleSide })), 'cup-cap')
     }

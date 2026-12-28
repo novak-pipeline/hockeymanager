@@ -1,0 +1,161 @@
+/**
+ * Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands.
+ * Six kinds, picked by the hair on his portrait; the hairline over his brow is read off the portrait too (scripts/faces/hairline.py).
+ * Made in memory from the loaded head; nothing of it is written anywhere. The Cup scenes' heads (cup/heads.ts) wear it.
+ */
+import * as THREE from 'three'
+import type { FaceHair, ManFace } from './manFace'
+import { FACE_CORNERS, FACE_ROW } from './manFace'
+
+export const HAIR_KINDS = ['shaved', 'buzz', 'short', 'curly', 'medium', 'long'] as const
+export type HairKind = (typeof HAIR_KINDS)[number]
+
+/** How each kind stands and lies (ft): `top`/`side` off the skull, `lie` = how far its tips hang along it on the crown and at the sides, `curl` 0..1, `dense` = share of the skull covered at the roots. */
+interface Cut { top: number; side: number; lie: [number, number]; curl: number; dense: number }
+export const CUTS: Record<HairKind, Cut> = {
+  shaved: { top: 0.003, side: 0.003, lie: [0, 0], curl: 0, dense: 0 },
+  buzz: { top: 0.016, side: 0.01, lie: [0.004, 0.004], curl: 0, dense: 1.06 },
+  short: { top: 0.05, side: 0.02, lie: [0.05, 0.02], curl: 0, dense: 1.06 },
+  curly: { top: 0.09, side: 0.05, lie: [0.012, 0.02], curl: 1, dense: 1.06 },
+  medium: { top: 0.055, side: 0.03, lie: [0.13, 0.13], curl: 0, dense: 1.06 },
+  long: { top: 0.055, side: 0.035, lie: [0.16, 0.32], curl: 0.15, dense: 1.06 },
+}
+
+/** The hairline over his brow: its height (ft, rest pose) at these places across it, his right to his left. */
+export const LINE_X = [-0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2] as const
+export const PLAIN_LINE: readonly number[] = LINE_X.map((x) => 6.035 - 0.05 * THREE.MathUtils.smoothstep(Math.abs(x), 0.08, 0.2))
+
+/** What a head with layers on it is made from (cup/heads.ts skinOf). `from` = each point's place among the mesh's own corners. */
+export interface HairSkin { pos: Float32Array; nor: Float32Array; bone: Uint16Array; weight: Float32Array; tris: Uint32Array; from: Uint32Array }
+const LAYERS = 16, BEARD = 4
+
+export function hairGeometry(s: HairSkin): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], bone: number[] = [], weight: number[] = [], shell: number[] = [], corners: number[] = [], index: number[] = []
+  const P = (v: number): THREE.Vector3 => new THREE.Vector3().fromArray(s.pos, v * 3), N = (v: number): THREE.Vector3 => new THREE.Vector3().fromArray(s.nor, v * 3)
+  const lay = (keep: (x: number, y: number, z: number) => boolean, layers: number, beard: 0 | 1): void => {
+    // (his skull has few and large faces: each is cut in four, its new points lifted onto the round between their neighbours)
+    const pts: Array<{ p: THREE.Vector3; n: THREE.Vector3; a: number; b: number }> = [], at = new Map<string, number>(), tris: number[] = []
+    const point = (a: number, b: number): number => {
+      const key = a < b ? `${a}:${b}` : `${b}:${a}`, had = at.get(key)
+      if (had !== undefined) return had
+      const pa = P(a), pb = P(b), na = N(a), nb = N(b), p = pa.clone().add(pb).multiplyScalar(0.5), n = na.clone().add(nb).normalize()
+      if (a !== b) { const d = pb.clone().sub(pa); p.addScaledVector(na, -d.dot(na) / 8).addScaledVector(nb, d.dot(nb) / 8) }
+      pts.push({ p, n, a, b }); at.set(key, pts.length - 1)
+      return pts.length - 1
+    }
+    for (let i = 0; i < s.tris.length; i += 3) {
+      const [a, b, c] = [s.tris[i]!, s.tris[i + 1]!, s.tris[i + 2]!]
+      if (![a, b, c].some((v) => keep(s.pos[v * 3]!, s.pos[v * 3 + 1]!, s.pos[v * 3 + 2]!))) continue
+      const A = point(a, a), B = point(b, b), C = point(c, c), ab = point(a, b), bc = point(b, c), ca = point(c, a)
+      tris.push(A, ab, ca, ab, B, bc, ca, bc, C, ab, bc, ca)
+    }
+    for (let l = 0; l < layers; l++) {
+      const first = pos.length / 3
+      for (const q of pts) {
+        pos.push(q.p.x, q.p.y, q.p.z); nor.push(q.n.x, q.n.y, q.n.z)
+        for (let j = 0; j < 4; j++) { bone.push(s.bone[q.a * 4 + j]!); weight.push(s.weight[q.a * 4 + j]!) }
+        shell.push(l / (layers - 1), beard); corners.push(s.from[q.a]!, s.from[q.b]!)
+      }
+      for (const v of tris) index.push(first + v)
+    }
+  }
+  lay((_x, y, z) => y > 5.86 || (z < 0.09 && y > 5.44), LAYERS, 0)
+  lay((_x, y, z) => y < 5.82 && y > 5.34 && z > -0.1, BEARD, 1)
+  const g = new THREE.BufferGeometry(), f = (k: string, a: number[], n: number): void => { g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), n)) }
+  f('position', pos, 3); f('normal', nor, 3); f('skinWeight', weight, 4); f('shell', shell, 2); f('corners', corners, 2)
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(bone), 4))
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1))
+  return g
+}
+
+export interface HairUniforms { uHair: { value: THREE.Color }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: number }; uTop: { value: number }; uCrown: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null } }
+
+/** Puts a kind of hair on; `scale` 1 = as the kind is cut. */
+export function cutHair(u: HairUniforms, kind: HairKind, scale = 1): void {
+  const c = CUTS[kind]
+  u.uCut.value.set(c.top * scale, c.side * scale, c.lie[0] * scale, c.lie[1] * scale)
+  u.uCurl.value.set(c.curl, c.dense)
+}
+
+/** The hair of a man with a face of his own: as his portrait has it. */
+export function hairLike(u: HairUniforms, face: ManFace, from: number): void {
+  const h: FaceHair | undefined = face.hair
+  u.uBent.value = 1; u.uBentFrom.value = from; u.tBend.value = face.shape; u.uBeard.value = 0
+  if (!h) return
+  u.uHair.value.setRGB(...h.colour)
+  cutHair(u, h.kind ?? (h.long < 0.1 ? 'shaved' : h.long < 0.3 ? 'buzz' : h.long < 1 ? 'short' : 'medium'))
+  u.uLine.value = h.line?.length === LINE_X.length ? [...h.line] : [...PLAIN_LINE]
+}
+
+export function hairCloth(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })
+  // (the layers are drawn from the skull out, so each may lie half clear over the one below: soft ends, soft edges)
+  const u: HairUniforms = { uHair: { value: new THREE.Color() }, uCut: { value: new THREE.Vector4() }, uCurl: { value: new THREE.Vector2(0, 1) }, uLine: { value: [...PLAIN_LINE] }, uBeard: { value: 0.6 }, uTop: { value: 9 }, uCrown: { value: 1 }, uBent: { value: 0 }, uBentFrom: { value: 0 }, tBend: { value: null } }
+  cutHair(u, 'short')
+  Object.assign(m.userData, u)
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
+attribute vec2 shell; attribute vec2 corners; uniform vec4 uCut; uniform float uBent; uniform float uBentFrom; uniform highp sampler2D tBend; varying vec3 vSkin; varying vec2 vShell;
+vec3 bend(float corner) { int k = int(corner - uBentFrom + 0.5) * 2; return k < 0 || k >= ${FACE_CORNERS * 2} ? vec3(0.0) : texelFetch(tBend, ivec2(k % ${FACE_ROW}, k / ${FACE_ROW}), 0).xyz; }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  { vSkin = position; vShell = shell;
+    if (uBent > 0.5) transformed += 0.5 * (bend(corners.x) + bend(corners.y));
+    vec3 n = normalize(normal);
+    if (shell.y > 0.5) transformed += n * (0.004 + 0.0144 * shell.x);
+    else {
+      float up = smoothstep(5.86, 6.06, position.y), f = shell.x, a = abs(position.x);
+      // it lies back on the crown and down at the sides; long hair hangs clear of the ear and of the neck
+      vec3 way = normalize(mix(vec3(0.0, -1.0, mix(-0.55, -0.1, smoothstep(0.0, -0.25, position.z))), vec3(0.0, -0.22, -1.0), up));
+      vec3 along = way - n * dot(way, n) * mix(0.45, 1.0, up);
+      float lie = mix(uCut.w, uCut.z, up), clear_ = smoothstep(0.05, 0.14, uCut.w) * smoothstep(0.17, 0.24, a) * smoothstep(0.12, 0.0, position.z) * 0.035;
+      transformed += n * (0.003 + mix(uCut.y, uCut.x, up) * f + clear_ * f) + along * lie * f * f;
+    }
+  }`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+uniform vec3 uHair; uniform vec2 uCurl; uniform float uLine[${LINE_X.length}]; uniform float uBeard; uniform float uTop; uniform float uCrown; varying vec3 vSkin; varying vec2 vShell; float gloss = 0.3;
+float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float soft3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float browLine(float x) { float t = clamp((x + 0.2) / 0.05, 0.0, ${LINE_X.length - 1}.0); int i = min(int(t), ${LINE_X.length - 2}); return mix(uLine[i], uLine[i + 1], smoothstep(0.0, 1.0, t - float(i))); }
+// how much hair grows here; room: how long it is allowed to be: next to the hairline it starts short
+float hairHere(vec3 p, out float room) {
+  float a = abs(p.x), z = p.z;
+  // the hairline: over the brow as his is, back at the temples as far as it has gone, down before the ear, round it, down to the neck
+  float gone = clamp((browLine(sign(p.x) * 0.18) - 5.995) / 0.1, 0.0, 1.0) * 0.1;
+  float line = browLine(p.x);
+  line = mix(line, 5.76, smoothstep(0.165 - gone, 0.03 - gone * 0.8, z)); line = mix(line, 5.86, smoothstep(0.0, -0.03, z)); line = mix(line, 5.49, smoothstep(-0.11, -0.17, z));
+  float k = smoothstep(line - 0.03, line + 0.055, p.y + 0.022 * (soft3(p * 45.0) - 0.5) + 0.03 * (soft3(p * vec3(230.0, 90.0, 120.0)) - 0.5));
+  float ear = length((vec3(a, p.y, z) - vec3(0.295, 5.735, -0.075)) * vec3(0.7, 1.0, 1.0));
+  room = -0.12 + 1.12 * smoothstep(-0.01, 0.1, p.y - line + 0.03 * (soft3(p * 70.0) - 0.5)) * smoothstep(0.08, 0.15, ear);
+  return k * smoothstep(0.07, 0.115, ear);
+}
+float beardHere(vec3 p) {
+  float a = abs(p.x), top = mix(5.53, 5.76, smoothstep(0.235, 0.03, p.z));
+  float jaw = smoothstep(top + 0.02, top - 0.025, p.y) * smoothstep(5.36, 5.42, p.y) * smoothstep(-0.05, 0.0, p.z);
+  float lip = smoothstep(5.585, 5.6, p.y) * smoothstep(5.65, 5.63, p.y) * smoothstep(0.125, 0.1, a) * smoothstep(0.23, 0.27, p.z);
+  float side = smoothstep(0.095, 0.125, a) * smoothstep(0.17, 0.14, a) * smoothstep(5.62, 5.58, p.y) * smoothstep(0.18, 0.22, p.z);
+  return max(jaw, max(lip, side)) * smoothstep(0.85, 1.15, length(vec2(a / 0.112, (p.y - 5.566) / 0.032)));
+}`).replace('#include <color_fragment>', `#include <color_fragment>
+  { bool beard = vShell.y > 0.5;
+    if (vSkin.y > uTop && !beard) discard;
+    float room = 1.0, here = beard ? beardHere(vSkin) * uBeard : hairHere(vSkin, room) * uCrown * uCurl.y;
+    // (one cell, one hair: drawn out along the way it lies; clumps where it is wet)
+    vec3 q = beard ? vSkin * vec3(330.0, 210.0, 330.0) : vSkin * mix(vec3(190.0, 80.0, 60.0), vec3(170.0), uCurl.x);
+    float far_ = smoothstep(0.35, 1.3, max(length(dFdx(q)), length(dFdy(q)))), one = mix(hash3(floor(q)), 0.5, 0.7 * far_), clump = soft3(beard ? vSkin * 40.0 : mix(vSkin * vec3(60.0, 26.0, 16.0), vSkin * 34.0 + vShell.x * vec3(1.9, 2.6, 2.2), uCurl.x));
+    // a curl is a lump with a turn in it: it stands as high as the lump does
+    float turn = 0.5 + 0.5 * sin(clump * 26.0 + soft3(vSkin * 90.0) * 5.0), high = mix(0.35 * vShell.x * (1.0 - clump), vShell.x * smoothstep(0.75, 0.2, clump) * 1.1, uCurl.x);
+    float want = 1.0 - here * (beard ? 0.96 - 0.55 * vShell.x : 1.06 - 0.8 * vShell.x * vShell.x * (1.0 - 0.6 * uCurl.x) - high);
+    float cover = beard ? step(want, one) : vShell.x < 0.03 ? here * here * (3.0 - 2.0 * here) * 0.96 : smoothstep(want - 0.12, want + 0.12, one) * smoothstep(0.15, 0.8, here) * smoothstep(room + 0.12, room - 0.04, vShell.x + 0.2 * (clump - 0.5));
+    if (here < 0.03 || cover < 0.04) discard;
+    diffuseColor.a = min(cover, 1.0);
+    // (locks: some catch the light, some lie in the shade of the next)
+    float lock_ = mix(soft3(vSkin * vec3(110.0, 30.0, 14.0)), turn, uCurl.x); gloss = 0.05 + 1.5 * lock_ * lock_ * (0.4 + 0.6 * one);
+    diffuseColor.rgb = max(uHair, vec3(0.011, 0.0095, 0.008)) * (0.42 + 0.75 * vShell.x) * (0.45 + 1.1 * mix(clump, lock_, 0.5)) * (0.85 + 0.3 * one) * mix(1.0, 0.65 + 0.6 * turn, uCurl.x);
+    // (a beard is close to the skin: its roots do not go black, or it is a mask of dots)
+    if (beard) diffuseColor.rgb = mix(uHair, vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.8 + 0.35 * clump);
+  }`).replace('#include <lights_fragment_begin>', '// (hair in layers would shine like one sheet of plastic)\nmaterial.specularColor *= gloss; material.specularF90 = 0.2;\n#include <lights_fragment_begin>')
+  }
+  m.customProgramCacheKey = () => 'man-hair-v1'
+  return m
+}
