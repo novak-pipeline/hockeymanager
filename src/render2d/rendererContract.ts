@@ -52,6 +52,8 @@ export interface TeamKitArt {
  */
 export interface PlayerLabel {
   skinTone?: number
+  /** His 3D head, by the name the head pack knows it (WatchedGame.playerHeads). Omitted = the general head in his tone. */
+  head?: string
   lastName: string
   /** Jersey number — omitted when unavailable (e.g. quick-sim, tests). */
   number?: number

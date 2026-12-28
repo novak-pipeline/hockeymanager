@@ -82,6 +82,12 @@ const api = {
     face: (faceId: string): Promise<string | null> => ipcRenderer.invoke('mods:face', faceId),
     /** The shirt mask beside a generated portrait, or null. */
     faceMask: (faceId: string): Promise<string | null> => ipcRenderer.invoke('mods:faceMask', faceId),
+    /** Face image, shirt mask and whether it changes with his age, in one call; `large` for a card or a big portrait. */
+    portrait: (faceId: string, age?: number, large?: boolean): Promise<{ url: string; mask: string | null; staged: boolean } | null> => ipcRenderer.invoke('mods:portrait', faceId, age, large),
+    /** The built-in portraits' index, or null when the pack is not installed. */
+    facePool: (): Promise<unknown> => ipcRenderer.invoke('mods:facePool'),
+    /** A made-up man's 3D head at one of his ages (`dhm-0423`, 28): shape, colouring, traits. Null when the pack has none. */
+    head: (id: string, stage: number): Promise<{ shape: Uint8Array; picture: Uint8Array; info: unknown } | null> => ipcRenderer.invoke('mods:head', id, stage),
     skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),

@@ -317,7 +317,7 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
 | Layout | `resources/mods/dhm-faces/faces/<id>.a<age>.webp` + `<id>.a<age>.mask.png` + `faces.json` (tone, hair, stages), section 1.5. |
 | Runtime | `readFace(faceId, age)` also returns the mask URL when one sits beside the face; `PlayerFace` and `CardPortrait` take the player's current club (palette + home kit) and draw `JerseyPortrait` when a mask exists, the plain image otherwise (mod facepacks of real players have no mask and keep their photo as is). |
 | Newgens | Draft classes, youth intake and outside staff hires take a pool identity by skin tone (`pickFace`, section 1.5); a player with no club (free agent, retired) wears the base shirt untinted; staff wear the same shirt tinted in their club's colours. Overflow uses the procedural fallback face. |
-| Not yet built | The face pack folder itself, `pickFace` (which pool face a man gets) and the age stages. The mask lookup and the wiring are done, see below. |
+| Not yet built | The faces themselves. The folder, who gets which face and the age stages are built, see "Built 2026-12-23". |
 
 ## Built 2026-12-21 (second pass): a sweater per club, portraits wired in, farm crests
 
@@ -342,3 +342,185 @@ Overnight work on D6/D7 and Max's ask that portraits "dynamically" wear the jers
 - **Left.** Goalies in 3D still wear the sheet's baked sweater design in club colours, and all owner skaters wear white
   helmets. Staff portraits stay in the base shirt. **Utah's colours are unverified**: nothing in the repo gives a source for `#6CACE4` or the near-black
   (the paragraph on D6 above should be read as 31 of 32). Check them against the club's published palette.
+
+## Built 2026-12-23: the plumbing for made-up men's portraits
+
+- **The pack.** `faces.json` names every identity (`dhm-0001`...) with its skin tone, hair class and age stages (20, 28,
+  36, 55); beside it `faces/<id>.a<age>.webp` at 256 px and `faces/<id>.a<age>.mask.png`, and the same men in `large/` at 640 px (mask
+  `.mask.webp`, 512 px) for cards and anything drawn over 256 real pixels: a 330 px card shows him 620 px wide on a 2x screen. It lives outside this public repo in
+  `K:/facegen-lab/export` (`FACE_LAB` moves the lab, `HOCKEY_FACES_ART` points at any pack). The packager copies it to
+  `resources/art/faces`, and `check-package.mjs` fails a build in which a promised picture or mask is missing.
+  `src/main/facesArt.ts` finds it. Without a pack the game looks as before.
+- **Mods first.** `readPortrait` in `src/main/mods.ts` asks every mod before the built-in pack, and the picture and its mask
+  always come from the same pack.
+- **Who gets which face.** `src/engine/career/faceDesk.ts` hands faces to made-up players, newgens and staff only; a real
+  player in a mod never gets one. One living man per face in the whole league, so no two on a club or in a scene can
+  share (true until 2026-12-27: see "Always a face" below). The GM's own club is served first, then the league by ability. Skin tone is written with the face, so the 3D
+  player matches. The match is by tone, and Nordic and Baltic men lean to fair hair.
+- **Ageing.** `faceStage` in `src/domain/facePool.ts` moves a man to the next picture two years before its age.
+- **After retirement** a face rests 8 seasons, or 3 when the pool is dry. A player who goes behind the bench keeps his.
+- **Saves.** `faceId` and `skinTone` on the player as before, `born` on staff and `staffFaces` on the snapshot, all optional.
+- **Making them.** `scripts/faces/make-pool.py` (its header has the commands) generates unattended, stops and continues, and
+  keeps every full-size original with its prompt, seed and settings in `K:/facegen-lab/pool`. `cast.py` decides who
+  each man is, `pack.py` makes the contact sheets, checks the masks, measures the skin tone and exports.
+- **Proof.** `src/engine/career/facePoolSaves.harness.test.ts` writes the saves, `scripts/dev/face-pool-snap.mjs` takes the
+  pictures and times the roster screen.
+
+### The recipe and the size of the pool (worked out on paper 2026-12-23, nothing below has been run)
+
+**Decided by Max: scars and broken noses are rare, and never a fresh wound.** `cast.py` gives each to 1 man in 100 (55 of
+2,400 have either), always small and long healed; wounds are in everyone's negative prompt, scars in that of all the others.
+
+What was measured: 45 s for a 1024 px picture at 40 steps with the negative prompt (80 passes, 0.56 s each), and 118 to
+154 s for an edit at the same settings (1.5 to 1.9 s a pass, because the reference counts as a second picture).
+
+| | `full` | `light` (default) |
+|---|---|---|
+| Size (the game shows 256 px) | 1024 | 768; the reference also at 768, the stock node would blow it up to 1024 |
+| Steps, first picture / age | 24 / 20 | 20 / 16 |
+| Negative prompt | every step | first half only, which saves a quarter of the passes |
+| Edits a man | 4 (20, 36, 46 on the way, 55), two references for the old ones | 3 (20 and 36 from 28, 55 from 36), one reference |
+| Estimate a man | about 340 s | about 80 s |
+
+- No distilled or Lightning variant is in the lab, and none is downloaded without Max's yes. A 4 or 8 step LoRA would be the
+  next big saving.
+- Test on 4 to 6 men before any batch: `light` against `full`, looking at skin (few steps go waxy) and at 55 (the pilot
+  drifted when it jumped too far; if it does again, put 46 back for about 22 s a man).
+
+A smaller pool never makes twins, because one living man holds a face; it leaves men without one. Opening day, seed 7:
+
+| Pool | Without a face: NHL (736) | Farm (640) | Staff (307) | `light` | `full` |
+|---|---|---|---|---|---|
+| 800 | 21 | 617 | 245 | 18 h | 76 h |
+| 1,200 | 0 | 485 | 23 | 27 h | 113 h |
+| 1,600 | 0 | 152 | 0 | 36 h | 151 h |
+| 2,000 | 0 | 0 | 0 | 44 h | 189 h |
+| 2,400 | 0 | 0 | 0 | 53 h | 227 h |
+
+Add about 15 % for rejects. Proposal: make 1,200 first and go on to 1,600 or 2,000 later; men keep their numbers, so a pool
+only ever grows. Later seasons are not measured: a full pool frees faces only as men retire, so with 1,200 a newgen can
+stand without one for some years.
+
+**Skin tone.** `pack.py` measured the shine on dark skin and read it too light. It now takes the skin without hair, shade or
+shine and has its own steps for the studio light, set by eye on the 16 portraits at hand; 13 match that reading and 3 are one tone
+off. Tone 7 has no picture yet, so its step is a guess. Export lists every man more than one tone from his cast.
+
+**Stopping.** On 2026-12-23 a run killed in the middle of a picture left a dead ComfyUI that held the GPU. The script now
+interrupts, waits until it is idle, unloads and only then ends it; it never kills a leftover, and refuses to start beside one.
+
+## One face in both: how the 3D man gets the face on his portrait (plan, 2026-12-27; pilot of eight, nothing proven yet)
+
+**Route: his shape bent into the bought head, his colouring as a light-free picture laid over the front of it, his hair grown by
+the shader.** The two pure routes lose. A photo projected as it is carries the studio's light with it: bright nose, dark
+jaw, painted catchlights, which fight the arena lamps. Simple traits alone (tone, beard, hair colour) react well to light but
+give a cousin, not the man.
+
+1. **Pictures.** From his portrait the local editor makes a flat front view with shadowless light and cropped hair, a
+   three-quarter and a side view (`make-pool.py fronts`). A view that is not plainly the same man is thrown away.
+2. **Shape.** `landmarks.py` measures 468 points on the front view; the side view gives the depth of nose, brow and chin, which one
+   picture cannot. About 70 of the points have their place on the bought head, set **by hand** on its own unwrap (no AI tool ever
+   sees that head). The head is bent to them smoothly, and the bend fades out before the ears' backs, the skull and the neck, so
+   helmet, strap and collar still fit. Eyeballs move and grow with their lids. A full beard also stands off the jaw.
+   The mesh has 523 points in the face, 7 mm apart at eyes, nose and mouth: enough for the form, not for wrinkles.
+3. **Colour.** The front view goes onto the bent head by our own script. The light left in it is worked out from the head's own
+   slopes and divided away; what stays is brows, lashes, lips, beard, freckles, blemishes. It covers the face only and runs out
+   into his plain skin tone well inside the hairline and before the ears, so no seam falls where a lamp can find it.
+   Whites and iris are not taken from the photo: the real eyeballs stay, with his iris colour.
+4. **Light.** Pores, shine, sweat and warm edges stay the game's own shader work, so the face answers every lamp.
+5. **Hair** without a helmet: the scalp hair of the old-time look (`classic/oldGear.ts`), with his colour, hairline and length.
+
+**What goes wrong with projecting, and the answer:** baked light (flat light asked for, the rest divided out, then a lamp turned
+round him as the test); eyes (own eyeballs); ears and jaw sides stretched (the picture stops before them); nostrils and lip line
+shifted (points on both edges); visor (it covers brow to nose tip, so jaw, beard and mouth carry the likeness in play).
+
+**Cost.** One small table of bends for all men on the ice, read in the vertex shader for the head's points only, and one
+512 px picture a man (about 1.4 MB on the card with its small copies, 55 MB for 40 men). No new draw call. Beyond the distance at which a
+face is a few pixels the plain tone does. To be measured with `man-cost.mjs` against the same men without faces.
+
+**Licence.** The bends are differences measured on the bought head and the colour pictures lie on its unwrap, so both are treated as
+made from it: git-ignored, and shipped only inside the sealed pack. The generator only ever sees its own pictures.
+
+**Men of a real-roster mod** keep their own photo in the menus, and it is never given to a generator or measured. Their 3D
+head is put together from plain traits the data already has or the modder writes down: skin tone (`skin-tones.json`), hair
+colour, beard, and heavy or lean from height and weight, on one of a dozen general head shapes picked by his id. That is no likeness of a
+real person, and none is claimed. Missing traits: chosen by id, the same man for good.
+
+**The eight** are in `cast.py` (`PILOT`): ages 19 to 38, tones 0 to 7, four with beard or moustache and two with stubble, a goalie, lean to very big. Run `make-pool.py run --pilot`, then
+`fronts --who p1,p2,p3,p4,p5,p6,p7,p8`. The full pool waits until Max likes them.
+
+## The pilot's result and what the game does now (2026-12-27)
+
+**Shape: Google GNM.** GNM's small reader finds 729 points on a man's portrait and side view (`read_gnm.py`), GNM's identity is fitted
+to them, and its difference from GNM's own mean head is laid on ours by our own arithmetic (`shape.py`). That gave a more natural shape
+than bending our head straight to the points. MediaPipe's 468 points (`landmarks.py`) place his colouring. `gnm_marks.json` says which of
+GNM's points each hand-set mark is. The bought head never went into any model. The scripts moved here on 2026-12-28 and
+give the approved pilot heads again to the last bit (three of the eight compared).
+
+**The order for the pool**: `make-pool.py run`, `check` (and `reject`, never while a run is going), `fronts --views side`, `heads`, `export`, then a build.
+`heads` needs no graphics card, about 35 s a man at low priority on a busy PC. A smile in a portrait leaves dark folds on the 3D
+face; the pool's prompts keep mouths at rest.
+
+**Before anything made with GNM ships** (its `LICENSE` read 2026-12-27; not legal advice):
+- The model and code are Apache-2.0. Put the full licence text and a line such as "Head shapes made with GNM (Google), Apache License 2.0,
+  modified" in the game's third-party notices, and say that the shapes were changed. There is no NOTICE file to carry along.
+- The same file also holds an MIT notice (Copyright (c) 2022 Salvador Medina) for the tongue meshes. We use no tongue, but
+  take the whole file over and the question never comes up.
+- No Google name or mark in the store text beyond that credit. `scripts/release/notices.mjs` lists npm packages only, so this
+  entry is written there by hand, with GNM's whole licence file from `scripts/release/licences/`. **Done 2026-12-28.**
+- The 3D heads are measured on the bought head, so they ship **sealed** like the skater (done 2026-12-28): `sealHeads.ts` makes
+  one `<id>.head` a man in every build, `facesArt.ts` opens only the ones it needs, and `check-package.mjs` fails a package with a loose or open one.
+
+**Hair** (`src/render3d/manHair.ts`): six kinds (shaved, buzz, short, curly, medium, long) in thin layers grown from the man's own
+scalp, picked by his portrait's hair, with the hairline measured on the portrait. Mouths are at rest in every new prompt.
+
+**Skin** is taken down to what skin can reflect (`manFace.ts`): the studio made it up to 0.9 bright and the rink's lamps turned fair men white.
+
+**In the app.** `WatchedGame.playerHeads` (also in clips and saved replays) names each made-up man's head and age, `lib/heads.ts` asks the
+main process, `facesArt.ts` reads `heads/<id>.shape.gz`, `<id>.a<age>.webp`, `<id>.json`. About 96 KB a man on top of 153 KB of
+portraits (measured on 165 men, 123 KB of it the large pictures), so 1,200 men are about 300 MB and 2,000 about 510 MB; portraits alone 188 and 313 MB. No head in the pack: the general head in his own tone.
+`scripts/dev/face-3d-snap.mjs` photographs it in the real app. **Judge faces there or with `man-faces.mjs` in the `tvBroadcast` look**, the only
+one the game offers: the harness once used another, and a shader fault that took every skater's head off went unseen.
+
+### Always a face
+
+The fictional world has about 10,600 made-up men and 530 staff, so no pool gives each his own. `faceDesk.ts`:
+1. A free face, NHL and farm first, then drafted and draft-eligible men, then the rest.
+2. Retired men's faces after 8 seasons, or 3, or 1 when the pool is short. Hall of Famers, retired numbers and long careers keep theirs.
+3. Else he shares one. Never with a man of the same club if any other will do, then not with the GM's men, not two who may
+   both reach the NHL, not two of one draft class, and near his own skin tone. The second man is `dhm-0423a`, the next `b`; every other one
+   has the picture mirrored (not in 3D).
+
+A man keeps his face, with one exception (2026-12-27). Men who share from far away can meet later, through a draft, a signing, a call-up or a
+trade. `partTwins` then gives the one fewer people know another face, **once in his life**, and looks for one that nobody who matters wears.
+Two may not look alike when they are at one club, when both matter (in the NHL, or a farm hand or drafted man likely to get there), or when
+they are in one draft class and neither is far down the list.
+
+He keeps it when the GM knows him: on his club or in his system, his page opened, his game or clip watched, scouted, listed, on a card, in
+the news or the feed, a Hall of Famer or long career. If both are fixed they stay alike. Who was seen and who was changed is saved
+(`faceMemory`, optional). `faceSeasons.harness.test.ts` measures it, with a GM who opens four players' pages a day:
+
+18 seasons, a pool of 2,000, counted at each new season and draft day (2026-12-27):
+
+| | Fictional world | Real-roster mod |
+|---|---|---|
+| Made-up men | 10,350 to 11,040 | 3, growing to 10,750 |
+| Without a face | 0 at every count | 0 at every count |
+| Most men to one face | 9 | 9 |
+| Lookalike pairs at one NHL club | 0 at most counts, 1 or 2 at four | 0 at most counts, 1 or 2 at four |
+| Lookalike pairs in the whole NHL | 0 to 12 until 2035, then 19 to 44; 38 at the end | 0 or 1 until 2040, then 4 to 31; 31 at the end |
+| Pairs in one coming draft | 0 | 1 at two counts, else 0 |
+| Men given another face | 3,403 | 1,708 |
+
+**Not good enough yet across the NHL.** Most pairs that stay are men who are both fixed (page opened, or changed once already). In some, one could
+still change by the rule and did not; the likely reason, not checked, is that no face near his tone was free of men who matter.
+
+**Tried and dropped (2026-12-28):** keeping three faces in five for men who matter, with the one change on the day a man first matters. It gave
+25 NHL pairs by 2031, where the rule above had 4. In most pairs left over, one man had used up his one change, so changing early makes it worse.
+
+Also tried and dropped (18 seasons in both worlds): letting a man change again as long as the GM has never seen him. Fictional world: 45 NHL pairs at the
+end against 38; mod: 25 against 31; no clear gain. Both rules end with men the GM knows, whose faces are fixed. A larger pool is the next step, not another rule.
+
+The hair (`manHair.ts`) is drawn only in the scenes after a game, so a game pays nothing for it. `hair-cost.mjs` measures those scenes:
+on an RTX 5090, 0.3 to 0.7 ms of graphics a frame (median of three scenes, busy PC). Men in helmets have since been given only the hair that
+shows, a third fewer triangles in the one scene compared; the time after that is not measured cleanly yet.
+

@@ -392,6 +392,10 @@ sweater of the club the player is on, so a trade changes it. Red marks the shirt
 (a collar pixel is red and green, a shoulder pixel red and blue); everything else is black. The face should be drawn in
 one plain dark shirt with no logo. A face without a mask is shown exactly as it is.
 
+A face can also age: name the files `faces/<faceId>.a20.webp`, `faces/<faceId>.a36.webp` and so on (the number is the age
+in the picture, the mask is `faces/<faceId>.a36.mask.png`), and the game shows the stage that fits the man's age. Your
+pack always wins over the faces that come with the game.
+
 ### Skin tones (optional)
 
 In the 3D match every player keeps one skin tone, from 0 (lightest) to 7 (darkest). Set `skinTone` on a player,

@@ -876,6 +876,8 @@ export type WorkerRequestBody =
   /* ── Team browser (EHM team-nav arrows, task #31) ── */
   /** Full list of NHL teams + AHL affiliates for the team-nav dropdown. */
   | { type: 'getLeagueTeams' }
+  /** The built-in face pack's index (faces.json), sent once by the renderer: from then on made-up men get portraits from it. */
+  | { type: 'setFacePool'; index: unknown }
   /** faceId -> current club, for portraits in the club's sweater. */
   | { type: 'getFaceClubs' }
   /** Squad view for an arbitrary team (read-only; falls back to user team when teamId absent). */
@@ -1103,7 +1105,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'teamDataHub'; teamDataHub: TeamDataHubView }
   /* ── Team browser (task #31) ── */
   | { type: 'leagueTeams'; teams: LeagueTeamsView }
-  | { type: 'faceClubs'; clubs: Record<string, string> }
+  /** `ages`: how old each man with a face is today (which age stage he shows). `staff`: staff faceId -> his club; they wear its colours, not the sweater. Additive. */
+  | { type: 'faceClubs'; clubs: Record<string, string>; ages?: Record<string, number>; staff?: Record<string, string> }
   | { type: 'teamPlayerStats'; stats: TeamPlayerStatsView }
   | { type: 'teamStaff'; staff: import('@engine/career/views').StaffView }
   /** `stack` only when the engine broke; a plain refusal ('the trade market is closed') has none. */

@@ -46,6 +46,6 @@
     "src/render2d/clubArt/geom.ts",
     "src/render2d/clubArt/jerseyDesigns.ts",
     "electron.vite.config.ts",
-    "scripts/release/sealSkater.ts"
+    "scripts/release/sealSkater.ts", "scripts/release/sealHeads.ts"
   ]
 }

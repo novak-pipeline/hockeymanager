@@ -53,6 +53,8 @@ export interface SavedReplay extends ReplayMeta {
   names: Record<string, string>
   numbers: Record<string, number>
   skinTones?: Record<string, number>
+  /** WatchedGame.playerHeads of these men. */
+  heads?: Record<string, string>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
   /** Skating, strength and height (domain/bodyBuild.ts); older clips lack it. */

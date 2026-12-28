@@ -8,7 +8,7 @@ import { liveBeatGates, routeContinue, SceneLedger, type LastRoute } from '@engi
 import { syncCardCollection } from './lib/cardCollection'
 import { IRONMAN_SAVE_MS, isTouched, newIronmanId, slotFor, touch } from '@renderer/lib/ironman'
 import { deleteCareerSave, listCareerSaves, loadCareerOrRecover, saveCareer, saveText, type CareerSaveInfo } from '@renderer/lib/saves'
-import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
+import { checkSaveMods, listMods, modsForNewCareer, readModDatabase, runningMods, readFacePoolIndex, setCareerMods, type ModListEntry } from '@renderer/lib/mods'
 import { ModsScreen } from './screens/ModsScreen'
 import { RosterEditorScreen } from './screens/RosterEditorScreen'
 import { UniformEditorScreen } from './screens/UniformEditorScreen'
@@ -251,6 +251,8 @@ export function App(): JSX.Element {
     void c.version().then((res) => {
       if (res.type === 'version') setEngine(res.engine)
     })
+    // The built-in portraits: the career hands them out itself from here on (nothing to send without the pack)
+    void readFacePoolIndex().then((index) => { if (index) void c.setFacePool(index) })
     // Discover available mods (non-blocking; silently empty on browser/no-mod)
     void listMods().then((mods) => setAvailableMods(mods))
     void loadUniforms()
@@ -1466,12 +1468,15 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   useEffect(() => {
     if (!viewerProbeEnabled()) return
     const api = {
-      watch: async (homeId: string, awayId: string, seed: number, engine: 'classic' | 'agent', priorSeed?: number): Promise<string> => {
+      watch: async (homeId: string, awayId: string, seed: number, engine: 'classic' | 'agent', priorSeed?: number, endsSeries?: 'home' | 'away'): Promise<string> => {
         setWatched(null)
         const res = await client.devWatchFixture(homeId, awayId, seed, engine, priorSeed)
         if (res.type !== 'watch' || !res.game) return res.type === 'error' ? `error: ${res.message}` : 'no game'
         setWatchMode('rink')
         setIceStart(null)
+        // (the handshake line follows a series only: said here, the game gets one)
+        const played = (side: 'home' | 'away'): string[] => [...new Set(res.game!.stream.flatMap((e) => (e.type === 'frame' ? e[side].map((m) => m.player as string) : [])))]
+        if (endsSeries) res.game.after = { winner: endsSeries, dressed: { home: played('home'), away: played('away') }, captains: {}, title: '', detail: '' }
         setWatched(await withModSkinTones(res.game))
         return `${res.game.awayAbbr}@${res.game.homeAbbr} · ${res.game.stream.length} events`
       },

@@ -17,6 +17,7 @@ import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
 import { planLiveStory } from '@engine/story/liveStory'
 import { setProseLanguage } from '@engine/story/l10n/lang'
+import { readFacePool, type PoolFace } from '@domain/facePool'
 import type { WorkerRequest, WorkerResponse } from './protocol'
 import {
   SCENARIO_KINDS, SCENARIO_META, bestPerKind, findScenarios, streamFingerprint,
@@ -44,6 +45,9 @@ function freshSummerLeague(): LeagueData {
   return generateFictionalWorld(pendingTeamCount ? { seed: pendingSeed, teamCount: pendingTeamCount } : { seed: pendingSeed })
 }
 
+/** The built-in portraits, once the renderer has sent the index; empty = no face pack installed. */
+let facePool: PoolFace[] = []
+
 /** Two divisions of sixteen leave no room for a 33rd club. */
 function withoutTiers(rules: CareerRules): CareerRules {
   const { tiers: _tiers, ...rest } = rules
@@ -52,6 +56,8 @@ function withoutTiers(rules: CareerRules): CareerRules {
 
 function must(): Career {
   if (!career) throw new Error('no career in progress; call startCareer first')
+  // Before anything is read: whoever turned up since the last request (a draft class, a new hire) gets his portrait.
+  career.handOutFaces(facePool)
   return career
 }
 
@@ -200,6 +206,7 @@ function handle(req: WorkerRequest): WorkerResponse {
         if (req.ironmanId) career.setIronman(req.ironmanId)
         career.startAtOffseason(undefined, !pendingMod)
         career.startMentor(req.mentor === true)
+        career.handOutFaces(facePool)
         return { id: req.id, type: 'view', view: career.view() }
       }
       if (req.fantasy) {
@@ -212,6 +219,7 @@ function handle(req: WorkerRequest): WorkerResponse {
         if (req.ironmanId) career.setIronman(req.ironmanId)
         career.startAtOffseason({ freeAgents })
         career.startMentor(req.mentor === true)
+        career.handOutFaces(facePool)
         return { id: req.id, type: 'view', view: career.view() }
       }
       // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
@@ -231,6 +239,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       else career.armSquadRolesGate()
       // The mentor's year starts with the career; off unless the GM chose it.
       career.startMentor(req.mentor === true)
+      career.handOutFaces(facePool)
       return { id: req.id, type: 'view', view: career.view() }
     }
 
@@ -1353,8 +1362,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     /* ── Team browser (task #31) ── */
     case 'getLeagueTeams':
       return { id: req.id, type: 'leagueTeams', teams: must().getLeagueTeams() }
+    case 'setFacePool':
+      facePool = readFacePool(req.index)
+      return { id: req.id, type: 'ok', note: String(facePool.length) }
     case 'getFaceClubs':
-      return { id: req.id, type: 'faceClubs', clubs: must().getFaceClubs() }
+      return { id: req.id, type: 'faceClubs', clubs: must().getFaceClubs(), ...must().getFaceAges() }
     case 'getTeamSquad':
       return { id: req.id, type: 'squad', squad: must().getSquadFor(req.teamId) }
     case 'getTeamSchedule':
