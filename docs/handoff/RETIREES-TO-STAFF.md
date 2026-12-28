@@ -56,6 +56,19 @@ and effects: the adviser section of `career.ts`. Screen: `AdviserPanel.tsx` on t
 - **He reports** by mail and on the Staff page: what he saw or was told, off the man's real traits and the real grievance,
   then how it went. If the man is gone or no longer sore, the job does not count.
 
+Measured with `adviser.harness.test.ts` (off unless `AD_RUN=1`):
+
+| | alone | with him | with a mentor |
+|---|---|---|---|
+| overall points in a year, 155 men under 24 on big clubs | 0.51 | +0.05 | +0.10 |
+| the same, 293 prospects | 2.84 | +0.20 | +0.27 |
+
+- A stint that only counted for its own eight weeks measured +0.000, so a good one also counts through the summer.
+- With a free agent his word is worth about 2% of the price. In one July 59 of 622 had something in common with him, and it
+  turned 2 of 177 fair offers.
+- Three seasons played with him: nine jobs, three worked. Whole seasons with and without him differ by far more than he
+  moves (other games, other signings), so they show only that nothing breaks.
+
 ## Not built
 
 - Ambassador, radio and television, head scout, farm coach: the game has no such chairs.
