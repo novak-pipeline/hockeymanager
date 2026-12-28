@@ -108,3 +108,69 @@ export function emptyNet(stream: GameStream): EmptySpell[] {
   }
   return out
 }
+
+/** One try at the empty net, and where the last men stood as it left the stick. */
+export interface EmptyTry {
+  playT: number
+  end: 'goal' | 'miss' | 'block' | 'other'
+  /** Ft up ice from centre. */
+  from: number
+  /** Men of theirs between him and the net; how far the one nearest the line to it is off that line, and how far from the shooter. */
+  back: number
+  offLine: number
+  toShooter: number
+}
+
+/** Reads the tries and, over the frames the leaders carry it past centre with somebody back, the share with a man in the lane (`inFt`). */
+export function emptyTries(stream: GameStream, inFt = 4): { tries: EmptyTry[]; watchS: number; laneS: number } {
+  const tries: EmptyTry[] = []
+  let watchS = 0, laneS = 0, prev = -1
+  let last = null as FrameEvent | null
+  const goals = { h: 0, a: 0 }
+  const openFor = (f: FrameEvent): 'h' | 'a' | null => {
+    const lead = goals.h - goals.a
+    return f.period !== 3 ? null : lead > 0 && Math.abs(f.awayGoalie.pos.x) < 0.5 ? 'h' : lead < 0 && Math.abs(f.homeGoalie.pos.x) < 0.5 ? 'a' : null
+  }
+  const read = (f: FrameEvent, side: 'h' | 'a', px: number, py: number): { back: number; offLine: number; toShooter: number; x: number } => {
+    const a = -Math.sign((side === 'h' ? f.homeGoalie : f.awayGoalie).pos.x || 1)
+    const x = px * a, y = py * a
+    const L = Math.max(1, Math.hypot(89 - x, y))
+    let back = 0, offLine = 99, toShooter = 99
+    for (const o of side === 'h' ? f.away : f.home) {
+      const ox = o.pos.x * 100 * a, oy = o.pos.y * 42.5 * a
+      const u = ((ox - x) * (89 - x) - (oy - y) * y) / L
+      if (u < 1.5) continue
+      back++
+      const d = Math.abs((ox - x) * y + (oy - y) * (89 - x)) / L
+      if (d < offLine) { offLine = d; toShooter = Math.hypot(ox - x, oy - y) }
+    }
+    return { back, offLine, toShooter, x }
+  }
+  for (const e of stream) {
+    if (e.type === 'frame') {
+      const at = playAbsT(e)
+      const dt = prev >= 0 ? Math.min(at - prev, 0.5) : 0
+      prev = at
+      last = e
+      const side = openFor(e)
+      const id = e.puckCarrier as string | null
+      if (!side || id === null || !(side === 'h' ? e.home : e.away).some((s) => (s.player as string) === id)) continue
+      const r = read(e, side, e.puck.x * 100, e.puck.y * 42.5)
+      if (r.x < 0 || r.x > 85 || r.back === 0) continue
+      watchS += dt
+      if (r.offLine < inFt) laneS += dt
+    } else if (e.type === 'shot' || e.type === 'missedShot' || e.type === 'blockedShot') {
+      const side = last && openFor(last)
+      if (!last || !side || !(side === 'h' ? last.home : last.away).some((s) => (s.player as string) === (e.shooter as string))) continue
+      const p = 'from' in e ? e.from : last.puck
+      const r = read(last, side, p.x * 100, p.y * 42.5)
+      tries.push({ playT: playAbsT(e), end: e.type === 'missedShot' ? 'miss' : e.type === 'blockedShot' ? 'block' : 'other', from: r.x, back: r.back, offLine: r.offLine, toShooter: r.toShooter })
+    } else if (e.type === 'goal') {
+      const t = tries[tries.length - 1]
+      if (e.strength === 'en' && t && playAbsT(e) - t.playT < 4) t.end = 'goal'
+      if (last && last.home.some((s) => (s.player as string) === (e.scorer as string))) goals.h++
+      else goals.a++
+    }
+  }
+  return { tries, watchS, laneS }
+}

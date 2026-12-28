@@ -1083,6 +1083,64 @@ export function emptyLook(opps: readonly Body[], x: number, y: number, a: number
 export function enReach(s1: number, speed: number): number {
   return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
 }
+/**
+ * EN_LAST (coordinator for Max, 2026-12-28): the last man back at his own empty net drifted through the middle and neither went at the shooter nor
+ * stood in his way. The goal-side man who is quickest there gets onto the line from the puck to the net (`leadS` on), and once he is on
+ * it (`onFt`) he comes up it at the carrier, `closeFt` at a time, down to `gapFt` (from there the man on the puck plays him as ever).
+ * From a carrier past `fromAdv` in the carrier's own attack frame; a pass of theirs is met at the man it goes to, and a loose puck they are
+ * nearer to as if they had it (most of these looks come a second after a turnover).
+ * Off until the long tries are settled: on, empty-net goals fall from 0.42 to 0.31 a game (NHL 0.39 to 0.41; docs/handoff/attack-decides.md).
+ */
+export const EN_LAST = { on: false, fromAdv: -30, leadS: 0.35, onFt: 3, closeFt: 14, gapFt: 6, faceFt: 9 }
+function lastManBack(w: World, me: Side, out: ThinkOut): void {
+  const opp = other(w, me)
+  if (!lateEmpty(w, opp, me)) return
+  let c: Body | null = w.carrier
+  let racer: Body | null = null
+  if (c) {
+    if (!opp.skaters.includes(c)) return
+  } else if (w.passTo) {
+    if (!opp.skaters.includes(w.passTo)) return
+    c = w.passTo
+  } else {
+    c = nearestTo(opp.skaters, w.puck.x, w.puck.y).b
+    const ours = nearestTo(me.skaters, w.puck.x, w.puck.y)
+    if (!c || Math.hypot(c.x - w.puck.x, c.y - w.puck.y) > ours.d) return
+    racer = ours.b
+  }
+  if (c.x * opp.a < EN_LAST.fromAdv) return
+  const px = c.x + c.vx * EN_LAST.leadS, py = c.y + c.vy * EN_LAST.leadS
+  const nx = opp.a * GOAL_X
+  const L = Math.hypot(nx - px, py)
+  if (L < 14 || (nx - px) * opp.a < 4) return
+  const ux = (nx - px) / L, uy = -py / L
+  let best: { b: Body; s: number; d: number; t: number } | null = null
+  for (const b of me.skaters) {
+    if (b === racer || b.stun > 0 || me.leaving.has(b)) continue
+    const s = (b.x - px) * ux + (b.y - py) * uy
+    if (s < 2) continue
+    const d = Math.abs(-(b.x - px) * uy + (b.y - py) * ux)
+    // the spot on the line he is at first: level with him or nearer the net
+    let at = clamp(s, EN_LAST.gapFt, L - 6), t = Infinity
+    for (const q of [0, 0.3, 0.6, 0.9]) {
+      const sq = clamp(s + d * q, EN_LAST.gapFt, L - 6)
+      const tq = reachTime(b, px + ux * sq, py + uy * sq)
+      if (tq < t) { t = tq; at = sq }
+    }
+    if (!best || t < best.t) best = { b, s: at, d, t }
+  }
+  if (!best || Math.hypot(best.b.x - c.x, best.b.y - c.y) < EN_LAST.gapFt) return
+  const s = best.d < EN_LAST.onFt ? Math.max(EN_LAST.gapFt, best.s - EN_LAST.closeFt) : best.s
+  const tx = px + ux * s, ty = py + uy * s
+  out.cmds.set(best.b, {
+    tx,
+    ty,
+    speed: best.b.caps.top,
+    arrive: best.d < EN_LAST.onFt ? false : true,
+    urgency: 1,
+    ...(Math.hypot(tx - best.b.x, ty - best.b.y) < EN_LAST.faceFt ? { faceX: c.x, faceY: c.y } : {})
+  })
+}
 /** The pace the carrier expects of his empty-net attempt (ft/s, a wrister from range: agentSim's release speed). */
 export const EN_SHOT_SPEED = 100
 
@@ -2521,6 +2579,7 @@ export interface ThinkOut {
 export function thinkSide(w: World, me: Side, out: ThinkOut): void {
   thinkSideCore(w, me, out)
   if (TRAP_SPRING.on) trapSpring(w, me, out)
+  if (EN_LAST.on) lastManBack(w, me, out)
 }
 
 /**

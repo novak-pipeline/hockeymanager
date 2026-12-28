@@ -251,7 +251,7 @@ Same 200 games, generated league, before -> after (only the 149 with a pulled go
 | seconds from winning it to the try | 7.3 | 2.3 | |
 | seconds of puck a try takes, all wins counted | 41 | 20 | |
 | empty-net goals a game | 0.42 | 0.41 (± 0.09) | 0.39 |
-| tries a game: their zone / centre / own end | 0.38 / 0.59 / 0.04 | 0.57 / 0.11 / 0.29 | 0.28 / 0.19 / 0.35 |
+| tries a game: their zone / centre / own end | 0.38 / 0.59 / 0.04 | 0.57 / 0.11 / 0.29 | 0.52 / 0.22 / 0.29 (corrected 28 December) |
 | goals by the side with its goalie out, a game | 0.14 | 0.14 | 0.17 |
 | its attempts a game | 2.8 | 3.3 (± 0.4) | 3.1 |
 | tied in the last two minutes, a game | 0.06 | 0.04 (± 0.06) | |
@@ -274,3 +274,21 @@ Same 200 games, generated league, before -> after (only the 149 with a pulled go
 - On the power play the proof is thin. The reader's `pp` flag also counted the seconds before the extra man was on (fixed 2026-12-28: it needs a live
   penalty). Read again, the 16 before and 18 now games saved for the film hold a real one in few games: 4 times in the zone before, 29 s with the puck,
   2 tries; 2 times now, 1.4 s, 1 try. The table above never used the flag.
+
+### The last man back (`EN_LAST`, 28 December): built, off, waits for a decision
+
+The goal-side man who is quickest there gets onto the line from the puck to the net and comes up it at the shooter. 600 games (4000-4599), off -> on:
+
+| | off | on | NHL (204 games of 2024-25) |
+|---|---|---|---|
+| a man in the lane while they carry it past centre | 47% | 66% | |
+| tries a game | 1.02 | 0.99 | 1.02 (0.82 on the 416 games above) |
+| tries from their zone: in / wide / blocked | 66 / 20 / 14% | 51 / 18 / 31% | 50 / 22 / 28% |
+| tries from the shooter's own end: in | 9% | 11% | 32% |
+| tries from the neutral zone, a game: in | 0.11: 25% | 0.09: 15% | 0.22: 27% |
+| **empty-net goals a game** | 0.42 | **0.31** (-0.11 ± 0.06) | 0.40 |
+| shots on goal a team, goals a game | 32.0, 6.02 | 32.0, 5.96 | |
+
+- With the rule the tries from close end as the NHL's do. The goals that go missing are the long ones: ours go in a third as often as the NHL's from the
+  shooter's own end, and half as often are tried from the neutral zone. The soft defending hid that.
+- The NHL writes a blocked shot's zone from the blocker's side. The zone row in the table above read it from the shooter's and was wrong.

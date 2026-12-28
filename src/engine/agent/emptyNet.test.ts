@@ -7,26 +7,35 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
-import { type EmptySpell, emptyNet } from '@engine/analysis/emptyNet'
+import { type EmptySpell, emptyNet, emptyTries } from '@engine/analysis/emptyNet'
 import { agentSimGame } from './agentSim'
-import { EN_PLAY } from './brain'
+import { EN_LAST, EN_PLAY } from './brain'
 
 const data = generateLeague({ seed: 99 })
 const ids = data.league.teams
 const res = (id: PlayerId): Player => data.players.get(id)!
 /** Games that end with a goalie on the bench (found with the realism harness, same pairing and seeds). */
 const GAMES = [3438, 3132, 3315, 3341, 3408, 3429, 3137, 3325]
-const spells = (): EmptySpell[] => GAMES.flatMap((g) => {
+const play = (g: number) => {
   const team = (i: number) => data.teams.get(ids[i % ids.length]!)!
-  return emptyNet(agentSimGame(team(g), team(g + 1 + (Math.floor(g / ids.length) % (ids.length - 1))), res, { seed: 810_000 + g }).stream)
-})
+  return agentSimGame(team(g), team(g + 1 + (Math.floor(g / ids.length) % (ids.length - 1))), res, { seed: 810_000 + g }).stream
+}
+const spells = (): EmptySpell[] => GAMES.flatMap((g) => emptyNet(play(g)))
+/** The first eight games of 4000-4599 where the leaders carry it past centre at the empty net for 2.5 s or more with a man back, rule on or off. */
+const BACK = [4011, 4018, 4019, 4029, 4061, 4062, 4078, 4089]
+/** The share of that time with one of theirs in the lane to the net. */
+const inLane = (): number => {
+  const all = BACK.map((g) => emptyTries(play(g)))
+  return all.reduce((t, e) => t + e.laneS, 0) / all.reduce((t, e) => t + e.watchS, 0)
+}
 const inZone = (all: readonly EmptySpell[]) => {
   const z = all.filter((s) => s.zoneS > 0)
   return { n: z.length, tried: z.filter((s) => s.end === 'goal' || s.end === 'attempt').length / z.length, there: z.reduce((t, s) => t + s.zoneS, 0) / z.length }
 }
 
 describe('the other net is empty', () => {
-  afterEach(() => { EN_PLAY.on = true })
+  const was = EN_LAST.on
+  afterEach(() => { EN_PLAY.on = true; EN_LAST.on = was })
 
   it('the leaders shoot at it, and do not cycle', () => {
     const z = inZone(spells())
@@ -40,5 +49,12 @@ describe('the other net is empty', () => {
     const z = inZone(spells())
     expect(z.tried).toBeLessThan(0.6)
     expect(z.there).toBeGreaterThan(3.5)
+  }, 600_000)
+
+  it('the last man back gets between the puck and the net (EN_LAST), and did not without the rule', () => {
+    EN_LAST.on = true
+    expect(inLane()).toBeGreaterThan(0.63)
+    EN_LAST.on = false
+    expect(inLane()).toBeLessThan(0.63)
   }, 600_000)
 })
