@@ -330,7 +330,7 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
-// ?pregame=all|rookie|warmup|lights|banner|ceremony[&titles=<how many>][&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
+// ?pregame=all|rookie|warmup|lights|banner|number|ceremony[&gone=1 (number: the man is not there)][&titles=<how many>][&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]
   const only = q.get('pregame')!, d = { home: dressed(home), away: dressed(away) }
@@ -338,9 +338,13 @@ if (q.has('pregame')) {
   document.fonts.add(new FontFace('Barlow Condensed', `url(${displayFace})`, { weight: '800' }))
   const raise = q.has('titles') || only === 'banner'
   if (raise) r.setRafterBanners(Array.from({ length: Number(q.get('titles') ?? 3) }, (_, i) => ({ kind: 'title' as const, year: 2030 - i * 3 })))
+  // (number night: one of the home men stands in for the retired one)
+  const his = q.has('number') || only === 'number', man = d.home[7]!
+  if (his) r.setRafterBanners([9, 17, 24].map((n, i) => ({ kind: 'number' as const, number: n, name: ['Hallberg', 'Novotny', 'Reyes'][i]! })))
+  const number = { id: man, name: 'Marcus Hallberg', number: 9, here: !q.has('gone'), years: 'Here 2009 to 2028', rows: [['Games', '1,214'], ['Goals', '412'], ['Points', '988']] as Array<[string, string]>, of: 'Career numbers' }
   // (tonight's times, as the match screen has them; the cards share the warm-up out between them)
-  const night = Number(q.get('show') ?? seed), order = runningOrder('full', q.has('debut') || only === 'rookie', night, raise), warm = order.find((p) => p.name === 'warmup')!, cards = q.has('debut') ? 2 : 4, each = (warm.to - warm.from - 3.6) / cards
-  const show = r.planPregame({ ...(raise ? { banner: true as const } : {}), seed: night, length: (q.get('length') ?? 'full') as 'full', ...((q.get('length') ?? 'full') === 'full' ? { order } : {}), dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].slice(0, cards).map((ids, i) => ({ at: warm.from + 3.6 + i * each, hold: each - 0.7, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
+  const night = Number(q.get('show') ?? seed), order = runningOrder('full', q.has('debut') || only === 'rookie', night, raise, his ? (number.here ? 'with' : 'gone') : null), warm = order.find((p) => p.name === 'warmup')!, cards = q.has('debut') ? 2 : 4, each = (warm.to - warm.from - 3.6) / cards
+  const show = r.planPregame({ ...(raise ? { banner: true as const } : {}), ...(his ? { number } : {}), seed: night, length: (q.get('length') ?? 'full') as 'full', ...((q.get('length') ?? 'full') === 'full' ? { order } : {}), dressed: d, cards: [[d.home[2]], [away.lines.goalies[0], home.lines.goalies[0]], [d.away[1]], []].slice(0, cards).map((ids, i) => ({ at: warm.from + 3.6 + i * each, hold: each - 0.7, ids: ids as string[] })), ...(q.has('debut') || only === 'rookie' ? { rookie: { id: d.home[4]!, side: 'home' } } : {}), ...(only && only !== 'all' ? { only } : {}) })
   Object.assign(window, { __show: show, __pregame: () => r.startPregame(show), __raycaster: () => new THREE.Raycaster() /* pregame-feet.mjs: the floor under a man */ })
   r.startPregame(show)
 }

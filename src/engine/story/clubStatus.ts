@@ -224,11 +224,17 @@ export interface ClubStatusRecord {
 
 export interface ClubCeremony {
   teamId: string
-  /** Season whose home opener holds the ceremony. */
+  /** The season that holds the ceremony: another club's at its home opener, the GM's own on the night `gameId` says. */
   year: number
   number: number
   name: string
   playerId: string
+  /** The home game it comes before (numberNight.ts). Additive: older saves have none until the career dates it. */
+  gameId?: string
+  /** The GM has been reminded of the night. */
+  reminded?: true
+  /** It has been held: the banner hangs. */
+  held?: true
 }
 
 export interface ClubStatusState {
@@ -679,6 +685,7 @@ function surname(name: string): string {
 
 const fmtN = (n: number): string => n.toLocaleString('en-US')
 
+export { statLine as clubStatLine }
 function statLine(r: ClubStatusRecord): string {
   return r.position === 'G'
     ? `${fmtN(r.wins)} wins and ${plural(r.shutouts, 'shutout')} in ${fmtN(r.games)} ${r.games === 1 ? 'game' : 'games'}`
@@ -803,14 +810,14 @@ export function homecomingNews(r: ClubStatusRecord, teamName: string, yearsAway:
   return { headline, body }
 }
 
-/** The club retires his number. */
-export function numberRetirementNews(r: ClubStatusRecord, teamName: string, number: number, ceremonyYear: number): { headline: string; body: string } {
+/** The club retires his number. `own`: the GM's club, whose night gets a date of its own once the schedule is in. */
+export function numberRetirementNews(r: ClubStatusRecord, teamName: string, number: number, ceremonyYear: number, own = false): { headline: string; body: string } {
   const key = `${r.playerId}|${r.teamId}|num`
   const headline = pick([
     `${teamName} will retire No. ${number} for ${r.name}`,
     `No. ${number} goes to the rafters: ${r.name}`,
     `Nobody wears ${number} again: the ${teamName} honour ${surname(r.name)}`,
   ], key)
-  const body = `${plural(r.seasons, 'season')} with the ${teamName}, ${statLine(r)}. ${storyBesideStats(r)} His No. ${number} goes to the rafters at the ${ceremonyYear} home opener, and nobody wears it again.`.replace('  ', ' ')
+  const body = `${plural(r.seasons, 'season')} with the ${teamName}, ${statLine(r)}. ${storyBesideStats(r)} His No. ${number} goes to the rafters ${own ? `at a home game in ${ceremonyYear}-${String((ceremonyYear + 1) % 100).padStart(2, '0')}` : `at the ${ceremonyYear} home opener`}, and nobody wears it again.`.replace('  ', ' ')
   return { headline, body }
 }

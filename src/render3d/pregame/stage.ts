@@ -5,7 +5,7 @@
  */
 import type { PlayerId } from '@domain'
 import type { MatchTimeline, PosSnapshot } from '@render2d/timeline'
-import { SHOW_SECS } from '@render2d/broadcast/pregameScript'
+import { SHOW_SECS, numberTimes } from '@render2d/broadcast/pregameScript'
 import { planNight, type Night } from '../goalie/night'
 import type { ActionCue } from '../choreo'
 import { DT } from './mover'
@@ -17,6 +17,8 @@ import type { CamPose, Ndc } from '../camera/project'
 import { sameTurnovers } from '../camera/ahead'
 import { lensOf } from './scout'
 import type { Act } from '../cup/part'
+import type { Body, Spot } from '../cup/man'
+import type { Legs } from './numberNight'
 import type { AfterLook } from '../cup/onIce'
 import { CARRY, puckAt, type HalfPlan, type ShowBody, type ShowPuck } from './warmup'
 
@@ -32,6 +34,12 @@ export interface Show {
   board?: (s: number) => BoardNow | null
   /** Banner night: where the new banner is ('out' = not to be seen yet and its place in the rafters free, null = it hangs with the others). */
   banner?: (s: number) => BannerNow | 'out' | null
+  /** The number on that banner; left out, it is the newest title. */
+  raises?: number
+  /** The man whose number it is (numberNight.ts): where he is and what he does, `s` seconds into the show; null = not to be seen. `B`: the legs and shoes he has. */
+  guest?: { id: string; gate: { x: number; z: number }; at: (s: number, B: Legs) => { at: Spot; body: Body } | null }
+  /** Is this man tapping his stick, and where in a pair of taps is he (goalFinish.ts stickTap)? */
+  taps?: (id: string, s: number) => number | null
   /** The home club's colours, for the lamps. */
   colours?: { home: number; homeAccent: number }
   /** It runs after the game, not before it (cup/): the board keeps the final score and nothing follows it. Its last `hold` seconds are the picture that stays. */
@@ -48,6 +56,7 @@ export function crowdUp(show: Show, s: number): number {
   if (p?.name === 'rookie') return 0.35 * ramp(0.5, 2)
   if (p?.name === 'lights') return 0.25 + 0.3 * ramp(0, 3)
   if (p?.name === 'banner') return 0.4 + 0.5 * ramp(0.6, 5)
+  if (p?.name === 'number') { const T = numberTimes(p.to - p.from); return 0.25 + 0.5 * ramp(Math.max(0, T.stop - 2.5), T.stop + 1) - 0.25 * ramp(T.board, T.board + 1) + 0.35 * ramp(T.rise, T.rise + 2) }
   if (p?.name !== 'ceremony') return 0
   const [intros, anthem] = SHOW_SECS.full.ceremony!
   return 0.6 * (1 - ramp(intros - 0.8, intros + 0.8)) + 0.5 * ramp(intros + anthem - 0.6, intros + anthem + 1) * (1 - ramp(p.to - p.from - 2.5, p.to - p.from))

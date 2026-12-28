@@ -21,7 +21,7 @@
 import type { GameEvent, GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
-import { aboutWhom, bannerOf, rookieOf, runningOrder, showGraphics } from './pregameScript'
+import { aboutWhom, bannerOf, numberOf, orderOf, rookieOf, showGraphics } from './pregameScript'
 import { injuryCardLine, injuryFacts } from '@engine/story/injuryWords'
 import { fightCardFacts, fightReasonFacts, fightReasonLine, fightResultLine } from './fightCard'
 import { BOOTH_LINES, linesFor, nameSlotPosition, type BoothLine, type BoothMoment } from './commentaryLibrary'
@@ -342,8 +342,8 @@ export function directBroadcast(
   let show: BroadcastPlan['show']
   if (opts.presentation !== 'off' && opts.staged) {
     const length = opts.presentation === 'full' ? 'full' as const : 'short' as const, rookie = rookieOf(ctx), banner = bannerOf(ctx)
-    const night = stableSeed(ctx.gameKey), cards = showGraphics(ctx, stream, length, night), order = runningOrder(length, rookie !== null, night, !!banner)
-    show = { length, order, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), ...(banner ? { banner: true as const } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
+    const night = stableSeed(ctx.gameKey), cards = showGraphics(ctx, stream, length, night), order = orderOf(ctx, length, rookie !== null, night), number = numberOf(ctx)
+    show = { length, order, ...(rookie ? { rookie: { id: rookie.id, side: rookie.side } } : {}), ...(banner ? { banner: true as const } : {}), ...(number ? { number } : {}), cards: cards.map((g) => ({ at: g.at, hold: g.hold, ids: aboutWhom(g.data) })) }
     say(pregame, 'pregame', 400, 'open.welcome', 'welcome', { priority: 2, maxLatencyMs: 2500 })
     for (const g of cards) overlay(pregame, 'pregame', Math.round(g.at * 1000), Math.round(g.hold * 1000), 2, g.data)
     pregameMs = Math.round((order[order.length - 1]?.to ?? 0) * 1000)

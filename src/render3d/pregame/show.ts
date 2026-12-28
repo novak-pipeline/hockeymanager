@@ -7,7 +7,7 @@ import type { Drill, HalfPlan } from './warmup'
 import { planHalf, SHOOTING } from './warmup'
 import { mulberry32 } from '../rng'
 import type { Show, ShowPart } from './stage'
-import { callAt, runningOrder, SHOW_SECS, type PartTime, type ShowLength, BOWL_TO, COUNT_S, MATES_AT } from '@render2d/broadcast/pregameScript'
+import { callAt, numberTimes, runningOrder, SHOW_SECS, type PartTime, type ShowLength, BOWL_TO, COUNT_S, MATES_AT } from '@render2d/broadcast/pregameScript'
 import { BLUE_FT, crewAtCeremony, planCeremony, type Spot0 } from './ceremony'
 import { beside, move, trackOf, type ShowShot3 } from './shots'
 import { crossed, gateShot, clubShot, depthOf, goalieShot, manShot, netShot, type Men, type OnIce } from './scout'
@@ -15,6 +15,8 @@ import { aheadOfHim, countThenBowl, underTheBoard } from '../camera/showMoves'
 import { DT } from './mover'
 import type { BoardNow } from './boardShow'
 import { bannerAt, bannerHalf, bannerLight, bannerShots, type Slot } from './bannerNight'
+import { guestBody, lineHalf, numberBanner, numberLight, numberShots, route, tapping, type NightMan } from './numberNight'
+import { own } from '../cup/man'
 import { pair, type LightState, type Spot } from './lightShow'
 
 export interface ShowClub {
@@ -38,6 +40,8 @@ export interface ShowInput {
   rookie?: { id: string; side: 'home' | 'away' }
   /** Banner night: where in the rafters the new one goes. */
   banner?: Slot
+  /** The night a number goes up: whose, and where in the rafters it goes. */
+  number?: NightMan
   colours: { home: number; homeAccent: number }
   /** Men the cameras look for, best known first. */
   stars?: string[]
@@ -67,7 +71,7 @@ export function planShow(inp: ShowInput): Show {
 /** The same in small pieces, so that it can be worked out while the viewer still chooses how to watch. */
 export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undefined> {
   const rng = mulberry32(inp.seed ^ 0x9e37), look = mulberry32(inp.seed ^ 0x3c6e) /* the cameras' own dice: what is filmed never changes what is done */, one = <T>(l: readonly T[]): T => l[Math.floor(rng() * l.length)]!
-  const night = mulberry32(inp.seed ^ 0x51ab) /* which of its ways each part is filmed tonight */, order = (inp.order ?? runningOrder(inp.length, !!inp.rookie, undefined, !!inp.banner)).map((p) => ({ ...p })).filter((o) => !inp.only || o.name === inp.only)
+  const night = mulberry32(inp.seed ^ 0x51ab) /* which of its ways each part is filmed tonight */, order = (inp.order ?? runningOrder(inp.length, !!inp.rookie, undefined, !!inp.banner, inp.number ? (inp.number.here ? 'with' : 'gone') : null)).map((p) => ({ ...p })).filter((o) => !inp.only || o.name === inp.only)
   const skip = inp.only ? order[0]?.from ?? 0 : 0
   if (inp.only) { const d = skip; for (const o of order) { o.from -= d; o.to -= d } }
   const parts: ShowPart[] = [], shots: ShowShot3[] = []
@@ -200,6 +204,10 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       const e = clubs.home.end, c = clubs.home
       parts.push({ name: 'banner', from: o.from, to: o.to, officials: false, home: bannerHalf('home', c.ids.slice(0, 12), c.goalie, e, secs), away: bannerHalf('away', [], clubs.away.goalie, clubs.away.end, secs) })
       shots.push(...bannerShots(o.from, secs, e, inp.banner!))
+    } else if (o.name === 'number') {
+      const e = clubs.home.end, n = inp.number!, T = numberTimes(secs), line = (k: 'home' | 'away'): HalfPlan => lineHalf(k, clubs[k].ids.slice(0, 9), clubs[k].goalie, clubs[k].end, secs)
+      parts.push({ name: 'number', from: o.from, to: o.to, officials: false, home: line('home'), away: line('away') })
+      shots.push(...numberShots(o.from, T, e, n.slot, route(T, clubs.home.gate), n.here))
     } else if (o.name === 'lights') {
       const some = (k: 'home' | 'away'): string[] => clubs[k].ids.slice(0, 8), // (all of them are in the picture at once: sixteen fill it, and cost what play does)
         h = half('home', ['glide'], secs, some('home')), a = half('away', ['glide'], secs, some('away')), all = menOf([h, a], clubs)
@@ -295,6 +303,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       return { dark: 0.2 + 0.8 * down, bowl: 0.62 + 0.38 * down, scene: t >= BOWL_TO ? 1 : 0, picture: 0.62 * ease((t - COUNT_S) / 0.5), s: Math.max(0, t - COUNT_S), spots: t < COUNT_S + 0.01 ? spots.map((q, i) => ({ ...q, k: q.k * (i < 6 ? on(i) : 0) })) : spots }
     }
     if (o.name === 'banner') return bannerLight(t, len, clubs.home.end, inp.banner!, A, W)
+    if (o.name === 'number') return numberLight(t, numberTimes(len), inp.number!.slot, route(numberTimes(len), clubs.home.gate), inp.number!.here, A, W)
     if (o.name === 'rookie') {
       const p = parts.find((q) => q.name === 'rookie')!, r = inp.rookie!, at = trackOf(p[r.side], r.id, 0.3)(t), e = clubs[r.side].end, up = next ? ease((t - (len > 6 ? len * MATES_AT - 0.4 : len - 2.6)) / 2.2) : 0 // (the lights are on their way as the picture goes to his mates)
       return { dark: 1 - 0.8 * up, bowl: 1 - 0.38 * up, picture: 0, s: t, spots: [{ x: e * 50, z: 0, ax: at.x, az: at.z, wide: 17, k: 1.15 * (1 - up), color: W, beam: 0.8 }, { x: e * 20, z: 36, ax: at.x, az: at.z, wide: 20, k: 0.5 * (1 - up), color: A, beam: 0.5 }] }
@@ -322,6 +331,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
     const o = order.find((q) => s < q.to), t = o ? s - o.from : 0, dark = order.find((q) => q.name === 'lights')
     if (!o) return null
     if (o.name === 'banner') return { kind: 'crest' }
+    if (o.name === 'number') { const n = inp.number!; return { kind: 'honour', id: n.id, name: n.name, number: n.number, years: n.years, rows: n.rows, of: n.of } }
     if (o.name === 'rookie') return { kind: 'man', id: inp.rookie!.id }
     if (o.name === 'warmup') return dark && dark.from >= o.to ? { kind: 'clock', left: dark.from + COUNT_S - s } : { kind: 'crest' }
     if (o.name === 'lights') return o.to - o.from > 6 && t < COUNT_S ? { kind: 'count', left: COUNT_S - t } : { kind: 'crest' }
@@ -330,8 +340,18 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
     const i = t < intros ? ids.reduce((n, _, k) => (t >= callAt(k, ids.length, intros) - 0.1 ? k : n), -1) : -1
     return i < 0 ? { kind: 'crest' } : { kind: 'man', id: ids[i]! }
   }
-  const flag = order.find((q) => q.name === 'banner')
+  const flag = order.find((q) => q.name === 'banner'), his = inp.number && order.find((q) => q.name === 'number')
+  const night2 = (): Partial<Show> => {
+    const n = inp.number!, T = numberTimes(his!.to - his!.from), way = route(T, clubs.home.gate), on = (s: number): boolean => s >= his!.from && s < his!.to
+    return {
+      raises: n.number,
+      banner: (s) => (s >= his!.to ? null : (on(s) && numberBanner(s - his!.from, T, n.slot)) || 'out'),
+      taps: (id, s) => (on(s) ? tapping(T, s - his!.from, own(id, 21)) : null),
+      ...(n.here ? { guest: { id: n.id, gate: clubs.home.gate, at: (s, B) => { const t = s - his!.from; return on(s) && t < T.home ? { at: way(t), body: guestBody(n.id, T, way, t, numberBanner(t, T, n.slot), B) } : null } } } : {}),
+    }
+  }
   return {
+    ...(his ? night2() : {}),
     ...(flag ? { banner: (s: number) => (s < flag.from ? 'out' as const : s < flag.to ? bannerAt(s - flag.from, flag.to - flag.from, clubs.home.end, inp.banner!) : null) } : {}),
     secs, parts, light, board, shots, colours: inp.colours,
     camera: (s) => { const q = shots.find((c) => s >= c.from && s < c.to); return q ? { pose: q.cam(s - (order.find((o) => s < o.to)?.from ?? 0), (s - q.from) / (q.to - q.from)), cut: q.name } : null },
