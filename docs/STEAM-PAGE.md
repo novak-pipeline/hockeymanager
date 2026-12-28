@@ -144,7 +144,7 @@ Sizes read on Valve's public pages 2026-12-28 (`/standard`, `/libraryassets`, `/
 | Vertical capsule | 748×896 | yes | as the header | done, 28 December |
 | Page background | 1438×810 | no | quiet; Steam tints it | done, 28 December |
 | Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 12 taken, in the order to upload them |
-| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | rough cut, silent |
+| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | first full cut |
 | Trailer thumbnail | 1920×1080 frame of the video | no | no words | done |
 | Library capsule | 600×900 | yes, before release | name, no other words | done, 28 December |
 | Library header | 920×430 | yes, before release | as the header | done, 28 December |
@@ -162,9 +162,15 @@ manager screens and the names on the ice were checked against the real roster da
 
 ## Trailer
 
-`build/steam-store/trailer/trailer-v1.mp4`: a rough cut of 58 seconds from the game's own footage and screens, 1080p, 30 fps, H.264, no
-sound track at all. The cut list is `scripts/release/store/trailer-cut.json` and `trailer.py` makes the film from it, so a
-shot can be swapped in a minute. Valve wants AAC audio in the final file.
+`build/steam-store/trailer/trailer-main-1.mp4` is the first full cut: 84.4 seconds, 1080p, 60 fps, H.264 and AAC, with a copy under 30 MB
+beside it (`-small`), a picture every half second (`-sheet.jpg`) and the shot list (`-shots.txt`). It opens on play, then a season in
+order (club, owner, scouts, draft, trade, lines), the final, and the title.
+
+- Takes: `scripts/release/store/trailer-takes.json`, filmed with `scripts/dev/broadcast-film.mjs`. Screens: `app-shots.mjs`.
+- Cut and sounds: `trailer-cut.json`. `trailer-sound.py` mixes the song with the game's own recordings and measures the result
+  (-14 LUFS); `trailer.py` makes the film. Both leave every tag out of what they write: the song's file carries an account name.
+- Music: "decisive lift", an instrumental made with Suno, whole. It belongs in the AI disclosure. The song file is never in git.
+- The owner, the scouts and the prospects show initials where faces will go; those screens are filmed again when the faces are in.
 
 ## Where each feature line was checked (2026-12-27)
 
