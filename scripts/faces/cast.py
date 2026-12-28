@@ -123,7 +123,7 @@ def negative(m, age=28):
 
 
 # (a tone named once in the middle of the prompt came out far too light: the darker ones are said first and again at the end)
-DEEP_WORDS = {4: "warm brown", 5: "rich brown", 6: "deep brown", 7: "very dark brown"}
+DEEP_WORDS = {3: "tanned olive", 4: "warm brown", 5: "rich brown", 6: "deep brown", 7: "very dark brown"}
 
 
 def master_prompt(m):
@@ -144,13 +144,16 @@ KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye col
 def age_prompt(m, stage, seen=None):
     """`seen`: the tone read off his picture at 28. All his ages follow that one, whatever he was cast as."""
     seen = m["wanted_tone"] if seen is None else seen
+    if seen in (2, 3) and m["wanted_tone"] > seen:
+        seen += 1  # (tone 2 is called light, and was then painted lighter than his picture)
     # (told only to keep it, the model made a dark man light at 20 and at 55, or gave him another family)
-    stays = f" He is {m['origin']} and, as in the picture, has {TONE_WORDS[seen]}: exactly the skin colour of the picture, no lighter and no darker." if max(seen, m["wanted_tone"]) >= 4 else ""
+    stays = f" He is {m['origin']} and, as in the picture, has {TONE_WORDS[seen]}: exactly the skin colour of the picture, no lighter and no darker." if max(seen, m["wanted_tone"]) >= 3 else ""
     text = _aged(m, stage)
     deep = DEEP_WORDS.get(seen)
     if stage == 20 and deep:  # (youth came out as light skin)
         text = text.replace("This same man as", f"This same man, with the same {deep} skin, as").replace("a leaner, fresher face, smooth young skin, no lines", "a leaner face without lines")
-        stays += f" His face, ears and neck are plainly {deep}, exposed so that the skin keeps its full depth of colour, not pale and not washed out by the light."
+        if seen > 3:  # (an olive man came out orange)
+            stays += f" His face, ears and neck are plainly {deep}, exposed so that the skin keeps its full depth of colour, not pale and not washed out by the light."
     return text + stays
 
 
