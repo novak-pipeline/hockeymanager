@@ -39,6 +39,6 @@
     "src/renderer/lib/saveRecovery.ts",
     "src/renderer/lib/draftKeep.ts",
     "electron.vite.config.ts",
-    "scripts/release/sealSkater.ts"
+    "scripts/release/sealSkater.ts", "scripts/release/sealHeads.ts"
   ]
 }

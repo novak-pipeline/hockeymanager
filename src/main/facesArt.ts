@@ -15,6 +15,7 @@ import { gunzip } from 'node:zlib'
 import { app } from 'electron'
 import { faceBase, isPoolFace } from '../domain/facePool'
 import { parseJsonSafe } from '../domain/modManifest'
+import { openPack } from './skaterPack'
 
 const INDEX_CAP = 4 * 1024 * 1024
 
@@ -55,15 +56,26 @@ export function readFaceIndex(): unknown {
 const HEAD_CAP = 1024 * 1024
 export interface HeadFile { shape: Uint8Array; picture: Uint8Array; info: unknown }
 
+/** Put in by the build (electron.vite.config.ts, scripts/release/sealHeads.ts); a build made without heads has none. */
+declare const __HEADS_KEY__: string
+
+/** His files by their short names: sealed in one as they ship, or loose as scripts/faces/pack.py leaves them on the PC that made them. */
+async function headFiles(dir: string, id: string, stage: number, key: string): Promise<Record<string, Uint8Array>> {
+  const small = (path: string): string => { if (statSync(path).size > HEAD_CAP) throw new Error('too big for a head'); return path }
+  const sealed = join(dir, `${id}.head`)
+  if (key && existsSync(sealed)) return openPack(await readFile(small(sealed)), Buffer.from(key, 'base64'))
+  const names = ['json', 'shape.gz', `a${stage}.webp`]
+  return Object.fromEntries(await Promise.all(names.map(async (n) => [n, await readFile(small(join(dir, `${id}.${n}`)))] as const)))
+}
+
 /** One man's 3D head at one of his ages, or null: then he wears the general head in his own skin tone. */
-export async function readHead(id: string, stage: number): Promise<HeadFile | null> {
+export async function readHead(id: string, stage: number, key: string = typeof __HEADS_KEY__ === 'string' ? __HEADS_KEY__ : ''): Promise<HeadFile | null> {
   const dir = packDir()
   if (!dir || !isPoolFace(id) || faceBase(id) !== id || !Number.isInteger(stage)) return null
   try {
-    const at = (name: string): string => join(dir, 'heads', name)
-    if ([`${id}.json`, `${id}.shape.gz`, `${id}.a${stage}.webp`].some((n) => statSync(at(n)).size > HEAD_CAP)) return null
-    const [text, zipped, picture] = await Promise.all([readFile(at(`${id}.json`), 'utf8'), readFile(at(`${id}.shape.gz`)), readFile(at(`${id}.a${stage}.webp`))])
-    const parsed = parseJsonSafe(text, { maxBytes: HEAD_CAP, maxDepth: 6 }), info = parsed.ok ? (parsed.value as { ages?: Record<string, unknown> } | null)?.ages?.[String(stage)] : undefined
+    const { json, 'shape.gz': zipped, [`a${stage}.webp`]: picture } = await headFiles(join(dir, 'heads'), id, stage, key)
+    if (!json || !zipped || !picture) return null
+    const parsed = parseJsonSafe(Buffer.from(json).toString('utf8'), { maxBytes: HEAD_CAP, maxDepth: 6 }), info = parsed.ok ? (parsed.value as { ages?: Record<string, unknown> } | null)?.ages?.[String(stage)] : undefined
     if (!info) return null
     return { shape: await promisify(gunzip)(zipped, { maxOutputLength: HEAD_CAP }), picture, info }
   } catch {

@@ -1,5 +1,5 @@
 /** The built-in pack behind the mods: the stage for his age, a mod's picture first and whole, and nothing at all without a pack. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false }, shell: {} }))
 
 import { gzipSync } from 'node:zlib'
+import { sealHeads } from '../../scripts/release/sealHeads'
 import { readFaceIndex, readHead } from './facesArt'
 import { getCatalog, readFace, readPortrait } from './mods'
 
@@ -55,6 +56,30 @@ describe('the built-in face pack', () => {
     const h = await readHead('dhm-0001', 28)
     expect([Buffer.from(h!.shape).toString(), Buffer.from(h!.picture).toString(), h!.info]).toEqual(['his shape', 'his skin', { skin: [1, 1, 1] }])
     for (const [id, age] of [['dhm-0001', 36], ['dhm-0002', 28], ['../dhm-0001', 28], ['dhm-0001a', 28]] as const) expect(await readHead(id, age)).toBeNull()
+  })
+
+  it('ships a head sealed, one file a man, and opens it only with the key of the build', async () => {
+    const pack = process.env.HOCKEY_FACES_ART!, owner = join(state.root, 'owner'), loose = join(pack, 'heads'), sealed = join(owner, 'sealed', 'heads')
+    writeFileSync(join(loose, 'dhm-0009.json'), '{}') // (not in the index: he does not ship)
+    const key = sealHeads(pack, owner)
+    expect(Buffer.from(key, 'base64').length).toBe(32)
+    expect(sealHeads(pack, owner)).toBe(key)
+    expect(existsSync(join(sealed, 'dhm-0009.head'))).toBe(false)
+    const file = readFileSync(join(sealed, 'dhm-0001.head'))
+    expect([file.toString('latin1', 0, 5), file.includes('his skin')]).toEqual(['DHMS1', false])
+    const shipped = join(state.root, 'shipped')
+    cpSync(join(pack, 'faces.json'), join(shipped, 'faces.json'))
+    cpSync(sealed, join(shipped, 'heads'), { recursive: true })
+    process.env.HOCKEY_FACES_ART = shipped
+    try {
+      const h = await readHead('dhm-0001', 28, key)
+      expect([Buffer.from(h!.shape).toString(), Buffer.from(h!.picture).toString(), h!.info]).toEqual(['his shape', 'his skin', { skin: [1, 1, 1] }])
+      expect([await readHead('dhm-0001', 36, key), await readHead('dhm-0001', 28, ''), await readHead('dhm-0001', 28, Buffer.alloc(32).toString('base64'))]).toEqual([null, null, null])
+    } finally {
+      process.env.HOCKEY_FACES_ART = pack
+      rmSync(join(loose, 'dhm-0009.json'))
+    }
+    expect(sealHeads(join(state.root, 'nowhere'), owner)).toBe('')
   })
 
   it("lets a mod's picture win, without the pack's mask over it", async () => {
