@@ -277,6 +277,8 @@ def dress(path, w, h, lay, make):
     Y, X = np.mgrid[:h, :w].astype(np.float32)
     ex, ey = (X / w - nx - nw / 2) / (nw * .62), (Y / h - ny - nw * .19 * w / h) / (nw * .34 * w / h)
     im = im * (1 - lay.get("dark", .45) * np.exp(-(ex ** 2 + ey ** 2) ** 1.5))[..., None]
+    if "floor" in lay:      # the picture goes down into the dark from here (a part of the height) to the lower edge
+        im = im * (1 - .94 * np.clip((Y / h - lay["floor"]) / (.985 - lay["floor"]), 0, 1) ** .8)[..., None]
     im = name(im, make, nx, ny, nw, GRADES["cold"]["warm"])
     hot = np.clip(im - .75, 0, 1)
     im = np.clip(im + blur(hot, h * .012) * .25 + blur(hot, h * .05) * .12, 0, 1)
