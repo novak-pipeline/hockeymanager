@@ -174,7 +174,7 @@ import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/sh
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
 import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, signFacing, StandCamera } from './camera/directorCams'
-import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, CELLYS, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
+import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, BENCH_BOTTLES, benchCellys, seatHolds, stickLeans, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { STICK_LEN_FT, propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { atOnce, netViewSteps, openingSteps, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
@@ -215,7 +215,7 @@ import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
-import { elbowSide, leanOver, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
+import { elbowSide, leanOver, leanStick, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
 import { applyMove, hold, manMood, moveAt, onTheWay, stepBump, type BenchMove, type Bump } from './benchMoves'
 import type { Rail } from './rail'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
@@ -3517,6 +3517,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const stick = look.stick === 'held' ? 1 : 1e-4
     r.bones.stick.scale.setScalar(stick)
     r.bones.stick_blade.scale.setScalar(stick)
+    r.bones.stick.userData['stands'] = false
     r.apply(x, z, heading, r.goalie ? goaliePose(0) : skaterPose(0, 0, 0), { mode: 'carry' }, overlay, null)
     r.root.position.y = spot.y + look.dy
     r.root.updateMatrixWorld(true)
@@ -3558,6 +3559,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       r.place('R', f.sip)
       f.bottle = { base: held().clone().addScaledVector(d.out, 0.3 * f.sip), up: d.out.clone().negate().lerp(this.benchUp3, 1 - f.sip).normalize() }
     } else delete f.bottle
+    // (put down, not gone: it leans on the boards in front of him)
+    if (look.stick !== 'held' && spot.pose === 'seated' && z > 0 && !r.goalie && !f.walk && f.id) {
+      for (const b of [r.bones.stick, r.bones.stick_blade]) b.scale.setScalar(1)
+      r.bones.stick.userData['stands'] = true
+      leanStick(r, stickLeans(spot.x < 0 ? 'home' : 'away', spot.x, f.id), BENCH_FLOOR_Y, BENCH_STAND_Z - 0.12)
+    }
     if (f.move) {
       const rail = { at: new THREE.Vector3(x, BOARD_H + 0.12, RINK_HALF_W + 0.42), across: new THREE.Vector3(0, 0, -1) }
       applyMove(r, f.move, absT, rail, () => this.benchPlans-- > 0)
@@ -3794,12 +3801,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const variants = seatVariants(seated.map((f) => ({ x: f.spot!.x, id: f.id! })))
       // each man his own celebration / dejected look, never his neighbour's (owner reel 2026-11)
       const men = b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0 && f.id).map((f) => ({ x: f.spot!.x, id: f.id! }))
-      const cellys = teamMood === 'celebrate' ? benchVariety(men, CELLYS, '#celly') : null
-      // (a man leaning on the boards has no stick in his hands to put up: it was there from one picture to the next)
-      if (cellys) for (const f of b.skaters) if (f.id && f.spot?.pose === 'standing' && cellys.get(f.id) === 'stickUp') {
-        const row = [...men].sort((p, q) => p.x - q.x), k = row.findIndex((q) => q.id === f.id), by = [row[k - 1], row[k + 1]].map((q) => q && cellys.get(q.id))
-        cellys.set(f.id, (['armsUp', 'fistPump', 'glass'] as const).find((q) => !by.includes(q)) ?? 'armsUp')
-      }
+      const cellys = teamMood === 'celebrate' ? benchCellys(b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0 && f.id).map((f) => ({ x: f.spot!.x, id: f.id!, at: f.spot!.pose === 'standing', stick: f.spot!.pose === 'seated' && seatHolds(variants.get(f.id!) ?? 0, f.id!) }))) : null
       const dejected = teamMood === 'slump' ? benchVariety(men, DEJECTEDS, '#down') : null
       // the scorer's team coming off past the bench: the men there put a fist out over the boards
       const passing = teamMood === 'celebrate' ? this.benchPassers(team) : []
@@ -3905,36 +3907,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.poseBench(f, f.spot, look, x, z, heading, face ? { ...face, yaw: face.yaw + seatHeading } : null, absT)
       }
     }
-    this.placeRestSticks()
     this.placeSips()
   }
 
   /** How many arms may still look for their way over in this picture (benchMoves.ts). */
   private benchPlans = 0
 
-  /** The sticks put away: leaning on the boards in front of their man (one instanced draw). */
-  private restSticks: THREE.InstancedMesh | null = null
-  private placeRestSticks(): void {
-    const m = this.restSticks
-    if (!m || !this.bench) return
-    const mat = this.benchMat
-    const q = this.benchQ
-    let n = 0
-    for (const team of ['home', 'away'] as const) {
-      const standX = this.bench[team].skaters.filter((f) => f.shown && f.spot?.pose === 'standing').map((f) => f.pos.x)
-      for (const f of this.bench[team].skaters) {
-        if (!f.shown || !f.spot || f.spot.z < 0 || f.walk || f.look?.stick !== 'rest' || !f.id || n >= m.count) continue
-        const sx = f.pos.x + (benchHash(f.id) < 0.5 ? 0.7 : -0.7)
-        if (standX.some((x) => Math.abs(x - sx) < 1.5)) continue
-        // the blade on the bench floor, the shaft against the shelf behind the boards (it went through it to reach them)
-        q.setFromEuler(new THREE.Euler(-0.19, 0, (benchHash(f.id) - 0.5) * 0.25))
-        mat.compose(this.benchV.set(sx, BENCH_FLOOR_Y, BENCH_STAND_Z - 0.12), q, this.benchScale)
-        m.setMatrixAt(n++, mat)
-      }
-    }
-    m.count = n
-    m.instanceMatrix.needsUpdate = true
-  }
   private readonly benchScale = new THREE.Vector3(1, 1, 1)
 
   /** Where along the boards the team's men skating off past the bench are (x), for the fist bumps. */
@@ -4019,13 +3997,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
   /** Water bottles on the dasher ledge in front of each bench (static). */
   private buildBenchProps(): void {
-    const stick = propStickGeometry(false)
-    this.restSticks = new THREE.InstancedMesh(stick, new THREE.MeshStandardMaterial({ color: 0x1d2024, roughness: 0.6 }), 40)
-    this.restSticks.count = 0
-    this.restSticks.frustumCulled = false
-    this.scene.add(this.restSticks)
     const bottle = lightBottleGeometry()
-    const xs = [-12.5, -8.3, -1.8, 9.2, 12.2]
+    const xs = BENCH_BOTTLES
     /** ...and in the penalty boxes, on the ledge beside each seat. */
     const boxed = [-12.2, -6.1, 6.1, 12.2]
     const bottles = new THREE.InstancedMesh(bottle, bottleMaterial(), xs.length * 2 + boxed.length)

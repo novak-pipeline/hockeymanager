@@ -30,7 +30,9 @@ const V = (): THREE.Vector3 => new THREE.Vector3(), Q = (): THREE.Quaternion => 
 
 /** One arm as it is drawn, in the rink's directions and from where he stands: shoulder, wrist, the way the elbow goes, and the hand on its forearm. */
 interface Arm { S: THREE.Vector3; W: THREE.Vector3; pole: THREE.Vector3; hand: THREE.Quaternion; placed: number }
-interface Held { strict: number; root: THREE.Vector3; /** Where his spine bends. */ back: THREE.Vector3; yaw: THREE.Quaternion; hips: THREE.Vector3; body: THREE.Quaternion[]; chest: THREE.Matrix4; arms: Record<Hand, Arm> }
+/** A stick as it is drawn, in the rink: its heel, which way it lies, and whether it is in his right glove or stands by itself. */
+interface Stick { held: boolean; heel: THREE.Vector3; q: THREE.Quaternion; /** In his glove: how it lies in it, and where on it his palm is. */ inHand: THREE.Quaternion; palm: THREE.Vector3 }
+interface Held { stick: Stick | null; strict: number; root: THREE.Vector3; /** Where his spine bends. */ back: THREE.Vector3; yaw: THREE.Quaternion; hips: THREE.Vector3; body: THREE.Quaternion[]; chest: THREE.Matrix4; arms: Record<Hand, Arm> }
 export interface BenchMove { from: Held; t0: number; up: boolean; ways?: Way[]; way?: Record<Hand, Way>; rise?: number; /** So much longer than usual: he has to come from his seat. */ slow?: number }
 /** A glove's way: where it sets off toward and where it comes in from (from its old and its new place), and which side his elbow is on, moment by moment. */
 interface Way { to: THREE.Vector3; c: THREE.Vector3; d: THREE.Vector3; side: THREE.Vector3[]; cost: number; /** The furthest his elbow or wrist goes in one of its steps (ft). */ quick: number }
@@ -77,20 +79,51 @@ function bodyDepth(inv: THREE.Matrix4, head: THREE.Vector3, E: THREE.Vector3, W:
   return Math.max(trunkDepth(inv, E, W), HEAD.r - Math.hypot(x - k * w.x, y - k * w.y, z - k * w.z))
 }
 
+/** The palm of his right glove (in the rink). */
+const palmOf = (rig: AthleteRig): THREE.Vector3 => rig.bones.hand_R.localToWorld(rig.gripPalm.R.clone())
+function stickNow(rig: AthleteRig): Stick | null {
+  const b = rig.bones.stick
+  if (b.scale.x < 0.5) return null
+  const heel = b.getWorldPosition(V()), q = b.getWorldQuaternion(Q())
+  return { held: b.userData['stands'] !== true, heel, q, inHand: rig.bones.hand_R.getWorldQuaternion(Q()).invert().multiply(q), palm: palmOf(rig).sub(heel).applyQuaternion(q.clone().invert()) }
+}
+/**
+ * His stick on the way, `k` of his arms' way: in his glove from first to last, or let go to lean on the boards as his hands set off, or
+ * taken from there as they come down. It was up over his head in the next picture, with nobody's hand on it, and he reached for it.
+ */
+function carry(rig: AthleteRig, a: Stick | null, b: Stick | null, k: number): void {
+  if (!b) return
+  const s = rig.bones.stick, heel = V(), q = Q(), len = rig.dims.stickLen, up = V()
+  if (b.held && (!a || a.held)) {
+    const from = a ?? b
+    q.copy(from.inHand).slerp(b.inHand, k).premultiply(rig.bones.hand_R.getWorldQuaternion(Q()))
+    heel.copy(palmOf(rig)).sub(up.copy(from.palm).lerp(b.palm, k).applyQuaternion(q))
+  } else {
+    const from = a ?? b, u = from.held ? THREE.MathUtils.smoothstep(k, 0, 0.45) : THREE.MathUtils.smoothstep(k, 0.5, 1), end = (x: Stick): THREE.Vector3 => V().set(0, len, 0).applyQuaternion(x.q).add(x.heel)
+    q.copy(from.q).slerp(b.q, u)
+    // (its knob stays on the floor)
+    heel.copy(end(from).lerp(end(b), u)).addScaledVector(up.set(0, 1, 0).applyQuaternion(q), -len)
+  }
+  const inv = rig.root.matrixWorld.clone().invert()
+  q.premultiply(rig.root.getWorldQuaternion(Q()).invert()); heel.applyMatrix4(inv)
+  for (const o of [s, rig.bones.stick_blade]) { o.position.copy(heel); o.quaternion.copy(q); o.updateMatrixWorld(true) }
+}
+
 /** How he stands now. */
 export function hold(rig: AthleteRig): Held {
   rig.root.updateMatrixWorld(true)
   const B = rig.bones, root = rig.root.position.clone(), inv = rig.root.matrixWorld.clone().invert(), rq = rig.root.getWorldQuaternion(Q()), qi = rq.clone().invert()
   const at = (n: BoneName): THREE.Vector3 => V().setFromMatrixPosition(B[n].matrixWorld)
+  const stick = stickNow(rig)
   const arm = (h: Hand): Arm => {
     const S = at(`upperarm_${h}`), E = at(`forearm_${h}`), W = at(`hand_${h}`), qf = Q()
     const dir = W.clone().sub(S).normalize(), pole = E.clone().sub(S)
     pole.addScaledVector(dir, -pole.dot(dir))
     if (pole.lengthSq() < 1e-6) pole.set(0, -1, 0)
     limbQuats(S.clone().applyMatrix4(inv), E.applyMatrix4(inv), W.clone().applyMatrix4(inv), HINT[h], 1, Q(), qf)
-    return { S: S.sub(root), W: W.sub(root), pole: pole.normalize(), hand: qf.invert().multiply(B[`hand_${h}`].getWorldQuaternion(Q()).premultiply(qi)), placed: rig.bones.stick.scale.x > 0.5 ? 1 : rig.placedAt(h) }
+    return { S: S.sub(root), W: W.sub(root), pole: pole.normalize(), hand: qf.invert().multiply(B[`hand_${h}`].getWorldQuaternion(Q()).premultiply(qi)), placed: stick?.held ? 1 : rig.placedAt(h) }
   }
-  return { strict: rig.elbowHeld(), root, back: at('spine').sub(root), yaw: rig.root.quaternion.clone(), hips: B.hips.position.clone(), body: BODY.map((n) => B[n].quaternion.clone()), chest: B.chest.matrixWorld.clone().premultiply(new THREE.Matrix4().makeTranslation(-root.x, -root.y, -root.z)), arms: { L: arm('L'), R: arm('R') } }
+  return { stick, strict: rig.elbowHeld(), root, back: at('spine').sub(root), yaw: rig.root.quaternion.clone(), hips: B.hips.position.clone(), body: BODY.map((n) => B[n].quaternion.clone()), chest: B.chest.matrixWorld.clone().premultiply(new THREE.Matrix4().makeTranslation(-root.x, -root.y, -root.z)), arms: { L: arm('L'), R: arm('R') } }
 }
 
 /** The curve from `a` to `b` that sets off toward `c` and comes in from `d`. */
@@ -270,4 +303,6 @@ export function applyMove(rig: AthleteRig, m: BenchMove, t: number, rail: Rail |
     rig.place(h, x.placed + (y.placed - x.placed) * arms)
   }
   rig.settleTwist()
+  rig.root.updateMatrixWorld(true)
+  carry(rig, a.stick, b.stick, arms)
 }

@@ -127,5 +127,11 @@ What was tried and left out: the shortest way turned out of the boards picture b
 behind the turn (.21 ft, but short men folded up: 1.1 ft).
 
 Cost (node): looking for a way about 4 ms an arm, two arms in a picture at most for both benches; .03 ms a picture after that.
-Still in one picture: coaches, the backup goalie, and the stick of a seated man (there, or gone). A leaning man no longer gets the stick-up
-cheer: he has no stick, it appeared in his hand. Not looked at yet: no pictures were allowed.
+Seen in stills on 2026-12-28 (light show, calm, a goal), and put right there:
+- a seated man's stick hung in the air until his glove got to it. Now each seated man has one stick, his own: in his right glove all the way
+  (`carry`, benchMoves.ts), or let go to lean on the boards when he needs both hands, and taken back after. The drawn copies (`restSticks`) are gone.
+- a seated man banged his fists on the back of the man in front. Now fists on the boards are for the men who stand there, a stick up is for the
+  men who hold one (`benchCellys`).
+- a glove lay in a water bottle: the bottles stand at the ends of the bench now (`BENCH_BOTTLES`).
+
+Still in one picture: coaches, the backup goalie, a stick when a man gets up to walk to the door.

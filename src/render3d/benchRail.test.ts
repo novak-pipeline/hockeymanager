@@ -9,7 +9,7 @@ import { armOver, armTruth, type ArmBones } from './armTruth'
 import { AthleteRig, BONE_NAMES } from './athlete'
 import { hang, turnAtBoards } from './benchArms'
 import { hold, moveAt, type BenchMove } from './benchMoves'
-import { benchLook, type BenchLook, type BenchMood } from './benchPeople'
+import { benchLook, seatHolds, type BenchLook, type BenchMood } from './benchPeople'
 import type { Build } from './build'
 import { templateFromGltf, type AthleteTemplate } from './gltfAthlete'
 import { inRail, THICK, TOP } from './rail'
@@ -187,6 +187,36 @@ describe('no arm goes through the bench boards', () => {
       }
     }
   }, 400000)
+
+  it('a seated man\'s stick is in his glove or stands on the floor, and goes from one to the other in its own time', async () => {
+    const T = await load('skater.glb'), rig = new AthleteRig(false, 0, T.groups?.map(() => new THREE.MeshBasicMaterial()) ?? new THREE.MeshBasicMaterial(), T), layer = new ActionLayer(T.clips), B = rig.bones
+    // (one who holds his stick while nothing happens)
+    const id = ['a', 'b', 'c', 'd', 'e', 'f'].find((q) => seatHolds(0, q))!, f = { rig, layer, sip: 0, id, move: undefined as BenchMove | undefined }
+    const show = (look: BenchLook, t: number): void => { poseBench.call(renderer, f, { x: -26.6, z: 47.5, y: 0.6, heading: Math.PI, pose: 'seated' }, look, -26.6, look.standing ? 46.5 : 47.5, Math.PI + look.yaw, null, t) }
+    const end = (up: number): THREE.Vector3 => B.stick.localToWorld(new THREE.Vector3(0, up, 0)), len = rig.dims.stickLen
+    const calm = (): BenchLook => benchLook('seated', 0, 'calm', id, 0.4, 0), cheer = (celly: 'armsUp' | 'stickUp' | 'fistPump') => (t: number): BenchLook => benchLook('seated', 0, 'celebrate', id, 0.4, t, null, { celly })
+    for (const celly of ['armsUp', 'stickUp', 'fistPump'] as const) for (const [from, to, up] of [[calm, cheer(celly), true], [cheer(celly), calm, false]] as const) {
+      f.move = undefined
+      const off = (): number => { const palm = B.hand_R.localToWorld(rig.gripPalm.R.clone()); return new THREE.Line3(end(0), end(len)).closestPointToPoint(palm, true, new THREE.Vector3()).distanceTo(palm) }
+      show(to(4), 4)
+      const there = off()
+      show(from(2), 2)
+      const loose = Math.max(there, off())
+      f.move = { from: hold(rig), t0: 0, up }
+      let was = [end(0), end(len)], most = 0
+      for (let t = 1 / 60; t < 3.4; t += 1 / 60) {
+        if (f.move && moveAt(f.move, t).done) f.move = undefined
+        show(to(t), t)
+        const now = [end(0), end(len)]
+        for (const i of [0, 1]) most = Math.max(most, now[i]!.distanceTo(was[i]!))
+        was = now
+        if (celly === 'stickUp') expect(off(), `${celly} ${up} ${t.toFixed(2)}`).toBeLessThan(loose + 0.02)
+        else expect(now[1]!.y, `${celly} ${up} ${t.toFixed(2)}`).toBeLessThan(0.8)
+      }
+      // (ft in a picture, either end of it; up over his head from the floor in one it was over 5)
+      expect(most, `${celly} ${up}`).toBeLessThan(0.75)
+    }
+  })
 
   it.skipIf(!HAVE)('the drawn man called off half way goes on from where he is', async () => {
     const man = await drawnMan(), all = new Map(moves(['a11']).map(([n, from, to]) => [n, [from, to] as const]))

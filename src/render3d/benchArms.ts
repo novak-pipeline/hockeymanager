@@ -280,8 +280,13 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: Rail | null): voi
     lay(rig, palm.addScaledVector(lies, -(L * 0.76)), lies)
   } else lay(rig, new THREE.Vector3(...STOOD.butt).addScaledVector(STOOD.up, L), STOOD.up.clone().negate())
 }
+/** His stick stood by itself: its knob on the bench floor at `x`, its shaft against the shelf behind the boards, the blade up (all in the rink). */
+export function leanStick(rig: AthleteRig, x: number, floor: number, z: number): void {
+  const up = new THREE.Vector3(0.04, 1, -0.19).normalize(), knob = up.clone().negate(), inv = rig.root.matrixWorld.clone().invert()
+  lay(rig, new THREE.Vector3(x, floor + 0.04, z).addScaledVector(up, rig.dims.stickLen).applyMatrix4(inv), knob.transformDirection(inv))
+}
 /** The stick with its heel there and its knob that way from it. */
-function lay(rig: AthleteRig, heel: THREE.Vector3, knob: THREE.Vector3): void {
+export function lay(rig: AthleteRig, heel: THREE.Vector3, knob: THREE.Vector3): void {
   const B = rig.bones, q = rig.stickFrame({ x: knob.x, y: knob.y, z: knob.z }, { x: 0.3, y: 0, z: 0.95 })
   for (const b of [B.stick, B.stick_blade]) { b.quaternion.copy(q); b.position.copy(heel); b.updateMatrixWorld(true) }
 }

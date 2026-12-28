@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
 import { vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, type VTInput } from './viewerTruth'
-import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, BENCH_BOTTLES, benchCellys, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
 import { BroadcastCamera, type BroadcastInput } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { netPoint, shotWindowAt, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
@@ -156,5 +156,19 @@ describe('shot coverage (live broadcast camera)', () => {
       expect(Math.abs(n.x)).toBeLessThanOrEqual(1)
       expect(Math.abs(n.y)).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('what the men on the bench can reach', () => {
+  it('a fist on the boards only from the boards, a stick up only with a stick in his hands, and never two alike side by side', () => {
+    for (const team of ['home', 'away'] as const) for (let k = 0; k < 60; k++) {
+      const men = benchSpots(team).slice(0, 13).map((s, i) => ({ x: s.x, id: `${k}-${i}`, at: s.pose === 'standing', stick: s.pose === 'seated' && (i * 7 + k) % 5 < 3 })), out = benchCellys(men), row = [...men].sort((a, b) => a.x - b.x)
+      for (const m of men) { if (!m.at) expect(out.get(m.id)).not.toBe('glass'); if (!m.stick) expect(out.get(m.id)).not.toBe('stickUp') }
+      for (let i = 1; i < row.length; i++) expect(out.get(row[i]!.id), `${k} ${i}`).not.toBe(out.get(row[i - 1]!.id))
+    }
+  })
+  it('no bottle stands where a man leaning on the boards lays his glove', () => {
+    const stood = benchSpots('home').filter((s) => s.pose === 'standing').map((s) => s.x - BENCH_CX.home)
+    for (const b of BENCH_BOTTLES) for (const o of stood) expect(Math.abs(b - o)).toBeGreaterThan(3.2)
   })
 })
