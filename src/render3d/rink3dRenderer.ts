@@ -212,7 +212,9 @@ import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
-import { leanOver, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
+import { elbowSide, leanOver, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
+import { applyMove, hold, manMood, moveAt, onTheWay, stepBump, type BenchMove, type Bump } from './benchMoves'
+import type { Rail } from './rail'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
 import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass, PASS_FACE, passFacing } from './passMoves'
 import { ManWear, sweatAt } from './manWear'
@@ -696,6 +698,8 @@ const GLOVE_TAP = { offFt: 6, alongFt: 3.4, maxY: 4.4, gloveFt: 0.3, alongHL: 0.
 const BENCH_COACH_Y_FT = 1.7
 const COACH_KIT: Kit = { jersey: 0x24272e, trim: 0x24272e, trim2: 0x24272e, number: 0x24272e, numberOutline: 0x24272e, pants: 0x1b1d22, helmet: 0x2a2018, gloves: 0xc99a7c, socks: 0x15171a }
 
+/** The boards in a man's own frame. */
+const railIn = (r: AthleteRig, b: Rail): Rail => { r.root.updateMatrixWorld(true); const inv = r.root.matrixWorld.clone().invert(); return { at: b.at.clone().applyMatrix4(inv), across: b.across.clone().transformDirection(inv) } }
 interface BenchFig {
   rig: AthleteRig
   layer: ActionLayer | null
@@ -719,6 +723,11 @@ interface BenchFig {
   look: BenchLook | null
   /** How far he has turned to the play, standing at the boards. */
   turn?: BenchTurn | undefined
+  /** What he is doing, and his way there from what he did (benchMoves.ts). */
+  doing?: string | undefined
+  move?: BenchMove | undefined
+  /** The glove he holds out to the line going past: which, how far along, and until when. */
+  bump?: Bump | undefined
   headAt: { x: number; y: number; z: number } | null
   posedWall: number
   /** Drinking: how far the bottle is up (0..1), and where it is (its foot, and the way its spout points). */
@@ -3487,7 +3496,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Hold one bench figure in a look (a clip frame + a few bone turns), then freeze its matrices and bones. */
-  private poseBench(f: BenchFig, spot: BenchSpot, look: BenchLook, x: number, z: number, heading: number, face: Face | null = null): void {
+  private poseBench(f: BenchFig, spot: BenchSpot, look: BenchLook, x: number, z: number, heading: number, face: Face | null = null, absT = 0): void {
     const r = f.rig
     r.root.traverse((o) => { o.matrixAutoUpdate = true })
     const L = f.layer
@@ -3545,6 +3554,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       r.place('R', f.sip)
       f.bottle = { base: held().clone().addScaledVector(d.out, 0.3 * f.sip), up: d.out.clone().negate().lerp(this.benchUp3, 1 - f.sip).normalize() }
     } else delete f.bottle
+    if (f.move) {
+      const rail = { at: new THREE.Vector3(x, BOARD_H + 0.12, RINK_HALF_W + 0.42), across: new THREE.Vector3(0, 0, -1) }
+      applyMove(r, f.move, absT, rail, () => this.benchPlans-- > 0)
+      r.lean(railIn(r, rail))
+    }
+    // (the drawn man's elbows go to the side ours do: left to himself he had one now over, now under)
+    for (const h of ['L', 'R'] as const) r.elbowTo(h, atBoards && !r.goalie ? elbowSide(r, h) : null, f.move ? onTheWay(f.move, absT) : 0)
     r.root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
     r.root.updateMatrixWorld(true)
     // the bones never move until the next re-pose: upload them once, then skip the per-frame skeleton update
@@ -3613,7 +3629,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (id === null || spot === null) {
       f.id = null
       f.spot = null
-      f.turn = undefined
+      f.turn = f.doing = f.move = f.bump = undefined
       f.posed = ''
       f.shown = false
       f.walk = null
@@ -3624,6 +3640,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (f.id !== id) {
       f.id = id
       f.act = null
+      f.turn = f.doing = f.move = f.bump = undefined
       this.paintBench(f, num)
     }
     // (by what it says, not which object it is: the spots are made afresh every frame, and taking each as a new seat
@@ -3693,6 +3710,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const now = performance.now()
     const share = QUALITY_LADDER[this.quality]!.bench
     let budget = Math.ceil(BENCH_BUDGET * share)
+    this.benchPlans = 2
+    // (when half the bench is on its way at once each man is posed every second picture: the first of them took all the turns)
+    const onWay = [...this.bench.home.skaters, ...this.bench.away.skaters].filter((f) => f.move && f.rig.visible).length > 0.7 * budget ? 24 : 12
     let seat = 0
     this.benchTurn++
     for (const team of ['home', 'away'] as const) {
@@ -3758,24 +3778,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (a.spot) a.pos = { x: a.spot.x, z: a.spot.z }
       })
       // the bench's mood: a goal for (on their feet), against (heads down)
-      let mood: BenchMood = 'calm'
-      let moodT = 0
+      let teamMood: BenchMood = 'calm'
+      let teamMoodT = 0
       for (const g of this.benchGoals) {
         if (absT < g.t || absT > g.t + (g.side === team ? 10.5 : 12)) continue
-        mood = g.side === team ? 'celebrate' : 'slump'
-        moodT = absT - g.t
+        teamMood = g.side === team ? 'celebrate' : 'slump'
+        teamMoodT = absT - g.t
       }
+      const goals = teamMood === 'calm' ? [] : this.benchGoals.map((g) => ({ t: g.t, ours: g.side === team }))
       const seated = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'seated' && f.spot.z > 0 && f.id)
       const variants = seatVariants(seated.map((f) => ({ x: f.spot!.x, id: f.id! })))
       // each man his own celebration / dejected look, never his neighbour's (owner reel 2026-11)
       const men = b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0 && f.id).map((f) => ({ x: f.spot!.x, id: f.id! }))
-      const cellys = mood === 'celebrate' ? benchVariety(men, CELLYS, '#celly') : null
-      const dejected = mood === 'slump' ? benchVariety(men, DEJECTEDS, '#down') : null
+      const cellys = teamMood === 'celebrate' ? benchVariety(men, CELLYS, '#celly') : null
+      // (a man leaning on the boards has no stick in his hands to put up: it was there from one picture to the next)
+      if (cellys) for (const f of b.skaters) if (f.id && f.spot?.pose === 'standing' && cellys.get(f.id) === 'stickUp') {
+        const row = [...men].sort((p, q) => p.x - q.x), k = row.findIndex((q) => q.id === f.id), by = [row[k - 1], row[k + 1]].map((q) => q && cellys.get(q.id))
+        cellys.set(f.id, (['armsUp', 'fistPump', 'glass'] as const).find((q) => !by.includes(q)) ?? 'armsUp')
+      }
+      const dejected = teamMood === 'slump' ? benchVariety(men, DEJECTEDS, '#down') : null
       // the scorer's team coming off past the bench: the men there put a fist out over the boards
-      const passing = mood === 'celebrate' ? this.benchPassers(team) : []
+      const passing = teamMood === 'celebrate' ? this.benchPassers(team) : []
       // what each man does while nothing happens (benchIdle.ts); his hands are free when his stick is on the boards
       // (nobody of theirs in the picture: nothing to work out)
-      const idles: Map<string, BenchIdle> | null = mood === 'calm' && this.benchLife && [...b.skaters, b.goalie].some((f) => f?.shown && f.rig.visible)
+      const idles: Map<string, BenchIdle> | null = this.benchLife && [...b.skaters, b.goalie].some((f) => f?.shown && f.rig.visible)
         ? benchIdles([...b.skaters, b.goalie].filter((f): f is BenchFig => !!f && f.shown && !!f.spot && f.spot.z > 0 && !f.walk && !!f.id)
           .map((f) => ({ x: f.pos.x, id: f.id!, free: f.spot!.pose === 'seated' && !f.rig.goalie && f.look?.stick === 'rest' })), absT)
         : null
@@ -3783,6 +3809,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       for (const f of [...b.skaters, b.goalie, b.coach, ...b.assistants]) {
         seat++ // (his own turn, whoever else has nothing to do this frame)
         if (!f || !f.shown || !f.spot || !f.id) continue
+        // (everyone but the coaches sees it a moment of his own after it happens)
+        const { mood, t: moodT } = f.spot.pose === 'coach' ? { mood: teamMood, t: teamMoodT } : manMood(goals, f.id, absT)
         // walking: on his feet, facing the way he goes
         let x = f.pos.x
         let z = f.pos.z
@@ -3817,17 +3845,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           z = serving.z
           f.pos = { x, z }
         }
+        // (a seated man gets up and steps to the boards for the line going past too, where no man standing there is in his way)
+        const reaches = !walking && mood === 'celebrate' && f.spot.z > 0 && (f.spot.pose === 'standing' || (f.spot.pose === 'seated' && !standAt.some((q) => Math.abs(q - f.pos.x) < SEAT_BUMP_CLEAR_FT)))
+        const nearest = passing.reduce((q, w) => (Math.abs(w - f.pos.x) < Math.abs(q) ? w - f.pos.x : q), 99)
+        f.bump = reaches ? stepBump(f.bump, Math.abs(nearest) < BUMP_REACH_FT ? nearest : null, absT, dt) : undefined
         const look: BenchLook = serving ? serving.look : walking
           ? { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.12, yaw: 0, headYaw: 0, headPitch: 0.05, stick: 'none', standing: true, arms: { L: hang(Math.sin((x + z) * 1.9)), R: hang(-Math.sin((x + z) * 1.9)) } }
           : benchLook(f.spot.pose, variants.get(f.id) ?? 0, f.spot.z < 0 ? (mood === 'slump' ? 'slump' : 'calm') : mood, f.id, lookYaw, act ? absT - act.t0 : f.spot.pose === 'coach' && mood === 'calm' ? absT : moodT, act?.kind ?? null, {
             ...(cellys?.has(f.id) ? { celly: cellys.get(f.id)! } : {}),
             ...(dejected?.has(f.id) ? { dejected: dejected.get(f.id)! } : {}),
-            // (a seated man gets up and steps to the boards for it too, where no man standing there is in his way)
-            bump: f.spot.z > 0 && (f.spot.pose === 'standing' || (f.spot.pose === 'seated' && !standAt.some((x) => Math.abs(x - f.pos.x) < SEAT_BUMP_CLEAR_FT))) && passing.some((x) => Math.abs(x - f.pos.x) < BUMP_REACH_FT),
-            bumpDx: passing.reduce((b, x) => (Math.abs(x - f.pos.x) < Math.abs(b) ? x - f.pos.x : b), 99),
+            bump: f.bump !== undefined,
+            bumpDx: f.bump?.dx ?? 0,
           })
         // on his feet at a seat: a stride out from the bench (not inside it); reaching over the boards: up at them
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
+        if (look.reach && f.bump) look.reach.hand = f.bump.hand
+        // (whatever he does next he goes over to from how he was drawn last: benchMoves.ts)
+        const doing = serving ? 'box' : walking ? 'walk' : `${act?.kind ?? mood}|${look.reach ? look.reach.hand : cellys?.get(f.id) ?? dejected?.get(f.id) ?? ''}`
+        if (doing !== f.doing) {
+          const lively = mood === 'celebrate' || act !== null
+          f.move = live && dt > 0 && f.doing !== undefined && f.doing !== 'box' && !serving && f.posed !== '' && f.rig.visible && f.spot.pose !== 'coach' && !f.rig.goalie ? { from: hold(f.rig), t0: absT, up: lively } : undefined
+          f.doing = doing
+        } else if (f.move && (!live || absT < f.move.t0 || moveAt(f.move, absT).done)) f.move = undefined
         // (he turns after the play in his own time)
         f.turn = f.spot.pose === 'standing' && f.spot.z > 0 && !walking ? turnAtBoards(f.turn, look.yaw, lookYaw, mood === 'calm', dt) : undefined
         const turning = f.turn !== undefined && Math.abs(f.turn.v) > 0.05
@@ -3846,11 +3885,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
         if (same && !f.rig.visible) continue
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${look.arms ? armsKey(look.arms) : ''}`
-        if (key === f.posed) continue
+        if (key === f.posed && !f.move) continue
         const structural = !same
-        const moving = turning || mood !== 'calm' || act !== null || (serving && f.boxAt !== undefined && absT >= f.boxAt && absT - f.boxAt < 3.5)
+        const moving = turning || f.move !== undefined || mood !== 'calm' || act !== null || (serving && f.boxAt !== undefined && absT >= f.boxAt && absT - f.boxAt < 3.5)
         // the head follows the play a few times a second, and only on screen
-        if (!structural && now - f.posedWall < (moving ? 33 : 50)) continue
+        if (!structural && now - f.posedWall < (f.move ? onWay : moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
         // the next one slower still (it was 10 ms of a 27 ms frame)
         const turns = Math.round((manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS) / share)
@@ -3859,12 +3898,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         f.posed = key
         f.posedAs = { clip: look.clip, stick: look.stick }
         f.headAt = { x, y: f.spot.y + look.dy + (look.standing ? 5.6 : 4.4), z }
-        this.poseBench(f, f.spot, look, x, z, heading, face ? { ...face, yaw: face.yaw + seatHeading } : null)
+        this.poseBench(f, f.spot, look, x, z, heading, face ? { ...face, yaw: face.yaw + seatHeading } : null, absT)
       }
     }
     this.placeRestSticks()
     this.placeSips()
   }
+
+  /** How many arms may still look for their way over in this picture (benchMoves.ts). */
+  private benchPlans = 0
 
   /** The sticks put away: leaning on the boards in front of their man (one instanced draw). */
   private restSticks: THREE.InstancedMesh | null = null

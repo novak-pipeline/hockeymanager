@@ -1752,9 +1752,13 @@ export class AthleteRig {
   /** This glove is AT something (0..1, until the next pose): the drawn man's keeps its place there (follow.ts). */
   /** The boards he stands at (rail.ts, in the root's frame): the drawn man's elbows stay out of them. Said anew with every pose. */
   lean(rail: Rail | null): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.rail = rail }
+  placedAt(h: 'L' | 'R'): number { return this.mesh.skeleton instanceof FollowSkeleton ? this.mesh.skeleton.placed[h] : 0 }
   place(h: 'L' | 'R', w: number): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.placed[h] = w }
   /** This empty hand is posed to the inch, until told otherwise (null): the drawn man's is where ours is and turned as ours, his elbow out this way from his shoulder (follow.ts). */
   posed(h: 'L' | 'R', elbow: THREE.Vector3 | null): void { if (this.mesh.skeleton instanceof FollowSkeleton) this.mesh.skeleton.posed[h] = elbow }
+  /** The side the drawn man's elbow goes to, until told otherwise, and how strictly; his glove and wrist stay his own (follow.ts). */
+  elbowTo(h: 'L' | 'R', side: THREE.Vector3 | null, strict = 0): void { if (this.mesh.skeleton instanceof FollowSkeleton) { this.mesh.skeleton.side[h] = side; this.mesh.skeleton.strict[h] = strict } }
+  elbowHeld(): number { return this.mesh.skeleton instanceof FollowSkeleton ? this.mesh.skeleton.strict.L : 0 }
   /** The drawn man's own arm (follow.ts `ownArm`); null = he is drawn on ours. */
   ownArm(h: 'L' | 'R'): ReturnType<FollowSkeleton['ownArm']> | null { return this.mesh.skeleton instanceof FollowSkeleton ? this.mesh.skeleton.ownArm(h) : null }
   /** One picture's game time for the drawn man (follow.ts): his hands take a while to let go of a stick. */

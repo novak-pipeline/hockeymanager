@@ -111,7 +111,21 @@ as arena.ts draws them (top at 3.62 ft, z 42.42 to 43.25). `benchRail.test.ts` h
 Causes, each by itself: (1) the top was taken .16 ft too high and the wrist laid .04 over it, a glove is .3 thick; (2) nothing kept an elbow
 up, in our pose or in the drawn man's own choice of elbow (`FollowSkeleton.rail`); (3) hanging arms and cheers did not know of the boards;
 (4) short men, and any man hanging his head, bent until their shoulders lay on the rail, where no arm has room (`leanOver`).
-And (5), older: a man at the boards turned 75 degrees in one picture, both arms with him, whenever the puck went past. He takes about two
+And (5), older: a man at the boards turned 75 degrees in one picture, both arms with him, whenever the puck went past. He takes about three
 seconds now (`turnAtBoards`), one glove sliding along the rail and down behind it: at most .08 ft in the boards on the way.
 
-Not done: a change of mood (calm to a cheer) still happens in one picture. Not looked at yet: no pictures were allowed.
+### From one look to the next (`benchMoves.ts`)
+A goal changed the whole bench in one picture: an elbow or glove went 2.9 ft (worst 4.5). Now each man starts at a moment of his own (up
+within .45 s, down over 1.6 s) from however he was last drawn: body first, then the arms, .7 s up and 1.4 s down, longer from his seat.
+Each glove's way is looked for once, as he starts: 1300 curves for the wrist, then the best few with the whole arm, the elbow's side chosen
+for the entire way at once (picking the nearest clear side in each picture made it flip over). If no way is clear he pushes himself up off
+the rail to change arms. Every picture of 240 moves (five sizes, both ways between calm, cheers, heads down and a glove out): at most .09 ft
+in the boards, .33 ft for an elbow or glove, no joint past its limit; the same on 320 moves of other men and sizes, and when called off half
+way. While he turns after the play: .32 -> .26 ft a picture (he turns slower), a glove on the rail throughout.
+
+What was tried and left out: the shortest way turned out of the boards picture by picture (the elbow jumped 1.5 ft); letting each arm lag
+behind the turn (.21 ft, but short men folded up: 1.1 ft).
+
+Cost (node): looking for a way about 4 ms an arm, two arms in a picture at most for both benches; .03 ms a picture after that.
+Still in one picture: coaches, the backup goalie, and the stick of a seated man (there, or gone). A leaning man no longer gets the stick-up
+cheer: he has no stick, it appeared in his hand. Not looked at yet: no pictures were allowed.

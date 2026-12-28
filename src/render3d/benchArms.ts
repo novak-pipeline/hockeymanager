@@ -120,7 +120,7 @@ export function poseBenchArms(rig: AthleteRig, p: BenchArms, boards: Rail | null
   rig.settleTwist()
 }
 /** Elbow and wrist of an arm from `S` toward `at`, the elbow to the side of `pole`. */
-function reach(S: THREE.Vector3, at: THREE.Vector3, pole: THREE.Vector3, la: number, lb: number, E: THREE.Vector3, W: THREE.Vector3): void {
+export function reach(S: THREE.Vector3, at: THREE.Vector3, pole: THREE.Vector3, la: number, lb: number, E: THREE.Vector3, W: THREE.Vector3): void {
   const D = at.clone().sub(S), d = Math.min(D.length(), 0.985 * (la + lb)), dir = D.normalize()
   pole.addScaledVector(dir, -pole.dot(dir)).normalize()
   const c = Math.max(-1, Math.min(1, (la * la + d * d - lb * lb) / (2 * la * d)))
@@ -137,7 +137,7 @@ export function leanOver(rig: AthleteRig, lean: number, top: number, turn: (by: 
   for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; turn(m - on); on = m; if (high() < OVER_IT) hi = m; else lo = m }
 }
 /** A man at the boards turns to the play no faster than this (rad/s): calm, and when something has happened. The play has to be so far past him (rad) before he turns after it. */
-const TURN = { calm: 0.75, stirred: 3.5, past: 0.22 } as const
+const TURN = { calm: 0.5, stirred: 3.5, past: 0.22 } as const
 export interface BenchTurn { at: number; v: number }
 /** Where he is turned now, on his way to `want`: it was the other side in one picture, all of him and both arms, whenever the puck went by. `play` = where it is from him. */
 export function turnAtBoards(was: BenchTurn | undefined, want: number, play: number, calm: boolean, dt: number): BenchTurn {
@@ -148,6 +148,11 @@ export function turnAtBoards(was: BenchTurn | undefined, want: number, play: num
   let { at, v } = was
   for (let i = 0; i < n; i++) { v += (Math.max(-most, Math.min(most, (to - at) * 4)) - v) * (1 - Math.exp(-h * 10)); at += v * h }
   return { at, v }
+}
+/** Which way an elbow lies from the line between shoulder and wrist, in the root's frame. */
+export function elbowSide(rig: AthleteRig, h: 'L' | 'R'): THREE.Vector3 {
+  const inv = rig.root.matrixWorld.clone().invert(), at = (n: 'upperarm' | 'forearm' | 'hand'): THREE.Vector3 => V().setFromMatrixPosition(rig.bones[`${n}_${h}`].matrixWorld).applyMatrix4(inv), S = at('upperarm'), dir = at('hand').sub(S).normalize(), e = at('forearm').sub(S)
+  return e.addScaledVector(dir, -e.dot(dir)).normalize()
 }
 /** `pole` turned up round the line from shoulder to wrist, no further than it takes to have the elbow out of the boards. */
 function elbowUp(b: Rail, S: THREE.Vector3, at: THREE.Vector3, pole: THREE.Vector3, la: number, lb: number, s: number): THREE.Vector3 {

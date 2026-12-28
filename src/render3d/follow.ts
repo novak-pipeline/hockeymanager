@@ -134,6 +134,9 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly placedWas = { L: 0, R: 0 }
   /** This empty hand is posed to the inch, wrist and all (cup/man.ts): it is drawn just so, with his elbow out this way from his shoulder (his mesh's space). */
   readonly posed: { L: THREE.Vector3 | null; R: THREE.Vector3 | null } = { L: null, R: null }
+  /** The side an elbow goes to (from the line between shoulder and wrist; null = he finds his own), and how strictly (0..1: his chest and the boards do not turn it any more). */
+  readonly side: { L: THREE.Vector3 | null; R: THREE.Vector3 | null } = { L: null, R: null }
+  readonly strict = { L: 0, R: 0 }
   /** His own arm for whoever poses it so: his shoulder off ours (in our chest's frame, as last drawn), his two bones, and his wrist in our hand's frame. */
   ownArm(h: 'L' | 'R'): { S: THREE.Vector3; a: number; b: number; W: THREE.Vector3 } {
     const l = this.limbs.find((x) => x.arm && x.s === (h === 'L' ? 1 : -1))!, held = this.fast[l.end]
@@ -255,7 +258,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     D.divideScalar(d || 1)
     // our own elbow or knee says which way his bends
     T.subVectors(this.ourP(n3), this.ourP(n1)).normalize()
-    const told = l.arm && this.empty ? this.posed[l.s > 0 ? 'L' : 'R'] : null
+    const told = l.arm && this.empty ? this.posed[l.s > 0 ? 'L' : 'R'] ?? this.side[l.s > 0 ? 'L' : 'R'] : null
     if (told) { E.copy(told); T.copy(D) } else E.subVectors(this.ourP(n2), this.ourP(n1))
     E.addScaledVector(T, -E.dot(T))
     const bent = smooth(0.03, 0.18, E.length())
@@ -289,7 +292,7 @@ export class FollowSkeleton extends THREE.Skeleton {
           const side = Math.max(0, Math.abs(w0[2]! - wE[2]! * ct - wH[2]! * st) - WRIST.side), flex = Math.max(0, Math.abs(w0[0]! - wE[0]! * ct - wH[0]! * st) - WRIST.flex), back = Math.max(0, -(w0[1]! - wE[1]! * ct - wH[1]! * st))
           bend = grip * (WRIST.sideCost * side * side + WRIST.flexCost * flex * flex + WRIST.backCost * back * back)
         }
-        const k = Math.exp(-(deep * 26 + bend + t * t * (told ? 3 : 0.55)) * 7)
+        const k = Math.exp(-(deep * 26 + bend + t * t * (told ? 3 + 60 * this.strict[l.s > 0 ? 'L' : 'R'] : 0.55)) * 7)
         sum += t * k; w += k
       }
       const want = sum / w, sw = seat!.swing
@@ -301,7 +304,7 @@ export class FollowSkeleton extends THREE.Skeleton {
       let t = sw[0]
       if (this.rail) {
         const e = new V(), rail = this.rail, turned = (k: number): THREE.Vector3 => e.copy(A).addScaledVector(D, a * cos).addScaledVector(E, out * Math.cos(t + k)).addScaledVector(H, out * Math.sin(t + k))
-        t += turnClear((k) => inRail(rail, A, turned(k), C), l.s > 0 ? 1 : -1)
+        t += turnClear((k) => inRail(rail, A, turned(k), C), l.s > 0 ? 1 : -1, told ? 2.4 - 2 * this.strict[l.s > 0 ? 'L' : 'R'] : 2.4)
       }
       E.multiplyScalar(Math.cos(t)).addScaledVector(H, Math.sin(t))
     }

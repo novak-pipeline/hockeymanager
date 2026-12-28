@@ -23,13 +23,13 @@ export function inRail(b: Rail, S: THREE.Vector3, E: THREE.Vector3, W: THREE.Vec
 }
 /**
  * How far an elbow turns round the line from shoulder to wrist to be out of the boards: no further than it takes, or to where it is
- * least deep. `deep(k)` = how deep it is turned by `k`; `way` = from hanging
+ * least deep, `far` at most. `deep(k)` = how deep it is turned by `k`; `way` = from hanging
  * out to his own side and up (1 for a left arm, -1 for a right one: whichever way was shorter changed from one picture to the next).
  */
-export function turnClear(deep: (k: number) => number, way: 1 | -1): number {
+export function turnClear(deep: (k: number) => number, way: 1 | -1, far = 2.4): number {
   let k = 0, bad = 0, best = 0, least = deep(0)
   if (least <= 0) return 0
-  while (least > 0 && k < 2.4) { k += 0.08; const d = deep(way * k); if (d < least) { least = d; best = k; bad = k - 0.08 } }
+  while (least > 0 && k < far) { k += 0.08; const d = deep(way * k); if (d < least) { least = d; best = k; bad = k - 0.08 } }
   if (least <= 0) for (let i = 0; i < 6; i++) { const m = (best + bad) / 2; if (deep(way * m) > 0) bad = m; else best = m }
   return way * best
 }
