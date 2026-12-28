@@ -204,6 +204,7 @@ function MatchupCard({ m }: { m: MatchupScoutView }): JSX.Element {
           <span className="muted">{t('matchup.theyPlay')} </span>
           <span style={{ fontWeight: 800 }}>{m.oppSystem}</span>
           <span className="muted"> · {m.oppForecheck}</span>
+          {m.oppPlan && <span className="muted"> {t('matchup.oneNight')}</span>}
         </div>
         <div style={{ fontSize: 12 }}>
           <span className="muted">{t('matchup.wePlay')} </span>

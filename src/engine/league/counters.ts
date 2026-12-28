@@ -344,6 +344,19 @@ export function scoutMatchup(user: Team, opp: Team, userHome: boolean, resolve: 
   return { oppSystem: userHome ? now.awaySystem : now.homeSystem, userSystem: userHome ? now.homeSystem : now.awaySystem, current, notes, best }
 }
 
+/**
+ * BENCH_PLANS (28 December): the one-game reply was the user's alone. Any other coach now looks for one by the same rules (scoutMatchup: the
+ * club's own system, never tonight's secret plan) and runs it `base` + `know` x his tactics knowledge (0..1) of the times there is one.
+ */
+export const BENCH_PLANS = { on: false, base: 0.1, know: 0.6 }
+/** Another club's one-game plan against `opp` (null: his own game). `draw` is a stable 0..1 for this club and this game. */
+export function benchPlan(team: Team, opp: Team, home: boolean, resolve: (id: PlayerId) => Player, knowledge: number, draw: number): string | null {
+  if (!BENCH_PLANS.on || draw >= BENCH_PLANS.base + BENCH_PLANS.know * knowledge) return null
+  const { gamePlan: _his, ...known } = opp
+  const { gamePlan: _ours, ...own } = team
+  return scoutMatchup(own as Team, known as Team, home, resolve).best?.system ?? null
+}
+
 /** The coach's one-line reason for a one-game reply to the opponent's system. */
 export function counterWhy(reply: CoachSystemId, opp: CoachSystemId): string {
   const oppRush = RUSH_SYSTEMS.has(opp)
