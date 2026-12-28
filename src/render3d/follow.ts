@@ -50,6 +50,8 @@ const SEAT = { most: 0.75, held: 0.45, free: 0.8 }
 const GRASP_S = 0.22
 /** ...and goes no quicker than this over our hand to the shaft (ft/s): a stick drawn out of it in one picture does not take the glove along. */
 const PULL_FTS = 12
+/** ...and starts and stops no harder than this (ft/s²): from standing to that speed in one picture was a jump of its own. */
+const PULL_FTS2 = 300
 /** ...nor turns onto its line quicker than this (rad/s). */
 const LAY_RADS = 10
 /** How quickly his elbow goes over to a better place (1/s, a spring that does not swing past): of two good ones now this is a little better, now that. */
@@ -86,7 +88,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   private readonly p: THREE.Vector3[]
   private readonly limbs: Limb[]
   /** Each hand's own seat on the shaft, and how it is turned with it. */
-  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; /** 0 on the stick, 1 let go of, on its way between. */ gone: number; /** how far the glove is moved over our hand, to the shaft */ pull: THREE.Vector3; /** and how it is turned over it, onto the shaft's line */ lay: THREE.Quaternion; /** his elbow's swing from ours, and how fast it goes */ swing: [number, number]; rides: number[] }>
+  private readonly seats: Array<{ hand: number; name: BoneName; s: 1 | -1; m: THREE.Matrix4; q: THREE.Quaternion; /** 0..1: how far it is off the shaft */ free: number; /** 0 on the stick, 1 let go of, on its way between. */ gone: number; /** how far the glove is moved over our hand, to the shaft, and how fast that goes (ft/s) */ pull: THREE.Vector3; pace: number; /** and how it is turned over it, onto the shaft's line */ lay: THREE.Quaternion; /** his elbow's swing from ours, and how fast it goes */ swing: [number, number]; rides: number[] }>
   private readonly id = new Map<string, number>()
   /** Longest any limb is drawn against its own length, last frame (the lab reads it). */
   readonly stretch = { arm: 1, leg: 1 }
@@ -177,7 +179,7 @@ export class FollowSkeleton extends THREE.Skeleton {
     for (const h of this.fast) if (h) { const e = h[1].elements; e[3] = e[7] = e[11] = 0; e[15] = 1 }
     this.lay = this.at.map((a) => new M().makeTranslation(-a.x, -a.y, -a.z))
     this.limbs = []
-    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, gone: 0, pull: new V(), lay: new Q(), swing: [0, 0], rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
+    this.seats = ([['hand_L', 1], ['hand_R', -1]] as const).map(([name, s]) => ({ hand: this.our.get(name)!, name, s, m: new M(), q: new Q(), free: 0, gone: 0, pull: new V(), pace: 0, lay: new Q(), swing: [0, 0], rides: this.fast.flatMap((f, i) => (f && f[0] === this.our.get(name) ? [i] : [])) }))
     const id = (n: string): number => this.id.get(n)!
     for (const [side, k, s] of [['Left', 'L', 1], ['Right', 'R', -1]] as const) for (const arm of [true, false]) {
       const [a, b, c] = (arm ? ['UpperArm', 'LowerArm', 'Hand'] : ['UpperLeg', 'LowerLeg', 'Foot']).map((n) => id(side + n)) as [number, number, number]
@@ -401,7 +403,8 @@ export class FollowSkeleton extends THREE.Skeleton {
     const on = 1 - smooth(0, 1, h.gone), angle = Math.acos(Math.min(1, C.dot(D)))
     h.free = this.bareHands ? 0 : 1 - on
     E.multiplyScalar(1 - smooth(0, 1, gone)).sub(h.pull)
-    const far = E.length(), step = PULL_FTS * this.step
+    const far = E.length(), step = Math.min(PULL_FTS, h.pace + PULL_FTS2 * this.step, Math.sqrt(2 * PULL_FTS2 * far)) * this.step
+    if (this.step > 0) h.pace = this.step < Infinity ? Math.min(far, step) / this.step : 0
     if (far > step) { E.multiplyScalar(step / far); this.grasping = true }
     h.pull.add(E)
     Q2.setFromUnitVectors(D, C)

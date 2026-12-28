@@ -8058,14 +8058,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // world' = T(pivot) · R · T(−pivot) · world
     // the low glove, if it is on the shaft, goes with the shaft as the blade comes up
     const low: 'L' | 'R' = rig.rightHanded ? 'R' : 'L'
-    let lowTo: THREE.Vector3 | null = null
+    let lowTo: THREE.Vector3 | null = null, lowW = 0
     if (withLow) {
       const lh = new THREE.Vector3().setFromMatrixPosition(rig.bones[`hand_${low}`].matrixWorld)
       const e = rig.bones.stick.matrixWorld.elements
       const up = new THREE.Vector3(e[4], e[5], e[6]).normalize()
       const heel = new THREE.Vector3(e[12], e[13], e[14])
       const off = lh.clone().sub(heel)
-      if (off.addScaledVector(up, -off.dot(up)).length() < 0.45 && !(pose.netReach && pose.netReach > 0.01)) lowTo = lh.sub(this.gPivot).applyQuaternion(this.gQ).add(this.gPivot)
+      // (as much as it is on it: a yes or no at 0.45 ft took a glove that hung just there onto the turned shaft for one picture and let it go again)
+      lowW = pose.netReach && pose.netReach > 0.01 ? 0 : 1 - THREE.MathUtils.smoothstep(off.addScaledVector(up, -off.dot(up)).length(), 0.3, 0.75)
+      if (lowW > 0) lowTo = lh.sub(this.gPivot).applyQuaternion(this.gQ).add(this.gPivot)
     }
     this.gM.makeTranslation(this.gPivot.x, this.gPivot.y, this.gPivot.z).multiply(this.gM2.makeRotationFromQuaternion(this.gQ)).multiply(this.gM2.makeTranslation(-this.gPivot.x, -this.gPivot.y, -this.gPivot.z))
     for (const b of [rig.bones.stick, rig.bones.stick_blade]) {
@@ -8075,7 +8077,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       local.decompose(b.position, b.quaternion, b.scale)
       b.updateMatrixWorld(true)
     }
-    if (lowTo) rig.reachHand(low, lowTo)
+    if (lowTo) {
+      const arm = [rig.bones[`upperarm_${low}`], rig.bones[`forearm_${low}`], rig.bones[`hand_${low}`]], was = arm.map((b) => b.quaternion.clone())
+      rig.reachHand(low, lowTo)
+      if (lowW < 1) { arm.forEach((b, i) => b.quaternion.slerpQuaternions(was[i]!, b.quaternion.clone(), lowW)); arm[0]!.updateMatrixWorld(true) }
+    }
   }
 
   /**

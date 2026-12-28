@@ -140,3 +140,11 @@ Seen in stills on 2026-12-28 (light show, calm, a goal), and put right there:
 - a glove lay in a water bottle: the bottles stand at the ends of the bench now (`BENCH_BOTTLES`).
 
 Still in one picture: coaches, the backup goalie.
+
+**The stick that seems to snap out of a hand and back: the glove turned over (`Hold.face` in lastWord.ts).** Stick and wrist moved as before; the glove
+turned 85 to 160 degrees in one picture, so its palm was on the far side of the shaft, .6 to .9 ft off, and the drawn glove let go. The shaft rolls that far
+where one clip takes over from another, a hand's own turn flips in the layers above, or a kept hold ends. The turn as drawn is eased now, over the shaft's
+swing but not its roll. The BLADE still rolls at once at those hand-overs: not looked at.
+In a hit nothing after the physics eases him, and `turnStick` asked yes or no whether the low glove was on the shaft (0.45 ft): one that hung just there was
+pulled onto a stick turned off the boards for a picture and let go again (12395 ft/s2). It goes along by how much it is on it.
+A free glove on its way back to the shaft starts and stops with a push now (`PULL_FTS2`), not at full speed at once.
