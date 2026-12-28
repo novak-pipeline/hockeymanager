@@ -4,36 +4,22 @@
  */
 import { useMemo, useRef } from 'react'
 import { EXPANSION_IDEAS, type ExpansionIdea } from '@data/expansionClubs'
-import type { ClubIdentity, CrestShape, KitSpec } from '@domain/clubIdentity'
 import { plainKits } from '@domain/uniform'
-import { clubSpecProblems, type ExpansionClubSpec } from '@engine/league/expansion'
+import { clubSpecProblems } from '@engine/league/expansion'
 import { EMBLEM_KEYS } from '@render2d/clubArt/emblems'
 import { DESIGN_IDS, wearDesign, type DesignId } from '@render2d/clubArt/jerseyDesigns'
 import { resolveKit } from '@render2d/clubArt/kit'
-import type { ClubPalette } from '@render2d/clubArt/colour'
 import type { TeamInfo } from '../../worker/protocol'
 import { Icons } from '../components/icons'
 import { JerseySwatch, KitTrio } from '../components/JerseySwatch'
 import { ClubCrest, KeyHints, MenuBackdrop, useMenuNav } from '../components/MenuKit'
 import { Icon } from '../components/primitives'
 import { t, useT, type MessageKey } from '../i18n'
+import { CREST_SHAPES, specOfForm, type ClubForm } from '../lib/clubForm'
 import { useUniformsVersion } from '../lib/uniforms'
 import './fantasyDraft.css'
 import './expansion.css'
 
-export interface ClubForm {
-  city: string
-  nickname: string
-  abbreviation: string
-  division: string
-  colours: [number, number, number]
-  shape: CrestShape
-  emblem: string
-  design: DesignId
-  farm: { city: string; nickname: string; abbreviation: string }
-}
-
-const SHAPES: readonly CrestShape[] = ['shield', 'roundel', 'diamond', 'hexagon', 'oval', 'triangle', 'banner', 'pennant']
 const DRAWN = EMBLEM_KEYS.filter((k) => !k.startsWith('fb'))
 const css = (n: number): string => `#${n.toString(16).padStart(6, '0')}`
 const key = (s: string): string => s.normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase()
@@ -50,23 +36,6 @@ const divisionsOf = (teams: readonly TeamInfo[]): string[] => [...new Set(teams.
 
 /** The form a new club opens with. */
 export const ideaForm = (teams: readonly TeamInfo[]): ClubForm => fromIdea(roomFor(teams)[0] ?? EXPANSION_IDEAS[0]!, divisionsOf(teams)[0] ?? '')
-
-/** The form as the engine takes it: the sweaters are drawn up here from the design and the colours. */
-export function specOfForm(f: ClubForm): ExpansionClubSpec {
-  const palette: ClubPalette = { primary: f.colours[0], secondary: f.colours[1], tertiary: f.colours[2] }
-  const plain = plainKits()
-  const wear = (k: KitSpec): KitSpec => wearDesign(f.design, k, palette)
-  const identity: ClubIdentity = {
-    character: 'expansion', note: '', founded: 0, alternateConcept: 'colourSwap',
-    crest: { shape: f.shape, motif: `emblem ${f.emblem}`, colours: ['primary', 'secondary', 'tertiary'], description: '' },
-    kits: { home: wear(plain.home), away: wear(plain.away), alternate: wear(plain.alternate) },
-  }
-  return {
-    city: f.city.trim(), nickname: f.nickname.trim(), abbreviation: f.abbreviation.trim().toUpperCase(), division: f.division, identity,
-    colors: { primary: f.colours[0], secondary: f.colours[1], tertiary: f.colours[2] },
-    farm: { city: f.farm.city.trim(), nickname: f.farm.nickname.trim(), abbreviation: f.farm.city.normalize('NFD').replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'FRM', ...(EXPANSION_IDEAS.some((i) => i.farm.city === f.farm.city.trim()) ? { abbreviation: EXPANSION_IDEAS.find((i) => i.farm.city === f.farm.city.trim())!.farm.abbreviation } : {}) },
-  }
-}
 
 export function ExpansionClubScreen(props: {
   form: ClubForm
@@ -136,7 +105,7 @@ export function ExpansionClubScreen(props: {
           </div>
           <h2>{t('xc.crest')}</h2>
           <div className="xc-shapes" role="radiogroup" aria-label={t('xc.crest')}>
-            {SHAPES.map((shape, i) => (
+            {CREST_SHAPES.map((shape, i) => (
               <button key={shape} className={`xc-pic${f.shape === shape ? ' on' : ''}`} role="radio" aria-checked={f.shape === shape} aria-label={t('xc.shape', { n: i + 1 })} onClick={() => set({ shape })} data-nav>
                 <ClubCrest abbr="" colors={palette} identity={{ ...spec.identity, crest: { ...spec.identity.crest, shape } }} size={44} />
               </button>

@@ -2,7 +2,7 @@
  * The fantasy draft (docs/LEAGUE-MODES.md §2): every club ends legal whatever the settings and however badly the GM
  * picks, the same picks give the same league, and the career that follows runs a whole year and round-trips.
  */
-import { keepDraft, readKeptDraft, resumeOf } from '../../renderer/lib/draftKeep'
+import { keepDraft, readKeptDraft, resumeOf, type KeptFantasy } from '../../renderer/lib/draftKeep'
 import { describe, expect, it } from 'vitest'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { LeagueData } from '@data/generate'
@@ -86,7 +86,7 @@ describe('fantasy draft', () => {
     const disk = new Map<string, string>()
     const store = { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v) }
     keepDraft({ v: 1, seed: 5, modId: '', team: { teamId: me as string, name: 'Us', abbreviation: 'US' }, settings: f.settings, rules: {}, mentor: true, resume: resumeOf(f.view(), pool!) }, store)
-    const kept = readKeptDraft(store)!
+    const kept = readKeptDraft(store) as KeptFantasy
     const g = new FantasyDraft(b, me, kept.settings, kept.seed)
     expect(g.resume(kept.resume)).toBe(true)
     expect(g.view()).toEqual(f.view())

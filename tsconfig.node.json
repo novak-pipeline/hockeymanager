@@ -25,7 +25,8 @@
       "@data": ["src/data/index.ts"],
       "@data/*": ["src/data/*"],
       "@calibrate": ["src/calibrate/index.ts"],
-      "@calibrate/*": ["src/calibrate/*"]
+      "@calibrate/*": ["src/calibrate/*"],
+      "@render2d/*": ["src/render2d/*"]
     }
   },
   "include": [
@@ -38,6 +39,12 @@
     "src/calibrate/**/*",
     "src/renderer/lib/saveRecovery.ts",
     "src/renderer/lib/draftKeep.ts",
+    "src/renderer/lib/clubForm.ts",
+    "src/render2d/clubArt/colour.ts",
+    "src/render2d/clubArt/emblems.ts",
+    "src/render2d/clubArt/farmEmblems.ts",
+    "src/render2d/clubArt/geom.ts",
+    "src/render2d/clubArt/jerseyDesigns.ts",
     "electron.vite.config.ts",
     "scripts/release/sealSkater.ts"
   ]

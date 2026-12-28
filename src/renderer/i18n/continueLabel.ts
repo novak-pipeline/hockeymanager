@@ -52,6 +52,7 @@ const RULES: Rule[] = [
   [/^Continue to the draft lottery$/, 'continue.lottery', () => ({})],
   [/^Continue to the combine$/, 'continue.combine', () => ({})],
   [/^Continue to awards night$/, 'continue.awards', () => ({})],
+  [/^Continue to draft week$/, 'continue.draftWeek', () => ({})],
   [/^Continue to the entry draft$/, 'continue.entryDraft', () => ({})],
   [/^Continue to the pre-draft war room$/, 'continue.warRoom', () => ({})],
   [/^Continue to set squad roles$/, 'continue.squadRoles', () => ({})],

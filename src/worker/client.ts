@@ -147,8 +147,8 @@ export class SimClient {
     return this.send({ type: 'fantasyAct', act }, 120_000)
   }
   /** Found a club in the league just built; the answer carries it and the whole expansion board. */
-  expansionStart(club: import('@engine/league/expansion').ExpansionClubSpec, rules?: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
-    return this.send({ type: 'expansionStart', club, ...(rules ? { rules } : {}) }, 120_000)
+  expansionStart(club: import('@engine/league/expansion').ExpansionClubSpec, rules?: import('@data/careerRules').CareerRules, resume?: import('@engine/league/expansion').ExpansionResume): Promise<WorkerResponse> {
+    return this.send({ type: 'expansionStart', club, ...(rules ? { rules } : {}), ...(resume ? { resume } : {}) }, 120_000)
   }
   expansionAct(act: import('@engine/league/expansion').ExpansionAct): Promise<WorkerResponse> {
     return this.send({ type: 'expansionAct', act }, 120_000)
