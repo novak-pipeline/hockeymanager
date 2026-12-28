@@ -540,4 +540,13 @@ no difference to the eye. New measure, `build/next-level/2/swing.mjs` + `swing.p
 So the lean into his own speed changes is nearly all of it, and `foreFrom` had undone the cure for the men it was meant for. The speed changes themselves are the ENGINE'S (its own frames there: 9.4 5.9
 1.2 1.5 3.2 4.8 2.5 2.2 6.2 9.5 5.5 7.6 ft/s); the line between frames does not make them (`dips.mjs`, engine, line and drawn man counted alike).
 
-**NEXT STEP:** `r22.txt` has the dips a game on three seeds; the coordinator decides about the engine (not to be changed yet). Then film again, `film18.sh` (`bc-film.mjs`: the game's own broadcast camera, 1080p).
+### Why the engine stops him (2026-12-28, nothing in the engine changed)
+
+- **The p3 film** (`build/next-level/2/film/s19/surge-p3-three-ways.mp4`, before / as filmed / 1c71ac5a): the middle rock is clearly smaller, the swing after it as wide as before. Better, not cured. The 2.2 ft (from 5.0) flatters it.
+- **Dips of 4 ft/s, the carrier, 48 games** (seeds 5300-5311, 5400-5439 count alike): about 80 a game with a man within 12 ft, 57 in the open (0.25 s looks; `dips.mjs` on the smoother stream finds fewer, ~70 and ~30).
+- **The reason** (`tm.trace`, 8 games, seeds 5200-5207): two thirds are ONE order to turn round, not a target that flips. True flips (told another way, then back, or a new way out after changing his mind) are a sixth. A mate offside, a knock, a tie-up, a lower speed asked: a few a game together. 48 of ~130 turning orders a game come with the nearest man OVER 20 ft off.
+- **The cause:** `decideCarrier` (`src/engine/agent/brain.ts`) works out how long a heading takes from his speed alone, `tc = distance / max(sp * 0.5 + top * 0.45, 10)`. Straight back at 20 ft/s costs what straight on costs; the stop and the new start are not in it.
+- **Tried on a scratch copy** (`build/next-level/2/engcopy`, `r23.sh`; `TRY.turn`): the time to stop and start added, `tc + turn * sp * (1 - cos) / caps.brake`. 40 games not tuned on: dips 136 -> 81 a game at turn 1. But goals rose 5.8 -> 7.1, so it needs the realism ledger and a retune. Sticking to one choice (`VAL.carryKeep` x3, x8; `carryDir` at any speed) takes off 9-25% (12 games) and costs 16-32% of the passes: worse. Turn 0.5: 136 -> 97, goals 6.8.
+- **The drawn man** in the same windows (3 seeds, 4 ft/s): with the puck 29 dips, the engine 16, the line 14; without it 449, 339, 361. Part of the stop-and-go is added between line and picture. Where is not found; suspects are the follow's lead (`followLeadStep`) and the carrier's stand-off (`carryStand`, `carryAside`).
+
+**NEXT STEP:** the coordinator decides about the engine change. Then the drawn man's extra dips, switched off one at a time.
