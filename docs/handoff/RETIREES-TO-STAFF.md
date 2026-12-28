@@ -32,10 +32,33 @@ off one long save. Code: `src/engine/league/retireeCareer.ts` (pure), the retire
 - **Seen**: playing days, clubs, card, jobs since and old teammates on his staff page; the jobs on his player page.
 - **News** in full only for your old players and big names. The rest go in the digest.
 
+## The adviser
+
+Max said yes (2026-12-27) on one condition: he has real work to do. Rules and words: `src/engine/league/adviser.ts`. State
+and effects: the adviser section of `career.ts`. Screen: `AdviserPanel.tsx` on the Staff page.
+
+- **Who.** A man this club's own books call a legend, 68 at most. One at a time, the GM's club only. An AI club would need
+  somebody to decide his jobs, and nobody would see it. Same call as for a staff job, same right to say no.
+- **Terms.** $80,000 to $150,000 a year out of the staff budget, two seasons. In the last one the GM can ask him, once, to
+  stay another. A man who had work says yes more often. A season without one job, and he may quit on July 1. Let go early,
+  he is paid to the end, and he won't take the job again before the next season. He stays behind when the GM changes clubs. His seasons count toward no other job.
+- **Work.** Three jobs from one opening night to the next, one at a time, the same man once.
+
+| job | who it is for | if it works | the limit |
+|---|---|---|---|
+| time with a young player, eight weeks | 23 or under, big club or farm, while 20% of the season is left | he develops 6% faster until the end of that summer | a mentor gives 8%; the larger counts, never both |
+| a talk about signing, the same day | our own man or a free agent he played with, who grew up in the city watching him, or who shares his country (one that few in the league come from) or position | our own asks 2% less; a free agent leans our way by 0.01, as if he had played here before | not on top of another discount; inside the same 0.04 as every other reason; not once his agent is at the table |
+| a quiet word, four days | our own man, 27 or older, sore about something | half the grievance goes, a fifth when it is a broken promise | the cause stays |
+
+- **Whether it works** comes from who he is (the room listened, temper, work habits), what the two have in common and the
+  other man. 15% at worst, 85% at best, rolled off its own stream. No page says what he is good at. When he fails through
+  his own fault he says so, and that is how the GM learns.
+- **He reports** by mail and on the Staff page: what he saw or was told, off the man's real traits and the real grievance,
+  then how it went. If the man is gone or no longer sore, the job does not count.
+
 ## Not built
 
-- Adviser or ambassador, radio and television, head scout, farm coach: the game has no such chairs. An ambassador with
-  no work to do is a name in a list, so it waits until there is something for him to do.
+- Ambassador, radio and television, head scout, farm coach: the game has no such chairs.
 - A general manager who used to play has no page of his own beyond his player page.
 - Goalie coach is an assistant with that specialty, as before.
 

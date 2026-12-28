@@ -5218,6 +5218,8 @@ export interface CareerSnapshot {
   /** Former players on staffs: every job they have had, and what they said when the GM rang. Absent on older saves (read off the staffs on load). */
   secondCareers?: import('@engine/league/retireeCareer').SecondCareer[]
   oldPlayerCalls?: import('@engine/league/retireeCareer').OldPlayerCall[]
+  /** The GM's club adviser. Absent: he has none. */
+  adviser?: import('@engine/league/adviser').AdviserState
   /**
    * Owner/board expectations state (franchise drama). Optional for backward compat.
    */
@@ -6438,7 +6440,42 @@ export interface StaffFormerPlayerView {
   card?: CardView
 }
 
-export type RetireeRoleId = 'headCoach' | 'assistantCoach' | 'assistantGM' | 'scout'
+export type RetireeRoleId = 'headCoach' | 'assistantCoach' | 'assistantGM' | 'scout' | 'adviser'
+
+/** A man the adviser can be sent to. */
+export interface AdviserManView {
+  playerId: string
+  name: string
+  position: string
+  age: number
+  /** What the two have in common. */
+  tie?: 'mates' | 'city' | 'country' | 'position'
+  /** A young player who has a mentor on the roster already: the two do not add up. */
+  mentored?: true
+  /** Talk: one of our own, or a free agent. */
+  own?: boolean
+  /** Word: what he is sore about, off his own page. */
+  sore?: string
+}
+/** The GM's club adviser: a legend of this club with work to do (league/adviser.ts). */
+export interface AdviserView {
+  playerId: string
+  name: string
+  faceId?: string
+  position: string
+  /** Games for the GM's club. */
+  forUs: number
+  pay: number
+  /** The day his deal ends. */
+  untilISO: string
+  /** The last season of his deal: the GM can ask him to stay on. */
+  canAsk: boolean
+  /** Jobs he can still be given this season. */
+  left: number
+  now?: { kind: 'kid' | 'talk' | 'word'; playerId: string; name: string; untilISO: string }
+  jobs: Array<{ kind: 'kid' | 'talk' | 'word'; men: AdviserManView[]; shut?: string }>
+  done: Array<{ kind: 'kid' | 'talk' | 'word'; playerId: string; name: string; dateISO: string; text: string }>
+}
 
 export interface RetireeMarketRow {
   playerId: string
@@ -6452,7 +6489,7 @@ export interface RetireeMarketRow {
   wants: string
   reason: string
   playedForYou: boolean
-  roles: Array<{ role: RetireeRoleId; label: string; rating: number; replaces?: string; shutReason?: string }>
+  roles: Array<{ role: Exclude<RetireeRoleId, 'adviser'>; label: string; rating: number; replaces?: string; shutReason?: string }>
 }
 
 export interface RetireeMarketView {
@@ -7077,6 +7114,10 @@ export interface StaffView {
   owner: StaffRowView
   /** The GM's own analyst, when he has hired one. Additive. */
   dataAnalyst?: StaffRowView
+  /** The GM's own club legend at work, when he has one. Additive. */
+  adviser?: AdviserView
+  /** Legends of this club who would take the call, when nobody has the job. Additive. */
+  adviserMen?: Array<{ playerId: string; name: string }>
 }
 
 /* ────────────────────────── AGM report view ────────────────────────── */

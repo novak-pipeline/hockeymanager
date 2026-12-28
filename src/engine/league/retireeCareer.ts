@@ -12,7 +12,8 @@ import type { ContentVariant } from '@engine/story/contentEngine'
 import { stableSeed } from '@engine/story/prose'
 import type { RetireeReads, RetireeRole } from './retireeJobs'
 
-export type SecondJob = RetireeRole | 'gm'
+/** 'adviser' is the GM's own club legend (adviser.ts): on his record, and no step on any ladder. */
+export type SecondJob = RetireeRole | 'gm' | 'adviser'
 
 export interface SecondStint {
   role: SecondJob
@@ -32,18 +33,19 @@ export interface SecondCareer {
 /** What an old player said the last time the GM rang him. One call a season. On the save, additive. */
 export interface OldPlayerCall { playerId: string; season: number; yes: boolean; line: string }
 
-type Line = 'bench' | 'scout' | 'office'
-const LINE: Record<SecondJob, Line> = { headCoach: 'bench', assistantCoach: 'bench', scout: 'scout', assistantGM: 'office', gm: 'office' }
+type Line = 'bench' | 'scout' | 'office' | 'none'
+const LINE: Record<SecondJob, Line> = { headCoach: 'bench', assistantCoach: 'bench', scout: 'scout', assistantGM: 'office', gm: 'office', adviser: 'none' }
 /** What a season in one line of work teaches a man about another. */
 const TEACHES: Record<Line, Record<Line, number>> = {
-  bench: { bench: 1, scout: 0.25, office: 0.25 },
-  scout: { bench: 0.25, scout: 1, office: 0.6 },
-  office: { bench: 0.25, scout: 0.6, office: 1 },
+  bench: { bench: 1, scout: 0.25, office: 0.25, none: 0 },
+  scout: { bench: 0.25, scout: 1, office: 0.6, none: 0 },
+  office: { bench: 0.25, scout: 0.6, office: 1, none: 0 },
+  none: { bench: 0, scout: 0, office: 0, none: 0 },
 }
 
 /** Full seasons put in before `season`. */
 export function seasonsWorked(path: readonly SecondStint[], season: number, roles?: readonly SecondJob[]): number {
-  return path.reduce((n, s) => n + (roles && !roles.includes(s.role) ? 0 : Math.max(0, (s.to !== undefined ? s.to + 1 : season) - s.from)), 0)
+  return path.reduce((n, s) => n + ((roles ? !roles.includes(s.role) : s.role === 'adviser') ? 0 : Math.max(0, (s.to !== undefined ? s.to + 1 : season) - s.from)), 0)
 }
 
 /** Seasons that count toward this job. */
@@ -128,6 +130,13 @@ export const OLD_PLAYER_CALL_POOL: ContentVariant[] = [
   v('opc.y.game.a', { yes: 'yes', why: 'game' }, `"I've run out of things to fix in the garage. Yes, I'll come."`),
   v('opc.y.game.b', { yes: 'yes', why: 'game' }, `"I'd have to start from zero. That's fine. I've done it before."`),
   v('opc.y.game.c', { yes: 'yes', why: 'game' }, `"I miss it more than I thought I would. Yes."`),
+  // An adviser has no whistle to learn and no road to live on.
+  v('opc.y.game.la', { yes: 'yes', why: 'game', light: true }, `"I don't need a title. If you've got something for me to do, I'll come in."`),
+  v('opc.y.game.lb', { yes: 'yes', why: 'game', light: true }, `"A few days a week? I can do that. Yes."`),
+  v('opc.y.game.lc', { yes: 'yes', why: 'game', light: true }, `"Give me real work and I'm yours. I won't come in to shake hands."`),
+  v('opc.n.fam.la', { yes: 'no', why: 'family', light: true }, `"I've only just got to know my own kids. No."`),
+  v('opc.n.fam.lb', { yes: 'no', why: 'family', light: true }, `"We've settled down here, and I like it. I'm staying home."`),
+  v('opc.n.fam.lc', { yes: 'no', why: 'family', light: true }, `"You had me for all those winters. My family gets these ones."`),
   v('opc.n.rest.a', { yes: 'no', why: 'rest' }, `"Not yet. I promised myself a winter without a schedule. Ask me next year."`),
   v('opc.n.rest.b', { yes: 'no', why: 'rest' }, `"It's too soon. I still wake up at game time. Try me again in a year."`),
   v('opc.n.rest.c', { yes: 'no', why: 'rest' }, `"I'm not ready to go back in a rink every day. I will be, just not this season."`),

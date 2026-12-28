@@ -789,6 +789,18 @@ export class SimClient {
     return this.send({ type: 'hireRetiree', playerId, role })
   }
 
+  adviserJob(kind: 'kid' | 'talk' | 'word', playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserJob', kind, playerId })
+  }
+
+  adviserStay(): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserStay' })
+  }
+
+  adviserLetGo(): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserLetGo' })
+  }
+
   getCoachMarket(): Promise<WorkerResponse> {
     return this.send({ type: 'getCoachMarket' })
   }

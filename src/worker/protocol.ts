@@ -531,6 +531,10 @@ export type WorkerRequestBody =
   | { type: 'offerStaffJob'; candidateId: string; salary: number; years: number; replacesId?: string }
   | { type: 'getRetireeMarket' }
   | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
+  /** The club adviser: a job for him, another season, or the end of it. Answered with coachHireResult. */
+  | { type: 'adviserJob'; kind: 'kid' | 'talk' | 'word'; playerId: string }
+  | { type: 'adviserStay' }
+  | { type: 'adviserLetGo' }
   | { type: 'getLeagueStatTable'; teamId?: string }
   | { type: 'getAgenda' }
   | { type: 'markForMeeting'; playerId: string; topic: string }

@@ -28,6 +28,7 @@ import { Notice, Panel, ScreenHeader } from '../components/ui'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useUserTeamId } from '../components/UserTeamContext'
 import { TeamHeader } from '../components/TeamHeader'
+import { AdviserPanel } from '../components/AdviserPanel'
 import { SquadScreen } from './SquadScreen'
 import { LeagueStatsTableScreen } from './LeagueStatsTableScreen'
 import { TeamDataHubBody } from './DataHubScreen'
@@ -670,7 +671,7 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
   return (
     <section className="stack">
       <ScreenHeader title={t('screen.personnel')}>
-        <span className="muted small">{data.teamName} · {staff.length + 3} on the payroll</span>
+        <span className="muted small">{data.teamName} · {staff.length + 3 + (data.adviser ? 1 : 0)} on the payroll</span>
       </ScreenHeader>
 
       <Panel title="Who runs the club">
@@ -680,6 +681,8 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
           <KeyStaffCard m={data.owner} role="Owner" mine={mine} />
         </div>
       </Panel>
+
+      {mine && <AdviserPanel adviser={data.adviser} men={data.adviserMen} />}
 
       <Panel title="The rest of the staff">
         <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap', alignItems: 'center', marginBottom: 'var(--sp-3)' }}>

@@ -708,7 +708,19 @@ function handle(req: WorkerRequest): WorkerResponse {
     case 'getRetireeMarket':
       return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
     case 'hireRetiree': {
-      const r = must().hireRetiree(req.playerId, req.role)
+      const r = req.role === 'adviser' ? must().hireAdviser(req.playerId) : must().hireRetiree(req.playerId, req.role)
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'adviserJob': {
+      const r = must().giveAdviserJob(req.kind, req.playerId)
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'adviserStay': {
+      const r = must().askAdviserToStay()
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'adviserLetGo': {
+      const r = must().letAdviserGo()
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
     case 'getLeagueStatTable':
