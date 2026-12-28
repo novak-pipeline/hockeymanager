@@ -135,7 +135,7 @@ describe('a player calls', () => {
       // Some acts need the club to be able to do them; the others must all be reachable.
       walk(make, decisionOptions(ev).filter((o) => !(o.effects as any).act).map((o) => o.id))
       for (const k of Object.keys(x?.you ?? {})) expect(decisionOptions(ev).map((o) => o.id), `${ev.id} has no answer ${k}`).toContain(k)
-      for (const k of (x?.say.match(/\{(\w+)\}/g) ?? [])) expect(`${ev.scene}${ev.headline ?? ''}{last}{name}{age}{gp}`, `${ev.id} says ${k}`).toContain(k)
+      for (const k of ([x?.say, ...(x?.more ?? [])].join(' ').match(/\{(\w+)\}/g) ?? [])) expect(`${ev.scene}${ev.headline ?? ''}{last}{name}{age}{gp}`, `${ev.id} says ${k}`).toContain(k)
     }
     for (const id of Object.keys(SCENE_CALLS)) expect([...DECISION_EVENTS, ...CLUB_SCENES].some((e) => e.id === id), id).toBe(true)
     expect(calls).toBeGreaterThan(40)

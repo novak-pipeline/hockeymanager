@@ -850,12 +850,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `desk.ts` (278) The phone's desk (docs/PHONE.md): opens a talk, takes your answer, brings his reply when it is due, closes what nobody answered. · PhoneHost, threadOf, openTalkIn, slotsOf, receive, agmTook +9
 - `hands.ts` (62) How each person types. · Hand, HandKind, handOf, typed
 - `lines.ts` (521) Every line on the phone (docs/PHONE.md). · PHONE_LINES, HURT_OPEN, HURT_ME_REST, HURT_ME_NEED, HURT_ME_ROAD, HURT_RE_REST +207
-- `playerCall.ts` (459) A player's call as a conversation (docs/PHONE.md, "When a player calls"): he says his piece, you may ask one thing, you answer, he reacts, done. · BEAT_MAX, CALL_PREFIX, CallManner, CallLine, CallTalk, CallFacts +13
+- `playerCall.ts` (460) A player's call as a conversation (docs/PHONE.md, "When a player calls"): he says his piece, you may ask one thing, you answer, he reacts, done. · BEAT_MAX, CALL_PREFIX, CallManner, CallLine, CallTalk, CallFacts +13
 - `playerCallLines.ts` (506) What is said on a player's call (docs/PHONE.md, "When a player calls"). · ASK_POOL, TOLD_POOL, SAY, SAY_COACH, SAY_LATER, SAY_BACK +9
 - `prospectCall.ts` (147) You ring a drafted kid in the summer to make your case for where he plays next (docs/PHONE.md, "You ring a prospect"). · ProspectWord, ProspectPlace, ProspectRead, ProspectCallHost, takeProspectCall, answerProspectCall
 - `prospectCallLines.ts` (219) The words of a call to a drafted kid about where he plays next (prospectCall.ts). · P_HELLO, P_ASK, P_SAY, P_TOLD, P_WHYTHERE, P_GO +6
 - `scan.ts` (395) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
-- `sceneCalls.ts` (90) The authored scenes that are a phone call (docs/PHONE.md). · SceneCall, SCENE_CALLS, SAY_AGM
+- `sceneCalls.ts` (104) The authored scenes that are a phone call (docs/PHONE.md). · SceneCall, openerOf, SCENE_CALLS, SAY_AGM
 - `stale.ts` (76) When a question dies (docs/PHONE.md): he plays again, he was traded, he signed, the streak is over, the game is played. · STALE, closeStale
 - `stories.ts` (225) The talks on the phone (docs/PHONE.md): who opens, what you can say, what comes back and what it changes. · StoryOption, StoryStep, Story, STORIES, storyOf
 - `types.ts` (142) THE PHONE, its shapes (docs/PHONE.md). · PhoneRole, PhoneMsg, PhoneTone, PhoneOption, PhoneFacts, PhoneEffect +11

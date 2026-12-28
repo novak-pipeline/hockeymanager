@@ -272,7 +272,8 @@ function reaction(i: PlayerInteraction, h: CallHost, r: CallRead, x: { tone: Res
   // (a man who rang about the broken promise has quoted it once already)
   const measured = tone === 'supportive' && !t.joke && r.doubt && r.topic !== 'brokenPromise' && GOOD_SAY[r.topic] === undefined && (went === 'bad' || r.doubt === 'broke' || stableSeed(`${i.id}|doubt`) % 2 === 0)
   const said = (measured ? line(i, h, DOUBT_POOL, { doubt: r.doubt!, voice: r.voice }, r.f, 'close') : '')
-    || line(i, h, REACT_POOL, { tone: t.joke ? 'joke' : tone, went: t.joke ?? went, voice: r.voice }, r.f, 'close')
+    // (when you rang him, he has no call of his own to be sorry about)
+    || line(i, h, i.byGm ? REACT_POOL.filter((v) => !/\bcall/i.test(v.text)) : REACT_POOL, { tone: t.joke ? 'joke' : tone, went: t.joke ?? went, voice: r.voice }, r.f, 'close')
   if (went === 'good' && t.joke !== 'bad' && !measured && !r.call && r.turn && t.shape !== 'answer' && r.topic !== 'brokenPromise' && stableSeed(`${i.id}|turn`) % 2 === 0) {
     put(i, h, '', said)
     return line(i, h, TURN_POOL, { turn: r.turn }, r.f, 'turn')

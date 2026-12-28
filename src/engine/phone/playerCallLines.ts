@@ -167,7 +167,7 @@ export const TOLD_POOL: ContentVariant[] = [
     'Guys get dressed, play and go home. That tells you something.'),
   // his game
   ...L('form.cold', { ask: 'form', state: 'cold' },
-    'Honestly? {Last5}. So yes, it is.',
+    'Honestly? {Last5}. You tell me.',
     '{Last5}. I\'m half a second late on everything.',
     'You\'ve seen it. {Last5}.'),
   ...L('form.hot', { ask: 'form', state: 'hot' },

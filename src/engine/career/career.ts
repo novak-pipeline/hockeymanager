@@ -802,7 +802,7 @@ import { voiceOf, type CallShape } from '@engine/phone/callVoice'
 import { answerProspectCall, takeProspectCall, type ProspectCallHost, type ProspectRead, type ProspectWord } from '@engine/phone/prospectCall'
 import { P_HELLO } from '@engine/phone/prospectCallLines'
 import { BROKE_OUT_POOL, COACH_MET, OLD_HELLO } from '@engine/phone/playerCallLines'
-import { SAY_AGM, SCENE_CALLS } from '@engine/phone/sceneCalls'
+import { openerOf, SAY_AGM, SCENE_CALLS } from '@engine/phone/sceneCalls'
 import { closeStale } from '@engine/phone/stale'
 import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhonePending, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
 import { traitShape } from './scoutEye'
@@ -6345,7 +6345,7 @@ export class Career {
       kind: 'unhappy',
       severity: 'serious',
       message: renderTemplate(ev.scene, slots),
-      ...(SCENE_CALLS[ev.id] ? { spoken: renderTemplate(SCENE_CALLS[ev.id]!.say, slots) } : {}),
+      ...(SCENE_CALLS[ev.id] ? { spoken: renderTemplate(openerOf(ev.id, p.id as string), slots) } : {}),
       // This is an authored SCENE, not the player's own words — narrated prose
       // with dialogue set inside it, staged in your office (the news item below
       // says exactly that). Flagged so the living phone lifts the dialogue out
@@ -46882,7 +46882,7 @@ export class Career {
       kind: 'unhappy',
       severity: 'serious',
       message: renderTemplate(ev.scene, slots),
-      ...(SCENE_CALLS[ev.id] ? { spoken: renderTemplate(SCENE_CALLS[ev.id]!.say, slots) } : {}),
+      ...(SCENE_CALLS[ev.id] ? { spoken: renderTemplate(openerOf(ev.id, args.player.id as string), slots) } : {}),
       scene: true,
       ...(ev.speaker ? { speaker: ev.speaker } : {}),
       options: decisionOptions(ev).map((o) => ({ id: o.id, label: o.label, tone: 'firm' as const })),

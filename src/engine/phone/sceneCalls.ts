@@ -6,18 +6,28 @@
  * in your office: it is told, or a reporter asks it, or it is the night of the game.
  * Slots are the scene's own.
  */
+import { stableSeed } from '@engine/story/prose'
 import type { CallRead } from './playerCall'
 
 type Ask = keyof CallRead['asks']
 export interface SceneCall {
   /** His opening, in his own words. */
   say: string
+  /** Other ways to open the same talk, for a scene that comes back in a season. */
+  more?: readonly string[]
   /** What you can ask him. The agent and the owner answer nothing about the room or the ice. */
   asks: readonly Ask[]
   /** What his "what happened" is about. */
   about?: 'ice' | 'mood' | 'out' | 'deal'
   /** Option id → your words, for the answers the scene names as an act. */
   you?: Record<string, string>
+}
+
+/** How he opens it: the same man always the same way, another man perhaps not. */
+export const openerOf = (id: string, who: string): string => {
+  const c = SCENE_CALLS[id]!
+  const all = [c.say, ...(c.more ?? [])]
+  return all[stableSeed(`open|${id}|${who}`) % all.length]!
 }
 
 export const SCENE_CALLS: Record<string, SceneCall> = {
@@ -82,7 +92,11 @@ export const SCENE_CALLS: Record<string, SceneCall> = {
   'ev.room.rookie-dinner': { say: `The veterans took {name} to the rookie dinner and left him with the whole bill. He won't say a word about it, so I will. He's {age} and he's played {gp} games.`, asks: [], you: { word: `I'll have a word with the veterans about the size of it.`, cover: `Tell him the club has half of it. And keep it between us.` } },
   'ev.draft.first-pick-call': { say: `Thank you. I mean it. What do you want from me? Tell me what the year looks like and I'll go do it.`, asks: [] },
   'ev.draft.slid-to-us-call': { say: `Everyone had a reason. Nobody told me the reason. Do you know what it is?`, asks: [], you: { 'tell-him': `I do. I'll read you what the reports said.` } },
-  'ev.arrival.role-and-wants': { say: `Just checked in at the hotel. I've been a fourth option and I've been the guy, and being the guy was easier. So which am I here? Say it plainly and I'll be fine with either.`, asks: ['want'], you: { 'specific-job': `I've got a job for you. Kill penalties and play the hard minutes.` } },
+  'ev.arrival.role-and-wants': { say: `Just checked in at the hotel. I've been a fourth option and I've been the guy, and being the guy was easier. So which am I here? Say it plainly and I'll be fine with either.`, more: [
+      `I've unpacked one bag. Before I open the other one: where do you see me? I've sat at the end of a bench and I've played the big minutes. I can do both if somebody tells me which.`,
+      `Everybody here has been very nice to me and nobody has told me what my job is. So I'm asking you. What did you bring me in for?`,
+      `I'm not calling about the apartment. That's fine. I want to know my job. Am I here to play, or am I here in case somebody gets hurt?`,
+    ], asks: ['want'], you: { 'specific-job': `I've got a job for you. Kill penalties and play the hard minutes.` } },
 }
 
 /** Your words for passing it to your assistant. */

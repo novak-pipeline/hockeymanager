@@ -140,7 +140,7 @@ export const MATTER_POOL: ContentVariant[] = [
   ...V('m.back', { topic: 'backFromInjury' }, {
     hot: ['I\'m BACK. {Out} games of watching. I wanted to hit everybody.', '{Out} games out. First shift I nearly ran over our own guy.', 'Never put me in the press box again. {Out} games. I was going mad.'],
     joker: ['{Out} games off and I still found the right bench. I\'ll take it.', 'The doctor says I\'m a new man. The new man is slower.', 'I played. Nothing fell off. I thought you\'d like a report.'],
-    quiet: ['First game back after {out}. I wanted to thank you for not rushing me.', 'It held up. {Out} games is a long time to wonder about that.', 'I\'m back, and I\'m all right. I thought you\'d want to hear it from me.'],
+    quiet: ['First game back after {out} games out. I wanted to thank you for not rushing me.', 'It held up. {Out} games is a long time to wonder about that.', 'I\'m back, and I\'m all right. I thought you\'d want to hear it from me.'],
     rookie: ['I played! After {out} games I was scared I\'d forgotten how.', 'It didn\'t hurt. I kept waiting for it to hurt, and it didn\'t.', 'Thank you for keeping my spot. I thought about that a lot in those {out} games.'],
     vet: ['{Out} games. At my age you wonder if that\'s the one that ends it. It wasn\'t.', 'I\'m sore in all the right places. It\'s good to be back.', 'They told me to take it slowly. I\'ve only got the one speed left, so that was easy.'],
   }),
@@ -239,7 +239,7 @@ export const REACT_POOL: ContentVariant[] = [
   ...R('dismissive', 'bad', {
     hot: ['[hangs] Forget it. Forget I called.', '[snaps] I call you ONCE, and that\'s what I get? Forget it.', '[hangs] Remember this one. I will.'],
     joker: ['[quiet] Wow. And I thought I had the bad timing.', 'OK. I\'ll take my act somewhere else.', '[hangs] Good night, then.'],
-    quiet: ['[quiet] I won\'t call again.', 'I see. Good to know.', 'I don\'t call people easily. I\'ll remember this one.'],
+    quiet: ['[quiet] I won\'t call again.', 'I see. Good to know.', 'I don\'t say these things easily. I\'ll remember this one.'],
     rookie: ['[quiet] Oh.', 'I shouldn\'t have called. Sorry.', 'OK. Bye. Sorry.'],
     vet: ['You\'ll need this room one day. We\'ll remember how you answer the phone.', '[hangs] Good night.', '[sighs] I expected better. That\'s on me.'],
   }),
