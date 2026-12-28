@@ -188,6 +188,12 @@ describe('the skating core', () => {
       expect(Math.max(...z) - Math.min(...z), id).toBeLessThan(0.35)
     }
   })
+  it('and from a standstill his weight goes forward with the first stride, not after it', () => {
+    for (const id of ['p1', 'p2', 'p4', 'p38']) {
+      const r = skate(id, 1.5, (t) => (t > 0.5 ? 15 : 0), () => 0, { posture: 0.2 }), at = (t: number): number => r.find((q) => q.t >= t)!.head.z
+      expect(at(0.85) - at(0.45), id).toBeGreaterThan(0.18)
+    }
+  })
   it('a deke that begins in a stop does not add its drop to the drop of the stop', () => {
     for (const id of ['p1', 'p2', 'p12']) {
       const r = skate(id, 2.2, (t) => (t > 1 ? -24 : 0), () => 0, { v0: 22, posture: 0.1, drop: 0.5 }).filter((q) => q.t > 1)

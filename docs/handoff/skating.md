@@ -487,3 +487,17 @@ Lurches with everything on, against everything off: 31:400 501:700 207:180 502:1
 
 **To do:** `r16b.sh` from the jerk runs on (seed 64 came out: elbow 7.49 to 6.83, blade 11.57 to 11.29, knee 2.85 to 2.47, head 11.95 to 12.90, not explained);
 `r16c.sh` (lurches 58:1386 503:2600, clip-through 503 58 207 605); `film16.sh`; look at a start from a standstill: the lean into it comes later now.
+
+**Newest base (0df75696, with the slot-shooting work: other games, so off and on were both run again), code BEFORE `foreFrom`:** slides a minute, carrier with
+a man near / open / the rest: seed 603 67 56 43 to 18 30 15; 607 (unseen) 95 38 39 to 34 15 17; 608 (unseen) 83 43 43 to 31 7 17. Lurches 58:1386 503:2600, 13 to 4 (60),
+15 to 6 (choppy); 31:400 607:1200 off 22 and 19, on not run. Jerks: seed 64 head 14.01 to 14.68, elbow 8.35 to 8.16, blade 12.29 to 11.42, foot 0.77 to 0.96; seed 23 head 9.93 to
+10.05, elbow 6.30 to 5.08, blade 8.72 to 8.60.
+
+**The head jerks of seed 64:** men in their first strides after the boards (p20 241.0, p27 2332.3). They straighten up, the head goes back, and the quick lean into the
+first stride used to take half of that away; `foreS` brought it too late. `CORE.foreFrom` ([2, 0.9]; first number 0 = without): from a stand, for 0.9 s, the lean
+is quick again. In the bare core his head is 0.26 to 0.42 ft forward 0.35 s after he sets off, without it at most 0.11. Not yet seen in the game.
+
+**NEXT STEP (paused, Max is playing):** 1. near tests once (the limit 0.18 of "from a standstill" was set from printed values, not run since) and both type checks.
+2. Copy `build/next-level/2/zz-jank-nodraw.mjs` into `scripts/dev/render3d-harness/` (jank meter without drawing; not for git), start the server on 5202, run `r17c.sh` with the
+finished off runs (64, 23, 601) kept in `jk/` and every `on` folder deleted. 3. `fore.mjs` 607 and 608 on, lurches 31:400 607:1200 on, clip-through 503 58 207 605 off and on.
+4. Film: seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s), a first stride after the boards, `film16.sh` with those moments; watch it at real speed.

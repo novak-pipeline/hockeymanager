@@ -69,6 +69,8 @@ export const CORE = {
   /** How slowly his hips go forward or back over his skates as he gains or loses speed (half-life, s; a stop has its own pace): with a man on him his speed
    *  goes up and down twice a second, and leaning into every bit of it threw him a foot forward and back. 0 = at once. */
   foreS: 0.3,
+  /** ...but he goes into his first strides at once: from slower than this (ft/s), for this long (s). */
+  foreFrom: [2, 0.9],
   /** How far his whole body goes to each side of his line on a full stride (ft), and the most a man stands still before he shifts his feet (s). */
   weaveFt: 0.5,
   /** How slowly he goes down into a harder pace and comes up out of it (half-life, s). */
@@ -295,6 +297,8 @@ interface Man {
   crossed: Spring
   /** The pull ahead or behind that he leans against (ft/s²). */
   fore: Spring
+  /** 1 = he stands or has only just set off, down to 0. */
+  setOff: number
   bends: Spring
   fresh: boolean
 }
@@ -383,7 +387,7 @@ export class SkatingCore {
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
         vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), gear: s0(), easy: s0(), fast: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
-        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), low: s0(), crossed: s0(), fore: s0(), bends: s0(), hips: [s0(), s0()], again: 0, hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
+        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), low: s0(), crossed: s0(), fore: s0(), setOff: 0, bends: s0(), hips: [s0(), s0()], again: 0, hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
     const m: 1 | -1 = rig.rightHanded ? -1 : 1
@@ -417,9 +421,10 @@ export class SkatingCore {
     const gait = GAITS[S.gait], way = gait.stop, plough = s.plough, pivot = s.pivot[0] * (1 - s.stop[0])
     const need = clamp(s.need[0], 0, 1)
     const stop = s.stop[0], carve = s.carve[0] * (1 - stop), back = s.backW[0]
+    s.setOff = v < CORE.foreFrom[0]! ? 1 : Math.max(0, s.setOff - dt / CORE.foreFrom[1]!)
     // the pull he leans against, in his own frame (ft/s²)
     const pullX = m * (s.ax[0] * cosY - s.az[0] * sinY), ahead = (s.ax[0] * sinY + s.az[0] * cosY) * CORE.leanAhead
-    const pullZ = CORE.foreS ? spring(s.fore, ahead, mix(CORE.foreS, 0.03, clamp(stop, 0, 1))) : ahead
+    const pullZ = CORE.foreS ? spring(s.fore, ahead, mix(CORE.foreS, 0.03, clamp(Math.max(stop, s.setOff * 2), 0, 1))) : ahead
     const pull = Math.hypot(pullX, pullZ)
     const tan = pull > 0.01 ? Math.tan(CORE.leanMax * Math.tanh(Math.atan(pull / G) / CORE.leanMax)) / pull : 0
     const leanX = pullX * tan, leanZ = pullZ * tan
