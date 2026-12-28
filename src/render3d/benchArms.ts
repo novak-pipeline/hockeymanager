@@ -119,8 +119,14 @@ export function restArms(look: { clip: string; at: number; lean: number; standin
 const V = (): THREE.Vector3 => new THREE.Vector3(), Q = (): THREE.Quaternion => new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
 /** The stick stood on the floor between his feet: its butt and which way it goes up, so that its blade is out beside his shoulder and not before his face (his right one; the other way for a man who has it in his left alone). */
 const STOOD = { butt: [0.24, 0.04, 1.5] as V3, up: new THREE.Vector3(-0.22, 0.97, 0.08).normalize() }
+/** The same in both gloves: further out, and back over his shoulder. */
+const BOTH = new THREE.Vector3(-0.32, 0.94, -0.1).normalize()
 /** As far ahead of his shoulders as leaves his elbows bent, however he sits or stands. */
-const stood = (p: BenchArms, shoulders: number): { butt: THREE.Vector3; up: THREE.Vector3 } => { const s = p.L.shaft !== undefined && p.R.shaft === undefined ? -1 : 1, m = new THREE.Vector3(s, 1, 1); return { butt: new THREE.Vector3(...STOOD.butt).multiply(m).setZ(Math.max(1, Math.min(2.25, shoulders + 1))), up: STOOD.up.clone().multiply(m) } }
+const stood = (p: BenchArms, shoulders: number): { butt: THREE.Vector3; up: THREE.Vector3 } => {
+  const both = p.L.shaft !== undefined && p.R.shaft !== undefined, s = p.L.shaft !== undefined && !both ? -1 : 1, m = new THREE.Vector3(s, 1, 1)
+  // (in both gloves, straight up, it stood across his cheek; and any nearer his shoulder than this the upper glove does not get to it)
+  return { butt: new THREE.Vector3(...STOOD.butt).multiply(m).setZ(Math.max(1, Math.min(both ? 2.6 : 2.25, shoulders + (both ? 1.3 : 1)))), up: (both ? BOTH : STOOD.up).clone().multiply(m) }
+}
 
 /** Puts both arms (and the stick, if he has it) where the look says. `boards`: the top of the boards in the root's frame: a point on it, and the way across it. */
 export function poseBenchArms(rig: AthleteRig, p: BenchArms, boards: Rail | null): void {
