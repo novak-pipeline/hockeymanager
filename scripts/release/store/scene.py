@@ -1,7 +1,12 @@
 """One lit scene for a store cover: a figure (cover-cut.py) set in a drawn arena, everything under the same lamps, and the name as a solid thing in that light.
-  python scripts/release/store/scene.py <cut-outs folder> <out folder>
-Writes <logo>-<grade>-head.png (920x430), -small.png (462x174) and sheet.jpg: three makes of the name, two gradings.
+  python scripts/release/store/scene.py <cut-outs folder> <out folder>          the test: three makes of the name, two gradings
+  python scripts/release/store/scene.py --scenes <layout.json> <pictures folder> <out folder> [steel|ice|forged]
+layout.json: [{"name", "pic": file, "head": {"at": [cx, cy, width], "name": [x, y, width], "dark": 0-1}, "small": {the same}}]: `at` is the piece of the picture that is
+used (its middle and width, in parts of the picture), `name` is where the letters stand, `dark` how far the light falls off behind them. For the whole idea: `rub` = [[x, y, w, h]] small
+marks to paint out, `steel` = [[x, y, x1, y1]] places where orange trim turns ice white (both in the picture's own pixels).
+Writes <name>-head.png (920x430), -small.png (462x174) and sheet.jpg (with 184 and 120 px, in colour and grey).
 All light is worked out in linear light at twice the size. Seeded: the same figure gives the same picture. The colours are the game's own: night blue, ice, amber."""
+import json
 import os
 import sys
 
@@ -102,7 +107,7 @@ def arena(w, h, cx, warm, seed=4):
     return im + core
 
 
-def card(w, h, make="steel", g="cold"):
+def card(w, h, make="forged", g="cold"):
     """The name alone in the dark arena: the trailer's title card."""
     warm = GRADES[g]["warm"]
     im = arena(w, h, .5, warm) + spray(w, h, 5, .5, 1.22) * .5
@@ -199,7 +204,7 @@ def name(im, make, x, y, width, warm):
     small = word("HOCKEY MANAGER", 1000, 26, 46)
     small = cv2.resize(small, (sw, round(W * .092)), interpolation=cv2.INTER_AREA)
     H = big.shape[0] + round(W * .035) + small.shape[0]
-    x0, y0 = round(x * w), round(y * h)
+    x0, y0 = round(x * w), min(round(y * h), h - H - round(h * .035))
     m = np.zeros((h, w), np.float32)
     m[y0:y0 + big.shape[0], x0:x0 + W] = big
     y1 = y0 + H - small.shape[0]
@@ -229,7 +234,7 @@ def name(im, make, x, y, width, warm):
         face = seen * 1.1 + col(.33 + .30 * fog + .28 * crack + .22 * (1 - Y), ice * (.62, .84, 1.0)) + col(top * 1.6 + right * .9, ice) + col(left * 1.1, amber * .9 + ice * .2) + col(low * .30, ice * (.2, .5, 1))
     else:
         worn = fbm(w, h, W * .05, 21, 5)
-        face = col(.80 - .22 * Y + .10 * (worn - .5), ice * (1, .99, .97)) + col(left * 1.0 + low * .55, amber) - col(low * .35 + left * .15, ice) + col(top * .5, ice)
+        face = col(.98 - .20 * Y + .10 * (worn - .5), ice * (1, .99, .97)) + col(left * 1.0 + low * .55, amber) - col(low * .35 + left * .15, ice) + col(top * .5, ice)
     # a body behind the face, a dark ground under it, and the lamps' glow round it
     side = np.zeros_like(m)
     for i in range(1, round(W * .010) + 1):
@@ -240,6 +245,43 @@ def name(im, make, x, y, width, warm):
 
 
 GRADES = {"cold": dict(warm=.34, lift=(.0, .002, .006), gain=(.93, 1.0, 1.10)), "amber": dict(warm=1.0, lift=(.001, .002, .005), gain=(1.03, 1.0, .98))}
+
+
+def dress(path, w, h, lay, make):
+    """A whole painted scene (cover-prompts.py) cut to the frame, with the name standing in it."""
+    raw = np.asarray(Image.open(path).convert("RGB")).copy()
+    for x, y, rw, rh in lay.get("rub", []):
+        m = np.zeros(raw.shape[:2], np.uint8)
+        cv2.ellipse(m, (x + rw // 2, y + rh // 2), (rw // 2, rh // 2), 0, 0, 360, 255, -1)
+        raw = cv2.inpaint(raw, m, 5, cv2.INPAINT_TELEA)
+    a = raw.astype(np.float32) / 255
+    for x, y, x1, y1 in lay.get("steel", []):
+        p = a[y:y1, x:x1]
+        hsv = cv2.cvtColor(p, cv2.COLOR_RGB2HSV)
+        m = blur(((hsv[..., 0] > 8) & (hsv[..., 0] < 50) & (hsv[..., 1] > .5) & (hsv[..., 2] > .16)).astype(np.float32), 1.2)[..., None]
+        a[y:y1, x:x1] = p * (1 - m) + np.clip(hsv[..., 2:] * np.float32((1.0, 1.06, 1.12)), 0, 1) * m
+    H0, W0 = a.shape[:2]
+    cx, cy, k = lay["at"]
+    cw, ch = k * W0, k * W0 * h / w
+    assert cw < W0 + 1 and ch < H0 + 9, f"{path}: the frame is bigger than the picture"
+    x0, y0 = np.clip(cx * W0 - cw / 2, 0, max(0, W0 - cw)), np.clip(cy * H0 - ch / 2, 0, max(0, H0 - ch))     # it stops at the picture's edge
+    s = w / cw
+    im = lin(cv2.warpAffine(a, np.float32([[s, 0, -x0 * s], [0, s, -y0 * s]]), (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE))
+    # more light and more colour, most of all in the small picture: beside other games a dark grey one is not seen
+    up, sat = (1.75, 1.75) if h < 400 else (1.25, 1.4)
+    g = (im * np.float32((.25, .65, .10))).sum(-1, keepdims=True)
+    im = np.clip(g + (im - g) * sat, 0, None) * up
+    im = im * (1 + im / 6.25) / (1 + im * .62)      # (the lamps don't burn out)
+    im = im * np.float32((.95, 1.0, 1.10))
+    nx, ny, nw = lay["name"]
+    Y, X = np.mgrid[:h, :w].astype(np.float32)
+    ex, ey = (X / w - nx - nw / 2) / (nw * .62), (Y / h - ny - nw * .19 * w / h) / (nw * .34 * w / h)
+    im = im * (1 - lay.get("dark", .45) * np.exp(-(ex ** 2 + ey ** 2) ** 1.5))[..., None]
+    im = name(im, make, nx, ny, nw, GRADES["cold"]["warm"])
+    hot = np.clip(im - .75, 0, 1)
+    im = np.clip(im + blur(hot, h * .012) * .25 + blur(hot, h * .05) * .12, 0, 1)
+    n = blur(np.random.default_rng(1).normal(0, 1, (h, w)).astype(np.float32), .8)[..., None]
+    return Image.fromarray((np.clip(np.power(im, 1 / 2.2) + n * .010, 0, 1) * 255).astype(np.uint8))
 
 
 def finish(im, g, seed=1):
@@ -280,19 +322,8 @@ def roar(w, h, fig, make, g):
     return finish(im, GRADES[g])
 
 
-if __name__ == "__main__":
-    src, out = sys.argv[1:3]
-    os.makedirs(out, exist_ok=True)
-    fig = cutout(os.path.join(src, "roar_31.png"))
-    rows = []
-    for make in ("steel", "ice", "forged"):
-        for g in GRADES:
-            head = roar(920 * K, 430 * K, fig, make, g).resize((920, 430), Image.LANCZOS)
-            small = roar(462 * K, 174 * K, fig, make, g).resize((462, 174), Image.LANCZOS)
-            head.save(f"{out}/{make}-{g}-head.png")
-            small.save(f"{out}/{make}-{g}-small.png")
-            rows.append((head, small))
-    S = Image.new("RGB", (2 * 940 + 20, 3 * 640 + 20), (27, 40, 56))
+def sheet(rows, out):
+    S = Image.new("RGB", (2 * 940 + 20, -(-len(rows) // 2) * 640 + 20), (27, 40, 56))
     for i, (head, small) in enumerate(rows):
         x, y = 20 + i % 2 * 940, 20 + i // 2 * 640
         S.paste(head, (x, y))
@@ -302,3 +333,28 @@ if __name__ == "__main__":
             S.paste(t, (x + 472 + j * 194, y + 440))
             S.paste(t.convert("L").convert("RGB"), (x + 472 + j * 194, y + 519))
     S.save(f"{out}/sheet.jpg", quality=93)
+
+
+def pair(make):
+    """One idea at both sizes; make(w, h, "head" | "small") draws it."""
+    return [make(w * K, h * K, k).resize((w, h), Image.LANCZOS) for k, w, h in (("head", 920, 430), ("small", 462, 174))]
+
+
+if __name__ == "__main__":
+    scenes = sys.argv[1] == "--scenes"
+    out = sys.argv[4 if scenes else 2]
+    os.makedirs(out, exist_ok=True)
+    todo = []
+    if scenes:
+        make = (sys.argv[5:] or ["forged"])[0]
+        for s in json.load(open(sys.argv[2])):
+            todo.append((s["name"], lambda w, h, k, s=s: dress(os.path.join(sys.argv[3], s["pic"]), w, h, {**s, **s[k]}, make)))
+    else:
+        fig = cutout(os.path.join(sys.argv[1], "roar_31.png"))
+        todo = [(f"{m}-{g}", lambda w, h, k, m=m, g=g: roar(w, h, fig, m, g)) for m in ("steel", "ice", "forged") for g in GRADES]
+    rows = []
+    for n, f in todo:
+        rows.append(pair(f))
+        for im, k in zip(rows[-1], ("head", "small")):
+            im.save(f"{out}/{n}-{k}.png")
+    sheet(rows, out)
