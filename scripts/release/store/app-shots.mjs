@@ -63,6 +63,8 @@ for (const job of JSON.parse(readFileSync(file, 'utf8'))) {
           await win.waitForTimeout(700)
           // (the page's own screenshot comes out at the laid-out size, not at 1920)
           writeFileSync(join(out, `${s.shot}.png`), Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+          // what the screen says, to look for real names in
+          writeFileSync(join(out, `${s.shot}.txt`), await win.evaluate(() => document.body.innerText))
           console.log('shot', s.shot)
         }
       } catch (e) { console.log('  no', JSON.stringify(s).slice(0, 120), e.message.split('\n')[0].slice(0, 160)); if (s.nav) { await win.screenshot({ path: join(out, 'stuck.png') }); break } }

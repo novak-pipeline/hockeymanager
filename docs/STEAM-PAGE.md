@@ -1,6 +1,6 @@
 # Steam store page: Dynasty Hockey Manager
 
-Draft 2, 2026-12-27, for Max to judge and then paste into Steamworks. Claude drafts; Max owns the account and does every
+Draft 3, 2026-12-27, for Max to judge and then paste into Steamworks. Claude drafts; Max owns the account and does every
 step there. Every feature line below was checked against the code on 2026-12-27 (the table near the end says where).
 Check them again on the build that ships. Pictures and trailer: `build/steam-store/` (local, never in git), made by
 `scripts/release/store/`.
@@ -95,13 +95,18 @@ Valve's page, read 2026-12-27: the AI section is about content that ships and th
 story, translation). It asks for a detailed description. Tools that only made the work faster are not its focus. Anything
 shipped that isn't true here is Max's name on it, so each line has a check.
 
-**Generative AI, pre-generated. MAX TO CONFIRM every line:**
+**Generative AI, pre-generated. MAX TO CONFIRM every line.** Text for the survey, for the build as it is today:
 
-> Some content in the game was made with AI tools during development and then picked, checked and edited by the developer:
-> the still pictures behind some menus and meeting screens, the crests of the 32 fictional clubs, the cloth, leather and
-> tape textures in the 3D match, and the title music. Much of the written text (news, reports, dialogue and their
-> translations) was drafted with AI tools and edited. AI coding tools helped write the program. No AI was used to imitate
-> a real person, club or league.
+> Some of the game's art was made with AI image tools during development, then picked and checked by the developer: the
+> still pictures behind some menus and meeting screens, the crests of the 32 fictional clubs, and the cloth, leather and
+> tape textures in the 3D match. The title music was made with an AI music tool. Much of the written text (news, reports,
+> dialogue and their translations) was drafted with AI tools and edited. AI coding tools helped write the program. The
+> main picture on this store page and in the Steam library was also made with an AI image tool. The screenshots and the
+> trailer show the real game. All of this was made before release: the game does not generate any AI content while you
+> play. No AI was used to imitate a real person, club or league.
+
+If the player portraits go into the build, the first sentence gets one more item, after the crests: "the portraits of the
+fictional players and staff". Don't tick it before they are in: Valve asks about what ships.
 
 | Line | What it rests on | Max confirms |
 |---|---|---|
@@ -109,11 +114,12 @@ shipped that isn't true here is Max's name on it, so each line has a check.
 | Club crests | Qwen-Image 2512, run locally (`src/render2d/clubArt/crests/README.md`) | [ ] |
 | Cloth, leather and tape | `assets/kit-detail.webp`, from text prompts (Qwen-Image) (docs/3D-ANIM-HANDOFF.md). If our own skater ever replaces the bought one, add "and a pair of skates" (Tripo, docs/SKATER-REWORK.md) | [ ] |
 | Title music | "Octane Riff", made with Suno: **confirm the plan allowed commercial use**. The eleven menu tracks (ACE-Step) are not in the build folder today; add "menu music" if they go in | [ ] |
+| Store and library picture | Qwen-Image 2512 (Apache 2.0) on Max's own PC, from written prompts only: no input picture, no real name, club or brand. The prompts are kept in `scripts/release/store/hero-prompts.json`. The title is our own type, set afterwards | [ ] |
+| Player portraits | **Not in the build today** (docs/FACES-AND-CRESTS.md). Same local model if they go in | [ ] |
 | Written text and translations | templates drafted with AI, checked by the prose audit, edited | [ ] |
 | "edited by the developer" | true only if Max has looked through them; if not, say "reviewed" for what was reviewed | [ ] |
 
-Sounds are recordings under CC0 plus our own processing, not AI (docs/SOUNDS.md). Player portraits are not in the shipped
-build; if the face pack goes in, add "player portraits".
+Sounds are recordings under CC0 plus our own processing, not AI (docs/SOUNDS.md).
 
 **Generative AI, live: none.** The shipped build has no key field and no AI writer; a test holds that
 (`src/main/releaseBuild.test.ts`). Everything it writes while you play comes from templates and the simulation.
@@ -132,28 +138,32 @@ Sizes read on Valve's public pages 2026-12-27 (`/doc/store/assets`, `/standard`,
 
 | Asset | Size | Needed | Rules that matter | Draft |
 |---|---|---|---|---|
-| Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | done |
-| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | first version, the Cup's rim is cut off |
-| Main capsule | 1232×706 | yes | as the header | done |
-| Vertical capsule | 748×896 | yes | as the header | done |
-| Page background | 1438×810 | no | quiet; Steam tints it | done |
-| Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 6 picked, 6 in reserve; some to be taken again |
-| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | not cut yet |
-| Trailer thumbnail | 1920×1080 frame of the video | no | no words | not made yet |
-| Library capsule | 600×900 | yes, before release | name, no other words | done |
-| Library header | 920×430 | yes, before release | as the header | done |
-| Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | done |
+| Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | waits for Max's choice |
+| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | waits for Max's choice |
+| Main capsule | 1232×706 | yes | as the header | waits for Max's choice |
+| Vertical capsule | 748×896 | yes | as the header | waits for Max's choice |
+| Page background | 1438×810 | no | quiet; Steam tints it | waits for Max's choice |
+| Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 12 taken, in the order to upload them |
+| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | rough cut, silent |
+| Trailer thumbnail | 1920×1080 frame of the video | no | no words | done |
+| Library capsule | 600×900 | yes, before release | name, no other words | waits for Max's choice |
+| Library header | 920×430 | yes, before release | as the header | waits for Max's choice |
+| Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | waits for Max's choice |
 | Library logo | 1280 wide and/or 720 tall, PNG | yes, before release | the name only, clear background | done |
 | Shortcut icon | 256×256 ICO or PNG | yes | | done |
 | App icon | 184×184 JPG | yes | | done |
 
-All art is composed from the game's own pictures and type, by script (`scripts/release/store/`), on this PC. No image generator touched it, and the
-bought player model never left the machine. The capsules show a sweater and crest from the shipped fictional league.
+The capsule and library art starts from one picture made with a local image model from text only (Max, 2026-12-27).
+`build/steam-store/hero-choices.jpg` shows six ideas, each at header and small capsule size; every size is made once Max
+has picked one. The bought player model never went into an image tool and never left the machine. The screenshots are
+straight from the game on the fictional league; only the light show is cut in to lose the window's edge. The words on the
+manager screens and the names on the ice were checked against the real roster database with `real-names.py`.
 
 ## Trailer
 
-Not cut yet. It goes in `build/steam-store/trailer/` and will have no sound. **A cleared music track is still needed.** Valve wants AAC audio, so the
-final file is made again once there is one.
+`build/steam-store/trailer/trailer-v1.mp4`: a rough cut of 58 seconds from the game's own footage and screens, 1080p, 30 fps, H.264, no
+sound track at all. The cut list is `scripts/release/store/trailer-cut.json` and `trailer.py` makes the film from it, so a
+shot can be swapped in a minute. Valve wants AAC audio in the final file.
 
 ## Where each feature line was checked (2026-12-27)
 
@@ -173,9 +183,8 @@ final file is made again once there is one.
 | Fantasy draft, rules, promotion, Ironman | `docs/LEAGUE-MODES.md`, `contract.ironmanNote` |
 | Sweater and roster editors | `UniformEditorScreen.tsx`, `RosterEditorScreen.tsx` |
 
-**One thing doesn't fit yet:** docs/RELEASE-PLAN.md §2d still says the 2D match is the shipped view and that the store
-doesn't depend on 3D. The build now opens in 3D, and this draft leads with it. If 3D were held back, the first pictures,
-the capsule and half the trailer would have to go.
+Max decided on 2026-12-27 that the 3D is good enough to lead with, so the page does. That replaces the line in
+docs/RELEASE-PLAN.md §2d that keeps 3D off the page.
 
 ## Max's steps in Steamworks
 

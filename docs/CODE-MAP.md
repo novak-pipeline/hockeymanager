@@ -471,10 +471,11 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/release/store
 
-- `app-shots.mjs` (71) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
+- `app-shots.mjs` (74) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
 - `capsules.py` (146) Store capsules put together on this PC from the game's own renders (ice-stills.mjs) and type (docs/STEAM-PAGE.md). · arr, img, cover, grade, confetti, line +13
+- `hero.py` (43) The store's pre-made pictures (docs/STEAM-PAGE.md): made on this PC from text alone, lettered here with our own type. · clean, cut, shaded, card
 - `ice-stills.mjs` (100) Key-art stills from the game's own 3D, for the store capsules (docs/STEAM-PAGE.md).
-- `overview.py` (23) One sheet with everything in the store folder: python scripts/release/store/overview.py <store dir>
+- `overview.py` (45) One sheet with everything in the store folder: python scripts/release/store/overview.py <store dir> · font, name
 
 ## scripts/sfx
 
@@ -658,7 +659,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `mentor.ts` (410) The first-season mentor (docs/MENTOR.md): the assistant GM walks a new GM through his first year, one short note at the moment each thing first… · MentorState, freshMentorState, hydrateMentorState, MentorFacts, MentorShowMe, inFirstYear +10
 - `moodDesk.ts` (523) The mood desk: when the GM's acts reach the men they touch, and when those men reach him (WORK-QUEUE entry U, the depth part). · MoodDeskState, emptyMoodDesk, MoodHost, tierWord, boardTiers, belongsTiers +12
 - `moodReasons.ts` (191) Why a man feels the way he does, and what would change it (the Dynamics screen, WORK-QUEUE entry U). · MoodReason, MoodRead, MoodFacts, readRoom
-- `multiScout.ts` (634) Multi-scout panel engine. · scoutDraftBias, buildNhlComp, RiskBand, computeRisk, ScoutRead, NhlComp +3
+- `multiScout.ts` (634) Multi-scout panel engine. · scoutDraftBias, ARCHETYPE_COMPS, buildNhlComp, RiskBand, computeRisk, ScoutRead +4
 - `myGuy.ts` (222) MY GUY, WHO ELSE WANTS HIM, AND HOW IT TURNED OUT (docs/SCOUTING-FUN.md §2-4). · BACK_LIMIT, BackSide, BackTake, sideOf, BACK_POOL, backTakes +13
 - `nationPage.ts` (200) NATIONAL-TEAM PAGE: one country's teams, results, medals and the GM's players from there. · NationLevel, NATION_LEVELS, levelOf, Medal, NationTeamView, NationGameView +4
 - `numbersDay.ts` (208) Stories in the numbers, the career's side (docs/STORIES-IN-NUMBERS-DESIGN.md): turns the save into the public facts the models read, runs the week's… · NumbersHost, tradeFacts, numbersFacts, numbersDay, askForReport, ownLive +1
