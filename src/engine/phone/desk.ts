@@ -239,6 +239,11 @@ export function closeTalk(st: PhoneState, host: PhoneHost, talk: PhoneTalk, last
   delete talk.pending
 }
 
+/** Something he tells you that asks for nothing. */
+export function tell(st: PhoneState, host: PhoneHost, pool: ContentVariant[], f: PhoneFacts, key: string, threadId: string): void {
+  push(st, threadId, '', say(st, host, pool, f, key, threadId), host.today, 2)
+}
+
 /** Every new day: answers that are due arrive, and what was left alone closes. */
 export function settle(st: PhoneState, host: PhoneHost): void {
   for (const talk of st.talks) {

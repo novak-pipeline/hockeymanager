@@ -258,12 +258,12 @@ export const MENTOR_TIPS: readonly MentorTipDef[] = [
     id: 'conversations',
     when: (f, st) => firstSeason(f, st) && f.openConversations > 0,
     stillTrue: (f) => f.openConversations > 0,
-    title: () => `Someone's at the door`,
+    title: () => `Someone wants a word`,
     body: () =>
-      `Players, agents and the coach will come to you through the inbox, and each one wants an answer. ` +
+      `Players and agents ring you, the coach comes to your door, and it all happens on the Phone page. You can ask before you answer. ` +
       `There's rarely a free choice: what you say gets remembered, by him and by the room. ` +
       `Leave one sitting for a week and the man takes the silence as your answer.`,
-    showMe: () => ({ screen: 'inbox', label: 'Open the inbox' }),
+    showMe: () => ({ screen: 'phone', label: 'Open the phone' }),
   },
   {
     id: 'storylines',

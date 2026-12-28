@@ -38,6 +38,9 @@ import { isHometown } from '@engine/story/storylines'
 /* ───────────────────────── state (lives in the save) ───────────────────────── */
 
 export interface MoodDeskState {
+  /** Men on the injured list at the last look, and those just off it: the games it cost them. Optional/additive. */
+  hurt?: Record<string, number>
+  back?: Record<string, number>
   year: number
   /** Reactions waiting for a word, oldest first. */
   pending: Array<{ playerId: string; cause: MoraleMemoryKind; day: number }>
@@ -82,7 +85,7 @@ export interface MoodHost {
   wantsOut(playerId: string): boolean
   interactions(): readonly PlayerInteraction[]
   /** There is room this week for this man to come and talk. */
-  mayTalk(playerId: string): boolean
+  mayTalk(playerId: string, cause?: MoraleMemoryKind): boolean
   raise(t: { player: Player; kind: InteractionKind; severity: 'mild' | 'serious'; cause: MoraleMemoryKind; message: string; options: InteractionOption[]; byGm?: true }): string
   news(headline: string, body: string, playerId: string): void
   rng(salt: number): Rng
@@ -394,7 +397,7 @@ export function tickMoodDesk(s: MoodDeskState, h: MoodHost, played: boolean): vo
   const due = s.pending.filter((w) => h.day > w.day).sort((a, b) => pull(b) - pull(a) || a.day - b.day)
   for (const w of due) {
     const p = byId.get(w.playerId)!
-    if (speaksUp(p) && h.mayTalk(w.playerId)) {
+    if ((speaksUp(p) || w.cause === 'brokenPromise') && h.mayTalk(w.playerId, w.cause)) {
       if (!rng.chance(0.65)) return
       openTalk(h, p, w.cause)
       // He has said his piece: nothing else he is carrying gets its own visit.
@@ -493,9 +496,9 @@ export function wordStatus(h: MoodHost, p: Player): { can: boolean; why?: string
   if (!mem) return { can: false }
   const id = p.id as string
   const mine = h.interactions().filter((i) => i.year === h.year)
-  if (h.interactions().some((i) => i.playerId === id && i.status === 'open')) return { can: false, why: 'He is waiting for your answer. It is in your inbox.' }
+  if (h.interactions().some((i) => i.playerId === id && i.status === 'open')) return { can: false, why: 'He is waiting for your answer. It is on your phone.' }
   if (mine.some((i) => i.playerId === id && h.day - (i.resolvedDay ?? i.day) < INTERACTION_COOLDOWN_DAYS)) return { can: false, why: 'You spoke to him not long ago. Give it time.' }
-  if (mine.filter((i) => i.byGm && h.day - i.day < 7).length >= WORDS_PER_WEEK) return { can: false, why: 'You have called two men in this week already.' }
+  if (mine.filter((i) => i.byGm && h.day - i.day < 7).length >= WORDS_PER_WEEK) return { can: false, why: 'You have rung two players this week already.' }
   return { can: true }
 }
 

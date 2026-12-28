@@ -527,6 +527,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard() }
     case 'getProspectSystem':
       return { id: req.id, type: 'prospectSystem', prospectSystem: must().getProspectSystem() }
+    case 'callProspect': {
+      const r = must().callProspect(req.playerId)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.message ?? '' }
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(r.threadId!) }
+    }
     case 'adviseProspect': {
       const r = must().adviseProspect(req.playerId, req.teamId)
       if (!r.ok) return { id: req.id, type: 'error', message: r.reason }
@@ -707,6 +712,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getRetireeMarket':
       return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
+    case 'callOldPlayer': {
+      const r = must().callOldPlayer(req.playerId)
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(r.threadId!) }
+    }
     case 'hireRetiree': {
       const r = req.role === 'adviser' ? must().hireAdviser(req.playerId) : must().hireRetiree(req.playerId, req.role)
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }

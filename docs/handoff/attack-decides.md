@@ -75,3 +75,161 @@ The point man's part alone (30 games, seeds 900-929): goals 3.03, shots on goal 
 - Back-door passes 1.9%: the far-post man is rarely there.
 - About 40% of the offsides are still the carrier skating in with a man ahead of him.
 - The misses across the rink have not been looked at one by one.
+
+## Round 2, the slot (27 December): too many shots on its own; settled in round 3 below
+
+New rules: `SLOT_STEP` (one step or a pull, then the shot), `SLOT_LOOK.carryK` 2.2, `LATE_MAN` and `SLOT_MAN` (somebody has the late man, and
+somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 60 games, seeds 2500-2559, each played with the rules off and on
+(before the base's puck-slide and scrum fixes); * = outside noise.
+
+| | off | on | wanted |
+|---|---|---|---|
+| open chances in the box, shot | 51.3% | 62.2% * | clearly up |
+| carried out | 20.6% | 11.5% * | down |
+| open chances a game | 136 | 129 * | down |
+| slot shots a team | 18.9 | **20.7 *** | toward 12.3 |
+| shots on goal a team | 30.7 | **34.3 *** | 31.5 at most |
+| goals a team | 3.04 | 3.23 | 2.96 |
+| save % | 91.0 | 91.1 | hold |
+| back door, share of half-wall passes | 1.7% | 2.7% * | up |
+
+- Chances shot rose by 11 points, but only 5% fewer chances come: 80 of them a game end in a shot instead of 70. By that arithmetic, 31.5 shots
+  on goal at 62% shot needs about 115 chances a game, and slot shots near 12.3 far fewer still.
+- Sweeps of 12-18 games that did not bring slot shots under 19: markers noticing sooner, staying longer with a man after winning it, a wider
+  reach for the middle man, more room asked of a half-wall feed, heavier sticks in the lane. Batches of 12 swing by 2 slot shots a team: the
+  sweep that showed 115 chances a game did not hold up over 60.
+- `attackDecides.test.ts` fails on it: half wall to the slot 21.7% against its limit of 22%, and in the rules-off arm high looks shot 30.6%
+  against 28% (`carryK` stays on there). Limits left alone.
+
+### The defender on the puck: two rounds, not enough (both switched off)
+
+Where 122 open chances a game came from (12 games, seeds 2600-2611): even strength by a pass 37, walked in from the point or high 22, from the
+half wall 10, corner 2, over the line 2, loose puck or turnover there 13, rebound 4; power play 32, of them 18 by a pass. Passes give 17 of the
+31 slot shots. Of 54 even-strength pass chances (a wider count: also a pass up to 2.5 s before; 8 games) 22 go to a man still above the box
+when it is sent, 16 of those with nobody within 15 ft.
+
+18 games a version, seeds 2600-2617, against the same games without them (`*` = outside noise):
+
+| | without | `SLOT_SIDE` | no `deny` | tighter | + `HIGH_MAN` | no `meet` | 5 ft |
+|---|---|---|---|---|---|---|---|
+| open chances a game | 126 | 120 | 125 | 118 * | 125 | 127 | 121 |
+| slot shots a team | 21.5 | 19.9 | 19.0 * | 21.1 | 19.9 | 21.4 | 19.6 |
+| shots on goal a team | 33.1 | 32.9 | 33.3 | 35.3 | 33.2 | 33.8 | 33.4 |
+| goals a team | 3.31 | 3.11 | 2.94 | 3.17 | 2.56 * | 3.36 | 2.86 |
+
+Six versions were compared, so one or two stars are expected by chance. Shots on goal did not move in any. Not looked at: whether the
+carrier rocks or a man chases out of position with these rules on (no version was good enough to film).
+
+## Round 3, what goes in (27 December)
+
+The gate, set by the coordinator: no more shots on goal than the base on the same seeds. The slot rules of round 2 stay on; `SLOT_SIDE` and
+`HIGH_MAN` stay in the code, off. New:
+
+- `FAR_SHOT`: at even strength a weak shot from 30-55 ft (a man on him or in the lane, no screen, nobody at the net) is mostly not taken. It pays
+  for the extra shots from the slot.
+- `SHOT_OFF`: a shot called off because he cannot turn to the net is not tried again for 0.8 s; in tight he passes first. Without it a man
+  could stand in one spot trying it ("carrier makes plays", limit 0; it was not a holding rule). 40 games: none left.
+- `SLOT_BACK.passK`: the pass back the way it came is priced lower.
+- `LATE_MAN.shellEdge` / `SLOT_MAN.shellAdv`: a team told to collapse covers the slot deeper than the others. With one depth for all, VT15
+  failed (0.118 against 0.12).
+
+Same seeds, rules off and on; ± is the noise (95%) of the paired difference; * = outside it. The 60 games were played before `SHOT_OFF` and
+`passK`, the 40 before the shell depths, the last 20 on the final code.
+
+| | 60 games (3000-3059) off -> on | 40 games (3100-3139) off -> on |
+|---|---|---|
+| goals a team | 3.05 -> 2.87 (-0.18 ± 0.44) | 2.86 -> 2.64 (-0.22 ± 0.42) |
+| **shots on goal a team (the gate)** | 31.9 -> 32.0 (+0.13 ± 1.59) | 31.7 -> 32.0 (+0.22 ± 1.48) |
+| save % | 91.1 -> 91.6 | 91.6 -> 92.4 |
+| faceoffs | 57.5 -> 54.2 (-3.3 ± 2.5 *) | 58.4 -> 54.6 (-3.8 ± 2.4 *) |
+| goalie freezes | 18.4 -> 17.3 (-1.1 ± 1.6) | 19.1 -> 17.3 (-1.8 ± 1.6 *) |
+| icings / offsides | 7.6 -> 7.4 / 4.57 -> 4.03 | 7.7 -> 7.2 / 4.67 -> 4.63 |
+| hits a team | 28.4 -> 27.7 | 28.4 -> 28.3 |
+| slot shots a team (NHL 12.3) | 19.1 -> 19.2 | 19.1 -> 19.9 (± 1.1) |
+| open chances a game | 134 -> 127 * | 140 -> 125 * |
+| ... shot | 51.7 -> 57.8% * | 50.8 -> 58.2% * |
+| ... carried out | 20.3 -> 13.5% * | 21.2 -> 13.5% * |
+| ... passed back | 4.1 -> 5.1% * | 4.5 -> 5.1% (6.4 -> 6.3 a game) |
+
+The 20 games on the final code (3100-3119) came out identical to the same 20 before the shell depths: no club in the test league plays the
+collapse, so none of these numbers cover a collapsing club.
+
+Both clubs made to collapse, 20 games (3100-3119), final code, rules off -> on: shots on goal 28.1 -> 27.9 a team (-0.3 ± 2.2), goals 2.65 -> 2.50
+(-0.15 ± 0.72), slot shots 15.7 -> 16.9 (+1.2 ± 1.8), draws 54.2 -> 54.1, open chances 144 -> 147 a game (not down, unlike the other systems), shot
+49.6 -> 52.1%, carried out 33.3 -> 21.7 a game *, **passed back 5.7 -> 8.0 a game (+2.3 ± 1.6 *)**: against a shell some of the carries became
+passes back. Cause and fix below.
+
+#### Passed back against a shell: the cause, and the fix
+
+Every pass back read one by one in 8 collapse games (3102, 3106, 3107, 3112-3114, 3117, 3119; partly picked because they had gone wrong): 82 with
+the rules on, 39 with them off. Two causes, both from round 3's own rules:
+
+- `FAR_SHOT` switched `SLOT_LOOK` off. A shell has bodies all round the lane, so the lane score was low with the line to the net clear and 10 ft of
+  room. He skated about with it for a second, was closed down, and passed it back. 17 of the 82 (6 of them passed with the way still open).
+  Fix: `FAR_SHOT.slotRoomFt`, a good look from the slot with 6 ft of room is never a weak far shot.
+- `SHOT_OFF`: his shot called off because he could not turn, he passed first, 10-40 ft away from the net, the lane often open. 9 of the 82.
+  Fix: `SHOT_OFF.turnS`, with room in the slot he turns to the net instead, once, in the first 1.5 s of his touch.
+
+What is left is mostly sensible: the lane shut, or a man on him. Not touched: about one a game from just outside the slot area with the way open (at
+22-24 ft wide, or a sharp angle), the same with the rules off.
+
+The same 20 collapse games (3100-3119), rules off -> round 3 -> with the fix:
+
+| | off | round 3 | fixed |
+|---|---|---|---|
+| passed back a game | 5.7 | 8.0 | **5.7** (-2.3 ± 1.3 * on round 3) |
+| ... lane clear when he got it | 2.3 | 3.8 | 1.95 |
+| chances shot a game | 71.3 | 76.7 | 80.8 (+9.5 ± 6.0 * on off) |
+| shots on goal a team | 28.1 | 27.9 | 27.9 (-0.2 ± 2.3 on off) |
+| slot shots a team | 15.7 | 16.9 | **18.2** (+2.5 ± 2.3 * on off) |
+| goals a team | 2.65 | 2.50 | 2.73 |
+
+That first version cost 1.5 shots on goal a team on the ordinary systems (31.6 -> 33.0, 60 games) and did not pass the gate. See round 4.
+
+### Round 4, what stands (27 December, evening)
+
+The slot looks are paid for by the weaker shots from distance (`FAR_SHOT`: `roomFt` 8, `lane` 0.7, `screenFt` 36, `k` 0). At `slotRoomFt` 10 he passed
+it back against a shell again (8.6 a game); at 3.5 it cost 1.3 shots on goal a team. `WALL_FEED.seeBase` -0.1 -> 0: the tighter cover had taken
+half-wall feeds to the slot from 24.6 to 22.8%, and `attackDecides.test.ts` (22%) failed on it.
+
+Final code, rules off -> on, same seeds:
+
+| | ordinary, 160 games (3100-3139, 3300-3359, 3400-3459) | both collapse, 40 games (3200-3239) |
+|---|---|---|
+| **open with a clear lane: shot** | 66.7 -> **72.7%** (± 0.8 each) | 67.2 -> **71.5%** (± 1.4) |
+| ... passed back | 3.1 -> 2.9% | 2.4 -> 2.6% |
+| all open chances: shot | 51.4 -> 60.2% | 49.0 -> 57.5% |
+| carried out of the slot a game | 28.6 -> 16.2 * | 34.9 -> 20.2 * |
+| passed back a game | 5.8 -> 5.9 (± 0.6) | 5.5 -> 6.2 (± 1.1) |
+| **shots on goal a team** | **31.6 -> 31.7 (+0.05 ± 1.0)** | 27.4 -> 29.2 (+1.8 ± 1.5 *) |
+| goals a team | 2.84 -> 2.90 (± 0.22) | 2.59 -> 3.05 (+0.46 ± 0.38 *) |
+| slot shots a team (NHL 12.3) | 18.5 -> 20.2 * | 15.2 -> 18.6 * |
+| 30-55 ft a team (NHL 16.1) | 18.1 -> 17.1 * | 16.4 -> 16.4 |
+| draws / freezes | 56.5 -> 56.6 / 18.3 -> 17.6 | 54.6 -> 56.9 / 16.1 -> 16.9 |
+| half wall to the slot | 24.6 -> 24.1% | 29.2 -> 28.6% |
+
+- The setting was picked on 100 of the 160 seeds. On the 60 others (3400-3459) alone: shots on goal 31.6 -> 31.9
+  (+0.3 ± 1.7), goals 2.98 -> 2.95 (± 0.41).
+- The fewer draws and goals of round 3 are gone with this version.
+- Passes back are no fewer than with the rules off; what rose is the share that is shot, mostly out of what he used to skate out of the slot.
+- Short of the NHL: slot shots are further off (20.2 against 12.3), and the shell gives up more than it did (still 2.4 shots on goal fewer than
+  the others). Both belong to the separate job on slot shots.
+
+### Round 3 again: its pooled numbers (superseded by round 4)
+
+Pooled 100 games (the 60 and the 40): goals 2.98 -> 2.78 a team (-0.20 ± 0.31), shots on goal 31.8 -> 32.0 (+0.17 ± 1.1), draws 57.9 -> 54.4
+(-3.5 ± 1.8 *), penalties 8.9 -> 8.0 a game (-0.9 ± 0.85 *), freezes 18.7 -> 17.3 (-1.4 ± 1.2 *).
+
+### Where the goals and the draws went in round 3
+
+- Draws, measured: freezes -1.4 a game, penalties -0.9, goals -0.4, offsides -0.3, icings -0.3. That adds up to -3.3 of the -3.5. Only the freezes and the
+  penalties are outside noise by themselves.
+- Goals, measured but inside noise: -0.40 a game for both teams, of which -0.14 on the power play (0.85 fewer power plays a game *). Shots on goal are
+  level, so the rest is a higher save %.
+- Goals, a guess and not tested: he shoots from where he gets it instead of skating nearer, with tighter cover in front. Fewer passes across
+  before the shot would also do it.
+
+### Still open, a separate job
+
+- The base itself is about 1 shot on goal a team over the NHL's 30.9 (30.0 in this job's own count), and slot shots are far over: 19 against 12.3.
+  These rules do not change that.

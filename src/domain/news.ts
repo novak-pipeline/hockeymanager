@@ -99,7 +99,7 @@ export interface NewsItem {
    * A way to act on this mail: the inbox renders it as a button to that screen.
    * Additive/optional for save compat.
    */
-  action?: { label: string; tab?: 'system'; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' | 'teamDynamics' | 'teamDataHub' | 'staffDeals' | 'draft' | 'gmCareer' }
+  action?: { label: string; tab?: 'system'; screen: 'squad' | 'tactics' | 'faMarket' | 'offseason' | 'cards' | 'teamDynamics' | 'teamDataHub' | 'staffDeals' | 'draft' | 'gmCareer' | 'phone'; /** With 'phone': whose thread. */ threadId?: string }
   /** A word from the room about how a man took something you did (moodDesk.ts). */
   moodCause?: true
   /**

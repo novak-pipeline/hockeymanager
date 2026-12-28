@@ -5,6 +5,11 @@
  *   npx electron-vite build
  *   node scripts/dev/phone-snap.mjs --save=<career.json> --out=<dir> [--faces=<a mod's faces folder>]
  *
+ * --call photographs one player's call instead, all at 1366x768: the strip, the news line and the
+ * office phone (each must open the call on the phone), the ring, him talking, a question, an answer,
+ * the line going dead. --say=<n> picks the n-th answer (0 is the first), --then=<n> the ones after it. --way=office|word|page starts
+ * it from the office phone, "Have a word" (Dynamics) or an old player's page (--man=<name>) instead.
+ *
  * --faces copies the pictures the save names into the scratch folder, so a worktree (which has no
  * mods/) shows portraits too. The folder it reads is never written to, and nothing is committed.
  *
@@ -70,6 +75,88 @@ try {
   await win.keyboard.press('Escape')
   await win.waitForTimeout(2500)
   await snap('home-strip')
+  if (process.argv.includes('--call')) {
+    await size(1366, 768)
+    await win.waitForTimeout(1200)
+    const nav = (name) => win.locator('nav button, aside button').filter({ hasText: new RegExp(`^${name}`) }).first().click({ timeout: 8000 })
+    const stage = win.locator('[data-testid="phone-stage"]')
+    const onPhone = async (way) => {
+      await stage.waitFor({ timeout: 20000 }).catch(() => {})
+      const ok = await stage.count() > 0 && await win.locator('[data-testid="phone-screen"]').count() > 0
+      console.log(`  way in, ${way}: ${ok ? 'the call is on the phone' : 'NOT ON THE PHONE'}`)
+      if (!ok) code = 1
+    }
+    const way = arg('way', '')
+    if (way === 'office') {
+      await win.evaluate(() => document.querySelector('button[aria-label="Open the office"]').click())
+      await win.waitForSelector('.office-top', { timeout: 180000 })
+      await win.waitForTimeout(4000)
+      await win.locator('.office-dock button').filter({ hasText: /phone/i }).first().click()
+      await win.waitForTimeout(4500)
+      await snap('office-phone')
+      const row = win.locator('.phone-strip .btn-primary, .office-panel .office-row')
+      if (await row.count()) await row.first().click()
+      await onPhone('office phone')
+    }
+    if (way === 'word') {
+      await nav('Dynamics')
+      await win.waitForTimeout(2500)
+      if (arg('man', '')) await win.locator(`main button:has-text("${arg('man', '')}"), main tr:has-text("${arg('man', '')}")`).first().click({ timeout: 5000 }).catch(() => {})
+      await win.waitForTimeout(800)
+      const b = win.locator('button:has-text("Have a word")')
+      await b.first().waitFor({ timeout: 10000 })
+      await snap('dynamics')
+      await b.first().click()
+      await onPhone('Have a word')
+    }
+    if (way === 'page') {
+      await win.keyboard.press('Control+k')
+      await win.waitForTimeout(600)
+      await win.keyboard.type(arg('man', ''))
+      await win.waitForTimeout(1500)
+      await win.keyboard.press('Enter')
+      await win.waitForTimeout(2500)
+      await win.locator('button:has-text("Actions")').first().click()
+      await win.waitForTimeout(500)
+      await snap('player-page')
+      await win.locator('button:has-text("Call him about a job")').first().click()
+      await onPhone('player page')
+    }
+    const strip = win.locator('.phone-strip .btn-primary')
+    const rang = await strip.count() > 0
+    if (rang) await snap('call-strip')
+    // The news line, before anybody picks up.
+    if (!way) {
+      await nav('Inbox')
+      await win.waitForTimeout(1200)
+      await snap('call-inbox')
+    }
+    const line = win.locator('.inbox-call:not(.done)')
+    if (await line.count()) { await line.first().click(); await onPhone('inbox line'); await snap('call-ring') }
+    if (!way && rang && arg('answer', 'strip') === 'strip') { await nav('Home'); await win.waitForTimeout(1500) }
+    if (rang && await strip.count()) { await strip.first().click(); await onPhone('ringing strip') } else {
+      if (!await stage.count()) { await nav('Phone'); await onPhone('his thread'); await snap('call-ring') }
+      const take = win.locator('.phone-stage-ring .btn-primary')
+      if (await take.count()) await take.click()
+    }
+    await win.waitForSelector('.phone-stage', { timeout: 20000 })
+    await win.waitForTimeout(250)
+    await snap('call-talking')
+    // His lines come at his own pace: wait for him to finish, as a person would.
+    const heard = () => win.waitForFunction(() => !!document.querySelector('.phone-say, .phone-ask') || /./.test(document.querySelector('.phone-stage .phone-foot .btn-primary')?.textContent ?? ''), null, { timeout: 40000 })
+    await heard()
+    await snap('call-your-turn')
+    if (await win.locator('.phone-asks .phone-ask').count()) { await win.locator('.phone-asks .phone-ask').first().click(); await win.waitForTimeout(500); await heard(); await snap('call-asked') }
+    const want = Number(arg('say', '0'))
+    for (let k = 0; k < 5 && await win.locator('.phone-say').count(); k++) {
+      const says = win.locator('.phone-say')
+      await says.nth(Math.min(k === 0 ? want : Number(arg('then', '0')), await says.count() - 1)).click()
+      await win.waitForTimeout(900)
+      await snap(`call-said-${k + 1}`)
+      await heard()
+    }
+    await snap('call-over')
+  } else { // the whole phone
   if (await win.locator('.phone-strip').count()) {
     // Pick up, say the first thing twice: the strip carries the whole call.
     for (const step of ['picked-up', 'said-1', 'said-2']) {
@@ -95,6 +182,7 @@ try {
   await snap('book-small')
   await rows.nth(0).click()
   await snap('thread-small')
+  }
 } catch (e) { console.error('FAILED', e?.message?.split('\n').slice(0, 3).join(' ')); code = 1 } finally {
   await app.close().catch(() => {})
   console.log(`  console errors: ${errors.length}`, errors.slice(0, 5))

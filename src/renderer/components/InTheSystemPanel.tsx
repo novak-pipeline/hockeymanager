@@ -65,6 +65,15 @@ export function InTheSystemPanel(): JSX.Element {
       refetch()
     } finally { setBusy(false) }
   }
+  async function ring(r: SystemProspectRow): Promise<void> {
+    if (busy) return
+    setBusy(true)
+    try {
+      const res = await client.callProspect(r.playerId)
+      if (res.type === 'error') { toast(res.message, 'error'); return }
+      if (res.type === 'phoneThread' && res.thread) { bump(); nav.navigate('phone', { threadId: res.thread.threadId }) }
+    } finally { setBusy(false) }
+  }
   async function pencil(r: SystemProspectRow): Promise<void> {
     if (busy) return
     setBusy(true)
@@ -86,7 +95,7 @@ export function InTheSystemPanel(): JSX.Element {
     {deciding.length > 0 && (
       <Panel title={`Where they play next season: ${deciding.length} deciding`}>
         <div className="muted small" style={{ marginBottom: 8 }}>
-          Click a club to tell him it is the one you would pick. He weighs it with everything else, and he makes the call before opening night.
+          Click a club to tell him it is the one you would pick, or ring him and make your case. He makes the choice before opening night.
         </div>
         <div style={{ display: 'grid', gap: 8 }} data-testid="prospect-choices">
           {deciding.map((r) => (
@@ -97,6 +106,9 @@ export function InTheSystemPanel(): JSX.Element {
                   <PlayerLink playerId={r.playerId} name={r.name} />
                 </span>
                 <div className="muted" style={{ fontSize: 10 }}>{r.position} · {r.age} · {r.summer!.trust}</div>
+                <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 3 }} disabled={busy} onClick={() => void ring(r)}>
+                  {r.summer!.call === 'done' ? 'Read your call' : 'Call him'}
+                </button>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
                 {r.summer!.options.map((o) => {

@@ -1005,6 +1005,8 @@ export interface StorylineView {
   /** The scene on the desk is waiting for the GM. */
   awaitingAnswer: boolean
   interactionId?: string
+  /** Whose thread the talk is in, while it waits. */
+  threadId?: string
   startedDate: string
   /** Newest last. */
   beats: Array<{ date: string; headline: string; text: string }>

@@ -469,6 +469,8 @@ export type WorkerRequestBody =
   | { type: 'moveProspect'; playerId: string; to: 'nhl' | 'ahl' }
   /** Tell a prospect which club you would pick for next season; null takes it back. */
   | { type: 'adviseProspect'; playerId: string; teamId: string | null }
+  /** Ring a prospect who is deciding where to play: opens the call on the phone. Once a summer each. */
+  | { type: 'callProspect'; playerId: string }
   | { type: 'getRosterPlan' }
   | { type: 'setRosterPlan'; change: import('@engine/career/prospectSystem').RosterPlanChange }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }
@@ -535,6 +537,8 @@ export type WorkerRequestBody =
   | { type: 'adviserJob'; kind: 'kid' | 'talk' | 'word'; playerId: string }
   | { type: 'adviserStay' }
   | { type: 'adviserLetGo' }
+  /** Ring a retired man who played for you: opens the call on the phone. */
+  | { type: 'callOldPlayer'; playerId: string }
   | { type: 'getLeagueStatTable'; teamId?: string }
   | { type: 'getAgenda' }
   | { type: 'markForMeeting'; playerId: string; topic: string }
