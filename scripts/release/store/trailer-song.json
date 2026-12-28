@@ -1,0 +1,19 @@
+{
+  "song": "Build the Team.mp3",
+  "about": "Only the parts nobody sings on. [from, to, gain dB, what it is]: seconds in the song, each on the kick or pick measured there.",
+  "parts": [
+    [17.554, 26.235, 2.5, "COLD OPEN: the whole band, bars 1-4"],
+    [0.135, 17.554, 0, "front office: the riff alone, bars 5-12"],
+    [134.264, 134.795, 1.5, "the first beat again: the real one still has the end of a sung word on it"],
+    [134.264, 138.004, 1.5, "muted chug, bars 13-14"],
+    [78.576, 79.112, 1.5, "the same repair"],
+    [78.576, 82.335, 1.5, "the build, bars 15-16"],
+    [17.554, 26.235, 2.5, "GAME NIGHT: the whole band again, bars 17-20"],
+    [225.476, 233.988, 0, "the lead guitar on top, bars 21-24"],
+    [242.496, 244.618, -0.5, "last riff, bar 25"],
+    [242.496, 244.618, -0.5, "again: the real bar 26 has something like a voice in it"],
+    [246.742, 251.92, -0.5, "bar 27 and the held chord"]
+  ],
+  "fade": 0.5,
+  "lufs": -14
+}

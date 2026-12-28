@@ -1,10 +1,14 @@
 """
-The store trailer, cut from a list: film clips and real screens, a short line on some, the title at the end. No sound track at all.
+The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a second.
 
-  python scripts/release/store/trailer.py <cut.json> <out.mp4> <folder with clips and pictures> [more folders]
+  python scripts/release/store/trailer.py <cut.json> <song.wav> <out.mp4> <folder with clips> [more folders] [--draft]
 
-cut.json: [{"clip": file, "from": s, "secs": s, "crop": [x, y, w, h]?} | {"still": file, "secs": s, "to": [cx, cy, zoom]} | {"title": true, "secs": s}], each with an
-optional "line". A still moves slowly from the whole screen to `to`. Beside the film it writes <out>-sheet.jpg, one picture a shot.
+cut.json: {"length": s, "beats": [s, ...], "shots": [{"name", "to": the number of the beat it ends on (null = the end), "clip": file, "from": s,
+  "view": [[s, cx, cy, width], ...], "line": words, "title": "short" | "end", "pic": the cover's picture, "lay": where it is cut and where the name stands}]}
+  `view` moves the frame over the clip: at s seconds into the shot its middle is at (cx, cy) and it is `width` wide, all as parts of the clip's picture. A view is
+  never closer than the clip's own pixels, so film the app at 3840 x 2160 for a move in to half. `see`, `faces` and `arms` are notes for the person who films.
+Writes <out>, <out>-small.mp4 (under 30 MB), <out>-sheet.jpg (a picture every half second) and <out>-shots.txt (the shot list with its times).
+--draft: a missing clip becomes a slate with its name, a 30-frame clip or a short one is let through, and only a quick small file is made.
 """
 import json
 import os
@@ -17,82 +21,150 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from capsules import FONT  # noqa: E402
+from scene import card, dress  # noqa: E402
 
-W, H, FPS = 1920, 1080, 30
-INK, GOLD = (13, 15, 20), (246, 190, 84)
-cut, out, dirs = json.load(open(sys.argv[1], encoding="utf-8")), sys.argv[2], sys.argv[3:]
+W, H, FPS = 1920, 1080, 60
+NIGHT, ICE, AMBER = (10, 15, 24), (233, 242, 248), (255, 182, 72)      # the app's own colours
+draft = "--draft" in sys.argv
+cutfile, song, out, *dirs = [a for a in sys.argv[1:] if a != "--draft"]
+cut = json.load(open(cutfile, encoding="utf-8"))
+base = os.path.splitext(out)[0]
 
 
 def find(name):
-    return next(p for p in (os.path.join(d, name) for d in dirs) if os.path.exists(p))
+    return next((p for p in (os.path.join(d, name) for d in dirs) if os.path.exists(p)), None)
 
 
-def line_layer(text):
-    im = Image.new("RGBA", (W, H))
-    d, f = ImageDraw.Draw(im), ImageFont.truetype(FONT, 76)
-    w = d.textlength(text, font=f)
-    y = H - 208
-    d.rectangle([0, y, 120 + w + 56, y + 124], fill=INK + (235,))
-    d.rectangle([0, y, 14, y + 124], fill=GOLD + (255,))
-    d.text((120, y + 62), text, font=f, fill=(255, 255, 255, 255), anchor="lm")
+def ease(t):
+    t = min(1, max(0, t))
+    return t * t * t * (t * (6 * t - 15) + 10)
+
+
+def caption(text):
+    """One style for all: ice-white letters on night blue at the lower left, a thin amber edge."""
+    f = ImageFont.truetype(FONT, 84)
+    w = round(f.getlength(text))
+    im = Image.new("RGBA", (w + 14 + 44 + 48, 128), NIGHT + (255,))
+    d = ImageDraw.Draw(im)
+    d.rectangle([0, 0, 7, 128], fill=AMBER + (255,))
+    d.text((58, 65), text, font=f, fill=ICE + (255,), anchor="lm")
     return np.asarray(im).astype(np.float32)
 
 
-def title_frame():
-    im = Image.new("RGB", (W, H), INK)
+def put_caption(f, layer, i):
+    """It comes out from its amber edge in a fifth of a second and leaves with the cut."""
+    w = round(14 + (layer.shape[1] - 14) * ease(i / 13))
+    x, y = 96, H - 96 - layer.shape[0]
+    part, a = layer[:, :w, :3], layer[:, :w, 3:] / 255
+    f = f.copy()
+    f[y:y + layer.shape[0], x:x + w] = f[y:y + layer.shape[0], x:x + w] * (1 - a) + part * a
+    return f
+
+
+def title(s, n):
+    """The lamps come on with the beat: the card starts bright and a little close, settles, then drifts in slowly. The last one stands still and ends on it.
+    With a `pic` it is the store cover's own scene, laid out like a capsule (scene.py, dress): the empty arena first, the man and the Cup at the end."""
+    end = s["title"] == "end"
+    path = find(s["pic"]) if "pic" in s else None
+    assert draft or path or "pic" not in s, f"no picture for {s['name']}"
+    still = np.asarray(dress(path, round(W * 1.25), round(H * 1.25), s["lay"], "forged") if path else card(round(W * 1.25), round(H * 1.25)))
+    for i in range(n):
+        z = 1 + .10 * (1 - ease(i / 12)) + .03 * ease(i / max(1, n - (60 if end else 1)))
+        k = z * W / still.shape[1]
+        f = cv2.warpAffine(still, np.float32([[k, 0, W / 2 - k * still.shape[1] / 2], [0, k, H / 2 - k * still.shape[0] / 2]]), (W, H), flags=cv2.INTER_AREA if k < .85 else cv2.INTER_LINEAR)
+        flash = 1 + 1.1 * (1 - ease(i / 14))
+        yield f if flash < 1.004 else np.clip(f * flash, 0, 255).astype(np.uint8)
+
+
+def slate(s, n):
+    im = Image.new("RGB", (W, H), (46, 48, 56))
     d = ImageDraw.Draw(im)
-    d.text((W / 2, 455), "DYNASTY", font=ImageFont.truetype(FONT, 300), fill=GOLD, anchor="mm")
-    d.text((W / 2, 680), "HOCKEY MANAGER", font=ImageFont.truetype(FONT, 146), fill=(255, 255, 255), anchor="mm")
-    return np.asarray(im)
+    d.text((W / 2, 420), s["name"].upper(), font=ImageFont.truetype(FONT, 150), fill=ICE, anchor="mm")
+    words, lines = s.get("see", "").split(), [""]
+    for w in words:
+        lines = lines[:-1] + [lines[-1] + " " + w] if len(lines[-1]) < 60 else lines + [w]
+    d.text((W / 2, 640), "\n".join(lines), font=ImageFont.truetype(FONT, 48), fill=(180, 180, 186), anchor="mm", align="center")
+    im = np.asarray(im)
+    yield from (im for _ in range(n))
 
 
-def frames(s):
-    n = round(s["secs"] * FPS)
-    if s.get("title"):
-        im = title_frame()
-        yield from (im for _ in range(n))
-    elif "still" in s:
-        im = np.asarray(Image.open(find(s["still"])).convert("RGB"))
-        assert im.shape == (H, W, 3), (s["still"], im.shape)
-        cx, cy, z1 = s["to"]
-        for i in range(n):
-            t = i / max(1, n - 1)
-            z = 1 + (z1 - 1) * t * t * (3 - 2 * t)
-            # the window slides toward (cx, cy) as it closes, and never leaves the picture
-            x, y = (W - W / z) * cx, (H - H / z) * cy
-            yield cv2.warpAffine(im, np.float32([[z, 0, -x * z], [0, z, -y * z]]), (W, H), flags=cv2.INTER_CUBIC)
-    else:
-        x, y, w, h = s.get("crop", [0, 0, W, H])
-        p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", str(s["from"]), "-i", find(s["clip"]), "-an", "-frames:v", str(n), "-vf",
-                              f"crop={w}:{h}:{x}:{y},scale={W}:{H}:flags=lanczos,fps={FPS}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
-        got = 0
-        while got < n and len(b := p.stdout.read(W * H * 3)) == W * H * 3:
-            got += 1
-            yield np.frombuffer(b, np.uint8).reshape(H, W, 3)
-        p.stdout.close()
-        p.wait()
-        assert got == n, f"{s['clip']} ran out: {got} of {n} frames"
+def clip(s, n):
+    path = find(s["clip"])
+    if path is None:
+        assert draft, f"no clip for {s['name']}: {s['clip']}"
+        yield from slate(s, n)
+        return
+    v = cv2.VideoCapture(path)
+    w, h, r = int(v.get(3)), int(v.get(4)), v.get(5)
+    v.release()
+    assert draft or abs(r - FPS) < .1, f"{s['clip']} has {r} frames a second"
+    view = s.get("view", [[0, .5, .5, 1]])
+    for t, cx, cy, k in view:
+        assert k * w >= W - 1, f"{s['name']}: a view {k * w:.0f} pixels wide would be blown up"
+        assert k / 2 <= cx <= 1 - k / 2 and k / 2 <= cy <= 1 - k / 2, f"{s['name']}: view {cx, cy, k} leaves the picture"
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", str(s.get("from", 0)), "-i", path, "-an", "-frames:v", str(n), "-vf", f"fps={FPS}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+    f = None
+    for i in range(n):
+        b = p.stdout.read(w * h * 3)
+        if len(b) == w * h * 3:
+            f = np.frombuffer(b, np.uint8).reshape(h, w, 3)
+        else:
+            assert draft and f is not None, f"{s['clip']} ran out: {i} of {n} frames"
+        t, now = i / FPS, view[-1][1:]
+        for a, b in zip(view, view[1:]):
+            if t < b[0]:
+                e = ease((t - a[0]) / (b[0] - a[0]))
+                now = [p0 + (p1 - p0) * e for p0, p1 in zip(a[1:], b[1:])]
+                break
+        cx, cy, k = now
+        if (w, h) == (W, H) and k == 1:
+            yield f
+        else:
+            z = W / (k * w)
+            # (shrinking: soften first by as much as it shrinks, or thin lines crawl)
+            g = cv2.GaussianBlur(f, (0, 0), .42 * (1 / z - .6)) if z < .8 else f
+            yield cv2.warpAffine(g, np.float32([[z, 0, W / 2 - cx * w * z], [0, z, H / 2 - cy * h * z]]), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    p.stdout.close()
+    p.kill()
+    p.wait()
 
 
-enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-threads", "6",
-                        "-preset", "slow", "-crf", "16", "-maxrate", "24M", "-bufsize", "48M", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                        "-vf", "scale=out_color_matrix=bt709", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
-stills = []
-for k, s in enumerate(cut):
-    n, layer = round(s["secs"] * FPS), line_layer(s["line"]) if s.get("line") else None
-    for i, f in enumerate(frames(s)):
+ends = [round((cut["length"] if s["to"] is None else cut["beats"][s["to"]]) * FPS) for s in cut["shots"]]
+starts = [0] + ends[:-1]
+assert all(b > a for a, b in zip(starts, ends)), "a shot ends before it begins"
+V = ["-c:v", "libx264", "-threads", "6", "-pix_fmt", "yuv420p", "-g", "120", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+A = ["-c:a", "aac", "-ar", "48000", "-movflags", "+faststart"]
+quality = ["-preset", "veryfast", "-crf", "24"] if draft else ["-preset", "slow", "-crf", "15", "-maxrate", "40M", "-bufsize", "60M"]
+enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", song, "-map", "0:v", "-map", "1:a",
+                        "-vf", "scale=out_color_matrix=bt709:out_range=tv", *V, *quality, *A, "-b:a", "320k", "-t", str(ends[-1] / FPS), out], stdin=subprocess.PIPE)
+tiles, text = [], []
+for s, a, b in zip(cut["shots"], starts, ends):
+    n, layer = b - a, caption(s["line"]) if s.get("line") else None
+    if layer is not None:
+        assert layer.shape[1] < W - 192 and n / FPS >= 2 * len(s["line"].split()) / 4.5 or draft, f"too long to read twice: {s['line']}"
+    notes = "; ".join(f"{k}: {s[k]}" for k in ("faces", "arms") if k in s)
+    text.append(f"{a / FPS:6.2f}  {n / FPS:5.2f} s  {s['name']:<13} {s.get('line', ''):<32} {s.get('see', 'the logo')}{'  [' + notes + ']' if notes else ''}")
+    for i, f in enumerate(title(s, n) if "title" in s else clip(s, n)):
         if layer is not None:
-            a = layer[..., 3:] / 255 * min(1, max(0, (i - 6) / 8))
-            f = (f * (1 - a) + layer[..., :3] * a).astype(np.uint8)
-        if k == len(cut) - 1:
-            f = (f * min(1, i / 10)).astype(np.uint8)
-        if i == int(n * 0.6):
-            stills.append(Image.fromarray(f).resize((480, 270), Image.LANCZOS))
+            f = put_caption(f, layer, i)
+        if (a + i) % (FPS // 2) == 0:
+            tiles.append(Image.fromarray(f).resize((320, 180), Image.LANCZOS))
         enc.stdin.write(np.ascontiguousarray(f).tobytes())
 enc.stdin.close()
 assert enc.wait() == 0
-sheet = Image.new("RGB", (480 * 4 + 15, 275 * -(-len(stills) // 4)), INK)
-for i, im in enumerate(stills):
-    sheet.paste(im, (i % 4 * 485, i // 4 * 275))
-sheet.save(os.path.splitext(out)[0] + "-sheet.jpg", quality=90)
-print(out, sum(round(s["secs"] * FPS) for s in cut) / FPS, "s")
+sheet = Image.new("RGB", (8 * 324, 184 * -(-len(tiles) // 8)), NIGHT)
+for i, im in enumerate(tiles):
+    sheet.paste(im, (i % 8 * 324, i // 8 * 184))
+sheet.save(base + "-sheet.jpg", quality=88)
+open(base + "-shots.txt", "w", encoding="utf-8").write("\n".join(text) + "\n")
+if not draft:
+    # two passes to a size: 29 MB with 160k of sound
+    rate = f"{int(29e6 * 8 / (ends[-1] / FPS) - 170e3)}"
+    log = base + "-pass"
+    for k, tail in ((1, ["-an", "-f", "null", "-"]), (2, [*A, "-b:a", "160k", base + "-small.mp4"])):
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out, *V, "-preset", "slow", "-b:v", rate, "-maxrate", "9M", "-bufsize", "12M", "-pass", str(k), "-passlogfile", log, *tail], check=True)
+    for e in ("-0.log", "-0.log.mbtree"):
+        os.path.exists(log + e) and os.remove(log + e)
+    assert os.path.getsize(base + "-small.mp4") < 30e6
+print("\n".join(text))
+print(out, f"{ends[-1] / FPS:.2f} s, {len(cut['shots'])} shots")
