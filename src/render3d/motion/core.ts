@@ -69,7 +69,7 @@ export const CORE = {
   /** How slowly his hips go forward or back over his skates as he gains or loses speed (half-life, s; a stop has its own pace): with a man on him his speed
    *  goes up and down twice a second, and leaning into every bit of it threw him a foot forward and back. 0 = at once. */
   foreS: 0.3,
-  /** ...but he goes into his first strides at once: from slower than this (ft/s), for this long (s). */
+  /** ...but he goes into his first strides at once: from slower than this (ft/s), or just come on over the boards at any speed, for this long (s). */
   foreFrom: [2, 0.9],
   /** How far his whole body goes to each side of his line on a full stride (ft), and the most a man stands still before he shifts his feet (s). */
   weaveFt: 0.5,
@@ -297,7 +297,7 @@ interface Man {
   crossed: Spring
   /** The pull ahead or behind that he leans against (ft/s²). */
   fore: Spring
-  /** 1 = he stands or has only just set off, down to 0. */
+  /** 1 = he stands, has only just set off or has only just come on, down to 0. */
   setOff: number
   bends: Spring
   fresh: boolean
@@ -387,7 +387,7 @@ export class SkatingCore {
       this.men.set(rig, (s = {
         id: i.id, style: styleFor(i.id, i.build ?? null), legs: { L: leg(), R: leg() }, last: seed % 2 ? 'L' : 'R', since: 9, t: seed * 3.7, seed,
         vx: i.vx, vz: i.vz, v: [Math.hypot(i.vx, i.vz), 0], ax: s0(), az: s0(), along: s0(), turn: s0(), need: s0(), seat: s0(), rest: s0(), gear: s0(), easy: s0(), fast: s0(), down: s0(), beat: s0(), back: false, backW: s0(), travel: 0,
-        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), low: s0(), crossed: s0(), fore: s0(), setOff: 0, bends: s0(), hips: [s0(), s0()], again: 0, hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
+        at: { x: 0, z: 0 }, steps: 0, pushes: 0, run: 0, runFor: 3, rideFor: 0.6, gain: s0(), riding: s0(), vary: { half: s0(), stagger: s0(), drop: s0(), lean: s0(), to: { half: 0, stagger: 0, drop: 0, lean: 0 }, at: '', n: 0 }, weave: s0(), plough: 0, pivot: s0(), pivotWay: 1, off: 0, round: 0, roundSide: 1, hipsTo: 0, gaitW: [1, 0], short: s0(), still: 0, shifts: 0, stance: { half: 0, stagger: 0 }, pelvis: s0(), stop: s0(), stopping: false, lost: 0, stopSide: 1, carve: s0(), tight: s0(), hx: s0(), hy: s0(), low: s0(), crossed: s0(), fore: s0(), setOff: 1, bends: s0(), hips: [s0(), s0()], again: 0, hz: s0(), lean: s0(), tilt: s0(), twist: s0(), counter: s0(), look: s0(), posture: [i.posture, 0], crossDir: 0, lead: s0(), trunk: s0(), top: 9, fresh: true,
       }))
     }
     const m: 1 | -1 = rig.rightHanded ? -1 : 1
