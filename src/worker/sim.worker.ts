@@ -8,14 +8,16 @@
 import type { LeagueData } from '@data/generate'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import { databaseFromLeague, loadDatabase } from '@data/leagueDatabase'
-import { applyCareerRules } from '@data/careerRules'
+import { applyCareerRules, type CareerRules } from '@data/careerRules'
 import { validateModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
 import { FantasyDraft } from '@engine/league/fantasyDraft'
+import { EXPANSION_TEAM_ID, ExpansionDraft, addExpansionClub } from '@engine/league/expansion'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
 import { planLiveStory } from '@engine/story/liveStory'
 import { setProseLanguage } from '@engine/story/l10n/lang'
+import { readFacePool, type PoolFace } from '@domain/facePool'
 import type { WorkerRequest, WorkerResponse } from './protocol'
 import {
   SCENARIO_KINDS, SCENARIO_META, bestPerKind, findScenarios, streamFingerprint,
@@ -32,6 +34,8 @@ let pendingMod: ModDatabase | null = null
 let career: Career | null = null
 /** The fantasy draft on the table, and the league it is drafting. */
 let fantasy: { draft: FantasyDraft; data: LeagueData; teamId: string } | null = null
+/** The new club's expansion draft, and the league it joins. */
+let expansion: { draft: ExpansionDraft; data: LeagueData } | null = null
 let pendingTeamCount: number | undefined
 
 /** The league just built, made again from its seed for a summer takeover: a draft writes into it, so a second try
@@ -41,8 +45,19 @@ function freshSummerLeague(): LeagueData {
   return generateFictionalWorld(pendingTeamCount ? { seed: pendingSeed, teamCount: pendingTeamCount } : { seed: pendingSeed })
 }
 
+/** The built-in portraits, once the renderer has sent the index; empty = no face pack installed. */
+let facePool: PoolFace[] = []
+
+/** Two divisions of sixteen leave no room for a 33rd club. */
+function withoutTiers(rules: CareerRules): CareerRules {
+  const { tiers: _tiers, ...rest } = rules
+  return rest
+}
+
 function must(): Career {
   if (!career) throw new Error('no career in progress; call startCareer first')
+  // Before anything is read: whoever turned up since the last request (a draft class, a new hire) gets his portrait.
+  career.handOutFaces(facePool)
   return career
 }
 
@@ -123,6 +138,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       pendingTeamCount = req.teamCount
       pendingMod = null
       fantasy = null
+      expansion = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
@@ -133,6 +149,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       pendingSeed = req.seed
       pendingMod = db
       fantasy = null
+      expansion = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
@@ -158,8 +175,40 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = fantasy.draft.act(req.act)
       return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(), ...(res.message ? { refused: res.message } : {}) }
     }
+    case 'expansionStart': {
+      if (!pendingData) throw new Error('no league generated; call newLeague first')
+      const data = freshSummerLeague()
+      if (req.rules) applyCareerRules(data, withoutTiers(req.rules))
+      const { team } = addExpansionClub(data, req.club)
+      const club = buildTeamList(data).find((t) => t.teamId === (team.id as string))!
+      // A database's June draft has been held; the game's own league still has its draft to come.
+      expansion = { draft: new ExpansionDraft(data, team, pendingSeed, data.league.season.year + (pendingMod ? 2 : 1)), data }
+      if (req.resume && !expansion.draft.resume(req.resume)) {
+        expansion = null
+        throw new Error('This draft was made from another version of the player database.')
+      }
+      return { id: req.id, type: 'expansionDraft', draft: expansion.draft.view(true), club }
+    }
+    case 'expansionAct': {
+      if (!expansion) throw new Error('no expansion draft is open')
+      const res = expansion.draft.act(req.act)
+      return { id: req.id, type: 'expansionDraft', draft: expansion.draft.view(), ...(res.message ? { refused: res.message } : {}) }
+    }
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
+      if (req.expansion) {
+        if (!expansion) throw new Error('no expansion draft is open')
+        const { draft, data } = expansion
+        draft.finish()
+        expansion = null
+        career = new Career(data, pendingSeed, asTeamId(EXPANSION_TEAM_ID))
+        if (req.boardCanFire === false) career.setBoardCanFire(false)
+        if (req.ironmanId) career.setIronman(req.ironmanId)
+        career.startAtOffseason(undefined, !pendingMod)
+        career.startMentor(req.mentor === true)
+        career.handOutFaces(facePool)
+        return { id: req.id, type: 'view', view: career.view() }
+      }
       if (req.fantasy) {
         if (!fantasy || fantasy.teamId !== req.teamId) throw new Error('no fantasy draft for this club')
         const { draft, data } = fantasy
@@ -170,6 +219,7 @@ function handle(req: WorkerRequest): WorkerResponse {
         if (req.ironmanId) career.setIronman(req.ironmanId)
         career.startAtOffseason({ freeAgents })
         career.startMentor(req.mentor === true)
+        career.handOutFaces(facePool)
         return { id: req.id, type: 'view', view: career.view() }
       }
       // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
@@ -189,6 +239,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       else career.armSquadRolesGate()
       // The mentor's year starts with the career; off unless the GM chose it.
       career.startMentor(req.mentor === true)
+      career.handOutFaces(facePool)
       return { id: req.id, type: 'view', view: career.view() }
     }
 
@@ -1311,8 +1362,11 @@ function handle(req: WorkerRequest): WorkerResponse {
     /* ── Team browser (task #31) ── */
     case 'getLeagueTeams':
       return { id: req.id, type: 'leagueTeams', teams: must().getLeagueTeams() }
+    case 'setFacePool':
+      facePool = readFacePool(req.index)
+      return { id: req.id, type: 'ok', note: String(facePool.length) }
     case 'getFaceClubs':
-      return { id: req.id, type: 'faceClubs', clubs: must().getFaceClubs() }
+      return { id: req.id, type: 'faceClubs', clubs: must().getFaceClubs(), ...must().getFaceAges() }
     case 'getTeamSquad':
       return { id: req.id, type: 'squad', squad: must().getSquadFor(req.teamId) }
     case 'getTeamSchedule':

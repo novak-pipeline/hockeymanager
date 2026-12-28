@@ -31,9 +31,9 @@ export function overHairline(s: Skull, y: number, z: number): number {
   return (y - (s.top - drop)) / drop
 }
 /** The same in GLSL, `vRest` = the place on him. */
-export const hairGlsl = (s: Skull): string => `float overHair() {
+export const hairGlsl = (s: Skull, own = false): string => `float overHair() {
   float t = (${s.front.toFixed(4)} - vRest.z) / ${(s.front - s.back).toFixed(4)};
-  float drop = ${HAIR.front.toFixed(3)} + ${(HAIR.ear - HAIR.front).toFixed(3)} * smoothstep(0.2, 0.5, t) + ${(HAIR.nape - HAIR.ear).toFixed(3)} * smoothstep(0.62, 0.8, t);
+  float drop = ${HAIR.front.toFixed(3)} + ${(HAIR.ear - HAIR.front).toFixed(3)} * ${own ? '(uManOn > 0.5 ? smoothstep(0.24, 0.44, t) : smoothstep(0.2, 0.5, t))' : 'smoothstep(0.2, 0.5, t)'} + ${(HAIR.nape - HAIR.ear).toFixed(3)} * smoothstep(0.62, 0.8, t);
   return (vRest.y - (${s.top.toFixed(4)} - drop)) / drop;
 }`
 
@@ -101,26 +101,38 @@ export function oldMen(own: OwnerAssets, era: ClassicEra): OwnerAssets {
 
 /** His hair, drawn over the raised scalp by the gear shader: brown for most, black, fair, a little grey; combed, not a cap. */
 export function growHair(m: THREE.MeshStandardMaterial, s: Skull): void {
-  const was = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey()
+  const was = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey(), own = !!m.userData.face
   m.onBeforeCompile = (shader, renderer) => {
     was(shader, renderer)
     const at = '#include <color_fragment>', f = shader.fragmentShader
     if (!f.includes(at)) throw new Error('old gear: the gear shader has no colour step')
-    shader.fragmentShader = f.replace('void main() {', `${hairGlsl(s)}\nfloat hairOn = 0.0, strand_ = 0.5;\nvoid main() {`).replace(at, `${at}
+    // (a man with a face of his own has his own hair: colour, length, how far it has gone back)
+    if (own) shader.vertexShader = shader.vertexShader.replace('void main() {', `uniform vec2 uManGrow;\n${hairGlsl(s, own).replaceAll('vRest', 'position')}\nvoid main() {`).replace('#include <skinning_vertex>', `{
+    float over_ = overHair();
+    vec3 out_ = position - vec3(0.0, ${(s.top - 0.45).toFixed(4)}, ${((s.front + s.back) / 2).toFixed(4)});
+    if (uManOn > 0.5 && uv.x < 0.5 && uv.y > 0.5 && over_ > 0.0 && dot(out_, normal) > 0.05) transformed += normal * (uManGrow.x - 1.0) * ${(CROWN * 0.8).toFixed(4)} * sqrt(min(1.0, over_ * 1.2));
+  }
+#include <skinning_vertex>`)
+    shader.fragmentShader = f.replace('void main() {', `${own ? 'uniform vec3 uManHair; uniform vec2 uManGrow;\n' : ''}${hairGlsl(s, own)}\nfloat hairOn = 0.0, strand_ = 0.5;\nvoid main() {`).replace(at, `${at}
   if (vMapUv.x < 0.5 && vMapUv.y > 0.5) {
     // combed back from the brow, a little to one side; its edge breaks into locks
     vec2 comb = vec2(vRest.x + 0.22 * vRest.z, vRest.z * 0.12 + vRest.y * 0.1);
     float lock_ = grain(comb * vec2(38.0, 60.0)), fine = grain(comb * vec2(170.0, 90.0));
     strand_ = 0.6 * lock_ + 0.4 * fine;
-    float over_ = overHair() + (lock_ - 0.5) * 0.3 + (fine - 0.5) * 0.14;
-    hairOn = smoothstep(-0.03, 0.1, over_);
+    float cropped = 0.0;${own ? `
+    // (cropped hair stands up: no locks, a fine even nap, and its edge thins out)
+    if (uManOn > 0.5) { cropped = 1.0 - smoothstep(0.3, 0.9, uManGrow.x); float nap = 0.5 * grain(vRest.xy * 190.0 + vRest.z * 130.0) + 0.5 * grain(vRest.zy * 260.0 + vRest.x * 90.0); strand_ = mix(clamp((strand_ - 0.5) * 1.7 + 0.5, 0.0, 1.0), 0.3 + 0.4 * nap, cropped); lock_ = 0.5 + (lock_ - 0.5) * 0.3 * (1.0 - cropped) + (nap - 0.5) * 0.5; fine = nap; }` : ''}
+    float over_ = overHair() + (lock_ - 0.5) * ${own ? 'mix(0.3, 0.12, uManOn)' : '0.3'} + (fine - 0.5) * ${own ? 'mix(0.14, 0.07, uManOn)' : '0.14'};${own ? `
+    // (gone back at the temples and thin on top)
+    if (uManOn > 0.5 && uManGrow.y > 0.0) over_ -= uManGrow.y * (0.42 * smoothstep(0.02, 0.2, vRest.z) + 0.1);` : ''}
+    hairOn = smoothstep(-0.03 - 0.05 * cropped${own ? ' - 0.07 * uManOn' : ''}, 0.1 + 0.16 * cropped${own ? ' + 0.12 * uManOn' : ''}, over_ - ${own ? 'uManOn * 0.05' : '0.0'});
     if (hairOn > 0.0) {
       float who = fract(vWorn.w * 7.31);
-      vec3 hair = who < 0.44 ? vec3(0.04, 0.022, 0.012) : who < 0.7 ? vec3(0.013, 0.009, 0.008) : who < 0.88 ? vec3(0.1, 0.058, 0.028) : who < 0.95 ? vec3(0.12, 0.04, 0.016) : vec3(0.075, 0.07, 0.066);
+      vec3 hair = who < 0.44 ? vec3(0.04, 0.022, 0.012) : who < 0.7 ? vec3(0.013, 0.009, 0.008) : who < 0.88 ? vec3(0.1, 0.058, 0.028) : who < 0.95 ? vec3(0.12, 0.04, 0.016) : vec3(0.075, 0.07, 0.066);${own ? '\n      if (uLookNape > 0.0) hair = uLookHair;\n      if (uManOn > 0.5) { hair = min(uManHair * 1.1, mix(uManSkin * 0.42, vec3(1.0), smoothstep(0.0, 0.1, uManGrow.x))); hairOn *= mix(0.6, 1.0, smoothstep(0.0, 0.3, uManGrow.x)); }' : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, hair * mix(0.35, 1.7, strand_), hairOn);
       skin *= 1.0 - hairOn;
     }
-  }`).replace('#include <lights_fragment_begin>', `if (hairOn > 0.0) { normal = normalize(normal + vec3(strand_ - 0.5, 0.25 * (strand_ - 0.5), 0.0) * 0.9 * hairOn); material.roughness = mix(material.roughness, 0.72, hairOn); material.specularColor *= 1.0 - 0.6 * hairOn; }
+  }`).replace('#include <lights_fragment_begin>', `if (hairOn > 0.0) { normal = normalize(normal + vec3(strand_ - 0.5, 0.25 * (strand_ - 0.5), 0.0) * 0.9 * hairOn); material.roughness = mix(material.roughness, 0.72, hairOn); material.specularColor *= 1.0 - 0.6 * hairOn;${own ? ' if (uManOn > 0.5) { material.roughness = mix(material.roughness, 0.85, hairOn); material.specularColor *= 1.0 - 0.6 * hairOn; material.specularF90 = mix(material.specularF90, 0.15, hairOn); }' : ''} }
 #include <lights_fragment_begin>`)
   }
   m.customProgramCacheKey = () => `${key} hair`

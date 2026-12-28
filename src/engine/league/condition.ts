@@ -372,7 +372,7 @@ const RUST_MIN = 2
 const RUST_MAX = 6
 
 /**
- * Advance every player's condition by one match day. `days`: calendar days since the last one (two between playoff nights).
+ * Advance every player's condition by one match day. `days`: calendar days since the last one (one to three between playoff nights).
  *
  *  - Injured players who did NOT play tick one day closer to health (a player
  *    hurt during today's game hasn't missed a game yet); at 0 the injury
@@ -391,8 +391,11 @@ export function tickRecovery(args: {
   players: Iterable<Player>
   playedToday: Set<PlayerId> | ((id: PlayerId) => boolean)
   rng: Rng
-  /** Calendar days this tick is worth to an injury (default 1; PLAYOFF_NIGHT_DAYS in the spring). */
+  /** Calendar days this tick is worth to an injury (default 1; in the playoffs, the days since the last night with hockey). */
   days?: number
+  /** Fatigue a man sheds on his days off since the last tick, before his fitness counts (default: a day's rest, and
+   *  only for the men who did not play). The playoffs pass it: their nights are not all a club's own. */
+  rest?: (p: Player) => number
   /** Club games a man missed in the `days` league days up to today; without it, the average schedule. */
   gamesMissed?: (p: Player, days: number) => number
 }): { healed: PlayerId[]; returns: Array<{ id: PlayerId; rustGames: number }> } {
@@ -425,7 +428,10 @@ export function tickRecovery(args: {
       }
     }
 
+    // Natural fitness (1–99, 50 = average) speeds rest recovery. Absent → 1.0×.
+    const fitFactor = p.naturalFitness !== undefined ? 0.7 + 0.6 * (p.naturalFitness / 100) : 1
     if (playedNow) {
+      if (args.rest) p.fatigue = clamp(p.fatigue - args.rest(p) * fitFactor, 0, 100)
       const staminaScale = 1.3 - 0.006 * p.ratings.physical.stamina
       p.fatigue = clamp(
         p.fatigue + (FATIGUE_PER_GAME + rng.float(-FATIGUE_NOISE, FATIGUE_NOISE)) * staminaScale,
@@ -438,9 +444,7 @@ export function tickRecovery(args: {
         if (p.rustGames === 0) delete p.rustGames
       }
     } else {
-      // Natural fitness (1–99, 50 = average) speeds rest recovery. Absent → 1.0×.
-      const fitFactor = p.naturalFitness !== undefined ? 0.7 + 0.6 * (p.naturalFitness / 100) : 1
-      p.fatigue = clamp(p.fatigue - REST_RECOVERY * fitFactor, 0, 100)
+      p.fatigue = clamp(p.fatigue - (args.rest?.(p) ?? REST_RECOVERY) * fitFactor, 0, 100)
     }
 
     // Morale drifts toward the level he SETTLES at: 60, moved by what he

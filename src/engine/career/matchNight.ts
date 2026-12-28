@@ -418,11 +418,16 @@ const FIRST_GOAL_POOL: ContentVariant[] = [
   { id: 'fg.x.b', text: `First career goal for {name}. He is {age}, and it came against {opp}.` },
 ]
 
+/** `close`: won by a goal or two, the only night a goalie can be said to have won it. A 6-1 win is his good night, not his theft. */
 const GOALIE_STEAL_POOL: ContentVariant[] = [
-  { id: 'gs.a', text: `{name} stopped {saves} of {shots} ({svp}) and the team got two points it had no business taking from {opp}.` },
-  { id: 'gs.b', text: `{saves} saves on {shots} shots for {name}. Outshot by {opp}, and won anyway.` },
-  { id: 'gs.c', text: `{name} faced {shots} shots from {opp} and let in {against}. That was the game.` },
-  { id: 'gs.d', text: `A {svp} night for {name}: {saves} saves, and a win {opp} will think they deserved.` },
+  { id: 'gs.c.a', conditions: { close: true }, text: `{name} stopped {saves} of {shots} ({svp}) and the team needed every one. It ended {score} against {opp}.` },
+  { id: 'gs.c.b', conditions: { close: true }, text: `{saves} saves on {shots} shots for {name} in a {score} win over {opp}. The skaters owe him one.` },
+  { id: 'gs.c.c', conditions: { close: true }, text: `{name} faced {shots} shots from {opp} and stopped {saves}. That was the game: {score}.` },
+  { id: 'gs.c.d', conditions: { close: true }, text: `A {svp} night for {name}: {saves} saves, and a {score} win over {opp} with his name on it.` },
+  { id: 'gs.w.a', conditions: { close: false }, text: `{name} stopped {saves} of {shots} ({svp}) in the win over {opp}.` },
+  { id: 'gs.w.b', conditions: { close: false }, text: `{saves} saves on {shots} shots for {name}, and a win over {opp}.` },
+  { id: 'gs.w.c', conditions: { close: false }, text: `{opp} got {shots} shots through to {name}. He stopped {saves}.` },
+  { id: 'gs.w.d', conditions: { close: false }, text: `A {svp} night for {name}: {saves} saves against {opp}, and the win.` },
 ]
 
 const RIVAL_SCRAP_POOL: ContentVariant[] = [
@@ -470,13 +475,13 @@ export function detectPersistentMoment(args: PersistentMomentArgs): PersistentMo
     g.saves / g.shotsAgainst >= 0.95
   ) {
     const svp = sv(g.saves / g.shotsAgainst)
+    const close = score !== null && args.goalsFor! - args.goalsAgainst! <= 2
     return {
       kind: 'goalieSteal',
       playerIds: [g.playerId],
-      headline: `${g.name} steals one vs ${args.oppAbbr}: ${g.saves} of ${g.shotsAgainst} (${svp})`,
-      storyline: renderStable(GOALIE_STEAL_POOL, {}, `gs|${g.playerId}|${g.saves}|${g.shotsAgainst}`, {
-        name: g.name, saves: String(g.saves), shots: String(g.shotsAgainst), svp, opp,
-        against: String(g.shotsAgainst - g.saves),
+      headline: `${g.name} ${close ? 'steals one' : 'shines'} vs ${args.oppAbbr}: ${g.saves} of ${g.shotsAgainst} (${svp})`,
+      storyline: renderStable(GOALIE_STEAL_POOL, { close }, `gs|${g.playerId}|${g.saves}|${g.shotsAgainst}`, {
+        name: g.name, saves: String(g.saves), shots: String(g.shotsAgainst), svp, opp, score: score ?? '',
       }),
     }
   }

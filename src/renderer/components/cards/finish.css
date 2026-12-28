@@ -37,15 +37,15 @@
   mix-blend-mode: plus-lighter;
 }
 
-/* the print over a finish: no white board, a hairline where it was */
-.fin .gc-front { background: none; }
-.fin .gc-front .gc-board { background: none; box-shadow: inset 0 0 0 0.12em rgba(255, 255, 255, 0.5); }
-.fin .gc-window { box-shadow: 0 0 0 0.14em rgba(255, 255, 255, 0.75), 0 0 0 0.3em rgba(8, 14, 24, 0.35); }
+/* the print over a finish: the foil fills the window, and glows through the board's white. The edge stays the tier's metal */
+.fin .gc-board .fx:not(.win) { opacity: 0.34; }
+.fin .gc-window { box-shadow: 0 0 0 0.14em rgba(255, 255, 255, 0.75), 0 0 0 0.26em rgba(8, 14, 24, 0.3); }
 .fin .gc-ice { display: none; }
 .fin .gc-sheen { opacity: calc(0.1 + var(--lit) * 0.25); background: radial-gradient(60% 45% at calc(var(--lx) * 100%) calc(var(--ly) * 100%), rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 70%); mix-blend-mode: soft-light; }
-.gc-serial { font-size: 1.35em; font-weight: 800; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.gc-fin { font-size: 1.15em; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; }
-.gc-tags { display: flex; align-items: center; gap: 0.7em; }
+.gc-print.k-fin-holo { background: linear-gradient(90deg, #ff5f95, #ffc94f 28%, #54e39a 52%, #3fb9ff 76%, #a46bff); color: #0b1422; }
+.gc-print.k-fin-prism { background: linear-gradient(110deg, #d9f3ff, #8cc7e6 45%, #eafaff 60%, #79b4d6); color: #071a2b; }
+.gc-print.k-fin-gold { background: linear-gradient(100deg, #a56f0d, #ffe596 45%, #c48d1d 62%, #8f5e08); color: #2a1800; }
+.gc-print.k-fin-one { background: #e5322d; }
 
 /* ────────────── Holo: the whole spectrum, etched with skate cuts ────────────── */
 .f-holo .fx { background: #aab6c4; }
@@ -75,8 +75,6 @@
   opacity: 0.62;
 }
 .fx .spot { background: radial-gradient(46% 34% at calc(var(--lx) * 100%) calc(var(--ly) * 100%), rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.12) 55%, transparent 78%); mix-blend-mode: overlay; }
-.f-holo .gc-top, .f-holo .gc-foot { color: #0b1422; text-shadow: 0 0 0.5em rgba(255, 255, 255, 0.95), 0 0 0.15em #fff; }
-.f-holo .gc-fin, .f-holo .gc-front .gc-tier, .f-prism .gc-front .gc-tier { color: #0b1422; }
 
 /* ────────────── Cracked ice: every shard takes the light at its own angle ────────────── */
 .f-prism .fx { background: linear-gradient(160deg, #9fc6de, #55809e 50%, #a5cbe2); }
@@ -91,7 +89,6 @@
 .fx.win .shard { mix-blend-mode: hard-light; }
 .fx .crack { background: var(--fx-crack) center / 100% 100%; opacity: 0.6; mix-blend-mode: plus-lighter; }
 .f-prism .fx.win .crack { opacity: 0.5; }
-.f-prism .gc-top, .f-prism .gc-foot { color: #071a2b; text-shadow: 0 0 0.45em #fff, 0 0 0.2em #fff; }
 
 /* ────────────── Gold foil: brushed metal with one glint running along it ────────────── */
 .f-gold .fx { background: linear-gradient(calc(96deg + var(--lx) * 14deg), #6d4505, #b67e17 16%, #e9bd4c 30%, #a36c0c 46%, #d8a42f 62%, #f2cf6a 74%, #8a5a08 92%); }
@@ -104,8 +101,6 @@
   mix-blend-mode: plus-lighter;
 }
 .fx .glow { background: radial-gradient(70% 26% at calc(var(--lx) * 100%) calc(var(--ly) * 100%), rgba(255, 232, 150, 0.85), transparent 75%); mix-blend-mode: overlay; }
-.f-gold .gc-top, .f-gold .gc-foot { color: #2a1800; text-shadow: 0 0.06em 0 rgba(255, 240, 190, 0.75); }
-.f-gold .gc-front .gc-tier { color: #2a1800; }
 .f-gold .gc-rink circle, .f-gold .gc-rink path { stroke: #ffe9a8; opacity: 0.55; }
 .f-gold .gc-rink .dot { fill: #ffe9a8; }
 .f-gold .gc-num { -webkit-text-stroke-color: #fff0bd; }
@@ -124,13 +119,14 @@
 .f-one .fx.win .disc { opacity: 0.85; }
 .fx .ember { background: radial-gradient(52% 46% at 50% 62%, rgba(6, 7, 10, 0.75), transparent), radial-gradient(90% 34% at 50% 108%, rgba(255, 62, 30, 0.85), transparent); }
 .f-one .star { opacity: 0.85; }
-.f-one .gc-board { color: #fff; box-shadow: inset 0 0 0 0.14em #ff5a41 !important; }
+/* the one of one is the card in black, its edge red whatever the tier */
+.f-one .gc-front { background: linear-gradient(135deg, #2a0605, #e5322d 30%, #4d0b09 52%, #ff7a62 74%, #2a0605); }
+.f-one .gc-front .gc-board { background: linear-gradient(180deg, #16181d, #07080b); color: #f3f6f9; }
+.f-one .gc-front .gc-tier, .f-one .gc-serial { color: #ff8a70; }
 .f-one .gc-window { box-shadow: 0 0 0 0.16em #ff6a4c, 0 0 1.6em rgba(255, 60, 30, 0.75); }
 .f-one .gc-rink circle, .f-one .gc-rink path, .f-one .gc-rink .dot { display: none; }
 .f-one .gc-crest { filter: drop-shadow(0 0 0.12em #fff) drop-shadow(0 0 0.3em rgba(255, 255, 255, 0.75)) !important; }
 .f-one .gc-num { -webkit-text-stroke-color: #ffd2c4; opacity: 0.7; }
-.f-one .gc-top, .f-one .gc-foot { text-shadow: 0 0 0.5em #000, 0 0 0.2em #000; }
-.f-one .gc-tier, .f-one .gc-serial, .f-one .gc-fin { color: #ff8a70; }
 .f-one .gc-line { background: linear-gradient(90deg, #0b0c10, #1c1f27 60%, #0b0c10); border-color: #ff4b31; }
 
 /* the back of a finished card keeps its colour on the edge only, so it can be read */

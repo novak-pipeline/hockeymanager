@@ -392,11 +392,39 @@ sweater of the club the player is on, so a trade changes it. Red marks the shirt
 (a collar pixel is red and green, a shoulder pixel red and blue); everything else is black. The face should be drawn in
 one plain dark shirt with no logo. A face without a mask is shown exactly as it is.
 
+A face can also age: name the files `faces/<faceId>.a20.webp`, `faces/<faceId>.a36.webp` and so on (the number is the age
+in the picture, the mask is `faces/<faceId>.a36.mask.png`), and the game shows the stage that fits the man's age. Your
+pack always wins over the faces that come with the game.
+
 ### Skin tones (optional)
 
 In the 3D match every player keeps one skin tone, from 0 (lightest) to 7 (darkest). Set `skinTone` on a player,
 or put a `skin-tones.json` beside `database.json` that maps a `faceId` to a tone: `{ "nhl-8478402": 1 }`. The file
 also works for careers that are already under way. A real player with neither gets a neutral light tone.
+
+### Hair and beards (optional)
+
+The 3D players can have your men's hair and beards. Put a `looks.json` beside `database.json` that says it in words, by
+`faceId`: `{ "my-pack-0001": { "hair": "brown", "cut": "short", "beard": "stubble" } }`
+
+- `hair`: black, dark brown, brown, light brown, blond, red, grey
+- `cut`: shaved, buzz, short, curly, medium, long
+- `beard`: none, stubble, moustache, goatee, short, full
+
+Leave a word out, or write `unknown`, and the game picks that one itself, the same for good. How tall and heavy a man is
+comes from `heightCm` and `weightKg`. The face itself is always the game's own; a photo never goes on the 3D head.
+
+You need not write it by hand. With Node installed, in the game's source folder:
+
+```
+node scripts/modding/read-looks.mjs <your mod folder> --sheet check.html
+```
+
+It reads the PNG files in `faces/` on your own PC (about a tenth of a second each) and sends nothing anywhere.
+`check.html` shows every picture with its words. About nine in ten are right; the rest are mostly one step off, medium
+hair called short or light stubble missed. Pictures taken from the front with the backdrop cut away or plain read
+best; most men in helmets stay unknown, but look those over. Change any word you like: the script keeps every entry you have changed, and a
+later run only adds men who are new (`--again` also reads the untouched ones once more).
 
 ## Building a real-roster database yourself
 

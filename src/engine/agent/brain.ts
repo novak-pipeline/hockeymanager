@@ -1054,6 +1054,32 @@ export const EN_LANE = { reactS: 0.3, stepFtS: 8 }
  * (`lateIn`, `lateIced`): the NHL's empty net is hit twice as often in the last minute as before it (0.54 and 0.27 goals a minute).
  */
 export const EN_SENSE = { on: true, minIn: 0.65, iced: 0.08, lateS: 60, lateIn: 0.33, lateIced: 0.02 }
+/**
+ * EN_PLAY (Max, 2026-12-27: "whenever there's an empty net, they're like cycling the puck ... if there's an empty net they just shoot it"):
+ * holding their zone was worth more to the leaders than the goal, so a man with the whole net open carried it on nine times in ten, power
+ * play or not. Every play is now worth its odds of ending in the net: the shot from here, the shot from where he can skate it (`carryK`),
+ * the shot of the man he gives it to (`passK`). Under `minIn` nobody has a look and he plays on. A miss from short of centre is an icing: it
+ * costs `iced`, or `icedOne` with a one-goal lead (a third of that in the last `lastS` seconds).
+ * Between the lines few let it go (`midP`); a man with one of theirs inside `midFt` (`outFt` without a look) sends it deep (`deepP`).
+ * In his own end with a man on him (`farPress`) and the lane open he tries the long one now and then (`farP`, `farOne` a goal up); else, with
+ * one inside `outFt`, it goes off the glass and down the ice (`outP`), to die short of their goal line (`outX`).
+ * Off the puck: the leaders go after a loose one past `sitX` only when they are there `sitS` before anybody (they do not chase their own
+ * clear), and the trailing side's defence steps up for it when it is there `stepS` first (it hung back as if it led). Without these the
+ * leaders had it back at centre after every second clear, and 0.7 goals a game went into the empty net (NHL 0.4).
+ */
+export const EN_PLAY = { on: true, minIn: 0.35, carryK: 0.9, passK: 0.88, openFt: 5, iced: 0.12, icedOne: 0.25, lastS: 20, farPress: 0.35, farLane: 0.7, farP: 0.3, farOne: 0.15, farAdv: -85, midP: 0.12, outFt: 20, outP: 0.9, outX: 50, outK: 1.1, outLift: 14, deepP: 0.95, midFt: 12, sitX: -25, sitS: 3, stepS: 0.4 }
+/** `them` are behind late in the third with their goalie on the bench (not the pull on a delayed call). */
+export function lateEmpty(w: World, us: Side, them: Side): boolean {
+  return EN_PLAY.on && them.pulled && !us.pulled && w.left !== undefined && us.sim.goals > them.sim.goals
+}
+/** The odds of a shot at the empty net from here going in, as he reads them. */
+export function emptyLook(opps: readonly Body[], x: number, y: number, a: number, pressure = 0): number {
+  const dx = GOAL_X - x * a
+  if (dx < 1) return 0
+  const wide = (Math.atan2(Math.abs(y), dx) * 180) / Math.PI
+  const miss = (1 - clamp(1.05 - Math.hypot(dx, y) / 180, 0.3, 0.95)) * (1 + pressure * 0.35)
+  return clamp(1 - miss, 0, 1) * laneOpen(opps, x, y, a, 0, EN_SHOT_SPEED) * clamp((85 - wide) / 20, 0, 1)
+}
 export function enReach(s1: number, speed: number): number {
   return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
 }
@@ -2133,6 +2159,41 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       else opts.push({ ev: top, act: { kind: 'shoot' } })
     }
   }
+  // EN_PLAY: their net is empty and he goes for it
+  if (lateEmpty(w, me, opp) && w.puck.x * a < GOAL_X - 1) {
+    const last = w.left !== undefined && w.left <= EN_PLAY.lastS ? 1 / 3 : 1
+    const oneUp = me.sim.goals - opp.sim.goals <= 1
+    const here = emptyLook(opps, c.x, c.y, a, pressure) - (adv < 0 && !me.shorthanded ? (oneUp ? EN_PLAY.icedOne : EN_PLAY.iced) * last : 0)
+    if (adv > -BLUE_X) {
+      const lets = adv > BLUE_X || stableDraw(w.carrierSince, (c.player.id as string) + ':mid') < EN_PLAY.midP
+      const scored: Option[] = lets ? [{ ev: here, act: { kind: 'shoot' } }] : []
+      for (const o of opts) {
+        const act = o.act
+        if (act.kind === 'pass' && nearestTo(opps, act.at.x, act.at.y).d > EN_PLAY.openFt) {
+          scored.push({ ev: EN_PLAY.passK * passCompletion({ x: c.x, y: c.y }, act.at, act.speed, c, opps) * emptyLook(opps, act.at.x, act.at.y, a), act })
+        } else if (act.kind === 'carry' && !act.protect) {
+          const q = { x: act.cmd.tx, y: act.cmd.ty }
+          const tc = Math.hypot(q.x - c.x, q.y - c.y) / Math.max(sp * 0.5 + c.caps.top * 0.45, 10)
+          scored.push({ ev: EN_PLAY.carryK * retention(c, q, tc, opps) * emptyLook(opps, q.x, q.y, a), act })
+        }
+      }
+      // (between the lines: nobody lets it go who did not mean to, and with a man on him most send it deep)
+      const deep = adv < BLUE_X && chkD < (scored.some((o) => o.ev >= EN_PLAY.minIn) ? EN_PLAY.midFt : EN_PLAY.outFt) && stableDraw(w.carrierSince, (c.player.id as string) + ':deep') < EN_PLAY.deepP ? opts.filter((o) => o.act.kind === 'dump') : []
+      const rest = deep.length > 0 ? deep : scored.some((o) => o.ev >= EN_PLAY.minIn) ? scored : lets ? opts : opts.filter((o) => o.act.kind !== 'shoot')
+      if (rest.length > 0 && rest !== opts) opts.splice(0, opts.length, ...rest)
+    } else if (adv > EN_PLAY.farAdv && pressure >= EN_PLAY.farPress && laneOpen(opps, c.x, c.y, a, 0, EN_SHOT_SPEED) >= EN_PLAY.farLane &&
+      stableDraw(w.carrierSince, (c.player.id as string) + ':far') < (oneUp && last === 1 ? EN_PLAY.farOne : EN_PLAY.farP)) {
+      opts.length = 0
+      opts.push({ ev: 1, act: { kind: 'shoot' } })
+    } else if (chkD < EN_PLAY.outFt && stableDraw(w.carrierSince, (c.player.id as string) + ':out') < EN_PLAY.outP) {
+      // (off the glass and down the ice, to die short of their goal line: they have to go back for it; from in front of his net the hard one)
+      const at = { x: a * EN_PLAY.outX, y: (c.y >= 0 ? 1 : -1) * 40 }
+      const outs = Math.hypot(c.x + a * GOAL_X, c.y) < HOUSE_CLEAR.ft ? opts.filter((o) => o.act.kind === 'dump') : []
+      if (outs.length === 0) outs.push({ ev: 1, act: { kind: 'dump', at, speed: rimSpeed(c, at, EN_PLAY.outK), lift: EN_PLAY.outLift, play: 'clear' } })
+      opts.length = 0
+      opts.push(...outs)
+    }
+  }
   const choose = (act: CarrierAction): CarrierAction => {
     noteCarry(w, c, act)
     if (w.onRead) {
@@ -2653,6 +2714,9 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     let theirBest = Infinity
     if (!shapeWithPuck || loose) for (const o of opp.skaters) theirBest = Math.min(theirBest, intercept(o).t)
     const mayChase = (b: Body): boolean => {
+      // (EN_PLAY: the leaders do not go up the ice after a puck they may not get; the side with its goalie out goes for every one it can)
+      if (lateEmpty(w, me, opp) && icpt.get(b)!.p.x * a > EN_PLAY.sitX && icpt.get(b)!.t + EN_PLAY.sitS >= theirBest) return false
+      if (lateEmpty(w, opp, me) && guard && b.player.position === 'D') return icpt.get(b)!.p.x * a <= safety || icpt.get(b)!.t + EN_PLAY.stepS < theirBest
       if (b.player.position !== 'D' || !guard) return true
       const ip = icpt.get(b)!
       if (ip.p.x * a <= safety) return true

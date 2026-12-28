@@ -1268,6 +1268,31 @@
       "text": "En plats för {name} i {club}",
       "text2": "{name} är {age} och sitter bredvid i {farm}. {club} skulle ta in honom i laget direkt. Skadar sig någon i farmarlaget är han en dag bort. Knappen finns på trupsidan, under farmarlaget.",
       "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Välkommen till ledningen: {team}",
+      "text2": "Vi har en trupp och ett farmarlag, och vi har aldrig spelat en match. Härnäst kommer draftlotteriet, där ligan låter en ny klubb börja trea i dragningen. Sedan draften, utvecklingslägret och 1 juli. Alla spelare du tog från de andra klubbarna har kontrakt, så ingen av dem behöver ett nytt i juni.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Välkommen till ledningen: {team}",
+      "text2": "Vi har en trupp och ett farmarlag, och vi har aldrig spelat en match. Årets draft hölls innan vi kom med, så vår första är nästa juni. Missar vi slutspelet börjar vi som sämst trea i det lotteriet. Fram till dess är det utvecklingsläger, 1 juli och träningsläger. Alla spelare du tog från de andra klubbarna har kontrakt.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team}: de första {count} spelarna är klara",
+      "text2": "En man från varje klubb, och tre namn sticker ut. {first} var tillgänglig i {firstClub}, {second} i {secondClub} och {third} i {thirdClub}. {team} tog alla tre.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team}: de första {count} spelarna är klara",
+      "text2": "En man från varje klubb, och tre namn sticker ut. {first} var tillgänglig i {firstClub}, {second} i {secondClub} och {third} i {thirdClub}. {team} tog alla tre. Sidoaffärerna gav draftval: {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "En säsong gammal: {team} på plats {now} av {n}",
+      "text2": "{top} var bäst av spelarna från expansionsdraften med {points} poäng. {topClub} hade lämnat honom oskyddad. Kvar i klubben eller farmarlaget: {left} av {count}.",
+      "src": "5910b49e"
     }
   }
 }

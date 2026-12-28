@@ -120,7 +120,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules; fantasy?: boolean }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules; fantasy?: boolean; expansion?: boolean }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -131,6 +131,7 @@ export class SimClient {
       ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
       ...(opts?.rules ? { rules: opts.rules } : {}),
       ...(opts?.fantasy ? { fantasy: true } : {}),
+      ...(opts?.expansion ? { expansion: true } : {}),
     }, 300_000)
   }
 
@@ -144,6 +145,13 @@ export class SimClient {
   }
   fantasyAct(act: import('@engine/league/fantasyDraft').FantasyAct): Promise<WorkerResponse> {
     return this.send({ type: 'fantasyAct', act }, 120_000)
+  }
+  /** Found a club in the league just built; the answer carries it and the whole expansion board. */
+  expansionStart(club: import('@engine/league/expansion').ExpansionClubSpec, rules?: import('@data/careerRules').CareerRules, resume?: import('@engine/league/expansion').ExpansionResume): Promise<WorkerResponse> {
+    return this.send({ type: 'expansionStart', club, ...(rules ? { rules } : {}), ...(resume ? { resume } : {}) }, 120_000)
+  }
+  expansionAct(act: import('@engine/league/expansion').ExpansionAct): Promise<WorkerResponse> {
+    return this.send({ type: 'expansionAct', act }, 120_000)
   }
 
   /** The game's own league of a seed, as a mod database (the roster editor's starting point). */
@@ -1512,6 +1520,10 @@ export class SimClient {
   }
 
   /** faceId -> the club its player is on today. */
+  setFacePool(index: unknown): Promise<WorkerResponse> {
+    return this.send({ type: 'setFacePool', index })
+  }
+
   getFaceClubs(): Promise<WorkerResponse> {
     return this.send({ type: 'getFaceClubs' })
   }

@@ -615,6 +615,17 @@ export class Director {
     }
   }
 
+  /** Whether the puck, once in the zone at `end`, comes out over the blue line between `from` and `to`. */
+  private comesOut(end: End, from: number, to: number): boolean {
+    let inside = false
+    for (let t = from; t < to; t += 0.1) {
+      const x = this.puckX(t) * end
+      if (x > READ.blue + 4) inside = true
+      else if (inside && x < READ.blue + 0.5) return true
+    }
+    return false
+  }
+
   /** The first settled moment this look can be cut to and held from, and how long it is held; null = none. */
   private endLook(c: EndCand, max: number): { from: number; to: number } | null {
     const g = this.game
@@ -634,7 +645,9 @@ export class Director {
       let to = f.to
       // (into the whistle, not out of it and then a whistle; what comes after a penalty or a fight has its own shot from the first moment)
       const stop = g.stops.find((q) => q.from > a && q.from < to + 1)
-      if (stop) to = stop.from + (stop.why === 'goal' ? 1.11 : stop.pens.length ? foulBeat(stop) : stop.fight || stop.why === 'periodEnd' ? 0 : Math.min(0.4, Math.max(0, stop.to - stop.from)))
+      // (the puck comes out just before the whistle: home is on a second before it, and the look does not wait for it)
+      if (stop && this.comesOut(c.end, a, stop.from)) to = Math.min(to, stop.from - 1)
+      else if (stop) to = stop.from + (stop.why === 'goal' ? 1.11 : stop.pens.length ? foulBeat(stop) : stop.fight || stop.why === 'periodEnd' ? 0 : Math.min(0.4, Math.max(0, stop.to - stop.from)))
       if (to - a >= c.min) return { from: a, to }
     }
     return null

@@ -5,6 +5,7 @@
 import { diffSaveMods, readSaveMods, type ModManifest, type ModProblem, type ModStatus, type SaveModRef } from '@domain/modManifest'
 import { askChoice } from '../components/ChoiceDialog'
 import { t } from '../i18n'
+import { FACE_STAGES, faceMirrored, faceStage, isPoolFace } from '@domain/facePool'
 
 export interface ModListEntry {
   id: string
@@ -27,7 +28,7 @@ export interface ModRow {
   enabled: boolean
   status: ModStatus
   problems: ModProblem[]
-  contents: { database: boolean; teamCount?: number; faces: number; logos: number; skinTones: boolean; kits: boolean; uniforms?: number; audio: number; bytes: number }
+  contents: { database: boolean; teamCount?: number; faces: number; logos: number; skinTones: boolean; looks?: boolean; kits: boolean; uniforms?: number; audio: number; bytes: number }
   order: number
 }
 
@@ -58,6 +59,8 @@ interface ModsBridge {
   read(id: string): Promise<unknown>
   face(faceId: string): Promise<string | null>
   faceMask?(faceId: string): Promise<string | null>
+  portrait?(faceId: string, age?: number, large?: boolean): Promise<{ url: string; mask: string | null; staged: boolean } | null>
+  facePool?(): Promise<unknown>
   scene?(name: string): Promise<string | null>
   logo?(logoId: string): Promise<string | null>
   catalog?(refresh?: boolean): Promise<unknown>
@@ -116,21 +119,59 @@ export async function getFace(faceId: string): Promise<string | null> {
 export interface Portrait {
   url: string
   mask: string | null
+  /** He looks different at another age: ask with one. */
+  staged?: boolean
+}
+
+/** The built-in portraits' index for the career to hand out, or null (no pack, no desktop bridge). */
+export async function readFacePoolIndex(): Promise<unknown> {
+  try {
+    return (await bridge()?.facePool?.()) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** The picture the other way round (domain/facePool.ts faceMirrored); as it was where nothing can draw. */
+async function turned(url: string): Promise<string> {
+  try {
+    const im = new Image()
+    im.src = url
+    await im.decode()
+    const c = document.createElement('canvas'), x = c.getContext('2d')
+    c.width = im.naturalWidth; c.height = im.naturalHeight
+    if (!x) return url
+    x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0)
+    return c.toDataURL('image/png')
+  } catch {
+    return url
+  }
 }
 
 const portraits = new Map<string, Promise<Portrait | null>>()
 
+/** Pixels a side of the built-in portraits' small pictures; anything drawn bigger asks for the large one. */
+export const SMALL_FACE_PX = 256
+
 /** The face image with its shirt mask (null mask = show it as it is); null when he has no face. Cached per session. */
-export function getPortrait(faceId: string): Promise<Portrait | null> {
-  let p = portraits.get(faceId)
+export function getPortrait(faceId: string, age?: number, large = false): Promise<Portrait | null> {
+  // built-in faces change at the same few ages for everyone, so a birthday between two of them loads nothing new
+  const key = `${age === undefined ? faceId : `${faceId}@${isPoolFace(faceId) ? faceStage(FACE_STAGES, age) : age}`}${large && isPoolFace(faceId) ? '+' : ''}`
+  let p = portraits.get(key)
   if (!p) {
     p = (async () => {
+      const both = bridge()?.portrait
+      if (both) {
+        const got = await both(faceId, age, large).catch(() => null)
+        // (he shares the face with somebody far away: his picture is mirrored before the sweater goes on, so the crest is not)
+        return got && faceMirrored(faceId) ? { ...got, url: await turned(got.url), mask: got.mask && (await turned(got.mask)) } : got
+      }
       const url = await getFace(faceId)
       if (!url) return null
       const mask = await Promise.resolve(bridge()?.faceMask?.(faceId)).catch(() => null)
       return { url, mask: mask ?? null }
     })()
-    portraits.set(faceId, p)
+    portraits.set(key, p)
   }
   return p
 }

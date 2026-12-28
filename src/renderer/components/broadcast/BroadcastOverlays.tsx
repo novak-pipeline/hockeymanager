@@ -16,8 +16,7 @@ import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastS
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
 import type { PowerPlayWindow } from '../../../render2d/broadcast/director'
 import type { MatchView } from '@render2d'
-import { getPortrait, type Portrait } from '../../lib/mods'
-import { PortraitImage, useFaceSweater } from '../FaceClubs'
+import { PortraitImage, useFaceSweater, usePortrait } from '../FaceClubs'
 import { CrestView } from '../Crest'
 import './broadcast.css'
 
@@ -74,24 +73,13 @@ const posLabel = (p: string): string => (p === 'LW' || p === 'RW' ? p : p)
 
 /* ─────────────────────────── face cut-out ─────────────────────────── */
 
-const faceCache = new Map<string, Portrait | null>()
-
 /** Facepack cut-out when the mod has one; a clean silhouette otherwise. Never a
  *  broken image. */
 export function FaceCutout(props: { player: BroadcastPlayer | undefined; color: string; className?: string; style?: CSSProperties }): JSX.Element {
   const { player } = props
   const faceId = player?.faceId
-  const [portrait, setPortrait] = useState<Portrait | null>(faceId ? faceCache.get(faceId) ?? null : null)
+  const portrait = usePortrait(faceId, undefined, 256)
   const [broken, setBroken] = useState(false)
-  useEffect(() => {
-    if (!faceId || faceCache.has(faceId)) return
-    let live = true
-    void getPortrait(faceId).then((p) => {
-      faceCache.set(faceId, p)
-      if (live) setPortrait(p)
-    })
-    return () => { live = false }
-  }, [faceId])
   const sweater = useFaceSweater(faceId, !!portrait?.mask)
   const initials = player ? player.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() : ''
   return (

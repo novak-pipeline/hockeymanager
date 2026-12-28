@@ -1269,6 +1269,31 @@
       "text": "Místo pro hráče {name} v {club}",
       "text2": "{name} má {age} let a v {farm} sedí mimo sestavu. V {club} by ho do ní dali hned. Když se na farmě někdo zraní, je den cesty daleko. Tlačítko je na stránce soupisky, pod farmou.",
       "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Vítejte ve vedení klubu: {team}",
+      "text2": "Máme soupisku a farmu a ještě jsme neodehráli jediný zápas. Teď přijde loterie draftu, ve které liga nový klub nasazuje na třetí místo. Pak vstupní draft, rozvojový kemp a 1. červenec. Všichni hráči, které jste vybrali z ostatních klubů, mají smlouvu, takže v červnu nikdo z nich novou nepotřebuje.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Vítejte ve vedení klubu: {team}",
+      "text2": "Máme soupisku a farmu a ještě jsme neodehráli jediný zápas. Letošní draft se konal před naším vstupem, takže náš první přijde až příští červen. Když nepostoupíme do play-off, liga nás v té loterii nasadí nejhůř na třetí místo. Do té doby nás čeká rozvojový kemp, 1. červenec a přípravný kemp. Všichni hráči, které jste vybrali z ostatních klubů, mají smlouvu.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team}: prvních {count} hráčů je známo",
+      "text2": "Jeden hráč z každého klubu a tři jména vyčnívají. Volní byli {first} ({firstClub}), {second} ({secondClub}) a {third} ({thirdClub}). {team} si vzali všechny tři.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team}: prvních {count} hráčů je známo",
+      "text2": "Jeden hráč z každého klubu a tři jména vyčnívají. Volní byli {first} ({firstClub}), {second} ({secondClub}) a {third} ({thirdClub}). {team} si vzali všechny tři. Vedlejší dohody přinesly volby v draftu: {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "Jedna sezona za námi: {team} na {now}. místě z {n}",
+      "text2": "{top} byl nejlepší z hráčů rozšiřovacího draftu, kanadské body: {points}. {topClub} ho nechali nechráněného. V klubu nebo na farmě zůstává {left} z {count}.",
+      "src": "5910b49e"
     }
   }
 }

@@ -237,6 +237,19 @@ describe('detectPersistentMoment', () => {
     expect(detectPersistentMoment({ ...base, won: false, goalie: { playerId: 'g1', name: 'Wall', saves: 39, shotsAgainst: 41 } })).toBeNull()
   })
 
+  it('says he stole it only in a close one: a 6-1 win was not his theft, and nobody is said to be outshot', () => {
+    for (let i = 0; i < 40; i++) {
+      const goalie = { playerId: `g${i}`, name: 'Wall', saves: 39, shotsAgainst: 40 }
+      const easy = detectPersistentMoment({ ...base, goalie, oppName: 'Ridge Foxes', goalsFor: 6, goalsAgainst: 1 })!
+      const tight = detectPersistentMoment({ ...base, goalie, oppName: 'Ridge Foxes', goalsFor: 2, goalsAgainst: 1 })!
+      expect(easy.headline).not.toMatch(/steals/)
+      expect(tight.headline).toMatch(/steals/)
+      expect(tight.storyline).toMatch(/2–1/)
+      for (const m of [easy, tight]) expect(m.storyline).not.toMatch(/\{|two points|[Oo]utshot|no business/)
+      expect(easy.storyline).not.toMatch(/owe him|needed every|was the game/)
+    }
+  })
+
   it('records a scrap only when there was rivalry heat', () => {
     const fight = { ourId: 'f1', ourName: 'Our Tough Guy', theirName: 'Their Tough Guy' }
     expect(detectPersistentMoment({ ...base, rivalry: true, fight })!.kind).toBe('rivalScrap')

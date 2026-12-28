@@ -787,6 +787,8 @@ export interface DashboardView {
     standing: StandingRowView
   }
   nextGame: NextGameView | null
+  /** Playoffs: his series is won and the round is not over. The next opponent, or the two still playing for it. Optional/additive. */
+  playoffWait?: { opponent?: string; between?: [string, string]; line?: string }
   lastResult: LastResultView | null
   /** Compact division table containing the user's club. */
   divisionStandings: StandingRowView[]
@@ -4005,6 +4007,8 @@ export interface OffseasonView {
   year: number
   stage: 'awards' | 'draft' | 'resign' | 'freeAgency' | 'preseason'
   stageLabel: string
+  /** A new club's first summer: no season came before it, so no champion and no trophies. Additive. */
+  firstJune?: true
   /** Every pick of this summer's draft is in. */
   draftDone?: boolean
   /** Awards stage: champion + league award winners. */
@@ -4168,6 +4172,9 @@ export interface SeriesView {
   }>
   /** The conference the series belongs to; absent for the final. Optional/additive. */
   conference?: string
+  /** The games still to come and their dates, the next one first; `ifNeeded`: only if the series gets that far.
+   *  Optional/additive: absent once it is over. */
+  upcoming?: Array<{ gameNumber: number; date: string; homeAbbr: string; awayAbbr: string; ifNeeded?: true }>
   /** docs/PLAYOFFS.md — what the next game means ("Game 7", "Game 5 · Colorado can close it out"). */
   stakesLabel?: string
   /** "Colorado lead 3-1" in words, the clubs' short names. */
@@ -4644,6 +4651,10 @@ export interface CareerSnapshot {
   /** Rival offer sheets pending on the user's RFAs (re-sign window). Additive;
    *  absent on pre-offer-sheet saves → restored as empty. */
   offerSheets?: Array<{ playerId: string; fromTeamId: string; salary: number; years: number; decideDay?: number }>
+  /** Built-in portraits worn by staff: faceId -> last season (career/faceDesk.ts). Additive; absent on old saves. */
+  staffFaces?: Record<string, number>
+  /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
+  faceMemory?: { seen: string[]; moved: string[] }
   /** Live in-season waiver-wire entries. Additive; absent on old saves → empty. */
   waiverWire?: Array<{ playerId: string; fromTeamId: string; placedDay: number }>
   /** Per-team hot/cold streak counters for ambient news. Additive; absent → empty. */
@@ -6850,6 +6861,8 @@ export interface DraftLotteryView {
   topProspect?: { playerId: string; name: string; position: string; club?: string }
   /** The result has not been shown to the GM yet. Additive. */
   unseen?: boolean
+  /** A new club was given its place in the draw, so the seeds are odds and not records. Additive. */
+  seeded?: boolean
 }
 
 /** One prospect at the scouting combine. */

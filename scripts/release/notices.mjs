@@ -45,6 +45,10 @@ for (const [name, file] of [['Inter (font)', 'Inter-OFL.txt'], ['Barlow Condense
   list.push(`  ${name} (OFL-1.1)`)
   parts.push(`${'='.repeat(78)}\n${name}\nLicence: OFL-1.1\n${'='.repeat(78)}\n\n${readFileSync(join(root, 'src/renderer/assets/fonts', file), 'utf8').trim()}\n`)
 }
+// The made-up men's 3D heads (docs/FACES-AND-CRESTS.md): no package, so by hand. Its file holds an MIT notice too, taken over whole.
+const gnm = 'GNM, Generative aNthropometric Model (Google)'
+list.push(`  ${gnm} (Apache-2.0)`)
+parts.push(`${'='.repeat(78)}\n${gnm}\nLicence: Apache-2.0\n${'='.repeat(78)}\n\nThe head shapes of made-up players were made with GNM and then changed for the game: fitted to our own invented\nportraits and carried over to the game's own head. GNM itself is not part of the game.\n\n${readFileSync(join(root, 'scripts/release/licences/GNM-LICENSE.txt'), 'utf8').trim()}\n`)
 const sounds = JSON.parse(readFileSync(join(root, 'scripts/sfx/sources.json'), 'utf8')).freesound
 if (problems.length) {
   console.error(`Not written:\n${problems.join('\n')}`)

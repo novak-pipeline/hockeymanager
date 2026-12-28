@@ -79,7 +79,7 @@ export function TopNav(props: {
               <span>{t('top.next')}</span>
               <strong title={next.opponentName}>{next.home ? t('top.vs') : t('top.at')} {next.opponentAbbr}</strong>
               {next.opponentRank > 0 && <span className="chip" style={{ fontSize: 10 }}>#{next.opponentRank}</span>}
-              <span>{fmtDate(next.date)}</span>
+              <span title={fmtDate(next.date)}>{fmtDate(next.date).replace(/ \d{4}$/, '')}</span>
             </div>
           )}
           {/* Beat flags (playtest A6/A7, bar B2.2): a gate that holds Continue is

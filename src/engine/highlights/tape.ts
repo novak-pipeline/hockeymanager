@@ -58,6 +58,10 @@ export interface HighlightClip {
   /** Who wears the C and the A's (additive; clips saved before 25 December 2026 lack it). */
   letters?: Record<string, 'C' | 'A'>
   skinTones?: Record<string, number>
+  /** WatchedGame.playerHeads of these men. */
+  heads?: Record<string, string>
+  /** WatchedGame.playerPhotos of these men. */
+  photos?: Record<string, string>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
   /** domain/bodyBuild.ts; older tapes lack it. */

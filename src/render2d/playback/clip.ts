@@ -5,6 +5,7 @@
  */
 import type { ClubPalette } from '../clubArt/colour'
 import type { ClipPart } from '@engine/highlights/parts'
+import type { ManLook } from '../../domain/manLook'
 import { playAbsT, streamPeriodBases, type ClubIdentity, type GameEvent, type GameStream } from '@domain'
 
 export const CLIP_VERSION = 1
@@ -53,6 +54,10 @@ export interface SavedReplay extends ReplayMeta {
   names: Record<string, string>
   numbers: Record<string, number>
   skinTones?: Record<string, number>
+  /** WatchedGame.playerHeads of these men. */
+  heads?: Record<string, string>
+  /** WatchedGame.playerLooks of these men; older replays lack it. */
+  looks?: Record<string, ManLook>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
   /** Skating, strength and height (domain/bodyBuild.ts); older clips lack it. */
