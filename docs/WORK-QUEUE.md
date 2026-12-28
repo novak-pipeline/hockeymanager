@@ -625,3 +625,4 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Bench arms and sticks: films of 8426015d seen, arms right; before merging: blades on shafts, sticks out of faces, coach's hair and folded arms: ad36620e.
 - [ ] Replay camera that pulls out and jumps, office isReady, first Cup picture 0.94 s: aabfd989.
 - Portraits: 1,415 of about 8,000 pictures after the first night; next night when Max is done with the PC.
+- [ ] Max 2026-12-28: "faces should also be asigned based off nationality. so swedes look like sweedes etc". Cast country in faces.json, picking and skin tone by country, the rest of the pool recast to the nations the league needs, before the next portrait night: aabfd989, ahead of the replay camera.
