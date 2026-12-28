@@ -53,6 +53,7 @@ export class Honoured {
     const r = this.rig
     r.visible = !!at && !!body
     this.ground.visible = true
+    if (this.ground.position.y) { this.ground.position.y = 0; this.suit.only(null) }
     if (!at || !body) return
     r.apply(at.x, at.z, at.yaw, skaterPose(0, 0, 0), { mode: 'carry' }, null, null)
     r.root.position.y = 0.03 // (the carpet)
@@ -61,6 +62,19 @@ export class Honoured {
     fingers(r, body.R.hand ?? 'soft', body.L.hand ?? 'soft')
     r.root.updateMatrixWorld(true)
   }
+  /** Before he is due: piece by piece, once each, drawn far under the ice, or the driver does all of it in the first picture of him. `since` = seconds of the show gone. */
+  rehearse(since: number): void {
+    const step = Math.floor((since - 2) * 10), r = this.rig, n = this.suit.pieces, on = step >= 0 && step < n + 2
+    r.visible = this.ground.visible = on
+    this.ground.position.y = on ? -80 : 0
+    if (!on) { this.suit.only(null); if (this.hairMesh) this.hairMesh.visible = true; return }
+    r.root.position.set(0, -80, 0)
+    r.root.updateMatrixWorld(true)
+    this.suit.only(step)
+    if (this.hairMesh) this.hairMesh.visible = step === n
+    this.ground.visible = step === n + 1
+  }
+  private get hairMesh(): THREE.Object3D | undefined { return this.rig.mesh.children.find((o) => o.name === 'number-hair') }
   end(): void {
     this.hair?.()
     this.suit.off()

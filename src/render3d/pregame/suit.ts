@@ -34,7 +34,7 @@ const flow = (t: ReadonlyArray<readonly number[]>, y: number): number[] => {
 
 /** The jacket by height above its hips: half its width, its front, its back, how square. */
 const JACKET = [
-  [-0.42, 0.645, 0.45, -0.47, 0.86], [-0.15, 0.62, 0.435, -0.465, 0.86], [0.15, 0.58, 0.415, -0.42, 0.86], [0.55, 0.55, 0.405, -0.39, 0.86], [1, 0.59, 0.43, -0.42, 0.86],
+  [-0.42, 0.665, 0.485, -0.485, 0.86], [-0.15, 0.625, 0.445, -0.465, 0.86], [0.15, 0.58, 0.415, -0.42, 0.86], [0.55, 0.55, 0.405, -0.39, 0.86], [1, 0.59, 0.43, -0.42, 0.86],
   [1.4, 0.645, 0.43, -0.46, 0.84], [1.64, 0.71, 0.36, -0.45, 0.84], [1.77, 0.735, 0.3, -0.42, 0.88], [1.85, 0.62, 0.25, -0.39, 0.95], [1.93, 0.45, 0.17, -0.365, 1], [2.0, 0.31, 0.13, -0.345, 1],
 ] as const
 const HEM = -0.42, NECK = 2
@@ -52,7 +52,7 @@ class Cloth {
   readonly pos: number[] = []; readonly nor: number[] = []; readonly uv: number[] = []; readonly bone: number[] = []; readonly weight: number[] = []; readonly colour: number[] = []; readonly index: number[] = []
   readonly groups: Array<{ start: number; count: number; material: number }> = []
   /** A sheet of `rows` by `cols` points; `round` = the last column meets the first. */
-  sheet(material: number, rows: number, cols: number, round: boolean, at: (r: number, c: number) => P3, skin: (p: P3) => Weight, colour: number, uv: (p: P3, c: number) => [number, number] = () => [0, 0], flip = false): void {
+  sheet(material: number, rows: number, cols: number, round: boolean, at: (r: number, c: number) => P3, skin: (p: P3) => Weight, colour: number, uv: (p: P3, c: number) => [number, number] = () => [0, 0], flip = false, shade: (p: P3) => number = () => 1): void {
     const base = this.pos.length / 3, start = this.index.length, grid: THREE.Vector3[] = [], n = cols + 1, tint = new THREE.Color(colour)
     for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) grid.push(new THREE.Vector3(...at(r / rows, c / cols)))
     const G = (r: number, c: number): THREE.Vector3 => grid[Math.min(rows, Math.max(0, r)) * n + (round ? (c + cols) % cols : Math.min(cols, Math.max(0, c)))]!
@@ -63,7 +63,7 @@ class Cloth {
       // (a pole, where a row is one point: straight out of the row beside it)
       if (N.lengthSq() < 1e-12) { const q = r ? r - 1 : 1; mid.set(0, 0, 0); for (let k = 0; k < cols; k++) mid.add(G(q, k)); N.copy(p).sub(mid.divideScalar(cols)); if (flip) N.negate() }
       N.normalize().multiplyScalar(flip ? -1 : 1)
-      this.pos.push(p.x, p.y, p.z); this.nor.push(N.x, N.y, N.z); this.uv.push(...uv([p.x, p.y, p.z], c / cols)); this.colour.push(tint.r, tint.g, tint.b)
+      this.pos.push(p.x, p.y, p.z); this.nor.push(N.x, N.y, N.z); this.uv.push(...uv([p.x, p.y, p.z], c / cols)); const dim = shade([p.x, p.y, p.z]); this.colour.push(tint.r * dim, tint.g * dim, tint.b * dim)
       for (let k = 0; k < 4; k++) { this.bone.push(w[k] ? BONE_NAMES.indexOf(w[k]![0]) : 0); this.weight.push(w[k] ? w[k]![1] / sum : 0) }
     }
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -95,7 +95,7 @@ const CLOTH = 0, PLAIN = 1, LINEN = 2, LEATHER = 3
 export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THREE.BufferGeometry {
   const s = new Cloth(), H = b.hips[1], TAU = Math.PI * 2, up = b.chest[1] - H
   const trunk = (p: P3): Weight => {
-    const y = p[1] - H, legs = 0.62 * ease(-0.05, -0.45, y), side = ease(-0.22, 0.22, p[0]), hs = ease(-0.05, 0.75, y), sc = ease(up - 0.45, up + 0.35, y)
+    const y = p[1] - H, legs = 0.4 * ease(-0.05, -0.45, y), side = ease(-0.22, 0.22, p[0]), hs = ease(-0.05, 0.75, y), sc = ease(up - 0.45, up + 0.35, y)
     const arm = 0.55 * ease(0.36, 0.7, Math.abs(p[0])) * ease(1.2, 1.7, y)
     if (arm > 0) return [['chest', sc * (1 - arm)], ['spine', (1 - sc) * (1 - arm)], [p[0] > 0 ? 'upperarm_L' : 'upperarm_R', arm]]
     if (y < -0.05) return [['hips', 1 - legs], ['thigh_L', legs * side], ['thigh_R', legs * (1 - side)]]
@@ -141,7 +141,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     // (its points go in under the lapels)
     const y = p[1] + 0.006 - drop, most = opening(Math.min(1.93, y - H)) - 0.014 + 0.2 * ease(0.75, 0.35, Math.sin(a)), x = p[0] * o + Math.sign(p[0]) * f * 0.05 * r
     return over([Math.sign(x) * Math.min(Math.abs(x), most), y, neckZ + (p[2] - neckZ) * o + 0.02 * f * r], 0.006 + 0.016 * Math.sin(r * 2.2))
-  }, chest, 0xf7f7f4)
+  }, chest, 0xf7f7f4, undefined, true)
   s.sheet(PLAIN, 5, 40, false, (r, c) => {
     const a = -0.42 - (c * (Math.PI - 0.84)), k = Math.sin(r * Math.PI * 0.75), w = 0.335 + 0.055 * r
     return [w * Math.cos(a), H + lerp(1.955, 1.8, r) + 0.03 * k + 0.02 * -Math.sin(a), neckZ + (w * 0.99 + 0.01 * k) * Math.sin(a)]
@@ -171,7 +171,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
       const a = -c * TAU, y = lerp(hem, hy + 0.1, r), [x, w, d, z] = along(LEG, y) as [number, number, number, number], front = Math.sin(a) > 0 ? Math.exp(-((Math.cos(a) / 0.16) ** 2)) : 0
       const fold = 0.013 * creases(a, y * 1.4, 7 + l) * (0.4 + ease(0.45, 0.05, Math.abs(y - knee)) + ease(fy + 0.5, fy, y)) + 0.02 * front * ease(hy - 0.3, hy - 0.7, y)
       return [l * (x + (w + fold) * Math.cos(a)), y - 0.05 * ease(-0.2, -1, Math.sin(a)) * ease(0.1, 0, r), z + (d + fold) * Math.sin(a)]
-    }, (p) => { const k = ease(knee + 0.18, knee - 0.18, p[1]), t = 0.7 * ease(hy - 0.32, hy + 0.08, p[1]); return [[T, (1 - k) * (1 - t)], [B, k], ['hips', t * (1 - k)]] }, look.cloth, undefined, l < 0)
+    }, (p) => { const k = ease(knee + 0.18, knee - 0.18, p[1]), t = 0.7 * ease(hy - 0.32, hy + 0.08, p[1]); return [[T, (1 - k) * (1 - t)], [B, k], ['hips', t * (1 - k)]] }, look.cloth, undefined, l < 0, (p) => lerp(0.92, 0.45, ease(H + HEM - 0.22, H + HEM + 0.02, p[1]))) // (dark where the jacket hangs over them)
 
     // the shoe, from the heel out to the toe; under it a sole with a heel to it
     const base = fy - SHOE.ankle, z0 = fz - SHOE.heel, z1 = fz + SHOE.toe
@@ -233,9 +233,12 @@ function paintSuit(look: { cloth: number; tie: number }): THREE.CanvasTexture | 
   // the back: its middle seam and two vents
   g.save(); g.translate(S, 0); line([[0, NECK], [0, 0.1]], 2.5, 'rgba(0,0,0,0.3)'); for (const q of [1, -1]) line([[q * 0.34, 0], [q * 0.35, HEM]], 4, dark); g.restore()
   // the weave: seen only close
-  const d = g.getImageData(0, 0, W, S)
-  for (let i = 0; i < d.data.length; i += 4) { const x = (i / 4) % W, y = Math.floor(i / 4 / W), n = (((x * 7919 + y * 104729) ^ (x * y)) & 15) / 15 - 0.5 + ((x + y) % 4 < 2 ? 0.25 : -0.25); for (let k = 0; k < 3; k++) d.data[i + k] = d.data[i + k]! + n * 4.5 }
-  g.putImageData(d, 0, 0)
+  const n = document.createElement('canvas'), N = 64
+  n.width = n.height = N
+  const q = n.getContext('2d')!, d = q.createImageData(N, N)
+  for (let i = 0; i < d.data.length; i += 4) { const x = (i / 4) % N, y = Math.floor(i / 4 / N), v = (((x * 7919 + y * 104729) ^ (x * y)) & 15) / 15 - 0.5 + ((x + y) % 4 < 2 ? 0.25 : -0.25); d.data.fill(v > 0 ? 255 : 0, i, i + 3); d.data[i + 3] = Math.abs(v) * 14 }
+  q.putImageData(d, 0, 0)
+  g.fillStyle = g.createPattern(n, 'repeat')!; g.fillRect(0, 0, W, S)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
   return t
@@ -271,7 +274,7 @@ export class Suit {
   constructor(readonly rig: AthleteRig, id: string, club: THREE.Color) {
     const hsl = club.getHSL({ h: 0, s: 0, l: 0 }), look = { cloth: CLOTHS[Math.floor(own(id, 81) * CLOTHS.length) % CLOTHS.length]!, tie: new THREE.Color().setHSL(hsl.h, hsl.s, Math.min(0.32, Math.max(0.07, hsl.l * 0.8))).getHex() }
     const map = paintSuit(look), std = (o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o })
-    this.mesh = new THREE.SkinnedMesh(suitGeometry(restOf(rig), look), [std({ map, roughness: 0.86, ...(map ? {} : { color: look.cloth }) }), std({ roughness: 0.88 }), std({ roughness: 0.72, side: THREE.DoubleSide }), std({ roughness: 0.32 })])
+    this.mesh = new THREE.SkinnedMesh(suitGeometry(restOf(rig), look), [std({ map, roughness: 0.86, ...(map ? {} : { color: look.cloth }) }), std({ roughness: 0.88 }), std({ roughness: 0.72 }) /* (one-sided like the rest: a two-sided one would have a shadow program of its own) */, std({ roughness: 0.32 })])
     const m = this.mesh
     m.name = 'number-suit'; m.castShadow = m.receiveShadow = true; m.frustumCulled = false
     m.boundingSphere = rig.mesh.boundingSphere; m.boundingBox = rig.mesh.boundingBox
@@ -284,6 +287,9 @@ export class Suit {
     rig.mesh.geometry = bareNeck(this.body)
     this.legs = { ankle: SHOE.ankle, leg: rig.dims.thigh + rig.dims.shin, toe: SHOE.toe * 0.72, heel: SHOE.heel * 0.8 }
   }
+  get pieces(): number { return (this.mesh.material as THREE.Material[]).length }
+  /** Only this cloth of it is drawn; null = all of it. */
+  only(piece: number | null): void { (this.mesh.material as THREE.Material[]).forEach((m, i) => { m.visible = piece === null || i === piece }) }
   /** Another of his mesh's groups put away till he has his own things back. */
   hide(group: number): void {
     const now = this.rig.mesh.material

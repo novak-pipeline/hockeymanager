@@ -43,5 +43,13 @@ describe('the honoured man', () => {
     expect(eyes.y).toBeGreaterThan(0.35); expect(eyes.z).toBeGreaterThan(0.5)
     expect(q.look.z).toBeLessThan(-0.5); expect(Math.hypot(q.at.x - chest.x, q.at.y - chest.y)).toBeLessThan(1)
   })
+  it('is drawn once piece by piece under the ice before he is due, and is whole on it when he is', () => {
+    const suit = rig.mesh.getObjectByName('number-suit') as THREE.SkinnedMesh, shown = (): number => (suit.material as THREE.Material[]).filter((m) => m.visible).length
+    man.rehearse(1); expect(rig.visible).toBe(false)
+    const seen = new Set<number>()
+    for (let s = 2; s < 2.65; s += 1 / 60) { man.rehearse(s); if (rig.visible) { expect(rig.root.position.y).toBeLessThan(-50); expect(shown()).toBeLessThan(2); (suit.material as THREE.Material[]).forEach((m, i) => { if (m.visible) seen.add(i) }) } }
+    expect(seen.size).toBe(4)
+    put(1); expect(rig.root.position.y).toBeGreaterThan(-1); expect(shown()).toBe(4); expect(man.ground.position.y).toBe(0)
+  })
   it('hands the suit back and takes the carpet up', () => { man.end(); expect(rig.visible).toBe(false); expect(scene.getObjectByName('number-carpet')).toBeUndefined() })
 })

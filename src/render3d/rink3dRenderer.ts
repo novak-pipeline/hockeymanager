@@ -5289,6 +5289,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (head) void loadManFace(head).then((face: ManFace | null) => { if (this.guest?.fig === fig) putFace(gear, face) })
     const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home), age = Number(info?.head?.split('@')[1]) || 45
     this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, Math.max(0, Math.min(0.75, (age - 38) / 30))), fig }
+    this.warmGuest(this.guest.man)
+  }
+  /** What only he wears is asked of the driver while the lights still play: left to his first picture, that one stood still for a second and a half. */
+  private warmGuest(man: Honoured): void {
+    const parts: THREE.Object3D[] = []
+    man.ground.traverse((o) => { parts.push(o) })
+    man.rig.mesh.traverse((o) => { if (o !== man.rig.mesh && /^number-/.test(o.name)) parts.push(o) })
+    this.shadowDepth.assign(man.rig.mesh)
+    const ask = (of: THREE.Object3D[]): void => { this.renderer.compile({ traverse: (f: (o: THREE.Object3D) => void) => of.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene, this.camera, this.scene) }, was = this.renderer.getRenderTarget()
+    this.renderer.setRenderTarget(this.composer.readBuffer)
+    ask(parts)
+    for (const o of parts) if (o instanceof THREE.Mesh) for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) if (m.map) this.renderer.initTexture(m.map)
+    // (and his shadow: the players' is drawn with the one that hangs their sleeves, so a plain one is new. Asked as the shadow pass draws it: from behind, no fog, no sky)
+    const suit = parts.find((o) => o.name === 'number-suit') as THREE.SkinnedMesh | undefined, dark = suit?.customDepthMaterial
+    if (suit && dark) {
+      const s = new THREE.SkinnedMesh(suit.geometry, dark), { fog, environment } = this.scene, side = dark.side
+      s.skeleton = suit.skeleton
+      this.scene.fog = this.scene.environment = null
+      dark.side = THREE.BackSide
+      ask([s])
+      dark.side = side
+      this.scene.fog = fog; this.scene.environment = environment
+    }
+    this.renderer.setRenderTarget(was)
   }
   private guestOff(): void {
     const g = this.guest
@@ -7471,8 +7495,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (this.pre && (this.guest || this.pre.show.taps)) {
       const s = this.clockPos + this.pre.show.secs, now = this.guest && this.pre.show.guest?.at(s, this.guest.man.legs)
-      this.guest?.man.pose(now?.at ?? null, now?.body ?? null)
-      if (this.guest) this.guest.man.ground.visible = this.pre.partAt(this.clockPos).name === 'number'
+      const his = this.pre.show.parts.find((p) => p.name === 'number'), early = !!his && s < his.from
+      if (early) this.guest?.man.rehearse(s)
+      else this.guest?.man.pose(now?.at ?? null, now?.body ?? null)
+      if (this.guest && !early) this.guest.man.ground.visible = this.pre.partAt(this.clockPos).name === 'number'
       if (this.pre.show.taps) for (const p of this.allPoses()) {
         const t = p.playerId && !p.rig.goalie && p.rig.visible ? this.pre.show.taps(p.playerId, s) : null
         if (t !== null) stickTap(p.rig, t, 0)

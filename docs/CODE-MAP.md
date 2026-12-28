@@ -1275,7 +1275,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (11791) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (11817) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1397,15 +1397,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `boardShow.ts` (115) What the scoreboard shows before the game: the warm-up clock, the last three seconds before the lights, the home crest, and each starter as he is… · BoardNow, BoardArt, BoardFacts, clockText, boardKeyOf, boardPicture
 - `bodies.ts` (33) What a man out of the drill does with his body: a wide stretch, rocking from one leg to the other, or a lean on the boards. · bodyPose, restUntil, standPose
 - `ceremony.ts` (87) The introductions, the anthem and the way to the opening faceoff, as one unbroken stretch: the home starters come out one by one to their blue line,… · Spot0, CeremonyInput, BLUE_FT, planCeremony, crewAtCeremony
-- `honoured.ts` (73) The man whose number goes up, on a body: a suit from the home bench (the assistant coach stays away for the length of the show), with his own head,… · carpet, Honoured
+- `honoured.ts` (87) The man whose number goes up, on a body: a suit from the home bench (the assistant coach stays away for the length of the show), with his own head,… · carpet, Honoured
 - `lightShow.ts` (273) The dark house and what runs in it: the building's lights go down, four of its own lamps turn into moving spots (they light the men and throw their… · Spot, LightState, HouseDials, LightShow, vivid, pair +1
 - `mover.ts` (154) The pregame's men, moved: a small skater model (speed, edges, room for the others) stepped at 20 Hz ahead of time. · DT, Man, Want, wrap, ROOM, step
-- `numberNight.ts` (156) The night a number goes to the rafters: in the dark house both teams stand on their blue lines, the man walks out over a carpet in a suit, stops at… · NightMan, RISE, route, Legs, LEGS, Shoe +7
+- `numberNight.ts` (159) The night a number goes to the rafters: in the dark house both teams stand on their blue lines, the man walks out over a carpet in a suit, stops at… · NightMan, RISE, route, Legs, LEGS, Shoe +7
 - `pucks.ts` (43) The pucks of the warm-up: one mesh drawn many times. · ShowPucks
 - `scout.ts` (263) The pregame's camera scout. · OnIce, Cam, Men, CLUB_SHOT, Take, lensOf +11
 - `shots.ts` (44) The pregame's cameras. · ShowShot3, trackOf, move, beside, watch
 - `show.ts` (360) A night's show, put together: which parts, in what order, who is in them, where the camera is and what the lights do. · ShowClub, ShowInput, planShow, planShowSteps
 - `stage.ts` (238) The pregame on the match clock: the show runs from -T to 0 and the game is simply next. · ShowPart, Show, crowdUp, PuckNow, PregameStage
+- `suit.ts` (311) A real suit for the man whose number goes up: jacket with lapels and pockets, shirt and tie, trousers, leather shoes. · SHOE, restOf, suitGeometry, Suit
 - `warmup.ts` (486) One club's half of the ice in the pregame, planned ahead: who skates which drill, whose puck goes where, what the goalie stops. · Drill, SHOOTING, HalfInput, PuckLeg, ShowPuck, ShowShot +8
 
 ## src/renderer

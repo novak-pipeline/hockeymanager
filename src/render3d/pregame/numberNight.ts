@@ -121,9 +121,12 @@ export function numberShots(from: number, T: NumberTimes, end: -1 | 1, slot: Slo
     shot(mid, T.board, 'number-crowd', move([3.0, 5.9, 7.4], [-0.5, 5.0, -6], [2.0, 5.8, 8.0], [-0.4, 5.4, -6], 44))
   } else shot(0, T.board, 'number-house', house)
   shot(T.board, T.rise, 'number-board', move([-17, 41, -82], [0, 60.6, 0], [-12.5, 42, -78], [0, 60.9, 0], 22))
-  const y = (s: number): number => numberBanner(s, T, slot)?.y ?? 0, cut = man ? mix(T.rise, T.home, 0.55) : T.home
+  const y = (s: number): number => numberBanner(s, T, slot)?.y ?? 0, cut = man ? mix(T.rise, T.home, T.home - T.rise > 5 ? 0.42 : 0.55) : T.home
   shot(T.rise, cut, 'number-rise', (s, u) => ({ px: mix(-5, -4, u), py: 3.4, pz: mix(-13, -15, u), lx: 0, ly: mix(6.5, y(s) * 0.62, ease(0, 0.6, u)), lz: 14, fov: 50 }))
-  shot(cut, T.home, 'number-face', move([3.2, 4.7, 8.6], [-0.15, 4.5, 0], [2.6, 4.5, 7.6], [-0.15, 4.65, 0], 26))
+  // (long enough for it: his old club along its blue line, sticks going)
+  const face = man && T.home - T.rise > 5 ? cut + 1.5 : cut
+  shot(cut, face, 'number-taps', move([end * 16.5, 3.2, -16], [end * 28.7, 1.9, -2.5], [end * 16, 3.1, -14.6], [end * 28.7, 1.9, -1], 38))
+  shot(face, T.home, 'number-face', move([3.2, 4.7, 8.6], [-0.15, 4.5, 0], [2.6, 4.5, 7.6], [-0.15, 4.65, 0], 26))
   const inward = Math.abs(slot.x) > 60 ? -Math.sign(slot.x) : Math.sign(slot.x)
   shot(T.home, T.secs, 'number-home', move([slot.x + 15 * inward, slot.y - 13, slot.z - 46], [slot.x + 2 * inward, slot.y - 3, slot.z], [slot.x + 11 * inward, slot.y - 11, slot.z - 42], [slot.x + 1 * inward, slot.y - 1, slot.z], 38))
   return out
@@ -137,7 +140,7 @@ export function numberLight(s: number, T: NumberTimes, slot: Slot, at: (t: numbe
   const spots: Lamp[] = [
     lamp(p.x + 16, p.z - 40 * back, p.x, p.z, 15, 1, white, 0.8 * seen),
     lamp(p.x - 18, p.z + 38 * back, p.x, p.z, 17, 0.6, white, 0.45 * seen),
-    lamp(-6, 44, 0, 0, 78, 0.3, white, 0),
+    lamp(-6, 44, 0, 0, 78, 0.3 + 0.3 * ease(T.rise - 0.5, T.rise + 1.5, s), white, 0),
     lamp(6, -44, 0, 2, 74, 0.2, club, 0),
   ]
   if (b && !home) for (const [x, z] of [[-40, -6], [40, -6]] as const) spots.push({ x, z, ax: b.x, az: b.z, ay: b.y, wide: 13, k: 0.8 * up, color: white, beam: 1 })
