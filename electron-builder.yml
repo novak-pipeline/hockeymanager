@@ -57,7 +57,7 @@ extraResources:
   - from: K:/arena-lab/export
     to: art/arena
     filter: [manifest.json, crowd_mask.png, crowd_shade.png, '*.jpg']
-  - from: K:/sfx-lab/export-r2
+  - from: K:/sfx-lab/export-r3
     to: art/sfx
     filter: [manifest.json, '*.ogg']
   - from: K:/facegen-lab/export

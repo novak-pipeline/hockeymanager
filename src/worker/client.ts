@@ -120,7 +120,7 @@ export class SimClient {
     return this.send({ type: 'newLeagueFromMod', mod, seed })
   }
 
-  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules; fantasy?: boolean }): Promise<WorkerResponse> {
+  startCareer(teamId: string, startAt?: 'seasonStart' | 'offseason', opts?: { mentor?: boolean; boardCanFire?: boolean; ironmanId?: string; rules?: import('@data/careerRules').CareerRules; fantasy?: boolean; expansion?: boolean }): Promise<WorkerResponse> {
     // The offseason takeover simulates the club's entire year zero inside the
     // worker — give it minutes, not the default request deadline.
     return this.send({
@@ -131,6 +131,7 @@ export class SimClient {
       ...(opts?.ironmanId ? { ironmanId: opts.ironmanId } : {}),
       ...(opts?.rules ? { rules: opts.rules } : {}),
       ...(opts?.fantasy ? { fantasy: true } : {}),
+      ...(opts?.expansion ? { expansion: true } : {}),
     }, 300_000)
   }
 
@@ -144,6 +145,13 @@ export class SimClient {
   }
   fantasyAct(act: import('@engine/league/fantasyDraft').FantasyAct): Promise<WorkerResponse> {
     return this.send({ type: 'fantasyAct', act }, 120_000)
+  }
+  /** Found a club in the league just built; the answer carries it and the whole expansion board. */
+  expansionStart(club: import('@engine/league/expansion').ExpansionClubSpec, rules?: import('@data/careerRules').CareerRules): Promise<WorkerResponse> {
+    return this.send({ type: 'expansionStart', club, ...(rules ? { rules } : {}) }, 120_000)
+  }
+  expansionAct(act: import('@engine/league/expansion').ExpansionAct): Promise<WorkerResponse> {
+    return this.send({ type: 'expansionAct', act }, 120_000)
   }
 
   /** The game's own league of a seed, as a mod database (the roster editor's starting point). */
@@ -613,6 +621,10 @@ export class SimClient {
   }
 
   /** Bring a prospect to the big club or the farm, by the rules. */
+  callProspect(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'callProspect', playerId })
+  }
+
   adviseProspect(playerId: string, teamId: string | null): Promise<WorkerResponse> {
     return this.send({ type: 'adviseProspect', playerId, teamId })
   }
@@ -785,8 +797,24 @@ export class SimClient {
     return this.send({ type: 'getRetireeMarket' })
   }
 
+  callOldPlayer(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'callOldPlayer', playerId })
+  }
+
   hireRetiree(playerId: string, role: RetireeRoleId): Promise<WorkerResponse> {
     return this.send({ type: 'hireRetiree', playerId, role })
+  }
+
+  adviserJob(kind: 'kid' | 'talk' | 'word', playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserJob', kind, playerId })
+  }
+
+  adviserStay(): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserStay' })
+  }
+
+  adviserLetGo(): Promise<WorkerResponse> {
+    return this.send({ type: 'adviserLetGo' })
   }
 
   getCoachMarket(): Promise<WorkerResponse> {
@@ -1424,6 +1452,18 @@ export class SimClient {
   }
 
   /** Assign an NHL player to the user's AHL affiliate. */
+  getLowerFarm(): Promise<WorkerResponse> {
+    return this.send({ type: 'getLowerFarm' })
+  }
+
+  sendLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'sendLower', playerId })
+  }
+
+  recallLower(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'recallLower', playerId })
+  }
+
   sendDown(playerId: string): Promise<WorkerResponse> {
     return this.send({ type: 'sendDown', playerId })
   }

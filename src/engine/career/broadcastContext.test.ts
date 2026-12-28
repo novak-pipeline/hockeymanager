@@ -57,11 +57,13 @@ describe('Career — broadcast context', () => {
     const a = next()
     const b = next()
     let seen = 0
+    // (a shot on a delayed offside is whistled down: nobody's shot on goal)
+    const calledBack = new Set(a.game.stream.flatMap((e) => (e.type === 'whistle' && e.detail === 'offsideShot' ? [`${e.period} ${a.game.stream.filter((s) => s.type === 'shot' && s.period === e.period && s.t <= e.t).at(-1)?.t}`] : [])))
     for (const [id, was] of Object.entries(a.ctx.players)) {
       const now = b.ctx.players[id]
       if (!now || was.position === 'G' || !now.recentGoals?.length) continue
       const goals = a.game.stream.filter((e) => e.type === 'goal' && (e.scorer as string) === id).length
-      const shots = a.game.stream.filter((e) => e.type === 'shot' && (e.shooter as string) === id).length
+      const shots = a.game.stream.filter((e) => e.type === 'shot' && (e.shooter as string) === id && !calledBack.has(`${e.period} ${e.t}`)).length
       expect(now.seasonGoals, was.name).toBe(was.seasonGoals + goals)
       expect(now.seasonShots, was.name).toBe(was.seasonShots! + shots)
       expect(now.recentGoals[now.recentGoals.length - 1], was.name).toBe(goals)

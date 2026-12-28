@@ -38,7 +38,7 @@ export interface SimStop {
 export interface DeskState {
   offers: Array<{ id: string; club: string }>
   hurt: Array<{ id: string; name: string; what: string; rating: number }>
-  talks: Array<{ id: string; name: string }>
+  talks: Array<{ id: string; name: string; threadId?: string }>
   meetings: Array<{ key: string; screen: string; params?: Record<string, string> }>
 }
 
@@ -60,7 +60,7 @@ export function newOnDesk(before: DeskState, after: DeskState, stops: SimStops):
     if (m) return { kind: 'meeting', screen: m.screen, ...(m.params ? { params: m.params } : {}) }
     const had = new Set(before.talks.map((x) => x.id))
     const who = after.talks.find((x) => !had.has(x.id))
-    if (who) return { kind: 'talk', who: who.name, screen: 'inbox' }
+    if (who) return { kind: 'talk', who: who.name, screen: 'phone', ...(who.threadId ? { params: { threadId: who.threadId } } : {}) }
   }
   return null
 }

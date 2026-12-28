@@ -1,0 +1,68 @@
+[
+ {
+  "name": "box_21",
+  "kind": "t2i",
+  "w": 1664,
+  "h": 928,
+  "seed": 21,
+  "steps": 40,
+  "cfg": 4.0,
+  "neg": "text, letters, words, numbers, logo, watermark, signature, brand, badge, scoreboard digits, jersey number, cartoon, anime, 3d render, video game, plastic skin, oversaturated, blurry, lowres, deformed, extra fingers, fused fingers, extra limbs, extra arms, broken stick, two blades, bent stick, field hockey, golf club, ball, child, teenager, ski, snow, football, advertising, sponsor",
+  "prompt": "A hockey general manager, a man of about fifty in a dark tailored suit, seen from behind, stands alone in a dark glass-fronted suite high above a packed ice hockey arena, hands in his trouser pockets. Far below him the brilliantly lit white ice rink glows with clean plain white boards without any adverts, empty of markings except thin lines, thousands of spectators in the dark stands around it. He is a strong black silhouette with a thin gold rim light, placed at the right third of the wide frame. The left half of the frame is dark glass and dim arena, calm and uncluttered. His face is not visible, no reflection of a face in the glass. Cinematic photograph, 35mm film still, anamorphic lens, natural film grain, realistic materials, deep near-black shadows, warm gold light against cold blue-white ice, high contrast, sharp subject, richly detailed. Plain unmarked uniforms and plain unmarked surfaces everywhere."
+ },
+ {
+  "name": "tunnel_22",
+  "kind": "t2i",
+  "w": 1664,
+  "h": 928,
+  "seed": 22,
+  "steps": 40,
+  "cfg": 4.0,
+  "neg": "text, letters, words, numbers, logo, watermark, signature, brand, badge, scoreboard digits, jersey number, cartoon, anime, 3d render, video game, plastic skin, oversaturated, blurry, lowres, deformed, extra fingers, fused fingers, extra limbs, extra arms, broken stick, two blades, bent stick, field hockey, golf club, ball, child, teenager, ski, snow, football, advertising, sponsor",
+  "prompt": "An adult professional ice hockey captain seen from behind, walking down a dark concrete arena tunnel toward the blazing white light of the rink at its end. He wears a plain near-black hockey sweater with one single broad ivory band edged in thin gold round each upper sleeve and round the hem, no name and no number, black hockey pants, plain smooth black helmet with no markings, black hockey gloves, black socks with one ivory band and ice hockey skates on black rubber matting. In his right gloved hand he carries one ice hockey stick, held at the middle of the shaft, the blade low near the floor. Haze in the air, gold light from the side, long reflections. He is right of centre in a wide frame, the left side is dark wall. Cinematic photograph, 35mm film still, anamorphic lens, natural film grain, realistic materials, deep near-black shadows, warm gold light against cold blue-white ice, high contrast, sharp subject, richly detailed. Plain unmarked uniforms and plain unmarked surfaces everywhere."
+ },
+ {
+  "name": "glass_22",
+  "kind": "t2i",
+  "w": 1664,
+  "h": 928,
+  "seed": 22,
+  "steps": 40,
+  "cfg": 4.0,
+  "neg": "text, letters, words, numbers, logo, watermark, signature, brand, badge, scoreboard digits, jersey number, cartoon, anime, 3d render, video game, plastic skin, oversaturated, blurry, lowres, deformed, extra fingers, fused fingers, extra limbs, extra arms, broken stick, two blades, bent stick, field hockey, golf club, ball, child, teenager, ski, snow, football, advertising, sponsor",
+  "prompt": "An adult ice hockey team celebrates a goal, seen from the ice at knee height: four players in a plain near-black hockey sweater with one single broad ivory band edged in thin gold round each upper sleeve and round the hem, no name and no number, black helmets with clear visors, black hockey gloves, pressed together in a tight embrace against the glass at the boards, their backs mostly to the camera, one gloved fist raised. Behind the glass the crowd leaps up in darkness and gold light, ice spray and haze in the air. The group fills the right half of the frame; the left half is bright empty ice fading into dark. Cinematic photograph, 35mm film still, anamorphic lens, natural film grain, realistic materials, deep near-black shadows, warm gold light against cold blue-white ice, high contrast, sharp subject, richly detailed. Plain unmarked uniforms and plain unmarked surfaces everywhere."
+ },
+ {
+  "name": "rafters_11",
+  "kind": "t2i",
+  "w": 1664,
+  "h": 928,
+  "seed": 11,
+  "steps": 40,
+  "cfg": 4.0,
+  "neg": "text, letters, words, numbers, logo, watermark, signature, brand, badge, scoreboard digits, jersey number, cartoon, anime, 3d render, video game, plastic skin, oversaturated, blurry, lowres, deformed, extra fingers, fused fingers, extra limbs, extra arms, broken stick, two blades, bent stick, field hockey, golf club, ball, child, teenager, ski, snow, football",
+  "prompt": "Looking up from the ice into the dark steel rafters of a great empty ice hockey arena at night. A long row of tall plain championship banners in black cloth with gold borders hangs from the roof trusses, each banner completely blank, lit one after another by narrow gold spotlights through haze. At the end of the row there is one empty gap with a spotlight shining on nothing. Majestic, quiet, monumental scale, strong perspective, dark empty space at the lower left. Cinematic photograph, 35mm film still, anamorphic lens, natural film grain, realistic materials, deep near-black shadows, warm gold light against cold blue-white ice, high contrast, sharp subject, richly detailed. Plain unmarked uniforms and plain unmarked surfaces everywhere."
+ },
+ {
+  "name": "draft_21",
+  "kind": "t2i",
+  "w": 1664,
+  "h": 928,
+  "seed": 21,
+  "steps": 40,
+  "cfg": 4.0,
+  "neg": "text, letters, words, numbers, logo, watermark, signature, brand, badge, scoreboard digits, jersey number, cartoon, anime, 3d render, video game, plastic skin, oversaturated, blurry, lowres, deformed, extra fingers, fused fingers, extra limbs, extra arms, broken stick, two blades, bent stick, field hockey, golf club, ball, child, teenager, ski, snow, football, advertising, sponsor",
+  "prompt": "A hockey club's draft table on the dark crowded floor of a huge arena on draft day, no ice anywhere, the floor is black carpet with many other tables of executives fading into darkness behind. In front, a long table with black cloth, small brass lamps with warm gold light, open binders, paper lists and a desk telephone. Five adult executives in dark suits lean together over the papers, seen from behind. One man of about fifty stands at the right end of the table with the telephone receiver at his ear, half turned away, looking at a distant bright empty stage with a plain glowing gold backdrop. No screens, no signs. Dark empty space at the upper left. Cinematic photograph, 35mm film still, anamorphic lens, natural film grain, realistic materials, deep near-black shadows, warm gold light against cold blue-white ice, high contrast, sharp subject, richly detailed. Plain unmarked uniforms and plain unmarked surfaces everywhere."
+ },
+ {
+  "name": "desk_21",
+  "kind": "t2i",
+  "w": 1664,
+  "h": 928,
+  "seed": 21,
+  "steps": 40,
+  "cfg": 4.0,
+  "neg": "text, letters, words, numbers, logo, watermark, signature, brand, badge, scoreboard digits, jersey number, cartoon, anime, 3d render, video game, plastic skin, oversaturated, blurry, lowres, deformed, extra fingers, fused fingers, extra limbs, extra arms, broken stick, two blades, bent stick, field hockey, golf club, ball, child, teenager, ski, snow, football, advertising, sponsor",
+  "prompt": "A hockey general manager's desk at night, in a dark office with a wide window overlooking a lit empty ice hockey rink far below. On the dark walnut desk under a brass lamp: a pair of worn old black leather ice hockey skates with steel blades, one black rubber hockey puck, a rotary desk telephone, a stack of player folders and a magnetic line-up board with rows of small blank magnets. The leather chair is empty and turned toward the window. Warm gold lamp light, cold white light from the ice, dark calm space on the left. Cinematic photograph, 35mm film still, anamorphic lens, natural film grain, realistic materials, deep near-black shadows, warm gold light against cold blue-white ice, high contrast, sharp subject, richly detailed. Plain unmarked uniforms and plain unmarked surfaces everywhere."
+ }
+]

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+  <!-- Our own mark: a block D, a championship banner hanging in it, a crown on the banner. No club's. -->
+  <path fill="#15130f" d="M20 14H160L236 72V184L160 242H20Z"/>
+  <path fill="#e6ac33" d="M30 24H156L226 78V178L156 232H30Z"/>
+  <path fill="#15130f" d="M76 62H172V206L124 172L76 206Z"/>
+  <path fill="#f4ecd8" d="M88 128V88L106 104L124 78L142 104L160 88V128Z"/>
+  <path fill="#e6ac33" d="M88 136H160V148H88Z"/>
+</svg>

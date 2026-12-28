@@ -17,20 +17,19 @@ import audiolib as A  # noqa: E402
 WORK, OUT = sys.argv[1:3]
 SR = A.SR
 MOMENTS = [
-    ('quiet', 'A quiet stretch', 'Even play in a close game. Listen for the building underneath: it should breathe and never repeat.'),
-    ('chance', 'A real chance', 'The home side shoots from a good spot and the goalie stops it.'),
-    ('save', 'A big save', 'The visitors get the chance and the home goalie robs them.'),
-    ('homeGoal', 'Home goal', 'The roar comes first, the horn over it, and the building takes its time to settle.'),
+    ('quiet', 'Calm play', 'Even play, nothing on. Listen to the building underneath: a real arena between two plays.'),
+    ('rush', 'A rush that builds', 'The home side keeps the puck in their end, then the shot.'),
+    ('nearMiss', 'A near miss', 'Past the net from in close.'),
+    ('homeGoal', 'Home goal', 'The roar first, the horn over it, then the long way down. The horn is the old one.'),
     ('awayGoal', 'Away goal', 'A groan, then the few who travelled.'),
     ('hit', 'A big hit', 'Into the boards at full force.'),
+    ('slap', 'A slap shot off the boards', 'Wide of the net and off the end boards.'),
+    ('chance', 'A real chance', 'The home side shoots from a good spot and the goalie stops it.'),
+    ('save', 'A big save', 'The visitors get the chance and the home goalie robs them.'),
     ('post', 'Off the post', 'A home shot that rings the iron.'),
     ('otWinner', 'Overtime winner', 'A playoff night, sudden death, home side wins.'),
-    ('cupNight', 'Cup night', 'The pile, the handshakes, the captain lifts it, the first lap, the picture.'),
-    ('pregame', 'Lights, introductions, anthem', 'The lights go out, the starters are called, the building stands still for the anthem.'),
-    ('pack', 'Opening a pack', 'Two plain cards, a gold one, then the big one.'),
-    ('lottery', 'The draft lottery', 'The drum, the picks turning over, the first overall.'),
-    ('phone', 'The phone', 'Two rings, then a text.'),
 ]
+FIRST = 7  # the two minutes that matter; the rest stand under a line
 
 
 def read(which, name):
@@ -117,6 +116,7 @@ def main():
             b = base64.b64encode(open(ogg, 'rb').read()).decode()
             cells.append(f'<button class="play {which}" type="button" aria-label="Play {html.escape(title)}, {label.lower()}"><b>{label}</b><span>{x.shape[1] / SR:.0f} s</span>{svg(c["curve"], gain)}<i></i></button><audio preload="none" src="data:audio/ogg;base64,{b}"></audio>')
         rows.append(f'<section><div><h2>{html.escape(title)}</h2><p>{html.escape(about)}</p></div>{"".join(f"<div>{c}</div>" for c in cells)}</section>')
+    rows.insert(FIRST, '<h1 class="more">If you have longer</h1>')
     page = PAGE.replace('ROWS', '\n'.join(rows))
     open(os.path.join(OUT, 'listen.html'), 'w', encoding='utf8').write(page)
     json.dump(facts, open(os.path.join(OUT, 'measured.json'), 'w'), indent=1)
@@ -149,9 +149,9 @@ h2{font-size:18px;margin:0}section p{margin:2px 0 0;color:var(--dim);font-size:1
 .play:hover{border-color:#46535f}.play:focus-visible{outline:2px solid var(--new);outline-offset:2px}.play span{color:var(--dim);font-size:14px}.play svg{grid-column:1/-1;width:100%;height:46px}
 .old polyline{fill:var(--old);opacity:.55}.new polyline{fill:var(--new);opacity:.65}.play i{position:absolute;left:12px;right:12px;bottom:10px;height:46px;pointer-events:none}
 .play i::after{content:"";position:absolute;top:0;bottom:0;left:calc(var(--at,0)*100%);width:2px;background:#fff;opacity:var(--on,0)}.play.on{border-color:var(--fg)}
-.none{color:var(--dim);font-size:14px;padding:12px}@media(max-width:860px){section{grid-template-columns:1fr}}
+h1.more{font-size:20px;margin:40px 0 12px}.none{color:var(--dim);font-size:14px;padding:12px}@media(max-width:860px){section{grid-template-columns:1fr}}
 </style></head><body><main><header><h1>Game sounds: before and now</h1>
-<p>Each button plays one clip; press it again to stop. The clips come from real simulated games, mixed by the game's own sound code at its default volumes. All of them share one gain, so a quiet stretch is as much quieter than a goal as it is in the game.</p>
+<p>The first seven rows take about two minutes. Grey is the last set, blue is the new one. Each button plays one clip; press it again to stop. The clips come from real simulated games, mixed by the game's own sound code at its default volumes. All of them share one gain, so a quiet stretch is as much quieter than a goal as it is in the game.</p>
 <label>Volume <input id="vol" type="range" min="0" max="100" value="70"></label></header>
 ROWS
 </main><script>

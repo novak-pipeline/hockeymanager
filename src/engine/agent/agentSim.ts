@@ -3176,6 +3176,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               if (tm) tm.dbg['shotCalledOff'] = (tm.dbg['shotCalledOff'] ?? 0) + 1
               setEnd('off')
               windup = null
+              w.shotOff = { by: c, t: now }
             }
             if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
           } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.holdFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane && stableDraw(windup.from, (c.player.id as string) + ':pull') < ZONE_PLAY.holdBase + ZONE_PLAY.holdK * r01(c.player.ratings.mental.composure)) {

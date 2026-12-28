@@ -212,4 +212,7 @@ export interface League {
   careerRules?: import('@data/careerRules').CareerRules
   /** The career opened with a fantasy draft (engine/league/fantasyDraft.ts): who went where. Optional/additive. */
   fantasyDraft?: import('@engine/league/fantasyDraft').FantasyRecord
+  /** The career opened as a brand new club (engine/league/expansion.ts): who it drafted, and from whom. Its presence
+   *  also says the divisions are not all one size. Optional/additive. */
+  expansion?: import('@engine/league/expansion').ExpansionRecord
 }

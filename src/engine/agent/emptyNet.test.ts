@@ -1,0 +1,44 @@
+/**
+ * An empty net is shot at (brain.ts EN_PLAY), read off the stream the way a viewer sees it (analysis/emptyNet.ts). Max, 2026-12-27:
+ * "whenever there's an empty net, they're like cycling the puck ... if there's an empty net they just shoot it". Before the rule the
+ * leaders got into the zone and tried the net 28% of the times, and stood there 9 s; both bounds fail with EN_PLAY off.
+ * Numbers: docs/handoff/attack-decides.md, "The empty net".
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Player, PlayerId } from '@domain'
+import { generateLeague } from '@data/generate'
+import { type EmptySpell, emptyNet } from '@engine/analysis/emptyNet'
+import { agentSimGame } from './agentSim'
+import { EN_PLAY } from './brain'
+
+const data = generateLeague({ seed: 99 })
+const ids = data.league.teams
+const res = (id: PlayerId): Player => data.players.get(id)!
+/** Games that end with a goalie on the bench (found with the realism harness, same pairing and seeds). */
+const GAMES = [3438, 3132, 3315, 3341, 3408, 3429, 3137, 3325]
+const spells = (): EmptySpell[] => GAMES.flatMap((g) => {
+  const team = (i: number) => data.teams.get(ids[i % ids.length]!)!
+  return emptyNet(agentSimGame(team(g), team(g + 1 + (Math.floor(g / ids.length) % (ids.length - 1))), res, { seed: 810_000 + g }).stream)
+})
+const inZone = (all: readonly EmptySpell[]) => {
+  const z = all.filter((s) => s.zoneS > 0)
+  return { n: z.length, tried: z.filter((s) => s.end === 'goal' || s.end === 'attempt').length / z.length, there: z.reduce((t, s) => t + s.zoneS, 0) / z.length }
+}
+
+describe('the other net is empty', () => {
+  afterEach(() => { EN_PLAY.on = true })
+
+  it('the leaders shoot at it, and do not cycle', () => {
+    const z = inZone(spells())
+    expect(z.n).toBeGreaterThan(5)
+    expect(z.tried).toBeGreaterThan(0.6)
+    expect(z.there).toBeLessThan(3.5)
+  }, 600_000)
+
+  it('the judge sees the old fault: without the rule the same bounds fail', () => {
+    EN_PLAY.on = false
+    const z = inZone(spells())
+    expect(z.tried).toBeLessThan(0.6)
+    expect(z.there).toBeGreaterThan(3.5)
+  }, 600_000)
+})

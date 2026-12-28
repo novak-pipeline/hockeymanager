@@ -14,7 +14,6 @@ import { Icon } from '../components/primitives'
 import { CategoryIcon, Icons } from '../components/icons'
 import { bumpRefresh, toast } from '../components/store'
 import { useClient, useScreenData } from '../hooks/useSim'
-import { fallbackReactionLine } from '../../engine/story/reactionVoice'
 import { t } from '../i18n'
 import { useHighlights } from '../components/playback/HighlightPlayer'
 
@@ -491,10 +490,23 @@ export function InboxScreen(): JSX.Element {
         })}
       </div>
 
-      {/* ── LW5: open player concerns — the knock on your office door ── */}
-      {(data.interactions ?? []).map((concern) => (
-        <ConcernCard key={concern.id} concern={concern} client={client} onDone={refetch} />
-      ))}
+      {/* ── Players' calls are answered on the phone; here is who waits, and who you spoke with ── */}
+      {((data.interactions?.length ?? 0) > 0 || data.talked) && (
+        <div className="inbox-calls" data-testid="inbox-calls">
+          {(data.interactions ?? []).map((it) => (
+            <button key={it.id} className="inbox-call" onClick={() => nav.navigate('phone', it.threadId ? { threadId: it.threadId } : undefined)}>
+              <PlayerFace faceId={it.faceId} name={it.playerName} size={24} />
+              <span>{t(it.office ? 'inbox.doorWaits' : 'inbox.callWaits', { name: it.playerName })}</span><b>{t('phone.open')}</b>
+            </button>
+          ))}
+          {data.talked && (
+            <button className="inbox-call done" title={data.talked.outcome} onClick={() => nav.navigate('phone', { threadId: data.talked!.threadId })}>
+              <PlayerFace faceId={data.talked.faceId} name={data.talked.name} size={24} />
+              <span>{t('inbox.spoke', { name: data.talked.name })}</span><b>{t('inbox.openThread')}</b>
+            </button>
+          )}
+        </div>
+      )}
 
       {/* ── Two-column layout (fills the viewport so the reading pane is large) ── */}
       <div
@@ -578,113 +590,6 @@ export function InboxScreen(): JSX.Element {
         )}
       </div>
     </section>
-  )
-}
-
-/** LW5: an open player concern — face, his words, and your response options.
- *  Rare by design (hard rate limits in the engine), so it can afford presence. */
-export function ConcernCard({
-  concern,
-  client,
-  onDone,
-}: {
-  concern: NonNullable<InboxView['interactions']>[number]
-  client: ReturnType<typeof useClient>
-  onDone: () => void
-}): JSX.Element {
-  const [busy, setBusy] = useState(false)
-  const serious = concern.severity === 'serious'
-
-  // The player's in-character reply, chosen after the engine resolves.
-  const [reply, setReply] = useState<string | null>(null)
-
-  async function respond(optionId: string): Promise<void> {
-    if (busy) return
-    setBusy(true)
-    const res = await client.respondToInteraction(concern.id, optionId)
-    if (res.type === 'error') {
-      setBusy(false)
-      toast(res.message ?? 'Could not respond.', 'error')
-      return
-    }
-    // The engine has already resolved (morale/escalation decided). What's left is
-    // to give the man in front of you his words back. The line is pure
-    // presentation over the deterministic result and never alters it.
-    //
-    // It must be DIALOGUE, always. `reaction.outcome` is the engine's narration
-    // ("Lizotte appreciated being heard…"), so the authored first-person pool in
-    // reactionVoice.ts supplies the line.
-    const reaction = res.type === 'ok' ? res.reaction : undefined
-    if (reaction) {
-      setBusy(false)
-      setReply(fallbackReactionLine(reaction))
-      // The engine's own note (a promise entered in the book, an escalation) is
-      // a consequence, not a line of dialogue — it still belongs on screen.
-      if (res.type === 'ok' && res.note) toast(res.note, 'info')
-      return
-    }
-    setBusy(false)
-    toast(res.type === 'ok' && res.note ? res.note : 'Message delivered.', 'info')
-    onDone()
-  }
-
-  // Resolved: show the player's in-character reply and let the GM close it.
-  if (reply !== null) {
-    return (
-      <div
-        className="panel"
-        style={{ borderLeft: '3px solid var(--success, #4caf7d)', padding: 'var(--sp-3) var(--sp-4)' }}
-      >
-        <div className="row" style={{ gap: 'var(--sp-3)', alignItems: 'flex-start' }}>
-          <PlayerFace faceId={concern.faceId} name={concern.playerName} size={44} />
-          <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
-            <PlayerLink playerId={concern.playerId} name={concern.playerName} />
-            <div style={{ fontSize: 13.5, lineHeight: 1.55, fontStyle: 'italic' }}>
-              “{reply}”
-            </div>
-            <div className="row" style={{ marginTop: 2, gap: 'var(--sp-2)' }}>
-              <button className="btn btn-sm" onClick={onDone}>Close</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className="panel"
-      style={{
-        borderLeft: `3px solid ${serious ? 'var(--danger, #e05555)' : 'var(--amber, #d6a056)'}`,
-        padding: 'var(--sp-3) var(--sp-4)',
-      }}
-    >
-      <div className="row" style={{ gap: 'var(--sp-3)', alignItems: 'flex-start' }}>
-        <PlayerFace faceId={concern.faceId} name={concern.playerName} size={44} />
-        <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}>
-          <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
-            <PlayerLink playerId={concern.playerId} name={concern.playerName} />
-            <span className={`chip ${serious ? 'chip-danger' : 'chip-warn'}`} style={{ fontSize: 10 }}>
-              {concern.byGm ? 'You asked him in' : serious ? 'Serious' : 'Wants a word'}
-            </span>
-          </div>
-          <div style={{ fontSize: 13, lineHeight: 1.5 }}><Linkify text={concern.message} /></div>
-          <div className="row" style={{ gap: 'var(--sp-2)', flexWrap: 'wrap', marginTop: 2 }}>
-            {concern.options.map((o) => (
-              <button
-                key={o.id}
-                className="btn btn-sm"
-                disabled={busy}
-                onClick={() => void respond(o.id)}
-                title={o.id === 'promise' ? 'Promises go in the book — break one and he will remember.' : undefined}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -856,7 +761,7 @@ function ReadingPane(props: {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen, item.action!.tab ? { tab: item.action!.tab } : undefined) }}
+                  onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen, item.action!.tab ? { tab: item.action!.tab } : item.action!.threadId ? { threadId: item.action!.threadId } : undefined) }}
                 >
                   {item.action.label}
                 </button>
@@ -1155,7 +1060,7 @@ function PressArticlePane(props: {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen, item.action!.tab ? { tab: item.action!.tab } : undefined) }}
+                onClick={() => { if (item.numbersId) useNumbersUi.getState().open(item.numbersId); navigate(item.action!.screen, item.action!.tab ? { tab: item.action!.tab } : item.action!.threadId ? { threadId: item.action!.threadId } : undefined) }}
               >
                 {item.action.label}
               </button>

@@ -1207,6 +1207,91 @@
       "text": "{owner}: kiitos tästä illasta",
       "text2": "{gm}, olen odottanut tämän kirjeen kirjoittamista. Budjetti kasvaa seuran mukana, ja niin kasvaa työkin. Ensi keväänä Division Onesta putoaa kolme seuraa, enkä halua olla yksi niistä. Nauti ensin. {owner}",
       "src": "7611b813"
+    },
+    "fo.lower.send": {
+      "text": "{name} siirtyy: {club}",
+      "text2": "{name} ({pos}, {age}) siirtyy: {farm} – {club}. Siellä hänelle on paikka kokoonpanossa. Sopimus ei muutu ja hän on yhä pelaajasi. Voit palauttaa hänet farmille minä päivänä tahansa.",
+      "src": "18bceb77"
+    },
+    "fo.lower.up": {
+      "text": "{name} palaa: {farm}",
+      "text2": "{name} ({pos}, {age}) nousee: {club} – {farm}.",
+      "src": "42a22e75"
+    },
+    "fo.lower.short": {
+      "text": "{farm} kutsuu takaisin: {name}, {club}",
+      "text2": "{farm} kärsii terveiden pelaajien puutteesta ({need}), joten {name} nousee seurasta {club}.",
+      "src": "0c1c7d4f"
+    },
+    "fo.lower.advise.goalie": {
+      "text": "{name} ei pääse maaliin",
+      "text2": "{name} on {age} ja {farm}-joukkueen kolmonen. Kolmosmaalivahti ei pääse kokoonpanoon. {club} peluuttaisi häntä, ja saamme hänet takaisin sinä päivänä kun tarvitsemme. Minä lähettäisin hänet. Löydät sen joukkuesivulta farmin alta.",
+      "src": "d4c0c9d3"
+    },
+    "fo.lower.advise.kid": {
+      "text": "{name} katsoo pelejä lehteriltä",
+      "text2": "{name} on {age} eikä mahdu kokoonpanoon: {farm}. {club} peluuttaisi häntä joka ilta. Lähettäisin hänet alas, kunnes paikka aukeaa. Löydät sen joukkuesivulta farmin alta.",
+      "src": "f4f8c709"
+    },
+    "fo.lower.advise.up": {
+      "text": "{name} on ansainnut näytön paikan: {farm}",
+      "text2": "{name} on kuumassa vireessä seurassa {club}. Nostaisin hänet ja katsoisin, kestääkö se parempia pelaajia vastaan. Numerot ovat joukkuesivulla farmin alla.",
+      "src": "18a035cf"
+    },
+    "fo.lower.home.one": {
+      "text": "{names} on palannut: {farm}",
+      "text2": "Kausi on ohi ({league}), joten {names} on taas farmin vahvuudessa.",
+      "src": "023c68de"
+    },
+    "fo.lower.home": {
+      "text": "Pelaajasi ovat palanneet ({league}): {farm}",
+      "text2": "Kausi on ohi ({league}). {names} ovat taas farmin vahvuudessa.",
+      "src": "2ed743b4"
+    },
+    "fo.lower.switch": {
+      "text": "Uusi seuramme ({league}): {to}",
+      "text2": "Sopimus päättyi: {from}. Tästä kaudesta alkaen tasoa alemmas lähettämämme pelaajat pelaavat seurassa {to}.",
+      "src": "5534c52d"
+    },
+    "fo.lower.switch.other": {
+      "text": "{team} vaihtaa: {from} – {to}",
+      "text2": "{team} on vaihtanut yhteistyöseuraa ({league}). {to} ottaa pelaajat tästä kaudesta alkaen, ja {from} pitää toisen kumppaninsa.",
+      "src": "dd626c3d"
+    },
+    "fo.lower.advise.kid.b": {
+      "text": "{name} jää ilman jääaikaa",
+      "text2": "Kokoonpano on täynnä: {farm}. {name}, {age}, ei mahdu mukaan. Hän tarvitsee pelejä enemmän kuin harjoituksia. {club} tarjoaa paikan. Päätä joukkuesivulla farmin alla.",
+      "src": "cee1a455"
+    },
+    "fo.lower.advise.kid.c": {
+      "text": "Paikka tarjolla: {name}, {club}",
+      "text2": "{name} on {age} ja istuu sivussa ({farm}). {club} ottaisi hänet heti kokoonpanoon. Jos farmilla joku loukkaantuu, hän on päivän matkan päässä. Painike on joukkuesivulla farmin alla.",
+      "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Tervetuloa seurajohtoon: {team}",
+      "text2": "Meillä on kokoonpano ja farmi, emmekä ole pelanneet vielä yhtään ottelua. Seuraavaksi on varausarvonta, jossa liiga asettaa uuden seuran kolmanneksi. Sitten tulevat varaustilaisuus, kehitysleiri ja 1. heinäkuuta. Kaikilla muista seuroista ottamillasi pelaajilla on sopimus, joten kukaan heistä ei tarvitse kesäkuussa uutta.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Tervetuloa seurajohtoon: {team}",
+      "text2": "Meillä on kokoonpano ja farmi, emmekä ole pelanneet vielä yhtään ottelua. Tämän vuoden varaustilaisuus pidettiin ennen kuin liityimme liigaan, joten ensimmäisemme on ensi kesäkuussa. Jos jäämme pudotuspelien ulkopuolelle, liiga asettaa meidät siinä arvonnassa vähintään kolmanneksi. Sitä ennen ovat kehitysleiri, 1. heinäkuuta ja harjoitusleiri. Kaikilla muista seuroista ottamillasi pelaajilla on sopimus.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team}: ensimmäiset {count} pelaajaa on valittu",
+      "text2": "Yksi mies joka seurasta, ja kolme nimeä nousee esiin. Suojaamatta olivat {first} ({firstClub}), {second} ({secondClub}) ja {third} ({thirdClub}). {team} otti kaikki kolme.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team}: ensimmäiset {count} pelaajaa on valittu",
+      "text2": "Yksi mies joka seurasta, ja kolme nimeä nousee esiin. Suojaamatta olivat {first} ({firstClub}), {second} ({secondClub}) ja {third} ({thirdClub}). {team} otti kaikki kolme. Sivusopimukset toivat varausvuoroja: {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "Yksi kausi takana: {team} sijalla {now}/{n}",
+      "text2": "{top} oli laajennusvarauksen miehistä paras, tehopisteitä {points}. {topClub} oli jättänyt hänet suojaamatta. Yhä seurassa tai farmilla: {left}/{count}.",
+      "src": "5910b49e"
     }
   }
 }

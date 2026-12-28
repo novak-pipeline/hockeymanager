@@ -1208,6 +1208,91 @@
       "text": "{owner}: tack för i kväll",
       "text2": "{gm}, det här brevet har jag väntat på att få skriva. Budgeten växer med klubben, och det gör uppgiften också. Tre klubbar åker ur Division One nästa vår och jag vill inte vara en av dem. Njut av det först. {owner}",
       "src": "7611b813"
+    },
+    "fo.lower.send": {
+      "text": "{name} skickas till {club}",
+      "text2": "{name} ({pos}, {age}) lämnar {farm} för {club}, där det finns en plats i laget. Kontraktet är detsamma och han är fortfarande din spelare. Du kan ta tillbaka honom till farmarlaget vilken dag som helst.",
+      "src": "18bceb77"
+    },
+    "fo.lower.up": {
+      "text": "{name} tillbaka i {farm}",
+      "text2": "{name} ({pos}, {age}) kommer upp från {club} och ansluter till {farm}.",
+      "src": "42a22e75"
+    },
+    "fo.lower.short": {
+      "text": "{farm} kallar tillbaka {name} från {club}",
+      "text2": "{farm} har ont om friska spelare ({need}), så {name} är på väg upp från {club}.",
+      "src": "0c1c7d4f"
+    },
+    "fo.lower.advise.goalie": {
+      "text": "{name} får inget mål att stå i",
+      "text2": "{name} är {age} och trea i ordningen hos {farm}. Tredjemålvakter byter inte om. {club} skulle låta honom starta, och vi får tillbaka honom samma dag som vi behöver honom. Jag skulle skicka honom. Du hittar det på trupsidan, under farmarlaget.",
+      "src": "d4c0c9d3"
+    },
+    "fo.lower.advise.kid": {
+      "text": "{name} tittar på från pressläktaren",
+      "text2": "{name} är {age} och får inte plats i {farm}. {club} skulle spela honom varje kväll. Jag skulle skicka ner honom tills en plats öppnas. Du hittar det på trupsidan, under farmarlaget.",
+      "src": "f4f8c709"
+    },
+    "fo.lower.advise.up": {
+      "text": "{name} har förtjänat en chans i {farm}",
+      "text2": "{name} är het i {club}. Jag skulle kalla upp honom och se om det håller mot bättre spelare. Hans siffror finns på trupsidan, under farmarlaget.",
+      "src": "18a035cf"
+    },
+    "fo.lower.home.one": {
+      "text": "{names} är tillbaka i {farm}",
+      "text2": "Säsongen i {league} är slut, så {names} är med i farmarlagets trupp igen.",
+      "src": "023c68de"
+    },
+    "fo.lower.home": {
+      "text": "Dina spelare från {league} är tillbaka i {farm}",
+      "text2": "Säsongen i {league} är slut. {names} är med i farmarlagets trupp igen.",
+      "src": "2ed743b4"
+    },
+    "fo.lower.switch": {
+      "text": "Ny klubb för oss i {league}: {to}",
+      "text2": "Avtalet med {from} har gått ut. Från den här säsongen spelar de vi skickar ner en nivå för {to}.",
+      "src": "5534c52d"
+    },
+    "fo.lower.switch.other": {
+      "text": "{team} lämnar {from} för {to}",
+      "text2": "{team} har bytt samarbetsklubb i {league}. {to} tar emot spelarna från den här säsongen, och {from} har kvar sin andra partner.",
+      "src": "dd626c3d"
+    },
+    "fo.lower.advise.kid.b": {
+      "text": "Ingen istid för {name}",
+      "text2": "{farm} har fullt lag och {name}, {age}, är inte med. Han behöver matcher mer än träningar. {club} har en plats åt honom. Säg till på trupsidan, under farmarlaget.",
+      "src": "cee1a455"
+    },
+    "fo.lower.advise.kid.c": {
+      "text": "En plats för {name} i {club}",
+      "text2": "{name} är {age} och sitter bredvid i {farm}. {club} skulle ta in honom i laget direkt. Skadar sig någon i farmarlaget är han en dag bort. Knappen finns på trupsidan, under farmarlaget.",
+      "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Välkommen till ledningen: {team}",
+      "text2": "Vi har en trupp och ett farmarlag, och vi har aldrig spelat en match. Härnäst kommer draftlotteriet, där ligan låter en ny klubb börja trea i dragningen. Sedan draften, utvecklingslägret och 1 juli. Alla spelare du tog från de andra klubbarna har kontrakt, så ingen av dem behöver ett nytt i juni.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Välkommen till ledningen: {team}",
+      "text2": "Vi har en trupp och ett farmarlag, och vi har aldrig spelat en match. Årets draft hölls innan vi kom med, så vår första är nästa juni. Missar vi slutspelet börjar vi som sämst trea i det lotteriet. Fram till dess är det utvecklingsläger, 1 juli och träningsläger. Alla spelare du tog från de andra klubbarna har kontrakt.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team}: de första {count} spelarna är klara",
+      "text2": "En man från varje klubb, och tre namn sticker ut. {first} var tillgänglig i {firstClub}, {second} i {secondClub} och {third} i {thirdClub}. {team} tog alla tre.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team}: de första {count} spelarna är klara",
+      "text2": "En man från varje klubb, och tre namn sticker ut. {first} var tillgänglig i {firstClub}, {second} i {secondClub} och {third} i {thirdClub}. {team} tog alla tre. Sidoaffärerna gav draftval: {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "En säsong gammal: {team} på plats {now} av {n}",
+      "text2": "{top} var bäst av spelarna från expansionsdraften med {points} poäng. {topClub} hade lämnat honom oskyddad. Kvar i klubben eller farmarlaget: {left} av {count}.",
+      "src": "5910b49e"
     }
   }
 }

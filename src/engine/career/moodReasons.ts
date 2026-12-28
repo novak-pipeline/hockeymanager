@@ -40,6 +40,8 @@ export interface MoodRead {
   canTalk: boolean
   /** Why not, when there is something to talk about. */
   talkNote?: string
+  /** He is waiting on the phone: whose thread. */
+  threadId?: string
 }
 
 export interface MoodFacts {
@@ -56,7 +58,7 @@ export interface MoodFacts {
   extended: (id: string) => boolean
   /** Your open promises to him: "More ice time, due Jan 12". */
   promises: (id: string) => string[]
-  talk: (p: Player) => { can: boolean; why?: string }
+  talk: (p: Player) => { can: boolean; why?: string; threadId?: string }
 }
 
 type Entry = MoodReason & { weight: number; key: MoraleMemoryKind | 'role' | 'out' | 'losing' | 'contract' | 'feud' | 'friendDown' | 'other'; who?: Player }
@@ -184,6 +186,7 @@ export function readRoom(f: MoodFacts): Record<string, MoodRead> {
         .slice(0, 5).map((t) => ({ playerId: t.id, why: t.why })),
       canTalk: talk.can,
       ...(talk.why ? { talkNote: talk.why } : {}),
+      ...(talk.threadId ? { threadId: talk.threadId } : {}),
     }
   }
   return out

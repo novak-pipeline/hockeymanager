@@ -40,6 +40,8 @@ export interface RetireeMind {
   /** How hard home pulls, 0-1, and whether home is another country. */
   family: number
   abroad: boolean
+  /** Seasons since he stopped, when the GM rings him later. Absent: he is stopping now. */
+  yearsOut?: number
 }
 
 export type JobNo = 'done' | 'role' | 'family' | 'money' | 'treated'
@@ -49,12 +51,15 @@ export type JobAnswer = { yes: true; why: JobYes } | { yes: false; why: JobNo }
 const sigmoid = (x: number): number => 1 / (1 + Math.exp(-x))
 
 /** Does he take the job? */
-export function jobAnswer(m: RetireeMind, role: RetireeRole, roll: number): JobAnswer {
-  const wants = m.plan.roles[0] === role ? 1.3 : m.plan.roles.includes(role) ? 0.7 : 0
+export function jobAnswer(m: RetireeMind, role: RetireeRole | 'adviser', roll: number): JobAnswer {
+  // A few days a week for the club that made him: anybody can want that, and it leaves him at home most nights.
+  const light = role === 'adviser'
+  const wants = light ? 0.7 : m.plan.roles[0] === role ? 1.3 : m.plan.roles.includes(role) ? 0.7 : 0
   const against: Record<JobNo, number> = {
-    done: m.plan.track === 'out' ? 1.9 : 0,
-    role: m.plan.track !== 'out' && wants === 0 ? 1.1 : 0,
-    family: m.family * (m.abroad ? 1.3 : 0.8) + (m.age >= 41 ? 0.2 : 0),
+    // A man is surest of it on the day he stops.
+    done: m.plan.track === 'out' ? Math.max(0.5, 1.9 - 0.4 * (m.yearsOut ?? 0)) : 0,
+    role: !light && m.plan.track !== 'out' && wants === 0 ? 1.1 : 0,
+    family: m.family * (m.abroad ? 1.3 : 0.8) * (light ? 0.6 : 1) + (m.age >= 41 ? 0.2 : 0),
     money: Math.min(0.7, m.payShare * 7),
     treated: Math.max(0, -m.word * 0.6) + Math.max(0, (50 - m.morale) / 50),
   }

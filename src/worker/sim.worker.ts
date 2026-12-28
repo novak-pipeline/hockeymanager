@@ -8,9 +8,10 @@
 import type { LeagueData } from '@data/generate'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import { databaseFromLeague, loadDatabase } from '@data/leagueDatabase'
-import { applyCareerRules } from '@data/careerRules'
+import { applyCareerRules, type CareerRules } from '@data/careerRules'
 import { validateModDatabase, modCareerStartYear, type ModDatabase } from '@data/modSchema'
 import { FantasyDraft } from '@engine/league/fantasyDraft'
+import { EXPANSION_TEAM_ID, ExpansionDraft, addExpansionClub } from '@engine/league/expansion'
 import { Career, buildTeamList } from '@engine/career/career'
 import { validateSnapshot } from '@engine/career/serialize'
 import { asTeamId } from '@domain'
@@ -33,6 +34,8 @@ let pendingMod: ModDatabase | null = null
 let career: Career | null = null
 /** The fantasy draft on the table, and the league it is drafting. */
 let fantasy: { draft: FantasyDraft; data: LeagueData; teamId: string } | null = null
+/** The new club's expansion draft, and the league it joins. */
+let expansion: { draft: ExpansionDraft; data: LeagueData } | null = null
 let pendingTeamCount: number | undefined
 
 /** The league just built, made again from its seed for a summer takeover: a draft writes into it, so a second try
@@ -44,6 +47,12 @@ function freshSummerLeague(): LeagueData {
 
 /** The built-in portraits, once the renderer has sent the index; empty = no face pack installed. */
 let facePool: PoolFace[] = []
+
+/** Two divisions of sixteen leave no room for a 33rd club. */
+function withoutTiers(rules: CareerRules): CareerRules {
+  const { tiers: _tiers, ...rest } = rules
+  return rest
+}
 
 function must(): Career {
   if (!career) throw new Error('no career in progress; call startCareer first')
@@ -129,6 +138,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       pendingTeamCount = req.teamCount
       pendingMod = null
       fantasy = null
+      expansion = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
@@ -139,6 +149,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       pendingSeed = req.seed
       pendingMod = db
       fantasy = null
+      expansion = null
       career = null
       return { id: req.id, type: 'teamList', teams: buildTeamList(pendingData) }
     }
@@ -155,6 +166,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       fantasy = { draft: new FantasyDraft(data, asTeamId(req.teamId), req.settings, pendingSeed), data, teamId: req.teamId }
       if (req.resume && !fantasy.draft.resume(req.resume)) {
         fantasy = null
+      expansion = null
         throw new Error('This draft was made from another version of the player database.')
       }
       return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(true) }
@@ -164,18 +176,48 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = fantasy.draft.act(req.act)
       return { id: req.id, type: 'fantasyDraft', draft: fantasy.draft.view(), ...(res.message ? { refused: res.message } : {}) }
     }
+    case 'expansionStart': {
+      if (!pendingData) throw new Error('no league generated; call newLeague first')
+      const data = freshSummerLeague()
+      if (req.rules) applyCareerRules(data, withoutTiers(req.rules))
+      const { team } = addExpansionClub(data, req.club)
+      const club = buildTeamList(data).find((t) => t.teamId === (team.id as string))!
+      // A database's June draft has been held; the game's own league still has its draft to come.
+      expansion = { draft: new ExpansionDraft(data, team, pendingSeed, data.league.season.year + (pendingMod ? 2 : 1)), data }
+      return { id: req.id, type: 'expansionDraft', draft: expansion.draft.view(true), club }
+    }
+    case 'expansionAct': {
+      if (!expansion) throw new Error('no expansion draft is open')
+      const res = expansion.draft.act(req.act)
+      return { id: req.id, type: 'expansionDraft', draft: expansion.draft.view(), ...(res.message ? { refused: res.message } : {}) }
+    }
     case 'startCareer': {
       if (!pendingData) throw new Error('no league generated; call newLeague first')
+      if (req.expansion) {
+        if (!expansion) throw new Error('no expansion draft is open')
+        const { draft, data } = expansion
+        draft.finish()
+        expansion = null
+        career = new Career(data, pendingSeed, asTeamId(EXPANSION_TEAM_ID))
+        if (req.boardCanFire === false) career.setBoardCanFire(false)
+        if (req.ironmanId) career.setIronman(req.ironmanId)
+        career.startAtOffseason(undefined, !pendingMod)
+        career.startMentor(req.mentor === true)
+        career.handOutFaces(facePool)
+        return { id: req.id, type: 'view', view: career.view() }
+      }
       if (req.fantasy) {
         if (!fantasy || fantasy.teamId !== req.teamId) throw new Error('no fantasy draft for this club')
         const { draft, data } = fantasy
         const { freeAgents } = draft.finish()
         fantasy = null
+      expansion = null
         career = new Career(data, pendingSeed, asTeamId(req.teamId))
         if (req.boardCanFire === false) career.setBoardCanFire(false)
         if (req.ironmanId) career.setIronman(req.ironmanId)
         career.startAtOffseason({ freeAgents })
         career.startMentor(req.mentor === true)
+        career.handOutFaces(facePool)
         return { id: req.id, type: 'view', view: career.view() }
       }
       // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
@@ -534,6 +576,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       return { id: req.id, type: 'roleBoard', roleBoard: must().getRoleBoard() }
     case 'getProspectSystem':
       return { id: req.id, type: 'prospectSystem', prospectSystem: must().getProspectSystem() }
+    case 'callProspect': {
+      const r = must().callProspect(req.playerId)
+      if (!r.ok) return { id: req.id, type: 'error', message: r.message ?? '' }
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(r.threadId!) }
+    }
     case 'adviseProspect': {
       const r = must().adviseProspect(req.playerId, req.teamId)
       if (!r.ok) return { id: req.id, type: 'error', message: r.reason }
@@ -714,8 +761,25 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'getRetireeMarket':
       return { id: req.id, type: 'retireeMarket', market: must().getRetireeMarket() }
+    case 'callOldPlayer': {
+      const r = must().callOldPlayer(req.playerId)
+      if (!r.ok) throw new Error(r.message)
+      return { id: req.id, type: 'phoneThread', thread: must().getPhoneThread(r.threadId!) }
+    }
     case 'hireRetiree': {
-      const r = must().hireRetiree(req.playerId, req.role)
+      const r = req.role === 'adviser' ? must().hireAdviser(req.playerId) : must().hireRetiree(req.playerId, req.role)
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'adviserJob': {
+      const r = must().giveAdviserJob(req.kind, req.playerId)
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'adviserStay': {
+      const r = must().askAdviserToStay()
+      return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
+    }
+    case 'adviserLetGo': {
+      const r = must().letAdviserGo()
       return { id: req.id, type: 'coachHireResult', ok: r.ok, message: r.message }
     }
     case 'getLeagueStatTable':
@@ -1246,6 +1310,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().sendDown(req.playerId)
       if (!res.ok) throw new Error(res.reason)
       return res.note ? { id: req.id, type: 'ok', note: res.note } : { id: req.id, type: 'ok' }
+    }
+    case 'getLowerFarm':
+      return { id: req.id, type: 'lowerFarm', lowerFarm: must().getLowerFarmView() }
+    case 'sendLower':
+    case 'recallLower': {
+      const res = req.type === 'sendLower' ? must().sendLower(req.playerId) : must().recallLower(req.playerId)
+      if (!res.ok) throw new Error(res.reason)
+      return { id: req.id, type: 'ok', note: res.note }
     }
     case 'signEmergencyRoster': {
       const res = must().signEmergencyRoster()

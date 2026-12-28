@@ -34,6 +34,7 @@ import {
   type TeamId
 } from '@domain'
 import { alignGoalieToRating, computeComposites, overall } from '@engine/ratings/composites'
+import { lowerLeague } from '@engine/league/lowerFarm'
 import { deriveConsistency } from '@engine/league/consistency'
 import { rollPersonality } from '@engine/league/personalityRoll'
 import { Rng } from '@engine/shared/rng'
@@ -376,6 +377,12 @@ export interface ModTeam {
    * every NHL team always has one in the generated LeagueData.
    */
   affiliate?: ModAffiliate
+  /**
+   * externalId of the club one level under the farm this one works with: a team of a
+   * competition with the abbrev "ECHL". One of those clubs may serve two big clubs. Absent
+   * (or a club the mod does not have): the nearest with a place (engine/league/lowerFarm.ts).
+   */
+  lowerAffiliate?: string
   /**
    * Optional real non-player staff. When present the loader builds a TeamStaff
    * from these entries and stores it in LeagueData.staffByTeam. Missing roles
@@ -764,6 +771,7 @@ function validateTeam(raw: unknown, path: string): ModTeam {
     fail(`${path}.secondary must be a '#RRGGBB' hex color, got "${r['secondary']}"`)
 
   if (r['logoId'] !== undefined) assertString(r['logoId'], `${path}.logoId`)
+  if (r['lowerAffiliate'] !== undefined) assertString(r['lowerAffiliate'], `${path}.lowerAffiliate`)
 
   assertArray(r['players'], `${path}.players`)
   const players: ModPlayer[] = (r['players'] as unknown[]).map((p, i) =>
@@ -2105,6 +2113,17 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
     }
 
     competitions = buildCompetitions({ comps: rawComps, membership, season: startYear })
+
+    // The second affiliates the mod names (the career ties the rest by distance).
+    const lower = lowerLeague(competitions)
+    if (lower) {
+      const byExt = new Map([...teams.values()].flatMap((t) => (t.externalId ? [[t.externalId, t] as const] : [])))
+      for (const mt of mod.conferences.flatMap((c) => c.divisions.flatMap((d) => d.teams))) {
+        const club = mt.lowerAffiliate !== undefined ? byExt.get(mt.lowerAffiliate) : undefined
+        const big = byExt.get(mt.externalId)
+        if (big && club && lower.teamIds.includes(club.id)) big.lowerAffiliateId = club.id
+      }
+    }
   }
 
   // Link drafted-but-unsigned prospects to the NHL club that holds their rights,

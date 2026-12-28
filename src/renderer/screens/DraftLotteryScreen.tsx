@@ -29,6 +29,8 @@ const ordinal = (n: number): string => {
 }
 /** "the worst record", "the 4th-worst record". */
 const worst = (seed: number): string => (seed === 1 ? 'worst' : `${ordinal(seed)}-worst`)
+/** The same with its noun: "4th-worst record", or "4th-best odds" when the league gave a new club its place. */
+const claim = (seed: number, seeded?: boolean): string => (seeded ? (seed === 1 ? 'best odds' : `${ordinal(seed)}-best odds`) : `${worst(seed)} record`)
 
 /** The club that makes this pick: the one that owns it, not the one whose record earned it. */
 type Picker = Pick<LotteryClubView, 'teamId' | 'name' | 'abbr' | 'colors' | 'isUser'>
@@ -435,13 +437,13 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
             : club.pick < club.seed
             ? `${where}: ${club.name} won the ${drawName} draw, up from ${ordinal(club.seed)}${club.seed - club.pick === (data.maxJump ?? 99) && club.pick > 1 ? `, the ${data.maxJump} places a winner is allowed` : ''}.`
             : club.pick === club.seed
-              ? `${where}: ${club.name} won the ${drawName} draw and hold the pick their record gave them.`
-              : `${where}: ${club.name} won the ${drawName} draw. They had the worst record and pick ${ordinal(club.pick)}.`)
+              ? `${where}: ${club.name} won the ${drawName} draw and hold the pick ${data.seeded ? 'they started with' : 'their record gave them'}.`
+              : `${where}: ${club.name} won the ${drawName} draw. They had the ${data.seeded ? 'best odds' : 'worst record'} and pick ${ordinal(club.pick)}.`)
           await wait(2600)
         } else if (club.seed === pick) {
           setCaption(club.owner
-            ? `${where}: ${club.owner.isUser ? 'yours' : club.owner.name}, from ${club.name}. Where their record put it.`
-            : `${where}: ${club.name}. Where their record put them.`)
+            ? `${where}: ${club.owner.isUser ? 'yours' : club.owner.name}, from ${club.name}. Where ${data.seeded ? 'it started' : 'their record put it'}.`
+            : `${where}: ${club.name}. Where ${data.seeded ? 'they started' : 'their record put them'}.`)
           await wait(pick <= 3 ? 1500 : pick <= 8 ? 900 : 480)
         } else {
           setCaption(`${where}: ${club.owner ? `${club.owner.isUser ? 'yours' : club.owner.name}, from ` : ''}${club.name}, ${club.pick - club.seed === 1 ? 'down a spot' : `down ${club.pick - club.seed} spots`}. A club below them won a draw.`)
@@ -470,9 +472,10 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
     if (shownFrom <= c.pick) {
       if (c.pick === 1) return `You pick first${from}.`
       if (c.owner) return `You pick ${ordinal(c.pick)}${from}.`
-      return `You pick ${ordinal(c.pick)}${c.pick > c.seed ? `, ${c.pick - c.seed === 1 ? 'a spot' : `${c.pick - c.seed} spots`} lower than your record` : c.pick < c.seed ? `, up from ${ordinal(c.seed)}` : ''}.`
+      return `You pick ${ordinal(c.pick)}${c.pick > c.seed ? `, ${c.pick - c.seed === 1 ? 'a spot' : `${c.pick - c.seed} spots`} lower than ${data.seeded ? 'you started' : 'your record'}` : c.pick < c.seed ? `, up from ${ordinal(c.seed)}` : ''}.`
     }
     const odds = `${pct(c.oddsFirst ?? c.odds)} to pick first${c.oddsSecond !== undefined ? `, ${pct(c.oddsSecond)} to pick second` : ''}`
+    if (data.seeded) return `${c.owner ? `You own ${poss(c.name)} pick` : `You start ${ordinal(c.seed)} in the draw`}: ${odds}.`
     return c.owner ? `You own ${poss(c.name)} pick (${worst(c.seed)} record): ${odds}.` : `Your record: ${worst(c.seed)}. ${odds}.`
   }
   // The best pick he holds in the draw speaks for him; any others are marked on the board.
@@ -580,7 +583,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
                     <>
                       <span className="lottery-crest lottery-hidden">?</span>
                       <span className="lottery-name muted">{pick === shownFrom - 1 && running ? 'next' : ''}</span>
-                      <span className="lottery-note">by record: {expected?.abbr ?? ''}</span>
+                      <span className="lottery-note">{data.seeded ? 'by odds' : 'by record'}: {expected?.abbr ?? ''}</span>
                     </>
                   )}
                 </div>
@@ -593,7 +596,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
         <div className="lottery-odds">
           <div className="lottery-col-head"><span>The odds</span><span className="muted">{data.pool.length} clubs · {ballTotal} balls</span></div>
           <div className="lottery-odds-head">
-            <span style={{ flex: 1 }}>Club, worst record first</span>
+            <span style={{ flex: 1 }}>{data.seeded ? 'Club, best odds first' : 'Club, worst record first'}</span>
             <span className="lottery-odds-num lottery-balls-col">Balls</span>
             <span className="lottery-odds-num">1st</span>
             {twoDraws && <span className="lottery-odds-num">2nd</span>}
@@ -602,7 +605,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
             {data.pool.map((club, i) => {
               const placed = club.pick >= shownFrom
               return (
-                <div key={club.teamId} data-club={club.teamId} className={`lottery-odd${isMine(club) ? ' user' : ''}${placed && club.pick === 1 ? ' first' : ''}${placed && club.pick !== 1 ? ' out' : ''}`} title={`${club.name}: ${worst(club.seed)} record, ${pct(club.odds)} of each draw${club.owner ? `. ${club.owner.name} own the pick` : ''}`}>
+                <div key={club.teamId} data-club={club.teamId} className={`lottery-odd${isMine(club) ? ' user' : ''}${placed && club.pick === 1 ? ' first' : ''}${placed && club.pick !== 1 ? ' out' : ''}`} title={`${club.name}: ${claim(club.seed, data.seeded)}, ${pct(club.odds)} of each draw${club.owner ? `. ${club.owner.name} own the pick` : ''}`}>
                   <span className="lottery-odd-seed">{club.seed}</span>
                   <BallFace club={club} size={22} marked={isMine(club)} />
                   <div className="lottery-odd-name">{club.name}{club.owner && <span className="lottery-from"> to {club.owner.isUser ? 'you' : club.owner.abbr}</span>}</div>
@@ -615,7 +618,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
           </div>
           <div className="lottery-rule">
             {twoDraws
-              ? `Only clubs that missed the playoffs are in the lottery. Two balls are drawn: one for first overall, one for second. A winner moves up ${data.maxJump ?? 10} places at most, so ${canWinFirst === data.pool.length ? 'any of these clubs' : `only the ${canWinFirst} worst records`} can pick first. No club drops more than two places.`
+              ? `${data.seeded ? `${data.pool.length} clubs are in the lottery, and a new club starts no lower than third.` : 'Only clubs that missed the playoffs are in the lottery.'} Two balls are drawn: one for first overall, one for second. A winner moves up ${data.maxJump ?? 10} places at most, so ${canWinFirst === data.pool.length ? 'any of these clubs' : `only the ${data.seeded ? `top ${canWinFirst}` : `${canWinFirst} worst records`}`} can pick first. No club drops more than two places.`
               : `One ball is drawn, for the first pick. Only these ${data.pool.length} clubs can win it.`}
           </div>
           {data.topProspect && (
@@ -631,7 +634,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
       {won && (
         <div className="lottery-yours" data-testid="lottery-yours">
           <span className="lottery-yours-head">First overall is yours</span>
-          <span>{first!.owner ? `${first!.name} had the ${worst(first!.seed)} record. You own the pick.` : first!.seed === 1 ? 'The worst record held up.' : `Up from the ${worst(first!.seed)} record.`}{data.topProspect ? ` ${data.topProspect.name} is first on the public lists.` : ''}</span>
+          <span>{first!.owner ? `${first!.name} had the ${claim(first!.seed, data.seeded)}. You own the pick.` : first!.seed === 1 ? (data.seeded ? 'The best odds held up.' : 'The worst record held up.') : `Up from the ${claim(first!.seed, data.seeded)}.`}{data.topProspect ? ` ${data.topProspect.name} is first on the public lists.` : ''}</span>
         </div>
       )}
       <div className="lottery-caption" aria-live="polite" data-testid="lottery-caption">{caption}</div>
@@ -647,7 +650,7 @@ function resultLine(data: DraftLotteryView): string {
     ? `${first.owner.isUser ? 'You' : first.owner.name} pick first, with ${poss(first.name)} pick.`
     : first.seed === 1
     ? `${first.name} keep the first pick.`
-    : `${first.name} pick first, up from the ${worst(first.seed)} record.`
+    : `${first.name} pick first, up from the ${claim(first.seed, data.seeded)}.`
   if (!second || (data.draws ?? []).length < 2) return head
   if (second.owner) return `${head} ${second.owner.isUser ? 'You' : second.owner.name} pick second, with ${poss(second.name)} pick.`
   return `${head} ${second.name} pick second${second.seed > 2 ? `, up from ${ordinal(second.seed)}` : second.seed < 2 ? ', down one' : ''}.`

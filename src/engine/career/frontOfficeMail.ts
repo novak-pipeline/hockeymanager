@@ -258,7 +258,105 @@ export const FO_RESULT: Record<'win' | 'loss' | 'otl', Record<'home' | 'away', C
 }
 
 /** Every variant above, as one pool — for the translation check and the coverage table. */
+/* ── the club one level under the farm (engine/league/lowerFarm.ts) ── slots: {name} {club} {farm} {age} {pos} */
+export const FO_LOWER_SEND: ContentVariant = {
+  id: 'fo.lower.send',
+  text: `{name} sent to {club}`,
+  text2: `{name} ({pos}, {age}) leaves {farm} for {club}, where there's a spot in the lineup for him. His contract doesn't change and he's still your player. You can bring him back to the farm any day.`,
+}
+export const FO_LOWER_UP: ContentVariant = {
+  id: 'fo.lower.up',
+  text: `{name} back with {farm}`,
+  text2: `{name} ({pos}, {age}) is up from {club} and joins {farm}.`,
+}
+/** The farm ran short and took him back. slots: {need} */
+export const FO_LOWER_SHORT: ContentVariant = {
+  id: 'fo.lower.short',
+  text: `{farm} call {name} back from {club}`,
+  text2: `{farm} are short of healthy {need}, so {name} is on his way up from {club}.`,
+}
+export const FO_LOWER_ADVISE_GOALIE: ContentVariant = {
+  id: 'fo.lower.advise.goalie',
+  text: `{name} isn't getting a net`,
+  text2: `{name} is {age} and third in line with {farm}. Third goalies don't dress. {club} would give him starts, and we can have him back the day we need him. I'd send him. You'll find it on the roster page, under the farm.`,
+}
+export const FO_LOWER_ADVISE_KID: ContentVariant = {
+  id: 'fo.lower.advise.kid',
+  text: `{name} is watching from the press box`,
+  text2: `{name} is {age} and he isn't in the {farm} lineup. {club} would play him every night. I'd send him down until a spot opens. You'll find it on the roster page, under the farm.`,
+}
+export const FO_LOWER_ADVISE_KID_B: ContentVariant = {
+  id: 'fo.lower.advise.kid.b',
+  text: `No ice time for {name}`,
+  text2: `{farm} have a full lineup and {name}, {age}, isn't in it. He needs games more than he needs practices. {club} have a spot for him. Say the word on the roster page, under the farm.`,
+}
+export const FO_LOWER_ADVISE_KID_C: ContentVariant = {
+  id: 'fo.lower.advise.kid.c',
+  text: `A spot for {name} with {club}`,
+  text2: `{name} is {age} and sitting out with {farm}. {club} would put him in the lineup right away. If someone gets hurt on the farm he's a day away. The button is on the roster page, under the farm.`,
+}
+export const FO_LOWER_ADVISE_UP: ContentVariant = {
+  id: 'fo.lower.advise.up',
+  text: `{name} has earned a look with {farm}`,
+  text2: `{name} is running hot with {club}. I'd bring him up and see if it holds against better players. His numbers are on the roster page, under the farm.`,
+}
+/** That league is finished. slots: {names} {farm} {league} */
+export const FO_LOWER_HOME_ONE: ContentVariant = {
+  id: 'fo.lower.home.one',
+  text: `{names} is back with {farm}`,
+  text2: `The {league} season is over, so {names} is on the farm's roster again.`,
+}
+export const FO_LOWER_HOME: ContentVariant = {
+  id: 'fo.lower.home',
+  text: `Your {league} men are back with {farm}`,
+  text2: `The {league} season is over. {names} are on the farm's roster again.`,
+}
+/** A pairing changes hands. slots: {team} {from} {to} {league} */
+export const FO_LOWER_SWITCH: ContentVariant = {
+  id: 'fo.lower.switch',
+  text: `We have a new {league} club: {to}`,
+  text2: `The agreement with {from} has run out. From this season the men we send down a level play for {to}.`,
+}
+export const FO_LOWER_SWITCH_OTHER: ContentVariant = {
+  id: 'fo.lower.switch.other',
+  text: `{team} leave {from} for {to}`,
+  text2: `{team} have changed their {league} affiliate. {to} take their players from this season, and {from} keep their other partner.`,
+}
+
+/* ── a brand new club (engine/league/expansion.ts) ── slots: {team} */
+export const FO_WELCOME_EXPANSION: ContentVariant = {
+  id: 'fo.welcome.expansion',
+  text: `Welcome to the {team} front office`,
+  text2: `We have a roster and a farm, and we have never played a game. Next is the draft lottery, where the league starts a new club third in the draw. Then the entry draft, development camp and July 1. Everyone you drafted from the other clubs is under contract, so none of them needs a new deal this June.`,
+}
+/** The database's June draft has been held already. */
+export const FO_WELCOME_EXPANSION_LATE: ContentVariant = {
+  id: 'fo.welcome.expansion.late',
+  text: `Welcome to the {team} front office`,
+  text2: `We have a roster and a farm, and we have never played a game. This year's entry draft was held before we joined, so our first is next June. Miss the playoffs and the league starts us no lower than third in that lottery. Until then it's development camp, July 1 and training camp. Everyone you drafted from the other clubs is under contract.`,
+}
+/** slots: {team} {count} {first} {firstClub} {second} {secondClub} {third} {thirdClub}; with deals also {picks}, a list of "club (year, round)" */
+export const FO_EXPANSION_RECAP: ContentVariant = {
+  id: 'fo.expansion.recap',
+  text: `{team} name their first {count} players`,
+  text2: `One man from each club, and three names stand out. {first} was open at {firstClub}, {second} at {secondClub} and {third} at {thirdClub}, and {team} took all three.`,
+}
+export const FO_EXPANSION_RECAP_DEALS: ContentVariant = {
+  id: 'fo.expansion.recap.deals',
+  text: `{team} name their first {count} players`,
+  text2: `One man from each club, and three names stand out. {first} was open at {firstClub}, {second} at {secondClub} and {third} at {thirdClub}, and {team} took all three. The side deals brought draft picks with them: {picks}.`,
+}
+/** The first season's end. slots: {team} {now} {n} {top} {points} {topClub} {left} {count} */
+export const FO_EXPANSION_LATER: ContentVariant = {
+  id: 'fo.expansion.later',
+  text: `One season old: {team} finish number {now} of {n}`,
+  text2: `{top} led the men from the expansion draft with {points} points. {topClub} had left him open. Still with the club or its farm: {left} of the {count}.`,
+}
+
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
+  FO_WELCOME_EXPANSION, FO_WELCOME_EXPANSION_LATE, FO_EXPANSION_RECAP, FO_EXPANSION_RECAP_DEALS, FO_EXPANSION_LATER,
+  FO_LOWER_SEND, FO_LOWER_UP, FO_LOWER_SHORT, FO_LOWER_ADVISE_GOALIE, FO_LOWER_ADVISE_KID, FO_LOWER_ADVISE_KID_B, FO_LOWER_ADVISE_KID_C, FO_LOWER_ADVISE_UP, FO_LOWER_HOME, FO_LOWER_HOME_ONE,
+  FO_LOWER_SWITCH, FO_LOWER_SWITCH_OTHER,
   FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,
   TIER_LEAGUE, TIER_OPEN_ONE, TIER_OPEN_TWO, TIER_UP, TIER_TITLE, TIER_DOWN,
   TIER_EVE_DOWN, TIER_EVE_DOWN_HELP, TIER_EVE_UP, TIER_EVE_UP_HELP, TIER_NIGHT, TIER_NIGHT_LEVEL, TIER_TITLE_UP, TIER_BOARD_DOWN, TIER_BOARD_DOWN_SEEN, TIER_BOARD_UP,

@@ -73,7 +73,12 @@ export const STORIES: Story[] = [
   { id: 'praise', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 7, mine: { label: 'Tell him you liked his last game', say: L.PRAISE_ME, wait: 0, fx: (f) => (f.again ? [] : [{ k: 'morale', playerId: id(f), d: 2 }]) }, steps: { start: { say: [{ pool: (f) => (f.again ? L.PRAISE_RE_AGAIN : L.PRAISE_RE) }], options: [] } } },
   { id: 'slump', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 14, mine: { label: 'Tell him you are not worried', say: L.SLUMP_ME, wait: 0, fx: morale(2) }, steps: { start: { say: [{ pool: L.SLUMP_RE }], options: [] } } },
   { id: 'slumpPush', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 14, mine: { label: 'Tell him you need more', say: L.SLUMP_ME_PUSH, wait: 0, fx: (f) => (f.determined ? [{ k: 'form', playerId: id(f), d: 0.8 }] : [{ k: 'morale', playerId: id(f), d: -3 }]) }, steps: { start: { say: [{ pool: L.SLUMP_RE_PUSH }], options: [] } } },
-  { id: 'kept', medium: 'text', weight: 'work', lapse: 8, every: 20, everyMan: 60, steps: { start: { say: [{ pool: L.KEPT_OPEN }], options: [
+  { id: 'near', medium: 'text', weight: 'work', lapse: 5, every: 10, everyMan: 30, steps: { start: { say: [{ pool: (f) => (f.left ? L.NEAR_COUNT : L.NEAR_OPEN) }], options: [
+    { id: 'yes', tone: 'warm', say: L.NEAR_ME_YES, reply: L.NEAR_RE_YES, fx: morale(1) },
+    { id: 'wait', tone: 'straight', say: L.NEAR_ME_WAIT, reply: L.NEAR_RE_WAIT },
+    { id: 'joke', tone: 'joke', say: L.NEAR_ME_JOKE, reply: L.NEAR_RE_JOKE },
+  ] } } },
+  { id: 'kept', medium: 'text', weight: 'work', lapse: 8, every: 10, everyMan: 60, steps: { start: { say: [{ pool: (f) => (f.did ? L.KEPT_DID : L.KEPT_OPEN) }], options: [
     { id: 'you', tone: 'warm', say: L.KEPT_ME_YOU, reply: L.KEPT_RE, fx: morale(2) },
     { id: 'more', tone: 'push', say: L.KEPT_ME_MORE, reply: L.KEPT_RE, fx: (f) => [{ k: 'form', playerId: id(f), d: 0.5 }] },
   ] } } },
@@ -195,22 +200,6 @@ export const STORIES: Story[] = [
   ] } } },
 
   /* ── home ── */
-  { id: 'neph', medium: 'text', weight: 'home', lapse: 5, every: 45, everyMan: 45, steps: { start: { say: [{ pool: L.NEPH_OPEN }], options: [
-    { id: 'sign', tone: 'warm', say: L.NEPH_ME_SIGN, reply: L.NEPH_RE_SIGN, fx: (f) => [{ k: 'family', d: 8 }, { k: 'morale', playerId: id(f), d: 1 }] },
-    { id: 'school', tone: 'joke', say: L.NEPH_ME_SCHOOL, reply: L.NEPH_RE_SCHOOL, fx: () => [{ k: 'family', d: 3 }] },
-    { id: 'busy', tone: 'cold', say: L.NEPH_ME_BUSY, reply: L.NEPH_RE_BUSY, fx: () => [{ k: 'family', d: -4 }] },
-  ] } } },
-  { id: 'favGone', medium: 'text', weight: 'home', lapse: 6, every: 0, everyMan: 0, steps: { start: { say: [{ pool: L.FAVGONE_OPEN }], options: [
-    { id: 'true', tone: 'warm', say: L.FAVGONE_ME_TRUE, reply: L.FAVGONE_RE_TRUE, fx: () => [{ k: 'family', d: 6 }] },
-    { id: 'new', tone: 'joke', say: L.FAVGONE_ME_NEW, reply: L.FAVGONE_RE_NEW, when: (f) => !!f.newFav, fx: () => [{ k: 'family', d: 4 }] },
-    { id: 'biz', tone: 'cold', say: L.FAVGONE_ME_BIZ, reply: L.FAVGONE_RE_BIZ, fx: () => [{ k: 'family', d: -6 }] },
-  ] } } },
-  { id: 'mom', medium: 'text', weight: 'home', lapse: 6, every: 60, everyMan: 60, steps: { start: { say: [{ pool: L.MOM_OPEN }], options: [
-    { id: 'call', tone: 'warm', say: L.MOM_ME_CALL, reply: L.MOM_RE_CALL, wait: 1, fx: () => [{ k: 'family', d: 6 }] },
-    { id: 'come', tone: 'warm', say: L.MOM_ME_COME, reply: L.MOM_RE_COME, fx: () => [{ k: 'family', d: 9 }] },
-    { id: 'work', tone: 'cold', say: L.MOM_ME_WORK, reply: L.MOM_RE_WORK, fx: () => [{ k: 'family', d: -5 }] },
-  ] } } },
-  { id: 'home', medium: 'text', weight: 'home', lapse: 3, every: 0, everyMan: 14, mine: { label: 'Text home', say: L.HOME_ME, wait: 0, fx: () => [{ k: 'family', d: 5 }] }, steps: { start: { say: [{ pool: L.HOME_RE }], options: [] } } },
   { id: 'old', medium: 'text', weight: 'home', lapse: 8, every: 60, everyMan: 120, steps: { start: { say: [{ pool: L.OLD_OPEN }], options: [
     { id: 'come', tone: 'warm', say: L.OLD_ME_COME, reply: L.OLD_RE_COME, fx: (f) => [{ k: 'room', d: 1 }, { k: 'friendsOf', playerId: id(f), d: 2 }] },
     { id: 'joke', tone: 'joke', say: L.OLD_ME_JOKE, reply: L.OLD_RE_JOKE, fx: (f) => [{ k: 'friendsOf', playerId: id(f), d: 1 }] },

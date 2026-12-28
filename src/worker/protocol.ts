@@ -28,6 +28,7 @@ import type { BeatView } from '@engine/story/beatDesk'
 export type {
   AgmReportView,
   AhlSquadView,
+  LowerFarmView,
   LeagueTeamRow,
   LeagueTeamsView,
   AhlStandingsView,
@@ -229,6 +230,7 @@ export { RADAR_AXES } from '@engine/career/views'
 import type {
   AgmReportView,
   AhlSquadView,
+  LowerFarmView,
   AhlStandingsView,
   BoardView,
   BoxScoreView,
@@ -312,7 +314,9 @@ export type WorkerRequestBody =
       /** Custom league rules chosen for this career (src/data/careerRules.ts). Absent = the real ones. Additive. */
       rules?: import('@data/careerRules').CareerRules
       /** Take the clubs as the finished fantasy draft left them (fantasyStart first). Additive. */
-      fantasy?: boolean }
+      fantasy?: boolean
+      /** Start as the brand new club whose finished expansion draft is on the table (expansionStart first). Additive. */
+      expansion?: boolean }
   /** The clubs of the league just built, as these rules leave them (who starts in which division). Additive. */
   | { type: 'previewRules'; rules: import('@data/careerRules').CareerRules }
   /** Open a fantasy draft on the league just built: every man in one pool, the GM's club as named. Additive. */
@@ -320,6 +324,9 @@ export type WorkerRequestBody =
       /** Take up a draft that was left. Additive. */
       resume?: import('@engine/league/fantasyDraft').FantasyResume }
   | { type: 'fantasyAct'; act: import('@engine/league/fantasyDraft').FantasyAct }
+  /** Put a brand new club into the league just built and open its expansion draft. Additive. */
+  | { type: 'expansionStart'; club: import('@engine/league/expansion').ExpansionClubSpec; rules?: import('@data/careerRules').CareerRules }
+  | { type: 'expansionAct'; act: import('@engine/league/expansion').ExpansionAct }
   /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
   | { type: 'leagueDatabase'; seed: number }
   /** The open career's own league rules, or null when it plays the real ones. Additive. */
@@ -467,6 +474,8 @@ export type WorkerRequestBody =
   | { type: 'moveProspect'; playerId: string; to: 'nhl' | 'ahl' }
   /** Tell a prospect which club you would pick for next season; null takes it back. */
   | { type: 'adviseProspect'; playerId: string; teamId: string | null }
+  /** Ring a prospect who is deciding where to play: opens the call on the phone. Once a summer each. */
+  | { type: 'callProspect'; playerId: string }
   | { type: 'getRosterPlan' }
   | { type: 'setRosterPlan'; change: import('@engine/career/prospectSystem').RosterPlanChange }
   | { type: 'autoAssignSquadRoles'; overwrite?: boolean }
@@ -529,6 +538,12 @@ export type WorkerRequestBody =
   | { type: 'offerStaffJob'; candidateId: string; salary: number; years: number; replacesId?: string }
   | { type: 'getRetireeMarket' }
   | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
+  /** The club adviser: a job for him, another season, or the end of it. Answered with coachHireResult. */
+  | { type: 'adviserJob'; kind: 'kid' | 'talk' | 'word'; playerId: string }
+  | { type: 'adviserStay' }
+  | { type: 'adviserLetGo' }
+  /** Ring a retired man who played for you: opens the call on the phone. */
+  | { type: 'callOldPlayer'; playerId: string }
   | { type: 'getLeagueStatTable'; teamId?: string }
   | { type: 'getAgenda' }
   | { type: 'markForMeeting'; playerId: string; topic: string }
@@ -832,6 +847,10 @@ export type WorkerRequestBody =
   | { type: 'callUp'; playerId: string }
   /** Assign an NHL player to the user's AHL affiliate. */
   | { type: 'sendDown'; playerId: string }
+  /** The club one level under the farm: the GM's men there, and moving one there or back to the farm. */
+  | { type: 'getLowerFarm' }
+  | { type: 'sendLower'; playerId: string }
+  | { type: 'recallLower'; playerId: string }
   /** Auto-apply the coach's recommended NHL roster (call-ups + send-downs). */
   | { type: 'setCoachRoster' }
   | { type: 'signEmergencyCover' }
@@ -877,6 +896,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'teamList'; teams: TeamInfo[] }
   /** The fantasy draft as it stands; `refused` when the last act could not be done. Additive. */
   | { type: 'fantasyDraft'; draft: import('@engine/league/fantasyDraft').FantasyDraftView; refused?: import('@engine/league/fantasyDraft').FantasyRefusal }
+  /** The expansion draft as it stands; `club` with the first answer: the new club as the picker shows clubs. Additive. */
+  | { type: 'expansionDraft'; draft: import('@engine/league/expansion').ExpansionDraftView; club?: TeamInfo; refused?: import('@engine/league/expansion').ExpansionRefusal }
   | { type: 'careerRules'; rules: import('@data/careerRules').CareerRules | null }
   | { type: 'leagueDatabase'; db: import('@data/modSchema').ModDatabase }
   /** Legacy v1 view — kept while the old hub still exists. */
@@ -894,6 +915,7 @@ export type WorkerResponse = { id: number } & (
   | { type: 'mediaCircuit'; mediaCircuit: MediaCircuitView }
   | { type: 'roleBoard'; roleBoard: RoleBoardView; assigned?: number }
   /** Work queue L. Additive. */
+  | { type: 'lowerFarm'; lowerFarm: LowerFarmView }
   | { type: 'prospectSystem'; prospectSystem: import('@engine/career/prospectSystem').ProspectSystemView }
   | { type: 'rosterPlan'; rosterPlan: import('@engine/career/prospectSystem').RosterPlanView }
   | { type: 'player'; player: PlayerProfileView }

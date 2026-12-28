@@ -32,13 +32,24 @@ const shots = (l: Timed[], home: Set<string>, ours: boolean): number | null => {
   return best(s, (x) => (x.ev.type === 'shot' ? x.ev.danger : 0))
 }
 
+const feet = (p: { x: number; y: number }): number => Math.hypot((0.89 - Math.abs(p.x)) * 100, p.y * 42.5)
+/** Home passes and shots less the visitors' in the ten seconds before: a rush that builds. */
+const press = (l: Timed[], home: Set<string>, at: number): number => l.filter((x) => x.at > at - 10 && x.at < at).reduce((n, x) => {
+  const who = x.ev.type === 'pass' ? x.ev.from : x.ev.type === 'shot' || x.ev.type === 'missedShot' ? x.ev.shooter : null
+  return who === null ? n : n + (home.has(who) ? 1 : -2)
+}, 0)
+const CALM = ['goal', 'whistle', 'periodEnd', 'gameEnd', 'fight', 'penalty']
+
 const WANT: Want[] = [
+  { id: 'rush', before: 12, after: 7, find: (l, h) => { const s = l.filter((x) => x.ev.type === 'shot' && h.has(x.ev.shooter) && x.ev.danger >= 0.4 && x.at > 80 && quietFor(l, x.at - 13, x.at - 0.1, CALM) && quietFor(l, x.at, x.at + 7, ['goal', 'fight', 'periodEnd']) && press(l, h, x.at) >= 4); return best(s, (x) => press(l, h, x.at)) } },
+  { id: 'nearMiss', before: 5, after: 8, find: (l, h) => { const s = l.filter((x) => x.ev.type === 'missedShot' && x.ev.result === 'wide' && h.has(x.ev.shooter) && feet(x.ev.from) < 22 && x.at > 60 && quietFor(l, x.at - 6, x.at + 7, CALM)); return best(s, (x) => (x.ev.type === 'missedShot' ? -feet(x.ev.from) : 0)) } },
+  { id: 'slap', before: 5, after: 6, find: (l, h) => { const s = l.filter((x) => x.ev.type === 'missedShot' && x.ev.result === 'wide' && x.ev.shotType === 'slap' && h.has(x.ev.shooter) && x.at > 60 && quietFor(l, x.at - 5, x.at + 6, CALM)); return best(s, (x) => (x.ev.type === 'missedShot' ? x.ev.speedMph ?? 0 : 0)) } },
   { id: 'quiet', before: 0, after: 16, find: (l) => { for (let t = 120; t < 1100; t += 10) if (quietFor(l, t - 4, t + 17, [...LOUD, 'missedShot']) && !l.some((x) => x.ev.type === 'shot' && x.at > t - 4 && x.at < t + 17 && x.ev.danger > 0.12)) return t; return null } },
   { id: 'chance', before: 7, after: 9, find: (l, h) => shots(l, h, true) },
   { id: 'save', before: 6, after: 9, find: (l, h) => shots(l, h, false) },
   { id: 'homeGoal', before: 6, after: 19, find: (l, h) => l.find((x) => x.ev.type === 'goal' && h.has(x.ev.scorer) && x.ev.period < 3 && x.at > 60)?.at ?? null },
   { id: 'awayGoal', before: 6, after: 13, find: (l, h) => l.find((x) => x.ev.type === 'goal' && !h.has(x.ev.scorer) && x.ev.period < 4 && x.at > 60)?.at ?? null },
-  { id: 'hit', before: 5, after: 8, find: (l, h) => { const s = l.filter((x) => x.ev.type === 'hit' && h.has(x.ev.by) && (x.ev.kind === 'boards' || x.ev.kind === 'finish' || x.ev.pinned) && x.at > 60 && quietFor(l, x.at - 6, x.at + 8, ['goal', 'periodEnd', 'fight'])); const t = best(s, (x) => (x.ev.type === 'hit' ? x.ev.force ?? 0 : 0)); return t !== null && s.some((x) => x.at === t && x.ev.type === 'hit' && (x.ev.force ?? 0) >= 0.75) ? t : null } },
+  { id: 'hit', before: 5, after: 8, find: (l, h) => { const s = l.filter((x) => x.ev.type === 'hit' && h.has(x.ev.by) && (x.ev.kind === 'boards' || x.ev.kind === 'finish' || x.ev.pinned) && x.at > 60 && quietFor(l, x.at - 6, x.at + 8, ['goal', 'periodEnd', 'fight']) && quietFor(l, x.at, x.at + 5, ['whistle', 'penalty'])); const t = best(s, (x) => (x.ev.type === 'hit' ? x.ev.force ?? 0 : 0)); return t !== null && s.some((x) => x.at === t && x.ev.type === 'hit' && (x.ev.force ?? 0) >= 0.75) ? t : null } },
   { id: 'post', before: 5, after: 8, find: (l, h) => l.find((x) => x.ev.type === 'missedShot' && x.ev.result === 'post' && h.has(x.ev.shooter) && x.at > 60 && quietFor(l, x.at - 6, x.at + 7, ['goal', 'periodEnd']))?.at ?? null },
   { id: 'otWinner', before: 8, after: 24, ot: true, find: (l, h) => l.find((x) => x.ev.type === 'goal' && h.has(x.ev.scorer) && x.ev.period >= 4)?.at ?? null },
 ]

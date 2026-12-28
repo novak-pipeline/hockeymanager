@@ -1,0 +1,23 @@
+{
+  "name": "Dynasty",
+  "abbreviation": "DHM",
+  "colors": { "primary": "#17161a", "secondary": "#e6ac33" },
+  "crest": "mark.svg",
+  "uniforms": {
+    "home": {
+      "base": "#17161a",
+      "pattern": null,
+      "hem": [{ "colour": "#e6ac33", "width": 3 }, { "colour": "#17161a", "width": 2 }, { "colour": "#f4ecd8", "width": 1.5 }, { "colour": "#17161a", "width": 2 }, { "colour": "#e6ac33", "width": 3 }],
+      "hemShape": "straight",
+      "sleeve": [{ "colour": "#e6ac33", "width": 3 }, { "colour": "#17161a", "width": 2 }, { "colour": "#f4ecd8", "width": 1.5 }, { "colour": "#17161a", "width": 2 }, { "colour": "#e6ac33", "width": 3 }],
+      "shoulders": { "style": "none" },
+      "collar": { "style": "vNeck", "colour": "#e6ac33" },
+      "socks": { "base": "#17161a", "stripes": [{ "colour": "#e6ac33", "width": 4 }, { "colour": "#f4ecd8", "width": 2 }, { "colour": "#e6ac33", "width": 4 }] },
+      "numbers": { "font": "angular", "fill": "#f4ecd8", "outline": "#e6ac33" },
+      "pants": "#17161a",
+      "helmet": "#17161a",
+      "gloves": "#17161a",
+      "patch": "none"
+    }
+  }
+}

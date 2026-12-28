@@ -35,6 +35,11 @@
 .ue-part { border: 1px solid var(--mk-hair-2); border-radius: 8px; background: rgba(var(--rs-navy-rgb), 0.5); margin: 0; padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ue-part legend { font-size: 13px; font-weight: 750; padding: 0 4px; }
 .ue-part p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--mk-dim); }
+.ue-looks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.ue-look { appearance: none; display: grid; place-items: center; padding: 4px 0; border: 1px solid var(--mk-hair-2); border-radius: 6px; background: rgba(var(--rs-ice-rgb), 0.06); cursor: pointer; }
+.ue-look:hover { background: rgba(var(--rs-ice-rgb), 0.16); }
+.ue-look.on { border-color: var(--rs-frost); background: rgba(var(--rs-frost-rgb), 0.22); }
+.ue-look:focus-visible { outline: none; box-shadow: var(--rs-focus-ring); }
 .ue-row { display: flex; align-items: center; gap: 10px; min-height: 28px; font-size: 13px; }
 .ue-row > span { flex: 1; min-width: 0; color: var(--mk-dim); }
 .ue-row select.input { width: 178px; }

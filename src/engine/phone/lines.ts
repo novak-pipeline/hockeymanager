@@ -119,6 +119,30 @@ export const KEPT_OPEN = P('kept.open',
   '"{promise}". Your words. And here we are. Thank you.',
   'My dad asked if you kept your word. Told him yes. So, thanks.',
 )
+/** The same, when he can say what you did. */
+export const KEPT_DID = P('kept.did',
+  'You said "{promise}" {when}. {Did}. I don\'t forget that.',
+  '{Did}. You told me it would happen, and it did. Thank you.',
+  '"{promise}". Your words {when}. {Did}. We\'re good, you and me.',
+  '{Did}. I had my doubts {when}, I\'ll admit it. Thanks.',
+)
+/** Its day is close. */
+export const NEAR_OPEN = P('near.open',
+  'Hey. You said "{promise}". Just checking the calendar on my side.',
+  '{By} is close. I\'m not nagging. OK, I\'m nagging a little.',
+  'You remember "{promise}", right? {By}.',
+)
+export const NEAR_COUNT = P('near.count',
+  '{Left} {games} to go, and {by} is close. I\'m counting. You too?',
+  'You said "{promise}". There\'s {left} {games} left on that.',
+  '{By} is coming up. I\'m still {left} {games} short of what you told me.',
+)
+export const NEAR_ME_YES = P('near.me.yes', 'I haven\'t forgotten. You\'ll have it.', 'It\'s on my desk. You\'ll get what I said.', 'I said it, so it happens.')
+export const NEAR_ME_WAIT = P('near.me.wait', 'It\'s tight. I\'m working on it.', 'I can\'t tell you more today. The day hasn\'t come yet.', 'There are still a few days in it. Let me use them.')
+export const NEAR_ME_JOKE = P('near.me.joke', 'Who is this?', 'I was hoping you\'d lost your calendar.', 'You\'re worse than my dentist.')
+export const NEAR_RE_YES = P('near.re.yes', 'Good. That\'s all I wanted.', 'OK. See you out there.', 'Thanks. I\'ll be ready.')
+export const NEAR_RE_WAIT = P('near.re.wait', 'OK. I\'ll be watching the board.', 'Right. I\'ll wait for the day, then.', 'Fair. But I am counting.')
+export const NEAR_RE_JOKE = P('near.re.joke', 'Ha. Very good. {By}.', 'Funny. I still know the date.', 'I knew you\'d say something like that. {By}, boss.')
 export const KEPT_ME_YOU = P('kept.me.you', 'You earned it. I only opened the door.', 'That was all you.', 'You did the hard part.')
 export const KEPT_ME_MORE = P('kept.me.more', 'Good. Now I want more.', 'My half is done. Now show me yours.', 'Then we\'re even. Go win me some games.')
 export const KEPT_RE = P('kept.re', 'Will do.', 'You\'ll get it.', 'Ok boss. See you at the rink.', 'Deal.')
@@ -289,6 +313,14 @@ export const KID_OPEN = P('kid.open',
   'Cold rink, bad coffee, good player. {name}, {club}. {Reason}',
   'You want to hear when I like one. {name}, {club}. {Reason}',
   '{name}. I\'d go back tomorrow to see him again. {Reason}',
+  'Have you heard of {name}? {Pos}, {club}. {Reason}',
+  'Quiet rink tonight. One of them could play. {name}, {club}. {Reason}',
+  '{name}, {age}, {club}. I like him more than I thought I would. {Reason}',
+  'I stayed at the rink to the last whistle for {name}, {club}. {Reason}',
+  'Put {name} in your notebook. {Reason} {Pos}, {club}.',
+  'There is a {pos} at {club} I want you to know about. {name}. {Reason}',
+  'I went to {club} for somebody else and wrote down {name}. {Reason}',
+  '{Reason} That\'s {name}, {pos}, {club}.',
 )
 export const KID_ASK = P('kid.ask', 'Who should I know about?', 'Who do you like that nobody else talks about?', 'Give me one name.')
 export const KID_RE_FULL = P('kid.re.full', 'Your list is full. Take somebody off it and he goes on.', 'No room on the list. Drop a name and tell me.', 'I would, but the list is full. Who comes off?')
@@ -359,40 +391,6 @@ export const DOWN_RE_NEXT = P('down.re.next', 'I\'ll say exactly that in the roo
 export const DOWN_RE_MARKET = P('down.re.market', 'On it. The trade desk is open on my side.', 'I\'ll have names tomorrow. They won\'t be cheap.', 'Ok. Everybody knows we\'re short, so expect prices.')
 export const DOWN_RE_HIM = P('down.re.him', 'I\'m with him now. He says thanks.', 'Good. I\'ll go by after practice.', 'He\'ll like that. So will the others.')
 
-/* ═════════════ home ═════════════ */
-
-export const NEPH_OPEN = P('neph.open',
-  'did you see {last}?? {Line}!!',
-  '{last} is the best player on your team. {Line}. I\'m just saying',
-  'I told everyone at school {last} would do that. {Line}!!!',
-  'can you tell {last} my name. he had {line}',
-)
-export const NEPH_ME_SIGN = P('neph.me.sign', 'He\'s signing a stick for you as we speak.', 'I told him about you. There is a puck in the mail.', 'Come to a game. I\'ll show you his stall.')
-export const NEPH_ME_SCHOOL = P('neph.me.school', 'I saw it! Now do your homework.', 'Yes. Bed. It\'s late.', 'He practises every day. Do you?')
-export const NEPH_ME_BUSY = P('neph.me.busy', 'At work, talk later.', 'Busy. Say hi to your mom.', 'Yes. Good game.')
-export const NEPH_RE_SIGN = P('neph.re.sign', 'WHAT', 'you\'re the best ever', 'no way no way no way', 'I\'m never washing it')
-export const NEPH_RE_SCHOOL = P('neph.re.school', 'boring', 'ok fine', 'you sound like mom')
-export const NEPH_RE_BUSY = P('neph.re.busy', 'ok', 'k', 'you\'re always busy')
-export const FAVGONE_OPEN = P('favgone.open', 'you traded {last}', 'why did you trade {last}. he was MY player', 'mom said it\'s your job but why {last}', 'I have his sweater. what do I do with it now')
-export const FAVGONE_ME_TRUE = P('favgone.me.true', 'I know. I\'m sorry. We needed something else, and I had to choose.', 'It was hard for me too. Sometimes a trade helps the team and still hurts.', 'You can keep liking him. I still do.')
-export const FAVGONE_ME_NEW = P('favgone.me.new', 'Wait until you see {newFav}. I\'ll get you his sweater.', 'Give {newFav} a chance. Trust me.', 'I think {newFav} is your next one.')
-export const FAVGONE_ME_BIZ = P('favgone.me.biz', 'That\'s hockey, buddy.', 'It\'s a business.', 'You\'ll understand when you\'re older.')
-export const FAVGONE_RE_TRUE = P('favgone.re.true', 'ok. can I still wear it', 'ok. thank you for telling me', 'I hope he scores but not against us')
-export const FAVGONE_RE_NEW = P('favgone.re.new', '{newFav} is ok I guess', 'can he sign it', 'fine. but if you trade him too I\'m done')
-export const FAVGONE_RE_BIZ = P('favgone.re.biz', 'I hate business', 'ok', 'mom says you should call')
-export const MOM_OPEN = P('mom.open',
-  ['I put a plate aside for you at Christmas. In case.', { when: 'xmas' }], ['Are you coming for Christmas or is there a game again?', { when: 'xmas' }], ['Your father already asked what time you\'re here on the 25th.', { when: 'xmas' }],
-  ['I watched the last game. You looked tired on television.', { when: 'any', playing: true }], ['Your father says the power play is too slow. I said I would pass it on.', { when: 'any', playing: true }], ['I had the game on until the end. It was so late. When do you sleep?', { when: 'any', playing: true }], ['You haven\'t called in a while. I\'m not saying anything.', { when: 'any' }], ['The neighbour asked about the team again. I said I only know what\'s in the news.', { when: 'any' }], ['Do you eat? Real food?', { when: 'any' }],
-)
-export const MOM_ME_CALL = P('mom.me.call', 'Calling you now, mom.', 'Tonight at eight. I promise.', 'You\'re right. Pick up, I\'m dialing.')
-export const MOM_ME_COME = P('mom.me.come', 'I\'ll come by. Keep the plate warm.', 'I\'ll be there. Even if it\'s late.', 'Sunday. I bring dessert.')
-export const MOM_ME_WORK = P('mom.me.work', 'Crazy week. Soon.', 'Work, mom. I\'ll call.', 'Let me get through this week. Ok?')
-export const MOM_RE_CALL = P('mom.re.call', 'That was nice. Eat something green tonight.', 'Good. Now I can sleep.', 'You sounded better at the end than at the start.')
-export const MOM_RE_COME = P('mom.re.come', 'I\'ll make the thing you like.', 'Then I need to go shopping.', 'Good. Your father pretends he doesn\'t care.')
-export const MOM_RE_WORK = P('mom.re.work', 'I know. It\'s always a crazy week.', 'Alright. I\'m here.', 'Ok. Eat something.')
-export const HOME_ME = P('home.me', 'Hi mom. Just checking in.', 'How\'s everybody at home?', 'I have ten minutes. How are you?')
-export const HOME_RE = P('home.re', 'All good here. You didn\'t have to call. I\'m glad you did.', 'Your nephew talks about nothing but your team.', 'Fine, fine. Your father says fix the power play.', 'We\'re well. I watch every game, you know. Even the late ones.')
-
 /* ═════════════ the old friend ═════════════ */
 
 export const OLD_OPEN = P('old.open',
@@ -441,7 +439,6 @@ export const OVER_SKID = P('over.skid', 'We won one. I\'ll sleep tonight. Forget
 export const OVER_OWNLOSS = P('over.ownloss', 'A win. Good. You do not have to answer that.', 'That is better. I take back half of what I wrote.', 'We won. My wife says I can talk to people again.')
 export const OVER_OWNWIN = P('over.ownwin', 'Well. It was nice while it lasted.', 'All streaks end. I was hoping for one more week.', 'Back to losing sleep. It was a good run.')
 export const OVER_KID = P('over.kid', '{last} is drafted now. You can forget my question.', 'Too late on {last}. He heard his name at the draft.', 'The draft answered it for you. {last} is taken.')
-export const OVER_XMAS = P('over.xmas', 'Christmas was nice. Your plate is in the freezer.', 'We kept a chair for you. Next year then.', 'It\'s over now. Your father ate your dessert.')
 export const OVER_DLC = P('over.dlc', 'Deadline is gone. I coach the men I have. It\'s fine.', 'So that\'s our team. Good. Now I know who to yell at.', 'Trades are closed. I\'ll make it work.')
 
 /* ═════════════ deadline week ═════════════ */

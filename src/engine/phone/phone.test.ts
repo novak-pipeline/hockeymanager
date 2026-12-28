@@ -21,7 +21,7 @@ function world(today: string, over: Partial<PhoneWorld> = {}): PhoneWorld {
     today, playing: true, trading: true, club: { nick: 'Kings', city: 'Harbor', games: 20, place: '5th in the conference' },
     names: { coach: 'Rolf Haas', agm: 'Pia Lind', captain: 'Emil Stroud1' }, men: [man('1'), man('2', { voice: 'loud' }), man('3', { voice: 'dry', goalie: true, pos: 'goalie' })],
     run: null, next: [], gms: [{ teamId: 't9', name: 'Otto Brandt', club: 'Lakeside Owls', city: 'Lakeside', persona: 'shark', rel: 55, tight: true }],
-    board: { mood: 'mid', mandate: 'the playoffs' }, roomMorale: 60, kept: [], scouts: [{ id: 's1', name: 'Ada Berg' }],
+    board: { mood: 'mid', mandate: 'the playoffs' }, roomMorale: 60, kept: [], near: [], scouts: [{ id: 's1', name: 'Ada Berg' }],
     feeler: () => ({ teamId: 't9', playerId: '1', need: 'a top-six winger' }),
     freeAgent: () => ({ id: 'fa1', name: 'Kurt Dalby', age: 33, pos: 'centre', agent: 'Dale Pruitt', ask: '$1.2 million', years: 'one year', why: 'need' as const }),
     own: () => false, kidIs: () => 'open',
@@ -37,7 +37,7 @@ const base: PhoneFacts = {
   playerId: '1', name: 'Emil Stroud', last: 'Stroud', age: 26, pos: 'winger', agent: 'Dale Pruitt', games: 200, injury: 'upper body thing', left: 'about two weeks', opp: 'Lakeside Owls',
   line: 'two goals and an assist', dry: 'six games without a point', teamId: 't9', gmName: 'Otto Brandt', club: 'Lakeside Owls', city: 'Lakeside', ask: '$4 million', years: 'three years', need: 'a top-six winger',
   mover: 'Igor Vane', until: 'Nov 14', said: 'Good luck over there', whenBare: 'November', day: 'tomorrow', promise: 'a bigger role and more ice time', stat: '12 points in 20 games', streak: 'five', place: '5th in the conference',
-  reason: 'The feet are quick.', doubt: "He isn't big.", mandate: 'the playoffs', lowName: 'Vane', newFav: 'Lind', days: 40, capt: 'Holm', us: 6, them: 2, less: 4, load: 'four games in seven nights', min: 23, hurtLast: 'Vane', bodies: 'six healthy defencemen', newClub: 'Lakeside Owls', money: '$3 million', ours: 'Holm', ourStat: '20 points in 30 games', theirs: 'Vane', theirStat: '18 points in 31 games',
+  reason: 'The feet are quick.', doubt: "He isn't big.", mandate: 'the playoffs', lowName: 'Vane', newFav: 'Lind', days: 40, capt: 'Holm', us: 6, them: 2, less: 4, load: 'four games in seven nights', min: 23, hurtLast: 'Vane', bodies: 'six healthy defencemen', newClub: 'Lakeside Owls', money: '$3 million', did: 'I\'m playing more', by: 'Nov 14', ref: 'p1', ours: 'Holm', ourStat: '20 points in 30 games', theirs: 'Vane', theirStat: '18 points in 31 games',
 }
 
 describe('phone lines', () => {
@@ -77,7 +77,7 @@ describe('phone lines', () => {
 
 describe('phone talks', () => {
   /** Answers that are meant to leave things as they are. */
-  const NEUTRAL = new Set(['ask.wait', 'tired.yours', 'room.thanks', 'kid.pass', 'kidAsk.pass', 'old.short', 'dlGm.quiet', 'dlCoach.cost'])
+  const NEUTRAL = new Set(['ask.wait', 'tired.yours', 'room.thanks', 'kid.pass', 'kidAsk.pass', 'old.short', 'dlGm.quiet', 'dlCoach.cost', 'near.wait', 'near.joke'])
   it('every answer does something, leads on, or is a listed way to leave it', () => {
     for (const s of STORIES) for (const step of Object.values(s.steps)) for (const o of step.options as StoryOption[]) {
       const does = (o.fx?.({ ...base, tight: false }) ?? []).length > 0 || !!o.next || !!o.link
@@ -138,6 +138,30 @@ describe('phone talks', () => {
     expect(face.f.said).toBe(said.replace(/\.$/, ''))
     expect(face.f.day).toBe('tomorrow'); expect(face.f.when).toBe('in October')
   })
+  it('quotes a kept promise once, whatever marks it was filed with', () => {
+    const kept = ['"You\'re in my plans. That\'s from me."', '“You dress tomorrow.”', 'Promised at the table: A top-six role'].map((text, i) => ({ id: `pp${i}`, playerId: '1', text, on: START }))
+    const said = reasons(emptyPhone(), world(addDays(START, 9), { kept })).filter((c) => c.story === 'kept').map((c) => c.f.promise)
+    expect(said).toEqual(["You're in my plans. That's from me", 'You dress tomorrow', 'A top-six role'])
+    for (const promise of said) {
+      const st = emptyPhone()
+      receive(st, host(START), 'kept', 'player:1', { ...base, promise, when: 'in November' })
+      const text = st.threads.flatMap((t) => t.msgs).map((m) => m.text).join(' ')
+      expect(text).toContain(promise); expect(text).not.toMatch(/["“”]{2}|\."\./)
+    }
+  })
+  it('a scout does not open two messages close together with the same words', () => {
+    // As many scouts as lines: the shared ledger comes round in step with each of them.
+    const n = PHONE_LINES.filter((v) => v.id.startsWith('ph.kid.open.')).length
+    expect(n).toBeGreaterThanOrEqual(12)
+    const st = emptyPhone(); const opens = new Map<string, string[]>()
+    for (let i = 0; i < n * 20; i++) {
+      const who = `scout:s${i % n}`; settle(st, host(addDays(START, i * 9)))
+      receive(st, host(addDays(START, i * 9)), 'kid', who, { ...base, name: `Kid${i} Ahl` })
+      const id = st.threads.find((t) => t.id === who)!.used!.filter((u) => u.startsWith('ph.kid.open')).at(-1)!
+      opens.set(who, [...(opens.get(who) ?? []), id])
+    }
+    for (const said of opens.values()) for (let i = 1; i < said.length; i++) expect(said.slice(Math.max(0, i - 6), i)).not.toContain(said[i])
+  })
   it('offers a topic only for a reason, and not while he owes you an answer', () => {
     const st = emptyPhone()
     expect(topicsFor(st, world(START), 'player:1')).toEqual([])
@@ -161,6 +185,7 @@ describe('phone talks', () => {
     ['hurt: traded', 'hurt', {}, { men: [hurtMan] }, { men: [] }, false],
     ['askHurt: he plays again', 'askHurt', {}, { men: [hurtMan] }, {}, true],
     ['kept: traded or sent down', 'kept', {}, {}, { men: [] }, false],
+    ['near: settled, one way or the other', 'near', { ref: 'p1' }, { near: [{ id: 'p1', playerId: 'p1', text: 'x', by: 'Nov 14', in: 3 }] }, { near: [] }, false],
     ['bye: he is back', 'bye', {}, { whereIs: () => away }, { own: () => true }, false],
     ['face: the game is played', 'face', { gameOn: START }, { today: START }, {}, false],
     ['ask: he signed', 'ask', {}, {}, { men: [man('1', { signed: true })] }, true],
@@ -189,9 +214,6 @@ describe('phone talks', () => {
     ['poCapt: another game', 'poCapt', { us: 2, them: 1, lead: 'up' }, { series: live }, { series: { ...live, us: 3 } }, false],
     ['poOwn: the next series is on', 'poOwn', { cup: false }, { series: { ...live, state: 'won' } }, { series: { ...live, id: 's2', opp: 'Norra', us: 1, them: 0 } }, false],
     ['down: he is back', 'down', { coach: 'Rolf Haas', agm: 'Pia Lind' }, { men: [hurtMan] }, {}, false],
-    ['neph: his favourite left', 'neph', {}, {}, { men: [] }, false],
-    ['favGone: he came back', 'favGone', {}, {}, { own: () => true }, false],
-    ['mom: Christmas is over', 'mom', { when: 'xmas' }, { today: '2030-12-20' }, { today: '2030-12-27' }, true],
     ['old: he is playing again', 'old', {}, { whereIs: () => ({ ...away, retired: true }) }, { whereIs: () => away }, false],
   ]
   it.each(CASES)('a question dies with its reason. %s', (_name, story, f, before, after, word) => {
@@ -214,10 +236,15 @@ describe('phone talks', () => {
     expect((st.threads.find((t) => t.id === 'x:1')?.msgs.filter((m) => !m.call).length ?? 0) > n).toBe(word)
     expect(log, 'and it costs nothing').toEqual([])
   })
+  it('an older save loses the thread with your mother', () => {
+    const talk = { id: 'm', story: 'mom', threadId: 'family:mom' }, st = hydratePhone({ threads: [{ id: 'family:mom', msgs: [], read: 0 }, { id: 'coach', msgs: [], read: 0 }], talks: [talk] } as never)
+    expect(st.threads.map((t) => t.id)).toEqual(['coach'])
+    expect(st.talks).toEqual([])
+  })
   it('an answer already sent still gets its reply', () => {
     const st = { ...emptyPhone(), lastTick: START }
-    const t = receive(st, host(START), 'mom', 'family:mom', { when: 'xmas' })!
-    answer(st, host(START), t.id, 'call')
+    const t = receive(st, host(START), 'old', 'player:1', {})!
+    answer(st, host(START), t.id, 'joke')
     phoneDay(st, host('2030-12-28'), () => world('2030-12-28'))
     expect(st.threads[0]!.msgs.length).toBe(3)
   })

@@ -364,6 +364,9 @@ const FALLBACKS = ['fbStar', 'fbChevron', 'fbPeak', 'fbWaves']
 
 /** Glyph key for a motif ('' motif → a fallback picked by `seed`). Exported for tests. */
 export function emblemKey(motif: string, seed: string): string {
+  // "emblem <key>": the glyph itself (a club made by the player, which picks from the drawings)
+  const own = /^emblem (\w+)$/.exec(motif)?.[1]
+  if (own && Object.hasOwn(GLYPHS, own)) return own
   const m = motif.toLowerCase()
   for (const [re, key] of FARM_KEYWORDS) if (re.test(m)) return key
   for (const [re, key] of KEYWORDS) if (re.test(m)) return key

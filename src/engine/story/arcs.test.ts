@@ -422,6 +422,42 @@ describe('coldSpell detector', () => {
   })
 })
 
+describe('a night off', () => {
+  const night = (state: ReturnType<typeof createInitialArcsState>, day: number, line: Parameters<typeof playerLine>[2] | null) =>
+    tickArcs({ state, rng: makeRng(), inputs: quietInputs({ day, playerLines: line ? [playerLine('p1', 't1', { isForward: true, ...line })] : [playerLine('p2', 't2', {})], expectedPoints: () => 0.8 }) }).newsSeeds
+  const last = (state: ReturnType<typeof createInitialArcsState>) => state.arcs[0]!.beats.at(-1)!.summary
+
+  it('does not lengthen a drought, and the story says what the box scores say', () => {
+    const state = createInitialArcsState()
+    night(state, 10, { scorelessStreak: 6 })
+    for (const day of [11, 12, 13]) night(state, day, null)
+    night(state, 14, { scorelessStreak: 7 })
+    expect(last(state)).toBe('7 games in a row without a point')
+    night(state, 15, null)
+    night(state, 16, { points: 1, scorelessStreak: 0 })
+    expect(state.arcs[0]!.resolution).toBe('Ended 7-game drought with a point')
+  })
+
+  it('does not end a point streak', () => {
+    const state = createInitialArcsState()
+    night(state, 10, { points: 1, consecutivePointGames: 6 })
+    expect(night(state, 11, null).filter((s) => s.playerId === 'p1')).toEqual([])
+    expect(state.arcs[0]!.status).not.toBe('resolved')
+    night(state, 12, { points: 1, consecutivePointGames: 7 })
+    expect(last(state)).toBe('7th straight game with a point')
+    night(state, 13, { points: 0 })
+    expect(state.arcs[0]!.resolution).toBe('Streak ends at 7 games')
+  })
+
+  it('puts a drought from an old save, counted in days, right at his next game', () => {
+    const state = createInitialArcsState()
+    night(state, 10, { scorelessStreak: 14 })
+    state.arcs[0]!.beats.push({ day: 11, year: 1, summary: '17 games in a row without a point' })
+    night(state, 12, { scorelessStreak: 15 })
+    expect(last(state)).toBe('15 games in a row without a point')
+  })
+})
+
 /* ─────────────────────────── breakout / bust ─────────────────────────── */
 
 describe('breakoutSeason detector', () => {

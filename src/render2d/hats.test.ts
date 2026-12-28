@@ -16,7 +16,7 @@ const draw = (t: number): GameStream[number] => ({ type: 'faceoff', t, period: 1
 // a watched game with a hat trick in the third
 const data = generateLeague({ seed: 7 })
 const [H, A] = [data.teams.get(data.league.teams[3]!)!, data.teams.get(data.league.teams[7]!)!]
-const { stream } = agentSimGame(H, A, (id: PlayerId): Player => data.players.get(id)!, { seed: 303 })
+const { stream } = agentSimGame(H, A, (id: PlayerId): Player => data.players.get(id)!, { seed: 314 })
 const homeIds = new Set(H.roster.map(String))
 const tl = new MatchTimeline(stream, (id) => homeIds.has(id as string))
 const men = (t: number): Array<{ x: number; z: number }> => {
