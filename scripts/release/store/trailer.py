@@ -21,9 +21,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from capsules import FONT  # noqa: E402
-from logo import BONE, HOT, INK, logo  # noqa: E402
+from scene import card  # noqa: E402
 
 W, H, FPS = 1920, 1080, 60
+NIGHT, ICE, AMBER = (10, 15, 24), (233, 242, 248), (255, 182, 72)      # the app's own colours
 draft = "--draft" in sys.argv
 cutfile, song, out, *dirs = [a for a in sys.argv[1:] if a != "--draft"]
 cut = json.load(open(cutfile, encoding="utf-8"))
@@ -40,18 +41,18 @@ def ease(t):
 
 
 def caption(text):
-    """One style for all: bone letters on a black slab at the lower left, a raspberry edge."""
+    """One style for all: ice-white letters on night blue at the lower left, a thin amber edge."""
     f = ImageFont.truetype(FONT, 84)
     w = round(f.getlength(text))
-    im = Image.new("RGBA", (w + 14 + 44 + 48, 128), INK + (255,))
+    im = Image.new("RGBA", (w + 14 + 44 + 48, 128), NIGHT + (255,))
     d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, 13, 128], fill=HOT + (255,))
-    d.text((58, 65), text, font=f, fill=BONE + (255,), anchor="lm")
+    d.rectangle([0, 0, 7, 128], fill=AMBER + (255,))
+    d.text((58, 65), text, font=f, fill=ICE + (255,), anchor="lm")
     return np.asarray(im).astype(np.float32)
 
 
 def put_caption(f, layer, i):
-    """It comes out from its raspberry edge in a fifth of a second and leaves with the cut."""
+    """It comes out from its amber edge in a fifth of a second and leaves with the cut."""
     w = round(14 + (layer.shape[1] - 14) * ease(i / 13))
     x, y = 96, H - 96 - layer.shape[0]
     part, a = layer[:, :w, :3], layer[:, :w, 3:] / 255
@@ -61,21 +62,25 @@ def put_caption(f, layer, i):
 
 
 def title(n, end):
-    """The name lands from slightly too big on the beat, then drifts a hair closer. The last one stands still and ends on it."""
-    big = np.asarray(logo(1760, True)).astype(np.float32)
-    big[..., :3] *= big[..., 3:] / 255
+    """The lamps come on with the beat: the card starts bright and a little close, settles, then drifts in slowly. The last one stands still and ends on it."""
+    global still
+    if still is None:
+        still = np.asarray(card(round(W * 1.25), round(H * 1.25)))
     for i in range(n):
-        z = (1.0 if end else .92) * (1 + .22 * (1 - ease(i / 9)) + .02 * ease(i / max(1, n - (60 if end else 1))))
-        s = z * 1500 / big.shape[1]
-        m = np.float32([[s, 0, W / 2 - s * big.shape[1] / 2], [0, s, H / 2 - s * big.shape[0] / 2]])
-        l = cv2.warpAffine(big, m, (W, H), flags=cv2.INTER_AREA if s < .7 else cv2.INTER_LINEAR)
-        yield (np.float32(INK) * (1 - l[..., 3:] / 255) + l[..., :3]).clip(0, 255).astype(np.uint8)
+        z = 1 + .10 * (1 - ease(i / 12)) + .03 * ease(i / max(1, n - (60 if end else 1)))
+        s = z * W / still.shape[1]
+        f = cv2.warpAffine(still, np.float32([[s, 0, W / 2 - s * still.shape[1] / 2], [0, s, H / 2 - s * still.shape[0] / 2]]), (W, H), flags=cv2.INTER_AREA if s < .85 else cv2.INTER_LINEAR)
+        flash = 1 + 1.1 * (1 - ease(i / 14))
+        yield f if flash < 1.004 else np.clip(f * flash, 0, 255).astype(np.uint8)
+
+
+still = None
 
 
 def slate(s, n):
     im = Image.new("RGB", (W, H), (46, 48, 56))
     d = ImageDraw.Draw(im)
-    d.text((W / 2, 420), s["name"].upper(), font=ImageFont.truetype(FONT, 150), fill=BONE, anchor="mm")
+    d.text((W / 2, 420), s["name"].upper(), font=ImageFont.truetype(FONT, 150), fill=ICE, anchor="mm")
     words, lines = s.get("see", "").split(), [""]
     for w in words:
         lines = lines[:-1] + [lines[-1] + " " + w] if len(lines[-1]) < 60 else lines + [w]
@@ -148,7 +153,7 @@ for s, a, b in zip(cut["shots"], starts, ends):
         enc.stdin.write(np.ascontiguousarray(f).tobytes())
 enc.stdin.close()
 assert enc.wait() == 0
-sheet = Image.new("RGB", (8 * 324, 184 * -(-len(tiles) // 8)), INK)
+sheet = Image.new("RGB", (8 * 324, 184 * -(-len(tiles) // 8)), NIGHT)
 for i, im in enumerate(tiles):
     sheet.paste(im, (i % 8 * 324, i // 8 * 184))
 sheet.save(base + "-sheet.jpg", quality=88)

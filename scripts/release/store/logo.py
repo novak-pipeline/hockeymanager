@@ -1,17 +1,13 @@
-"""The game's name as a logo, drawn here letter by letter (no font in it): python scripts/release/store/logo.py <out.png> [ink|bone]
+"""The game's name, drawn here letter by letter (no font in it), as masks: scene.py lights them.
 
-DYNASTY swells at the middle like a banner on a wire, the hole in the A is a retired number's banner, and one skate has cut through the word. HOCKEY MANAGER stands on a bar
-below, as wide as the word. logo(width, dark) gives it to other scripts: dark=True for a dark ground (bone letters), False for a bright one (black letters).
+DYNASTY swells at the middle like a banner on a wire, the hole in the A is a retired number's banner, and one skate has cut through the word.
 """
 import math
-import sys
 
 import cairo
 import cv2
 import numpy as np
-from PIL import Image, ImageFilter
 
-INK, BONE, GOLD, HOT = (14, 13, 17), (250, 244, 230), (247, 186, 66), (238, 16, 104)
 # every letter on a field 100 high: outlines first, then holes
 G = {
     "D": ([[(0, 0), (44, 0), (62, 18), (62, 82), (44, 100), (0, 100)]], [[(22, 21), (35, 21), (40, 26), (40, 74), (35, 79), (22, 79)]]),
@@ -74,40 +70,3 @@ def dynasty(width, swell):
     out = np.where(Y > line, low, out)
     gap = H * (.006 + .016 * X / w)
     return out * np.clip(np.abs(Y - line) - gap, 0, 1)
-
-
-def flat(mask, rgb):
-    a = np.empty(mask.shape + (4,), np.uint8)
-    a[..., :3], a[..., 3] = rgb, np.clip(mask * 255, 0, 255)
-    return Image.fromarray(a)
-
-
-def logo(width, dark=True, swell=.2, bar=HOT):
-    W = 2400
-    big = dynasty(W, swell)
-    small = word("HOCKEY MANAGER", 1000, 13, 40)
-    bh, pad = 300, 58
-    sw = W - 2 * 90
-    small = cv2.resize(small, (sw, bh - 2 * pad), interpolation=cv2.INTER_AREA)
-    m = 60
-    H = big.shape[0] + 40 + bh
-    im = Image.new("RGBA", (W + 2 * m, H + 2 * m))
-    solid = Image.new("L", im.size)
-    solid.paste(Image.fromarray((big * 255).astype(np.uint8)), (m, m))
-    slab = Image.new("L", im.size)
-    pts = np.array([[m + 16, m + big.shape[0] + 40], [m + W, m + big.shape[0] + 40], [m + W - 16, m + H], [m, m + H]], np.int32)
-    a = np.zeros((im.height, im.width), np.uint8)
-    cv2.fillPoly(a, [pts], 255, lineType=cv2.LINE_AA)
-    slab = Image.fromarray(a)
-    whole = Image.fromarray(np.maximum(np.asarray(solid), a))
-    # a hard edge round all of it, so it sits on any picture
-    edge = whole.filter(ImageFilter.MaxFilter(25)).filter(ImageFilter.GaussianBlur(3))
-    im.alpha_composite(flat(np.asarray(edge, np.float32) / 255, INK if dark else BONE))
-    im.alpha_composite(flat(np.asarray(solid, np.float32) / 255, BONE if dark else INK))
-    im.alpha_composite(flat(a.astype(np.float32) / 255, bar))
-    im.alpha_composite(flat(small, BONE if bar != GOLD else INK), (m + 90, m + big.shape[0] + 40 + pad))
-    return im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
-
-
-if __name__ == "__main__":
-    logo(2000, (sys.argv[2:] or ["bone"])[0] == "bone").save(sys.argv[1])

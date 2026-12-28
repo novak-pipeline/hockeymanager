@@ -182,6 +182,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `staff-deals-snap.mjs` (128) STAFF DEALS (docs/STAFF-CONTRACTS.md): photograph the Staff Deals screen and the places that link to it in the BUILT app, on the fictional league,…
 - `staff-meeting-snap.mjs` (111) Staff-meeting photo walk: launch the real built app off a throwaway copy of a user-data folder, resume a save held on a staff meeting, and…
 - `steam-shots.mjs` (86) Store screenshots for the Steam page (docs/STEAM-PAGE.md).
+- `step-frames.mjs` (33) step-frames.mjs: exact film frames on Playwright's stepped page clock. · stepFrames
 - `story-overlay-snaps.mjs` (188) story-overlay-snaps.mjs — stills of the watched game's live story layer (story lower-thirds, bench cam, flow strip, big-chance pull-in, the room)…
 - `tactics-snap.mjs` (50) TACTICS: photograph the Tactics screen in the BUILT app, once per system, to read the "built for it" bar.
 - `tiers-snap.mjs` (95) TWO DIVISIONS on screen, in the BUILT app at 1366x768: a career with promotion and relegation loaded in the playoffs (bracket, standings, league…
@@ -475,15 +476,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `app-shots.mjs` (151) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
 - `capsules.py` (146) Store capsules put together on this PC from the game's own renders (ice-stills.mjs) and type (docs/STEAM-PAGE.md). · arr, img, cover, grade, confetti, line +13
 - `cover-cut.py` (41) Cuts the people of cover-prompts.py out of their green ground: python scripts/release/store/cover-cut.py <out folder> <picture.png>... · cut
-- `cover-prompts.py` (40) The people on the store covers, from written words only: python scripts/release/store/cover-prompts.py <out.json> Each is an invented adult on a…
-- `covers.py` (331) The store covers, built in layers from the cut-out people (cover-cut.py), our own drawn graphics and our own logo (logo.py): python… · ground, layer, poly, burst, noise, scratches +18
+- `cover-prompts.py` (33) Round three of the store cover, whole lit scenes from written words only: python scripts/release/store/cover-prompts.py <out.json> [takes] Every…
 - `hero.py` (43) The store's pre-made pictures (docs/STEAM-PAGE.md): made on this PC from text alone, lettered here with our own type. · clean, cut, shaded, card
 - `ice-stills.mjs` (100) Key-art stills from the game's own 3D, for the store capsules (docs/STEAM-PAGE.md).
-- `logo.py` (114) The game's name as a logo, drawn here letter by letter (no font in it): python scripts/release/store/logo.py <out.png> [ink\|bone] · word, dynasty, flat, logo
+- `logo.py` (73) The game's name, drawn here letter by letter (no font in it), as masks: scene.py lights them. · word, dynasty
 - `overview.py` (45) One sheet with everything in the store folder: python scripts/release/store/overview.py <store dir> · font, name
 - `real-names.py` (34) Real names on the store's screens: python scripts/release/store/real-names.py <real roster database.json> <folder with the shots' .txt> ["Extra… · walk
 - `trailer-song.py` (49) Cuts the trailer's music out of a longer song on the beat times in the list, without playing it: python scripts/release/store/trailer-song.py… · loud
-- `trailer.py` (167) The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a second. · find, ease, caption, put_caption, title, slate +1
+- `trailer.py` (172) The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a second. · find, ease, caption, put_caption, title, slate +1
 
 ## scripts/sfx
 
