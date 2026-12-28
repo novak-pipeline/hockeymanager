@@ -292,7 +292,7 @@ export function WrappedPlayer(props: {
 
 /* ── shell host: the pending event + yearbook replays ── */
 
-export function WrappedHost(props: { suppressed?: boolean; onOpenYearbook?: () => void }): JSX.Element | null {
+export function WrappedHost(props: { suppressed?: boolean; onLive?: (live: boolean) => void; onOpenYearbook?: () => void }): JSX.Element | null {
   const client = useClient()
   const version = useUiStore((s) => s.version)
   const replayYear = useWrappedUi((s) => s.replayYear)
@@ -329,6 +329,8 @@ export function WrappedHost(props: { suppressed?: boolean; onOpenYearbook?: () =
   }, [client, pending])
 
   const showing = useMemo(() => replay ?? (props.suppressed ? null : pending), [replay, pending, props.suppressed])
+  const { onLive } = props, live = showing !== null
+  useEffect(() => { onLive?.(live) }, [onLive, live])
   if (!showing) return null
   const isReplay = showing === replay
   return (

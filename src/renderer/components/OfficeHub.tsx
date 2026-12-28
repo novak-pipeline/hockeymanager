@@ -532,7 +532,7 @@ export function OfficeHub(props: {
       {lit && office && (
         <>
           <div className="office-top">
-            <div>
+            <div className="office-plate">
               <div className="office-title">{office.gmName}&apos;s office</div>
               <div className="office-sub">{[office.clubName, d ? fmtDate(d.date) : ''].filter(Boolean).join(', ')}</div>
             </div>
@@ -682,6 +682,7 @@ const LOADING: React.CSSProperties = { position: 'absolute', inset: 0, display: 
 const CSS = `
 .office-top { position: absolute; left: 24px; right: 24px; top: 18px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
 .office-top > * { pointer-events: auto; }
+.office-plate { background: rgba(10,12,16,0.72); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 8px 14px 9px; backdrop-filter: blur(8px); } /* the arena lights shine right behind it */
 .office-title { font: 700 20px Inter, sans-serif; color: #f2efe8; text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
 .office-sub { font: 500 12.5px Inter, sans-serif; color: rgba(242,239,232,0.75); margin-top: 2px; text-shadow: 0 1px 6px rgba(0,0,0,0.6); }
 .office-btn { background: rgba(14,16,22,0.72); color: #eceff5; border: 1px solid rgba(255,255,255,0.14); border-radius: 9px; padding: 7px 12px; font: 600 12.5px Inter, sans-serif; cursor: pointer; backdrop-filter: blur(6px); }

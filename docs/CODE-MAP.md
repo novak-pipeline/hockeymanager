@@ -100,7 +100,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `autopilot-dashboard.mjs` (208) —
 - `autopilot-watch.mjs` (58) —
 - `before-after-film.mjs` (156) —
-- `broadcast-film.mjs` (101) —
+- `broadcast-film.mjs` (103) —
 - `broadcast-snaps.mjs` (64) —
 - `build-kit-detail.py` (70) Pack flat material pictures into src/render3d/assets/kit-detail.webp (src/render3d/kitDetail.ts). · noise, drawn, tile
 - `card-finishes-snap.mjs` (143) Card packs round two in the REAL built app: rare finishes in the binder, a pack with a rare finish, Rookie Card and legend fronts and backs, and All…
@@ -372,7 +372,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
 - `lurch.mjs` (85) How often a man's whole body lurches: his trunk's pitch and his hips' height (and how far they are ahead of his skates) against his own average over…
-- `main.ts` (620) —
+- `main.ts` (642) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
 - `man-film.mjs` (70) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
@@ -469,6 +469,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `check-package.mjs` (55) Opens a finished package and fails when something private is in it or something the game needs is not.
 - `notices.mjs` (71) THIRD-PARTY-NOTICES.txt, written from what is really installed: every production package in package-lock.json with its own licence text, the fonts,…
 - `sealSkater.ts` (36) Run by every build (electron.vite.config.ts): seals the bought skater's files (whole.py's) into one pack, in the git-ignored owner folder, and gives… · SKATER_FILES, RAW_SKATER, sealSkater, keepRawSkaterOut
+
+## scripts/release/store
+
+- `app-shots.mjs` (74) Store screenshots from the real built app at 1920x1080 (docs/STEAM-PAGE.md).
+- `capsules.py` (146) Store capsules put together on this PC from the game's own renders (ice-stills.mjs) and type (docs/STEAM-PAGE.md). · arr, img, cover, grade, confetti, line +13
+- `hero.py` (43) The store's pre-made pictures (docs/STEAM-PAGE.md): made on this PC from text alone, lettered here with our own type. · clean, cut, shaded, card
+- `ice-stills.mjs` (100) Key-art stills from the game's own 3D, for the store capsules (docs/STEAM-PAGE.md).
+- `overview.py` (45) One sheet with everything in the store folder: python scripts/release/store/overview.py <store dir> · font, name
+- `real-names.py` (34) Real names on the store's screens: python scripts/release/store/real-names.py <real roster database.json> <folder with the shots' .txt> ["Extra… · walk
+- `trailer.py` (99) The store trailer, cut from a list: film clips and real screens, a short line on some, the title at the end. · find, line_layer, title_frame, frames
 
 ## scripts/sfx
 
@@ -652,7 +662,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `mentor.ts` (410) The first-season mentor (docs/MENTOR.md): the assistant GM walks a new GM through his first year, one short note at the moment each thing first… · MentorState, freshMentorState, hydrateMentorState, MentorFacts, MentorShowMe, inFirstYear +10
 - `moodDesk.ts` (523) The mood desk: when the GM's acts reach the men they touch, and when those men reach him (WORK-QUEUE entry U, the depth part). · MoodDeskState, emptyMoodDesk, MoodHost, tierWord, boardTiers, belongsTiers +12
 - `moodReasons.ts` (191) Why a man feels the way he does, and what would change it (the Dynamics screen, WORK-QUEUE entry U). · MoodReason, MoodRead, MoodFacts, readRoom
-- `multiScout.ts` (634) Multi-scout panel engine. · scoutDraftBias, buildNhlComp, RiskBand, computeRisk, ScoutRead, NhlComp +3
+- `multiScout.ts` (634) Multi-scout panel engine. · scoutDraftBias, ARCHETYPE_COMPS, buildNhlComp, RiskBand, computeRisk, ScoutRead +4
 - `myGuy.ts` (222) MY GUY, WHO ELSE WANTS HIM, AND HOW IT TURNED OUT (docs/SCOUTING-FUN.md §2-4). · BACK_LIMIT, BackSide, BackTake, sideOf, BACK_POOL, backTakes +13
 - `nationPage.ts` (200) NATIONAL-TEAM PAGE: one country's teams, results, medals and the GM's players from there. · NationLevel, NATION_LEVELS, levelOf, Medal, NationTeamView, NationGameView +4
 - `numbersDay.ts` (208) Stories in the numbers, the career's side (docs/STORIES-IN-NUMBERS-DESIGN.md): turns the save into the public facts the models read, runs the week's… · NumbersHost, tradeFacts, numbersFacts, numbersDay, askForReport, ownLive +1
@@ -850,10 +860,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/phone
 
-- `desk.ts` (273) The phone's desk (docs/PHONE.md): opens a talk, takes your answer, brings his reply when it is due, closes what nobody answered. · PhoneHost, threadOf, openTalkIn, slotsOf, receive, agmTook +8
+- `desk.ts` (276) The phone's desk (docs/PHONE.md): opens a talk, takes your answer, brings his reply when it is due, closes what nobody answered. · PhoneHost, threadOf, openTalkIn, slotsOf, receive, agmTook +8
 - `hands.ts` (62) How each person types. · Hand, HandKind, handOf, typed
-- `lines.ts` (497) Every line on the phone (docs/PHONE.md). · PHONE_LINES, HURT_OPEN, HURT_ME_REST, HURT_ME_NEED, HURT_ME_ROAD, HURT_RE_REST +198
-- `scan.ts` (389) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
+- `lines.ts` (505) Every line on the phone (docs/PHONE.md). · PHONE_LINES, HURT_OPEN, HURT_ME_REST, HURT_ME_NEED, HURT_ME_ROAD, HURT_RE_REST +198
+- `scan.ts` (394) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
 - `stale.ts` (75) When a question dies (docs/PHONE.md): he plays again, he was traded, he signed, the streak is over, the game is played. · STALE, closeStale
 - `stories.ts` (220) The talks on the phone (docs/PHONE.md): who opens, what you can say, what comes back and what it changes. · StoryOption, StoryStep, Story, STORIES, storyOf
 - `types.ts` (138) THE PHONE, its shapes (docs/PHONE.md). · PhoneRole, PhoneMsg, PhoneTone, PhoneOption, PhoneFacts, PhoneEffect +11
@@ -890,7 +900,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `afterGame.ts` (80) What the scenes after a series-ending game are told (render3d/cup): who won, who dressed, the captains, and after a final the best man of the… · AfterSide, CupCarrier, AfterGame, CupNight, afterGameTitle, Champion +4
 - `arcPools.ts` (323) Arc pools: the words of the arc engine's streak, slump, pace and forecast posts (arcs.ts), and the fact sentences that follow each lead: the run's… · HOT_STREAK_POOL, STREAK_SNAPPED_POOL, COLD_SPELL_POOL, SLUMP_BROKEN_POOL, HOT_FACTS, COLD_FACTS +12
-- `arcs.ts` (1691) Arc Engine — ongoing storylines as first-class state. · ArcKind, ArcBeat, Arc, ArcsState, NewsSeed, ArcPlayerFacts +10
+- `arcs.ts` (1702) Arc Engine — ongoing storylines as first-class state. · ArcKind, ArcBeat, Arc, ArcsState, NewsSeed, ArcPlayerFacts +10
 - `beatDesk.ts` (950) THE DAILY BEAT — article builders (docs/MEDIA-BEAT.md). · BeatKind, SeasonAct, Tilt, BeatSection, BeatGrade, BeatQA +42
 - `beatPools.ts` (884) Authored pools for THE DAILY BEAT (docs/MEDIA-BEAT.md) — the local outlet that covers one club every day: practice notebooks, gameday previews,… · NB_HEAD, NB_LEDE, COACH_QUOTE, GD_HEAD, GD_LEDE, WATCH +28
 - `beatWriter.ts` (44) writeBeat — the one call an inbox beat makes to turn a pool into words. · BeatText, writeBeat
@@ -1348,7 +1358,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1853) — · App
+- `App.tsx` (1856) — · App
 - `MatchViewer.tsx` (2690) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (34) —
@@ -1364,7 +1374,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `CollegeChip.tsx` (16) CollegeChip: a college player's class year on a list row ("So", with the full word on hover). · CollegeChip
 - `CommandPalette.tsx` (225) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
 - `Crest.tsx` (236) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, clubLogoUrl, CrestView, Crest, TeamColorsProvider, useClubColors +5
-- `CupNightHost.tsx` (38) The night the Cup was won, or lost in the final, for a GM who did not see it at the end of a watched 3D game: he simulated it, watched it in 2D, or… · CupNightHost
+- `CupNightHost.tsx` (40) The night the Cup was won, or lost in the final, for a GM who did not see it at the end of a watched 3D game: he simulated it, watched it in 2D, or… · CupNightHost
 - `Dropdown.tsx` (232) — · Dropdown
 - `FaceClubs.tsx` (81) FaceClubs — which club each portrait belongs to today, so any portrait on any screen wears the player's current club's sweater without the screen… · FaceClubsProvider, Sweater, sweaterOf, useSweater, useFaceSweater, PortraitImage
 - `FlagIcon.tsx` (129) — · FlagIcon
@@ -1387,7 +1397,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NavContext.tsx` (294) — · ScreenId, SectionId, sectionOf, NavParams, NavApi, NavContext +4
 - `NavIcon.tsx` (79) — · NavIcon
 - `NeedsBoard.tsx` (203) Offseason 3.0 — the NEEDS board (the primary offseason surface). · NeedsBoard, CandidateRow
-- `OfficeHub.tsx` (743) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
+- `OfficeHub.tsx` (744) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
 - `OpeningNightCard.tsx` (74) OPENING NIGHT CARD (EXCELLENCE B1.2, engine/career/openingNight.ts): the hook the first session ends on. · OpeningNightCard, OpeningNightLive
 - `PhoneCallOverlay.tsx` (282) PhoneCallOverlay — the "living phone". · resetPhoneSeen, seenSet, CallLogEntry, readCallLog, PhoneCallOverlay, openPhoneLink
 - `PhoneTextOverlay.tsx` (135) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
@@ -1422,7 +1432,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `TopBar.tsx` (74) — · TopBar
 - `TopNav.tsx` (201) — · TopNav
 - `UserTeamContext.tsx` (13) Provides the user's own teamId (set once at career start, never changes within a session) to any screen that needs to distinguish "my club" from… · UserTeamContext, useUserTeamId
-- `WrappedOverlay.tsx` (346) SEASON WRAPPED — the once-a-year card sequence (docs/SEASON-WRAPPED.md). · useWrappedUi, WrappedPlayer, WrappedHost
+- `WrappedOverlay.tsx` (348) SEASON WRAPPED — the once-a-year card sequence (docs/SEASON-WRAPPED.md). · useWrappedUi, WrappedPlayer, WrappedHost
 - `dropdownNav.ts` (230) Keyboard behaviour for <Dropdown>, as a pure function. · Rect, MenuBox, MENU_MAX_HEIGHT, measureMenu, DropdownOption, DropdownNavState +5
 - `format.ts` (160) Display formatting helpers. · flagEmoji, nationIso, fmtDate, fmtMoney, fmtNum, fmtToi +5
 - `icons.tsx` (290) Icon system — ONE icon language for the whole app, built on Phosphor (@phosphor-icons/react, MIT, pinned exact). · AppIcon, Icons, IconName, categoryIcon, categoryColor, CategoryIcon
@@ -1501,7 +1511,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer/dev
 
 - `WrappedPreview.tsx` (48) DEV-ONLY preview of Season Wrapped (docs/SEASON-WRAPPED.md) — renders the Yearbook grid and the card deck from a JSON dump of WrappedYear[] (written… · WrappedPreview
-- `broadcastHarness.tsx` (137) DEV-ONLY broadcast harness (not in the production build: the renderer's rollup input is index.html only).
+- `broadcastHarness.tsx` (140) DEV-ONLY broadcast harness (not in the production build: the renderer's rollup input is index.html only).
 - `titleArena.tsx` (131) DEV-ONLY title-art harness (not in the production build: the renderer's rollup input is index.html only).
 - `wrappedPreviewMain.tsx` (9) DEV-ONLY entry for /wrapped-preview.html (see WrappedPreview.tsx).
 

@@ -273,6 +273,13 @@ function addBeat(arc: Arc, day: number, year: number, summary: string): void {
   arc.beats.push({ day, year, summary })
 }
 
+/** How long the run is, as its last line says. The career's box-score count is the one source; the number of beats is only
+ *  a stand-in, and in saves from before 2026-12-27 it counts nights off too. */
+function runLength(arc: Arc): number {
+  const said = arc.beats[arc.beats.length - 1]?.summary.match(/^(?:Game |Point in game )?(\d+)/)
+  return said ? Number(said[1]) : arc.beats.length
+}
+
 /**
  * Clamp tension to [0, 100] and promote status:
  *   tension > 70 → 'peak'
@@ -598,11 +605,14 @@ function detectHotStreak(
     const pid = arc.actors.playerIds[0]
     if (!pid) continue
     handled.add(pid)
+    // His club was off, or he sat out: a run neither grows nor ends on a night he did not play.
+    const pl = inputs.playerLines.find(p => p.playerId === pid)
+    if (!pl) continue
 
     if (!scorersToday.has(pid)) {
       // Streak broken — resolve. Only a genuinely long run earns a "snapped"
       // story; quiet resolution otherwise keeps the feed signal-dense.
-      const streak = arc.beats.length
+      const streak = runLength(arc)
       const summary = `Streak ends at ${streak} games`
       addBeat(arc, inputs.day, inputs.year, summary)
       arc.status = 'resolved'
@@ -623,7 +633,7 @@ function detectHotStreak(
       }
     } else {
       // Streak continues.
-      const streak = arc.beats.length + 1
+      const streak = pl.consecutivePointGames || runLength(arc) + 1
       const summary = `${ordinal(streak)} straight game with a point`
       addBeat(arc, inputs.day, inputs.year, summary)
 
@@ -635,7 +645,7 @@ function detectHotStreak(
       // run at the GM's own club turns into a long one. Each rung is told once per
       // run: the live-arc cap evicts and re-creates arcs, and a re-created run used
       // to post itself again every night (2026-12-21).
-      const tid = inputs.playerLines.find(pl => pl.playerId === pid)?.teamId ?? arc.actors.teamIds[0] ?? ''
+      const tid = pl.teamId
       const near = closeness(inputs, tid)
       const longRung = near === 'own' && streak > STREAK_NEWS_AT && prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH
       if (streak === HOT_BAR[near] || longRung) postHotStreak(state, inputs, seeds, pid, tid, streak, longRung)
@@ -723,11 +733,12 @@ function detectColdSpell(
     if (!pid) continue
     handled.add(pid)
 
+    // A night off is not a game without a point (2026-12-27: a story said 17 games where the box scores said 14).
     const pl = inputs.playerLines.find(p => p.playerId === pid)
-    const scoredToday = pl && pl.points > 0
+    if (!pl) continue
 
-    if (scoredToday) {
-      const drought = arc.beats.length
+    if (pl.points > 0) {
+      const drought = runLength(arc)
       const summary = `Ended ${drought}-game drought with a point`
       addBeat(arc, inputs.day, inputs.year, summary)
       arc.status = 'resolved'
@@ -747,17 +758,17 @@ function detectColdSpell(
         return { category: 'league', ...beat, playerId: pid, ...(tid ? { teamId: tid } : {}), reach: 'ownClub' }
       })
     } else {
-      const games = arc.beats.length + 1
+      const games = pl.scorelessStreak || runLength(arc) + 1
       const summary = `${games} games in a row without a point`
       addBeat(arc, inputs.day, inputs.year, summary)
       const prevTension = arc.tension
       setTension(arc, Math.min(95, arc.tension + 7))
-      const tid = inputs.playerLines.find(p => p.playerId === pid)?.teamId ?? arc.actors.teamIds[0] ?? ''
+      const tid = pl.teamId
       // Once at the bar for that club, and once more when a slump at the GM's own
       // club turns long.
       const near = closeness(inputs, tid)
       const longRung = near === 'own' && prevTension < TENSION_THRESHOLD_HIGH && arc.tension >= TENSION_THRESHOLD_HIGH
-      if (pl && (games === coldBar(inputs, pid, near) || longRung)) postColdSpell(state, inputs, seeds, pid, tid, games, longRung)
+      if (games === coldBar(inputs, pid, near) || longRung) postColdSpell(state, inputs, seeds, pid, tid, games, longRung)
     }
   }
 

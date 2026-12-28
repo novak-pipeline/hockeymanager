@@ -24,6 +24,7 @@ import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadca
 import { afterGameTitle, endOfGame } from '@engine/story/afterGame'
 import { MatchViewer } from '../MatchViewer'
 import { MatchTimeline } from '@render2d'
+import { crestImageReady, crestImageUrl } from '@render2d/clubArt/crestImages'
 import { Rink3dRenderer } from '@render3d'
 import { playAbsT } from '@domain'
 import '../index.css'
@@ -58,6 +59,8 @@ const untag = (_k: string, v: unknown): unknown => {
   return q && typeof q === 'object' ? (q.$map ? new Map(q.$map) : q.$set ? new Set(q.$set) : q.$inf ? Infinity : v) : v
 }
 const saved = new URLSearchParams(location.search).has('game') ? (JSON.parse(await (await fetch('/saved-game.json')).text(), untag) as { game: NonNullable<ReturnType<Career['watchNext']>>; ctx: BroadcastContext }) : null
+// (the app has shown the clubs' crests long before a game; here the sweaters would be painted before the pictures are in)
+if (saved) await Promise.all([saved.game.homeIdentity, saved.game.awayIdentity].map((i) => crestImageUrl(i?.crest, 'full')).filter((u): u is string => !!u).map(crestImageReady))
 
 function Harness(): JSX.Element {
   const { game, ctx } = useMemo(() => {

@@ -1,0 +1,8 @@
+[
+  {"title": "THE BOX: you, above it all", "file": "box_21.png", "head": [0.0, 0.12, 1.42], "small": [0.12, 0.13, 1.75], "shade": [0.25, 0.75], "wipe": [[535, 490, 105, 34], [575, 448, 85, 26], [1012, 455, 90, 24], [1020, 490, 105, 30], [655, 742, 70, 30], [955, 735, 45, 34], [300, 640, 80, 60]]},
+  {"title": "THE TUNNEL: your captain, last man out", "file": "tunnel_22.png", "head": [0.0, 0.02, 1.38], "small": [0.0, 0.05, 1.7], "shade": [0.3, 0.72], "wipe": [[1325, 240, 75, 48]]},
+  {"title": "THE GOAL: against the glass", "file": "glass_22.png", "head": [0.25, 0.28, 1.12], "small": [0.42, 0.24, 1.4], "shade": [0.28, 0.66], "wipe": [[1020, 214, 32, 14]]},
+  {"title": "THE RAFTERS: one place still empty", "file": "rafters_11.png", "head": [1, 0.0, 1.0], "small": [1, 0.05, 1.45], "shade": [0.3, 0.7]},
+  {"title": "THE DRAFT FLOOR: the call before the pick", "file": "draft_21.png", "head": [1, 0.75, 1.15], "small": [1, 0.62, 1.7], "shade": [0.34, 0.8]},
+  {"title": "THE DESK: the lights are still on", "file": "desk_21.png", "head": [0.2, 0.6, 1.0], "small": [0.3, 0.7, 1.3], "shade": [0.15, 0.6]}
+]

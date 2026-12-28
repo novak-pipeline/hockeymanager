@@ -8487,7 +8487,7 @@ export class Career {
           if (promise.dueDay !== undefined) promise.dueDay = Math.max(this.currentDay + 1, Math.min(promise.dueDay, this.lastRegularDay()))
         }
         this.playerPromises.push(promise)
-        interaction.outcome = `${result.outcome} Your words — “${promise.text}” — went in the book.`
+        interaction.outcome = `${result.outcome} Your words — “${unquote(promise.text)}” — went in the book.`
       }
     }
 
@@ -24304,7 +24304,7 @@ export class Career {
             : 'The season ended before it came due.'
           if (pr.status === 'broken' && p) {
             p.morale = Math.max(0, p.morale - 12)
-            this.pushNews('trade', `${p.name} still waiting on your word`, `You told him “${pr.text}” and the season ended with him still here. The conversation this summer will not be warm.`, { playerId: pr.playerId })
+            this.pushNews('trade', `${p.name} still waiting on your word`, `You told him “${unquote(pr.text)}” and the season ended with him still here. The conversation this summer will not be warm.`, { playerId: pr.playerId })
           }
         }
         this.chroniclePromise(pr, 0)

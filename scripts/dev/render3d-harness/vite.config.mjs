@@ -14,7 +14,7 @@ const root = resolve(here, '../../..')
 // Opt-in private preview. Only allow the selected model, never its capture directory.
 const preview = process.env.HOCKEY_MOCAP_GLB ? resolve(process.env.HOCKEY_MOCAP_GLB).replace(/\\/g, '/') : ''
 export default defineConfig({
-  define: { 'import.meta.env.VITE_MOCAP_URL': JSON.stringify(preview ? '/@fs/' + preview : '') },
+  define: { __REPO__: JSON.stringify(root.replace(/\\/g, '/')), 'import.meta.env.VITE_MOCAP_URL': JSON.stringify(preview ? '/@fs/' + preview : '') },
   root: here,
   // Own dep-optimizer cache: node_modules may be shared (worktree junction) with
   // a running electron-vite dev server — never clobber its node_modules/.vite.
