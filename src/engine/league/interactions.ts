@@ -33,6 +33,7 @@ export type InteractionKind =
   | 'retiring'     // he is done playing and tells the GM first (retirementTalk.ts)
   | 'prospect'     // you rang a drafted kid about where he plays next (phone/prospectCall.ts)
   | 'oldHand'      // a former player of the club rings for a job (retireeCareer.ts)
+  | 'good'         // nothing to fix: a first goal, back from an injury, a round number of games (phone/callVoice.ts)
   | 'roleChange'   // the GM asked him to play a new role and he wants a word (docs/ROLES.md)
 
 export type ResponseTone = 'promise' | 'supportive' | 'firm' | 'dismissive'
@@ -87,7 +88,7 @@ export interface PlayerInteraction {
   /** The conversation so far (phone/playerCall.ts). Absent = nobody has picked up yet. Optional/additive. */
   talk?: import('@engine/phone/playerCall').CallTalk
   /** A confrontation: what you did to him. Optional/additive. */
-  about?: 'shopped' | 'scratched' | 'sentDown'
+  about?: 'shopped' | 'scratched' | 'sentDown' | 'firstGoal' | 'backFromInjury' | 'milestone'
 }
 
 /** Result of applying a GM response — caller mutates state from these. */
@@ -114,8 +115,10 @@ export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip' | 
  *  - minutesDown: his minutes a night come down (rest down the stretch)
  *  - dressed:     he dresses for most of the club's games
  *  - stays:       he is still on the roster on the due date
+ *  - beside:      he plays `need` games on a line (or pair) with `mate`
+ *  - net:         he starts one of the next three games
  */
-export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays'
+export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays' | 'beside' | 'net'
 
 /** Every kind that can enter the ledger (the audit test walks these). */
 export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip', 'elc', 'visit', 'camp']
@@ -154,6 +157,10 @@ export interface PlayerPromise {
   /** A role promised in contract talks: the ice time (skaters, seconds a night) or share of the starts (goalies) that
    *  keeps it. A summer promise has no minutes behind it to compare with, so the words set the bar. */
   pledge?: { toi: number } | { starts: number }
+  /** beside, net: who with, how many games it takes, and how many there have been. */
+  mate?: { id: string; name: string }
+  need?: number
+  count?: number
   /** farmTrip: the affiliate whose run it is. */
   subject?: string
   /** What happened, written when it settles. */
@@ -225,6 +232,7 @@ const SPEAK_CHANCE: Record<InteractionKind, number> = {
   retiring: 0, // never raised on the dice: the summer decides who stops
   roleChange: 0, // never raised on the dice: only when the GM asks for a new role
   prospect: 0, // you rang him
+  good: 0, // never raised on the dice: something good has to have happened
   oldHand: 0, // never raised on the dice: July 1 decides who rings
 }
 

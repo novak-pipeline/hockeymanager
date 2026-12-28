@@ -10,6 +10,7 @@ import { useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
+import { isRinging, PhoneCallStage } from '../components/PhoneCallStage'
 import { openPhoneLink } from '../components/PhoneCallOverlay'
 import { bumpRefresh } from '../components/store'
 import { momentSound } from '../lib/momentSounds'
@@ -35,6 +36,8 @@ export function PhoneScreen(): JSX.Element {
   const [find, setFind] = useState('')
   const [typing, setTyping] = useState(0)
   const [busy, setBusy] = useState(false)
+  /** The call that just ended here: his last words stay up until the phone is put down. */
+  const [over, setOver] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
 
   const rows = phone?.rows ?? []
@@ -59,7 +62,7 @@ export function PhoneScreen(): JSX.Element {
   const linked = nav.params?.threadId
   useEffect(() => { if (linked) { setBook(null); setTyping(0); setOpenId(linked); void load(linked) } }, [linked, load])
 
-  const open = (id: string): void => { setBook(null); setTyping(0); setOpenId(id) }
+  const open = (id: string): void => { setBook(null); setOver(null); setTyping(0); setOpenId(id) }
   /** Show what came back, with his part held for a beat when he answers at once. */
   const act = async (go: () => ReturnType<typeof client.getPhoneThread>, before: number): Promise<void> => {
     if (busy) return
@@ -69,6 +72,8 @@ export function PhoneScreen(): JSX.Element {
       const fresh = r.thread.msgs.slice(before)
       const mine = fresh.findIndex((m) => m.by === 'me')
       const his = fresh.length - (mine + 1)
+      const wasCall = !!thread?.talk && !thread.talk.door && !thread.ringing
+      setOver(wasCall && (!r.thread.talk || !!r.thread.ringing) ? r.thread.threadId : null)
       setThread(r.thread)
       setOpenId(r.thread.threadId)
       setTyping(r.thread.medium === 'call' ? 0 : his)
@@ -87,6 +92,9 @@ export function PhoneScreen(): JSX.Element {
     const q = find.trim().toLowerCase()
     return (book ?? []).filter((b) => !q || `${b.name} ${b.sub}`.toLowerCase().includes(q))
   }, [book, find])
+
+  const ended = !!thread && over === thread.threadId
+  const onCall = !!thread && !book && (ended || isRinging(thread) || (!!thread.talk && !thread.talk.door && !thread.ringing))
 
   return (
     <div className="phone-screen" data-testid="phone-screen">
@@ -137,6 +145,15 @@ export function PhoneScreen(): JSX.Element {
             {inBook.length === 0 && <div className="muted small" style={{ padding: 'var(--sp-4)' }}>{t('phone.nobody')}</div>}
           </div>
         </section>
+      ) : thread && onCall ? (
+        <>
+          <PhoneCallStage key={`${thread.threadId}|${thread.msgs.filter((m) => m.call === 'taken').length}`} thread={thread} face={(size) => <Face who={thread} size={size} />} busy={busy} over={ended}
+            onTake={() => void act(() => client.phoneCall(thread.talkId!, 'take'), thread.msgs.length)}
+            onLetGo={() => void act(() => client.phoneCall(thread.talkId!, 'letGo'), thread.msgs.length)}
+            onClose={() => setOver(null)}
+            says={<CallSays thread={thread} busy={busy} onSay={(id) => void act(() => client.phoneAnswer(thread.talkId!, id), thread.msgs.length)} />} />
+          <Side thread={thread} side={thread.side} bare />
+        </>
       ) : thread ? (
         <>
         <section className="phone-talk">
@@ -212,10 +229,10 @@ function Face({ who, size }: { who: PhoneContact; size: number }): JSX.Element {
 }
 
 /** Beside the talk: who he is to you today. */
-function Side({ thread, side }: { thread: PhoneConversation; side: PhoneSide | undefined }): JSX.Element {
+function Side({ thread, side, bare }: { thread: PhoneConversation; side: PhoneSide | undefined; /** His face is on the call already. */ bare?: boolean }): JSX.Element {
   return (
     <aside className="phone-side" aria-label={thread.name}>
-      <div className="phone-side-who"><Face who={thread} size={96} /><div className="phone-strip-name">{thread.name}</div><div className="muted small">{thread.sub}</div></div>
+      {!bare && <div className="phone-side-who"><Face who={thread} size={96} /><div className="phone-strip-name">{thread.name}</div><div className="muted small">{thread.sub}</div></div>}
       {side && (
         <>
           <dl>
@@ -273,6 +290,7 @@ function Messages({ thread, hold }: { thread: PhoneConversation; hold: number })
               : m.note ? <div className="phone-event">{m.text}</div>
               : <div className={m.by === 'me' ? 'phone-bubble-row me' : 'phone-bubble-row'}>
                   {who && <div className="phone-by">{who}</div>}
+                  {m.act && <div className="phone-act">{t(`phone.act.${m.act}`)}</div>}
                   <div className="phone-bubble" title={m.at.slice(11)}>{m.text}</div>
                 </div>}
           </div>

@@ -159,7 +159,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `open-freeze.mjs` (49) —
 - `pack-film.mjs` (91) Film a pack opening with made-up cards, silent and offscreen: no save and no build needed.
 - `perf-check.mjs` (218) Performance on an average PC (docs/PERF.md): the BUILT app, a mid-season save, and three numbers — how long a simulated day takes from the click…
-- `phone-snap.mjs` (128) Phone snapshot: loads a save copy in the BUILT app and photographs the phone screen (threads, a conversation, the phone book, a small window) and…
+- `phone-snap.mjs` (191) Phone snapshot: loads a save copy in the BUILT app and photographs the phone screen (threads, a conversation, the phone book, a small window) and…
 - `playoff-bracket-snap.mjs` (147) Load a save into the REAL app (isolated user data, off-screen, muted) and photograph the playoff bracket at 1366×768 and 1920×1080, a series opened,…
 - `playoffs-snap.mjs` (106) Load a spring save into the REAL app (isolated user data, off-screen, muted) and photograph the playoff screens (docs/PLAYOFFS.md): the Playoffs…
 - `profile-match-2d.mjs` (253) 2D MATCH-VIEWER CPU PROFILER (playtest finding C2: "2× speed in the 2D view is laggy").
@@ -614,9 +614,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (718) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (62535) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
-- `career.ts` (62535) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
-- `career.ts` (62535) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (62738) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -649,7 +647,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `meetingTakeLines.ts` (734) What the staff say to EACH OTHER in a meeting — the variant pools behind the take model (meetingTakes.ts, docs/MEETINGS-VOICES.md). · EYE_POOL, UNSOLD_POOL, GOALS_POOL, COMBINE_POOL, INTERVIEW_POOL, LISTS_POOL +24
 - `meetingTakes.ts` (535) TAKES — the structured model under every staff argument in a meeting (docs/MEETINGS-VOICES.md, docs/MEETINGS-DESIGN.md "takes, not tables"). · VoiceRole, Demeanor, Register, registerOf, TakeSpeaker, firstNameOf +18
 - `mentor.ts` (410) The first-season mentor (docs/MENTOR.md): the assistant GM walks a new GM through his first year, one short note at the moment each thing first… · MentorState, freshMentorState, hydrateMentorState, MentorFacts, MentorShowMe, inFirstYear +10
-- `moodDesk.ts` (523) The mood desk: when the GM's acts reach the men they touch, and when those men reach him (WORK-QUEUE entry U, the depth part). · MoodDeskState, emptyMoodDesk, MoodHost, tierWord, boardTiers, belongsTiers +12
+- `moodDesk.ts` (526) The mood desk: when the GM's acts reach the men they touch, and when those men reach him (WORK-QUEUE entry U, the depth part). · MoodDeskState, emptyMoodDesk, MoodHost, tierWord, boardTiers, belongsTiers +12
 - `moodReasons.ts` (194) Why a man feels the way he does, and what would change it (the Dynamics screen, WORK-QUEUE entry U). · MoodReason, MoodRead, MoodFacts, readRoom
 - `multiScout.ts` (634) Multi-scout panel engine. · scoutDraftBias, buildNhlComp, RiskBand, computeRisk, ScoutRead, NhlComp +3
 - `myGuy.ts` (222) MY GUY, WHO ELSE WANTS HIM, AND HOW IT TURNED OUT (docs/SCOUTING-FUN.md §2-4). · BACK_LIMIT, BackSide, BackTake, sideOf, BACK_POOL, backTakes +13
@@ -674,7 +672,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `preDraftMeeting.ts` (1287) The pre-draft war room — the scouting year's one big meeting, a week before the draft, after the lottery and the combine (owner, 2026-12-13: "there… · DraftGroupW, PreDraftProspect, SplitSide, PreDraftPick, PreDraftSlot, PreDraftMove +20
 - `profileAttributes.ts` (90) The attributes exactly as the player profile shows them: EHM-style 1–20 values under the profile's own names and groups. · PROFILE_ATTRIBUTE_GROUPS, to20, ALL_ATTRIBUTE_KEYS, profileAttributeLabel, profileAttributeSource
 - `progressView.ts` (66) Player progress rows — how a player's ability and ceiling have moved this season. · ProgressTrend, ProgressRowView, progressRow, buildProgressRows
-- `promiseLedger.ts` (226) The promise ledger's rows: what each promise is about, when it is due (a real calendar date), how it is kept or broken, and what happened (U,… · ledgerDate, toiPerGame, springDay, ahlPlayoffsEndDay, promiseDueISO, rolePledge +4
+- `promiseLedger.ts` (249) The promise ledger's rows: what each promise is about, when it is due (a real calendar date), how it is kept or broken, and what happened (U,… · ledgerDate, toiPerGame, springDay, ahlPlayoffsEndDay, promiseDueISO, rolePledge +5
 - `prospectChoiceLines.ts` (125) A prospect's summer choice in words: the note on each place he could play, the mail that opens the summer, and the line that says where he went and… · iceWords, choiceLine, trustWords, optionNote, choicePools
 - `prospectGrade.ts` (108) Composite prospect grade — an FM-style verdict that weighs MORE than raw potential, so grades spread across the whole letter scale and come with the… · ProspectGradeLetter, NeedLevel, ProspectGradeArgs, ProspectGradeResult, buildProspectGrade
 - `prospectModel.ts` (99) Prospect projection model — an NHLe-based, data-science-style projection of a draft prospect's NHL outcome, in the spirit of public NHL-equivalency… · ProspectProjection, ProjectInput, hashSigned, projectProspect
@@ -790,7 +788,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goalieConfidence.ts` (136) GOALIE CONFIDENCE: how sure a goalie is of himself, from what has happened to him (docs/HOCKEY-SOUL.md). · NetNight, GoalieConfidence, CONFIDENCE_EDGE, NIGHTS_KEPT, ConfidenceLevel, ConfidenceWhy +10
 - `heatLedger.ts` (198) The HEAT LEDGER — what two clubs, and two men, carry from one meeting into the next (rivalry heat across games). · CarriedKind, HeatIncidentRecord, PairHeatRecord, TeamHeatRecord, HeatLedgerState, MAX_PAIRS +11
 - `inSeasonDevelopment.ts` (259) In-season player development. · seasonBudget, tickInSeasonDevelopment
-- `interactions.ts` (652) Player → GM interactions (story-first core). · InteractionKind, ResponseTone, InteractionOption, PlayerInteraction, InteractionResult, PromiseKind +15
+- `interactions.ts` (660) Player → GM interactions (story-first core). · InteractionKind, ResponseTone, InteractionOption, PlayerInteraction, InteractionResult, PromiseKind +15
 - `lastingMarks.ts` (92) LASTING MARKS: the rare night or year that changes a man for good (docs/HOCKEY-SOUL.md). · MarkKind, MarkWhy, PlayerMark, BIG_GAME_EDGE, COMEBACK_MISSED, COMEBACK_PLAYED +5
 - `leagueStats.ts` (262) League-wide stats helpers: team special-teams percentages, a transactions ledger, and a daily scoreboard — the data that powers the EHM League hub. · SpecialTeamsAccum, TeamSpecialTeams, SpecialTeamsAccumFull, SpecialTeamsEntries, accumulateSpecialTeams, finalizeSpecialTeams +7
 - `leagueStrength.ts` (192) League strength & NHL-equivalency (NHLe). · LeagueStrength, leagueTranslationFactor, nhlEquivalent, nhleFactorByAbbrev, isProLeagueAbbrev, canonicalLeagueKey
@@ -848,20 +846,19 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/phone
 
+- `callVoice.ts` (332) How one man sounds on the phone (docs/PHONE.md, "Five voices"): hello, what he rang about, how he takes your answer, and the good news he has. · CallVoice, CallAct, CallShape, splitAct, voiceOf, HELLO_POOL +11
 - `desk.ts` (278) The phone's desk (docs/PHONE.md): opens a talk, takes your answer, brings his reply when it is due, closes what nobody answered. · PhoneHost, threadOf, openTalkIn, slotsOf, receive, agmTook +9
 - `hands.ts` (62) How each person types. · Hand, HandKind, handOf, typed
-- `lines.ts` (497) Every line on the phone (docs/PHONE.md). · PHONE_LINES, HURT_OPEN, HURT_ME_REST, HURT_ME_NEED, HURT_ME_ROAD, HURT_RE_REST +198
-- `playerCall.ts` (378) A player's call as a conversation (docs/PHONE.md, "When a player calls"): he says his piece, you may ask, you answer, he holds you to it, and it… · BEAT_MAX, CALL_PREFIX, CallManner, CallLine, CallTalk, CallFacts +13
-- `playerCallLines.ts` (533) What is said on a player's call (docs/PHONE.md, "When a player calls"). · ASK_POOL, TOLD_POOL, SAY, SAY_COACH, SAY_LATER, SAY_BACK +9
+- `lines.ts` (521) Every line on the phone (docs/PHONE.md). · PHONE_LINES, HURT_OPEN, HURT_ME_REST, HURT_ME_NEED, HURT_ME_ROAD, HURT_RE_REST +207
+- `playerCall.ts` (453) A player's call as a conversation (docs/PHONE.md, "When a player calls"): he says his piece, you may ask one thing, you answer, he reacts, done. · BEAT_MAX, CALL_PREFIX, CallManner, CallLine, CallTalk, CallFacts +13
+- `playerCallLines.ts` (506) What is said on a player's call (docs/PHONE.md, "When a player calls"). · ASK_POOL, TOLD_POOL, SAY, SAY_COACH, SAY_LATER, SAY_BACK +9
 - `prospectCall.ts` (147) You ring a drafted kid in the summer to make your case for where he plays next (docs/PHONE.md, "You ring a prospect"). · ProspectWord, ProspectPlace, ProspectRead, ProspectCallHost, takeProspectCall, answerProspectCall
 - `prospectCallLines.ts` (219) The words of a call to a drafted kid about where he plays next (prospectCall.ts). · P_HELLO, P_ASK, P_SAY, P_TOLD, P_WHYTHERE, P_GO +6
-- `scan.ts` (389) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
+- `scan.ts` (395) Who has a reason to get in touch today, and what you could start yourself (docs/PHONE.md). · Voice, PhoneMan, PhoneGm, PhoneWorld, last, lineWords +15
 - `sceneCalls.ts` (90) The authored scenes that are a phone call (docs/PHONE.md). · SceneCall, SCENE_CALLS, SAY_AGM
-- `stale.ts` (75) When a question dies (docs/PHONE.md): he plays again, he was traded, he signed, the streak is over, the game is played. · STALE, closeStale
-- `stories.ts` (220) The talks on the phone (docs/PHONE.md): who opens, what you can say, what comes back and what it changes. · StoryOption, StoryStep, Story, STORIES, storyOf
-- `types.ts` (140) THE PHONE, its shapes (docs/PHONE.md). · PhoneRole, PhoneMsg, PhoneTone, PhoneOption, PhoneFacts, PhoneEffect +11
-- `view.ts` (140) What the phone screen and the ringing strip read (docs/PHONE.md): the thread list, one open conversation, the phone book. · PhoneContact, PhoneSide, PhoneListRow, PhoneRing, PhoneView, PhoneExtra +6
-- `view.ts` (140) What the phone screen and the ringing strip read (docs/PHONE.md): the thread list, one open conversation, the phone book. · PhoneContact, PhoneSide, PhoneListRow, PhoneRing, PhoneView, PhoneExtra +6
+- `stale.ts` (76) When a question dies (docs/PHONE.md): he plays again, he was traded, he signed, the streak is over, the game is played. · STALE, closeStale
+- `stories.ts` (225) The talks on the phone (docs/PHONE.md): who opens, what you can say, what comes back and what it changes. · StoryOption, StoryStep, Story, STORIES, storyOf
+- `types.ts` (142) THE PHONE, its shapes (docs/PHONE.md). · PhoneRole, PhoneMsg, PhoneTone, PhoneOption, PhoneFacts, PhoneEffect +11
 - `view.ts` (140) What the phone screen and the ringing strip read (docs/PHONE.md): the thread list, one open conversation, the phone book. · PhoneContact, PhoneSide, PhoneListRow, PhoneRing, PhoneView, PhoneExtra +6
 
 ## src/engine/quick
@@ -1393,6 +1390,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `OfficeHub.tsx` (743) The Office — the GM's room as a hub (docs/THE-OFFICE.md). · OfficeHub
 - `OpeningNightCard.tsx` (74) OPENING NIGHT CARD (EXCELLENCE B1.2, engine/career/openingNight.ts): the hook the first session ends on. · OpeningNightCard, OpeningNightLive
 - `PhoneCallOverlay.tsx` (279) PhoneCallOverlay — the "living phone". · resetPhoneSeen, seenSet, CallLogEntry, readCallLog, PhoneCallOverlay, openPhoneLink
+- `PhoneCallStage.tsx` (100) One call on the Phone page (docs/PHONE.md, "The call view"): it rings with his face, you pick up or let it go, a clock runs, his lines come one at a… · isRinging, PhoneCallStage
 - `PhoneTextOverlay.tsx` (135) PhoneTextOverlay — a text thread on the living phone. · PhoneTextOverlay
 - `PlayerActionList.tsx` (520) — · PlayerActionListProps, PlayerActionList, PlayerActionsDropdown
 - `PlayerActionMenu.tsx` (73) — · PlayerActionMenu
@@ -1518,14 +1516,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `columns.ts` (115) Table column heads: the shared stat/column vocabulary, keyed by the English head a table declares (`col('GP')` → t('col.gp')), so every sortable… · columnKey, col
 - `continueLabel.ts` (85) The Continue button's label: the engine composes it in English (career.ts dashboard `continueLabel`, matched verbatim by beatGates), so the renderer… · localizeContinueLabel
-- `cs.ts` (2302) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
-- `de.ts` (2309) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
-- `en.ts` (2310) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
-- `fi.ts` (2302) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
-- `fr.ts` (2301) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
+- `cs.ts` (2310) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
+- `de.ts` (2317) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
+- `en.ts` (2318) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
+- `fi.ts` (2310) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
+- `fr.ts` (2309) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
 - `index.ts` (203) I18N — the in-house translation layer (no dependency). · PluralForms, Message, Messages, PartialMessages, Lang, LanguageInfo +15
-- `ru.ts` (2302) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
-- `sv.ts` (2301) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
+- `ru.ts` (2310) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
+- `sv.ts` (2309) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
 
 ## src/renderer/lib
 
@@ -1634,7 +1632,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `NegotiationScreen.tsx` (766) The negotiation room — a stateful, multi-round contract table. · NegotiationScreen
 - `NewCareerScreen.tsx` (187) NEW CAREER, step 1 of 3 — the league (playtest F6; front-end redesign 2026-12). · randomSeed, NewCareerScreen
 - `OffseasonScreen.tsx` (1143) — · OffseasonScreen
-- `PhoneScreen.tsx` (285) The phone (docs/PHONE.md): who wrote on the left, one conversation on the right. · PhoneScreen
+- `PhoneScreen.tsx` (303) The phone (docs/PHONE.md): who wrote on the left, one conversation on the right. · PhoneScreen
 - `PlayerProfileScreen.tsx` (3075) Player Profile — tabbed FM-style view. · PlayerProfileScreen
 - `PlayoffStatsScreen.tsx` (194) PlayoffStatsScreen — the playoffs' own statistics (docs/PLAYOFFS.md §5): skaters (GP, G, A, P, +/-, PIM, PPG, SHG, GWG, OTG, SOG, ATOI) and goalies… · PlayoffStatsScreen
 - `PlayoffsScreen.tsx` (503) The Playoffs (docs/PLAYOFFS.md §4): one screen, no scroll. · PlayoffsScreen

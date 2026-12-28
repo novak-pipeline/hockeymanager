@@ -798,6 +798,7 @@ import { contacts as phoneContacts, phoneDay, topicsFor as phoneTopics, watchRos
 import { addDays, dayWords, whenSaid, emptyPhone, hydratePhone, type PhoneEffect, type PhoneFacts, type PhoneState } from '@engine/phone/types'
 import { BOARD_RING, KID_DOUBT } from '@engine/phone/lines'
 import { answerCall, callLapsed, callState, letCallGo, takeCall, CALL_PREFIX, type CallHost, type CallRead } from '@engine/phone/playerCall'
+import { voiceOf, type CallShape } from '@engine/phone/callVoice'
 import { answerProspectCall, takeProspectCall, type ProspectCallHost, type ProspectRead, type ProspectWord } from '@engine/phone/prospectCall'
 import { P_HELLO } from '@engine/phone/prospectCallLines'
 import { BROKE_OUT_POOL, COACH_MET, OLD_HELLO } from '@engine/phone/playerCallLines'
@@ -1356,7 +1357,7 @@ import { cleanTag, lastsTo, logLine, recordLine, reSigned, LIST_NAMES, LIST_NAME
 import { ALL_ATTRIBUTE_KEYS } from './profileAttributes'
 import type { ListAct, ListAttrRead, ListOfferView, ListQuery, ListRecordView, ListRow, ListSuggestionView, ListSummaryView, PlayerListsView, WatchChangeView, WatchingRow, WatchingView } from './views'
 import { buildTeamDynamics } from '@engine/career/dynamics'
-import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, repairPromises, rolePledge, springDay, toiPerGame } from '@engine/career/promiseLedger'
+import { ahlPlayoffsEndDay, describePromise, ledgerDate, promiseDueISO, promiseWords, repairPromises, rolePledge, springDay, toiPerGame } from '@engine/career/promiseLedger'
 import {
   generateStaff,
   generateTeamStaff,
@@ -5659,13 +5660,15 @@ export class Career {
         this.interactions.some((i) => i.playerId === id && i.kind === 'tradeRequest' && i.year >= this.year - 1) ||
         this.playerPromises.some((pr) => pr.playerId === id && pr.kind === 'exploreTrade' && pr.status === 'open'),
       interactions: () => this.interactions,
-      mayTalk: (id) => {
+      mayTalk: (id, cause) => {
         if (this.phase !== 'regularSeason' || this.beatGateLive() || this.talkWeekFull(day)) return false
         const mine = this.interactions.filter((i) => i.year === this.year && !i.byGm)
         if (this.interactions.filter((i) => i.status === 'open').length >= Career.MAX_OPEN_INTERACTIONS) return false
         if (mine.some((i) => day - i.day < 4)) return false
-        if (mine.filter((i) => i.cause).length >= Career.MAX_MOOD_TALKS_PER_SEASON) return false
+        if (mine.filter((i) => i.cause || i.kind === 'good').length >= Career.MAX_MOOD_TALKS_PER_SEASON) return false
         const his = this.interactions.filter((i) => i.playerId === id)
+        // A broken word does not wait for his turn to come round.
+        if (cause === 'brokenPromise') return !his.some((i) => i.status === 'open')
         return his.filter((i) => i.year === this.year).length < Career.MAX_INTERACTIONS_PER_PLAYER_SEASON &&
           !his.some((i) => i.status === 'open' || (i.year === this.year && day - (i.resolvedDay ?? i.day) < INTERACTION_COOLDOWN_DAYS))
       },
@@ -6416,6 +6419,9 @@ export class Career {
         baselineYears: player.contract.yearsRemaining,
         status: 'open',
       })
+      // A choice written as a direction is not something he heard: keep what it came to instead.
+      const pr = this.playerPromises[this.playerPromises.length - 1]!
+      if (!/[“"]/.test(pr.text)) pr.text = promiseWords(pr, dayWords(promiseDueISO(pr))) ?? pr.text
     }
     if (refused) {
       this.pushNews('contract', `It didn't happen: ${player.name}`, acted.message, {
@@ -6942,6 +6948,8 @@ export class Career {
         continue
       }
       if (!p) { i.outcome = 'The conversation never happened.'; continue }
+      // Good news keeps no score.
+      if (i.kind === 'good') { i.outcome = `You never got back to ${p.name}. He had good news, so no harm done.`; continue }
       // He came about something you did and you never got to it: a man in the room did.
       if (i.cause) { i.outcome = talkLapsed(this.moodHost(), p, i); continue }
       const pro = p.personality.professionalism
@@ -7377,7 +7385,9 @@ export class Career {
       }),
       board: { mood: mood >= 66 ? 'high' : mood >= 42 ? 'mid' : 'low', mandate: Career.PHONE_MANDATE[bs.mandate] ?? 'wins' },
       roomMorale: this.lockerRooms.get(uid)?.roomMorale ?? 60,
-      kept: this.playerPromises.filter((q) => q.status === 'kept').map((q) => ({ id: q.id, playerId: q.playerId, text: q.text, on: dayToDateISO(q.madeYear ?? q.year, Math.max(0, q.day)) })),
+      kept: this.playerPromises.filter((q) => q.status === 'kept').map((q) => ({ id: q.id, playerId: q.playerId, text: unquote(q.text), on: dayToDateISO(q.madeYear ?? q.year, Math.max(0, q.day)), ...(this.promiseDid(q) ? { did: this.promiseDid(q)! } : {}) })),
+      near: this.playerPromises.filter((q) => q.status === 'open' && q.year === this.year && season && q.kind === 'iceTime' && q.dueDay !== undefined && q.dueDay >= this.currentDay && q.dueDay - this.currentDay <= 8 && this.currentDay - q.day >= 10)
+        .map((q) => ({ id: q.id, playerId: q.playerId, text: unquote(q.text), by: dayWords(promiseDueISO(q)), in: q.dueDay! - this.currentDay, ...(q.need !== undefined && q.keep === 'beside' ? { left: numberWord(q.need - (q.count ?? 0)), one: q.need - (q.count ?? 0) === 1 } : {}) })),
       scouts: staff.scouts.map((s) => ({ id: s.id as string, name: s.name })),
       feeler: (rng) => {
         for (let i = 0; i < 5; i++) {
@@ -7667,6 +7677,78 @@ export class Career {
     return about === 'shopped' ? 'clarity' : about ?? i.kind
   }
 
+  /** Topics he may only want to say out loud. */
+  private static readonly TALK_TOPICS = new Set(['unhappy', 'friendTraded', 'coachGone', 'splitLine', 'systemClash', 'calledOut', 'roleForced', 'grievance'])
+  private static readonly GOOD_TOPICS = new Set(['firstGoal', 'backFromInjury', 'milestone'])
+
+  /** Who he is on the phone, how his last night went, and what a promise to him could be about. */
+  private callAlive(i: PlayerInteraction, p: Player, topic: string): Pick<CallRead, 'voice' | 'night' | 'shape' | 'laughs' | 'turn'> & { f: PhoneFacts } {
+    const uid = this.userTeamId
+    const id = p.id as string
+    const f: PhoneFacts = {}
+    const voice = voiceOf(p, this.phoneVoice(p) !== 'quiet')
+    const here = this.userTeam.roster.includes(p.id)
+    const inSeason = this.phase === 'regularSeason'
+    const good = Career.GOOD_TOPICS.has(topic)
+    const ours = inSeason ? this.data.league.schedule.filter((g) => g.homeTeamId === uid || g.awayTeamId === uid) : []
+    let night: CallRead['night'] = 'none'
+    const lastG = [...ours].reverse().find((g) => g.result)
+    if (here && lastG && this.currentDay - lastG.day <= 3) {
+      const home = lastG.homeTeamId === uid
+      f.foe = this.data.teams.get(home ? lastG.awayTeamId : lastG.homeTeamId)?.city ?? ''
+      const his = (this.playerGameLog.get(id) ?? []).find((e) => e.gameId === (lastG.id as string) && e.toi > 0)
+      const won = (home ? lastG.result!.homeGoals - lastG.result!.awayGoals : lastG.result!.awayGoals - lastG.result!.homeGoals) > 0
+      if (!his) night = p.injuryStatus || p.position === 'G' ? 'none' : 'sat'
+      else if (p.position === 'G' ? won && his.shotsAgainst >= 20 && his.goalsAgainst <= 1 : his.goals + his.assists >= 2) {
+        night = 'big'
+        const n = (k: number, w: string): string => (k === 0 ? '' : k === 1 ? `${/^[aeiou]/.test(w) ? 'an' : 'a'} ${w}` : `${numberWord(k)} ${w}s`)
+        f.did = p.position === 'G' ? `${his.saves} saves` : prosaicList([n(his.goals, 'goal'), n(his.assists, 'assist')].filter(Boolean))
+      } else night = won ? 'won' : 'lost'
+    }
+    // The next kind of call is never the last kind again.
+    const before = this.interactions.find((x) => x !== i && x.talk?.shape !== undefined)?.talk?.shape
+    const can: CallShape[] = good ? ['talk'] : topic === 'tradeRequest' ? ['ask'] : Career.TALK_TOPICS.has(topic) ? ['talk', 'ask', 'answer'] : ['ask', 'answer']
+    const shapes = can.length > 1 ? can.filter((x) => x !== before) : can
+    const shape = shapes[stableSeed(`shape|${i.id}`) % shapes.length]!
+    const happy = night === 'big' || night === 'won'
+    const laughs = good || voice === 'joker' || (voice === 'rookie' ? topic !== 'unhappy' || happy : voice === 'hot' ? night === 'big' : happy)
+    // Something true about him.
+    const lr = this.lockerRooms.get(uid)
+    const tie = lr?.relationships.find((r) => r.kind === 'friendship' && (r.a === id || r.b === id) && this.userTeam.roster.some((x) => (x as string) === (r.a === id ? r.b : r.a)))
+    const pal = tie ? this.data.players.get(asPlayerId(tie.a === id ? tie.b : tie.a)) : undefined
+    const surname = (x: Player): string => x.name.split(' ').slice(-1)[0]!
+    if (pal) f.pal = surname(pal)
+    const games = this.gamesForUsToDate(p)
+    f.games = games
+    const letter = this.userTeam.captainId === p.id || (this.userTeam.alternateCaptainIds ?? []).includes(p.id)
+    const turns: Array<NonNullable<CallRead['turn']>> = !here ? [] : [...(pal ? ['friend' as const] : []), ...(letter ? ['letter' as const] : []), ...(games >= 150 ? ['long' as const] : []), ...(games > 0 && games < 40 ? ['new' as const] : [])]
+    const turn = turns[stableSeed(`turn|${i.id}`) % Math.max(1, turns.length)]
+    // What you could promise, with the day on it.
+    if (inSeason) {
+      const cap = this.lastRegularDay()
+      const on = (d: number): string => dayWords(dayToDateISO(this.year, Math.max(this.currentDay + 1, Math.min(this.currentDay + d, cap))))
+      f.d21 = on(21); f.d35 = on(35)
+      const next = ours.filter((g) => !g.result && g.day > this.currentDay)
+      if (p.position === 'G' && here && !p.injuryStatus && next.length >= 3) f.dNet = dayWords(dayToDateISO(this.year, next[2]!.day))
+      const partner = next.filter((g) => g.day <= this.currentDay + 35).length >= 8 ? this.betterPartner(p) : undefined
+      if (partner) f.partner = surname(partner)
+    }
+    const out = i.about === 'backFromInjury' ? /(\d+)/.exec(i.message)?.[1] : undefined
+    if (out) f.out = numberWord(Number(out))
+    return { voice, night, shape, laughs, ...(turn ? { turn } : {}), f }
+  }
+
+  /** The best man on a line (or pair) above his: a look beside him means something. */
+  private betterPartner(p: Player): Player | undefined {
+    const lines = this.userTeam.lines
+    if (!lines || p.position === 'G' || p.injuryStatus || !this.userTeam.roster.includes(p.id)) return undefined
+    const units: readonly (readonly PlayerId[])[] = p.position === 'D' ? lines.defensePairs : lines.forwards
+    const tiers = this.userEvTiers()
+    const mine = tiers.get(p.id as string) ?? units.length + 1
+    return units.slice(0, mine - 1).flat().filter((x) => tiers.has(x as string)).map((x) => this.data.players.get(x))
+      .filter((x): x is Player => !!x && !x.injuryStatus).sort((a, b) => ratedOverall(b) - ratedOverall(a) || ((a.id as string) < (b.id as string) ? -1 : 1))[0]
+  }
+
   /** What is true about him today, for the call. */
   private callRead(i: PlayerInteraction): CallRead {
     const uid = this.userTeamId
@@ -7675,6 +7757,7 @@ export class Career {
     const goalie = p.position === 'G'
     const topic = this.callTopic(i)
     const inSeason = this.phase === 'regularSeason'
+    const alive = this.callAlive(i, p, topic)
     const mem = i.cause ? p.moraleMemory?.find((m) => m.kind === i.cause) : undefined
     const manner = mannerOf(p)
     const log = (this.playerGameLog.get(id) ?? []).filter((e) => !e.playoff && e.toi > 0)
@@ -7746,7 +7829,8 @@ export class Career {
       ...(left >= 1 ? { left: left === 1 ? 'one year' : `${numberWord(left)} years` } : {}),
       ...(ask ? { price: moneyWords(ask.salary), term: ask.years === 1 ? 'one year' : `${numberWord(ask.years)} years` } : {}),
       ...(names.length > 0 ? { ahead: prosaicList(names) } : {}),
-      ...(broken ? { promised: unquote(broken.text) } : {}),
+      ...(broken ? { promised: unquote(broken.text), saidOn: dayWords(dayToDateISO(broken.madeYear ?? broken.year, Math.max(0, broken.day))) } : {}),
+      ...alive.f,
       ...(warm ? { when: whenSaid(dayToDateISO(warm.year, Math.max(0, warm.resolvedDay ?? warm.day)), today) } : {}),
     }
 
@@ -7813,8 +7897,11 @@ export class Career {
     const label = careful ? i.options.find((o) => o.id === careful.id)?.label : undefined
     return {
       topic, f,
-      asks: Object.fromEntries(order.flatMap((k) => (all[k] ? [[k, all[k]!]] : []))) as CallRead['asks'],
-      patience: manner === 'hot' ? 1 : 2,
+      // Two things to ask at most, and one of them gets asked; a man who wants out, or a job, is worth a longer talk.
+      asks: Object.fromEntries(order.flatMap((k) => (all[k] ? [[k, all[k]!]] : [])).slice(0, topic === 'tradeRequest' || i.kind === 'oldHand' ? 3 : 2)) as CallRead['asks'],
+      patience: topic === 'tradeRequest' || i.kind === 'oldHand' ? 2 : 1,
+      voice: alive.voice, night: alive.night, shape: alive.shape, laughs: alive.laughs, ...(alive.turn ? { turn: alive.turn } : {}),
+      ...(this.playerPromises.some((q) => q.playerId === id && q.status === 'open') ? { promised: true as const } : {}),
       ambitious: p.personality.ambition >= 14,
       serious: i.severity === 'serious',
       ...(broken ? { doubt: 'broke' as const } : warm ? { doubt: 'heard' as const } : {}),
@@ -7876,8 +7963,19 @@ export class Career {
         if (beat !== 0) p.morale = Math.max(0, Math.min(100, p.morale + beat))
         const made = this.playerPromises.length > promises ? this.playerPromises[this.playerPromises.length - 1] : undefined
         if (made?.kind === 'iceTime' && this.phase === 'regularSeason') {
-          if (terms.dressed) { made.keep = 'dressed'; made.text = 'you will be in the lineup most nights' }
           if (terms.due !== undefined) made.dueDay = Math.max(this.currentDay + 1, Math.min(this.currentDay + terms.due, this.lastRegularDay()))
+          const by = dayWords(promiseDueISO(made))
+          const partner = terms.beside ? this.betterPartner(p) : undefined
+          if (terms.dressed) { made.keep = 'dressed'; made.text = `you will dress most nights until ${by}` }
+          else if (partner) Object.assign(made, { keep: 'beside', mate: { id: partner.id as string, name: partner.name }, need: 5, count: 0, text: `five games next to ${partner.name.split(' ').slice(-1)[0]!}, by ${by}` })
+          else if (terms.net) {
+            const uid = this.userTeamId
+            const third = this.data.league.schedule.filter((g) => !g.result && g.day > this.currentDay && (g.homeTeamId === uid || g.awayTeamId === uid))[2]
+            made.dueDay = third?.day ?? made.dueDay
+            Object.assign(made, { keep: 'net', need: 1, count: 0, text: `you start one of the next three games` })
+          } else if (terms.due !== undefined) made.text = promiseWords(made, by) ?? made.text
+          i.outcome = (i.outcome ?? '').replace(/“[^”]*” — went in the book\./, `“${made.text}” — went in the book.`)
+          if (terms.beside || terms.net || terms.dressed) i.talk!.link = { label: 'Open the lines', screen: 'tactics' }
         }
         const notes = [...(i.outcome ? [i.outcome] : [])]
         if (terms.coach) {
@@ -8712,6 +8810,64 @@ export class Career {
     return false
   }
 
+  /** He rang with good news. There is nothing to fix; what you say to it is worth a little. */
+  private answerGood(i: PlayerInteraction, p: Player, tone: ResponseTone): string {
+    p.morale = Math.max(0, Math.min(100, p.morale + (tone === 'dismissive' ? -4 : tone === 'firm' ? 1 : 3)))
+    i.status = 'resolved'
+    i.chosenOptionId = i.options.find((o) => o.tone === tone)?.id ?? 'supportive'
+    i.resolvedDay = this.currentDay
+    const what = i.about === 'firstGoal' ? 'his first goal' : i.about === 'milestone' ? 'his years here' : 'being back'
+    i.outcome = tone === 'dismissive' ? `${p.name} wanted to talk about ${what}. You did not.` : `${p.name} rang you about ${what}.`
+    return i.outcome
+  }
+
+  /** Good news, from things that happened in the last days. It takes the place of a complaint: the same weekly and season limits hold. */
+  private maybeRaiseGood(day: number): void {
+    if (this.phase !== 'regularSeason') return
+    const mine = this.interactions.filter((i) => i.year === this.year && !i.byGm)
+    const goods = mine.filter((i) => i.kind === 'good')
+    if (goods.length >= Career.MAX_GOOD_CALLS_PER_SEASON || goods.some((i) => day - i.day < 21)) return
+    // One clock with the scenes: his good news takes the place of the next one.
+    if (this.sceneWeekOwed(day)) return
+    const h = this.moodHost()
+    const uid = this.userTeamId
+    const ours = this.data.league.schedule.filter((g) => g.result && (g.homeTeamId === uid || g.awayTeamId === uid))
+    const lastG = ours[ours.length - 1]
+    if (!lastG || day - lastG.day > 2) return
+    for (const pid of this.userTeam.roster) {
+      const id = pid as string
+      const p = this.data.players.get(pid)
+      if (!p || p.injuryStatus || p.morale < 45 || goods.some((i) => i.playerId === id) || !h.mayTalk(id)) continue
+      const log = (this.playerGameLog.get(id) ?? []).filter((e) => !e.playoff && e.toi > 0)
+      if (log[log.length - 1]?.gameId !== (lastG.id as string)) continue
+      const games = this.gamesForUsToDate(p)
+      const spell = this.moodDesk.back?.[id]
+      const about = this.chronicle.events.some((e) => e.details?.moment === 'firstGoal' && e.playerIds.includes(id) && e.year === this.year && day - e.day <= 3) ? 'firstGoal' as const
+        : spell !== undefined && spell >= 10 ? 'backFromInjury' as const
+        : games >= 200 && games % 100 === 0 && p.morale >= 60 ? 'milestone' as const : undefined
+      if (!about) continue
+      if (this.moodDesk.back) delete this.moodDesk.back[id]
+      this.lastDecisionDay = day
+      this.interactions.unshift({
+        id: `pi${this.interactionCounter++}`, playerId: id, teamId: uid as string, year: this.year, day, kind: 'good', severity: 'mild', about, status: 'open',
+        message: about === 'firstGoal' ? 'I got my first goal. I wanted to say thank you.' : about === 'milestone' ? `That was ${games} games for this team. I wanted to say thank you.` : `I'm back. I missed ${spell} games. I wanted to say thank you.`,
+        options: [{ id: 'supportive', label: 'Tell him you are happy for him', tone: 'supportive' }, { id: 'firm', label: 'Tell him to keep going', tone: 'firm' }, { id: 'dismissive', label: 'Cut it short', tone: 'dismissive' }],
+      })
+      return
+    }
+  }
+  private static readonly MAX_GOOD_CALLS_PER_SEASON = 3
+  /** Men just back from an injury, and the games it cost them. Read off the injuries of the last look. */
+  private noteHealed(): void {
+    const hurt = (this.moodDesk.hurt ??= {}), back = (this.moodDesk.back ??= {})
+    for (const pid of this.userTeam.roster) {
+      const id = pid as string
+      const inj = this.data.players.get(pid)?.injuryStatus
+      if (inj) { hurt[id] = inj.totalGames ?? inj.gamesRemaining; delete back[id] }
+      else if (hurt[id] !== undefined) { back[id] = hurt[id]!; delete hurt[id] }
+    }
+  }
+
   /** GM responds to an open concern; applies morale/room effects deterministically. */
   respondToInteraction(
     interactionId: string,
@@ -8730,6 +8886,7 @@ export class Career {
     if (interaction.kind === 'retiring') return this.answerRetirement(interaction, player, optionId)
     if (interaction.kind === 'oldHand') return this.answerOldHand(interaction, player, optionId)
     if (interaction.kind === 'prospect') { this.closeProspectCall(interaction); return { ok: true, message: interaction.outcome! } }
+    if (interaction.kind === 'good') return { ok: true, message: this.answerGood(interaction, player, option.tone) }
     if (interaction.kind === 'roleChange') return { ok: true, message: this.answerRoleTalk(interaction, player, optionId) }
 
     // A feud scene: the coach's question, answered with a real act.
@@ -9994,12 +10151,38 @@ export class Career {
    *  explore-trade) are checked daily; newDeal promises settle at rollover.
    *  Kept word buys a little trust; a broken one costs double and can turn a
    *  simmering player into a formal trade request. */
+  /** What you did, in his words. */
+  private promiseDid(q: PlayerPromise): string | undefined {
+    if (q.kind === 'newDeal') return 'I\'ve got the contract'
+    if (q.kind !== 'iceTime') return undefined
+    switch (q.keep ?? 'minutesUp') {
+      case 'beside': return q.mate ? `I got my games with ${q.mate.name.split(' ').slice(-1)[0]!}` : undefined
+      case 'net': return 'I got my start'
+      case 'dressed': return 'I\'ve been in the lineup'
+      case 'stays': return 'I\'m still here'
+      case 'minutesUp': return 'I\'m playing more'
+      default: return undefined
+    }
+  }
+  /** Promises about who he plays with, or which nights he starts, are counted game by game. */
+  private countPromiseNights(day: number): void {
+    const today = dayToDateISO(this.year, day)
+    const played = (id: string): number => (this.playerGameLog.get(id) ?? []).filter((e) => e.date === today).reduce((n, e) => n + e.toi, 0)
+    for (const pr of this.playerPromises) {
+      if (pr.status !== 'open' || pr.year !== this.year || pr.need === undefined) continue
+      const yes = pr.keep === 'net' ? played(pr.playerId) >= 1500
+        : pr.mate !== undefined && this.shareUserEvLine(pr.playerId, pr.mate.id) && played(pr.playerId) > 0 && played(pr.mate.id) > 0
+      if (yes) pr.count = (pr.count ?? 0) + 1
+    }
+  }
+
   private evaluatePlayerPromises(day: number): void {
     const team = this.data.teams.get(this.userTeamId)
     for (const pr of this.playerPromises) {
       if (pr.status !== 'open' || pr.year !== this.year) continue
       if (pr.kind === 'elc' || pr.kind === 'visit' || pr.kind === 'camp') { this.judgeProspectWord(pr, day); continue }
-      if (pr.dueDay === undefined || day < pr.dueDay) continue
+      const done = pr.need !== undefined && (pr.count ?? 0) >= pr.need
+      if (pr.dueDay === undefined || (day < pr.dueDay && !done)) continue
       const p = this.data.players.get(asPlayerId(pr.playerId))
       const onRoster = !!team && team.roster.some((id) => (id as string) === pr.playerId)
 
@@ -10061,6 +10244,19 @@ export class Career {
             kept = true
             outcome = `Still on the roster on ${dueText}.`
             break
+          case 'beside': {
+            const mate = pr.mate ? this.data.players.get(asPlayerId(pr.mate.id)) : undefined
+            if (!done && canExtend && (p.injuryStatus || mate?.injuryStatus)) { extend(); continue }
+            kept = done
+            outcome = `Played ${pr.count ?? 0} of ${pr.need ?? 5} games with ${pr.mate?.name ?? 'him'}.`
+            break
+          }
+          case 'net': {
+            if (!done && canExtend && p.injuryStatus) { extend(); continue }
+            kept = done
+            outcome = done ? `He got his start.` : `No start by ${dueText}.`
+            break
+          }
           case 'dressed': {
             // Hurt for most of the stretch? One grace extension, as for minutes.
             if (canExtend && p.injuryStatus && dGp < Math.max(1, Math.round(teamGp * 0.6))) { extend(); continue }
@@ -10104,6 +10300,8 @@ export class Career {
           p.morale = Math.max(0, p.morale - 14)
           const what = pr.pledge ? `He has had ${outcome.replace(/\.$/, '')}.`
             : keep === 'dressed' ? `He has dressed for ${dGp} of ${teamGp} games since.`
+            : keep === 'beside' ? `He has played ${pr.count ?? 0} of those games.`
+            : keep === 'net' ? `He has not started one.`
             : keep === 'minutesDown' ? `He is still playing ${after} a night.`
             : keep === 'holdMinutes' ? `His minutes went from ${before} to ${after} a night.`
             : `His ice time hasn't moved.`
@@ -10155,6 +10353,8 @@ export class Career {
         easeMoraleMemory(p, ['brokenPromise'], 0.5)
       } else if (pr.status === 'broken') {
         this.rememberFor(p, 'brokenPromise', MEMORY_NOTES.brokenPromise(pr.text))
+        // He was told to his face, so he rings about it himself (the mood desk opens the call).
+        if (this.userTeam.roster.includes(p.id)) this.moodDesk.pending.push({ playerId: pr.playerId, cause: 'brokenPromise', day })
       }
     }
     chronicleEvent(this.chronicle, {
@@ -10405,6 +10605,8 @@ export class Career {
     /* ── player→GM concerns for the user club (story-first core) ── */
     this.closeDepartedTalks()
     this.expireStaleInteractions(day)
+    this.noteHealed()
+    this.maybeRaiseGood(day)
     tickMoodDesk(this.moodDesk, this.moodHost(), wonByTeam.has(this.userTeamId as string))
     this.maybeRaiseInteractions(day)
     this.tickFeuds(day, wonByTeam.has(this.userTeamId as string), outcomes)
@@ -10415,6 +10617,7 @@ export class Career {
     this.tickClubBeats(day)
     // E1: a player who just arrived wants to know what he is here to do.
     this.tickArrivalMeeting(day)
+    if (wonByTeam.has(this.userTeamId as string)) this.countPromiseNights(day)
     this.evaluatePlayerPromises(day)
     // Living Ledger: leaks break, confrontations walk in, agents call — the
     // world responding to what the GM did (docs/NARRATIVE-ENGINE.md layer 0).

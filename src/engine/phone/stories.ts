@@ -73,7 +73,12 @@ export const STORIES: Story[] = [
   { id: 'praise', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 7, mine: { label: 'Tell him you liked his last game', say: L.PRAISE_ME, wait: 0, fx: (f) => (f.again ? [] : [{ k: 'morale', playerId: id(f), d: 2 }]) }, steps: { start: { say: [{ pool: (f) => (f.again ? L.PRAISE_RE_AGAIN : L.PRAISE_RE) }], options: [] } } },
   { id: 'slump', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 14, mine: { label: 'Tell him you are not worried', say: L.SLUMP_ME, wait: 0, fx: morale(2) }, steps: { start: { say: [{ pool: L.SLUMP_RE }], options: [] } } },
   { id: 'slumpPush', medium: 'text', weight: 'work', lapse: 3, every: 0, everyMan: 14, mine: { label: 'Tell him you need more', say: L.SLUMP_ME_PUSH, wait: 0, fx: (f) => (f.determined ? [{ k: 'form', playerId: id(f), d: 0.8 }] : [{ k: 'morale', playerId: id(f), d: -3 }]) }, steps: { start: { say: [{ pool: L.SLUMP_RE_PUSH }], options: [] } } },
-  { id: 'kept', medium: 'text', weight: 'work', lapse: 8, every: 20, everyMan: 60, steps: { start: { say: [{ pool: L.KEPT_OPEN }], options: [
+  { id: 'near', medium: 'text', weight: 'work', lapse: 5, every: 10, everyMan: 30, steps: { start: { say: [{ pool: (f) => (f.left ? L.NEAR_COUNT : L.NEAR_OPEN) }], options: [
+    { id: 'yes', tone: 'warm', say: L.NEAR_ME_YES, reply: L.NEAR_RE_YES, fx: morale(1) },
+    { id: 'wait', tone: 'straight', say: L.NEAR_ME_WAIT, reply: L.NEAR_RE_WAIT },
+    { id: 'joke', tone: 'joke', say: L.NEAR_ME_JOKE, reply: L.NEAR_RE_JOKE },
+  ] } } },
+  { id: 'kept', medium: 'text', weight: 'work', lapse: 8, every: 10, everyMan: 60, steps: { start: { say: [{ pool: (f) => (f.did ? L.KEPT_DID : L.KEPT_OPEN) }], options: [
     { id: 'you', tone: 'warm', say: L.KEPT_ME_YOU, reply: L.KEPT_RE, fx: morale(2) },
     { id: 'more', tone: 'push', say: L.KEPT_ME_MORE, reply: L.KEPT_RE, fx: (f) => [{ k: 'form', playerId: id(f), d: 0.5 }] },
   ] } } },

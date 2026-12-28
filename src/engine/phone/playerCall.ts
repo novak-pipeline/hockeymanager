@@ -1,6 +1,7 @@
 /**
  * A player's call as a conversation (docs/PHONE.md, "When a player calls"): he says his
- * piece, you may ask, you answer, he holds you to it, and it ends in something. A layer
+ * piece, you may ask one thing, you answer, he reacts, done. It goes on only for a promise
+ * (what, by when) or a man who wants out. A layer
  * over PlayerInteraction: what was said lives in `interaction.talk`, and the last answer
  * goes back through the option ids the career has always resolved, so morale, promises,
  * memories, the assistant GM and the autopilot are the same as before. Pure over the
@@ -11,6 +12,7 @@ import { renderTemplate } from '@engine/story/contentEngine'
 import { pickFresh, stableSeed } from '@engine/story/prose'
 import type { PlayerInteraction, ResponseTone } from '@engine/league/interactions'
 import { slotsOf } from './desk'
+import { DEAL_BEATS, DOUBT_POOL, GOOD_SAY, HELLO_POOL, JOKE_SAY, LESS_POOL, MATTER_POOL, OTHER_END_POOL, REACT_POOL, splitAct, TALK_ONLY_POOL, TURN_POOL, type CallAct, type CallShape, type CallVoice } from './callVoice'
 import { ASK_POOL, BEAT_POOL, CLOSE_POOL, HOLD_POOL, LATER_POOL, NO_CALL_POOL, SAY, SAY_BACK, SAY_COACH, SAY_LATER, SCENE_FORM, TOLD_POOL } from './playerCallLines'
 import { addDays, dayWords, type PhoneFacts, type PhoneLink, type PhoneOption } from './types'
 
@@ -19,9 +21,9 @@ export const BEAT_MAX = 2
 export const CALL_PREFIX = 'pi:'
 
 export type CallManner = 'hot' | 'pro' | 'plain'
-type Step = 'first' | 'terms' | 'push' | 'show' | 'stand' | 'settle' | 'when' | 'bye' | 'role' | 'agent' | 'owner' | 'job' | 'nojob' | 'why' | 'offer' | 'over'
+type Step = 'first' | 'terms' | 'push' | 'show' | 'stand' | 'settle' | 'when' | 'bye' | 'role' | 'agent' | 'owner' | 'job' | 'nojob' | 'why' | 'offer' | 'less' | 'over'
 
-export interface CallLine { by: '' | 'me'; text: string; at: string; note?: true; call?: 'taken' | 'missed'; /** A scene in your office: told, not said. */ scene?: true }
+export interface CallLine { by: '' | 'me'; text: string; at: string; note?: true; call?: 'taken' | 'missed'; /** A scene in your office: told, not said. */ scene?: true; /** What you hear him do as he says it. */ act?: CallAct }
 
 /** What was said so far. JSON-safe; lives on the interaction, in the save. */
 export interface CallTalk {
@@ -44,6 +46,12 @@ export interface CallTalk {
   why?: string
   /** The seasons he would sign on for. */
   years?: number
+  /** What kind of call this is; the next one is another kind. */
+  shape?: CallShape
+  /** You answered with a joke: did he laugh? */
+  joke?: 'good' | 'bad'
+  /** You offered less than he asked for (a DEAL_BEATS key). */
+  less?: string
   /** Where it leads: the trade desk, his page. */
   link?: PhoneLink
   /** The day the coach has seen him, and tells you. */
@@ -60,6 +68,16 @@ export interface CallRead {
   f: CallFacts
   /** Which questions make sense today, with the state each answer is told in. A question with no true answer is left out. */
   asks: Partial<Record<'why' | 'want' | 'coach' | 'number' | 'mind' | 'room' | 'form' | 'plan' | 'sure' | 'bother' | 'rather' | 'mates' | 'else' | 'home', Record<string, string>>>
+  voice: CallVoice
+  /** His last game, if it was in the last days. */
+  night: 'big' | 'won' | 'lost' | 'sat' | 'none'
+  shape: CallShape
+  /** Would he laugh at a joke today? */
+  laughs: boolean
+  /** Something true about him he may let slip. */
+  turn?: 'friend' | 'letter' | 'long' | 'new'
+  /** He already holds a promise of yours: one at a time. */
+  promised?: true
   /** How many questions he stands for. */
   patience: number
   ambitious: boolean
@@ -78,7 +96,7 @@ export interface CallRead {
   agm?: string
   form?: Record<string, string | boolean>
 }
-export interface CallTerms { due?: number; dressed?: true; coach?: 'tomorrow' | 'week'; fix?: true; /** Seasons on a job. */ years?: number }
+export interface CallTerms { due?: number; dressed?: true; coach?: 'tomorrow' | 'week'; fix?: true; /** Five games next to a better man. */ beside?: true; /** One of the next three starts. */ net?: true; /** Seasons on a job. */ years?: number }
 export interface CallHost {
   today: string
   day: number
@@ -92,7 +110,6 @@ export interface CallHost {
   resolve: (optionId: string, terms: CallTerms, beat: number) => { ok: boolean; note?: string; went?: 'good' | 'bad' | 'out'; said?: string; left?: boolean }
 }
 
-const ABOUT_ICE = new Set(['iceTime', 'scratched', 'movedDown'])
 const last = (t: CallTalk): string => t.said[t.said.length - 1]?.at ?? ''
 
 /** A minute after the line above it, in the evening. */
@@ -117,7 +134,8 @@ export function line(i: PlayerInteraction, h: CallClock, pool: ContentVariant[],
 }
 export function put(i: PlayerInteraction, h: CallClock, by: '' | 'me', text: string, extra: Partial<CallLine> = {}): void {
   const t = talkOf(i)
-  if (text || extra.call) t.said.push({ by, text, at: stamp(i, t, h.today, extra.note || extra.call ? 0 : 1), ...extra })
+  const x = by === '' && !extra.note ? splitAct(text) : { text }
+  if (text || extra.call) t.said.push({ by, ...x, at: stamp(i, t, h.today, extra.note || extra.call ? 0 : 1), ...extra })
 }
 /** Stable, and says nothing about which one is better. */
 export const mixed = (i: PlayerInteraction, o: PhoneOption[]): PhoneOption[] =>
@@ -127,7 +145,7 @@ export const mixed = (i: PlayerInteraction, o: PhoneOption[]): PhoneOption[] =>
 function sayOf(i: PlayerInteraction, r: CallRead, id: string): string {
   const slots = slotsOf(r.f)
   if (r.call) return r.call.you[id] ? renderTemplate(r.call.you[id]!, slots) : unquote(i.options.find((o) => o.id === id)?.label ?? id)
-  const all = (r.topic === 'scene' ? undefined : SAY[r.topic]?.[id]) ?? []
+  const all = (r.topic === 'scene' ? undefined : GOOD_SAY[r.topic]?.[id] ?? SAY[r.topic]?.[id]) ?? []
   const can = all.filter((x) => [...x.matchAll(/\{([a-zA-Z]+)\}/g)].every((m) => slots[m[1]!] !== undefined))
   if (can.length > 0) {
     // A chair with a man in it: you say who makes room, so nobody loses a job by surprise.
@@ -145,14 +163,17 @@ function firstOptions(i: PlayerInteraction, h: CallHost, r: CallRead): PhoneOpti
   if (r.topic === 'scene') {
     if (r.agm && !t.asked.includes('agm')) asks.push(ask('agm', 'Ask your assistant what he would do'))
     if (r.form && !t.asked.includes('how')) asks.push(ask('how', 'Ask your assistant how he is doing'))
-  } else if (t.asked.length < r.patience) {
+  } else if (t.asked.length < (t.shape === undefined || t.shape === 'ask' ? r.patience : 0)) {
     for (const k of Object.keys(r.asks)) if (!t.asked.includes(k)) asks.push(ask(k, line(i, h, ASK_POOL[k]!, {}, r.f, `ask|${k}`)))
   }
-  const say: PhoneOption[] = i.options.filter((o) => !t.refused?.includes(o.id)).map((o) => ({ id: `say:${o.id}`, text: sayOf(i, r, o.id), tone: 'straight' }))
+  const spare = i.options.some((o) => o.tone !== 'promise')
+  const say: PhoneOption[] = i.options.filter((o) => !t.refused?.includes(o.id) && !(r.promised && spare && o.id === 'promise' && !r.call)).map((o) => ({ id: `say:${o.id}`, text: sayOf(i, r, o.id), tone: 'straight' }))
   const more: PhoneOption[] = []
+  const jokes = r.call || r.topic === 'scene' || !i.options.some((o) => o.id === 'supportive') ? undefined : JOKE_SAY[r.topic]
+  if (jokes) more.push({ id: 'say:joke', text: jokes[stableSeed(`${i.id}|joke`) % jokes.length]!, tone: 'straight' })
   if (!r.call && t.asked.includes('coach') && i.options.some((o) => o.id === 'supportive')) more.push({ id: 'do:coach', text: line(i, h, SAY_COACH, {}, r.f, 'coach'), tone: 'straight' })
   if (!r.call && t.asked.includes('number') && i.options.some((o) => o.id === 'firm')) more.push({ id: 'do:price', text: sayOf(i, r, 'price'), tone: 'straight' })
-  if (!r.call && t.asked.includes('mind') && r.asks.mind?.state === 'ice' && i.options.some((o) => o.id === 'promise')) more.push({ id: 'do:fix', text: sayOf(i, r, 'fix'), tone: 'straight' })
+  if (!r.call && t.asked.includes('mind') && r.asks.mind?.state === 'ice' && !r.promised && i.options.some((o) => o.id === 'promise')) more.push({ id: 'do:fix', text: sayOf(i, r, 'fix'), tone: 'straight' })
   const later: PhoneOption[] = t.back || r.topic === 'retiring' || r.topic === 'oldAsk' ? [] : [{ id: 'later', text: r.topic === 'scene' ? 'Take a few days to think about it' : line(i, h, SAY_LATER, {}, r.f, 'later'), tone: 'straight' }]
   return [...asks, ...mixed(i, [...say, ...more]), ...later]
 }
@@ -160,6 +181,20 @@ function firstOptions(i: PlayerInteraction, h: CallHost, r: CallRead): PhoneOpti
 /** Can he be reached: the call is waiting to be taken, or the line is open. */
 export function callState(i: PlayerInteraction): 'ring' | 'mine' {
   return i.talk?.live ? 'mine' : 'ring'
+}
+
+/** Hello, with last night in it, and what he rang about, in his own way of talking. */
+function opening(i: PlayerInteraction, h: CallHost, r: CallRead): void {
+  const own = unquote(i.spoken ?? i.message)
+  const good = GOOD_SAY[r.topic] !== undefined
+  if (r.call || i.byGm || ['retiring', 'roleChange', 'oldHand', 'oldAsk', 'prospect'].includes(r.topic)) { put(i, h, '', own); return }
+  const t = talkOf(i)
+  t.shape = r.shape
+  if (!good) put(i, h, '', line(i, h, HELLO_POOL, { night: r.night, voice: r.voice }, r.f, 'hello'))
+  // A request born of a broken promise already says so, in the words you gave him.
+  const matter = r.topic === 'tradeRequest' && r.doubt === 'broke' ? '' : line(i, h, MATTER_POOL, { topic: r.topic, voice: r.voice }, r.f, 'matter')
+  put(i, h, '', matter || own)
+  if (t.shape === 'talk' && !good) put(i, h, '', line(i, h, TALK_ONLY_POOL, { voice: r.voice }, r.f, 'only'))
 }
 
 /** Pick up, ring him back, or have the man at the door come in. */
@@ -172,7 +207,7 @@ export function takeCall(i: PlayerInteraction, h: CallHost): void {
   if (r.topic !== 'scene') put(i, h, '', '', { call: 'taken' })
   if (again) { if (r.topic !== 'scene') put(i, h, 'me', line(i, h, SAY_BACK, {}, r.f, 'back')) }
   else if (r.topic === 'scene') put(i, h, '', i.message, { scene: true })
-  else put(i, h, '', unquote(i.spoken ?? i.message))
+  else opening(i, h, r)
   t.options = firstOptions(i, h, r)
 }
 
@@ -195,8 +230,11 @@ export function callLapsed(i: PlayerInteraction, h: Pick<CallHost, 'today' | 'da
   t.step = 'over'
 }
 
+/** The beats that name a day. */
+const DEALS: Record<string, string> = { t21: 'more', t35: 'later', beside: 'beside', net: 'net', dressed: 'dressed', real: 'up', thats: 'thats' }
+
 const opts = (i: PlayerInteraction, h: CallHost, r: CallRead, ctx: Record<string, string>, ids: string[]): PhoneOption[] =>
-  mixed(i, ids.map((id) => ({ id: `b:${id}`, text: line(i, h, BEAT_POOL[id]!, ctx, r.f, `b|${id}`), tone: 'straight' as const })).filter((o) => o.text))
+  mixed(i, ids.map((id) => ({ id: `b:${id}`, text: line(i, h, (r.f.d35 ? DEAL_BEATS[DEALS[id] ?? ''] : undefined) ?? BEAT_POOL[id]!, ctx, r.f, `b|${id}`), tone: 'straight' as const })).filter((o) => o.text))
 
 /** His second beat, and what you can say to it. */
 function hold(i: PlayerInteraction, h: CallHost, r: CallRead, step: Step, ctx: Record<string, string>, ids: string[]): void {
@@ -213,8 +251,10 @@ function toTerms(i: PlayerInteraction, h: CallHost, r: CallRead): void {
   const t = talkOf(i)
   const about = t.fix ? 'ice' : r.promise
   if (about === 'ice') {
-    const dressed = !t.fix && (i.kind === 'iceTime') && (r.topic === 'scratched' || r.asks.why?.state === 'sat') && t.asked.includes('why')
-    return hold(i, h, r, 'terms', { about }, r.inSeason ? ['t21', 't35', ...(dressed ? ['dressed'] : []), 'vague'] : ['start', 'vague'])
+    if (!r.inSeason) return hold(i, h, r, 'terms', { about }, ['start', 'vague'])
+    const plain = !t.fix && i.kind === 'iceTime'
+    const small = !plain ? [] : r.f.dNet ? ['net'] : r.topic === 'scratched' || r.asks.why?.state === 'sat' ? ['dressed'] : r.f.partner ? ['beside'] : []
+    return hold(i, h, r, 'terms', { about }, ['t21', ...(small.length > 0 ? small : ['t35']), 'vague'])
   }
   if (about === 'out') return hold(i, h, r, 'terms', { about }, [r.inSeason && r.beforeDeadline ? 'deadline' : 'spring', 'fair'])
   if (about === 'deal') return hold(i, h, r, 'terms', { about }, ['season', 'wait'])
@@ -222,8 +262,26 @@ function toTerms(i: PlayerInteraction, h: CallHost, r: CallRead): void {
   return hold(i, h, r, 'settle', {}, ['keep', 'more'])
 }
 
+/** How he takes it: his nature, what you told him before, and what your answer did. Now and then he lets something slip. */
+function reaction(i: PlayerInteraction, h: CallHost, r: CallRead, x: { tone: ResponseTone; went: 'good' | 'bad'; out: boolean }): string {
+  const t = talkOf(i)
+  const { tone, went } = x
+  if (r.call && r.call.voice !== 'player') return line(i, h, OTHER_END_POOL, { who: r.call.voice, yes: went === 'good' ? 'yes' : 'no' }, r.f, 'close')
+  if (x.out) return line(i, h, CLOSE_POOL, { went: 'out' }, r.f, 'close')
+  if (tone === 'promise' || r.topic === 'retiring') return line(i, h, CLOSE_POOL, { tone, went }, r.f, 'close')
+  // (a man who rang about the broken promise has quoted it once already)
+  const measured = tone === 'supportive' && !t.joke && r.doubt && r.topic !== 'brokenPromise' && GOOD_SAY[r.topic] === undefined && (went === 'bad' || r.doubt === 'broke' || stableSeed(`${i.id}|doubt`) % 2 === 0)
+  const said = (measured ? line(i, h, DOUBT_POOL, { doubt: r.doubt!, voice: r.voice }, r.f, 'close') : '')
+    || line(i, h, REACT_POOL, { tone: t.joke ? 'joke' : tone, went: t.joke ?? went, voice: r.voice }, r.f, 'close')
+  if (went === 'good' && t.joke !== 'bad' && !measured && !r.call && r.turn && t.shape !== 'answer' && r.topic !== 'brokenPromise' && stableSeed(`${i.id}|turn`) % 2 === 0) {
+    put(i, h, '', said)
+    return line(i, h, TURN_POOL, { turn: r.turn }, r.f, 'turn')
+  }
+  return said
+}
+
 /** Hand the answer to the career and hang up on his last words. */
-function finish(i: PlayerInteraction, h: CallHost, optionId: string, terms: CallTerms, beatTone?: ResponseTone, extra = 0): void {
+function finish(i: PlayerInteraction, h: CallHost, optionId: string, terms: CallTerms, beatTone?: ResponseTone, extra = 0, bye?: string): void {
   const t = talkOf(i)
   const beat = beatTone ? Math.max(-BEAT_MAX, Math.min(BEAT_MAX, Math.round(h.taste(beatTone) / 6) + extra)) : Math.max(-BEAT_MAX, Math.min(BEAT_MAX, extra))
   const r = h.read()
@@ -235,14 +293,17 @@ function finish(i: PlayerInteraction, h: CallHost, optionId: string, terms: Call
   const heft = r.call?.heft[optionId]?.morale ?? 0
   const old = r.topic === 'oldHand' || r.topic === 'oldAsk'
   const tone = r.call ? (heft >= 4 ? 'supportive' : heft <= -10 ? 'dismissive' : 'firm') : toneOf(i, optionId)
-  const went = r.call ? (heft >= 0 ? 'good' : 'bad') : out.went ?? 'good'
+  const went = r.call ? (heft >= 0 ? 'good' : 'bad') : out.went === 'bad' ? 'bad' : 'good'
   if (old) put(i, h, '', line(i, h, CLOSE_POOL, { went: optionId.startsWith('job:') ? 'hired' : optionId === 'no' ? 'refused' : r.topic === 'oldAsk' ? 'hello' : 'nojob' }, f, 'close'))
-  else if (r.topic !== 'scene' && !out.said && optionId !== 'agm' && (!r.call || r.call.voice === 'player')) put(i, h, '', line(i, h, CLOSE_POOL, out.went === 'out' ? { went: 'out' } : { tone, went }, f, 'close'))
+  else if (r.topic !== 'scene' && !out.said && optionId !== 'agm') put(i, h, '', bye ?? reaction(i, h, r, { tone, went, out: out.went === 'out' }))
   if (out.note) put(i, h, '', out.note, { note: true })
   t.step = 'over'
   t.options = []
   delete t.live
 }
+
+const smallTerms = (id: string): CallTerms => (id === 'beside' ? { due: 35, beside: true } : id === 'net' ? { net: true } : { due: 35, dressed: true })
+const lessLine = (i: PlayerInteraction, h: CallHost, r: CallRead, less: 'push' | 'take' | 'refuse'): string => line(i, h, LESS_POOL, { less, voice: r.voice }, r.f, `less|${less}`)
 
 /** What a promise falls back to when you will not put terms on it. */
 const softer = (i: PlayerInteraction, ...want: string[]): string => want.find((id) => i.options.some((o) => o.id === id)) ?? i.options[0]!.id
@@ -284,14 +345,13 @@ export function answerCall(i: PlayerInteraction, h: CallHost, optionId: string):
     if (r.topic === 'scene') { finish(i, h, id, {}); return true }
     if (r.call) {
       t.pick = id
-      const x = r.call.heft[id] ?? { morale: 0 }
-      if (id === 'agm') finish(i, h, id, {})
-      else if (r.call.voice !== 'player') hold(i, h, r, r.call.voice, { yes: x.morale >= 0 ? 'yes' : 'no' }, r.call.voice === 'owner' ? ['stake', 'calm'] : x.morale >= 0 ? ['soon', 'ready'] : ['final', 'reopen'])
-      else if (id === 'release') hold(i, h, r, 'bye', {}, ['stories', 'door'])
-      else if (x.ice) hold(i, h, r, 'terms', { about: 'ice' }, r.inSeason ? ['t21', 't35'] : ['start'])
-      else if (x.morale >= 4) hold(i, h, r, 'settle', {}, ['keep', 'more'])
-      else if (x.morale <= -10) hold(i, h, r, 'stand', {}, ['stand', 'open'])
-      else hold(i, h, r, 'show', { about: 'other' }, ['final', 'open'])
+      if (r.call.heft[id]?.ice) hold(i, h, r, 'terms', { about: 'ice' }, r.inSeason ? ['t21', 't35'] : ['start'])
+      else finish(i, h, id, {})
+      return true
+    }
+    if (id === 'joke') {
+      t.joke = r.laughs ? 'good' : 'bad'
+      finish(i, h, r.laughs ? 'supportive' : softer(i, 'firm', 'supportive'), {}, undefined, r.laughs ? 1 : -1)
       return true
     }
     if (r.topic === 'oldHand' || r.topic === 'oldAsk') {
@@ -323,28 +383,28 @@ export function answerCall(i: PlayerInteraction, h: CallHost, optionId: string):
     }
     if (r.topic === 'roleChange') {
       t.pick = id
-      if (id === 'backOff') hold(i, h, r, 'settle', {}, ['keep', 'more'])
+      if (id === 'backOff') finish(i, h, id, {})
       else hold(i, h, r, 'role', {}, ['spell', 'stays'])
       return true
     }
-    if (kind === 'do' && id === 'coach') { t.pick = 'supportive'; t.coach = true; hold(i, h, r, 'when', {}, ['tomorrow', 'week']); return true }
-    if (kind === 'do' && id === 'price') { t.pick = 'firm'; hold(i, h, r, 'show', { about: 'other' }, ['final', 'open']); return true }
+    if (kind === 'do' && id === 'coach') { t.pick = 'supportive'; t.coach = true; finish(i, h, 'supportive', { coach: 'tomorrow' }, undefined, 1); return true }
+    if (kind === 'do' && id === 'price') { finish(i, h, 'firm', {}); return true }
     if (kind === 'do' && id === 'fix') { t.pick = 'promise'; t.fix = true; toTerms(i, h, r); return true }
     t.pick = id
+    // An ordinary call ends on how he takes it. Only a promise and a man who wants out are talked through.
+    if (id === 'letter' || (toneOf(i, id) !== 'promise' && r.topic !== 'tradeRequest')) { finish(i, h, id, {}); return true }
     switch (toneOf(i, id)) {
       case 'promise':
-        if (id === 'letter') hold(i, h, r, 'settle', {}, ['keep', 'more'])
-        else toTerms(i, h, r)
+        toTerms(i, h, r)
         return true
       case 'supportive':
         if (r.doubt || r.ambitious || r.serious || r.f.manner === 'hot') {
-          const can = i.options.some((o) => o.id === 'promise')
+          const can = !r.promised && i.options.some((o) => o.id === 'promise')
           hold(i, h, r, 'push', { why: r.doubt ?? 'vague' }, [...(can ? ['make'] : []), 'mean', ...(can ? [] : ['open'])])
         } else hold(i, h, r, 'settle', {}, ['keep', 'more'])
         return true
       case 'firm':
-        if (ABOUT_ICE.has(r.topic)) hold(i, h, r, 'show', { about: 'ice' }, ['work', 'up'])
-        else hold(i, h, r, 'show', { about: 'other' }, ['final', 'open'])
+        hold(i, h, r, 'show', { about: 'other' }, ['final', 'open'])
         return true
       case 'dismissive':
         hold(i, h, r, 'stand', {}, ['stand', 'soften'])
@@ -359,7 +419,21 @@ export function answerCall(i: PlayerInteraction, h: CallHost, optionId: string):
     case 't21': finish(i, h, pick, { due: 21, ...(t.fix ? { fix: true } : {}) }, 'promise'); return true
     case 't35': finish(i, h, pick, { due: 35, ...(t.fix ? { fix: true } : {}) }); return true
     case 'start': finish(i, h, pick, t.fix ? { fix: true } : {}); return true
-    case 'dressed': finish(i, h, pick, { dressed: true }); return true
+    case 'dressed': case 'beside': case 'net': {
+      const terms = smallTerms(id)
+      // Less than he asked for: an ambitious man asks once more.
+      if (id === 'net' || (id === 'dressed' && r.f.missed) || !r.ambitious) { finish(i, h, pick, terms, undefined, 0, lessLine(i, h, r, 'take')); return true }
+      t.less = id
+      put(i, h, '', lessLine(i, h, r, 'push'))
+      t.step = 'less'
+      t.options = opts(i, h, r, {}, ['real', 'thats'])
+      return true
+    }
+    case 'real': finish(i, h, pick, { due: 35 }); return true
+    case 'thats':
+      if (r.voice === 'hot' || (r.voice === 'vet' && r.serious)) finish(i, h, softer(i, 'firm', 'supportive'), {}, undefined, -1, lessLine(i, h, r, 'refuse'))
+      else finish(i, h, pick, smallTerms(t.less ?? 'dressed'), undefined, 0, lessLine(i, h, r, 'take'))
+      return true
     case 'vague': case 'asof': case 'fair': finish(i, h, softer(i, 'supportive', 'firm'), {}, undefined, -1); return true
     case 'wait': finish(i, h, softer(i, 'firm', 'supportive'), {}, undefined, -1); return true
     case 'make': t.pick = 'promise'; toTerms(i, h, r); return true
@@ -368,6 +442,7 @@ export function answerCall(i: PlayerInteraction, h: CallHost, optionId: string):
     case 'work': finish(i, h, pick, {}, 'firm'); return true
     case 'up': finish(i, h, pick, {}, undefined, -1); return true
     case 'soften': finish(i, h, softer(i, 'firm', 'supportive'), {}, undefined, -2); return true
+    // (an old save may hold the beats of a longer call)
     case 'keep': finish(i, h, pick, {}, 'supportive'); return true
     case 'more': finish(i, h, pick, {}, 'firm'); return true
     case 'tomorrow': finish(i, h, pick, { coach: 'tomorrow' }, undefined, 1); return true

@@ -193,7 +193,7 @@ export function pickCall(args: {
   for (const it of inbox?.interactions ?? []) {
     // A man hanging them up is not angry, so his talk is filed as mild; it is a call all the same.
     // (an old player asking for work rings too)
-    if ((it.severity !== 'serious' && it.kind !== 'retiring' && it.kind !== 'oldHand') || seen.has(it.id) || it.byGm) continue
+    if ((it.severity !== 'serious' && it.kind !== 'retiring' && it.kind !== 'oldHand' && it.kind !== 'good') || seen.has(it.id) || it.byGm) continue
     const call = callFromInteraction(it, staff)
     if (call) return call
   }

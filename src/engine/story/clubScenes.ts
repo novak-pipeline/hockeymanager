@@ -170,7 +170,7 @@ export const FARM_TRIP_EVENTS: DecisionEvent[] = [
       {
         id: 'go',
         label: `Go. Watch the run in person.`,
-        effects: { roomRespect: 3, promise: 'farmTrip' },
+        effects: { roomRespect: 3 },
         outcome:
           `You spent the week in a half-full building watching nineteen-year-olds play the biggest games of their ` +
           `lives. You now have your own opinions about them, and the ones who ` +

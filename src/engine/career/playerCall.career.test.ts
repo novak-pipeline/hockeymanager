@@ -3,6 +3,7 @@
  * every authored scene is walked to an end by every answer and every second beat, with and
  * without questions, in one real career; nothing may be left hanging, unfilled or untrue.
  */
+import { appendFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import type { Player } from '@domain'
@@ -11,6 +12,7 @@ import { rememberMorale } from '@engine/league/moraleMemory'
 import { talkKindOf, talkOptionsFor } from '@engine/league/moodReactions'
 import { answerCall, takeCall } from '@engine/phone/playerCall'
 import { SCENE_CALLS } from '@engine/phone/sceneCalls'
+import { ALIVE_POOLS, GOOD_SAY, JOKE_SAY, voiceOf, type CallVoice } from '@engine/phone/callVoice'
 import { ASK_POOL, BEAT_POOL, CLOSE_POOL, HOLD_POOL, LATER_POOL, SAY, TOLD_POOL } from '@engine/phone/playerCallLines'
 import { DECISION_EVENTS, decisionOptions } from '@engine/story/decisionEvents'
 import { CLUB_SCENES } from '@engine/story/clubScenes'
@@ -74,7 +76,8 @@ function walk(make: Make, must: string[]): number {
           if (askAll && !done) { const a = ids.find((x) => x.startsWith('ask:')); if (a) return a }
           if (!done && ids.includes(f)) { done = true; return f }
           most = Math.max(most, ids.length)
-          return [...ids].sort()[Math.min(b, ids.length - 1)]!
+          const say = ids.filter((x) => x !== 'later').sort()
+          return say[Math.min(b, say.length - 1)]!
         })
         reached.add(i.chosenOptionId!)
         runs++
@@ -152,6 +155,131 @@ describe('a player calls', () => {
     expect(f.coach).toBe(c.getTeamStaff(c.userTeamId).headCoach.name)
   })
 
+  /** One man, made into each of the five. */
+  const as = (p: Player, v: CallVoice): void => {
+    p.personality = { ...p.personality, temperament: v === 'hot' ? 5 : 12, professionalism: v === 'quiet' ? 17 : 11, ambition: 12 }
+    p.age = v === 'vet' ? 35 : v === 'rookie' ? 20 : 27
+  }
+
+  it('an ordinary call is short: he speaks, you may ask one thing, you answer, he reacts', () => {
+    const p = men().find((x) => x.position !== 'G')!
+    for (const kind of ['iceTime', 'future', 'unhappy'] as const) for (const say of ['supportive', 'firm', 'dismissive', 'joke']) for (let k = 0; k < 6; k++) {
+      const i = base(p, { kind, options: optionsFor(kind) })
+      let turns = 0
+      run(i, (ids) => { turns++; return ids.find((x) => x.startsWith('ask:')) ?? `say:${say}` })
+      expect(turns).toBeLessThanOrEqual(2)
+      expect(i.talk!.said.filter((l) => l.by === '' && !l.note && !l.call).length).toBeLessThanOrEqual(5)
+    }
+  })
+
+  it('five men never open the same subject alike, and take the same answer their own way', () => {
+    const p = men().find((x) => x.position !== 'G')!
+    const was = { personality: p.personality, age: p.age }
+    const heard = new Set<string>()
+    for (const v of ['hot', 'joker', 'quiet', 'rookie', 'vet'] as const) {
+      as(p, v)
+      expect(voiceOf(p, true)).toBe(v)
+      const i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') })
+      c.callAlive = ((f) => (a: any, b: any, t: any) => ({ ...f.call(c, a, b, t), voice: v }))(Object.getPrototypeOf(c).callAlive)
+      const said = run(i, (ids) => ids.find((x) => x === 'say:firm') ?? ids[0]!)
+      if (process.env.ZP_OUT) appendFileSync(process.env.ZP_OUT, `\n== ${v}\n${i.talk!.said.map((l) => (l.call ? '[picks up]' : l.note ? `(${l.text})` : `${l.by === 'me' ? 'YOU' : 'HIM'}: ${l.act ? `[${l.act}] ` : ''}${l.text}`)).join('\n')}\n`)
+      for (const x of [said[1]!, said[2]!]) { expect(heard.has(x), x).toBe(false); heard.add(x) }
+    }
+    delete c.callAlive
+    Object.assign(p, was)
+  })
+
+  it('two calls in a row are never the same kind', () => {
+    const p = men().find((x) => x.position !== 'G')!
+    let last: string | undefined
+    const all: PlayerInteraction[] = []
+    for (let k = 0; k < 12; k++) {
+      const i = base(p, { kind: 'unhappy' })
+      c.interactions = [i, ...all]
+      run(i, (ids) => ids.find((x) => x === 'say:firm') ?? ids[0]!)
+      expect(i.talk!.shape).not.toBe(last)
+      last = i.talk!.shape
+      all.unshift(i)
+    }
+  })
+
+  it('one promise to a man at a time', () => {
+    const p = men().find((x) => x.position !== 'G')!
+    const i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') })
+    c.playerPromises = [{ id: 'x', playerId: p.id, kind: 'newDeal', text: 'a new contract is coming', year: c.year, day: 1, status: 'open' }]
+    const h = c.callHost(i)
+    takeCall(i, h)
+    expect(i.talk!.options.map((o) => o.id)).not.toContain('say:promise')
+    expect(i.talk!.options.map((o) => o.id)).toContain('say:firm')
+  })
+
+  it('a look beside a better man is counted game by game, kept on the fifth and broken on its day', () => {
+    const p = men().find((x) => x.position !== 'G' && !x.injuryStatus && c.betterPartner(x))!
+    const make = (): any => {
+      const i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') })
+      p.personality = { ...p.personality, ambition: 10 }
+      c.playerGameLog.get(p.id)
+      const h = c.callHost(i), read = h.read
+      h.read = () => { const r = read(); const { why: _w, ...asks } = r.asks; return { ...r, ambitious: false, asks } }
+      takeCall(i, h)
+      answerCall(i, h, 'say:promise')
+      expect(i.talk!.options.map((o) => o.id)).toContain('b:beside')
+      answerCall(i, h, 'b:beside')
+      expect(i.status).toBe('resolved')
+      return c.playerPromises.at(-1)
+    }
+    const kept = make()
+    expect(kept).toMatchObject({ keep: 'beside', need: 5, count: 0, status: 'open' })
+    const mate = c.data.players.get(kept.mate.id)
+    expect(kept.text).toContain(mate.name.split(' ').pop())
+    const today = c.todayISO()
+    const logs = [p.id, mate.id].map((id) => c.playerGameLog.get(id))
+    const add = logs.map((l) => ({ ...l.at(-1), date: today, toi: 900 }))
+    const mark = logs.map((l) => l.length)
+    logs.forEach((l, k) => l.push(add[k]))
+    const f = c.shareUserEvLine
+    c.shareUserEvLine = () => false
+    c.countPromiseNights(c.currentDay)
+    expect(kept.count).toBe(0)
+    c.shareUserEvLine = () => true
+    for (let k = 0; k < 4; k++) c.countPromiseNights(c.currentDay)
+    c.evaluatePlayerPromises(c.currentDay)
+    expect(kept.status).toBe('open')
+    c.countPromiseNights(c.currentDay)
+    c.evaluatePlayerPromises(c.currentDay)
+    expect(kept.status).toBe('kept')
+    expect(c.phoneWorld().kept.find((k: any) => k.id === kept.id).did).toContain('I got my games with')
+    logs.forEach((l, k) => { l.length = mark[k]! })
+    c.shareUserEvLine = f
+    const broken = make()
+    mate.injuryStatus = null
+    c.evaluatePlayerPromises(broken.dueDay)
+    expect(broken.status).toBe('broken')
+    expect(broken.outcome).toMatch(/Played 0 of 5 games with/)
+    // He quotes it back, with the day.
+    const i = { ...base(p, { kind: 'unhappy', cause: 'brokenPromise' as never }) }
+    c.playerPromises = [broken]
+    c.interactions = [i]
+    takeCall(i, c.callHost(i))
+    const words = i.talk!.said.map((l) => l.text).join(' ').toLowerCase()
+    expect(words).toContain(broken.text.toLowerCase())
+  })
+
+  it('good news needs nothing fixed, and nobody is hurt when you miss it', () => {
+    const p = men().find((x) => x.position !== 'G')!
+    for (const about of ['firstGoal', 'backFromInjury', 'milestone'] as const) {
+      const mk = (): PlayerInteraction => base(p, { kind: 'good', about, message: 'I missed 14 games.', options: [{ id: 'supportive', label: 'a', tone: 'supportive' }, { id: 'firm', label: 'b', tone: 'firm' }, { id: 'dismissive', label: 'c', tone: 'dismissive' }] })
+      walk(mk, ['supportive', 'firm', 'dismissive'])
+      const i = mk()
+      run(i, (ids) => ids.find((x) => x === 'say:supportive')!)
+      expect(p.morale).toBe(53)
+      const j = mk()
+      c.expireStaleInteractions(c.currentDay + 60)
+      expect(j.status).toBe('resolved')
+      expect(p.morale).toBe(50)
+    }
+  })
+
   it('"I\'ll call you back" keeps him waiting for the day he named, once', () => {
     const p = men()[5]!
     const i = base(p, { kind: 'unhappy' })
@@ -177,13 +305,17 @@ describe('a player calls', () => {
     const p = men().find((x) => x.position !== 'G')!
     const due = (beat: string): number => {
       const i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') })
+      p.injuryStatus = beat === 'b:t35' ? { kind: 'lowerBody', gamesRemaining: 2 } as never : null
       run(i, (ids) => ids.find((x) => x === beat) ?? 'say:promise')
+      p.injuryStatus = null
       return c.playerPromises.at(-1).dueDay - c.currentDay
     }
     expect(due('b:t21')).toBe(21)
     expect(due('b:t35')).toBe(35)
-    const i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') })
-    run(i, (ids) => ids.find((x) => x === 'ask:coach' || x === 'do:coach' || x === 'b:tomorrow') ?? ids[0]!)
+    // (a call where you may ask: the one before it was another kind)
+    let i = base(p, {})
+    do { i = base(p, { kind: 'iceTime', options: optionsFor('iceTime') }) } while (c.callRead(i).shape !== 'ask')
+    run(i, (ids) => ids.find((x) => x === 'ask:coach' || x === 'do:coach') ?? ids[0]!)
     expect(i.talk!.coachDay).toBe(c.currentDay + 1)
     const said = (): number => career.getPhoneThread('coach')?.msgs.length ?? 0
     const before = said()
@@ -200,7 +332,7 @@ describe('a player calls', () => {
     const t = back.getPhoneThread(`player:${i.playerId}`)!
     expect(t.talkId).toBe(`pi:${i.id}`)
     expect(t.options.length).toBeGreaterThan(1)
-    expect(back.phoneAnswer(t.talkId!, 'say:supportive')!.msgs.length).toBeGreaterThan(t.msgs.length)
+    expect(back.phoneAnswer(t.talkId!, 'say:promise')!.msgs.length).toBeGreaterThan(t.msgs.length)
     // The old way in (the autopilot, the assistant) still ends it.
     expect(back.respondToInteraction(i.id, 'supportive').ok).toBe(true)
     ;(back as any).settleCalls()
@@ -219,7 +351,7 @@ describe('a player calls', () => {
 })
 
 describe('the words', () => {
-  const pools = { ...Object.fromEntries(Object.entries(ASK_POOL).map(([k, v]) => [`ask.${k}`, v])), TOLD_POOL, HOLD_POOL, CLOSE_POOL, LATER_POOL, ...Object.fromEntries(Object.entries(BEAT_POOL).map(([k, v]) => [`beat.${k}`, v])) }
+  const pools = { ...Object.fromEntries(Object.entries(ASK_POOL).map(([k, v]) => [`ask.${k}`, v])), TOLD_POOL, HOLD_POOL, CLOSE_POOL, LATER_POOL, ...ALIVE_POOLS, ...Object.fromEntries(Object.entries(BEAT_POOL).map(([k, v]) => [`beat.${k}`, v])) }
   it('no sibling stands alone: every condition has at least three lines', () => {
     for (const [name, pool] of Object.entries(pools)) {
       const by = new Map<string, number>()
@@ -229,7 +361,7 @@ describe('the words', () => {
     }
   })
   it('no tells, no effect on a label', () => {
-    const all = [...Object.values(pools).flat().map((v) => v.text), ...Object.values(SAY).flatMap((x) => Object.values(x).flat()), ...Object.values(SCENE_CALLS).flatMap((x) => [x.say, ...Object.values(x.you ?? {})])]
+    const all = [...Object.values(pools).flat().map((v) => v.text), ...Object.values(SAY).flatMap((x) => Object.values(x).flat()), ...Object.values(GOOD_SAY).flatMap((x) => Object.values(x).flat()), ...Object.values(JOKE_SAY).flat(), ...Object.values(SCENE_CALLS).flatMap((x) => [x.say, ...Object.values(x.you ?? {})])]
     expect(all.length).toBeGreaterThan(400)
     for (const t of all) expect(t).not.toMatch(/at the end of the day|speaks volumes|sends? a message|crucial|pivotal|not just|morale|undefined|\boverall\b|\(\+|—/i)
   })

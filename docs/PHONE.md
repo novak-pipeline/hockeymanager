@@ -12,10 +12,11 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 | Who has a reason today, volume, the phone book | `src/engine/phone/scan.ts` |
 | When a question is over | `src/engine/phone/stale.ts` |
 | What the screen reads | `src/engine/phone/view.ts` |
-| A player's call as a conversation | `src/engine/phone/playerCall.ts`, `playerCallLines.ts` |
+| A player's call as a conversation | `src/engine/phone/playerCall.ts`, `playerCallLines.ts`, `callVoice.ts` |
+| You ring a prospect | `src/engine/phone/prospectCall.ts`, `prospectCallLines.ts` |
 | Authored scenes told over the phone | `src/engine/phone/sceneCalls.ts` |
 | Facts in, effects out | `career.ts`: `phoneWorld`, `applyPhoneEffect`, `tickPhone` |
-| Screen / ringing strip | `PhoneScreen.tsx` / `PhoneCallOverlay.tsx` |
+| Screen / the call on it / ringing strip | `PhoneScreen.tsx` / `PhoneCallStage.tsx` / `PhoneCallOverlay.tsx` |
 
 ## Rules
 
@@ -35,13 +36,24 @@ Talks that already existed stay where they were and also show here: trade questi
 
 A player's concern (`PlayerInteraction`) is a call, and the call is a conversation. It lives in his thread; every way in (the ringing strip, his row, the news line, the office phone, "Have a word") opens the same one. `interaction.talk` holds what was said so far, so it can be left and picked up, and it is saved. A talk from an older save has none and simply starts from the top.
 
-1. **He says his piece.** The message he already had.
-2. **You may ask, once or twice.** What happened, what he wants from you, what the coach told him, how the room is, what his number is, what would change his mind. He answers from the sim: minutes a night, games dressed, the last five, the deal, the men ahead of him, the memory behind his mood. A hothead stands for one question, others for two, so you choose what to find out. A question can open an answer: the coach question opens a meeting with the coach, the trade question opens "what if you played more", the number opens an answer to the number.
-3. **You answer, in your own words.** The same answers as before (promise, warm, straight, cold), written as speech, in an order that says nothing.
-4. **He holds you to it.** A promise needs terms (by when). Warm words get "what does that mean?" from a man who is ambitious, angry, has heard them before or was let down. A straight answer gets "so what do I have to show?". A cold one gets "that's it?", and you can stand on it or take it back. You can still turn vague words into a promise here, or fail to and leave them vague.
-5. **It ends in something:** a promise with a date, a no, a meeting with the coach, a trade look, or "let me think, I'll call you back". He names the days he will wait (a hothead two, most four, a pro six), once per talk.
+Short, and alive (Max, 27 Dec: "i dont like how calls from players just take you to the inbox and make you pick one of 4 responses", then "something like that but not boring"):
 
-The last answer goes through `respondToInteraction` with the old option id, so morale, promises, memories, escalation, the assistant GM and the autopilot work as they always did. The second beat can move morale by two points at most (`BEAT_MAX`). Letting it ring costs nothing; the eight-day rule is unchanged, except that a promised call back moves it.
+1. **He speaks.** A hello with his last game in it when there was one, then what he rang about, in his own way of talking.
+2. **You may ask one thing**, from two (what happened, what the coach told him, his number, the room). Some calls have no room for a question, and in some he only wants to be heard: `CallShape` is `ask`, `answer` or `talk`, and two calls in a row are never the same shape.
+3. **You answer**, warm, straight, cold, with a joke, or with a promise, in an order that says nothing. A joke lands on a joker, on most rookies, and on the others after a good night. Landed, it counts as warm; flat, as straight, with a point off.
+4. **He reacts, and that is the end.** He laughs, goes quiet, snaps, sighs or hangs up on you (`act` on the line). The reason is always in the sim: his nature, how the answer sat with him, what you told him before. Now and then he lets something true slip.
+
+It goes on only when something is at stake: a promise (what, and by when) or a man who wants out.
+
+**Five voices** (`callVoice.ts`): a hothead (temperament 7 or lower), a proud veteran (32 and up), a nervous rookie (21 and under), a quiet pro, a joker. Every opening and reaction pool has three lines or more for each of them. To add a subject, give it a row in `MATTER_POOL` for all five; a subject without one uses the message he came with.
+
+**Good news** (`kind: 'good'`): a first goal, the first game back after ten or more missed, the 200th, 300th... game for the club. Three a season at most, never two in three weeks. It uses the same clock and limits as the scenes, so it takes a place instead of adding one. Not picking up costs nothing.
+
+**A promise is about him and has a day on it.** More ice by a date; five games next to a named man on a better line (`beside`); one of the next three starts for a goalie (`net`); a place in the lineup most nights; not traded before the deadline. Each is counted by the game. You can offer less than he asked for: he takes it, or asks once more, and a hothead would sooner have nothing. One open promise to a man. When its day is close he writes (`near`), when it is kept he writes and says what you did (`kept`), and when it is broken his next call quotes your words and the day you said them. The cost of a broken one is what it always was.
+
+The answer goes through `respondToInteraction` with the old option id, so morale, promises, memories, escalation, the assistant GM and the autopilot work as they always did. How the talk itself went moves morale by two points at most (`BEAT_MAX`). "I'll call you back" is there once per talk: he names the day he stops waiting. Letting it ring costs nothing; the eight-day rule is unchanged, except that a promised call back moves it.
+
+**The call view** (`PhoneCallStage.tsx`): his face large and ringing, pick up or let it ring, then a clock, his lines one at a time (a click hurries him), your answers, and the line going dead. It stays up until you put the phone down. The strip only rings; Answer opens this view.
 
 **An old player's call** (`oldHand`) runs the same way. On July 1 a man who gave the club years may ring for a job; he is in no hurry and waits until opening night. You ask what job he wants, who he still knows in the room, whether he has tried anyone else. You offer a job you have a chair for (and say who makes room, if somebody does), then settle one season or more. **You can ring one yourself** from his page ("Call him about a job"): he may not be looking, so he can say no, once a season, and the no stands. The wrong job is not a no to every job. Both answers go through `answerOldHand` and `ringOldPlayer`, so who says yes has not changed.
 

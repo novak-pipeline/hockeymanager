@@ -42,7 +42,7 @@ export interface PhoneView {
   board?: { id: string; spoken: string }
 }
 /** Something older that belongs in this thread: a trade question, a call about a player. */
-export interface PhoneExtra { by: string; text: string; at: string; note?: true; scene?: true; call?: 'taken' | 'missed' }
+export interface PhoneExtra { by: string; text: string; at: string; note?: true; scene?: true; call?: 'taken' | 'missed'; act?: PhoneMsg['act'] }
 /** A player's call in this thread (playerCall.ts): waiting to be taken, or on the line. */
 export interface PhonePending { talkId: string; state: 'ring' | 'mine'; options: PhoneOption[]; at: string; /** Last day he waits. */ until?: string; /** He is at your door, not on the phone. */ door?: true; /** You said you would call him back. */ promised?: true }
 export interface PhoneConversation extends PhoneContact {
@@ -73,7 +73,7 @@ export interface PhoneSource {
 
 const merged = (st: PhoneState, threadId: string, src: PhoneSource): PhoneMsg[] => {
   const own = st.threads.find((t) => t.id === threadId)?.msgs ?? []
-  const more = src.extras(threadId).map((e, i): PhoneMsg => ({ n: -1000 + i, by: e.by, text: e.text, at: e.at, ...(e.note ? { note: true as const } : {}), ...(e.scene ? { scene: true as const } : {}), ...(e.call ? { call: e.call } : {}) }))
+  const more = src.extras(threadId).map((e, i): PhoneMsg => ({ n: -1000 + i, by: e.by, text: e.text, at: e.at, ...(e.note ? { note: true as const } : {}), ...(e.scene ? { scene: true as const } : {}), ...(e.call ? { call: e.call } : {}), ...(e.act ? { act: e.act } : {}) }))
   return [...own, ...more].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.n - b.n))
 }
 

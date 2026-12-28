@@ -20,6 +20,8 @@ export interface PhoneMsg {
   note?: true
   /** A scene in your office: told, not said. */
   scene?: true
+  /** What you hear him do as he says it (a player's call). */
+  act?: 'laughs' | 'quiet' | 'snaps' | 'sighs' | 'hangs'
 }
 
 export type PhoneTone = 'warm' | 'straight' | 'push' | 'joke' | 'cold'
@@ -53,7 +55,7 @@ export type PhoneEffect =
   /** The agent puts the talks in the paper. */
   | { k: 'press'; playerId: string; agent: string }
 
-export interface PhoneLink { label: string; screen: 'trades' | 'faMarket' | 'player' | 'gmCareer' | 'practice'; playerId?: string; teamId?: string }
+export interface PhoneLink { label: string; screen: 'trades' | 'faMarket' | 'player' | 'gmCareer' | 'practice' | 'tactics'; playerId?: string; teamId?: string }
 
 export interface PhoneTalk {
   id: string

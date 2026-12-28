@@ -21,7 +21,7 @@ function world(today: string, over: Partial<PhoneWorld> = {}): PhoneWorld {
     today, playing: true, trading: true, club: { nick: 'Kings', city: 'Harbor', games: 20, place: '5th in the conference' },
     names: { coach: 'Rolf Haas', agm: 'Pia Lind', captain: 'Emil Stroud1' }, men: [man('1'), man('2', { voice: 'loud' }), man('3', { voice: 'dry', goalie: true, pos: 'goalie' })],
     run: null, next: [], gms: [{ teamId: 't9', name: 'Otto Brandt', club: 'Lakeside Owls', city: 'Lakeside', persona: 'shark', rel: 55, tight: true }],
-    board: { mood: 'mid', mandate: 'the playoffs' }, roomMorale: 60, kept: [], scouts: [{ id: 's1', name: 'Ada Berg' }],
+    board: { mood: 'mid', mandate: 'the playoffs' }, roomMorale: 60, kept: [], near: [], scouts: [{ id: 's1', name: 'Ada Berg' }],
     feeler: () => ({ teamId: 't9', playerId: '1', need: 'a top-six winger' }),
     freeAgent: () => ({ id: 'fa1', name: 'Kurt Dalby', age: 33, pos: 'centre', agent: 'Dale Pruitt', ask: '$1.2 million', years: 'one year', why: 'need' as const }),
     own: () => false, kidIs: () => 'open',
@@ -37,7 +37,7 @@ const base: PhoneFacts = {
   playerId: '1', name: 'Emil Stroud', last: 'Stroud', age: 26, pos: 'winger', agent: 'Dale Pruitt', games: 200, injury: 'upper body thing', left: 'about two weeks', opp: 'Lakeside Owls',
   line: 'two goals and an assist', dry: 'six games without a point', teamId: 't9', gmName: 'Otto Brandt', club: 'Lakeside Owls', city: 'Lakeside', ask: '$4 million', years: 'three years', need: 'a top-six winger',
   mover: 'Igor Vane', until: 'Nov 14', said: 'Good luck over there', whenBare: 'November', day: 'tomorrow', promise: 'a bigger role and more ice time', stat: '12 points in 20 games', streak: 'five', place: '5th in the conference',
-  reason: 'The feet are quick.', doubt: "He isn't big.", mandate: 'the playoffs', lowName: 'Vane', newFav: 'Lind', days: 40, capt: 'Holm', us: 6, them: 2, less: 4, load: 'four games in seven nights', min: 23, hurtLast: 'Vane', bodies: 'six healthy defencemen', newClub: 'Lakeside Owls', money: '$3 million', ours: 'Holm', ourStat: '20 points in 30 games', theirs: 'Vane', theirStat: '18 points in 31 games',
+  reason: 'The feet are quick.', doubt: "He isn't big.", mandate: 'the playoffs', lowName: 'Vane', newFav: 'Lind', days: 40, capt: 'Holm', us: 6, them: 2, less: 4, load: 'four games in seven nights', min: 23, hurtLast: 'Vane', bodies: 'six healthy defencemen', newClub: 'Lakeside Owls', money: '$3 million', did: 'I\'m playing more', by: 'Nov 14', ref: 'p1', ours: 'Holm', ourStat: '20 points in 30 games', theirs: 'Vane', theirStat: '18 points in 31 games',
 }
 
 describe('phone lines', () => {
@@ -77,7 +77,7 @@ describe('phone lines', () => {
 
 describe('phone talks', () => {
   /** Answers that are meant to leave things as they are. */
-  const NEUTRAL = new Set(['ask.wait', 'tired.yours', 'room.thanks', 'kid.pass', 'kidAsk.pass', 'old.short', 'dlGm.quiet', 'dlCoach.cost'])
+  const NEUTRAL = new Set(['ask.wait', 'tired.yours', 'room.thanks', 'kid.pass', 'kidAsk.pass', 'old.short', 'dlGm.quiet', 'dlCoach.cost', 'near.wait', 'near.joke'])
   it('every answer does something, leads on, or is a listed way to leave it', () => {
     for (const s of STORIES) for (const step of Object.values(s.steps)) for (const o of step.options as StoryOption[]) {
       const does = (o.fx?.({ ...base, tight: false }) ?? []).length > 0 || !!o.next || !!o.link
@@ -161,6 +161,7 @@ describe('phone talks', () => {
     ['hurt: traded', 'hurt', {}, { men: [hurtMan] }, { men: [] }, false],
     ['askHurt: he plays again', 'askHurt', {}, { men: [hurtMan] }, {}, true],
     ['kept: traded or sent down', 'kept', {}, {}, { men: [] }, false],
+    ['near: settled, one way or the other', 'near', { ref: 'p1' }, { near: [{ id: 'p1', playerId: 'p1', text: 'x', by: 'Nov 14', in: 3 }] }, { near: [] }, false],
     ['bye: he is back', 'bye', {}, { whereIs: () => away }, { own: () => true }, false],
     ['face: the game is played', 'face', { gameOn: START }, { today: START }, {}, false],
     ['ask: he signed', 'ask', {}, {}, { men: [man('1', { signed: true })] }, true],
