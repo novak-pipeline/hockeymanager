@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { BONE_NAMES, type AthleteRig, type BoneName } from '../athlete'
 import { own } from '../cup/man'
+import { smiling } from '../cup/heads'
 import type { Legs } from './numberNight'
 
 /** From his ankle down to the ice side of the sole, back to the heel and out to the toe (ft). */
@@ -34,8 +35,8 @@ const flow = (t: ReadonlyArray<readonly number[]>, y: number): number[] => {
 
 /** The jacket by height above its hips: half its width, its front, its back, how square. */
 const JACKET = [
-  [-0.42, 0.665, 0.485, -0.485, 0.86], [-0.15, 0.625, 0.445, -0.465, 0.86], [0.15, 0.58, 0.415, -0.42, 0.86], [0.55, 0.55, 0.405, -0.39, 0.86], [1, 0.59, 0.43, -0.42, 0.86],
-  [1.4, 0.645, 0.43, -0.46, 0.84], [1.64, 0.71, 0.36, -0.45, 0.84], [1.77, 0.735, 0.3, -0.42, 0.88], [1.85, 0.62, 0.25, -0.39, 0.95], [1.93, 0.45, 0.17, -0.365, 1], [2.0, 0.31, 0.13, -0.345, 1],
+  [-0.42, 0.65, 0.49, -0.48, 0.86], [-0.15, 0.612, 0.455, -0.46, 0.86], [0.15, 0.552, 0.405, -0.41, 0.86], [0.55, 0.49, 0.37, -0.355, 0.88], [1, 0.545, 0.405, -0.395, 0.88],
+  [1.4, 0.61, 0.41, -0.44, 0.86], [1.62, 0.69, 0.36, -0.44, 0.86], [1.75, 0.705, 0.3, -0.415, 0.9], [1.85, 0.6, 0.25, -0.385, 0.95], [1.93, 0.45, 0.17, -0.365, 1], [2.0, 0.31, 0.13, -0.345, 1],
 ] as const
 const HEM = -0.42, NECK = 2
 /** His buttons, the notch of his lapels, and the top of the opening (above the hips, ft). */
@@ -96,7 +97,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
   const s = new Cloth(), H = b.hips[1], TAU = Math.PI * 2, up = b.chest[1] - H
   const trunk = (p: P3): Weight => {
     const y = p[1] - H, legs = 0.4 * ease(-0.05, -0.45, y), side = ease(-0.22, 0.22, p[0]), hs = ease(-0.05, 0.75, y), sc = ease(up - 0.45, up + 0.35, y)
-    const arm = 0.55 * ease(0.36, 0.7, Math.abs(p[0])) * ease(1.2, 1.7, y)
+    const arm = 0.8 * ease(0.34, 0.72, Math.abs(p[0])) * ease(1.05, 1.7, y)
     if (arm > 0) return [['chest', sc * (1 - arm)], ['spine', (1 - sc) * (1 - arm)], [p[0] > 0 ? 'upperarm_L' : 'upperarm_R', arm]]
     if (y < -0.05) return [['hips', 1 - legs], ['thigh_L', legs * side], ['thigh_R', legs * (1 - side)]]
     return [['hips', 1 - hs], ['spine', hs * (1 - sc)], ['chest', hs * sc]]
@@ -125,7 +126,8 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     return u > 0 ? a : Math.PI - a
   }
   s.sheet(CLOTH, 110, 100, false, (r, c) => shell(round(c, row(r)), row(r)), trunk, 0xffffff, flat(0))
-  s.sheet(CLOTH, 60, 40, false, (r, c) => shell(Math.PI * (2 - c), row(r)), trunk, 0xffffff, flat(1))
+  // (as many rows as the front: where the two meet along his shoulder a coarser one leaves a slit the ice shines through)
+  s.sheet(CLOTH, 110, 40, false, (r, c) => shell(Math.PI * (2 - c), row(r)), trunk, 0xffffff, flat(1))
   // its hem turned in, so that nobody looks up into nothing
   s.sheet(PLAIN, 1, 64, true, (r, c) => { const p = shell(-c * TAU, HEM); return [p[0] * lerp(1, 0.6, r), p[1] + 0.05 * r, p[2] * lerp(1, 0.6, r)] }, trunk, 0x0a0a0c, undefined, true)
 
@@ -153,20 +155,20 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     const U = `upperarm_${S}` as BoneName, F = `forearm_${S}` as BoneName, T = `thigh_${S}` as BoneName, B = `shin_${S}` as BoneName, foot = `foot_${S}` as BoneName
     const [sx, sy, sz] = b.upperarm, elbow = b.forearm[1], wrist = b.hand[1]
     // a sleeve: round over his shoulder joint, so it stays whole however he lifts the arm; an old elbow's creases in it
-    const SLEEVE = [[wrist + 0.09, 0.136, 0.146], [wrist + 0.4, 0.168, 0.176], [elbow - 0.1, 0.188, 0.196], [elbow + 0.15, 0.196, 0.208], [sy - 0.35, 0.2, 0.225], [sy - 0.05, 0.185, 0.215]] as const
+    const SLEEVE = [[wrist + 0.09, 0.126, 0.134], [wrist + 0.4, 0.142, 0.15], [elbow - 0.1, 0.156, 0.166], [elbow + 0.15, 0.162, 0.176], [sy - 0.35, 0.168, 0.2], [sy - 0.05, 0.142, 0.178]] as const
     const ROWS = 60, ROUND = 0.16
     s.sheet(PLAIN, ROWS, 28, true, (r, c) => {
       const a = -c * TAU, y0 = wrist + 0.09, y1 = sy - 0.05, h = Math.min(1, r / (1 - ROUND)), cap = Math.max(0, (r - 1 + ROUND) / ROUND) * Math.PI / 2, y = lerp(y0, y1, h), [w, d] = along(SLEEVE, y) as [number, number]
       const fold = 0.014 * creases(a, y * 1.5, 3) * ease(0.5, 0.1, Math.abs(y - elbow)) + 0.006 * creases(a, y, 5)
-      return [l * (sx + (w + fold) * Math.cos(cap) * Math.cos(a)), y + 0.135 * Math.sin(cap), sz + (d + fold) * Math.cos(cap) * Math.sin(a)]
-    }, (p) => { const k = ease(elbow + 0.17, elbow - 0.17, p[1]), t = 0.35 * ease(sy - 0.5, sy, p[1]) * ease(sx - 0.02, sx - 0.2, l * p[0]); return [[U, (1 - k) * (1 - t)], [F, k], ['chest', t * (1 - k)]] }, look.cloth, undefined, l < 0)
-    s.sheet(PLAIN, 1, 28, true, (r, c) => { const w = lerp(0.137, 0.09, r); return [l * (sx + w * Math.cos(-c * TAU)), wrist + 0.09 + 0.03 * r, sz + w * 1.05 * Math.sin(-c * TAU)] }, () => [[F, 1]], 0x0a0a0c, undefined, l > 0)
-    s.sheet(LINEN, 3, 28, true, (r, c) => { const w = [0.09, 0.112, 0.118, 0.118][Math.round(r * 3)]!; return [l * (sx + w * Math.cos(-c * TAU)), wrist + [0.04, 0.035, 0.05, 0.2][Math.round(r * 3)]!, sz + w * 1.08 * Math.sin(-c * TAU)] }, () => [[F, 1]], 0xf4f4f1, undefined, l < 0)
-    for (let k = 0; k < 3; k++) s.sheet(LEATHER, 2, 8, true, (r, c) => { const w = 0.017 * (1 - r); return [l * (sx + 0.02 + k * 0.001 + w * Math.cos(c * TAU)), wrist + 0.15 + k * 0.055 + w * Math.sin(c * TAU), sz - 0.152 - 0.005 * k - 0.012 * r] }, () => [[F, 1]], 0x0d0d10, undefined, l > 0)
+      return [l * (sx + (w + fold) * Math.cos(cap) * Math.cos(a)), y + 0.06 * Math.sin(cap), sz + (d + fold) * Math.cos(cap) * Math.sin(a)]
+    }, (p) => { const k = ease(elbow + 0.17, elbow - 0.17, p[1]), t = 0.3 * ease(sy - 0.6, sy, p[1]) * ease(sx + 0.05, sx - 0.17, l * p[0]); return [[U, (1 - k) * (1 - t)], [F, k], ['chest', t * (1 - k)]] }, look.cloth, undefined, l < 0)
+    s.sheet(PLAIN, 1, 28, true, (r, c) => { const w = lerp(0.127, 0.09, r); return [l * (sx + w * Math.cos(-c * TAU)), wrist + 0.09 + 0.03 * r, sz + w * 1.05 * Math.sin(-c * TAU)] }, () => [[F, 1]], 0x0a0a0c, undefined, l > 0)
+    s.sheet(LINEN, 3, 28, true, (r, c) => { const w = [0.09, 0.108, 0.112, 0.112][Math.round(r * 3)]!; return [l * (sx + w * Math.cos(-c * TAU)), wrist + [0.04, 0.035, 0.05, 0.2][Math.round(r * 3)]!, sz + w * 1.08 * Math.sin(-c * TAU)] }, () => [[F, 1]], 0xf4f4f1, undefined, l < 0)
+    for (let k = 0; k < 3; k++) s.sheet(LEATHER, 2, 8, true, (r, c) => { const w = 0.017 * (1 - r); return [l * (sx + 0.02 + k * 0.001 + w * Math.cos(c * TAU)), wrist + 0.15 + k * 0.055 + w * Math.sin(c * TAU), sz - 0.137 - 0.002 * k - 0.012 * r] }, () => [[F, 1]], 0x0d0d10, undefined, l > 0)
 
     // a trouser leg: to the middle at the top, pressed to a crease in front, a break where it meets the shoe
     const [hx, hy] = b.thigh, knee = b.shin[1], [fx, fy, fz] = b.foot, hem = fy - 0.15
-    const LEG = [[hem, fx, 0.205, 0.235, fz + 0.015], [fy + 0.12, fx, 0.205, 0.225, fz], [knee - 0.3, fx, 0.228, 0.245, 0], [knee + 0.1, b.shin[0], 0.25, 0.262, 0], [hy - 0.45, lerp(hx, 0.3, 0.75), 0.285, 0.32, -0.01], [hy + 0.1, 0.27, 0.27, 0.34, -0.02]] as const
+    const LEG = [[hem, fx, 0.205, 0.235, fz + 0.015], [fy + 0.12, fx, 0.205, 0.225, fz], [knee - 0.3, fx, 0.228, 0.245, 0], [knee + 0.1, b.shin[0], 0.25, 0.262, 0], [hy - 0.45, lerp(hx, 0.3, 0.75), 0.27, 0.3, -0.01], [hy + 0.1, 0.24, 0.24, 0.3, -0.02]] as const
     s.sheet(PLAIN, 56, 32, true, (r, c) => {
       const a = -c * TAU, y = lerp(hem, hy + 0.1, r), [x, w, d, z] = along(LEG, y) as [number, number, number, number], front = Math.sin(a) > 0 ? Math.exp(-((Math.cos(a) / 0.16) ** 2)) : 0
       const fold = 0.013 * creases(a, y * 1.4, 7 + l) * (0.4 + ease(0.45, 0.05, Math.abs(y - knee)) + ease(fy + 0.5, fy, y)) + 0.02 * front * ease(hy - 0.3, hy - 0.7, y)
@@ -184,7 +186,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     s.sheet(PLAIN, 4, 16, true, (r, c) => [l * (fx + 0.13 * Math.cos(-c * TAU)), lerp(base + 0.2, fy + 0.1, r), fz + 0.15 * Math.sin(-c * TAU)], () => [[foot, 1]], 0x0c0c10, undefined, l < 0)
   }
   // the seat of his trousers, between the legs and under the jacket
-  s.sheet(PLAIN, 16, 40, true, (r, c) => { const a = -c * TAU, y = lerp(-0.42, 0.4, r), k = Math.sqrt(1 - (1 - Math.min(1, r / 0.5)) ** 2); return [0.54 * k * Math.cos(a), H + y, -0.02 + 0.36 * Math.max(0.35, k) * Math.sin(a) * (r === 0 ? 0 : 1)] }, trunk, look.cloth)
+  s.sheet(PLAIN, 16, 40, true, (r, c) => { const a = -c * TAU, y = lerp(-0.42, 0.4, r), k = Math.sqrt(1 - (1 - Math.min(1, r / 0.5)) ** 2); return [0.46 * k * Math.cos(a), H + y, -0.02 + 0.31 * Math.max(0.35, k) * Math.sin(a) * (r === 0 ? 0 : 1)] }, trunk, look.cloth)
   return s.build()
 }
 
@@ -252,15 +254,31 @@ function bareNeck(src: THREE.BufferGeometry): THREE.BufferGeometry {
   for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a)
   for (let k = run.start; k < run.start + run.count; k++) {
     const i = src.index?.getX(k) ?? k, y = P.getY(i), out = (1 + 0.35 * (1 - ease(5.15, 5.5, y))) * lerp(1.12, 1, ease(5.05, 5.35, y))
-    const x = P.getX(i) / out, z = (P.getZ(i) + 0.05) / out + 0.04, most = lerp(0.24, 0.42, ease(5.3, 5.42, y)), fit = y < 5.42 ? Math.min(1, most / Math.max(1e-3, Math.hypot(x, z))) : 1
+    const x = P.getX(i) / out, z = (P.getZ(i) + 0.05) / out + 0.04, most = lerp(0.24, lerp(0.262, 0.42, ease(0.02, 0.16, z)), ease(5.3, 5.42, y)), fit = y < 5.42 ? Math.min(1, most / Math.max(1e-3, Math.hypot(x, z))) : 1
     p[i * 3] = x * fit; p[i * 3 + 2] = z * fit - 0.09
   }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3))
-  if (src.index) g.setIndex(src.index)
+  // (the piece of chest under an open shirt is painted from hardly more than one spot of skin (wholeCoach.ts): in a closed collar it stands out round his neck as pale card, so it is folded away)
+  const uv = src.getAttribute('uv'), at = src.index ? Array.from(src.index.array) : Array.from({ length: P.count }, (_, i) => i)
+  if (uv) for (let k = run.start; k + 2 < run.start + run.count; k += 3) {
+    const a = at[k]!, spot = (i: number): boolean => Math.hypot(uv.getX(i) - uv.getX(a), uv.getY(i) - uv.getY(a)) <= 0.056 * Math.hypot(P.getX(i) - P.getX(a), P.getY(i) - P.getY(a), P.getZ(i) - P.getZ(a))
+    if (P.getY(a) < 5.5 && spot(at[k + 1]!) && spot(at[k + 2]!)) at[k + 1] = at[k + 2] = a
+  }
+  if (src.index) g.setIndex(at)
   for (const q of src.groups) g.addGroup(q.start, q.count, q.materialIndex)
   g.boundingSphere = src.boundingSphere; g.boundingBox = src.boundingBox
   g.setDrawRange(src.drawRange.start, src.drawRange.count)
   return g
+}
+
+/** Which points of his face a smile moves, where they are and how far they go. */
+function lipsOf(g: THREE.BufferGeometry, his: boolean): { i: number[]; at: Float32Array; by: Float32Array } {
+  const run = his ? g.groups.find((q) => q.materialIndex === 3) : undefined, P = g.getAttribute('position'), i: number[] = [], at: number[] = [], by: number[] = [], p = new THREE.Vector3(), q = new THREE.Vector3()
+  if (run) for (const v of new Set(Array.from({ length: run.count }, (_, k) => g.index?.getX(run.start + k) ?? run.start + k))) {
+    smiling(q.copy(p.fromBufferAttribute(P, v)), 1)
+    if (q.distanceToSquared(p) > 1e-9) { i.push(v); at.push(p.x, p.y, p.z); by.push(q.x - p.x, q.y - p.y, q.z - p.z) }
+  }
+  return { i, at: new Float32Array(at), by: new Float32Array(by) }
 }
 
 const CLOTHS = [0x2a3350, 0x3a3c42, 0x23262e, 0x40434c] as const
@@ -285,7 +303,20 @@ export class Suit {
     if (Array.isArray(this.was) && this.was.length > 3) for (const i of [0, 1]) this.hide(i)
     this.body = rig.mesh.geometry
     rig.mesh.geometry = bareNeck(this.body)
+    this.lips = lipsOf(rig.mesh.geometry, rig.mesh.geometry !== this.body)
     this.legs = { ankle: SHOE.ankle, leg: rig.dims.thigh + rig.dims.shin, toe: SHOE.toe * 0.72, heel: SHOE.heel * 0.8 }
+  }
+  private readonly lips: { i: number[]; at: Float32Array; by: Float32Array }
+  private smiled = 0
+  /** His mouth, 0 as it is at rest to 1 (cup/heads.ts smiling): the few points of his face it moves, only while it moves. */
+  smile(k: number): void {
+    const { i, at, by } = this.lips
+    if (!i.length || Math.abs(k - this.smiled) < 0.004 && k !== 0 || k === this.smiled) return
+    this.smiled = k
+    const P = this.rig.mesh.geometry.getAttribute('position') as THREE.BufferAttribute
+    let lo = Infinity, hi = 0
+    i.forEach((v, n) => { P.setXYZ(v, at[n * 3]! + by[n * 3]! * k, at[n * 3 + 1]! + by[n * 3 + 1]! * k, at[n * 3 + 2]! + by[n * 3 + 2]! * k); lo = Math.min(lo, v); hi = Math.max(hi, v) })
+    P.clearUpdateRanges(); P.addUpdateRange(lo * 3, (hi - lo + 1) * 3); P.needsUpdate = true
   }
   get pieces(): number { return (this.mesh.material as THREE.Material[]).length }
   /** Only this cloth of it is drawn; null = all of it. */

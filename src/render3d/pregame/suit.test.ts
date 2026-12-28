@@ -26,6 +26,13 @@ describe('his suit', () => {
     const arm = rest.forearm, leg = rest.shin
     for (const l of [1, -1] as const) { expect(out(l > 0 ? 'forearm_L' : 'forearm_R', l * arm[0], arm[2])).toBeGreaterThan(0.95); expect(out(l > 0 ? 'shin_L' : 'shin_R', l * leg[0], leg[2])).toBeGreaterThan(0.95) }
   })
+  it('is cut to him: a waist narrower than chest and hem, sleeves no thicker than an arm wants, no slit where front and back meet', () => {
+    const trunk = g.groups[0]!, wide = (y: number): number => { let w = 0; for (let k = trunk.start; k < trunk.start + trunk.count; k++) { const i = g.index!.getX(k); if (Math.abs(P.getY(i) - rest.hips[1] - y) < 0.03) w = Math.max(w, Math.abs(P.getX(i))) } return w }
+    expect(wide(0.55)).toBeLessThan(wide(1.5) - 0.1); expect(wide(0.55)).toBeLessThan(wide(-0.35) - 0.1); expect(wide(1.75)).toBeLessThan(0.75)
+    const edge = new Map<string, number>()
+    for (let k = trunk.start; k < trunk.start + trunk.count; k++) { const i = g.index!.getX(k); if (Math.abs(P.getZ(i)) < 1e-4 && Math.abs(P.getX(i)) > 0.3) edge.set(`${P.getX(i) > 0}${P.getY(i).toFixed(4)}`, i) }
+    expect(edge.size).toBe(2 * 111)
+  })
   it('is one draw a cloth, and light enough for one man', () => { expect(g.groups.length).toBe(4); expect(g.index!.count / 3).toBeLessThan(60_000) })
   it('comes off again: his own clothes and body as they were', () => {
     const mesh = rig.mesh.geometry, mat = rig.mesh.material, kids = rig.mesh.children.length, s = new Suit(rig, 'p9', new THREE.Color(0xaa2200))

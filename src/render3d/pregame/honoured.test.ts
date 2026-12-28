@@ -6,7 +6,7 @@ import { AthleteRig } from '../athlete'
 import { numberTimes } from '@render2d/broadcast/pregameScript'
 import { handFrame, WRIST } from '../cup/hand'
 import { guestBody, LEGS, numberBanner, route } from './numberNight'
-import { carpet, Honoured } from './honoured'
+import { carpet, Honoured, pile } from './honoured'
 
 const rig = new AthleteRig(false, 0, new THREE.MeshStandardMaterial())
 rig.gripPalm.L.set(-0.08, -0.36, 0); rig.gripPalm.R.set(0.08, -0.36, 0)
@@ -50,6 +50,11 @@ describe('the honoured man', () => {
     for (let s = 2; s < 2.65; s += 1 / 60) { man.rehearse(s); if (rig.visible) { expect(rig.root.position.y).toBeLessThan(-50); expect(shown()).toBeLessThan(2); (suit.material as THREE.Material[]).forEach((m, i) => { if (m.visible) seen.add(i) }) } }
     expect(seen.size).toBe(4)
     put(1); expect(rig.root.position.y).toBeGreaterThan(-1); expect(shown()).toBe(4); expect(man.ground.position.y).toBe(0)
+  })
+  it('stands on a carpet that is cloth under a black club too, and its own colour under the rest', () => {
+    const lum = (c: THREE.Color): number => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+    for (const club of [0x000000, 0x111111, 0x0a1a2a]) expect(lum(pile(new THREE.Color(club)))).toBeGreaterThanOrEqual(0.0359)
+    const blue = pile(new THREE.Color(0x1f4fbf)); expect(blue.b).toBeGreaterThan(blue.r * 4)
   })
   it('hands the suit back and takes the carpet up', () => { man.end(); expect(rig.visible).toBe(false); expect(scene.getObjectByName('number-carpet')).toBeUndefined() })
 })

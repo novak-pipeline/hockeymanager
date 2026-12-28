@@ -16,7 +16,7 @@ import { BANNER_H } from '../rafterBanner'
 import { easy } from '../cup/bodies'
 import { ease, mixBody, type Arm, type Body, type Spot, type V3 } from '../cup/man'
 
-export interface NightMan { id: string; name: string; number: number; /** There is a man to walk out. */ here: boolean; years: string; rows: Array<[string, string]>; /** What the rows count. */ of: string; slot: Slot }
+export interface NightMan { id: string; name: string; number: number; /** There is a man to walk out. */ here: boolean; years: string; rows: Array<[string, string]>; /** What the rows count. */ of: string; /** How old he is tonight. */ age?: number; slot: Slot }
 
 const TAU = 2 * Math.PI
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
@@ -88,6 +88,9 @@ export function guestBody(id: string, T: NumberTimes, at: (t: number) => Spot, t
   return mixBody(mixBody(plain, wave, w), heart, h)
 }
 
+/** How much of a smile he has (0..1): all of it while he waves, a little of it left as he looks up at his banner. */
+export const smile = (T: NumberTimes, t: number): number => ease(T.stop - 0.6, T.stop + 0.7, t) * mix(1, 0.4, ease(T.board, T.rise + 0.6, t))
+
 /** A team on its blue line, looking at centre ice. */
 export function lineHalf(side: 'home' | 'away', ids: readonly string[], goalie: string, end: -1 | 1, secs: number): HalfPlan {
   const n = Math.round(secs / DT) + 1, x = end * (BLUE_FT + 1.2)
@@ -134,14 +137,16 @@ export function numberShots(from: number, T: NumberTimes, end: -1 | 1, slot: Slo
 
 export function numberLight(s: number, T: NumberTimes, slot: Slot, at: (t: number) => Spot, man: boolean, club: THREE.Color, white: THREE.Color): LightState {
   const on = ease(0, 1.2, s), b = numberBanner(s, T, slot), home = s >= T.home, p = man ? at(s + 0.15) : { x: 0, z: 0, yaw: 0 }, up = b ? b.k : 0
-  const lamp = (x: number, z: number, ax: number, az: number, wide: number, k: number, color: THREE.Color, beam: number, ay = 0): Lamp => ({ x, z, ax, az, wide, k: k * on, color, beam, ...(ay ? { ay } : {}) })
+  const lamp = (x: number, z: number, ax: number, az: number, wide: number, k: number, color: THREE.Color, beam: number, ay = 0, high = 0): Lamp => ({ x, z, ax, az, wide, k: k * on, color, beam, ...(ay ? { ay } : {}), ...(high ? { high } : {}) })
   // (his own from in front of him, one behind him for the edge of his shoulders, and two weak wide ones so that the teams are men and not holes)
+  // (his lamps hang under the roof: alone they burn one cheek and leave the other black, so from when he stops a low one looks him in the face)
+  const near = man ? ease(T.stop - 1.2, T.stop - 0.2, s) * (home ? 0 : 1) : 0
   const back = s >= T.rise ? -1 : 1, seen = 1 - ease(T.board - 0.1, T.board, s) * (1 - ease(T.rise, T.rise + 0.1, s)) // (no beam across the lens while it is on the board)
   const spots: Lamp[] = [
-    lamp(p.x + 16, p.z - 40 * back, p.x, p.z, 15, 1, white, 0.8 * seen),
+    lamp(p.x + 16, p.z - 40 * back, p.x, p.z, 15, 1 - 0.35 * near, white, 0.8 * seen),
     lamp(p.x - 18, p.z + 38 * back, p.x, p.z, 17, 0.6, white, 0.45 * seen),
     lamp(-6, 44, 0, 0, 78, 0.3 + 0.3 * ease(T.rise - 0.5, T.rise + 1.5, s), white, 0),
-    lamp(6, -44, 0, 2, 74, 0.2, club, 0),
+    near > 0 ? lamp(p.x - 9, p.z - 27 * back, p.x, p.z, mix(74, 13, near), mix(0.2, 0.32, near), club.clone().lerp(white, near), 0, 4.6 * near, mix(84, 27, near)) : lamp(6, -44, 0, 2, 74, 0.2, club, 0),
   ]
   if (b && !home) for (const [x, z] of [[-40, -6], [40, -6]] as const) spots.push({ x, z, ax: b.x, az: b.z, ay: b.y, wide: 13, k: 0.8 * up, color: white, beam: 1 })
   return { dark: 1, bowl: home ? 0.72 : 0.95, picture: 0, s: s + 3, spots }
