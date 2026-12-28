@@ -484,6 +484,31 @@ The fictional world has about 10,600 made-up men and 530 staff, so no pool gives
    both reach the NHL, not two of one draft class, and near his own skin tone. The second man is `dhm-0423a`, the next `b`; every other one
    has the picture mirrored (not in 3D).
 
-A man keeps his face for life, so men who shared from far away can meet later through trades.
-`faceSeasons.harness.test.ts` measures it.
+A man keeps his face, with one exception (2026-12-27). Men who share from far away can meet later, through a draft, a signing, a call-up or a
+trade. `partTwins` then gives the one fewer people know another face, **once in his life**, and looks for one that nobody who matters wears.
+Two may not look alike when they are at one club, when both matter (in the NHL, or a farm hand or drafted man likely to get there), or when
+they are in one draft class and neither is far down the list.
+
+He keeps it when the GM knows him: on his club or in his system, his page opened, his game or clip watched, scouted, listed, on a card, in
+the news or the feed, a Hall of Famer or long career. If both are fixed they stay alike. Who was seen and who was changed is saved
+(`faceMemory`, optional). `faceSeasons.harness.test.ts` measures it, with a GM who opens four players' pages a day:
+
+18 seasons, a pool of 2,000, counted at each new season and draft day (2026-12-27):
+
+| | Fictional world | Real-roster mod |
+|---|---|---|
+| Made-up men | 10,350 to 11,040 | 3, growing to 10,750 |
+| Without a face | 0 at every count | 0 at every count |
+| Most men to one face | 9 | 9 |
+| Lookalike pairs at one NHL club | 0 at most counts, 1 or 2 at four | 0 at most counts, 1 or 2 at four |
+| Lookalike pairs in the whole NHL | 0 to 12 until 2035, then 19 to 44; 38 at the end | 0 or 1 until 2040, then 4 to 31; 31 at the end |
+| Pairs in one coming draft | 0 | 1 at two counts, else 0 |
+| Men given another face | 3,403 | 1,708 |
+
+**Not good enough yet across the NHL.** Most pairs that stay are men who are both fixed (page opened, or changed once already). In some, one could
+still change by the rule and did not; the likely reason, not checked, is that no face near his tone was free of men who matter.
+
+The hair (`manHair.ts`) is drawn only in the scenes after a game, so a game pays nothing for it. `hair-cost.mjs` measures those scenes:
+on an RTX 5090, 0.3 to 0.7 ms of graphics a frame (median of three scenes, busy PC). Men in helmets have since been given only the hair that
+shows, a third fewer triangles in the one scene compared; the time after that is not measured cleanly yet.
 
