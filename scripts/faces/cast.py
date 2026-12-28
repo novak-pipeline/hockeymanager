@@ -136,6 +136,12 @@ KEEP = ("Keep his identity exactly: the same skull, face shape, eyes and eye col
 
 
 def age_prompt(m, stage):
+    # (told only to keep it, the model made a dark man light at 20 and at 55)
+    stays = f" As in the picture he has {TONE_WORDS[m['wanted_tone']]}, no lighter." if m["wanted_tone"] >= 4 else ""
+    return _aged(m, stage) + stays
+
+
+def _aged(m, stage):
     if stage == 20:
         return (f"This same man as a 20-year-old adult university hockey player, eight years younger: a leaner, fresher face, smooth young skin, no lines. {m['colour'].capitalize()} hair, {m['hair']['20']}. "
                 f"{m['fuzz']['20'].capitalize()}. {KEEP}")
