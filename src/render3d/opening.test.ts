@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openingShare, programsReady, type OpeningStep } from './opening'
+import { builtOrGone, openingShare, programsReady, type OpeningStep } from './opening'
 
 describe('opening the match', () => {
   it('the bar only ever moves forward, from nothing to full', () => {
@@ -16,6 +16,16 @@ describe('opening the match', () => {
     const list = [1, 2, 3].map((n) => ({ isReady: () => looks >= n })), told: number[] = []
     expect(await programsReady(() => list, async (p) => { looks++; told.push(p) }, 0)).toBe(3)
     expect(told).toEqual([0, 1 / 3, 2 / 3, 1])
+  })
+
+  it('does not touch a program again once the office is left, and waits for the slowest while it is open', async () => {
+    let gone = false, asked = 0
+    const dead = { isReady: (): boolean => { if (gone) throw new Error('the renderer is gone'); if (++asked === 3) gone = true; return false } }
+    await builtOrGone([dead, undefined], () => gone, 0)
+    expect(asked).toBe(3)
+    let looks = 0
+    await builtOrGone([{ isReady: () => true }, { isReady: () => ++looks === 4 }], () => false, 0)
+    expect(looks).toBe(4)
   })
 
   it('stops as soon as the match is left, and does not wait for ever on a driver that never answers', async () => {
