@@ -160,8 +160,8 @@ export function withCup(id: string, s: number, lift: number, L: V3, R: V3, yaw: 
   const b = easy(id, s), k = ease(0, 1, lift), c = Math.cos(yaw), n = Math.sin(yaw), up = ease(0.2, 0.75, lift)
   // (the fingers come up with the Cup, whatever the hand is on)
   const arm = (l: 1 | -1, p: V3, under: number): Arm => ({
-    at: [l * 0.75, 4 + 2.7 * k, 1.1], out: [l * (0.55 + 0.45 * k), -0.9 + 0.35 * k, -0.2 + 0.35 * k],
-    world: { p, k: 1, palm: [-l * c, 0.42 * up, l * n], fingers: [n * (1 - up) + 0.25 * l * c * up, 0.12 + 0.88 * up, c * (1 - up) - 0.25 * l * n * up], closed: under < 0.5 }, hand: under < 0.5 ? 'fist' : 'soft',
+    at: [l * 0.75, 4 + 2.7 * k, 1.1], out: [l * (0.55 + 0.45 * k), -0.9 + 0.35 * k, -0.2 + 0.1 * k],
+    world: { p, k: 1, palm: [-l * c, 0.1 * up, l * n], fingers: [n * (1 - up) + 0.08 * l * c * up, 0.12 + 0.88 * up, c * (1 - up) - 0.08 * l * n * up], closed: under < 0.5 }, hand: under < 0.5 ? 'fist' : 'soft',
   })
   return { ...b, whole, hip: [b.hip[0], 2.94 + 0.08 * k, -0.08, 0], trunk: [b.trunk[0] * 0.4, 0.12 - 0.08 * k, 0], look: [b.look[0] * 0.5, 0.18 - 0.42 * k], L: arm(1, L, regrip(lift, 1)), R: arm(-1, R, regrip(lift, -1)) }
 }
