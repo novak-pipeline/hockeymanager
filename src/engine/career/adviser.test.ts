@@ -4,7 +4,7 @@ import { generateLeague } from '@data/generate'
 import { Career } from './career'
 import {
   ADVISER_ASK, ADVISER_DEV, ADVISER_END_POOL, ADVISER_HEAD_POOL, ADVISER_NEWS_POOL, adviserChance, adviserReport, CUT_POOL, faultOf, KID_SAW_POOL,
-  NOT_AGAIN_POOL, STAY_POOL, staysOn, TIE_POOL, TOLD_POOL, type AdviserFault, type AdviserJobKind, type AdviserTie, type KidRead, type SoreAbout,
+  LEFT_POOL, matchOf, NOT_AGAIN_POOL, STAY_POOL, staysOn, TIE_POOL, TOLD_POOL, type AdviserFault, type AdviserJobKind, type AdviserTie, type KidRead, type SoreAbout,
 } from '@engine/league/adviser'
 import { seasonsToward, seasonsWorked } from '@engine/league/retireeCareer'
 import { MEMORY_NOTES, rememberMorale } from '@engine/league/moraleMemory'
@@ -182,6 +182,28 @@ describe('the work', () => {
     expect(c.adviserWon(f.id)).toBe(false)
   }, 60_000)
 
+  it('the list gives a true reason beside a man, and the best match comes first', () => {
+    const { c, a } = hired()
+    const [k, j, far] = roster(c).filter((p) => p.position !== 'G').slice(0, 3)
+    for (const x of roster(c)) x.birthplace = 'Umeå, SWE'
+    for (const x of [k, j, far]) { x.age = 20; x.personality.professionalism = 10 }
+    a.birthplace = 'Windsor, ON'
+    k.birthplace = 'Windsor, ON'
+    j.birthplace = 'London, ON'
+    const men = c.adviserMenFor('kid', a, c.adviser).men
+    const at = (x: any): number => men.findIndex((m: any) => m.playerId === x.id)
+    const keys = (x: any): string[] => (men[at(x)].reasons ?? []).map((r: any) => r.key)
+    expect(keys(k)).toContain('town')
+    expect(keys(j)).toContain('region')
+    expect(keys(far)).not.toContain('region')
+    expect(at(k)).toBeLessThan(at(j))
+    // The kind of player: a hitter and a hitter, and only when it stands out.
+    for (const x of [a, k]) { x.position = 'D'; Object.assign(x.composites, { hitting: 95, scoring: 50, playmaking: 50, skating: 50, defensiveZone: 50 }) }
+    Object.assign(j.composites, { hitting: 60, scoring: 60, playmaking: 60, skating: 60, defensiveZone: 60 })
+    const again = c.adviserMenFor('kid', a, c.adviser).men
+    expect(again.find((m: any) => m.playerId === k.id).reasons.map((r: any) => r.key)).toContain('hitters')
+  }, 60_000)
+
   it('three jobs a season, and a man who leaves before he is finished does not cost one', () => {
     const { c } = hired()
     const kids = roster(c).filter((p) => p.position !== 'G').slice(0, 5)
@@ -244,12 +266,29 @@ describe('what he is like', () => {
   const other = { temperament: 10, professionalism: 10 }
   it('a hot head is worse at it, and nobody is certain either way', () => {
     for (const kind of ['kid', 'talk', 'word'] as const) {
-      expect(adviserChance(kind, good, other)).toBeGreaterThan(adviserChance(kind, poor, other) + 0.3)
-      expect(adviserChance(kind, good, { temperament: 20, professionalism: 20, tie: 'mates' })).toBeLessThanOrEqual(0.85)
-      expect(adviserChance(kind, poor, { temperament: 1, professionalism: 1 })).toBeGreaterThanOrEqual(0.15)
+      expect(adviserChance(kind, good, other)).toBeGreaterThan(adviserChance(kind, poor, other) + 0.1)
+      expect(adviserChance(kind, good, { temperament: 20, professionalism: 20, common: ['mates', 'country', 'position'] })).toBeLessThanOrEqual(0.62)
+      expect(adviserChance(kind, poor, { temperament: 1, professionalism: 1 })).toBeGreaterThanOrEqual(0.33)
     }
     expect(faultOf('word', poor)).toBe('temper')
     expect(faultOf('word', good)).toBe('other')
+  })
+  it('a good match beats a poor one, whoever the adviser is, and by enough to be worth choosing', () => {
+    const middling = { room: 0.6, sense: 0.6, ambition: 0.5, pro: 0.6, temper: 0.6 }
+    for (const kind of ['kid', 'talk', 'word'] as const) {
+      const well = { temperament: 14, professionalism: 14, common: ['mates' as const] }
+      const badly = { temperament: 8, professionalism: 8 }
+      for (const r of [good, middling, poor]) expect(adviserChance(kind, r, well)).toBeGreaterThan(adviserChance(kind, r, badly) + 0.12)
+      expect(adviserChance(kind, middling, well)).toBeGreaterThanOrEqual(0.55)
+      expect(adviserChance(kind, middling, badly)).toBeLessThanOrEqual(0.4)
+      expect(matchOf(kind, well)).toBeGreaterThan(matchOf(kind, badly))
+    }
+  })
+  it('a failed job leaves something behind, a good one does not need to', () => {
+    const f = { key: 'k', who: 'Sam Field', fault: 'other' as const, kind: 'talk' as const, tie: 'mates' as const }
+    expect(adviserReport({ ...f, works: false, leaves: { left: 'lean', club: 'the Rovers' } })).toContain('the Rovers')
+    expect(adviserReport({ ...f, works: false, own: true, leaves: { left: 'price', pay: '$2.1 million', years: 'three years' } })).toMatch(/\$2\.1 million.*three years|three years.*\$2\.1 million/)
+    expect(adviserReport({ ...f, works: true, leaves: { left: 'lean', club: 'the Rovers' } })).not.toContain('Rovers')
   })
   it('every report is whole: no empty slot, no rating, no em dash', () => {
     const texts: string[] = []
@@ -258,7 +297,7 @@ describe('what he is like', () => {
     for (let i = 0; i < 12; i++) for (const works of [true, false]) for (const fault of faults) {
       const f = { ...base, key: `k${i}`, works, fault }
       if (fault !== 'pro') {
-        for (const tie of ['mates', 'city', 'country', 'position'] as AdviserTie[]) for (const own of [true, false]) texts.push(adviserReport({ ...f, kind: 'talk', tie, own, rivals: i % 3 }))
+        for (const tie of ['mates', 'town', 'city', 'country', 'position'] as AdviserTie[]) for (const own of [true, false]) texts.push(adviserReport({ ...f, kind: 'talk', tie, own, rivals: i % 3 }))
         for (const about of ['ice', 'word', 'deal', 'ignored', 'friend', 'press', 'letter', 'else'] as SoreAbout[]) texts.push(adviserReport({ ...f, kind: 'word', about }))
       }
       for (const read of ['pro', 'loose', 'hot', 'hungry', 'sore', 'plain', 'dim'] as KidRead[]) texts.push(adviserReport({ ...f, kind: 'kid', kid: read }))
@@ -271,7 +310,7 @@ describe('what he is like', () => {
     }
   })
   it('no line is the only one for its moment', () => {
-    for (const pool of [KID_SAW_POOL, ADVISER_END_POOL, TIE_POOL, TOLD_POOL, CUT_POOL, ADVISER_HEAD_POOL, ADVISER_NEWS_POOL, STAY_POOL, NOT_AGAIN_POOL]) {
+    for (const pool of [KID_SAW_POOL, ADVISER_END_POOL, TIE_POOL, TOLD_POOL, CUT_POOL, ADVISER_HEAD_POOL, ADVISER_NEWS_POOL, STAY_POOL, NOT_AGAIN_POOL, LEFT_POOL]) {
       const by = new Map<string, number>()
       for (const w of pool) by.set(JSON.stringify(w.conditions), (by.get(JSON.stringify(w.conditions)) ?? 0) + 1)
       for (const [k, n] of by) expect(n, k).toBeGreaterThanOrEqual(3)

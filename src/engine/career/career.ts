@@ -635,7 +635,7 @@ import {
 import {
   ADVISER_ASK, ADVISER_DEV, ADVISER_EDGE, ADVISER_HEAD_POOL, ADVISER_JOBS_A_SEASON, ADVISER_NEWS_POOL, ADVISER_SEASONS, adviserChance, adviserPay, adviserReport,
   CUT_POOL, faultOf, KID_DAYS, KID_MAX_AGE, kidRead, soreAbout, SORE_ENOUGH, STAY_POOL, staysOn, WORD_DAYS, WORD_MIN_AGE, wordEases, NOT_AGAIN_POOL,
-  type AdviserJob, type AdviserJobKind, type AdviserState, type AdviserTie,
+  hears, matchOf, type AdviserJob, type AdviserJobKind, type AdviserLeft, type AdviserReason, type AdviserState, type AdviserStyle, type AdviserTie,
 } from '@engine/league/adviser'
 import {
   BENCH_SEASONS, BENCH_TAIL_POOL, LADDER_POOL, OLD_PLAYER_CALL_POOL, OLD_PLAYER_RINGS_POOL, readyForAgm, readyForGm, seasonsWorked,
@@ -48380,16 +48380,67 @@ export class Career {
   }
 
   /** What the adviser and another man have in common, the strongest first. */
-  private adviserTie(a: Player, x: Player): AdviserTie | undefined {
+  private adviserCommon(a: Player, x: Player): Array<{ key: AdviserReason; season?: string }> {
+    const out: Array<{ key: AdviserReason; season?: string }> = []
+    const region = (p: Player): string | undefined => p.birthplace?.split(', ')[1]
     const seasons = this.careerOf(a).filter((s) => s.top && s.club !== undefined && s.gamesPlayed >= 20)
     const his = new Set(seasons.filter((s) => !s.split).map((s) => `${s.year}|${s.club}`))
-    if (this.careerOf(x).some((s) => s.top && s.club !== undefined && s.gamesPlayed >= 20 && !s.split && his.has(`${s.year}|${s.club}`))) return 'mates'
+    const shared = this.careerOf(x).filter((s) => s.top && s.club !== undefined && s.gamesPlayed >= 20 && !s.split && his.has(`${s.year}|${s.club}`)).map((s) => s.year)
+    if (shared.length > 0) out.push({ key: 'mates', season: seasonLabel(Math.max(...shared)) })
+    if (a.birthplace !== undefined && a.birthplace === x.birthplace) out.push({ key: 'town' })
     // A boy in this city while he played here.
     if (isHometown(x.birthplace, splitClubName(this.userTeam.name).city)
-      && seasons.some((s) => s.club === this.userTeam.name && x.age - (this.year - s.year) >= 6 && x.age - (this.year - s.year) <= 16)) return 'city'
+      && seasons.some((s) => s.club === this.userTeam.name && x.age - (this.year - s.year) >= 6 && x.age - (this.year - s.year) <= 16)) out.push({ key: 'city' })
     // Two men from a country half the league comes from have nothing special to say to each other.
-    if (a.nationality !== undefined && a.nationality === x.nationality && this.rareCountry(a.nationality)) return 'country'
-    return a.position === x.position ? 'position' : undefined
+    if (a.nationality !== undefined && a.nationality === x.nationality && this.rareCountry(a.nationality)) out.push({ key: 'country' })
+    // "Windsor, ON" and "Markham, ON"; a European birthplace carries its country there, which is the line above.
+    if (region(a)?.length === 2 && region(a) === region(x) && a.birthplace !== x.birthplace) out.push({ key: 'region' })
+    const style = this.standoutOf(a)
+    if (style && style === this.standoutOf(x)) out.push({ key: style })
+    if (a.position === x.position) out.push({ key: 'position' })
+    return out
+  }
+
+  private adviserTie(a: Player, x: Player): AdviserTie | undefined {
+    const ties: readonly string[] = ['mates', 'town', 'city', 'country', 'position']
+    return this.adviserCommon(a, x).find((c) => ties.includes(c.key))?.key as AdviserTie | undefined
+  }
+
+  private static readonly STYLE_OF = { hitting: 'hitters', scoring: 'shooters', playmaking: 'passers', skating: 'skaters', defensiveZone: 'defenders' } as const
+  private static readonly LACK_WORDS = { scoring: 'his shot', playmaking: 'his passing', skating: 'his skating', puckControl: 'his puck handling', defensiveZone: 'his play in his own end' } as const
+
+  /** The middle of the men who do the same job on the GM's club, one skill at a time. */
+  private clubNorm(p: Player, key: 'hitting' | 'scoring' | 'playmaking' | 'skating' | 'defensiveZone' | 'puckControl'): number {
+    const xs = this.userTeam.roster.map((id) => this.data.players.get(id)).filter((x): x is Player => !!x && x.id !== p.id && this.posGroup(x.position) === this.posGroup(p.position))
+    return xs.reduce((n, x) => n + x.composites[key], 0) / Math.max(1, xs.length)
+  }
+
+  /** What kind of player he is, when one side of his game stands well clear of the rest of it. Measured against the
+   *  club's regulars skill by skill; a retired man's legs are gone, so he is only held to the shape of his game. */
+  private standoutOf(p: Player): AdviserStyle | null {
+    if (p.position === 'G') return null
+    const keys = Object.keys(Career.STYLE_OF) as Array<keyof typeof Career.STYLE_OF>
+    const over = keys.map((k) => ({ k, n: p.composites[k] - this.clubNorm(p, k) })).sort((x, y) => y.n - x.n)
+    const rest = over.slice(1).reduce((n, o) => n + o.n, 0) / (over.length - 1)
+    return over[0]!.n >= rest + 6 && (over[0]!.n >= 0 || p.retiredYear !== undefined) ? Career.STYLE_OF[over[0]!.k] : null
+  }
+
+  /** A failed job still tells the GM something, when the club has the fact. */
+  private adviserBringsBack(kind: AdviserJobKind, x: Player, own: boolean, dim: boolean): AdviserLeft | undefined {
+    if (kind === 'kid') {
+      if (dim || x.position === 'G') return undefined
+      const keys = Object.keys(Career.LACK_WORDS) as Array<keyof typeof Career.LACK_WORDS>
+      const worst = keys.map((k) => ({ k, n: x.composites[k] - this.clubNorm(x, k) })).sort((p, q) => p.n - q.n)[0]!
+      return worst.n <= -3 ? { left: 'lack', what: Career.LACK_WORDS[worst.k] } : undefined
+    }
+    if (kind === 'word') return undefined // what he is sore about is the report
+    if (own) {
+      if ((sorestMemory(x)?.weight ?? 0) <= SORE_ENOUGH) return { left: 'sore' }
+      const ask = this.ownAsk(x)
+      return { left: 'price', pay: payWords(ask.salary >= 1e6 ? Math.round(ask.salary / 1e5) * 1e5 : ask.salary), years: `${numberWord(ask.years)} ${ask.years === 1 ? 'year' : 'years'}` }
+    }
+    const top = this.faLiveOffers(x)[0]
+    return top ? { left: 'lean', club: theClub(this.data.teams.get(top.bid.teamId)?.name ?? 'another club') } : { left: 'quiet' }
   }
 
   private rareCountry(nation: string): boolean {
@@ -48410,10 +48461,13 @@ export class Career {
   private adviserMenFor(kind: AdviserJobKind, a: Player, st: AdviserState): { men: AdviserManView[]; shut?: string } {
     const seen = new Set(st.done.filter((d) => d.kind === kind && d.year === this.year && !d.cut).map((d) => d.playerId))
     const row = (x: Player): AdviserManView => {
-      const tie = this.adviserTie(a, x)
-      return { playerId: x.id as string, name: x.name, position: x.position, age: x.age, ...(tie ? { tie } : {}) }
+      const common = this.adviserCommon(a, x)
+      const open = hears(kind, x.personality)
+      const reasons = [...common, ...(open ? [{ key: open }] : [])]
+      const tie = (['mates', 'town', 'city', 'country', 'position'] as const).find((k) => common.some((c) => c.key === k))
+      return { playerId: x.id as string, name: x.name, position: x.position, age: x.age, ...(tie ? { tie } : {}), ...(reasons.length > 0 ? { reasons } : {}) }
     }
-    const rank = (m: AdviserManView): number => (m.tie ? ['position', 'country', 'city', 'mates'].indexOf(m.tie) + 1 : 0)
+    const rank = (m: AdviserManView): number => matchOf(kind, { ...this.resolve(asPlayerId(m.playerId)).personality, common: (m.reasons ?? []).map((r) => r.key) })
     const sort = (ms: AdviserManView[]): AdviserManView[] => ms.sort((x, y) => rank(y) - rank(x) || x.age - y.age || (x.playerId < y.playerId ? -1 : 1)).slice(0, 12)
     if (kind !== 'talk' && this.phase !== 'regularSeason') return { men: [], shut: 'He can start on this once the season is on.' }
     if (kind === 'kid') {
@@ -48424,7 +48478,7 @@ export class Career {
     }
     if (kind === 'word') {
       const men = this.userTeam.roster.map((id) => this.data.players.get(id)).filter((x): x is Player => !!x && x.age >= WORD_MIN_AGE && !seen.has(x.id as string) && (sorestMemory(x)?.weight ?? 0) <= SORE_ENOUGH)
-      return { men: men.sort((x, y) => sorestMemory(x)!.weight - sorestMemory(y)!.weight).slice(0, 12).map((x) => ({ ...row(x), sore: sorestMemory(x)!.note })) }
+      return { men: sort(men.map((x) => ({ ...row(x), sore: sorestMemory(x)!.note }))) }
     }
     // Only a man he has something in common with, and only before the agents have started on the number.
     const open = (x: Player): boolean => { const n = this.negotiations.get(x.id as string); return !!n && n.year === this.year && n.status === 'open' }
@@ -48433,8 +48487,8 @@ export class Career {
     const free = this.phase === 'playoffs' ? [] : this.faPool.map((id) => this.data.players.get(id)).filter((x): x is Player => !!x && !seen.has(x.id as string) && !this.faPendingOffers.some((o) => o.playerId === (x.id as string)))
     const ask = new Map([...ours, ...free].map((x) => [x.id as string, askTerms(x, this.year).salary] as const))
     const tied = (xs: Player[], own: boolean): AdviserManView[] => [...xs].sort((x, y) => ask.get(y.id as string)! - ask.get(x.id as string)! || ((x.id as string) < (y.id as string) ? -1 : 1))
-      .slice(0, 60).map((x) => ({ ...row(x), own })).filter((m) => m.tie !== undefined).slice(0, 8)
-    return { men: [...tied(ours, true), ...tied(free, false)] }
+      .slice(0, 60).map((x) => ({ ...row(x), own })).filter((m) => m.tie !== undefined).sort((x, y) => rank(y) - rank(x)).slice(0, 8)
+    return { men: [...tied(ours, true), ...tied(free, false)].sort((x, y) => rank(y) - rank(x)) }
   }
 
   /** The GM gives him a job. A talk is done the same day; the other two take their time. */
@@ -48451,7 +48505,7 @@ export class Career {
     if (can.shut) return { ok: false, message: can.shut }
     const man = can.men.find((m) => m.playerId === playerId)
     if (!man) return { ok: false, message: `${a.name} has no business with ${x.name} right now.` }
-    const chance = adviserChance(kind, this.adviserReads(a), { ...x.personality, ...(man.tie ? { tie: man.tie } : {}) })
+    const chance = adviserChance(kind, this.adviserReads(a), { ...x.personality, common: (man.reasons ?? []).map((r) => r.key) })
     const works = this.rngFor(Career.RETIREE_NS, 15, Career.pidNum(playerId), ['kid', 'talk', 'word'].indexOf(kind)).next() < chance
     const job: AdviserJob = { kind, playerId, year: this.year, works }
     if (kind === 'talk') return { ok: true, message: this.adviserReports(job, a, x, false) }
@@ -48477,11 +48531,13 @@ export class Career {
     else {
       const tie = this.adviserTie(a, x)
       const own = this.ownOrgIds().has(id)
+      const leaves = job.works ? undefined : this.adviserBringsBack(job.kind, x, own, reads.sense < 0.3)
       text = adviserReport({
         kind: job.kind, key, who: x.name, works: job.works, fault: faultOf(job.kind, reads),
         ...(job.kind === 'kid' ? { kid: kidRead(reads, { ...x.personality, sore: (sorestMemory(x)?.weight ?? 0) <= SORE_ENOUGH }) } : {}),
         ...(job.kind === 'talk' ? { own, ...(tie ? { tie } : {}), rivals: own ? 0 : this.faLiveOffers(x).length } : {}),
         ...(sore ? { about: soreAbout(sore.kind) } : {}),
+        ...(leaves ? { leaves } : {}),
       })
       if (sore && job.works) easeMoraleMemory(x, [sore.kind], wordEases(sore.kind))
     }

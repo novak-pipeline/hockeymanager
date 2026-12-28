@@ -6449,7 +6449,9 @@ export interface AdviserManView {
   position: string
   age: number
   /** What the two have in common. */
-  tie?: 'mates' | 'city' | 'country' | 'position'
+  tie?: 'mates' | 'town' | 'city' | 'country' | 'position'
+  /** Why he is a good man to send, the strongest first; `season` is the last one they shared. */
+  reasons?: Array<{ key: import('@engine/league/adviser').AdviserReason; season?: string }>
   /** A young player who has a mentor on the roster already: the two do not add up. */
   mentored?: true
   /** Talk: one of our own, or a free agent. */

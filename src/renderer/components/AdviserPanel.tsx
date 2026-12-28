@@ -15,16 +15,15 @@ const ASK: Record<Kind, 'adviser.kid' | 'adviser.talk' | 'adviser.word'> = { kid
 const LIMIT: Record<Kind, 'adviser.kidWhat' | 'adviser.talkWhat' | 'adviser.wordWhat'> = { kid: 'adviser.kidWhat', talk: 'adviser.talkWhat', word: 'adviser.wordWhat' }
 const NOBODY: Record<Kind, 'adviser.kidNone' | 'adviser.talkNone' | 'adviser.wordNone'> = { kid: 'adviser.kidNone', talk: 'adviser.talkNone', word: 'adviser.wordNone' }
 const NOW: Record<Kind, 'adviser.nowKid' | 'adviser.nowTalk' | 'adviser.nowWord'> = { kid: 'adviser.nowKid', talk: 'adviser.nowTalk', word: 'adviser.nowWord' }
-const TIE: Record<NonNullable<AdviserManView['tie']>, 'adviser.mates' | 'adviser.city' | 'adviser.country' | 'adviser.position'> = {
-  mates: 'adviser.mates', city: 'adviser.city', country: 'adviser.country', position: 'adviser.position',
-}
+type Reason = NonNullable<AdviserManView['reasons']>[number]
+const reason = (r: Reason): string => (r.season ? t('adviser.matesIn', { season: r.season }) : t(`adviser.${r.key}` as const))
 
 /** What the GM should know about the man before he sends the adviser to him. */
 function why(m: AdviserManView): string {
   return [
     ...(m.sore ? [m.sore] : []),
     ...(m.own !== undefined ? [m.own ? t('adviser.ours') : t('adviser.free')] : []),
-    ...(m.tie ? [t(TIE[m.tie])] : []),
+    ...(m.reasons ?? []).slice(0, 1).map(reason),
     ...(m.mentored ? [t('adviser.mentored')] : []),
   ].join(' · ')
 }

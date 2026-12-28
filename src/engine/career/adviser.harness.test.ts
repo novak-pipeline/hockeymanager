@@ -35,6 +35,51 @@ describe.skipIf(!process.env.AD_RUN)('the club adviser over seasons', () => {
       say(`development, ${men.size} men under 24 (${kind}), six runs, overall points in a year: alone ${none.toFixed(3)}, with him +${(arm(ADVISER_DEV) - none).toFixed(3)}, with a mentor +${(arm(1.08) - none).toFixed(3)}`)
     }
 
+    /* how often it works: the first man on each list against the last, two legends' worth of dice, no days played */
+    for (const who of ['himself', 'a poor talker'] as const) {
+      const c = load()
+      const m = c.getTeamStaffView().adviserMen?.[0]
+      if (!m) break
+      c.staffDesk.budget += 200_000
+      c.hireAdviser(m.playerId)
+      c.phase = 'regularSeason'
+      const a = c.data.players.get(asPlayerId(m.playerId))
+      if (who !== 'himself') { a.leadership = 35; a.personality.temperament = 5; a.personality.professionalism = 7 }
+      // Give the quiet word somebody to be had with.
+      c.userTeam.roster.map((id: any) => c.data.players.get(id)).filter((p: any) => p.age >= 27).forEach((p: any) => { p.moraleMemory = [{ kind: 'scratched', weight: -6, peak: -6, count: 1, date: '', year: c.year, day: 1, note: 'x' }] })
+      const seed = c.seed
+      const total = { first: [0, 0], last: [0, 0] }
+      let told = 0
+      let failed = 0
+      const samples: string[] = []
+      for (const kind of ['kid', 'talk', 'word'] as const) {
+        const list = c.adviserMenFor(kind, a, c.adviser).men
+        for (const end of ['first', 'last'] as const) {
+          const man = end === 'first' ? list[0] : list[list.length - 1]
+          if (!man) continue
+          let ok = 0
+          for (let n = 0; n < 150; n++) {
+            c.seed = seed + n * 7919
+            c.adviser.done = []
+            delete c.adviser.now
+            const mood = structuredClone(c.data.players.get(asPlayerId(man.playerId)).moraleMemory)
+            if (!c.giveAdviserJob(kind, man.playerId).ok) throw new Error('no job')
+            if (c.adviser.now) { const day = c.currentDay; c.currentDay = c.adviser.now.until; c.tickAdviser(); c.currentDay = day }
+            c.data.players.get(asPlayerId(man.playerId)).moraleMemory = mood
+            const d = c.adviser.done[0]
+            if (d.works) ok++
+            else { failed++; if (kind === 'word' || c.adviserBringsBack(kind, c.data.players.get(asPlayerId(man.playerId)), c.ownOrgIds().has(man.playerId), c.adviserReads(a).sense < 0.3)) told++ }
+            if (n < 6 && !d.works && samples.length < 12) samples.push(d.text)
+          }
+          total[end][0]! += ok
+          total[end][1]! += 150
+          say(`  ${who}, ${kind}, ${end} on the list (${(man.reasons ?? []).map((r: any) => r.key).join(', ') || 'no reason'}): ${ok} of 150`)
+        }
+      }
+      say(`${who}: best match ${total.first[0]} of ${total.first[1]}, worst ${total.last[0]} of ${total.last[1]}; ${told} of ${failed} failures still told the GM something`)
+      samples.forEach((x) => say(`    ${x}`))
+    }
+
     const play = (withHim: boolean): void => {
       let c = load()
       const y0 = c.year

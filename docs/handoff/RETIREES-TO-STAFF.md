@@ -51,8 +51,12 @@ and effects: the adviser section of `career.ts`. Screen: `AdviserPanel.tsx` on t
 | a quiet word, four days | our own man, 27 or older, sore about something | half the grievance goes, a fifth when it is a broken promise | the cause stays |
 
 - **Whether it works** comes from who he is (the room listened, temper, work habits), what the two have in common and the
-  other man. 15% at worst, 85% at best, rolled off its own stream. No page says what he is good at. When he fails through
-  his own fault he says so, and that is how the GM learns.
+  other man. 33% at worst, 62% at best, rolled off its own stream. When he fails through his own fault he says so.
+- **Choosing well is the game.** The list puts the best match first, with the strongest reason in words: teammates and the
+  season, same town, he grew up watching him, same country, same part of the country, same kind of player, same position,
+  or a man who takes his work seriously or is easy to talk to. The list and the odds read the same reasons.
+- **A failed job still tells the GM something true:** what the kid is furthest behind in, which club a free agent leans to
+  or that nobody has called, what our own man wants or that he is sore, what the veteran is upset about.
 - **He reports** by mail and on the Staff page: what he saw or was told, off the man's real traits and the real grievance,
   then how it went. If the man is gone or no longer sore, the job does not count.
 
@@ -66,7 +70,15 @@ Measured with `adviser.harness.test.ts` (off unless `AD_RUN=1`):
 - A stint that only counted for its own eight weeks measured +0.000, so a good one also counts through the summer.
 - With a free agent his word is worth about 2% of the price. In one July 59 of 622 had something in common with him, and it
   turned 2 of 177 fair offers.
-- Three seasons played with him: nine jobs, three worked. Whole seasons with and without him differ by far more than he
+- How often it works, 1,800 jobs in a direct loop (150 for each man), on the fictional save:
+
+| adviser | best man on the list | last man on the list |
+|---|---|---|
+| a good talker | 56% (kid 48, signing 60, word 60) | 43% (37, 49, 43) |
+| the same man made short-tempered and quiet | 41% | 34% |
+
+  The last man on the signing list still shares his position, so he is no worst case. All 1,016 failures left a fact.
+- Whole seasons with and without him differ by far more than he
   moves (other games, other signings), so they show only that nothing breaks.
 
 ## Not built

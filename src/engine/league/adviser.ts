@@ -15,7 +15,11 @@ import type { RetireeReads } from './retireeJobs'
 
 export type AdviserJobKind = 'kid' | 'talk' | 'word'
 /** Why this adviser and that man have something to talk about. */
-export type AdviserTie = 'mates' | 'city' | 'country' | 'position'
+export type AdviserTie = 'mates' | 'town' | 'city' | 'country' | 'position'
+/** The kind of player a man is, when he stands out for it. */
+export type AdviserStyle = 'hitters' | 'shooters' | 'passers' | 'skaters' | 'defenders'
+/** Why he is a good man to send, as the GM reads it on the list. The list and the odds come from the same reasons. */
+export type AdviserReason = AdviserTie | AdviserStyle | 'region' | 'listens' | 'calm'
 
 export interface AdviserJob {
   kind: AdviserJobKind
@@ -69,7 +73,9 @@ export const wordEases = (kind: MoraleMemoryKind): number => (kind === 'brokenPr
 /** Small money: a name and a phone, not a department. */
 export const adviserPay = (careerGames: number): number => Math.round((80_000 + Math.min(1000, careerGames) * 70) / 5000) * 5000
 
-const TIE_HELP: Record<AdviserTie, number> = { mates: 0.2, city: 0.16, country: 0.13, position: 0.06 }
+const HELP: Record<Exclude<AdviserReason, 'listens' | 'calm'>, number> = {
+  mates: 0.15, region: 0.07, town: 0.13, city: 0.12, country: 0.1, position: 0.05, hitters: 0.07, shooters: 0.07, passers: 0.07, skaters: 0.07, defenders: 0.07,
+}
 /** What each job asks of him. */
 const ASKS: Record<AdviserJobKind, Partial<RetireeReads>> = {
   kid: { pro: 0.4, room: 0.35, temper: 0.25 },
@@ -77,13 +83,23 @@ const ASKS: Record<AdviserJobKind, Partial<RetireeReads>> = {
   word: { temper: 0.5, room: 0.5 },
 }
 
-export interface OtherMan { temperament: number; professionalism: number; tie?: AdviserTie }
+export interface OtherMan { temperament: number; professionalism: number; common?: readonly AdviserReason[] }
 
-/** 0.15 to 0.85: nobody is sure to help, nobody is hopeless. */
+/** A man who takes advice: worth telling the GM. */
+export const hears = (kind: AdviserJobKind, m: OtherMan): 'listens' | 'calm' | null =>
+  kind === 'kid' ? (m.professionalism >= 13 ? 'listens' : null) : m.temperament >= 14 ? 'calm' : null
+
+/** What the choice of man is worth, apart from who the adviser is. The list is sorted by it. */
+export function matchOf(kind: AdviserJobKind, m: OtherMan): number {
+  const common = (m.common ?? []).reduce((n, r) => n + (r === 'listens' || r === 'calm' ? 0 : HELP[r]), 0)
+  const him = ((kind === 'kid' ? m.professionalism : m.temperament) - 10.5) * 0.008
+  return Math.min(0.16, common) + Math.max(-0.04, Math.min(0.04, him))
+}
+
+/** 0.33 to 0.62: about 55 to 60 in 100 for a man who suits him, 35 to 40 for one who does not. Choosing well is the game. */
 export function adviserChance(kind: AdviserJobKind, r: RetireeReads, m: OtherMan): number {
   const suits = Object.entries(ASKS[kind]).reduce((n, [k, w]) => n + r[k as keyof RetireeReads] * w!, 0)
-  const him = kind === 'kid' ? (m.professionalism - 10.5) * 0.02 : (m.temperament - 10.5) * 0.015
-  return Math.max(0.15, Math.min(0.85, 0.1 + 0.65 * suits + (m.tie ? TIE_HELP[m.tie] : 0) + him))
+  return Math.max(0.33, Math.min(0.62, 0.26 + 0.2 * suits + matchOf(kind, m)))
 }
 
 /** Does he take another season? A man who was used says yes more often. */
@@ -181,6 +197,9 @@ export const TIE_POOL: ContentVariant[] = [
   v('adt.mat.a', { tie: 'mates' }, `{who} and I played together, so we skipped the small talk.`),
   v('adt.mat.b', { tie: 'mates' }, `I called {who}. We shared a dressing room, so he picked up.`),
   v('adt.mat.c', { tie: 'mates' }, `{who} still talks to me like a teammate.`),
+  v('adt.tow.a', { tie: 'town' }, `{who} and I come from the same town. We know some of the same people.`),
+  v('adt.tow.b', { tie: 'town' }, `{who} is from my home town, so I didn't have to introduce myself.`),
+  v('adt.tow.c', { tie: 'town' }, `Same town, {who} and I. We talked about home first.`),
   v('adt.cit.a', { tie: 'city' }, `{who} grew up in this city while I was playing here. He told me he used to watch us.`),
   v('adt.cit.b', { tie: 'city' }, `{who} is from here. He was a kid when I played for this club, and he remembers it.`),
   v('adt.cit.c', { tie: 'city' }, `I didn't have to sell {who} on the city. It's his home town, and he saw me play in it.`),
@@ -191,6 +210,26 @@ export const TIE_POOL: ContentVariant[] = [
   v('adt.pos.b', { tie: 'position' }, `I asked {who} how he plays my position. We got on fine.`),
   v('adt.pos.c', { tie: 'position' }, `{who} and I did the same job on the ice. That got us started.`),
 ]
+
+/** What he brings back when it did not work. ctx: left. Slots: {what} {club} {pay} {years}. */
+export const LEFT_POOL: ContentVariant[] = [
+  v('adl.lack.a', { left: 'lack' }, `I can tell you what he's missing, though. It's {what}.`),
+  v('adl.lack.b', { left: 'lack' }, `If he's going to play here, {what} is what has to get better.`),
+  v('adl.lack.c', { left: 'lack' }, `Have the coaches look at {what}. That's where he's furthest behind your regulars.`),
+  v('adl.lean.a', { left: 'lean' }, `Right now {club} are ahead. He said that much.`),
+  v('adl.lean.b', { left: 'lean' }, `From what he told me, {club} have the offer he likes best.`),
+  v('adl.lean.c', { left: 'lean' }, `Of the others, watch {club}. That's the one he keeps bringing up.`),
+  v('adl.quiet.a', { left: 'quiet' }, `He did tell me nobody else has made him an offer.`),
+  v('adl.quiet.b', { left: 'quiet' }, `One thing you can use: there's no other offer on his table.`),
+  v('adl.quiet.c', { left: 'quiet' }, `He's waiting for the phone to ring, and so far it hasn't.`),
+  v('adl.price.a', { left: 'price' }, `I did get a number out of him. It's around {pay} a year for {years}.`),
+  v('adl.price.b', { left: 'price' }, `Before you call his agent, know that he's thinking of {pay} or so, for {years}.`),
+  v('adl.price.c', { left: 'price' }, `He let slip what he wants: {years}, somewhere near {pay} a year.`),
+  v('adl.sore.a', { left: 'sore' }, `He's not happy with the club, and I'd clear that up before you talk money.`),
+  v('adl.sore.b', { left: 'sore' }, `He's sore about something here. Look at his page before you call his agent.`),
+  v('adl.sore.c', { left: 'sore' }, `There's something between him and the club. Settle that first and the rest gets easier.`),
+]
+export type AdviserLeft = { left: 'lack'; what: string } | { left: 'lean'; club: string } | { left: 'quiet' } | { left: 'sore' } | { left: 'price'; pay: string; years: string }
 
 export type SoreAbout = 'ice' | 'word' | 'deal' | 'ignored' | 'friend' | 'press' | 'letter' | 'else'
 const ABOUT: Partial<Record<MoraleMemoryKind, SoreAbout>> = {
@@ -301,6 +340,8 @@ export interface ReportFacts {
   /** Clubs with an offer out to a free agent, ours apart. */
   rivals?: number
   about?: SoreAbout
+  /** Something true and useful for a job that failed. */
+  leaves?: AdviserLeft
 }
 /** What he tells the GM: what he saw or was told, then how it went. */
 export function adviserReport(f: ReportFacts): string {
@@ -309,5 +350,7 @@ export function adviserReport(f: ReportFacts): string {
       : say(TOLD_POOL, { about: f.about ?? 'else' }, `adw|${f.key}`, { who: f.who })
   const others = f.kind === 'talk' && !f.own && (f.rivals ?? 0) > 0 ? ` He has ${f.rivals === 1 ? 'one other offer' : `${f.rivals} other offers`}.` : ''
   const end = say(ADVISER_END_POOL, f.works ? { kind: f.kind, ok: true, ...(f.kind === 'talk' ? { own: !!f.own } : {}) } : { kind: f.kind, ok: false, fault: f.fault }, `ade|${f.key}`)
-  return `"${first}${others} ${end}"`
+  const { left, ...slots } = f.leaves ?? { left: '' }
+  const leaves = !f.works && left ? ` ${say(LEFT_POOL, { left }, `adl|${f.key}`, slots)}` : ''
+  return `"${first}${others} ${end}${leaves}"`
 }
