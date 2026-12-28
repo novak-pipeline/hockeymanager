@@ -159,16 +159,16 @@ Both clubs made to collapse, 20 games (3100-3119), final code, rules off -> on: 
 49.6 -> 52.1%, carried out 33.3 -> 21.7 a game *, **passed back 5.7 -> 8.0 a game (+2.3 ± 1.6 *)**: against a shell some of the carries became
 passes back. Cause and fix below.
 
-#### Passed back against a shell: the cause, and the fix (ON HOLD, gate not re-run)
+#### Passed back against a shell: the cause, and the fix
 
 Every pass back read one by one in 8 collapse games (3102, 3106, 3107, 3112-3114, 3117, 3119; partly picked because they had gone wrong): 82 with
 the rules on, 39 with them off. Two causes, both from round 3's own rules:
 
 - `FAR_SHOT` switched `SLOT_LOOK` off. A shell has bodies all round the lane, so the lane score was low with the line to the net clear and 10 ft of
   room. He skated about with it for a second, was closed down, and passed it back. 17 of the 82 (6 of them passed with the way still open).
-  Fix: `FAR_SHOT.slot`, a good look from the slot is never a weak far shot.
+  Fix: `FAR_SHOT.slotRoomFt`, a good look from the slot with 6 ft of room is never a weak far shot.
 - `SHOT_OFF`: his shot called off because he could not turn, he passed first, 10-40 ft away from the net, the lane often open. 9 of the 82.
-  Fix: `SHOT_OFF.turnS`, with room in the slot he turns to the net instead and does not pass it back out.
+  Fix: `SHOT_OFF.turnS`, with room in the slot he turns to the net instead, once, in the first 1.5 s of his touch.
 
 What is left is mostly sensible: the lane shut, or a man on him. Not touched: about one a game from just outside the slot area with the way open (at
 22-24 ft wide, or a sharp angle), the same with the rules off.
@@ -184,16 +184,43 @@ The same 20 collapse games (3100-3119), rules off -> round 3 -> with the fix:
 | slot shots a team | 15.7 | 16.9 | **18.2** (+2.5 ± 2.3 * on off) |
 | goals a team | 2.65 | 2.50 | 2.73 |
 
-To do when this goes on:
-1. The gate on the ordinary systems (3100-3139 against m0): the fix lets more slot shots go, so shots on goal can rise. NOT RUN.
-2. Rules off on 3200-3219 (collapse), to set against the 20 fixed games already played there.
-3. The near tests, first "carrier makes plays" (the man standing in one spot: `SHOT_OFF` was changed) and the 40-game replay of it.
-4. The film again: the "now" clips were made before this fix. Watch at full speed for rocking and men chasing.
+That first version cost 1.5 shots on goal a team on the ordinary systems (31.6 -> 33.0, 60 games) and did not pass the gate. See round 4.
+
+### Round 4, what stands (27 December, evening)
+
+The slot looks are paid for by the weaker shots from distance (`FAR_SHOT`: `roomFt` 8, `lane` 0.7, `screenFt` 36, `k` 0). At `slotRoomFt` 10 he passed
+it back against a shell again (8.6 a game); at 3.5 it cost 1.3 shots on goal a team. `WALL_FEED.seeBase` -0.1 -> 0: the tighter cover had taken
+half-wall feeds to the slot from 24.6 to 22.8%, and `attackDecides.test.ts` (22%) failed on it.
+
+Final code, rules off -> on, same seeds:
+
+| | ordinary, 160 games (3100-3139, 3300-3359, 3400-3459) | both collapse, 40 games (3200-3239) |
+|---|---|---|
+| **open with a clear lane: shot** | 66.7 -> **72.7%** (± 0.8 each) | 67.2 -> **71.5%** (± 1.4) |
+| ... passed back | 3.1 -> 2.9% | 2.4 -> 2.6% |
+| all open chances: shot | 51.4 -> 60.2% | 49.0 -> 57.5% |
+| carried out of the slot a game | 28.6 -> 16.2 * | 34.9 -> 20.2 * |
+| passed back a game | 5.8 -> 5.9 (± 0.6) | 5.5 -> 6.2 (± 1.1) |
+| **shots on goal a team** | **31.6 -> 31.7 (+0.05 ± 1.0)** | 27.4 -> 29.2 (+1.8 ± 1.5 *) |
+| goals a team | 2.84 -> 2.90 (± 0.22) | 2.59 -> 3.05 (+0.46 ± 0.38 *) |
+| slot shots a team (NHL 12.3) | 18.5 -> 20.2 * | 15.2 -> 18.6 * |
+| 30-55 ft a team (NHL 16.1) | 18.1 -> 17.1 * | 16.4 -> 16.4 |
+| draws / freezes | 56.5 -> 56.6 / 18.3 -> 17.6 | 54.6 -> 56.9 / 16.1 -> 16.9 |
+| half wall to the slot | 24.6 -> 24.1% | 29.2 -> 28.6% |
+
+- The setting was picked on 100 of the 160 seeds. On the 60 others (3400-3459) alone: shots on goal 31.6 -> 31.9
+  (+0.3 ± 1.7), goals 2.98 -> 2.95 (± 0.41).
+- The fewer draws and goals of round 3 are gone with this version.
+- Passes back are no fewer than with the rules off; what rose is the share that is shot, mostly out of what he used to skate out of the slot.
+- Short of the NHL: slot shots are further off (20.2 against 12.3), and the shell gives up more than it did (still 2.4 shots on goal fewer than
+  the others). Both belong to the separate job on slot shots.
+
+### Round 3 again: its pooled numbers (superseded by round 4)
 
 Pooled 100 games (the 60 and the 40): goals 2.98 -> 2.78 a team (-0.20 ± 0.31), shots on goal 31.8 -> 32.0 (+0.17 ± 1.1), draws 57.9 -> 54.4
 (-3.5 ± 1.8 *), penalties 8.9 -> 8.0 a game (-0.9 ± 0.85 *), freezes 18.7 -> 17.3 (-1.4 ± 1.2 *).
 
-### Where the goals and the draws go
+### Where the goals and the draws went in round 3
 
 - Draws, measured: freezes -1.4 a game, penalties -0.9, goals -0.4, offsides -0.3, icings -0.3. That adds up to -3.3 of the -3.5. Only the freezes and the
   penalties are outside noise by themselves.
