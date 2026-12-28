@@ -471,6 +471,37 @@ export const POINT_DEEP = { on: true, x1: 46, afterS: 1.4, spanS: 1.8, shotY: 28
  */
 export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, base: 0.05, sysK: 0.7, senseK: 0.25, handsK: 0.5, tired: 0.45, changeK: 0.35, k: 1.1 }
 /**
+ * CAUGHT (28 December): a pass picked off or a puck stripped cost nothing extra - all five turned to defend in the instant it happened - so
+ * risk paid. Now a man skating up ice (`minV` ft/s or more) when it goes the other way keeps going `s` seconds before he turns, `readS` less per
+ * 1.0 of laneRead over tonight's average (`min`..`max`). Not the man within `nearFt` of the puck, and not after a dump-in, a clear or a shot:
+ * those they have seen coming. Even strength.
+ */
+export const CAUGHT = { on: false, s: 0.6, readS: 3, min: 0.2, max: 1.2, minV: 5, nearFt: 8 }
+/**
+ * LINE_STAND (28 December): blocked at their line with no pass on, a man who tried his man anyway out-shot the one who dumped it (0.23 to 0.16
+ * in the next 25 s) and gave up less too (0.10 to 0.14), so a team that never dumps it in had it for free. A defender in front of a carrier
+ * between `x0` and `x1` ft up ice (their line is 25), `frontFt` off at most, has the line behind him and his stick in the lane: he goes for the
+ * puck `tryK` x as often and gets it `winK` x as often. Even strength.
+ */
+export const LINE_STAND = { on: false, x0: 14, x1: 34, frontFt: 7, tryK: 1.5, winK: 3 }
+/**
+ * LANE_READ (28 December): a club's defensive sense and sticks made no difference to the shots in a watched game (+-0.1 point of share for ten
+ * rating points). A man in the lane picks a pass off by how he reads the play against tonight's average (`level`, set per game): `k` per 1.0 of
+ * laneRead. The average chance does not move.
+ */
+export const LANE_READ = { on: false, k: 1, level: 0.5 }
+export function laneRead(p: Body['player']): number {
+  const m = p.ratings.mental
+  return (m.anticipation + m.positioning + m.defensiveIQ + p.ratings.defensive.stickChecking + p.ratings.defensive.takeaway) / 500
+}
+/**
+ * STYLE_PRICE (28 December): a coach's risk sliders were not read by the watched game, so an attacking style cost nothing. `pass` (passRisk):
+ * a man in a high-risk team trusts a tight pass more than he should - it is judged at comp^(1 - `passK` x (passRisk - 0.5) x 2) and picked off
+ * at its real rate. `pinch`: a D goes down the wall after their carrier `pinchFt` further per point of pinch over `pinchRef` (less under it),
+ * and is `pinchS` s quicker to go; when they get by him he is behind the play.
+ */
+export const STYLE_PRICE = { pass: false, passK: 0.8, pinch: false, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
+/**
  * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
  * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
  * were taking him out, most often with a puck he had only just got. Now he leaves the puck in: it stays on the inside of the line while he is no
@@ -1811,7 +1842,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // (nobody in the slot has eleven feet: there a stick's length is open)
       v *= clamp(f.open / (slotMan ? DANGER_PLAY.slotOpenRef : 11), 0.2, givesGround ? 1 : 1.2)
       const cost = posValue(f.R.x, f.R.y, -a, VAL.ozRisk)
-      let ev = comp * v - (1 - comp) * cost * 0.8 * tilt.risk
+      // (STYLE_PRICE: how good he believes the pass is)
+      const sees = STYLE_PRICE.pass ? Math.pow(comp, clamp(1 - STYLE_PRICE.passK * (me.tactics.tempo.passRisk - 0.5) * 2, 0.3, 2)) : comp
+      let ev = sees * v - (1 - sees) * cost * 0.8 * tilt.risk
       if (!gains) {
         ev -= PROGRESS.noGainK * tilt.progress * Math.max(v, 0)
         // straight back to the man who just gave it to him: the ping-pong
@@ -3022,6 +3055,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     if (near && (nd < PLAN.engageFt || boxed)) presser = near
     else if (GAP_PLAY.on && tightD && pool.includes(tightD) && !chasers.has(tightD) && tightD !== lone && threat.vx * a < -6 && tx < 5 && tx > -GAP_PLAY.holdToFt && !me.shorthanded && (tightD.x - threat.x) * -a > 0 && Math.hypot(tightD.x - threat.x, tightD.y - threat.y) < GAP_PLAY.takeFt) presser = tightD
     else if (!lone) {
+      const pinchMore = STYLE_PRICE.pinch && !me.powerPlay && !me.shorthanded ? me.playbook.pinch - STYLE_PRICE.pinchRef : 0
       let bestT = Infinity
       for (const b of pool) {
         if (chasers.has(b) || b === lone) continue
@@ -3033,8 +3067,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         // Deep in their end the forwards forecheck (F1) and the D hold the line.
         // A D may pinch down the wall to the top of the circles, never below
         // it (a D chasing into their corner leaves nobody back).
-        if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7
-        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + (me.surge ? SURGE.pinchFt : 0) + roleShape(b.player).pinchFt && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
+        if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7 - pinchMore * STYLE_PRICE.pinchS
+        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + pinchMore * STYLE_PRICE.pinchFt + (me.surge ? SURGE.pinchFt : 0) + roleShape(b.player).pinchFt && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
         if (b === me.presser) tt -= 0.4
         // (GAP_PLAY: the D who has him through the neutral zone keeps him over the line, he does not peel off to a spot at the net)
         if (b === tightD && theyHaveIt && tx < 15 && threat.vx * a < -6 && (b.x - threat.x) * -a > -2) tt -= GAP_PLAY.keepS

@@ -52,17 +52,28 @@ export interface Caps {
 export const MIN_TOP_FT = 23
 export const MAX_TOP_FT = 33
 
+/**
+ * SKATE_EDGE (28 December): ten points of skating were worth 4.9 points of shot share on equal rosters, more than twice any other rating and
+ * nothing in the quick sim, so a club that skates better had the puck all night. A skater's top speed, start and edges sit `top`, `acc`, `turn`
+ * of the way from tonight's average skater (SKATE_LEVEL, set per game) to his own number. Ratings and the average pace stay as they are.
+ */
+export const SKATE_EDGE = { on: false, top: 0.5, acc: 0.5, turn: 0.5 }
+export const SKATE_LEVEL = { skating: 50, acceleration: 50, agility: 50 }
+
 export function capsFor(p: Player): Caps {
-  const skating = r100(p.composites.skating)
   const ph = p.ratings.physical
+  const edge = (v: number, mean: number, k: number): number => (SKATE_EDGE.on && p.position !== 'G' ? r100(mean + (v - mean) * k) : v)
+  const skating = edge(r100(p.composites.skating), SKATE_LEVEL.skating, SKATE_EDGE.top)
+  const acceleration = edge(r100(ph.acceleration), SKATE_LEVEL.acceleration, SKATE_EDGE.acc)
+  const agility = edge(r100(ph.agility), SKATE_LEVEL.agility, SKATE_EDGE.turn)
   const top = MIN_TOP_FT + (skating / 100) * (Math.min(PHYS.topMax, MAX_TOP_FT) - MIN_TOP_FT)
   return {
     top,
     topBack: top * 0.68,
-    accel: PHYS.accelBase + r100(ph.acceleration) * PHYS.accelK,
-    brake: PHYS.brakeBase + r100(ph.agility) * PHYS.brakeK,
-    grip: PHYS.gripBase + r100(ph.agility) * PHYS.gripK,
-    yaw: 6 + r100(ph.agility) * 0.03
+    accel: PHYS.accelBase + acceleration * PHYS.accelK,
+    brake: PHYS.brakeBase + agility * PHYS.brakeK,
+    grip: PHYS.gripBase + agility * PHYS.gripK,
+    yaw: 6 + agility * 0.03
   }
 }
 

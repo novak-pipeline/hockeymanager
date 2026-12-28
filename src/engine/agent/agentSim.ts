@@ -81,6 +81,7 @@ import {
   constrainBody,
   lastPuckContact,
   makeBody,
+  SKATE_LEVEL,
   puckBounce,
   puckOffBodies,
   PUCK_BODY,
@@ -109,6 +110,7 @@ import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
+import { CAUGHT, LANE_READ, laneRead, LINE_STAND } from './brain'
 import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
@@ -693,9 +695,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const dressed = [home, away].flatMap((t) => [...t.team.lines.forwards.flat(), ...t.team.lines.defensePairs.flat()].map((id) => t.resolve(id)))
     LEVEL.offset = levelOffset(dressed)
     LEVEL.def = levelDefOffset(dressed)
+    const mean = (xs: number[]): number => xs.reduce((q, v) => q + v, 0) / Math.max(1, xs.length)
+    SKATE_LEVEL.skating = mean(dressed.map((p) => p.composites.skating))
+    SKATE_LEVEL.acceleration = mean(dressed.map((p) => p.ratings.physical.acceleration))
+    SKATE_LEVEL.agility = mean(dressed.map((p) => p.ratings.physical.agility))
+    LANE_READ.level = mean(dressed.map(laneRead))
     const bodies0 = dressed.map((p) => makeBody(p, 0, 0, 1))
     const goalies0 = [home, away].map((t) => makeBody(t.resolve(t.team.lines.goalies[0]), 0, 0, 1))
-    const mean = (xs: number[]): number => xs.reduce((q, v) => q + v, 0) / Math.max(1, xs.length)
     DEKE_LEVEL.atk = mean(bodies0.filter((b) => b.player.position !== 'D').map(dekeSkill))
     DEKE_LEVEL.def = mean(bodies0.map(dekeDefRead))
     DEKE_LEVEL.goalie = mean(goalies0.map(dekeGoalieRead))
@@ -1786,7 +1792,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // -------------------------------------------------------------------------
   // Possession changes
   // -------------------------------------------------------------------------
+  /** CAUGHT: the side that just lost it in open play, and when. */
+  let caught: { side: Side; t: number } | null = null
   const gainControl = (b: Body, s: Side): void => {
+    const picked = flight?.kind === 'pass' && flight.side !== s
+    const stripped = !!poke && poke.side === s
     deke = null
     windup = null
     passWind = null
@@ -1891,6 +1901,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         w.possStartAdv = prevPoss.adv
       } else {
         if (prevSide) prevPoss = { side: prevSide, since: w.possSince, adv: w.possStartAdv }
+        if (CAUGHT.on && prevSide && prevSide !== s && (picked || stripped) && !s.powerPlay && !s.shorthanded) caught = { side: prevSide, t: now }
         w.possSince = now
         w.possStartAdv = puck.x * s.a
       }
@@ -3141,6 +3152,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         if (lead) race = { b: lead.b, side: sideOf(lead.b) }
       }
       for (const s of sides) thinkSide(w, s, out)
+      const late = caught as { side: Side; t: number } | null
+      if (late && (w.control === late.side || now - late.t > CAUGHT.max)) caught = null
+      else if (late) {
+        for (const b of late.side.skaters) {
+          if (late.side.leaving.has(b) || b.stun > 0 || b.vx * late.side.a < CAUGHT.minV || Math.hypot(b.x - puck.x, b.y - puck.y) < CAUGHT.nearFt) continue
+          if (now - late.t >= clamp(CAUGHT.s - (laneRead(b.player) - LANE_READ.level) * CAUGHT.readS, CAUGHT.min, CAUGHT.max)) continue
+          cmds.set(b, { tx: b.x + b.vx * 0.6, ty: b.y + b.vy * 0.6, speed: speedOf(b), arrive: false, urgency: 0.4 })
+        }
+      }
       boxOuts()
       if (NET_FRONT.on) holdNetPairs()
       if (w.carrier && w.control) {
@@ -3325,13 +3345,15 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // him keeps his stick busy; what a good stick has over a poor one is mostly that it gets there)
         // A player with a good stick picks more moments to go for it.
         const sc = 0.1 * rDef(pk.player.ratings.defensive.stickChecking) + 0.9 * r01(pk.player.composites.takeaway)
-        if (!rng.chance(STICKS.on ? (stillC ? STICKS.tryStill : STICKS.tryMoving) * (STICKS.base + sc) : (stillC ? AGENT_TUNING.pokeTryStill : AGENT_TUNING.pokeTry) * (0.1 + 2 * sc * sc * sc))) continue
+        const adv = c.x * w.control.a
+        const stand = LINE_STAND.on && !w.control.powerPlay && !w.control.shorthanded && adv > LINE_STAND.x0 && adv < LINE_STAND.x1 && (pk.x - c.x) * w.control.a > 0 && Math.hypot(pk.x - c.x, pk.y - c.y) < LINE_STAND.frontFt
+        if (!rng.chance((stand ? LINE_STAND.tryK : 1) * (STICKS.on ? (stillC ? STICKS.tryStill : STICKS.tryMoving) * (STICKS.base + sc) : (stillC ? AGENT_TUNING.pokeTryStill : AGENT_TUNING.pokeTry) * (0.1 + 2 * sc * sc * sc)))) continue
         pokeReady.set(pk, now + POKE_RELOAD_S * rng.float(0.8, 1.3))
         setAct(pk, 'poke', ACTION_FLOOR.stick.poke.commit)
         const pc = r01(c.player.composites.puckControl)
         const protect = (c.hx * (pk.x - c.x) + c.hy * (pk.y - c.y)) < 0 ? 0.6 : 1 // body between
         const still = stillC ? AGENT_TUNING.pokeStill : 1
-        const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK * (STICKS.on ? STICKS.winK : 1), 0.001, 0.6)
+        const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK * (STICKS.on ? STICKS.winK : 1) * (stand ? LINE_STAND.winK : 1), 0.001, 0.6)
         if (tm) tm.pokeAttempts++
         const won = rng.chance(pSucc)
         // (near misses: from behind a man alone - nobody else of ours goal-side of him - it is the breakaway stick-lift)
@@ -4824,7 +4846,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       else if (f.kind === 'pass' && mine) p = clamp(0.8 - Math.max(0, rel - 45) / 120, 0.4, 0.95)
       else if (f.kind === 'pass') {
         const read = (r01(b.player.ratings.mental.anticipation) + rDef(b.player.ratings.defensive.stickChecking)) / 2
-        p = clamp((0.08 + read * 0.3) * dStick - Math.max(0, rel - 40) / 200, 0.02, 0.5)
+        const more = LANE_READ.on ? (laneRead(b.player) - LANE_READ.level) * LANE_READ.k : 0
+        p = clamp((0.08 + read * 0.3 + more) * dStick - Math.max(0, rel - 40) / 200, 0.02, 0.5)
         if (houseFeed(f, s)) p = Math.min(p * HOUSE_STICK.pickK, HOUSE_STICK.max) * clamp((now - releasedAt) / HOUSE_STICK.reactS, HOUSE_STICK.reactLo, 1)
       } else {
         // Loose or dumped puck: speed makes it hard, hands make it easy; a
