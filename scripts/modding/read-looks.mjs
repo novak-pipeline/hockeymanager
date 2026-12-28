@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Reads hair colour, hair kind and beard off a face pack's pictures and writes them as plain words to looks.json beside database.json, so the 3D players look like their men (MODDING.md, "Hair and beards").
  *
