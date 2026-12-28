@@ -684,6 +684,9 @@ async function clubInCareer(client: SimClient, fallbackName: string): Promise<Te
   }
 }
 
+/** Nights one press may roll through in the playoffs: more than the longest wait between two rounds, so it always ends on something to see. */
+const PLAYOFF_ROLL = 20
+
 function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: TeamInfo) => void }): JSX.Element {
   const a11yMotion = useA11y().reducedMotion
   const client = useClient()
@@ -1086,7 +1089,8 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         // and never past a hard gate or into the summer.
         const nextDec = dash ? routeContinue({ dashboard: dash, screen: 'dashboard', lastRoute: null }) : null
         // In the playoffs too, over the nights only other series play, while his club is in it.
-        if (dash && (dash.phase === 'regularSeason' || (dash.phase === 'playoffs' && !dash.playoffSkip)) && dash.day > 0 && nextDec?.kind === 'advance' && rollRef.current < 6) {
+        if (dash && (dash.phase === 'regularSeason' || (dash.phase === 'playoffs' && !dash.playoffSkip)) && dash.day > 0 && nextDec?.kind === 'advance' &&
+          rollRef.current < (dash.phase === 'playoffs' ? PLAYOFF_ROLL : 6)) {
           rollRef.current++
           const ms = PACE_MS[readSimSpeed().pace]
           if (ms > 0) setProcessing((p) => (p ? { ...p, dateISO: dash.date } : p))

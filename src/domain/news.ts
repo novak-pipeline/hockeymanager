@@ -121,6 +121,8 @@ export interface NewsItem {
    * compat (older saves simply have nothing tagged).
    */
   reach?: 'ambient' | 'ownClub'
+  /** Mail to read when he likes: it lands on the desk and does not hold Continue (another series over while his club waits). */
+  quiet?: true
   /**
    * Routine league churn (another club's retirement, a development note on
    * someone else's player): when two or more land on one day the inbox folds

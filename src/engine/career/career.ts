@@ -3734,6 +3734,7 @@ export class Career {
       rare?: boolean
       prospects?: DigestProspectRef[]
       reach?: 'ambient' | 'ownClub'
+      quiet?: true
       digest?: true
       offers?: ProspectOfferRef[]
       action?: NewsItem['action']
@@ -3769,6 +3770,7 @@ export class Career {
       ...(refs.rare !== undefined ? { rare: refs.rare } : {}),
       ...(refs.prospects !== undefined ? { prospects: refs.prospects } : {}),
       ...(refs.reach !== undefined ? { reach: refs.reach } : {}),
+      ...(refs.quiet ? { quiet: true as const } : {}),
       ...(refs.digest ? { digest: true as const } : {}),
       ...(refs.offers !== undefined ? { offers: refs.offers } : {}),
       ...(refs.action !== undefined ? { action: refs.action } : {}),
@@ -18586,11 +18588,30 @@ export class Career {
   private userOutOfPlayoffs(): boolean {
     const po = this.playoffs
     if (this.phase !== 'playoffs' || !po || po.championTeamId) return false
-    for (const s of po.rounds.flatMap((r) => r.series)) {
-      const inSeries = s.highSeedTeamId === this.userTeamId || s.lowSeedTeamId === this.userTeamId
-      if (inSeries && (s.status !== 'finished' || s.winnerTeamId === this.userTeamId)) return false
-    }
-    return true
+    // (the last series he played says it: a round won before that does not keep him in)
+    const last = po.rounds.flatMap((r) => r.series).filter((s) => s.highSeedTeamId === this.userTeamId || s.lowSeedTeamId === this.userTeamId).at(-1)
+    return !last || (last.status === 'finished' && last.winnerTeamId !== this.userTeamId)
+  }
+
+  /** His series is won, the round is not: who comes next, or who is still playing for it. */
+  private playoffWait(): Pick<DashboardView, 'playoffWait'> {
+    const po = this.playoffs
+    if (this.phase !== 'playoffs' || !po || po.championTeamId) return {}
+    const all = po.rounds[po.currentRound - 1]?.series ?? []
+    const i = all.findIndex((s) => s.winnerTeamId === this.userTeamId)
+    const other = i < 0 ? undefined : all[i ^ 1]
+    if (!other) return {}
+    const name = (id: TeamId): string => this.data.teams.get(id)?.name ?? ''
+    if (other.winnerTeamId) return { playoffWait: { opponent: name(other.winnerTeamId) } }
+    return { playoffWait: { between: [name(other.highSeedTeamId), name(other.lowSeedTeamId)], ...(other.games.length > 0 ? { line: seriesLabel(this.seriesFacts(other)) } : {}) } }
+  }
+
+  /** The GM's club is through and waiting, and one of these series was the one that names its next opponent. */
+  private nextOpponentDecided(round: number, decided: readonly PlayoffSeries[]): boolean {
+    const all = this.playoffs?.rounds[round - 1]?.series ?? []
+    const i = all.findIndex((s) => s.winnerTeamId === this.userTeamId)
+    // (winners of neighbouring series meet: playoffs.ts, buildNextRound)
+    return i >= 0 && decided.some((s) => s.id === all[i ^ 1]?.id)
   }
 
   /**
@@ -19698,7 +19719,8 @@ export class Career {
     if (po.currentRound !== round) this.setRoundNights()
     // Out of it: last night's scores and where each series stands, one mail a
     // night (held while the GM's own skip runs; that stretch gets one digest).
-    // Still in it, the other series' nights go to the Feed; a series decided is his mail either way.
+    // Still in it, the other series' nights go to the Feed. A series decided is his mail either way, but it holds
+    // Continue only when it names the club he plays next.
     if (!this.playoffSkipping && !userPlayedTonight) {
       const toWin = seriesWinsNeeded(po)
       const allSeries = po.rounds.flatMap((r) => r.series)
@@ -19726,7 +19748,8 @@ export class Career {
       if (night && !po.championTeamId) {
         const headline = stories.length === 1 ? stories[0]!.headline : night.headline
         const lead = stories.map((u) => (stories.length === 1 ? u.body : `${u.headline}. ${u.body}`)).join('\n')
-        this.pushNews('playoffs', headline, lead ? `${lead}\n\n${night.body}` : night.body, stories.length > 0 || this.userOutOfPlayoffs() ? {} : { reach: 'ambient' })
+        this.pushNews('playoffs', headline, lead ? `${lead}\n\n${night.body}` : night.body, 
+          this.userOutOfPlayoffs() || this.nextOpponentDecided(round, decidedTonight) ? {} : stories.length > 0 ? { quiet: true } : { reach: 'ambient' })
       }
     }
     // The scouts work through the spring: junior and European playoffs are on.
@@ -43995,8 +44018,9 @@ export class Career {
       }
       if (this.phase === 'playoffs') {
         if (this.userOutOfPlayoffs()) return 'Continue — tonight in the playoffs'
-        const night = this.playoffs && nextNight(this.playoffs, this.currentDay)
-        return !night || this.gameNext() ? 'Continue — next playoff games' : onward(night.day)
+        // Other clubs' nights in between: the press goes on to our game, so that is the date it names.
+        const ours = this.userPlayoffGame()
+        return !ours || this.gameNext() ? 'Continue — next playoff games' : onward(ours.day)
       }
       // E3: dismissed — nothing moves until he takes a new chair.
       if (this.boardState.firedAtYear !== null) return 'Take a new job to continue'
@@ -44205,6 +44229,7 @@ export class Career {
         standing: standingRowView(ctx, this.standings.get(this.userTeamId)!),
       },
       nextGame,
+      ...this.playoffWait(),
       lastResult,
       divisionStandings: divisionRows,
       divisionName: division.name,
@@ -62320,6 +62345,12 @@ ${owner}`, {
       teamName: (id) => this.data.teams.get(asTeamId(id))?.name ?? id,
       teamAbbr: (id) => this.data.teams.get(asTeamId(id))?.abbreviation ?? id,
     })
+    // The playoff games of that day: they are kept with their series, not on the league schedule.
+    const abbr = (id: TeamId): string => this.data.teams.get(id)?.abbreviation ?? id
+    for (const g of (this.playoffs?.rounds ?? []).flatMap((r) => r.series).flatMap((s) => s.games)) {
+      if (g.day !== targetDay) continue
+      entries.push({ gameId: g.gameId, homeAbbr: abbr(g.homeTeamId), awayAbbr: abbr(g.awayTeamId), homeGoals: g.homeGoals, awayGoals: g.awayGoals, final: true })
+    }
     return { day: targetDay, entries }
   }
 

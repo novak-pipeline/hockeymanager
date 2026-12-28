@@ -10,7 +10,7 @@ import { Career, buildTeamList } from './career'
 import { draftDateISO } from './seasonSpans'
 
 type Snap = ReturnType<Career['exportSnapshot']>
-type Inside = { currentDay: number; year: number; phase: string; playoffs: PlayoffsState; userTeamId: string; staffMeetingScene: unknown; news: Array<{ headline: string; reach?: string; category: string }> }
+type Inside = { currentDay: number; year: number; phase: string; playoffs: PlayoffsState; userTeamId: string; staffMeetingScene: unknown; news: Array<{ headline: string; body: string; reach?: string; quiet?: true; category: string }> }
 const inside = (c: Career): Inside => c as unknown as Inside
 const load = (json: string): Career => Career.fromSnapshot(JSON.parse(json) as Snap)
 const save = (c: Career): string => JSON.stringify(c.exportSnapshot('spring', '2026-01-01T00:00:00Z'))
@@ -63,7 +63,7 @@ describe('the playoff calendar', () => {
         others++
         expect(d.nextGame.day).toBeGreaterThan(c.currentDay)
         expect(frame).toBeNull()
-        expect(label).toMatch(/^Continue to [A-Z][a-z]{2} \d+$/)
+        expect(label).toBe(`Continue to ${new Date(`${d.nextGame.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`)
         expect(meeting).toBe(false)
       }
     }
@@ -134,6 +134,54 @@ describe('the playoff calendar', () => {
     }
     const mine = view.find((s) => s.involvesUser)!
     expect(mine.upcoming![0]!.date).toBe(c.getDashboard().nextGame!.date)
+  })
+
+  it('knocked out after winning a round is out: the skip is offered, and a press is one night', () => {
+    const c = load(spring)
+    const i = inside(c)
+    while (i.phase === 'playoffs' && i.playoffs.currentRound < 3) c.step()
+    // (any club that won its first series and lost its second)
+    const lost = i.playoffs.rounds[1]!.series.map((s) => (s.winnerTeamId === s.highSeedTeamId ? s.lowSeedTeamId : s.highSeedTeamId))
+    for (const id of lost) {
+      i.userTeamId = id as string
+      expect(c.getDashboard().playoffSkip).toBeTruthy()
+      expect(c.getDashboard().continueLabel).toBe('Continue — tonight in the playoffs')
+    }
+    i.userTeamId = i.playoffs.rounds[1]!.series[0]!.winnerTeamId as string
+    expect(c.getDashboard().playoffSkip).toBeUndefined()
+  })
+
+  it('through and waiting, only the series that names the next opponent holds Continue', () => {
+    let held = 0, quiet = 0
+    for (let k = 0; k < 8; k++) {
+      const c = load(spring)
+      const i = inside(c)
+      const s = i.playoffs.rounds[0]!.series
+      if (k >= s.length) break
+      while (i.phase === 'playoffs' && i.playoffs.currentRound === 1 && s[k]!.status !== 'finished') c.step()
+      i.userTeamId = s[k]!.winnerTeamId as string
+      const rival = s[k ^ 1]!
+      while (i.playoffs.currentRound === 1) {
+        const open = rival.status !== 'finished'
+        const seen = new Set(i.news)
+        const over = s.filter((x) => x.status === 'finished').length
+        c.step()
+        const mail = i.news.filter((n) => !seen.has(n) && n.category === 'playoffs' && n.reach !== 'ambient' && !/^Series preview/.test(n.headline))
+        // Home says who comes next, or who is still playing for it; the score strip has the night's games.
+        const wait = c.getDashboard().playoffWait
+        if (i.playoffs.currentRound > 1) expect(wait).toBeUndefined()
+        else if (rival.status === 'finished') expect(wait?.opponent).toBeTruthy()
+        else expect(wait?.between).toHaveLength(2)
+        expect(c.getScoreboard().entries.filter((e) => e.final).length).toBeGreaterThan(0)
+        if (s.filter((x) => x.status === 'finished').length === over) { expect(mail).toHaveLength(0); continue }
+        const named = open && rival.status === 'finished'
+        expect(mail.length).toBeGreaterThan(0)
+        expect(mail.some((n) => !n.quiet)).toBe(named)
+        if (named) held++; else quiet++
+      }
+    }
+    expect(held).toBeGreaterThan(0)
+    expect(quiet).toBeGreaterThan(0)
   })
 
   it('other series\' scores go to the Feed while we are playing, not to his desk', () => {

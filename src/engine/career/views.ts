@@ -787,6 +787,8 @@ export interface DashboardView {
     standing: StandingRowView
   }
   nextGame: NextGameView | null
+  /** Playoffs: his series is won and the round is not over. The next opponent, or the two still playing for it. Optional/additive. */
+  playoffWait?: { opponent?: string; between?: [string, string]; line?: string }
   lastResult: LastResultView | null
   /** Compact division table containing the user's club. */
   divisionStandings: StandingRowView[]

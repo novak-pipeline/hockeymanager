@@ -288,8 +288,15 @@ time when the series changes rinks. The Final takes a second day off on most of 
 **What reads the dates.** The career steps from night to night (`nextNight`), whoever plays. The GM's own next game has its own date
 (`userPlayoffGame`): dashboard, calendar (the next game and those no result can cancel), match-day frame, the series page
 (every date to come, "if needed" from the first that may not be), the gameday piece and the staff meeting (both on the eve), "stop
-before our games", "to our next game". On the other nights Continue names the date and rolls on; the scores go to the Feed, and
-a series that ends is still his mail. Injuries lose every calendar day, games missed are counted by date.
+before our games", "to our next game". Injuries lose every calendar day, games missed are counted by date.
+
+**Continue, press by press** (walked in the built app: `scripts/dev/playoff-nights-walk.mjs`, saves from
+`playoffWalkSaves.harness.test.ts`). Between two of his own games it is two presses, as before: one closes the result and runs to
+the match-day frame, one plays. The button names the date of his own next game, not the league's next night. While he is
+playing, the scores of other series go to the Feed and a series that ends is a mail that does not stop him (`quiet`). Through and
+waiting, he stops when his next opponent is known and when the round is over; Home names the opponent, or the two still playing
+for it (`playoffWait`). Out of it, one press is one night, with its scores; the skip buttons run to the end of the round or the
+draft lottery. He is out when he lost the last series he played, whatever he won before it.
 
 **Old saves.** A round without `gameDays` is finished as it was, all its series together every other night; the next round gets nights.
 

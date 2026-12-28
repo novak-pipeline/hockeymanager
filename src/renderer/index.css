@@ -1252,6 +1252,11 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 @media (max-width: 2100px) {
   .topnav-next:has(+ .topnav-beats) { display: none; }
 }
+@media (max-width: 2000px) {
+  .topnav-next .chip { display: none; } /* (the opponent and the date need the room more than his place in the league) */
+  .topnav-next strong { flex-shrink: 0; }
+  .topnav-next { gap: 5px; padding-left: var(--sp-2); margin-left: 0; }
+}
 @media (max-width: 1700px) {
   .topnav-version,
   .topnav-next { display: none; }
@@ -1264,6 +1269,10 @@ button.topnav-beat:hover { filter: brightness(1.25); }
   .topnav-actions .btn-hero { max-width: 258px; padding-left: 18px; padding-right: 14px; font-size: 16px; letter-spacing: 0.05em; }
   .topnav-actions .btn-hero-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .topnav-club-name { max-width: 190px; font-size: 16px; }
+  /* German and other long labels: the club's name gives way, Continue is never cut at the edge */
+  .topnav-club { flex-shrink: 1; }
+  .topnav-club > :last-child { min-width: 0; }
+  .topnav-date { flex-shrink: 0; }
   .topnav-row1:has(.topnav-beats) .topnav-club-name { max-width: 112px; }
   .topnav-row1, .topnav-actions { gap: 6px; }
   /* two flags stack rather than run under the buttons */
@@ -1838,8 +1847,11 @@ button.dash-banner:hover { filter: brightness(1.12); }
 @container (max-height: 520px) {
   .dash-col > .dash-opt-storylines { display: none !important; }
 }
+@container (max-height: 560px) {
+  .dash-next-extra { display: none !important; } /* (1366x768: the week ahead shows two games, not one) */
+}
 @container (max-height: 520px) {
-  .dash-news-arcs, .dash-next-extra { display: none !important; }
+  .dash-news-arcs { display: none !important; }
 }
 @container (max-height: 440px) {
   .dash-news-body { display: none !important; }
