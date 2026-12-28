@@ -497,7 +497,10 @@ a man near / open / the rest: seed 603 67 56 43 to 18 30 15; 607 (unseen) 95 38 
 first stride used to take half of that away; `foreS` brought it too late. `CORE.foreFrom` ([2, 0.9]; first number 0 = without): from a stand, for 0.9 s, the lean
 is quick again. In the bare core his head is 0.26 to 0.42 ft forward 0.35 s after he sets off, without it at most 0.11. Not yet seen in the game.
 
-**NEXT STEP (paused, Max is playing):** 1. near tests once (the limit 0.18 of "from a standstill" was set from printed values, not run since) and both type checks.
-2. Copy `build/next-level/2/zz-jank-nodraw.mjs` into `scripts/dev/render3d-harness/` (jank meter without drawing; not for git), start the server on 5202, run `r17c.sh` with the
-finished off runs (64, 23, 601) kept in `jk/` and every `on` folder deleted. 3. `fore.mjs` 607 and 608 on, lurches 31:400 607:1200 on, clip-through 503 58 207 605 off and on.
-4. Film: seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s), a first stride after the boards, `film16.sh` with those moments; watch it at real speed.
+**28 December, base 859fcd4b merged (89b58efb):** near tests 78 of 78 with the final limits, types 0 and 0 from fresh build files. The four meters (jerks, slides, lurches,
+clip-through) step their own fixed clock and draw nothing, so they do not need the graphics card. `build/next-level/2/r18.sh` runs what is missing, one after another, into `r18.txt`
+(finished jerk runs in `jk/` are skipped; the runs before `foreFrom` are in `before-foreFrom/`). It needs the server on 5202 and `zz-jank-nodraw.mjs` copied into
+`scripts/dev/render3d-harness/` (not for git; delete it afterwards).
+
+**NEXT STEP:** 1. read `r18.txt`, put the numbers here. 2. When the graphics card is free: film seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s) and a first stride
+after the boards (seed 64 p20 241 or p27 2332.3), `film16.sh` with those moments; watch at real speed and picture by picture.
