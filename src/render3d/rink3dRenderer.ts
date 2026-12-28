@@ -196,6 +196,8 @@ import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
 import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
 import { RisingBanner } from './pregame/bannerNight'
+import { carpet, Honoured } from './pregame/honoured'
+import type { NightMan } from './pregame/numberNight'
 import { bannerFontReady } from './rafterBanner'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
@@ -234,7 +236,7 @@ import { HIT_BODY, MEET, bendEnd, bendRig, checkClearance, hitBend, hitterBend, 
 import { clearLens, renderFromHelmet } from './rigSections'
 import { goalRoom, holdRoom } from './goalRoom'
 import { quietGesture, settleEdges } from './scorerGesture'
-import { keepGrip } from './goalFinish'
+import { keepGrip, stickTap } from './goalFinish'
 import { clearFree, soundArm, noLoneArm, swingFree, poseRaise } from './loneArm'
 import { answerOf, poseAnswer, tamePoint, posePoint, restFinger } from './pointCelly'
 import { GLIDE, GoalGlide } from './goalGlide'
@@ -5163,6 +5165,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.setSoftShadows(false)
     }
     this.risingFor = null
+    if (show.guest) this.guestOn(show.guest)
     this.preSpeed = this.speed
     this.speed = 1
     while (this.chores.length) this.chores.shift()!() // (started before they were done: better now than in the picture)
@@ -5174,7 +5177,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * Tonight's show, from the game that is loaded: both clubs' own men (`rookie` = the man in his first game), their first
    * frame of play, the club's colours. Null when there is no game to go in front of.
    */
-  planPregame(o: { seed: number; length: ShowLength; order?: ShowInput['order']; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; banner?: true; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
+  planPregame(o: { seed: number; length: ShowLength; order?: ShowInput['order']; dressed: { home: string[]; away: string[] }; rookie?: { id: string; side: 'home' | 'away' }; banner?: true; number?: Omit<NightMan, 'slot'>; stars?: string[]; club?: ShowInput['colours']; cards?: ShowInput['cards']; only?: string }): Show | null {
     const had = this.foreseen.get(JSON.stringify(o))
     if (had) return had
     const inp = this.preInput(o)
@@ -5193,8 +5196,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const men = [...start.map((p) => p.id), ...rest.filter((id) => told.has(id)), ...rest.filter((id) => !told.has(id))]
       return { ids: men.slice(0, 14), goalie: gid, end, gate: { x: BENCH_GATE[side].x, z: BENCH_GATE[side].z }, start, net: { id: gid, x: normXtoWorld(g.x), z: normYtoWorld(g.y), yaw: -end * Math.PI / 2 } }
     }
-    const c = this.arenaColours(), up = o.banner ? this.arena.newTitle() ?? { x: 53, y: 76, z: 100.5 } : null // (a building without banners has the evening all the same)
-    return { ...(up ? { banner: { x: up.x, y: up.y, z: up.z } } : {}), home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.order ? { order: o.order } : {}), ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } }
+    const c = this.arenaColours(), num = o.number, slot = num && (this.arena.newBanner(num.number) ?? { x: -53, y: 76, z: 100.5 }), up = o.banner ? this.arena.newBanner() ?? { x: 53, y: 76, z: 100.5 } : null // (a building without banners has the evening all the same)
+    // (a building without a man in a suit has only the banner to show)
+    return { ...(up ? { banner: { x: up.x, y: up.y, z: up.z } } : {}), ...(num && slot ? { number: { ...num, here: num.here && !!this.bench?.home.assistants[0], slot: { x: slot.x, y: slot.y, z: slot.z } } } : {}), home: club('home'), away: club('away'), lefty: (id) => this.labels[id]?.handedness !== 'R', seed: o.seed, length: o.length, ...(o.order ? { order: o.order } : {}), ...(o.rookie ? { rookie: o.rookie } : {}), ...(o.cards ? { cards: o.cards } : {}), ...(o.stars ? { stars: o.stars } : {}), ...(o.only ? { only: o.only } : {}), colours: o.club ?? { home: c.home, homeAccent: c.homeAccent ?? 0xffffff } }
   }
   /**
    * The show for these terms, worked out a piece a frame while the picture stands still; the same goes for what the game's own
@@ -5238,13 +5242,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const pre = this.pre
     if (!pre) return
     this.pre = null
+    this.guestOff()
     this.afterMen?.end()
     this.afterMen = null
     this.timeline = Object.getPrototypeOf(pre.timeline) as MatchTimeline
     this.speed = this.preSpeed
     if (this.prePucks) this.prePucks.mesh.count = 0
     if (this.rising) { this.rising.end(); this.rising = null }
-    this.arena.holdNewTitle(false) // (skipped or seen, it hangs there)
+    this.arena.holdNew(false) // (skipped or seen, it hangs there)
     if (this.preLight) { this.preLight.end(); this.preLight = null; this.setSoftShadows(true) }
     this.arena.setCrowdPregame(null)
     this.preBoard()
@@ -5268,15 +5273,44 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (pre?.show.after) { this.playing = false; this.emit() }
   }
   private showFailed = false
+  /** The night a number goes up: the man himself, in the assistant coach's suit (pregame/honoured.ts). */
+  private guest: { man: Honoured; fig: BenchFig; hair: { colour: THREE.Color; was: number } | null } | null = null
+  private guestOn(g: NonNullable<Show['guest']>): void {
+    const b = this.bench?.home, fig = b?.assistants.shift()
+    if (!fig) return
+    const rig = fig.rig, id = g.id as PlayerId, m = [rig.mesh.material].flat(), info = this.labels[id], look = info?.look, gear = m[3] ?? m[1], hair = m[2] instanceof THREE.MeshStandardMaterial ? m[2] : null, head = this.headUrl?.(id) ?? info?.head ?? null
+    this.paintBench(fig, null) // (his suit, if nobody has worn it yet tonight)
+    this.guest = { man: new Honoured(rig, carpet(g.gate, new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home)), this.scene), fig, hair: hair && { colour: hair.color, was: hair.color.getHex() } }
+    rig.setSkinTone(resolveSkinTone(id, info))
+    rig.setBuild(buildOf(id, info))
+    const colour = hairOf(id, rig.skin, look).colour
+    putFace(gear, null)
+    putLook(gear, head ? null : look, colour)
+    // (a made-up man has his own face, at the age he is now; a real one the nearest look, never an invented face)
+    if (head) void loadManFace(head).then((face: ManFace | null) => { if (this.guest?.fig === fig) putFace(gear, face) })
+    if (hair) { const age = Number(info?.head?.split('@')[1]) || 45; hair.color.setHex(colour).lerp(new THREE.Color(0x9a9894), Math.max(0, Math.min(0.75, (age - 38) / 30))) }
+  }
+  private guestOff(): void {
+    const g = this.guest
+    if (!g) return
+    this.guest = null
+    g.man.end()
+    const gear = [g.fig.rig.mesh.material].flat()[3] ?? [g.fig.rig.mesh.material].flat()[1]
+    putFace(gear, null); putLook(gear, null)
+    if (g.hair) g.hair.colour.setHex(g.hair.was)
+    // (back behind the bench, as if he had just been told off for the night)
+    g.fig.id = null; g.fig.spot = null; g.fig.posed = ''; g.fig.shown = false
+    this.bench?.home.assistants.unshift(g.fig)
+  }
   private rising: RisingBanner | null = null
   private risingFor: { crest: unknown; font: boolean } | null = null
   /** Banner night: the new banner where the show has it, and its place in the rafters free until it is there. */
   private preBanner(): void {
     const show = this.pre!.show, at = show.banner?.(this.clockPos + show.secs) ?? null
-    this.arena.holdNewTitle(!!at)
+    this.arena.holdNew(!!at, show.raises)
     if (!at && !this.rising) return
     const seen = at === 'out' ? null : at
-    const b = this.arena.newTitle(), crest = this.arena.homeCrest, font = bannerFontReady(), as = this.risingFor
+    const b = this.arena.newBanner(show.raises), crest = this.arena.homeCrest, font = bannerFontReady(), as = this.risingFor
     if (!this.rising && b) { this.rising = new RisingBanner(b.paint(), this.arena.clothTime); this.risingFor = { crest, font }; this.scene.add(this.rising.mesh) }
     else if (this.rising && b && (as?.crest !== crest || as.font !== font)) { this.risingFor = { crest, font }; this.rising.repaint(b.paint()) }
     this.rising?.place(seen)
@@ -7435,6 +7469,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (this.pre && this.afterMen) {
       const s = this.clockPos + this.pre.show.secs, part = this.pre.partAt(this.clockPos)
       this.afterMen.frame(part, s - part.from, s, this.allPoses() as unknown as DrawnMan[], (m) => this.core.beat(m.rig), (id) => this.pre?.where(id, this.clockPos) ?? null)
+    }
+    if (this.pre && (this.guest || this.pre.show.taps)) {
+      const s = this.clockPos + this.pre.show.secs, now = this.guest && this.pre.show.guest?.at(s, this.guest.man.legs)
+      this.guest?.man.pose(now?.at ?? null, now?.body ?? null)
+      if (this.guest) this.guest.man.ground.visible = this.pre.partAt(this.clockPos).name === 'number'
+      if (this.pre.show.taps) for (const p of this.allPoses()) {
+        const t = p.playerId && !p.rig.goalie && p.rig.visible ? this.pre.show.taps(p.playerId, s) : null
+        if (t !== null) stickTap(p.rig, t, 0)
+      }
     }
     for (const p of this.allPoses()) p.rig.tick(simDt, p.playerId)
     // the drawn sticks (stickMesh.ts): blade flat on the ice, shaft never thinner than ~2 px

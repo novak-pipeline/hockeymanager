@@ -1503,19 +1503,28 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     this.paintRafters()
   }
 
-  /** Banner night: the newest title is not up there yet (its place stays free), or it is. */
-  holdNewTitle(held: boolean): void {
-    if (this.titleHeld === held) return
-    this.titleHeld = held
-    if (this.rafterBanners.some((b) => b.kind === 'title') && this.rafters.children[0]) this.rafters.children[0].visible = !held
+  /** The banner that goes up tonight (the newest title, or this retired number) is not up there yet (its place stays free), or it is. */
+  holdNew(held: boolean, number?: number): void {
+    if (this.heldNew === held && this.newNumber === number) return
+    this.heldNew = held
+    this.newNumber = number
+    this.showHeld()
   }
-  private titleHeld = false
+  private heldNew = false
+  private newNumber: number | undefined
+  /** What hangs, with its cloth. */
+  private hung: Array<{ b: RafterBanner; mesh: THREE.Mesh }> = []
+  private tonights(number?: number): { b: RafterBanner; mesh: THREE.Mesh } | undefined { return this.hung.find(({ b }) => (number === undefined ? b.kind === 'title' : b.kind === 'number' && b.number === number)) }
+  private showHeld(): void {
+    const up = this.tonights(this.newNumber)
+    for (const h of this.hung) h.mesh.visible = !(this.heldNew && h === up)
+  }
   /** The building's clock, for what hangs in its air. */
   readonly clothTime = { value: 0 }
-  /** The newest title as it is painted and where it hangs (null = this building has none to hang). */
-  newTitle(): { x: number; y: number; z: number; paint: () => HTMLCanvasElement } | null {
-    const b = this.rafterBanners.find((q) => q.kind === 'title'), at = this.rafters.children[0]?.position
-    return b && at ? { x: at.x, y: at.y, z: at.z, paint: () => paintRafterBanner(b, this.bannerCloth(), this.homeLogo, this.names.home) } : null
+  /** Tonight's banner as it is painted and where it hangs (null = this building has none to hang). */
+  newBanner(number?: number): { x: number; y: number; z: number; paint: () => HTMLCanvasElement } | null {
+    const up = this.tonights(number), at = up?.mesh.position
+    return up && at ? { x: at.x, y: at.y, z: at.z, paint: () => paintRafterBanner(up.b, this.bannerCloth(), this.homeLogo, this.names.home) } : null
   }
 
   private bannerCloth(): BannerCloth {
@@ -1533,6 +1542,7 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
         mt.dispose()
       }
     }
+    this.hung = []
     if (!this.art || !this.rafterBanners.length) return
     // two rows either side of the video board, over the far upper bowl, facing the gantry:
     // the titles (newest first) to the left as the camera sees them, the numbers to the right
@@ -1541,8 +1551,8 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
     const gap = 3
     const geo = bannerSheet()
     const titles = this.rafterBanners.filter((b) => b.kind === 'title').slice(0, 6)
-    const numbers = this.rafterBanners.filter((b) => b.kind === 'number').slice(0, 6)
-    const hang = (list: RafterBanner[], centreX: number): void => {
+    const numbers = this.rafterBanners.filter((b) => b.kind === 'number').slice(0, 12)
+    const hang = (list: RafterBanner[], centreX: number, y = 76): void => {
       const span = list.length * W + (list.length - 1) * gap
       list.forEach((b, i) => {
         const tex = srgb(new THREE.CanvasTexture(paintRafterBanner(b, cloth, this.homeLogo, this.names.home))) as THREE.CanvasTexture
@@ -1550,15 +1560,17 @@ vec2 up2 = nearRowUp(instanceMatrix[3].xyz, cameraPosition); transformed.yz += u
         const mat = hangCloth(this.stands.surface({ map: tex, color: new THREE.Color(1.7, 1.7, 1.72), side: THREE.DoubleSide }, 'plain'), this.clothTime, i + (centreX > 0 ? 0 : 7))
         const mesh = new THREE.Mesh(geo.clone(), mat)
         // the camera looks toward +z: screen-left is +x, so the list runs from +x to -x
-        mesh.position.set(centreX + span / 2 - W / 2 - i * (W + gap), 76, RINK_HALF_W + 58)
+        mesh.position.set(centreX + span / 2 - W / 2 - i * (W + gap), y, RINK_HALF_W + 58)
         mesh.rotation.set(0, Math.PI, 0)
         this.rafters.add(mesh)
+        this.hung.push({ b, mesh })
       })
     }
     hang(titles, 46 + (titles.length * (W + gap)) / 2)
-    hang(numbers, -46 - (numbers.length * (W + gap)) / 2)
+    // (a club with more than six has a second row over the first)
+    for (const [k, row] of [numbers.slice(0, 6), numbers.slice(6)].entries()) if (row.length) hang(row, -46 - (row.length * (W + gap)) / 2, 76 + 19.4 * k)
     geo.dispose()
-    if (this.titleHeld && titles.length) this.rafters.children[0]!.visible = false
+    this.showHeld()
     for (const c of this.rafters.children) c.updateMatrix()
     this.rafters.updateMatrixWorld(true)
   }
