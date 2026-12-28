@@ -150,6 +150,15 @@ export function wingHold(c: FaceoffCue, id: string, now: number): number {
   return now < c.t ? stanceAt(c, 'wing', id, now) : 1 - sm(leave, leave + WING_SET.offS, now)
 }
 
+/**
+ * Where the play has a wing (`lineAt`), as his set counts it: from the moment he leaves the set, the place he left it from.
+ * (Counted on from the line it held him on his spot while the play went on, and threw him over to the other side of
+ * the dot as he crossed its line: seed 607 p33, 24 ft/s against the engine's 10.)
+ */
+export function wingFrom<P>(c: FaceoffCue, id: string, now: number, lineAt: (t: number) => P): P {
+  return lineAt(Math.min(now, c.t + leaveAt(c, 'wing', id)))
+}
+
 /** `on` false = down in inS whatever time there is, and the clips' old fades (harness ?gentle=0). */
 export const EASY_SET = { on: true }
 

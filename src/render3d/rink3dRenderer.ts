@@ -245,7 +245,7 @@ import { FOUL_STICKS, foulPose } from './foulStick'
 import { bareHands, fingers, handShapes } from './officialHands'
 import { lyingGear, lyingGlove } from './fightGear'
 import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
-import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
+import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingFrom, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
 
 // ── Name labels (screen space, E1 / F-18) ──────────────────────────────────
@@ -2205,7 +2205,19 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const id = pose.playerId as string | null
     if (!c || id === null || pose.official || pose.rig.goalie || pose.mode !== 'play' || this.foRoles.get(id) !== 'wing') return null
     const w = wingHold(c, id, this.clockPos) * (this.clockPos < c.t ? 1 - smoothstep01(3, 7, Math.hypot(pose.vx, pose.vz)) : 1)
-    return w > 0.001 ? { set: wingSet(c, id, x, z, this.clockPos, pose.rig.rightHanded), w } : null
+    if (w <= 0.001) return null
+    const at = this.wingLine(c, id, x, z)
+    return { set: wingSet(c, id, at.x, at.z, this.clockPos, pose.rig.rightHanded), w }
+  }
+
+  /** The place his set is counted from (wingFrom): (x, z) now, the place he left it from after. */
+  private wingLine(c: FaceoffCue, id: string, x: number, z: number): { x: number; z: number } {
+    return wingFrom(c, id, this.clockPos, (t) => {
+      if (t >= this.clockPos) return { x, z }
+      const s = this.timeline?.sampleAt(t), h = s?.homeIds?.indexOf(id as PlayerId) ?? -1
+      const q = h >= 0 ? s?.home[h] : s?.away[s.awayIds?.indexOf(id as PlayerId) ?? -1]
+      return q ? { x: normXtoWorld(q.x), z: normYtoWorld(q.y) } : { x, z }
+    })
   }
 
   /** The blade's spot for a man in the faceoff stance (world ft): a centre's over the dot, a wing's between him and his man. */
@@ -2247,7 +2259,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (id === c.winner) twist += s * 0.3 * smoothstep01(0.06, 0.3, u)
     }
     if (role === 'wing') {
-      const W = wingSet(c, id, pose.worldX.pos, pose.worldZ.pos, this.clockPos, pose.rig.rightHanded)
+      const at = this.wingLine(c, id, pose.worldX.pos, pose.worldZ.pos)
+      const W = wingSet(c, id, at.x, at.z, this.clockPos, pose.rig.rightHanded)
       const m = pose.rig.rightHanded ? -1 : 1 // (mirrored after, as above)
       return { p: { lean: lean + W.lean, twist, look: 0.3, drop: W.drop, widen: W.widen, flat: true, roll: m * W.roll, head: m * W.head }, w }
     }

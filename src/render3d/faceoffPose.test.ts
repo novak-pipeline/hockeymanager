@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { FACEOFF_LINEUP } from '@engine/agent/faceoff'
 import { ALL_DOTS_FT } from '@engine/agent/rink'
 import { AthleteRig } from './athlete'
-import { centreBlade, crouchRig, FACEOFF_POSE, FACEOFF_ROOM, faceoffRoom, linesmanBend, LINESMAN, stanceAt, wingHold, wingSet, type FaceoffCue } from './faceoffPose'
+import { centreBlade, crouchRig, FACEOFF_POSE, FACEOFF_ROOM, faceoffRoom, linesmanBend, LINESMAN, stanceAt, wingFrom, wingHold, wingSet, type FaceoffCue } from './faceoffPose'
 import { skaterPose } from './pose'
 
 const cue = (o: Partial<FaceoffCue> = {}): FaceoffCue => ({ t: 10, set: 8.6, x: 69, z: 22, winner: 'w', loser: 'l', tieUp: false, dir: { x: 1, z: 0 }, ...o })
@@ -59,6 +59,22 @@ describe('faceoff stance', () => {
     expect(r.has('q')).toBe(false)
     for (const o of r.values()) expect(Math.hypot(o.dx, o.dz)).toBeLessThanOrEqual(FACEOFF_ROOM.maxFt + 1e-9)
     expect(faceoffRoom(men, FACEOFF_ROOM.offS).size).toBe(0)
+  })
+
+  it('lets a wing skate off across the dot\'s line without holding him back or throwing him over', () => {
+    for (let k = 0; k < 40; k++) for (const own of [1, -1]) {
+      const c = { t: 40 + k * 61.3, set: 38 + k * 61.3, x: 69, z: -22, winner: 'a', loser: 'b', tieUp: false }, id = `p${k}`
+      // (off across the dot, as hard as skates push)
+      const lineAt = (t: number) => ({ x: c.x + own * (FACEOFF_LINEUP.wingFt - 6 * Math.max(0, t - c.t) ** 2), z: -38.5 })
+      let was: number | null = null
+      for (let t = c.t; t < c.t + 1.6; t += 1 / 60) {
+        const at = wingFrom(c, id, t, lineAt), off = wingSet(c, id, at.x, at.z, t).dx * wingHold(c, id, t)
+        // (what the set adds to his speed: the ease off his spot, never a leap)
+        if (was !== null) expect(Math.abs(off - was) * 60).toBeLessThan(9)
+        was = off
+      }
+      expect(was).toBeCloseTo(0)
+    }
   })
 
   it('stands the wings beside each other, turned to the dot, on their own sides, sticks in their own lanes, at every dot', () => {
