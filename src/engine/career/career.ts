@@ -55857,8 +55857,8 @@ ${owner}`, {
 
   /** faceId -> the last season a staff man wore it (career/faceDesk.ts). Serialized additively. */
   private staffFaces: Record<string, number> = {}
-  /** Men whose face the GM has seen (his page opened, his game watched, his clip played), men who were given another, and men who matter or have (faceDesk.ts). */
-  private faceMemory = { seen: new Set<string>(), moved: new Set<string>(), mattered: new Set<string>() }
+  /** Men whose face the GM has seen (his page opened, his game watched, his clip played), and men who were given another (faceDesk.ts). */
+  private faceMemory = { seen: new Set<string>(), moved: new Set<string>() }
   /** What the last round of portraits looked at; nothing new since = nothing to do. */
   private facesSeen = ''
   private realWorld: boolean | null = null
@@ -55928,7 +55928,6 @@ ${owner}`, {
       staffPlaceOf: (m) => ({ staff: true, ...(benches.get(m.id) ?? { level: 'free' as const, ...(myStaff.has(m.id) || m.id === myOwner ? { club: mine, mine: true } : {}) }) }),
       pinned: (id) => (shown ??= this.facesShown()).has(id),
       moved: this.faceMemory.moved,
-      mattered: this.faceMemory.mattered,
       staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
       remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
     })
@@ -60296,7 +60295,7 @@ ${owner}`, {
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
       ...(Object.keys(this.staffFaces).length ? { staffFaces: { ...this.staffFaces } } : {}),
-      ...(this.faceMemory.seen.size || this.faceMemory.moved.size || this.faceMemory.mattered.size ? { faceMemory: { seen: [...this.faceMemory.seen], moved: [...this.faceMemory.moved], mattered: [...this.faceMemory.mattered] } } : {}),
+      ...(this.faceMemory.seen.size || this.faceMemory.moved.size ? { faceMemory: { seen: [...this.faceMemory.seen], moved: [...this.faceMemory.moved] } } : {}),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
       ...(this.ironman ? { ironman: { ...this.ironman } } : {}),
       savedWith: currentBuildStamp(),
@@ -60626,7 +60625,7 @@ ${owner}`, {
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.staffFaces = { ...snapshot.staffFaces }
-    career.faceMemory = { seen: new Set(snapshot.faceMemory?.seen), moved: new Set(snapshot.faceMemory?.moved), mattered: new Set(snapshot.faceMemory?.mattered) }
+    career.faceMemory = { seen: new Set(snapshot.faceMemory?.seen), moved: new Set(snapshot.faceMemory?.moved) }
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
     career.startedOn = readBuildStamp(snapshot.startedOn)

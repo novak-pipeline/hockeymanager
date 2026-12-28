@@ -4602,7 +4602,7 @@ export interface CareerSnapshot {
   /** Built-in portraits worn by staff: faceId -> last season (career/faceDesk.ts). Additive; absent on old saves. */
   staffFaces?: Record<string, number>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
-  faceMemory?: { seen: string[]; moved: string[]; /** Who matters to the league or has: that day comes once. */ mattered?: string[] }
+  faceMemory?: { seen: string[]; moved: string[] }
   /** Live in-season waiver-wire entries. Additive; absent on old saves → empty. */
   waiverWire?: Array<{ playerId: string; fromTeamId: string; placedDay: number }>
   /** Per-team hot/cold streak counters for ambient news. Additive; absent → empty. */

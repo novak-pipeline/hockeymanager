@@ -513,10 +513,8 @@ the news or the feed, a Hall of Famer or long career. If both are fixed they sta
 **Not good enough yet across the NHL.** Most pairs that stay are men who are both fixed (page opened, or changed once already). In some, one could
 still change by the rule and did not; the likely reason, not checked, is that no face near his tone was free of men who matter.
 
-**Changed 2026-12-28, 18 seasons not measured yet:** three faces in five are kept for men who matter (`forTheMany`, pools of 400 and more).
-Far-off men who may still rise share the others; men with next to no chance may share any. The day a man first matters (the NHL, or
-drafted or on a farm club with a real chance of it) he gets a kept face, if he wore a shared one. That is his one change.
-`faceMemory.mattered` remembers it, so the day comes once. The table above is the version before.
+**Tried and dropped (2026-12-28):** keeping three faces in five for men who matter, with the one change on the day a man first matters. It gave
+25 NHL pairs by 2031, where the rule above had 4. In most pairs left over, one man had used up his one change, so changing early makes it worse.
 
 The hair (`manHair.ts`) is drawn only in the scenes after a game, so a game pays nothing for it. `hair-cost.mjs` measures those scenes:
 on an RTX 5090, 0.3 to 0.7 ms of graphics a frame (median of three scenes, busy PC). Men in helmets have since been given only the hair that
