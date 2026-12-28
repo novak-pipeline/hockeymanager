@@ -603,11 +603,12 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Faces: eight shown to Max, waits for the yes to the 2,000 portraits; hair and "always a face" being built
 - [ ] Phone: calls on the phone, short and lively (Max: trades unchanged, no extra complexity)
 - [ ] Club legend as adviser; Steam page pictures (due 31 Dec)
-- Next: slot shooting, smoother skating, expansion-club mode, sounds round two, playoff nights, ice time tiring players
+- [x] In the normal game since 2026-12-28 02:18 (859fcd4b, 7,585 tests): phone calls round two, slot shooting, a computer trade falls through when the buyer has filled the place, Steam page fixes. Slot shots still above the NHL (20 against 12).
+- Next: smoother skating (measuring), empty net (tuning), expansion-club mode, sounds round two, playoff nights, ice time tiring players
 
 - [ ] Small: leaving the home office while its programs are still being built logs "reading 'isReady'" (three's compileAsync polls a material that dispose() has thrown away; compileSeen in src/render3d/office/officeViewer.ts). Seen on a busy PC in 6e05df03 and c946c2fd; the game carries on. Poll the programs ourselves and stop when `gone`.
 - Frame rate, 27 Dec, old (6e05df03) and new (c946c2fd) turn about on a busy PC: 37.5 and 40.7 against 43.9 and 64.4. The Cup round costs nothing measurable; repeat on a quiet PC.
 - [ ] Max 2026-12-27: real players in a mod get the closest match in hair colour, hair length, beard, skin tone (done, skin-tones.json) and build, read from the mod's own pictures into a small list of plain words beside the mod; hand-correctable; never his photo or face shape. After the faces pack.
-- Max 2026-12-27: GitHub stays public for now. Hero art round two: like a Football Manager or NHL game cover, own look. Portraits (2,000) wait for Max's ok tonight.
+- Max 2026-12-27: GitHub stays public for now. Hero art round two: like a Football Manager or NHL game cover, own look. Portraits (2,000): Max said "do the face generation"; first night started 2026-12-28 02:15 (8 h a night, about 41 h in all).
 
 - [ ] Max 2026-12-27, spoken trailer notes (docs/handoff/MAX-TRAILER-1227.md): trailer v2 (running); an empty net is shot at, not cycled round (running); arms through the boards while the starters wait at the bench; a replay camera that pulls out and jumps; card fronts as they used to be, pack opening as it is now, with the new faces; the captain's patchy beard.
