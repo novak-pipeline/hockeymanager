@@ -1188,6 +1188,7 @@ export const de: Messages = {
   'mods.c.logos': { one: '{count} Logo', other: '{count} Logos' },
   'mods.c.kits': 'Trikotfarben',
   'mods.c.skinTones': 'Hauttöne',
+  'mods.c.looks': 'Haare und Bärte',
   'mods.c.audio': { one: '{count} Sound', other: '{count} Sounds' },
   'mods.p.invalid': 'mod.json hat Fehler: {errors}',
   'mods.p.duplicate': 'Gleiche ID wie ein Mod im {source}. Diese Kopie bleibt aus.',

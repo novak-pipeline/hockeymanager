@@ -89,6 +89,8 @@ const api = {
     /** A made-up man's 3D head at one of his ages (`dhm-0423`, 28): shape, colouring, traits. Null when the pack has none. */
     head: (id: string, stage: number): Promise<{ shape: Uint8Array; picture: Uint8Array; info: unknown } | null> => ipcRenderer.invoke('mods:head', id, stage),
     skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
+    /** Every running mod's looks.json: faceId to hair and beard in words. */
+    looks: (): Promise<Record<string, unknown>> => ipcRenderer.invoke('mods:looks'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),
     /** The Mods screen (src/main/mods.ts catalogRows): every installed mod, its status and problems. */

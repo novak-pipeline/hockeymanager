@@ -80,6 +80,7 @@ export interface ModContents {
   faces: number
   logos: number
   skinTones: boolean
+  looks: boolean
   kits: boolean
   /** Clubs with uniforms of their own in kits.json. */
   uniforms?: number
@@ -157,7 +158,7 @@ export function legacyManifest(folderName: string, contents: ModContents, dbMeta
 export function readModFolder(folder: ModFolder): CatalogEntry {
   const problems: ModProblem[] = []
   const walk = walkMod(folder.path)
-  const contents: ModContents = { database: false, faces: 0, logos: 0, skinTones: false, kits: false, audio: 0, bytes: 0 }
+  const contents: ModContents = { database: false, faces: 0, logos: 0, skinTones: false, looks: false, kits: false, audio: 0, bytes: 0 }
   const unsafe: string[] = []
   for (const f of walk.files) {
     contents.bytes += f.size
@@ -166,6 +167,7 @@ export function readModFolder(folder: ModFolder): CatalogEntry {
     if (isExecutableName(f.rel)) unsafe.push(f.rel)
     else if (lower === 'database.json') contents.database = true
     else if (lower === 'skin-tones.json') contents.skinTones = true
+    else if (lower === 'looks.json') contents.looks = true
     else if (lower === 'kits.json') contents.kits = true
     else if (lower.startsWith('faces/') && !lower.endsWith('.mask.png') && /\.(png|jpe?g)$/.test(lower)) contents.faces++
     else if (lower.startsWith('logos/') && /\.(png|jpe?g)$/.test(lower)) contents.logos++

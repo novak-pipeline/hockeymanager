@@ -12,6 +12,7 @@ import type { HighlightClip } from '../../../worker/protocol'
 import { render3dPrefs } from '../../lib/matchGraphics'
 import type { HighlightCamera } from '../../lib/matchCamera'
 import { clubLogoUrl } from '../Crest'
+import { looksOf, modLooks } from '../../lib/looks'
 import { surname } from './markText'
 import { partBefore } from '@engine/highlights/parts'
 import { PartReel } from './reel'
@@ -23,13 +24,13 @@ const dark = (p: number, s: number): number => (lum(p) <= 0.72 ? p : lum(s) <= 0
 
 /** The colours, kits and name labels a clip is drawn with. */
 export function clipArt(clip: HighlightClip): { colors: RinkColors; colors3d: RinkColors; labels: PlayerLabels } {
-  const labels: PlayerLabels = {}
+  const labels: PlayerLabels = {}, looks = looksOf(clip.photos)
   for (const [pid, name] of Object.entries(clip.names)) {
     const n = clip.numbers[pid]
     const h = clip.hands[pid]
     const skinTone = clip.skinTones?.[pid]
     const size = clip.sizes?.[pid]
-    labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(clip.letters?.[pid] ? { letter: clip.letters[pid] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(clip.builds?.[pid] ? { build: clip.builds[pid] } : {}), ...(clip.heads?.[pid] ? { head: clip.heads[pid] } : {}) }
+    labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(clip.letters?.[pid] ? { letter: clip.letters[pid] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(clip.builds?.[pid] ? { build: clip.builds[pid] } : {}), ...(clip.heads?.[pid] ? { head: clip.heads[pid] } : {}), ...(looks[pid] ? { look: looks[pid] } : {}) }
   }
   const worn = dressGame(clip.home, clip.away, clip.night), usual = dark(clip.home.colors.primary, clip.home.colors.secondary)
   const colors: RinkColors = { home: discColour(worn.home, usual, 'home'), away: discColour(worn.away, AWAY_WHITE, 'away') }
@@ -117,6 +118,7 @@ export class ClipStage {
   }
 
   private async ensure(want3d: boolean): Promise<void> {
+    if (want3d) await modLooks()
     if (this.ren && this.is3d === want3d) return
     this.ren?.destroy()
     this.ren = null

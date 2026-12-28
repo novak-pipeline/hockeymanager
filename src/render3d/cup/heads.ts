@@ -7,8 +7,9 @@ import * as THREE from 'three'
 import { BONE_NAMES, type AthleteRig } from '../athlete'
 import type { DetailLevels } from '../detail'
 import { SKIN_TONES } from '../../domain/skinTone'
-import { cutHair, HAIR_KINDS, hairBelow, hairCloth, hairGeometry, hairLike, PLAIN_LINE, type HairKind, type HairSkin, type HairUniforms } from '../manHair'
+import { BEARD_CUTS, cutHair, HAIR_HEX, HAIR_KINDS, hairBelow, hairCloth, hairGeometry, hairLike, PLAIN_LINE, type BeardCut, type HairKind, type HairSkin, type HairUniforms } from '../manHair'
 import type { FaceUniforms, ManFace } from '../manFace'
+import type { ManLook } from '../../domain/manLook'
 import { ease, own } from './man'
 
 export interface HeadLook { helmet: 'on' | 'off' | 'cap'; /** 0 as he plays, 1 a smile, 2 a wide one with teeth in it. */ smile: 0 | 1 | 2 }
@@ -188,6 +189,15 @@ export function hairFor(id: string, skin: number): { colour: number; kind: HairK
   return { colour: HAIR[Math.floor(own(id, 71) * n)]!, kind, long: 0.8 + 0.4 * own(id, 77), beard: own(id, 73) < 0.22 ? 0.12 : 0.45 + 0.55 * own(id, 74) }
 }
 
+/** The same with what his mod says of him (looks.json): each trait it names wins, the rest stays his id's. No two brown heads are quite the same brown. */
+export function hairOf(id: string, skin: number, look?: ManLook | null): { colour: number; shade: number; kind: HairKind; long: number; beard: BeardCut } {
+  const h = hairFor(id, skin)
+  return {
+    colour: look?.hair ? HAIR_HEX[look.hair] : h.colour, shade: look?.hair ? 0.88 + 0.24 * own(id, 71) : 1,
+    kind: look?.cut ?? h.kind, long: h.long, beard: look?.beard ? BEARD_CUTS[look.beard] : [h.beard, h.beard, h.beard, 1],
+  }
+}
+
 interface Worn { key: string; was: THREE.BufferGeometry; parts: THREE.SkinnedMesh[] }
 /** The heads of one show's men. */
 export class Heads {
@@ -221,7 +231,7 @@ export class Heads {
       add((s.smile[look.smile] ??= smileOf(s.skinOf(), look.smile)), mats[GEAR]!, 'cup-face')
       if (look.smile === 2) add(s.teeth[own(id, 75) < 0.25 ? 1 : 0]!, (this.teeth ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, side: THREE.DoubleSide })), 'cup-teeth', false)
     }
-    const h = hairFor(id, rig.skin), m = this.hair.get(rig) ?? hairCloth()
+    const h = hairOf(id, rig.skin, (mats[GEAR]!.userData.look as ManLook | null | undefined) ?? null), m = this.hair.get(rig) ?? hairCloth()
     this.hair.set(rig, m)
     const u = m.userData as unknown as HairUniforms, gear = mats[GEAR]!
     // (under a helmet only what comes out below it is drawn)
@@ -234,7 +244,7 @@ export class Heads {
       if (face === on) return
       on = face
       if (face) return hairLike(u, face, (gear.userData.face as FaceUniforms).uManFrom.value)
-      u.uHair.value.setHex(h.colour); u.uBeard.value = h.beard; u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]
+      u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]
       cutHair(u, h.kind, h.long)
     }
     if (look.helmet === 'cap') {

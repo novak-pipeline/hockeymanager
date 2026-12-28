@@ -1181,6 +1181,7 @@ export const cs: PartialMessages = {
   'mods.c.logos': { one: '{count} logo', few: '{count} loga', many: '{count} loga', other: '{count} log' },
   'mods.c.kits': 'barvy dresů',
   'mods.c.skinTones': 'odstíny pleti',
+  'mods.c.looks': 'vlasy a vousy',
   'mods.c.audio': { one: '{count} zvuk', few: '{count} zvuky', many: '{count} zvuku', other: '{count} zvuků' },
   'mods.p.invalid': 'mod.json má problémy: {errors}',
   'mods.p.duplicate': 'Stejné ID jako už nainstalovaný mód ({source}). Tahle kopie zůstane vypnutá.',

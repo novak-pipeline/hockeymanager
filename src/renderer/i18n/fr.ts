@@ -1180,6 +1180,7 @@ export const fr: PartialMessages = {
   'mods.c.logos': { one: '{count} logo', many: '{count} logos', other: '{count} logos' },
   'mods.c.kits': 'couleurs des chandails',
   'mods.c.skinTones': 'teintes de peau',
+  'mods.c.looks': 'cheveux et barbes',
   'mods.c.audio': { one: '{count} son', many: '{count} sons', other: '{count} sons' },
   'mods.p.invalid': 'mod.json a des problèmes : {errors}',
   'mods.p.duplicate': 'Même identifiant qu’un mod déjà présent dans : {source}. Cette copie reste désactivée.',

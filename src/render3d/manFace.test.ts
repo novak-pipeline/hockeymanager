@@ -46,6 +46,7 @@ describe('a face of his own on the whole skater', () => {
     for (const code of [shader.vertexShader, shader.fragmentShader]) {
       const names = [...code.matchAll(/\b(?:uniform|varying|attribute)\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+(\w+)/g)].map((m) => m[1]!)
       expect(names).toContain('uManOn')
+      if (code === shader.fragmentShader) expect(names).toContain('uLookBeard')
       expect(names.filter((n, k) => names.indexOf(n) !== k)).toEqual([])
     }
   })

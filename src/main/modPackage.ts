@@ -123,6 +123,7 @@ export function prepareMod(srcDir: string, outDir: string, opts: PrepareOptions)
     faces: keep.filter((f) => !f.rel.toLowerCase().endsWith('.mask.png') && /^faces\/.+\.(png|jpe?g)$/i.test(f.rel)).length,
     logos: keep.filter((f) => /^logos\/.+\.(png|jpe?g)$/i.test(f.rel)).length,
     skinTones: keep.some((f) => f.rel.toLowerCase() === 'skin-tones.json'),
+    looks: keep.some((f) => f.rel.toLowerCase() === 'looks.json'),
     kits: keep.some((f) => f.rel.toLowerCase() === 'kits.json'),
     audio: keep.filter((f) => /\.ogg$/i.test(f.rel)).length,
     bytes: total,

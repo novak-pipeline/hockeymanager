@@ -15,6 +15,7 @@ import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { ARENA_MIRROR, noMirror, type ArenaMirror } from './arenaMirror'
 import { SKIN_TONES } from '../domain/skinTone'
 import { FACE_FRAG, FACE_VERT, faceUniforms } from './manFace'
+import { BEARD_GLSL, lookUniforms } from './manHair'
 
 export interface WholeTex { cloth: THREE.Texture; clothN: THREE.Texture; gearD: THREE.Texture; gearN: THREE.Texture; gearR: THREE.Texture; gearM: THREE.Texture }
 export const WHOLE_FILES = ['skater.bin', 'cloth.avif', 'cloth_n.avif', 'gear_d.avif', 'gear_n.avif', 'gear_r.avif', 'gear_m.avif', 'sleeves.bin'].map((f) => `whole_${f}`)
@@ -160,13 +161,14 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
   const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uGlove, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
-  const asMade = new THREE.Color(SKIN_TONES[3]), face = faceUniforms(headFrom)
+  const asMade = new THREE.Color(SKIN_TONES[3]), face = faceUniforms(headFrom), look = lookUniforms()
   m.userData.face = face
+  m.userData.lookOn = look
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM }, ...face })
+    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM }, ...face, ...look })
     shader.vertexShader = wornVert(shader.vertexShader, bones)
     shader.vertexShader = swap(swap(swap(shader.vertexShader, '#include <common>', `#include <common>\n${FACE_VERT.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>${FACE_VERT.normal}`), '#include <begin_vertex>', `#include <begin_vertex>${FACE_VERT.move}`)
-    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW + '\n' + FACE_FRAG.pars)
+    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW + '\n' + FACE_FRAG.pars + '\nuniform vec3 uLookHair; uniform vec4 uLookBeard; uniform float uLookNape;\n' + BEARD_GLSL)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
   float skin = 0.0, snow = 0.0;
   {
@@ -179,6 +181,18 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     float eye = step(vMapUv.y, 0.56) * step(0.5, vMapUv.y);
     skin = k.b * (1.0 - eye) * step(vMapUv.x, 0.5) * step(0.5, vMapUv.y);
     diffuseColor.rgb = c * mix(vec3(1.0), club, k.r) * mix(vec3(1.0), uAccent * 1.25, k.g) * mix(vec3(1.0), tone, k.b * (1.0 - eye));${FACE_FRAG.colour}
+    // what a mod's words say of a real man, on the general head: his beard as shade on the skin (close up single hairs), and his hair at the neck and before the ear, where his helmet ends
+    if (uManOn < 0.5 && skin > 0.3 && vRest.y > 5.3 && vRest.y < 5.9) {
+      vec3 p = vRest;
+      float nape = smoothstep(-0.06, -0.13, p.z) * smoothstep(5.5 - 0.07 * uLookNape, 5.59 - 0.07 * uLookNape, p.y), burn = smoothstep(0.19, 0.23, abs(p.x)) * smoothstep(-0.03, 0.01, p.z) * smoothstep(0.13, 0.08, p.z) * smoothstep(5.62, 5.68, p.y);
+      float grows = max(beardHere(p, uLookBeard), max(nape, burn) * min(uLookNape * 1.4, 1.0));
+      if (grows > 0.01) {
+        vec2 h = p.xy * vec2(330.0, 210.0) + p.z * 260.0;
+        float one = mix(grain(h), 0.5, smoothstep(0.35, 1.2, max(length(dFdx(h)), length(dFdy(h)))));
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLookHair * vec3(0.85, 0.68, 0.78) * (0.4 + 0.7 * one), clamp(grows * (0.55 + 0.6 * one), 0.0, 0.93));
+        skin *= 1.0 - 0.85 * grows;
+      }
+    }
   }`)
     // His shell mirrors the four banks of lamps the men are lit by (rink3dRenderer.ts buildBanks) as broad, sharp-edged
     // shapes that run over its round form. The plain shine of so smooth a shell is a point: on the edges of the vents it
@@ -250,7 +264,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v14'
+  m.customProgramCacheKey = () => 'whole-gear-v15'
   return m
 }
 

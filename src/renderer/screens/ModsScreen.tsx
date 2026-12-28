@@ -59,6 +59,7 @@ function contentsLine(m: ModRow): string {
   if (c.kits) bits.push(t('mods.c.kits'))
   if (c.uniforms) bits.push(t('mods.c.uniforms', { count: c.uniforms }))
   if (c.skinTones) bits.push(t('mods.c.skinTones'))
+  if (c.looks) bits.push(t('mods.c.looks'))
   if (c.audio) bits.push(t('mods.c.audio', { count: c.audio }))
   bits.push(formatBytes(c.bytes))
   return bits.join(' · ')

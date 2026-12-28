@@ -128,7 +128,7 @@ export function growHair(m: THREE.MeshStandardMaterial, s: Skull): void {
     hairOn = smoothstep(-0.03 - 0.05 * cropped${own ? ' - 0.07 * uManOn' : ''}, 0.1 + 0.16 * cropped${own ? ' + 0.12 * uManOn' : ''}, over_ - ${own ? 'uManOn * 0.05' : '0.0'});
     if (hairOn > 0.0) {
       float who = fract(vWorn.w * 7.31);
-      vec3 hair = who < 0.44 ? vec3(0.04, 0.022, 0.012) : who < 0.7 ? vec3(0.013, 0.009, 0.008) : who < 0.88 ? vec3(0.1, 0.058, 0.028) : who < 0.95 ? vec3(0.12, 0.04, 0.016) : vec3(0.075, 0.07, 0.066);${own ? '\n      if (uManOn > 0.5) { hair = min(uManHair * 1.1, mix(uManSkin * 0.42, vec3(1.0), smoothstep(0.0, 0.1, uManGrow.x))); hairOn *= mix(0.6, 1.0, smoothstep(0.0, 0.3, uManGrow.x)); }' : ''}
+      vec3 hair = who < 0.44 ? vec3(0.04, 0.022, 0.012) : who < 0.7 ? vec3(0.013, 0.009, 0.008) : who < 0.88 ? vec3(0.1, 0.058, 0.028) : who < 0.95 ? vec3(0.12, 0.04, 0.016) : vec3(0.075, 0.07, 0.066);${own ? '\n      if (uLookNape > 0.0) hair = uLookHair;\n      if (uManOn > 0.5) { hair = min(uManHair * 1.1, mix(uManSkin * 0.42, vec3(1.0), smoothstep(0.0, 0.1, uManGrow.x))); hairOn *= mix(0.6, 1.0, smoothstep(0.0, 0.3, uManGrow.x)); }' : ''}
       diffuseColor.rgb = mix(diffuseColor.rgb, hair * mix(0.35, 1.7, strand_), hairOn);
       skin *= 1.0 - hairOn;
     }
