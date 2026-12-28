@@ -42,6 +42,9 @@ export interface PlayoffSeries {
   games: SeriesGameResult[]
   status: SeriesStatus
   winnerTeamId: TeamId | null
+  /** The day each game is set for, game 1 first, to the last one that may be needed (playoffNights.ts). Optional/additive:
+   *  a round under way in an older save has none, and plays all its series on the same nights. */
+  gameDays?: number[]
 }
 
 export interface PlayoffRound {

@@ -1627,6 +1627,7 @@ export const sv: PartialMessages = {
   'po.ot': 'ÖT',
   'po.multiOt': '{n}:a ÖT',
   'po.next': 'Nästa',
+  'po.ifNeeded': 'vid behov',
   'po.memories': 'Vårar klubben minns',
   'po.waiting': 'Väntar på: {round}',
   'po.close': 'Stäng',

@@ -4170,6 +4170,9 @@ export interface SeriesView {
   }>
   /** The conference the series belongs to; absent for the final. Optional/additive. */
   conference?: string
+  /** The games still to come and their dates, the next one first; `ifNeeded`: only if the series gets that far.
+   *  Optional/additive: absent once it is over. */
+  upcoming?: Array<{ gameNumber: number; date: string; homeAbbr: string; awayAbbr: string; ifNeeded?: true }>
   /** docs/PLAYOFFS.md — what the next game means ("Game 7", "Game 5 · Colorado can close it out"). */
   stakesLabel?: string
   /** "Colorado lead 3-1" in words, the clubs' short names. */

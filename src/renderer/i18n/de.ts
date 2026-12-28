@@ -1635,6 +1635,7 @@ export const de: Messages = {
   'po.ot': 'OT',
   'po.multiOt': '{n}. OT',
   'po.next': 'Nächstes',
+  'po.ifNeeded': 'falls nötig',
   'po.memories': 'Frühjahre, an die sich der Klub erinnert',
   'po.waiting': 'Wartet auf: {round}',
   'po.close': 'Schließen',
