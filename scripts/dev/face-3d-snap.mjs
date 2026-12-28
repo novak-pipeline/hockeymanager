@@ -3,6 +3,7 @@
  * him, the usual picture, and the moments after the first goal. The save comes from src/engine/career/facePoolSaves.harness.test.ts.
  *
  *   node scripts/dev/face-3d-snap.mjs <userDataDir> <outDir> [facePackDir=K:/facegen-lab/export] [home=t3] [away=t0]
+ *   HANDSHAKE=1 in front: the handshake line instead, as it is after the last game of a series
  *
  * SAFETY: HOCKEY_USER_DATA=<userDataDir> (never the real profile), off-screen, muted. Needs a build (electron-vite build).
  */
@@ -45,13 +46,20 @@ try {
   await win.click('.savemgr-row:has-text("faces-young") button:has-text("Load")')
   await win.waitForFunction(() => !!window.__reel, null, { timeout: 300000 })
   await win.waitForSelector('.sidebar-item', { timeout: 300000 })
-  await win.evaluate(([h, a]) => window.__reel.watch(h, a, 1000, 'agent'), [home, away])
+  await win.evaluate(([h, a, end]) => window.__reel.watch(h, a, 1000, 'agent', undefined, end), [home, away, process.env.HANDSHAKE ? 'home' : undefined])
   await win.waitForFunction(() => { const p = window.__viewerProbe; return p && p.state().ready && p.state().phase === 'hero' }, null, { timeout: 240000 })
   await probe('dropPuck', 'full')
   await win.waitForFunction(() => ['pregame', 'playing'].includes(window.__viewerProbe.state().phase), null, { timeout: 60000 })
   if ((await probe('state')).phase === 'pregame') await probe('skipPregame')
   await win.waitForFunction(() => window.__viewerProbe.state().phase === 'playing', null, { timeout: 60000 })
   console.log('athletes:', await probe('athletes'))
+  if (process.env.HANDSHAKE) {
+    // (heads are read as the men come on: a little of the game first, then its last seconds)
+    await until(5)
+    await probe('jumpTo', (await probe('state')).duration - 2)
+    await win.waitForFunction(() => window.__viewerProbe.state().phase === 'after', null, { timeout: 120000 })
+    for (let k = 0; k < 16; k++) { await win.waitForTimeout(1000); await shot(`handshake-${String(k).padStart(2, '0')}`) }
+  } else {
   await until(20)
   await probe('pause')
   await win.waitForTimeout(1500)
@@ -84,6 +92,7 @@ try {
     await probe('jumpTo', Math.max(0, goal.absT - 4))
     await until(goal.absT)
     for (let k = 0; k < 6; k++) { await win.waitForTimeout(1300); await shot(`goal-${k}`) }
+  }
   }
 } finally {
   await app.close()

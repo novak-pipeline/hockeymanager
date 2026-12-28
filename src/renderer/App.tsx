@@ -1347,12 +1347,15 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
   useEffect(() => {
     if (!viewerProbeEnabled()) return
     const api = {
-      watch: async (homeId: string, awayId: string, seed: number, engine: 'classic' | 'agent', priorSeed?: number): Promise<string> => {
+      watch: async (homeId: string, awayId: string, seed: number, engine: 'classic' | 'agent', priorSeed?: number, endsSeries?: 'home' | 'away'): Promise<string> => {
         setWatched(null)
         const res = await client.devWatchFixture(homeId, awayId, seed, engine, priorSeed)
         if (res.type !== 'watch' || !res.game) return res.type === 'error' ? `error: ${res.message}` : 'no game'
         setWatchMode('rink')
         setIceStart(null)
+        // (the handshake line follows a series only: said here, the game gets one)
+        const played = (side: 'home' | 'away'): string[] => [...new Set(res.game!.stream.flatMap((e) => (e.type === 'frame' ? e[side].map((m) => m.player as string) : [])))]
+        if (endsSeries) res.game.after = { winner: endsSeries, dressed: { home: played('home'), away: played('away') }, captains: {}, title: '', detail: '' }
         setWatched(await withModSkinTones(res.game))
         return `${res.game.awayAbbr}@${res.game.homeAbbr} · ${res.game.stream.length} events`
       },

@@ -49,20 +49,32 @@ describe.skipIf(!SEASONS)('faces over a long career', () => {
         if (!isPoolFace(m.faceId)) none++; else if (!former || former.faceId !== m.faceId) put(m.faceId, { club, level: 'staff', id: m.id })
       }
       const share: Record<string, number> = {}, all: Record<string, number> = {}
-      let most = 0, club = 0, nhl = 0, draft = 0, mine = 0
+      const stuck: Record<string, number> = {}
+      let most = 0, club = 0, farm = 0, bench = 0, nhl = 0, draft = 0, mine = 0
       for (const l of by.values()) {
         most = Math.max(most, l.length)
         for (const w of l) { all[w.level] = (all[w.level] ?? 0) + 1; if (l.length > 1) share[w.level] = (share[w.level] ?? 0) + 1; if (l.length > 1 && w.club === c.userTeamId) mine++ }
         for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) {
           const [a, b] = [l[i]!, l[j]!]
-          if (a.club !== undefined && a.club === b.club) club++
-          if (a.level === 'NHL' && b.level === 'NHL') nhl++
+          if (a.club !== undefined && a.club === b.club) {
+            const nhlClub = c.data.teams.get(a.club)?.tier, big = nhlClub === 'nhl' || nhlClub === undefined
+            if (big && a.level === 'NHL' && b.level === 'NHL') club++; else if (big) bench++; else if (nhlClub === 'ahl') farm++
+          }
+          if (a.level === 'NHL' && b.level === 'NHL') {
+            nhl++
+            // (why neither of them can change)
+            const why = [a, b].map((w) => (c.faceMemory.moved.has(w.id) ? 'changed once' : w.club === c.userTeamId ? "the GM's" : c.faceMemory.seen.has(w.id) ? 'page opened' : c.facesShown().has(w.id) ? 'in the news or scouted' : 'free')).sort().join(' + ')
+            stuck[why] = (stuck[why] ?? 0) + 1
+          }
           if (a.draft !== undefined && a.draft === b.draft && a.draft > c.year) draft++
         }
       }
       bare += none
-      process.stdout.write(`[FS] ${c.year} ${when}: ${men} men, ${staff} staff, without ${none}; sharing ${Object.keys(all).map((k) => `${k} ${share[k] ?? 0}/${all[k]}`).join(', ')}; most to one face ${most}; pairs: one club ${club}, both NHL ${nhl}, one coming draft ${draft}; GM's men who share ${mine}; retired keeping theirs ${gone}; ${took} ms (${((Date.now() - t0) / 1000).toFixed(0)} s)\n`)
+      process.stdout.write(`[FS] ${c.year} ${when}: ${men} men, ${staff} staff, without ${none}; sharing ${Object.keys(all).map((k) => `${k} ${share[k] ?? 0}/${all[k]}`).join(', ')}; most to one face ${most}; pairs: one NHL club ${club} (with its staff ${bench}, one farm club ${farm}), both NHL ${nhl}${nhl ? ` ${JSON.stringify(stuck)}` : ''}, one coming draft ${draft}; GM's men who share ${mine}; given another face so far ${c.faceMemory.moved.size}, seen by the GM ${c.facesShown().size}; retired keeping theirs ${gone}; ${took} ms (${((Date.now() - t0) / 1000).toFixed(0)} s)\n`)
     }
+    // (a GM looks at people: four men of the league a day, by turns, and from then on their faces are fixed)
+    let turn = 0
+    const browse = (): void => { const ids = [...c.data.teams.values()].filter((t) => t.tier !== 'world').flatMap((t) => t.roster as string[]); for (let k = 0; k < 4; k++) c.faceMemory.seen.add(ids[(turn++ * 37) % ids.length]!) }
     count('start')
     let guard = 0, held = 0, year = c.year
     while (c.year < from + SEASONS && guard++ < SEASONS * 2000) {
@@ -75,7 +87,9 @@ describe.skipIf(!SEASONS)('faces over a long career', () => {
         if (!job || !c.acceptGMJob(job.teamId).ok) break
         process.stdout.write(`[FS] ${c.year}: the GM was fired and took another club\n`)
       } else if (++held > 200) break
-      if (guard % 20 === 0) c.handOutFaces(pool)
+      // (the app hands out before every answer it gives, so on every day the GM is there)
+      c.handOutFaces(pool)
+      browse()
       if (c.year !== year) { year = c.year; count('new season') }
     }
     process.stdout.write(`[FS] ended in ${c.year} after ${guard} steps (${c.seasonPhase})\n`)

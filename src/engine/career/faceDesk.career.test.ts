@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import { FACE_STAGES, faceBase, isPoolFace, type PoolFace } from '@domain/facePool'
+import type { Player } from '@domain'
+import { ratedOverall } from '@engine/ratings/composites'
 import type { LegendRecord } from '@engine/story/records'
 import { Career } from './career'
 
@@ -54,10 +56,52 @@ describe('portraits in a career', () => {
     }
     const mine = c.data.teams.get(c.userTeamId)!.roster.map((id) => c.data.players.get(id)!.faceId!)
     expect(mine.filter((f) => worn.filter((g) => faceBase(g) === faceBase(f)).length === 1).length).toBeGreaterThan(mine.length * 0.9)
-    // and nobody's face changes afterwards
+    // and nobody's face changes afterwards (a bigger pack may still part two who look alike)
     const was = facesOf(c)
-    c.handOutFaces(pool(8 * 170))
+    ;(c as unknown as { facesSeen: string }).facesSeen = ''
+    c.handOutFaces(pool(8 * 150))
     expect(facesOf(c)).toEqual(was)
+  })
+
+  it('parts two NHL men who came to look alike: the lesser one, once, and never one the GM has seen', () => {
+    const c = start(), p = pool(8 * 400)
+    c.handOutFaces(p)
+    const [, two, three] = [...c.data.teams.values()].filter((t) => t.tier === 'nhl' || t.tier === undefined)
+    const by = (t: typeof two): Player[] => t!.roster.map((id) => c.data.players.get(id)! as Player).sort((a, b) => ratedOverall(b) - ratedOverall(a))
+    const star = by(two)[0]!, rest = by(three).slice(-3), later = (n: number): void => { (c as unknown as { facesSeen: string }).facesSeen = String(n); c.handOutFaces(p) }
+    const twin = (m: Player): string => { m.skinTone = star.skinTone!; m.faceId = `${faceBase(star.faceId!)}a`; return m.faceId }
+    const his = star.faceId!
+    twin(rest[0]!)
+    later(1)
+    expect(star.faceId).toBe(his)
+    expect(faceBase(rest[0]!.faceId!)).not.toBe(faceBase(his))
+    expect(p[Number(faceBase(rest[0]!.faceId!).slice(4)) - 1]!.tone).toBe(star.skinTone)
+    // a second time he stays as he is, and so does the star once the GM has looked at him; one of the two could still change
+    const back = Career.fromSnapshot(structuredClone(c.exportSnapshot('s', new Date(0).toISOString())))
+    expect((back as unknown as { faceMemory: { moved: Set<string> } }).faceMemory.moved.has(rest[0]!.id as string)).toBe(true)
+    c.getPlayer(star.id as string)
+    const kept = twin(rest[0]!)
+    later(2)
+    expect([star.faceId, rest[0]!.faceId]).toEqual([his, kept])
+    // seen by the GM: his face is his
+    delete rest[0]!.faceId
+    c.getPlayer(rest[1]!.id as string)
+    const seen = twin(rest[1]!)
+    later(3)
+    expect([star.faceId, rest[1]!.faceId]).toEqual([his, seen])
+  })
+
+  it('sees a trade the moment it is made: the newcomer the GM has never looked at does not walk in with a twin', () => {
+    const c = start(), p = pool(8 * 400)
+    c.handOutFaces(p)
+    const [, two, three] = [...c.data.teams.values()].filter((t) => t.tier === 'nhl' || t.tier === undefined)
+    const man = c.data.players.get(three!.roster[0]!)! as Player, twin = c.data.players.get(two!.roster[0]!)! as Player
+    man.skinTone = twin.skinTone!
+    man.faceId = `${faceBase(twin.faceId!)}a`
+    three!.roster = three!.roster.filter((id) => id !== man.id)
+    two!.roster = [...two!.roster, man.id]
+    c.handOutFaces(p)
+    expect(faceBase(man.faceId!)).not.toBe(faceBase(twin.faceId!))
   })
 
   it('has a face for everyone even from a pool of eight', () => {

@@ -71,6 +71,16 @@ export function hairGeometry(s: HairSkin): THREE.BufferGeometry {
   return g
 }
 
+/** The part of it that a helmet or a cap leaves to be seen (no hair above `top`, the material's uTop; all of the beard): the same points, far fewer faces to draw. */
+export function hairBelow(g: THREE.BufferGeometry, top: number): THREE.BufferGeometry {
+  const at = g.getAttribute('position'), shell = g.getAttribute('shell'), all = g.index!.array, index: number[] = []
+  for (let i = 0; i < all.length; i += 3) if (shell.getY(all[i]!) > 0.5 || Math.min(at.getY(all[i]!), at.getY(all[i + 1]!), at.getY(all[i + 2]!)) <= top) index.push(all[i]!, all[i + 1]!, all[i + 2]!)
+  const out = new THREE.BufferGeometry()
+  for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a)
+  out.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1))
+  return out
+}
+
 export interface HairUniforms { uHair: { value: THREE.Color }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: number }; uTop: { value: number }; uCrown: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null } }
 
 /** Puts a kind of hair on; `scale` 1 = as the kind is cut. */

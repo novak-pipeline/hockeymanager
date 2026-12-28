@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hairFor } from './cup/heads'
-import { cutHair, CUTS, HAIR_KINDS, hairCloth, hairGeometry, hairLike, LINE_X, PLAIN_LINE, type HairUniforms } from './manHair'
+import { cutHair, CUTS, HAIR_KINDS, hairCloth, hairBelow, hairGeometry, hairLike, LINE_X, PLAIN_LINE, type HairUniforms } from './manHair'
 import { SKIN_TONES } from '../domain/skinTone'
 import type { ManFace } from './manFace'
 
@@ -27,6 +27,20 @@ describe('hair of his own', () => {
     expect(g.getAttribute('position').count).toBe(6 * 16)
     expect(g.index!.count).toBe(12 * 16)
     for (let i = 0; i < c.count; i++) { expect(c.getX(i)).toBeGreaterThan(6); expect(c.getY(i)).toBeLessThan(10) }
+  })
+
+  it('under a helmet draws the hair below the rim and the whole beard, and nothing else', () => {
+    // three faces of skin: the crown, the nape, a cheek that is under the rim's height for hair but has a beard
+    const pos = new Float32Array([0, 6.1, 0, 0.1, 6, 0, 0, 6, 0.05, 0, 5.6, -0.1, 0.1, 5.5, -0.1, 0, 5.5, -0.1, 0.1, 5.81, 0.2, 0.1, 5.8, 0.2, 0.12, 5.8, 0.2])
+    const s = { pos, nor: new Float32Array(27).fill(0.577), bone: new Uint16Array(36), weight: new Float32Array(36), tris: new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7, 8]), from: new Uint32Array(9) }
+    const g = hairGeometry(s), cut = hairBelow(g, 5.72), at = g.getAttribute('position'), shell = g.getAttribute('shell')
+    const drawn = new Set(cut.index!.array), hair = [...drawn].filter((v) => shell.getY(v) < 0.5), beard = (q: typeof g): number => q.index!.array.filter((v) => shell.getY(v) > 0.5).length
+    expect(hair.length).toBeGreaterThan(0)
+    expect(Math.max(...hair.map((v) => at.getY(v)))).toBeLessThanOrEqual(5.72)
+    expect(beard(g)).toBeGreaterThan(0)
+    expect(beard(cut)).toBe(beard(g))
+    expect(cut.index!.count).toBeLessThan(g.index!.count)
+    expect(cut.getAttribute('position')).toBe(at)
   })
 
   it('never draws the line so high that the round of the skull hides the hair behind it', () => {

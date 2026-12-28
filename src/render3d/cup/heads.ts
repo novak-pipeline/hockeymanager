@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { BONE_NAMES, type AthleteRig } from '../athlete'
 import type { DetailLevels } from '../detail'
 import { SKIN_TONES } from '../../domain/skinTone'
-import { cutHair, HAIR_KINDS, hairCloth, hairGeometry, hairLike, PLAIN_LINE, type HairKind, type HairSkin, type HairUniforms } from '../manHair'
+import { cutHair, HAIR_KINDS, hairBelow, hairCloth, hairGeometry, hairLike, PLAIN_LINE, type HairKind, type HairSkin, type HairUniforms } from '../manHair'
 import type { FaceUniforms, ManFace } from '../manFace'
 import { ease, own } from './man'
 
@@ -79,7 +79,7 @@ function without(src: THREE.BufferGeometry, names: readonly string[], drop: Drop
   return g
 }
 
-interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
+interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; /** By the height it is cut at. */ under: Record<number, THREE.BufferGeometry>; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
 interface Skin extends HairSkin { uv: Float32Array }
 const shapes = new WeakMap<object, HeadShapes>()
 
@@ -208,7 +208,7 @@ export class Heads {
     if (!s) {
       let skin: Skin | null = null
       const get = (): Skin => (skin ??= skinOf(src, names))
-      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
+      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), under: {}, cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
     }
     const parts: THREE.SkinnedMesh[] = [], add = (g: THREE.BufferGeometry, m: THREE.Material, name: string, shadow = true): void => {
       const q = new THREE.SkinnedMesh(g, m)
@@ -225,8 +225,8 @@ export class Heads {
     this.hair.set(rig, m)
     const u = m.userData as unknown as HairUniforms, gear = mats[GEAR]!
     // (under a helmet only what comes out below it is drawn)
-    u.uTop.value = look.helmet === 'cap' ? CAP_Y + 0.01 : bare ? 9 : RIM_Y
-    add(s.hair, m, 'cup-hair', false)
+    const top = (u.uTop.value = look.helmet === 'cap' ? CAP_Y + 0.01 : bare ? 9 : RIM_Y)
+    add(top > 8 ? s.hair : (s.under[top] ??= hairBelow(s.hair, top)), m, 'cup-hair', false)
     // (his own face may still be on its way: his hair changes when it comes)
     let on: ManFace | null | undefined
     parts.at(-1)!.onBeforeRender = () => {

@@ -9133,7 +9133,7 @@ export class Career {
       if (p.heightCm !== undefined && p.weightKg !== undefined) sizes[pid] = [p.heightCm, p.weightKg]
       skinTones[pid] = resolveSkinTone(pid as PlayerId, p)
       builds[pid] = bodyBuild(p)
-      if (isPoolFace(p.faceId)) heads[pid] = headKey(p.faceId, p.age)
+      if (isPoolFace(p.faceId)) { heads[pid] = headKey(p.faceId, p.age); this.faceMemory.seen.add(pid) }
       if (p.jerseyNumber !== undefined) numbers[pid] = p.jerseyNumber
     }
     return {
@@ -18118,7 +18118,7 @@ export class Career {
       playerSkinTones[id as string] = resolveSkinTone(id, p)
       playerBuilds[id as string] = bodyBuild(p)
       if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
-      if (isPoolFace(p.faceId)) playerHeads[id as string] = headKey(p.faceId, p.age)
+      if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, p.age); this.faceMemory.seen.add(id as string) }
       if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
@@ -42930,6 +42930,7 @@ export class Career {
 
   getPlayer(playerId: string): PlayerProfileView {
     const pid = asPlayerId(playerId)
+    this.faceMemory.seen.add(playerId)
     // Apply fog for players not on user's own roster
     const isOwnPlayer = this.userTeam.roster.includes(pid)
     // The whole organisation is known to the staff: the farm and every prospect whose rights we hold.
@@ -55856,6 +55857,8 @@ ${owner}`, {
 
   /** faceId -> the last season a staff man wore it (career/faceDesk.ts). Serialized additively. */
   private staffFaces: Record<string, number> = {}
+  /** Men whose face the GM has seen (his page opened, his game watched, his clip played), and men who were given another (faceDesk.ts). */
+  private faceMemory = { seen: new Set<string>(), moved: new Set<string>() }
   /** What the last round of portraits looked at; nothing new since = nothing to do. */
   private facesSeen = ''
   private realWorld: boolean | null = null
@@ -55867,7 +55870,9 @@ ${owner}`, {
   handOutFaces(pool: readonly PoolFace[]): void {
     if (!pool.length) return
     const staff = this.everyStaffMan()
-    const seen = `${pool.length}|${this.year}|${this.phase}|${this.currentDay}|${this.data.players.size}|${staff.map((m) => m.id).join()}`
+    // (who is on which NHL club: a trade or a call-up counts the moment it is made)
+    const benchesNow = [...this.data.teams.values()].filter((t) => t.tier === 'nhl' || t.tier === undefined).map((t) => t.roster.join()).join('|')
+    const seen = `${benchesNow}|${pool.length}|${this.year}|${this.phase}|${this.currentDay}|${this.data.players.size}|${staff.map((m) => m.id).join()}`
     if (seen === this.facesSeen) return
     this.facesSeen = seen
     this.realWorld ??= [...this.data.players.values()].some((p) => !isMadeUp(p))
@@ -55895,6 +55900,7 @@ ${owner}`, {
     for (const c of this.cardState?.cards ?? []) if (c.pid) kept.add(c.pid)
     // (everybody has his birthday in the summer, before the draft and before the year turns)
     const eighteen = this.year + 18 + (this.phase === 'offseason' ? 1 : 0)
+    let shown: ReadonlySet<string> | undefined
     settleFaces({
       pool, staff, year: this.year, players: this.data.players as unknown as ReadonlyMap<string, Player>, realWorld: this.realWorld, staffFaces: this.staffFaces,
       ageOf: (p) => this.retiredAge(p),
@@ -55916,12 +55922,25 @@ ${owner}`, {
         const best = p.age <= 23 ? Math.max(ratedOverall(p), ratedPotential(p)) : ratedOverall(p)
         // (a man of 33 is gone before most newcomers arrive)
         const reach = (at.level === 'nhl' ? 1 : Math.max(0, Math.min(1, (best - 45) / 20))) * (p.age >= 33 ? 0.5 : 1)
-        return { ...at, reach, ...(draft !== undefined ? { draft } : {}) }
+        const matters = at.level === 'nhl' || (reach >= 0.5 && (at.level === 'farm' || !!p.nhlDrafted))
+        return { ...at, reach, ...(matters ? { matters } : {}), ...(draft !== undefined ? { draft } : {}) }
       },
-      staffPlaceOf: (m) => benches.get(m.id) ?? { level: 'free' as const, ...(myStaff.has(m.id) || m.id === myOwner ? { club: mine, mine: true } : {}) },
+      staffPlaceOf: (m) => ({ staff: true, ...(benches.get(m.id) ?? { level: 'free' as const, ...(myStaff.has(m.id) || m.id === myOwner ? { club: mine, mine: true } : {}) }) }),
+      pinned: (id) => (shown ??= this.facesShown()).has(id),
+      moved: this.faceMemory.moved,
       staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
       remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
     })
+  }
+
+  /** Whose face is settled in the GM's eyes: his own men and rights, whoever he has looked at, listed or had a report on, and everyone on a card, in a clip or in the news. */
+  private facesShown(): ReadonlySet<string> {
+    const s = this.scouting, out = new Set<string>([...this.faceMemory.seen, ...this.yourProspectIds(), ...(s.shortlist ?? []), ...(s.dismissed ?? []), ...Object.keys(s.marks ?? {})])
+    for (const x of [...(s.recommendations ?? []), ...(s.watchList ?? []), ...(s.watching ?? [])]) out.add(x.playerId)
+    for (const l of s.lists ?? []) for (const e of l.entries) out.add(e.playerId)
+    for (const c of this.cardState?.cards ?? []) if (c.pid) out.add(c.pid)
+    for (const n of [...this.news, ...this.feedPosts, ...this.savedFeedPosts]) if (n.playerId) out.add(n.playerId)
+    return out
   }
 
   /** Squad for any team (read-only; no scratches/ratings for non-user teams). */
@@ -60276,6 +60295,7 @@ ${owner}`, {
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
       ...(Object.keys(this.staffFaces).length ? { staffFaces: { ...this.staffFaces } } : {}),
+      ...(this.faceMemory.seen.size || this.faceMemory.moved.size ? { faceMemory: { seen: [...this.faceMemory.seen], moved: [...this.faceMemory.moved] } } : {}),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
       ...(this.ironman ? { ironman: { ...this.ironman } } : {}),
       savedWith: currentBuildStamp(),
@@ -60605,6 +60625,7 @@ ${owner}`, {
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.staffFaces = { ...snapshot.staffFaces }
+    career.faceMemory = { seen: new Set(snapshot.faceMemory?.seen), moved: new Set(snapshot.faceMemory?.moved) }
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
     career.startedOn = readBuildStamp(snapshot.startedOn)
