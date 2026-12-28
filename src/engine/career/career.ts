@@ -18794,10 +18794,18 @@ export class Career {
     const e = this.data.league.expansion
     return e?.teamId === (this.userTeamId as string) ? this.year - e.year : 99
   }
+  /** A new club's first June: no season came before it, so there are no trophies to hand out. */
+  private firstJune(): boolean { return this.phase === 'offseason' && this.newClubYear() === 0 }
 
   /** The expansion draft goes on the books: where each man came from, and the picks that came with the deals. */
   private openExpansionBooks(): void {
     const e = this.data.league.expansion!
+    // A man taken off somebody's farm, or brought up to fill the hole one left, is on the big side of his deal at once.
+    for (const tid of this.data.league.teams) {
+      const t = this.data.teams.get(tid)!
+      for (const id of t.roster) { const p = this.data.players.get(id); if (p) onNhlSideOfDeal(p) }
+      t.finances.capUsed = capUsedFor(t, this.data.players)
+    }
     for (const m of [...e.picks, ...e.farm]) recordAcquisition(this.chronicle, { playerId: m.playerId, teamId: e.teamId, year: e.year, via: 'expansion', fromTeamId: m.fromTeamId })
     for (const d of e.deals) for (const r of d.picks) {
       const pick = this.picks.find((p) => p.year === r.year && p.round === r.round && (p.originalTeamId as string) === d.teamId && (p.ownerTeamId as string) === d.teamId)
@@ -43940,7 +43948,7 @@ export class Career {
         awards: this.rightsLapsingToday() > 0
           ? `Continue — rights lapse on ${this.rightsLapsingToday()} unsigned prospect${this.rightsLapsingToday() === 1 ? '' : 's'}`
           : beat >= 3 && this.preDraftScene ? 'Continue to the pre-draft war room'
-          : ['Continue to the draft lottery', 'Continue to the combine', 'Continue to awards night', 'Continue to the entry draft'][Math.min(3, beat)]!,
+          : ['Continue to the draft lottery', 'Continue to the combine', this.firstJune() ? 'Continue to draft week' : 'Continue to awards night', 'Continue to the entry draft'][Math.min(3, beat)]!,
         // The draft-night press opens development camp when the org has kids
         // to skate, else the re-signing window — never July 1.
         draft: this.devCampInvitees().invitees.length > 0 ? 'Continue to development camp' : 'Continue — re-signing window',
@@ -44082,7 +44090,7 @@ export class Career {
             offseasonDecisions: this.offseasonDecisions().filter((d) => d.id !== 'unsigned').reduce((sum, d) => sum + d.count, 0),
             offseasonStageLabel: (
               {
-                awards: 'Season awards',
+                awards: this.firstJune() ? 'Before the draft' : 'Season awards',
                 draft: 'Entry draft',
                 // Loop audit F14: the chip follows the date. Dev camp runs
                 // Jun 22–24 inside this stage, and the window's last press
@@ -58053,7 +58061,9 @@ ${owner}`, {
               return [
                 ...['Draft Lottery', 'Scouting Combine', 'Awards Night']
                   .map((label, i) => ({ dateISO: this.summerBeatISO(i + 1), label }))
-                  .slice(beat),
+                  .slice(beat).filter((k) => k.label !== 'Awards Night' || !this.firstJune()),
+                // The calendar's own draft day is next year's; this summer's stands until it has been held.
+                ...(this.offseason?.stage === 'awards' || (this.offseason?.stage === 'draft' && !this.draftComplete()) ? [{ dateISO: draftDateISO(y), label: 'Entry Draft' }] : []),
                 // The windows themselves (dev camp, the July market, camp)
                 // are spans; these mark the days that decide something.
                 { dateISO: faDateISO(y, 1), label: 'Free Agency Opens' },
@@ -60169,7 +60179,7 @@ ${owner}`, {
     const os = this.offseason
     if (!os) return null
     const stageLabels: Record<OffseasonState['stage'], string> = {
-      awards: 'Season awards',
+      awards: this.firstJune() ? 'Before the draft' : 'Season awards',
       draft: 'Entry draft',
       // Max 2026-12-21: "window day 0 of 4 ... the yellow bar takes me to the dev camp scrimmages?" Development
       // camp runs before the re-signing window opens, so while it's on, the stage says so.
@@ -60187,13 +60197,14 @@ ${owner}`, {
     const capUsed = capUsedFor(team, this.data.players, this.capSummerOf) + this.userDeadCap
     const capUsedThisSeason = capUsedFor(team, this.data.players) + this.userDeadCap
     const awards =
-      (os.stage === 'awards' && !this.awardsHeld()) || os.stage === 'draft'
+      !this.firstJune() && ((os.stage === 'awards' && !this.awardsHeld()) || os.stage === 'draft')
         ? this.computeAwards().map((a) => ({ ...a, award: this.trophyNames().award(a.award) }))
         : null
     return {
       year: os.year,
       stage: os.stage,
       stageLabel: stageLabels[os.stage],
+      ...(this.firstJune() ? { firstJune: true as const } : {}),
       ...(os.draft && this.draftComplete() ? { draftDone: true } : {}),
       awards,
       championTeamName: this.playoffs?.championTeamId

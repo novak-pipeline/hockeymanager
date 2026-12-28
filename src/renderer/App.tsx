@@ -97,10 +97,11 @@ import { NewCareerScreen, randomSeed } from './screens/NewCareerScreen'
 import { ClubPickerScreen, ContractStep } from './screens/ClubPickerScreen'
 import { FantasyDraftScreen } from './screens/FantasyDraftScreen'
 import type { FantasyDraftView, FantasySettings } from '@engine/league/fantasyDraft'
-import { ExpansionClubScreen, ideaForm, specOfForm, type ClubForm } from './screens/ExpansionClubScreen'
+import { specOfForm, type ClubForm } from './lib/clubForm'
+import { ExpansionClubScreen, ideaForm } from './screens/ExpansionClubScreen'
 import { ExpansionDraftScreen } from './screens/ExpansionDraftScreen'
-import type { ExpansionDraftView } from '@engine/league/expansion'
-import { dropKeptDraft, keepDraft, readKeptDraft, resumeOf, type KeptDraft } from './lib/draftKeep'
+import { expansionResumeOf, type ExpansionDraftView } from '@engine/league/expansion'
+import { dropBrokenDraft, dropKeptDraft, keepDraft, readKeptDraft, resumeOf, type KeptDraft, type KeptExpansion, type KeptFantasy } from './lib/draftKeep'
 import { SaveManager, newSaveSlot } from './components/SaveManager'
 import { MyReplaysHost } from './components/playback/MyReplays'
 import { HighlightsHost } from './components/playback/HighlightPlayer'
@@ -233,6 +234,9 @@ export function App(): JSX.Element {
     void music.start()
   }, [phase])
 
+  // A bookmark this version can't read goes, and the GM is told once.
+  useEffect(() => { if (dropBrokenDraft()) toast(t('fd.unreadable')) }, [])
+
   // The crash log names the screen; inside a career the Shell does it.
   useEffect(() => { if (phase !== 'shell') setCrashScreen(phase) }, [phase])
 
@@ -336,6 +340,7 @@ export function App(): JSX.Element {
   const foundClub = async (): Promise<void> => {
     if (!client || busy || !clubForm) return
     const spec = specOfForm(clubForm)
+    if (!(await mayReplaceKept())) return
     setBusy(true)
     setLoading({ title: t('xc.loading'), detail: t('xc.loadingDetail'), team: { name: `${spec.city} ${spec.nickname}`, abbr: spec.abbreviation, colors: spec.colors } })
     const [res] = await Promise.all([client.expansionStart(spec, rules), beat()])
@@ -347,9 +352,18 @@ export function App(): JSX.Element {
     } else if (res.type === 'error') toast(res.message, 'error')
   }
 
+  /** One draft is kept at a time: a new one asks before it takes the place of another league's. */
+  const mayReplaceKept = async (): Promise<boolean> => !kept || (kept.kind === 'expansion' && expansion && kept.seed === seed && kept.modId === selectedModId && kept.resume.picks.length === 0 && kept.resume.offers.length === 0)
+    || askChoice({ title: t('fd.replaceTitle'), body: t('fd.replaceBody', { team: kept.team.name }), confirmLabel: t('fd.replace'), cancelLabel: t('common.back') })
+  /** The draft can't be taken up again: say so, and let the GM drop it. */
+  const lostDraft = async (): Promise<void> => {
+    if (await askChoice({ title: t('fd.lostTitle'), body: t('fd.lostBody'), confirmLabel: t('fd.lostDrop'), cancelLabel: t('fd.lostKeep') })) { dropKeptDraft(); setKept(null) }
+  }
+
   /** Take up the draft that was left: the same league from the same seed, played back to the same pick. */
   const resumeDraft = async (d: KeptDraft): Promise<void> => {
-    if (!client) return
+    if (!client || busy) return
+    if (d.kind === 'expansion') return resumeExpansion(d)
     const list = await buildLeague(d.modId, d.seed)
     const team = list?.find((x) => x.teamId === d.team.teamId)
     if (!list || !team) return
@@ -359,7 +373,7 @@ export function App(): JSX.Element {
     setBusy(false)
     setLoading(null)
     if (res.type !== 'fantasyDraft') {
-      if (res.type === 'error' && await askChoice({ title: t('fd.lostTitle'), body: t('fd.lostBody'), confirmLabel: t('fd.lostDrop'), cancelLabel: t('fd.lostKeep') })) { dropKeptDraft(); setKept(null) }
+      if (res.type === 'error') await lostDraft()
       return
     }
     setSeed(d.seed)
@@ -374,7 +388,42 @@ export function App(): JSX.Element {
   const keepStep = (v: FantasyDraftView): void => {
     if (!draftRoom || !fantasy || (v.picks.length === 0 && v.queue.length === 0)) return
     const { team, first, opts } = draftRoom
-    const d: KeptDraft = { v: 1, seed, modId: selectedModId, team: { teamId: team.teamId, name: team.name, abbreviation: team.abbreviation, colors: team.colors }, settings: v.settings, rules, ...(opts ? { opts } : {}), mentor, resume: resumeOf(v, first.pool ?? '') }
+    const d: KeptFantasy = { v: 1, seed, modId: selectedModId, team: { teamId: team.teamId, name: team.name, abbreviation: team.abbreviation, colors: team.colors }, settings: v.settings, rules, ...(opts ? { opts } : {}), mentor, resume: resumeOf(v, first.pool ?? '') }
+    keepDraft(d)
+    setKept(d)
+  }
+
+  /** The new club's draft again: the same league lets the same club in, and what the GM did is done again. */
+  const resumeExpansion = async (d: KeptExpansion): Promise<void> => {
+    if (!client) return
+    const list = await buildLeague(d.modId, d.seed)
+    if (!list) return lostDraft()
+    const spec = specOfForm(d.form)
+    setBusy(true)
+    setLoading({ title: t('xc.loading'), detail: t('xc.loadingDetail'), team: { name: `${spec.city} ${spec.nickname}`, abbr: spec.abbreviation, colors: spec.colors } })
+    const [res] = await Promise.all([client.expansionStart(spec, d.rules, d.resume), beat()])
+    setBusy(false)
+    setLoading(null)
+    if (res.type !== 'expansionDraft' || !res.club) return lostDraft()
+    setSeed(d.seed)
+    setSelectedModId(d.modId)
+    setRules(d.rules)
+    setFantasy(null)
+    setExpansion(true)
+    setMentor(d.mentor)
+    setTeams(list)
+    setClubForm(d.form)
+    setNewClub({ team: res.club, first: res.draft, ...(d.opts ? { opts: d.opts } : {}) })
+    setPhase('foundDraft')
+  }
+  /** Bookmark the new club's draft: from its first moment, since the club itself is work worth keeping. */
+  const keepExpansion = (v: ExpansionDraftView, club = newClub): void => {
+    if (!club || !clubForm) return
+    const { team, first, opts } = club
+    const d: KeptExpansion = {
+      v: 1, kind: 'expansion', seed, modId: selectedModId, team: { teamId: team.teamId, name: team.name, abbreviation: team.abbreviation, colors: team.colors }, form: clubForm, rules,
+      ...(opts ? { opts } : {}), mentor, clubs: first.lists?.length ?? 0, resume: expansionResumeOf(v, first.boardKey ?? ''),
+    }
     keepDraft(d)
     setKept(d)
   }
@@ -417,7 +466,7 @@ export function App(): JSX.Element {
 
   const pickTeam = async (team: TeamInfo, opts?: { boardCanFire: boolean; ironman: boolean }, drafted: boolean | 'expansion' = false): Promise<void> => {
     if (!client || busy) return
-    if (fantasy && !drafted && kept && !(await askChoice({ title: t('fd.replaceTitle'), body: t('fd.replaceBody', { team: kept.team.name }), confirmLabel: t('fd.replace'), cancelLabel: t('common.back') }))) return
+    if (fantasy && !drafted && !(await mayReplaceKept())) return
     setBusy(true)
     if (fantasy && !drafted) {
       setLoading({ title: t('fd.loading'), detail: t('fd.loadingDetail'), team: { name: team.name, abbr: team.abbreviation, colors: team.colors } })
@@ -445,7 +494,7 @@ export function App(): JSX.Element {
     // Call ids are per-career counters that restart at zero, so a seen-set left
     // over from the last career would silently swallow this one's phone calls.
     resetPhoneSeen()
-    if (drafted === true) { dropKeptDraft(); setKept(null) }
+    if (drafted) { dropKeptDraft(); setKept(null) }
     setUserTeam(team)
     setPhase('shell')
   }
@@ -457,7 +506,9 @@ export function App(): JSX.Element {
           {phase === 'title' && (
             <TitleScreen
               resume={resumeInfo}
-              openDraft={kept ? { team: kept.team.name, sub: t('title.draftSub', { team: kept.team.name, made: kept.resume.mine.length, rounds: kept.settings.rounds }), onResume: () => void resumeDraft(kept) } : null}
+              openDraft={kept ? { team: kept.team.name, sub: kept.kind === 'expansion'
+                ? t('title.expansionSub', { team: kept.team.name, made: kept.resume.picks.length, clubs: kept.clubs })
+                : t('title.draftSub', { team: kept.team.name, made: kept.resume.mine.length, rounds: kept.settings.rounds }), onResume: () => void resumeDraft(kept) } : null}
               saveCount={saves.length}
               savesLoading={!savesRead}
               busy={busy}
@@ -526,7 +577,12 @@ export function App(): JSX.Element {
             <ContractStep
               club={newClub.team} rank={1} total={teams.length + 1} busy={busy} fantasy={false} newClub starts={selectedModId ? undefined : t('xc.startsLottery')} divisions={false} place={undefined}
               mentor={mentor} setMentor={setMentor}
-              onSign={(boardCanFire, ironman) => { setNewClub({ ...newClub, opts: { boardCanFire, ironman } }); setPhase('foundDraft') }}
+              onSign={(boardCanFire, ironman) => {
+                const signed = { ...newClub, opts: { boardCanFire, ironman } }
+                setNewClub(signed)
+                keepExpansion(signed.first, signed)
+                setPhase('foundDraft')
+              }}
               onBack={() => setPhase('found')}
             />
           )}
@@ -534,7 +590,8 @@ export function App(): JSX.Element {
             <ExpansionDraftScreen
               client={client} team={newClub.team} first={newClub.first} clubs={teams} busy={busy}
               onDone={() => void pickTeam(newClub.team, newClub.opts, 'expansion')}
-              onBack={() => setPhase('found')}
+              onStep={keepExpansion}
+              onBack={(left) => { if (left) toast(t('fd.kept')); setPhase(left ? 'title' : 'found') }}
             />
           )}
           {phase === 'rules' && (

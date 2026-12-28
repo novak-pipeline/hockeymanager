@@ -259,7 +259,7 @@ const STAGE_LABELS: Record<OffseasonView['stage'], string> = {
   preseason: 'Preseason',
 }
 
-function StageStepper(props: { stage: OffseasonView['stage']; stageLabel: string }): JSX.Element {
+function StageStepper(props: { stage: OffseasonView['stage']; stageLabel: string; firstJune?: boolean }): JSX.Element {
   const idx = STAGE_ORDER.indexOf(props.stage)
   return (
     <div
@@ -320,7 +320,7 @@ function StageStepper(props: { stage: OffseasonView['stage']; stageLabel: string
                   whiteSpace: 'nowrap',
                 }}
               >
-                {STAGE_LABELS[s]}
+                {s === 'awards' && props.firstJune ? 'Lottery' : STAGE_LABELS[s]}
               </span>
             </div>
             {i < STAGE_ORDER.length - 1 && (
@@ -949,7 +949,7 @@ function DecisionsPanel(props: { view: OffseasonView; onDraft: () => void; onMar
   }
   return (
     <div className="panel" data-testid="offseason-decisions" style={{ padding: 'var(--sp-4)' }}>
-      <StageStepper stage={view.stage} stageLabel={view.stageLabel} />
+      <StageStepper stage={view.stage} stageLabel={view.stageLabel} firstJune={view.firstJune === true} />
       <div style={{ borderTop: '1px solid var(--line)', marginTop: 'var(--sp-3)', paddingTop: 'var(--sp-3)' }}>
         <div className="row-between" style={{ alignItems: 'baseline', marginBottom: 8 }}>
           <div style={{ fontFamily: 'var(--display)', fontSize: 16.5, fontWeight: 800 }}>

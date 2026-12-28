@@ -38,7 +38,10 @@ export function ExpansionDraftScreen(props: {
   clubs: TeamInfo[]
   busy: boolean
   onDone: () => void
-  onBack: () => void
+  /** Called with the draft after every act, so it can be kept. */
+  onStep: (v: ExpansionDraftView) => void
+  /** `kept`: something was done, and the draft waits on the main menu. Otherwise back to the club. */
+  onBack: (kept: boolean) => void
 }): JSX.Element {
   useT()
   const rootRef = useRef<HTMLDivElement>(null)
@@ -58,8 +61,9 @@ export function ExpansionDraftScreen(props: {
   const made = Object.keys(v.picks).length
 
   const leave = async (): Promise<void> => {
-    if (made > 0 && !(await askChoice({ title: t('xd.leaveTitle'), body: t('xd.leaveBody'), confirmLabel: t('xd.leave'), cancelLabel: t('common.cancel') }))) return
-    props.onBack()
+    const kept = made > 0 || v.offers.some((o) => o.asked || o.state !== 'open')
+    if (kept && !(await askChoice({ title: t('xd.leaveTitle'), body: t('xd.leaveBody'), confirmLabel: t('xd.leave'), cancelLabel: t('common.cancel') }))) return
+    props.onBack(kept)
   }
   useMenuNav(rootRef, { onBack: locked ? undefined : () => void leave(), enabled: !locked })
 
@@ -71,6 +75,7 @@ export function ExpansionDraftScreen(props: {
       if (res.type === 'error') toast(res.message, 'error')
       else if (res.type === 'expansionDraft') {
         setV(res.draft)
+        props.onStep(res.draft)
         if (res.refused) toast(t(`xd.no.${res.refused}` as MessageKey), 'error')
       }
     } finally { setWorking(false) }
@@ -196,9 +201,17 @@ export function ExpansionDraftScreen(props: {
         <aside className="fd-side">
           <section className="fd-club">
             <ClubCrest name={props.team.name} abbr={props.team.abbreviation} colors={props.team.colors} identity={props.team.identity} size={44} />
-            <div><h2>{props.team.name}</h2><div className="dim">{t('fd.spent', { used: fmtMoney(v.capUsed), cap: fmtMoney(v.cap) })}</div></div>
+            <div><h2>{props.team.name}</h2><div className="dim">{t('xd.whole', { used: fmtMoney(v.capUsed), cap: fmtMoney(v.cap) })}</div></div>
           </section>
           <div className="fd-money xd-money"><i style={{ width: `${Math.min(100, (100 * v.capUsed) / v.cap)}%` }} /><u style={{ left: `${(100 * v.floor) / v.cap}%` }} /></div>
+          {made > 0 && (
+            <div className="xd-morning" data-testid="xd-morning">
+              <h3>{t('xd.morning')}</h3>
+              <div><span>{t('xd.big')}</span><b>{t('xd.menFor', { count: v.morning.big, amount: fmtMoney(v.morning.used) })}</b></div>
+              <div><span>{t('xd.farm')}</span><b>{v.morning.farm}</b></div>
+              <div><span>{t('xd.room')}</span><b>{fmtMoney(v.morning.room)}</b></div>
+            </div>
+          )}
           <div className="xd-rules">
             {rule(t('xd.men'), made, lists.length)}{rule(t('xd.F'), v.count.F, v.min.F)}{rule(t('xd.D'), v.count.D, v.min.D)}{rule(t('xd.G'), v.count.G, v.min.G)}
           </div>

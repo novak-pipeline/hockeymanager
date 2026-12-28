@@ -4005,6 +4005,8 @@ export interface OffseasonView {
   year: number
   stage: 'awards' | 'draft' | 'resign' | 'freeAgency' | 'preseason'
   stageLabel: string
+  /** A new club's first summer: no season came before it, so no champion and no trophies. Additive. */
+  firstJune?: true
   /** Every pick of this summer's draft is in. */
   draftDone?: boolean
   /** Awards stage: champion + league award winners. */
