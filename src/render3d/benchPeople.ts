@@ -358,8 +358,16 @@ function coachLook(mood: BenchMood, h: number, watch: number, t: number): BenchL
   return { ...UP, dy, lean: 0.03 + 0.09 * w, yaw: clamp(watch, -0.5, 0.5) * w, headYaw: watch * (1 - 0.4 * w), headPitch: 0.05, stick: 'none', standing: true, arms: w > 0 ? { ...own, to: { L: hang(), R: POINTS }, w } : own }
 }
 
-/** Walking between the door and his seat (s): nobody pops on or off the bench. */
-export const BENCH_WALK_FT_S = 9
+/** Walking between the door and his seat: no quicker than this (ft/s, on skates behind a bench), however far it is. The time was capped and not the speed, and the man at the far end slid 23 ft in a second. */
+export const BENCH_WALK_FT_S = 8
+/** Share of the way's time he takes to get going, and to stop. */
+const WALK_RAMP = 0.2
+/** How long that takes him (s): nobody pops on or off the bench. */
 export function benchWalkS(fromX: number, fromZ: number, toX: number, toZ: number): number {
-  return clamp(Math.hypot(toX - fromX, toZ - fromZ) / BENCH_WALK_FT_S, 0.35, 1.8)
+  return Math.max(0.35, Math.hypot(toX - fromX, toZ - fromZ) / (BENCH_WALK_FT_S * (1 - WALK_RAMP)))
+}
+/** How far along he is (0..1) when so much of his time is gone. */
+export function benchWalkAt(u: number): number {
+  const r = WALK_RAMP, top = 1 / (1 - r)
+  return u <= 0 ? 0 : u >= 1 ? 1 : u < r ? (top * u * u) / (2 * r) : u > 1 - r ? 1 - (top * (1 - u) ** 2) / (2 * r) : top * (u - r / 2)
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
 import { vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, type VTInput } from './viewerTruth'
-import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, BENCH_BOTTLES, benchCellys, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, BENCH_BOTTLES, benchCellys, benchWalkAt, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
 import { BroadcastCamera, type BroadcastInput } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { netPoint, shotWindowAt, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
@@ -131,7 +131,13 @@ describe('bench looks (no clones)', () => {
 
   it('walks a man between the door and his seat (no pop)', () => {
     expect(benchWalkS(-22, 45, -27, 47.5)).toBeGreaterThan(0.3)
-    expect(benchWalkS(-22, 45, -40, 47.5)).toBeLessThanOrEqual(1.8)
+    // (at a man's pace however far it is: 23 ft in a second looked like sliding)
+    for (const x of [-22.5, -27, -40]) {
+      const s = benchWalkS(-22, 45, x, 47.5), way = Math.hypot(x + 22, 2.5)
+      let was = 0
+      for (let u = 0.01; u <= 1.001; u += 0.01) { const k = benchWalkAt(u); expect(((k - was) * way) / (0.01 * s)).toBeLessThan(8.01); expect(k).toBeGreaterThan(was); was = k }
+      expect(was).toBe(1)
+    }
   })
 })
 

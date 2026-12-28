@@ -175,7 +175,7 @@ import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/sh
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
 import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, signFacing, StandCamera } from './camera/directorCams'
-import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, BENCH_BOTTLES, benchCellys, stickHand, withStick, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
+import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, BENCH_BOTTLES, benchCellys, stickHand, withStick, benchVariety, benchWalkAt, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { STICK_LEN_FT, propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { atOnce, netViewSteps, openingSteps, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
@@ -277,6 +277,8 @@ const CLIMB_NEAR_FT = 4
 const PASS_FT = 3.4
 /** A bench's boards are climbed no further from its door than this (ft). */
 const BENCH_HALF_FT = 12
+/** The men going on get up from the bench so long before they climb over (s; `far` those with a long way), and climb over no further than this from their door (ft). */
+const GO_S = { near: 1.2, far: 2.1, along: 5 } as const
 /** From the bench to the ice (s). */
 const LAND_S = 0.75
 /** Skating through the penalty box's door (ft/s). */
@@ -3737,10 +3739,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     void dt
     this.benchLastT = absT
     // who goes on in the next moments (the stream is known ahead): he gets up and walks to the door
-    const soon = new Set<string>()
-    if (live && this.timeline) {
-      const s2 = this.timeline.sampleAt(absT + CLIMB.leadS + 1.2)
-      for (const id of [...(s2?.homeIds ?? []), ...(s2?.awayIds ?? [])]) if (id && !onIce.has(id as string)) soon.add(id as string)
+    // (`far`: the men who have a longer way to go than that start sooner)
+    const soon = new Set<string>(), far = new Set<string>()
+    if (live && this.timeline) for (const [men, s] of [[soon, GO_S.near], [far, GO_S.far]] as const) {
+      const s2 = this.timeline.sampleAt(absT + CLIMB.leadS + s)
+      for (const id of [...(s2?.homeIds ?? []), ...(s2?.awayIds ?? [])]) if (id && !onIce.has(id as string)) men.add(id as string)
     }
     const boxed = this.benchPens.filter(p => absT >= p.t && (absT < p.end || crossing(p, absT)) && !onIce.has(p.id))
     const now = performance.now()
@@ -3788,11 +3791,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           }
         }
         // going on soon: up and to the door
-        if (live && id !== null && soon.has(id) && f.spot.z > 0 && !f.walk && Math.hypot(f.pos.x - f.spot.x, f.pos.z - f.spot.z) < 0.1) {
+        if (live && id !== null && (soon.has(id) || far.has(id)) && f.spot.z > 0 && !f.walk && Math.hypot(f.pos.x - f.spot.x, f.pos.z - f.spot.z) < 0.1) {
           // (each to a place of his own along the boards: they climbed over out of one heap)
-          const d = { x: doorSpot(BENCH_GATE[team].x, this.goingOver(team, absT).concat(this.goingOff(team === 'home' ? this.homePoses : this.awayPoses)), PASS_FT), z: BENCH_Z - 0.6 }
-          this.goSpot.set(id, { team, x: d.x, t: absT })
-          f.walk = { fx: f.pos.x, fz: f.pos.z, tx: d.x, tz: d.z, t0: absT, dur: Math.min(1.1, benchWalkS(f.pos.x, f.pos.z, d.x, d.z)) }
+          // (and over the boards near where he is, not all of them at the door)
+          const door = BENCH_GATE[team].x, d = { x: doorSpot(Math.max(door - GO_S.along, Math.min(door + GO_S.along, f.pos.x)), this.goingOver(team, absT).concat(this.goingOff(team === 'home' ? this.homePoses : this.awayPoses)), PASS_FT), z: BENCH_Z - 0.6 }
+          const dur = Math.min(GO_S.far - 0.1, benchWalkS(f.pos.x, f.pos.z, d.x, d.z))
+          if (soon.has(id) || dur > GO_S.near - 0.1) {
+            this.goSpot.set(id, { team, x: d.x, t: absT, s: soon.has(id) ? GO_S.near : GO_S.far })
+            f.walk = { fx: f.pos.x, fz: f.pos.z, tx: d.x, tz: d.z, t0: absT, dur }
+          }
         }
         if (!live && f.walk) {
           f.walk = null
@@ -3850,7 +3857,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (f.walk) {
           const w = f.walk
           const u = Math.max(0, Math.min(1, (absT - w.t0) / w.dur))
-          const k = u * u * (3 - 2 * u)
+          const k = benchWalkAt(u)
           x = w.fx + (w.tx - w.fx) * k
           z = w.fz + (w.tz - w.fz) * k
           heading = Math.atan2(w.tx - w.fx, w.tz - w.fz)
@@ -3918,6 +3925,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (a man out of the picture keeps his pose, unless he is doing something else altogether: no need to describe it first)
         const same = !serving && !walking && f.posed !== '' && f.posedAs?.clip === look.clip && f.posedAs.stick === look.stick
         if (same && !f.rig.visible) continue
+        // (still looking for his way: he waits as he is)
+        if (f.move?.quest && !f.move.way) { f.move.t0 = absT; waiting.push(f); continue }
         const key = `${look.clip}|${look.at.toFixed(2)}|${look.lean.toFixed(2)}|${heading.toFixed(2)}|${look.headYaw.toFixed(2)}|${look.headPitch.toFixed(2)}|${look.stick}|${x.toFixed(2)}|${z.toFixed(2)}|${look.dy.toFixed(2)}|${face ? `${face.yaw.toFixed(2)},${face.pitch.toFixed(2)},${f.sip.toFixed(2)}` : ''}|${look.reach ? `${look.reach.hand}${look.reach.dx.toFixed(1)}` : ''}|${look.arms ? armsKey(look.arms) : ''}`
         if (key === f.posed && !f.move) continue
         const structural = !same
@@ -3925,8 +3934,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // the head follows the play a few times a second, and only on screen
         if (!structural && now - f.posedWall < (f.move ? onWay : moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
-        // (still looking for his way: he waits as he is)
-        if (f.move?.quest && !f.move.way) { f.move.t0 = absT; waiting.push(f); continue }
         // the next one slower still (it was 10 ms of a 27 ms frame)
         const turns = Math.round((manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS) / share)
         if (!structural && (budget <= 0 || ((this.benchTurn + seat) % turns !== 0 && !moving))) continue
@@ -3937,13 +3944,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.poseBench(f, f.spot, look, x, z, heading, face ? { ...face, yaw: face.yaw + seatHeading } : null, absT)
       }
     }
-    this.placeSips()
-    for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
-  }
-
-  /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */
-  private benchPlans = 0
-
     // the ways of those who wait, first of all of whoever has to go on: as many steps as the posing left time for
     waiting.sort((a, b) => Number(!!b.walk) - Number(!!a.walk))
     for (let n = Math.max(1, Math.min(4, Math.floor(budget / 2))); n > 0 && waiting.length; n--) {
@@ -3951,6 +3951,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       seek(m, absT)
       if (m.way) waiting.shift()
     }
+    this.placeSips()
+    for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
+  }
+
+  /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */
+  private benchPlans = 0
+
   private readonly benchScale = new THREE.Vector3(1, 1, 1)
 
   /** Where along the boards the team's men skating off past the bench are (x), for the fist bumps. */
@@ -8543,7 +8550,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           // (from where he stands waiting on the bench)
           const from = this.bench?.[team].skaters.find((f) => f.id === slot.id && f.spot && f.spot.z > 0)?.pos.x ?? at
           const x = at + Math.max(-PASS_FT / 4, Math.min(PASS_FT / 4, from - at))
-          this.goSpot.set(slot.id!, { team, x: at, t: this.goSpot.get(slot.id!)?.t ?? this.clockPos })
+          this.goSpot.set(slot.id!, { team, x: at, t: this.goSpot.get(slot.id!)?.t ?? this.clockPos, s: this.goSpot.get(slot.id!)?.s ?? GO_S.near })
           this.forgetBody(pose)
           const move = climbMove(slot.id!, this.clockPos)
           pose.climb = { id: slot.id!, way: 'on', move, t0: this.clockPos, x: at, dx: [x - at, 0], dz: [0, 0] }
@@ -8704,12 +8711,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Where along the boards each man about to go on will climb over, given out as he gets up from the bench. */
-  private readonly goSpot = new Map<string, { team: 'home' | 'away'; x: number; t: number }>()
+  private readonly goSpot = new Map<string, { team: 'home' | 'away'; x: number; t: number; /** ...and how long before he climbs (s) */ s: number }>()
   /** The places taken by men who are about to go over, or are on their way (`but` himself). */
   private goingOver(team: 'home' | 'away', t: number, but?: string): number[] {
     const out: number[] = []
     for (const [id, g] of this.goSpot) {
-      if (t < g.t || t > g.t + 1.2 + CLIMB.leadS + CLIMB.downS.on) this.goSpot.delete(id)
+      if (t < g.t || t > g.t + g.s + CLIMB.leadS + CLIMB.downS.on) this.goSpot.delete(id)
       else if (g.team === team && id !== but) out.push(g.x)
     }
     return out
