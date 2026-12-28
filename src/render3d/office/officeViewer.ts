@@ -23,6 +23,7 @@ import { blenderToThree, glideAt, glideDuration, shotToThree, verticalFov, type 
 import { buildItem, cardboardBox, clearGlass, clubPrint, contactShadow, crestBoard, engravedPlate, itemLibrary, makeKit, type ItemLibrary, type ItemSpec, type Kit } from './officeItems'
 import { BATCHED_LAYER, FLAT_LAYER, batchStill } from './officeBatch'
 import { GLASS_CLIP, OfficeWindowArena } from './officeWindow'
+import { builtOrGone } from '../opening'
 import { OfficeCity } from './officeCity'
 import type { OfficeLight, OfficeMood } from './officeMood'
 import { accentOf, crestRugTexture, crestTexture, deep, monitorTexture, paperTexture, sweaterTexture, tvTexture, whiteboardTexture, type Crest, type MonitorText, type TvBoard, type WhiteBoardText } from './officeBoards'
@@ -1327,6 +1328,7 @@ export class OfficeViewer {
     const t0 = performance.now()
     this.joinStill()
     await Promise.all([this.compileSeen(this.scene, this.camera), this.arenaReady])
+    if (this.gone) return
     this.timings.shaders = performance.now() - t0
     const t1 = performance.now()
     if (this.opts.pace) await this.uploadTextures(this.seenFrom(this.scene, this.camera))
@@ -1352,6 +1354,7 @@ export class OfficeViewer {
       const all = this.seenFrom(this.scene, null)
       await this.compileSeen(this.scene, this.camera, [], all)
       if (this.windowView) await this.compileSeen(this.windowView.scene, this.windowView.camera, [GLASS_CLIP], this.seenFrom(this.windowView.scene, null))
+      if (this.gone) return
       await this.uploadTextures(all)
       await this.pace()
       if (this.gone || this.glide || !this.hasShot('lounge')) return
@@ -1424,16 +1427,18 @@ export class OfficeViewer {
    * was built twice, the second time in the first frame, one program after the other.
    */
   private async compileSeen(scene: THREE.Scene, camera: THREE.PerspectiveCamera, planes: THREE.Plane[] = [], meshes = this.seenFrom(scene, camera)): Promise<void> {
-    if (!meshes.length) return
+    if (!meshes.length || this.gone) return
     const r = this.renderer, prev = r.clippingPlanes, list = { traverse: (f: (o: THREE.Object3D) => void) => meshes.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene
     // a program is made for the target it draws to: the composer's, not the screen's
     r.setRenderTarget(this.composer.readBuffer)
     r.clippingPlanes = planes
     r.render(NOTHING, camera)
-    const done = r.compileAsync(list, camera, scene)
+    const known = (r as unknown as { properties: { get(m: THREE.Material): { currentProgram?: { isReady(): boolean } } } }).properties
+    const made = [...r.compile(list, camera, scene) as unknown as Set<THREE.Material>].map((m) => known.get(m).currentProgram)
     r.clippingPlanes = prev
     r.setRenderTarget(null)
-    await done
+    // (left while they are built: nobody may ask a renderer that is gone)
+    await builtOrGone(made, () => this.gone)
   }
 
   /** Pictures shown as their small copies for now, and how to get the full ones. */

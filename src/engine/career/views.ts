@@ -4655,6 +4655,8 @@ export interface CareerSnapshot {
   staffFaces?: Record<string, number>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
   faceMemory?: { seen: string[]; moved: string[] }
+  /** Built-in portraits of the made-up greats from before the career: name in lower case -> faceId (career/faceDesk.ts). Additive; absent on old saves. */
+  pastFaces?: Record<string, string>
   /** Live in-season waiver-wire entries. Additive; absent on old saves → empty. */
   waiverWire?: Array<{ playerId: string; fromTeamId: string; placedDay: number }>
   /** Per-team hot/cold streak counters for ambient news. Additive; absent → empty. */
@@ -6354,7 +6356,7 @@ export interface HistoryView {
   /** Every award handed out, newest season last. */
   awards: Array<AwardRecord & { /** The trophy's own name in this league. Additive. */ awardName?: string }>
   /** Retired greats; hallOfFame=true once inducted. */
-  legends: LegendRecord[]
+  legends: Array<LegendRecord & { faceId?: string }>
   /** Per-franchise championship pedigree (banner rafters), most titles first. */
   franchises: FranchiseHistoryView[]
   /** The Hall: its members, the class waiting for November, the ballot. Additive. */
@@ -6377,6 +6379,7 @@ export interface HallMemberView {
   position?: string
   line?: string
   yearsOnBallot?: number
+  faceId?: string
   /** Where he works today, when a staff in the game has him. */
   nowWith?: string
   /** His page: numbers, clubs, honours and why he is in. Absent for a man the save holds no seasons of. */

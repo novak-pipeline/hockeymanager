@@ -20,7 +20,7 @@ import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import { headKey, isPoolFace, type PoolFace } from '../../domain/facePool'
-import { isMadeUp, JUNIOR_RANK, settleFaces, type FacePlace } from './faceDesk'
+import { GREAT_AGE, isInventedPast, isMadeUp, JUNIOR_RANK, settleFaces, type FacePlace, type PastGreat } from './faceDesk'
 import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { ManLook } from '../../domain/manLook'
@@ -23713,7 +23713,7 @@ export class Career {
       clubRecords: this.clubStatus.records, recordClub: this.recordBookClubs(),
       awardName: (id) => this.trophyNames().award(id), cupName: this.trophyNames().championship,
       awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
-      retired: this.recordsState.retiredLegends,
+      retired: this.recordsState.retiredLegends, pastFace: (name) => this.pastFaces[name.toLowerCase()],
     })
     repriceCards(this.cards, world)
     const nameOf = (pid: string): string => this.data.players.get(asPlayerId(pid))?.name ?? this.cards.cards.find((c) => c.pid === pid)?.name ?? 'a retired player'
@@ -50115,10 +50115,12 @@ export class Career {
       const pid = known(m.playerId)
       const now = m.category !== 'official' ? staffJob.get(m.name) : undefined
       const plaque = this.hallPlaqueOf(m)
+      const faceId = this.bookFace(m.playerId ?? m.id, m.name)
       return {
         id: m.id, name: m.name, category: m.category, classYear: m.classYear,
         ...(pid !== undefined ? { playerId: pid } : {}),
         ...(m.position !== undefined ? { position: m.position } : {}),
+        ...(faceId ? { faceId } : {}),
         ...(m.line !== undefined ? { line: m.line } : {}),
         ...(m.yearsOnBallot !== undefined ? { yearsOnBallot: m.yearsOnBallot } : {}),
         ...(now !== undefined ? { nowWith: now } : {}),
@@ -57991,6 +57993,12 @@ ${owner}`, {
         if (faceId) out[faceId] = t.id as string
       }
     }
+    // (a great from before the career wears the sweater the record book lists him with)
+    const byAbbr = new Map(this.data.league.teams.map((id) => [this.data.teams.get(id)?.abbreviation ?? '', id as string]))
+    for (const g of this.pastGreats()) {
+      const faceId = this.pastFaces[g.key], club = g.club ? byAbbr.get(g.club) : undefined
+      if (faceId && club) out[faceId] = club
+    }
     return out
   }
 
@@ -58002,6 +58010,7 @@ ${owner}`, {
     for (const m of this.everyStaffMan()) if (m.faceId && m.born !== undefined) ages[m.faceId] = this.year - m.born
     for (const [teamId, ts] of this.teamStaffMap) for (const m of [...Career.allStaff(ts), ts.owner]) if (m?.faceId) staff[m.faceId] = teamId
     if (this.dataAnalyst?.faceId) staff[this.dataAnalyst.faceId] = this.userTeamId as string
+    for (const f of Object.values(this.pastFaces)) ages[f] = GREAT_AGE
     return { ages, staff }
   }
 
@@ -58017,6 +58026,32 @@ ${owner}`, {
 
   /** faceId -> the last season a staff man wore it (career/faceDesk.ts). Serialized additively. */
   private staffFaces: Record<string, number> = {}
+  /** The portraits of the made-up greats from before the career, by name in lower case; theirs for good. Serialized additively. */
+  private pastFaces: Record<string, string> = {}
+
+  /** Every made-up great from before the career once: retired legends, the Hall, the record boards, season leaders and trophy winners. Real men of an imported book are not here. */
+  private pastGreats(): Array<PastGreat & { club?: string }> {
+    const r = this.recordsState, out = new Map<string, PastGreat & { club?: string }>()
+    const add = (id: string | undefined, name: string, club?: string): void => {
+      if (!id || !name || !isInventedPast(id)) return
+      const key = name.toLowerCase(), have = out.get(key)
+      if (!have) out.set(key, { key, name, ...(club ? { club } : {}) })
+      else if (club && !have.club) have.club = club
+    }
+    for (const list of [...Object.values(r.career), ...Object.values(r.singleSeason)]) for (const e of list ?? []) add(e.playerId, e.playerName, e.teamAbbr)
+    for (const l of r.retiredLegends) add(l.playerId, l.name)
+    for (const m of r.hall?.members ?? []) add(m.playerId ?? m.id, m.name)
+    for (const a of r.awards) add(a.playerId, a.playerName, a.teamAbbr)
+    for (const s of r.seasons) for (const e of Object.values(s.leaders)) if (e) add(e.playerId, e.playerName, e.teamAbbr)
+    return [...out.values()]
+  }
+
+  /** A man of the books: his own portrait, or the one a made-up great was given. */
+  private bookFace(id: string | undefined, name: string): string | undefined {
+    if (!id) return undefined
+    return this.data.players.get(asPlayerId(id))?.faceId ?? (isInventedPast(id) ? this.pastFaces[name.toLowerCase()] : undefined)
+  }
+
   /** Men whose face the GM has seen (his page opened, his game watched, his clip played), and men who were given another (faceDesk.ts). */
   private faceMemory = { seen: new Set<string>(), moved: new Set<string>() }
   /** What the last round of portraits looked at; nothing new since = nothing to do. */
@@ -58055,9 +58090,14 @@ ${owner}`, {
     const myOwner = this.teamStaffMap.get(mine)?.owner?.id
     // Hall, a number in the rafters, a long career: nobody else ever gets his face.
     const kept = new Set<string>()
-    for (const l of this.recordsState.retiredLegends) if (l.hallOfFame || l.careerGames >= 400) kept.add(l.playerId)
+    for (const l of this.recordsState.retiredLegends) if (l.hallOfFame) kept.add(l.playerId)
+    for (const m of this.recordsState.hall?.members ?? []) if (m.playerId) kept.add(m.playerId)
+    for (const c of this.clubStatus.records) if (c.tier === 'legend' || c.tier === 'icon') kept.add(c.playerId)
+    for (const list of [...Object.values(this.recordsState.career), ...Object.values(this.recordsState.singleSeason)]) for (const e of list ?? []) kept.add(e.playerId)
     for (const t of this.data.teams.values()) for (const n of t.retiredNumbers ?? []) if (n.playerId) kept.add(n.playerId as string)
     for (const c of this.cardState?.cards ?? []) if (c.pid) kept.add(c.pid)
+    const greats = new Set(kept)
+    for (const l of this.recordsState.retiredLegends) if (l.careerGames >= 400) kept.add(l.playerId)
     // (everybody has his birthday in the summer, before the draft and before the year turns)
     const eighteen = this.year + 18 + (this.phase === 'offseason' ? 1 : 0)
     let shown: ReadonlySet<string> | undefined
@@ -58089,6 +58129,8 @@ ${owner}`, {
       pinned: (id) => (shown ??= this.facesShown()).has(id),
       moved: this.faceMemory.moved,
       staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
+      great: (p) => greats.has(p.id as string),
+      past: { men: this.pastGreats(), faces: this.pastFaces },
       remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
     })
   }
@@ -61899,7 +61941,7 @@ ${owner}`, {
       // NHL honours only — other leagues' trophies and international medals
       // live on player profiles and the World screen (scope-tagged).
       awards: this.announcedAwards().filter((a) => a.scope === undefined).map((a) => ({ ...a, awardName: this.trophyNames().award(a.award) })),
-      legends: [...r.retiredLegends],
+      legends: r.retiredLegends.map((l) => { const faceId = this.bookFace(l.playerId, l.name); return faceId ? { ...l, faceId } : l }),
       franchises: this.buildFranchiseHistory(),
       hall: this.buildHallView(),
       draftGrades: this.draftGradeHistory(),
@@ -62491,6 +62533,7 @@ ${owner}`, {
       phone: structuredClone(this.phone),
       ...(this.mentorState ? { mentor: structuredClone(this.mentorState) } : {}),
       heatLedger: structuredClone(this.heatLedger),
+      ...(Object.keys(this.pastFaces).length ? { pastFaces: { ...this.pastFaces } } : {}),
       ...(Object.keys(this.staffFaces).length ? { staffFaces: { ...this.staffFaces } } : {}),
       ...(this.faceMemory.seen.size || this.faceMemory.moved.size ? { faceMemory: { seen: [...this.faceMemory.seen], moved: [...this.faceMemory.moved] } } : {}),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
@@ -62826,6 +62869,7 @@ ${owner}`, {
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.staffFaces = { ...snapshot.staffFaces }
+    career.pastFaces = { ...snapshot.pastFaces }
     career.faceMemory = { seen: new Set(snapshot.faceMemory?.seen), moved: new Set(snapshot.faceMemory?.moved) }
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.

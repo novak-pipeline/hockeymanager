@@ -891,7 +891,7 @@ export function preloadMatchModels(): void {
 /** What a replay is asked to show, besides the moment itself. */
 type ReplayTerms = { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: string; /** The man who fouled the subject with his stick. */ by?: string; finishS?: number; from?: number; fromEnd?: boolean }
 /** Its cameras, worked out: `keep` = the stretch the clip should keep to (absolute s). */
-interface ReplayPlan { cam: () => ReplayCamera; keep: { from: number; to: number } | null }
+interface ReplayPlan { cam: ReplayCamera; keep: { from: number; to: number } | null }
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private readonly skateAhead = new SkateAhead((t) => this.timeline?.sampleAt(t), normXtoWorld, normYtoWorld)
@@ -5294,7 +5294,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.warmHeads.warm(rig, (parts) => {
       const list = { traverse: (f: (o: THREE.Object3D) => void) => parts.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene
       this.renderer.setRenderTarget(this.composer.readBuffer)
-      void this.renderer.compileAsync(list, this.camera, this.scene).catch(() => { /* made when first drawn */ })
+      // (nobody waits for them; three's own waiting would go on after the match is left)
+      this.renderer.compile(list, this.camera, this.scene)
       this.renderer.setRenderTarget(null)
     })
   }
@@ -6175,7 +6176,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (ready; or begun, and the rest of it now; or never foretold. A second angle's plan stays for its own cut)
     const plan = this.replaysAhead.get(key) ?? atOnce(begun < 0 ? this.replaySteps(goalAbsT, opts) : this.replayChores.splice(begun, 1)[0]!.steps)
     this.replaysAhead.delete(key)
-    this.replayCam = plan.cam()
+    this.replayCam = plan.cam
     this.replaySubject = opts.subject ?? null
     this.replayBy = opts.by ?? null
     return plan.keep
@@ -6251,7 +6252,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return { puck: w(q.puck), keeper: w(k), men: [...q.home, ...q.away, o].map(w) }
       }, goalAbsT, net)
       : undefined
-    const cam = (): ReplayCamera => new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), ...(opts.by ? { near: true } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}) })
+    const cam = new ReplayCamera(goalAbsT, net, { ...(save ? { save } : {}), ...(tight ? { tightStand: tight } : {}), ...(opts.by ? { near: true } : {}), railSide: open.railSide, opening: open.opening, ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(opts.side ? { side: opts.side } : {}), ...(view ? { finishS: opts.mode === 'behindNet' || opts.mode === 'save' ? view.finishS : open.finishS ?? view.finishS, netZ: view.netZ } : {}), ...(opts.from !== undefined ? { from: opts.from } : {}), ...(save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : {}),
+      tape: (t) => { const q = this.timeline?.sampleAt(Math.max(0, t)); return q ? { puck: { x: normXtoWorld(q.puck.x), z: normYtoWorld(q.puck.y) } } : null } })
+    // (its shots, a stretch a picture)
+    yield* cam.plan(this.camera.aspect)
     return { cam, keep: save?.before !== undefined && save.after !== undefined ? { from: goalAbsT - save.before, to: goalAbsT + save.after } : null }
   }
 

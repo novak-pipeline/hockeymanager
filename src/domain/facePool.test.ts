@@ -1,6 +1,9 @@
 /** The face pool's rules: which stage a man shows, who may get which face, and what a broken index does. */
 import { describe, expect, it } from 'vitest'
-import { FACE_STAGES, faceBase, faceMirrored, faceStage, FreeFaces, isPoolFace, nextShare, readFacePool, type PoolFace } from './facePool'
+import { FACE_STAGES, faceBase, faceMirrored, faceStage, farFrom, FreeFaces, isPoolFace, nextShare, OUT_OF_PLACE, outOfPlace, readFacePool, type PoolFace } from './facePool'
+import { NATION_POOLS, generateNationName } from '../data/nationNames'
+import { familyOf, NAMED } from './roots'
+import { resolveSkinTone, toneMix } from './skinTone'
 
 const face = (n: number, tone: number, more: Partial<PoolFace> = {}): PoolFace => ({ id: `dhm-${String(n).padStart(4, '0')}`, tone, stages: [...FACE_STAGES], ...more })
 
@@ -64,5 +67,62 @@ describe('picking', () => {
     }
     expect(fair).toBeGreaterThan(100)
     expect(fair).toBeLessThan(160)
+  })
+})
+
+describe('where a made-up man is from', () => {
+  const swede = face(1, 1, { from: ['Sweden'] }), finn = face(2, 1, { from: ['Finland'] }), czech = face(3, 1, { from: ['Czechia'] }), kyiv = face(4, 1, { from: ['Canada', 'Ukraine'] }), chen = face(5, 2, { from: ['Canada', 'China'] })
+  it('takes a face of his country, then one of a neighbour, and never one of a stranger while one of those can be shared', () => {
+    const order: string[] = [], free = new FreeFaces([czech, finn, swede], new Set())
+    for (let i = 0; i < 3; i++) order.push(free.pick({ key: `s${i}`, tone: 1, age: 25, nation: 'Sweden' })?.id ?? 'shares')
+    // (nobody else's: he shares a countryman's with a man he never meets, career/faceDesk.ts)
+    expect(order).toEqual([swede.id, finn.id, 'shares'])
+    expect(farFrom(czech, 'Sweden')).toBeLessThan(farFrom(face(8, 1, { from: ['Canada', 'Greece'] }), 'Sweden'))
+    expect(farFrom(face(9, 1, { from: ['Canada', 'Sweden'] }), 'Norway')).toBeLessThan(farFrom(czech, 'Norway'))
+    // (his own country a shade off beats a neighbour of his very tone)
+    expect(new FreeFaces([finn, { ...swede, tone: 2 }], new Set()).pick({ key: 'x', tone: 1, age: 25, nation: 'Sweden' })?.id).toBe(swede.id)
+  })
+  it('goes by the surname within a country, and leaves a family that says it in the name to men of that name', () => {
+    expect(familyOf({ name: 'Cole Kowalchuk' })).toBe('Ukraine')
+    expect(familyOf({ name: 'Tommy Van Horne' })).toBe('Netherlands')
+    expect(familyOf({ name: 'Félix Gagnon', birthplace: 'Laval, QC' })).toBe('France')
+    expect(farFrom(kyiv, 'Canada', 'Ukraine')).toBe(0)
+    expect(farFrom(kyiv, 'Canada', 'China')).toBeGreaterThan(farFrom(chen, 'Canada', 'China'))
+    expect(farFrom(chen, 'Canada')).toBe(OUT_OF_PLACE)
+    expect(new FreeFaces([chen], new Set()).pick({ key: 'x', tone: 2, age: 25, nation: 'Canada' })).toBeUndefined()
+  })
+  it('keeps every kind of man in Canada and the USA, and a few with parents from elsewhere in Sweden, Finland, Germany, Switzerland and France', () => {
+    for (const nationality of ['Canada', 'United States', 'Sweden', 'Finland', 'Germany', 'Switzerland', 'France']) {
+      const tones = Array.from({ length: 4000 }, (_, i) => resolveSkinTone(`p${i}`, { nationality })), dark = tones.filter((t) => t > 3).length / 4000
+      expect(dark, nationality).toBeGreaterThan(0.02)
+      expect(dark, nationality).toBeLessThan(0.15)
+    }
+    for (const nationality of Object.keys(NATION_POOLS).map((k) => NATION_POOLS[k]!.nation)) {
+      expect(toneMix(nationality).reduce((a, b) => a + b, 0), nationality).toBe(100)
+      expect(toneMix(nationality).filter((n) => n > 0).length, nationality).toBeGreaterThan(3)
+    }
+  })
+  it('a face on record goes only when it is plainly from the wrong part of the world', () => {
+    const black = face(6, 6, { from: ['Canada'] })
+    expect(outOfPlace(black, { nationality: 'Russia', name: 'Ivan Gromov' })).toBe(true)
+    expect(outOfPlace(chen, { nationality: 'Finland', name: 'Aapo Koskinen' })).toBe(true)
+    expect(outOfPlace(black, { nationality: 'Sweden', name: 'Axel Holmqvist' })).toBe(false)
+    expect(outOfPlace(chen, { nationality: 'Canada', name: 'Cole MacLeod' })).toBe(false)
+    expect(outOfPlace(czech, { nationality: 'Sweden', name: 'Axel Holmqvist' })).toBe(false)
+    expect(outOfPlace(face(7, 6), { nationality: 'Russia', name: 'Ivan Gromov' })).toBe(false)
+    expect(outOfPlace(black, { name: 'Sven Berg' })).toBe(false)
+  })
+  it('reads the countries from the index, and only sensible ones', () => {
+    expect(readFacePool({ faces: { 'dhm-0001': { tone: 1, stages: [20], from: ['Sweden', 3, 'x'] }, 'dhm-0002': { tone: 1, stages: [20], from: 'Sweden' } } }).map((f) => f.from)).toEqual([['Sweden'], undefined])
+  })
+  it('a few Canadians and Americans in a hundred have a surname of a family from elsewhere, one the face can go by', () => {
+    let s = 7
+    const r = { next: () => (s = (s * 16807) % 2147483647) / 2147483647 }
+    for (const [key, least] of [['Canada', 0.03], ['United States', 0.015]] as const) {
+      const named = Array.from({ length: 4000 }, () => familyOf(generateNationName(r, key))).filter((f) => f && NAMED.has(f)).length / 4000
+      expect(named, key).toBeGreaterThan(least)
+      expect(named, key).toBeLessThan(0.08)
+    }
+    expect(Array.from({ length: 500 }, () => familyOf(generateNationName(r, 'Sweden'))).some((f) => f && NAMED.has(f))).toBe(false)
   })
 })

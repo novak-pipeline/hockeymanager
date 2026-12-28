@@ -248,14 +248,17 @@ function deepenFarms(data: LeagueData, rng: Rng, year: number, nextId: number): 
 
 const compId = (l: FeederLeague): string => `fic-${l.abbrev.toLowerCase()}`
 
-/** Nationalities for the men `generateLeague` made. North Americans keep their names;
- *  everyone else gets one from home. Ratings and contracts are untouched. */
+/** Nationalities for the men `generateLeague` made, and names from home. Ratings and contracts are untouched. (North Americans kept the
+ *  names of the mixed list until 2026-12-28: a Valtteri Yermolov under a Canadian flag.) */
 function dressBigLeague(data: LeagueData, rng: Rng, taken: Set<string>): void {
+  const used = new Set(taken)
   for (const p of data.players.values()) {
     const key = pickOf(rng, BIG_LEAGUE_MIX)
     const na = key === 'Canada' || key === 'United States'
     const bio = generateNationName(rng, key, na ? undefined : taken)
-    if (!na) p.name = bio.name
+    // (two of one name: the second keeps his own first name)
+    p.name = !na || !used.has(bio.name) ? bio.name : `${p.name.split(' ')[0]!} ${bio.name.slice(bio.name.indexOf(' ') + 1)}`
+    used.add(p.name)
     p.nationality = bio.nationality
     p.birthplace = bio.birthplace
     // A pro under contract was drafted or passed over long ago: not an amateur.

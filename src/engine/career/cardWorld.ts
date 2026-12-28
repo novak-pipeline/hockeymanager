@@ -55,6 +55,8 @@ export interface CardSource {
   legends: readonly ClubLegend[]
   /** the record book's retired men: their numbers go on a legend's back */
   retired: readonly LegendRecord[]
+  /** The portrait of a great from before the career (career/faceDesk.ts). */
+  pastFace?: (name: string) => string | undefined
   /** every club's earned standings: its legends and icons, with their numbers there */
   clubRecords: readonly ClubStatusRecord[]
   /** player id → club abbreviation, from the all-time record book */
@@ -626,7 +628,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
         ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}),
         ...(typeof e.hall === 'number' ? { hall: e.hall } : {}), ...(rafters !== undefined ? { rafters } : {}), ...(club ? { club } : {}),
       }
-      const faceId = live?.faceId ?? e.faceId
+      const faceId = live ? live.faceId ?? e.faceId : e.faceId ?? src.pastFace?.(e.name)
       return {
         pid: e.pid ?? slug(e.name), tier, club: e.records.some((r) => r.teamId === (uid as string)) || !!own || !!e.own,
         ...(e.hall !== undefined ? { hall: typeof e.hall === 'number' ? e.hall : 0 } : {}),

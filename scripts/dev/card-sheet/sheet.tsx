@@ -62,8 +62,13 @@ const sets: Record<string, () => JSX.Element[]> = {
   legend: () => [<GameCard key="a" card={card({ ...lg, faceId: FACES[0]! })} width={W} />, <GameCard key="b" back card={card(lg)} width={W} />, <GameCard key="c" live card={card({ ...lg, ...fin('gold'), print: 'auto', printLabel: 'Signed' }, 2)} width={W} />, <GameCard key="d" card={card({ ...lg, pos: 'G', name: 'Torsten Vale', number: 1 }, 1)} width={W} />],
   backs: () => [<GameCard key="a" back card={card()} width={W} />, <GameCard key="b" back card={card({ lines: [], bio: [], details: [['Shoots', 'Left']], note: 'Centre, 24.' })} width={W} />, <GameCard key="c" back card={card({ ...fin('holo'), note: 'A Bronze man.' }, 1)} width={W} />, <GameCard key="d" back card={card({ ...fin('one'), print: 'one', note: 'The goal that won the Continental Cup, in overtime. Game 6, 3–2 over the Ridge Foxes, Jun 10, 2028. One printed.' }, 1)} width={W} />],
   portraits: () => Array.from({ length: Number(q.get('n') ?? 24) }, (_, i) => <GameCard key={i} card={card({ ...tier((i % 4) as 0), name: ['Jonas Berg', 'Olli Vanhala', 'Rick Stanton', 'Marek Dvorak-Hill'][i % 4]!, pos: i % 4 === 3 ? 'G' : 'D', bio: [`${168 + ((i * 13) % 80)} lb`] }, i)} width={W} />),
-  // men of the built-in face pack at an age: ?view=pool&men=1@28,61@20 (HOCKEY_FACES_ART points at the pack)
-  pool: () => (q.get('men') ?? '1@28').split(',').map((m, i) => { const [no, age] = m.split('@'); return <GameCard key={i} card={card({ ...tier((i % 4) as 0), faceId: `dhm-${no!.padStart(4, '0')}`, age: Number(age ?? 28) }, i)} width={W} /> }),
+  // men of the built-in face pack at an age, each with a name that fits him: ?view=pool&men=1@28,61@20@Olli Vanhala@G@Finland@Turku,5@28@Pavel Reilly@D@Canada@Regina@legend
+  // (HOCKEY_FACES_ART points at the pack)
+  pool: () => (q.get('men') ?? '1@28').split(',').map((m, i) => {
+    const [no, age, name, pos, land, town, old] = m.split('@'), faceId = `dhm-${no!.padStart(4, '0')}`
+    const who: Partial<CardView> = { faceId, ...(name ? { name } : {}), ...(pos ? { pos } : {}), ...(land ? { bio: [`6'1"`, '198 lb', land], details: [['Born', `${town}, ${land}`], ['Shoots', 'Left']] } : {}) }
+    return <GameCard key={i} card={card(old ? { ...lg, ...who, age: undefined as never, bio: [], legend: { ...lg.legend!, rafters: 10 + i } } : { ...tier((i % 4) as 0), age: Number(age ?? 28), ...who }, i)} width={W} />
+  }),
   legends: () => Array.from({ length: 12 }, (_, i) => <GameCard key={i} card={card({ ...lg, pos: i % 4 === 3 ? 'G' : 'D' }, i)} width={W} />),
   grid: () => Array.from({ length: 60 }, (_, i) => <GameCard key={i} live={q.has('live')} card={card({ ...fin(kinds[i % 4]!), pos: i % 5 === 3 ? 'G' : 'C' }, i)} width={W} />),
 }
