@@ -33,7 +33,7 @@ interface Arm { S: THREE.Vector3; W: THREE.Vector3; pole: THREE.Vector3; hand: T
 /** A stick as it is drawn, in the rink: its heel, which way it lies, and whose glove it is in, if it does not lie by itself. */
 interface Stick { held: Hand | null; heel: THREE.Vector3; q: THREE.Quaternion; /** In his glove: how it lies in it, and where on it his palm is. */ inHand: THREE.Quaternion; palm: THREE.Vector3 }
 interface Held { stick: Stick | null; strict: number; root: THREE.Vector3; /** Where his spine bends. */ back: THREE.Vector3; yaw: THREE.Quaternion; hips: THREE.Vector3; body: THREE.Quaternion[]; chest: THREE.Matrix4; arms: Record<Hand, Arm> }
-export interface BenchMove { from: Held; t0: number; up: boolean; ways?: Way[]; way?: Record<Hand, Way>; rise?: number; /** So much longer than usual: he has to come from his seat. */ slow?: number }
+export interface BenchMove { from: Held; t0: number; up: boolean; ways?: Way[]; /** The way he is looking for now. */ search?: Generator<void, Way, void>; /** All he needs to look for it: where he goes over to, and the boards. */ quest?: { rig: AthleteRig; to: Held; rail: Rail | null; head: THREE.Vector3 }; way?: Record<Hand, Way>; rise?: number; /** So much longer than usual: he has to come from his seat. */ slow?: number }
 /** A glove's way: where it sets off toward and where it comes in from (from its old and its new place), and which side his elbow is on, moment by moment. */
 interface Way { to: THREE.Vector3; c: THREE.Vector3; d: THREE.Vector3; side: THREE.Vector3[]; cost: number; /** The furthest his elbow or wrist goes in one of its steps (ft). */ quick: number }
 /** ...and no faster than so far in a second. */
@@ -142,7 +142,7 @@ const STEPS = 24, ROUND = 24, TRY = 4
 const COST = { deep: 20, trunk: 14, go: 5 } as const
 
 /** The best way over for a glove and its elbow. Points are from where he stands; the boards move with him. */
-function plan(rig: AthleteRig, h: Hand, a: Held, b: Held, up: boolean, rail: Rail | null, rise: number): Way {
+function* plan(rig: AthleteRig, head: THREE.Vector3, h: Hand, a: Held, b: Held, up: boolean, rail: Rail | null, rise: number): Generator<void, Way, void> {
   const s = h === 'L' ? 1 : -1, A = a.arms[h], B = b.arms[h], la = rig.dims.upperArm, lb = rig.dims.forearm, most = 0.97 * (la + lb)
   const side = new THREE.Vector3(s, 0, 0).applyQuaternion(b.yaw), front = new THREE.Vector3(0, 0, 1).applyQuaternion(b.yaw), low = new THREE.Vector3(0.7 * s, -0.75, -0.2).applyQuaternion(b.yaw)
   // his shoulder, his chest and the boards at every moment
@@ -156,7 +156,7 @@ function plan(rig: AthleteRig, h: Hand, a: Held, b: Held, up: boolean, rail: Rai
     for (const v of [S, at]) v.sub(back).applyQuaternion(lift).add(back)
     return { u: ease(i / STEPS), S, r, inv: new THREE.Matrix4().compose(at, chestA[1].clone().slerp(chestB[1], body).premultiply(lift), chestB[2]).invert() }
   })
-  const P = V(), tip = V(), head = V().setFromMatrixPosition(rig.bones.head.matrixWorld).applyMatrix4(rig.bones.chest.matrixWorld.clone().invert())
+  const P = V(), tip = V()
   // the wrist alone, for every way there is: over the boards and the shelf, out of his body, no elbow folded shut
   let cheap = Infinity
   const looks = then.flatMap((k, i) => (i % 2 || i === 0 || i === STEPS ? [] : [{ i, u: k.u, S: k.S, r: k.r, m: k.inv.elements, over: 0.3 * Math.sin((Math.PI * i) / STEPS), b: [(1 - k.u) ** 3, 3 * k.u * (1 - k.u) ** 2, 3 * k.u * k.u * (1 - k.u), k.u ** 3] as const }]))
@@ -181,7 +181,11 @@ function plan(rig: AthleteRig, h: Hand, a: Held, b: Held, up: boolean, rail: Rai
   }
   const from = SETS.map(([o, u, f]) => A.W.clone().addScaledVector(side, o).addScaledVector(front, f).setY(A.W.y + u)), into = SETS.map(([o, u, f]) => B.W.clone().addScaledVector(side, o).addScaledVector(front, f).setY(B.W.y + u))
   const ways: Array<{ c: THREE.Vector3; d: THREE.Vector3; cost: number }> = []
-  for (const c of from) for (const d of into) { const cost = alone(c, d); if (cost < Infinity) ways.push({ c, d, cost }) }
+  for (const [i, c] of from.entries()) {
+    if (i === from.length / 2) yield
+    for (const d of into) { const cost = alone(c, d); if (cost < Infinity) ways.push({ c, d, cost }) }
+  }
+  yield
   ways.sort((x, y) => x.cost - y.cost)
   let best: Way | null = null, least = Infinity
   // (each of them another way: the first few in a row were all the same one)
@@ -193,6 +197,7 @@ function plan(rig: AthleteRig, h: Hand, a: Held, b: Held, up: boolean, rail: Rai
     tried.push(half)
     const e = elbows(w)
     if (e && e.cost < least) { least = e.cost; best = { to: B.W.clone(), c: w.c.clone().sub(A.W), d: w.d.clone().sub(B.W), side: e.side, cost: e.cost, quick: e.quick } }
+    yield
   }
   return best!
 
@@ -261,25 +266,35 @@ function plan(rig: AthleteRig, h: Hand, a: Held, b: Held, up: boolean, rail: Rai
   }
 }
 
-/** He has just been posed as he will be: takes him back to where he is on his way there. `mayPlan`: whether there is time in this picture to look for an arm's way. */
+/**
+ * One more step of looking for his arms' ways: one arm at a time, and if they are hard, once more as he pushes himself up. All of an arm's at once took
+ * 4 ms and more. Until they are found he waits as he was, and need not be posed for it (posed once, he has all it takes in `quest`).
+ */
+export function seek(m: BenchMove, t: number): void {
+  const q = m.quest, ways = (m.ways ??= [])
+  if (!q || m.way) return
+  m.t0 = t
+  const next = (m.search ??= plan(q.rig, q.head, ways.length % 2 ? 'R' : 'L', m.from, q.to, m.up, q.rail, ways.length < 2 ? 0 : RISE)).next()
+  if (!next.done) return
+  ways.push(next.value)
+  delete m.search
+  const [L, R, L2, R2] = ways
+  if (!R2 && !(R && !(q.rail && Math.max(L!.cost, R.cost) > HARD))) return
+  const better = R2 !== undefined && L2!.cost + R2.cost < L!.cost + R!.cost - 0.5
+  m.way = better ? { L: L2!, R: R2! } : { L: L!, R: R! }
+  m.rise = better ? RISE : 0
+  // (a long way round takes him longer)
+  m.slow = Math.min(2, Math.max(m.slow ?? 1, (Math.max(m.way.L.quick, m.way.R.quick) * STEPS) / ((m.up ? PACE.up : PACE.down).arms * QUICK)))
+}
+
+/** He has just been posed as he will be: takes him back to where he is on his way there. `mayPlan`: whether there is time now for one more step of looking for his arms' ways. */
 export function applyMove(rig: AthleteRig, m: BenchMove, t: number, rail: Rail | null, mayPlan: () => boolean = () => true): void {
   if (moveAt(m, t).done) return
   const a = m.from, b = hold(rig), B = rig.bones
   m.slow ??= Math.max(1, Math.min(2, a.root.distanceTo(b.root) / 1.5))
-  // his arms' ways are looked for one at a time, one to a picture, and he waits for them; if they are hard, once more as he pushes himself up
-  const ways = (m.ways ??= [])
-  if (!m.way) {
-    m.t0 = t
-    if (mayPlan()) ways.push(plan(rig, ways.length % 2 ? 'R' : 'L', a, b, m.up, rail, ways.length < 2 ? 0 : RISE))
-    const [L, R, L2, R2] = ways
-    if (R2 || (R && !(rail && Math.max(L!.cost, R.cost) > HARD))) {
-      const better = R2 !== undefined && L2!.cost + R2.cost < L!.cost + R!.cost - 0.5
-      m.way = better ? { L: L2!, R: R2! } : { L: L!, R: R! }
-      m.rise = better ? RISE : 0
-      // (a long way round takes him longer)
-      m.slow = Math.min(2, Math.max(m.slow, (Math.max(m.way.L.quick, m.way.R.quick) * STEPS) / ((m.up ? PACE.up : PACE.down).arms * QUICK)))
-    }
-  }
+  m.quest ??= { rig, to: b, rail, head: V().setFromMatrixPosition(B.head.matrixWorld).applyMatrix4(B.chest.matrixWorld.clone().invert()) }
+  while (!m.way && mayPlan()) seek(m, t)
+  if (!m.way) m.t0 = t
   const { body, arms } = moveAt(m, t), p = m.up ? PACE.up : PACE.down, k = Math.max(0, Math.min(1, ((t - m.t0) / m.slow - p.lag) / p.arms)) * STEPS
   rig.root.position.copy(a.root).lerp(b.root, body)
   rig.root.quaternion.copy(a.yaw).slerp(b.yaw, body)

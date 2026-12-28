@@ -217,7 +217,7 @@ import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } fro
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
 import { elbowSide, leanOver, layStick, CARRIED, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
-import { applyMove, hold, manMood, moveAt, onTheWay, stepBump, type BenchMove, type Bump } from './benchMoves'
+import { applyMove, hold, manMood, moveAt, onTheWay, seek, stepBump, type BenchMove, type Bump } from './benchMoves'
 import type { Rail } from './rail'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
 import { BACKHAND_FROM, PASS_SPOT, passMoveFor, passPose, passQuick, TAKE, SHIELD, shieldPose, takeGo, takeHands, takePose, type PassMove, type PassPose, type PlannedPass, PASS_FACE, passFacing } from './passMoves'
@@ -3588,7 +3588,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (f.move) {
       const rail = { at: new THREE.Vector3(x, BOARD_H + 0.12, RINK_HALF_W + 0.42), across: new THREE.Vector3(0, 0, -1) }
-      applyMove(r, f.move, absT, rail, () => this.benchPlans-- > 0)
+      applyMove(r, f.move, absT, rail, () => this.benchPlans > 0)
       r.lean(railIn(r, rail))
     }
     // (its blade was never put on its shaft here, only for the men on the ice: it hung a hand's breadth over it)
@@ -3746,7 +3746,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const now = performance.now()
     const share = QUALITY_LADDER[this.quality]!.bench
     let budget = Math.ceil(BENCH_BUDGET * share)
-    this.benchPlans = 2
+    const waiting: BenchFig[] = []
     // (when half the bench is on its way at once each man is posed every second picture: the first of them took all the turns)
     const onWay = [...this.bench.home.skaters, ...this.bench.away.skaters].filter((f) => f.move && f.rig.visible).length > 0.7 * budget ? 24 : 12
     let seat = 0
@@ -3925,6 +3925,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // the head follows the play a few times a second, and only on screen
         if (!structural && now - f.posedWall < (f.move ? onWay : moving ? 33 : 50)) continue
         // ...and only so many men a frame, in turn: on wall time alone a slow frame posed the whole bench, which made
+        // (still looking for his way: he waits as he is)
+        if (f.move?.quest && !f.move.way) { f.move.t0 = absT; waiting.push(f); continue }
         // the next one slower still (it was 10 ms of a 27 ms frame)
         const turns = Math.round((manShare(this.camera.position.distanceTo(this.benchV.set(x, f.spot.y + 3, z)), this.camera.fov) < BENCH_FAR_SHARE ? BENCH_TURNS_FAR : BENCH_TURNS) / share)
         if (!structural && (budget <= 0 || ((this.benchTurn + seat) % turns !== 0 && !moving))) continue
@@ -3939,9 +3941,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
   }
 
-  /** How many arms may still look for their way over in this picture (benchMoves.ts). */
+  /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */
   private benchPlans = 0
 
+    // the ways of those who wait, first of all of whoever has to go on: as many steps as the posing left time for
+    waiting.sort((a, b) => Number(!!b.walk) - Number(!!a.walk))
+    for (let n = Math.max(1, Math.min(4, Math.floor(budget / 2))); n > 0 && waiting.length; n--) {
+      const m = waiting[0]!.move!
+      seek(m, absT)
+      if (m.way) waiting.shift()
+    }
   private readonly benchScale = new THREE.Vector3(1, 1, 1)
 
   /** Where along the boards the team's men skating off past the bench are (x), for the fist bumps. */
