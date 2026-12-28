@@ -154,7 +154,7 @@ import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
-import { headStart, loadManFace, putFace, type ManFace } from './manFace'
+import { headStart, loadManFace, putFace, type FaceUniforms, type ManFace } from './manFace'
 import { BEARD_CUTS, cutHair, hairCloth, putLook, type HairUniforms } from './manHair'
 import { coachHair } from './wholeCoach'
 import { hairOf, Heads } from './cup/heads'
@@ -3395,6 +3395,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         : ownT && ownerMats
           ? fresh ?? ownerMats(team, goalie)
           : mat
+      // (his head's corners begin elsewhere than a skater's: told the skater's place, a made-up man in a suit had his own colours on another man's shape)
+      if (newHead) ((mats as THREE.Material[])[3]!.userData.face as FaceUniforms).uManFrom.value = headStart(newHead, true)
       const rig = new AthleteRig(goalie, slot, mats, template)
       if (fresh) this.freshRigs.add(rig)
       rig.kit = coach ? COACH_KIT : team === 'home' ? this.homeKit : this.awayKit
