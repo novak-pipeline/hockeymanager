@@ -437,7 +437,7 @@ Film: `build/next-level/2/film/brake/hard-stops-before-now.mp4` (seed 31 p38 436
 What is left: the back, not the hips: 17 of the 21 are trunk only, 7 to 10 degrees (31 p17 436.97 and 424.07, p18 428.55; the poke check 31 p39 415.58).
 A deke that begins in a stop still drops the hips 0.3 to 0.4 ft (31 p12 414.38, 401 p30 348.62). Head and blade jerks on seed 64 are a little up.
 
-## Round 14 (27 December): back lurches, and a deke that begins in a stop. NOT CLEARED, stopped half measured (Max was playing)
+## Round 14 (27 December): back lurches, and a deke that begins in a stop (what was open here is answered in Round 15)
 
 Causes: the crossover's share of the lean followed `crossDir`, which flips in a frame (an upright man rose 16 degrees for one step); the turn to
 backward swapped the seat's bend for the posture's at once; poke, pass and deke clips laid their own bend on every man; in a stop the drops of the stop,
@@ -461,3 +461,29 @@ Seed 503 was used to choose the `bendS` change, so for clip-through only 504 is 
 To do: (1) name the extra blade and foot jerks on seed 64 (`--joint=blade`, off and on, then one number at a time); (2) seed 503 p40 at 311 s, 16 of the
 extra frames, came in some runs and not in others: repeat off and on before calling it chance; (3) seed 23 jerks; (4) `film14.sh`, look at the strips;
 nothing of this round has been looked at yet. Tools: `r14b.sh`, `iso.sh` (one number off at a time), `whox.py` (two clip-who files beside each other).
+
+## Round 15 (27 December): the surge. Code 7c9118ef, NOT CLEARED: jerks and clip-through of `foreS` still to be counted, film not shot
+
+**Max's "lurching forward" and the carrier's rocking near a man: found.** With a man on him the engine changes the carrier's speed about twice a second.
+The core leaned him against every bit of it at once (`pullZ`), which threw his hips up to a foot forward and back over skates that went on evenly: seed 603
+p38 1579.6 to 1581.1, skates 4 to 9 ft/s, hips 1, 10, 3, 11, 1. `lurch.mjs` cannot see it: it is travel, not bend. `CORE.foreS` (0.3 s, 0 = old way)
+lets that lean come and go slowly; in a stop it keeps its own quick pace. What is left in that moment is his path speeding up and slowing (job 10).
+
+Meter `build/next-level/2/fore.mjs`: slides of 0.35 ft or more one way in half a second, a minute. Off and on, one tree:
+
+| | carrier, man near | carrier, open | everybody else |
+|---|---|---|---|
+| seed 603 (tuned on) | 70 to 30 | 47 to 15 | 37 to 16 |
+| seed 605 (unseen) | 70 to 29 | 32 to 16 | 48 to 19 |
+| seed 605, choppy | 70 to 31 | 32 to 19 | 50 to 19 |
+| seed 606 (unseen) | 74 to 20 | 66 to 24 | 45 to 17 |
+
+**Round 14's open questions.** Clip-through: `clip-who.mjs` let the page play live for two seconds first, so no two runs were alike; fixed, repeats are now
+the same to the digit: seed 58 0.72% off and on, seed 503 0.93% off, 0.95% on. Jerks of round 14 alone, six seeds (64 23 601 602 603 604): blade down on five of
+six, foot level or down on five; elbow level or up on five of six (all six added up 45.2 to 46.9). The body is within 1 to 4 degrees at those moments: the hands start the
+pass from a slightly other spot and the whip shows in another joint. All joints added up: 206.8 to 207.0.
+
+Lurches with everything on, against everything off: 31:400 501:700 207:180 502:1200, 21 to 7 (60), 24 to 8 (choppy); 605:1500, 0 to 0 and 2 to 0.
+
+**To do:** `r16b.sh` from the jerk runs on (seed 64 came out: elbow 7.49 to 6.83, blade 11.57 to 11.29, knee 2.85 to 2.47, head 11.95 to 12.90, not explained);
+`r16c.sh` (lurches 58:1386 503:2600, clip-through 503 58 207 605); `film16.sh`; look at a start from a standstill: the lean into it comes later now.
