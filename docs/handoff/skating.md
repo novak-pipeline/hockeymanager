@@ -565,16 +565,16 @@ So the lean into his own speed changes is nearly all of it, and `foreFrom` had u
 | | before | now |
 |---|---|---|
 | hips rocking over his spot, carrier with a man near / in the open / everybody else (ft a minute, seeds 603 607 608) | 24.3 / 15.4 / 20.0 | 18.5 / 13.4 / 18.2 |
-| surges a minute with the puck, seeds 605 608 610 612 (engine's line: 3.1, 3.3 on the first two) | 11.2 11.2 13.7 5.2 | 6.1 3.3 3.4 3.9 |
-| surges a minute without it, seeds 605 608 610 | 6.1 5.8 6.7 | 2.4 2.1 2.0 |
+| surges a minute with the puck, seeds 605 608 610 612 (engine's line: 3.1 3.3 3.4 1.3) | 11.2 11.2 13.7 5.2 | 6.1 3.3 3.4 1.3 |
+| surges a minute without it, seeds 605 608 610 612 | 6.1 5.8 6.7 6.2 | 2.4 2.1 2.0 1.7 |
 | jerks a minute, six seeds: head / blade / hand / elbow / knee / foot | 11.1 / 9.5 / 3.3 / 7.1 / 3.2 / 0.28 | 10.8 / 9.6 / 3.3 / 6.8 / 2.8 / 0.42 |
 | clip-through, % of skater-frames, seeds 503 58 207 605 | 1.00 0.87 0.92 0.92 | 1.06 0.98 0.79 0.78 |
-| blade to puck, middle, seeds 605 608 610 612 | 0.03 0.13 0.01 0.11 ft | the same |
-| blade to puck, 90% under | 0.31 0.67 0.74 0.33 ft | 0.31 0.74 0.79 0.36 ft |
+| blade to puck, middle, seeds 605 608 610 612 | 0.03 0.13 0.01 0.11 ft | 0.03 0.13 0.01 0.12 ft |
+| blade to puck, 90% under | 0.31 0.67 0.74 0.33 ft | 0.31 0.74 0.79 0.42 ft |
 
 Trunk lurches: the same or a touch fewer in all four windows. The feet are 17 jerks before and 26 now, most just over the line, other men and other moments, no one cause; knees went down by more. Clip-through on 503 and 58 is stick through thigh and shin, 10 to 60 frames; single moments, not looked into further.
 
-**The 0.7 rule stays:** without it (`?off=2,8,2`) the blade is where it was and surges with the puck are 8.1 4.5 5.7 against 6.1 3.3 3.4.
+**The 0.7 rule stays:** without it (`?off=2,8,2`) the worst tenth is 0.30 0.63 0.66 0.36 ft, at most an inch and a half nearer, and surges with the puck are 8.1 4.5 5.7 3.9 against 6.1 3.3 3.4 1.3.
 
 **Wingers after a draw** (d6c7ce4d): the set held a wing on a fixed spot and changed sides as he crossed the dot's line: 12, 27, 10 ft/s in three pictures against the engine's 10 (seed 607 p33, 351.17). Counted from where he left it now (`wingFrom`). Found with `parts.mjs` in `build/next-level/2` (what each part adds to a man's place).
 
