@@ -148,7 +148,7 @@ import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
-import { FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
+import { bareHands as glovesOff, FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
@@ -191,7 +191,7 @@ import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
 import { ShowPucks } from './pregame/pucks'
-import { OnIce as AfterMen, type DrawnMan } from './cup/onIce'
+import { OnIce as AfterMen, showProps, type DrawnMan } from './cup/onIce'
 import { planAfter, type AfterInput } from './cup/plan'
 import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
@@ -5163,6 +5163,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   destroy(): void {
     this.renderer.setAnimationLoop(null)
     this.warmHeads?.end()
+    this.warmDark?.dispose()
+    this.warmProps?.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat()) (m as THREE.Material).dispose() } })
     this.batch.dispose()
     this.hatRain.dispose()
     this.hitPhys?.dispose()
@@ -5413,18 +5415,41 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private afterMen: AfterMen | null = null
   /** The heads the driver was asked about, kept so their programs stay. */
   private warmHeads: Heads | null = null
-  /** For a game that ends a series: the hair, caps and teeth of its scenes are made ready while it loads. Left to the first picture without a helmet, that one stood still for a second. */
+  private warmProps: THREE.Object3D | null = null
+  private warmDark: THREE.Material | null = null
+  /**
+   * For a game that ends a series: the hair, caps and teeth of its scenes, the bare hands and their shadow, the paper, the Cup and the
+   * table are made ready while it loads. Left to the first picture of the show, that one stood still for a second.
+   */
   warmAfterShow(): void {
     const rig = this.allPoses().find((p) => !p.official && !p.rig.goalie)?.rig
     if (!rig || this.warmHeads) return
     this.warmHeads = new Heads([0, 0, 0])
-    this.warmHeads.warm(rig, (parts) => {
+    const ask = (parts: THREE.Object3D[], camera: THREE.Camera = this.camera, target: THREE.WebGLRenderTarget = this.composer.readBuffer): void => {
       const list = { traverse: (f: (o: THREE.Object3D) => void) => parts.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene
-      this.renderer.setRenderTarget(this.composer.readBuffer)
+      this.renderer.setRenderTarget(target)
       // (nobody waits for them; three's own waiting would go on after the match is left)
-      this.renderer.compile(list, this.camera, this.scene)
+      this.renderer.compile(list, camera, this.scene)
       this.renderer.setRenderTarget(null)
-    })
+    }
+    const meshes = (o: THREE.Object3D): THREE.Mesh[] => { const out: THREE.Mesh[] = []; o.traverse((q) => { if (q instanceof THREE.Mesh) out.push(q) }); return out }
+    this.warmHeads.warm(rig, ask)
+    ask(meshes((this.warmProps = showProps())))
+    glovesOff(rig, true)
+    const hands = rig.mesh.children.filter((o) => o.name === 'bare-fists').flatMap(meshes)
+    ask(hands)
+    // their shadow: drawn into a lamp's own picture, without fog, from behind (as three's shadow map does it)
+    let lamp: THREE.SpotLight | THREE.DirectionalLight | null = null
+    this.scene.traverse((o) => { if ((o instanceof THREE.SpotLight || o instanceof THREE.DirectionalLight) && o.castShadow && o.shadow.map) lamp ??= o })
+    const from = lamp as THREE.SpotLight | null
+    if (from) {
+      const dark = new THREE.MeshDepthMaterial({ side: THREE.BackSide }), fog = this.scene.fog
+      this.scene.fog = null
+      for (const h of hands) { const m = h.material; h.material = dark; ask([h], from.shadow.camera, from.shadow.map as THREE.WebGLRenderTarget); h.material = m }
+      this.scene.fog = fog
+      this.warmDark = dark
+    }
+    glovesOff(rig, false)
   }
   /**
    * The handshake line, the Cup: a show that runs when the game is over, from this moment on. The clock stays at the end for everybody
