@@ -21,7 +21,7 @@ export interface FaceInfo { /** His skin tone's number (domain/skinTone.ts), as 
 export interface FaceHair { colour: [number, number, number]; long: number; back: number; /** Which cut it is, and his hairline over the brow (manHair.ts). */ kind?: HairKind; line?: number[] }
 export interface ManFace extends FaceInfo { shape: THREE.DataTexture; picture: THREE.Texture }
 
-export interface FaceUniforms { uMan: { value: number }; uManFrom: { value: number }; tManShape: { value: THREE.Texture }; tManFace: { value: THREE.Texture }; uManSkin: { value: THREE.Vector3 }; uManIris: { value: THREE.Vector3 }; uManHair: { value: THREE.Vector3 }; uManGrow: { value: THREE.Vector2 } }
+export interface FaceUniforms { uManOn: { value: number }; uManFrom: { value: number }; tManShape: { value: THREE.Texture }; tManFace: { value: THREE.Texture }; uManSkin: { value: THREE.Vector3 }; uManIris: { value: THREE.Vector3 }; uManHair: { value: THREE.Vector3 }; uManGrow: { value: THREE.Vector2 } }
 
 let none: { shape: THREE.DataTexture; picture: THREE.DataTexture } | null = null
 const blank = (): { shape: THREE.DataTexture; picture: THREE.DataTexture } => {
@@ -37,7 +37,7 @@ export const headStart = (t: { groups?: Array<{ start: number; group: string }> 
 
 export function faceUniforms(from: number): FaceUniforms {
   const b = blank()
-  return { uMan: { value: 0 }, uManFrom: { value: from }, tManShape: { value: b.shape }, tManFace: { value: b.picture }, uManSkin: { value: new THREE.Vector3(...PLAIN) }, uManIris: { value: new THREE.Vector3(0.1, 0.09, 0.06) }, uManHair: { value: new THREE.Vector3(0.03, 0.02, 0.012) }, uManGrow: { value: new THREE.Vector2(1, 0) } }
+  return { uManOn: { value: 0 }, uManFrom: { value: from }, tManShape: { value: b.shape }, tManFace: { value: b.picture }, uManSkin: { value: new THREE.Vector3(...PLAIN) }, uManIris: { value: new THREE.Vector3(0.1, 0.09, 0.06) }, uManHair: { value: new THREE.Vector3(0.03, 0.02, 0.012) }, uManGrow: { value: new THREE.Vector2(1, 0) } }
 }
 
 /** fit.py's table (per corner: how far it moves, how its normal turns; half floats) as a picture the card can read. */
@@ -104,7 +104,7 @@ export function putFace(gear: THREE.Material | undefined, face: ManFace | null):
   if (!u) return
   gear!.userData.man = face
   const b = blank()
-  u.uMan.value = face ? 1 : 0
+  u.uManOn.value = face ? 1 : 0
   u.tManShape.value = face?.shape ?? b.shape
   u.tManFace.value = face?.picture ?? b.picture
   if (!face) return
@@ -115,10 +115,10 @@ export function putFace(gear: THREE.Material | undefined, face: ManFace | null):
 
 export const FACE_VERT = {
   // (a mesh cut from this one, cup/heads.ts, says itself which corner each point was; on the whole man the attribute is absent and reads 0)
-  pars: 'attribute float manCorner; uniform float uMan; uniform int uManFrom; uniform highp sampler2D tManShape;',
+  pars: 'attribute float manCorner; uniform float uManOn; uniform int uManFrom; uniform highp sampler2D tManShape;',
   normal: `
   int manAt = (manCorner > 0.5 ? int(manCorner + 0.5) - 1 : gl_VertexID) - uManFrom;
-  bool manOn = uMan > 0.5 && manAt >= 0 && manAt < ${FACE_CORNERS};
+  bool manOn = uManOn > 0.5 && manAt >= 0 && manAt < ${FACE_CORNERS};
   if (manOn) objectNormal = normalize(objectNormal + texelFetch(tManShape, ivec2((manAt * 2 + 1) % ${ROW}, (manAt * 2 + 1) / ${ROW}), 0).xyz);`,
   move: `
   if (manOn) transformed += texelFetch(tManShape, ivec2((manAt * 2) % ${ROW}, (manAt * 2) / ${ROW}), 0).xyz;`,
@@ -127,9 +127,9 @@ export const FACE_VERT = {
 const [u0, v0, u1, v1] = FACE_RECT
 /** After the bought picture `c` is read: his own colours in place of `diffuseColor`. `eye` = the eyeballs' part of the sheet. */
 export const FACE_FRAG = {
-  pars: 'uniform float uMan; uniform sampler2D tManFace; uniform vec3 uManSkin; uniform vec3 uManIris;\nfloat manFace = 0.0, manEye = 0.0;',
+  pars: 'uniform float uManOn; uniform sampler2D tManFace; uniform vec3 uManSkin; uniform vec3 uManIris;\nfloat manFace = 0.0, manEye = 0.0;',
   colour: `
-    if (uMan > 0.5 && vMapUv.x < 0.5 && vMapUv.y > 0.5) {
+    if (uManOn > 0.5 && vMapUv.x < 0.5 && vMapUv.y > 0.5) {
       vec2 h = vec2(vMapUv.x * 2.0, 2.0 - 2.0 * vMapUv.y);
       if (eye > 0.5) {
         // the painted eye is twenty points wide with a lamp in it: his is drawn, and the lamps of the building shine in it

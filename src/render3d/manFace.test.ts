@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ManLighting } from './manLight'
+import { wholeGear, type WholeTex } from './wholeSkater'
 import { FACES_KEPT, FACE_CORNERS, faceUniforms, facesHeld, headStart, loadManFace, putFace, shapeTexture, type FaceUniforms, type ManFace } from './manFace'
 
 const wearer = (from = 0): THREE.Material => { const m = new THREE.MeshStandardMaterial(); m.userData.face = faceUniforms(from); return m }
@@ -25,14 +27,27 @@ describe('a face of his own on the whole skater', () => {
   it('goes on one wearer only, and comes off without a trace', () => {
     const a = wearer(), b = wearer()
     putFace(a, face())
-    expect(of(a).uMan.value).toBe(1)
+    expect(of(a).uManOn.value).toBe(1)
     expect(of(a).uManGrow.value.toArray()).toEqual([0.7, 0.25])
-    expect(of(b).uMan.value).toBe(0)
+    expect(of(b).uManOn.value).toBe(0)
     putFace(a, null)
-    expect(of(a).uMan.value).toBe(0)
+    expect(of(a).uManOn.value).toBe(0)
     expect(of(a).tManShape.value).toBe(of(b).tManShape.value)
     expect(() => putFace(undefined, null)).not.toThrow()
     expect(() => putFace(new THREE.MeshBasicMaterial(), null)).not.toThrow()
+  })
+
+  it('names nothing twice in the shader of the TV look, where the building lights him too', () => {
+    // (two declarations of one name and the card refuses the whole man: no head, no gloves, no skates, and no error but in the console)
+    const t = new THREE.Texture(), gear = wholeGear({ cloth: t, clothN: t, gearD: t, gearN: t, gearR: t, gearM: t } as unknown as WholeTex, 0, 0, 0, ['head'])
+    new ManLighting().patch(gear)
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.standard, shader = { vertexShader, fragmentShader, uniforms: {} as Record<string, unknown> }
+    gear.onBeforeCompile(shader as never, null as never)
+    for (const code of [shader.vertexShader, shader.fragmentShader]) {
+      const names = [...code.matchAll(/\b(?:uniform|varying|attribute)\s+(?:(?:lowp|mediump|highp)\s+)?\w+\s+(\w+)/g)].map((m) => m[1]!)
+      expect(names).toContain('uManOn')
+      expect(names.filter((n, k) => names.indexOf(n) !== k)).toEqual([])
+    }
   })
 
   it('finds the head behind the cloth in the corner list', () => {

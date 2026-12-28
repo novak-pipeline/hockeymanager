@@ -207,7 +207,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     if (seen > 0.0) {
       float h = grain(g);
       bead = smoothstep(0.8 - 0.12 * vWorn.z, 0.92, grain(vMapUv * 330.0)) * vWorn.z * seen;
-      normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vMapUv) * vec3((h - grain(g + e)) * 0.35, (h - grain(g + e.yx)) * 0.35, 0.0) * seen * mix(1.0, 0.5, uMan));
+      normal = normalize(normal + getTangentFrame(-vViewPosition, normal, vMapUv) * vec3((h - grain(g + e)) * 0.35, (h - grain(g + e.yx)) * 0.35, 0.0) * seen * mix(1.0, 0.5, uManOn));
     }
   }
   if (glove) {
@@ -250,7 +250,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v11'
+  m.customProgramCacheKey = () => 'whole-gear-v12'
   return m
 }
 

@@ -23,8 +23,9 @@ const walk = (v) => {
 }
 walk(JSON.parse(readFileSync(join(userData, 'saves', 'faces-young.json'), 'utf8')))
 const errors = []
+// (started by its folder, not by out/main/index.js: the sealed skater is looked for from there, and the old one has no such faces)
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+  args: [root, '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
   cwd: userData, // so the repo's own mods/ folder is not picked up
   env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_VIEWER_PROBE: '1', HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1', HOCKEY_FACES_ART: pack, FACE_LAB: join(userData, 'none') },
 })
@@ -37,6 +38,7 @@ try {
   const shot = async (name) => { await win.screenshot({ path: join(outDir, `${name}.png`) }); console.log('shot', name) }
   const until = async (t) => { for (let n = 0; n < 4000 && (await probe('state')).clock < t; n++) await win.waitForTimeout(15) }
   await win.waitForSelector('.title-menu', { timeout: 120000 })
+  if (!(await win.evaluate(async () => !!(await window.hockey?.skater?.files())))) throw new Error('the new skater is not in this build: the faces have nobody to sit on')
   await win.evaluate(() => { localStorage.setItem('hockeyMatchRenderer', '3d'); localStorage.setItem('hockeyWatchMode', 'rink') })
   await win.click('.title-item:has-text("Load career")')
   await win.waitForSelector('.savemgr-row', { timeout: 30000 })
@@ -75,5 +77,5 @@ try {
   }
 } finally {
   await app.close()
-  console.log(errors.length ? `page errors:\n${[...new Set(errors)].slice(0, 10).join('\n')}` : 'no page errors')
+  console.log(errors.length ? `page errors:\n${[...new Set(errors)].slice(0, 10).map((e) => e.slice(0, 6000)).join('\n')}` : 'no page errors')
 }
