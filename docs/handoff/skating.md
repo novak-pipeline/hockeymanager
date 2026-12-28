@@ -521,5 +521,10 @@ clip-through) step their own fixed clock and draw nothing, so they do not need t
 
 Clip-through, all pairs added up (%): 503 1.07 to 1.05, 58 1.11 to 0.85, 207 0.95 to 0.88, 605 1.15 to 0.92.
 
-**NEXT STEP:** 1. why the knee jerks go up: `r19.sh` counts them with `foreS` alone (`fo`) and without it (`nf`). 2. When the graphics card is free: film seed 603 p3 1566.8 to
-1569.4 (a man near, five slides in 2.5 s) and a first stride after the boards (seed 64 p20 241 or p27 2332.3), `film16.sh` with those moments; watch at real speed and picture by picture.
+**The knees: not a fault of this round.** Each half alone gives the same small rise (17.7 off; 18.4 without `foreS`, 18.8 with only `foreS`), and six more seeds (605 to 610) are level:
+23.22 to 23.17, 45 jerks gone, 46 new. All twelve: 68 gone, 83 new, within chance. The three strongest new ones, frame by frame: the same quick foot in both versions, a few frames
+apart or somewhat bigger (601 p37, 602 p28: a foot lifted across in the turn to backwards; 604 p43: the end of a push). An old fault, still there, worth its own round.
+Twelve seeds added up, off to on: blade 119.6 to 118.5, elbow 87.1 to 82.9, hand 35.6 to 36.3, head 149.4 to 147.8, foot 7.2 to 7.2, knee 40.9 to 42.0.
+
+**NEXT STEP:** only the film, when the graphics card is free: server on 5202, then `film16.sh`: seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s) and a first stride after
+the boards (seed 64 p20 241 or p27 2332.3), before beside now; watch at real speed and picture by picture, also choppy. Then node types once more, stop the server, report.
