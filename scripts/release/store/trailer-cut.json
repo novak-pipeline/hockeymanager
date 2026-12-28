@@ -6,7 +6,7 @@
   {"name": "deke", "to": 7, "see": "Same camera, same direction: he pulls the goalie across and tucks it in. The puck crosses the line on the beat before the cut.", "clip": "deke.mp4", "from": 0},
   {"name": "hit", "to": 9, "see": "A big open-ice or board hit, close.", "clip": "hit.mp4", "from": 0},
   {"name": "celebration", "to": 11, "see": "The scorer's arms go up, teammates arrive. Bodies and sweaters, not a face close-up.", "faces": "swap for a closer one when the new faces are in", "clip": "celebration.mp4", "from": 0},
-  {"name": "title-short", "to": 15, "title": "short"},
+  {"name": "title-short", "to": 15, "title": "short", "pic": "A_cup_43.png", "lay": {"at": [0.25, 0.42, 0.50], "name": [0.18, 0.29, 0.64], "dark": 0.45}},
   {"name": "club", "to": 19, "see": "Title menu, New career, the world, the cursor picks a club: the pick is the click on the beat.", "line": "Take over a club.", "ui": 1, "clip": "club.mp4", "from": 0},
   {"name": "phone", "to": 23, "see": "The office: the phone rings, the hand of the cursor answers, the caller speaks.", "line": "Answer the phone.", "ui": 1, "faces": "the caller shows initials today: keep the frame on the phone and his words", "clip": "phone.mp4", "from": 0},
   {"name": "scout", "to": 27, "see": "Recruitment, Reports: a report opens and its reading fills the frame.", "line": "Send the scouts.", "ui": 1, "clip": "scout.mp4", "from": 0},
@@ -33,5 +33,5 @@
   {"name": "handshakes", "to": 98, "see": "The handshake line.", "clip": "handshakes.mp4", "from": 0},
   {"name": "cup-lift", "to": 103, "see": "The Cup goes up on the first full-band hit of the last riff.", "faces": "swap for the close-up when the new faces are in", "clip": "cup-lift.mp4", "from": 0},
   {"name": "cup-skate", "to": 107, "see": "Wide: the Cup skated past the crowd.", "clip": "cup-skate.mp4", "from": 0},
-  {"name": "title", "to": null, "title": "end"}
+  {"name": "title", "to": null, "title": "end", "pic": "wide_1.png", "lay": {"at": [0.5, 0.5, 1], "name": [0.035, 0.38, 0.445], "dark": 0.55}}
 ]}

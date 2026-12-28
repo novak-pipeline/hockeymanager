@@ -4,7 +4,7 @@ The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a s
   python scripts/release/store/trailer.py <cut.json> <song.wav> <out.mp4> <folder with clips> [more folders] [--draft]
 
 cut.json: {"length": s, "beats": [s, ...], "shots": [{"name", "to": the number of the beat it ends on (null = the end), "clip": file, "from": s,
-  "view": [[s, cx, cy, width], ...], "line": words, "title": "short" | "end"}]}
+  "view": [[s, cx, cy, width], ...], "line": words, "title": "short" | "end", "pic": the cover's picture, "lay": where it is cut and where the name stands}]}
   `view` moves the frame over the clip: at s seconds into the shot its middle is at (cx, cy) and it is `width` wide, all as parts of the clip's picture. A view is
   never closer than the clip's own pixels, so film the app at 3840 x 2160 for a move in to half. `see`, `faces` and `arms` are notes for the person who films.
 Writes <out>, <out>-small.mp4 (under 30 MB), <out>-sheet.jpg (a picture every half second) and <out>-shots.txt (the shot list with its times).
@@ -21,7 +21,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from capsules import FONT  # noqa: E402
-from scene import card  # noqa: E402
+from scene import card, dress  # noqa: E402
 
 W, H, FPS = 1920, 1080, 60
 NIGHT, ICE, AMBER = (10, 15, 24), (233, 242, 248), (255, 182, 72)      # the app's own colours
@@ -61,20 +61,19 @@ def put_caption(f, layer, i):
     return f
 
 
-def title(n, end):
-    """The lamps come on with the beat: the card starts bright and a little close, settles, then drifts in slowly. The last one stands still and ends on it."""
-    global still
-    if still is None:
-        still = np.asarray(card(round(W * 1.25), round(H * 1.25)))
+def title(s, n):
+    """The lamps come on with the beat: the card starts bright and a little close, settles, then drifts in slowly. The last one stands still and ends on it.
+    With a `pic` it is the store cover's own scene, laid out like a capsule (scene.py, dress): the empty arena first, the man and the Cup at the end."""
+    end = s["title"] == "end"
+    path = find(s["pic"]) if "pic" in s else None
+    assert draft or path or "pic" not in s, f"no picture for {s['name']}"
+    still = np.asarray(dress(path, round(W * 1.25), round(H * 1.25), s["lay"], "forged") if path else card(round(W * 1.25), round(H * 1.25)))
     for i in range(n):
         z = 1 + .10 * (1 - ease(i / 12)) + .03 * ease(i / max(1, n - (60 if end else 1)))
-        s = z * W / still.shape[1]
-        f = cv2.warpAffine(still, np.float32([[s, 0, W / 2 - s * still.shape[1] / 2], [0, s, H / 2 - s * still.shape[0] / 2]]), (W, H), flags=cv2.INTER_AREA if s < .85 else cv2.INTER_LINEAR)
+        k = z * W / still.shape[1]
+        f = cv2.warpAffine(still, np.float32([[k, 0, W / 2 - k * still.shape[1] / 2], [0, k, H / 2 - k * still.shape[0] / 2]]), (W, H), flags=cv2.INTER_AREA if k < .85 else cv2.INTER_LINEAR)
         flash = 1 + 1.1 * (1 - ease(i / 14))
         yield f if flash < 1.004 else np.clip(f * flash, 0, 255).astype(np.uint8)
-
-
-still = None
 
 
 def slate(s, n):
@@ -145,7 +144,7 @@ for s, a, b in zip(cut["shots"], starts, ends):
         assert layer.shape[1] < W - 192 and n / FPS >= 2 * len(s["line"].split()) / 4.5 or draft, f"too long to read twice: {s['line']}"
     notes = "; ".join(f"{k}: {s[k]}" for k in ("faces", "arms") if k in s)
     text.append(f"{a / FPS:6.2f}  {n / FPS:5.2f} s  {s['name']:<13} {s.get('line', ''):<32} {s.get('see', 'the logo')}{'  [' + notes + ']' if notes else ''}")
-    for i, f in enumerate(title(n, s["title"] == "end") if "title" in s else clip(s, n)):
+    for i, f in enumerate(title(s, n) if "title" in s else clip(s, n)):
         if layer is not None:
             f = put_caption(f, layer, i)
         if (a + i) % (FPS // 2) == 0:

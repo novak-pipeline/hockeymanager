@@ -8,7 +8,7 @@
  * jobs: [{ "name", "fixture": 3, "seed": 3, "days": 60, "at": 228, "secs": 20, "style": "tvBroadcast", "every": 1 }]
  * `every`: n = one picture every n frames (the film still plays at normal speed); `w`, `h`: the picture (1920 x 1080).
  * `save`: write the game (stream, names, graphics context) to this file and film nothing; `game`: film a game saved so, whatever
- * the engine now makes of its seed (before-after-film.mjs). `follow`: a player id, a lens 12 ft off him instead of the cameras.
+ * the engine now makes of its seed (before-after-film.mjs); a bare file name is looked for in the folder BC_GAMES. `follow`: a player id, a lens 12 ft off him instead of the cameras.
  * `drop`: "full" | "extended" | "key" = pick that watch mode and film the pregame show; `demo`: with made-up storylines (a debut).
  * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `run`: seconds in, evaluate `js` in the page (jump to the end of a Key Moments game).
  * `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
@@ -20,6 +20,7 @@ import { chromium } from 'playwright-core'
 import { spawn } from 'node:child_process'
 import { stepFrames } from './step-frames.mjs'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 const [dir, file] = process.argv.slice(2)
 mkdirSync(dir, { recursive: true })
 const jobs = JSON.parse(readFileSync(file, 'utf8'))
@@ -35,7 +36,7 @@ for (const j of jobs) {
     set('hockeyMatchArtStyle', s.style); set('hockeyMatchQuality', s.quality); set('hockeyMatchRenderer', '3d'); set('hockeyMatchPanel', 'closed')
     for (const [k, v] of Object.entries(s.ls)) set(k, v)
   }, { quality: j.quality ?? 'high', style: j.style ?? 'tvBroadcast', ls: j.ls ?? {} })
-  if (j.game) await page.route('**/saved-game.json', (r) => r.fulfill({ contentType: 'application/json', body: readFileSync(j.game, 'utf8') }))
+  if (j.game) await page.route('**/saved-game.json', (r) => r.fulfill({ contentType: 'application/json', body: readFileSync(resolve(process.env.BC_GAMES ?? '', j.game), 'utf8') }))
   await page.clock.install()
   await page.goto(`http://localhost:${process.env.BC_PORT ?? 5215}/dev/broadcast-harness.html?r=3d&seed=${j.seed ?? 3}&days=${j.days ?? 60}&fixture=${j.fixture ?? 3}&at=${j.at ?? 0}${j.demo ? '&story=demo' : ''}${j.game ? '&game=saved' : ''}${j.q ?? ''}`, { timeout: 180000 })
   await page.waitForFunction(() => '__bc' in window, null, { timeout: 180000, polling: 300 })
