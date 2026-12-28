@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => state.root, isPackaged: false }, shell: {} }))
 
-import { readFaceIndex } from './facesArt'
+import { gzipSync } from 'node:zlib'
+import { readFaceIndex, readHead } from './facesArt'
 import { getCatalog, readFace, readPortrait } from './mods'
 
 const text = (url: string | null | undefined): string => (url ? Buffer.from(url.split(',')[1]!, 'base64').toString() : '')
@@ -22,6 +23,10 @@ beforeAll(() => {
     writeFileSync(join(pack, 'faces', `${id}.a${a}.webp`), `${id} at ${a}`)
     writeFileSync(join(pack, 'faces', `${id}.a${a}.mask.png`), `mask ${a}`)
   }
+  mkdirSync(join(pack, 'heads'))
+  writeFileSync(join(pack, 'heads', 'dhm-0001.shape.gz'), gzipSync('his shape'))
+  writeFileSync(join(pack, 'heads', 'dhm-0001.a28.webp'), 'his skin')
+  writeFileSync(join(pack, 'heads', 'dhm-0001.json'), JSON.stringify({ ages: { 28: { skin: [1, 1, 1] } } }))
   const mod = join(state.root, 'mods', 'mine')
   mkdirSync(join(mod, 'faces'), { recursive: true })
   writeFileSync(join(mod, 'mod.json'), JSON.stringify({ manifestVersion: 1, id: 'mine', title: 'Mine', author: 'Fixture', version: '1.0.0', gameVersion: '*', kind: 'facepack' }))
@@ -43,6 +48,13 @@ describe('the built-in face pack', () => {
       expect([text(p?.url), text(p?.mask), p?.staged]).toEqual([`dhm-0001 at ${stage}`, `mask ${stage}`, true])
     }
     expect(text(await readFace('dhm-0001'))).toBe('dhm-0001 at 28')
+  })
+
+  it('gives men who share a face the same picture, and the 3D view his head at an age the pack has', async () => {
+    expect(text((await readPortrait('dhm-0001b', 27))?.url)).toBe('dhm-0001 at 28')
+    const h = await readHead('dhm-0001', 28)
+    expect([Buffer.from(h!.shape).toString(), Buffer.from(h!.picture).toString(), h!.info]).toEqual(['his shape', 'his skin', { skin: [1, 1, 1] }])
+    for (const [id, age] of [['dhm-0001', 36], ['dhm-0002', 28], ['../dhm-0001', 28], ['dhm-0001a', 28]] as const) expect(await readHead(id, age)).toBeNull()
   })
 
   it("lets a mod's picture win, without the pack's mask over it", async () => {

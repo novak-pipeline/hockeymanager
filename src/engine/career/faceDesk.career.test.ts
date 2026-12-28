@@ -1,7 +1,7 @@
 /** Portraits in a career: everyone made up gets his own, it is saved with him, old saves catch up, retired men free theirs, and real men are left alone. */
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import { FACE_STAGES, isPoolFace, type PoolFace } from '@domain/facePool'
+import { FACE_STAGES, faceBase, isPoolFace, type PoolFace } from '@domain/facePool'
 import type { LegendRecord } from '@engine/story/records'
 import { Career } from './career'
 
@@ -40,12 +40,30 @@ describe('portraits in a career', () => {
     expect(faced.exportSnapshot('s', 't').standings).toEqual(plain.exportSnapshot('s', 't').standings)
   })
 
-  it("starts with the GM's own club when there are not enough, and leaves the rest as they were", () => {
+  it("runs dry without leaving anybody out: the GM's own club has faces of its own, the rest share with men they will not meet", () => {
     const c = start()
-    c.handOutFaces(pool(8 * 40))
-    const club = c.data.teams.get(c.userTeamId)!
-    expect(club.roster.filter((id) => c.data.players.get(id)!.faceId).length).toBeGreaterThan(20)
-    expect([...c.data.players.values()].some((p) => p.faceId === undefined)).toBe(true)
+    c.handOutFaces(pool(8 * 150))
+    const men = [...c.data.players.values()].filter((p) => p.retiredYear === undefined)
+    expect(men.every((p) => isPoolFace(p.faceId))).toBe(true)
+    // nobody's id is another's, or their clubs and ages would be mixed up
+    const { staff } = c.getFaceAges(), worn = [...men.map((p) => p.faceId!), ...Object.keys(staff)]
+    expect(new Set(worn).size).toBe(worn.length)
+    for (const t of c.data.teams.values()) {
+      const at = [...t.roster.map((id) => c.data.players.get(id)!.faceId!), ...Object.entries(staff).filter(([, club]) => club === t.id).map(([f]) => f)].map(faceBase)
+      expect(new Set(at).size).toBe(at.length)
+    }
+    const mine = c.data.teams.get(c.userTeamId)!.roster.map((id) => c.data.players.get(id)!.faceId!)
+    expect(mine.filter((f) => worn.filter((g) => faceBase(g) === faceBase(f)).length === 1).length).toBeGreaterThan(mine.length * 0.9)
+    // and nobody's face changes afterwards
+    const was = facesOf(c)
+    c.handOutFaces(pool(8 * 170))
+    expect(facesOf(c)).toEqual(was)
+  })
+
+  it('has a face for everyone even from a pool of eight', () => {
+    const c = start()
+    c.handOutFaces(pool(8))
+    expect([...c.data.players.values()].every((p) => p.retiredYear !== undefined || isPoolFace(p.faceId))).toBe(true)
   })
 
   it('survives a save, and a save from before portraits gets them on load', () => {
@@ -77,6 +95,7 @@ describe('portraits in a career', () => {
     for (const p of [gone, legend]) p.retiredYear = c.year - 9
     ;(c as unknown as { recordsState: { retiredLegends: LegendRecord[] } }).recordsState.retiredLegends.push({ playerId: legend.id as string, name: legend.name, retiredYear: c.year - 9, careerPoints: 900, careerGoals: 400, careerGames: 1000, hallOfFame: true })
     c.handOutFaces(pool(65))
+    // (his face went back in, and is somebody else's now)
     expect(gone.faceId).toBeUndefined()
     expect(legend.faceId).toBe('dhm-0002')
     expect(all.filter((p) => p.faceId === 'dhm-0002')).toEqual([legend])

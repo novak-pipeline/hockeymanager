@@ -2,7 +2,9 @@
 
 Export writes what the game reads: faces/<id>.a<age>.webp at 256 px, the shirt mask beside it, and faces.json. A man goes
 in only when all four ages passed the mask check, and his skin tone is measured off the picture, not taken from the prompt.
+His 3D head goes beside them in heads/ (src/main/facesArt.ts) when it has been fitted: one shape, a colouring for each age.
 """
+import gzip
 import importlib.util
 import json
 import os
@@ -33,6 +35,25 @@ def look(path):
     if collar.sum() < rgb.shape[0] * rgb.shape[1] * 0.0015:
         wrong.append("no collar")
     return im, (m, collar, shoulder), wrong
+
+
+def write_head(fits, out, man):
+    """One man's 3D head for the game, from fit.py's files (`fits`: age -> their common start). Nothing when the prime age is missing."""
+    if 28 not in fits or not os.path.exists(fits[28] + ".head.bin"):
+        return False
+    os.makedirs(out, exist_ok=True)
+    ages = {}
+    for age, base in fits.items():
+        with open(base + ".head.json", encoding="utf-8") as f:
+            j = json.load(f)
+        ages[str(age)] = {k: j[k] for k in ("tone", "skin", "iris", "hair") if k in j}
+        # (exact: his skin stands under the see-through rim too, and the small copies read it)
+        Image.open(base + ".head.png").resize((384, 384), Image.LANCZOS).save(f"{out}/{man}.a{age}.webp", "WEBP", quality=86, method=6, exact=True)
+    with open(fits[28] + ".head.bin", "rb") as f, open(f"{out}/{man}.shape.gz", "wb") as g:
+        g.write(gzip.compress(f.read(), 9, mtime=0))
+    with open(f"{out}/{man}.json", "w", encoding="utf-8") as f:
+        json.dump({"ages": ages}, f, separators=(",", ":"))
+    return True
 
 
 def export(args, men, orig, out):

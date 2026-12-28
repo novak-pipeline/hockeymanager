@@ -4679,10 +4679,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.allPoses()) if (p.playerId) this.wearHead(p, p.playerId)
   }
   private wearHead(pose: PlayerPose, id: PlayerId): void {
-    const m = pose.rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, base = this.headUrl?.(id) ?? null
+    const m = pose.rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, headOf = (): string | null => this.headUrl?.(id) ?? this.labels[id]?.head ?? null, base = headOf()
     // (until it is read he has the general head in his own tone, never another man's face)
     putFace(gear, null)
-    if (base) void loadManFace(base).then((face: ManFace | null) => { if (pose.playerId === id && this.headUrl?.(id) === base) putFace(gear, face) })
+    if (base) void loadManFace(base).then((face: ManFace | null) => { if (pose.playerId === id && headOf() === base) putFace(gear, face) })
   }
 
   /**

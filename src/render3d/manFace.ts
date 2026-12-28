@@ -50,6 +50,18 @@ export function shapeTexture(buf: ArrayBuffer): THREE.DataTexture {
   return t
 }
 
+/** The three parts of a man's head: his shape (raw), what fit.py says of him, and his colouring. */
+export interface HeadFiles { shape: ArrayBuffer; info: FaceInfo; picture: Blob }
+export type HeadSource = (key: string) => Promise<HeadFiles | null>
+/** The harness: fit.py's own files, by their common start. */
+const loose: HeadSource = async (base) => {
+  const [shape, info, picture] = await Promise.all([fetch(`${base}.head.bin`).then((r) => r.arrayBuffer()), fetch(`${base}.head.json`).then((r) => r.json()) as Promise<FaceInfo>, fetch(`${base}.head.png`).then((r) => r.blob())])
+  return { shape, info, picture }
+}
+let packed: HeadSource | null = null
+/** The app's way to the head pack (renderer/lib/heads.ts), for keys like `dhm-0423@28`. */
+export function setHeadSource(from: HeadSource | null): void { packed = from }
+
 const loaded = new Map<string, Promise<ManFace | null>>()
 /** Two line-ups and their benches; beyond that the face not asked for the longest is let go, or a long career would fill the card. */
 export const FACES_KEPT = 64
@@ -61,12 +73,11 @@ export function loadManFace(base: string): Promise<ManFace | null> {
   if (p) { loaded.delete(base); loaded.set(base, p); return p }
   loaded.set(base, (p = (async () => {
     try {
-      const [shape, info, image] = await Promise.all([
-        fetch(`${base}.head.bin`).then((r) => r.arrayBuffer()).then(shapeTexture),
-        fetch(`${base}.head.json`).then((r) => r.json()) as Promise<FaceInfo>,
-        // (his skin's colours stand under a picture that is see-through at its rim: they may not be multiplied by it)
-        fetch(`${base}.head.png`).then((r) => r.blob()).then((b) => createImageBitmap(b, { premultiplyAlpha: 'none', imageOrientation: 'none', colorSpaceConversion: 'none' })),
-      ])
+      const files = await (/^dhm-/.test(base) ? packed : loose)?.(base)
+      if (!files) return null
+      const info = files.info, shape = shapeTexture(files.shape)
+      // (his skin's colours stand under a picture that is see-through at its rim: they may not be multiplied by it)
+      const image = await createImageBitmap(files.picture, { premultiplyAlpha: 'none', imageOrientation: 'none', colorSpaceConversion: 'none' })
       const picture = new THREE.Texture(image)
       picture.colorSpace = THREE.SRGBColorSpace
       picture.flipY = false

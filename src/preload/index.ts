@@ -86,6 +86,8 @@ const api = {
     portrait: (faceId: string, age?: number): Promise<{ url: string; mask: string | null; staged: boolean } | null> => ipcRenderer.invoke('mods:portrait', faceId, age),
     /** The built-in portraits' index, or null when the pack is not installed. */
     facePool: (): Promise<unknown> => ipcRenderer.invoke('mods:facePool'),
+    /** A made-up man's 3D head at one of his ages (`dhm-0423`, 28): shape, colouring, traits. Null when the pack has none. */
+    head: (id: string, stage: number): Promise<{ shape: Uint8Array; picture: Uint8Array; info: unknown } | null> => ipcRenderer.invoke('mods:head', id, stage),
     skinTones: (): Promise<Record<string, number>> => ipcRenderer.invoke('mods:skinTones'),
     scene: (name: string): Promise<string | null> => ipcRenderer.invoke('mods:scene', name),
     logo: (logoId: string): Promise<string | null> => ipcRenderer.invoke('mods:logo', logoId),

@@ -1,6 +1,6 @@
 /** The face pool's rules: which stage a man shows, who may get which face, and what a broken index does. */
 import { describe, expect, it } from 'vitest'
-import { FACE_STAGES, faceStage, FreeFaces, isPoolFace, readFacePool, type PoolFace } from './facePool'
+import { FACE_STAGES, faceBase, faceMirrored, faceStage, FreeFaces, isPoolFace, nextShare, readFacePool, type PoolFace } from './facePool'
 
 const face = (n: number, tone: number, more: Partial<PoolFace> = {}): PoolFace => ({ id: `dhm-${String(n).padStart(4, '0')}`, tone, stages: [...FACE_STAGES], ...more })
 
@@ -19,6 +19,15 @@ describe('the index', () => {
       .toEqual([{ id: 'dhm-0001', tone: 0, stages: [20] }, { id: 'dhm-0002', tone: 3, hair: 'red', stages: [20, 36] }])
     for (const bad of [null, 1, 'x', {}, { faces: [] }]) expect(readFacePool(bad)).toEqual([])
     expect(isPoolFace('nhl-8478402')).toBe(false)
+  })
+})
+
+describe('sharing', () => {
+  it('writes each man who shares a face in his own way, every other one mirrored, and leaves a photo from a mod alone', () => {
+    expect(['dhm-0012', 'dhm-0012a', 'dhm-0012b', 'dhm-0012c'].map(faceMirrored)).toEqual([false, true, false, true])
+    expect(['dhm-0012', 'dhm-0012b', 'nhl-77a'].map(faceBase)).toEqual(['dhm-0012', 'dhm-0012', 'nhl-77a'])
+    expect(nextShare('dhm-0012', new Set(['dhm-0012', 'dhm-0012a']))).toBe('dhm-0012b')
+    expect(readFacePool({ faces: { 'dhm-0002a': { tone: 3, stages: [20] } } })).toEqual([])
   })
 })
 

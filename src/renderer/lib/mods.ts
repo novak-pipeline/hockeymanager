@@ -5,7 +5,7 @@
 import { diffSaveMods, readSaveMods, type ModManifest, type ModProblem, type ModStatus, type SaveModRef } from '@domain/modManifest'
 import { askChoice } from '../components/ChoiceDialog'
 import { t } from '../i18n'
-import { FACE_STAGES, faceStage, isPoolFace } from '@domain/facePool'
+import { FACE_STAGES, faceMirrored, faceStage, isPoolFace } from '@domain/facePool'
 
 export interface ModListEntry {
   id: string
@@ -132,6 +132,22 @@ export async function readFacePoolIndex(): Promise<unknown> {
   }
 }
 
+/** The picture the other way round (domain/facePool.ts faceMirrored); as it was where nothing can draw. */
+async function turned(url: string): Promise<string> {
+  try {
+    const im = new Image()
+    im.src = url
+    await im.decode()
+    const c = document.createElement('canvas'), x = c.getContext('2d')
+    c.width = im.naturalWidth; c.height = im.naturalHeight
+    if (!x) return url
+    x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0)
+    return c.toDataURL('image/png')
+  } catch {
+    return url
+  }
+}
+
 const portraits = new Map<string, Promise<Portrait | null>>()
 
 /** The face image with its shirt mask (null mask = show it as it is); null when he has no face. Cached per session. */
@@ -142,7 +158,11 @@ export function getPortrait(faceId: string, age?: number): Promise<Portrait | nu
   if (!p) {
     p = (async () => {
       const both = bridge()?.portrait
-      if (both) return both(faceId, age).catch(() => null)
+      if (both) {
+        const got = await both(faceId, age).catch(() => null)
+        // (he shares the face with somebody far away: his picture is mirrored before the sweater goes on, so the crest is not)
+        return got && faceMirrored(faceId) ? { ...got, url: await turned(got.url), mask: got.mask && (await turned(got.mask)) } : got
+      }
       const url = await getFace(faceId)
       if (!url) return null
       const mask = await Promise.resolve(bridge()?.faceMask?.(faceId)).catch(() => null)

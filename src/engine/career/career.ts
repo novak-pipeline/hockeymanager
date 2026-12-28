@@ -19,8 +19,8 @@ import { DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpell, playoffNightsIn } from
 import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
-import type { PoolFace } from '../../domain/facePool'
-import { isMadeUp, JUNIOR_RANK, settleFaces } from './faceDesk'
+import { headKey, isPoolFace, type PoolFace } from '../../domain/facePool'
+import { isMadeUp, JUNIOR_RANK, settleFaces, type FacePlace } from './faceDesk'
 import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { LeagueData } from '@data/generate'
@@ -1797,6 +1797,8 @@ export interface WatchedGame {
   playerBuilds?: Record<string, BodyBuild>
   /** Face-pack ids of players whose data holds no tone: a mod's skin-tones.json can still give them one (renderer/lib/skinTones.ts). */
   playerFaceIds?: Record<string, string>
+  /** The built-in face each made-up man has and his age (`dhm-0423@27`): his 3D head is made after his portrait. Additive. */
+  playerHeads?: Record<string, string>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
   playerHands?: Record<string, 'L' | 'R'>
   /** Height (cm) and weight (kg) of each player whose data holds both: the 3D view draws his build. Additive. */
@@ -9122,6 +9124,7 @@ export class Career {
     const skinTones: Record<string, number> = {}
     const sizes: Record<string, [number, number]> = {}
     const builds: Record<string, BodyBuild> = {}
+    const heads: Record<string, string> = {}
     for (const pid of men) {
       const p = this.data.players.get(pid as PlayerId)
       if (!p) continue
@@ -9130,6 +9133,7 @@ export class Career {
       if (p.heightCm !== undefined && p.weightKg !== undefined) sizes[pid] = [p.heightCm, p.weightKg]
       skinTones[pid] = resolveSkinTone(pid as PlayerId, p)
       builds[pid] = bodyBuild(p)
+      if (isPoolFace(p.faceId)) heads[pid] = headKey(p.faceId, p.age)
       if (p.jerseyNumber !== undefined) numbers[pid] = p.jerseyNumber
     }
     return {
@@ -9138,7 +9142,7 @@ export class Career {
       home: this.tapeTeam(homeTeamId), away: this.tapeTeam(awayTeamId),
       from: cut.from, to: cut.to, at: cut.at,
       homePlayerIds: men.filter((m) => home.has(m)),
-      names, numbers, hands, skinTones, sizes, builds,
+      names, numbers, hands, skinTones, sizes, builds, heads,
       letters: { ...this.lettersOf(homeTeamId as TeamId), ...this.lettersOf(awayTeamId as TeamId) },
       stream: cut.stream,
     }
@@ -18102,6 +18106,7 @@ export class Career {
     const playerSkinTones: Record<string, number> = {}
     const playerBuilds: Record<string, BodyBuild> = {}
     const playerFaceIds: Record<string, string> = {}
+    const playerHeads: Record<string, string> = {}
     const playerHands: Record<string, 'L' | 'R'> = {}
     const playerSizes: Record<string, [number, number]> = {}
     const playerNumbers: Record<string, number> = {}
@@ -18113,6 +18118,7 @@ export class Career {
       playerSkinTones[id as string] = resolveSkinTone(id, p)
       playerBuilds[id as string] = bodyBuild(p)
       if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
+      if (isPoolFace(p.faceId)) playerHeads[id as string] = headKey(p.faceId, p.age)
       if (p.jerseyNumber !== undefined) playerNumbers[id as string] = p.jerseyNumber
     }
     return {
@@ -18126,6 +18132,7 @@ export class Career {
       playerSkinTones,
       playerBuilds,
       playerFaceIds,
+      playerHeads,
       playerNumbers,
       playerLetters: { ...this.lettersOf(h.id), ...this.lettersOf(a.id) },
       homeRafters: {
@@ -55865,12 +55872,19 @@ ${owner}`, {
     this.facesSeen = seen
     this.realWorld ??= [...this.data.players.values()].some((p) => !isMadeUp(p))
     const clubs = new Map<string, number>()
+    const places = new Map<string, FacePlace>()
     const mine = this.userTeamId as string
     const myFarm = this.data.teams.get(this.userTeamId)?.affiliateId as string | undefined
     for (const t of this.data.teams.values()) {
       const id = t.id as string
       const at = id === mine ? 0 : t.tier === 'nhl' || t.tier === undefined ? 1000 : id === myFarm ? 2000 : t.tier === 'ahl' ? 3000 : JUNIOR_RANK
-      for (const pid of t.roster) clubs.set(pid as string, at)
+      const place: FacePlace = { club: id, level: at < 2000 ? 'nhl' : at < JUNIOR_RANK ? 'farm' : 'world', ...(at === 0 || at === 2000 ? { mine: true } : {}) }
+      for (const pid of t.roster) { clubs.set(pid as string, at); places.set(pid as string, place) }
+    }
+    const benches = new Map<string, FacePlace>()
+    for (const [teamId, ts] of this.teamStaffMap) {
+      const t = this.data.teams.get(asTeamId(teamId)), place: FacePlace = { club: teamId, level: t?.tier === 'ahl' ? 'farm' : t?.tier === 'world' ? 'world' : 'nhl', ...(teamId === mine || teamId === myFarm ? { mine: true } : {}) }
+      for (const m of [...Career.allStaff(ts), ts.owner]) if (m) benches.set(m.id, place)
     }
     const myStaff = new Set(this.myStaff().map((m) => m.id))
     const myOwner = this.teamStaffMap.get(mine)?.owner?.id
@@ -55879,15 +55893,32 @@ ${owner}`, {
     for (const l of this.recordsState.retiredLegends) if (l.hallOfFame || l.careerGames >= 400) kept.add(l.playerId)
     for (const t of this.data.teams.values()) for (const n of t.retiredNumbers ?? []) if (n.playerId) kept.add(n.playerId as string)
     for (const c of this.cardState?.cards ?? []) if (c.pid) kept.add(c.pid)
+    // (everybody has his birthday in the summer, before the draft and before the year turns)
+    const eighteen = this.year + 18 + (this.phase === 'offseason' ? 1 : 0)
     settleFaces({
       pool, staff, year: this.year, players: this.data.players as unknown as ReadonlyMap<string, Player>, realWorld: this.realWorld, staffFaces: this.staffFaces,
       ageOf: (p) => this.retiredAge(p),
       rank: (p) => {
         const at = clubs.get(p.id as string)
         const good = 100 - ratedOverall(p)
+        // a face is for life, so whoever may soon be on the draft board or in the league goes before the men of other leagues
+        if (at === JUNIOR_RANK && !p.nhlDrafted) {
+          const hope = 100 - ratedPotential(p)
+          return p.age <= 18 && hope <= 45 ? 2500 + hope : JUNIOR_RANK + hope
+        }
         if (at !== undefined && at < JUNIOR_RANK) return at + good
-        return p.nhlDrafted || at === undefined ? 4000 + good : JUNIOR_RANK + good
+        return p.nhlDrafted ? 2400 + good : 4000 + good
       },
+      placeOf: (p) => {
+        const draft = p.draftYear ?? (p.age <= 20 ? eighteen - p.age : undefined)
+        if (p.retiredYear !== undefined) return { level: 'gone' as const, ...(draft !== undefined ? { draft } : {}) }
+        const at = places.get(p.id as string) ?? { level: 'free' as const }
+        const best = p.age <= 23 ? Math.max(ratedOverall(p), ratedPotential(p)) : ratedOverall(p)
+        // (a man of 33 is gone before most newcomers arrive)
+        const reach = (at.level === 'nhl' ? 1 : Math.max(0, Math.min(1, (best - 45) / 20))) * (p.age >= 33 ? 0.5 : 1)
+        return { ...at, reach, ...(draft !== undefined ? { draft } : {}) }
+      },
+      staffPlaceOf: (m) => benches.get(m.id) ?? { level: 'free' as const, ...(myStaff.has(m.id) || m.id === myOwner ? { club: mine, mine: true } : {}) },
       staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
       remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
     })

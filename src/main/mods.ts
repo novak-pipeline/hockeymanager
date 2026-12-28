@@ -21,8 +21,8 @@ import {
   type CatalogMod, type ModSource,
 } from './modCatalog'
 import { SIZE_CAPS, imageInfo, resolveInside } from './modFiles'
-import { builtInFaceDirs, readFaceIndex } from './facesArt'
-import { faceStage } from '../domain/facePool'
+import { builtInFaceDirs, readFaceIndex, readHead } from './facesArt'
+import { faceBase, faceStage } from '../domain/facePool'
 import { prepareMod, type PrepareReport } from './modPackage'
 import { deleteEdited, listEdited, readDatabaseFile, readMarker, saveEdited, writeDatabaseFile, type EditedLeague } from './editedLeagues'
 import { asDataUrl, readMine, readPicked, readUniforms, saveMine } from './uniforms'
@@ -353,8 +353,10 @@ export interface FaceImages {
  * The first source that has this face, whole: the picture and the mask always come from the same pack. A pack with age
  * stages shows the one for his age (28 when nobody knows it); one plain `faces/<faceId>.png` is the same at any age.
  */
-export async function readPortrait(faceId: string, age?: number): Promise<FaceImages | null> {
-  assertFaceId(faceId)
+export async function readPortrait(asked: string, age?: number): Promise<FaceImages | null> {
+  assertFaceId(asked)
+  // (men who share a built-in face share its files; the screens turn the picture round for every other one)
+  const faceId = faceBase(asked)
   for (const src of allFaceSources()) {
     const face = src.faces.get(faceId)
     if (!face) continue
@@ -606,6 +608,12 @@ export function registerModIpc(ipcMain: IpcMain): void {
 
   /** The built-in portraits' index (faces.json) for the career to hand out, or null when the pack is not installed. */
   ipcMain.handle('mods:facePool', () => readFaceIndex())
+
+  /** A made-up man's 3D head at one of his ages. */
+  ipcMain.handle('mods:head', (_event, id: unknown, stage: unknown) => {
+    if (typeof id !== 'string' || typeof stage !== 'number') throw new Error('mods:head expects (id: string, stage: number)')
+    return readHead(id, stage)
+  })
 
   ipcMain.handle('mods:scene', (_event, name: unknown) => {
     if (typeof name !== 'string') throw new Error('mods:scene expects (name: string)')

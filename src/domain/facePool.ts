@@ -1,9 +1,10 @@
 /**
  * The built-in face pool: which generated portrait a fictional man gets, and which of its age stages he shows. Pure; no dice (a pick is a hash of the man's id), so faces never move a simulation.
  *
- * docs/FACES-AND-CRESTS.md, section 1.5. An identity (`dhm-0423`) is one fictional man drawn at several ages. One
- * living man holds an identity at a time, so no club, match or trade can show the same face twice; when the pool has
- * no face left that fits, the man simply has none and the screens draw what they drew before.
+ * docs/FACES-AND-CRESTS.md, section 1.5. An identity (`dhm-0423`) is one fictional man drawn at several ages. While the
+ * pool lasts one living man holds an identity at a time. When it has no face left that fits, a man shares one with somebody
+ * he is unlikely ever to meet (career/faceDesk.ts): he is written `dhm-0423a`, then `b`, `c`, so each has his own club and
+ * age, and every other one of them shows the picture mirrored. Nobody the game made up goes without.
  */
 import { isSkinTone } from './skinTone'
 
@@ -23,10 +24,26 @@ export interface PoolFace {
   stages: number[]
 }
 
-const POOL_ID = /^dhm-\d{4,5}$/
+const POOL_ID = /^dhm-\d{4,5}[a-z]?$/
 /** An identity of the built-in pool (as against a photo from a mod). */
 export function isPoolFace(faceId: string | undefined): faceId is string {
   return faceId !== undefined && POOL_ID.test(faceId)
+}
+
+/** The identity a face is a picture of: `dhm-0423b` -> `dhm-0423`. A mod's photo is its own. */
+export function faceBase(faceId: string): string {
+  return isPoolFace(faceId) ? faceId.replace(/[a-z]$/, '') : faceId
+}
+
+/** Whether this wearer shows the picture the other way round. */
+export function faceMirrored(faceId: string): boolean {
+  return isPoolFace(faceId) && /[acegikmoqsuwy]$/.test(faceId)
+}
+
+/** What the next man to share an identity is written as, given those who have it; undefined when all letters are gone. */
+export function nextShare(base: string, held: ReadonlySet<string>): string | undefined {
+  for (let i = 0; i < 26; i++) { const id = base + String.fromCharCode(97 + i); if (!held.has(id)) return id }
+  return undefined
 }
 
 /** faces.json -> the identities in it, in id order. Broken entries are dropped; anything else gives an empty pool. */
@@ -35,7 +52,7 @@ export function readFacePool(raw: unknown): PoolFace[] {
   if (!faces || typeof faces !== 'object' || Array.isArray(faces)) return []
   const out: PoolFace[] = []
   for (const [id, v] of Object.entries(faces)) {
-    if (!isPoolFace(id) || !v || typeof v !== 'object') continue
+    if (!isPoolFace(id) || faceBase(id) !== id || !v || typeof v !== 'object') continue
     const { tone, hair, stages } = v as Record<string, unknown>
     if (!isSkinTone(tone) || !Array.isArray(stages)) continue
     const ages = [...new Set(stages.filter((s): s is number => Number.isInteger(s) && s >= 18 && s <= 90))].sort((a, b) => a - b)
@@ -59,6 +76,11 @@ export function faceStage(stages: readonly number[], age: number): number | unde
 /** Drawn for his age: the identity has the very stage a full set would show him at. */
 function fitsAge(face: PoolFace, age: number): boolean {
   return face.stages.includes(faceStage(FACE_STAGES, age)!)
+}
+
+/** What the 3D view asks the pack for: the identity and the man's age. */
+export function headKey(faceId: string, age: number): string {
+  return `${faceBase(faceId)}@${faceStage(FACE_STAGES, age)}`
 }
 
 export function faceHash(text: string): number {
@@ -96,6 +118,14 @@ export class FreeFaces {
     if (list) list.push(face)
     else this.byTone.set(face.tone, [face])
     this.left++
+  }
+
+  /** Takes this very face off the list. */
+  take(face: PoolFace): void {
+    const list = this.byTone.get(face.tone), i = list?.indexOf(face) ?? -1
+    if (i < 0) return
+    list!.splice(i, 1)
+    this.left--
   }
 
   /** The face for this man, taken off the list; undefined when nothing fits. */
