@@ -8,7 +8,7 @@
     (peak normalised cross-correlation of their first 0.5 s < 0.95);
   * the manifest names only files that exist.
 
-Writes $SFX_LAB/export-r2/check.json; exits 1 on any failure. Run with python -I.
+Writes $SFX_LAB/export-r3/check.json; exits 1 on any failure. Run with python -I.
 """
 import json
 import os
@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 import audiolib as A  # noqa: E402
 
 LAB = os.environ.get('SFX_LAB', 'K:/sfx-lab').replace('\\', '/')
-OUT = os.path.join(LAB, os.environ.get('SFX_EXPORT', 'export-r2'))
+OUT = os.path.join(LAB, os.environ.get('SFX_EXPORT', 'export-r3'))
 TARGET = A.TARGET  # fallback when a manifest entry has no target of its own
 
 
