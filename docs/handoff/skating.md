@@ -526,5 +526,5 @@ Clip-through, all pairs added up (%): 503 1.07 to 1.05, 58 1.11 to 0.85, 207 0.9
 apart or somewhat bigger (601 p37, 602 p28: a foot lifted across in the turn to backwards; 604 p43: the end of a push). An old fault, still there, worth its own round.
 Twelve seeds added up, off to on: blade 119.6 to 118.5, elbow 87.1 to 82.9, hand 35.6 to 36.3, head 149.4 to 147.8, foot 7.2 to 7.2, knee 40.9 to 42.0.
 
-**NEXT STEP:** only the film, when the graphics card is free: server on 5202, then `film16.sh`: seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s) and a first stride after
+**NEXT STEP:** only the film, when the graphics card is free: server on 5202, then `film18.sh` (ready): seed 603 p3 1566.8 to 1569.4 (a man near, five slides in 2.5 s) and a first stride after
 the boards (seed 64 p20 241 or p27 2332.3), before beside now; watch at real speed and picture by picture, also choppy. Then node types once more, stop the server, report.
