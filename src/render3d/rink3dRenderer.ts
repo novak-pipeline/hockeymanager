@@ -1965,9 +1965,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const T = this.meetTimes(h, id)
       const w = meetShare(t - h.t, T.in, T.out)
       if (w <= 0) continue
-      // (on his way in he keeps his own stride, only shifted: drawn towards a fixed place he had his own way to it on top of the shift.
-      // Once they have met he is where they met, and let go from there)
-      const s = t < h.t ? T.off : this.meetOff(h, id, { x: tx, z: tz })
+      // (he keeps his own stride all the way, in and out, only shifted: held on the place itself he stood still for a moment
+      // and was thrown after the play, 30 to 16 to 25 ft/s on a brush the engine skated through)
+      const s = T.off
       // (two hits close together: whichever is nearer its contact has him, all of him at the contact itself)
       const k = w / (1.0001 - w)
       sum += k; none *= 1 - w
@@ -2015,7 +2015,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return (all[id] = {
       off,
       in: meetTime((d) => at(h.t - d), () => off, h.by === id ? MEET.pullFt : Infinity),
-      out: meetTime((d) => at(h.t + d), (p) => this.meetOff(h, id, p), Infinity),
+      out: meetTime((d) => at(h.t + d), () => off, MEET.outFt),
     })
   }
 
