@@ -30,14 +30,20 @@ describe('TURN: how fast a body turns', () => {
     const top = TURN.base + TURN.agility
     let prev: { t: number; period: number; f: Map<string, number> } | null = null
     let fastest = 0
+    let over = new Set<string>()
     for (const e of out.stream) {
+      // (a man who turns at the door and comes straight back over the boards starts afresh there)
+      if (e.type === 'lineChange') { over = new Set(e.onIce.map(String)); continue }
       if (e.type !== 'frame') { if (e.type === 'faceoff' || e.type === 'goal' || e.type === 'whistle') prev = null; continue }
       const f = new Map([...e.home, ...e.away].filter((b) => b.facing !== undefined).map((b) => [b.player as string, b.facing!]))
       if (prev && prev.period === e.period && e.t > prev.t && e.t - prev.t < 0.6) for (const [id, x] of f) {
         const was = prev.f.get(id)
+        const b = [...e.home, ...e.away].find((m) => (m.player as string) === id)!
+        if (over.has(id) && Math.abs(b.pos.y) > 0.9) continue
         if (was !== undefined) fastest = Math.max(fastest, Math.abs(wrap(x - was)) / (e.t - prev.t))
       }
       prev = { t: e.t, period: e.period, f }
+      over = new Set()
     }
     expect(fastest).toBeGreaterThan(1)
     // (facings are written to 0.01 rad)

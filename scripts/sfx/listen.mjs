@@ -1,7 +1,7 @@
 // The listening page: the game's moments, played by the game's own sound code into files, before and after.
 //
 //   npm run build:sfx -- --demo                     (scenes, render, page)
-//   node scripts/sfx/listen.mjs [--scenes] [--only quiet,homeGoal] [--before ce3fb139] [--before-set K:/sfx-lab/export] [--out <dir>]
+//   node scripts/sfx/listen.mjs [--scenes] [--only quiet,homeGoal] [--before 3db34c2e] [--before-set K:/sfx-lab/export-r2] [--out <dir>]
 //
 // Nothing is ever played: the sound code runs on an OfflineAudioContext in a hidden, muted window (listen.cjs).
 import { spawnSync, execFileSync } from 'node:child_process'
@@ -14,7 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url)), root = resolve(here, '../.
 const opt = (k, d) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d)
 const LAB = (process.env.SFX_LAB || 'K:/sfx-lab').replace(/\\/g, '/')
 const work = join(root, '.cache/sfx-demo'), OUT = resolve(opt('--out', join(root, 'build/next-level/sounds')))
-const only = opt('--only', 'all'), before = opt('--before', 'ce3fb139')
+const only = opt('--only', 'all'), before = opt('--before', '3db34c2e')
 const run = (cmd, argv, extra = {}) => {
   const r = spawnSync(cmd, argv, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, ...extra })
   process.stdout.write(`${r.stdout ?? ''}`)
@@ -58,7 +58,7 @@ function play(name, js, set, list) {
   run(require('electron'), [join(here, 'listen.cjs'), js, set, scenesFile, out, only], { env })
 }
 
-const set = join(LAB, process.env.SFX_EXPORT || 'export-r2')
+const set = join(LAB, process.env.SFX_EXPORT || 'export-r3')
 console.log('- now')
 play('new', await bundle('new', join(root, 'src/renderer/lib'), root, 'listenNew.ts'), set, [...jobs, ...onlyNew])
 if (before !== 'none') {
@@ -71,7 +71,7 @@ if (before !== 'none') {
     execFileSync('tar', ['-xf', 'tree.tar', '-C', `tree-${before}`], { cwd: work })
     rmSync(tar)
   }
-  play('old', await bundle('old', join(tree, 'src/renderer/lib'), tree, 'listenOld.ts'), opt('--before-set', join(LAB, 'export')), jobs)
+  play('old', await bundle('old', join(tree, 'src/renderer/lib'), tree, existsSync(join(tree, 'src/renderer/lib/crowdModel.ts')) ? 'listenNew.ts' : 'listenOld.ts'), opt('--before-set', join(LAB, before === 'ce3fb139' ? 'export' : 'export-r2')), jobs)
 }
 console.log('- page')
 run(process.env.PYTHON || 'python', ['-I', join(here, 'listen.py'), work, OUT])

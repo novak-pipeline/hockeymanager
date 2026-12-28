@@ -281,7 +281,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     installed game had none of it); `npm run dist` ends in scripts/release/check-package.mjs. A real package passed: 504 MB.
     MAX, 2026-12-23: "we need to focus on getting the game ready to ship in terms of quality first". Quality items before paperwork; do not ask about the song again until
     the release checklist (made 2026-12-06 per the file tag; fine if Max was on a paid Suno plan that day).
-    22, left: the Suno check above; source of each assets/scenes picture;
+    22, left: (Suno check done, Max 2026-12-27) source of each assets/scenes picture;
     the CC BY names on a credits page in the game. The Fab packs are fine to ship while yearly revenue is under $100k.
     24, found: the .exe still says Electron, because electron-builder cannot unpack its Windows tools without the right to make
     symbolic links (try rcedit in an afterPack hook); the game has no icon; assets/music holds only the title track. Never start
@@ -603,7 +603,16 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Faces: eight shown to Max, waits for the yes to the 2,000 portraits; hair and "always a face" being built
 - [ ] Phone: calls on the phone, short and lively (Max: trades unchanged, no extra complexity)
 - [ ] Club legend as adviser; Steam page pictures (due 31 Dec)
-- Next: slot shooting, smoother skating, expansion-club mode, sounds round two, playoff nights, ice time tiring players
+- [x] In the normal game since 2026-12-28 02:18 (859fcd4b, 7,585 tests): phone calls round two, slot shooting, a computer trade falls through when the buyer has filled the place, Steam page fixes. Slot shots still above the NHL (20 against 12).
+- Next: smoother skating (measuring), empty net (tuning), expansion-club mode, sounds round two, playoff nights, ice time tiring players
 
 - [ ] Small: leaving the home office while its programs are still being built logs "reading 'isReady'" (three's compileAsync polls a material that dispose() has thrown away; compileSeen in src/render3d/office/officeViewer.ts). Seen on a busy PC in 6e05df03 and c946c2fd; the game carries on. Poll the programs ourselves and stop when `gone`.
 - Frame rate, 27 Dec, old (6e05df03) and new (c946c2fd) turn about on a busy PC: 37.5 and 40.7 against 43.9 and 64.4. The Cup round costs nothing measurable; repeat on a quiet PC.
+- [ ] Max 2026-12-27: real players in a mod get the closest match in hair colour, hair length, beard, skin tone (done, skin-tones.json) and build, read from the mod's own pictures into a small list of plain words beside the mod; hand-correctable; never his photo or face shape. After the faces pack.
+- Max 2026-12-27: GitHub stays public for now. Hero art round two: like a Football Manager or NHL game cover, own look. Portraits (2,000): Max said "do the face generation"; first night started 2026-12-28 02:15 (8 h a night, about 41 h in all).
+
+- [ ] Max 2026-12-27, spoken trailer notes (docs/handoff/MAX-TRAILER-1227.md): trailer v2 (running); an empty net is shot at, not cycled round (running); arms through the boards while the starters wait at the bench; a replay camera that pulls out and jumps; card fronts as they used to be, pack opening as it is now, with the new faces; the captain's patchy beard.
+
+- [ ] Store covers round three (Max 2026-12-28: "i dont like the color palette of the art, they look too much like some ad not a game. and i dont like old manager guy as a figure head"): lit cinematic scenes, players as heroes, the game's own blue, ice and amber.
+- [ ] Sounds round two (merged 2026-12-28, in the normal game after a green full test run): crowd, goals, slap shot and boards from real arena recordings. Waits for Max's ears (build/next-level/sounds-2/listen.html); goal horn unchanged until Freesound 131930 arrives.
+- [ ] Arms through the boards at the bench (Max, trailer 0:29): job 6 has it.

@@ -170,11 +170,11 @@ export const FARM_TRIP_EVENTS: DecisionEvent[] = [
       {
         id: 'go',
         label: `Go. Watch the run in person.`,
-        effects: { roomRespect: 3 },
+        effects: { roomRespect: 3, roomMorale: -1 },
         outcome:
           `You spent the week in a half-full building watching nineteen-year-olds play the biggest games of their ` +
           `lives. You now have your own opinions about them, and the ones who ` +
-          `played well know you saw it.`,
+          `played well know you saw it. The big club had a week without you, and a few of them mentioned it.`,
       },
       {
         id: 'send-agm',
