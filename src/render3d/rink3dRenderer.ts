@@ -155,7 +155,8 @@ import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
 import { headStart, loadManFace, putFace, type ManFace } from './manFace'
-import { putLook } from './manHair'
+import { BEARD_CUTS, cutHair, hairCloth, putLook, type HairUniforms } from './manHair'
+import { coachHair } from './wholeCoach'
 import { hairOf } from './cup/heads'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
@@ -174,7 +175,7 @@ import { LONG_SHOT_FT, netPoint, shotWindowAt, type ShotMark } from './camera/sh
 import { Director, LINESMAN_EYES, REF_EYES, type DirectorPace, type DirectorShot } from './camera/director'
 import { refereeLens, roomForReferee, signalStop } from './camera/refereeRoom'
 import { BENCH_RIDE, BOX_DOOR, CROWD_POSE, seatedFor, seatedPush, seatedStand, signFacing, StandCamera } from './camera/directorCams'
-import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, BENCH_BOTTLES, benchCellys, seatHolds, stickLeans, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
+import { assignBench, benchAssistantSpot, benchCoachSpot, benchGoalieSpot, benchHash, benchLook, benchSpots, BENCH_BOTTLES, benchCellys, stickHand, withStick, benchVariety, benchWalkS, boxSpot, seatVariants, BENCH_CX, BENCH_FLOOR_Y, BENCH_STAND_Z, DEJECTEDS, type BenchAct, type BenchLook, type BenchMood, type BenchSpot } from './benchPeople'
 import { STICK_LEN_FT, propStickGeometry } from './stickMesh'
 import { deadWindowAt, whistleLook, deadWindowsOf, type DeadWindow } from './camera/stoppages'
 import { atOnce, netViewSteps, openingSteps, planSave, planTight, REPLAY_CAM, ReplayCamera, type ReplayMode } from './camera/replay'
@@ -215,7 +216,7 @@ import { softShadowParams } from './softShadow'
 import { QUALITY_LADDER, QUALITY_LAST, QUALITY_MODE_STEP, type QualityMode } from './qualityLadder'
 import { IceSpray, SPRAY } from './iceSpray'
 import { ARM_ROOM } from './armRoom'
-import { elbowSide, leanOver, leanStick, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
+import { elbowSide, leanOver, layStick, CARRIED, turnAtBoards, type BenchTurn, armsKey, BENCH_ARMS, hang, poseBenchArms, restArms } from './benchArms'
 import { applyMove, hold, manMood, moveAt, onTheWay, stepBump, type BenchMove, type Bump } from './benchMoves'
 import type { Rail } from './rail'
 import { idleAt, idleW, kneesPose, lookYaw, TAP_SPOT, tapLift, type IdleCue, type IdleKind, type IdleSense } from './idleLife'
@@ -665,6 +666,12 @@ const BENCH_SLOT0 = { home: 0, away: 18 } as const
 /** The coach's suit (no number): charcoal, a hair-dark "helmet", skin "gloves". */
 /** Coaches' hair (the helmet shell pulled in to a hair line, athlete.ts suitUp). */
 const COACH_HAIR = [0x2b2119, 0x4a3a2c, 0x8f8a84, 0x1a1715, 0x5e4630] as const
+/** ...how it is cut, and what is on their chins. */
+const COACH_CUTS = ['short', 'medium', 'short', 'buzz', 'short'] as const, COACH_BEARDS = ['stubble', 'none', 'none', 'short', 'none'] as const
+/** A coach who stands taller than this share of the picture (manShare) has his hair drawn in layers. */
+const COACH_HAIR_SHARE = 0.2
+/** Their hands are so much darker than their tone, as the head they have is painted: they were as pale as paper beside it. */
+const COACH_HANDS = new THREE.Color(0.62, 0.46, 0.42)
 /** Coaches' jackets: charcoal, navy, black, dark grey. */
 const SUIT_JACKETS = [0x24272e, 0x1b2233, 0x141518, 0x34363c] as const
 const SUIT_TIES = [0x7a1f2b, 0x9a8a6a, 0x2f4f7f, 0x5a1a1a] as const
@@ -3395,7 +3402,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
-      if (newHead) bareHands(rig, true)
+      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex) => on(c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead, slot) }
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
@@ -3411,6 +3418,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.bench = { home: side('home'), away: side('away') }
     this.buildBenchProps()
+  }
+
+  /** Coaches' hair in layers, and the smooth shell under it that stands in from afar. */
+  private readonly coachHairs = new Map<AthleteRig, { hair: THREE.SkinnedMesh; shell: THREE.Material }>()
+  private combCoach(rig: AthleteRig, body: Parameters<typeof coachHair>[0], slot: number): void {
+    const cloth = hairCloth(), u = cloth.userData as unknown as HairUniforms, hair = new THREE.SkinnedMesh(coachHair(body), cloth), n = slot % COACH_HAIR.length
+    u.uHair.value.setHex(COACH_HAIR[n]!)
+    u.uBeard.value.set(...BEARD_CUTS[COACH_BEARDS[n]!])
+    cutHair(u, COACH_CUTS[n]!)
+    hair.name = 'coach-hair'; hair.castShadow = false; hair.receiveShadow = true; hair.frustumCulled = false
+    // (nobody measures him point by point: he is never culled)
+    hair.boundingSphere = rig.mesh.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(0, 3, 0), 8)
+    hair.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+    rig.mesh.add(hair)
+    this.coachHairs.set(rig, { hair, shell: (rig.mesh.material as THREE.Material[])[2]! })
   }
 
   /** Every bench figure (both teams). */
@@ -3517,7 +3539,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const stick = look.stick === 'held' ? 1 : 1e-4
     r.bones.stick.scale.setScalar(stick)
     r.bones.stick_blade.scale.setScalar(stick)
-    r.bones.stick.userData['stands'] = false
+    r.bones.stick.userData['by'] = look.stick === 'held' ? look.hand ?? 'R' : null
     r.apply(x, z, heading, r.goalie ? goaliePose(0) : skaterPose(0, 0, 0), { mode: 'carry' }, overlay, null)
     r.root.position.y = spot.y + look.dy
     r.root.updateMatrixWorld(true)
@@ -3543,7 +3565,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       poseBenchArms(r, arms, atBoards ? { at: new THREE.Vector3(x, BOARD_H + 0.12, RINK_HALF_W + 0.42).applyMatrix4(inv), across: new THREE.Vector3(0, 0, -1).transformDirection(inv) } : null)
     }
     // (a coach's bare hands: fists when he cheers, a finger at the play)
-    if (this.benchCivilians.has(r)) { const h = arms?.to && (arms.w ?? 0) > 0.4 ? 'point' : arms?.fists ? 'fist' : 'open'; fingers(r, h, h === 'point' ? 'open' : h) }
+    if (this.benchCivilians.has(r)) { const h = arms?.to && (arms.w ?? 0) > 0.4 ? 'point' : arms?.fists ? 'fist' : look.arms?.L === BENCH_ARMS.folded.L ? 'soft' : 'open'; fingers(r, h, h === 'point' ? 'open' : h) }
     // a glove out over the boards for the line going past: a real arm reach to a point over the ice
     if (look.reach) r.reachHand(look.reach.hand, this.benchV.set(x + look.reach.dx, look.reach.y, RINK_HALF_W - look.reach.over))
     // a drink: the free hand from his lap up to his mouth, the bottle in it (placeSips draws it)
@@ -3559,17 +3581,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       r.place('R', f.sip)
       f.bottle = { base: held().clone().addScaledVector(d.out, 0.3 * f.sip), up: d.out.clone().negate().lerp(this.benchUp3, 1 - f.sip).normalize() }
     } else delete f.bottle
-    // (put down, not gone: it leans on the boards in front of him)
-    if (look.stick !== 'held' && spot.pose === 'seated' && z > 0 && !r.goalie && !f.walk && f.id) {
+    // (put down, not gone: it lies behind the boards)
+    if (look.stick !== 'held' && spot.pose === 'standing' && atBoards && !r.goalie && f.id) {
       for (const b of [r.bones.stick, r.bones.stick_blade]) b.scale.setScalar(1)
-      r.bones.stick.userData['stands'] = true
-      leanStick(r, stickLeans(spot.x < 0 ? 'home' : 'away', spot.x, f.id), BENCH_FLOOR_Y, BENCH_STAND_Z - 0.12)
+      layStick(r, spot.x, BENCH_FLOOR_Y, BENCH_STAND_Z - 0.5, benchHash(f.id) < 0.5 ? 1 : -1)
     }
     if (f.move) {
       const rail = { at: new THREE.Vector3(x, BOARD_H + 0.12, RINK_HALF_W + 0.42), across: new THREE.Vector3(0, 0, -1) }
       applyMove(r, f.move, absT, rail, () => this.benchPlans-- > 0)
       r.lean(railIn(r, rail))
     }
+    // (its blade was never put on its shaft here, only for the men on the ice: it hung a hand's breadth over it)
+    if (r.stick && r.bones.stick.scale.x > 0.5) r.syncStick(null, 0)
     // (the drawn man's elbows go to the side ours do: left to himself he had one now over, now under)
     for (const h of ['L', 'R'] as const) r.elbowTo(h, atBoards && !r.goalie ? elbowSide(r, h) : null, f.move ? onTheWay(f.move, absT) : 0)
     r.root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false })
@@ -3801,7 +3824,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const variants = seatVariants(seated.map((f) => ({ x: f.spot!.x, id: f.id! })))
       // each man his own celebration / dejected look, never his neighbour's (owner reel 2026-11)
       const men = b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0 && f.id).map((f) => ({ x: f.spot!.x, id: f.id! }))
-      const cellys = teamMood === 'celebrate' ? benchCellys(b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0 && f.id).map((f) => ({ x: f.spot!.x, id: f.id!, at: f.spot!.pose === 'standing', stick: f.spot!.pose === 'seated' && seatHolds(variants.get(f.id!) ?? 0, f.id!) }))) : null
+      const cellys = teamMood === 'celebrate' ? benchCellys(b.skaters.filter((f) => f.shown && f.spot && f.spot.z > 0 && f.id).map((f) => ({ x: f.spot!.x, id: f.id!, at: f.spot!.pose === 'standing' }))) : null
       const dejected = teamMood === 'slump' ? benchVariety(men, DEJECTEDS, '#down') : null
       // the scorer's team coming off past the bench: the men there put a fist out over the boards
       const passing = teamMood === 'celebrate' ? this.benchPassers(team) : []
@@ -3809,7 +3832,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (nobody of theirs in the picture: nothing to work out)
       const idles: Map<string, BenchIdle> | null = this.benchLife && [...b.skaters, b.goalie].some((f) => f?.shown && f.rig.visible)
         ? benchIdles([...b.skaters, b.goalie].filter((f): f is BenchFig => !!f && f.shown && !!f.spot && f.spot.z > 0 && !f.walk && !!f.id)
-          .map((f) => ({ x: f.pos.x, id: f.id!, free: f.spot!.pose === 'seated' && !f.rig.goalie && f.look?.stick === 'rest' })), absT)
+          .map((f) => ({ x: f.pos.x, id: f.id!, free: f.spot!.pose === 'seated' && !f.rig.goalie && f.look?.hand === 'L' })), absT)
         : null
       const standAt = b.skaters.filter((f) => f.shown && f.spot && f.spot.pose === 'standing' && f.spot.z > 0).map((f) => f.pos.x)
       for (const f of [...b.skaters, b.goalie, b.coach, ...b.assistants]) {
@@ -3855,7 +3878,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const reaches = !walking && mood === 'celebrate' && f.spot.z > 0 && (f.spot.pose === 'standing' || (f.spot.pose === 'seated' && !standAt.some((q) => Math.abs(q - f.pos.x) < SEAT_BUMP_CLEAR_FT)))
         const nearest = passing.reduce((q, w) => (Math.abs(w - f.pos.x) < Math.abs(q) ? w - f.pos.x : q), 99)
         f.bump = reaches ? stepBump(f.bump, Math.abs(nearest) < BUMP_REACH_FT ? nearest : null, absT, dt) : undefined
-        const look: BenchLook = serving ? serving.look : walking
+        const has = f.rig.goalie || f.spot.pose === 'coach' || f.spot.z < 0 || (f.spot.pose === 'standing' && !walking) ? null : stickHand(variants.get(f.id) ?? 0, f.id)
+        const bare: BenchLook = serving ? serving.look : walking
           ? { clip: 'bench_standup', at: 1.33, dy: 0, lean: 0.12, yaw: 0, headYaw: 0, headPitch: 0.05, stick: 'none', standing: true, arms: { L: hang(Math.sin((x + z) * 1.9)), R: hang(-Math.sin((x + z) * 1.9)) } }
           : benchLook(f.spot.pose, variants.get(f.id) ?? 0, f.spot.z < 0 ? (mood === 'slump' ? 'slump' : 'calm') : mood, f.id, lookYaw, act ? absT - act.t0 : f.spot.pose === 'coach' && mood === 'calm' ? absT : moodT, act?.kind ?? null, {
             ...(cellys?.has(f.id) ? { celly: cellys.get(f.id)! } : {}),
@@ -3863,9 +3887,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             bump: f.bump !== undefined,
             bumpDx: f.bump?.dx ?? 0,
           })
+        // (he has his stick with him wherever he goes: it was gone from the moment he got up)
+        const look = !has || serving ? bare : walking ? { ...bare, stick: 'held' as const, hand: has, arms: { ...bare.arms!, [has]: CARRIED, up: has } } : withStick(bare, has)
         // on his feet at a seat: a stride out from the bench (not inside it); reaching over the boards: up at them
         if (look.standing && !walking && f.spot.pose === 'seated' && f.spot.z > 0) z = look.reach ? BENCH_STAND_Z : f.spot.z - 1.0
-        if (look.reach && f.bump) look.reach.hand = f.bump.hand
+        if (look.reach && f.bump && !has) look.reach.hand = f.bump.hand
         // (whatever he does next he goes over to from how he was drawn last: benchMoves.ts)
         const doing = serving ? 'box' : walking ? 'walk' : `${act?.kind ?? mood}|${look.reach ? look.reach.hand : cellys?.get(f.id) ?? dejected?.get(f.id) ?? ''}`
         if (doing !== f.doing) {
@@ -3908,6 +3934,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       }
     }
     this.placeSips()
+    for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
   }
 
   /** How many arms may still look for their way over in this picture (benchMoves.ts). */

@@ -128,10 +128,15 @@ behind the turn (.21 ft, but short men folded up: 1.1 ft).
 
 Cost (node): looking for a way about 4 ms an arm, two arms in a picture at most for both benches; .03 ms a picture after that.
 Seen in stills on 2026-12-28 (light show, calm, a goal), and put right there:
-- a seated man's stick hung in the air until his glove got to it. Now each seated man has one stick, his own: in his right glove all the way
-  (`carry`, benchMoves.ts), or let go to lean on the boards when he needs both hands, and taken back after. The drawn copies (`restSticks`) are gone.
+- sticks parked in front of seated men had their blades in men's faces. Now nobody at a seat lets go of his stick: he has it in his right glove or
+  only in his left (`stickHand`), stood on the floor between his feet with the blade beside his shoulder, up in the air for a goal, or upright by
+  his shoulder while he reaches over the boards (`withStick`, `KEPT`). On its way between two of those it goes with the glove (`carry`), and turns
+  in it a little toward the short way: led by the glove alone it swung through the man beside him.
+- the men who lean on the boards have theirs laid down behind them, all of it below the top (`layStick`); a man who walks to the door carries his.
+- the blade hung over its shaft: `syncStick` seats it, and was only called for the men on the ice.
+- coaches: hair in layers (`coachHair`), hands in the tone of the painted head, folded arms with one hand on the forearm and one behind it.
 - a seated man banged his fists on the back of the man in front. Now fists on the boards are for the men who stand there, a stick up is for the
-  men who hold one (`benchCellys`).
+  men in their seats (`benchCellys`).
 - a glove lay in a water bottle: the bottles stand at the ends of the bench now (`BENCH_BOTTLES`).
 
-Still in one picture: coaches, the backup goalie, a stick when a man gets up to walk to the door.
+Still in one picture: coaches, the backup goalie.

@@ -57,12 +57,18 @@ const REACH = [0.86, 1.05] as const
 const mixV = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
 const both = (a: BenchArm, b = a): BenchArms => ({ L: a, R: b })
 
+/** His stick carried upright beside him, the forearm out level. */
+export const CARRIED: BenchArm = { u: [0.34, -0.93, 0.02], f: [0.06, 0.12, 0.98], turn: 0 }
+/** The same by a man who reaches over the boards with his other glove: the fist up by his shoulder, all of the stick on his side of them. */
+export const KEPT: BenchArm = { u: [0.55, -0.8, -0.25], f: [0.1, 0.52, 0.85], turn: 28 }
+/** A glove round the stick stood on the floor, on his feet. */
+export const ON_STICK: BenchArm = { shaft: 3.65, pole: [1, -0.5, -0.4] }
 /** An arm that hangs, an elbow in it; `swing` ahead (+) or behind as he walks. */
 export const hang = (swing = 0): BenchArm => ({ u: [0.24, -0.96, 0.02 + 0.32 * swing], f: [0.1, -0.93, 0.32 + 0.4 * swing], turn: -12 })
 /** The forearm up across his belly, the glove in a fist. */
 const low: BenchArm = { u: [0.3, -0.92, -0.1], f: [-0.12, -0.05, 0.98], turn: 10, board: { out: 0.12, up: 0, ahead: 0 } }
 /** Up in the air: `k` 0 = elbow bent, the fist by the helmet's height, 1 = all the way up, all but straight. */
-export const raised = (k: number, wide = 0): BenchArm => ({ u: mixV([0.62 + wide, 0.42, 0.62], [0.36 + wide, 0.92, 0.12], k), f: mixV([-0.02, 0.98, 0.18], [0.14 + wide * 0.6, 0.97, 0.1], k), turn: 22 })
+export const raised = (k: number, wide = 0): BenchArm => ({ u: mixV([0.62 + wide, 0.42, 0.62], [0.36 + wide, 0.92, 0.12], k), f: mixV([-0.02, 0.98, 0.18], [0.14 + wide * 0.6, 0.97, 0.1], k), turn: 40 })
 /** A fist driven up from the ribs to over his shoulder: the wrist stays straight behind it. */
 export const pump = (k: number): BenchArm => ({ u: mixV([0.42, -0.86, 0.12], [0.44, 0.34, 0.82], k), f: mixV([-0.06, 0.66, 0.74], [0.02, 0.99, 0.08], k), turn: 45 })
 /** Banging the top of the boards with a fist. */
@@ -74,11 +80,11 @@ export const BENCH_ARMS = {
   /** Leaning on his knees, the gloves loose between them. */
   knees: both({ at: [0.2, 2.18, 1.52], pole: [1, -0.1, -0.3], turn: -30 }, { at: [0.16, 2.3, 1.44], pole: [1, -0.1, -0.3], turn: -36 }),
   /** The stick stood on its butt between his feet, one glove over the other. */
-  stick: both({ shaft: 2.5, pole: [1, -0.5, -0.4] }, { shaft: 3.05, pole: [1, -0.5, -0.4] }),
+  stick: both({ shaft: 2.9, pole: [1, -0.5, -0.4] }, { shaft: 3.45, pole: [1, -0.5, -0.4] }),
   /** Forearms on the boards. */
   boards: both({ board: true, pole: [1, -0.2, -0.3], turn: -62 }, { board: true, pole: [1, -0.2, -0.3], turn: -70 }),
-  /** Folded across his chest: one glove at the other arm's elbow, the other tucked under. */
-  folded: { L: { u: [-0.18, -0.9, 0.42], f: [-0.93, 0.24, 0.28], turn: -10, bend: 28 }, R: { u: [-0.13, -0.94, 0.32], f: [-0.95, 0.15, 0.27], turn: -10, bend: 14 } },
+  /** Folded across his chest: one hand on the other forearm, the other tucked behind it. */
+  folded: { L: { u: [0.3, -0.9, 0.4], f: [-0.9, 0.5, 0.02], turn: 20, bend: 14 }, R: { u: [0.24, -0.78, 0.58], f: [-0.9, 0.22, 0.24], turn: -10, bend: 14 } },
   /** Hands in the pockets of his trousers. */
   pockets: both({ u: [0.42, -0.86, -0.3], f: [-0.2, -0.92, 0.36], turn: 0 }),
   /** Hands on his hips. */
@@ -90,7 +96,7 @@ export const BENCH_ARMS = {
 /** Four ways to be on your feet for a goal. `a`, `b`: two beats of his own, -1..1. */
 export const cheer = {
   armsUp: (a: number, b: number): BenchArms => ({ L: raised(0.72 + 0.28 * a, 0.04), R: raised(0.7 + 0.3 * b) }),
-  stickUp: (a: number): BenchArms => ({ L: low, R: { u: mixV([0.42, 0.3, 0.86], [0.36, 0.62, 0.7], 0.5 + 0.5 * a), f: mixV([0.06, 0.84, 0.54], [0.06, 0.9, 0.44], 0.5 + 0.5 * a), turn: 0 }, up: 'R' }),
+  stickUp: (a: number): BenchArms => ({ L: low, R: { u: mixV([0.42, 0.3, 0.86], [0.36, 0.62, 0.7], 0.5 + 0.5 * a), f: mixV([0.06, 0.84, 0.54], [0.06, 0.9, 0.44], 0.5 + 0.5 * a), turn: 42 }, up: 'R' }),
   fistPump: (a: number): BenchArms => ({ L: low, R: pump(0.5 + 0.5 * a), fists: true }),
   glass: (a: number): BenchArms => ({ L: bang(0.5 + 0.5 * a), R: bang(0.5 - 0.5 * a) }),
 } as const
@@ -98,19 +104,23 @@ export const cheer = {
 export const POINTS: BenchArm = { u: [0.2, -0.1, 0.97], f: [0.02, 0.06, 1], turn: -35 }
 
 /** What tells two poses of the arms apart (the bench is posed again only when something has changed). */
-export const armsKey = (p: BenchArms): string => [p.L, p.R].map((a) => [...(a.u ?? a.at ?? []), ...(a.f ?? [])].map((x) => x.toFixed(2)).join()).join('/') + (p.to ? `>${(p.w ?? 0).toFixed(2)}` : '')
+export const armsKey = (p: BenchArms): string => [p.L, p.R].map((a) => [...(a.u ?? a.at ?? []), ...(a.f ?? [])].map((x) => x.toFixed(2)).join()).join('/') + (p.up ?? '') + (p.to ? `>${(p.w ?? 0).toFixed(2)}` : '')
 /** What a man's arms do when nothing says so. */
-export function restArms(look: { clip: string; at: number; lean: number; standing: boolean; stick: string }): BenchArms | null {
+export function restArms(look: { clip: string; at: number; lean: number; standing: boolean; stick: string; hand?: 'L' | 'R' }): BenchArms | null {
   if (look.clip !== 'bench_standup') return null
   // (his gloves slide up the shaft as he gets up)
-  if (look.stick === 'held') { const up = 1.15 * Math.min(1, look.at / 1.33); return up < 0.01 ? BENCH_ARMS.stick : { L: { ...BENCH_ARMS.stick.L, shaft: 2.5 + up }, R: { ...BENCH_ARMS.stick.R, shaft: 3.05 + up } } }
-  if (look.standing) return BENCH_ARMS.hang
-  return look.lean > 0.28 ? BENCH_ARMS.knees : BENCH_ARMS.thighs
+  const up = 0.8 * Math.min(1, look.at / 1.33), loose = look.standing ? BENCH_ARMS.hang : look.lean > 0.28 ? BENCH_ARMS.knees : BENCH_ARMS.thighs
+  if (look.stick !== 'held') return loose
+  // (in the left one alone: the other rests)
+  if (look.hand === 'L') return { L: { ...BENCH_ARMS.stick.L, shaft: 2.95 + up }, R: loose.R }
+  return up < 0.01 ? BENCH_ARMS.stick : { L: { ...BENCH_ARMS.stick.L, shaft: 2.9 + up }, R: { ...BENCH_ARMS.stick.R, shaft: 3.45 + up } }
 }
 
 const V = (): THREE.Vector3 => new THREE.Vector3(), Q = (): THREE.Quaternion => new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
-/** The stick stood on the floor: its butt (out to his right a little, ahead) and which way it goes up. */
-const STOOD = { butt: [-0.12, 0.04, 1.62] as V3, up: new THREE.Vector3(-0.12, 0.97, 0.2).normalize() }
+/** The stick stood on the floor between his feet: its butt and which way it goes up, so that its blade is out beside his shoulder and not before his face (his right one; the other way for a man who has it in his left alone). */
+const STOOD = { butt: [0.24, 0.04, 1.5] as V3, up: new THREE.Vector3(-0.22, 0.97, 0.08).normalize() }
+/** As far ahead of his shoulders as leaves his elbows bent, however he sits or stands. */
+const stood = (p: BenchArms, shoulders: number): { butt: THREE.Vector3; up: THREE.Vector3 } => { const s = p.L.shaft !== undefined && p.R.shaft === undefined ? -1 : 1, m = new THREE.Vector3(s, 1, 1); return { butt: new THREE.Vector3(...STOOD.butt).multiply(m).setZ(Math.max(1, Math.min(2.25, shoulders + 1))), up: STOOD.up.clone().multiply(m) } }
 
 /** Puts both arms (and the stick, if he has it) where the look says. `boards`: the top of the boards in the root's frame: a point on it, and the way across it. */
 export function poseBenchArms(rig: AthleteRig, p: BenchArms, boards: Rail | null): void {
@@ -163,7 +173,7 @@ function elbowUp(b: Rail, S: THREE.Vector3, at: THREE.Vector3, pole: THREE.Vecto
 function one(rig: AthleteRig, p: BenchArms, w: number, boards: Rail | null): void {
   const B = rig.bones
   rig.root.updateMatrixWorld(true)
-  const inv = rig.root.matrixWorld.clone().invert()
+  const inv = rig.root.matrixWorld.clone().invert(), stands = stood(p, (['L', 'R'] as const).reduce((z, h) => z + V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv).z / 2, 0))
   for (const h of ['L', 'R'] as const) {
     const s = h === 'L' ? 1 : -1, a = p[h], v = (x: V3): THREE.Vector3 => new THREE.Vector3(x[0] * s, x[1], x[2])
     const S = V().setFromMatrixPosition(B[`upperarm_${h}`].matrixWorld).applyMatrix4(inv), la = rig.dims.upperArm, lb = rig.dims.forearm
@@ -243,7 +253,7 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: Rail | null): voi
       const own = S.clone().addScaledVector(v(a.u).normalize(), la).addScaledVector(v(a.f).normalize(), lb), to = behind(own.clone())
       if (to.distanceTo(own) > 1e-4) { at = to; arm = { ...a, pole: v([HANGS[0], HANGS[1], 0]).addScaledVector(boards.across, -HANGS[2]).multiply(new THREE.Vector3(s, 1, 1)).toArray() as unknown as V3 }; rig.place(h, w) }
     }
-    const grip = a.shaft !== undefined ? v([0, 0, 0]).set(...STOOD.butt).addScaledVector(STOOD.up, (a.shaft - STOOD.butt[1]) / STOOD.up.y) : null
+    const grip = a.shaft !== undefined ? stands.butt.clone().addScaledVector(stands.up, (a.shaft - stands.butt.y) / stands.up.y) : null
     if (grip) at = grip.clone()
     const E = V(), W = V()
     // (a hand on a shaft: the wrist is a palm's length short of it, whichever way the forearm comes)
@@ -262,11 +272,14 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: Rail | null): voi
       }
       if (grip && at) {
         const lies = rig.gripAxis[h]?.clone().applyQuaternion(hand)
-        if (lies) hand.premultiply(Q().setFromUnitVectors(lies.normalize(), lies.dot(STOOD.up) < 0 ? STOOD.up.clone().negate() : STOOD.up))
+        if (lies) hand.premultiply(Q().setFromUnitVectors(lies.normalize(), lies.dot(stands.up) < 0 ? stands.up.clone().negate() : stands.up))
         at.copy(grip).sub(rig.gripPalm[h].clone().applyQuaternion(hand))
       }
     }
-    setIn(rig, B[`upperarm_${h}`], qu, w); setIn(rig, B[`forearm_${h}`], qf, w); setIn(rig, B[`hand_${h}`], hand, w)
+    // (half way between two poses the wrist is half way between its two bends: turned by itself beside the forearm, the hand was bent 29 degrees aside there)
+    const was = B[`hand_${h}`].quaternion.clone()
+    setIn(rig, B[`upperarm_${h}`], qu, w); setIn(rig, B[`forearm_${h}`], qf, w)
+    if (w < 1) { B[`hand_${h}`].quaternion.copy(was).slerp(qf.clone().invert().multiply(hand), w); B[`hand_${h}`].updateMatrixWorld(true) } else setIn(rig, B[`hand_${h}`], hand, w)
   }
   if (B.stick.scale.x < 0.5) return
   const L = rig.dims.stickLen
@@ -278,15 +291,16 @@ function one(rig: AthleteRig, p: BenchArms, w: number, boards: Rail | null): voi
     const tip = lies.angleTo(Y.clone().negate()), up = Q().slerp(Q().setFromUnitVectors(lies, Y.clone().negate()), Math.min(1, 0.4 / Math.max(tip, 1e-3)))
     lies.applyQuaternion(up)
     lay(rig, palm.addScaledVector(lies, -(L * 0.76)), lies)
-  } else lay(rig, new THREE.Vector3(...STOOD.butt).addScaledVector(STOOD.up, L), STOOD.up.clone().negate())
+  } else lay(rig, stands.butt.addScaledVector(stands.up, L), stands.up.clone().negate())
 }
-/** His stick stood by itself: its knob on the bench floor at `x`, its shaft against the shelf behind the boards, the blade up (all in the rink). */
-export function leanStick(rig: AthleteRig, x: number, floor: number, z: number): void {
-  const up = new THREE.Vector3(0.04, 1, -0.19).normalize(), knob = up.clone().negate(), inv = rig.root.matrixWorld.clone().invert()
-  lay(rig, new THREE.Vector3(x, floor + 0.04, z).addScaledVector(up, rig.dims.stickLen).applyMatrix4(inv), knob.transformDirection(inv))
+/** The stick of a man who leans on the boards: laid down along them, all of it below their top, behind the shelf (all in the rink). `way` +1 or -1: which way along them its blade is. */
+export function layStick(rig: AthleteRig, x: number, floor: number, z: number, way: number): void {
+  const L = rig.dims.stickLen, up = new THREE.Vector3(way, (2.5 - floor) / L, 0), inv = rig.root.matrixWorld.clone().invert()
+  up.x = way * Math.sqrt(1 - up.y ** 2)
+  lay(rig, new THREE.Vector3(x - (up.x * L) / 2, floor + 0.04, z).addScaledVector(up, L).applyMatrix4(inv), up.negate().transformDirection(inv))
 }
 /** The stick with its heel there and its knob that way from it. */
-export function lay(rig: AthleteRig, heel: THREE.Vector3, knob: THREE.Vector3): void {
+function lay(rig: AthleteRig, heel: THREE.Vector3, knob: THREE.Vector3): void {
   const B = rig.bones, q = rig.stickFrame({ x: knob.x, y: knob.y, z: knob.z }, { x: 0.3, y: 0, z: 0.95 })
   for (const b of [B.stick, B.stick_blade]) { b.quaternion.copy(q); b.position.copy(heel); b.updateMatrixWorld(true) }
 }

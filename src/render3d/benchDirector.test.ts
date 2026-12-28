@@ -160,10 +160,10 @@ describe('shot coverage (live broadcast camera)', () => {
 })
 
 describe('what the men on the bench can reach', () => {
-  it('a fist on the boards only from the boards, a stick up only with a stick in his hands, and never two alike side by side', () => {
+  it('a fist on the boards only from the boards, a stick up only from a seat, and never two alike side by side', () => {
     for (const team of ['home', 'away'] as const) for (let k = 0; k < 60; k++) {
-      const men = benchSpots(team).slice(0, 13).map((s, i) => ({ x: s.x, id: `${k}-${i}`, at: s.pose === 'standing', stick: s.pose === 'seated' && (i * 7 + k) % 5 < 3 })), out = benchCellys(men), row = [...men].sort((a, b) => a.x - b.x)
-      for (const m of men) { if (!m.at) expect(out.get(m.id)).not.toBe('glass'); if (!m.stick) expect(out.get(m.id)).not.toBe('stickUp') }
+      const men = benchSpots(team).slice(0, 13).map((s, i) => ({ x: s.x, id: `${k}-${i}`, at: s.pose === 'standing' })), out = benchCellys(men), row = [...men].sort((a, b) => a.x - b.x)
+      for (const m of men) expect(out.get(m.id)).not.toBe(m.at ? 'stickUp' : 'glass')
       for (let i = 1; i < row.length; i++) expect(out.get(row[i]!.id), `${k} ${i}`).not.toBe(out.get(row[i - 1]!.id))
     }
   })

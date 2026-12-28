@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
+import { hairGeometry, type HairSkin } from './manHair'
 import { ease, join, pick } from './wholeGoalie'
 
 /** Hair: how far it stands off his skull at its edge and on the crown (ft), and how far below the crown its edge runs (ft: forehead, over the ear, nape). */
@@ -115,4 +116,27 @@ export function wholeCoach(man: AthleteTemplate, suit: AthleteTemplate): Athlete
     uvLocal: t.uv, uvOwn: new THREE.BufferAttribute(t.uvOwn, 2),
     follow: { ...man.follow!, loose: true }, roles: t.roles, groups: t.groups, triangles: t.position.length / 9,
   }
+}
+
+const layers = new WeakMap<AthleteTemplate, THREE.BufferGeometry>()
+/** Hair in layers for him (manHair.ts), over the scalp of the head he has: the smooth shell above reads as a painted cap from close. */
+export function coachHair(coach: AthleteTemplate): THREE.BufferGeometry {
+  let g = layers.get(coach)
+  if (g) return g
+  const run = coach.groups!.find((q) => q.group === 'helmet')!, P = coach.position, N = coach.normal, J = coach.skinIndex, W = coach.skinWeight, at = new Map<string, number>(), from: number[] = [], tris: number[] = []
+  // (his corners are one to a face: put together again, or every one of them would be cut and lifted on its own)
+  for (let i = run.start; i < run.start + run.count; i += 3) {
+    const t = [i, i + 1, i + 2]
+    if (t.some((v) => P.getY(v) < 5.3)) continue
+    tris.push(...t.map((v) => {
+      const key = [P.getX(v), P.getY(v), P.getZ(v), N.getX(v), N.getY(v), N.getZ(v)].map((x) => x.toFixed(4)).join()
+      let k = at.get(key)
+      if (k === undefined) { k = from.length; from.push(v); at.set(key, k) }
+      return k
+    }))
+  }
+  const all = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, n: number): number[] => from.flatMap((v) => Array.from({ length: n }, (_, c) => a.getComponent(v, c)))
+  const skin: HairSkin = { pos: new Float32Array(all(P, 3)), nor: new Float32Array(all(N, 3)), bone: new Uint16Array(all(J, 4)), weight: new Float32Array(all(W, 4)), tris: new Uint32Array(tris), from: new Uint32Array(from) }
+  layers.set(coach, (g = hairGeometry(skin)))
+  return g
 }

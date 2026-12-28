@@ -12,7 +12,7 @@
  *
  * Pure (no THREE): the spots and the stable seat assignment, tested headless.
  */
-import { BENCH_ARMS, cheer, hang, POINTS, pump, raised, type BenchArms } from './benchArms'
+import { BENCH_ARMS, cheer, hang, KEPT, ON_STICK, POINTS, pump, raised, type BenchArms } from './benchArms'
 
 /** arena.ts buildBenches: 30 ft benches centred at x ∓26 behind the far boards (z = rink half-width + 0.75). */
 export const BENCH_CX = { home: -26, away: 26 } as const
@@ -188,27 +188,32 @@ export function benchVariety<T>(men: ReadonlyArray<{ x: number; id: string }>, k
   return out
 }
 
-/** Whether a man in his seat has his stick in his hands while nothing happens; if not it leans on the boards in front of him. */
-export function seatHolds(variant: number, id: string): boolean { const v = variant % SEAT_VARIANTS; return v === 1 || (v !== 2 && benchHash(id) <= 0.6) }
-
-/** Where a seated man's stick leans (x, on the bench floor behind the boards): beside him, or straight ahead if a man stands there. */
-export function stickLeans(team: 'home' | 'away', x: number, id: string): number {
-  const at = benchSpots(team).filter((s) => s.pose === 'standing').map((s) => s.x), side = benchHash(id) < 0.5 ? 0.9 : -0.9
-  return [x + side, x - side].find((q) => at.every((o) => Math.abs(o - q) > 1.2)) ?? x
-}
-
 /**
- * Which cheer each man on the bench gives, never his neighbour's. A fist on the boards is for the men who stand at them (`at`): from his
- * seat a man struck the air, or the man in front, right through him. A stick up is for the men who have one in their hands (`stick`).
+ * Which glove a man on the bench has his stick in: his right, with the left on it too while he sits, or only his left, the right one on his
+ * thigh (free for a drink). He never lets go of it there: a stick parked in front of him had its blade in his face.
  */
-export function benchCellys(men: ReadonlyArray<{ x: number; id: string; at: boolean; stick: boolean }>): Map<string, Celly> {
+export function stickHand(variant: number, id: string): 'L' | 'R' { const v = variant % SEAT_VARIANTS; return v === 1 || (v !== 2 && benchHash(id) <= 0.6) ? 'R' : 'L' }
+
+/** Which cheer each man on the bench gives, never his neighbour's. A fist on the boards is for the men who stand at them (`at`), and they have no stick to hold up: it lies behind the boards. */
+export function benchCellys(men: ReadonlyArray<{ x: number; id: string; at: boolean }>): Map<string, Celly> {
   const like = benchVariety(men, CELLYS, '#celly'), out = new Map<string, Celly>()
   let prev: Celly | undefined
   for (const m of [...men].sort((a, b) => a.x - b.x)) {
-    const can = (c: Celly): boolean => c !== prev && (c === 'glass' ? m.at : c !== 'stickUp' || m.stick)
-    out.set(m.id, (prev = [like.get(m.id)!, ...(['stickUp', 'fistPump', 'armsUp'] as const)].find(can)!))
+    const can = (c: Celly): boolean => c !== prev && c !== (m.at ? 'stickUp' : 'glass')
+    out.set(m.id, (prev = [like.get(m.id)!, ...(['fistPump', 'armsUp'] as const)].find(can)!))
   }
   return out
+}
+
+/** The same look with his stick in that glove: up in the air with it, stood on the floor, or carried. */
+export function withStick(look: BenchLook, hand: 'L' | 'R'): BenchLook {
+  const free = hand === 'L' ? 'R' : 'L', flip = (p: BenchArms): BenchArms => ({ ...p, L: p.R, R: p.L }), a = look.arms, up = { stick: 'held', hand } as const
+  if (look.reach) return { ...look, ...up, arms: { [free]: hang(), [hand]: KEPT, up: hand } as unknown as BenchArms, reach: { ...look.reach, hand: free } }
+  if (!a) return { ...look, ...up }
+  // (up in both hands or in the one: with it; a fist pumped with the other: it stands on the floor meanwhile)
+  if (a.up) return { ...look, ...up, arms: hand === 'R' ? a : { ...flip(a), up: 'L' } }
+  if (a.fists) return { ...look, ...up, arms: { [free]: a.R, [hand]: ON_STICK, fists: true } as unknown as BenchArms }
+  return { ...look, ...up, arms: { ...a, up: hand } }
 }
 
 /** The water bottles on top of the boards, along each bench from its middle toward centre ice (ft): at its ends, where no man leaning there gets to. Between them a glove lay in one. */
@@ -228,8 +233,9 @@ export interface BenchLook {
   /** Head turn (rad, + = to his left) and nod (rad, + = down). */
   headYaw: number
   headPitch: number
-  /** The stick: in his hands, none, or leaning on the boards in front of him (so too for `none`, if he has a seat). */
-  stick: 'held' | 'none' | 'rest'
+  /** The stick: in his hands or not; `hand` = the glove that keeps it (stickHand). */
+  stick: 'held' | 'none'
+  hand?: 'L' | 'R'
   /** On his feet (where his head is, for the camera). */
   standing: boolean
   /** What his arms do (benchArms.ts); none: hanging, on his thighs or round his stick, by how he sits. */
@@ -298,14 +304,14 @@ export function benchLook(
   }
   if (mood === 'slump') {
     const d = opts.dejected ?? 'headDown'
-    if (d === 'leanBack') return { clip: 'bench_standup', at: 0, dy: 0, lean: -0.32, yaw: sway * 0.5, headYaw: sway * 0.4, headPitch: -0.38, stick: 'rest', standing: false }
+    if (d === 'leanBack') return { clip: 'bench_standup', at: 0, dy: 0, lean: -0.32, yaw: sway * 0.5, headYaw: sway * 0.4, headPitch: -0.38, stick: 'held', standing: false }
     if (d === 'headShake') return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.3, yaw: sway * 0.5, headYaw: 0.42 * Math.sin(t * 4.2 + h * 6), headPitch: 0.4, stick: 'held', standing: false }
-    return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.5 + h * 0.15, yaw: sway * 0.5, headYaw: sway, headPitch: 0.6, stick: h < 0.5 ? 'held' : 'rest', standing: false }
+    return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.5 + h * 0.15, yaw: sway * 0.5, headYaw: sway, headPitch: 0.6, stick: 'held', standing: false }
   }
   const v = variant % SEAT_VARIANTS
   if (v === 1) return { clip: 'bench_standup', at: 0, dy: -0.05, lean: 0.45, yaw: seatTurn * 0.6, headYaw: watch, headPitch: -0.3, stick: 'held', standing: false }
-  if (v === 2) return { clip: 'bench_standup', at: 0, dy: 0, lean: -0.2, yaw: seatTurn, headYaw: watch, headPitch: -0.05, stick: 'rest', standing: false }
-  return { clip: 'bench_standup', at: 0, dy: 0, lean: 0, yaw: seatTurn * 0.8, headYaw: watch, headPitch: 0.05, stick: seatHolds(v, id) ? 'held' : 'rest', standing: false }
+  if (v === 2) return { clip: 'bench_standup', at: 0, dy: 0, lean: -0.2, yaw: seatTurn, headYaw: watch, headPitch: -0.05, stick: 'held', standing: false }
+  return { clip: 'bench_standup', at: 0, dy: 0, lean: 0, yaw: seatTurn * 0.8, headYaw: watch, headPitch: 0.05, stick: 'held', standing: false }
 }
 
 /**
