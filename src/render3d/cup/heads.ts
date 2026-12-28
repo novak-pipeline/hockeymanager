@@ -85,8 +85,8 @@ interface Skin extends HairSkin { uv: Float32Array }
 const shapes = new WeakMap<object, HeadShapes>()
 
 /** The skin of his head by itself: only the points it needs. */
-function skinOf(src: THREE.BufferGeometry, names: readonly string[]): Skin {
-  const is = kinds(src, names), run = (src.userData.levels as DetailLevels | undefined)?.[0]?.[GEAR] ?? src.groups.find((g) => g.materialIndex === GEAR)!, map = new Map<number, number>(), from: number[] = [], tris: number[] = []
+function skinOf(src: THREE.BufferGeometry, names: readonly string[], group = GEAR): Skin {
+  const is = kinds(src, names), run = (src.userData.levels as DetailLevels | undefined)?.[0]?.[group] ?? src.groups.find((g) => g.materialIndex === group)!, map = new Map<number, number>(), from: number[] = [], tris: number[] = []
   const get = (i: number): number => { let k = map.get(i); if (k === undefined) { k = from.length; from.push(i); map.set(i, k) } return k }
   for (let i = run.start; i < run.start + run.count; i += 3) {
     const t = [0, 1, 2].map((k) => src.index?.getX(i + k) ?? i + k)
@@ -196,6 +196,29 @@ export function hairOf(id: string, skin: number, look?: ManLook | null): { colou
     colour: look?.hair ? HAIR_HEX[look.hair] : h.colour, shade: look?.hair ? 0.88 + 0.24 * own(id, 71) : 1,
     kind: look?.cut ?? h.kind, long: h.long, beard: look?.beard ? BEARD_CUTS[look.beard] : [h.beard, h.beard, h.beard, 1],
   }
+}
+
+/** The hair of a man in a suit (his head is the players', in another group of his mesh), gone grey by `grey` (0..1). Take it off with the function it gives back. */
+export function suitHair(rig: AthleteRig, id: string, group: number, grey: number): (() => void) | null {
+  const names = (rig.mesh.skeleton as Named).follow?.names, gear = [rig.mesh.material].flat()[group]
+  if (!names || names.indexOf('Head') < 0 || !gear) return null
+  const h = hairOf(id, rig.skin, (gear.userData.look as ManLook | null | undefined) ?? null), m = hairCloth(), u = m.userData as unknown as HairUniforms, own_ = shapes.get(names)?.hair, geo = own_ ?? hairGeometry(skinOf(rig.mesh.geometry, names, group)), silver = new THREE.Color(0x9c9a96)
+  const q = new THREE.SkinnedMesh(geo, m)
+  q.name = 'number-hair'; q.receiveShadow = true; q.frustumCulled = false
+  q.boundingSphere = rig.mesh.boundingSphere; q.boundingBox = rig.mesh.boundingBox
+  q.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+  let on: ManFace | null | undefined
+  q.onBeforeRender = () => {
+    const face = (gear.userData.man as ManFace | null | undefined) ?? null
+    if (face === on) return
+    on = face
+    if (face) hairLike(u, face, (gear.userData.face as FaceUniforms).uManFrom.value)
+    else { u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]; cutHair(u, h.kind === 'long' || h.kind === 'medium' ? 'short' : h.kind, h.long) }
+    // (his portrait is of the man he is now, grey and all)
+    if (!face) u.uHair.value.lerp(silver, grey)
+  }
+  rig.mesh.add(q)
+  return () => { q.removeFromParent(); m.dispose(); if (!own_) geo.dispose() }
 }
 
 interface Worn { key: string; was: THREE.BufferGeometry; parts: THREE.SkinnedMesh[] }

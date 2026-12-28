@@ -8,22 +8,9 @@ import type { AthleteRig } from '../athlete'
 import { skaterPose } from '../pose'
 import { fingers } from '../officialHands'
 import { wear, type Body, type Spot } from '../cup/man'
-import { LEGS, type Legs } from './numberNight'
-
-/** Sole, toe and heel of the shoes this body wears, from its mesh as it was built. */
-export function legsOf(rig: AthleteRig): Legs {
-  const g = rig.mesh.geometry, P = g.getAttribute('position'), I = g.getAttribute('skinIndex'), W = g.getAttribute('skinWeight'), sk = rig.mesh.skeleton, foot = sk.bones.indexOf(rig.bones.foot_L)
-  const inv = foot >= 0 ? sk.boneInverses[foot] : undefined, leg = rig.dims.thigh + rig.dims.shin
-  if (!inv || !I || !W) return { ...LEGS, leg }
-  const at = new THREE.Vector3().setFromMatrixPosition(inv.clone().invert()), lo = new THREE.Vector3(0, Infinity, Infinity), hi = new THREE.Vector3(0, -Infinity, -Infinity)
-  let n = 0
-  for (let i = 0; i < P.count; i++) for (let j = 0; j < 4; j++) if (I.getComponent(i, j) === foot && W.getComponent(i, j) > 0.6) {
-    n++
-    lo.y = Math.min(lo.y, P.getY(i)); lo.z = Math.min(lo.z, P.getZ(i)); hi.z = Math.max(hi.z, P.getZ(i))
-  }
-  const ankle = at.y - lo.y
-  return n > 20 && ankle > 0.1 && ankle < 1 ? { ankle, leg, toe: Math.max(0.3, (hi.z - at.z) * 0.72), heel: Math.max(0.1, (at.z - lo.z) * 0.8) } : { ...LEGS, leg }
-}
+import { suitHair } from '../cup/heads'
+import type { Legs } from './numberNight'
+import { Suit } from './suit'
 
 /** The way out to centre ice and the round he stands on. */
 export function carpet(gate: { x: number; z: number }, club: THREE.Color): THREE.Group {
@@ -42,7 +29,9 @@ export function carpet(gate: { x: number; z: number }, club: THREE.Color): THREE
 export class Honoured {
   readonly legs: Legs
   private readonly was: { castShadow: boolean; update: (() => void) | undefined }
-  constructor(readonly rig: AthleteRig, readonly ground: THREE.Group, scene: THREE.Object3D) {
+  private readonly suit: Suit
+  private readonly hair: (() => void) | null
+  constructor(readonly rig: AthleteRig, readonly ground: THREE.Group, scene: THREE.Object3D, id = '', club = new THREE.Color(0x1d3557), grey = 0) {
     // (a man of the bench is posed once and stands still: his bones are let go for the show)
     const sk = rig.mesh.skeleton as THREE.Skeleton & { __frozen?: () => void }
     this.was = { castShadow: rig.mesh.castShadow, update: sk.__frozen }
@@ -52,7 +41,11 @@ export class Honoured {
     rig.mirrorW = 0
     rig.bones.stick.scale.setScalar(1e-4)
     rig.bones.stick_blade.scale.setScalar(1e-4)
-    this.legs = legsOf(rig)
+    this.suit = new Suit(rig, id, club)
+    this.legs = this.suit.legs
+    this.hair = suitHair(rig, id, 3, grey)
+    // (the bench's hair is one cap of it for every coach)
+    if (this.hair) this.suit.hide(2)
     scene.add(ground)
   }
   /** Where he is and what he does now; null = he is not to be seen. */
@@ -69,6 +62,8 @@ export class Honoured {
     r.root.updateMatrixWorld(true)
   }
   end(): void {
+    this.hair?.()
+    this.suit.off()
     this.rig.mesh.castShadow = this.was.castShadow
     this.rig.visible = false
     this.ground.removeFromParent()

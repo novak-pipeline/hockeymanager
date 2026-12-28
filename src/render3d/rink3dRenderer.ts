@@ -5274,13 +5274,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private showFailed = false
   /** The night a number goes up: the man himself, in the assistant coach's suit (pregame/honoured.ts). */
-  private guest: { man: Honoured; fig: BenchFig; hair: { colour: THREE.Color; was: number } | null } | null = null
+  private guest: { man: Honoured; fig: BenchFig } | null = null
   private guestOn(g: NonNullable<Show['guest']>): void {
     const b = this.bench?.home, fig = b?.assistants.shift()
     if (!fig) return
-    const rig = fig.rig, id = g.id as PlayerId, m = [rig.mesh.material].flat(), info = this.labels[id], look = info?.look, gear = m[3] ?? m[1], hair = m[2] instanceof THREE.MeshStandardMaterial ? m[2] : null, head = this.headUrl?.(id) ?? info?.head ?? null
+    const rig = fig.rig, id = g.id as PlayerId, m = [rig.mesh.material].flat(), info = this.labels[id], look = info?.look, gear = m[3] ?? m[1], head = this.headUrl?.(id) ?? info?.head ?? null
     this.paintBench(fig, null) // (his suit, if nobody has worn it yet tonight)
-    this.guest = { man: new Honoured(rig, carpet(g.gate, new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home)), this.scene), fig, hair: hair && { colour: hair.color, was: hair.color.getHex() } }
     rig.setSkinTone(resolveSkinTone(id, info))
     rig.setBuild(buildOf(id, info))
     const colour = hairOf(id, rig.skin, look).colour
@@ -5288,7 +5287,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     putLook(gear, head ? null : look, colour)
     // (a made-up man has his own face, at the age he is now; a real one the nearest look, never an invented face)
     if (head) void loadManFace(head).then((face: ManFace | null) => { if (this.guest?.fig === fig) putFace(gear, face) })
-    if (hair) { const age = Number(info?.head?.split('@')[1]) || 45; hair.color.setHex(colour).lerp(new THREE.Color(0x9a9894), Math.max(0, Math.min(0.75, (age - 38) / 30))) }
+    const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home), age = Number(info?.head?.split('@')[1]) || 45
+    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, Math.max(0, Math.min(0.75, (age - 38) / 30))), fig }
   }
   private guestOff(): void {
     const g = this.guest
@@ -5297,7 +5297,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     g.man.end()
     const gear = [g.fig.rig.mesh.material].flat()[3] ?? [g.fig.rig.mesh.material].flat()[1]
     putFace(gear, null); putLook(gear, null)
-    if (g.hair) g.hair.colour.setHex(g.hair.was)
     // (back behind the bench, as if he had just been told off for the night)
     g.fig.id = null; g.fig.spot = null; g.fig.posed = ''; g.fig.shown = false
     this.bench?.home.assistants.unshift(g.fig)

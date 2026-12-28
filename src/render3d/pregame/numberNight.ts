@@ -47,7 +47,7 @@ export interface Shoe { x: number; y: number; z: number; yaw: number; tip: numbe
 /** One shoe on the carpet (his weight goes over the middle of it, so its ankle is a little behind that): it is put down where he will pass, stays there to the hundredth, rolls over its toe and is carried on. */
 export function shoe(at: (t: number) => Spot, l: 1 | -1, t: number, B: Legs = LEGS): Shoe {
   const off = l > 0 ? 0 : STEP, m0 = off + 2 * STEP * Math.floor((t - off) / (2 * STEP)), m1 = m0 + 2 * STEP
-  const spot = (m: number): Spot => { const p = at(m), w = 0.27 * l, z = -0.17; return { x: p.x + w * Math.cos(p.yaw) + z * Math.sin(p.yaw), z: p.z - w * Math.sin(p.yaw) + z * Math.cos(p.yaw), yaw: p.yaw + 0.11 * l } }
+  const spot = (m: number): Spot => { const p = at(m), q = at(m + 0.3), w = (0.27 + 0.1 * (1 - Math.min(1, Math.hypot(q.x - p.x, q.z - p.z)))) * l, z = -0.17; return { x: p.x + w * Math.cos(p.yaw) + z * Math.sin(p.yaw), z: p.z - w * Math.sin(p.yaw) + z * Math.cos(p.yaw), yaw: p.yaw + 0.11 * l } }
   const a = spot(m0), b = spot(m1), len = Math.hypot(b.x - a.x, b.z - a.z), go = Math.min(1, len / 3), turn = Math.min(1, Math.abs(b.yaw - a.yaw) / 0.7), up = Math.max(go, turn)
   // (over the toe as it leaves, on the heel as it comes: how far the ankle then stands from flat)
   const push = (k: number): { tip: number; y: number; z: number } => ({ tip: k, y: B.ankle * Math.cos(k) + B.toe * Math.sin(k), z: B.toe * (1 - Math.cos(k)) + B.ankle * Math.sin(k) })
@@ -60,7 +60,7 @@ export function shoe(at: (t: number) => Spot, l: 1 | -1, t: number, B: Legs = LE
   return { x: mix(p.x, q.x, k), y: mix(p.y, q.y, k) + 0.16 * up * Math.sin(Math.PI * u) ** 2, z: mix(p.z, q.z, k), yaw: mix(p.yaw, q.yaw, k), tip: mix(p.tip, q.tip, ease(0.1, 0.95, u)), down: false }
 }
 
-const arm = (l: 1 | -1, swing: number): Arm => ({ at: [l * (1.04 + 0.03 * Math.abs(swing)), 2.78 + 0.12 * Math.abs(swing), 0.16 + 0.62 * swing], out: [l * 0.5, -0.2, -1], palm: [-l, 0, 0.12], hand: 'soft' })
+const arm = (l: 1 | -1, swing: number): Arm => ({ at: [l * (0.93 + 0.03 * Math.abs(swing)), 2.6 + 0.1 * Math.abs(swing), 0.12 + 0.6 * swing], out: [l * 0.5, -0.2, -1], palm: [-l, 0, 0.12], hand: 'soft' })
 
 /** All of him `t` seconds into the part, in his own frame. */
 export function guestBody(id: string, T: NumberTimes, at: (t: number) => Spot, t: number, banner: BannerNow | null, B: Legs = LEGS): Body {
@@ -68,9 +68,11 @@ export function guestBody(id: string, T: NumberTimes, at: (t: number) => Spot, t
   const own = (q: Shoe): [number, number, number, number, number] => { const dx = q.x - me.x, dz = q.z - me.z; return [dx * c - dz * s, q.y, dx * s + dz * c, q.yaw - me.yaw, q.tip] }
   const L = own(shoe(at, 1, t, B)), R = own(shoe(at, -1, t, B))
   // (his hips ride as high as the longer of his two legs lets them, with the corners of that taken off)
-  const high = (x: number): number => { const p = at(x); return Math.min(...([1, -1] as const).map((l) => { const f = shoe(at, l, x, B), d = Math.hypot(f.x - p.x, f.z - p.z) - 0.27; return f.y + Math.sqrt(Math.max(0.5, (0.985 * B.leg) ** 2 - Math.max(0, d) ** 2)) })) }
-  const hip = [-0.08, -0.04, 0, 0.04, 0.08].reduce((n, d) => n + high(t + d) / 5, 0) - 0.03
-  const stride = Math.max(-1, Math.min(1, (L[2] - R[2]) / 2.4)), moving = Math.min(1, Math.hypot(at(t + 0.05).x - at(t - 0.05).x, at(t + 0.05).z - at(t - 0.05).z) / 0.1 / 3)
+  const going = (x: number): number => Math.min(1, Math.hypot(at(x + 0.05).x - at(x - 0.05).x, at(x + 0.05).z - at(x - 0.05).z) / 0.1 / 3)
+  // (standing he is up on straight legs; on the move there is some give in them)
+  const high = (x: number): number => { const p = at(x); return Math.min(...([1, -1] as const).map((l) => { const f = shoe(at, l, x, B), d = Math.hypot(f.x - p.x, f.z - p.z) - 0.27; return f.y + Math.sqrt(Math.max(0.5, ((0.996 - 0.011 * going(x)) * B.leg) ** 2 - Math.max(0, d) ** 2)) })) }
+  const hip = [-0.08, -0.04, 0, 0.04, 0.08].reduce((n, d) => n + high(t + d) / 5, 0) - 0.006 - 0.024 * going(t)
+  const stride = Math.max(-1, Math.min(1, (L[2] - R[2]) / 2.4)), moving = going(t)
   const breath = Math.sin(TAU * t * 0.26)
   const plain: Body = {
     ...base, hip: [0.05 * Math.sin((TAU * t) / (2 * STEP)) * moving + 0.25 * base.hip[0], hip, -0.02, 0.1 * -stride * moving], trunk: [0.12 * stride * moving, 0.04 + 0.03 * moving + 0.01 * breath, 0], look: [0.3 * base.look[0], 0.02],
@@ -115,13 +117,13 @@ export function numberShots(from: number, T: NumberTimes, end: -1 | 1, slot: Slo
     shot(0, a, 'number-house', house)
     shot(a, b, 'number-walk', (s) => by(s, 13, 1.6, 4.9, 3.9, 30))
     shot(b, T.stop, 'number-beside', (s) => by(s, 3.5, -10.5 * end, 4.4, 3.7, 38))
-    shot(T.stop, mid, 'number-wave', move([2.2, 5.4, -10.5], [0, 5.0, 0], [1.6, 5.4, -8.6], [0, 5.2, 0], 32))
-    shot(mid, T.board, 'number-crowd', move([3.4, 6.6, 8.2], [-0.6, 6.6, -6], [2.4, 6.4, 8.8], [-0.4, 6.9, -6], 44))
+    shot(T.stop, mid, 'number-wave', move([2.2, 5.2, -10.5], [0, 4.3, 0], [1.6, 5.2, -8.6], [0, 4.6, 0], 32))
+    shot(mid, T.board, 'number-crowd', move([3.0, 5.9, 7.4], [-0.5, 5.0, -6], [2.0, 5.8, 8.0], [-0.4, 5.4, -6], 44))
   } else shot(0, T.board, 'number-house', house)
-  shot(T.board, T.rise, 'number-board', move([15, 57.5, -106], [0, 61.6, 0], [11, 57.5, -103], [0, 61.6, 0], 17))
+  shot(T.board, T.rise, 'number-board', move([-17, 41, -82], [0, 60.6, 0], [-12.5, 42, -78], [0, 60.9, 0], 22))
   const y = (s: number): number => numberBanner(s, T, slot)?.y ?? 0, cut = man ? mix(T.rise, T.home, 0.55) : T.home
   shot(T.rise, cut, 'number-rise', (s, u) => ({ px: mix(-5, -4, u), py: 3.4, pz: mix(-13, -15, u), lx: 0, ly: mix(6.5, y(s) * 0.62, ease(0, 0.6, u)), lz: 14, fov: 50 }))
-  shot(cut, T.home, 'number-face', move([3.2, 4.7, 8.6], [0, 5.35, 0], [2.6, 4.5, 7.6], [0, 5.45, 0], 26))
+  shot(cut, T.home, 'number-face', move([3.2, 4.7, 8.6], [-0.15, 4.5, 0], [2.6, 4.5, 7.6], [-0.15, 4.65, 0], 26))
   const inward = Math.abs(slot.x) > 60 ? -Math.sign(slot.x) : Math.sign(slot.x)
   shot(T.home, T.secs, 'number-home', move([slot.x + 15 * inward, slot.y - 13, slot.z - 46], [slot.x + 2 * inward, slot.y - 3, slot.z], [slot.x + 11 * inward, slot.y - 11, slot.z - 42], [slot.x + 1 * inward, slot.y - 1, slot.z], 38))
   return out
@@ -131,10 +133,10 @@ export function numberLight(s: number, T: NumberTimes, slot: Slot, at: (t: numbe
   const on = ease(0, 1.2, s), b = numberBanner(s, T, slot), home = s >= T.home, p = man ? at(s + 0.15) : { x: 0, z: 0, yaw: 0 }, up = b ? b.k : 0
   const lamp = (x: number, z: number, ax: number, az: number, wide: number, k: number, color: THREE.Color, beam: number, ay = 0): Lamp => ({ x, z, ax, az, wide, k: k * on, color, beam, ...(ay ? { ay } : {}) })
   // (his own from in front of him, one behind him for the edge of his shoulders, and two weak wide ones so that the teams are men and not holes)
-  const back = s >= T.rise ? -1 : 1
+  const back = s >= T.rise ? -1 : 1, seen = 1 - ease(T.board - 0.1, T.board, s) * (1 - ease(T.rise, T.rise + 0.1, s)) // (no beam across the lens while it is on the board)
   const spots: Lamp[] = [
-    lamp(p.x + 16, p.z - 40 * back, p.x, p.z, 15, 1, white, 0.8),
-    lamp(p.x - 18, p.z + 38 * back, p.x, p.z, 17, 0.6, white, 0.45),
+    lamp(p.x + 16, p.z - 40 * back, p.x, p.z, 15, 1, white, 0.8 * seen),
+    lamp(p.x - 18, p.z + 38 * back, p.x, p.z, 17, 0.6, white, 0.45 * seen),
     lamp(-6, 44, 0, 0, 78, 0.3, white, 0),
     lamp(6, -44, 0, 2, 74, 0.2, club, 0),
   ]
