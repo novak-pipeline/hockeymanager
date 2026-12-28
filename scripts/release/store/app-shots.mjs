@@ -5,7 +5,7 @@
 //   {"go":"<name in the Ctrl+K palette>"}, {"wait":800}, {"shot":"tactics"} ] }]; a step that fails is printed and the next one is tried.
 // "zoom": 1.5 lays the app out as in a 1280x720 window and draws it at 1920x1080, so a store thumbnail can be read.
 import { _electron } from 'playwright-core'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -61,7 +61,8 @@ for (const job of JSON.parse(readFileSync(file, 'utf8'))) {
         if (s.shot) {
           await win.mouse.move(1918 / zoom, 1078 / zoom)
           await win.waitForTimeout(700)
-          await win.screenshot({ path: join(out, `${s.shot}.png`) })
+          // (the page's own screenshot comes out at the laid-out size, not at 1920)
+          writeFileSync(join(out, `${s.shot}.png`), Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
           console.log('shot', s.shot)
         }
       } catch (e) { console.log('  no', JSON.stringify(s).slice(0, 120), e.message.split('\n')[0].slice(0, 160)); if (s.nav) { await win.screenshot({ path: join(out, 'stuck.png') }); break } }
