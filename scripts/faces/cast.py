@@ -146,6 +146,8 @@ def age_prompt(m, stage, seen=None):
     seen = m["wanted_tone"] if seen is None else seen
     if seen in (2, 3) and m["wanted_tone"] > seen:
         seen += 1  # (tone 2 is called light, and was then painted lighter than his picture)
+    elif seen == 6 and stage == 20:
+        seen = 7  # (the darkest men still came out two tones lighter at 20)
     # (told only to keep it, the model made a dark man light at 20 and at 55, or gave him another family)
     stays = f" He is {m['origin']} and, as in the picture, has {TONE_WORDS[seen]}: exactly the skin colour of the picture, no lighter and no darker." if max(seen, m["wanted_tone"]) >= 3 else ""
     text = _aged(m, stage)
