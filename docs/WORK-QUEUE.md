@@ -626,3 +626,4 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [ ] Replay camera that pulls out and jumps, office isReady, first Cup picture 0.94 s: aabfd989.
 - Portraits: 1,415 of about 8,000 pictures after the first night; next night when Max is done with the PC.
 - [ ] Max 2026-12-28: "faces should also be asigned based off nationality. so swedes look like sweedes etc". Cast country in faces.json, picking and skin tone by country, the rest of the pool recast to the nations the league needs, before the next portrait night: aabfd989, ahead of the replay camera.
+- [ ] Max 2026-12-28: "if a players number gets retired there should be a cinematic in pregame showing the banner getting raised and the retired player waving at the crowd". Next free agent slot; build on the Cup banner night (home opener).
