@@ -119,6 +119,30 @@ export const KEPT_OPEN = P('kept.open',
   '"{promise}". Your words. And here we are. Thank you.',
   'My dad asked if you kept your word. Told him yes. So, thanks.',
 )
+/** The same, when he can say what you did. */
+export const KEPT_DID = P('kept.did',
+  'You said "{promise}" {when}. {Did}. I don\'t forget that.',
+  '{Did}. You told me it would happen, and it did. Thank you.',
+  '"{promise}". Your words {when}. {Did}. We\'re good, you and me.',
+  '{Did}. I had my doubts {when}, I\'ll admit it. Thanks.',
+)
+/** Its day is close. */
+export const NEAR_OPEN = P('near.open',
+  'Hey. You said "{promise}". Just checking the calendar on my side.',
+  '{By} is close. I\'m not nagging. OK, I\'m nagging a little.',
+  'You remember "{promise}", right? {By}.',
+)
+export const NEAR_COUNT = P('near.count',
+  '{Left} {games} to go, and {by} is close. I\'m counting. You too?',
+  'You said "{promise}". There\'s {left} {games} left on that.',
+  '{By} is coming up. I\'m still {left} {games} short of what you told me.',
+)
+export const NEAR_ME_YES = P('near.me.yes', 'I haven\'t forgotten. You\'ll have it.', 'It\'s on my desk. You\'ll get what I said.', 'I said it, so it happens.')
+export const NEAR_ME_WAIT = P('near.me.wait', 'It\'s tight. I\'m working on it.', 'I can\'t tell you more today. The day hasn\'t come yet.', 'There are still a few days in it. Let me use them.')
+export const NEAR_ME_JOKE = P('near.me.joke', 'Who is this?', 'I was hoping you\'d lost your calendar.', 'You\'re worse than my dentist.')
+export const NEAR_RE_YES = P('near.re.yes', 'Good. That\'s all I wanted.', 'OK. See you out there.', 'Thanks. I\'ll be ready.')
+export const NEAR_RE_WAIT = P('near.re.wait', 'OK. I\'ll be watching the board.', 'Right. I\'ll wait for the day, then.', 'Fair. But I am counting.')
+export const NEAR_RE_JOKE = P('near.re.joke', 'Ha. Very good. {By}.', 'Funny. I still know the date.', 'I knew you\'d say something like that. {By}, boss.')
 export const KEPT_ME_YOU = P('kept.me.you', 'You earned it. I only opened the door.', 'That was all you.', 'You did the hard part.')
 export const KEPT_ME_MORE = P('kept.me.more', 'Good. Now I want more.', 'My half is done. Now show me yours.', 'Then we\'re even. Go win me some games.')
 export const KEPT_RE = P('kept.re', 'Will do.', 'You\'ll get it.', 'Ok boss. See you at the rink.', 'Deal.')

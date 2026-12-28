@@ -5,7 +5,7 @@
  * The groups, the promises and the pecking order share the third column.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup, PlayerInteractionView } from '../../worker/protocol'
+import type { TeamDynamicsView, DynamicsPlayerView, DynamicsBar, DynamicsSocialGroup } from '../../worker/protocol'
 import { PlayerLink, useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
 import { Linkify } from '../components/Linkify'
@@ -15,7 +15,6 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { bumpRefresh, toast } from '../components/store'
 import { t } from '../i18n'
-import { ConcernCard } from './InboxScreen'
 import './dynamics.css'
 
 const TIER_RANK: Record<DynamicsPlayerView['tier'], number> = {
@@ -133,7 +132,6 @@ function ManPanel({ p, mood, room, onPick }: {
 }): JSX.Element {
   const client = useClient()
   const nav = useNav()
-  const [talk, setTalk] = useState<PlayerInteractionView | null>(null)
   const [busy, setBusy] = useState(false)
 
   async function ask(): Promise<void> {
@@ -141,7 +139,8 @@ function ManPanel({ p, mood, room, onPick }: {
     setBusy(true)
     const res = await client.haveWord(p.playerId)
     setBusy(false)
-    if (res.type === 'conversation') setTalk(res.conversation)
+    // He is on the line: the talk is on the phone.
+    if (res.type === 'conversation') { bumpRefresh(); nav.navigate('phone', { threadId: res.conversation.threadId ?? `player:${p.playerId}` }) }
     else if (res.type === 'error') toast(res.message ?? 'He could not make it.', 'info')
   }
 
@@ -161,10 +160,7 @@ function ManPanel({ p, mood, room, onPick }: {
         <strong style={{ color: moraleColor(p.morale), marginLeft: 'auto' }}>{moraleWord(p.morale)}</strong>
       </div>
       <div className="dyn-scroll">
-        {talk ? (
-          <ConcernCard concern={talk} client={client} onDone={() => { setTalk(null); bumpRefresh() }} />
-        ) : (
-          <>
+        <>
             <div className="field-label">Why he feels this way</div>
             <div className="dyn-reasons">
               {mood.reasons.map((r) => (
@@ -185,6 +181,7 @@ function ManPanel({ p, mood, room, onPick }: {
                 {mood.canTalk && <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => void ask()}>Have a word</button>}
               </div>
               {mood.talkNote && <span className="muted small">{mood.talkNote}</span>}
+              {mood.threadId && <button className="btn btn-sm btn-primary" onClick={() => nav.navigate('phone', { threadId: mood.threadId! })}>{t('phone.open')}</button>}
             </div>
             {around.length > 0 && (
               <>
@@ -200,8 +197,7 @@ function ManPanel({ p, mood, room, onPick }: {
                 </div>
               </>
             )}
-          </>
-        )}
+        </>
       </div>
     </div>
   )

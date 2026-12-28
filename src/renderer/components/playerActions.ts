@@ -44,6 +44,7 @@ export type PlayerActionId =
   | 'interview'
   | 'meeting'
   | 'staffJob'
+  | 'callOldPlayer'
 
 export interface PlayerAction {
   id: PlayerActionId
@@ -151,7 +152,9 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
     if (!host.onProfile) out.push({ id: 'viewProfile', label: 'View profile', group: 'view' })
     if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
     if (r.status === 'open' && r.roles.length > 0) {
-      out.push({ id: 'staffJob', label: r.mayRefuse ? 'Call him about a job' : 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
+      // He is not looking, so it is a talk on the phone, and he may say no.
+      if (r.mayRefuse) out.push({ id: 'callOldPlayer', label: 'Call him about a job', group: 'staff', hint: r.reason })
+      else out.push({ id: 'staffJob', label: 'Offer a staff job', group: 'staff', submenu: 'staffJob', hint: r.reason })
     } else {
       out.push({
         id: 'staffJob', label: 'Offer a staff job', group: 'staff',

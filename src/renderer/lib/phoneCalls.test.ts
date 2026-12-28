@@ -265,8 +265,8 @@ describe('the phone answers on the line', () => {
   it('rings for a man who is hanging them up, though his talk is filed as mild', () => {
     const it0 = concern({ kind: 'retiring', severity: 'mild', message: 'I think that was my last game.', options: [{ id: 'stay', label: 'Give me one more year.' }] })
     const call = pickCall({ ownerReq: null, trades: null, inbox: inboxOf(it0), staff: STAFF, seen: NONE })
-    expect(call?.interactionId).toBe('i1')
-    expect(call?.options).toEqual([{ id: 'stay', label: 'Give me one more year.' }])
+    // Answer opens his thread on the Phone page; the strip offers no answers of its own.
+    expect(call).toMatchObject({ talkId: 'pi:i1', threadId: 'player:p1', actionTarget: 'phone' })
     expect(pickCall({ ownerReq: null, trades: null, inbox: inboxOf({ ...it0, inPerson: true }), staff: STAFF, seen: NONE })).toBeNull()
   })
   it('rings for a call on the phone itself, once, and not after you let it go', () => {

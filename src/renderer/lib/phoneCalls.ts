@@ -13,9 +13,8 @@
  * synthesised voices were removed 2026-12-13.)
  *
  *   • An authored office scene is prose with dialogue embedded in it. We lift the
- *     dialogue (`spokenFromScene`) and show only that; the full scene still reads
- *     on its inbox card. A scene with no real dialogue in it has nobody on the
- *     line — it stays in the office, where its news item already points.
+ *     dialogue (`spokenFromScene`) to know that somebody speaks. A scene with no real
+ *     dialogue in it has nobody on the line: it waits in its thread on the phone.
  *   • A player concern is already first-person speech, so it is quoted whole.
  *   • The owner and rival GMs get an authored first-person line from the engine
  *     (`spoken`), separate from the written body.
@@ -37,15 +36,16 @@ export interface PhoneCall {
   callerName: string
   callerRole: string
   faceId?: string
-  /** Only what the caller says out loud. Never narration — the written card
-   *  prose stays in the inbox, which is where the call's action deep-links. */
+  /** Only what the caller says out loud, never narration. */
   spoken: string
   actionLabel: string
   actionTarget: ScreenId
   /** A talk on the phone itself (docs/PHONE.md): the engine runs the exchange. */
   talkId?: string
-  /** An open conversation the GM can answer on the line. */
-  interactionId?: string
+  /** A player's call (or his agent's, or the owner about him): Answer opens this thread on the Phone page. */
+  threadId?: string
+  /** He is at your door, not on the phone. */
+  door?: true
   /** Things you can say right now. */
   options?: Array<{ id: string; label: string }>
   /** The owner's question: yes or no, on the line. */
@@ -106,32 +106,23 @@ function sceneCaller(
 }
 
 /**
- * Turn one open concern into a call — or null when it belongs in the office.
+ * Turn one open talk into a ring, or null when it only waits on the phone. The strip
+ * rings and nothing more: Answer opens the call on the Phone page, where the talk has
+ * room (docs/PHONE.md, "When a player calls").
  *
- * `scene` interactions are authored dilemmas brought to you in person (their news
- * item announces who is raising it): they ring only if somebody
- * in them speaks. A plain concern is the player's own first-person words, so it
- * always rings and is spoken whole.
+ * A scene that happens in your office comes to the door when somebody in it speaks; one
+ * that is pure narration waits in its thread. The coach about a feud never interrupts.
  */
 export function callFromInteraction(
   it: PlayerInteractionView,
   staff: StaffView | null,
 ): PhoneCall | null {
-  const base = { id: it.id, actionLabel: 'Talk it out →', actionTarget: 'inbox' as const, interactionId: it.id, options: it.options.map((o) => ({ id: o.id, label: o.label })) }
-  // Brought to your office in person (the coach about a feud): not a call.
   if (it.inPerson) return null
-  if (!it.scene) {
-    return {
-      ...base,
-      callerName: it.playerName,
-      callerRole: it.kind === 'oldHand' ? 'Former player' : 'Player',
-      ...(it.faceId ? { faceId: it.faceId } : {}),
-      spoken: it.message,
-    }
-  }
-  const spoken = spokenFromScene(it.message)
-  if (!spoken) return null // narration — nobody is on the line
-  return { ...base, ...sceneCaller(it.speaker ?? 'player', it, staff), spoken }
+  const base = { id: it.id, spoken: it.spoken ?? it.message, actionLabel: '', actionTarget: 'phone' as const, talkId: it.talkId ?? `pi:${it.id}`, threadId: it.threadId ?? `player:${it.playerId}` }
+  if (!it.scene) return { ...base, callerName: it.playerName, callerRole: it.kind === 'oldHand' ? 'Former player' : 'Player', ...(it.faceId ? { faceId: it.faceId } : {}) }
+  const spoken = it.spoken ?? spokenFromScene(it.message)
+  if (!spoken) return null // narration: nobody is on the line
+  return { ...base, ...sceneCaller(it.speaker ?? 'player', it, staff), spoken, ...(it.office ? { door: true as const } : {}) }
 }
 
 /** The overall-rating floor at which a trade offer is worth ringing about;
@@ -202,7 +193,7 @@ export function pickCall(args: {
   for (const it of inbox?.interactions ?? []) {
     // A man hanging them up is not angry, so his talk is filed as mild; it is a call all the same.
     // (an old player asking for work rings too)
-    if ((it.severity !== 'serious' && it.kind !== 'retiring' && it.kind !== 'oldHand') || seen.has(it.id)) continue
+    if ((it.severity !== 'serious' && it.kind !== 'retiring' && it.kind !== 'oldHand' && it.kind !== 'good') || seen.has(it.id) || it.byGm) continue
     const call = callFromInteraction(it, staff)
     if (call) return call
   }

@@ -18,12 +18,16 @@ export interface PhoneMsg {
   call?: 'taken' | 'missed'
   /** What came of it, in small print: "Kowal sits the next game." */
   note?: true
+  /** A scene in your office: told, not said. */
+  scene?: true
+  /** What you hear him do as he says it (a player's call). */
+  act?: 'laughs' | 'quiet' | 'snaps' | 'sighs' | 'hangs'
 }
 
 export type PhoneTone = 'warm' | 'straight' | 'push' | 'joke' | 'cold'
 
 /** A reply the GM can send: `text` is what he types (or says). */
-export interface PhoneOption { id: string; text: string; tone: PhoneTone }
+export interface PhoneOption { id: string; text: string; tone: PhoneTone; /** A question, not an answer (a player's call). */ ask?: true }
 
 export type PhoneFacts = Record<string, string | number | boolean>
 
@@ -51,7 +55,7 @@ export type PhoneEffect =
   /** The agent puts the talks in the paper. */
   | { k: 'press'; playerId: string; agent: string }
 
-export interface PhoneLink { label: string; screen: 'trades' | 'faMarket' | 'player' | 'gmCareer' | 'practice'; playerId?: string; teamId?: string }
+export interface PhoneLink { label: string; screen: 'trades' | 'faMarket' | 'player' | 'gmCareer' | 'practice' | 'tactics'; playerId?: string; teamId?: string }
 
 export interface PhoneTalk {
   id: string

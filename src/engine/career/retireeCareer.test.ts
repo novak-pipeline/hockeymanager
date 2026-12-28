@@ -277,6 +277,53 @@ describe('the GM and his old players', () => {
     expect(c.interactions.filter((i: any) => i.kind === 'oldHand')).toHaveLength(1)
   }, 60_000)
 
+  it('his ring and yours are a talk on the phone, and end in a job with a term or a no', () => {
+    const c = career()
+    july(c)
+    Object.assign(c.offseason, { year: c.year, draft: null, faDay: 0 })
+    c.staffBudgetNo = () => null
+    const say = (i: any, pick: (ids: string[]) => string): void => {
+      let t = c.phoneCall(`pi:${i.id}`, 'take')
+      for (let n = 0; i.status === 'open'; n++) {
+        expect(n).toBeLessThan(10)
+        for (const o of t.options) expect(o.text).not.toMatch(/\{|undefined/)
+        t = c.phoneAnswer(`pi:${i.id}`, pick(t.options.map((o: any) => o.id)))
+      }
+      for (const m of t.msgs) expect(m.text).not.toMatch(/\{|undefined/)
+    }
+    // He rings: ask, hire him for one season.
+    const [a, b, ...more] = men(c, 14)
+    retire(c, a, { year: c.year - 2 })
+    c.oldPlayerRings()
+    const rang = c.interactions.find((i: any) => i.kind === 'oldHand')
+    say(rang, (ids) => ids.find((x) => x.startsWith('ask:')) ?? ids.find((x) => x.startsWith('say:job:')) ?? 'b:one')
+    const staff = (): any[] => { const ts = c.getTeamStaff(c.userTeamId); return [...ts.assistantCoaches, ...ts.scouts, ts.assistantGM] }
+    expect(staff().find((m) => m.formerPlayerId === a.id).contract.through).toBe(c.dealYear)
+    expect(c.getPhoneThread(`player:${a.id}`).side).toBeDefined()
+    // He rings and there is nothing.
+    retire(c, b, { year: c.year - 2 })
+    c.oldPlayerRings()
+    const second = c.interactions.find((i: any) => i.kind === 'oldHand' && i.status === 'open')
+    c.phoneCall(`pi:${second.id}`, 'take')
+    c.phoneAnswer(`pi:${second.id}`, 'later')
+    expect(second.status).toBe('open')
+    say(second, (ids) => ids.find((x) => x === 'say:later') ?? 'b:ring')
+    expect(onStaffs(c, b.id)).toEqual([])
+    // You ring: some say yes, some no, and a no stands for the season.
+    let yes = 0, no = 0
+    for (const p of more) {
+      retire(c, p, { year: c.year - 2, drive: 6, lead: 60, ambition: 6 })
+      expect(c.callOldPlayer(p.id)).toMatchObject({ ok: true, threadId: `player:${p.id}` })
+      const i = c.interactions.find((x: any) => x.playerId === p.id && x.byGm)
+      say(i, (ids) => ids.find((x) => x.startsWith('ask:')) ?? ids.find((x) => x.startsWith('say:job:')) ?? 'b:full')
+      if (onStaffs(c, p.id).length > 0) { yes++; c.getTeamStaff(c.userTeamId).scouts.length = 1; c.getTeamStaff(c.userTeamId).assistantCoaches.length = 1; c.syncSecondCareers(); continue }
+      no++
+      expect(c.callOldPlayer(p.id).ok).toBe(false)
+    }
+    expect(no).toBeGreaterThan(0)
+    expect(yes + no).toBe(more.length)
+  }, 120_000)
+
   it('old teammates are glad to see him: three men at most, a little each, and his page names them', () => {
     const c = career()
     c.staffBudgetNo = () => null

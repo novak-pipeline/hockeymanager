@@ -39,7 +39,7 @@ export function StorylineList(props: { items: StorylineView[]; compact?: boolean
             ))}
             {s.awaitingAnswer && (
               <div className="sl-answer">
-                <button className="btn btn-sm" onClick={() => nav.navigate('inbox')}>Waiting on your answer</button>
+                <button className="btn btn-sm" onClick={() => nav.navigate('phone', s.threadId ? { threadId: s.threadId } : undefined)}>Waiting on your answer</button>
               </div>
             )}
           </div>
