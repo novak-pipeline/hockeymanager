@@ -356,12 +356,16 @@ function Fact(props: { label: string; value: string; tone?: 'bad' | undefined })
   )
 }
 
-function ContractStep(props: {
+export function ContractStep(props: {
   club: TeamInfo
   rank: number
   total: number
   busy: boolean
   fantasy: boolean
+  /** The club is brand new: nothing to project and nobody to inherit. */
+  newClub?: boolean
+  /** When the job starts, for a new club whose first June is still ahead. */
+  starts?: string | undefined
   divisions: boolean
   place: Place | undefined
   mentor: boolean
@@ -377,6 +381,7 @@ function ContractStep(props: {
   useMenuNav(rootRef, { onBack: props.busy ? undefined : props.onBack, enabled: !props.busy })
   useT()
   const { club } = props
+  const empty = props.fantasy || props.newClub === true
   const sit = situation(props.rank, props.total, props.place)
   const space = club.payroll !== undefined && club.salaryCap ? club.salaryCap - club.payroll : null
 
@@ -386,7 +391,7 @@ function ContractStep(props: {
 
       <header className="nc-top mk-enter">
         <button className="mk-back" onClick={props.onBack} disabled={props.busy} data-nav>
-          <Icon size={16}><Icons.Back /></Icon> {t('contract.back')}
+          <Icon size={16}><Icons.Back /></Icon> {t(props.newClub ? 'xc.make' : 'contract.back')}
         </button>
         <Steps current={3} />
         <span className="nc-top-spacer" />
@@ -412,8 +417,8 @@ function ContractStep(props: {
           <dl className="nc-terms">
             <div><dt>{t('contract.position')}</dt><dd>{t('contract.gm')}</dd></div>
             <div><dt>{t('contract.reportsTo')}</dt><dd>{t('contract.board')}</dd></div>
-            <div><dt>{t('contract.starts')}</dt><dd>{t('contract.startsWhen')}</dd></div>
-            {!props.fantasy && <div><dt>{t('picker.projection')}</dt><dd>{props.place ? t('picker.placeIn', { rank: ordinal(props.place.at), total: props.place.of, division: club.conference }) : t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>}
+            <div><dt>{t('contract.starts')}</dt><dd>{props.starts ?? t('contract.startsWhen')}</dd></div>
+            {!empty && <div><dt>{t('picker.projection')}</dt><dd>{props.place ? t('picker.placeIn', { rank: ordinal(props.place.at), total: props.place.of, division: club.conference }) : t('picker.rankOf', { rank: ordinal(props.rank), total: props.total })}</dd></div>}
             <div>
               <dt>{t('contract.canFire')}</dt>
               <dd>
@@ -421,11 +426,11 @@ function ContractStep(props: {
                 <button className={`mk-chip${!canFire ? ' on' : ''}`} onClick={() => setCanFire(false)} disabled={props.busy} data-nav>{t('contract.off')}</button>
               </dd>
             </div>
-            {!props.fantasy && <div><dt>{t('picker.capSpace')}</dt><dd>{space === null ? '—' : fmtMoney(space)}</dd></div>}
+            {!empty && <div><dt>{t('picker.capSpace')}</dt><dd>{space === null ? '—' : fmtMoney(space)}</dd></div>}
             <div>
               <dt>{t('contract.inherit')}</dt>
               <dd>
-                {props.fantasy ? t('fd.inherit') : [club.topSkater?.name, club.starterGoalie?.name ? t('contract.inGoal', { name: club.starterGoalie.name }) : null]
+                {props.newClub ? t('xc.inherit') : props.fantasy ? t('fd.inherit') : [club.topSkater?.name, club.starterGoalie?.name ? t('contract.inGoal', { name: club.starterGoalie.name }) : null]
                   .filter(Boolean).join(', ') || t('contract.asItStands')}
               </dd>
             </div>
@@ -442,8 +447,8 @@ function ContractStep(props: {
           </dl>
 
           <section className="nc-mandate">
-            {!props.fantasy && <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>}
-            <p>{props.fantasy ? t('fd.pickerNote') : sit.brief}{props.fantasy && props.divisions ? ` ${t('picker.divisionsLater')}` : ''}</p>
+            {!empty && <span className={`nc-sit s-${sit.key}`}>{sit.label}</span>}
+            <p>{props.newClub ? t('xc.pickerNote') : props.fantasy ? t('fd.pickerNote') : sit.brief}{props.fantasy && props.divisions ? ` ${t('picker.divisionsLater')}` : ''}</p>
           </section>
 
           {props.setMentor && (
@@ -466,7 +471,7 @@ function ContractStep(props: {
 
           <footer className="nc-sign-row">
             <p className="nc-sign-note">
-              {t('contract.signNote')}
+              {t(props.newClub ? 'xc.signNote' : 'contract.signNote')}
             </p>
             <button className="mk-cta nc-sign brief-cta" onClick={() => props.onSign(canFire, ironman)} disabled={props.busy} data-nav data-nav-default>
               <Icon size={18}><Icons.Signing /></Icon>
@@ -477,7 +482,7 @@ function ContractStep(props: {
       </main>
 
       <footer className="nc-bar slim mk-enter d2">
-        <KeyHints hints={[['Enter', t('keys.sign')], ['Esc', t('keys.backClubs')]]} />
+        <KeyHints hints={[['Enter', t('keys.sign')], ['Esc', t(props.newClub ? 'keys.back' : 'keys.backClubs')]]} />
       </footer>
     </div>
   )

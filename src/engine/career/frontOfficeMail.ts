@@ -323,7 +323,38 @@ export const FO_LOWER_SWITCH_OTHER: ContentVariant = {
   text2: `{team} have changed their {league} affiliate. {to} take their players from this season, and {from} keep their other partner.`,
 }
 
+/* ── a brand new club (engine/league/expansion.ts) ── slots: {team} */
+export const FO_WELCOME_EXPANSION: ContentVariant = {
+  id: 'fo.welcome.expansion',
+  text: `Welcome to the {team} front office`,
+  text2: `We have a roster and a farm, and we have never played a game. Next is the draft lottery, where the league starts a new club third in the draw. Then the entry draft, development camp and July 1. Everyone you drafted from the other clubs is under contract, so none of them needs a new deal this June.`,
+}
+/** The database's June draft has been held already. */
+export const FO_WELCOME_EXPANSION_LATE: ContentVariant = {
+  id: 'fo.welcome.expansion.late',
+  text: `Welcome to the {team} front office`,
+  text2: `We have a roster and a farm, and we have never played a game. This year's entry draft was held before we joined, so our first is next June. Miss the playoffs and the league starts us no lower than third in that lottery. Until then it's development camp, July 1 and training camp. Everyone you drafted from the other clubs is under contract.`,
+}
+/** slots: {team} {count} {first} {firstClub} {second} {secondClub} {third} {thirdClub}; with deals also {picks}, a list of "club (year, round)" */
+export const FO_EXPANSION_RECAP: ContentVariant = {
+  id: 'fo.expansion.recap',
+  text: `{team} name their first {count} players`,
+  text2: `One man from each club, and three names stand out. {first} was open at {firstClub}, {second} at {secondClub} and {third} at {thirdClub}, and {team} took all three.`,
+}
+export const FO_EXPANSION_RECAP_DEALS: ContentVariant = {
+  id: 'fo.expansion.recap.deals',
+  text: `{team} name their first {count} players`,
+  text2: `One man from each club, and three names stand out. {first} was open at {firstClub}, {second} at {secondClub} and {third} at {thirdClub}, and {team} took all three. The side deals brought draft picks with them: {picks}.`,
+}
+/** The first season's end. slots: {team} {now} {n} {top} {points} {topClub} {left} {count} */
+export const FO_EXPANSION_LATER: ContentVariant = {
+  id: 'fo.expansion.later',
+  text: `One season old: {team} finish number {now} of {n}`,
+  text2: `{top} led the men from the expansion draft with {points} points. {topClub} had left him open. Still with the club or its farm: {left} of the {count}.`,
+}
+
 export const FRONT_OFFICE_MAIL_POOL: ContentVariant[] = [
+  FO_WELCOME_EXPANSION, FO_WELCOME_EXPANSION_LATE, FO_EXPANSION_RECAP, FO_EXPANSION_RECAP_DEALS, FO_EXPANSION_LATER,
   FO_LOWER_SEND, FO_LOWER_UP, FO_LOWER_SHORT, FO_LOWER_ADVISE_GOALIE, FO_LOWER_ADVISE_KID, FO_LOWER_ADVISE_KID_B, FO_LOWER_ADVISE_KID_C, FO_LOWER_ADVISE_UP, FO_LOWER_HOME, FO_LOWER_HOME_ONE,
   FO_LOWER_SWITCH, FO_LOWER_SWITCH_OTHER,
   FO_WELCOME_FANTASY, FO_FANTASY_RECAP, FO_FANTASY_RECAP_BEST, FO_FANTASY_RECAP_WORST, FO_FANTASY_LATER,

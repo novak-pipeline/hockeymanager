@@ -1270,6 +1270,31 @@
       "text": "Une place pour {name} avec {club}",
       "text2": "{name} a {age} ans et {farm} le laisse de côté. {club} le mettrait tout de suite dans sa formation. Si quelqu’un se blesse au club-école, il est à une journée de route. Le bouton est sur la page de l’effectif, sous le club-école.",
       "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Bienvenue dans la direction : {team}",
+      "text2": "Nous avons un effectif et un club-école, et nous n’avons jamais joué un match. Prochaine étape : la loterie du repêchage, où la ligue place un nouveau club au troisième rang du tirage. Viennent ensuite le repêchage, le camp de développement et le 1er juillet. Tous les joueurs pris aux autres clubs sont sous contrat, donc aucun n’a besoin d’une nouvelle entente en juin.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Bienvenue dans la direction : {team}",
+      "text2": "Nous avons un effectif et un club-école, et nous n’avons jamais joué un match. Le repêchage de cette année a eu lieu avant notre arrivée, le premier sera donc en juin prochain. Si nous ratons les séries, la ligue nous placera au pire troisièmes dans cette loterie. D’ici là : camp de développement, 1er juillet et camp d’entraînement. Tous les joueurs pris aux autres clubs sont sous contrat.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team} : les {count} premiers joueurs sont connus",
+      "text2": "Un homme par club, et trois noms ressortent. {first} était disponible chez {firstClub}, {second} chez {secondClub} et {third} chez {thirdClub}. {team} a pris les trois.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team} : les {count} premiers joueurs sont connus",
+      "text2": "Un homme par club, et trois noms ressortent. {first} était disponible chez {firstClub}, {second} chez {secondClub} et {third} chez {thirdClub}. {team} a pris les trois. Les ententes parallèles ont rapporté des choix : {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "Une saison au compteur : {team}, rang {now} sur {n}",
+      "text2": "{top} a mené les joueurs du repêchage d’expansion avec {points} points. {topClub} ne l’avait pas protégé. Toujours au club ou au club-école : {left} sur {count}.",
+      "src": "5910b49e"
     }
   }
 }

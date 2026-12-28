@@ -314,7 +314,9 @@ export type WorkerRequestBody =
       /** Custom league rules chosen for this career (src/data/careerRules.ts). Absent = the real ones. Additive. */
       rules?: import('@data/careerRules').CareerRules
       /** Take the clubs as the finished fantasy draft left them (fantasyStart first). Additive. */
-      fantasy?: boolean }
+      fantasy?: boolean
+      /** Start as the brand new club whose finished expansion draft is on the table (expansionStart first). Additive. */
+      expansion?: boolean }
   /** The clubs of the league just built, as these rules leave them (who starts in which division). Additive. */
   | { type: 'previewRules'; rules: import('@data/careerRules').CareerRules }
   /** Open a fantasy draft on the league just built: every man in one pool, the GM's club as named. Additive. */
@@ -322,6 +324,9 @@ export type WorkerRequestBody =
       /** Take up a draft that was left. Additive. */
       resume?: import('@engine/league/fantasyDraft').FantasyResume }
   | { type: 'fantasyAct'; act: import('@engine/league/fantasyDraft').FantasyAct }
+  /** Put a brand new club into the league just built and open its expansion draft. Additive. */
+  | { type: 'expansionStart'; club: import('@engine/league/expansion').ExpansionClubSpec; rules?: import('@data/careerRules').CareerRules }
+  | { type: 'expansionAct'; act: import('@engine/league/expansion').ExpansionAct }
   /** The game's own league of a seed as a mod database, for the roster editor. Touches no pending league or career. Additive. */
   | { type: 'leagueDatabase'; seed: number }
   /** The open career's own league rules, or null when it plays the real ones. Additive. */
@@ -889,6 +894,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'teamList'; teams: TeamInfo[] }
   /** The fantasy draft as it stands; `refused` when the last act could not be done. Additive. */
   | { type: 'fantasyDraft'; draft: import('@engine/league/fantasyDraft').FantasyDraftView; refused?: import('@engine/league/fantasyDraft').FantasyRefusal }
+  /** The expansion draft as it stands; `club` with the first answer: the new club as the picker shows clubs. Additive. */
+  | { type: 'expansionDraft'; draft: import('@engine/league/expansion').ExpansionDraftView; club?: TeamInfo; refused?: import('@engine/league/expansion').ExpansionRefusal }
   | { type: 'careerRules'; rules: import('@data/careerRules').CareerRules | null }
   | { type: 'leagueDatabase'; db: import('@data/modSchema').ModDatabase }
   /** Legacy v1 view — kept while the old hub still exists. */

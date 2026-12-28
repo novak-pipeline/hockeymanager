@@ -52,6 +52,19 @@ export const REVENGE_POST_POOL: ContentVariant[] = [
   { id: 'cq.rv.f.5', conditions: { side: 'for' }, text: `{name} had this one circled`, text2: `He never said it out loud after the {month} trade. He didn't have to: {line} against {opp}.` },
 ]
 
+/** The same first meeting for a man taken in an expansion draft. Slots: {name} {line} {opp} {club}; side 'for' = he plays
+ *  for the GM's club and {opp} left him open, 'against' = he was left open by {club} and plays for {opp}. */
+export const EXPANSION_REVENGE_POOL: ContentVariant[] = [
+  { id: 'cq.xr.f.1', conditions: { side: 'for' }, text: `{name} shows {opp} who they left open`, text2: `{opp} had their protected list and {name} wasn't on it. First meeting since: {line}.` },
+  { id: 'cq.xr.f.2', conditions: { side: 'for' }, text: `Left off the list, {name} answers {opp}`, text2: `{line} against the club that let the expansion draft have him.` },
+  { id: 'cq.xr.f.3', conditions: { side: 'for' }, text: `{name} against his old club: {line}`, text2: `{opp} could protect eleven men at most. {name} was the one who cost them tonight.` },
+  { id: 'cq.xr.f.4', conditions: { side: 'for' }, text: `{opp} get a look at the man they lost`, text2: `{name} came to {club} in the expansion draft. He had {line} the first time the two clubs met.` },
+  { id: 'cq.xr.f.5', conditions: { side: 'for' }, text: `{name} makes the first meeting with {opp} count`, text2: `They chose other men to keep last time. {name} finished the night with {line}.` },
+  { id: 'cq.xr.a.1', conditions: { side: 'against' }, text: `{name}: {line} against the club that left him open`, text2: `{club} kept other men off the expansion list. {name} plays for {opp} now, and this was the first meeting.` },
+  { id: 'cq.xr.a.2', conditions: { side: 'against' }, text: `{name} makes {club} pay for the list`, text2: `He wasn't protected in the expansion draft. For {opp} tonight he had {line}.` },
+  { id: 'cq.xr.a.3', conditions: { side: 'against' }, text: `{club} see {name} again, and it hurts`, text2: `{opp} took him in the expansion draft. First game back against his old club: {line}.` },
+]
+
 /** The beat writer's re-grade of a trade. Slots: {deal} {partner} {years}
  *  {now} {verdict} {when}. ctx: verdict. */
 export const TRADE_REGRADE_POOL: ContentVariant[] = [
