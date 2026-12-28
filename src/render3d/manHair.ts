@@ -210,8 +210,8 @@ ${BEARD_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
     diffuseColor.a = min(cover, 1.0);
     // (locks: some catch the light, some lie in the shade of the next)
     float lock_ = mix(mix(soft3(vSkin * vec3(110.0, 30.0, 14.0)), soft3(down * vec3(0.32, 0.2, 0.32) + 7.0), hang), turn, uCurl.x); gloss = 0.04 + mix(0.7, 1.5, smoothstep(0.01, 0.15, uHair.g)) * lock_ * lock_ * (0.4 + 0.6 * one);
-    float gone = uGrey * mix(mix(0.03, 1.1, uGrey * uGrey * uGrey), 1.5, beard ? 1.0 - smoothstep(5.45, 5.62, vSkin.y) : 1.0 - smoothstep(5.86, 6.02, vSkin.y));
-    vec3 hair_ = mix(uHair, max(uHair, vec3(0.3, 0.29, 0.275)), clamp((1.0 - smoothstep(0.25, 0.75, one - gone + 0.5)) * gone * 1.4, 0.0, 0.92));
+    float gone = uGrey * mix(mix(0.03 + 0.5 * smoothstep(0.02, 0.2, uHair.g), 1.1, uGrey * uGrey * uGrey), 1.5, beard ? 1.0 - smoothstep(5.45, 5.62, vSkin.y) : 1.0 - smoothstep(5.74, 6.18, vSkin.y + 0.12 * (clump - 0.5)));
+    vec3 hair_ = mix(uHair, vec3(0.3, 0.29, 0.27) * max(1.0, dot(uHair, vec3(0.2126, 0.7152, 0.0722)) / 0.29), clamp((1.0 - smoothstep(0.25, 0.75, one - gone + 0.5)) * gone * 1.4, 0.0, 0.92));
     diffuseColor.rgb = max(hair_, vec3(0.011, 0.0095, 0.008)) * (0.42 + 0.75 * vShell.x) * (0.45 + 1.1 * mix(clump, lock_, 0.5)) * (0.85 + 0.3 * one) * mix(1.0, 0.65 + 0.6 * turn, uCurl.x);
     // (a beard is close to the skin: its roots do not go black, or it is a mask of dots)
     if (beard) diffuseColor.rgb = mix(beardColour(hair_), vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
