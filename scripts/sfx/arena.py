@@ -15,7 +15,7 @@ SR = A.SR
 # different moments in the building, never the same one twice.
 TAKES = {
     # the building sees it coming: rises over half a second or more, falls away
-    'swell': [(268932, 176.05, 180.0), (398258, 1011.0, 1015.4), (398258, 1395.4, 1400.4), (268932, 18.6, 21.5)],
+    'swell': [(268932, 176.05, 180.0), (398258, 1011.0, 1015.4), (398258, 1395.4, 1400.4), (268932, 19.2, 21.6)],
     # missed: up at once, gone in a second or two
     'groan': [(268932, 0.12, 3.4), (268932, 66.95, 70.0), (398258, 29.45, 33.6), (398258, 256.5, 259.0), (398258, 310.5, 313.0)],
     # up at once and held by applause

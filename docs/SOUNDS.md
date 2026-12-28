@@ -39,7 +39,7 @@ Length in seconds, level in LUFS as stored. The mix sets the level in the game.
 | `organ` | some stoppages | synthesised, own phrases | 5 | 2.1 to 2.6 | -18 | sounds like a toy organ |
 | `crowd_roar` | home goals, wins, fights, the anthem's end | [398258](https://freesound.org/s/398258/) | 3 | 12.0 | -18 | three real goals |
 | `crowd_cheer` | big hits, the home goalie robs somebody, names called, their penalties | [398258](https://freesound.org/s/398258/) | 5 | 5.0 | -19 | real reactions |
-| `crowd_swell` | home chances | [398258](https://freesound.org/s/398258/) [268932](https://freesound.org/s/268932/) | 4 | 2.9 to 4.4 | -20 | a building seeing it come |
+| `crowd_swell` | home chances | [398258](https://freesound.org/s/398258/) [268932](https://freesound.org/s/268932/) | 4 | 2.4 to 4.4 | -20 | a building seeing it come |
 | `crowd_groan` | goals against, chances missed | [398258](https://freesound.org/s/398258/) [268932](https://freesound.org/s/268932/) | 5 | 3.6 | -19 | the "oh" of a full building |
 | `crowd_boo` | home penalties, a rout | [764142](https://freesound.org/s/764142/) [678539](https://freesound.org/s/678539/) [678538](https://freesound.org/s/678538/) | 4 | 6.0 | -19 | good |
 | `crowd_away` | visitors' goals | [763829](https://freesound.org/s/763829/) [678541](https://freesound.org/s/678541/) | 3 | 5.0 | -20 | the few who travelled |
@@ -67,7 +67,7 @@ The old crowd was 20 to 200 people laid over each other until they sounded like 
 
 - **Cuts** lie between the music, horn, organ and announcer, found on spectrograms. Each reaction leads one sound only, so a chance and the groan after it are never the same moment.
 - **Taken down:** claps and shouts next to the microphone, and any pitch that stands out. Goal roars stop where the building's own music starts.
-- **Speech check:** faster-whisper hears every cut three times. It always writes something over a crowd ("Thank you."), so a cut fails when an unusual word comes back, or when it is sure. Dropped: five stretches with words in them (one was a man swearing), two cheers it was nearly sure of, one goal under the announcer.
+- **Speech check:** faster-whisper hears every cut three times. It always writes something over a crowd ("Thank you."), so a cut fails when an unusual word comes back, or when it is sure. Dropped: every stretch with words in it (one was a man swearing), two cheers it was nearly sure of, one goal under the announcer.
 - **Not used:** the whole of [702099](https://freesound.org/s/702099/). After the horn there is a goal song under the crowd to the end.
 - **Beds** are made even over seconds, so the recording does not pump against the game's own levels. In the mix they sit 2 dB higher than before.
 - **Variants:** with four or more, the game never plays one of the last two.

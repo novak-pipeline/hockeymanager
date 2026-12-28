@@ -499,7 +499,7 @@ def build_set():
     # a real slap shot in an empty rink, from behind the net, with that rink's own echo; a stick close by
     # (the practice recording) for the crack the far microphone lost
     near_slap = pick_onsets(416981, 5, 0.7, cen=(1800, 1e9), spacing=3.0)
-    add('shot_slap', 'oneshot', [mix(rink(t, w), norm_peak(A.fade(near_slap[i], 0.001, 0.3), -6)) for i, (t, w) in enumerate(((158.74, 0.95), (112.27, 0.34), (61.27, 0.95), (189.27, 0.95), (11.15, 0.95)))], hp=70)
+    add('shot_slap', 'oneshot', [mix(rink(t, w), norm_peak(A.fade(near_slap[i][:, :int(0.3 * SR)], 0.001, 0.2), -6)) for i, (t, w) in enumerate(((158.74, 0.95), (112.27, 0.34), (61.27, 0.95), (189.27, 0.95), (11.15, 0.95)))], hp=70)
     # saves
     add('save_pad', 'oneshot', [load(614064)[:, :int(0.5 * SR)]] + pick_segments(519262, 2, rel_db=-20, tail=0.3) + pick_onsets(481921, 1, 0.3, times=[1.105]), lp=2600, hp=60)
     add('save_glove', 'oneshot', pick_onsets(432502, 3, 0.22, spacing=0.5) + pick_segments(164499, 1, rel_db=-20, min_len=0.004, tail=0.22) + pick_segments(816984, 1, rel_db=-20, min_len=0.004, tail=0.22), hp=120)
