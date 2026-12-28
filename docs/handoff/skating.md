@@ -547,6 +547,17 @@ So the lean into his own speed changes is nearly all of it, and `foreFrom` had u
 - **The reason** (`tm.trace`, 8 games, seeds 5200-5207): two thirds are ONE order to turn round, not a target that flips. True flips (told another way, then back, or a new way out after changing his mind) are a sixth. A mate offside, a knock, a tie-up, a lower speed asked: a few a game together. 48 of ~130 turning orders a game come with the nearest man OVER 20 ft off.
 - **The cause:** `decideCarrier` (`src/engine/agent/brain.ts`) works out how long a heading takes from his speed alone, `tc = distance / max(sp * 0.5 + top * 0.45, 10)`. Straight back at 20 ft/s costs what straight on costs; the stop and the new start are not in it.
 - **Tried on a scratch copy** (`build/next-level/2/engcopy`, `r23.sh`; `TRY.turn`): the time to stop and start added, `tc + turn * sp * (1 - cos) / caps.brake`. 40 games not tuned on: dips 136 -> 81 a game at turn 1. But goals rose 5.8 -> 7.1, so it needs the realism ledger and a retune. Sticking to one choice (`VAL.carryKeep` x3, x8; `carryDir` at any speed) takes off 9-25% (12 games) and costs 16-32% of the passes: worse. Turn 0.5: 136 -> 97, goals 6.8.
-- **The drawn man** in the same windows (3 seeds, 4 ft/s): with the puck 29 dips, the engine 16, the line 14; without it 449, 339, 361. Part of the stop-and-go is added between line and picture. Where is not found; suspects are the follow's lead (`followLeadStep`) and the carrier's stand-off (`carryStand`, `carryAside`).
+- **Decided:** the turn cost goes into the engine at 0.5 with job a40b5bad. This job keeps out of the engine.
 
-**NEXT STEP:** the coordinator decides about the engine change. Then the drawn man's extra dips, switched off one at a time.
+### The dips the drawing added (2026-12-28)
+
+- **Cause, without the puck:** the follow (`updatePose`). To take off its own lag it aimed ahead along his eased speed of the last 0.1 s, a guess that comes late, and drew every change of speed up to 1.23 times as big (one or two a second). Falls of 3 ft/s became dips of 4. **Fix:** `placeAhead` reads off the line where he will be (`followAhead`); the guess stays only where the line jumps.
+- **Cause, with the puck:** the same, and his stand-off from the puck (`offStep`), up to 2 ft/s along his own way. **Fix:** 0.7 ft/s along it at speed (`CARRY_OFF.alongFtS`), 2 to the side as before.
+- Switched off one at a time and no part of it: release lead, room at the boards, joining from the bench, check spacing (seeds 603, 607).
+- **Drawn dips of 4 ft/s, 4 x 60 s on each of 605, 608, 610, 612 (not tuned on):** with the puck 21 -> 11 (the line 14), of them with the engine falling under 4 at the time 5 -> 0. Without it 340 -> 252 (the line 273), with the engine under 4: 72 -> 17, and of those 17 most are men jumping at a stoppage or a check.
+- **Left: the hitter in a check.** `contactAt` holds him still on the meeting place for 0.07 s each side, then lets him go: p20 (seed 610, 1428.17) 30 to 16 to 25 ft/s while the engine holds steady, on a force of 0.24. Idea: after contact keep the offset he had and let it fade, so that he goes on at the engine's speed.
+- p33 (seed 607, 351.47) falls 18 to 10 with no hit within 1.3 s: its target stands 2 ft off the line. Not explained.
+
+**NOT YET DONE (stopped for Max's game):** the near tests (only `followLead` and `carryAside` were run, 13 of 13; web types 0), whether the 0.7 rule earns its place on 603 and 607, and jerks, clip-through, lurches and the hip measure before against now: `r25.sh <tag> <port> <tree>` with the old commit in the worktree `build/next-level/2/old-1c71` (remove it afterwards; `r25-old.txt` has three seeds of jerks). Tools: `extra2.mjs` (drawn dips against the engine's, `guess` and `wide` give the old rules), `probe2.mjs`, `hits.mjs`.
+
+**NEXT STEP:** those counts, then the hitter, then the film of p3 and two other carriers (ask for the card).

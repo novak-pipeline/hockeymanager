@@ -1489,7 +1489,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (over > 0) { wx -= bx * over; wz -= bz * over }
       offRoom(m, this.roomAt(pose, s, bx, bz, tx, tz, [0], CARRY_STAND.hardFt, CARRY_STAND.wallHardFt), dt)
     }
-    return offStep(m, wx, wz, dt)
+    return offStep(m, wx, wz, dt, (id ?? pose.playerId) ? this.aheadMen.get((id ?? pose.playerId) as string) : undefined)
   }
   private carryStand(pose: PlayerPose, id: string | null, dt: number, px: number, pz: number, tx: number, tz: number): number {
     const m = this.standBack.get(pose) ?? newBack()
@@ -7359,6 +7359,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.injuryOffsets(snap)
     this.fightFrame(absT, snap, simDt, dt === 0) // FIGHT-POSE hook: the pair's frame, before the two men are posed
     // Skaters: rigs are bound to PLAYERS, not timeline slots (see lineChange.ts)
+    this.placeAhead(dt)
     this.syncSide('home', this.homePoses, snap.home, snap.homeIds, dt, simDt, puckWx, puckWz, snap.homeFacing)
     this.syncSide('away', this.awayPoses, snap.away, snap.awayIds, dt, simDt, puckWx, puckWz, snap.awayFacing)
     if (this.pre) this.preDone(snap)
@@ -8688,6 +8689,32 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return { x: v.x * wall, z: v.z * wall }
   }
 
+  /**
+   * How far the play takes him in the next `s` wall seconds (world ft), read off the line. The follow used to aim along his eased speed, a
+   * guess that comes late: every change of speed was drawn up to 1.23 times as big (one or two a second), so a man who eased off by 3 ft/s
+   * was seen to stop and go. Aimed at where he really will be, the spring only ever rounds it off. Null: no line, or a jump in it.
+   */
+  followAhead = true
+  private readonly aheadMen = new Map<string, { x: number; z: number; vx: number; vz: number }>()
+  private aheadClock = -1
+  /** Once a frame, before the men are placed. */
+  private placeAhead(dt: number): void {
+    this.aheadMen.clear()
+    const was = this.aheadClock
+    this.aheadClock = this.clockPos
+    if (!this.followAhead || this.pre || !this.timeline || was < 0 || dt <= 0) return
+    // (as fast as the clock really ran this frame: slowed for a goal, sped up, held)
+    const ran = (this.clockPos - was) / dt, s = springLeadS(PLAYER_FOLLOW_HL, dt) * ran, most = MAX_RENDER_SPEED * s + 0.1
+    if (ran < 0 || ran > 8) return
+    const a = this.timeline.sampleAt(this.clockPos), b = this.timeline.sampleAt(this.clockPos + s)
+    for (const [ids, at, had, from] of [[b?.homeIds, b?.home, a?.homeIds, a?.home], [b?.awayIds, b?.away, a?.awayIds, a?.away]] as const) ids?.forEach((id, i) => {
+      const q = at?.[i], w = from?.[had?.indexOf(id) ?? -1]
+      if (!id || !q || !w) return
+      const x = normXtoWorld(q.x) - normXtoWorld(w.x), z = normYtoWorld(q.y) - normYtoWorld(w.y)
+      if (Math.hypot(x, z) <= most) this.aheadMen.set(id as string, { x, z, vx: s > 0 ? x / s : 0, vz: s > 0 ? z / s : 0 })
+    })
+  }
+
   private updatePose(pose: PlayerPose, wx: number, wz: number, dt: number, simDt: number, puckWx: number, puckWz: number, maxSpeed = MAX_RENDER_SPEED, simFacing?: number, followHL = pose.followHL, turned?: { yaw: number; w: number }): void {
     // the engine's own body facing (agent engine: backward-skating D, pivots) → renderer yaw
     let simAngle = simFacing !== undefined ? Math.atan2(Math.cos(simFacing), Math.sin(simFacing)) : null
@@ -8709,8 +8736,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // boards and a skate to the door keep the plain follow.
       pose.lead = followLeadStep(pose.lead, wx, wz, dt, gameStepDt(dt, this.speed, this.playing), maxSpeed)
       const ls = pose.mode === 'play' && hl <= PLAYER_FOLLOW_HL ? springLeadS(hl, dt) : 0
-      pose.worldX = springStep(pose.worldX, wx + pose.lead.vx * ls, dt, hl)
-      pose.worldZ = springStep(pose.worldZ, wz + pose.lead.vz * ls, dt, hl)
+      // (where he WILL be, off the line itself; his eased speed of the last tenth of a second only where the line has no answer)
+      const on = ls > 0 && pose.playerId ? this.aheadMen.get(pose.playerId as string) : undefined
+      pose.worldX = springStep(pose.worldX, wx + (on ? on.x : pose.lead.vx * ls), dt, hl)
+      pose.worldZ = springStep(pose.worldZ, wz + (on ? on.z : pose.lead.vz * ls), dt, hl)
       // Nothing skates faster than a skater: a jump in the stream becomes a skate.
       // (W3 S8, VT2: a skater's speed in GAME time - at a fast-forwarded stoppage
       // the sim's men cover the ice faster per wall second, and so do their rigs)
