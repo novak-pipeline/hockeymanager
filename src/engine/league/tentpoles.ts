@@ -1001,6 +1001,8 @@ export interface LotteryNewsArgs {
   /** Share of the draw by seed, percent. */
   drawOdds: readonly number[]
   nameOf?: (id: TeamId) => string
+  /** A new club was given its place in the draw: the seeds are odds, not the clubs' records. */
+  seeded?: boolean
   /** Who holds this club's first-round pick now. Absent or the club itself = it kept it. */
   ownerOf?: (id: TeamId) => TeamId | undefined
 }
@@ -1023,13 +1025,23 @@ export function lotteryNews(args: LotteryNewsArgs): NewsSeed[] {
   const w2 = d2?.teamId ?? null
   const worst = seedTeamIds[0] as string
   const first = orderTeamIds[0] as string
-  const worstRecord = (seed: number): string => (seed === 1 ? 'the worst record' : `the ${ordinal(seed)}-worst record`)
+  const worstRecord = (seed: number): string => args.seeded ? (seed === 1 ? 'the best odds' : `the ${ordinal(seed)}-best odds`) : (seed === 1 ? 'the worst record' : `the ${ordinal(seed)}-worst record`)
   const pct = `${drawOdds[d1.seed - 1]}%`
   const secondLine = !d2
     ? ''
     : d2.pick < d2.seed
       ? ` ${nm(d2.teamId)} won the second draw and move up from ${ordinal(d2.seed)} to ${ordinal(d2.pick)}.`
       : ` ${nm(d2.teamId)} won the second draw and pick ${ordinal(d2.pick)}.`
+  if (args.seeded) {
+    const whose = (id: string): string => (traded(id) ? `${nm(holder(id))}, who own ${possessive(nm(id))} pick,` : nm(id))
+    const lines = [`${nm(w1)} went into the lottery with ${worstRecord(d1.seed)}, ${pct} of the draw, and their ball came out first: ${whose(w1)} pick ${ordinal(slotOf(w1))}.`]
+    if (w2) lines.push(`${possessive(nm(w2))} ball won the second draw: ${whose(w2)} pick ${ordinal(slotOf(w2))}.`)
+    if (first !== w1 && first !== w2) lines.push(`${whose(first)} pick first.`)
+    return [{
+      category: 'draft', teamId: holder(w1), body: lines.join(' '),
+      headline: d1.pick === 1 ? `${nm(holder(w1))} win the ${year} draft lottery` : `${nm(w1)} win the first lottery draw and move up to ${ordinal(d1.pick)}`,
+    }]
+  }
   if ([first, w1, worst, ...(w2 ? [w2] : [])].some(traded)) {
     // A traded pick is in the story: say whose ball it was and who picks.
     const picks = (id: string): string => traded(id)

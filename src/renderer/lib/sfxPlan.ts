@@ -117,6 +117,8 @@ export interface PlanOptions {
   homeIds: ReadonlySet<string>
 }
 
+const lastCue = (l: PlannedCue[]): PlannedCue => l[l.length - 1]!
+
 export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
   const bases = periodBases(stream)
   const at = (ev: GameEvent): number => playAbsT(ev, bases)
@@ -206,6 +208,13 @@ export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
           fx(t + flight + 0.05, 'glass_puck', 0.55 + 0.4 * hard, Math.sign(gx) * 1, ev.target.y, 'missedShot', { hard })
         } else {
           fx(t + flight + 0.1, 'boards_puck', 0.5 + 0.45 * hard, Math.sign(gx) * 1, ev.target.y, 'missedShot', { hard })
+        }
+        if (ev.result !== 'post') {
+          // past the net from in close: the building was already up. From the point nobody stirs
+          const close = clamp((38 - Math.hypot((0.89 - Math.abs(ev.from.x)) * 100, ev.from.y * 42.5)) / 24, 0, 1)
+          const ours = home(ev.shooter)
+          if (close > 0.3) lastCue(cues).moods = [lift((ours ? 0.7 : 0.35) * close, 0.3, 1.6)]
+          if (ours && close > 0.45) crowd(t + flight + 0.15, 'crowd_groan', 0.35 + 0.45 * close, 'missedShot')
         }
         break
       }
@@ -431,16 +440,16 @@ export class SkateTracker {
 
 // ── The mix's pure pieces ───────────────────────────────────────────────────────────────────
 
-/** Variant picker: random, never the same variant twice in a row for a sound. */
+/** Variant picker: random, never the same variant twice in a row, and with four or more to choose from not one of the last two. */
 export class VariantPicker {
-  private last = new Map<string, number>()
+  private last = new Map<string, number[]>()
   constructor(private rand: () => number = Math.random) {}
   pick(key: string, n: number): number {
     if (n <= 1) return 0
-    const prev = this.last.get(key)
-    let i = Math.floor(this.rand() * (prev === undefined ? n : n - 1))
-    if (prev !== undefined && i >= prev) i++
-    this.last.set(key, i)
+    const recent = (this.last.get(key) ?? []).slice(n >= 4 ? -2 : -1).sort((a, b) => a - b)
+    let i = Math.floor(this.rand() * (n - recent.length))
+    for (const r of recent) if (i >= r) i++
+    this.last.set(key, [...(this.last.get(key) ?? []).slice(-1), i])
     return i
   }
 }

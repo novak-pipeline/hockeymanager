@@ -345,7 +345,7 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
         </div>
       )}
 
-      {great && <div key={`n${cur!.id}`} className="po-name" style={{ fontSize: `min(40vh, ${(172 / Math.max(4, last.length)).toFixed(1)}vw)` }} aria-hidden>{last}</div>}
+      {great && <div key={`n${cur!.id}`} className="po-surname" style={{ fontSize: `min(40vh, ${(172 / Math.max(4, last.length)).toFixed(1)}vw)` }} aria-hidden>{last}</div>}
 
       {(phase === 'sealed' || phase === 'tearing' || phase === 'rise') && (
         <div ref={foil} className={`po-pack${phase !== 'sealed' ? ' tear' : ''}${phase === 'rise' ? ' gone sink' : ''}`} style={{ fontSize: packW / 27 }}

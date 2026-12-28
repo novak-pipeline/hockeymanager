@@ -1267,6 +1267,31 @@
       "text": "Ein Platz für {name} bei {club}",
       "text2": "{name} ist {age}, und bei {farm} sitzt er draußen. {club} würde ihn sofort ins Lineup stellen. Verletzt sich auf der Farm jemand, ist er einen Tag entfernt. Der Knopf ist auf der Kaderseite, bei der Farm.",
       "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Willkommen im Front Office: {team}",
+      "text2": "Wir haben einen Kader und eine Farm, und wir haben noch nie ein Spiel gespielt. Als Nächstes kommt die Draft-Lotterie, in der die Liga einen neuen Klub auf Platz drei der Ziehung setzt. Dann der Entry Draft, das Development Camp und der 1. Juli. Alle Spieler, die Sie von den anderen Klubs geholt haben, stehen unter Vertrag. Im Juni braucht also keiner von ihnen einen neuen.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Willkommen im Front Office: {team}",
+      "text2": "Wir haben einen Kader und eine Farm, und wir haben noch nie ein Spiel gespielt. Der Entry Draft dieses Jahres fand vor unserem Beitritt statt, unser erster ist also im nächsten Juni. Verpassen wir die Playoffs, setzt uns die Liga in dieser Lotterie nicht schlechter als auf Platz drei. Bis dahin stehen das Development Camp, der 1. Juli und das Trainingslager an. Alle Spieler, die Sie von den anderen Klubs geholt haben, stehen unter Vertrag.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team}: die ersten {count} Spieler stehen fest",
+      "text2": "Ein Mann von jedem Klub, und drei Namen fallen auf. {first} war bei {firstClub} zu haben, {second} bei {secondClub} und {third} bei {thirdClub}. {team} hat alle drei genommen.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team}: die ersten {count} Spieler stehen fest",
+      "text2": "Ein Mann von jedem Klub, und drei Namen fallen auf. {first} war bei {firstClub} zu haben, {second} bei {secondClub} und {third} bei {thirdClub}. {team} hat alle drei genommen. Die Absprachen am Telefon brachten Draftpicks: {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "Eine Saison alt: {team} auf Platz {now} von {n}",
+      "text2": "{top} war mit {points} Punkten der Beste aus dem Expansion Draft. {topClub} hatte ihn nicht geschützt. Noch im Klub oder auf der Farm: {left} von {count}.",
+      "src": "5910b49e"
     }
   }
 }

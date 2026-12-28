@@ -1,5 +1,5 @@
 {
-  "_note": "Freesound items, CC0 only. fetch.py re-checks every page's licence before anything is downloaded and refuses non-CC0. Only the public preview (128 kbps MP3) is fetched: no account, no API key. `use` says what the build cuts from it.",
+  "_note": "Freesound items, CC0 only. fetch.py re-checks every page's licence before anything is downloaded and refuses non-CC0. Only the public preview (128 kbps MP3) is fetched: no account, no API key. `raw`: the owner downloaded the whole file; it lies in $SFX_LAB/raw/fs<id>.wav (without it the build falls back on the preview). `use` says what the build cuts from it.",
   "freesound": [
     { "id": 450717, "user": "kyles", "use": "skates: outdoor hockey skate-bys" },
     { "id": 593623, "user": "Rehanjo", "use": "skates: blade slashes" },
@@ -49,6 +49,9 @@
     { "id": 678538, "user": "mglennsound", "use": "boo: boo and hiss loop" },
     { "id": 764142, "user": "ShangusBurger", "use": "boo: large crowd boos" },
     { "id": 678542, "user": "mglennsound", "use": "chant bed: cheer and clapping loop" },
-    { "id": 764124, "user": "ShangusBurger", "use": "chant bed: crowd sings an 'ooh' vowel" }
+    { "id": 764124, "user": "ShangusBurger", "use": "chant bed: crowd sings an 'ooh' vowel" },
+    { "id": 398258, "user": "nyseagull", "raw": true, "use": "crowd: a full arena, 27 minutes (beds, chances, misses, cheers, goals); cut round the music, horn and announcer" },
+    { "id": 268932, "user": "icmusic", "raw": true, "use": "crowd: reactions to missed goals, the murmur between them" },
+    { "id": 542620, "user": "fi2lcallpeace", "raw": true, "use": "rink: slap shots, puck on boards, the empty building" }
   ]
 }

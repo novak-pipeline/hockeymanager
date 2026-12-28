@@ -264,12 +264,12 @@ export function DashboardScreen(): JSX.Element {
           <Panel title="Injuries">
             <div className="list">
               {d.injuries.map((p) => (
-                <div key={p.playerId} className="row-between small">
-                  <span className="row">
+                <div key={p.playerId} className="row-between small" style={{ gap: 6 }}>
+                  <span className="row" style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
                     <span className="muted">{p.position}</span>
                     <PlayerLink playerId={p.playerId} name={p.name} />
                   </span>
-                  <span className="chip chip-danger">
+                  <span className="chip chip-danger" style={{ display: 'block', minWidth: 0, whiteSpace: 'normal', textAlign: 'right' }}>
                     {p.injury.description} · {injuryOutText(p.injury)}
                   </span>
                 </div>
@@ -307,7 +307,7 @@ export function DashboardScreen(): JSX.Element {
               column overgrew the fold it was the panel that got cut off — now
               it always renders whole and the agenda below absorbs the slack.) */}
           {d.phase !== 'offseason' && (
-          <Panel title={d.nextGame?.series ? `${d.nextGame.series.roundName} · Game ${d.nextGame.series.gameNumber}` : 'Next game'}>
+          <Panel title={d.nextGame?.series ? `${d.nextGame.series.roundName} · Game ${d.nextGame.series.gameNumber}` : d.playoffWait ? t('po.through') : 'Next game'}>
             {d.nextGame ? (
               <div className="stack" style={{ gap: 6 }}>
                 {d.nextGame.series && (
@@ -376,6 +376,11 @@ export function DashboardScreen(): JSX.Element {
                     {d.nextGame.series.story}
                   </div>
                 )}
+              </div>
+            ) : d.playoffWait ? (
+              <div className="stack" style={{ gap: 4 }} data-testid="dash-playoff-wait">
+                <span>{d.playoffWait.between ? t('po.nextOpen', { a: d.playoffWait.between[0], b: d.playoffWait.between[1] }) : t('po.nextKnown', { team: d.playoffWait.opponent ?? '' })}</span>
+                {d.playoffWait.line && <span className="muted small">{d.playoffWait.line}</span>}
               </div>
             ) : (
               <span className="muted small">{d.phase === 'playoffs' ? 'Nothing left on our schedule.' : 'No game scheduled.'}</span>
@@ -842,7 +847,7 @@ function SummerRunUp({ os }: { os: OffseasonView }): JSX.Element {
           ))}
         </div>
       ) : (
-        <span className="muted small">The trophies are handed out on awards night, before the draft.</span>
+        <span className="muted small">{os.firstJune ? 'The lottery and the combine come first, then your first entry draft.' : 'The trophies are handed out on awards night, before the draft.'}</span>
       )}
       <span className="muted small">
         {expiring === 0

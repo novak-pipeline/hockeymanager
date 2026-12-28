@@ -161,7 +161,7 @@ export const SOUND_LEVEL: Partial<Record<SfxKey, number>> = {
  * the arena reverb send, the limiter, and the ceiling (linear) no sample gets past. Tuned from the
  * offline renders (npm run build:sfx -- --demo), which play these very classes into a file.
  */
-export const MIX = { makeup: 2.05, bedLevel: 0.6, reverbSend: 0.22, limiterThresholdDb: -9, limiterRatio: 6, ceiling: 0.84 } as const
+export const MIX = { makeup: 2.05, bedLevel: 0.76, reverbSend: 0.22, limiterThresholdDb: -9, limiterRatio: 6, ceiling: 0.84 } as const
 
 /** The ceiling's curve: straight up to 0.6 of it, then bending over, never past it. */
 export function ceilingCurve(ceiling = MIX.ceiling, n = 4097): Float32Array<ArrayBuffer> {

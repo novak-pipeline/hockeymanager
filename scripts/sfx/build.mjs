@@ -29,7 +29,7 @@ const PYTHON = process.env.PYTHON || 'python'
 const env = { ...process.env, SFX_LAB: LAB }
 
 const sources = JSON.parse(readFileSync(join(here, 'sources.json'), 'utf8')).freesound
-const fetched = () => sources.every((s) => existsSync(join(LAB, 'src', `fs${s.id}.mp3`)))
+const fetched = () => sources.every((s) => existsSync(join(LAB, 'src', `fs${s.id}.mp3`)) || (s.raw && existsSync(join(LAB, 'raw', `fs${s.id}.wav`))))
 
 const STEPS = [
   { name: 'fetch', skip: () => fetched() && existsSync(join(LAB, 'ASSETS.md')), run: () => py('fetch.py') },
@@ -92,7 +92,7 @@ try {
   console.error('The game is unaffected: without the export it plays its procedural sounds.')
   process.exit(1)
 }
-const exp = join(LAB, process.env.SFX_EXPORT || 'export-r2')
+const exp = join(LAB, process.env.SFX_EXPORT || 'export-r3')
 if (existsSync(exp)) {
   const files = readdirSync(exp)
   const mb = files.reduce((a, f) => a + statSync(join(exp, f)).size, 0) / 1e6

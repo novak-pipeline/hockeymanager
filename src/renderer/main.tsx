@@ -4,6 +4,7 @@ import { preloadCrestImages } from '@render2d/clubArt/crestImages'
 import { MotionConfig } from 'framer-motion'
 import { App } from './App'
 import { applyA11y, useA11y } from './lib/accessibility'
+import { readHeadsFromPack } from './lib/heads'
 import { watchForCrashes } from './lib/crashReport'
 import './index.css'
 
@@ -15,6 +16,7 @@ watchForCrashes()
 applyA11y()
 // The shipped club crests (a few KB each): decoded up front so the first match's sweaters and centre ice paint them.
 void preloadCrestImages()
+readHeadsFromPack()
 
 /** Reduced motion reaches every framer-motion animation: the player's setting, else the OS one. */
 function A11yRoot(): JSX.Element {

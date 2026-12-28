@@ -39,7 +39,7 @@ export function worthAStop(n: NewsItem): boolean {
   // there to read, not to stop for (a first-of-its-kind one is `rare`).
   if (n.authorId !== undefined) return false
   if ((n.salience ?? 0) >= STOP_SALIENCE) return true
-  if (n.reach === 'ownClub' || n.reach === 'ambient') return false
+  if (n.quiet || n.reach === 'ownClub' || n.reach === 'ambient') return false
   switch (n.category) {
     case 'contract':
     case 'milestone':

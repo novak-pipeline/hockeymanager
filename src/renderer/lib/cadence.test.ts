@@ -40,6 +40,9 @@ describe('worthAStop', () => {
     expect(worthAStop(item({ press: { byline: 'A — B', kind: 'weekly' } }))).toBe(false)
     // Your own man's slump quote is colour, not a stop (unless it is a first).
     expect(worthAStop(item({ category: 'contract', reach: 'ownClub' }))).toBe(false)
+    // Another series over while his club waits: mail, not a stop. The one that names his next opponent is.
+    expect(worthAStop(item({ category: 'playoffs', quiet: true }))).toBe(false)
+    expect(worthAStop(item({ category: 'playoffs' }))).toBe(true)
   })
 
   it('stops for a notable story — rare, or highly salient (key-man injuries carry salience)', () => {

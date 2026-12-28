@@ -17,3 +17,16 @@ it('reads good entries, skips bad ones and survives a broken file', async () => 
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('reads hair and beards in words, leaves out words it does not know, and survives a broken file', async () => {
+  const { readLooks } = await import('./mods')
+  const dir = mkdtempSync(join(tmpdir(), 'looks-'))
+  try {
+    for (const m of ['a', 'b']) mkdirSync(join(dir, m))
+    writeFileSync(join(dir, 'a', 'looks.json'), '{"x":{"hair":"red","cut":"long","beard":"unknown","read":"red, long, unknown"},"y":{"hair":"green"},"z":7}')
+    writeFileSync(join(dir, 'b', 'looks.json'), '{broken')
+    expect(readLooks([dir])).toEqual({ x: { hair: 'red', cut: 'long' } })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

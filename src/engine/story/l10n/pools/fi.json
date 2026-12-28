@@ -1267,6 +1267,31 @@
       "text": "Paikka tarjolla: {name}, {club}",
       "text2": "{name} on {age} ja istuu sivussa ({farm}). {club} ottaisi hänet heti kokoonpanoon. Jos farmilla joku loukkaantuu, hän on päivän matkan päässä. Painike on joukkuesivulla farmin alla.",
       "src": "4e333abd"
+    },
+    "fo.welcome.expansion": {
+      "text": "Tervetuloa seurajohtoon: {team}",
+      "text2": "Meillä on kokoonpano ja farmi, emmekä ole pelanneet vielä yhtään ottelua. Seuraavaksi on varausarvonta, jossa liiga asettaa uuden seuran kolmanneksi. Sitten tulevat varaustilaisuus, kehitysleiri ja 1. heinäkuuta. Kaikilla muista seuroista ottamillasi pelaajilla on sopimus, joten kukaan heistä ei tarvitse kesäkuussa uutta.",
+      "src": "bbb60b42"
+    },
+    "fo.welcome.expansion.late": {
+      "text": "Tervetuloa seurajohtoon: {team}",
+      "text2": "Meillä on kokoonpano ja farmi, emmekä ole pelanneet vielä yhtään ottelua. Tämän vuoden varaustilaisuus pidettiin ennen kuin liityimme liigaan, joten ensimmäisemme on ensi kesäkuussa. Jos jäämme pudotuspelien ulkopuolelle, liiga asettaa meidät siinä arvonnassa vähintään kolmanneksi. Sitä ennen ovat kehitysleiri, 1. heinäkuuta ja harjoitusleiri. Kaikilla muista seuroista ottamillasi pelaajilla on sopimus.",
+      "src": "61561600"
+    },
+    "fo.expansion.recap": {
+      "text": "{team}: ensimmäiset {count} pelaajaa on valittu",
+      "text2": "Yksi mies joka seurasta, ja kolme nimeä nousee esiin. Suojaamatta olivat {first} ({firstClub}), {second} ({secondClub}) ja {third} ({thirdClub}). {team} otti kaikki kolme.",
+      "src": "ab6a8977"
+    },
+    "fo.expansion.recap.deals": {
+      "text": "{team}: ensimmäiset {count} pelaajaa on valittu",
+      "text2": "Yksi mies joka seurasta, ja kolme nimeä nousee esiin. Suojaamatta olivat {first} ({firstClub}), {second} ({secondClub}) ja {third} ({thirdClub}). {team} otti kaikki kolme. Sivusopimukset toivat varausvuoroja: {picks}.",
+      "src": "6930a14a"
+    },
+    "fo.expansion.later": {
+      "text": "Yksi kausi takana: {team} sijalla {now}/{n}",
+      "text2": "{top} oli laajennusvarauksen miehistä paras, tehopisteitä {points}. {topClub} oli jättänyt hänet suojaamatta. Yhä seurassa tai farmilla: {left}/{count}.",
+      "src": "5910b49e"
     }
   }
 }

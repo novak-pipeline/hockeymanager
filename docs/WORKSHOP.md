@@ -23,6 +23,7 @@ lakeland-league/
   logos/<logoId>.png   club logos
   kits.json         kits mods: club colours (below)
   skin-tones.json   faceId -> 0..7 (MODDING.md)
+  looks.json        faceId -> hair and beard in words (MODDING.md)
   readme.txt        optional notes
 ```
 

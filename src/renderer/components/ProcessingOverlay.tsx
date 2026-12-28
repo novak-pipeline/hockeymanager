@@ -18,6 +18,7 @@ import { Icon } from './primitives'
 import { CategoryIcon, Icons } from './icons'
 import { PostgameFrame, PregameFrame } from './MatchNightFrames'
 import { t } from '../i18n'
+import { fmtDate } from './format'
 
 export interface ProcessingData {
   /** 'pregame' = the B6.1 match-day frame, shown BEFORE the day sims. */
@@ -218,7 +219,7 @@ export function ProcessingOverlay({
                 <span>{ng.opponentName} <span className="muted">({ng.home ? 'Home' : 'Away'})</span></span>
               </div>
               <div className="muted small" style={{ marginTop: 3 }}>
-                {ng.opponentRecord} · {ng.opponentSystem}{ng.rivalryLabel ? ` · ${ng.rivalryLabel}` : ''}{ng.outdoor ? ` · ${t('outdoor.chip')}` : ''}
+                {ng.date ? `${fmtDate(ng.date)} · ` : ''}{ng.opponentRecord} · {ng.opponentSystem}{ng.rivalryLabel ? ` · ${ng.rivalryLabel}` : ''}{ng.outdoor ? ` · ${t('outdoor.chip')}` : ''}
               </div>
             </div>
           )}

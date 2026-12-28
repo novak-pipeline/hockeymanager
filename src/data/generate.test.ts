@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overall } from '@engine/ratings/composites'
-import { generateLeague, buildWeightedSchedule, type ScheduleTeam } from './generate'
+import { generateLeague, buildSchedule, buildWeightedSchedule, type ScheduleTeam } from './generate'
 import type { Player, TeamId } from '@domain'
 
 describe('buildWeightedSchedule', () => {
@@ -369,5 +369,37 @@ describe('salaries are shares of the cap (YEARLY-UPDATES.md §4, item 3)', () =>
   it('a league opened above the base ceiling starts with the wage index that ceiling implies', () => {
     expect(generateLeague({ seed: 3, startYear: 2025 }).league.economy).toEqual({ baseCap: 88_000_000 })
     expect(generateLeague({ seed: 3, startYear: 2026 }).league.economy).toEqual({ baseCap: 88_000_000 })
+  })
+})
+
+describe('a league with an expansion club', () => {
+  /** Division sizes, two to a conference. */
+  const league = (...sizes: number[]): ScheduleTeam[] =>
+    sizes.flatMap((n, d) => Array.from({ length: n }, (_, t) => ({ id: `d${d}t${t}` as unknown as TeamId, conferenceId: `c${d >> 1}`, divisionId: `d${d}` })))
+
+  it.each([[84, [9, 8, 8, 8]], [82, [8, 8, 9, 8]], [70, [9, 8, 8, 8]], [56, [8, 9, 8, 8]], [84, [9, 8, 9, 8]], [82, [9, 8, 8, 9]], [84, [8, 8, 8, 8]]] as const)(
+    '%i games in divisions of %j: every club plays them all, half at home, with rest', (gamesPerSeason, sizes) => {
+      const teams = league(...sizes)
+      const games = buildWeightedSchedule(teams, 2026, { gamesPerSeason, evenOut: true })
+      for (const t of teams) {
+        const mine = games.filter((g) => g.homeTeamId === t.id || g.awayTeamId === t.id)
+        expect(mine).toHaveLength(gamesPerSeason)
+        expect(mine.filter((g) => g.homeTeamId === t.id)).toHaveLength(gamesPerSeason / 2)
+        const days = mine.map((g) => g.day).sort((a, b) => a - b)
+        expect(new Set(days).size).toBe(days.length)
+        for (let i = 2; i < days.length; i++) expect(days[i]! - days[i - 2]!).toBeGreaterThan(2)
+      }
+    })
+
+  it('the farm league rests one club a round when the count is odd', () => {
+    const ids = Array.from({ length: 33 }, (_, i) => `f${i}` as unknown as TeamId)
+    const games = buildSchedule(ids, 2, 2026, { evenOut: true })
+    expect(games.every((g) => ids.includes(g.homeTeamId) && ids.includes(g.awayTeamId) && g.homeTeamId !== g.awayTeamId)).toBe(true)
+    for (const id of ids) {
+      expect(games.filter((g) => g.homeTeamId === id)).toHaveLength(32)
+      expect(games.filter((g) => g.awayTeamId === id)).toHaveLength(32)
+    }
+    const even = ids.slice(0, 32)
+    expect(buildSchedule(even, 2, 2026, { evenOut: true })).toEqual(buildSchedule(even, 2, 2026))
   })
 })

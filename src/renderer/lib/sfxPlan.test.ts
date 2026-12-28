@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import type { GameEventType, Player, PlayerId } from '@domain'
+import type { GameEvent, GameEventType, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import {
   BED_KEYS, EVENT_SFX, SCENE_KEYS, SFX_KEYS, VariantPicker, clockSeconds, hardness, jitter, listenerAt,
@@ -62,16 +62,18 @@ describe('match sfx plan', () => {
     expect(plan.cues.filter((c) => c.key === 'horn_goal').length).toBe(homeGoals)
   })
 
-  it('never picks the same variant twice in a row', () => {
+  it('never picks the same variant twice in a row, nor one of the last two when it has four', () => {
     let seed = 3
     const rand = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647)
     const p = new VariantPicker(rand)
     for (const n of [2, 3, 5, 6]) {
-      let last = -1
+      let last = -1, before = -1
       const counts = new Array(n).fill(0)
       for (let i = 0; i < 2000; i++) {
         const v = p.pick(`k${n}`, n)
         expect(v).not.toBe(last)
+        if (n >= 4) expect(v).not.toBe(before)
+        before = last
         expect(v).toBeGreaterThanOrEqual(0)
         expect(v).toBeLessThan(n)
         counts[v]++
@@ -80,6 +82,18 @@ describe('match sfx plan', () => {
       for (const c of counts) expect(c).toBeGreaterThan(2000 / n / 2) // every variant gets used
     }
     expect(p.pick('one', 1)).toBe(0)
+  })
+
+  it('a home shot past the net from in close gets a groan, one from the point does not, and theirs never', () => {
+    const miss = (shooter: string, x: number): GameEvent => ({ t: 100, period: 1, type: 'missedShot', shooter, from: { x, y: 0 }, target: { x: 1, y: 0.1 }, result: 'wide' }) as GameEvent
+    const of = (e: GameEvent) => planGameSfx([e], { homeIds: new Set(['h']) }).cues
+    const slot = of(miss('h', 0.78)), point = of(miss('h', 0.3)), theirs = of(miss('a', 0.78))
+    expect(slot.map((c) => c.key)).toContain('crowd_groan')
+    expect(point.map((c) => c.key)).not.toContain('crowd_groan')
+    expect(theirs.map((c) => c.key)).not.toContain('crowd_groan')
+    const jump = (l: typeof slot): number => Math.max(0, ...l.flatMap((c) => c.moods ?? []).map((m) => m.amount))
+    expect(jump(slot)).toBeGreaterThan(jump(theirs))
+    expect(jump(point)).toBe(0)
   })
 
   it('a sound is as hard as what made it', () => {

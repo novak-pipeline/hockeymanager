@@ -1,5 +1,5 @@
 // Photograph the card sheet (scripts/dev/card-sheet/) in the real app's window: finishes, frames, portraits.
-//   node scripts/dev/card-sheet.mjs --out=<dir> [--views=finishes,rookie,legend,backs,portraits] [--w=300] [--size=1400x520] [--fps] [--mods=<folder holding mods/>]
+//   node scripts/dev/card-sheet.mjs --out=<dir> [--views=finishes,prints,names,rookie,legend,backs,portraits,pool?men=1@28] [--w=300] [--dpr=2] [--size=1400x520] [--fps] [--mods=<folder holding mods/>]
 // Needs a build (npm run build) for the main process. Offscreen, muted, throwaway user data.
 import { _electron } from 'playwright-core'
 import { createServer } from 'vite'
@@ -20,7 +20,7 @@ const server = await createServer({ configFile: false, root, plugins: [react()],
 await server.listen()
 const base = `http://localhost:${server.config.server.port}/scripts/dev/card-sheet/index.html`
 const app = await _electron.launch({
-  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], cwd: args.mods || root,
+  args: [join(root, 'out', 'main', 'index.js'), '--mute-audio', ...(args.dpr ? [`--force-device-scale-factor=${args.dpr}`] : []), '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'], cwd: args.mods || root,
   env: { ...process.env, HOCKEY_USER_DATA: data, HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1', ELECTRON_RENDERER_URL: `${base}?view=plain` },
 })
 try {
@@ -28,7 +28,7 @@ try {
   win.on('pageerror', (e) => console.error('✖', String(e)))
   win.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()) })
   await app.evaluate(({ BrowserWindow }, [w, h]) => { for (const b of BrowserWindow.getAllWindows()) b.setContentSize(w, h) }, [W, H])
-  for (const v of (args.views || 'plain,finishes,rookie,legend,backs').split(',')) {
+  for (const v of (args.views || 'plain,finishes,rookie,legend,backs').split(/,(?=[a-z])/)) {
     const [name, extra = ''] = v.split('?')
     await win.goto(`${base}?view=${name}&w=${args.w || 300}${extra ? `&${extra}` : ''}`)
     await win.waitForSelector('.gc', { timeout: 60000 })

@@ -2,8 +2,8 @@
  * INJURY TIME: how long a hurt man is out, in the words a club would announce ("day-to-day", "about ten days", "three to four weeks"). The one place a count of days becomes a time.
  *
  * `Injury.gamesRemaining` is a clock that loses one per LEAGUE DAY, not one per club game (measured: a man listed at
- * 30 is out 30 days and misses 14 games), so the number is never printed as games. In the playoffs a night takes two
- * days off it, because that is how far apart the nights are ({@link PLAYOFF_NIGHT_DAYS}).
+ * 30 is out 30 days and misses 14 games), so the number is never printed as games. In the playoffs it runs
+ * on the calendar too: every day between two nights comes off it, whoever plays on them.
  *
  * The renderer uses the span keys too (`injury.time.<span>` in the language files), so the words match on every screen.
  * Pure.
@@ -14,7 +14,7 @@ export type InjurySpan = 'dayOrTwo' | 'fewDays' | 'week' | 'tenDays' | 'twoWeeks
 /** Up to this many days a club says "day-to-day" and names no time. */
 export const DAY_TO_DAY_MAX = 3
 
-/** Days between playoff nights. */
+/** Days from one game to the next in a playoff series, as a rule. */
 export const PLAYOFF_NIGHT_DAYS = 2
 
 const SPANS: Array<[number, InjurySpan, string]> = [
@@ -52,7 +52,7 @@ export function injuryOut(days: number): string {
   return days <= DAY_TO_DAY_MAX ? 'day-to-day' : `out ${injurySpell(days)}`
 }
 
-/** Playoff nights in that many days, one every {@link PLAYOFF_NIGHT_DAYS}; a man out one day still misses the next night. */
+/** Playoff games a club plays in that many days ahead, one every {@link PLAYOFF_NIGHT_DAYS}: an estimate (the games played are counted by date). */
 export function playoffNightsIn(days: number): number {
   return Math.ceil(Math.max(0, days) / PLAYOFF_NIGHT_DAYS)
 }

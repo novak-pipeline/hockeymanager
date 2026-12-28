@@ -233,3 +233,41 @@ Pooled 100 games (the 60 and the 40): goals 2.98 -> 2.78 a team (-0.20 ± 0.31),
 
 - The base itself is about 1 shot on goal a team over the NHL's 30.9 (30.0 in this job's own count), and slot shots are far over: 19 against 12.3.
   These rules do not change that.
+
+## The empty net (Max, 2026-12-27)
+
+"Whenever there's an empty net, they're like cycling the puck ... if there's an empty net they just shoot it."
+
+Cause: the engine priced holding their zone above the goal. With the net empty and a clear lane the leaders skated on nine looks in ten, on
+the power play too. The rule is `EN_PLAY` in `brain.ts` (its comment says what each number does); the reader is `src/engine/analysis/emptyNet.ts`.
+
+Same 200 games, generated league, before -> after (only the 149 with a pulled goalie can differ; ± is 95%):
+
+| | before | after | NHL |
+|---|---|---|---|
+| got into their zone: tried the net | 27% | 76% | |
+| seconds there with the puck | 10.2 | 1.8 | |
+| of those with a clear lane | 2.1 | 0.4 | |
+| seconds from winning it to the try | 7.3 | 2.3 | |
+| seconds of puck a try takes, all wins counted | 41 | 20 | |
+| empty-net goals a game | 0.42 | 0.41 (± 0.09) | 0.39 |
+| tries a game: their zone / centre / own end | 0.38 / 0.59 / 0.04 | 0.57 / 0.11 / 0.29 | 0.28 / 0.19 / 0.35 |
+| goals by the side with its goalie out, a game | 0.14 | 0.14 | 0.17 |
+| its attempts a game | 2.8 | 3.3 (± 0.4) | 3.1 |
+| tied in the last two minutes, a game | 0.06 | 0.04 (± 0.06) | |
+| past regulation | 22% | 19% (± 7) | |
+| shots on goal a team | 31.70 | 31.85 (± 0.27) | 30.9 |
+| goals a team | 2.96 | 2.94 (± 0.08) | 2.96 |
+| icings a game | 7.8 | 7.9 | 7.8 |
+
+- The settings were picked on those 200 games. On 100 unseen ones (5000-5099): tried the net 21 -> 78% of the times in the zone, there 10.4 -> 2.4 s,
+  empty-net goals 0.36 -> 0.35 (± 0.17), tries 0.81 -> 1.02 (± 0.29), attempts by the side with its goalie out 3.0 -> 3.8 (± 0.6 *),
+  shots on goal a team +0.13 (± 0.28), goals -0.04 (± 0.08), past regulation 16 -> 14%.
+- Off: goals in the last minute into the empty net fall from 0.29 to 0.14 a game, which is where the NHL is (about 0.15): they come earlier now.
+- Still over the NHL: the trailing side's attempts (3.3 to 3.8 a game against 3.1). The leaders clear it and it comes back.
+
+- NHL: counted from the league's own play-by-play (api-web.nhle.com), regular season 2024-25, aggregates only: 729 games for the leaders, 254 for the
+  side with its goalie out. Daily Faceoff's figure for the same season is 0.40 empty-net goals a game.
+- Shooting alone put the goals at 0.7 to 0.9 a game. What brought them back is off the puck: the leaders do not chase their own clear up
+  the ice, and the trailing side's defence steps up for it.
+- The switch works only late in the third for the side that leads: a goalie off for a delayed call changes nothing.

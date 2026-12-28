@@ -106,6 +106,8 @@ export interface StaffMember {
   leans?: Partial<Record<keyof StaffAttributes, number>>
   /** Facepack image key resolved to faces/<faceId>.png (from mod import). */
   faceId?: string
+  /** The year he was born, for the age his portrait shows. Given with the portrait (career/faceDesk.ts); absent before. */
+  born?: number
   /**
    * Personality hint for coach quotes and press reactions.
    * Derived deterministically from rating + judgment at generation time.

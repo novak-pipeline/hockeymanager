@@ -1,5 +1,6 @@
 /** Gives a watched game's real players the skin tone their mod lists for their face photo (mods/<mod>/skin-tones.json), so old saves get it too. */
 import type { WatchedGame } from '../../worker/protocol'
+import { withModLooks } from './looks'
 
 type Bridge = { skinTones?(): Promise<Record<string, number>> }
 
@@ -10,7 +11,9 @@ export function applyModSkinTones(game: WatchedGame, tones: Record<string, numbe
   return { ...game, playerSkinTones: out }
 }
 
-export async function withModSkinTones(game: WatchedGame): Promise<WatchedGame> {
+/** The tones, and the hair and beards beside them (looks.json). */
+export async function withModSkinTones(plain: WatchedGame): Promise<WatchedGame> {
+  const game = await withModLooks(plain)
   const mods = (window as unknown as { hockey?: { mods?: Bridge } }).hockey?.mods
   try {
     const tones = await mods?.skinTones?.()
