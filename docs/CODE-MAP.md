@@ -1356,7 +1356,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `hand.ts` (147) An arm of the scenes after a game, from the shoulder to the bare palm: the palm on a place, looking a way, its fingers a way, and an elbow and a… · WRIST, HandFrame, handFrame, ArmGoal, ArmSolved, solveArm +1
 - `handshake.ts` (138) The end of a series: both clubs in two lines past each other at centre ice, gloves off, a hand for every man and now and then a word; the goalies… · HandshakeInput, LINE, lineHead, progress, handshakeStretches
 - `heads.ts` (304) Heads after the last horn: the helmet off or a champions' cap on, hair, the beard of a long spring, a smile. · HeadLook, AS_HE_PLAYS, smiling, hairFor, hairOf, suitHair +1
-- `man.ts` (126) A man of the scenes after a game (the handshake line, the Cup): his whole body as numbers, how one body turns into another, and the numbers on his… · V3, Spot, Arm, Body, ANKLE, mixBody +6
+- `man.ts` (134) A man of the scenes after a game (the handshake line, the Cup): his whole body as numbers, how one body turns into another, and the numbers on his… · V3, Spot, Arm, Body, ANKLE, mixBody +6
 - `onIce.ts` (101) The scenes after a game on the men the renderer draws: sticks and gloves gone from the first picture to the last, each man's body put on him after… · DrawnMan, AfterLook, OnIce
 - `part.ts` (63) One unbroken stretch of the scenes after a game, as the show's stage plays it (pregame/stage.ts): where every man is, said as paths, plus what this… · Side, Now, PropAt, Props, Act, Path +5
 - `plan.ts` (35) What follows the last horn of a series, put together: the handshake line, and after a Cup final the Cup. · AfterInput, planAfter
@@ -1401,16 +1401,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `boardShow.ts` (115) What the scoreboard shows before the game: the warm-up clock, the last three seconds before the lights, the home crest, and each starter as he is… · BoardNow, BoardArt, BoardFacts, clockText, boardKeyOf, boardPicture
 - `bodies.ts` (33) What a man out of the drill does with his body: a wide stretch, rocking from one leg to the other, or a lean on the boards. · bodyPose, restUntil, standPose
 - `ceremony.ts` (87) The introductions, the anthem and the way to the opening faceoff, as one unbroken stretch: the home starters come out one by one to their blue line,… · Spot0, CeremonyInput, BLUE_FT, planCeremony, crewAtCeremony
-- `honoured.ts` (106) The man whose number goes up, on a body: a suit from the home bench (the assistant coach stays away for the length of the show), with his own head,… · pile, carpet, Honoured
+- `honoured.ts` (107) The man whose number goes up, on a body: a suit from the home bench (the assistant coach stays away for the length of the show), with his own head,… · pile, carpet, Honoured
 - `lightShow.ts` (274) The dark house and what runs in it: the building's lights go down, four of its own lamps turn into moving spots (they light the men and throw their… · Spot, LightState, HouseDials, LightShow, vivid, pair +1
 - `mover.ts` (154) The pregame's men, moved: a small skater model (speed, edges, room for the others) stepped at 20 Hz ahead of time. · DT, Man, Want, wrap, ROOM, step
-- `numberNight.ts` (164) The night a number goes to the rafters: in the dark house both teams stand on their blue lines, the man walks out over a carpet in a suit, stops at… · NightMan, RISE, route, Legs, LEGS, Shoe +8
+- `numberNight.ts` (193) The night a number goes to the rafters: in the dark house both teams stand on their blue lines, the man walks out over a carpet in a suit, stops at… · NightMan, RISE, route, Legs, LEGS, Shoe +8
 - `pucks.ts` (43) The pucks of the warm-up: one mesh drawn many times. · ShowPucks
 - `scout.ts` (263) The pregame's camera scout. · OnIce, Cam, Men, CLUB_SHOT, Take, lensOf +11
 - `shots.ts` (44) The pregame's cameras. · ShowShot3, trackOf, move, beside, watch
 - `show.ts` (360) A night's show, put together: which parts, in what order, who is in them, where the camera is and what the lights do. · ShowClub, ShowInput, planShow, planShowSteps
 - `stage.ts` (238) The pregame on the match clock: the show runs from -T to 0 and the game is simply next. · ShowPart, Show, crowdUp, PuckNow, PregameStage
-- `suit.ts` (342) A real suit for the man whose number goes up: jacket with lapels and pockets, shirt and tie, trousers, leather shoes. · SHOE, restOf, suitGeometry, Suit
+- `suit.ts` (376) A real suit for the man whose number goes up: jacket with lapels and pockets, shirt and tie, trousers, leather shoes. · SHOE, restOf, suitGeometry, ROOM, Suit
 - `warmup.ts` (486) One club's half of the ice in the pregame, planned ahead: who skates which drill, whose puck goes where, what the goalie stops. · Drill, SHOOTING, HalfInput, PuckLeg, ShowPuck, ShowShot +8
 
 ## src/renderer

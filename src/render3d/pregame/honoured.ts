@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import type { AthleteRig } from '../athlete'
 import { skaterPose } from '../pose'
 import { fingers } from '../officialHands'
-import { wear, type Body, type Spot } from '../cup/man'
+import { ease, wear, type Body, type Spot } from '../cup/man'
 import { suitHair } from '../cup/heads'
 import type { Legs } from './numberNight'
 import { Suit } from './suit'
@@ -78,6 +78,7 @@ export class Honoured {
     r.root.position.y = 0.03 // (the carpet)
     r.root.updateMatrixWorld(true)
     wear(r, body)
+    this.suit.hang(1 - ease(0.24, 0.42, Math.abs(body.footL[3] - body.footR[3])))
     fingers(r, body.R.hand ?? 'soft', body.L.hand ?? 'soft')
     r.root.updateMatrixWorld(true)
   }

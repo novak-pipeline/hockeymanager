@@ -21,6 +21,8 @@ export interface Arm {
   palm?: V3
   /** The way its fingers go (none = on along the forearm, as far as the palm allows). */
   fingers?: V3
+  /** The most this arm opens, as a share of its length (none = REACH; one that hangs is straighter). */
+  reach?: number
   /** How this hand is held (none = as the body says). */
   hand?: Fingers
   /** A place in the building (rink ft) the palm is on by `k` (0..1), and the ways palm and fingers look there. `closed`: it is what his fist is round. */
@@ -33,6 +35,10 @@ export interface Body {
   trunk: V3
   /** Eyes: yaw, down. */
   look: [number, number]
+  /** His hips let down on one side (rad, + = his right side lower). */
+  list?: number
+  /** How straight a leg of his may get, as a share of its length (none = a skater's, which keeps a bend). */
+  straight?: number
   /** Skates (the ankle): x y z yaw tip. */
   footL: [number, number, number, number, number]
   footR: [number, number, number, number, number]
@@ -60,16 +66,17 @@ function mixArm(a: Arm, b: Arm, k: number): Arm {
   const palm = opt(a.palm, b.palm, k), fingers = opt(a.fingers, b.fingers, k), wa = a.world, wb = b.world
   // (a place in the building belongs to one of the two: it comes and goes by weight, it is never averaged with another)
   const world = wa && wb ? (k < 0.5 ? { ...wa, k: wa.k * (1 - 2 * k) } : { ...wb, k: wb.k * (2 * k - 1) }) : wa ? { ...wa, k: wa.k * (1 - k) } : wb ? { ...wb, k: wb.k * k } : undefined
-  return { at: mixN(a.at, b.at, k), out: mixN(a.out, b.out, k), ...(palm ? { palm } : {}), ...(fingers ? { fingers } : {}), ...((k < 0.5 ? a : b).hand ? { hand: (k < 0.5 ? a : b).hand! } : {}), ...(world ? { world } : {}) }
+  return { at: mixN(a.at, b.at, k), out: mixN(a.out, b.out, k), ...(palm ? { palm } : {}), ...(fingers ? { fingers } : {}), ...((k < 0.5 ? a : b).hand ? { hand: (k < 0.5 ? a : b).hand! } : {}), ...(world ? { world } : {}), ...(a.reach || b.reach ? { reach: mix(a.reach ?? REACH, b.reach ?? REACH, k) } : {}) }
 }
 /** One body on its way to another. */
 export function mixBody(a: Body, b: Body, k: number): Body {
   if (k <= 0) return a
   if (k >= 1) return b
+  const list = mix(a.list ?? 0, b.list ?? 0, k), straight = a.straight || b.straight ? mix(a.straight ?? 0.985, b.straight ?? 0.985, k) : undefined
   const kneeL = opt(a.kneeL, b.kneeL, k), kneeR = opt(a.kneeR, b.kneeR, k)
   return {
     hip: mixN(a.hip, b.hip, k), trunk: mixN(a.trunk, b.trunk, k), look: mixN(a.look, b.look, k), footL: mixN(a.footL, b.footL, k), footR: mixN(a.footR, b.footR, k),
-    ...(kneeL ? { kneeL } : {}), ...(kneeR ? { kneeR } : {}), L: mixArm(a.L, b.L, k), R: mixArm(a.R, b.R, k), whole: mix(a.whole, b.whole, k), ...((k < 0.5 ? a : b).hands ? { hands: (k < 0.5 ? a : b).hands! } : {}), ...((k < 0.5 ? a : b).fists ? { fists: true } : {}), ...((k < 0.5 ? a : b).point ? { point: (k < 0.5 ? a : b).point! } : {}),
+    ...(list ? { list } : {}), ...(straight ? { straight } : {}), ...(kneeL ? { kneeL } : {}), ...(kneeR ? { kneeR } : {}), L: mixArm(a.L, b.L, k), R: mixArm(a.R, b.R, k), whole: mix(a.whole, b.whole, k), ...((k < 0.5 ? a : b).hands ? { hands: (k < 0.5 ? a : b).hands! } : {}), ...((k < 0.5 ? a : b).fists ? { fists: true } : {}), ...((k < 0.5 ? a : b).point ? { point: (k < 0.5 ? a : b).point! } : {}),
   }
 }
 export const ease = (a: number, b: number, x: number): number => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k) }
@@ -94,7 +101,7 @@ function armOn(rig: AthleteRig, h: 'L' | 'R', arm: Arm): void {
   }
   // (on the arm that is in the picture: the bought skater's shoulder, bones and wrist are not where ours are)
   const his = rig.ownArm(h), chest = B.chest.getWorldQuaternion(new THREE.Quaternion()).premultiply(rig.root.getWorldQuaternion(new THREE.Quaternion()).invert()), from = his ? his.S.clone().applyQuaternion(chest).add(S) : S
-  const goal = { at, palm, fingers, fk, closed: w?.closed ? w.k : 0, slack: w ? 0.75 * Math.min(1, 6 * w.k * (1 - w.k)) : 0, out: v3(arm.out).normalize() }, s = solveArm(from, goal, his?.a ?? rig.dims.upperArm, his?.b ?? rig.dims.forearm, REACH, handFrame(rig, h), h, his?.W)
+  const goal = { at, palm, fingers, fk, closed: w?.closed ? w.k : 0, slack: w ? 0.75 * Math.min(1, 6 * w.k * (1 - w.k)) : 0, out: v3(arm.out).normalize() }, s = solveArm(from, goal, his?.a ?? rig.dims.upperArm, his?.b ?? rig.dims.forearm, arm.reach ?? REACH, handFrame(rig, h), h, his?.W)
   const elbow = s.elbow.clone().sub(from)
   // (ours then only has to bring the hand there)
   if (his) { const { upper, fore } = armTo(S, s.wrist.clone().sub(his.W.applyQuaternion(s.hand)), elbow, rig.dims.upperArm, rig.dims.forearm); s.upper = upper; s.fore = fore }
@@ -117,6 +124,7 @@ export function wear(rig: AthleteRig, p: Body): void {
   // (swingRig.ts takes the left shot's frame)
   if (p.whole > 0.001) keyWhole(rig, {
     hip: [p.hip[0] * m, p.hip[1], p.hip[2], p.hip[3] * m], trunk: [p.trunk[0] * m, p.trunk[1], p.trunk[2] * m], look: [p.look[0] * m, p.look[1]],
+    ...(p.list ? { pelvis: [p.trunk[1] * 0.3, p.list * m] as [number, number] } : {}), ...(p.straight ? { straight: p.straight } : {}),
     back: foot(back), front: foot(front), ...(kb ? { kneeBack: knee(kb)! } : {}), ...(kf ? { kneeFront: knee(kf)! } : {}),
   }, p.whole)
   armOn(rig, 'L', p.L)

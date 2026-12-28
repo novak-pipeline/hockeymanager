@@ -3969,7 +3969,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (m.way) waiting.shift()
     }
     this.placeSips()
-    for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
+    for (const [rig, c] of this.coachHairs) if (rig === this.guest?.fig.rig) c.hair.visible = false /* (tonight he is another man, with hair of his own) */; else c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
   }
 
   /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */

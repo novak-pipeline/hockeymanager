@@ -12,7 +12,7 @@ describe('his suit', () => {
       expect(Number.isFinite(P.getX(i) + P.getY(i) + P.getZ(i))).toBe(true)
       expect(Math.hypot(N.getX(i), N.getY(i), N.getZ(i))).toBeCloseTo(1, 3)
       expect(W.getX(i) + W.getY(i) + W.getZ(i) + W.getW(i)).toBeCloseTo(1, 4)
-      for (let k = 0; k < 4; k++) if (W.getComponent(i, k) > 0) expect(BONE_NAMES[B.getComponent(i, k)]).toBeDefined()
+      for (let k = 0; k < 4; k++) if (W.getComponent(i, k) > 0) expect(B.getComponent(i, k)).toBeLessThan(BONE_NAMES.length + 4) /* (its own four after his) */
     }
   })
   it('stands on the soles his feet are placed by, toe and heel as long as they are said to be', () => {

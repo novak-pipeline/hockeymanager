@@ -13,7 +13,9 @@ import type { Legs } from './numberNight'
 export const SHOE = { ankle: 0.33, heel: 0.29, toe: 0.69 } as const
 
 type P3 = [number, number, number]
-type Weight = Array<[BoneName, number]>
+/** Four of its own under the jacket: the thigh that comes forward takes the front of that side with it, the one that goes back the back. */
+const PANELS = ['front_L', 'front_R', 'back_L', 'back_R'] as const
+type Weight = Array<[BoneName | (typeof PANELS)[number], number]>
 interface Rest { hips: P3; spine: P3; chest: P3; upperarm: P3; forearm: P3; hand: P3; thigh: P3; shin: P3; foot: P3 }
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 const ease = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -50,8 +52,13 @@ const tie = (y: number): number => (y > 1.79 ? lerp(0.05, 0.068, (y - 1.79) / 0.
 const creases = (a: number, y: number, k: number): number => Math.sin(y * 9 + a * 3 + k) * Math.sin(a * 5 - y * 4 + k * 2) * 0.5 + Math.sin(y * 17 - a * 4 + k) * 0.25
 
 class Cloth {
+  constructor(private readonly bones: number) {}
+  private boneAt(n: Weight[number][0]): number { const own = PANELS.indexOf(n as (typeof PANELS)[number]); return own < 0 ? BONE_NAMES.indexOf(n as BoneName) : this.bones + own }
   readonly pos: number[] = []; readonly nor: number[] = []; readonly uv: number[] = []; readonly bone: number[] = []; readonly weight: number[] = []; readonly colour: number[] = []; readonly index: number[] = []
   readonly groups: Array<{ start: number; count: number; material: number }> = []
+  /** The points of a piece by name, for whoever measures it: [first, one past the last]. */
+  readonly parts: Record<string, Array<[number, number]>> = {}
+  part(name: string, make: () => void): void { const from = this.pos.length / 3; make(); (this.parts[name] ??= []).push([from, this.pos.length / 3]) }
   /** A sheet of `rows` by `cols` points; `round` = the last column meets the first. */
   sheet(material: number, rows: number, cols: number, round: boolean, at: (r: number, c: number) => P3, skin: (p: P3) => Weight, colour: number, uv: (p: P3, c: number) => [number, number] = () => [0, 0], flip = false, shade: (p: P3) => number = () => 1): void {
     const base = this.pos.length / 3, start = this.index.length, grid: THREE.Vector3[] = [], n = cols + 1, tint = new THREE.Color(colour)
@@ -65,7 +72,7 @@ class Cloth {
       if (N.lengthSq() < 1e-12) { const q = r ? r - 1 : 1; mid.set(0, 0, 0); for (let k = 0; k < cols; k++) mid.add(G(q, k)); N.copy(p).sub(mid.divideScalar(cols)); if (flip) N.negate() }
       N.normalize().multiplyScalar(flip ? -1 : 1)
       this.pos.push(p.x, p.y, p.z); this.nor.push(N.x, N.y, N.z); this.uv.push(...uv([p.x, p.y, p.z], c / cols)); const dim = shade([p.x, p.y, p.z]); this.colour.push(tint.r * dim, tint.g * dim, tint.b * dim)
-      for (let k = 0; k < 4; k++) { this.bone.push(w[k] ? BONE_NAMES.indexOf(w[k]![0]) : 0); this.weight.push(w[k] ? w[k]![1] / sum : 0) }
+      for (let k = 0; k < 4; k++) { this.bone.push(w[k] ? this.boneAt(w[k]![0]) : 0); this.weight.push(w[k] ? w[k]![1] / sum : 0) }
     }
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const a = base + r * n + c, b = a + 1, d = a + n, e = d + 1
@@ -81,6 +88,7 @@ class Cloth {
     const index: number[] = []
     for (const m of [...new Set(this.groups.map((q) => q.material))].sort()) { const start = index.length; for (const q of this.groups) if (q.material === m) for (let i = q.start; i < q.start + q.count; i++) index.push(this.index[i]!); g.addGroup(start, index.length - start, m) }
     g.setIndex(index)
+    g.userData.parts = this.parts
     return g
   }
 }
@@ -93,15 +101,19 @@ export function restOf(rig: AthleteRig): Rest {
 
 const CLOTH = 0, PLAIN = 1, LINEN = 2, LEATHER = 3
 /** Every piece of it, in the pose his body was made in. */
-export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THREE.BufferGeometry {
-  const s = new Cloth(), H = b.hips[1], TAU = Math.PI * 2, up = b.chest[1] - H
+export function suitGeometry(b: Rest, look: { cloth: number; tie: number }, bones: number = BONE_NAMES.length): THREE.BufferGeometry {
+  const s = new Cloth(bones), H = b.hips[1], TAU = Math.PI * 2, up = b.chest[1] - H
   const trunk = (p: P3): Weight => {
-    const y = p[1] - H, legs = 0.4 * ease(-0.05, -0.45, y), side = ease(-0.22, 0.22, p[0]), hs = ease(-0.05, 0.75, y), sc = ease(up - 0.45, up + 0.35, y)
+    const y = p[1] - H, legs = ease(0.3, -0.34, y), side = ease(-0.16, 0.16, p[0]), ahead = ease(-0.3, 0.3, p[2]), hs = ease(-0.05, 0.75, y), sc = ease(up - 0.45, up + 0.35, y)
     const arm = 0.8 * ease(0.34, 0.72, Math.abs(p[0])) * ease(1.05, 1.7, y)
     if (arm > 0) return [['chest', sc * (1 - arm)], ['spine', (1 - sc) * (1 - arm)], [p[0] > 0 ? 'upperarm_L' : 'upperarm_R', arm]]
-    if (y < -0.05) return [['hips', 1 - legs], ['thigh_L', legs * side], ['thigh_R', legs * (1 - side)]]
+    if (legs > 0) {
+      const all: Weight = [['hips', (1 - legs) * (1 - hs)], ['spine', (1 - legs) * hs], ['front_L', legs * side * ahead], ['front_R', legs * (1 - side) * ahead], ['back_L', legs * side * (1 - ahead)], ['back_R', legs * (1 - side) * (1 - ahead)]], most = all.sort((a, c) => c[1] - a[1]).slice(0, 4), sum = most.reduce((n, q) => n + q[1], 0)
+      return most.map(([n, w]) => [n, w / sum])
+    }
     return [['hips', 1 - hs], ['spine', hs * (1 - sc)], ['chest', hs * sc]]
   }
+  const seat = (p: P3): Weight => { const y = p[1] - H, legs = 0.4 * ease(-0.05, -0.45, y), side = ease(-0.22, 0.22, p[0]); return [['hips', 1 - legs], ['thigh_L', legs * side], ['thigh_R', legs * (1 - side)]] }
   // the jacket: front and back by themselves, for the two halves of its cloth (paintSuit)
   const shell = (a: number, y: number, shirt = false): P3 => {
     const [w, f, k, sq] = flow(JACKET, y) as [number, number, number, number], ca = Math.cos(a), sa = Math.sin(a), x = w * Math.sign(ca) * Math.abs(ca) ** sq
@@ -125,11 +137,11 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     const a = q >= 0.66 ? ang(L + 0.012) * (1 - (q - 0.66) / 0.34) : ang(along(stops, q)[0]!)
     return u > 0 ? a : Math.PI - a
   }
-  s.sheet(CLOTH, 110, 100, false, (r, c) => shell(round(c, row(r)), row(r)), trunk, 0xffffff, flat(0))
+  s.part('jacket', () => s.sheet(CLOTH, 110, 100, false, (r, c) => shell(round(c, row(r)), row(r)), trunk, 0xffffff, flat(0)))
   // (as many rows as the front: where the two meet along his shoulder a coarser one leaves a slit the ice shines through)
-  s.sheet(CLOTH, 110, 40, false, (r, c) => shell(Math.PI * (2 - c), row(r)), trunk, 0xffffff, flat(1))
+  s.part('jacket', () => s.sheet(CLOTH, 110, 40, false, (r, c) => shell(Math.PI * (2 - c), row(r)), trunk, 0xffffff, flat(1)))
   // its hem turned in, so that nobody looks up into nothing
-  s.sheet(PLAIN, 1, 64, true, (r, c) => { const p = shell(-c * TAU, HEM); return [p[0] * lerp(1, 0.6, r), p[1] + 0.05 * r, p[2] * lerp(1, 0.6, r)] }, trunk, 0x0a0a0c, undefined, true)
+  s.sheet(PLAIN, 1, 64, true, (r, c) => { const p = shell(-c * TAU, HEM); return [p[0] * lerp(1, 0.9, r), p[1] + 0.03 * r, p[2] * lerp(1, 0.9, r)] }, trunk, 0x0a0a0c, undefined, true)
 
   const neckZ = -0.09, chest = (): Weight => [['chest', 1]]
   /** On his shirt rather than in it, this far out (his lapels lie over that again). */
@@ -169,11 +181,11 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     // a trouser leg: to the middle at the top, pressed to a crease in front, a break where it meets the shoe
     const [hx, hy] = b.thigh, knee = b.shin[1], [fx, fy, fz] = b.foot, hem = fy - 0.15
     const LEG = [[hem, fx, 0.205, 0.235, fz + 0.015], [fy + 0.12, fx, 0.205, 0.225, fz], [knee - 0.3, fx, 0.228, 0.245, 0], [knee + 0.1, b.shin[0], 0.25, 0.262, 0], [hy - 0.45, lerp(hx, 0.3, 0.75), 0.27, 0.3, -0.01], [hy + 0.1, 0.24, 0.24, 0.3, -0.02]] as const
-    s.sheet(PLAIN, 56, 32, true, (r, c) => {
+    s.part('legs', () => s.sheet(PLAIN, 56, 32, true, (r, c) => {
       const a = -c * TAU, y = lerp(hem, hy + 0.1, r), [x, w, d, z] = along(LEG, y) as [number, number, number, number], front = Math.sin(a) > 0 ? Math.exp(-((Math.cos(a) / 0.16) ** 2)) : 0
       const fold = 0.013 * creases(a, y * 1.4, 7 + l) * (0.4 + ease(0.45, 0.05, Math.abs(y - knee)) + ease(fy + 0.5, fy, y)) + 0.02 * front * ease(hy - 0.3, hy - 0.7, y)
       return [l * (x + (w + fold) * Math.cos(a)), y - 0.05 * ease(-0.2, -1, Math.sin(a)) * ease(0.1, 0, r), z + (d + fold) * Math.sin(a)]
-    }, (p) => { const k = ease(knee + 0.18, knee - 0.18, p[1]), t = 0.7 * ease(hy - 0.32, hy + 0.08, p[1]); return [[T, (1 - k) * (1 - t)], [B, k], ['hips', t * (1 - k)]] }, look.cloth, undefined, l < 0, (p) => lerp(0.92, 0.45, ease(H + HEM - 0.22, H + HEM + 0.02, p[1]))) // (dark where the jacket hangs over them)
+    }, (p) => { const k = ease(knee + 0.18, knee - 0.18, p[1]), t = 0.7 * ease(hy - 0.32, hy + 0.08, p[1]); return [[T, (1 - k) * (1 - t)], [B, k], ['hips', t * (1 - k)]] }, look.cloth, undefined, l < 0, (p) => lerp(0.92, 0.45, ease(H + HEM - 0.22, H + HEM + 0.02, p[1])))) // (dark where the jacket hangs over them)
 
     // the shoe, from the heel out to the toe; under it a sole with a heel to it
     const base = fy - SHOE.ankle, z0 = fz - SHOE.heel, z1 = fz + SHOE.toe
@@ -186,7 +198,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }): THR
     s.sheet(PLAIN, 4, 16, true, (r, c) => [l * (fx + 0.13 * Math.cos(-c * TAU)), lerp(base + 0.2, fy + 0.1, r), fz + 0.15 * Math.sin(-c * TAU)], () => [[foot, 1]], 0x0c0c10, undefined, l < 0)
   }
   // the seat of his trousers, between the legs and under the jacket
-  s.sheet(PLAIN, 16, 40, true, (r, c) => { const a = -c * TAU, y = lerp(-0.42, 0.4, r), k = Math.sqrt(1 - (1 - Math.min(1, r / 0.5)) ** 2); return [0.46 * k * Math.cos(a), H + y, -0.02 + 0.31 * Math.max(0.35, k) * Math.sin(a) * (r === 0 ? 0 : 1)] }, trunk, look.cloth)
+  s.sheet(PLAIN, 16, 40, true, (r, c) => { const a = -c * TAU, y = lerp(-0.42, 0.4, r), k = Math.sqrt(1 - (1 - Math.min(1, r / 0.5)) ** 2); return [0.46 * k * Math.cos(a), H + y, -0.02 + 0.31 * Math.max(0.35, k) * Math.sin(a) * (r === 0 ? 0 : 1)] }, seat, look.cloth)
   return s.build()
 }
 
@@ -283,6 +295,9 @@ function lipsOf(g: THREE.BufferGeometry, his: boolean): { i: number[]; at: Float
 
 const CLOTHS = [0x2a3350, 0x3a3c42, 0x23262e, 0x40434c] as const
 /** The suit of the man with this id, on `rig`, its tie in the club's colour. His own clothes stay in the wardrobe until `off`. */
+/** How far a thigh goes before it meets the cloth (rad): the jacket is wider than he is, more so behind. */
+export const ROOM = { front: 0.17, back: 0.22 }
+
 export class Suit {
   readonly legs: Legs
   private readonly mesh: THREE.SkinnedMesh
@@ -292,11 +307,16 @@ export class Suit {
   constructor(readonly rig: AthleteRig, id: string, club: THREE.Color) {
     const hsl = club.getHSL({ h: 0, s: 0, l: 0 }), look = { cloth: CLOTHS[Math.floor(own(id, 81) * CLOTHS.length) % CLOTHS.length]!, tie: new THREE.Color().setHSL(hsl.h, hsl.s, Math.min(0.32, Math.max(0.07, hsl.l * 0.8))).getHex() }
     const map = paintSuit(look), std = (o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, ...o })
-    this.mesh = new THREE.SkinnedMesh(suitGeometry(restOf(rig), look), [std({ map, roughness: 0.86, ...(map ? {} : { color: look.cloth }) }), std({ roughness: 0.88 }), std({ roughness: 0.72 }) /* (one-sided like the rest: a two-sided one would have a shadow program of its own) */, std({ roughness: 0.32 })])
+    this.mesh = new THREE.SkinnedMesh(suitGeometry(restOf(rig), look, rig.mesh.skeleton.bones.length), [std({ map, roughness: 0.86, ...(map ? {} : { color: look.cloth }) }), std({ roughness: 0.88 }), std({ roughness: 0.72 }) /* (one-sided like the rest: a two-sided one would have a shadow program of its own) */, std({ roughness: 0.32 })])
     const m = this.mesh
     m.name = 'number-suit'; m.castShadow = m.receiveShadow = true; m.frustumCulled = false
     m.boundingSphere = rig.mesh.boundingSphere; m.boundingBox = rig.mesh.boundingBox
-    m.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+    // (his own bones, and the four of the jacket after them)
+    const sk = rig.mesh.skeleton, world = (n: BoneName): THREE.Matrix4 => sk.boneInverses[sk.bones.indexOf(rig.bones[n])]!.clone().invert(), hips = world('hips'), back = hips.clone().invert()
+    this.rest = { hips: new THREE.Quaternion().setFromRotationMatrix(hips), thigh: { L: new THREE.Quaternion().setFromRotationMatrix(world('thigh_L')), R: new THREE.Quaternion().setFromRotationMatrix(world('thigh_R')) } }
+    const stand = PANELS.map((n) => new THREE.Matrix4().copyPosition(world(n.endsWith('L') ? 'thigh_L' : 'thigh_R')))
+    this.panels = PANELS.map((n, i) => { const o = new THREE.Bone(); o.name = `jacket-${n}`; back.clone().multiply(stand[i]!).decompose(o.position, o.quaternion, o.scale); rig.bones.hips.add(o); return o })
+    m.bind(new THREE.Skeleton([...sk.bones, ...this.panels], [...sk.boneInverses, ...stand.map((q) => q.clone().invert())]), rig.mesh.bindMatrix)
     rig.mesh.add(m)
     // (only what his body wears is put away; his head and the hair on it are his)
     this.was = rig.mesh.material
@@ -304,7 +324,19 @@ export class Suit {
     this.body = rig.mesh.geometry
     rig.mesh.geometry = bareNeck(this.body)
     this.lips = lipsOf(rig.mesh.geometry, rig.mesh.geometry !== this.body)
-    this.legs = { ankle: SHOE.ankle, leg: rig.dims.thigh + rig.dims.shin, toe: SHOE.toe * 0.72, heel: SHOE.heel * 0.8 }
+    this.legs = { ankle: SHOE.ankle, leg: rig.dims.thigh + rig.dims.shin, toe: SHOE.toe * 0.72, heel: SHOE.heel * 0.8, wide: restOf(rig).thigh[0] }
+  }
+  private readonly panels: THREE.Bone[]
+  private readonly rest: { hips: THREE.Quaternion; thigh: Record<'L' | 'R', THREE.Quaternion> }
+  /** The jacket below the waist, once his legs are where they are: a thigh pushes the cloth before it, and the cloth falls back when it goes. `room` = how much of the spare width there is (0..1): in a turn none, his legs are crosswise in it. */
+  hang(room = 1): void {
+    const { hips, thigh } = this.rest, off = hips.clone().invert()
+    PANELS.forEach((n, i) => {
+      const l = n.endsWith('L') ? 'L' : 'R', way = n.startsWith('front') ? 1 : -1
+      // (how his thigh is turned from where it stood when the jacket was cut, seen from his hips)
+      const d = new THREE.Vector3(0, -1, 0).applyQuaternion(hips.clone().multiply(this.rig.bones[`thigh_${l}`].quaternion).multiply(thigh[l].clone().invert())), f = way * Math.atan2(d.z, -d.y) - room * ROOM[way > 0 ? 'front' : 'back'], push = (f + Math.sqrt(f * f + 0.06 ** 2)) / 2, s = l === 'L' ? 1 : -1, a = s * Math.atan2(d.x, -d.y), wide = (a + Math.sqrt(a * a + 0.05 ** 2)) / 2
+      this.panels[i]!.quaternion.copy(off).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), s * wide)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -way * push))
+    })
   }
   private readonly lips: { i: number[]; at: Float32Array; by: Float32Array }
   private smiled = 0
@@ -335,6 +367,8 @@ export class Suit {
     this.rig.mesh.geometry = this.body
     if (own !== this.body) { for (const k of Object.keys(own.attributes)) if (k !== 'position') own.deleteAttribute(k); own.dispose() }
     for (const h of this.hidden) h.dispose()
+    for (const o of this.panels) o.removeFromParent()
+    this.mesh.skeleton.dispose()
     this.mesh.removeFromParent(); this.mesh.geometry.dispose()
     for (const m of this.mesh.material as THREE.MeshStandardMaterial[]) { m.map?.dispose(); m.dispose() }
   }

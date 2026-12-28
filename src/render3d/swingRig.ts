@@ -15,7 +15,7 @@ import { ARM_ROOM, PASS_ROOM, bodyOf, depthIn, roomState, shaftDepth, stepRoom, 
 type Upper = Omit<KeyedBody, 'hip' | 'back' | 'front'> & { hip?: undefined }
 export type KeyedBody = { hip: number[]; trunk: number[]; look: number[]; back: number[]; front: number[]; hand: number[]; shaft: number[]; toe: number[]; gap: number }
 /** ... off his feet: the hips' own pitch and roll, and which way each knee points (root axes). */
-export type DownBody = Pick<KeyedBody, 'hip' | 'trunk' | 'look' | 'back' | 'front'> & { pelvis?: number[]; kneeBack?: number[]; kneeFront?: number[] }
+export type DownBody = Pick<KeyedBody, 'hip' | 'trunk' | 'look' | 'back' | 'front'> & { pelvis?: number[]; /** How straight a leg may get (a share of its length; none = 0.985). */ straight?: number; kneeBack?: number[]; kneeFront?: number[] }
 type Side = 'L' | 'R'
 /** How near its own shoulder and how far from it a top glove can hold the knob (ft). */
 const ARM_FOLD_FT = 1.2
@@ -139,7 +139,7 @@ export function keyBody(rig: AthleteRig, p: DownBody, w: number, was?: DownEase,
     const hip = V().setFromMatrixPosition(B[`thigh_${h}`].matrixWorld).applyMatrix4(inv)
     const ank = V().set(fx * m, fy, fz)
     const off = ank.clone().sub(hip)
-    const reach = 0.985 * (d.thigh + d.shin)
+    const reach = (p.straight ?? 0.985) * (d.thigh + d.shin)
     if (off.length() > reach) ank.copy(hip).addScaledVector(off.normalize(), reach)
     const out = h === 'L' ? 1 : -1
     // the knee over the toes, a little out
