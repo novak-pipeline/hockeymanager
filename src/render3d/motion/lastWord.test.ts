@@ -55,3 +55,40 @@ describe('a stick turned out of his hands, off the boards', () => {
     expect(keepHold(r).on.R).toBeDefined()
   })
 })
+
+describe('a shaft that rolls over in one picture, where one clip takes over from another', () => {
+  it('does not throw the gloves round with it: the palms stay at the shaft, and are round it a moment later', () => {
+    const r = holding(), word = new LastWord(), rest = new Map(Object.entries(r.bones).map(([n, b]) => [n, { p: b.position.clone(), q: b.quaternion.clone() }]))
+    const was = { L: new THREE.Quaternion(), R: new THREE.Quaternion() }
+    let gap = 0, turn = 0, left = 0
+    for (let i = 0; i < 90; i++) {
+      for (const [n, b] of Object.entries(r.bones)) { b.position.copy(rest.get(n)!.p); b.quaternion.copy(rest.get(n)!.q) }
+      // (the hands too: the clip has them round the shaft with it)
+      if (i >= 30) {
+        r.root.updateMatrixWorld(true)
+        const s = r.bones.stick, axis = new THREE.Vector3(0, 1, 0).applyQuaternion(s.quaternion), roll = new THREE.Quaternion().setFromAxisAngle(axis, 1.9)
+        const on = (['L', 'R'] as const).map((h) => {
+          const b = r.bones[`hand_${h}`], q = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(roll), at = b.localToWorld(r.palm(h))
+          return { h, q, wrist: at.sub(r.palm(h).applyQuaternion(q)) }
+        })
+        s.quaternion.premultiply(roll)
+        for (const { h, q, wrist } of on) {
+          r.reachHand(h, wrist)
+          const b = r.bones[`hand_${h}`]
+          b.quaternion.copy(b.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q))
+        }
+      }
+      r.root.updateMatrixWorld(true)
+      word.step(r, 'a', 1 / 60, 0)
+      for (const h of ['L', 'R'] as const) {
+        const q = r.bones[`hand_${h}`].getWorldQuaternion(new THREE.Quaternion())
+        if (i >= 30) { gap = Math.max(gap, off(r, h)); turn = Math.max(turn, q.angleTo(was[h])) }
+        if (i === 89) left = Math.max(left, off(r, h))
+        was[h].copy(q)
+      }
+    }
+    expect(gap).toBeLessThan(0.25)
+    expect(turn).toBeLessThan(0.6)
+    expect(left).toBeLessThan(0.1)
+  })
+})

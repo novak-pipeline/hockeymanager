@@ -95,3 +95,63 @@ and the elbow goes over on a spring (`SWING_W`). A man nobody ticks (the bench) 
 A man put down somewhere else gets `afresh()`. Not `forget()`: his cloth calls that in every picture he is out of frame, and at any quick arm.
 **Measuring the drawn arm:** call `skeleton.update()` first, then `armBones(h, true)` times `mesh.matrixWorld`. Without the update a page that does not draw reads
 old bones and then a leap: 8000 ft/s2 that was not there.
+
+## Arms and the bench boards (Max on the trailer, 0:29)
+Measured on the drawn man (gloves, hung sleeves), posed by `poseBench` at his real place, five sizes, three men, both benches; the boards
+as arena.ts draws them (top at 3.62 ft, z 42.42 to 43.25). `benchRail.test.ts` holds it.
+
+| in the boards at the deepest (ft; middle / worst) | before | now |
+|---|---|---|
+| leaning, calm | .16 / .26 | 0 / .06 |
+| leaning, head down | .33 / .36 | 0 / .01 |
+| up off the boards, arms hanging | .24 / .41 | 0 / 0 |
+| cheers: stick up, fist pump, banging the boards | .17 to .27 / .41 | 0 / .06 |
+| glove out for the scorer (the other arm) | .09 / .34 | 0 / 0 |
+
+Causes, each by itself: (1) the top was taken .16 ft too high and the wrist laid .04 over it, a glove is .3 thick; (2) nothing kept an elbow
+up, in our pose or in the drawn man's own choice of elbow (`FollowSkeleton.rail`); (3) hanging arms and cheers did not know of the boards;
+(4) short men, and any man hanging his head, bent until their shoulders lay on the rail, where no arm has room (`leanOver`).
+And (5), older: a man at the boards turned 75 degrees in one picture, both arms with him, whenever the puck went past. He takes about three
+seconds now (`turnAtBoards`), one glove sliding along the rail and down behind it: at most .08 ft in the boards on the way.
+
+### From one look to the next (`benchMoves.ts`)
+A goal changed the whole bench in one picture: an elbow or glove went 2.9 ft (worst 4.5). Now each man starts at a moment of his own (up
+within .45 s, down over 1.6 s) from however he was last drawn: body first, then the arms, .7 s up and 1.4 s down, longer from his seat.
+Each glove's way is looked for once, as he starts: 1300 curves for the wrist, then the best few with the whole arm, the elbow's side chosen
+for the entire way at once (picking the nearest clear side in each picture made it flip over). If no way is clear he pushes himself up off
+the rail to change arms. Every picture of 240 moves (five sizes, both ways between calm, cheers, heads down and a glove out): at most .09 ft
+in the boards, .33 ft for an elbow or glove, no joint past its limit; the same on 320 moves of other men and sizes, and when called off half
+way. While he turns after the play: .32 -> .26 ft a picture (he turns slower), a glove on the rail throughout.
+
+What was tried and left out: the shortest way turned out of the boards picture by picture (the elbow jumped 1.5 ft); letting each arm lag
+behind the turn (.21 ft, but short men folded up: 1.1 ft).
+
+Cost (node): looking for a way about 4 ms an arm, two arms in a picture at most for both benches; .03 ms a picture after that.
+Seen in stills on 2026-12-28 (light show, calm, a goal), and put right there:
+- sticks parked in front of seated men had their blades in men's faces. Now nobody at a seat lets go of his stick: he has it in his right glove or
+  only in his left (`stickHand`), stood on the floor between his feet with the blade beside his shoulder, up in the air for a goal, or upright by
+  his shoulder while he reaches over the boards (`withStick`, `KEPT`). On its way between two of those it goes with the glove (`carry`), and turns
+  in it a little toward the short way: led by the glove alone it swung through the man beside him.
+- the men who lean on the boards have theirs laid down behind them, all of it below the top (`layStick`); a man who walks to the door carries his.
+- the blade hung over its shaft: `syncStick` seats it, and was only called for the men on the ice.
+- coaches: hair in layers (`coachHair`), hands in the tone of the painted head, folded arms with one hand on the forearm and one behind it.
+- a seated man banged his fists on the back of the man in front. Now fists on the boards are for the men who stand there, a stick up is for the
+  men in their seats (`benchCellys`).
+- a glove lay in a water bottle: the bottles stand at the ends of the bench now (`BENCH_BOTTLES`).
+
+Still in one picture: coaches, the backup goalie.
+
+**The stick that seems to snap out of a hand and back: the glove turned over (`Hold.face` in lastWord.ts).** Stick and wrist moved as before; the glove
+turned 85 to 160 degrees in one picture, so its palm was on the far side of the shaft, .6 to .9 ft off, and the drawn glove let go. The shaft rolls that far
+where one clip takes over from another, a hand's own turn flips in the layers above, or a kept hold ends. The turn as drawn is eased now, over the shaft's
+swing but not its roll. The BLADE still rolls at once at those hand-overs: not looked at.
+In a hit nothing after the physics eases him, and `turnStick` asked yes or no whether the low glove was on the shaft (0.45 ft): one that hung just there was
+pulled onto a stick turned off the boards for a picture and let go again (12395 ft/s2). It goes along by how much it is on it.
+A free glove on its way back to the shaft starts and stops with a push now (`PULL_FTS2`), not at full speed at once.
+
+### Going on, and what the bench costs
+
+- A man walks to the boards or to his seat at 8 ft/s at most (`benchWalkS`, `benchWalkAt`), gets up 1.4 s before he climbs (2.3 s with a long way) and climbs over within 5 ft of the door. The moment he climbs is the engine's and did not change.
+- His body follows the walk itself; only where he started from fades out. Held back while his arms' way was looked for, he ran after his own walk at up to 17 ft/s.
+- The arms' ways are looked for in steps after the posing (`seek`), 1 to 4 to a picture; whoever waits is not posed. Men who go on come first, with a short search, and the full one only if that finds nothing clear.
+- Left: about one man in ten climbs over 3 to 7 ft from where he waited, because somebody is at the boards there by then (the base did it too, up to 6 ft). Coaches start to cheer in one picture (a hand 2 ft). Coming off the rail into the walk a hand goes about 0.5 ft in a picture at 60, 1.4 at worst, and the forearm up to 0.3 ft into the boards on big men; the full search does no better.
