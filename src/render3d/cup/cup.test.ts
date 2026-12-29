@@ -60,6 +60,37 @@ describe('the scenes after a game', () => {
     }
     expect(met).toBeGreaterThan(100)
   })
+  it('no two pairs of the line shake alike: not on one beat, not up and down together', () => {
+    // (Max, 2026-12-28, the trailer: "them all doing the exact same animation at the exact same time")
+    const starts: number[] = [], alike: number[] = []
+    for (const seed of [1, 2, 3, 4]) for (const p of planAfter(input(seed, 'home')).parts.filter((q) => q.name.startsWith('shake') && q.name !== 'shake-captains')) {
+      const up = new Map<string, Map<number, number>>()
+      for (let k = 0; k < p.home.n; k++) {
+        const s = k * DT, at = (id: string) => { for (const h of [p.home, p.away]) { const i = h.ids.indexOf(id); if (i >= 0) return { x: h.x[i]![k]!, z: h.z[i]![k]!, yaw: h.yaw[i]![k]! } } return null }
+        for (const id of p.home.ids) {
+          const w = p.act!.body(id, s, { ...at(id)!, v: 1, beat: 0 }, at).R.world
+          if (!w || w.k < 0.9) continue
+          const foe = p.away.ids.map((f) => [f, Math.hypot(at(f)!.x - w.p[0], at(f)!.z - w.p[2])] as const).sort((a, b) => a[1] - b[1])[0]![0], key = `${id} ${foe}`
+          if (!up.has(key)) up.set(key, new Map())
+          up.get(key)!.set(k, w.p[1])
+        }
+      }
+      const all = [...up.values()].filter((m) => m.size * DT > 0.3)
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+        const both = [...a.keys()].filter((k) => b.has(k))
+        if (both.length * DT < 0.3) return
+        starts.push(Math.abs(Math.min(...a.keys()) - Math.min(...b.keys())) * DT)
+        const A = both.map((k) => a.get(k)!), B = both.map((k) => b.get(k)!), m = (v: number[]): number => v.reduce((x, y) => x + y, 0) / v.length, ma = m(A), mb = m(B)
+        const c = (x: number[], mx: number, y: number[], my: number): number => x.reduce((q, v, j) => q + (v - mx) * (y[j]! - my), 0)
+        alike.push(c(A, ma, B, mb) / Math.sqrt(c(A, ma, A, ma) * c(B, mb, B, mb) || 1))
+      }))
+    }
+    const mid = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1]!
+    if (process.env.HANDS) console.log('pairs side by side', starts.length, 'apart at the start (middle, s)', mid(starts).toFixed(2), 'alike', mid(alike).toFixed(2), 'more than .9 alike', (alike.filter((x) => x > 0.9).length / alike.length).toFixed(2))
+    expect(starts.length).toBeGreaterThan(40)
+    expect(mid(starts)).toBeGreaterThan(0.12)
+    expect(alike.filter((x) => x > 0.9).length / alike.length).toBeLessThan(0.2)
+  })
   it('the same night is the same show, and only the Cup has paper', () => {
     const run = (): string => JSON.stringify(planAfter(shows[1]![1]).parts.map((p) => [p.name, p.from, [...p.home.x[0] ?? []].slice(0, 20)]))
     expect(run()).toBe(run())
