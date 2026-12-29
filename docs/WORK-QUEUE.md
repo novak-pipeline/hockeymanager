@@ -635,4 +635,4 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [x] Lottery 2026-12-29: order and odds lists always show whose pick it is; the recap names the lottery winner when the pick was traded (33ee43bc, b5f7169c). Seen in the app at full size; 1366 px not seen.
 - [x] Installed 2026-12-29 11:49 (2ecf3401, 7,849 tests): balance set against lopsided games, lottery owners, breakaway camera, made-up men's 3D heads (366 of 368 portraits).
 - [ ] For the next install: both coaches play the score (`EASE_OFF`, 60bbc059, run-and-gun v worst club won by 5+ 11.9 %) with a line in the match view (24b91f85); see the line in a running game first.
-- [ ] Black, featureless spectators near the glass when the modelled bodies stand in for the cards (aabfd989, crowdBodies.ts).
+- [x] Black, featureless spectators near the glass, also likely Max's "completely black silhouette faces" of 25 Dec: a browser fault with gl_VertexID in the crowd shader, only in the app (9875ce78, merged, next install). Check crowd changes in the app. Trailer shots recorded in the app with near fans: record again.
