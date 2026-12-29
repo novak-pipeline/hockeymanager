@@ -139,7 +139,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `hitch-trace.mjs` (46) —
 - `i18n-overflow.mjs` (294) i18n overflow checker — launch the REAL Electron app in a language (default: German, the longest), walk the front end and the main career screens,…
 - `import_ehm.py` (1528) DEV-ONLY EHM roster importer. · detect_clause_columns, clause_truthy, norm, match_nhl_club, match_ahl_club, route_club +36
-- `import_logos.py` (114) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
+- `import_logos.py` (132) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, fold, shown, collect_team_names, main
 - `in-system-snap.mjs` (121) IN THE SYSTEM (work queue L): photograph the Roster screen's In the system tab, a late-season call-up, the farm tab's player types and the Roster…
 - `intl-live-snap.mjs` (122) Photograph a live international tournament in the built app: the World → International page (groups, bracket, next games with Watch), a tournament…
 - `intl-teams-snap.mjs` (94) Photograph the World → International tab: the international calendar, a named squad for an upcoming tournament, and the Teams view of a played one.
@@ -385,7 +385,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `main.ts` (661) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
-- `man-faces.mjs` (117) Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py).
+- `man-faces.mjs` (124) Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py).
 - `man-film.mjs` (70) One man from close by through one moment: a strip of frames to go through one by one, and the same moment at real speed.
 - `marks-probe.mjs` (163) Marks probe: does the 3D view draw what the agent engine now marks in the stream (2026-12-13: src/domain/events.ts iron / across / dive / fromBehind…
 - `mesh-through.mjs` (134) How often the stick shaft or a forearm passes through the DRAWN body, today's skater against the new one on the very same men (clip-through.mjs…
@@ -455,12 +455,12 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## scripts/faces
 
 - `cast.py` (299) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · lands_of, plan_by_country, pick, tone_of, man, by_country +5
-- `fit.py` (269) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +11
+- `fit.py` (319) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +16
 - `landmarks.py` (53) Measures a generated face: MediaPipe's 468 points on each picture, on the processor (a tenth of a second each). · points, main
-- `make-pool.py` (509) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +20
-- `pack.py` (190) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · faults, look, check, write_head, levels, export +1
+- `make-pool.py` (519) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +21
+- `pack.py` (202) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · faults, look, check, write_head, levels, export +1
 - `read_gnm.py` (44) Reads our own invented portraits with Google GNM's small reader: 729 points of its head and how sure each is (processor, about 0.3 s each). · main
-- `shape.py` (149) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +2
+- `shape.py` (215) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +6
 - `tone.py` (47) Reads the skin tone (domain/skinTone.ts, 0 to 7) off a portrait. · lightness, skin_lightness, tone_of, tone_for
 
 ## scripts/mocap
@@ -558,6 +558,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/domain
 
+- `birth.ts` (34) When a man was born, for the entry draft's own calendar: a player goes in the year he is 18 by 15 September. · DRAFT_CUTOFF, birthdayOf, lateBorn
 - `bodyBuild.ts` (18) What a watched game shows of a man's body and legs: his skating, strength and height as shares of the league's range. · BodyBuild, bodyBuild
 - `cardCollection.ts` (135) The All Careers binder (docs/CARD-PACKS.md): every card pulled in any career on this machine, kept in one file that no save owns. · CollectionCardIn, CollectionReport, CollectionCareer, CollectedCard, CardCollection, emptyCollection +3
 - `classicEra.ts` (27) The old broadcasts a career can be shown as (Settings, Match; a classic database asks for one in `rules.era`): three periods, which one a season… · CLASSIC_ERAS, ClassicEra, ERA_WISHES, EraWish, ERA_CHOICES, EraChoice +3
@@ -1055,7 +1056,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardCollection.ts` (87) The All Careers card binder on disk (docs/CARD-PACKS.md): <userData>/card-collection.json, gzip like a save and written the same way (tmp + rename). · collectionPath, collectionBackupPath, readCollection, syncCollection, registerCollectionIpc
 - `crashLog.ts` (129) The crash log: when the main process, the window or the sim worker fails, one entry (time, version, screen, stack) goes on the end of… · CRASH_FILE, CRASH_FILE_MAX, CRASHES_PER_RUN, CrashWhere, Crash, withoutHome +7
 - `editedLeagues.ts` (148) Leagues made in the roster editor, stored as ordinary database mods (docs/WORKSHOP.md, "The roster editor"): one folder each in <userData>/mods,… · EDITOR_FILE, EditedBase, EditedLeague, readMarker, listEdited, saveEdited +3
-- `facesArt.ts` (93) Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). · facesArtDirs, builtInFaceDirs, largeFace, readFaceIndex, HeadFile, readHead
+- `facesArt.ts` (102) Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). · facesArtDirs, builtInFaceDirs, largeFace, readFaceIndex, HeadFile, shapeAt +1
 - `index.ts` (219) —
 - `listExport.ts` (34) A player list saved as a CSV file (Lists → More → Save as a CSV file). · csvFileName, exportListCsv, registerListExportIpc
 - `modCatalog.ts` (340) The mod catalog: every mod folder from every ModSource (the local mods folder now, Steam Workshop subscriptions later), read through mod.json (or a… · ModOrigin, ModFolder, ModSource, LocalFolderSource, WorkshopSource, ModContents +15
@@ -1196,7 +1197,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `downClear.ts` (171) A man on the ice keeps out of things (WORK-QUEUE 1d leftovers, 2026-12-23): his knees and skates stay on top of the ice as he starts up, his stick… · DOWN_CLEAR, Cap, ON_ICE, STICK_ROOM, STAND_CLEAR, gapOf +6
 - `dressCloth.ts` (82) The hung sweater: swaps the bought skin-tight sweater for the one scripts/blender/dress_player.py cuts and hangs on him (straight and loose from the… · DRESS, Dress, readDress, dressAthlete
 - `elbowWay.ts` (27) Which way round an elbow goes. · ELBOW_WAY, elbowTurn
-- `faceAge.ts` (46) A made-up man between two of his pictures. · laterHead, between, greyAt, shownSkin, agedFace
+- `faceAge.ts` (48) A made-up man between two of his pictures. · laterHead, between, greyAt, shownSkin, agedFace
 - `faceoffPose.ts` (293) How the ten men and the linesman are drawn through a faceoff, on the sim's own times: from the set (the engine's `setPlayT`) to the drop and the… · FaceoffCue, FaceoffRole, FACEOFF_POSE, leaveAt, WING_SET, WingSet +13
 - `fightChoreo.ts` (411) Fights in 3D: the agent engine's `fight` event (src/engine/agent/fight.ts) carries the whole sequence as beats, and the frames already put both men… · FightSide, StagedFight, ESCORT_WALK_S, extractFights, fightAt, FightLoop +18
 - `fightGear.ts` (222) A fight in the bought skater's own gear: his gloves come off and bare fists show, and those same gloves lie on the ice. · CUFF, FIST_REACH, wearsWhole, fistsOn, forearmsOn, bareFists +3
@@ -1252,8 +1253,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `lineChange.ts` (121) Persistent player↔rig binding for the 3D renderer. · RigMode, RigSlot, Assignment, assignRigs, approach, capStep
 - `liveBlend.ts` (162) Smooth abrupt changes of the solved pose before fitting the shaft to the palms. · transitionShare, GENTLE, LiveBlend
 - `loneArm.ts` (194) No lone straight arm (owner: "looks like a salute"; 2026-12-24, over every celebration): an empty arm that goes up on its own, from level to… · LONE, bendW, bentArm, noLoneArm, CLEAR, clearFree +9
-- `manFace.ts` (161) A face of his own for the whole skater (docs/FACES-AND-CRESTS.md, "One face in both"): scripts/faces/fit.py bends the head to an invented man's… · FACE_CORNERS, FACE_ROW, FACE_RECT, FaceInfo, FaceHair, ManFace +13
-- `manHair.ts` (232) Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands. · HAIR_KINDS, HairKind, CUTS, LINE_X, PLAIN_LINE, HairSkin +13
+- `manFace.ts` (169) A face of his own for the whole skater (docs/FACES-AND-CRESTS.md, "One face in both"): scripts/faces/fit.py bends the head to an invented man's… · FACE_CORNERS, FACE_ROW, FACE_RECT, FaceInfo, FaceHair, ManFace +14
+- `manHair.ts` (243) Hair with body, for a man without his helmet: thin layers over the scalp he already has, each let through where a hair stands. · HAIR_KINDS, HairKind, CUTS, LINE_X, PLAIN_LINE, HairSkin +13
 - `manLight.ts` (58) What the building does to the light on a man, on top of the lamps that are drawn as lamps: the white sheet throws light up under his sweater, seat… · ManLight, ManLighting
 - `manWear.ts` (51) What a shift does to a man (docs/handoff/player-model.md): snow packed on his skates by hard stops, snow on his pants and socks after he has been… · MAN_WEAR, sweatAt, ManWear
 - `matchMarks.ts` (145) What the agent engine now marks in the stream (src/domain/events.ts, additive 2026-12-13), read for the 3D renderer: the puck ringing the iron… · IronHit, extractIronHits, SurgeSpan, extractSurges, surgeAt, SURGE +5
@@ -1324,7 +1325,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `wayRound.ts` (88) Round other people, early. · OnIce, WAY_ROUND, wayRound, leaveStep, doorSpot
 - `wholeCoach.ts` (143) The coaches with the new head (docs/SKATER-REWORK.md): TODAY's man in a suit without his own head and hands, the bought skater's head and neck on… · HAIR, wholeCoach, coachHair
 - `wholeGoalie.ts` (175) The new skater dressed as a goalie (docs/SKATER-REWORK.md): his head, sweater, pants and socks (wholeSkater.ts), let out for the padding under them,… · GOALIE_FIT, GOALIE_PANTS, pick, Part, join, wholeGoalie +2
-- `wholeSkater.ts` (304) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
+- `wholeSkater.ts` (314) The skater Max bought, whole (docs/SKATER-REWORK.md): his own mesh, weights, bones (follow.ts) and maps, packed by scripts/blender/skater/whole.py… · WholeTex, WHOLE_FILES, wholeTemplate, sleeveSlot, wholeCloth, wholeGear +1
 
 ## src/render3d/camera
 

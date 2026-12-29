@@ -470,6 +470,17 @@ give the approved pilot heads again to the last bit (three of the eight compared
 `heads` needs no graphics card, about 35 s a man at low priority on a busy PC. A smile in a portrait leaves dark folds on the 3D
 face; the pool's prompts keep mouths at rest.
 
+**A head for each age (2026-12-29).**
+- *Bone* is read where no beard hides it: from 28, or from 20 when the picture at 28 is bearded (`bone_age`). So a side view at 20 is
+  needed for those men (`fronts --who 8:20,14:28`), and `heads` leaves a man out until it is there. The beard is a layer on top, only at
+  the ages that have one; the pack holds the shape at 28 and the small differences of the other ages (`<id>.a<age>.shape.gz`).
+- *The picture decides, not the words it was made from*: beard (`bearded.py`), bald crown (`bare_top`), hair colour (from the
+  sides). On the two darkest tones a hollow cheek is as dark as a beard; only hair has grain (`grain`).
+- *The measure* (`measure.py`, run by `heads`): jaw, chin and mouth against the portrait at the ages without a beard, and the throat
+  under the chin against the side view (`throat.py`), which the fit does not use. Men over the limit are in `pool/heads/held.json`, and
+  `export` ships their portraits without a head. It sees wrong shapes, not wrong paint: look at a sheet of every batch.
+- *Hair kind and colour* are words and numbers in `<id>.a<age>.head.json`; new hair shapes need no new fit.
+
 **Before anything made with GNM ships** (its `LICENSE` read 2026-12-27; not legal advice):
 - The model and code are Apache-2.0. Put the full licence text and a line such as "Head shapes made with GNM (Google), Apache License 2.0,
   modified" in the game's third-party notices, and say that the shapes were changed. There is no NOTICE file to carry along.
