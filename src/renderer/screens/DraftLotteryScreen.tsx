@@ -608,7 +608,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
                 <div key={club.teamId} data-club={club.teamId} className={`lottery-odd${isMine(club) ? ' user' : ''}${placed && club.pick === 1 ? ' first' : ''}${placed && club.pick !== 1 ? ' out' : ''}`} title={`${club.name}: ${claim(club.seed, data.seeded)}, ${pct(club.odds)} of each draw${club.owner ? `. ${club.owner.name} own the pick` : ''}`}>
                   <span className="lottery-odd-seed">{club.seed}</span>
                   <BallFace club={club} size={22} marked={isMine(club)} />
-                  <div className="lottery-odd-name">{club.name}{club.owner && <span className="lottery-from"> to {club.owner.isUser ? 'you' : club.owner.abbr}</span>}</div>
+                  <div className="lottery-odd-name split"><span>{club.name}</span>{club.owner && <span className="lottery-from">to {club.owner.isUser ? 'you' : club.owner.abbr}</span>}</div>
                   <span className="lottery-odds-num muted lottery-balls-col">{counts[i]}</span>
                   <span className="lottery-odds-num strong">{pct(club.oddsFirst ?? club.odds)}</span>
                   {twoDraws && <span className="lottery-odds-num">{pct(club.oddsSecond)}</span>}
@@ -734,8 +734,8 @@ const LOTTERY_CSS = `
 .lottery-stage.compact .lottery-rule { font-size: 12px; }
 .lottery-from { flex: none; font-size: 12px; font-weight: 600; color: rgba(238,242,248,0.66); }
 /* On a narrow row the club's name gives way, never whose pick it was. */
-.lottery-name.split { display: flex; align-items: baseline; gap: 6px; }
-.lottery-name.split > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lottery-name.split, .lottery-odd-name.split { display: flex; align-items: baseline; gap: 6px; }
+.lottery-name.split > :first-child, .lottery-odd-name.split > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lottery-yours { margin-top: 12px; display: flex; align-items: baseline; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 12px 18px; border-radius: 10px; font-size: 15px;
   color: #0b1322; background: linear-gradient(90deg, #ffe07a, #ffc93c 50%, #ffe07a); background-size: 200% 100%; animation: lottery-gold 1.1s ease both; }
 .lottery-yours-head { font-family: var(--display); font-size: 26px; font-weight: 800; text-transform: uppercase; line-height: 1; }
