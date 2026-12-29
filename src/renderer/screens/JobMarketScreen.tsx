@@ -50,6 +50,8 @@ const COLS = sortColumns<StaffMarketRowView>()([
 /** Only scouts are paid by their seasons, so only their list has the column. */
 const NO_SEASONS = COLS.filter((c) => c.key !== 'seasons')
 
+const shortDate = (iso: string): string => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+
 export function JobMarketScreen(): JSX.Element {
   const client = useClient()
   const nav = useNav()
@@ -112,6 +114,19 @@ export function JobMarketScreen(): JSX.Element {
 
           <div className="jm-body">
             <main className="sd-panel jm-main">
+              {(data.taken?.length ?? 0) > 0 && (
+                <div className="jm-taken">
+                  <b>{t('jobMarket.taken')}</b>
+                  <ul>
+                    {data.taken!.map((x) => (
+                      <li key={`${x.id}|${x.on}`} className={x.ours ? 'is-ours' : ''}>
+                        {t('jobMarket.signed', { name: x.name, club: x.club })}
+                        <small>{shortDate(x.on)}{x.ours ? `, ${t('jobMarket.wasOurs')}` : x.was ? `, ${t('jobMarket.was', { club: x.was })}` : ''}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="jm-tabs" role="group" aria-label="Job">
                 {JOBS.map(([k, label]) => {
                   const n = k === 'all' ? rows.length : k === 'former' ? rows.filter((r) => r.former).length : rows.filter((r) => r.role === k).length
@@ -163,7 +178,7 @@ export function JobMarketScreen(): JSX.Element {
                         <td>
                           <button className="jm-who" aria-pressed={man?.id === r.id} onClick={() => setPicked(r.id)}>
                             <PlayerFace faceId={r.faceId} name={r.name} size={26} />
-                            <span><b>{r.name}</b><small>{r.former ? `${r.former.playedForYou ? 'Played for you' : 'Former player'}, ${r.former.games} games` : r.was ? `Was with ${r.was}` : r.demeanor}</small></span>
+                            <span><b>{r.name}{r.starred && <span className="jm-star" title={t('jobMarket.short')}> ★</span>}</b><small>{r.former ? `${r.former.playedForYou ? 'Played for you' : 'Former player'}, ${r.former.games} games` : r.was ? `Was with ${r.was}` : r.demeanor}</small></span>
                           </button>
                         </td>
                         <td><span className={`chip jm-tag is-${r.role}`}>{r.job}</span></td>
@@ -172,7 +187,7 @@ export function JobMarketScreen(): JSX.Element {
                           : <span className="jm-knows">{NATIONS.has(knowsOf(r)) && <FlagIcon nationality={knowsOf(r)} size={13} />}{knowsOf(r) || 'All round'}</span>}</td>
                         <td>{best(r).map(([k, v]) => <span key={k} className="jm-best">{attrName(k)} <b style={{ color: staffAttrColor(v) }}>{v}</b></span>)}</td>
                         {f.role === 'scout' && <td className="num">{r.seasons ?? ''}</td>}
-                        <td className="num">{pay(r.ask)}{r.talk && <small> in talks</small>}</td>
+                        <td className="num">{pay(r.ask)}{r.talk && <small> in talks</small>}{r.talk?.rival && <small className="jm-rival" title={t('jobMarket.rival', { club: r.talk.rival.club, date: shortDate(r.talk.rival.by) })}> {r.talk.rival.club}</small>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -183,6 +198,7 @@ export function JobMarketScreen(): JSX.Element {
             {man && (
               <Man key={man.id} man={man} view={data} busy={busy}
                 onOffer={(s, y, out) => act(() => client.offerStaffJob(man.id, s, y, out))}
+                onStar={() => { void act(() => client.starStaffMan(man.id)) }}
                 onFireCoach={(name, owed) => { void fireCoach(name, owed) }} />
             )}
           </div>
@@ -192,11 +208,12 @@ export function JobMarketScreen(): JSX.Element {
   )
 }
 
-function Man({ man, view, busy, onOffer, onFireCoach }: {
+function Man({ man, view, busy, onOffer, onStar, onFireCoach }: {
   man: StaffMarketRowView
   view: StaffMarketView
   busy: boolean
   onOffer: (salary: number, years: number, replacesId?: string) => Promise<boolean>
+  onStar: () => void
   onFireCoach: (name: string, owed?: string) => void
 }): JSX.Element {
   const nav = useNav()
@@ -234,6 +251,8 @@ function Man({ man, view, busy, onOffer, onFireCoach }: {
             <div className="muted small">{[man.job, man.system ?? knowsOf(man), man.demeanor].filter(Boolean).join(', ')}</div>
             <StarRating value={man.stars} size={14} title={`By reputation: ${man.stars} of 5 stars`} />
           </div>
+          <button className="btn btn-sm btn-ghost jm-short" aria-pressed={!!man.starred} disabled={busy} onClick={onStar}
+            title={t(man.starred ? 'jobMarket.unstar' : 'jobMarket.star')} aria-label={t(man.starred ? 'jobMarket.unstar' : 'jobMarket.star')}>{man.starred ? '★' : '☆'}</button>
         </div>
         <p className="muted small">
           {man.former ? `Last played in ${man.former.lastSeason}${man.was ? ` for ${man.was}` : ''}. ${man.former.reason}`
@@ -270,6 +289,7 @@ function Man({ man, view, busy, onOffer, onFireCoach }: {
       <div className="sd-panel sd-offer">
         <p className="sd-ask">He asks <b>{pay(man.ask)}</b> for <b>{years(man.years)}</b>.</p>
         {man.talk?.said && <p className="sd-said" role="status">“{man.talk.said}”</p>}
+        {man.talk?.rival && <p className="sd-said jm-said-rival" role="status" title={t('jobMarket.rival', { club: man.talk.rival.club, date: shortDate(man.talk.rival.by) })}>“{man.talk.rival.line}”</p>}
         <div className="sd-controls">
           <div className="sd-step" role="group" aria-label="Salary">
             <button className="btn btn-sm" aria-label="Offer less" disabled={busy || salary <= man.step} onClick={() => setSalary((s) => Math.max(man.step, s - man.step))}>-</button>

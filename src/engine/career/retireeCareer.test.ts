@@ -151,6 +151,8 @@ describe('moving up', () => {
     const up = ps.filter((p: any) => onStaffs(c, p.id)[0]?.endsWith('assistantGM'))
     expect(up.length).toBeGreaterThan(0)
     for (const p of ps) expect(onStaffs(c, p.id)).toHaveLength(1)
+    // His club hires a scout off the staff market over the summer, by opening night at the latest.
+    c.closeClubChairs()
     expect(clubs.map((t) => c.getTeamStaff(t).scouts.length)).toEqual(sizes)
     expect(c.stintsOf(up[0].id).map((s: any) => s.role)).toEqual(['scout', 'assistantGM'])
     expect(JSON.stringify(c.getTeamStaff(c.userTeamId))).toBe(mine)

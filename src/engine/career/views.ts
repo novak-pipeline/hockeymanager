@@ -7083,10 +7083,15 @@ export interface StaffMarketRowView {
   fit?: number
   former?: { playerId: string; position: string; age: number; games: number; lastSeason: string; playedForYou: boolean; reason: string }
   attributes: Record<string, number>
-  talk?: { offersLeft: number; final: boolean; said: string }
+  /** `rival` (additive): another club wants him too; he waits for the GM until `by` (ISO), and says so in `line`. */
+  talk?: { offersLeft: number; final: boolean; said: string; rival?: { club: string; by: string; line: string } }
+  /** The GM starred him (additive). */
+  starred?: true
 }
 
 export interface StaffMarketView {
+  /** Who signed with another club in the last three weeks, latest first (additive). `ours`: he worked for the GM before. */
+  taken?: Array<{ id: string; name: string; role: StaffDealRole; club: string; on: string; was?: string; ours?: true }>
   rows: StaffMarketRowView[]
   mine: Array<{ id: string; name: string; role: StaffDealRole; stars: number; pay: number; term: string; owed?: string; fit?: number; system?: string }>
   max: Record<StaffDealRole, number>

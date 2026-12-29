@@ -142,15 +142,21 @@ describe('staff deals in a career', () => {
     expect(desk(o).budget).toBeGreaterThan(o.staffBill().staff)
   })
 
-  it('the other clubs move some men every July and never lose one: same seats, no man in two of them', () => {
+  it('the other clubs move some men every July and never lose one: the same seats by opening night, no man in two of them', () => {
     const c = fresh()
     june(c, () => false)
     const seats = (): number[] => c.data.league.teams.map((t: string) => { const q = c.getTeamStaff(t); return q.assistantCoaches.length * 100 + q.scouts.length * 10 + q.physios.length })
     const before = seats()
     for (const t of c.data.league.teams) for (const m of (Career as any).allStaff(c.getTeamStaff(t))) if (t !== c.userTeamId && m.contract.through % 2 === 0) m.contract.through = c.year
     c.closeStaffWindow()
-    expect(seats()).toEqual(before)
     expect(c.staffMovesLog.left).toBeGreaterThan(0)
+    // The clubs hire off the market over the summer: until then a seat is filled or it is an open chair, never lost.
+    const open = (): number[] => c.data.league.teams.map((t: string) => (desk(c).chairs ?? []).filter((x: any) => x.club === t && !x.holds).reduce((n: number, x: any) => n + ({ assistantCoach: 100, scout: 10, physio: 1 } as any)[x.role], 0))
+    const now = open()
+    expect(seats().map((n, i) => n + now[i]!)).toEqual(before)
+    c.closeClubChairs()
+    expect(desk(c).chairs).toHaveLength(0)
+    expect(seats()).toEqual(before)
     const all = c.data.league.teams.flatMap((t: string) => (Career as any).allStaff(c.getTeamStaff(t)).map((m: any) => m.id))
     expect(new Set(all).size).toBe(all.length)
     for (const m of desk(c).market) expect(all).not.toContain(m.id)

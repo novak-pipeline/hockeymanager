@@ -75,6 +75,15 @@ await walk(SLOT, async (win, snap) => {
   await win.locator('button:has-text("Job Market"), a:has-text("Job Market")').first().click()
   await win.waitForSelector('.jm-table tbody tr', { timeout: 15000 }); await win.waitForTimeout(900)
   await snap('01-everybody')
+  // Who signed elsewhere, a man with a second offer, and a star (needs a summer save with talks open).
+  console.log('   taken:', await win.locator('.jm-taken li').allInnerTexts())
+  const talk = win.locator('.jm-table tbody tr:has(.jm-rival)').first()
+  if (await talk.count()) {
+    await talk.click(); await win.waitForTimeout(300)
+    await win.locator('.jm-short').click(); await win.waitForTimeout(700)
+    console.log('   he says:', await win.locator('.sd-said').allInnerTexts())
+    await snap('01b-second-offer')
+  }
   const tab = (name) => win.locator(`.jm-tabs button:has-text("${name}")`).first().click()
   await tab('Scouts'); await win.waitForTimeout(400)
   await win.selectOption('select[aria-label="Add an attribute"]', 'judgingPotential'); await win.waitForTimeout(400)

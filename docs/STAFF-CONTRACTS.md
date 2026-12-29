@@ -46,10 +46,35 @@ and being overruled again and again push the number up; being listened to brings
   does not do his own deal: the owner does. One mail lists everything he did. No cost for using him.
 - When the GM keeps the job, the assistant GM gives a view on each man, except on himself.
 
-## Around the league
+## One market for everybody (built 2026-12-29)
 
-On July 1 the other clubs settle theirs. Men move between clubs, some leave the game, new ones come in, and a new head
-coach often brings his own assistants. The men between jobs are the market the GM hires from.
+Max: "other teams should shop the staff market if they dont already". They did so on one day only, July 1, from a stored
+list of men between jobs that no new name was ever on; a club that fired its head coach got an invented man. Now there is
+one stored list, and all clubs hire off it. Code: `staffClubMarket.ts` (rules), "one market for everybody" in `career.ts`.
+
+- **Who is on it.** Men who left or were let go by any club, fired head coaches, former players who had a job, and new
+  names every April. Head coaches sit in `coachMarket`, the rest in `staffDesk.market`. Each job has a floor (new names
+  come in) and a ceiling (the longest without a job go); after two summers without work a man is out of the game.
+- **Leaving.** When the regular season ends each other club's men with a deal that is up are settled: most stay, some have
+  a day between then and mid July on which they go. Nobody leaves a club still in the playoffs. The only man in a job
+  works on until the next one is signed. A new head coach may still change his assistants in July.
+- **Hiring.** Once a week the clubs with an empty chair look, 60% of them on any week. The order leans to clubs men want
+  to work for (money, last table, how sharp the office is). A club sees a man roughly (`seenRating`), adds a little for a
+  region or specialty it lacks, stays inside the same budget rule as the GM, and lowers its bar the longer the chair is
+  empty. Opening night fills whatever is left. In season it is a trickle, plus any bench that changes.
+- **Head coaches.** A club that fires one picks from the list by quality as it sees it, how his system suits the roster
+  and, when it is rebuilding, how he is with young players. A former player ready for a bench may still come first.
+- **The GM's talks.** A man he has made an offer to is never signed under him. If a club wants him, he says so and waits a
+  week (`StaffCase.rival`). He does not leave on a day the GM made him an offer. Talks nobody has touched for three weeks
+  no longer hold him.
+- **What the GM hears.** A strip on the Job Market with the last three weeks' signings, one line in the league digest in
+  July, and a mail only about a man he was talking to or had starred. At most one mail a day.
+- **His own staff.** With the staff left to the assistant GM, he fills an empty chair off the list. A man let go mid-deal
+  comes off the bill the day another club signs him; the coin toss on July 1 is only for the analyst and the adviser.
+- **Reputation.** The GM's name used to add up to 5 points to his own coach list. The new coaches it draws are on
+  everybody's list now.
+- Outside it: analysts (other clubs have none stored) and the staffs of farm and foreign clubs.
+- Harness: `staffClubMarket.harness.test.ts` (`SM_RUN=1`).
 
 ## Old saves
 
