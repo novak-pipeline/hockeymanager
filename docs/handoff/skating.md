@@ -601,6 +601,14 @@ Files: `pressStick.ts` (which man, aim, poke timing, his body), `coverPuck.ts` (
 - **602, the least gain:** the carrier's body is between the man and the puck 61 % of the time there (28 to 44 % in the others); he sits on his back.
 - **Engine rules on (`STAY_ON`, `BOX_MATCH` at 3ea201cd):** 32.2 % over 191 s of other plays, no clear difference. The gap still opens at over 3 ft/s a quarter
   of the time (25.2 to 24.1 %), and the puck is behind him more often (9.1 to 13.9 %).
+- **The final engine set (76612d96 in cf9ca03c, all three rules on), the same six games and plays, `?press=0` and now:** passive 40.8 to 31.8 % (181 s near),
+  no stick or body 52.6 to 38.8 %, stretches over 1 s 12 to 3, the longest 1.70 to 1.45 s. 610 44.7 to 25.9, 602 52.6 to 38.8, 622 39.7 to 33.3, 621 34.9 to
+  32.2, 603 30.9 to 23.4, 607 35.7 to 35.9 (no gain). The goal of 12 % is not met.
+- **What is left:** 12 points are the first half second after the puck changes men; half of these spells last 0.4 s or less. Tried: his stick out before
+  the pass arrives. 25.9 to 25.4 and 38.8 to 37.9 % on 610 and 602: too little, left out. In the late cases read one by one he had just lost the puck, or
+  came out of a faceoff or a pin. 8 points are a gap opening at over 3 ft/s.
+- **For the engine:** the carrier's body is between the man and the puck 44 % of the time (42 % at 3ea201cd). Seed 622 at 1547.7 to 1549.5: he follows
+  2.85 ft behind at the same pace, the puck 7 ft off. `STAY_ON.sideFt` (up beside him on the puck's side) is built and off.
 - **Foot slip:** near the carrier a skate on the ice goes over 2 ft/s sideways in 2.37 to 2.52 % (610) and 2.54 to 3.06 % (622) of pictures. It is `chasing`:
   2.36 and 2.37 % without it. As many pushes, a little more slip in each. Open.
 - **Meters that draw nothing** run with `--use-angle=swiftshader` and `R.renderer.render` stubbed: same figures, no graphics memory (see `lurch.mjs`).
