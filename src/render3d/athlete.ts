@@ -1123,6 +1123,13 @@ export class AthleteRig {
   armBeat = 0
   /** The skating core (motion/core.ts): its share of him this frame and where it has his hips off his spot (ft); the held stick hangs from them. */
   coreSeat = 0
+  /** 0..1: he plays the carrier's puck with his stick (pressStick.ts), and the top glove's extra roll on the shaft for it (rad). */
+  private pressNow = 0
+  private readonly topRoll: Spring = [0, 0]
+  /** 1, or less while his top wrist cannot follow the stick to that puck. */
+  private readonly wristLets: Spring = [1, 0]
+  /** Where the knob of his stick was last frame (his own frame, authored left). */
+  private readonly knobAt = new THREE.Vector3()
   /** How far forward the core has his back (rad). */
   coreLean = 0
   coreBrake = 0
@@ -2339,9 +2346,11 @@ export class AthleteRig {
         if (hb?.aim && this.coreSeat > 0) turnV(bearing, hb.aim * hb.w * this.coreSeat * (1 - pkW) * (1 - hb.oneHand))
         followStep(this.stopHands, Math.max(this.brake, this.coreBrake), 0.13, this.frameDt, 60)
         const held = Math.max(0, 1 - this.stopHands[0])
+        // (playing the carrier's puck, he gives up the loose carries: pressStick.ts)
+        const press = hb?.reach ? hb.reach.w * hb.w * this.coreSeat * (1 - pkW) * held * this.wristLets[0] : 0
         // (bent over his stride his shoulders are down where the hands would be: the stick comes down as he works)
-        const up1 = hb ? hb.raise * hb.w * (1 - pkW) * held * (1 - this.coreSeat * smooth(0.35, 0.75, this.coreLean)) : 0
-        const one = hb ? hb.oneHand * hb.w * (1 - pkW) * held : 0
+        const up1 = hb ? hb.raise * hb.w * (1 - pkW) * (1 - press) * held * (1 - this.coreSeat * smooth(0.35, 0.75, this.coreLean)) : 0
+        const one = hb ? hb.oneHand * hb.w * (1 - pkW) * (1 - press) * held : 0
         if (up1 > 0 || one > 0) {
           seat.x += (-0.78 - seat.x) * up1 * (1 - one) + (-1.2 - seat.x) * one
           seat.y += (B.hips.position.y + 0.3 - seat.y) * up1 + (B.hips.position.y - 0.02 - seat.y) * one * (1 - up1)
@@ -2355,7 +2364,7 @@ export class AthleteRig {
         }
         // (his arms go with his push: armDrive.ts)
         let lifts = 0
-        const swing = hb?.swing ? hb.swing * hb.w * (1 - pkW) * held : 0
+        const swing = hb?.swing ? hb.swing * hb.w * (1 - pkW) * (1 - press) * held : 0
         if (swing && this.armBeat) {
           const go = pump(swing, this.armBeat, hb!.swingOwn)
           beside = go.beside
@@ -2364,6 +2373,25 @@ export class AthleteRig {
           seat.z -= go.back
           turnV(bearing, go.shaft)
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
+        }
+        // THE STICK AT THE PUCK: turned about the top glove (that glove stays on its own side: across his chest its wrist folds), and
+        // laid flatter or steeper so the blade gets as far as the puck, not past it.
+        this.pressNow = press
+        if (press > 0.001) {
+          const to = hb!.reach!
+          // (the nearer the puck is to straight ahead or across him, the further his gloves come out in front of him: at his hip the low arm cannot follow the shaft round)
+          const front = press * (1 - smooth(0.7, 1.4, Math.atan2(to.x, to.z)))
+          seat.x += (PRESS_HOLD.x - seat.x) * front
+          seat.z += Math.max(0, PRESS_HOLD.z - seat.z) * front
+          // (from where the glove really was last frame: what his lean, his chest and his low arm make of the hold comes after this, up to a foot and a half)
+          const from = wasRiding && dt > 0 ? this.knobAt : seat
+          const dx = to.x - from.x, dz = to.z - from.z
+          const want = THREE.MathUtils.clamp(Math.atan2(dx, dz), -PRESS_HOLD.across, PRESS_HOLD.out)
+          turnV(bearing, (want - Math.atan2(bearing.x, bearing.z)) * press)
+          bearing.addScaledVector(up, -bearing.dot(up)).normalize()
+          const flat = Math.min(Math.hypot(dx, dz), 0.96 * L)
+          const now = seat.dot(up) - iceC - 0.18 * load
+          seat.y += THREE.MathUtils.clamp(Math.sqrt(L * L - flat * flat) - now, -PRESS_HOLD.down, PRESS_HOLD.up) * press
         }
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0) - lifts, 0.4 * up1, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
@@ -2376,7 +2404,7 @@ export class AthleteRig {
           const share = 1 - Math.min(lowT, L - RIDE.minSpanFt) / L
           const low = _rB.setFromMatrixPosition(B.upperarm_L.matrixWorld).applyMatrix4(_inv)
           const arm = _rA.copy(heel).sub(seat).multiplyScalar(share).add(seat).sub(low)
-          const over = arm.length() - 0.88 * (this.dims.upperArm + this.dims.forearm)
+          const over = arm.length() - 0.88 * (this.dims.upperArm + this.dims.forearm) - PRESS_HOLD.spare * press
           const give = 0.5 * (over + Math.hypot(over, 0.1)) * this.coreSeat * load * (1 - one) * (1 - pkW)
           const flat = arm.addScaledVector(up, -arm.dot(up)).length()
           if (flat > 0.05) {
@@ -2736,10 +2764,25 @@ export class AthleteRig {
         const fore = _rB.set(0, -1, 0).applyQuaternion(Wf)
         const side = _rC.crossVectors(dir, hand)
         const bend = Math.acos(THREE.MathUtils.clamp(hand.dot(fore), -1, 1))
-        const turn = THREE.MathUtils.clamp(side.dot(fore) * 1.8, -0.95, 0.95) * smooth(0.7, 1.55, bend)
+        let turn = THREE.MathUtils.clamp(side.dot(fore) * 1.8, -0.95, 0.95) * smooth(0.7, 1.55, bend)
+        // (playing the carrier's puck the stick goes far round, and the glove rolls on the shaft to where the wrist folds least: of the
+        // ways the settled hold allows, palm down and so far to either side of it, so it never goes round the wrong way)
+        const ex = side.dot(fore), ey = hand.dot(fore) - hand.dot(dir) * fore.dot(dir)
+        const way = Math.atan2(ex, ey), palm = palmOff(hq, this.gripAxis.R!, dir, up)
+        const lo = palm - PRESS_HOLD.face, hi = palm + PRESS_HOLD.face
+        const best = way > lo && way < hi ? way : Math.cos(lo - way) > Math.cos(hi - way) ? lo : hi
+        const whole = turn + (best - turn) * smooth(0.15, 0.5, Math.hypot(ex, ey))
+        if (dt > 0 && wasRiding) followStep(this.topRoll, (whole - turn) * this.pressNow, 0.05, dt, 400)
+        else this.topRoll[0] = this.topRoll[1] = 0
+        turn += this.topRoll[0]
+        // (where his wrist cannot follow, the stick comes back toward his own carry until it can)
+        const folds = Math.acos(THREE.MathUtils.clamp(_rA.set(0, -1, 0).applyQuaternion(hq).applyAxisAngle(dir, turn).dot(fore), -1, 1))
+        const lets = 1 - PRESS_HOLD.lets * smooth(PRESS_HOLD.folds[0]!, PRESS_HOLD.folds[1]!, folds)
+        if (dt > 0 && wasRiding) followStep(this.wristLets, lets, 0.1, dt, 90)
+        else { this.wristLets[0] = 1; this.wristLets[1] = 0 }
         const delta = _rA.copy(this.gripPalm.R).applyQuaternion(hq).negate()
         hq.premultiply(_rQ0.setFromAxisAngle(dir, turn))
-        facePalm(hq, this.gripAxis.R!, dir, up)
+        facePalm(hq, this.gripAxis.R!, dir, up, PALM_ROUND_MOST + (PRESS_HOLD.face - PALM_ROUND_MOST) * this.pressNow)
         delta.add(_rB.copy(this.gripPalm.R).applyQuaternion(hq))
         heel.add(delta)
         lp.add(delta)
@@ -2755,6 +2798,7 @@ export class AthleteRig {
     B.stick.position.copy(heel)
     B.stick.quaternion.copy(sq)
     B.stick_blade.position.copy(heel)
+    this.knobAt.copy(heel).addScaledVector(dir, L)
 
     if (kL > 0.001) {
       const Wf = this.followArm('L', lp, rootQi)
@@ -3430,6 +3474,9 @@ const CARRIED = { share: 0.5, ownSide: 0.4 } as const
  * shoulder, the arm folded past 110 degrees in four fifths of that time, and the elbow had nowhere to go but up beside his chin.
  */
 const HANGS = { ft: 1.1, soft: 0.1, down: 0.5, most: 1, lowArm: 0.96 } as const
+/** Playing the carrier's puck: how far across him / out to his forehand the shaft turns from the top glove (rad), and how far that glove goes down / up for it, and where it is in front of him; `spare`: how much of what the low arm lacks is made up by the hold coming in to him, before the stick turns back (ft). */
+const PRESS_HOLD = { across: 0.2, out: 1.35, down: 0, up: 0.45, x: -1.9, z: 0.55, spare: 0.1, face: 1.04, folds: [0.9, 1.5], lets: 1 }
+;(globalThis as any).__PH = PRESS_HOLD /*DBG*/
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()
@@ -3501,15 +3548,23 @@ function wristBend(q: THREE.Quaternion): number {
 }
 
 /** Keep the glove's inward normal on its side of the shaft, allowing wrist roll. */
-function facePalm(q: THREE.Quaternion, axis: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3): void {
+/** How far round the shaft the palm is from facing down across it (rad). */
+function palmOff(q: THREE.Quaternion, axis: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3): number {
+  const n = _palmN.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize().applyQuaternion(q)
+  const down = _palmD.copy(dir).multiplyScalar(dir.dot(up)).sub(up)
+  if (down.lengthSq() < 1e-5) return 0
+  down.normalize()
+  return Math.atan2(_palmT.crossVectors(n, down).dot(dir), n.dot(down))
+}
+const _palmN = new THREE.Vector3(), _palmD = new THREE.Vector3(), _palmT = new THREE.Vector3()
+
+/** The palm stays within this much of facing down across the shaft (rad). */
+const PALM_ROUND_MOST = 1.04
+function facePalm(q: THREE.Quaternion, axis: THREE.Vector3, dir: THREE.Vector3, up: THREE.Vector3, most = PALM_ROUND_MOST): void {
   // The two rest palms face opposite thighs and need opposite vertical polarity.
   // In both cases the hand's +X should point down across the shaft.
-  const n = _rB.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize().applyQuaternion(q)
-  const down = _rC.copy(dir).multiplyScalar(dir.dot(up)).sub(up)
-  if (down.lengthSq() < 1e-5) return
-  down.normalize()
-  const turn = Math.atan2(_rT.crossVectors(n, down).dot(dir), n.dot(down))
-  const excess = turn - THREE.MathUtils.clamp(turn, -1.04, 1.04)
+  const turn = palmOff(q, axis, dir, up)
+  const excess = turn - THREE.MathUtils.clamp(turn, -most, most)
   q.premultiply(_rQ0.setFromAxisAngle(dir, excess))
 }
 
