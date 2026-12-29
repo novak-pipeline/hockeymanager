@@ -395,6 +395,24 @@ line while he loads it, tips and blocks within 3 ft. Each has its reason in the 
 - The man on the carrier, within 10 ft of a moving one: behind him 69% of the time with the rules off, 62% on; the carrier's body between him and the puck 53 and 47%; gap opening faster than 3 ft/s 17 and 16%, two thirds of it because he is
   slower and chases from behind. `STAY_ON.sideFt` 3, `aheadFt` 2, `ft` 10 (off) brings him up beside: 43% and 25% on the good side (17% off). First step after the final set.
 
+## The man on the carrier (29 December, STAY_ON.beatenFt)
+
+Every moment with a defender within 10 ft of a carrier who is moving (engine positions, 16 games): he is behind him 63 %. Of these 63 points, 28.5 he is
+goal side (the carrier skates away from the net: right), 26 beaten, 9 level. 41 fall in the first 0.7 s of a meeting, 5 after more than 1.5 s.
+
+| | before | all come up beside him | only the beaten man (ON) |
+| --- | --- | --- | --- |
+| behind him | 63.4 % | 59.9 % | 62.1 % |
+| neither beside him, nor closing, nor any act | 38.9 % | 36.3 % | 37.5 % |
+| tries from the slot a team (480 games, +-0.14) | 17.1 | 17.8 | 17.1 |
+| goals / penalties / takeaways a team | 3.07 / 3.64 / 12.2 | 3.12 / 3.61 / 12.4 | 2.96 / 3.58 / 12.2 |
+| he turns his body, a minute (16 games) | 18.5 | 17.7 | 18.2 |
+
+- Beside the carrier, the goal-side man gave up the inside: 0.7 more tries a team from the slot. He stays inside now.
+- His stick sooner (`playS` .8 to .2 s): nothing changes near the carrier (he is within 5 ft in a quarter of all moments), penalties 4.1 a team (160 games). Left at .8.
+  A try is a real one: won, missed or a foul, by his stick against the carrier's hands.
+- 16 games of positions carry about a point of noise, so the gain is small and not certain; it costs nothing.
+
 ## The coach plays the score (29 December, EASE_OFF)
 
 Question: when do the goals of a 6-1 game come? Tries an hour, leader v trailer, up three in the third: NHL 32 v 48 (204 games), ours, run-and-gun

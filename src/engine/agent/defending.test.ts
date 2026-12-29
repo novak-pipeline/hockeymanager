@@ -83,15 +83,26 @@ describe('defending, whole games', () => {
   })
 
   it('the man on the carrier uses his stick, three ways, and mostly misses', () => {
-    for (const { stream } of games) {
+    // (the share won is a rate: over eight games. One game alone read .206 round a mean of .15 over forty)
+    const data = generateLeague({ seed: 99 })
+    let tries = 0, won = 0
+    const each: number[] = []
+    for (let g = 0; g < 8; g++) {
+      const team = (i: number) => data.teams.get(data.league.teams[(3 + i) % data.league.teams.length]!)!
+      const { stream } = agentSimGame(team(g), team(g + 1), (id) => data.players.get(id)!, { seed: 810_003 + g })
       const sticks = stream.filter((e): e is Extract<GameEvent, { type: 'pokeCheck' }> => e.type === 'pokeCheck')
       expect(sticks.length).toBeGreaterThan(200)
       for (const m of ['poke', 'lift', 'whack']) expect(sticks.filter((e) => e.move === m).length).toBeGreaterThan(15)
-      const won = sticks.filter((e) => e.success).length / sticks.length
-      expect(won).toBeGreaterThan(0.04)
-      expect(won).toBeLessThan(0.2)
+      const w = sticks.filter((e) => e.success).length
+      each.push(w / sticks.length)
+      tries += sticks.length
+      won += w
     }
-  })
+    // eslint-disable-next-line no-console
+    console.log(`stick tries won ${(won / tries).toFixed(3)} over ${each.length} games, highest single game ${Math.max(...each).toFixed(3)}`)
+    expect(won / tries).toBeGreaterThan(0.04)
+    expect(won / tries).toBeLessThan(0.2)
+  }, 600_000)
 
   it('a foul on a side that has the puck is never whistled in the same instant: play goes on till the others control it', () => {
     let withPuck = 0
