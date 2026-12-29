@@ -23056,7 +23056,7 @@ export class Career {
   private draftGrades: DraftGradeLedger = { classes: [] }
 
   /**
-   * The public order of a class, as a writer would have it on draft morning.
+   * The public order of a class for a save that filed none on draft morning.
    * The analyst board where the league publishes one. Where it doesn't, the same
    * read built off the class itself: public perception of the man, never the
    * class's own order, which sits close to the hidden truth.
@@ -23121,9 +23121,10 @@ export class Career {
   private fileDraftMorning(os: OffseasonState): void {
     const d = os.draft
     if (!d || d.publicBoard) return
-    const { ranks, kind } = this.publicDraftBoard(d.year)
-    d.publicBoard = [...ranks.entries()]
-    d.publicBoardKind = kind
+    // The list the draft board shows (getDraft), so the card and the board never give a man two public ranks.
+    const cls = this.data.league.draftClasses.find((c) => c.year === d.year)
+    d.publicBoard = (cls?.prospects ?? []).map((p) => [p.playerId as string, p.rank])
+    d.publicBoardKind = 'analyst'
     d.scoutReads = this.scoutReadsFor(d.year)
   }
 

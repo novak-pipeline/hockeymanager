@@ -1,6 +1,6 @@
 /**
- * The draft report card, end to end on a generated league: no published board,
- * so the columnist works from his own list and has to say so.
+ * The draft report card, end to end on a generated league: the columnist marks
+ * against the public list the draft board shows, as it stood on draft morning.
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
@@ -34,9 +34,11 @@ const newsWith = (career: Career, kind: string) =>
 describe('draft day on a generated league', () => {
   let career: Career
   let record: DraftClassRecord
+  let onScreen: Map<string, number>
   beforeAll(() => {
     career = fresh().career
     toDraft(career)
+    onScreen = new Map(career.getDraft()!.prospects.map((p) => [p.playerId, p.rank]))
     finishDraft(career)
     record = c(career).draftGrades.classes[0]
   }, 120_000)
@@ -49,17 +51,21 @@ describe('draft day on a generated league', () => {
     expect(Math.max(...letters.values()) / record.clubs.length).toBeLessThanOrEqual(0.34)
   })
 
-  it('falls back to a proxy list and says so, and that list is not the hidden class order', () => {
-    expect(record.boardKind).toBe('proxy')
+  it('gives every man the public rank the draft board showed that morning, and it does not move afterwards', () => {
+    expect(record.boardKind).toBe('analyst')
     const [card] = newsWith(career, 'draft grades')
-    expect(card.body).toMatch(/my own list|my list/i)
-    expect(card.body).not.toMatch(/consensus board on him|the board had/i)
-    const cls = c(career).data.league.draftClasses.find((x: { year: number }) => x.year === record.year)
-    const hidden = new Map<string, number>(cls.prospects.map((p: { playerId: string; rank: number }) => [p.playerId, p.rank]))
-    const picks = record.clubs.flatMap((x) => x.picks).filter((p) => p.rank !== null)
+    expect(card.body).toMatch(/consensus board/i)
+    expect(card.body).not.toMatch(/my own list|my list/i)
+    const picks = record.clubs.flatMap((x) => x.picks)
     expect(picks.length).toBeGreaterThan(90)
-    const same = picks.filter((p) => p.rank === hidden.get(p.playerId)).length
-    expect(same / picks.length).toBeLessThan(0.1)
+    for (const p of picks) expect(p.rank, p.name).toBe(onScreen.get(p.playerId))
+    // ranked afresh later, and through a save: the card keeps its numbers
+    const cls = c(career).data.league.draftClasses.find((x: { year: number }) => x.year === record.year)
+    const was = (cls?.prospects ?? []).map((x: { rank: number }) => x.rank)
+    cls?.prospects.forEach((x: { rank: number }, i: number) => { x.rank = 999 - i })
+    const later: DraftClassRecord = c(Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-01-01'))))).draftGrades.classes[0]
+    cls?.prospects.forEach((x: { rank: number }, i: number) => { x.rank = was[i] })
+    for (const p of later.clubs.flatMap((x) => x.picks)) expect(p.rank, p.name).toBe(onScreen.get(p.playerId))
   })
 
   it('the card names every club, the steal and the reach, and prints no rating', () => {
@@ -97,7 +103,7 @@ describe('draft day on a generated league', () => {
   it('the History screen can read it again', () => {
     const view = career.getHistory().draftGrades!
     expect(view).toHaveLength(1)
-    expect(view[0]!.ownList).toBe(true)
+    expect(view[0]!.ownList).toBe(false)
     expect(view[0]!.clubs.some((x) => x.isUser)).toBe(true)
     expect(view[0]!.pieces.map((p) => p.kind)).toEqual(['card', 'own'])
   })
