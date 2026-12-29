@@ -77,7 +77,7 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { coverBody, newCover, stepCover, type CoverState } from './coverPuck'
-import { newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
+import { POKE_IN, newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
@@ -1836,6 +1836,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   covering = false
   /** A defender on the puck pokes at it now and then, one hand (pressStick.ts JAB); harness ?jab=0. */
   jabbing = true
+  /** ...round the man too, with his body behind it (pressStick.ts POKE_IN); harness ?lunge=0. */
+  lunging = true
   private covers = new WeakMap<PlayerPose, CoverState>()
   private pressOn: PlayerId | null = null
   private netTies: (NetTie | WallTie)[] = []
@@ -1861,6 +1863,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private scrums: Scrum[] = []
   private jaws: Jaw[] = []
   private lunges: Array<{ t: number; id: string }> = []
+  /** Every poke of the engine's, by the man who makes it (game seconds, in order). */
+  private pokeTimes = new Map<string, number[]>()
   /** This frame's drawn pull of each man in a scrum toward his man (scrumOffsets). */
   private scrumOff = new Map<string, { dx: number; dz: number }>()
   /** Probes: the last iron ring (game s, net, post/bar) and how many have rung. */
@@ -5815,6 +5819,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.foulSticks = cues.filter((c) => c.kind === 'poke' && c.foul && FOUL_STICKS[c.foul] && c.targetId).map((c) => ({ t: c.absT, by: c.actorId, on: c.targetId!, kind: c.foul! }))
     this.lunges = cues.filter((c) => c.kind === 'poke' && c.fromBehind).map((c) => ({ t: c.absT, id: c.actorId }))
+    this.pokeTimes.clear()
+    for (const c of cues) if (c.kind === 'poke') { const l = this.pokeTimes.get(c.actorId); if (l) l.push(c.absT); else this.pokeTimes.set(c.actorId, [c.absT]) }
     if (viewerProbeEnabled()) {
       // DEV (viewer-truth runner): every hit with what the sim said about it, so the
       // reel can pin one of each kind (open ice / boards / glancing)
@@ -9580,6 +9586,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (at the carrier's puck he turns his chest to it and gets down over his stick: pressStick.ts)
     const at = this.presses.get(pose)
     if (at && habit?.reach) addAsk(ask, pressBody(habit.reach, at.near[0]), Math.min(1, Math.max(0, at.body[0])) * habit.w)
+    if (at && at.lunge[0] > 0.001) addAsk(ask, POKE_IN.body, Math.min(1, at.lunge[0]))
     const cover = this.covering ? this.coverFor(pose, simDt, dt === 0, free && !stroke && !feint) : null
     if (cover) addAsk(ask, coverBody(cover.side[0]), cover.w[0])
     if (Math.abs(sway) > 0.01) { const s = rig.rightHanded ? -sway : sway; addAsk(ask, { side: HANDLE_BODY.shift, turn: HANDLE_BODY.turn }, s) }
@@ -9703,9 +9710,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const man = his && near && his.team !== pose.team && his.rig.visible && !dead && !mine ? Math.hypot(his.worldX.pos - x, his.worldZ.pos - z) : 99
       const back = speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
       const hx = his ? his.worldX.pos - x : 0, hz = his ? his.worldZ.pos - z : 0
-      stepPress(press, { can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
+      const engine = this.lunging && man < 90 && !!this.pokeTimes.get(id!)?.some((t) => now > t - POKE_IN.engineS[0] && now < t + POKE_IN.engineS[1])
+      stepPress(press, { engine, can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
       press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
-      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot }, dt === 0 ? 0 : simDt)
+      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot, lunge: this.lunging, engine }, dt === 0 ? 0 : simDt)
     }
     const w = Math.min(1, h.w[0])
     if (w <= 0.001) return null

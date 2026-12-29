@@ -471,6 +471,7 @@ if (q.has('sweepk')) for (const k of Object.keys(SHOT_SWEEP.deg)) SHOT_SWEEP.deg
 if (q.get('dejected') === '0') r.dejectedGoalie = false
 if (q.get('marks') === '0') r.marks = false
 if (q.get('press') === '0') r.pressing = false
+if (q.get('lunge') === '0') r.lunging = false
 if (q.get('chase') === '0') r.chasing = false
 if (q.get('cover') === '1') r.covering = true
 if (q.get('jab') === '0') r.jabbing = false
