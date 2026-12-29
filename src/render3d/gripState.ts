@@ -178,7 +178,7 @@ export interface HabitPose {
   /** His own way of swinging them (0..1). */
   swingOwn?: number
   /** Playing the carrier's puck with his stick (pressStick.ts): where the blade goes (his own frame, ft) and how much of it, 0..1. */
-  reach?: { x: number; z: number; w: number }
+  reach?: { x: number; z: number; w: number; jab: number }
   /** Turn of the chest and of the neck + head to what he watches (rad, + = his left). */
   chest: number
   neck: number

@@ -77,7 +77,7 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { coverBody, newCover, stepCover, type CoverState } from './coverPuck'
-import { newPress, pressBody, pressChase, stepPress, type PressState } from './pressStick'
+import { newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
@@ -1828,6 +1828,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   chasing = true
   /** The man with the puck puts his back to a man on him (coverPuck.ts); harness ?cover=0. */
   covering = true
+  /** A defender on the puck pokes at it now and then, one hand (pressStick.ts JAB); harness ?jab=0. */
+  jabbing = true
   private covers = new WeakMap<PlayerPose, CoverState>()
   private pressOn: PlayerId | null = null
   private netTies: (NetTie | WallTie)[] = []
@@ -9629,7 +9631,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (dt === 0) h.lead = [h.leadTo, 0]
     else followStep(h.lead, h.leadTo, 0.14, simDt)
     const m = pose.rig.rightHanded ? -1 : 1 // posed left-handed and mirrored after
-    let press: PressState | null = null
+    let press: PressState | null = null, jab = 0
     if (this.pressing) {
       this.presses.set(pose, (press = this.presses.get(pose) ?? newPress()))
       const sin = Math.sin(pose.angle), cos = Math.cos(pose.angle), dx = puckWx - x, dz = puckWz - z
@@ -9641,6 +9643,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const back = speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
       stepPress(press, { can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, backward: back }, dt === 0 ? 0 : simDt)
       press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
+      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot }, dt === 0 ? 0 : simDt)
     }
     const w = Math.min(1, h.w[0])
     if (w <= 0.001) return null
@@ -9651,9 +9654,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
       aim: bladeAim(s.own.hand, s.look[0], s.engaged, drive, pose.rig.rightHanded ? -1 : 1),
       swing: this.armSwing ? Math.max(0, s.arms[0]) : 0, swingOwn: s.own.foot,
-      raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
+      raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0], jab)), bladeFt: 1.3 + 1.3 * s.own.stick,
       chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
-      ...(press && press.w[0] > 0.001 ? { reach: { x: press.x[0], z: press.z[0], w: Math.min(1, press.w[0]) } } : {}),
+      ...(press && press.w[0] > 0.001 ? { reach: { x: press.x[0], z: press.z[0], w: Math.min(1, press.w[0]), jab } } : {}),
     }
   }
 

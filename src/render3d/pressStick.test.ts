@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PRESS, newPress, stepPress, type PressInput } from './pressStick'
+import { newPress, PRESS, stepJab, stepPress, type PressInput } from './pressStick'
 
 const near: PressInput = { can: true, manFt: 6, x: -2, z: 5, backward: 0 }
 const run = (s: ReturnType<typeof newPress>, i: PressInput, secs: number, each?: () => void): void => {
@@ -41,5 +41,30 @@ describe('a defender plays the puck with his stick', () => {
       was = s.on
     }
     expect(flips).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('the jab', () => {
+  const run = (secs: number, at: (t: number) => { x: number; z: number }): { t: number; j: number }[] => {
+    const s = newPress(), out: { t: number; j: number }[] = []
+    for (let t = 0; t < secs; t += 1 / 60) {
+      stepPress(s, { can: true, manFt: 7, backward: 0, ...at(t) }, t === 0 ? 0 : 1 / 60)
+      out.push({ t, j: stepJab(s, { can: true, own: 0.4 }, t === 0 ? 0 : 1 / 60) })
+    }
+    return out
+  }
+  it('has both hands on the stick most of the time, and pokes now and then', () => {
+    const q = run(12, () => ({ x: 0, z: 7 })), one = q.filter((v) => v.j > 0.3).length / q.length
+    expect(Math.max(...q.map((v) => v.j))).toBeGreaterThan(0.9)
+    expect(one).toBeGreaterThan(0.15)
+    expect(one).toBeLessThan(0.4)
+  })
+  it('goes out and comes back over more than a tenth of a second', () => {
+    const q = run(6, () => ({ x: 0, z: 7 }))
+    for (let i = 1; i < q.length; i++) expect(Math.abs(q[i]!.j - q[i - 1]!.j)).toBeLessThan(0.13)
+  })
+  it('never pokes at a puck behind him or at his feet', () => {
+    expect(Math.max(...run(4, () => ({ x: 6, z: -1 })).map((v) => v.j))).toBe(0)
+    expect(Math.max(...run(4, () => ({ x: 0.5, z: 3 })).map((v) => v.j))).toBe(0)
   })
 })
