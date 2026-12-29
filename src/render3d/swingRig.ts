@@ -445,10 +445,11 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
     clear(G)
     const toe = V().fromArray(p.toe).normalize()
     let lift = (blade?.lift ?? 0) * w
-    if (room && blade && free > 0) {
+    if (blade && free > 0) {
       // (his shoulders are ahead of his skates by however low he skates, and the blade was placed off his skates: with less than a stick
       // between them the top hand had to go back past his hip, the shaft and the arm through him. The puck is gone: the blade goes out)
-      const h = Math.min(G.y - RIDE.iceFt - (blade.lift ?? 0), L * 0.96), x = blade.x - G.x, z = blade.z - G.z, d = Math.hypot(x, z) || 1
+      const h = Math.min(G.y - RIDE.iceFt - (blade.lift ?? 0), L * 0.96), flat = room ? 0 : (0.5 * BLADE_LEN_FT) / (Math.hypot(toe.x, toe.z) || 1) // (the shaft ends at the heel, half a blade short of the spot)
+      const x = blade.x - toe.x * flat - G.x, z = blade.z - toe.z * flat - G.z, d = Math.hypot(x, z) || 1
       const more = Math.max(0, Math.sqrt(L * L - h * h) - d) * free
       blade = { ...blade, x: blade.x + (x / d) * more, z: blade.z + (z / d) * more }
     }
@@ -496,6 +497,7 @@ export function keyRig(rig: AthleteRig, p: KeyedBody | Upper, w: number, blade?:
     blade = laid.blade!
     w = 1 // (it starts where he is: the arms need no averaging, and averaging them is what lifts the blade)
   }
+  else if (blade) blade = laid.blade! // (`free`: further out than asked for)
   let give: Room | null = null
   if (st && room && blade) {
     const here = costOf(laid), then = soon
