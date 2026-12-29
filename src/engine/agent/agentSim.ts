@@ -110,7 +110,7 @@ import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { CAUGHT, LANE_READ, laneRead, LINE_STAND } from './brain'
+import { CAUGHT, LANE_READ, laneRead, LINE_STAND, STAY_ON } from './brain'
 import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
@@ -296,6 +296,13 @@ export const AGENT_TUNING = {
   ppFinishK: 1.6
 }
 
+/**
+ * SLOT_TIE (28 December; about half of the slot shots at even strength follow a pass in there, and the man who was on the receiver let him catch it):
+ * a defender within `ft` of the man a slot feed is meant for works on his stick while the puck is on its way - lifts it, leans on it, gets his own
+ * blade in front. The catch is `k` harder for each of them, more for one who reads and defends well (`readK`), less the further off he is; a feed
+ * that comes in within `reactS` gives him no time. A man open in the slot still catches it and shoots. Even strength only.
+ */
+export const SLOT_TIE = { on: false, ft: 6, k: 0.4, readK: 0.6, reactS: 0.3 }
 /**
  * HOUSE_STICK (Max's reel, 2026-12-25: the feed from the half wall is tried "even if it gets broken up"): a pass aimed into the ground a team
  * defends in front of its own net (`ft` of it, `halfW` off the middle) meets sticks that are down and waiting for it. Three in four got
@@ -3347,13 +3354,18 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const sc = 0.1 * rDef(pk.player.ratings.defensive.stickChecking) + 0.9 * r01(pk.player.composites.takeaway)
         const adv = c.x * w.control.a
         const stand = LINE_STAND.on && !w.control.powerPlay && !w.control.shorthanded && adv > LINE_STAND.x0 && adv < LINE_STAND.x1 && (pk.x - c.x) * w.control.a > 0 && Math.hypot(pk.x - c.x, pk.y - c.y) < LINE_STAND.frontFt
-        if (!rng.chance((stand ? LINE_STAND.tryK : 1) * (STICKS.on ? (stillC ? STICKS.tryStill : STICKS.tryMoving) * (STICKS.base + sc) : (stillC ? AGENT_TUNING.pokeTryStill : AGENT_TUNING.pokeTry) * (0.1 + 2 * sc * sc * sc)))) continue
+        const st = STAY_ON.on ? oppOf(w.control).stay : null
+        const due = !!st && st.b === pk && st.c === c && now - st.t > STAY_ON.playS
+        if (!rng.chance((stand ? LINE_STAND.tryK : 1) * (due ? STAY_ON.tryK : 1) * (STICKS.on ? (stillC ? STICKS.tryStill : STICKS.tryMoving) * (STICKS.base + sc) : (stillC ? AGENT_TUNING.pokeTryStill : AGENT_TUNING.pokeTry) * (0.1 + 2 * sc * sc * sc)))) continue
         pokeReady.set(pk, now + POKE_RELOAD_S * rng.float(0.8, 1.3))
+        if (st && st.b === pk) st.t = now
         setAct(pk, 'poke', ACTION_FLOOR.stick.poke.commit)
         const pc = r01(c.player.composites.puckControl)
         const protect = (c.hx * (pk.x - c.x) + c.hy * (pk.y - c.y)) < 0 ? 0.6 : 1 // body between
         const still = stillC ? AGENT_TUNING.pokeStill : 1
-        const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK * (STICKS.on ? STICKS.winK : 1) * (stand ? LINE_STAND.winK : 1), 0.001, 0.6)
+        // (STAY_ON.lineK: he has committed to his line, the stick from beside or in front of him knows where the puck will be)
+        const lined = STAY_ON.on && (c.vx * (pk.x - c.x) + c.vy * (pk.y - c.y)) / Math.max(speedOf(c), 1) > -1 ? 1 + (STAY_ON.lineK - 1) * clamp(speedOf(c) / STAY_ON.lineV, 0, 1) : 1
+        const pSucc = clamp((0.004 + Math.pow(sc, 5) * 1.25 + (sc - pc) * 0.1) * protect * still * AGENT_TUNING.pokeK * AGENT_TUNING.pokeAttemptK * (STICKS.on ? STICKS.winK : 1) * (stand ? LINE_STAND.winK : 1) * lined, 0.001, 0.6)
         if (tm) tm.pokeAttempts++
         const won = rng.chance(pSucc)
         // (near misses: from behind a man alone - nobody else of ours goal-side of him - it is the breakaway stick-lift)
@@ -4779,6 +4791,20 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     return HOUSE_STICK.on && f.kind === 'pass' && f.side !== s && !s.shorthanded && !!f.passEv && inHouse({ x: f.passEv.b.x * HALF_X, y: f.passEv.b.y * HALF_Y }, s)
   }
 
+  /** SLOT_TIE: what the men on him leave of the catch. */
+  function tiedUp(f: Flight, b: Body, s: Side): number {
+    const them = oppOf(s)
+    if (!SLOT_TIE.on || !houseFeed(f, them) || s.shorthanded) return 1
+    let keep = 1
+    for (const o of them.skaters) {
+      const d = Math.hypot(o.x - b.x, o.y - b.y)
+      if (d >= SLOT_TIE.ft || o.stun > 0) continue
+      const sure = 1 + (laneRead(o.player) - LANE_READ.level) * 2 * SLOT_TIE.readK
+      keep *= 1 - clamp(SLOT_TIE.k * sure * (d < 3.5 ? 1 : 1 - (d - 3.5) / (SLOT_TIE.ft - 3.5)) * clamp((now - releasedAt) / SLOT_TIE.reactS, 0.4, 1), 0, 0.8)
+    }
+    return keep
+  }
+
   function pickup(px0 = puck.x, py0 = puck.y): void {
     if (!flight) return
     const f = flight
@@ -4842,7 +4868,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       for (const o of (s === H ? A : H).skaters) if (Math.hypot(o.x - b.x, o.y - b.y) < 3.5) cover++
       // A good pass is easy to take (on the tape, the right weight); a poor
       // passer's puck arrives in the feet or bouncing.
-      if (f.kind === 'pass' && b === f.to) p = clamp(0.94 - Math.max(0, rel - 55) / 140 + (hands - 0.5) * 0.12 + (r01(f.from?.player.ratings.technical.passing) - 0.55) * 0.3 - cover * 0.22, 0.3, 0.99)
+      if (f.kind === 'pass' && b === f.to) p = clamp(0.94 - Math.max(0, rel - 55) / 140 + (hands - 0.5) * 0.12 + (r01(f.from?.player.ratings.technical.passing) - 0.55) * 0.3 - cover * 0.22, 0.3, 0.99) * tiedUp(f, b, s)
       else if (f.kind === 'pass' && mine) p = clamp(0.8 - Math.max(0, rel - 45) / 120, 0.4, 0.95)
       else if (f.kind === 'pass') {
         const read = (r01(b.player.ratings.mental.anticipation) + rDef(b.player.ratings.defensive.stickChecking)) / 2

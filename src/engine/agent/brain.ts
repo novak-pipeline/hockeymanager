@@ -226,6 +226,30 @@ export const HOUSE = {
   letGo: { zone: 0.6, man: 0.45, collapse: 1.2 } as Record<string, number>
 }
 /**
+ * BOX_MATCH (28 December; five times a game a pass found a man alone in our slot: he HAD a marker nine times in ten, 9 to 15 ft away or more,
+ * while two to four of ours had nobody near them). Who takes whom in front of the net is settled for all of ours at once, not man by man: the
+ * worst chance weighs most, and what counts is how late each of ours would be at his side (`noneS`: nobody takes him). It is a switch, called out:
+ * the one who was on him takes over the man the other one left. By role: a defenceman stays low (`dHighS` for a man above `highAdv`), a forward
+ * leaves the crease to him (`fLowS`, a man lower than `lowAdv`), the wing on the far side only drops when the puck is below the goal line (`wingS`).
+ * A man near it counts before he is in it (`edgeAdv`, `edgeHalf`, where he will be in `aheadS`, whichever way he comes): his man waits for him just
+ * inside (`waitAdv`, `waitHalf`), so nobody in front of our net stands there with nobody to mind while one of theirs slides in behind him.
+ * By the coach's coverage: `leave` is what it costs to let your own man go. Who sees it is his own reading of the game (`lateS`, `missK`, `readK`
+ * times how much better he reads than the men around him): the good defender is there first.
+ */
+export const BOX_MATCH = {
+  on: false, noneS: 3, dHighS: 0.35, highAdv: 56, fLowS: 0.25, lowAdv: 76, wingS: 0.3, keepS: 0.2, lateS: 0.35, missK: 0.15, readK: 1.5, floor: 0.03,
+  edgeAdv: 36, edgeHalf: 32, aheadS: 1.2, waitAdv: 48, waitHalf: 18,
+  leave: { zone: 0.35, man: 0.8, collapse: 0.15 } as Record<string, number>
+}
+/**
+ * STAY_ON (Max: defenders glide beside the carrier; measured: within 10 ft he falls away from him a third of the time, or flies past). The man on a
+ * moving carrier (`minV`) who is within `ft` skates WITH him: his speed, `leadS` ahead, coming in at `closeV` ft/s at most to `wantFt`, on the net side
+ * of him. After `playS` s without a play he makes one (`tryK` times as ready with the stick); still behind and losing him after `peelS` he lets him go
+ * and gets back inside (`offS`). A carrier at speed has committed to a line (CARRY_TURN): a stick beside or in front of him wins the puck up to
+ * `lineK` times as often. The 6 ft and the second are what looks right on film, not NHL measurements.
+ */
+export const STAY_ON = { on: false, ft: 6.5, minV: 8, leadS: 0.6, closeV: 5, wantFt: 2.8, playS: 0.8, tryK: 3, peelS: 1.5, offS: 1.2, lineK: 1.5, lineV: 20 }
+/**
  * LATE_MAN (Max: men who get free in the slot). Half the open looks at even strength came to a man who was still outside the box a second
  * before, with a marker 15 ft off him or none while two or three of ours had nobody. A man of theirs coming in (`v` ft/s toward our net or
  * more) who will be in the house in `aheadS` is somebody's too: his man waits for him at the edge of it (`edge` ft up ice). And with the
@@ -262,6 +286,11 @@ export const HIGH_MAN = { on: false, gapFt: 9, y: 28, urgency: 0.9, edge: 50, sh
 /** When each of theirs came into the house, for the man who has to notice (HOUSE). */
 const houseSince = new WeakMap<Body, number>()
 /** How well he sees a man come loose behind the play, 0..1 (HOUSE): his reading, his own-end game, what is left in his legs. */
+/** BOX_MATCH: where a man of theirs is met: where he will be, or just inside the house while he is still outside it (the collapse waits deeper). */
+function boxWait(o: Body, a: number, deep: boolean): XY {
+  const adv = -(o.x + o.vx * HOUSE.leadS) * a, y = o.y + o.vy * HOUSE.leadS
+  return { x: -a * Math.max(adv, deep ? LATE_MAN.shellEdge : BOX_MATCH.waitAdv), y: clamp(y, -Math.max(BOX_MATCH.waitHalf, Math.min(Math.abs(o.y), HOUSE.halfW)), Math.max(BOX_MATCH.waitHalf, Math.min(Math.abs(o.y), HOUSE.halfW))) }
+}
 export function houseRead(b: Body): number {
   const m = b.player.ratings.mental
   return clamp((r01(m.anticipation) * 0.3 + r01(m.positioning) * 0.35 + r01(m.defensiveIQ) * 0.35) * (0.6 + 0.4 * clamp(b.energy ?? 1, 0, 1)), 0, 1)
@@ -3229,6 +3258,26 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         ...((csp < 12 || dP > 16) && !(houseRush && dP > PRESS_CLOSE.faceFt) ? { faceX: cx, faceY: cy } : {})
       })
     }
+    if (STAY_ON.on && theyHaveIt && !pkZone) {
+      const csp = speedOf(threat)
+      if (dP > STAY_ON.ft + 2 || !me.stay || me.stay.b !== presser || me.stay.c !== threat) me.stay = dP < STAY_ON.ft ? { b: presser, c: threat, t: w.t, off: me.stay && me.stay.b === presser && me.stay.c === threat ? me.stay.off : -1 } : null
+      const st = me.stay
+      if (st && csp > STAY_ON.minV) {
+        const rx = presser.x - cx, ry = presser.y - cy
+        const losing = (rx * threat.vx + ry * threat.vy) / csp < -1.5 && ((presser.vx - threat.vx) * -rx + (presser.vy - threat.vy) * -ry) / Math.max(dP, 0.5) < 1
+        if (st.off < w.t && losing && w.t - st.t > STAY_ON.peelS) st.off = w.t + STAY_ON.offS
+        if (st.off > w.t) cmds.set(presser, { tx: cx + threat.vx * 0.5 + ux * Math.min(20, dNet * 0.5), ty: cy + threat.vy * 0.5 + uy * Math.min(20, dNet * 0.5), speed: presser.caps.top, arrive: false, urgency: 1 })
+        else {
+          // (half where he is, half the net side of him)
+          let dx = rx / Math.max(dP, 0.5) + ux, dy = ry / Math.max(dP, 0.5) + uy
+          const l = Math.hypot(dx, dy)
+          if (l > 0.3) { dx /= l; dy /= l } else { dx = ux; dy = uy }
+          const want = Math.max(STAY_ON.wantFt, dP - STAY_ON.closeV * STAY_ON.leadS)
+          const tx = cx + threat.vx * STAY_ON.leadS + dx * want, ty = cy + threat.vy * STAY_ON.leadS + dy * want
+          cmds.set(presser, { tx, ty, speed: Math.min(presser.caps.top, Math.hypot(tx - presser.x, ty - presser.y) / STAY_ON.leadS), arrive: false, urgency: 1 })
+        }
+      }
+    }
     me.roles.set(presser, 'ONPUCK')
     setJob(plans, presser, w.t, 'puck', null, 'ONPUCK')
     // Stick check when the puck is on a blade within reach.
@@ -3473,7 +3522,11 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     const from = dzPlan === 'collapse' ? HOUSE.shell : HOUSE.adv
     const isIn = (x: number, y: number): boolean => -x * a > from && -x * a < HOUSE.advIn && Math.abs(y) < HOUSE.halfW
     const coming = (o: Body): boolean => LATE_MAN.on && -o.vx * a > LATE_MAN.v && o.x * a < -BLUE_X + 12 && [0.6, 1].some((k) => isIn(o.x + o.vx * LATE_MAN.aheadS * k, o.y + o.vy * LATE_MAN.aheadS * k))
-    const inHouse = (o: Body): boolean => isIn(o.x, o.y) || (o.x * a < -BLUE_X && isIn(o.x + o.vx * HOUSE.aheadS, o.y + o.vy * HOUSE.aheadS)) || coming(o)
+    const near = (o: Body): boolean => [0, BOX_MATCH.aheadS].some((t) => {
+      const x = -(o.x + o.vx * t) * a
+      return x > (dzPlan === 'collapse' ? BOX_MATCH.edgeAdv + 10 : BOX_MATCH.edgeAdv) && x < HOUSE.advIn && Math.abs(o.y + o.vy * t) < BOX_MATCH.edgeHalf
+    })
+    const inHouse = (o: Body): boolean => isIn(o.x, o.y) || (o.x * a < -BLUE_X && isIn(o.x + o.vx * HOUSE.aheadS, o.y + o.vy * HOUSE.aheadS)) || coming(o) || (BOX_MATCH.on && near(o))
     const theirs: Body[] = []
     for (const o of opp.skaters) {
       if (o.x * a > -BLUE_X + (LATE_MAN.on ? 12 : 0)) houseSince.delete(o)
@@ -3482,6 +3535,82 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       theirs.push(o)
     }
     theirs.sort((p, q) => xgAt(q.x, q.y, opp.a) - xgAt(p.x, p.y, opp.a))
+    if (BOX_MATCH.on && theirs.length > 0) {
+      const M = BOX_MATCH
+      const men = rest.filter((b) => !collapse.has(b))
+      const was = new Map(marks)
+      const boxAt = (o: Body): XY => boxWait(o, a, dzPlan === 'collapse')
+      const cost = theirs.map((o) => {
+        const at = boxAt(o)
+        const ox = at.x, oy = at.y
+        const dm = Math.max(Math.hypot(ownNetX - ox, oy), 1), g = Math.min(HOUSE.gapFt, dm * 0.4)
+        const tx = ox + ((ownNetX - ox) / dm) * g, ty = oy - (oy / dm) * g
+        const danger = Math.max(M.floor, xgAt(ox, oy, opp.a)), adv = -ox * a, since = houseSince.get(o) ?? w.t
+        return {
+          none: danger * M.noneS,
+          by: men.map((b) => {
+            const mine = was.get(b)
+            if (mine !== o) {
+              const read = clamp(houseRead(b) + (laneRead(b.player) - LANE_READ.level) * M.readK, 0, 1)
+              if (w.t - since < M.lateS * (1 - read) || stableDraw(since, (b.player.id as string) + (o.player.id as string)) < M.missK * (1 - read)) return Infinity
+            }
+            const isD = b.player.position === 'D'
+            let t = reachTime(b, tx, ty)
+            if (mine !== o) t += M.keepS
+            if (mine && mine !== o && !theirs.includes(mine)) t += M.leave[dzPlan] ?? 0.35
+            if (isD && adv < M.highAdv) t += M.dHighS
+            if (!isD && adv > M.lowAdv) t += M.fLowS
+            if (roles.get(b)?.role === 'DZ_F3' && puck.x * a > -GOAL_X && adv > M.highAdv) t += M.wingS
+            return danger * Math.min(t, M.noneS - 0.01)
+          })
+        }
+      })
+      // (four of ours and at most four of theirs: every pairing is looked at)
+      let best = Infinity
+      let pairs: number[] = []
+      const now: number[] = []
+      const used = new Set<number>()
+      const go = (i: number, sum: number): void => {
+        if (sum >= best) return
+        if (i === theirs.length) {
+          best = sum
+          pairs = [...now]
+          return
+        }
+        const c = cost[i]!
+        for (let j = 0; j < men.length; j++) {
+          if (used.has(j) || c.by[j]! === Infinity) continue
+          used.add(j)
+          now.push(j)
+          go(i + 1, sum + c.by[j]!)
+          now.pop()
+          used.delete(j)
+        }
+        now.push(-1)
+        go(i + 1, sum + c.none)
+        now.pop()
+      }
+      go(0, 0)
+      for (const o of theirs) {
+        const h = men.find((b) => was.get(b) === o)
+        if (h) marks.delete(h)
+      }
+      pairs.forEach((j, i) => {
+        if (j < 0) return
+        const b = men[j]!
+        marks.set(b, theirs[i]!)
+        spare.delete(b)
+        house.add(b)
+      })
+      // (the switch: the man he left goes to the one who had this one)
+      pairs.forEach((j, i) => {
+        if (j < 0) return
+        const left = was.get(men[j]!)
+        const h = men.find((b) => was.get(b) === theirs[i]!)
+        if (left && !theirs.includes(left) && h && !marks.has(h)) marks.set(h, left)
+      })
+      theirs.length = 0
+    }
     for (const o of theirs) {
       const since = houseSince.get(o) ?? w.t
       const sees = (b: Body): boolean => {
@@ -3659,8 +3788,9 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         if (collapse.has(b)) urgency = 1
         if (house.has(b)) {
           // (where he is going, not where he was; never past the post)
-          const mx = LATE_MAN.on ? -a * Math.max(-(mk.x + mk.vx * HOUSE.leadS) * a, dzPlan === 'collapse' ? LATE_MAN.shellEdge : LATE_MAN.edge) : mk.x + mk.vx * HOUSE.leadS
-          const my = mk.y + mk.vy * HOUSE.leadS
+          const wait = BOX_MATCH.on ? boxWait(mk, a, dzPlan === 'collapse') : null
+          const mx = wait ? wait.x : LATE_MAN.on ? -a * Math.max(-(mk.x + mk.vx * HOUSE.leadS) * a, dzPlan === 'collapse' ? LATE_MAN.shellEdge : LATE_MAN.edge) : mk.x + mk.vx * HOUSE.leadS
+          const my = wait ? wait.y : mk.y + mk.vy * HOUSE.leadS
           const dm = Math.max(Math.hypot(ownNetX - mx, my), 1)
           const g = Math.min(HOUSE.gapFt, dm * 0.4)
           let gx = (ownNetX - mx) / dm, gy = -my / dm
