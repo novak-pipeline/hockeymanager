@@ -198,7 +198,7 @@ def paint(head, P, man, age, img, L, places):
         y = np.log(np.maximum(rgb @ [.2126, .7152, .0722], 1e-3)); fine = cv2.GaussianBlur(y, (0, 0), .8) - cv2.GaussianBlur(y, (0, 0), 6); rgb = rgb * np.exp(np.clip(fine, -.5, .15) * .9 * cv2.GaussianBlur((alpha > .9) * 1., (0, 0), 6))[..., None]
     side = side_colour(seen, L, np.array(look["colour"]), brow)
     if side is not None and look["long"]: look["side"] = plain(side)
-    if age > 40 and crown < .3 and look["long"] and (two := old_hair(seen, L, 1., brow)):
+    if age > 40 and crown < .3 and look["long"] and (two := old_hair(seen, L, 1., brow, tone >= 5)):
         look["colour"] = plain(two[0]); look.pop("side", 0)
         if two[1] is not None: look["side"] = plain(two[1])
     return P, np.concatenate([srgb(np.clip(rgb[..., ::-1], 0, 1)), alpha[..., None]], 2), more | {"hair": look, "tone": tone, "skin": skin.round(4).tolist(), "iris": iris(img, L).round(4).tolist()}
