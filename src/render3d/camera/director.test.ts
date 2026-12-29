@@ -323,6 +323,8 @@ describe('the foul a penalty is given for', () => {
         n++
         if (c.foul.force < 0.2) continue
         const r = again.find((q) => q.whistleAt === c.at)
+        // (scored on the delayed call: the goal has the stop, no foul in the middle of the celebration)
+        if (st.why === 'goal') { expect(r).toBeUndefined(); continue }
         expect(r?.clip.at).toBe(c.foul.at)
         expect(r!.startAt).toBeGreaterThan(until)
         expect(r!.startAt).toBeLessThan(st.to - 3)

@@ -70,22 +70,25 @@ function shotsOf(d: Director, c: ReplayClip): Shot[] {
 
 let stream: GameStream = []
 describe('replays are calm', () => {
-  let shots: Shot[] = []
+  const shots: Shot[] = []
+  const angles = (): number => new Set(shots.map((s) => s.what.split(' ')[0])).size
   beforeAll(() => {
     const data = generateLeague({ seed: 3 }), [home, away] = data.league.teams
-    const g = agentSimGame(data.teams.get(home!)!, data.teams.get(away!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 21 }).stream
-    stream = g
-    const d = new Director(g, 'normal')
-    const clips = [
-      ...d['game'].goals.flatMap((q: { t: number }) => [...goalReplayPackage(g, q.t, { extraAngles: true }), ...goalReplayPackage(g, q.t, { extraAngles: false, high: true })]),
-      ...stoppageReplays(g).map((s) => s.clip).filter((c) => c.angle === 'save'),
-    ]
-    shots = clips.flatMap((c) => shotsOf(d, c))
+    // (as many games as it takes to see five angles, in order: one game may hold a single goal)
+    for (let seed = 21; angles() < 5 && seed < 31; seed++) {
+      stream = agentSimGame(data.teams.get(home!)!, data.teams.get(away!)!, (id: PlayerId): Player => data.players.get(id)!, { seed }).stream
+      const g = stream, d = new Director(g, 'normal')
+      const clips = [
+        ...d['game'].goals.flatMap((q: { t: number }) => [...goalReplayPackage(g, q.t, { extraAngles: true }), ...goalReplayPackage(g, q.t, { extraAngles: false, high: true })]),
+        ...stoppageReplays(g).map((s) => s.clip).filter((c) => c.angle === 'save'),
+      ]
+      shots.push(...clips.flatMap((c) => shotsOf(d, c)))
+    }
   }, 180_000)
   const over = (k: 'wide' | 'pan' | 'hop' | 'walk', most: number): string[] => shots.filter((s) => s[k] > most).map((s) => `${s.what}: ${s[k].toFixed(2)}`)
 
   it('has every angle of the package to look at', () => {
-    expect(new Set(shots.map((s) => s.what.split(' ')[0])).size).toBeGreaterThanOrEqual(5)
+    expect(angles()).toBeGreaterThanOrEqual(5)
   })
   // (before 2026-12-28 the view from behind the net opened to more than twice as wide, and hopped by a tenth of the picture)
   it('from the shooter\'s side he is in the picture as he shoots', () => {
