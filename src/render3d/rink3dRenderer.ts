@@ -9714,7 +9714,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const engine = now > his1 - POKE_IN.engineS[0], strike = now > his1 - POKE_IN.engineS[2] && now < his1 + POKE_IN.engineS[3]
       stepPress(press, { engine, can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
       press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
-      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot, lunge: this.lunging, engine, strike }, dt === 0 ? 0 : simDt)
+      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot, lunge: this.lunging, engine, strike, pivots: speedFt > POKE_IN.pivot.ft && Math.abs(Math.cos(Math.atan2(pose.vx, pose.vz) - pose.angle)) < POKE_IN.pivot.along }, dt === 0 ? 0 : simDt)
     }
     const w = Math.min(1, h.w[0])
     if (w <= 0.001) return null
