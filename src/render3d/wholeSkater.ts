@@ -263,6 +263,8 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     float l = dot(lit_, vec3(0.333)), turn_ = smoothstep(0.0, 0.12, l) * smoothstep(0.75, 0.2, l);
     reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.16, 0.95, 0.9), turn_ * skin * smoothstep(0.02, 0.25, diffuseColor.g));
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.05, 0.985, 0.965), skin);
+    // (the building's light is blue: a made-up man's fair skin went mauve where it lay in shade. What gets through thin skin is red)
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.09, 0.99, 0.72), uManOn * skin * smoothstep(0.2, 0.45, own_l));
     // (a warm brown: under these lamps and the picture's contrast dark skin went to deep red. The general head's is painted browner than the portraits' and needs less of it)
     reflectedLight.directDiffuse *= mix(vec3(1.0), mix(vec3(1.0, 1.04, 1.0), vec3(0.93, 1.12, 0.94), uManOn), dark_);
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(vec3(2.35, 2.35, 2.25), vec3(1.9, 2.15, 1.75), uManOn), dark_);
