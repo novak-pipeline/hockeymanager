@@ -32,6 +32,9 @@ export interface StaffMove {
   was?: string
 }
 
+/** A man who stopped when his job ended. `club` is the last one he worked for; `stars` as the league knew him. */
+export interface StaffRetired { on: string; id: string; name: string; role: StaffRole; club: string; seasons: number; stars: number }
+
 /** Another club's offer to a man the GM is talking to. It waits until `by`. */
 export interface RivalOffer { club: string; by: string }
 

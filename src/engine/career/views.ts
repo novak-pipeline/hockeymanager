@@ -3860,8 +3860,10 @@ export interface GMProfileView {
     agentEdgePct: number
     /** Trust points at the trade table. */
     tradeTrust: number
-    /** Rating points on the coaches who want his jobs. */
+    /** Always 0 since the staff market is one list for every club: his name does not make a coach better. */
     coachPull: number
+    /** How much less men on the staff market ask of him, in % (additive). */
+    staffAskPct?: number
     /** Contract ask points at a new club, and a nobody's. */
     askPoints: number
     askBase: number
@@ -7092,8 +7094,10 @@ export interface StaffMarketRowView {
 }
 
 export interface StaffMarketView {
-  /** Who signed with another club in the last three weeks, latest first (additive). `ours`: he worked for the GM before. */
-  taken?: Array<{ id: string; name: string; role: StaffDealRole; club: string; on: string; was?: string; ours?: true }>
+  /** Who signed with another club in the last three weeks, latest first (additive). `ours`: he worked for the GM before. `retired`: he stopped; `club` was his last. */
+  taken?: Array<{ id: string; name: string; role: StaffDealRole; club: string; on: string; was?: string; ours?: true; retired?: true }>
+  /** How much less these men ask because of the GM's name, in % (additive). Already in `ask`. */
+  askPct?: number
   rows: StaffMarketRowView[]
   mine: Array<{ id: string; name: string; role: StaffDealRole; stars: number; pay: number; term: string; owed?: string; fit?: number; system?: string }>
   max: Record<StaffDealRole, number>

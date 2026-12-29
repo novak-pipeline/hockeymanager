@@ -132,7 +132,7 @@ export function NamePanel(props: { profile: GMProfileView }): JSX.Element | null
     [t('gm.name.rowBoard'), fx.patience > 0 ? t('gm.name.patience', { n: fx.patience }) : none],
     [t('gm.name.rowAgents'), fx.agentEdgePct > 0 ? t('gm.name.agents', { pct: fx.agentEdgePct }) : none],
     [t('gm.name.rowTrade'), fx.tradeTrust > 0 ? t('gm.name.trade', { n: fx.tradeTrust }) : none],
-    [t('gm.name.rowCoaches'), fx.coachPull > 0 ? t('gm.name.coaches', { n: fx.coachPull }) : none],
+    [t('gm.name.rowCoaches'), (fx.staffAskPct ?? 0) > 0 ? t('gm.name.coaches', { n: fx.staffAskPct! }) : none],
     [t('gm.name.rowContract'), t('gm.name.contract', { ask: fx.askPoints, base: fx.askBase })],
   ]
   return (

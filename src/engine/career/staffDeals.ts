@@ -4,7 +4,7 @@
  */
 import { stableSeed } from '@engine/story/prose'
 import type { StaffContract, StaffMember } from '@engine/league/staff'
-import type { OpenChair, RivalOffer, StaffExit, StaffMove } from './staffClubMarket'
+import type { OpenChair, RivalOffer, StaffExit, StaffMove, StaffRetired } from './staffClubMarket'
 
 export type StaffRole = Exclude<StaffMember['role'], 'owner'>
 
@@ -226,6 +226,8 @@ export interface StaffDesk {
   exitsFor?: number
   /** Who signed where, the latest first. */
   moves?: StaffMove[]
+  /** Men who stopped after a long career, the latest first. */
+  retired?: StaffRetired[]
   /** The summer whose round-up has been written. */
   roundUp?: number
   /** Men on the market the GM has starred. */
