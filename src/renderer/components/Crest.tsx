@@ -67,6 +67,12 @@ function useLogo(name: string | undefined): string | null {
   return name ? url : null
 }
 
+/** A mod's logo small beside a club's name in a table; `otherwise` (or nothing) where no pack has one. */
+export function LogoMark({ name, otherwise = null }: { name: string | undefined; otherwise?: JSX.Element | null }): JSX.Element | null {
+  const logo = useLogo(name)
+  return logo ? <img src={logo} alt="" style={{ width: 18, height: 18, objectFit: 'contain', verticalAlign: 'middle', marginRight: 6 }} /> : otherwise
+}
+
 interface CrestViewProps {
   teamId: string
   abbr: string

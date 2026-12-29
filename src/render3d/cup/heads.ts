@@ -198,6 +198,13 @@ export function hairOf(id: string, skin: number, look?: ManLook | null): { colou
   }
 }
 
+/** His hair as his own face has it, or (`face` null) as his id and his mod say; `grey` = how grey the years have made it when no picture says so. */
+export function dressHair(u: HairUniforms, face: ManFace | null, from: number, h: ReturnType<typeof hairOf>, grey: number): void {
+  if (face) hairLike(u, face, from)
+  else { u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]; cutHair(u, h.kind === 'long' || h.kind === 'medium' ? 'short' : h.kind, h.long) }
+  u.uGrey.value = face ? face.grey ?? 0 : grey
+}
+
 /** The hair of a man in a suit (his head is the players', in another group of his mesh), gone grey by `grey` (0..1). Take it off with the function it gives back. */
 export function suitHair(rig: AthleteRig, id: string, group: number, grey: number, mouth = { value: 0 }): (() => void) | null {
   const names = (rig.mesh.skeleton as Named).follow?.names, gear = [rig.mesh.material].flat()[group]
@@ -213,9 +220,7 @@ export function suitHair(rig: AthleteRig, id: string, group: number, grey: numbe
     const face = (gear.userData.man as ManFace | null | undefined) ?? null
     if (face === on) return
     on = face
-    if (face) hairLike(u, face, own_ ? shapes.get(names)!.start : (gear.userData.face as FaceUniforms).uManFrom.value)
-    else { u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]; cutHair(u, h.kind === 'long' || h.kind === 'medium' ? 'short' : h.kind, h.long) }
-    u.uGrey.value = face ? face.grey ?? 0 : grey
+    dressHair(u, face, own_ ? shapes.get(names)!.start : (gear.userData.face as FaceUniforms).uManFrom.value, h, grey)
   }
   rig.mesh.add(q)
   return () => { q.removeFromParent(); m.dispose(); if (!own_) geo.dispose() }

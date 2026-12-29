@@ -157,9 +157,9 @@ import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
 import { headStart, loadManFace, putFace, type FaceUniforms, type ManFace } from './manFace'
-import { BEARD_CUTS, cutHair, hairCloth, putLook, type HairUniforms } from './manHair'
+import { BEARD_CUTS, cutHair, hairCloth, PLAIN_LINE, putLook, type HairUniforms } from './manHair'
 import { coachHair } from './wholeCoach'
-import { hairOf, Heads } from './cup/heads'
+import { dressHair, hairOf, Heads } from './cup/heads'
 import { NEW_SKATER, newGearMaterial, newLayout, newVisorMaterial, shadeCloth, wearFace, type NewSkaterTex } from './newSkater'
 import { goalieGear, paintGoalie, type GoalieUniforms } from './goalieGear'
 import { gearAccent, gloveColour, helmetFor, kitFor, kitFromArt, maskColours, type Kit } from './palette'
@@ -682,6 +682,8 @@ const COACH_HAIR_SHARE = 0.2
 const COACH_HANDS = new THREE.Color(0.62, 0.46, 0.42)
 /** Coaches' jackets: charcoal, navy, black, dark grey. */
 const SUIT_JACKETS = [0x24272e, 0x1b2233, 0x141518, 0x34363c] as const
+/** What hair turns to, seen from the far side of the rink. */
+const GREY_HAIR = new THREE.Color(0x8f8a84)
 const SUIT_TIES = [0x7a1f2b, 0x9a8a6a, 0x2f4f7f, 0x5a1a1a] as const
 /** A man on the bench reaches a fist this far along the boards to the men skating past (ft). */
 const BUMP_REACH_FT = 3.2
@@ -3440,7 +3442,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
-      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex, his) => on(his ? hex : c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead, slot) }
+      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex, his) => on(his ? hex : c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead) }
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
@@ -3459,18 +3461,78 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** Coaches' hair in layers, and the smooth shell under it that stands in from afar. */
-  private readonly coachHairs = new Map<AthleteRig, { hair: THREE.SkinnedMesh; shell: THREE.Material }>()
-  private combCoach(rig: AthleteRig, body: Parameters<typeof coachHair>[0], slot: number): void {
-    const cloth = hairCloth(), u = cloth.userData as unknown as HairUniforms, hair = new THREE.SkinnedMesh(coachHair(body), cloth), n = slot % COACH_HAIR.length
-    u.uHair.value.setHex(COACH_HAIR[n]!)
-    u.uBeard.value.set(...BEARD_CUTS[COACH_BEARDS[n]!])
-    cutHair(u, COACH_CUTS[n]!)
+  private readonly coachHairs = new Map<AthleteRig, { hair: THREE.SkinnedMesh; shell: THREE.Material; bare?: boolean }>()
+  private combCoach(rig: AthleteRig, body: Parameters<typeof coachHair>[0]): void {
+    const cloth = hairCloth(), hair = new THREE.SkinnedMesh(coachHair(body), cloth)
     hair.name = 'coach-hair'; hair.castShadow = false; hair.receiveShadow = true; hair.frustumCulled = false
     // (nobody measures him point by point: he is never culled)
     hair.boundingSphere = rig.mesh.boundingSphere ?? new THREE.Sphere(new THREE.Vector3(0, 3, 0), 8)
     hair.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
     rig.mesh.add(hair)
     this.coachHairs.set(rig, { hair, shell: (rig.mesh.material as THREE.Material[])[2]! })
+    this.standIn(rig)
+  }
+  /** A coach nobody is known for: hair by where he stands, the general head. */
+  private standIn(rig: AthleteRig): void {
+    const c = this.coachHairs.get(rig)!, u = (c.hair.material as THREE.Material).userData as unknown as HairUniforms, n = rig.slot % COACH_HAIR.length, gear = (rig.mesh.material as THREE.Material[])[3]
+    u.uHair.value.setHex(COACH_HAIR[n]!)
+    u.uBeard.value.set(...BEARD_CUTS[COACH_BEARDS[n]!])
+    u.uBent.value = u.uGrey.value = 0
+    u.uLine.value = [...PLAIN_LINE]
+    cutHair(u, COACH_CUTS[n]!)
+    ;(c.shell as THREE.MeshStandardMaterial).color.setHex(COACH_HAIR[n]!)
+    c.bare = false
+    putFace(gear, null); putLook(gear, null)
+  }
+  /** The men behind the benches tonight (PlayerLabel.coach): the head coach, then his assistant. A seat nobody is known for keeps its stand-in. */
+  private coachMen: Record<'home' | 'away', Array<string | undefined>> = { home: [], away: [] }
+  private readCoaches(labels: PlayerLabels): void {
+    this.coachMen = { home: [], away: [] }
+    for (const [id, l] of Object.entries(labels)) if (l.coach) this.coachMen[l.coach.side][l.coach.seat] = id
+    for (const f of this.benchFigs()) if (f.rig.kit === COACH_KIT) { f.id = null; f.spot = null; f.posed = '' }
+  }
+  /** Who stands there: himself, unless it is his own number that goes up now (then he is out on the ice). */
+  private coachAt(team: 'home' | 'away', seat: number): string | null {
+    const id = this.coachMen[team][seat]
+    return id === undefined ? `coach:${team}${seat ? `:${seat}` : ''}` : id === this.guest?.id ? null : id
+  }
+  /** What a coach's face has made for him alone (faceAge.ts): let go when another man takes his place. */
+  private readonly coachFaces = new Map<AthleteRig, () => void>()
+  /** A man in a suit gets his own head: a made-up man the one after his portrait, at the age he is now; a real one the nearest look, never an invented face. */
+  private wearSuitedHead(rig: AthleteRig, id: PlayerId, age: number, still: () => boolean, keep: (drop: () => void) => void, done?: (face: ManFace) => void): boolean {
+    const m = [rig.mesh.material].flat(), info = this.labels[id], look = info?.look, gear = m[3] ?? m[1], head = this.headUrl?.(id) ?? info?.head ?? null, later = head && laterHead(head)
+    putFace(gear, null)
+    putLook(gear, head ? null : look, hairOf(id, rig.skin, look).colour)
+    if (head) void Promise.all([loadManFace(head), later && between(age) > 0 ? loadManFace(later) : null]).then(([face, old]) => {
+      if (!still() || !face) return
+      rig.onSkin?.(shownSkin(face.skin), true) // (the coaches' shift from tone to painted head made his hands browner than his face)
+      let his = face
+      if (old) { const now = agedFace(this.renderer, face, old, between(age)); keep(now.drop); his = now.face }
+      putFace(gear, his)
+      done?.(his)
+    })
+    return !!head
+  }
+  private dressCoach(f: BenchFig): void {
+    const rig = f.rig, c = this.coachHairs.get(rig), id = f.id
+    this.coachFaces.get(rig)?.()
+    this.coachFaces.delete(rig)
+    if (!c || !id) return
+    const info = this.labels[id], own_ = info?.coach, cloth = c.hair.material as THREE.MeshStandardMaterial, u = cloth.userData as unknown as HairUniforms, shell = c.shell as THREE.MeshStandardMaterial, gear = (rig.mesh.material as THREE.Material[])[3]
+    if (!own_) return this.standIn(rig)
+    // (nobody has written down when he was born: a coach's age, the same every night)
+    const age = own_.age ?? 42 + Math.floor(own(id, 79) * 20), h = hairOf(id, rig.skin, info.look), years = greyAt(age, own(id, 78))
+    // (a photo already shows the grey he had when it was taken)
+    const grey = info.look?.hair && own_.picturedAt !== undefined ? years - greyAt(own_.picturedAt, own(id, 78)) : info.look?.hair ? 0 : years
+    const comb = (face: ManFace | null): void => {
+      dressHair(u, face, (gear!.userData.face as FaceUniforms).uManFrom.value, h, grey)
+      // from afar the smooth shell stands in: as grey as the rest of it, and none on a shaved head
+      const kind = face ? face.hair?.kind ?? ((face.hair?.long ?? 1) < 0.1 ? 'shaved' : 'short') : h.kind
+      c.bare = kind === 'shaved'
+      shell.color.copy(u.uHair.value).lerp(GREY_HAIR, 0.7 * u.uGrey.value)
+    }
+    this.wearSuitedHead(rig, id as PlayerId, age, () => f.id === id && this.guest?.fig !== f, (drop) => this.coachFaces.set(rig, drop), comb)
+    comb(null)
   }
 
   /** Every bench figure (both teams). */
@@ -3499,6 +3561,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // a coach on the owner's body: his suit on the owner unwrap
       this.ownerPainter.paintSuit(this.benchOwnerAtlas, f.rig.slot, SUIT_JACKETS[f.rig.slot % SUIT_JACKETS.length]!, 0x1b1d22, SUIT_TIES[f.rig.slot % SUIT_TIES.length]!)
       this.benchOwnerUp?.mark(slotRect(this.benchOwnerAtlas, f.rig.slot))
+      this.dressCoach(f)
       return
     }
     // (a coach on the authored body wears its atlas, owner athletes or not)
@@ -3849,11 +3912,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (b.goalie.spot) b.goalie.pos = { x: b.goalie.spot.x, z: b.goalie.spot.z }
       }
       if (b.coach) {
-        this.placeBench(b.coach, `coach:${team}`, benchCoachSpot(team), null)
+        this.placeBench(b.coach, this.coachAt(team, 0), benchCoachSpot(team), null)
         if (b.coach.spot) b.coach.pos = { x: b.coach.spot.x, z: b.coach.spot.z }
       }
       b.assistants.forEach((a, k) => {
-        this.placeBench(a, `coach:${team}:${k + 1}`, benchAssistantSpot(team, k), null)
+        this.placeBench(a, this.coachAt(team, k + 1), benchAssistantSpot(team, k), null)
         if (a.spot) a.pos = { x: a.spot.x, z: a.spot.z }
       })
       // the bench's mood: a goal for (on their feet), against (heads down)
@@ -3988,7 +4051,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (m.way) waiting.shift()
     }
     this.placeSips()
-    for (const [rig, c] of this.coachHairs) if (rig === this.guest?.fig.rig) c.hair.visible = false /* (tonight he is another man, with hair of his own) */; else c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
+    for (const [rig, c] of this.coachHairs) if (rig === this.guest?.fig.rig) c.hair.visible = false /* (tonight he is another man, with hair of his own) */; else c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE) && !c.bare
   }
 
   /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */
@@ -4786,7 +4849,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   setHeads(url: ((id: PlayerId) => string | null) | null): void {
     this.headUrl = url
     for (const p of this.allPoses()) if (p.playerId) this.wearHead(p.rig, p.playerId, () => p.playerId)
-    for (const f of this.benchFigs()) if (f.id && f.rig.kit !== COACH_KIT) this.wearHead(f.rig, f.id as PlayerId, () => f.id as PlayerId | null)
+    for (const f of this.benchFigs()) if (f.id) { if (f.rig.kit !== COACH_KIT) this.wearHead(f.rig, f.id as PlayerId, () => f.id as PlayerId | null); else this.dressCoach(f) }
   }
   /** `now` = who wears this body when a face has been read. */
   private wearHead(rig: AthleteRig, id: PlayerId, now: () => PlayerId | null): void {
@@ -4849,6 +4912,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (labels) {
       this.labels = labels
+      this.readCoaches(labels)
       this.assignFallbackNumbers()
     }
     this.timeline = timeline
@@ -5199,6 +5263,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.warmHeads?.end()
     this.warmDark?.dispose()
     this.warmProps?.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat()) (m as THREE.Material).dispose() } })
+    for (const drop of this.coachFaces.values()) drop()
     this.batch.dispose()
     this.hatRain.dispose()
     this.hitPhys?.dispose()
@@ -5380,29 +5445,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private showFailed = false
   /** The night a number goes up: the man himself, in the assistant coach's suit (pregame/honoured.ts). */
-  private guest: { man: Honoured; fig: BenchFig; drop?: () => void } | null = null
+  private guest: { man: Honoured; fig: BenchFig; id: string; drop?: () => void } | null = null
   private guestOn(g: NonNullable<Show['guest']>): void {
     const b = this.bench?.home, fig = b?.assistants.shift()
     if (!fig) return
-    const rig = fig.rig, id = g.id as PlayerId, m = [rig.mesh.material].flat(), info = this.labels[id], look = info?.look, gear = m[3] ?? m[1], head = this.headUrl?.(id) ?? info?.head ?? null
+    const rig = fig.rig, id = g.id as PlayerId, info = this.labels[id]
     this.paintBench(fig, null) // (his suit, if nobody has worn it yet tonight)
     rig.setSkinTone(resolveSkinTone(id, info))
     rig.setBuild(buildOf(id, info))
-    const colour = hairOf(id, rig.skin, look).colour
-    putFace(gear, null)
-    putLook(gear, head ? null : look, colour)
-    // (a made-up man has his own face, at the age he is now; a real one the nearest look, never an invented face)
-    const age = g.age ?? (Number(info?.head?.split('@')[1]) || 45), later = head && laterHead(head)
-    if (head) void Promise.all([loadManFace(head), later && between(age) > 0 ? loadManFace(later) : null]).then(([face, old]) => {
-      if (this.guest?.fig !== fig) return
-      if (face) rig.onSkin?.(shownSkin(face.skin), true) // (the coaches' shift from tone to painted head made his hands browner than his face)
-      if (!face || !old) return putFace(gear, face)
-      const now = agedFace(this.renderer, face, old, between(age))
-      this.guest.drop = now.drop
-      putFace(gear, now.face)
-    })
+    const age = g.age ?? (Number(info?.head?.split('@')[1]) || 45)
+    this.wearSuitedHead(rig, id, age, () => this.guest?.fig === fig, (drop) => { this.guest!.drop = drop })
     const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home)
-    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, greyAt(age, own(id, 78))), fig }
+    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, greyAt(age, own(id, 78))), fig, id }
     this.warmGuest(this.guest.man)
   }
   /** What only he wears is asked of the driver while the lights still play: left to his first picture, that one stood still for a second and a half. */

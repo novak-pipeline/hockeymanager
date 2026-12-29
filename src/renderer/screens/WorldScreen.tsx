@@ -9,6 +9,7 @@ import { PotentialStars, StarRating } from '../components/Stars'
 import type { CompetitionNotableView, CompetitionView, NationView, WorldJuniorsView } from '../../engine/career/views'
 import type { IntlCalendarRowView, IntlEventView, IntlTeamView, IntlUpcomingView, WorldHistoryView, WorldLeagueHistoryView } from '../../engine/career/worldHistoryView'
 import type { IntlDecline, IntlPlayerLine, WorldSeasonRecord } from '../../domain'
+import { LogoMark } from '../components/Crest'
 import { NationLink, PlayerLink, TeamLink } from '../components/NavContext'
 import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { Icon } from '../components/primitives'
@@ -248,10 +249,10 @@ function CompetitionStandingsTable(props: { rows: CompStandingRow[] }): JSX.Elem
                         <tr key={s.teamId}>
                           <td className="muted" style={{ textAlign: 'center' }}>{s.rank}</td>
                           <td>
-                            <span style={{
+                            <LogoMark name={s.name} otherwise={<span style={{
                               display: 'inline-block', width: 8, height: 8, borderRadius: 2, marginRight: 6,
                               background: hex(s.colors.primary), border: `1px solid ${hex(s.colors.secondary)}`,
-                            }} />
+                            }} />} />
                             <TeamLink teamId={s.teamId} name={s.name} />
                           </td>
                           <td style={{ textAlign: 'center' }}>{s.gamesPlayed}</td>

@@ -1858,6 +1858,9 @@ export interface WatchedGame {
   homeRafters?: { titles: number[]; retired: Array<{ number: number; player: string }> }
   /** The man whose number the GM's club raises before this game: his looks are in the maps above under his id, he is on neither side. Additive. */
   honoured?: { id: string; name: string; number: number }
+  /** Who stands behind each bench: the head coach, then one assistant (null = nobody known). Their looks are in the maps above under their
+   *  ids; `picturedAt` = how old a real man was when his photo was taken, as far as the career knows. Additive. */
+  coaches?: Partial<Record<'home' | 'away', Array<{ id: string; name: string; age?: number; picturedAt?: number } | null>>>
   /** Played outside. Additive. */
   outdoor?: OutdoorView
   /** The game ended a series: what the scenes after it need (render3d/cup). Additive. */
@@ -19227,6 +19230,27 @@ export class Career {
       if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, guest ? this.ageNow(p) : p.age); this.faceMemory.seen.add(id as string) } else if (p.faceId !== undefined) playerPhotos[id as string] = p.faceId
       if (p.jerseyNumber !== undefined && !guest) playerNumbers[id as string] = p.jerseyNumber
     }
+    // The men behind the benches, from the staff books: a former player as himself, at the age he is now.
+    const coaches: NonNullable<WatchedGame['coaches']> = {}
+    const behind = (m: StaffMember | undefined): { id: string; name: string; age?: number; picturedAt?: number } | null => {
+      if (!m || m.unlisted) return null
+      const p = m.formerPlayerId !== undefined ? this.data.players.get(asPlayerId(m.formerPlayerId)) : undefined
+      const id = p ? (p.id as string) : `staff:${m.id}`, faceId = p?.faceId ?? m.faceId
+      // (a real man's photo is named after him and the day he was born)
+      const born = m.born ?? (/_(\d{4})$/.test(faceId ?? '') ? Number(faceId!.slice(-4)) : undefined)
+      const age = p ? this.ageNow(p) : born !== undefined ? this.year - born : undefined
+      playerSkinTones[id] = resolveSkinTone(id, p ?? { name: m.name, ...(faceId !== undefined ? { faceId } : {}) })
+      if (p) playerBuilds[id] = bodyBuild(p)
+      if (p?.heightCm !== undefined && p.weightKg !== undefined) playerSizes[id] = [p.heightCm, p.weightKg]
+      if (p?.skinTone === undefined && faceId !== undefined) playerFaceIds[id] = faceId
+      if (isPoolFace(faceId)) { playerHeads[id] = headKey(faceId, age ?? 50); if (p) this.faceMemory.seen.add(id) } else if (faceId !== undefined) playerPhotos[id] = faceId
+      return { id, name: m.name, ...(age !== undefined ? { age } : {}), ...(age !== undefined && faceId !== undefined && !isPoolFace(faceId) ? { picturedAt: age - Math.max(0, this.year - (this.cards?.startYear ?? this.year)) } : {}) }
+    }
+    for (const [side, t] of [['home', h], ['away', a]] as const) {
+      const ts = this.clubStaff.get(t.id as string) ?? this.teamStaffMap.get(t.id as string)
+      // (two of them are drawn: an old player before the others)
+      if (ts) coaches[side] = [behind(ts.headCoach), behind(ts.assistantCoaches.find((m) => m.formerPlayerId !== undefined) ?? ts.assistantCoaches[0])]
+    }
     return {
       ...Career.matchClubs(h, a),
       ...this.nightOf(h.id, a.id),
@@ -19247,6 +19271,7 @@ export class Career {
         // (one whose night is still to come is not up there; tonight's is, once it has risen)
         retired: (h.retiredNumbers ?? []).filter((r) => r.number === honoured?.number || !this.bannerWaits(home as string, r.number)).map((r) => ({ number: r.number, player: r.player })),
       },
+      ...(coaches.home || coaches.away ? { coaches } : {}),
       ...(honoured ? { honoured: { id: honoured.playerId, name: honoured.name, number: honoured.number } } : {}),
       stream,
     }
