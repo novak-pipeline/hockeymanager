@@ -147,7 +147,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }, bone
   /** On his shirt rather than in it, this far out (his lapels lie over that again). */
   const over = (p: P3, by: number): P3 => { const y = Math.min(NECK, p[1] - H), w = flow(JACKET, y)[0]!; if (p[2] < 0 || Math.abs(p[0]) >= w) return p; const sq = flow(JACKET, y)[3]!; return [p[0], p[1], Math.max(p[2], shell(Math.acos(Math.sign(p[0]) * (Math.abs(p[0]) / w) ** (1 / sq)), y, true)[2] + by)] }
   // the shirt's collar stands round his neck and falls over itself to two points; the jacket's lies outside it at the back
-  const collar = (a: number, k: number): P3 => { const f = Math.max(0, Math.sin(a)), top = 1.985 + 0.045 * -Math.sin(a) - 0.03 * f, y = lerp(1.82 + 0.02 * -Math.sin(a), top, k), w = lerp(0.318, 0.272, k); return [w * Math.cos(a), H + y, neckZ + w * 0.96 * Math.sin(a)] }
+  const collar = (a: number, k: number): P3 => { const f = Math.max(0, Math.sin(a)), top = 2.025 + 0.035 * Math.max(0, -Math.sin(a)) - 0.01 * f, y = lerp(1.82 + 0.02 * -Math.sin(a), top, k), w = lerp(0.318, 0.262, k); return [w * Math.cos(a), H + y, neckZ + w * 0.96 * Math.sin(a)] }
   s.sheet(LINEN, 6, 48, true, (r, c) => collar(-c * TAU, r), chest, 0xf1f1ee)
   const GAP = 0.24
   s.sheet(LINEN, 5, 44, false, (r, c) => {
@@ -161,7 +161,7 @@ export function suitGeometry(b: Rest, look: { cloth: number; tie: number }, bone
     return [w * Math.cos(a), H + lerp(1.955, 1.8, r) + 0.03 * k + 0.02 * -Math.sin(a), neckZ + (w * 0.99 + 0.01 * k) * Math.sin(a)]
   }, chest, look.cloth, undefined, true)
   // the knot of his tie
-  s.sheet(LINEN, 8, 16, true, (r, c) => { const a = -c * TAU, w = Math.sin(Math.max(0.02, Math.min(1, r * 1.15 + 0.05)) * Math.PI * 0.62) * lerp(0.05, 0.072, r) * (r === 1 ? 0.6 : 1); const y = lerp(1.7, 1.88, r); return [w * Math.cos(a), H + y, shell(Math.PI / 2, y, true)[2] + 0.022 + w * 0.62 * Math.sin(a)] }, chest, look.tie)
+  s.sheet(LINEN, 8, 16, true, (r, c) => { const a = -c * TAU, w = Math.sin(Math.max(0.02, Math.min(1, r * 1.15 + 0.05)) * Math.PI * 0.62) * lerp(0.05, 0.072, r) * (r === 1 ? 0.6 : 1); const y = lerp(1.72, 1.945, r); return [w * Math.cos(a), H + y, shell(Math.PI / 2, y, true)[2] + 0.022 + w * 0.62 * Math.sin(a)] }, chest, look.tie)
 
   for (const [l, S] of [[1, 'L'], [-1, 'R']] as const) {
     const U = `upperarm_${S}` as BoneName, F = `forearm_${S}` as BoneName, T = `thigh_${S}` as BoneName, B = `shin_${S}` as BoneName, foot = `foot_${S}` as BoneName
@@ -266,7 +266,9 @@ function bareNeck(src: THREE.BufferGeometry): THREE.BufferGeometry {
   for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a)
   for (let k = run.start; k < run.start + run.count; k++) {
     const i = src.index?.getX(k) ?? k, y = P.getY(i), out = (1 + 0.35 * (1 - ease(5.15, 5.5, y))) * lerp(1.12, 1, ease(5.05, 5.35, y))
-    const x = P.getX(i) / out, z = (P.getZ(i) + 0.05) / out + 0.04, most = lerp(0.24, lerp(0.262, 0.42, ease(0.02, 0.16, z)), ease(5.3, 5.42, y)), fit = y < 5.42 ? Math.min(1, most / Math.max(1e-3, Math.hypot(x, z))) : 1
+    const x = P.getX(i) / out, z = (P.getZ(i) + 0.05) / out + 0.04, r = Math.max(1e-3, Math.hypot(x, z)), jaw = ease(0.02, 0.14, z / r * 0.3)
+    // (at the sides and the back the collar holds him in up to under his ears; in front his chin stands out over it)
+    const most = lerp(0.24, 0.42, Math.max(jaw * ease(5.36, 5.44, y), ease(5.52, 5.6, y))), fit = y < 5.6 ? Math.min(1, most / r) : 1
     p[i * 3] = x * fit; p[i * 3 + 2] = z * fit - 0.09
   }
   g.setAttribute('position', new THREE.BufferAttribute(p, 3))

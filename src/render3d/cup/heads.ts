@@ -80,7 +80,7 @@ function without(src: THREE.BufferGeometry, names: readonly string[], drop: Drop
   return g
 }
 
-interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; /** By the height it is cut at. */ under: Record<number, THREE.BufferGeometry>; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
+interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; /** Where the head it was grown on begins (manFace.ts headStart). */ start: number; /** By the height it is cut at. */ under: Record<number, THREE.BufferGeometry>; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
 interface Skin extends HairSkin { uv: Float32Array }
 const shapes = new WeakMap<object, HeadShapes>()
 
@@ -213,7 +213,7 @@ export function suitHair(rig: AthleteRig, id: string, group: number, grey: numbe
     const face = (gear.userData.man as ManFace | null | undefined) ?? null
     if (face === on) return
     on = face
-    if (face) hairLike(u, face, (gear.userData.face as FaceUniforms).uManFrom.value)
+    if (face) hairLike(u, face, own_ ? shapes.get(names)!.start : (gear.userData.face as FaceUniforms).uManFrom.value)
     else { u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]; cutHair(u, h.kind === 'long' || h.kind === 'medium' ? 'short' : h.kind, h.long) }
     u.uGrey.value = face ? face.grey ?? 0 : grey
   }
@@ -241,7 +241,7 @@ export class Heads {
     if (!s) {
       let skin: Skin | null = null
       const get = (): Skin => (skin ??= skinOf(src, names))
-      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), under: {}, cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
+      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), start: (mats[GEAR]!.userData.face as FaceUniforms | undefined)?.uManFrom.value ?? 0, under: {}, cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
     }
     const parts: THREE.SkinnedMesh[] = [], add = (g: THREE.BufferGeometry, m: THREE.Material, name: string, shadow = true): void => {
       const q = new THREE.SkinnedMesh(g, m)
