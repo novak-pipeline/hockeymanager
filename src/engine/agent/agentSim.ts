@@ -229,6 +229,12 @@ const hash01 = (id: string, t: number): number => {
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296
 }
+/**
+ * CLEAR_STEAL (29 December): what goes down as a takeaway. It was 12.2 a team (NHL 6.1): any puck a stick had knocked loose and his side had
+ * within 2.5 s, and any pass a man had forced without touching it. Now, as the scorers do: his own stick or body takes it off the man, and he
+ * or a mate has it within `withinS`. Counting only: the play and its random numbers are the same.
+ */
+export const CLEAR_STEAL = { on: true, withinS: 0.6 }
 export const AGENT_TUNING = {
   /** Reconciles the empirical xG with this engine's shot mix → goals/game. */
   // 2026-12-13: 0.97 -> 1.10 (the wall press moves the puck to the points and the slot: ~5 more shots a team-game, lower in quality;
@@ -833,7 +839,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   /** When the arm went up (-1 = no call coming). */
   let delayFrom = -1
   const touches: { b: Body; side: Side; t: number }[] = []
-  let poke: { by: Body; from: Body; side: Side; t: number } | null = null
+  let poke: { by: Body; from: Body; side: Side; t: number; how: 'stick' | 'body' | 'forced' } | null = null
   let fumble: { by: Body; side: Side; t: number } | null = null
   let lastSaveAt = -99
   let lastBlockAt = -99
@@ -1907,7 +1913,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         else tm.passesIntercepted++
       }
     }
-    if (poke && poke.side === s && now - poke.t < 2.5) {
+    if (poke && poke.side === s && (CLEAR_STEAL.on ? poke.how !== 'forced' && now - poke.t < CLEAR_STEAL.withinS : now - poke.t < 2.5)) {
       ev({ t: T(), period, type: 'takeaway', by: poke.by.player.id, from: poke.from.player.id, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
       if (tm) tm.takeaways++
     } else if (fumble && fumble.side !== s && now - fumble.t < 2.5) {
@@ -3042,7 +3048,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // more moves tried - and tried on the weaker defenders - every failed one a takeaway took
         // the takeaway rating's correlation with takeaways from 0.3 to 0.23)
         const scD = 0.1 * rDef(d.on.player.ratings.defensive.stickChecking) + 0.9 * r01(d.on.player.composites.takeaway)
-        if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now }
+        if (!(FLOW_PLAY.on && FLOW_PLAY.dekes) || rng.chance(clamp(DEKE_PLAY.creditK * (0.02 + 3.2 * Math.pow(scD, 5)), 0, 1))) poke = { by: d.on, from: c, side: oppOf(s), t: now, how: 'stick' }
         // (already tied up with somebody, he takes it off him with his body: a poke cut the tie-up short of its floor, VT12)
         if (!handsFull(d.on)) setAct(d.on, 'poke', ACTION_FLOOR.stick.poke.commit)
         setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
@@ -3334,7 +3340,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
             }
             // (a man with a good stick forces more of them: as steep in his stick as his stick checks are)
             const sc = by ? 0.1 * rDef(by.player.ratings.defensive.stickChecking) + 0.9 * r01(by.player.composites.takeaway) : 0
-            if (by && rng.chance(clamp(AGENT_TUNING.forcedTakeaway * (0.02 + 3.2 * Math.pow(sc, 5)), 0, 1))) poke = { by, from: c, side: oppOf(s), t: now + rs }
+            if (by && rng.chance(clamp(AGENT_TUNING.forcedTakeaway * (0.02 + 3.2 * Math.pow(sc, 5)), 0, 1))) poke = { by, from: c, side: oppOf(s), t: now + rs, how: 'forced' }
           }
           cmds.set(c, { tx: c.x + c.vx * 0.6, ty: c.y + c.vy * 0.6, speed: speedOf(c) * 0.9, arrive: false, urgency: 0.5, ...(faceTo ? { faceX: faceTo.x, faceY: faceTo.y } : {}) })
         } else {
@@ -3436,7 +3442,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           const s = w.control
           const ang = Math.atan2(puck.y - pk.y, puck.x - pk.x) + rng.float(-0.8, 0.8)
           const sp = rng.float(6, 14)
-          poke = { by: pk, from: c, side: oppOf(s), t: now }
+          poke = { by: pk, from: c, side: oppOf(s), t: now, how: 'stick' }
           setAct(c, 'lifted', ACTION_FLOOR.stick.stickLift)
           loosen(Math.cos(ang) * sp, Math.sin(ang) * sp, null, oppOf(s))
           flight!.tried.set(c, now)
@@ -3528,7 +3534,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               ev({ t: T(), period, type: 'battle', kind: distToBoards(c.x, c.y) < 8 ? 'boards' : 'loosePuck', pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, players: [c.player.id, tier.player.id], winner: tier.player.id, durationS: AGENT_TUNING.tieUpS, holdS: Math.round(holdS * 100) / 100 })
               // He came away with it: the scorer credits the checker a takeaway if
               // his side collects the loose puck (a battle won by aggression).
-              if (rng.chance(AGENT_TUNING.tieUpTakeaway)) poke = { by: tier, from: c, side: oppOf(w.control), t: now }
+              if (rng.chance(AGENT_TUNING.tieUpTakeaway)) poke = { by: tier, from: c, side: oppOf(w.control), t: now, how: 'body' }
               const ang = Math.atan2(c.y - tier.y, c.x - tier.x) + rng.float(-1.2, 1.2)
               loosen(Math.cos(ang) * rng.float(4, 9), Math.sin(ang) * rng.float(4, 9), null, sideOf(tier))
               flight!.tried.set(c, now)
