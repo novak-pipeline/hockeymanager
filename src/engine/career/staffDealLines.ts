@@ -133,6 +133,14 @@ export const SM_ROUND_UP_POOL: ContentVariant[] = [
   { id: 'sm.u.4', text: `The staff market so far`, text2: `{n} signings since the season ended. The names to know:\n\n{lines}` },
 ]
 
+/** The same digest: men who are done. Slots: names. */
+export const SM_RETIRED_POOL: ContentVariant[] = [
+  { id: 'sm.rt.1', text: `Retired: {names}.` },
+  { id: 'sm.rt.2', text: `Done with the job for good: {names}.` },
+  { id: 'sm.rt.3', text: `Calling it a career: {names}.` },
+  { id: 'sm.rt.4', text: `Hanging it up: {names}.` },
+]
+
 export const STAFF_DEAL_POOLS = {
-  SD_ANSWER_POOL, SD_AGM_POOL, SD_OPEN_POOL, SD_CLOSE_POOL, SD_AGM_DONE_POOL, SM_RIVAL_POOL, SM_RIVAL_LINE_POOL, SM_GONE_POOL, SM_FILLED_POOL, SM_ROUND_UP_POOL,
+  SD_ANSWER_POOL, SD_AGM_POOL, SD_OPEN_POOL, SD_CLOSE_POOL, SD_AGM_DONE_POOL, SM_RIVAL_POOL, SM_RIVAL_LINE_POOL, SM_GONE_POOL, SM_FILLED_POOL, SM_ROUND_UP_POOL, SM_RETIRED_POOL,
 }

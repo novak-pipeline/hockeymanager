@@ -72,16 +72,19 @@ one stored list, and all clubs hire off it. Code: `staffClubMarket.ts` (rules), 
   July, and a mail only about a man he was talking to or had starred. At most one mail a day.
 - **His own staff.** With the staff left to the assistant GM, he fills an empty chair off the list. A man let go mid-deal
   comes off the bill the day another club signs him; the coin toss on July 1 is only for the analyst and the adviser.
-- **Reputation.** The GM's name used to add up to 5 points to his own coach list. The new coaches it draws are on
-  everybody's list now.
+- **Reputation.** The GM's name does not make anybody better. Men on the list ask him up to 5% less when it is above 50
+  (`staffAskPct`, one point for every six), and settle lower with it. The Job Market and the GM Career page say so.
+- **Retired.** A man who stops after a long career (24 seasons, 28 for a head coach) shows as "retired" in the strip for
+  three weeks, and the July digest names the three best-known.
+- **Two staffs.** Old saves can hold a man at two clubs. `mendDoubleStaff` runs at load: he stays where his deal is newer,
+  then longer, then with the GM, then for better pay. The other club has a chair to fill, or a new man at once if he was
+  its only one in the job. The GM never loses his only assistant GM or head coach to this.
 - Outside it: analysts (other clubs have none stored) and the staffs of farm and foreign clubs.
 - Harness: `staffClubMarket.harness.test.ts` (`SM_RUN=1`).
 - Measured, 32 clubs over five seasons: every chair at the other clubs is filled off the list or by a former player, the
   list holds about 65 to 75 men and is never empty in a job, and the market takes under 0.2 seconds of a season. New names
   come in a step below the men in the league (`newNameRating`): without that, clubs keep signing the better half and staff
   everywhere drifts up year after year.
-- Still loose: a man who retires after a long career (24 seasons,
-  28 for a head coach) leaves the list's reach without a line about it, head coaches excepted.
 
 ## Old saves
 

@@ -106,6 +106,7 @@ export function JobMarketScreen(): JSX.Element {
               <span>{rows.length} looking for work</span>
             </div>
             <div className="jm-money">
+              {(data.askPct ?? 0) > 0 && <span title={t('gm.name.coaches', { n: data.askPct! })}>{t('jobMarket.yourName', { n: data.askPct! })}</span>}
               <span title="Everybody but the head coach is paid out of this">Staff budget left <b>{pay(Math.max(0, data.left))}</b></span>
               <span title="The owner pays the head coach himself">Head coach, up to <b>{pay(data.coachCeiling)}</b></span>
             </div>
@@ -120,7 +121,7 @@ export function JobMarketScreen(): JSX.Element {
                   <ul>
                     {data.taken!.map((x) => (
                       <li key={`${x.id}|${x.on}`} className={x.ours ? 'is-ours' : ''}>
-                        {t('jobMarket.signed', { name: x.name, club: x.club })}
+                        {x.retired ? t('jobMarket.retired', { name: x.name }) : t('jobMarket.signed', { name: x.name, club: x.club })}
                         <small>{shortDate(x.on)}{x.ours ? `, ${t('jobMarket.wasOurs')}` : x.was ? `, ${t('jobMarket.was', { club: x.was })}` : ''}</small>
                       </li>
                     ))}
