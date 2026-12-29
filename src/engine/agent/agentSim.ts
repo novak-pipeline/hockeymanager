@@ -105,6 +105,7 @@ import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
 import { carryToBackhand, swayCarriedPuck } from './puckSway'
+import { OPEN_DEKE } from './deke'
 import { enIn, HIGH_BLOCK, laneBlock, TIP_PLAY, tipReach, LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HIT_CALLS, HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
@@ -889,6 +890,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   let gotPos: XY = { x: 0, y: 0 }
   let turnSnap = ""
   let tieUp = null as { c: Body; o: Body; since: number } | null
+  /** A move on a defender that failed: whose, and when (OPEN_DEKE.lostS). */
+  let dekeLost: { side: Side; t: number } | null = null
   let deke = null as { c: Body; on: Body; goalie: boolean; move: DekeKind; success: boolean; until: number; dir: number } | null
   let windup = null as { c: Body; at: number; from: number; x: number; y: number } | null
   /** Telemetry (danger.measure): where each shot was decided, and where and how the set ended. */
@@ -1969,7 +1972,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         w.possStartAdv = prevPoss.adv
       } else {
         if (prevSide) prevPoss = { side: prevSide, since: w.possSince, adv: w.possStartAdv }
-        if (CAUGHT.on && prevSide && prevSide !== s && (picked || stripped || allIn(prevSide) > 0) && !s.powerPlay && !s.shorthanded) caught = { side: prevSide, t: now, seen: !(picked || stripped) }
+        const offDeke = OPEN_DEKE.on && dekeLost !== null && dekeLost.side === prevSide && now - dekeLost.t < OPEN_DEKE.lostS
+        if (CAUGHT.on && prevSide && prevSide !== s && (picked || stripped || offDeke || allIn(prevSide) > 0) && !s.powerPlay && !s.shorthanded) caught = { side: prevSide, t: now, seen: !(picked || stripped || offDeke) }
         w.possSince = now
         w.possStartAdv = puck.x * s.a
       }
@@ -2988,7 +2992,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const success = rng.chance(act.p)
     // Good hands make the move quicker.
     const dur = clamp(DEKE.minS + (DEKE.maxS - DEKE.minS) * (1 - dekeSkill(c)) * rng.float(0.8, 1.4), DEKE.minS, DEKE.maxS)
-    ev({ t: T(), period, type: 'deke', by: c.player.id, on: act.on.player.id, kind: act.move, success, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y } })
+    ev({ t: T(), period, type: 'deke', by: c.player.id, on: act.on.player.id, kind: act.move, success, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, ...(act.open ? { open: act.open } : {}), exit: act.dir >= 0 ? 1 : -1, durS: Math.round(dur * 100) / 100 })
     if (tm) {
       tm.dekes++
       if (success) tm.dekesWon++
@@ -3050,6 +3054,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         }
       } else if (!d.success) {
         // The defender reads it and takes it off him.
+        dekeLost = { side: s, t: now }
         ev({ t: T(), period, type: 'pokeCheck', by: d.on.player.id, on: c.player.id, success: true, pos: { x: puck.x / HALF_X, y: puck.y / HALF_Y }, move: 'poke' })
         // (the scorer credits the takeaway by the defender's stick, as on a forced turnover: with
         // more moves tried - and tried on the weaker defenders - every failed one a takeaway took
@@ -3065,6 +3070,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
       return
     }
+    if (OPEN_DEKE.on && d.success && !d.goalie && d.on.vx * s.a > 0) d.on.vx *= Math.exp(-OPEN_DEKE.bite * FRAME_DT)
     const pth = DEKE_PATH[d.move]
     cmds.set(c, {
       // the move carries him across, not past the goal line (a deke on the
@@ -3456,6 +3462,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (tm) tm.pokeSuccess++
           break
         }
+        // (deke.ts: his stick is out there and he is reaching - the carrier can see it)
+        pk.jabAt = now
+        pk.jabSide = puck.y >= pk.y ? 1 : -1
         // A stick that missed the puck now and then finds the man: his feet, his hands, his arms.
         if (STICKS.on && !delayed) {
           const foul = STICKS.foul[move]
