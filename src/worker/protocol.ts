@@ -538,6 +538,8 @@ export type WorkerRequestBody =
   /** The staff Job Market (queue 11b): one list, offers answered with the refreshed list. Additive. */
   | { type: 'getStaffMarket' }
   | { type: 'offerStaffJob'; candidateId: string; salary: number; years: number; replacesId?: string }
+  /** A star next to a man on the market, on or off. Answered with the refreshed list. Additive. */
+  | { type: 'starStaffMan'; candidateId: string }
   | { type: 'getRetireeMarket' }
   | { type: 'hireRetiree'; playerId: string; role: RetireeRoleId }
   /** The club adviser: a job for him, another season, or the end of it. Answered with coachHireResult. */

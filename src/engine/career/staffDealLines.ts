@@ -85,4 +85,54 @@ export const SD_AGM_DONE_POOL: ContentVariant[] = [
   { id: 'sd.d.3', text: `Staff deals, all signed off`, text2: `Nothing for you to do here. For the record:\n\n{lines}` },
 ]
 
-export const STAFF_DEAL_POOLS = { SD_ANSWER_POOL, SD_AGM_POOL, SD_OPEN_POOL, SD_CLOSE_POOL, SD_AGM_DONE_POOL }
+/* The other clubs on the staff market (staffClubMarket.ts). text: the headline; text2: the line about this man. */
+
+/** A man the GM is talking to has another offer. Slots: name, club, job, by, ask, years. */
+export const SM_RIVAL_POOL: ContentVariant[] = [
+  { id: 'sm.r.1', text: `{club} wants {name} too`, text2: `{club} has made {name} an offer. He'll wait for you until {by}. His number with us is still {ask} for {years}.` },
+  { id: 'sm.r.2', text: `{name} has a second offer`, text2: `{name} rang. {club} wants him as {job}, and he owes them an answer. You have until {by}. He asks {ask} for {years}.` },
+  { id: 'sm.r.3', text: `{name}: {club} has called`, text2: `We're not the only ones after {name}. {club} has a job for him. Sign him by {by} or he takes it. The ask is {ask} for {years}.` },
+  { id: 'sm.r.4', text: `Other club in on {name}`, text2: `{club} offered {name} work as {job}. He told them he's talking to us and will decide on {by}. {ask} for {years} gets it done.` },
+  { id: 'sm.r.5', text: `{name} needs an answer`, text2: `{name} would like to know where he stands. {club} wants him, and he has put them off until {by}. He's at {ask} for {years}.` },
+]
+
+/** The same thing from him, across the table. Slots: club, by. */
+export const SM_RIVAL_LINE_POOL: ContentVariant[] = [
+  { id: 'sm.l.1', text: `{club} has offered me a job. I told them they'd hear by {by}.` },
+  { id: 'sm.l.2', text: `I've got {club} on the other line. I can hold them until {by}.` },
+  { id: 'sm.l.3', text: `You should know {club} wants me. I'll wait for you until {by}.` },
+  { id: 'sm.l.4', text: `{club} called. I have to tell them something by {by}.` },
+  { id: 'sm.l.5', text: `There's an offer from {club}. It's good until {by}, and so am I.` },
+]
+
+/** He signed with another club. ctx.talked: the GM had made him an offer; otherwise he only had a star. Slots: name, club, job. */
+export const SM_GONE_POOL: ContentVariant[] = [
+  { id: 'sm.g.t.1', conditions: { talked: true }, text: `{name} signs with {club}`, text2: `{name} took the job with {club}. Our talks are over.` },
+  { id: 'sm.g.t.2', conditions: { talked: true }, text: `We lost {name} to {club}`, text2: `{club} got {name} signed before we did.` },
+  { id: 'sm.g.t.3', conditions: { talked: true }, text: `{name} is off the market`, text2: `{name} called to say thanks. He's going to {club}.` },
+  { id: 'sm.g.t.4', conditions: { talked: true }, text: `{name} picks {club}`, text2: `{name} had our offer in his hand and signed with {club}.` },
+  { id: 'sm.g.s.1', conditions: { talked: false }, text: `{name} signs with {club}`, text2: `{name} was on your short list. He starts with {club} as {job}.` },
+  { id: 'sm.g.s.2', conditions: { talked: false }, text: `{name} is off the market`, text2: `You had a star next to {name}. {club} hired him as {job}.` },
+  { id: 'sm.g.s.3', conditions: { talked: false }, text: `{club} hires {name}`, text2: `One less on your short list: {name} goes to {club} as {job}.` },
+  { id: 'sm.g.s.4', conditions: { talked: false }, text: `Short list: {name} is gone`, text2: `{club} signed {name} as {job}. I took him off your list.` },
+]
+
+/** The assistant GM filled an empty chair. The lines say who. Slots: name. */
+export const SM_FILLED_POOL: ContentVariant[] = [
+  { id: 'sm.f.1', text: `I hired {name}` },
+  { id: 'sm.f.2', text: `The empty chair is filled: {name}` },
+  { id: 'sm.f.3', text: `{name} joins the staff` },
+  { id: 'sm.f.4', text: `Staff: {name} starts with us` },
+]
+
+/** July: who went where, for the league digest. Slots: n, lines. */
+export const SM_ROUND_UP_POOL: ContentVariant[] = [
+  { id: 'sm.u.1', text: `Staff moves around the league`, text2: `{n} men have changed jobs since the season ended. The big ones:\n\n{lines}` },
+  { id: 'sm.u.2', text: `New faces behind the benches`, text2: `The clubs have made {n} staff hires this summer. Among them:\n\n{lines}` },
+  { id: 'sm.u.3', text: `Who hired whom this summer`, text2: `{n} staff jobs have been filled since April. Some of them:\n\n{lines}` },
+  { id: 'sm.u.4', text: `The staff market so far`, text2: `{n} signings since the season ended. The names to know:\n\n{lines}` },
+]
+
+export const STAFF_DEAL_POOLS = {
+  SD_ANSWER_POOL, SD_AGM_POOL, SD_OPEN_POOL, SD_CLOSE_POOL, SD_AGM_DONE_POOL, SM_RIVAL_POOL, SM_RIVAL_LINE_POOL, SM_GONE_POOL, SM_FILLED_POOL, SM_ROUND_UP_POOL,
+}
