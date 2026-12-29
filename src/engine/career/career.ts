@@ -34396,7 +34396,7 @@ export class Career {
       askBonusPct: state.ask.signingBonusPct,
       askClause: state.ask.clause,
       temperature,
-      openingLines: [...openingLines(player, state, { comparables: comps }), ...this.tableNotes(player, state)],
+      openingLines: [...openingLines(player, state, { comparables: comps, month: Number(this.beatDateISO(this.currentDay).slice(5, 7)) }), ...this.tableNotes(player, state)],
       rounds: state.rounds.map((r) => ({
         offerSalary: r.offer.salary,
         offerYears: r.offer.years,

@@ -28,7 +28,7 @@ import { askTerms, ownClubAsk, clauseEligible, contractStatus, leagueMinSalary, 
 import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
 import { clausesAllowed } from './customRules'
 import { entryLevelAsk, type ProspectStance } from './entryLevel'
-import { elcOpeningLine, elcRoundLine, type OfferBand, type ValueKey } from './contractProse'
+import { elcOpeningLine, elcRoundLine, faOpeningLine, type OfferBand, type ValueKey } from './contractProse'
 
 /* ────────────────────────────── offer shape ────────────────────────────── */
 
@@ -868,8 +868,8 @@ export function clubFitValue(player: Player, strength: number, sameClub: boolean
 
 /* ─────────────────────── opening pleasantries (UI) ─────────────────────── */
 
-/** The agent's opening statement when a session begins. */
-export function openingLines(player: Player, state: NegotiationState, ctx: { comparables: Comparable[] }): string[] {
+/** The agent's opening statement when a session begins. `month` (1-12) is the one it is held in. */
+export function openingLines(player: Player, state: NegotiationState, ctx: { comparables: Comparable[]; month?: number }): string[] {
   const agent = agentFor(player)
   const lines: string[] = []
   if (state.kind === 'entryLevel') {
@@ -887,7 +887,7 @@ export function openingLines(player: Player, state: NegotiationState, ctx: { com
       ? `"Good to sit down. My client likes it here — but ${status === 'RFA' ? 'restricted or not, ' : ''}he's earned a real contract."`
       : state.kind === 'extension'
         ? `"Talking extension a year out — smart. Cost certainty cuts both ways."`
-        : `"July is a seller's market, and you called us. Let's see how serious you are."`
+        : faOpeningLine(`${player.id}-${state.year}`, ctx.month)
   lines.push(intro)
   lines.push(`"We're asking ${fmtM(state.ask.salary)} a year on ${state.ask.years} years${state.ask.clause !== 'none' ? `, with ${state.ask.clause === 'full' ? 'full no-move protection' : 'a modified no-trade'}` : ''}."`)
   if (agent.comparableFocus > 0.5 && ctx.comparables.length > 0) {
