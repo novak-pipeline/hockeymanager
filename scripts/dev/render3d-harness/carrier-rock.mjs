@@ -1,6 +1,6 @@
 // The puck carrier as drawn, rocking: how often his chest turns, or he and the puck go across his line, one way and back and one way
 // again with each turn within a second of the last (a rock), with a man inside 12 ft and without. Off the drawn bones. Silent.
-//   R3D_PORT=5202 node scripts/dev/render3d-harness/carrier-rock.mjs [--seed=3] [--spots=300,900,1500] [--secs=90] [--chop=1 (uneven pictures, 15 to 50 a second)]
+//   R3D_PORT=5202 node scripts/dev/render3d-harness/carrier-rock.mjs [--seed=3] [--spots=300,900,1500] [--secs=90] [--chop=1 (uneven pictures, 15 to 50 a second)] [--q=press=0 (more for the page)]
 import { createRequire } from 'node:module'
 const { chromium } = createRequire(import.meta.url)('playwright-core')
 const opt = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
@@ -8,7 +8,7 @@ const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrom
 const p = await b.newPage({ viewport: { width: 320, height: 180 } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 300)))
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&w=320&h=180&seed=${opt('seed', 3)}&engine=agent&model=owner&arena=0&core=1`)
+await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5202}/?hud=0&w=320&h=180&seed=${opt('seed', 3)}&engine=agent&model=owner&arena=0&core=1&${opt('q', '')}`)
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 120000 }); await p.waitForTimeout(2000)
 const spells = []
 for (const t of opt('spots', '300,900,1500').split(',').map(Number)) spells.push(...await p.evaluate(({ t, secs, chop }) => {

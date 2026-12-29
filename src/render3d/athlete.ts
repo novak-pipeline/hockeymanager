@@ -1125,6 +1125,8 @@ export class AthleteRig {
   coreSeat = 0
   /** 0..1: he plays the carrier's puck with his stick (pressStick.ts), and the top glove's extra roll on the shaft for it (rad). */
   private pressNow = 0
+  /** 0..1: that is a poke now, one hand. */
+  private jabNow = 0
   private readonly topRoll: Spring = [0, 0]
   /** 1, or less while his top wrist cannot follow the stick to that puck. */
   private readonly wristLets: Spring = [1, 0]
@@ -2380,16 +2382,19 @@ export class AthleteRig {
         // THE STICK AT THE PUCK: turned about the top glove (that glove goes outside his own hip: across his chest its wrist folds), and
         // laid flatter or steeper so the blade gets as far as the puck, not past it.
         this.pressNow = press
+        this.jabNow = 0
         if (press > 0.001) {
           const to = hb!.reach!
           // (the nearer the puck is to straight ahead or across him, the further his gloves come out in front of him: at his hip the low arm cannot follow the shaft round)
           const front = press * (1 - smooth(0.7, 1.4, Math.atan2(to.x, to.z)))
           seat.x += (PRESS_HOLD.x - seat.x) * front
           seat.z += Math.max(0, PRESS_HOLD.z - seat.z) * front
-          // (a jab: that arm goes out at the puck, the other hand off it)
+          // (a poke is low: the hand goes out from his hip at hip height, the stick flat, the blade on the ice; the other hand is off it)
           const far = Math.hypot(to.x, to.z) || 1
-          seat.x += ((to.x * PRESS_HOLD.jab) / far + (-1.1 - seat.x) * 0.6) * jab
-          seat.z += ((to.z * PRESS_HOLD.jab) / far) * jab
+          seat.x += ((to.x * PRESS_HOLD.jab) / far - 1 - seat.x) * jab
+          seat.z += ((to.z * PRESS_HOLD.jab) / far + 0.4 - seat.z) * jab
+          seat.y += Math.min(0, B.hips.position.y - PRESS_HOLD.jabDown - seat.y) * jab
+          this.jabNow = jab
           // (from where the glove really was last frame: what his lean, his chest and his low arm make of the hold comes after this, up to a foot and a half)
           const from = wasRiding && dt > 0 ? this.knobAt : seat
           const dx = to.x - from.x, dz = to.z - from.z
@@ -2398,7 +2403,7 @@ export class AthleteRig {
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
           const flat = Math.min(Math.hypot(dx, dz), 0.96 * L)
           const now = seat.dot(up) - iceC - 0.18 * load
-          seat.y += THREE.MathUtils.clamp(Math.sqrt(L * L - flat * flat) - now, 0, PRESS_HOLD.up) * press
+          seat.y += THREE.MathUtils.clamp(Math.sqrt(L * L - flat * flat) - now, 0, PRESS_HOLD.up) * press * (1 - jab)
         }
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0) - lifts, 0.4 * up1, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
@@ -2610,7 +2615,7 @@ export class AthleteRig {
         const ahead = Math.sqrt(1 - HANGS.down * HANGS.down)
         const along = hung.z * ahead - hung.y * HANGS.down
         const go = Math.sqrt(Math.max(0, along * along + HANGS.ft * HANGS.ft - hung.lengthSq())) - along
-        const wants = Math.min(HANGS.most, 0.5 * (go + Math.hypot(go, HANGS.soft))) * this.skatingLoad
+        const wants = Math.min(HANGS.most, 0.5 * (go + Math.hypot(go, HANGS.soft))) * this.skatingLoad * (1 - this.jabNow)
         // (only as far as his low arm comes along with a bend left in it: past that its glove was pulled off the stick)
         const lower = _rB.copy(lp).sub(S)
         const with_ = lower.z * ahead - lower.y * HANGS.down
@@ -2830,10 +2835,13 @@ export class AthleteRig {
   /** The bottom-hand arm (authored left) eased by `k` from the stick to hanging at his side; it swings with the stride. */
   private freeLowArm(k: number, swing: number, rootQi: THREE.Quaternion): void {
     const B = this.bones
-    const d = this.habit?.drive ?? 0
+    // (while he pokes with the other it stays back at his side: pumping it came up in front of his chest)
+    const own = 1 - this.jabNow
+    const d = (this.habit?.drive ?? 0) * own
+    swing *= own
     // (on the skating core it is a sprinter's arm: from well behind him to up in front, the elbow closing as it comes)
     const big = this.coreSeat * d
-    const fwd = -0.05 + 0.6 * d * swing + big * (0.1 + 0.5 * swing)
+    const fwd = -0.05 - 0.25 * this.jabNow + 0.6 * d * swing + big * (0.1 + 0.5 * swing)
     const flex = 0.42 + 0.55 * d + 0.18 * d * swing + big * 0.3 * swing
     // (each bone's rest hangs straight down in the root's frame)
     // (the shoulder goes with the chest when he looks round, and so does the arm)
@@ -3485,9 +3493,9 @@ const HANGS = { ft: 1.1, soft: 0.1, down: 0.5, most: 1, lowArm: 0.96 } as const
  * Playing the carrier's puck (pressStick.ts). How far across him / out to his forehand the shaft turns from the top glove (rad); how far
  * that glove goes up for it, and where it is: outside his own hip, the only place its wrist can follow from; `spare`: what his low
  * arm may give beyond its usual bend (ft); from which fold of the wrist the stick starts to come back, and where it is all the way back (rad); how
- * far the one arm goes out in a jab (ft).
+ * far the one hand goes out in a poke, and how far under his hips it is (ft).
  */
-const PRESS_HOLD = { across: 0.2, out: 1.35, up: 0.45, x: -1.9, z: 0.55, spare: 0.1, folds: [0.9, 1.5], jab: 1.2 } as const
+const PRESS_HOLD = { across: 0.2, out: 1.35, up: 0, x: -1.9, z: 0.55, spare: 0.1, folds: [0.9, 1.5], jab: 0.9, jabDown: 0.65 } as const
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()

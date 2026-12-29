@@ -9521,7 +9521,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (feint) addAsk(ask, { drop: feint.drop, width: feint.open, lean: 0.08, side: feint.shift, turn: feint.turn }, feint.w)
     if (stroke) addAsk(ask, { drop: stroke.drop, width: stroke.open, lean: stroke.lean, ahead: stroke.ahead, side: stroke.side, turn: stroke.turn, kick: stroke.kick }, stroke.w)
     // (at the carrier's puck he turns his chest to it and gets down over his stick: pressStick.ts)
-    if (habit?.reach) addAsk(ask, pressBody(habit.reach), habit.reach.w * habit.w)
+    const at = this.presses.get(pose)
+    if (at && habit?.reach) addAsk(ask, pressBody(habit.reach, at.near[0]), Math.min(1, Math.max(0, at.body[0])) * habit.w)
     const cover = this.covering ? this.coverFor(pose, simDt, dt === 0, free && !stroke && !feint) : null
     if (cover) addAsk(ask, coverBody(cover.side[0]), cover.w[0])
     if (Math.abs(sway) > 0.01) { const s = rig.rightHanded ? -sway : sway; addAsk(ask, { side: HANDLE_BODY.shift, turn: HANDLE_BODY.turn }, s) }
@@ -9644,7 +9645,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const near = his ? Math.hypot(puckWx - his.worldX.pos, puckWz - his.worldZ.pos) < (holder ? 7 : 10) : false
       const man = his && near && his.team !== pose.team && his.rig.visible && !dead && !mine ? Math.hypot(his.worldX.pos - x, his.worldZ.pos - z) : 99
       const back = speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
-      stepPress(press, { can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, backward: back }, dt === 0 ? 0 : simDt)
+      const hx = his ? his.worldX.pos - x : 0, hz = his ? his.worldZ.pos - z : 0
+      stepPress(press, { can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
       press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
       if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot }, dt === 0 ? 0 : simDt)
     }
@@ -9659,7 +9661,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       swing: this.armSwing ? Math.max(0, s.arms[0]) : 0, swingOwn: s.own.foot,
       raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0], jab)), bladeFt: 1.3 + 1.3 * s.own.stick,
       chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
-      ...(press && press.w[0] > 0.001 ? { reach: { x: press.x[0], z: press.z[0], w: Math.min(1, press.w[0]), jab } } : {}),
+      ...(press && Math.max(press.w[0], press.body[0]) > 0.001 ? { reach: { x: press.x[0], z: press.z[0], w: Math.min(1, Math.max(0, press.w[0])), jab } } : {}),
     }
   }
 
