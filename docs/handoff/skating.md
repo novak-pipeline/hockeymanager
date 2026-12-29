@@ -595,6 +595,12 @@ Files: `pressStick.ts` (which man, aim, poke timing, his body), `coverPuck.ts` (
   stick home, the shaft stood through his raised thigh.
 - **The carrier turning his back is off** (`Rink3dRenderer.covering`). Chest over and back near a man, seed 610: 6.4 a minute without it, 9.6 following
   the man, 8.8 turning once, 8.8 holding the turn 1.2 s with less crouch. The turn adds to the stride's own swing. It needs a movement of its own in the core.
-- **Passive** (within 10 ft, no stick, body or hard strides), before to now: seeds 610 38.5 to 30.9 %, 622 44.3 to 32.2 %, but 602 34.0 to 34.0 % (there only
-  no stick or body fell, 47.7 to 43.6 %). What is left is mostly men who
-  drop off, are beaten, or have the carrier behind them: that is the engine's (`STAY_ON`).
+- **Passive** (within 10 ft, no stick, body or hard strides), the same plays before and now, 150 s of each game: 610 36.2 to 28.4, 602 34.0 to 32.0,
+  622 48.4 to 44.2, 621 44.4 to 35.8, 603 42.9 to 35.5, 607 44.9 to 32.3 %; together 41.3 to 34.4 % (209 s), stretches over 1 s 16 to 9. A single game
+  moves by 10 points with the play, so compare the same plays only (`?press=0`), never two engines on one or two games.
+- **602, the least gain:** the carrier's body is between the man and the puck 61 % of the time there (28 to 44 % in the others); he sits on his back.
+- **Engine rules on (`STAY_ON`, `BOX_MATCH` at 3ea201cd):** 32.2 % over 191 s of other plays, no clear difference. The gap still opens at over 3 ft/s a quarter
+  of the time (25.2 to 24.1 %), and the puck is behind him more often (9.1 to 13.9 %).
+- **Foot slip:** near the carrier a skate on the ice goes over 2 ft/s sideways in 2.37 to 2.52 % (610) and 2.54 to 3.06 % (622) of pictures. It is `chasing`:
+  2.36 and 2.37 % without it. As many pushes, a little more slip in each. Open.
+- **Meters that draw nothing** run with `--use-angle=swiftshader` and `R.renderer.render` stubbed: same figures, no graphics memory (see `lurch.mjs`).
