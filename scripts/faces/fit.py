@@ -181,7 +181,8 @@ def bare_top(img, L):
     """0 to 1: how much of his crown shows skin. Hair has a grain that skin has not, grey or fair as it may be (measured on 40 portraits: bare crowns under 2 times his forehead's grain, hair over it). A second look higher up tells a high forehead from a bald head."""
     Y = [.2126, .7152, .0722]; pic = lin(img[..., ::-1] / 255.); w = np.linalg.norm(L[33, :2] - L[263, :2]); x, y = L[10, :2]; g = np.log(pic @ Y + 3e-3); fine = np.abs(g - cv2.GaussianBlur(g, (0, 0), w * .012))
     box = lambda a, b: (slice(max(int(y + a * w), 0), max(int(y + b * w), 1)), slice(int(x - .22 * w), int(x + .22 * w))); brow, low, high = box(.1, .28), box(-.42, -.22), box(-.55, -.35)
-    warm = np.log((pic[..., 0] + 2e-3) / (pic[..., 2] + 2e-3))  # (a bald dark crown falls off into shade too, but stays warm; hair does not: 64 men at 55)
+    warm = np.log((pic[..., 0] + 2e-3) / (pic[..., 2] + 2e-3))  # (a bald dark crown falls off into shade too, but stays warm; hair does not: 105 men at 55)
+    if np.median(warm[high]) - np.median(warm[brow]) < .03: return 0.  # (white hair is as bright as skin and as smooth, but cooler)
     return float(ease(2.2, 1.0, fine[low].mean() / fine[brow].mean()) * (np.median(g[high]) - np.median(g[brow]) > -1.2 or np.median(warm[high]) - np.median(warm[brow]) > 1.0))
 
 
