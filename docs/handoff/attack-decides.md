@@ -324,3 +324,24 @@ All tables below are built and OFF; with them off a game is identical field for 
 - The aggressive kill over the box: +1.5 either way. A tighter box (`PK_PLAY.gapPassive` 9) does not help. Next: a shorter chase.
 - `BENCH_PLANS` (league/counters.ts): other coaches use the one-game counter plan by the user's rules. Not played through a career yet.
 - `standingsSpread.harness.test.ts`: `SS_PARITY`, `SS_BEST`, `SS_WATCH`. Not run yet.
+
+## Where the shots come from (28 December, all OFF)
+
+480 games against 204 NHL games, unblocked attempts a team a game. "Before" is the full new set (tactics priced, `CARRY_TURN` 0.5, `BOX_MATCH`,
+`STAY_ON`); "with" adds `FAR_LANE`, `TIP_PLAY` and `HIGH_BLOCK`.
+
+| | before | with | NHL |
+|---|---|---|---|
+| 30-60 ft | 15.0 | 19.1 | 17.9 |
+| 40-50 ft | 2.8 | 4.8 | 5.6 |
+| outside the dots | 7.7 | 11.4 | 12.2 |
+| tips | 1.1 | 4.3 | 4.5 |
+| blocks, blocker over 30 ft from the net | 1.3 | 6.5 | 6.3 |
+| blocks, blocker within 20 ft | 11.7 | 10.0 | 5.3 |
+| slot | 20.3 | 22.1 | 12.7 |
+| shots on goal | 30.4 | 33.8 | 28.4 in these games |
+
+- `FAR_LANE`: a man outside the slot with a mate at the net, some lane and 4 ft of room shoots for the tip. `FAR_SHOT` stays for the rest.
+- `TIP_PLAY`: the net-front man gets on the line of a shot from 30 ft out, not 45, and reaches further. `HIGH_BLOCK`: a free man steps into a point
+  man's lane, and the shooter thinks he gets it past him. Tried and dropped: a long reach (3.5 ft); 42% of those blocks were by a man over 6 ft off the line.
+- The slot does not empty by itself: outside shots come on top. Perfect marking (`BOX_MATCH.lateS` and `missK` 0) takes off only 0.5.

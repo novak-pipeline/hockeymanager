@@ -104,7 +104,7 @@ import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
 import { carryToBackhand, swayCarriedPuck } from './puckSway'
-import { LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, blockChance, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { laneBlock, TIP_PLAY, LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
 import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
@@ -2185,7 +2185,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const d0 = Math.abs(-(o.x - from.x) * uy + (o.y - from.y) * ux)
       // (at an empty net, a man down the lane steps into a long shot's path while it travels: W3 S9b)
       const d = opp.pulled ? Math.max(0, d0 - enReach(s1, speed)) : d0
-      const pB = blockChance(o, d, slap, systemBlockK(opp.playbook, !opp.shorthanded && !opp.powerPlay && !opp.pulled && !s.pulled))
+      const pB = laneBlock(o, d, s1, L, slap, systemBlockK(opp.playbook, !opp.shorthanded && !opp.powerPlay && !opp.pulled && !s.pulled))
       if (pB > 0 && rng.chance(pB)) {
         blocker = o
         break
@@ -2212,7 +2212,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (!shotGeometry({ x: sk.x, y: sk.y }, a).onNet) continue
       const s1 = (sk.x - from.x) * ux + (sk.y - from.y) * uy
       const d = Math.abs(-(sk.x - from.x) * uy + (sk.y - from.y) * ux)
-      if (s1 > L - 16 && d < 3 && rng.chance((0.25 * r01(sk.player.ratings.technical.deflections) + 0.05) * AGENT_TUNING.tipK)) tipper = sk
+      if (s1 > L - 16 && d < (TIP_PLAY.on ? TIP_PLAY.reachFt : 3) && rng.chance((0.25 * r01(sk.player.ratings.technical.deflections) + 0.05) * AGENT_TUNING.tipK * (TIP_PLAY.on ? TIP_PLAY.k : 1))) tipper = sk
     }
 
     // A tipped shot is the tipper's (as the NHL scores it): his shot, from his

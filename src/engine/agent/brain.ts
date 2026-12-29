@@ -402,6 +402,36 @@ const SLOT_STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [0.7, 0.7]
  */
 export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 8, lane: 0.7, screenFt: 36, netFt: 14, k: 0, stepLane: 0.35, slotRoomFt: 6 }
 /**
+ * FAR_LANE (28 December 2026, the shot map: 2.8 a team from 40-50 ft against the NHL's 5.6, 1.0 against 3.8 from 30-50 ft wide of 45 degrees, 1.1
+ * tips against 4.5). FAR_SHOT stays for the hopeless ones. With a mate at the net (`netFt`), `lane` of the way open and `roomFt` to the nearest
+ * man, a shot from outside the slot is a play for a tip or a rebound: no longer weak, and a man who means to (once per touch: `point` or `wall`
+ * chance) puts it there, worth `k` times his best other play. `farFt` is how far out that goes.
+ */
+export const FAR_LANE = { on: false, netFt: 14, lane: 0.3, roomFt: 4, farFt: 64, point: 0.33, wall: 0.5, k: 1.1 }
+/**
+ * TIP_PLAY (the same map): the net-front man gets onto the line of a shot from `minFt` out, not only from the point, and reaches `reachFt` to
+ * either side of him for it (his stick); `k` scales the chance he gets a piece.
+ */
+export const TIP_PLAY = { on: false, minFt: 30, reachFt: 4.5, k: 1.7 }
+/**
+ * HIGH_BLOCK (the same map: 1.3 blocks a team further than 30 ft from the net, the NHL 6.3; 11.7 within 20 ft, the NHL 5.3). On a shot from
+ * beyond `minFt`: a free man steps into the line of a point man too (`laneXg`, the lane man used to be for closer shots only); one out in front
+ * of the shooter (more than `frontFt` from his net) gets `reach` ft across into it, more the better he blocks; and the shooter believes he gets
+ * it past him (`seen` of the odds). The bodies at the crease (`lowFt`) stop `lowK` of what they did (the shooter reads them as before).
+ * `reach` stays short: at 3.5, 42% of these blocks were by a man more than 6 ft off the line, and the puck would have bent to him.
+ */
+export const HIGH_BLOCK = { on: false, minFt: 30, frontFt: 25, reach: 1.2, seen: 0.7, lowFt: 20, lowK: 0.45, laneXg: 0.008 }
+/** blockChance with HIGH_BLOCK: `s1` ft down a line of `L` ft; `read`: the shooter's guess, not the shot itself. */
+export function laneBlock(o: Body, d: number, s1: number, L: number, slap: boolean, sysK = 1, read = false): number {
+  if (!HIGH_BLOCK.on || L < HIGH_BLOCK.minFt) return blockChance(o, d, slap, sysK)
+  const net = L - s1
+  if (net > HIGH_BLOCK.frontFt) {
+    return read ? blockChance(o, d, slap, sysK) * HIGH_BLOCK.seen
+      : blockChance(o, Math.max(0, d - HIGH_BLOCK.reach * (0.5 + rDef(o.player.ratings.defensive.shotBlocking))), slap, sysK)
+  }
+  return blockChance(o, d, slap, sysK) * (net < HIGH_BLOCK.lowFt && !read ? HIGH_BLOCK.lowK : 1)
+}
+/**
  * CARRY_TURN (28 December 2026, found by the skating job; Max: "the lurching forward"): the time a heading takes the carrier was worked out from
  * his speed alone, so straight back at 20 ft/s cost what straight on did. He stopped and set off again 136 times a game, two in three of
  * them for one needless order to turn round. Now the stop and the new start are in it: `k` x his speed x (1 - cos of the turn) / his brake.
@@ -979,7 +1009,7 @@ export function laneOpen(opps: readonly Body[], x: number, y: number, a: number,
     if (s1 < 3 || s1 > L - 5) continue
     const d0 = Math.abs(-(ox - x) * (-y / L) + (oy - y) * ((nx - x) / L))
     const d = enSpeed > 0 ? Math.max(0, d0 - enReach(s1, enSpeed)) : d0
-    lane *= 1 - blockChance(o, d, false)
+    lane *= 1 - laneBlock(o, d, s1, L, false, 1, true)
   }
   return lane
 }
@@ -1001,7 +1031,7 @@ export function shotValue(me: Side, opps: readonly Body[], c: Body, x: number, y
     const s1 = ((ox - x) * (nx - x) + (oy - y) * -y) / L
     if (s1 < 3 || s1 > L - 5) continue
     const d = Math.abs(-(ox - x) * (-y / L) + (oy - y) * ((nx - x) / L))
-    lane *= 1 - blockChance(o, d, false) * VAL.laneRead
+    lane *= 1 - laneBlock(o, d, s1, L, false, 1, true) * VAL.laneRead
   }
   // A man on him in tight will lift his stick.
   if (tight) for (const o of opps) if (Math.hypot(o.x - x, o.y - y) < 3.4) lane *= 0.6
@@ -2215,11 +2245,20 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
   // FAR_SHOT: from distance with a man on him, no lane or no screen, it is not thrown at the net
   let weakFar = false
+  const farPlay = FAR_LANE.on && adv > BLUE_X && !me.powerPlay && !opp.pulled && !me.pulled && !breakaway && dNetMe > FAR_SHOT.minFt && dNetMe < FAR_LANE.farFt &&
+    !slotArea(c.x, c.y, a) && myRoom > FAR_LANE.roomFt && laneOpen(opps, c.x, c.y, a) >= FAR_LANE.lane &&
+    me.skaters.some((b) => b !== c && b.x * a < GOAL_X && Math.hypot(b.x - a * GOAL_X, b.y) < FAR_LANE.netFt)
   if (FAR_SHOT.on && adv > BLUE_X && !me.powerPlay && !opp.pulled && !me.pulled && !breakaway && !overdue && !(moment > 0) && dNetMe > FAR_SHOT.minFt && dNetMe < FAR_SHOT.maxFt) {
     weakFar = myRoom < FAR_SHOT.roomFt || laneOpen(opps, c.x, c.y, a) < FAR_SHOT.lane ||
       (dNetMe > FAR_SHOT.screenFt && !slotArea(c.x, c.y, a) && !me.skaters.some((b) => b !== c && Math.hypot(b.x - a * GOAL_X, b.y) < FAR_SHOT.netFt))
     if (weakFar && myRoom > Math.max(FAR_SHOT.slotRoomFt, SLOT_LOOK.roomFt) && shootingSpot(opps, c.x, c.y, a)) weakFar = false
+    if (weakFar && farPlay) weakFar = false
     if (weakFar) for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= FAR_SHOT.k
+  }
+  if (farPlay && stableDraw(w.carrierSince, (c.player.id as string) + ':farLane') < (c.player.position === 'D' || dNetMe > 50 ? FAR_LANE.point : FAR_LANE.wall)) {
+    let top = 0
+    for (const o of opts) if (o.act.kind !== 'shoot') top = Math.max(top, o.ev)
+    for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, top * FAR_LANE.k)
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   const shotOff = SHOT_OFF.on && !!w.shotOff && w.shotOff.by === c && w.t - w.shotOff.t < SHOT_OFF.s && opts.some((o) => o.act.kind !== 'shoot')
@@ -3697,7 +3736,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     const xg = xgAt(laneFrom.x, laneFrom.y, opp.a)
     // (JOB_HOLD: the lane man already in it holds it down to `laneXg` - he flickered lane <-> spot at the 0.025 line)
     const holdLane = JOB_HOLD.on && rest.some((b) => plans.get(b)?.job === 'lane' && !marks.has(b))
-    if (xg > (holdLane ? JOB_HOLD.laneXg : 0.025)) {
+    const minXg = holdLane ? JOB_HOLD.laneXg : 0.025
+    if (xg > (HIGH_BLOCK.on ? Math.min(minXg, HIGH_BLOCK.laneXg) : minXg)) {
       const lx = laneFrom.x + (ownNetX - laneFrom.x) * 0.3
       const ly = laneFrom.y * 0.7
       // (the man already in the lane keeps it unless another is clearly nearer)
@@ -3958,7 +3998,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         const L = Math.hypot(shotFrom.x - nx, shotFrom.y)
         // (JOB_HOLD: a man already screening keeps it until the puck is `screenFt` inside the line - he flickered
         // screen <-> support as the carrier walked across 45 ft)
-        if (L > SCREEN.minShotFt - (JOB_HOLD.on && plans.get(b)?.job === 'screen' ? JOB_HOLD.screenFt : 0)) {
+        if (L > (TIP_PLAY.on ? TIP_PLAY.minFt : SCREEN.minShotFt) - (JOB_HOLD.on && plans.get(b)?.job === 'screen' ? JOB_HOLD.screenFt : 0)) {
           const sx = nx + ((shotFrom.x - nx) / L) * SCREEN.outFt
           const sy = (shotFrom.y / L) * SCREEN.outFt
           const k = clamp(ppSys ? Math.max(me.playbook.screen, PP_SCREEN_K) : me.playbook.screen, 0, 1)
