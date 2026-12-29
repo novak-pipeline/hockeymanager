@@ -82,19 +82,6 @@ describe('the jab', () => {
     expect(on.body).toBeGreaterThan(0.6)
     expect(off.body).toBe(0)
   })
-  it('begins no poke while he pivots', () => {
-    const go = (pivots: boolean): number => {
-      const s = newPress(); let top = 0
-      for (let t = 0; t < 6; t += 1 / 60) {
-        const dt = t === 0 ? 0 : 1 / 60
-        stepPress(s, { can: true, manFt: 3.5, backward: 0, x: 0.3, z: 7, manX: 0.2, manZ: 3.5 }, dt)
-        top = Math.max(top, stepJab(s, { can: true, own: 0.4, lunge: true, pivots }, dt))
-      }
-      return top
-    }
-    expect(go(true)).toBe(0)
-    expect(go(false)).toBeGreaterThan(0.6)
-  })
   it('never pokes at a puck behind him or at his feet', () => {
     expect(Math.max(...run(4, () => ({ x: 6, z: -1 })).map((v) => v.j))).toBe(0)
     expect(Math.max(...run(4, () => ({ x: 0.5, z: 3 })).map((v) => v.j))).toBe(0)

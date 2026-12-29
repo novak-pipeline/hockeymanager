@@ -89,8 +89,6 @@ export const POKE_IN = {
   body: { lean: 0.14, drop: 0.4, ahead: 0.6, width: 0.45, kick: 0.9 },
   hl: 0.13,
   push: 22,
-  /** None begins while he pivots: skating across his own chest (less than this of his way ahead or back, 0..1) at this pace or more (ft/s), the leg he lifts is where the stick comes in. */
-  pivot: { along: 0.6, ft: 6 },
 } as const
 
 export interface PressState { on: boolean; w: Spring; x: Spring; z: Spring; chase: number; jab: Spring; wait: number; out: number; n: number; past: number; near: Spring; body: Spring; lunge: Spring; hold: number; at: number; wide: Spring }
@@ -157,7 +155,7 @@ export function stepPress(s: PressState, i: PressInput, dt: number): PressState 
 }
 
 /** One step of the jab, after stepPress. `can`: his hands are his own (no clip on them); `own` 0..1 is the man himself. */
-export function stepJab(s: PressState, i: { can: boolean; own: number; lunge?: boolean; engine?: boolean; strike?: boolean; pivots?: boolean }, dt: number): number {
+export function stepJab(s: PressState, i: { can: boolean; own: number; lunge?: boolean; engine?: boolean; strike?: boolean }, dt: number): number {
   const pick = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * ((i.own * 7.13 + s.n * 0.618) % 1)
   if (dt <= 0 || !s.on) { s.wait = pick(JAB.firstS); s.out = 0 }
   if (dt <= 0) { s.jab = [0, 0]; s.lunge = [0, 0]; s.hold = 1; s.at = -1; return 0 }
@@ -173,13 +171,13 @@ export function stepJab(s: PressState, i: { can: boolean; own: number; lunge?: b
 }
 
 /** The poke in its three moves (POKE_IN), body in behind it. `reach`: the puck is somewhere he can poke at. */
-function stepPoke(s: PressState, i: { can: boolean; own: number; engine?: boolean; strike?: boolean; pivots?: boolean }, reach: boolean, hard: boolean, dt: number): number {
+function stepPoke(s: PressState, i: { can: boolean; own: number; engine?: boolean; strike?: boolean }, reach: boolean, hard: boolean, dt: number): number {
   const P = POKE_IN, may = s.on && i.can && reach && !i.engine
   if (i.engine) s.at = -1
   if (s.at < 0) {
     if (s.on) s.wait -= hard ? dt / P.soon : dt
     if (i.engine) s.wait = Math.max(s.wait, P.everyS[0])
-    if (may && !i.pivots && s.wait <= 0 && s.w[0] > 0.6) s.at = 0
+    if (may && s.wait <= 0 && s.w[0] > 0.6) s.at = 0
   } else {
     s.at += dt
     if (!s.on || !i.can || (!may && s.at < P.drawS + P.outS) || s.at > P.drawS + P.outS + P.backS) {
