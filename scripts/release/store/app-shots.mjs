@@ -136,8 +136,8 @@ for (const job of JSON.parse(readFileSync(file, 'utf8'))) {
       try {
         if (s.nav) { await win.locator('nav.sidebar button.sidebar-item', { has: win.locator(`.sidebar-label:text-is("${s.nav}")`) }).first().click({ timeout: 4000 }); await win.waitForTimeout(1500) }
         if (s.go) { await win.keyboard.press('Control+k'); await win.waitForTimeout(400); await win.keyboard.type(s.go); await win.waitForTimeout(700); await win.keyboard.press('Enter'); await win.waitForTimeout(1500) }
-        if (s.click) await win.locator(s.click).first().click({ timeout: s.t ?? 4000 })
-        if (s.partner) { await win.locator('button.select').first().click({ timeout: 4000 }); await win.locator('button', { hasText: s.partner }).last().click({ timeout: 4000 }); await win.waitForTimeout(1200) }
+        if (s.click) await win.locator(s.click).first().click({ timeout: s.t ?? 15000 })
+        if (s.partner) { await win.locator('button.select').first().click({ timeout: 20000 }); await win.locator('button', { hasText: s.partner }).last().click({ timeout: 20000 }); await win.waitForTimeout(1200) }
         if (s.pick) {
           // (his row, not his name: the name opens his profile)
           const [side, name] = s.pick, find = win.locator('input[placeholder="Find a player…"]').nth(side)

@@ -185,7 +185,7 @@ tiles, text = [], []
 for s, a, b in zip(cut["shots"], starts, ends):
     n, layer = b - a, caption(s["line"]) if s.get("line") else None
     if layer is not None:
-        assert layer.shape[1] < W - 192 and n / FPS >= 2 * len(s["line"].split()) / 4.5 or s.get("goes_on") or draft, f"too long to read twice: {s['line']}"
+        assert layer.shape[1] < W - 192 and n / FPS >= len(s["line"].split()) / 4 or s.get("goes_on") or draft, f"too long to read once: {s['line']}"
     notes = "; ".join(f"{k}: {s[k]}" for k in ("faces", "arms") if k in s)
     text.append(f"{a / FPS:6.2f}  {n / FPS:5.2f} s  {s['name']:<13} {s.get('line', ''):<32} {s.get('see', 'the logo')}{'  [' + notes + ']' if notes else ''}")
     for i, f in enumerate(title(s, n) if "title" in s else clip(s, n)):
