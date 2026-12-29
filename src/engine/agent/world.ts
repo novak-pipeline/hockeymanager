@@ -27,6 +27,8 @@ export interface Side {
   roles: Map<Body, string>
   /** The skater assigned to pressure the carrier (defending), if any. */
   presser: Body | null
+  /** SLOT_FORCE: since when each man in their slot has been open, as our carriers saw it. */
+  openSince?: Map<Body, number>
   /** STAY_ON: the man on their carrier, since when he has been on him without a play, and until when he has let him go. */
   stay?: { b: Body; c: Body; t: number; off: number } | null
   /** SLOT_MAN: the man who holds the middle of his own end. */
@@ -98,6 +100,8 @@ export interface World {
   delayedOffside: Side | null
   /** Clock time the side in control won the puck (transition detection). */
   possSince: number
+  /** The carrier loading a shot, while he does. */
+  loading?: Body | null
   /** Where (x in the controlling side's attack frame, ft) that possession began. */
   possStartAdv: number
   /** Clock time the present carrier got the puck (how long he has had it: brain.ts TEMPO). */

@@ -89,7 +89,7 @@ somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 
 | open chances a game | 136 | 129 * | down |
 | slot shots a team | 18.9 | **20.7 *** | toward 12.3 |
 | shots on goal a team | 30.7 | **34.3 *** | 31.5 at most |
-| goals a team | 3.04 | 3.23 | 2.96 |
+| goals a team | 3.04 | 3.23 | 2.96 (our own level of 26 December) |
 | save % | 91.0 | 91.1 | hold |
 | back door, share of half-wall passes | 1.7% | 2.7% * | up |
 
@@ -231,7 +231,7 @@ Pooled 100 games (the 60 and the 40): goals 2.98 -> 2.78 a team (-0.20 ± 0.31),
 
 ### Still open, a separate job
 
-- The base itself is about 1 shot on goal a team over the NHL's 30.9 (30.0 in this job's own count), and slot shots are far over: 19 against 12.3.
+- The base itself is about 1 shot on goal a team over our own 30.9 of 26 December (NHL 28.3 in 2024-25; 30.0 in 60 games of 2023-24), and slot shots are far over: 19 against 12.3.
   These rules do not change that.
 
 ## The empty net (Max, 2026-12-27)
@@ -256,8 +256,8 @@ Same 200 games, generated league, before -> after (only the 149 with a pulled go
 | its attempts a game | 2.8 | 3.3 (± 0.4) | 3.1 |
 | tied in the last two minutes, a game | 0.06 | 0.04 (± 0.06) | |
 | past regulation | 22% | 19% (± 7) | |
-| shots on goal a team | 31.70 | 31.85 (± 0.27) | 30.9 |
-| goals a team | 2.96 | 2.94 (± 0.08) | 2.96 |
+| shots on goal a team | 31.70 | 31.85 (± 0.27) | 28.3 |
+| goals a team | 2.96 | 2.94 (± 0.08) | 3.01 |
 | icings a game | 7.8 | 7.9 | 7.8 |
 
 - The settings were picked on those 200 games. On 100 unseen ones (5000-5099): tried the net 21 -> 78% of the times in the zone, there 10.4 -> 2.4 s,
@@ -345,3 +345,38 @@ All tables below are built and OFF; with them off a game is identical field for 
 - `TIP_PLAY`: the net-front man gets on the line of a shot from 30 ft out, not 45, and reaches further. `HIGH_BLOCK`: a free man steps into a point
   man's lane, and the shooter thinks he gets it past him. Tried and dropped: a long reach (3.5 ft); 42% of those blocks were by a man over 6 ft off the line.
 - The slot does not empty by itself: outside shots come on top. Perfect marking (`BOX_MATCH.lateS` and `missK` 0) takes off only 0.5.
+
+## The yardstick, corrected (29 December)
+
+"NHL 2.96 goals, 30.9 shots, .912" was never the NHL. It is our own engine on 60 games on 26 December (seeds 1100-1159, `MAX-REEL-1225.md`), and
+later notes and orders took it for the target. The rows above that said so are corrected. From here, a team a game:
+
+| | goals | empty net | shots on goal | goalie saves | PP goals |
+|---|---|---|---|---|---|
+| NHL 2024-25, the whole season (2624 team-games) | **3.01** | 0.20 | **28.3** | **.900** | 0.59 |
+| NHL 2023-24, the whole season | 3.08 | 0.17 | 30.3 | .904 | 0.63 |
+| NHL 2022-23, the whole season | 3.14 | 0.17 | 31.2 | .904 | 0.65 |
+| our sample, 204 games of 2024-25 | 3.08 (± 0.17) | 0.21 | 28.4 | .898 | 0.66 man up |
+| `calibrate/targets.json`, 60 games of 2023-24 | 3.07 | | 30.0 | .898 with the empty net in | |
+
+- The sample is every sixth game by number from the first week to the last. Twelve did not load, in three runs of four (numbers 319-337, 655-673,
+  991-1009). By thirds of the season it has 3.19, 2.81 and 3.25 goals: noise. It keeps no club names, so a lean to some clubs cannot be ruled out; the season
+  totals have none and agree with it. Goals, shots and saves are held to the season; the map of where shots come from can only be the sample.
+- Count the same way: overtime in, the shootout winner out, the empty net apart from the goalie's saves. PP% near 21, penalties 3.70, offsides 4.35 a game
+  are from `targets.json` and `matchTargets.json`. The slot is 12.7 in the sample; the older 12.3 was another count.
+- `judgeSpecialTeams` counted the dead time after every power-play goal as one more power play. Counted right (checked against the penalties called,
+  30 games: 3.57 against 3.58), PP% was 28 to 33, not 26: too many goals there and too few at even strength.
+- Two equal clubs with one system are not a schedule. Levels are read off `sched` (any club against any other, as they are) from here.
+
+### What the NHL sample says about the fun
+
+- One-timers and rushes are not marked in it. What it can count: a try within 3 to 9 s of a try at the other end, 1.16 a team (0.54 of
+  them inside 30 ft). Ours has 0.55 with the rules off and 0.49 with them on: half the NHL's.
+- Rebounds (a try within 3 s of a shot on goal): NHL 2.54, ours 1.79 off, 2.02 on.
+
+### New since the shot map, all OFF
+
+`SLOT_FORCE` (the passer has to see the open man), `CLOSE_OUT` (the nearest man steps up on a carrier in front of the net and stops at his gap), `PK_TIGHT` (a
+killer on each man in front), `HIT_CALLS` (boarding, charging and elbowing 1.28 a team to 0.33, NHL about 0.1; roughing, slashing and high sticks up
+to the NHL's), `EN_LONG` (long tries at the empty net: own end in 30%, centre 33%, NHL 32 and 27%), and in `HIGH_BLOCK` the men who skate onto the
+line while he loads it, tips and blocks within 3 ft. Each has its reason in the comment above it.

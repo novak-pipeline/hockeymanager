@@ -6,8 +6,10 @@
  *
  * An opportunity is a stretch where one side has more skaters than the other
  * (goalie in: a side with six is an extra attacker, not a power play) that
- * holds for `ST.settleFrames` frames; a 5-on-3 that falls back to a 5-on-4 is
- * the same opportunity. PP% = power-play goals / opportunities (the NHL's), so
+ * holds for `ST.settleFrames` frames of live play; a second man in the box
+ * (5-on-3) is one more, and a 5-on-3 that falls back to a 5-on-4 is not. Until
+ * 28 December the dead time after a power-play goal, the box not yet open,
+ * counted as one more: one too many for every goal. PP% = power-play goals / opportunities (the NHL's), so
  * the league-wide PK% is 100 − PP%.
  */
 import type { GameStream } from '@domain/events'
@@ -58,6 +60,8 @@ export function judgeSpecialTeams(stream: GameStream): SpecialTeamsReport {
   let cand: 'home' | 'away' | null = null
   let candN = 0
   let evenN = 0
+  let twoN = 0
+  let two = false
   let open: 'home' | 'away' | null = null
   for (const e of stream) {
     if (e.type === 'faceoff') live = true
@@ -71,6 +75,17 @@ export function judgeSpecialTeams(stream: GameStream): SpecialTeamsReport {
         if (open && sh !== '5v5') rep.ppSeconds[open] += ST.frameS
       }
       const adv: 'home' | 'away' | null = nH < 6 && nA < 6 && nH !== nA ? (nH > nA ? 'home' : 'away') : null
+      // the clock is stopped: the men on the ice are not a new advantage yet
+      if (!live) continue
+      if (adv && Math.abs(nH - nA) >= 2) {
+        if (++twoN >= ST.settleFrames && !two && open === adv) {
+          two = true
+          rep.opps[adv]++
+        }
+      } else {
+        twoN = 0
+        two = false
+      }
       if (adv) {
         evenN = 0
         if (adv === cand) candN++
@@ -98,8 +113,8 @@ export function judgeSpecialTeams(stream: GameStream): SpecialTeamsReport {
         rep.goals[cls]++
         if (e.strength === 'pp') rep.ppGoals++
         if (e.strength === 'sh') rep.shGoals++
-        // a power-play goal ends the advantage (the minor is over)
-        if (cls === 'pp') {
+        // a power-play goal ends the advantage (the minor is over); at 5-on-3 the second man's minor runs on, already counted
+        if (cls === 'pp' && !two) {
           cand = null
           candN = 0
           open = null

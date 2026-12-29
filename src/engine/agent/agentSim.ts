@@ -104,8 +104,8 @@ import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
 import { carryToBackhand, swayCarriedPuck } from './puckSway'
-import { laneBlock, TIP_PLAY, LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
-import { HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
+import { enIn, HIGH_BLOCK, laneBlock, TIP_PLAY, tipReach, LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
+import { HIT_CALLS, HEAT_PLAY, decideHit, resolveHit, type HitIntent } from './physical'
 import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
@@ -2184,7 +2184,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (s1 < 3 || s1 > L - 5) continue
       const d0 = Math.abs(-(o.x - from.x) * uy + (o.y - from.y) * ux)
       // (at an empty net, a man down the lane steps into a long shot's path while it travels: W3 S9b)
-      const d = opp.pulled ? Math.max(0, d0 - enReach(s1, speed)) : d0
+      const d = opp.pulled ? Math.max(0, d0 - enReach(s1, speed, L)) : d0
       const pB = laneBlock(o, d, s1, L, slap, systemBlockK(opp.playbook, !opp.shorthanded && !opp.powerPlay && !opp.pulled && !s.pulled))
       if (pB > 0 && rng.chance(pB)) {
         blocker = o
@@ -2212,7 +2212,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       if (!shotGeometry({ x: sk.x, y: sk.y }, a).onNet) continue
       const s1 = (sk.x - from.x) * ux + (sk.y - from.y) * uy
       const d = Math.abs(-(sk.x - from.x) * uy + (sk.y - from.y) * ux)
-      if (s1 > L - 16 && d < (TIP_PLAY.on ? TIP_PLAY.reachFt : 3) && rng.chance((0.25 * r01(sk.player.ratings.technical.deflections) + 0.05) * AGENT_TUNING.tipK * (TIP_PLAY.on ? TIP_PLAY.k : 1))) tipper = sk
+      if (s1 > L - 16 && (TIP_PLAY.on ? tipReach(sk, from, ux, uy) : d < 3) && rng.chance((0.25 * r01(sk.player.ratings.technical.deflections) + 0.05) * AGENT_TUNING.tipK * (TIP_PLAY.on ? TIP_PLAY.k : 1))) tipper = sk
     }
 
     // A tipped shot is the tipper's (as the NHL scores it): his shot, from his
@@ -2260,7 +2260,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       // (W3 S9b: a man on him hurries it at an empty net too - the same pressure
       // term as every other shot; the empty net never asked, so a shot from the
       // slot with a backchecker on his hip went in 95% of the time, NHL ~72%)
-      const miss = !geo.onNet || (opp.pulled ? rng.chance(clamp((1 - clamp(1.05 - dist / 180, 0.3, 0.95)) * (1 + pressure * 0.35), 0, 0.95)) : rng.chance(pMiss))
+      const miss = !geo.onNet || (opp.pulled ? rng.chance(clamp((1 - enIn(dist)) * (1 + pressure * 0.35), 0, 0.95)) : rng.chance(pMiss))
       if (tm) tm.unblocked++
       if (miss) {
         outcome = 'miss'
@@ -3158,6 +3158,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         const lead = raceLeader(w, [...H.skaters, ...A.skaters].filter((b) => b.stun <= 0 && !H.leaving.has(b) && !A.leaving.has(b)))
         if (lead) race = { b: lead.b, side: sideOf(lead.b) }
       }
+      w.loading = windup?.c ?? null
       for (const s of sides) thinkSide(w, s, out)
       const late = caught as { side: Side; t: number } | null
       if (late && (w.control === late.side || now - late.t > CAUGHT.max)) caught = null
@@ -3207,7 +3208,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               w.shotOff = { by: c, t: now }
             }
             if (windup) cmds.set(c, shooterGlide(c, s, 0.9))
-          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.holdFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane && stableDraw(windup.from, (c.player.id as string) + ':pull') < ZONE_PLAY.holdBase + ZONE_PLAY.holdK * r01(c.player.ratings.mental.composure)) {
+          } else if (now >= windup.at - 1e-6 && ZONE_PLAY.on && !oppOf(s).pulled && Math.hypot(s.a * GOAL_X - c.x, c.y) > ZONE_PLAY.holdFt && laneOpen(oppOf(s).skaters, c.x, c.y, s.a) < ZONE_PLAY.holdLane && stableDraw(windup.from, (c.player.id as string) + ':pull') < (ZONE_PLAY.holdBase + ZONE_PLAY.holdK * r01(c.player.ratings.mental.composure)) * (HIGH_BLOCK.on ? HIGH_BLOCK.pullK : 1)) {
             // ZONE_PLAY: they got into the lane while he loaded it - he pulls it down and plays on (a third of all attempts were blocked)
             if (tm) tm.dbg['shotPulled'] = (tm.dbg['shotPulled'] ?? 0) + 1
             setEnd('pulled')
@@ -3391,8 +3392,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         // A stick that missed the puck now and then finds the man: his feet, his hands, his arms.
         if (STICKS.on && !delayed) {
           const foul = STICKS.foul[move]
-          if (rng.chance(foul.p * foulLean(pk, oppOf(w.control)))) {
-            callPenalty(pk, oppOf(w.control), rng.chance(foul.mainShare) ? foul.main : foul.other, c)
+          if (rng.chance(foul.p * (HIT_CALLS.on && move === 'whack' ? HIT_CALLS.slashK : 1) * foulLean(pk, oppOf(w.control)))) {
+            callPenalty(pk, oppOf(w.control), rng.chance(HIT_CALLS.on && move === 'poke' ? 1 - HIT_CALLS.highStick : foul.mainShare) ? foul.main : foul.other, c)
             const call = delayed as DelayedPenalty | null
             if (TRIP_FALL.on && call?.infraction === 'tripping') tripped(c, call)
             break
