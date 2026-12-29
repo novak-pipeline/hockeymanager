@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent, GameStream } from '@domain'
-import { PLAN_LINE, planLineAt, planLines, buildGameFlow, chancesBetween, momentumAt, shotsUpTo, MOMENTUM_HALF_LIFE_S } from './gameFlow'
+import { PLAN_LINE, planLines, planLineUp, planTurnAt, planTurnStep, buildGameFlow, chancesBetween, momentumAt, shotsUpTo, MOMENTUM_HALF_LIFE_S } from './gameFlow'
 
 const ev = (e: Record<string, unknown>): GameEvent => e as unknown as GameEvent
 const isHome = (id: string): boolean => id.startsWith('h')
@@ -59,15 +59,44 @@ describe('game flow', () => {
     expect(chancesBetween(f, 100, 400).map((c) => c.playerId)).toEqual(['a1', 'a2'])
   })
 
-  it('a coach playing the score is told after the picture is there, one bench at a time', () => {
+  describe('a coach playing the score', () => {
     const plan = (t: number, side: string, p: string): GameEvent => ev({ type: 'tacticChange', what: 'score', period: 3, t, side, plan: p, team: side })
-    const s = stream([plan(0, 'home', 'protect'), plan(0, 'away', 'pushTie'), plan(300, 'home', 'own'), plan(300, 'away', 'own')])
-    const lines = planLines(s)
-    expect(lines.map((l) => l.plan)).toEqual(['protect', 'pushTie'])
     const at = 2400
-    expect(planLineAt(lines, at)).toBeNull()
-    expect(planLineAt(lines, at + PLAN_LINE.waitS)?.side).toBe('home')
-    expect(planLineAt(lines, at + PLAN_LINE.waitS + PLAN_LINE.showS)?.side).toBe('away')
-    expect(planLineAt(lines, at + PLAN_LINE.waitS + 2 * PLAN_LINE.showS)).toBeNull()
+    const lines = planLines(stream([plan(0, 'home', 'protect'), plan(0, 'away', 'pushTie'), plan(300, 'home', 'own'), plan(300, 'away', 'own')]))
+    /** Watched from `from`: what is up, with the seconds of his time it stood. `free` = the box's place is free at that play time; `jump` = a replay came back later. */
+    const watch = (from: number, secs: number, speed = 1, free = (_: number): boolean => true, jump: [number, number] | null = null, ls = lines): Array<[string, number]> => {
+      let turn = planTurnAt(ls, from), t = from
+      const out: Array<[string, number]> = []
+      for (let s = 0; s < secs; s += 0.1) {
+        t += 0.1 * speed
+        if (jump && t >= jump[0] && t < jump[1]) t = jump[1]
+        turn = planTurnStep(ls, turn, t, 0.1, free(t))
+        const up = free(t) ? planLineUp(ls, turn, t) : null
+        if (up) { if (out[out.length - 1]?.[0] === up.side) out[out.length - 1]![1] += 0.1; else out.push([up.side, 0.1]) }
+      }
+      return out.map(([a, b]) => [a, Math.round(b)])
+    }
+    it('is told once the picture is there, one bench at a time, and never when they are back to their own game', () => {
+      expect(lines.map((l) => l.plan)).toEqual(['protect', 'pushTie'])
+      expect(planLineUp(lines, planTurnAt(lines, at), at + PLAN_LINE.waitS - 0.1)).toBeNull()
+      expect(watch(at - 5, 40)).toEqual([['home', 6], ['away', 6]])
+    })
+    it('stands as long at double speed', () => {
+      expect(watch(at - 5, 40, 2)).toEqual([['home', 6], ['away', 6]])
+    })
+    it('comes after the goal replay when that took its turn', () => {
+      // (as in a real game: the replay 9 s after the goal, and play is picked up 18 s after it)
+      expect(watch(at - 5, 40, 1, (t) => t < at + 9 || t > at + 18, [at + 10, at + 18])).toEqual([['home', 6], ['away', 6]])
+      // (cut off before he could read it: from the start again)
+      expect(watch(at - 5, 40, 1, (t) => t < at + 4 || t > at + 18, [at + 5, at + 18])).toEqual([['home', 7], ['away', 6]])
+    })
+    it('starts over from where he jumps to', () => {
+      expect(watch(at + 100, 20)).toEqual([])
+      expect(watch(at + 5, 20)[0]![0]).toBe('home')
+    })
+    it('goes as soon as it is no longer true', () => {
+      const tied = planLines(stream([plan(0, 'home', 'protect'), plan(6, 'home', 'own')]))
+      expect(watch(at - 5, 30, 1, () => true, null, tied)).toEqual([['home', 3]])
+    })
   })
 })

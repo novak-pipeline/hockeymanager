@@ -239,27 +239,57 @@ export function chancesBetween(flow: GameFlow, from: number, to: number): BigCha
 
 /** The coach plays the score (engine EASE_OFF): the line under the bar, in the order the picture reaches it. */
 export interface PlanLine {
+  /** Not before this (play time: the whistle it was decided at, and `waitS`). */
   from: number
-  to: number
+  /** No longer true from here on: that bench has another plan, or it is old news. */
+  until: number
   side: LiveSide
   plan: 'protect' | 'easeOff' | 'pushTie' | 'push'
 }
-/** Each line waits for the picture (`waitS` after the whistle it was decided at), stays `showS`, and two at one whistle take turns. */
-export const PLAN_LINE = { waitS: 3, showS: 6 } as const
+/**
+ * Each line waits for the picture (`waitS` after the whistle), then stands for `showS` seconds of the viewer's own time in which it can be seen,
+ * whatever the speed; two at one whistle take turns, and one a goal replay cuts off or keeps waiting comes after it (`readS` seen = it was read).
+ */
+export const PLAN_LINE = { waitS: 3, showS: 6, readS: 2, staleS: 60 } as const
 
 export function planLines(stream: GameStream): PlanLine[] {
   const bases = streamPeriodBases(stream)
   const out: PlanLine[] = []
   for (const e of stream) {
-    if (e.type !== 'tacticChange' || e.what !== 'score' || !e.side || !e.plan || e.plan === 'own') continue
-    const from = Math.max(playAbsT(e, bases) + PLAN_LINE.waitS, out[out.length - 1]?.to ?? 0)
-    out.push({ from, to: from + PLAN_LINE.showS, side: e.side, plan: e.plan })
+    if (e.type !== 'tacticChange' || e.what !== 'score' || !e.side || !e.plan) continue
+    const at = playAbsT(e, bases)
+    for (const l of out) if (l.side === e.side) l.until = Math.min(l.until, at)
+    if (e.plan !== 'own') out.push({ from: at + PLAN_LINE.waitS, until: at + PLAN_LINE.waitS + PLAN_LINE.staleS, side: e.side, plan: e.plan })
   }
   return out
 }
 
-export function planLineAt(lines: readonly PlanLine[], absT: number): PlanLine | null {
-  return lines.find((l) => absT >= l.from && absT < l.to) ?? null
+/** Where the viewer is in the lines: the one whose turn it is, and for how long he has seen it (s). */
+export interface PlanTurn { next: number; seen: number }
+
+/** He came here by a jump (back, ahead, or the game was opened here): what was said before this point is not said again. */
+export function planTurnAt(lines: readonly PlanLine[], absT: number): PlanTurn {
+  const next = lines.findIndex((l) => l.from + PLAN_LINE.showS > absT)
+  return { next: next < 0 ? lines.length : next, seen: 0 }
+}
+
+/** The picture is at `absT` and `dt` seconds of his time have gone by, with the box's place free or not (a replay, a card). */
+export function planTurnStep(lines: readonly PlanLine[], turn: PlanTurn, absT: number, dt: number, free: boolean): PlanTurn {
+  let { next, seen } = turn
+  const now = lines[next]
+  if (now && absT >= now.from) {
+    if (free) seen += dt
+    else if (seen >= PLAN_LINE.readS) { next++; seen = 0 }
+    else seen = 0
+    if (seen >= PLAN_LINE.showS) { next++; seen = 0 }
+  }
+  while (lines[next] && absT >= lines[next]!.until) { next++; seen = 0 }
+  return next === turn.next && seen === turn.seen ? turn : { next, seen }
+}
+
+export function planLineUp(lines: readonly PlanLine[], turn: PlanTurn, absT: number): PlanLine | null {
+  const l = lines[turn.next]
+  return l && absT >= l.from && absT < l.until ? l : null
 }
 
 /** The momentum box shows for this long once the game has swung (s), and a swing is this much of the bar inside `overS`. */

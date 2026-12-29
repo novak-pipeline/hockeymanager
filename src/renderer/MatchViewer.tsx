@@ -78,7 +78,7 @@ import { pairKey } from '@engine/shared/heat'
 import {
   bigGoals, goalFromEnd, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
-import { buildGameFlow, chancesBetween, momentumAt, momentumNews, planLineAt, planLines, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
+import { buildGameFlow, chancesBetween, momentumAt, momentumNews, planLines, planLineUp, planTurnAt, planTurnStep, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
 import { sweaterOf } from './components/FaceClubs'
 import { portraitCanvas } from './components/JerseyPortrait'
@@ -364,6 +364,8 @@ export function MatchViewer(props: {
   const gameDurationRef    = useRef<number>(0)
   const lastAbsTRef        = useRef<number>(-1)
   /** W3 S9: a cut (seekFraction) is in progress - its synchronous render must not start another. */
+  /** How often he has jumped (bar, skip, clip): the coaches' lines start over from there. */
+  const seeksRef = useRef(0)
   const seekingRef         = useRef<boolean>(false)
   const cuttingRef         = useRef<boolean>(false)
   const viewRef            = useRef<MatchView | null>(null)
@@ -1992,6 +1994,7 @@ export function MatchViewer(props: {
   }
 
   function handleSeek(fraction: number): void {
+    seeksRef.current++
     seekingRef.current = true
     try {
       rendererRef.current?.seekFraction(fraction)
@@ -2188,8 +2191,18 @@ export function MatchViewer(props: {
   )
   // (not between highlights: the line would tell the score of play he has not seen)
   const scorePlans = useMemo(() => planLines(game.stream), [game])
-  const flowPlan = liveBucket < 0 || playbackMode !== 'full' ? null : planLineAt(scorePlans, liveAbsT)
   const milestoneUp = liveOverlays.some((c) => c.data.kind === 'milestone')
+  const flowFree = storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640
+  const planSeen = useRef({ turn: { next: 0, seen: 0 }, seeks: -1, game: null as unknown, ms: 0 })
+  const [planTurn, setPlanTurn] = useState(planSeen.current.turn)
+  useEffect(() => {
+    const p = planSeen.current, now = performance.now(), dt = Math.min(0.5, (now - p.ms) / 1000) // (while it is paused nothing comes here)
+    if (p.seeks !== seeksRef.current || p.game !== game) Object.assign(p, { turn: planTurnAt(scorePlans, liveAbsT), seeks: seeksRef.current, game })
+    else p.turn = planTurnStep(scorePlans, p.turn, liveAbsT, dt, flowFree && !flowFlash)
+    p.ms = now
+    setPlanTurn((t) => (t.next === p.turn.next ? t : p.turn))
+  }, [game, scorePlans, liveAbsT, flowFree, flowFlash])
+  const flowPlan = liveBucket < 0 || playbackMode !== 'full' ? null : planLineUp(scorePlans, planTurn, liveAbsT)
 
   // The final horn → the postgame screen (F-5), once any goal replay is done.
   const ended = !!view?.ended
@@ -2355,7 +2368,7 @@ export function MatchViewer(props: {
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
-              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (flowUp || flowPlan) && (
+              {flowFree && (flowUp || flowPlan) && (
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} plan={flowPlan} />
               )}
