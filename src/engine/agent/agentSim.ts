@@ -1340,6 +1340,11 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       deploySide(s, d.announce, d.onTheFly)
     }
   }
+  /** One of the men out there has a penalty to serve (or is off for the night). */
+  const boxedOut = (s: Side): boolean => {
+    const t = s.sim
+    return t.unit.skaters.some((r) => t.penalties.some((p) => p.playerId === r.player.id) || t.sidelined.some((p) => p.playerId === r.player.id))
+  }
   const deploySide = (s: Side, announce: boolean, onTheFly = false): void => {
     if (heldOn(s)) {
       const prev = deferredDeploy.get(s)
@@ -1355,7 +1360,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const inherit = old.map((b) => ({ x: b.x / HALF_X, y: b.y / HALF_Y }))
     const [curKind, curCount] = s.sim.deployKey.split(':')
     const unit0 = s.sim.unit
-    if (unit0 && d.kind === curKind && d.count === Number(curCount) + 1 && s.sim.pulled) {
+    if (unit0 && d.kind === curKind && d.count === Number(curCount) + 1 && s.sim.pulled && !boxedOut(s)) {
       // The extra attacker joins the five already out there (nobody else changes).
       const boxed = new Set([...s.sim.penalties, ...s.sim.sidelined].map((p) => p.playerId))
       const onIce = unit0.skaters.map((r) => r.player.id)
@@ -1447,7 +1452,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const syncStrength = (): void => {
     for (const s of sides) {
       const d = desiredFor(s.sim, oppOf(s).sim)
-      if (`${d.kind}:${d.count}` !== s.sim.deployKey) {
+      // (the same number of men can still be the wrong men: a third penalty at three against five, or one in three-on-three overtime, takes
+      // nobody off by count, and the man just called stayed out for the draw - 29 December)
+      if (`${d.kind}:${d.count}` !== s.sim.deployKey || ((pending || deadAt !== null) && boxedOut(s))) {
         if (!pending && !celebration && deadAt === null) {
           // Live play: the new strength comes through the door (VT8).
           if (!changing.has(s)) liveShape(s, d)
