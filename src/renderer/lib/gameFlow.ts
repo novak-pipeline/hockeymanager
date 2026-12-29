@@ -237,6 +237,31 @@ export function chancesBetween(flow: GameFlow, from: number, to: number): BigCha
   return flow.chances.filter((c) => c.absT > from && c.absT <= to)
 }
 
+/** The coach plays the score (engine EASE_OFF): the line under the bar, in the order the picture reaches it. */
+export interface PlanLine {
+  from: number
+  to: number
+  side: LiveSide
+  plan: 'protect' | 'easeOff' | 'pushTie' | 'push'
+}
+/** Each line waits for the picture (`waitS` after the whistle it was decided at), stays `showS`, and two at one whistle take turns. */
+export const PLAN_LINE = { waitS: 3, showS: 6 } as const
+
+export function planLines(stream: GameStream): PlanLine[] {
+  const bases = streamPeriodBases(stream)
+  const out: PlanLine[] = []
+  for (const e of stream) {
+    if (e.type !== 'tacticChange' || e.what !== 'score' || !e.side || !e.plan || e.plan === 'own') continue
+    const from = Math.max(playAbsT(e, bases) + PLAN_LINE.waitS, out[out.length - 1]?.to ?? 0)
+    out.push({ from, to: from + PLAN_LINE.showS, side: e.side, plan: e.plan })
+  }
+  return out
+}
+
+export function planLineAt(lines: readonly PlanLine[], absT: number): PlanLine | null {
+  return lines.find((l) => absT >= l.from && absT < l.to) ?? null
+}
+
 /** The momentum box shows for this long once the game has swung (s), and a swing is this much of the bar inside `overS`. */
 export const FLOW_NEWS = { showS: 8, overS: 20, swing: 0.7 } as const
 

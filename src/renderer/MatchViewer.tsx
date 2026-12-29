@@ -78,7 +78,7 @@ import { pairKey } from '@engine/shared/heat'
 import {
   bigGoals, goalFromEnd, goalReplayPackage, periodReel, replaySpeedAt, stoppageReplays, type ReplayClip, type ReplayKind, type StoppageReplay,
 } from '../render2d/broadcast/replayPackage'
-import { buildGameFlow, chancesBetween, momentumAt, momentumNews, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
+import { buildGameFlow, chancesBetween, momentumAt, momentumNews, planLineAt, planLines, shotsUpTo, type BigChance, type GameFlow } from './lib/gameFlow'
 import { clubLogoUrl } from './components/Crest'
 import { sweaterOf } from './components/FaceClubs'
 import { portraitCanvas } from './components/JerseyPortrait'
@@ -2186,6 +2186,9 @@ export function MatchViewer(props: {
     () => (liveBucket < 0 ? null : chancesBetween(flow, liveBucket - 4, liveBucket)[0] ?? null),
     [flow, liveBucket],
   )
+  // (not between highlights: the line would tell the score of play he has not seen)
+  const scorePlans = useMemo(() => planLines(game.stream), [game])
+  const flowPlan = liveBucket < 0 || playbackMode !== 'full' ? null : planLineAt(scorePlans, liveAbsT)
   const milestoneUp = liveOverlays.some((c) => c.data.kind === 'milestone')
 
   // The final horn → the postgame screen (F-5), once any goal replay is done.
@@ -2352,9 +2355,9 @@ export function MatchViewer(props: {
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
-              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && flowUp && (
+              {storyOn && phase === 'playing' && !ffClock && !replayActive && !milestoneUp && hostSize.w >= 640 && (flowUp || flowPlan) && (
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
-                  flash={playbackMode === 'full' ? flowFlash : null} />
+                  flash={playbackMode === 'full' ? flowFlash : null} plan={flowPlan} />
               )}
               {storyOn && showBroadcast && phase === 'playing' && storyLT && !ffClock && (
                 <div className="st-in" key={storyLT.id}><StoryLowerThird ctx={bctx} beat={storyLT} /></div>

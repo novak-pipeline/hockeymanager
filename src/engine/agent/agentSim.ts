@@ -45,14 +45,15 @@ import type {
   InjuryEvent,
   StoppageDetail,
   Team,
-  XY
+  XY,
+  ScorePlan
 } from '@domain'
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import { approachSeconds, fightSpot, fighterCmds, fighterOf, planFight, ringCmd, type FightPlan } from './fight'
 import type { GameOutcome } from '@engine/shared/outcome'
 // (W3 S5: the score effect is the carrier's tilt now - carrierTilt.ts; scoreEffectMult stays the quick sim's)
 import { benchTilt } from '@engine/shared/scoreEffects'
-import { EASE_OFF, easeOff, planAt, S5_DEV } from './carrierTilt'
+import { EASE_OFF, easeOff, planAt, S5_DEV, scorePlan } from './carrierTilt'
 import { FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { fragilityWeight } from '@engine/shared/inGameInjury'
 import { INJURY_PLAY, hurtCmds, hurts, type Hurt } from './injury'
@@ -700,6 +701,8 @@ export interface AgentGame {
   playBase: number
   /** Stop points so far (whistles and goals), the index of the next. */
   stops: number
+  /** What each bench was last told to do about the score (EASE_OFF; absent = his own plan). */
+  scorePlans?: Map<TeamSim, ScorePlan>
   /** The bench's changes (src/engine/shared/matchChanges.ts), applied at their stop points. */
   changes?: readonly MatchChange[] | undefined
   /** Rivalry heat, live (shared/heat.ts): fed every event this engine emits, read by the hits, the code and the scrums. */
@@ -966,10 +969,17 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const T = (): number => Math.round(clock * 100) / 100
   /** EASE_OFF: both coaches read the scoreboard at the whistle and set tonight's plan by it. */
   const gameShare = (): number => (period - 1 + clock / lengthSeconds) / 3
-  const playTheScore = (): void => {
+  const playTheScore = (at: StopPoint): void => {
     if (!EASE_OFF.on) return
     for (const s of [H, A]) {
-      const k = easeOff(s.sim.goals - oppOf(s).sim.goals, gameShare())
+      const lead = s.sim.goals - oppOf(s).sim.goals
+      const told = scorePlan(lead, gameShare())
+      const plans = (game.scorePlans ??= new Map())
+      if (told !== (plans.get(s.sim) ?? 'own')) {
+        plans.set(s.sim, told)
+        ev({ t: T(), period, type: 'tacticChange', team: s.sim.team.id, what: 'score', plan: told, side: s === H ? 'home' : 'away', at })
+      }
+      const k = easeOff(lead, gameShare())
       if (k === 0 && s.eased === 0) continue
       const own = s.sim.team.tactics
       const plan = planAt(own, playbookFor(systemTonight(s.sim.team, oppOf(s).sim.team.id as string), own), k)
@@ -1008,7 +1018,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         ev({ t: T(), period, type: 'tacticChange', team: sim.team.id, what: 'lines', at })
       }
     }
-    playTheScore()
+    playTheScore(at)
     return relined
   }
   /** A whistle (or a goal): the game's next stop point. */

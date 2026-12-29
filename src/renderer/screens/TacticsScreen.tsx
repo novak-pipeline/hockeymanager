@@ -824,6 +824,7 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
               </Fragment>
             ))}
           </div>
+          <div className="small" style={{ lineHeight: 1.5, marginTop: 'var(--sp-3)' }}>{t('tactics.scorePlan')}</div>
           <div className="muted" style={{ fontSize: 10, marginTop: 'var(--sp-3)' }}>
             Your coach owns the system — influence it in Front Office → Staff Meeting, or change coaches in Staff → Job Market.
           </div>

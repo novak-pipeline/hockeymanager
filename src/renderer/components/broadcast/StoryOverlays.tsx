@@ -12,7 +12,8 @@
 import type { CSSProperties } from 'react'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import type { LiveBeat } from '@engine/story/liveStory'
-import type { BigChance, FlowShot } from '../../lib/gameFlow'
+import type { BigChance, FlowShot, PlanLine } from '../../lib/gameFlow'
+import { t } from '../../i18n'
 import { FaceCutout, StoryCard, teamInk } from './BroadcastOverlays'
 import './story.css'
 
@@ -87,6 +88,8 @@ export function FlowStrip(props: {
   absT: number
   /** A big chance in the last few seconds (full mode flash). */
   flash: BigChance | null
+  /** What a coach has just told his bench about the score (full mode only). */
+  plan: PlanLine | null
 }): JSX.Element {
   const { ctx } = props
   const homeInk = ink(ctx.homeColors)
@@ -111,6 +114,9 @@ export function FlowStrip(props: {
       </div>
       <MiniRink shots={props.shots} absT={props.absT} homeInk={homeInk} awayInk={awayInk} />
       {props.flash && <div className="foot"><span className="flash">BIG CHANCE · {props.flash.label.toUpperCase()}</span></div>}
+      {!props.flash && props.plan && (
+        <div className="foot"><span style={{ color: props.plan.side === 'home' ? homeInk : awayInk }}>{t(`flow.plan.${props.plan.plan}`, { club: props.plan.side === 'home' ? ctx.homeAbbr : ctx.awayAbbr })}</span></div>
+      )}
     </div>
   )
 }

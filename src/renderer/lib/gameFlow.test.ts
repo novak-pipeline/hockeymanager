@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent, GameStream } from '@domain'
-import { buildGameFlow, chancesBetween, momentumAt, shotsUpTo, MOMENTUM_HALF_LIFE_S } from './gameFlow'
+import { PLAN_LINE, planLineAt, planLines, buildGameFlow, chancesBetween, momentumAt, shotsUpTo, MOMENTUM_HALF_LIFE_S } from './gameFlow'
 
 const ev = (e: Record<string, unknown>): GameEvent => e as unknown as GameEvent
 const isHome = (id: string): boolean => id.startsWith('h')
@@ -57,5 +57,17 @@ describe('game flow', () => {
     expect(f.chances.map((c) => c.label)).toEqual(['Grade-A chance', 'Breakaway', 'Off the post'])
     expect(f.chances.find((c) => c.playerId === 'h2')).toBeUndefined()
     expect(chancesBetween(f, 100, 400).map((c) => c.playerId)).toEqual(['a1', 'a2'])
+  })
+
+  it('a coach playing the score is told after the picture is there, one bench at a time', () => {
+    const plan = (t: number, side: string, p: string): GameEvent => ev({ type: 'tacticChange', what: 'score', period: 3, t, side, plan: p, team: side })
+    const s = stream([plan(0, 'home', 'protect'), plan(0, 'away', 'pushTie'), plan(300, 'home', 'own'), plan(300, 'away', 'own')])
+    const lines = planLines(s)
+    expect(lines.map((l) => l.plan)).toEqual(['protect', 'pushTie'])
+    const at = 2400
+    expect(planLineAt(lines, at)).toBeNull()
+    expect(planLineAt(lines, at + PLAN_LINE.waitS)?.side).toBe('home')
+    expect(planLineAt(lines, at + PLAN_LINE.waitS + PLAN_LINE.showS)?.side).toBe('away')
+    expect(planLineAt(lines, at + PLAN_LINE.waitS + 2 * PLAN_LINE.showS)).toBeNull()
   })
 })

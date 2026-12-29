@@ -403,10 +403,15 @@ export type StoppageEvent = GameEventBase & {
  * in the game (every whistle and goal counts, from 0; intermissions are
  * `kind: 'period'`). Emitted when the change takes effect.
  */
+export type ScorePlan = 'protect' | 'easeOff' | 'pushTie' | 'push' | 'own'
 export type TacticChangeEvent = GameEventBase & {
   type: 'tacticChange'
   team: TeamRef
-  what: 'tactics' | 'lines' | 'goalie' | 'timeout'
+  what: 'tactics' | 'lines' | 'goalie' | 'timeout' | 'score'
+  /** Additive (2026-12-29), what = 'score': the coach plays the score (agent engine EASE_OFF); 'own' = back to his own plan. */
+  plan?: ScorePlan
+  /** Additive, with `plan`: which bench. */
+  side?: 'home' | 'away'
   /** The tactics fields changed (what = 'tactics'). */
   fields?: string[]
   at: { kind: 'stop'; index: number } | { kind: 'period'; period: number }

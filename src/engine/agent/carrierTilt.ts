@@ -22,7 +22,7 @@
  * and the import is gone (the quick sim keeps its own).
  */
 import type { Playbook } from '@engine/league/coachProfile'
-import type { TeamTactics } from '@domain/tactics'
+import type { ScorePlan, TeamTactics } from '@domain'
 
 export interface CarrierTilt {
   shoot: number
@@ -118,6 +118,14 @@ export function easeOff(lead: number, progress: number): number {
   const byTime = progress < 2 / 3 ? EASE_OFF.early : Math.min(1, EASE_OFF.early + ((1 - EASE_OFF.early) * (progress - 2 / 3)) / EASE_OFF.rampP)
   if (lead > 0) return byLead * byTime
   return n >= 3 ? 0 : -byLead * byTime * EASE_OFF.chase
+}
+
+/** What a viewer is told about it: a lead of one or two only counts from the third, three or more always. */
+export function scorePlan(lead: number, progress: number): ScorePlan {
+  if (!EASE_OFF.on || progress > 1) return 'own'
+  if (lead >= 3) return 'easeOff'
+  if (progress < 2 / 3) return 'own'
+  return lead > 0 ? 'protect' : lead === -1 ? 'pushTie' : lead === -2 ? 'push' : 'own'
 }
 
 /** The plan at that slide: the coach's own when it is 0. */
