@@ -47,7 +47,7 @@ import {
 import { sideInks } from './components/matchday/MatchDayPanels'
 import { EventCursor } from '../render2d/eventCursor'
 import type { GoalEvent, StoppageReason } from '@domain'
-import { playAbsT } from '@domain'
+import { nominalGoal, playAbsT } from '@domain'
 import { Icons } from './components/icons'
 import { Icon } from './components/primitives'
 import { SimContext } from './hooks/useSim'
@@ -289,7 +289,7 @@ function findGoalEventAt(
   let best: GoalEvent | null = null
   let bestDiff = Infinity
   for (const { absT, ev } of cursor.all) {
-    if (ev.type !== 'goal') continue
+    if (ev.type !== 'goal' || nominalGoal(ev)) continue
     const diff = Math.abs(absT - targetAbsT)
     if (diff <= tolerance && diff < bestDiff) {
       bestDiff = diff

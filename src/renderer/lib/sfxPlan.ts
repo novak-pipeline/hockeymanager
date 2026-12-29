@@ -71,6 +71,8 @@ export const EVENT_SFX: Record<GameEventType, readonly SfxKey[]> = {
   frame: ['skate_stride', 'skate_stop', 'skate_cross'],
   // a coach's decision at a stop point makes no sound on the ice
   tacticChange: [],
+  shootoutStart: [],
+  shootoutEnd: [],
 }
 
 export type SfxBus = 'fx' | 'crowd'
@@ -149,6 +151,7 @@ export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
     const t = at(ev)
     switch (ev.type) {
       case 'frame': {
+        if (ev.shootout) break
         puckT.push(t)
         puckX.push(ev.puck.x)
         if (ev.puckCarrier) held = { home: home(ev.puckCarrier), t }

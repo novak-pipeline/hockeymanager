@@ -14,6 +14,7 @@
  * last five minutes of a one-goal game. The day's posts and the weekly Top 5
  * both rank by it. Pure: same game in, same moments out.
  */
+import { nominalGoal } from '@domain'
 import type { GameEvent, GameStream, GoalStrength } from '@domain'
 
 export type MomentKind =
@@ -170,7 +171,7 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
       }
       continue
     }
-    if (e.type === 'goal') {
+    if (e.type === 'goal' && !nominalGoal(e)) {
       const sc = e.scorer as string
       const homeSide = c.isHomePlayer(sc)
       const before = { ...score }

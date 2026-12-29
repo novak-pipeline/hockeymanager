@@ -4,6 +4,7 @@
  * Pure, node-testable. Walks a GameStream and produces HighlightSegment windows
  * around key events. Overlapping segments are merged. Sorted ascending by start.
  */
+import { nominalGoal } from '@domain'
 import type { GameStream } from '@domain'
 import { playAbsT } from '@domain'
 
@@ -30,6 +31,7 @@ export type HighlightMode = 'key' | 'comprehensive' | 'extended'
 export function buildHighlights(stream: GameStream): HighlightSegment[] {
   const raw: HighlightSegment[] = []
   const hats = thirdGoals(stream)
+  const firstTry = stream.find(e => e.type === 'shootoutStart')
   // Track last shot time for rebound detection (within 3s)
   const lastShotAbsT: Map<string, number> = new Map()
 
@@ -38,7 +40,7 @@ export function buildHighlights(stream: GameStream): HighlightSegment[] {
 
     switch (ev.type) {
       case 'goal':
-        raw.push({ startAbsT: Math.max(0, at - 10), endAbsT: at + (hats.has(ev) ? HATS_SHOWN_S : 6), kind: 'goal', importance: 3 })
+        raw.push({ startAbsT: firstTry && nominalGoal(ev) ? playAbsT(firstTry) : Math.max(0, at - 10), endAbsT: at + (hats.has(ev) ? HATS_SHOWN_S : 6), kind: 'goal', importance: 3 })
         break
 
       case 'shot': {
@@ -136,7 +138,7 @@ export function thirdGoals(stream: GameStream): Set<GameStream[number]> {
   const n = new Map<string, number>()
   const out = new Set<GameStream[number]>()
   for (const e of stream) {
-    if (e.type !== 'goal') continue
+    if (e.type !== 'goal' || nominalGoal(e)) continue
     const k = e.tonight ?? (n.get(e.scorer as string) ?? 0) + 1
     n.set(e.scorer as string, k)
     if (k === 3) out.add(e)
@@ -166,6 +168,7 @@ export const BIG_HIT_FORCE = 0.7
 export function buildComprehensive(stream: GameStream): HighlightSegment[] {
   const raw: HighlightSegment[] = []
   const hats = thirdGoals(stream)
+  const firstTry = stream.find(e => e.type === 'shootoutStart')
   let lastShot: { at: number; danger: number } | null = null
   let ppStart: number | null = null
   for (const ev of stream) {
@@ -187,7 +190,7 @@ export function buildComprehensive(stream: GameStream): HighlightSegment[] {
       case 'goal': {
         // A power-play goal shows the man-advantage build-up (up to 25 s of it).
         const lead = ev.strength === 'pp' && ppStart !== null ? Math.min(25, Math.max(10, at - ppStart)) : 10
-        raw.push({ startAbsT: Math.max(0, at - lead), endAbsT: at + (hats.has(ev) ? HATS_SHOWN_S : 6), kind: 'goal', importance: 3 })
+        raw.push({ startAbsT: firstTry && nominalGoal(ev) ? playAbsT(firstTry) : Math.max(0, at - lead), endAbsT: at + (hats.has(ev) ? HATS_SHOWN_S : 6), kind: 'goal', importance: 3 })
         if (ev.strength === 'pp') ppStart = null
         break
       }

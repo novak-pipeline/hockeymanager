@@ -70,6 +70,8 @@ export interface TeamColors {
 }
 
 export interface Team {
+  /** Preferred dressed shooters, followed by coach picks. */
+  shootoutOrder?: PlayerId[]
   id: TeamId
   name: string
   abbreviation: string

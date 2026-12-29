@@ -30,7 +30,7 @@ import type { GameEvent, GameStream, PlayerId } from '@domain'
 import { boxSchedule, boxPose, crossing, toBox, type Stay } from './penaltyBox'
 import { callerCost } from './signalMotion'
 import { gesture, officialCalls, signal, signalDuration, type Call } from './officialSignals'
-import { playAbsT } from '@domain'
+import { nominalGoal, playAbsT } from '@domain'
 import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
 import { eased, tapsFor, winner, WINNER, type Tap } from './goalie/after'
 import type { Shape } from './goalie/shapes'
@@ -5779,7 +5779,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       this.benchPens = boxSchedule(stream, side)
       this.crowdMoods = new CrowdMoods(stream, side)
       this.benchGoals = stream.flatMap((e) => {
-        if (e.type !== 'goal') return []
+        if (e.type !== 'goal' || nominalGoal(e)) return []
         const sd = side.get(e.scorer as string)
         return sd ? [{ ...(e.assists[0] ? { passer: e.assists[0] as string } : {}), period: e.period, clock: e.t, t: playAbsT(e), side: sd, scorer: e.scorer as string }] : []
       })

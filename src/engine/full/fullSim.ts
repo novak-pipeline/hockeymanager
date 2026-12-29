@@ -2540,7 +2540,7 @@ function simPeriod(
   return { ended: endedSuddenDeath }
 }
 
-export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS): void {
+export function legacyWinner(ctx: Ctx, home: TeamSim, away: TeamSim): TeamSim {
   const rng = ctx.rng
   // Each team's snipers, best first; a round sends the next one down the list and
   // wraps around once everyone's shot (NHL rules).
@@ -2564,7 +2564,13 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number,
     if (attempt(homeShooters, round, away)) h++
     if (attempt(awayShooters, round, home)) a++
   }
-  const winner = h > a ? home : away
+  return h > a ? home : away
+}
+
+type ResolveShootout = (ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at: number) => TeamSim
+
+export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS, decide: ResolveShootout = legacyWinner): void {
+  const winner = decide(ctx, home, away, period, at)
   winner.goals++
   // A shootout adds one to the team's final score but is NOT a player goal (NHL
   // rules). Emit a nominal goal event so the scoreboard/timeline show the win,
@@ -2669,7 +2675,8 @@ export function runGame(
   away: Team,
   resolve: (id: PlayerId) => Player,
   opts: FullSimOptions,
-  makePeriodSim: (ctx: Ctx) => PeriodSim
+  makePeriodSim: (ctx: Ctx) => PeriodSim,
+  decide?: ResolveShootout
 ): GameOutcome {
   const rules = opts.rules ?? 'regularSeason'
   const rng = new Rng(opts.seed)
@@ -2725,7 +2732,7 @@ export function runGame(
   let finalPeriod = REGULATION_PERIODS
   if (homeSim.goals === awaySim.goals) {
     const overtime = opts.overtime ?? overtimeFormat(rules)
-    if (!overtime.shootout) {
+    if (rules === 'playoff' || !overtime.shootout) {
       // Full 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
       let period = REGULATION_PERIODS + 1
@@ -2765,7 +2772,7 @@ export function runGame(
       if (ot.ended) {
         decidedBy = 'overtime'
       } else {
-        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds)
+        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds, decide)
         decidedBy = 'shootout'
       }
     }
