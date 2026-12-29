@@ -62,6 +62,18 @@ let packed: HeadSource | null = null
 /** The app's way to the head pack (renderer/lib/heads.ts), for keys like `dhm-0423@28`. */
 export function setHeadSource(from: HeadSource | null): void { packed = from }
 
+/** One after the other, a picture apart: forty heads that come in one bunch cost a slow processor 40 ms in the picture they land in. */
+const inLine = (): (() => Promise<void>) => {
+  let last = Promise.resolve()
+  return () => (last = last.then(() => new Promise<void>((go) => {
+    if (typeof requestAnimationFrame !== 'function') return go()
+    // (a hidden window draws no pictures)
+    const late = setTimeout(go, 50)
+    requestAnimationFrame(() => { clearTimeout(late); go() })
+  })))
+}
+const toRead = inLine(), toWear = inLine()
+
 const loaded = new Map<string, Promise<ManFace | null>>()
 /** Two line-ups and their benches; beyond that the face not asked for the longest is let go, or a long career would fill the card. */
 export const FACES_KEPT = 64
@@ -73,12 +85,13 @@ export function loadManFace(base: string): Promise<ManFace | null> {
   if (p) { loaded.delete(base); loaded.set(base, p); return p }
   loaded.set(base, (p = (async () => {
     try {
+      await toRead()
       const files = await (/^dhm-/.test(base) ? packed : loose)?.(base)
       if (!files) return null
-      const info = files.info, shape = shapeTexture(files.shape)
       // (his skin's colours stand under a picture that is see-through at its rim: they may not be multiplied by it)
       const image = await createImageBitmap(files.picture, { premultiplyAlpha: 'none', imageOrientation: 'none', colorSpaceConversion: 'none' })
-      const picture = new THREE.Texture(image)
+      await toWear()
+      const info = files.info, shape = shapeTexture(files.shape), picture = new THREE.Texture(image)
       picture.colorSpace = THREE.SRGBColorSpace
       picture.flipY = false
       picture.anisotropy = 8
