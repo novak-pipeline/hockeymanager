@@ -22,6 +22,9 @@ export const CUTS: Record<HairKind, Cut> = {
   long: { top: 0.034, side: 0.022, lie: [0.16, 0.32], curl: 0.15, dense: 1.06 },
 }
 
+/** Where the hair ends on the back of his neck (ft, rest pose): a clipped neck is bare to the ears' lower edge. */
+const NAPE_LINE: Record<HairKind, number> = { shaved: 5.62, buzz: 5.62, short: 5.6, curly: 5.58, medium: 5.55, long: 5.46 }
+
 /** The hairline over his brow: its height (ft, rest pose) at these places across it, his right to his left. */
 export const LINE_X = [-0.2, -0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2] as const
 export const PLAIN_LINE: readonly number[] = LINE_X.map((x) => 6.035 - 0.05 * THREE.MathUtils.smoothstep(Math.abs(x), 0.08, 0.2))
@@ -82,7 +85,7 @@ export function hairBelow(g: THREE.BufferGeometry, top: number): THREE.BufferGeo
   return out
 }
 
-export interface HairUniforms { uHair: { value: THREE.Color }; /** The hair over his ears, and how much of it (w): grey comes there first. */ uSide: { value: THREE.Vector4 }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: THREE.Vector4 }; uTop: { value: number }; uCrown: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null }; /** 0..1: grey, from the temples and the chin up. */ uGrey: { value: number }; /** 0..1 of cup/heads.ts smiling(): his beard goes with his mouth. */ uSmile: { value: number } }
+export interface HairUniforms { uHair: { value: THREE.Color }; /** The hair over his ears, and how much of it (w): grey comes there first. */ uSide: { value: THREE.Vector4 }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: THREE.Vector4 }; uTop: { value: number }; uCrown: { value: number }; /** How bare the top of his head is; the ring round it stays. */ uBald: { value: number }; /** Where it ends on his neck. */ uNape: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null }; /** 0..1: grey, from the temples and the chin up. */ uGrey: { value: number }; /** 0..1 of cup/heads.ts smiling(): his beard goes with his mouth. */ uSmile: { value: number } }
 
 /** The words of a mod's looks.json as colours (sRGB). */
 export const HAIR_HEX: Record<HairColour, number> = { black: 0x17110d, 'dark brown': 0x2a1a10, brown: 0x4a311c, 'light brown': 0x704d31, blond: 0xab8357, red: 0x70422a, grey: 0x86827b }
@@ -127,6 +130,8 @@ export function cutHair(u: HairUniforms, kind: HairKind, scale = 1): void {
   u.uCut.value.set(c.top * scale, c.side * scale, c.lie[0] * scale, c.lie[1] * scale)
   u.uCurl.value.set(c.curl, c.dense)
   u.uSide.value.w = 0
+  u.uBald.value = 0
+  u.uNape.value = NAPE_LINE[kind]
 }
 
 /** The hair of a man with a face of his own: as his portrait has it. */
@@ -135,7 +140,10 @@ export function hairLike(u: HairUniforms, face: ManFace, from: number): void {
   u.uBent.value = 1; u.uBentFrom.value = from; u.tBend.value = face.shape; u.uBeard.value.set(0, 0, 0, 1)
   if (!h) return
   u.uHair.value.setRGB(...h.colour)
-  cutHair(u, h.kind ?? (h.long < 0.1 ? 'shaved' : h.long < 0.3 ? 'buzz' : h.long < 1 ? 'short' : 'medium'))
+  const kind = h.kind ?? (h.long < 0.1 ? 'shaved' : h.long < 0.3 ? 'buzz' : h.long < 1 ? 'short' : 'medium')
+  // (a crew cut is a short cut with half of it gone)
+  cutHair(u, kind, kind === 'short' && h.long < 0.5 ? 0.55 : 1)
+  u.uBald.value = h.bald ?? 0
   if (h.side) u.uSide.value.set(...h.side, 1)
   u.uLine.value = h.line?.length === LINE_X.length ? h.line.map((y) => Math.min(y, HIGHEST)) : [...PLAIN_LINE]
 }
@@ -143,7 +151,7 @@ export function hairLike(u: HairUniforms, face: ManFace, from: number): void {
 export function hairCloth(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })
   // (the layers are drawn from the skull out, so each may lie half clear over the one below: soft ends, soft edges)
-  const u: HairUniforms = { uHair: { value: new THREE.Color() }, uSide: { value: new THREE.Vector4() }, uCut: { value: new THREE.Vector4() }, uCurl: { value: new THREE.Vector2(0, 1) }, uLine: { value: [...PLAIN_LINE] }, uBeard: { value: new THREE.Vector4(0.6, 0.6, 0.6, 1) }, uTop: { value: 9 }, uCrown: { value: 1 }, uBent: { value: 0 }, uBentFrom: { value: 0 }, tBend: { value: null }, uGrey: { value: 0 }, uSmile: { value: 0 } }
+  const u: HairUniforms = { uHair: { value: new THREE.Color() }, uSide: { value: new THREE.Vector4() }, uCut: { value: new THREE.Vector4() }, uCurl: { value: new THREE.Vector2(0, 1) }, uLine: { value: [...PLAIN_LINE] }, uBeard: { value: new THREE.Vector4(0.6, 0.6, 0.6, 1) }, uTop: { value: 9 }, uCrown: { value: 1 }, uBald: { value: 0 }, uNape: { value: 5.6 }, uBent: { value: 0 }, uBentFrom: { value: 0 }, tBend: { value: null }, uGrey: { value: 0 }, uSmile: { value: 0 } }
   cutHair(u, 'short')
   Object.assign(m.userData, u)
   m.onBeforeCompile = (s) => {
@@ -171,7 +179,7 @@ vec3 bend(float corner) { int k = int(corner - uBentFrom + 0.5) * 2; return k < 
     }
   }`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform vec3 uHair; uniform vec4 uSide; uniform vec2 uCurl; uniform vec4 uCut; uniform float uLine[${LINE_X.length}]; uniform vec4 uBeard; uniform float uTop; uniform float uCrown; uniform float uGrey; varying vec3 vSkin; varying vec2 vShell; float gloss = 0.3;
+uniform vec3 uHair; uniform vec4 uSide; uniform vec2 uCurl; uniform vec4 uCut; uniform float uLine[${LINE_X.length}]; uniform vec4 uBeard; uniform float uTop; uniform float uCrown; uniform float uBald; uniform float uNape; uniform float uGrey; varying vec3 vSkin; varying vec2 vShell; float gloss = 0.3;
 float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float soft3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -182,13 +190,16 @@ float hairHere(vec3 p, out float room) {
   // the hairline: over the brow as his is, back at the temples as far as it has gone, down before the ear, round it, down to the neck
   float gone = clamp((browLine(sign(p.x) * 0.18) - 5.995) / 0.1, 0.0, 1.0) * 0.1;
   float line = browLine(p.x);
-  line = mix(line, 5.76, smoothstep(0.165 - gone, 0.03 - gone * 0.8, z)); line = mix(line, 5.86, smoothstep(0.0, -0.03, z)); line = mix(line, 5.49, smoothstep(-0.11, -0.17, z));
+  line = mix(line, 5.76, smoothstep(0.165 - gone, 0.03 - gone * 0.8, z)); line = mix(line, 5.86, smoothstep(0.0, -0.03, z)); line = mix(line, uNape, smoothstep(-0.11, -0.17, z));
   // (it thins out over a finger's breadth, half of it where his picture has the line: an edge is a wig)
   // (clipped short, his scalp shows through along the line)
   float clip_ = 1.0 - smoothstep(0.012, 0.03, uCut.x);
-  float k = smoothstep(line - mix(0.06, 0.035, clip_), line + mix(0.04, 0.12, clip_), p.y + 0.014 * (soft3(p * 45.0) - 0.5) + 0.016 * (soft3(p * vec3(230.0, 90.0, 120.0)) - 0.5));
+  float k = smoothstep(line - mix(0.06, 0.035, clip_), line + mix(0.04, 0.06, clip_), p.y + 0.014 * (soft3(p * 45.0) - 0.5) + 0.016 * (soft3(p * vec3(230.0, 90.0, 120.0)) - 0.5));
   float ear = length((vec3(a, p.y, z) - vec3(0.295, 5.735, -0.075)) * vec3(0.7, 1.0, 1.0));
   room = -0.12 + 1.12 * smoothstep(-0.035, 0.05, p.y - line + 0.03 * (soft3(p * 70.0) - 0.5)) * smoothstep(0.08, 0.15, ear);
+  // (bald: a ring from ear to ear round the back, thinning out upwards)
+  float ring = smoothstep(5.9, 5.99, p.y - 0.03 * smoothstep(-0.05, -0.3, z) + 0.03 * (soft3(p * 38.0) - 0.5));
+  k *= 1.0 - uBald * ring; room = mix(room, min(room, 0.45), uBald * smoothstep(5.8, 5.92, p.y));
   return k * smoothstep(0.07, 0.115, ear);
 }
 ${BEARD_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
@@ -226,6 +237,6 @@ ${BEARD_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
     if (beard) diffuseColor.rgb = mix(beardColour(hair_), vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
   }`).replace('#include <lights_fragment_begin>', '// (hair in layers would shine like one sheet of plastic)\nmaterial.specularColor *= gloss; material.specularF90 = 0.2;\n#include <lights_fragment_begin>')
   }
-  m.customProgramCacheKey = () => 'man-hair-v9'
+  m.customProgramCacheKey = () => 'man-hair-v10'
   return m
 }
