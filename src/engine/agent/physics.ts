@@ -117,6 +117,9 @@ export interface Body {
   down?: boolean
   /** Sprint left, seconds of all-out strides (SPRINT): spent going flat out, back while he cruises or glides. */
   tank: number
+  /** His stick last went for the puck and missed (sim time), and the side of him it reached to (+1 / -1 in y). */
+  jabAt?: number
+  jabSide?: number
 }
 
 export function makeBody(p: Player, x: number, y: number, faceX: number): Body {

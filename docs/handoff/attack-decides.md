@@ -521,3 +521,25 @@ Bounds unchanged, more games: `foulCost.test.ts` 24 for 6 (13 fouls were the who
 - First after this set: the power play (18% on a schedule, 23 to 26% with the systems of the kill test; why they differ is not known), and speed v trap (watched 55%
   wins, quick 46%: a trap should slow a rush team, so probably the watched game is wrong).
 - The defender on the carrier sits behind him: `STAY_ON.sideFt` is the next step.
+
+## Nobody in the box is on the ice (29 December)
+
+The engine changed the men at a whistle only when their NUMBER changed. A third penalty at three against five, and any penalty in three-on-three
+overtime, takes nobody off by count, so the man just called stayed out for the draw (seen on film: he won it). At a stoppage a side with a boxed man
+still out there now changes (agentSim `boxedOut`, `syncStrength`, `deploySide`). In the code since the first agent engine (27 September). `box.test.ts`
+plays the two known games and 40 more; 600 games by hand gave none. Open: a third minor still runs at once beside the other two (in the real rule it
+waits until the first is over).
+
+## Dekes go at a man who is open to one (29 December)
+
+Max: "for players trying to deke defenseman they should try to deke when defender is exposed". `deke.ts`: `openingOf` reads from the bodies alone how
+open a defender is and to which side (his stick just missed: `jab`; flat-footed; skating across; turned; on the wrong side; too close), `OPEN_DEKE` holds the
+rule, `moveOnMan` and `moveOnGoalie` (for anyone alone against a goalie, a shootout too) choose the move. The carrier notices with vision and offensive
+sense, a defender with positioning and sense is less open than he looks, a second man behind him cuts the wish, and he waits until the man is about half a
+second away. A set man is tried only by the best hands now and then. A beaten man loses his backward speed (`bite`); a lost move always catches
+the mates going the other way (`lostS`), whoever gets the steal. The power play's set-up stays out of it. Signals on the `deke` event: `open`, `exit`, `durS`.
+
+Before: about 72 dekes a game, 28% at an open man, 57% won there and 58% against a set one. Removing dekes on skaters altogether gave as many goals
+as the new rule (6.17 against 6.1 a game, old 5.44; 100 games): the old rule threw pucks away. Schedule, 240 games, old then new: goals a team 2.92, 3.06
+(+-0.08; target 3.01), power play 21.2%, 21.1%, five goals or more 2.1%, 0.8%. Best with run-and-gun against worst: wins 83%, 80%, five or more
+11.7%, 12.5%.

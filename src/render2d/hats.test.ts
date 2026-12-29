@@ -92,7 +92,10 @@ describe('a hat trick in a real game', () => {
   })
   it('the director has a shot of them, after the hug', () => {
     const d = new Director(stream)
-    const shots = d.shots.filter((s) => s.view.cam === 'hats')
+    const all = d.shots.filter((s) => s.view.cam === 'hats')
+    // (one for each man who scored three with a draw to come: a night can have two)
+    expect(all.length).toBeLessThanOrEqual(hatTricks(stream, () => true).length)
+    const shots = all.filter((s) => s.from > at && s.from < at + 12)
     expect(shots).toHaveLength(1)
     // (at home from the first wave on, by design; a visitor's handful after the hug)
     const his = homeIds.has(hatTricks(stream, () => true)[0]!.scorer)
