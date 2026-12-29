@@ -139,7 +139,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `hitch-trace.mjs` (46) —
 - `i18n-overflow.mjs` (294) i18n overflow checker — launch the REAL Electron app in a language (default: German, the longest), walk the front end and the main career screens,…
 - `import_ehm.py` (1528) DEV-ONLY EHM roster importer. · detect_clause_columns, clause_truthy, norm, match_nhl_club, match_ahl_club, route_club +36
-- `import_logos.py` (103) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
+- `import_logos.py` (114) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
 - `in-system-snap.mjs` (121) IN THE SYSTEM (work queue L): photograph the Roster screen's In the system tab, a late-season call-up, the farm tab's player types and the Roster…
 - `intl-live-snap.mjs` (122) Photograph a live international tournament in the built app: the World → International page (groups, bracket, next games with Watch), a tournament…
 - `intl-teams-snap.mjs` (94) Photograph the World → International tab: the international calendar, a named squad for an upcoming tournament, and the Teams view of a played one.
@@ -382,7 +382,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
 - `lurch.mjs` (85) How often a man's whole body lurches: his trunk's pitch and his hips' height (and how far they are ahead of his skates) against his own average over…
-- `main.ts` (655) —
+- `main.ts` (661) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
 - `man-faces.mjs` (117) Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py).
@@ -668,7 +668,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (720) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (63646) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (63671) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -1122,7 +1122,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `liveBoxScore.ts` (349) A box score that fills in as the game runs. · LiveSkaterLine, LiveGoalieLine, LiveTeamBox, LiveBoxScore, LiveBoxScoreBuilder
 - `playByPlay.ts` (225) Play-by-play feed — the gamesheet voice, not the broadcast voice. · PlayWeight, PlayByPlayEntry, periodLabel, buildPlayByPlay
 - `playbackDirector.ts` (290) playbackDirector.ts — Pure, node-testable speed-plan generator for the condensed broadcast watch experience. · PENALTY_STOPPAGE_SHOWN_S, GOAL_STOPPAGE_SHOWN_S, PRE_DROP_S, SKIP_SPEED, SpeedSegment, planFor +4
-- `rendererContract.ts` (107) — · RinkColors, TeamKitArt, PlayerLabel, PlayerLabels, MatchView, MatchRenderer
+- `rendererContract.ts` (109) — · RinkColors, TeamKitArt, PlayerLabel, PlayerLabels, MatchView, MatchRenderer
 - `rinkRenderer.ts` (458) PixiJS 2D rink renderer (build step #4 — "this proves it's fun"). · RinkRenderer
 - `shotSpotWords.ts` (60) Words for where a shot went on the net (WORK-QUEUE W, 2026-12-22): the agent engine names the spot of every shot on goal (`ShotSpot`, from the… · SPOT_LABEL, SAVE_LABEL, GOAL_SPOT_CALL, SAVE_HELD, SAVE_LOOSE
 - `timeline.ts` (662) Playback model for a watched game (build step #4, the renderer half). · absTime, periodBases, PosSnapshot, ClockLabel, MatchTimeline
@@ -1285,7 +1285,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (12030) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (12084) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1361,7 +1361,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cupNight.ts` (334) The night the Cup is won. · CupInput, cupStretches
 - `hand.ts` (147) An arm of the scenes after a game, from the shoulder to the bare palm: the palm on a place, looking a way, its fingers a way, and an elbow and a… · WRIST, HandFrame, handFrame, ArmGoal, ArmSolved, solveArm +1
 - `handshake.ts` (170) The end of a series: both clubs in two lines past each other at centre ice, gloves off, a hand for every man and now and then a word; the goalies… · HandshakeInput, LINE, Pair, pairOf, lineHead, progress +1
-- `heads.ts` (304) Heads after the last horn: the helmet off or a champions' cap on, hair, the beard of a long spring, a smile. · HeadLook, AS_HE_PLAYS, smiling, hairFor, hairOf, suitHair +1
+- `heads.ts` (309) Heads after the last horn: the helmet off or a champions' cap on, hair, the beard of a long spring, a smile. · HeadLook, AS_HE_PLAYS, smiling, hairFor, hairOf, dressHair +2
 - `man.ts` (134) A man of the scenes after a game (the handshake line, the Cup): his whole body as numbers, how one body turns into another, and the numbers on his… · V3, Spot, Arm, Body, ANKLE, mixBody +6
 - `onIce.ts` (109) The scenes after a game on the men the renderer draws: sticks and gloves gone from the first picture to the last, each man's body put on him after… · DrawnMan, AfterLook, showProps, OnIce
 - `part.ts` (63) One unbroken stretch of the scenes after a game, as the show's stage plays it (pregame/stage.ts): where every man is, said as paths, plus what this… · Side, Now, PropAt, Props, Act, Path +5
@@ -1424,7 +1424,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/renderer
 
 - `App.tsx` (1984) — · App
-- `MatchViewer.tsx` (2696) — · MatchViewer
+- `MatchViewer.tsx` (2697) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (36) —
 
@@ -1438,7 +1438,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ClubStatusBadge.tsx` (54) ClubStatusBadge — a player's earned standing at a club (Fan Favourite, Key Player, Club Icon, Club Legend). · CLUB_TIER_UI, ClubStatusBadge
 - `CollegeChip.tsx` (16) CollegeChip: a college player's class year on a list row ("So", with the full word on hover). · CollegeChip
 - `CommandPalette.tsx` (225) Ctrl+K command palette — search-anything navigation (audit QoL #2). · CommandPalette
-- `Crest.tsx` (239) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, clubLogoUrl, CrestView, Crest, TeamColorsProvider, useClubColors +5
+- `Crest.tsx` (245) Crest — a team's badge: a mod logo pack's real logo when one is installed, else the club's generated crest (ClubArt, from its identity spec), else… · teamLogoUrl, clubLogoUrl, LogoMark, CrestView, Crest, TeamColorsProvider +6
 - `CupNightHost.tsx` (44) The night the Cup was won, or lost in the final, for a GM who did not see it at the end of a watched 3D game: he simulated it, watched it in 2D, or… · CupNightHost
 - `Dropdown.tsx` (232) — · Dropdown
 - `FaceClubs.tsx` (112) FaceClubs — which club each portrait belongs to today, so any portrait on any screen wears the player's current club's sweater without the screen… · FaceClubsProvider, Sweater, sweaterOf, useSweater, useFaceSweater, usePortrait +1
@@ -1593,14 +1593,14 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `columns.ts` (115) Table column heads: the shared stat/column vocabulary, keyed by the English head a table declares (`col('GP')` → t('col.gp')), so every sortable… · columnKey, col
 - `continueLabel.ts` (87) The Continue button's label: the engine composes it in English (career.ts dashboard `continueLabel`, matched verbatim by beatGates), so the renderer… · localizeContinueLabel
-- `cs.ts` (2449) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
-- `de.ts` (2456) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
-- `en.ts` (2457) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
-- `fi.ts` (2449) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
-- `fr.ts` (2448) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
+- `cs.ts` (2459) ČEŠTINA — the Czech UI chrome, in the words ČT sport, the Tipsport extraliga and iSport use (přesilovka, oslabení, vhazování, lajna, soupiska,… · cs
+- `de.ts` (2466) DEUTSCH — the German UI chrome, in the words German hockey media use (Überzahl, Bully, Vorlage, Reihe, Kader, Gehaltsobergrenze), short where the… · de
+- `en.ts` (2467) ENGLISH — the source language and the fallback for every other language file (flat keys, {slot} interpolation, plural sets with `count`). · en, MessageKey
+- `fi.ts` (2459) SUOMI — the Finnish UI chrome, in the words Liiga broadcasts and Finnish hockey media use (ylivoima, alivoima, aloitus, ketju, kenttä, palkkakatto,… · fi
+- `fr.ts` (2458) FRANÇAIS — the French UI chrome, in the words Québec hockey broadcasts use (RDS/TVA Sports: avantage numérique, mise en jeu, trio, alignement,… · fr
 - `index.ts` (203) I18N — the in-house translation layer (no dependency). · PluralForms, Message, Messages, PartialMessages, Lang, LanguageInfo +15
-- `ru.ts` (2449) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
-- `sv.ts` (2448) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
+- `ru.ts` (2459) РУССКИЙ — the Russian UI chrome, in the words KHL TV, Match TV and sports.ru use (большинство, меньшинство, вбрасывание, звено, состав, потолок… · ru
+- `sv.ts` (2458) SVENSKA — the Swedish UI chrome, in the words SHL broadcasts and Swedish hockey media use (powerplay, boxplay, tekning, kedja, femma, trupp,… · sv
 
 ## src/renderer/lib
 
@@ -1685,7 +1685,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `DevCampScreen.tsx` (357) Development camp 2.0 — three days that matter. · DevCampScreen
 - `DevelopmentScreen.tsx` (357) DevelopmentScreen — FM-style Development Center: the org's young / high-upside players across the NHL roster and the AHL affiliate, with a… · DevelopmentScreen
 - `DraftLotteryScreen.tsx` (762) The draft lottery show. · DraftLotteryScreen
-- `DraftRankingsScreen.tsx` (451) NHL Draft Prospect Rankings — the analyst/media consensus board of the draft-eligible class, modelled on real prospect services (Central Scouting,… · DraftRankingsScreen
+- `DraftRankingsScreen.tsx` (452) NHL Draft Prospect Rankings — the analyst/media consensus board of the draft-eligible class, modelled on real prospect services (Central Scouting,… · DraftRankingsScreen
 - `DraftScreen.tsx` (1065) — · DraftScreen
 - `DynamicsScreen.tsx` (311) DynamicsScreen: the room on one screen. · DynamicsScreen
 - `EncyclopediaScreen.tsx` (84) The GM encyclopedia: the league's rules as this game plays them (cap, waivers, RFA/UFA, arbitration, offer sheets, LTIR, entry-level deals, the… · EncyclopediaScreen
@@ -1724,7 +1724,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `ScoutMeetingScreen.tsx` (125) The scouts' meeting: Read, Bet, Payoff, Learn, on the same page as the staff meeting (components/meeting). · ScoutMeetingScreen
 - `ScoutProfileScreen.tsx` (265) Scout profile — a staff scout's page: attributes, info & current assignment, and the players he's watching / has surfaced. · ScoutProfileScreen
 - `ScoutingScreen.tsx` (1978) Scouting hub — FM-style scout deployment. · WatchListPanel, safeStorage, FmTab, ScoutingScreen
-- `SettingsScreen.tsx` (527) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
+- `SettingsScreen.tsx` (577) Settings screen — appearance, match graphics, match audio and the soundtrack. · SettingsScreen
 - `SquadPlannerScreen.tsx` (340) SquadPlannerScreen — FM-style Squad Planner: an Experience Matrix (position group × career stage) plus a Squad Report (depth verdicts, age profile… · SquadPlannerScreen
 - `SquadScreen.tsx` (852) — · SquadScreen
 - `StaffBriefingScreen.tsx` (216) The staff meeting: Read, Bet, Payoff, Learn. · StaffBriefingScreen
@@ -1739,10 +1739,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `TitleScreen.tsx` (212) TITLE SCREEN — the front door (playtest F6, bar B1.1; front-end redesign 2026-12). · ResumeInfo, TitleScreen
 - `TradesScreen.tsx` (2498) — · TradesScreen
 - `TrainingCampScreen.tsx` (674) Training camp — the BATTLES camp (depth audit 2026-09 §5). · TrainingCampScreen
-- `UniformEditorScreen.tsx` (402) UNIFORM EDITOR — a club's home, away and third sweater, made in the game: colours, stripes, pattern, yoke, collar, cuffs, socks, pants, helmet,… · UniformClub, UniformEditorScreen
+- `UniformEditorScreen.tsx` (408) UNIFORM EDITOR — a club's home, away and third sweater, made in the game: colours, stripes, pattern, yoke, collar, cuffs, socks, pants, helmet,… · UniformClub, UniformEditorScreen
 - `WaiverWireScreen.tsx` (114) — · WaiverWireScreen
 - `WarRoomScreen.tsx` (142) The Deadline War Room (Season Rhythm M4) — staged while the sim holds on deadline day. · WarRoomScreen
-- `WorldScreen.tsx` (1258) World: the wider hockey universe beyond the NHL. · WorldScreen
+- `WorldScreen.tsx` (1259) World: the wider hockey universe beyond the NHL. · WorldScreen
 - `YearbookScreen.tsx` (84) The Yearbook — every Season Wrapped this save has produced, newest first. · YearbookGrid, YearbookScreen
 - `draftPlanParts.tsx` (57) Small pieces the draft plan shares between the war room and the draft screen (docs/DRAFT-PLAN-DESIGN.md): the spread dots (where each of our scouts… · SpreadDots, SourceChip, PlanInterviewChip, CombineMark, ordinal
 

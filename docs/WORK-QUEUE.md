@@ -282,7 +282,7 @@ this list only when it is merged AND looked at in the app, or Max cuts it.
     MAX, 2026-12-23: "we need to focus on getting the game ready to ship in terms of quality first". Quality items before paperwork; do not ask about the song again until
     the release checklist (made 2026-12-06 per the file tag; fine if Max was on a paid Suno plan that day).
     22, left: (Suno check done, Max 2026-12-27) source of each assets/scenes picture;
-    the CC BY names on a credits page in the game. The Fab packs are fine to ship while yearly revenue is under $100k.
+    the CC BY names on a credits page in the game: DONE 2026-12-29 (Settings, Credits tab; credits.test.ts holds it to the notices). The Fab packs are fine to ship while yearly revenue is under $100k.
     24, found: the .exe still says Electron, because electron-builder cannot unpack its Windows tools without the right to make
     symbolic links (try rcedit in an afterPack hook); the game has no icon; assets/music holds only the title track. Never start
     a packaged build on Max's account: it ignores HOCKEY_USER_DATA and opens the real saves.

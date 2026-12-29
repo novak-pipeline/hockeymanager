@@ -32,13 +32,15 @@ import { useUnits, writeUnits } from '../lib/units'
 import { makeReport, openReports, type MadeReport } from '../lib/bugReport'
 import { openCrashFolder } from '../lib/crashReport'
 import { AUTOSAVE_KEEP_OPTIONS, readAutosaveKeep, writeAutosaveKeep } from '../lib/saves'
+import { CC_BY, CC_BY_MODELS, FONTS, FREESOUND_AUTHORS, FURNITURE, SOFTWARE } from '../lib/credits'
 import { LANGUAGES, setLanguage, t, tMaybe, useLanguage, useT, type MessageKey } from '../i18n'
 
-type SettingsTab = 'display' | 'access' | 'sound'
+type SettingsTab = 'display' | 'access' | 'sound' | 'credits'
 const SETTINGS_TABS: Array<[SettingsTab, MessageKey]> = [
   ['display', 'settings.tabDisplay'],
   ['access', 'a11y.tab'],
   ['sound', 'settings.tabSound'],
+  ['credits', 'credits.title'],
 ]
 
 /** Language is an app setting (localStorage), not a career one: it applies at
@@ -140,6 +142,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
           {tab === 'display' && (<><div className="stack" style={{ gap: 16 }}><LanguagePanel /><UnitsPanel />{appearancePanel}</div><div className="stack" style={{ gap: 16 }}><MatchGraphicsPanel /><ClassicPanel /><HintsPanel /></div></>)}
           {tab === 'access' && (<><AccessibilityPanel /><div className="stack" style={{ gap: 16 }}><SavesPanel /><ReportPanel /></div></>)}
           {tab === 'sound' && (<><MatchAudioPanel /><SoundtrackPanel /></>)}
+          {tab === 'credits' && (<><CreditsArtPanel /><CreditsSoundPanel /></>)}
         </div>
       </section>
     )
@@ -161,6 +164,8 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
       <ClassicPanel />
       <MatchAudioPanel />
       <SoundtrackPanel />
+      <CreditsArtPanel />
+      <CreditsSoundPanel />
     </section>
   )
 }
@@ -522,5 +527,50 @@ function CareerHelpPanel(): JSX.Element | null {
         </span>
       </label>
     </Panel>
+  )
+}
+
+/** The makers whose models, furniture, software and fonts are in the game (lib/credits.ts). */
+function CreditsArtPanel(): JSX.Element {
+  useT()
+  return (
+    <Panel title={t('credits.art')}>
+      <div className="stack" style={{ gap: 14, userSelect: 'text' }}>
+        <div className="stack" style={{ gap: 6 }}>
+          {CC_BY_MODELS.map((m) => (
+            <div key={m.url}>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>{t('credits.by', { title: m.title, by: m.by })}</div>
+              <div className="muted small" style={{ overflowWrap: 'anywhere' }}>{m.url}</div>
+            </div>
+          ))}
+          <div className="muted small">{t('credits.ccby', { url: CC_BY })}</div>
+        </div>
+        <CreditsLine label={t('credits.furniture')} names={FURNITURE} />
+        <CreditsLine label={t('credits.software')} names={SOFTWARE} />
+        <CreditsLine label={t('credits.fonts')} names={FONTS} />
+        <div className="muted small">{t('credits.notices', { file: 'THIRD-PARTY-NOTICES.txt' })}</div>
+      </div>
+    </Panel>
+  )
+}
+
+function CreditsSoundPanel(): JSX.Element {
+  useT()
+  return (
+    <Panel title={t('credits.sounds')}>
+      <div className="stack" style={{ gap: 10, userSelect: 'text' }}>
+        <div className="muted small">{t('credits.soundsNote')}</div>
+        <div style={{ fontSize: 13, lineHeight: 1.6, overflowWrap: 'anywhere' }}>{FREESOUND_AUTHORS.join(' · ')}</div>
+      </div>
+    </Panel>
+  )
+}
+
+function CreditsLine(props: { label: string; names: readonly string[] }): JSX.Element {
+  return (
+    <div>
+      <div className="muted small">{props.label}</div>
+      <div style={{ fontSize: 13 }}>{props.names.join(' · ')}</div>
+    </div>
   )
 }
