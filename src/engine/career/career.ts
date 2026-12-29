@@ -24146,6 +24146,10 @@ export class Career {
     const lotteryWinnerId = firstPick && this.lastLottery?.movedUp?.to === 1 &&
       this.data.teams.get(asTeamId(firstPick.teamId))?.abbreviation === this.lastLottery.movedUp.teamAbbr
       ? firstPick.teamId : null
+    // The club whose balls won it, when somebody else owned the pick by draft day.
+    const lotterySoldBy = firstPick && !lotteryWinnerId && this.lastLottery?.movedUp?.to === 1
+      ? [...this.data.teams.values()].find((t) => t.abbreviation === this.lastLottery!.movedUp!.teamAbbr)?.id as string | undefined ?? null
+      : null
 
     const assetFor = (a: { kind: 'player' | 'pick'; playerId?: string; pickRef?: string; label: string }, tradeId: string): WTradeAsset | null => {
       if (a.kind === 'player' && a.playerId) {
@@ -24296,6 +24300,7 @@ export class Career {
       userRoster: this.userTeam.roster.map((id) => id as string),
       draft,
       lotteryWinnerId,
+      lotterySoldBy,
       trades,
       userSignings,
       retirements,

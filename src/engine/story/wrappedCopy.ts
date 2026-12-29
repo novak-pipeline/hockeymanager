@@ -154,7 +154,7 @@ export const UPSET_POOL: Pool = [
   { id: 'up-3', text: 'The {oppShort} went home early.', text2: 'They were near the top of the league all season, and the {teamShort} beat them in {roundName}.' },
 ]
 
-/** ctx: user = true/false; lottery = true/false */
+/** ctx: user = true/false; lottery = true/false; sold = another club's balls won the pick ({fromShort}) */
 export const FIRST_OVERALL_POOL: Pool = [
   { id: 'fo-1', conditions: { user: false }, text: 'First overall: {player}.', text2: 'The {teamShort} had the first pick and took him.' },
   { id: 'fo-2', conditions: { user: false }, text: 'The {teamShort} took {player}.', text2: 'He went first overall. They will build around him for years.' },
@@ -162,6 +162,10 @@ export const FIRST_OVERALL_POOL: Pool = [
   { id: 'fo-4', conditions: { user: false, lottery: true }, text: 'The {teamShort} won the lottery and took {player}.', text2: 'He was the first pick in the draft.' },
   { id: 'fo-5', conditions: { user: true }, text: 'You took {player} first overall.', text2: 'You had the first pick, and he is the one you wanted. Now everybody will watch how he turns out.' },
   { id: 'fo-6', conditions: { user: true }, text: 'First overall: {player}, and he is yours.', text2: 'Most clubs go years without a first pick.' },
+  { id: 'fo-7', conditions: { user: false, sold: true }, text: 'The {teamShort} took {player} first overall.', text2: 'The {fromShort} won the lottery, but the {teamShort} owned the pick.' },
+  { id: 'fo-8', conditions: { user: false, sold: true }, text: 'First overall: {player}.', text2: 'The {fromShort} won the lottery with a pick they had traded. The {teamShort} used it.' },
+  { id: 'fo-9', conditions: { user: true, sold: true }, text: 'You took {player} first overall.', text2: 'The {fromShort} won the lottery, and you owned their pick.' },
+  { id: 'fo-10', conditions: { user: true, sold: true }, text: 'First overall: {player}, and he is yours.', text2: 'He came with the {fromShort} pick. They won the lottery and had to watch you use it.' },
 ]
 
 /** ctx: userWinner = true/false */

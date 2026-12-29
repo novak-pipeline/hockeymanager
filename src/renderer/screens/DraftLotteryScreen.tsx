@@ -575,7 +575,7 @@ function LotteryShow({ data }: { data: DraftLotteryView }): JSX.Element {
                   {shown ? (
                     <>
                       <CrestView teamId={by.teamId} abbr={by.abbr} colors={by.colors} className="lottery-crest" />
-                      <span className="lottery-name">{by.name}{club.owner && <span className="lottery-from"> from {club.abbr}</span>}</span>
+                      <span className="lottery-name split"><span>{by.name}</span>{club.owner && <span className="lottery-from">from {club.abbr}</span>}</span>
                       {by.isUser && <span className="lottery-you">YOU</span>}
                       <span className={`lottery-note${note.kind ? ` ${note.kind}` : ''}`}>{note.text}</span>
                     </>
@@ -732,7 +732,10 @@ const LOTTERY_CSS = `
 .lottery-stage.compact .lottery-row.first { font-size: 16px; }
 .lottery-stage.compact .lottery-note { font-size: 11.5px; }
 .lottery-stage.compact .lottery-rule { font-size: 12px; }
-.lottery-from { font-size: 12px; font-weight: 600; color: rgba(238,242,248,0.66); }
+.lottery-from { flex: none; font-size: 12px; font-weight: 600; color: rgba(238,242,248,0.66); }
+/* On a narrow row the club's name gives way, never whose pick it was. */
+.lottery-name.split { display: flex; align-items: baseline; gap: 6px; }
+.lottery-name.split > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lottery-yours { margin-top: 12px; display: flex; align-items: baseline; justify-content: center; gap: 14px; flex-wrap: wrap; padding: 12px 18px; border-radius: 10px; font-size: 15px;
   color: #0b1322; background: linear-gradient(90deg, #ffe07a, #ffc93c 50%, #ffe07a); background-size: 200% 100%; animation: lottery-gold 1.1s ease both; }
 .lottery-yours-head { font-family: var(--display); font-size: 26px; font-weight: 800; text-transform: uppercase; line-height: 1; }

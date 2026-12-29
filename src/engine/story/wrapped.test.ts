@@ -193,6 +193,16 @@ describe('Season Wrapped — the league and history', () => {
     expect(c.list?.[0]?.value).toBe('Our Guy')
   })
 
+  it('a traded lottery pick names the club that won the lottery', () => {
+    for (const teamId of ['tG', 'tA']) for (let i = 0; i < 12; i++) {
+      const f = baseFacts({ draft: [{ player: pl(`kid${i}`, { name: 'Kid Wonder', age: 18 }), teamId, overall: 1, round: 1 }], lotterySoldBy: 'tH' })
+      const c = card(f, 'firstOverall')!
+      const from = TEAMS.find((x) => x.id === 'tH')!.short
+      expect(`${c.headline} ${c.body}`).toContain(from)
+      expect(`${c.headline} ${c.body}`).not.toMatch(/[{}]/)
+    }
+  })
+
   it('a regular-season doormat beating a juggernaut is an upset; a close seed is not', () => {
     const f = baseFacts()
     // tH (8th, 65 pts) over tB (2nd, 101 pts) — rewrite round 1.

@@ -413,6 +413,8 @@ export interface WrappedFacts {
   draft: WDraftPick[]
   /** The #1 pick moved up via the lottery. */
   lotteryWinnerId: string | null
+  /** The club that won the lottery with a pick another club used. */
+  lotterySoldBy?: string | null
   trades: WTrade[]
   userSignings: WSigning[]
   retirements: WRetirement[]
@@ -1154,8 +1156,8 @@ export function buildWrapped(f: WrappedFacts): WrappedYear {
       const yourFirst = f.draft.filter((d) => d.teamId === f.userTeamId).sort((a, b) => a.overall - b.overall)[0]
       push({
         kind: 'firstOverall', section: 'league',
-        ...pickCopy(FIRST_OVERALL_POOL, { user: isUser, lottery: f.lotteryWinnerId === first.teamId }, key('first', first.player.id), {
-          player: first.player.name, teamShort: short(first.teamId),
+        ...pickCopy(FIRST_OVERALL_POOL, { user: isUser, lottery: f.lotteryWinnerId === first.teamId, sold: !!f.lotterySoldBy }, key('first', first.player.id), {
+          player: first.player.name, teamShort: short(first.teamId), fromShort: f.lotterySoldBy ? short(f.lotterySoldBy) : '',
         }),
         hero: { value: '#1', label: `${Y + 1} draft` },
         stats: [{ value: first.player.pos, label: 'position' }, { value: String(first.player.age), label: 'age' }],
