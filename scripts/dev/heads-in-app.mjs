@@ -3,7 +3,8 @@
  * heads were read off the disk, how long the game took to open, its worst pictures and the app's memory.
  *
  *   node scripts/dev/heads-in-app.mjs <userDataDir with faces-young> <face pack>[,<another>] [--games=t3-t0,t1-t2,...] [--secs=40]
- *     [--turns=1: heads and no heads game about in one session, so that a busy PC hits both alike; mind that no man plays twice within 64 heads]
+ *     [--order=.wnwnwn: a letter a game, w with heads, n without, . the first one, which only warms up; mind that no man plays twice within 64 heads]
+ *     [--uncapped=1: pictures as fast as the PC can, or a cost hides under the screen's own pace]
  *     [--wait=3: seconds on the opening screen; 0 = the puck drops at once, nobody is that quick] [--shots=<dir>: pictures instead of times, first game only]
  *
  * The save comes from src/engine/career/facePoolSaves.harness.test.ts; heads may lie sealed (.head) or loose in the pack.
@@ -23,7 +24,7 @@ const at = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length
 for (const pack of packs.split(',')) {
   const errors = []
   const app = await _electron.launch({
-    args: [root, '--js-flags=--expose-gc', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
+    args: [root, ...(flag('uncapped', '') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), '--js-flags=--expose-gc', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
     cwd: userData, // so the repo's own mods/ folder is not picked up
     env: { ...process.env, HOCKEY_USER_DATA: userData, HOCKEY_VIEWER_PROBE: '1', HOCKEY_OFFSCREEN: '1', HOCKEY_MUTE: '1', HOCKEY_FACES_ART: pack, FACE_LAB: join(userData, 'none') },
   })
@@ -50,7 +51,7 @@ for (const pack of packs.split(',')) {
     console.log(`== ${pack}`, 'memory before a game (MB)', JSON.stringify(await memory()))
     await win.evaluate(() => { window.__pics = []; const on = (t) => { window.__pics.push(performance.timeOrigin + t); requestAnimationFrame(on) }; requestAnimationFrame(on) })
     for (const [k, [home, away]] of games.entries()) {
-      const none = !!flag('turns', '') && (k % 2 === 1) !== (k >= games.length / 2)
+      const none = flag('order', '')[k] === 'n'
       await app.evaluate((_, none) => { globalThis.__heads.length = 0; globalThis.__none = none }, none)
       const t0 = Date.now()
       await win.evaluate(([h, a]) => { window.__viewerProbe = undefined; window.__reel.watch(h, a, 1000, 'agent') }, [home, away])
@@ -82,7 +83,7 @@ for (const pack of packs.split(',')) {
       const c1 = cpu(), end = Date.now(), heads = await app.evaluate(() => globalThis.__heads.slice()), pics = (await win.evaluate(() => window.__pics.splice(0))).filter((t) => t >= t0 && t <= end)
       const gaps = pics.slice(1).map((t, i) => ({ t, g: t - pics[i] })), live = gaps.filter((x) => x.t > play), late = heads.filter((h) => h.t > play)
       const near = live.filter((x) => late.some((h) => x.t > h.t && x.t < h.t + h.ms + 150)), g = (xs, p) => at(xs.map((x) => x.g), p).toFixed(1)
-      console.log(`${none ? 'NO HEADS ' : ''}${home}-${away}: processor ${Math.round((100 * (c1[0] - c0[0])) / (c1[1] - c0[1]))}% | open ${(open / 1000).toFixed(1)} s | heads read ${heads.length} (${new Set(heads.map((h) => h.id)).size} men, ${heads.filter((h) => !h.bytes).length} without one), ${(heads.reduce((s, h) => s + h.bytes, 0) / 1e6).toFixed(1)} MB, median ${at(heads.map((h) => h.ms), 0.5)} most ${at(heads.map((h) => h.ms), 1)} ms, first to last ${heads.length ? ((Math.max(...heads.map((h) => h.t + h.ms)) - heads[0].t) / 1000).toFixed(1) : 0} s, ${late.length} of them in play | in play: picture median ${g(live, 0.5)} 99% ${g(live, 0.99)} most ${g(live, 1)} ms, over 50 ms ${live.filter((x) => x.g > 50).length}; round a late head most ${g(near, 1)}`)
+      console.log(`${new Date().toTimeString().slice(0, 8)} ${flag('order', '')[k] === '.' ? '(warming up) ' : ''}${none ? 'without ' : 'with '}${home}-${away}: processor ${Math.round((100 * (c1[0] - c0[0])) / (c1[1] - c0[1]))}% | open ${(open / 1000).toFixed(1)} s | heads read ${heads.length} (${new Set(heads.map((h) => h.id)).size} men, ${heads.filter((h) => !h.bytes).length} without one), ${(heads.reduce((s, h) => s + h.bytes, 0) / 1e6).toFixed(1)} MB, median ${at(heads.map((h) => h.ms), 0.5)} most ${at(heads.map((h) => h.ms), 1)} ms, first to last ${heads.length ? ((Math.max(...heads.map((h) => h.t + h.ms)) - heads[0].t) / 1000).toFixed(1) : 0} s, ${late.length} of them in play | in play: picture mean ${(live.reduce((s, x) => s + x.g, 0) / Math.max(1, live.length)).toFixed(2)} median ${g(live, 0.5)} 99% ${g(live, 0.99)} most ${g(live, 1)} ms, over 50 ms ${live.filter((x) => x.g > 50).length}; round a late head most ${g(near, 1)}`)
       await win.click('button:has-text("Leave game")', { timeout: 5000 }).catch(() => console.log('  (could not leave the game)')); await win.waitForTimeout(3000)
       const heap = await win.evaluate(() => { globalThis.gc?.(); globalThis.gc?.(); return Math.round(performance.memory.usedJSHeapSize / 1e6) }); await win.waitForTimeout(1500)
       console.log(`  left, cleaned up: heap ${heap} MB, ${JSON.stringify(await memory())}, canvases ${await win.evaluate(() => document.querySelectorAll('canvas').length)}`)
