@@ -71,7 +71,7 @@ export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 8, pinHard: 
  * (NHL 0.40, ours 0.15). Of the stick fouls, slashes `slashK` times as many and `highStick` of the missed pokes come up high (NHL 0.31 and 0.33,
  * ours 0.19 and 0.18).
  */
-export const HIT_CALLS = { on: false, boarding: 0.03, charging: 0.01, elbowing: 0.006, roughing: 0.02, slashK: 1.5, highStick: 0.25 }
+export const HIT_CALLS = { on: true, boarding: 0.03, charging: 0.01, elbowing: 0.006, roughing: 0.03, slashK: 1.7, highStick: 0.25 }
 /**
  * Rivalry heat in the engine (shared/heat.ts HeatTracker, fed live by agentSim):
  * - `hitPairK`: a man finishes his check on somebody he has heat with more

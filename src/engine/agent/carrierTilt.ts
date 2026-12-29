@@ -72,7 +72,7 @@ export const CARRIER_TILT: Readonly<Record<'trailingLate' | 'leadingLate' | 'pow
  * xG over xgRef, within [lo, hi] - he passes up the low-percentage shot and
  * waits for the seam or the slot; the good one he takes.
  */
-export const PP_PATIENCE = { xgRef: 0.06, lo: 0.75, hi: 1.35 }
+export const PP_PATIENCE = { xgRef: 0.1, lo: 0.4, hi: 1.35 }
 
 export const IN_TIGHT = { capS: 1.0, radiusFt: 30, walkOutFt: 8 }
 
@@ -94,14 +94,17 @@ export interface CarrierSituation {
  * 5-on-5 attempts all game, more late; S5 left it even, 0.50, because the
  * score rows only started in the third): the rows count `early` from the
  * opening draw, ramping to full by the last five minutes of the third.
+ * `big`: the weight at three goals or more; `lateK`: the weight when it is late. Of the tries with a lead, the club ahead by 1 / 2 / 3+ takes (NHL,
+ * 204 games of 2024-25) 49 / 48 / 47% in the first two periods and 43 / 41 / 44% in the third: a big lead is sat on, not run up. Ours at
+ * 0.4 and 1: 48 / 48 / 52 and 46 / 44 / 46.
  */
-export const SCORE_EFFECT = { early: 0.5 }
+export const SCORE_EFFECT = { early: 0.5, big: 0.4, lateK: 1 }
 
 /** How late it is for the score rows: SCORE_EFFECT.early before the third, full by its last five minutes. */
 export function lateness(progress: number): number {
   const p = progress > 1 ? 1 : progress
   const e = SCORE_EFFECT.early
-  return p < 2 / 3 ? e : Math.min(1, e + (1 - e) * ((p - 2 / 3) / 0.25))
+  return p < 2 / 3 ? e : Math.min(SCORE_EFFECT.lateK, e + (SCORE_EFFECT.lateK - e) * ((p - 2 / 3) / 0.25))
 }
 
 function blend(t: CarrierTilt, row: Partial<CarrierTilt>, k: number): void {
@@ -116,7 +119,7 @@ export function carrierTilt(sit: CarrierSituation, _playbook?: Playbook): Carrie
   const late = lateness(sit.progress)
   // a one-goal game counts full; two goals still matter; past that it is garbage time
   const margin = Math.abs(sit.lead)
-  const scoreK = margin === 0 ? 0 : margin <= 2 ? 1 : 0.4
+  const scoreK = margin === 0 ? 0 : margin <= 2 ? 1 : SCORE_EFFECT.big
   if (sit.lead < 0) blend(t, CARRIER_TILT.trailingLate, late * scoreK)
   if (sit.lead > 0) blend(t, CARRIER_TILT.leadingLate, late * scoreK)
   if (sit.powerPlay) blend(t, CARRIER_TILT.powerPlay, 1)

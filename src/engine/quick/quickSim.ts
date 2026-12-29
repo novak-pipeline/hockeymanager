@@ -849,9 +849,10 @@ export interface QuickSimOptions {
  * The big league's regular season on the quick sim. Chances and finishing each scale with the skaters, so the
  * better club's edge counted about three times over, and over 82 games the clubs finished further apart than real
  * ones do. Real ten full seasons 2014-15 to 2025-26: SD of points 12.6-20.0, mean 15.5. Measured with
- * src/engine/audit/standingsSpread.harness.test.ts.
+ * src/engine/audit/standingsSpread.harness.test.ts. 0 since 2026-12-29 (it was 0.3): watched and simulated games play by one rule; six
+ * seasons without it spread 16.4 (13.2 to 18.5), with it 14.9.
  */
-export const LEAGUE_PARITY = 0.3
+export const LEAGUE_PARITY = 0
 
 /** One side's expected share of the scoring over the other's, on the skaters it dresses: the same terms simShift uses. */
 function classGap(home: Team, away: Team, resolve: (id: PlayerId) => Player): number {

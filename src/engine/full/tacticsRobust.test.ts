@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve as resolvePath } from 'node:path'
 import type { Player, PlayerId, Team } from '@domain'
 import { loadModDatabase, validateModDatabase } from '@data'
-import { CALIBRATION_TARGETS } from '@calibrate'
+import { CALIBRATION_TARGETS, SAMPLE_RATES } from '@calibrate'
 import { fullSimGame } from './fullSim'
 import { agentSimGame } from '@engine/agent/agentSim'
 
@@ -60,8 +60,6 @@ const dbPath = findModDb()
 
 describe.skipIf(!dbPath)('watched engines under extreme tactics (imported league)', () => {
   const data = dbPath ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(dbPath, 'utf8'))), { seed: 2029 }) : null
-  const R = CALIBRATION_TARGETS.perTeamPerGame
-
   const measure = (engine: 'agent' | 'full', v: 0 | 1 | null, games: number): { shots: number; goals: number } => {
     const d = data!
     const resolve = (id: PlayerId): Player => d.players.get(id)!
@@ -79,7 +77,10 @@ describe.skipIf(!dbPath)('watched engines under extreme tactics (imported league
   }
 
   for (const engine of ['full', 'agent'] as const) {
-    const games = engine === 'agent' ? 16 : 40
+    // (64 watched games since 2026-12-29, the bounds unchanged: 16 give the goals to a third of one, and all-out play sits 0.2 under its limit: 4.31 over 96 games, 4.53 on the first 16)
+    const games = engine === 'agent' ? 64 : 40
+    // the watched engine is held to the season totals; the classic one to the 60 sampled games it is built on, as before
+    const R = engine === 'agent' ? CALIBRATION_TARGETS.perTeamPerGame : SAMPLE_RATES
     it(`${engine}: every slider at 1.0 or 0.0 stays inside NHL extremes; neutral stays calibrated`, () => {
       for (const v of [1, 0] as const) {
         const m = measure(engine, v, games)
@@ -94,6 +95,6 @@ describe.skipIf(!dbPath)('watched engines under extreme tactics (imported league
       expect(n.shots, at).toBeLessThan(R.shotsOnGoal * 1.2)
       expect(n.goals, at).toBeGreaterThan(R.goals * 0.75)
       expect(n.goals, at).toBeLessThan(R.goals * 1.25)
-    }, 600_000)
+    }, 1_200_000)
   }
 })

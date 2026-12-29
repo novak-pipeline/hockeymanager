@@ -78,7 +78,7 @@ import { goalieNightFactor } from '@engine/shared/goalieNight'
 import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight } from '@engine/shared/inGameInjury'
-import { CALIBRATION_TARGETS, lookupXg } from '@calibrate'
+import { CALIBRATION_TARGETS, lookupXg, SAMPLE_RATES } from '@calibrate'
 import {
   FRAME_DT,
   LEAGUE_AVG,
@@ -137,7 +137,7 @@ const EN_GOAL_P = 0.85
 // carrier — not in flight, not loose, not waiting for a faceoff).
 // DECISION_TICKS_PER_GAME was measured from the engine itself (see the
 // calibration snapshot in calibration.test.ts).
-const RATES = CALIBRATION_TARGETS.perTeamPerGame
+const RATES = SAMPLE_RATES
 const XG = CALIBRATION_TARGETS.xgSurface
 const FENWICK_FALLBACK = CALIBRATION_TARGETS.shooting.fenwickShootingPct
 

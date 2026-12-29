@@ -9,7 +9,8 @@ describe('a stick foul costs the man fouled', () => {
     const data = generateLeague({ seed: 5 })
     const t = data.league.teams
     let slowed = 0, held = 0, kept = 0, stripped = 0
-    for (let seed = 40; seed < 46; seed++) {
+    // (24 games since 2026-12-29, the bounds unchanged: six give 13 fouls, and one more or less is 0.08. Over 60 games 0.94, the rules of that day on or off)
+    for (let seed = 40; seed < 64; seed++) {
       const { stream } = agentSimGame(data.teams.get(t[0]!)!, data.teams.get(t[1]!)!, (id: PlayerId): Player => data.players.get(id)!, { seed })
       const frames = stream.filter((e) => e.type === 'frame')
       for (const p of stream) {
@@ -33,5 +34,5 @@ describe('a stick foul costs the man fouled', () => {
     expect(held).toBeGreaterThan(3)
     expect(slowed / held).toBeGreaterThan(0.8)
     expect(kept).toBeLessThanOrEqual(stripped * 0.1)
-  }, 240_000)
+  }, 600_000)
 })

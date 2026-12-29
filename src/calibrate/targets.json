@@ -4,7 +4,7 @@
     "season": "2023-2024",
     "games": 60,
     "generated": "2026-06-11T02:49:48.566Z",
-    "note": "Derived aggregates only; raw play-by-play is not committed."
+    "note": "Derived aggregates only; raw play-by-play is not committed. shotsOnGoal and goals are the 2024-25 season totals (2624 team-games) since 2026-12-29: docs/handoff/attack-decides.md, the yardstick."
   },
   "shooting": {
     "shootingPct": 0.10213710796558423,
@@ -12,15 +12,19 @@
     "fenwickShootingPct": 0.0696442089326268
   },
   "perTeamPerGame": {
-    "shotsOnGoal": 30.025,
+    "shotsOnGoal": 28.3,
     "missedShots": 14.008333333333333,
     "blockedShots": 17.458333333333332,
-    "goals": 3.066666666666667,
+    "goals": 3.01,
     "hits": 22.791666666666668,
     "takeaways": 6.066666666666666,
     "giveaways": 7.766666666666667,
     "faceoffs": 27.483333333333334,
     "penalties": 3.716666666666667
+  },
+  "sample": {
+    "shotsOnGoal": 30.025,
+    "goals": 3.066666666666667
   },
   "xgSurface": {
     "distanceEdges": [

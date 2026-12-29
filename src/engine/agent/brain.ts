@@ -128,7 +128,7 @@ const r01 = rLevel
 // marginal chance in the slot and keeps the puck.
 // pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
 // slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, otMaxFt: 99, nzBack: 0.0015, carryKeep: 0.004, oz: 0.5, ozRisk: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, otMaxFt: 40, nzBack: 0.0015, carryKeep: 0.004, oz: 0.5, ozRisk: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -239,8 +239,8 @@ export const HOUSE = {
  * times how much better he reads than the men around him): the good defender is there first.
  */
 export const BOX_MATCH = {
-  on: false, noneS: 3, dHighS: 0.35, highAdv: 56, fLowS: 0.25, lowAdv: 76, wingS: 0.3, keepS: 0.5, lateS: 0.35, missK: 0.15, readK: 1.5, floor: 0.03,
-  held: 0, edgeKeep: 0, edgeAdv: 36, edgeHalf: 32, aheadS: 1.2, waitAdv: 48, waitHalf: 18,
+  on: true, noneS: 3, dHighS: 0.35, highAdv: 56, fLowS: 0.25, lowAdv: 76, wingS: 0.3, keepS: 1.5, lateS: 0.6, missK: 0.15, readK: 1.5, floor: 0.03,
+  held: 1, edgeKeep: 12, edgeAdv: 36, edgeHalf: 32, aheadS: 1.2, waitAdv: 48, waitHalf: 18,
   leave: { zone: 0.35, man: 0.8, collapse: 0.15 } as Record<string, number>
 }
 /**
@@ -248,7 +248,7 @@ export const BOX_MATCH = {
  * (`midFt`) between `minAdv` ft up ice and the slot, still gave it back to the point 9 times a team-game, 7 of them with nobody near him. With
  * `openFt` of room and less than `holdS` s on it he does not: he goes in with it, moves it across or down, or shoots.
  */
-export const HIGH_KEEP = { on: false, midFt: 25, minAdv: 42, openFt: 4, holdS: 2.5, backFt: 6 }
+export const HIGH_KEEP = { on: true, midFt: 30, minAdv: 38, openFt: 3, holdS: 4, backFt: 3 }
 /**
  * STAY_ON (Max: defenders glide beside the carrier; measured: within 10 ft he falls away from him a third of the time, or flies past). The man on a
  * moving carrier (`minV`) who is within `ft` skates WITH him: his speed, `leadS` ahead, coming in at `closeV` ft/s at most to `wantFt`, on the net side
@@ -256,7 +256,7 @@ export const HIGH_KEEP = { on: false, midFt: 25, minAdv: 42, openFt: 4, holdS: 2
  * and gets back inside (`offS`). A carrier at speed has committed to a line (CARRY_TURN): a stick beside or in front of him wins the puck up to
  * `lineK` times as often. The 6 ft and the second are what looks right on film, not NHL measurements.
  */
-export const STAY_ON = { on: false, sideFt: 0, aheadFt: 1.5, sideIn: 9, ft: 6.5, minV: 8, leadS: 0.6, closeV: 5, wantFt: 2.8, playS: 0.8, tryK: 3, peelS: 1.5, offS: 1.2, lineK: 1.5, lineV: 20 }
+export const STAY_ON = { on: true, sideFt: 0, aheadFt: 1.5, sideIn: 9, ft: 6.5, minV: 8, leadS: 0.6, closeV: 5, wantFt: 2.8, playS: 0.8, tryK: 5, peelS: 1.5, offS: 1.2, lineK: 2, lineV: 20 }
 /**
  * LATE_MAN (Max: men who get free in the slot). Half the open looks at even strength came to a man who was still outside the box a second
  * before, with a marker 15 ft off him or none while two or three of ours had nobody. A man of theirs coming in (`v` ft/s toward our net or
@@ -337,7 +337,7 @@ export const FACE_PLAY = { on: true, spin: true, spinS: 0.15, foreRad: 1.5, back
  * be beaten wide. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind the deepest of them (50 ft at 20 ft/s).
  * `standX` is as far up the ice as a D stands up without the puck near him.
  */
-export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
+export const GAP_PLAY = { on: true, base: 5, read: 10, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
 export function gapNeed(b: Body, o: Body, a: number): number {
   const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
   const closing = Math.max(0, -o.vx * a - Math.max(0, -b.vx * a))
@@ -384,7 +384,7 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  * decides (PP_PATIENCE). We shot 3.9 on goal a team from 30-50 ft with a man up, the NHL 1.6. 99 turns it off.
  * There he does not give it back either: in, across, or the shot (`ppKeep`).
  */
-export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 2.2, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65, ppFt: 99, ppKeep: true }
+export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 2.2, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65, ppFt: 30, ppKeep: true }
 /**
  * SLOT_BACK (Max, 2026-12-26: "still so many times a player will get a great position in the slot and pass it backwards instead of just
  * shooting"). With a clear lane as he decided he shot it nine times in ten; 14 times a game it went back out because a body had just slid into
@@ -418,19 +418,19 @@ export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 8, lane: 0.7, 
  * man, a shot from outside the slot is a play for a tip or a rebound: no longer weak, and a man who means to (once per touch: `point` or `wall`
  * chance; `pp` on the power play) puts it there, worth `k` times his best other play. `farFt` is how far out that goes.
  */
-export const FAR_LANE = { on: false, netFt: 14, lane: 0.3, roomFt: 4, farFt: 64, point: 0.06, wall: 0.2, pp: 0.4, k: 1.1 }
+export const FAR_LANE = { on: true, netFt: 14, lane: 0.3, roomFt: 4, farFt: 64, point: 0.03, wall: 0.1, pp: 0.1, k: 1.1 }
 /**
  * RUSH_SHOT (29 December 2026: a try that comes back the other way inside 9 s is 1.16 a team-game in the NHL, half of them from beyond 30 ft; ours
  * 0.53, nearly all in tight - five times a game he carried it in 5.5 s after their try, pulled up and waited). Coming in on a quick one (won
  * within `wonS`, outside their zone, over the line within `inS`, still at `minV` ft/s), `minFt` to `maxFt` out with `lane` of the way open and
  * `roomFt` to the nearest man: he shoots it in stride, `p` of the time, worth `k` times his best other play. No longer a weak one (FAR_SHOT).
  */
-export const RUSH_SHOT = { on: false, wonS: 9, inS: 3.5, minV: 13, minFt: 22, maxFt: 52, lane: 0.35, roomFt: 3.5, p: 0.9, k: 1.1 }
+export const RUSH_SHOT = { on: true, wonS: 9, inS: 3.5, minV: 13, minFt: 22, maxFt: 52, lane: 0.35, roomFt: 3.5, p: 0.9, k: 1.1 }
 /**
  * TIP_PLAY (the same map): the net-front man gets onto the line of a shot from `minFt` out, not only from the point, and gets a piece of a
  * puck that passes his stick (`tipReach`, the circle the drawing can reach: job 2); `k` scales the chance he gets a piece.
  */
-export const TIP_PLAY = { on: false, minFt: 30, reachFt: 3, k: 2.6, aheadFt: 3.3, sideFt: 0.6, backFt: 1 }
+export const TIP_PLAY = { on: true, minFt: 30, reachFt: 3, k: 2.6, aheadFt: 3.3, sideFt: 0.6, backFt: 1 }
 /** Whether the line from `f` along (ux, uy) passes his stick: within `reachFt` of a point ahead of him on his stick side, no more than `backFt` across to his backhand. */
 export function tipReach(sk: Body, f: XY, ux: number, uy: number): boolean {
   const r = sk.player.handedness === 'R' ? 1 : -1
@@ -450,8 +450,10 @@ export function tipReach(sk: Body, f: XY, ux: number, uy: number): boolean {
  * onto it. A man whose own check is in front of our net stays with him. When he loads it the ones within `loadFt`
  * of the line go flat out. The shooter who sees them get there pulls it down
  * `pullK` as often as he did (the NHL has 29% of its attempts blocked, we had 23%).
+ * One who stepped within the last `holdS` keeps at it: every limit is `holdFt` wider for him. `job` 1 calls him a lane man too; the plan then gives
+ * him that lane and the others swap (job changes a man-minute 33.0, 32.3 without), so 0.
  */
-export const HIGH_BLOCK = { on: false, minFt: 30, frontFt: 25, reach: 1, maxFt: 3, k: 1.3, seen: 0.6, lowFt: 20, lowK: 0.45, laneXg: 0.008, stepFt: 14, men: 3, loadFt: 10, pullK: 0.4, job: 0 }
+export const HIGH_BLOCK = { on: true, minFt: 30, frontFt: 20, reach: 1, maxFt: 3.5, k: 1.8, seen: 0.85, lowFt: 20, lowK: 0.8, laneXg: 0.008, stepFt: 20, men: 3, loadFt: 10, pullK: 0.4, job: 0, holdFt: 5, holdS: 0.6 }
 /** blockChance with HIGH_BLOCK: `s1` ft down a line of `L` ft; `read`: the shooter's guess, not the shot itself. */
 export function laneBlock(o: Body, d: number, s1: number, L: number, slap: boolean, sysK = 1, read = false): number {
   if (!HIGH_BLOCK.on || L < HIGH_BLOCK.minFt) return blockChance(o, d, slap, sysK)
@@ -468,7 +470,7 @@ export function laneBlock(o: Body, d: number, s1: number, L: number, slap: boole
  * them for one needless order to turn round. Now the stop and the new start are in it: `k` x his speed x (1 - cos of the turn) / his brake.
  * Off until the slot is defended against it: at 0.5 slot shots go from 18.7 to 20.5 a team and shots on goal from 31.4 to 32.7 (240 games).
  */
-export const CARRY_TURN = { on: false, k: 0.5 }
+export const CARRY_TURN = { on: true, k: 0.35 }
 /**
  * OFF_DRAW (28 December 2026, the count of slot shots): on a tied-up draw the puck lay at the dot, and the centre who dug it out shot it 0.75 s
  * after the drop, from 29.5 ft with the other centre 4 ft away: 3.5 times a team-game, a quarter of all our shots from 20 to 30 ft. For `s`
@@ -544,7 +546,7 @@ export const POINT_OUT = { on: true, pressFt: 7, lowAdv: 52, pointAdv: 50, openF
  * `leadFt` to go. Even strength only: the power play has its own plays (`pp`).
  * `seeBase` -0.1 -> 0 with LATE_MAN and SLOT_MAN: they leave fewer men free there, and the share that went to the slot had dropped from 24.6 to 22.8%.
  */
-export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 3, doorComp: 0.3, doorX: 70, doorY: 16, seeBase: 0, seeK: 1.25, k: 1.15, leadFt: 10, doorK: 1.3, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
+export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 3, doorComp: 0.3, doorX: 70, doorY: 16, seeBase: 0.12, seeK: 1.25, k: 1.15, leadFt: 10, doorK: 1.3, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
 /**
  * POINT_DEEP (Max's reel, 2026-12-25: the point man "looking looking looking and then nothing"): held at their line (`x1` ft up ice at most) for
  * `afterS`..`afterS + spanS` s, sooner in a dump-and-chase team and with a man inside `pressFt`, he stops walking it. A pass that is on goes, and off
@@ -566,16 +568,17 @@ export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, 
  * 1.0 of laneRead over tonight's average (`min`..`max`). Not the man within `nearFt` of the puck, and not after a dump-in, a clear or a shot:
  * those they have seen coming. Even strength.
  */
-export const CAUGHT = { on: false, s: 0.6, readS: 3, min: 0.2, max: 1.2, minV: 5, nearFt: 8 }
+export const CAUGHT = { on: true, s: 0.6, readS: 3, min: 0.2, max: 1.2, minV: 5, nearFt: 8 }
 /**
  * ALL_IN (29 December; the best club playing run-and-gun beat the worst 88% of the time, 24% by five or more: attacking with everybody won shots
  * and cost none). A coach who sends his defence (playbook pinch over `ref`) has his men deeper in their end with the puck: per point of
  * pinch the forwards `fFt` ft, the defence `dFt`. When it goes the other way they need `lateS` s per point longer to turn, whichever way they lost
  * it, those past `x0` ft up ice and not within CAUGHT.nearFt of the puck. The other side breaks out against fewer men. Even strength.
+ * The system and the risk slider both feed the pinch: together they count for `max` at most (run-and-gun with a brave slider).
  */
-export const ALL_IN = { on: false, ref: 0.45, fFt: 14, dFt: 24, lateS: 1.8, x0: 15 }
+export const ALL_IN = { on: true, ref: 0.45, fFt: 0, dFt: 24, lateS: 1.8, x0: 15, max: 0.3 }
 export function allIn(me: Side): number {
-  return ALL_IN.on && !me.powerPlay && !me.shorthanded && !me.ot && !me.pulled ? Math.max(0, me.playbook.pinch - ALL_IN.ref) : 0
+  return ALL_IN.on && !me.powerPlay && !me.shorthanded && !me.ot && !me.pulled ? clamp(me.playbook.pinch - ALL_IN.ref, 0, ALL_IN.max) : 0
 }
 /**
  * LINE_STAND (28 December): blocked at their line with no pass on, a man who tried his man anyway out-shot the one who dumped it (0.23 to 0.16
@@ -583,13 +586,13 @@ export function allIn(me: Side): number {
  * between `x0` and `x1` ft up ice (their line is 25), `frontFt` off at most, has the line behind him and his stick in the lane: he goes for the
  * puck `tryK` x as often and gets it `winK` x as often. Even strength.
  */
-export const LINE_STAND = { on: false, x0: 14, x1: 34, frontFt: 7, tryK: 1.5, winK: 3 }
+export const LINE_STAND = { on: true, x0: 14, x1: 34, frontFt: 7, tryK: 1.5, winK: 7 }
 /**
  * LANE_READ (28 December): a club's defensive sense and sticks made no difference to the shots in a watched game (+-0.1 point of share for ten
  * rating points). A man in the lane picks a pass off by how he reads the play against tonight's average (`level`, set per game): `k` per 1.0 of
  * laneRead. The average chance does not move.
  */
-export const LANE_READ = { on: false, k: 1, level: 0.5 }
+export const LANE_READ = { on: true, k: 1, level: 0.5 }
 export function laneRead(p: Body['player']): number {
   const m = p.ratings.mental
   return (m.anticipation + m.positioning + m.defensiveIQ + p.ratings.defensive.stickChecking + p.ratings.defensive.takeaway) / 500
@@ -600,7 +603,7 @@ export function laneRead(p: Body['player']): number {
  * at its real rate. `passPick`: that decides WHICH pass he likes (the longer one, the closing lane, the middle), not how often he passes. `pinch`: a D goes down the wall after their carrier `pinchFt` further per point of pinch over `pinchRef` (less under it),
  * and is `pinchS` s quicker to go; when they get by him he is behind the play.
  */
-export const STYLE_PRICE = { pass: false, passMid: 1, passK: 0.8, passPick: true, pinch: false, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
+export const STYLE_PRICE = { pass: true, passMid: 1, passK: 1.6, passPick: true, pinch: true, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
 /**
  * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
  * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
@@ -648,7 +651,7 @@ export const PRESS_CLOSE = { on: true, freeFt: 10, afterS: 0.5, faceFt: 7 }
  * inside `halfW`): the man on the puck steps up at once, flat out, to `gapFt` between him and the net, and holds that on where he is going
  * (`leadS`). The gap is his reading and his feet: up to `readK` closer or further. Stepping up is not diving in: he stops at his gap.
  */
-export const CLOSE_OUT = { on: false, ft: 52, halfW: 28, gapFt: 4.5, readK: 2.5, leadS: 0.35 }
+export const CLOSE_OUT = { on: true, ft: 52, halfW: 28, gapFt: 4.5, readK: 2.5, leadS: 0.35 }
 export function closeOutGap(b: Body): number {
   const t = b.player.ratings
   const q = 0.35 * r01(t.mental.anticipation) + 0.35 * r01(t.mental.positioning) + 0.3 * r01(t.physical.agility)
@@ -666,7 +669,7 @@ export function closeOutGap(b: Body): number {
  * one-timer man of a set power play is where he expects him (`setSee`); and a man who calls for it, stick ready and square to him (`callCos`), is seen
  * sooner (`callSee`).
  */
-export const SLOT_FORCE = { on: false, ft: 5, openFt: 10, passK: 0.4, carryK: 0.6, seeS: 0.9, seeK: 0.7, seeV: 0.15, seePp: 0.6, wallSee: 0.35, wallK: 0.75, wallFt: 34, rushS: 5, rushSee: 0.25, setSee: 0.35, callSee: 0.35, callCos: 0.4, zoneFt: 46 }
+export const SLOT_FORCE = { on: true, ft: 5, openFt: 10, passK: 0.6, carryK: 0.6, seeS: 0.9, seeK: 0.7, seeV: 0.15, seePp: 0.6, wallSee: 0.35, wallK: 0.75, wallFt: 34, rushS: 5, rushSee: 0.25, setSee: 0.35, callSee: 0.35, callCos: 0.4, zoneFt: 46 }
 const inForce = (x: number, y: number, a: number): boolean => {
   const q = fromNet(x, y, a)
   return q.d < SLOT_FORCE.zoneFt && Math.abs(y) < SLOT_LOOK.halfW && q.deg < SLOT_LOOK.deg && x * a < GOAL_X - 3
@@ -677,7 +680,7 @@ const inForce = (x: number, y: number, a: number): boolean => {
  * of theirs has the nearest free killer within `leashFt` of his own spot, `gapFt` from him on the side of the net and the puck (`puckK`). The point
  * and the flanks are given.
  */
-export const PK_TIGHT = { on: false, y: 0.75, x: 6, ft: 44, halfW: 22, leashFt: 30, gapFt: 2.5, puckK: 0.5 }
+export const PK_TIGHT = { on: true, y: 0.75, x: 6, ft: 44, halfW: 22, leashFt: 30, gapFt: 2.5, puckK: 0.5 }
 /**
  * PASSIVE SYSTEMS (docs/COUNTERS.md §Agent engine balance, 2026-12-20): a low-event coach is a choice about WHERE a
  * team hunts the puck and how it moves it, not an order to play slower and softer everywhere. Before this the
@@ -1266,7 +1269,7 @@ export function emptyLook(opps: readonly Body[], x: number, y: number, a: number
  * NHL and 27% from between the lines; ours 11% and 15%. From beyond `fromFt` he has time and puts it on the net `inP` of the time, and it goes
  * up over the men in between: they get `reachK` of the way across to it. Between the lines `midP` of them let it go (it was EN_PLAY.midP).
  */
-export const EN_LONG = { on: false, fromFt: 60, inP: 0.5, reachK: 0.75, midP: 0.5 }
+export const EN_LONG = { on: true, fromFt: 60, inP: 0.5, reachK: 0.75, midP: 0.5 }
 /** Odds that a try at an empty net from `d` ft is on the net. */
 export function enIn(d: number): number {
   const q = clamp(1.05 - d / 180, 0.3, 0.95)
@@ -3986,24 +3989,31 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
   }
   // HIGH_BLOCK: the men out in front of a shooter step onto his line
   const steps = new Map<Body, XY>()
+  // (one who stepped a moment ago keeps at it: every limit `holdFt` wider for him)
+  const kept = (b: Body): number => { const s = HIGH_BLOCK.holdFt > 0 ? me.stepped?.get(b) : undefined; return s !== undefined && w.t - s < HIGH_BLOCK.holdS ? HIGH_BLOCK.holdFt : 0 }
   if (HIGH_BLOCK.on && HIGH_BLOCK.stepFt > 0 && laneFrom && laneFrom.x * opp.a > BLUE_X) {
     const fx = laneFrom.x + laneFrom.vx * 0.25, fy = laneFrom.y + laneFrom.vy * 0.25
     const L = Math.hypot(ownNetX - fx, fy)
-    if (L > HIGH_BLOCK.minFt) {
+    if (L > HIGH_BLOCK.minFt - Math.max(0, ...rest.map(kept))) {
       const lx = (ownNetX - fx) / L, ly = -fy / L
       const near: { b: Body; d: number; at: XY }[] = []
       for (const b of rest) {
         if (b === slotMan || b === laneMan || pkMan.has(b)) continue
         const m = marks.get(b)
-        if (m && Math.hypot(m.x - ownNetX, m.y) < HIGH_BLOCK.minFt) continue
+        const hold = kept(b)
+        if (L <= HIGH_BLOCK.minFt - hold) continue
+        if (m && Math.hypot(m.x - ownNetX, m.y) < HIGH_BLOCK.minFt - hold) continue
         const s1 = (b.x - fx) * lx + (b.y - fy) * ly
-        if (s1 < 4 || L - s1 < HIGH_BLOCK.frontFt) continue
+        if (s1 < 4 || L - s1 < HIGH_BLOCK.frontFt - hold) continue
         const at = { x: fx + lx * s1, y: fy + ly * s1 }
-        const d = Math.hypot(b.x - at.x, b.y - at.y)
+        const d = Math.hypot(b.x - at.x, b.y - at.y) - hold
         if (d < HIGH_BLOCK.stepFt) near.push({ b, d, at })
       }
       near.sort((p, q) => p.d - q.d)
-      for (const n of near.slice(0, HIGH_BLOCK.men)) steps.set(n.b, n.at)
+      for (const n of near.slice(0, HIGH_BLOCK.men)) {
+        steps.set(n.b, n.at)
+        if (HIGH_BLOCK.holdFt > 0) (me.stepped ??= new Map()).set(n.b, w.t)
+      }
     }
   }
   const inZone = puck.x * a >= BLUE_X

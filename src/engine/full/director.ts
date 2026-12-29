@@ -17,7 +17,7 @@
  * HOW it looks is the choreographer's job (playbook.ts), and shot OUTCOMES
  * stay with the calibrated xG machinery in fullSim.ts.
  */
-import { CALIBRATION_TARGETS } from '@calibrate'
+import { CALIBRATION_TARGETS, SAMPLE_RATES } from '@calibrate'
 import type { Rng } from '@engine/shared/rng'
 import { clamp } from './types'
 
@@ -120,7 +120,7 @@ export class Director {
   constructor(rng: Rng, seq: SequenceTargets = sequenceTargets()) {
     this.rng = rng
     this.seq = seq
-    const R = CALIBRATION_TARGETS.perTeamPerGame
+    const R = SAMPLE_RATES
     const attemptsPerTeam = R.shotsOnGoal + R.blockedShots
     const entriesPerTeam = Math.max(20, seq.entriesPerTeamPer60)
     const savesPerGame = Math.max(20, 2 * (R.shotsOnGoal - R.goals))

@@ -57,7 +57,7 @@ export const MAX_TOP_FT = 33
  * nothing in the quick sim, so a club that skates better had the puck all night. A skater's top speed, start and edges sit `top`, `acc`, `turn`
  * of the way from tonight's average skater (SKATE_LEVEL, set per game) to his own number. Ratings and the average pace stay as they are.
  */
-export const SKATE_EDGE = { on: false, top: 0.5, acc: 0.5, turn: 0.5 }
+export const SKATE_EDGE = { on: true, top: 0.5, acc: 0.5, turn: 0.5 }
 export const SKATE_LEVEL = { skating: 50, acceleration: 50, agility: 50 }
 
 export function capsFor(p: Player): Caps {

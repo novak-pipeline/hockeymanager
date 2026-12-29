@@ -310,7 +310,7 @@ The goal-side man who is quickest there gets onto the line from the puck to the 
 ## A strong club flattens its opponents (28 December)
 
 Max: a good club should win a lot, but not every game by 40 shots to 10. Equal rosters, one difference, made-up leagues; noise in brackets.
-All tables below are built and OFF; with them off a game is identical field for field (8 of 8).
+All tables below were built OFF and went on together on 29 December ("The final set", at the end).
 
 - Roster gap: shot share for ten more rating points, watched (quick sim): skating +4.9 (0), passing +2.3 (+1.5), hands +1.8 (+0.2), defensive
   sense 0 (+1.5), sticks +0.1 (+1.9); +-0.6, 1500 games. `SKATE_EDGE` (skating differences count half) with `LANE_READ` (reading the play picks
@@ -325,7 +325,7 @@ All tables below are built and OFF; with them off a game is identical field for 
 - `BENCH_PLANS` (league/counters.ts): other coaches use the one-game counter plan by the user's rules. Not played through a career yet.
 - `standingsSpread.harness.test.ts`: `SS_PARITY`, `SS_BEST`, `SS_WATCH`. Not run yet.
 
-## Where the shots come from (28 December, all OFF)
+## Where the shots come from (28 December; on since the final set)
 
 480 games against 204 NHL games, unblocked attempts a team a game. "Before" is the full new set (tactics priced, `CARRY_TURN` 0.5, `BOX_MATCH`,
 `STAY_ON`); "with" adds `FAR_LANE`, `TIP_PLAY` and `HIGH_BLOCK`.
@@ -377,7 +377,7 @@ later notes and orders took it for the target. The rows above that said so are c
   them inside 30 ft). Ours has 0.55 with the rules off and 0.49 with them on: half the NHL's.
 - Rebounds (a try within 3 s of a shot on goal): NHL 2.54, ours 1.79 off, 2.02 on.
 
-### New since the shot map, all OFF
+### New since the shot map (on since the final set)
 
 `SLOT_FORCE` (the passer has to see the open man), `CLOSE_OUT` (the nearest man steps up on a carrier in front of the net and stops at his gap), `PK_TIGHT` (a
 killer on each man in front), `HIT_CALLS` (boarding, charging and elbowing 1.28 a team to 0.33, NHL about 0.1; roughing, slashing and high sticks up
@@ -394,3 +394,83 @@ line while he loads it, tips and blocks within 3 ft. Each has its reason in the 
 - `VAL.shoot` lower, more men for high blocks: no effect on shots, dropped.
 - The man on the carrier, within 10 ft of a moving one: behind him 69% of the time with the rules off, 62% on; the carrier's body between him and the puck 53 and 47%; gap opening faster than 3 ft/s 17 and 16%, two thirds of it because he is
   slower and chases from behind. `STAY_ON.sideFt` 3, `aheadFt` 2, `ft` 10 (off) brings him up beside: 43% and 25% on the good side (17% off). First step after the final set.
+
+## The final set, everything on (29 December)
+
+Every table above is on but `EN_LAST`, `SLOT_SIDE` and `HIGH_MAN`; watched and simulated games play by one rule (`LEAGUE_PARITY` 0), and `targets.json` holds shots and goals to the 2024-25 season totals.
+
+A schedule, any club against any other as they are (480 games), a team a game:
+
+| | ours | NHL |
+|---|---|---|
+| goals | 3.02 | 3.01 |
+| of them into the empty net | 0.22 | 0.20 |
+| shots on goal | 30.9 | 28.3 |
+| goalie saves | .909 | .900 |
+| power play | 17.9% | about 21% |
+| penalties | 3.50 | 3.72 |
+| tries from the slot | 17.0 | 12.7 |
+| rebounds | 2.10 | 2.54 |
+| counters (a try within 9 s of one at the other end) | 0.82 | 1.16 |
+| tries blocked | 17.1 | 16.7 |
+| won by five or more | 3.3% | 5.9% |
+| 40 shots to under 20 | 0.2% | |
+
+The club with the best skaters, 300 games a pair; "run-and-gun" is Max's kind of set-up. In brackets the same with everything on but the three rules below.
+Quick sim: 3000 games.
+
+| | shots | wins | by five or more | quick sim: shots, wins, by five |
+|---|---|---|---|---|
+| v an average club | 53.1% | 66% (61) | 5.7% (5.7) | 52.7%, 61%, 4.9% |
+| v the worst | 56.9% | 73% (74) | 11.7% (9.3) | 55.8%, 75%, 9.0% |
+| run-and-gun v average | 55.8% | 68% (74) | 9.7% (11.7) | 52.6%, 64%, 6.0% |
+| run-and-gun v the worst | 59.2% | 80% (88) | 17.7% (24) | 55.7%, 77%, 10.9% |
+
+Wins are good to 5 points, five or more to 4. Power play against each kill, 160 games each: passive box 23.4%, diamond 22.6%, aggressive 26.1% (± 2.6; about 1050 power plays each)
+
+Simulated seasons without parity (6 seasons, two leagues): spread of points 16.4 (13.2 to 18.5; with parity 14.9), NHL 15.5 (12.6 to 20.0); goals 3.10, shots 31.6.
+
+### Why a good club ran over people
+
+- **The same edge paid twice.** The matchup table (docs/COUNTERS.md, `forecheckPunishesD`) made every cycle chance of a club that sends two men in up to
+  25% better, against any ordinary defence, on top of the pucks those two men win on the ice here. `FORECHECK_ONCE`: the watched game keeps the
+  loose-puck part and drops the cycle part. Of best against worst with run-and-gun, wins by five or more fell from 25 to 18% by that alone.
+- **A breakaway was worth nothing** (7% scored). `ALONE`: a man really alone finishes as such, less with a man on his back; for both clubs, times his
+  own finish and the goalie's. Now about 14% of all breakaways (1.16 a game, both clubs); the clean ones are not counted apart yet. No source for the target: neither the season files nor the 204 games mark breakaways or
+  penalty shots. `finishK` went from 1.0 to 0.89 to pay for it.
+- **Attacking with everybody costs something.** `ALL_IN`: a coach who pinches hard has his defence deeper and slower back. Run-and-gun gives about 2
+  breakaways a game (both clubs), an ordinary pair 1.1. The system and the slider together count for `max` at most. `lateS` 1.8 is the
+  limit: with every slider at full both clubs score 4.31 (limit 4.5).
+
+### System matchups still count, once
+
+Equal clubs, the first one's shot share and wins. Watched with the table, watched without it (300 games each, ± 6 on the wins), quick sim (3000, ± 2).
+
+| | watched | watched, table off | quick sim |
+|---|---|---|---|
+| speed v hard forecheck (should suit) | 55.1%, 67% | 55.8%, 61% | 49.9%, 53% |
+| speed v trap (should not) | 56.3%, 55% | 55.2%, 58% | 50.3%, 46% |
+| possession v trap (should suit) | 52.3%, 61% | 51.4%, 50% | 49.9%, 54% |
+| hard forecheck v possession | 48.9%, 41% | | 50.0%, 52% |
+
+The table moves all three the right way; only possession v trap is outside the noise by itself. (Watched: one build before the last, finish 0.92.) But speed-transition beats even the trap in a watched game and loses to it in the quick sim: on the ice the
+speed game itself is too good (and the hard forecheck too weak). Known, not changed here.
+
+
+### Bounds whose centre moved (width as before)
+
+`targets.json` shots 30.025 to 28.3 and goals 3.067 to 3.01 a team: `agentSim.test.ts` (shots 20%, goals 25%), `flow.measure.test.ts`,
+`full/calibration.test.ts` (20%), the watched half of `full/tacticsRobust.test.ts`. The old director engine is built on the 60 sampled games (its blocks
+and shots must come from the same games), so it reads `SAMPLE_RATES`, and its half of `tacticsRobust` keeps the bound it had. `leagueParity.test.ts` tests the option
+at 0.3 explicitly. 
+
+Bounds unchanged, more games: `foulCost.test.ts` 24 for 6 (13 fouls were the whole sample; 0.94 over 60 games) and the watched half of `tacticsRobust` 64 for 16.
+`slotLook.test.ts`: its old-play half also turns `HIGH_KEEP` off. `emptyNet.test.ts`: the games are 4600-4623, the lane test is out until a few hundred games decide it (`EN_LAST` off).
+
+### Known gaps
+
+- Shots 30 a team (28.3); the surplus is from 20 to 40 ft. Few blocks 30 to 45 ft out (1.6, NHL 4.2). Counters 0.8 (1.16). Power play 18% (21).
+- Best against worst with run-and-gun: five or more in 17.7% (16.2 in another 480 games); the aim is 12.
+- First after this set: the power play (18% on a schedule, 23 to 26% with the systems of the kill test; why they differ is not known), and speed v trap (watched 55%
+  wins, quick 46%: a trap should slow a rush team, so probably the watched game is wrong).
+- The defender on the carrier sits behind him: `STAY_ON.sideFt` is the next step.

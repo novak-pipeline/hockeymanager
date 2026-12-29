@@ -9,7 +9,7 @@ import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { type SlotLook, lookSplit, slotLooks } from '@engine/analysis/slotLook'
 import { agentSimGame } from './agentSim'
-import { SLOT_BACK, SLOT_LOOK } from './brain'
+import { HIGH_KEEP, SLOT_BACK, SLOT_LOOK } from './brain'
 
 const data = generateLeague({ seed: 99 })
 const res = (id: PlayerId): Player => data.players.get(id)!
@@ -23,7 +23,7 @@ const looks = (games: number): SlotLook[] => {
 }
 
 describe('good looks in the slot', () => {
-  afterEach(() => { SLOT_LOOK.on = true; SLOT_BACK.on = true })
+  afterEach(() => { SLOT_LOOK.on = true; SLOT_BACK.on = true; HIGH_KEEP.on = true })
 
   it('are shot, not passed back or carried out, and he is no robot', () => {
     const s = lookSplit(looks(8))
@@ -37,6 +37,7 @@ describe('good looks in the slot', () => {
   }, 300_000)
 
   it('the judge sees the old fault: without the rule the same bounds fail', () => {
+    HIGH_KEEP.on = false // (since 29 December: it keeps him from giving it back too)
     SLOT_LOOK.on = false
     SLOT_BACK.on = false // it cures part of the same fault by itself
     const s = lookSplit(looks(8))

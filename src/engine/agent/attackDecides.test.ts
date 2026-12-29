@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { Player, PlayerId } from '@domain'
 import { generateLeague } from '@data/generate'
 import { type AttackRead, attackRead } from '@engine/analysis/attackRead'
-import { agentSimGame } from './agentSim'
-import { BOX_MATCH, CARRY_TURN, CAUGHT, CLOSE_OUT, FAR_LANE, HIGH_BLOCK, HIGH_KEEP, LANE_READ, LINE_HOLD, LINE_STAND, POINT_DEEP, RUSH_SHOT, SLOT_BACK, SLOT_FORCE, SLOT_LOOK, SLOT_STEP, STAY_ON, TIP_PLAY, WALL_FEED } from './brain'
+import { agentSimGame, ALONE, FORECHECK_ONCE } from './agentSim'
+import { ALL_IN, BOX_MATCH, CARRY_TURN, CAUGHT, CLOSE_OUT, FAR_LANE, HIGH_BLOCK, HIGH_KEEP, LANE_READ, LINE_HOLD, LINE_STAND, POINT_DEEP, RUSH_SHOT, SLOT_BACK, SLOT_FORCE, SLOT_LOOK, SLOT_STEP, STAY_ON, TIP_PLAY, WALL_FEED } from './brain'
 
 // three games were too few: the old play's share of high looks shot ran from 0.22 to 0.30 between blocks of three (0.26 over twelve)
 const GAMES = 12
@@ -40,7 +40,7 @@ describe('what the attack decides', () => {
   const box = SLOT_LOOK.boxAdv
   const carryK = SLOT_LOOK.carryK
   // The rules of 28-29 December change the same looks (who is open in the slot, what is worth a shot): the old play is the one without them.
-  const later = [BOX_MATCH, CARRY_TURN, CAUGHT, CLOSE_OUT, FAR_LANE, HIGH_BLOCK, HIGH_KEEP, LANE_READ, LINE_STAND, RUSH_SHOT, SLOT_FORCE, STAY_ON, TIP_PLAY].map((rule) => ({ rule, on: rule.on }))
+  const later = [ALL_IN, ALONE, FORECHECK_ONCE, BOX_MATCH, CARRY_TURN, CAUGHT, CLOSE_OUT, FAR_LANE, HIGH_BLOCK, HIGH_KEEP, LANE_READ, LINE_STAND, RUSH_SHOT, SLOT_FORCE, STAY_ON, TIP_PLAY].map((rule) => ({ rule, on: rule.on }))
   afterEach(() => { for (const { rule, on } of later) rule.on = on; POINT_DEEP.on = true; WALL_FEED.on = true; LINE_HOLD.on = true; SLOT_BACK.on = true; SLOT_LOOK.boxAdv = box; SLOT_LOOK.carryK = carryK; SLOT_STEP.on = true })
 
   it('the point man moves it, or sends it deep when nothing is on', () => {

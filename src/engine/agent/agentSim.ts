@@ -57,7 +57,7 @@ import { FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { fragilityWeight } from '@engine/shared/inGameInjury'
 import { INJURY_PLAY, hurtCmds, hurts, type Hurt } from './injury'
 import { coachFitMultiplier, playbookFor } from '@engine/league/coachProfile'
-import { isNeutral, matchupEdges, systemTonight } from '@engine/league/counters'
+import { type CounterHit, foldHits, isNeutral, matchupEdges, type OriginMult, systemTonight } from '@engine/league/counters'
 import { S4_DEV, systemLabel } from './systems'
 import { changedFields, changesAt, type MatchChange, type StopPoint } from '@engine/shared/matchChanges'
 import {
@@ -240,7 +240,7 @@ export const AGENT_TUNING = {
   // over 96 games: 0.82. Match logic 6 (DANGER: two shots on goal in three from the slot): 0.68;
   // 0.82 once the point shot, the blocks and the misses under a checker were in (a fairer mix of chances)
   // 0.78 -> 0.72 with SLOT_LOOK (brain.ts): good looks are shot, not passed back, so the mix is better (3.45 goals at 0.78, 48 games)
-  finishK: 0.75,
+  finishK: 0.89,
   /** A goal-scoring bonus per body (up to two) screening the goalie on the shot line (W3 S4: see the W3-LOG for its fit). */
   screenXg: 0.15,
   /** A checker this close (ft) to a stopped carrier, himself stopped, is tied up with him. */
@@ -293,7 +293,7 @@ export const AGENT_TUNING = {
   // with time) - and for the S8 kill (its lane and seam men, the box shading to
   // the puck). With the S8 set-ups, entries and the lane read in and the old
   // 1.12 the coach run read PP% 16.7 (S7 16.6): the play changed, not the finish.
-  ppFinishK: 1.6
+  ppFinishK: 1.2
 }
 
 /**
@@ -438,12 +438,19 @@ const RETRY_S = 0.3
 export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35, toMan: 1, manS: 1.4, manLeadS: 0.55, manReadS: 0.5, manFt: 75, windK: 0.45 }
 export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, blockerDeg: 32, sd: 14, chestSd: 18, maxDeg: 40 }
 /**
+ * FORECHECK_ONCE (29 December): two men in hard against an ordinary D made every cycle chance of the night up to 25% better (docs/COUNTERS.md,
+ * forecheckPunishesD), on top of the pucks those two men win on the ice here: the same lever twice, and more goals against every club. On: the
+ * watched game keeps the rule for the loose-puck chances the forecheck makes, and drops its share of the cycle. The quick sim, where no
+ * forecheck is played, keeps both.
+ */
+export const FORECHECK_ONCE = { on: true }
+/**
  * ALONE (29 December): a man in alone scored on 7% of his breakaways, hardly more than on any shot, so being caught up ice cost nothing. Having
  * skated it `holdS` s or more, inside `ft`, with none of theirs nearer the net than he is, he scores up to x`k`: all of it with nobody within
  * `roomFt`, a quarter of it with a man on his back. On top of his finish and the goalie's night, like every shot. Aim: 20 to 25% of the tries of a
  * man really alone (a cautious value, no source: neither the season files nor the 204 games mark breakaways or penalty shots).
  */
-export const ALONE = { on: false, k: 2.5, ft: 35, backFt: 2, roomFt: 6, holdS: 0.6 }
+export const ALONE = { on: true, k: 3.2, ft: 35, backFt: 2, roomFt: 6, holdS: 0.6 }
 /**
  * SECOND_SHOTS (docs/SHOT-REALISM.md, 2026-12-24): a team got 5.2 more attempts within 3 s of a save and 3.5 within 4.5 s of a
  * block (NHL 3.0 and 1.9): the rebound lay in front and their man was first to half of them. What changed is the play:
@@ -456,7 +463,7 @@ export const ALONE = { on: false, k: 2.5, ft: 35, backFt: 2, roomFt: 6, holdS: 0
  *   with a chance `tieP` each time he goes for it, and is out of it for `tieHoldS`: the box-out in front.
  * - `block*`: a blocked shot comes off the shins at an angle, wide of the man who shot it (it came straight back at him).
  */
-export const SECOND_SHOTS = { on: true, padDeg: 20, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.175, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.75, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
+export const SECOND_SHOTS = { on: true, padDeg: 12, padCtrlDeg: 45, maxDeg: 50, freezeBase: 0.175, freezeRc: 0.16, freezeFt: 16, freezeAlone: 0.55, cover: 0.07, tieS: 2.5, tieNetFt: 32, tieFt: 5, tieP: 0.5, tieHoldS: 0.7, blockDegLo: 25, blockDegHi: 85, blockLo: 12, blockHi: 30 }
 /** A bench door nearer than this to a fight stays shut until the two are led off (ft; the others' ring starts at 20). */
 const BOUT_ROOM_FT = 20
 /** Two men who have hold of each other in a fight are never further apart than this (ft). */
@@ -736,6 +743,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const gateOf = (s: Side): XY => ({ x: (s.sim === home ? -1 : 1) * BENCH_GATE.x, y: BENCH_GATE.y })
   // docs/COUNTERS.md: tonight's system matchup (a one-game plan the coach agreed to overrides his system).
   const edges = matchupEdges(home.team, away.team, home.resolve)
+  const onceOnly = (m: OriginMult, hits: CounterHit[]): OriginMult =>
+    !FORECHECK_ONCE.on ? m : foldHits(hits.map((h) => (h.id === 'forecheckPunishesD' ? { ...h, origins: { ...h.origins, cycle: 1 } } : h)))
   const otherId = (sim: TeamSim): string => (sim === home ? away : home).team.id as string
   const mkSide = (sim: TeamSim): Side => ({
     sim,
@@ -745,7 +754,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     goalie: null as unknown as Body,
     tactics: sim.team.tactics,
     playbook: playbookFor(systemTonight(sim.team, otherId(sim)), sim.team.tactics),
-    counter: (() => { const m = sim === home ? edges.home : edges.away; return isNeutral(m) ? null : m })(),
+    counter: (() => { const m = sim === home ? onceOnly(edges.home, edges.homeHits) : onceOnly(edges.away, edges.awayHits); return isNeutral(m) ? null : m })(),
     roles: new Map(),
     presser: null,
     plans: new Map(),

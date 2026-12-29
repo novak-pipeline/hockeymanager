@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
 import type { PlayerId, Team } from '@domain'
-import { LEAGUE_PARITY, quickSimGame } from './quickSim'
+import { quickSimGame } from './quickSim'
 
 const { players, teams, league } = generateLeague({ seed: 2029 })
 const resolve = (id: PlayerId) => players.get(id)!
@@ -23,9 +23,10 @@ function series(parity: number | undefined, n = 5000) {
 }
 
 describe('league parity', () => {
+  // (0.3 was LEAGUE_PARITY until 2026-12-29, when watched and simulated games got one rule and it went to 0; the option is still tested at it)
   // (5000 games since 2026-12-24, the bounds unchanged: at 600 the gap is known to a tenth of a goal, as much as parity takes)
   it('takes some of the gap between the best and the worst club and leaves goals and shots alone', () => {
-    const off = series(undefined), on = series(LEAGUE_PARITY)
+    const off = series(undefined), on = series(0.3)
     expect(off.gd).toBeGreaterThan(0.5)
     expect(on.gd).toBeGreaterThan(0.25)
     expect(on.gd).toBeLessThan(off.gd * 0.9)
