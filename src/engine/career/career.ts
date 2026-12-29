@@ -20914,7 +20914,10 @@ export class Career {
     // Pressed past the lottery without watching it: the result is out now.
     this.revealLottery()
     this.releaseStagedNews(beat)
+    // June 1 comes before awards night: whoever's rights ended is in the class when the war room sits, or its public
+    // list is not the one on the draft board a week later (a boy 36th in the room and 41st on the board, 2026-12-28).
     os.summerBeat = beat + 1
+    if (beat === 2) this.runJuneRights(os)
     // Awards night is the week of the draft: the lottery is drawn, the
     // combine is done, and the scouts convene the war room.
     if (beat + 1 === 3) {
@@ -20924,7 +20927,6 @@ export class Career {
     // June 1 is the combine beat. Arriving on it, the GM hears which rights end
     // today; pressing on from it, they end.
     if (beat === 1) this.warnExpiringRights('last', new Set(), 'june')
-    if (beat === 2) this.runJuneRights(os)
     return true
   }
 
@@ -32997,6 +32999,8 @@ export class Career {
     const at = cls.prospects.findIndex((x) => ratedPotential(this.resolve(x.playerId)) < worth)
     cls.prospects.splice(at < 0 ? cls.prospects.length : at, 0, { playerId: p.id, rank: 0 })
     cls.prospects.forEach((x, i) => { x.rank = i + 1 })
+    // (the day has not moved on, but the list has)
+    this.draftRankCache = null
     return true
   }
 
