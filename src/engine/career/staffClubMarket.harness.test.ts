@@ -88,6 +88,8 @@ describe.skipIf(!process.env.SM_RUN)('one staff market over seasons', () => {
         ;(by[s.role] ??= {})[month] = (by[s.role]![month] ?? 0) + 1
         ;(src[s.role] ??= {})[kind] = (src[s.role]![kind] ?? 0) + 1
         if (from) { wait[band(s.rating)]!.push(days(from.on, today)); open[band(s.rating)]!.push(openDays(from.on, today)); listed.delete(id) }
+        // Let go and signed between two looks at the calendar (a few days, in the summer up to some weeks): he hardly waited.
+        else if (kind === 'other club') { wait[band(s.rating)]!.push(0); open[band(s.rating)]!.push(0) }
       }
       const on = new Set<string>()
       for (const m of market()) { on.add(m.id); if (!listed.has(m.id)) listed.set(m.id, { on: today, m }); if (now.has(m.id)) say(`ON STAFF AND MARKET ${m.id}`) }
