@@ -8,6 +8,7 @@ import {
 } from '@domain'
 import { computeComposites } from '@engine/ratings/composites'
 import { Rng } from '@engine/shared/rng'
+import { openingOffer, shapedStructure, yearTotal } from './contractStructure'
 import { askTerms } from './contracts'
 import {
   agentFor,
@@ -163,6 +164,34 @@ describe('opening a negotiation', () => {
     const lines = openingLines(p, s, { comparables: [] })
     expect(lines.length).toBeGreaterThanOrEqual(2)
     expect(lines.join(' ')).toContain('asking')
+  })
+
+  it('the first offer on the table is under his ask and never under the league minimum', () => {
+    expect(openingOffer(5_000_000, 1_050_000, false)).toBe(4_600_000)
+    for (const ask of [1_050_000, 1_100_000, 1_125_000, 1_150_000]) for (const bonus of [0, 20]) {
+      const first = openingOffer(ask, 1_050_000, false)
+      expect(first).toBeLessThanOrEqual(ask)
+      for (const y of shapedStructure(first, 3, 'flat', bonus)) expect(yearTotal(y)).toBeGreaterThanOrEqual(1_050_000)
+    }
+    expect(openingOffer(975_000, 850_000, true)).toBe(975_000)
+  })
+
+  it("a free agent's agent talks about the month it is", () => {
+    const said = (month: number): string[] => Array.from({ length: 30 }, (_, i) => {
+      const p = mkSkater(`p-m${i}`, 75, 26)
+      return openingLines(p, openNegotiation({ player: p, year: 2026, kind: 'freeAgent' }), { comparables: [], month })[0]!
+    })
+    const names: Record<number, string> = { 1: 'January', 3: 'March', 4: 'April', 6: 'June', 7: 'July', 9: 'September', 10: 'October', 12: 'December' }
+    for (const m of Object.keys(names).map(Number)) {
+      const lines = said(m)
+      expect(new Set(lines).size).toBeGreaterThanOrEqual(3)
+      for (const l of lines) {
+        expect(l).not.toMatch(/[{}]|undefined/)
+        for (const [k, n] of Object.entries(names)) if (Number(k) !== m) expect(l).not.toContain(n)
+      }
+    }
+    expect(said(7).some((l) => l.includes("July is a seller's market"))).toBe(true)
+    expect(said(12).some((l) => l.includes('December'))).toBe(true)
   })
 })
 

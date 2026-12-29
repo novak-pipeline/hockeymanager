@@ -548,6 +548,7 @@ export const de: Messages = {
   'continue.nextPlayoffGames': 'Weiter — nächste Spiele',
   'continue.newJob': 'Neuen Job suchen',
   'continue.goDraft': 'Zum Entry Draft',
+  'continue.inDraft': 'Erst den Draft beenden',
   'continue.devCamp': 'Weiter — Dev-Camp, Tag {day}',
   'continue.lottery': 'Weiter zur Lotterie',
   'continue.combine': 'Weiter zum Combine',

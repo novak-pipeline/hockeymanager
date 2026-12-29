@@ -57,8 +57,18 @@ function withoutTiers(rules: CareerRules): CareerRules {
 function must(): Career {
   if (!career) throw new Error('no career in progress; call startCareer first')
   // Before anything is read: whoever turned up since the last request (a draft class, a new hire) gets his portrait.
-  career.handOutFaces(facePool)
+  faces()
   return career
+}
+
+/** How long portraits may hold up an answer, in ms. An old save meets the pack with ten thousand men who have none: together half a second and more, and every screen waits for it. */
+const FACES_MS = 60
+let facesWaiting = false
+/** Those the GM meets are first in line; the rest get theirs between one request and the next. */
+function faces(): void {
+  if (!career?.handOutFaces(facePool, FACES_MS) || facesWaiting) return
+  facesWaiting = true
+  setTimeout(() => { facesWaiting = false; faces() }, 0)
 }
 
 /**
@@ -206,7 +216,7 @@ function handle(req: WorkerRequest): WorkerResponse {
         if (req.ironmanId) career.setIronman(req.ironmanId)
         career.startAtOffseason(undefined, !pendingMod)
         career.startMentor(req.mentor === true)
-        career.handOutFaces(facePool)
+        faces()
         return { id: req.id, type: 'view', view: career.view() }
       }
       if (req.fantasy) {
@@ -219,7 +229,7 @@ function handle(req: WorkerRequest): WorkerResponse {
         if (req.ironmanId) career.setIronman(req.ironmanId)
         career.startAtOffseason({ freeAgents })
         career.startMentor(req.mentor === true)
-        career.handOutFaces(facePool)
+        faces()
         return { id: req.id, type: 'view', view: career.view() }
       }
       // A summer takeover of a mod that names its season arrives the summer BEFORE that season: same clubs and
@@ -239,7 +249,7 @@ function handle(req: WorkerRequest): WorkerResponse {
       else career.armSquadRolesGate()
       // The mentor's year starts with the career; off unless the GM chose it.
       career.startMentor(req.mentor === true)
-      career.handOutFaces(facePool)
+      faces()
       return { id: req.id, type: 'view', view: career.view() }
     }
 
@@ -1391,7 +1401,10 @@ function answer(ev: MessageEvent<WorkerRequest>): void {
       setTimeout(() => answer(ev), 0)
       return
     }
-    self.postMessage(handle(ev.data))
+    const answered = handle(ev.data)
+    // (how old everybody with a face is: worth an answer once everybody has one)
+    if (ev.data.type === 'getFaceClubs' && facesWaiting) { setTimeout(() => answer(ev), 0); return }
+    self.postMessage(answered)
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     const stack = brokenStack(err)

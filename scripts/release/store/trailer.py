@@ -5,6 +5,8 @@ The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a s
 
 cut.json: {"length": s, "beats": [s, ...], "shots": [{"name", "to": the number of the beat it ends on (null = the end), "clip": file, "from": s,
   "view": [[s, cx, cy, width], ...], "line": words, "goes_on": 1 (the same words as the shot before: they stay), "top": 1 (the words at the top), "title": "short" | "end", "pic": the cover's picture, "lay": where it is cut and where the name stands}]}
+  "ui": 1 = a screen of the app: it fills the top 800 lines and fades into the night, and the words have the dark band below to themselves. "focus": [[[s, x0, y0, x1, y1, on], ...], ...]
+  = parts of the clip that stay sharp and bright (one row of times each, `on` from 0 to 1) while the rest falls out of focus and dark. "speed": 1.5 plays the clip faster.
   `view` moves the frame over the clip: at s seconds into the shot its middle is at (cx, cy) and it is `width` wide, all as parts of the clip's picture. A view is
   never closer than the clip's own pixels, so film the app at 3840 x 2160 for a move in to half. `see`, `faces` and `arms` are notes for the person who films.
 Writes <out>, <out>-small.mp4 (under 30 MB), <out>-sheet.jpg (a picture every half second) and <out>-shots.txt (the shot list with its times).
@@ -33,6 +35,42 @@ base = os.path.splitext(out)[0]
 
 def find(name):
     return next((p for p in (os.path.join(d, name) for d in dirs) if os.path.exists(p)), None)
+
+
+STAGE, FADE = 800, 56      # a screen of the app: this many lines, then into the night
+
+
+def track(keys, t):
+    """The row of numbers at t seconds: eased from one key to the next, still before the first and after the last."""
+    if t <= keys[0][0]:
+        return keys[0][1:]
+    for a, b in zip(keys, keys[1:]):
+        if t < b[0]:
+            e = ease((t - a[0]) / (b[0] - a[0]))
+            return [p + (q - p) * e for p, q in zip(a[1:], b[1:])]
+    return keys[-1][1:]
+
+
+def spotlight(f, s, t, now, w, h):
+    """The one thing that matters stays sharp; the rest is blurred and dark. `now` is the view the picture was cut with."""
+    cx, cy, k = now
+    z = W / (k * w)
+    mask, most = np.zeros(f.shape[:2], np.float32), 0
+    for keys in s["focus"]:
+        x0, y0, x1, y1, on = track(keys, t)
+        if on < .01:
+            continue
+        most = max(most, on)
+        a = [round(v) for v in ((x0 - cx) * w * z + W / 2, (y0 - cy) * h * z + STAGE / 2, (x1 - cx) * w * z + W / 2, (y1 - cy) * h * z + STAGE / 2)]
+        one = np.zeros_like(mask)
+        cv2.rectangle(one, (a[0] - 14, a[1] - 14), (a[2] + 14, a[3] + 14), float(on), -1)
+        mask = np.maximum(mask, one)
+    if most == 0:
+        return f
+    mask = cv2.GaussianBlur(mask, (0, 0), 9)[..., None]
+    soft = cv2.resize(cv2.GaussianBlur(cv2.resize(f, (W // 4, STAGE // 4), interpolation=cv2.INTER_AREA), (0, 0), 2.2), (W, STAGE), interpolation=cv2.INTER_LINEAR)
+    back = f * (1 - most) + soft * (most * .46)
+    return np.clip(f * mask + back * (1 - mask), 0, 255).astype(np.uint8)
 
 
 def ease(t):
@@ -101,10 +139,12 @@ def clip(s, n):
     v.release()
     assert draft or abs(r - FPS) < .1, f"{s['clip']} has {r} frames a second"
     view = s.get("view", [[0, .5, .5, 1]])
+    tall = STAGE if s.get("ui") else H
     for t, cx, cy, k in view:
+        hk = k * w * tall / W / h
         assert k * w >= W - 1, f"{s['name']}: a view {k * w:.0f} pixels wide would be blown up"
-        assert k / 2 <= cx <= 1 - k / 2 and k / 2 <= cy <= 1 - k / 2, f"{s['name']}: view {cx, cy, k} leaves the picture"
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", str(s.get("from", 0)), "-i", path, "-an", "-frames:v", str(n), "-vf", f"fps={FPS}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
+        assert k / 2 <= cx + 1e-6 and cx <= 1 - k / 2 + 1e-6 and hk / 2 <= cy + 1e-6 and cy <= 1 - hk / 2 + 1e-6, f"{s['name']}: view {cx, cy, k} leaves the picture"
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-ss", str(s.get("from", 0)), "-i", path, "-an", "-frames:v", str(n), "-vf", f"setpts=PTS/{s.get('speed', 1)},fps={FPS}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
     f = None
     for i in range(n):
         b = p.stdout.read(w * h * 3)
@@ -112,20 +152,22 @@ def clip(s, n):
             f = np.frombuffer(b, np.uint8).reshape(h, w, 3)
         else:
             assert draft and f is not None, f"{s['clip']} ran out: {i} of {n} frames"
-        t, now = i / FPS, view[-1][1:]
-        for a, b in zip(view, view[1:]):
-            if t < b[0]:
-                e = ease((t - a[0]) / (b[0] - a[0]))
-                now = [p0 + (p1 - p0) * e for p0, p1 in zip(a[1:], b[1:])]
-                break
-        cx, cy, k = now
-        if (w, h) == (W, H) and k == 1:
+        t = i / FPS
+        cx, cy, k = now = track(view, t)
+        if (w, h) == (W, H) and k == 1 and not s.get("ui"):
             yield f
-        else:
-            z = W / (k * w)
-            # (shrinking: soften first by as much as it shrinks, or thin lines crawl)
-            g = cv2.GaussianBlur(f, (0, 0), .42 * (1 / z - .6)) if z < .8 else f
-            yield cv2.warpAffine(g, np.float32([[z, 0, W / 2 - cx * w * z], [0, z, H / 2 - cy * h * z]]), (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+            continue
+        z = W / (k * w)
+        # (shrinking: soften first by as much as it shrinks, or thin lines crawl)
+        g = cv2.GaussianBlur(f, (0, 0), .42 * (1 / z - .6)) if z < .8 else f
+        g = cv2.warpAffine(g, np.float32([[z, 0, W / 2 - cx * w * z], [0, z, tall / 2 - cy * h * z]]), (W, tall), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+        if s.get("ui"):
+            g = spotlight(g, s, t, now, w, h) if s.get("focus") else g
+            full = np.full((H, W, 3), NIGHT, np.uint8)
+            dark = np.clip((STAGE - np.arange(STAGE, dtype=np.float32)) / FADE, 0, 1)[:, None, None]
+            full[:STAGE] = g * dark + np.float32(NIGHT) * (1 - dark)
+            g = full
+        yield g
     p.stdout.close()
     p.kill()
     p.wait()
@@ -143,7 +185,7 @@ tiles, text = [], []
 for s, a, b in zip(cut["shots"], starts, ends):
     n, layer = b - a, caption(s["line"]) if s.get("line") else None
     if layer is not None:
-        assert layer.shape[1] < W - 192 and n / FPS >= 2 * len(s["line"].split()) / 4.5 or s.get("goes_on") or draft, f"too long to read twice: {s['line']}"
+        assert layer.shape[1] < W - 192 and n / FPS >= len(s["line"].split()) / 4 or s.get("goes_on") or draft, f"too long to read once: {s['line']}"
     notes = "; ".join(f"{k}: {s[k]}" for k in ("faces", "arms") if k in s)
     text.append(f"{a / FPS:6.2f}  {n / FPS:5.2f} s  {s['name']:<13} {s.get('line', ''):<32} {s.get('see', 'the logo')}{'  [' + notes + ']' if notes else ''}")
     for i, f in enumerate(title(s, n) if "title" in s else clip(s, n)):

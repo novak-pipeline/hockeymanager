@@ -122,12 +122,18 @@ export const tapK = (d: number): number => ease(TAP.from, TAP.full, d) * ease(TA
 export const shakeK = (d: number): number => ease(SHAKE.from, SHAKE.full, d) * ease(SHAKE.gone, SHAKE.off, d)
 
 /**
+ * How two men shake: `f` pumps a second, `a` how big (ft), `ph` where in it they start, `nod` how much they say with their heads, `hug` how
+ * much of the left arm goes round the other's back. The two get the same one, so their hands stay together.
+ */
+export interface Manner { f: number; a: number; ph: number; nod: number; hug?: boolean }
+const PLAIN: Manner = { f: 2.2, a: 0.085, ph: 0, nod: 0 }
+/**
  * His right hand in the other man's, his eyes on him. `k` how much of it, `word` how much more it is than a handshake: he leans in
  * and his left hand goes to the other man's arm. Both men ask with the same numbers, so both hands come to one place.
  */
-export function shaking(id: string, s: number, me: Spot, him: Spot, k: number, word: number, low: Low, v: number, beaten: boolean, pat = false): Body {
+export function shaking(id: string, s: number, me: Spot, him: Spot, k: number, word: number, low: Low, v: number, beaten: boolean, pat = false, how: Manner = PLAIN): Body {
   // (two pumps and a bit in the time they have it; less while they talk)
-  const b = easy(id, s, low, v), pump = 0.085 * Math.sin(TAU * 2.2 * s) * (1 - 0.6 * word) * k, dx = him.x - me.x, dz = him.z - me.z, dist = Math.hypot(dx, dz) || 1, mine = clasp(me, him, pump)
+  const b = easy(id, s, low, v), pump = how.a * Math.sin(TAU * (how.f * s + how.ph)) * (how === PLAIN ? 1 - 0.6 * word : 1) * k, dx = him.x - me.x, dz = him.z - me.z, dist = Math.hypot(dx, dz) || 1, mine = clasp(me, him, pump)
   const to = clamp(bearing(me, him.x, him.z), -1.25, 1.25), turn = to * k
   const toward = (a: V3, c: V3, q: number): V3 => a.map((v, i) => v + (c[i]! - v) * q) as V3
   const R: Arm = { ...b.R, out: toward(b.R.out, [-0.75, -0.8, -0.45], k), world: { ...mine, k } }
@@ -137,11 +143,14 @@ export function shaking(id: string, s: number, me: Spot, him: Spot, k: number, w
   const pats: NonNullable<Arm['world']> = { p: [him.x - cr * (0.98 + off) - ux * 0.05, 4.5, him.z + sr * (0.98 + off) - uz * 0.05], k: word, palm: [cr, -0.15, -sr], fingers: [ux, 0.45, uz] }
   // (over the top of the clasp, across the back of his wrist: his elbow is out, so the forearm comes in from the side and the hand lies on along it)
   const m = mine.palm, both: NonNullable<Arm['world']> = { p: [mine.p[0] + m[0] * 0.13 + ux * 0.27, mine.p[1] + 0.16, mine.p[2] + m[2] * 0.13 + uz * 0.27], k: word, palm: [-m[0] * 0.72, -0.68, -m[2] * 0.72], fingers: [ux * 0.75 - m[0] * 0.6, 0.05, uz * 0.75 - m[2] * 0.6] }
-  const L: Arm = word > 0 ? { ...b.L, out: toward(b.L.out, [0.8, -0.6, 0.1], word), world: pat ? pats : both } : b.L
+  // (a quick hug: hands still clasped between them, the left arm round the outside of the other's shoulder, the hand flat behind it, and a slap there)
+  const slap = 0.1 * Math.max(0, Math.sin(TAU * (1.9 * s + how.ph))) ** 4, on = (x: number, y: number, z: number): V3 => [x * cr + z * sr, y, z * cr - x * sr], back = on(-1.04 - slap, 0, -0.05)
+  const round: NonNullable<Arm['world']> = { p: [him.x + back[0], 4.4, him.z + back[2]], k: word, palm: on(0.9, -0.1, 0.35), fingers: on(0.3, 0.3, -0.9) }
+  const L: Arm = word > 0 ? { ...b.L, out: toward(b.L.out, [0.8, -0.6, 0.1], word), world: how.hug ? round : pat ? pats : both } : b.L
   return {
-    ...b, L, R, hands: { L: pat && word > 0.3 ? 'open' : 'soft', R: k > 0.55 ? 'clasp' : k > 0.05 ? 'open' : 'soft' },
+    ...b, L, R, hands: { L: (pat || how.hug) && word > 0.3 ? 'open' : 'soft', R: k > 0.55 ? 'clasp' : k > 0.05 ? 'open' : 'soft' },
     trunk: [b.trunk[0] + 0.3 * turn, b.trunk[1] + 0.05 * k + (beaten ? 0.06 : 0.1) * word, b.trunk[2]],
-    look: [b.look[0] * (1 - k) + 0.85 * turn, b.look[1] * (1 - 0.6 * k) + 0.05 * k + 0.05 * word * Math.sin(TAU * 0.9 * s + own(id, 8) * 6)],
+    look: [b.look[0] * (1 - k) + 0.85 * turn, b.look[1] * (1 - 0.6 * k) + 0.05 * k + 0.05 * word * Math.sin(TAU * 0.9 * s + own(id, 8) * 6) + 0.16 * how.nod * k * Math.max(0, Math.sin(TAU * (1.15 * s + how.ph + 0.2 * own(id, 8))))],
   }
 }
 

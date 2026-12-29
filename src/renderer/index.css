@@ -1874,6 +1874,17 @@ button.dash-banner:hover { filter: brightness(1.12); }
 }
 .fa-role-under { display: none; margin-top: 2px; font-size: 11.5px; line-height: 1.25; color: var(--muted); }
 @media (max-width: 1400px) { .fa-role-under { display: block; } }
+/* The combine's cards: three in a row where each has room for a whole name, else two. */
+.combine-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: var(--sp-2); }
+/* The draft room: a wide board must not push the whole room past the window, and on a narrow one five of its columns are folded under the name. */
+.draft-room > .stack { grid-template-columns: minmax(0, 1fr); }
+.db-under { display: none; font-size: 10px; line-height: 1.3; white-space: normal; }
+@media (max-width: 1600px) {
+  .draft-room .db-wide { display: none; }
+  .db-under { display: block; }
+  .draft-room .table th, .draft-room .table td { padding-left: 6px; padding-right: 6px; }
+}
+@media (max-width: 1400px) { .draft-room .db-name { white-space: normal; min-width: 200px; } }
 .dash-col > .panel {
   flex-shrink: 0;
 }

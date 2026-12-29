@@ -13,7 +13,9 @@ import { openPack } from './skaterPack'
 declare const __SKATER_KEY__: string
 
 export function skaterPackPath(): string {
-  return app.isPackaged ? join(process.resourcesPath, 'art', 'skater', 'skater.pak') : join(app.getAppPath(), 'src/render3d/assets/owner/sealed/skater.pak')
+  if (app.isPackaged) return join(process.resourcesPath, 'art', 'skater', 'skater.pak')
+  // (started as `electron out/main/index.js`, as the picture tools do, the app's path is out/main and he was not found there)
+  return join(app.getAppPath().replace(/[\\/]out[\\/]main[\\/]?$/, ''), 'src/render3d/assets/owner/sealed/skater.pak')
 }
 
 export async function readSkater(key: string = typeof __SKATER_KEY__ === 'string' ? __SKATER_KEY__ : ''): Promise<Record<string, Uint8Array> | null> {

@@ -189,9 +189,9 @@ export function TopNav(props: {
             className="btn btn-hero btn-lg"
             onClick={actions.continueGame}
             disabled={actions.busy || !!d?.gmRetired}
-            title={d?.continueLabel ? `${localizeContinueLabel(d.continueLabel)} — ${t('top.continueTitleShort')}` : t('top.continueTitle')}
+            title={d?.continueLabel ? `${localizeContinueLabel(d.continueLabel, nav.screen)} — ${t('top.continueTitleShort')}` : t('top.continueTitle')}
           >
-            <span className="btn-hero-label">{actions.busy ? '…' : d?.gmRetired ? t('gm.retire.retired') : localizeContinueLabel(d?.continueLabel)}</span>
+            <span className="btn-hero-label">{actions.busy ? '…' : d?.gmRetired ? t('gm.retire.retired') : localizeContinueLabel(d?.continueLabel, nav.screen)}</span>
           </button>
         </div>
       </div>

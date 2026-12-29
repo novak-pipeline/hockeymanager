@@ -162,15 +162,18 @@ manager screens and the names on the ice were checked against the real roster da
 
 ## Trailer
 
-`build/steam-store/trailer/trailer-main-1.mp4` is the first full cut: 84.4 seconds, 1080p, 60 fps, H.264 and AAC, with a copy under 30 MB
-beside it (`-small`), a picture every half second (`-sheet.jpg`) and the shot list (`-shots.txt`). It opens on play, then a season in
-order (club, owner, scouts, draft, trade, lines), the final, and the title.
+`build/steam-store/trailer/trailer-main-2.mp4` is the second cut: 74.9 seconds, 1080p, 60 fps, H.264 and AAC, with a copy under 30 MB
+beside it (`-small`), a picture every half second (`-sheet.jpg`) and the shot list (`-shots.txt`). Eight seconds of play and the name, the
+manager's year (club, scouts, draft, free agents, trade, lines, numbers, prospects, cards, uniforms) with play in between, the final, the
+Cup, the banner, the title.
 
 - Takes: `scripts/release/store/trailer-takes.json`, filmed with `scripts/dev/broadcast-film.mjs`. Screens: `app-shots.mjs`.
+- `trailer-cut.json` already holds the third cut (deke to the red light, both men in the trade, the pace chart, mods named); it is rendered once Max's notes on cut 2 are in.
+- Story trailer: `story-cut.json` is a 10-second sample (`story-sample-1.mp4`, song Final Surge from 2:00), one man at 18 and at 36 in the same play.
 - Cut and sounds: `trailer-cut.json`. `trailer-sound.py` mixes the song with the game's own recordings and measures the result
   (-14 LUFS); `trailer.py` makes the film. Both leave every tag out of what they write: the song's file carries an account name.
-- Music: "decisive lift", an instrumental made with Suno, whole. It belongs in the AI disclosure. The song file is never in git.
-- The owner, the scouts and the prospects show initials where faces will go; those screens are filmed again when the faces are in.
+- Music: "decisive lift", an instrumental made with Suno, from its 9.55th second to the end. It belongs in the AI disclosure. The song file is never in git.
+- Faces come from the made-up face pool. Every 3D shot is chosen with `scripts/dev/film-meter.mjs` (jumps, slides, men through men) and then looked at.
 
 ## Where each feature line was checked (2026-12-27)
 

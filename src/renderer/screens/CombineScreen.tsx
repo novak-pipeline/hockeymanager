@@ -38,7 +38,7 @@ const INTERVIEW_LABEL: Record<CombineEventRowView['interview'], { text: string; 
 }
 
 const size = (r: CombineEventRowView): string =>
-  [r.heightCm !== undefined ? `${r.heightCm} cm` : null, r.weightKg !== undefined ? `${r.weightKg} kg` : null].filter(Boolean).join(' · ')
+  [r.heightCm !== undefined ? `${r.heightCm}\u00a0cm` : null, r.weightKg !== undefined ? `${r.weightKg}\u00a0kg` : null].filter(Boolean).join(' · ')
 
 /** One fitness test: the score out of ten as a bar. */
 function TestBar({ label, score }: { label: string; score: number }): JSX.Element {
@@ -87,7 +87,7 @@ function TargetCard({ row, field, slotsLeft, busy, selected, onSelect, onIntervi
             {row.nationality && <FlagIcon nationality={row.nationality} size={15} />}
             <PlayerLink playerId={row.playerId} name={row.name} />
           </div>
-          <div className="muted" style={{ fontSize: 12.5, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.3 }}>
             {row.position} · {row.age}{row.club ? ` · ${row.club}` : ''}{size(row) ? ` · ${size(row)}` : ''}
           </div>
         </div>
@@ -226,7 +226,7 @@ export function CombineScreen(): JSX.Element {
                 : 'Nobody on your shortlist was tested. Shortlist or pin a prospect and he leads this screen.'}
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 'var(--sp-2)' }}>
+          <div className="combine-cards">
             {targets.list.map((r) => (
               <TargetCard
                 key={r.playerId} row={r} field={data.attendees} slotsLeft={data.interviewsLeft} busy={busy}

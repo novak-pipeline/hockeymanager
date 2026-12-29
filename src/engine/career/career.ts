@@ -20,7 +20,7 @@ import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import { headKey, isPoolFace, type PoolFace } from '../../domain/facePool'
-import { GREAT_AGE, isInventedPast, isMadeUp, JUNIOR_RANK, settleFaces, type FacePlace, type PastGreat } from './faceDesk'
+import { GREAT_AGE, isInventedPast, facesInPieces, isMadeUp, JUNIOR_RANK, type FaceRound, type FacePlace, type PastGreat } from './faceDesk'
 import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { ManLook } from '../../domain/manLook'
@@ -20914,7 +20914,10 @@ export class Career {
     // Pressed past the lottery without watching it: the result is out now.
     this.revealLottery()
     this.releaseStagedNews(beat)
+    // June 1 comes before awards night: whoever's rights ended is in the class when the war room sits, or its public
+    // list is not the one on the draft board a week later (a boy 36th in the room and 41st on the board, 2026-12-28).
     os.summerBeat = beat + 1
+    if (beat === 2) this.runJuneRights(os)
     // Awards night is the week of the draft: the lottery is drawn, the
     // combine is done, and the scouts convene the war room.
     if (beat + 1 === 3) {
@@ -20924,7 +20927,6 @@ export class Career {
     // June 1 is the combine beat. Arriving on it, the GM hears which rights end
     // today; pressing on from it, they end.
     if (beat === 1) this.warnExpiringRights('last', new Set(), 'june')
-    if (beat === 2) this.runJuneRights(os)
     return true
   }
 
@@ -32997,6 +32999,8 @@ export class Career {
     const at = cls.prospects.findIndex((x) => ratedPotential(this.resolve(x.playerId)) < worth)
     cls.prospects.splice(at < 0 ? cls.prospects.length : at, 0, { playerId: p.id, rank: 0 })
     cls.prospects.forEach((x, i) => { x.rank = i + 1 })
+    // (the day has not moved on, but the list has)
+    this.draftRankCache = null
     return true
   }
 
@@ -34392,7 +34396,7 @@ export class Career {
       askBonusPct: state.ask.signingBonusPct,
       askClause: state.ask.clause,
       temperature,
-      openingLines: [...openingLines(player, state, { comparables: comps }), ...this.tableNotes(player, state)],
+      openingLines: [...openingLines(player, state, { comparables: comps, month: Number(this.beatDateISO(this.currentDay).slice(5, 7)) }), ...this.tableNotes(player, state)],
       rounds: state.rounds.map((r) => ({
         offerSalary: r.offer.salary,
         offerYears: r.offer.years,
@@ -58130,20 +58134,34 @@ ${owner}`, {
   private faceMemory = { seen: new Set<string>(), moved: new Set<string>() }
   /** What the last round of portraits looked at; nothing new since = nothing to do. */
   private facesSeen = ''
+  /** A round of portraits that is not finished. */
+  private faceRound: ReturnType<typeof facesInPieces> | null = null
   private realWorld: boolean | null = null
 
   /**
    * Portraits from the built-in pack for the made-up men who have none yet (docs/FACES-AND-CRESTS.md). Cheap when
    * nobody is new; draws no dice, so a career plays out the same with or without the pack.
+   * With `ms`, it stops after about so long, those the GM meets first; true = somebody is still waiting, ask again. The faces are the same either way.
    */
-  handOutFaces(pool: readonly PoolFace[]): void {
-    if (!pool.length) return
+  handOutFaces(pool: readonly PoolFace[], ms = Infinity): boolean {
+    if (!pool.length) return false
     const staff = this.everyStaffMan()
     // (who is on which NHL club: a trade or a call-up counts the moment it is made)
     const benchesNow = [...this.data.teams.values()].filter((t) => t.tier === 'nhl' || t.tier === undefined).map((t) => t.roster.join()).join('|')
     const seen = `${benchesNow}|${pool.length}|${this.year}|${this.phase}|${this.currentDay}|${this.data.players.size}|${staff.map((m) => m.id).join()}`
-    if (seen === this.facesSeen) return
+    const until = performance.now() + ms
+    if (seen !== this.facesSeen) this.faceRound = facesInPieces(this.newFaceRound(pool, staff))
     this.facesSeen = seen
+    while (this.faceRound) {
+      const at = this.faceRound.next()
+      if (at.done) this.faceRound = null
+      else if (at.value === 'free' && performance.now() >= until) return true
+    }
+    return false
+  }
+
+  /** Who is where today, for one round of portraits. */
+  private newFaceRound(pool: readonly PoolFace[], staff: StaffMember[]): FaceRound {
     this.realWorld ??= [...this.data.players.values()].some((p) => !isMadeUp(p))
     const clubs = new Map<string, number>()
     const places = new Map<string, FacePlace>()
@@ -58175,7 +58193,7 @@ ${owner}`, {
     // (everybody has his birthday in the summer, before the draft and before the year turns)
     const eighteen = this.year + 18 + (this.phase === 'offseason' ? 1 : 0)
     let shown: ReadonlySet<string> | undefined
-    settleFaces({
+    return {
       pool, staff, year: this.year, players: this.data.players as unknown as ReadonlyMap<string, Player>, realWorld: this.realWorld, staffFaces: this.staffFaces,
       ageOf: (p) => this.retiredAge(p),
       rank: (p) => {
@@ -58205,8 +58223,8 @@ ${owner}`, {
       staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
       great: (p) => greats.has(p.id as string),
       past: { men: this.pastGreats(), faces: this.pastFaces },
-      remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
-    })
+      remembered: (p) => kept.has(p.id as string) || (this.retiredAge(p) > 21 && this.careerTotalsOf(p.id).gamesPlayed >= 400),
+    }
   }
 
   /** Whose face is settled in the GM's eyes: his own men and rights, whoever he has looked at, listed or had a report on, and everyone on a card, in a clip or in the news. */

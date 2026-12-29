@@ -461,6 +461,8 @@ function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quater
 const FOLD = 0.38
 /** The turns of an elbow that are tried, and how far they go to each side of where it hangs (rad). */
 const TURNS = 27, MOST = 2.3
+/** ...and how much more an elbow is held to where it hangs while he stands at ease: upright, the blade on the ice, the glove would have it up in front of his face to spare the wrist. */
+const HANG = 1.5
 const _cost = new Float64Array(TURNS), _q0 = Q(), _q1 = Q(), _q2 = Q(), _q3 = Q()
 /**
  * What a place for the elbow costs: `deep` in his body (share of it), the wrist's `bend` and `twist` (rad), the elbow `high` over his
@@ -536,7 +538,7 @@ function elbowOut(rig: AthleteRig, h: Side, was: Elbow | null, dt: number, look 
       const bend = Math.acos(THREE.MathUtils.clamp(1 - 2 * (qx * qx + qz * qz), -1, 1))
       const twist = 2 * Math.atan2(Math.abs(qy), Math.abs(qw))
       const off = Math.abs(a - last) % (2 * Math.PI), way = off > Math.PI ? 2 * Math.PI - off : off
-      _cost[i] = armWants(deep, bend, twist, ey - S.y) + 0.1 * a * a + 0.12 * way * way
+      _cost[i] = armWants(deep, bend, twist, ey - S.y) + (0.1 + HANG * rig.hang) * a * a + 0.12 * way * way
       if (_cost[i]! < low1) { low1 = _cost[i]!; best = i }
     }
     // (between the places tried, by how good the ones round the best are)
