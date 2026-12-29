@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ManLighting } from './manLight'
 import { wholeGear, type WholeTex } from './wholeSkater'
-import { FACES_KEPT, FACE_CORNERS, faceUniforms, facesHeld, headStart, loadManFace, putFace, shapeTexture, type FaceUniforms, type ManFace } from './manFace'
+import { FACES_KEPT, FACE_CORNERS, faceUniforms, facesHeld, headStart, loadManFace, putFace, readFacesAhead, setHeadSource, shapeTexture, type FaceUniforms, type ManFace } from './manFace'
 
 const wearer = (from = 0): THREE.Material => { const m = new THREE.MeshStandardMaterial(); m.userData.face = faceUniforms(from); return m }
 const table = (): Uint16Array => Uint16Array.from({ length: FACE_CORNERS * 6 }, (_, i) => i % 60000)
@@ -60,6 +60,17 @@ describe('a face of his own on the whole skater', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('none')))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     expect(await loadManFace('nobody')).toBeNull()
+  })
+
+  it('sends the heads of the evening to the card one at a time, each man once, and stops when another game opens', async () => {
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 1, height: 1 }))
+    const { shape: _s, picture: _p, ...info } = face()
+    setHeadSource(async (key) => (key === 'dhm-9002@28' ? null : { shape: table().buffer as ArrayBuffer, info, picture: new Blob([]) }))
+    const sent: THREE.Texture[] = [], heads = ['dhm-9001@28', 'dhm-9002@28', 'dhm-9001@28', 'dhm-9003@28', 'dhm-9004@28']
+    await readFacesAhead(heads, (t) => { sent.push(t) }, () => sent.length < 4)
+    setHeadSource(null)
+    const [a, b] = await Promise.all([loadManFace('dhm-9001@28'), loadManFace('dhm-9003@28')])
+    expect(sent).toEqual([a!.shape, a!.picture, b!.shape, b!.picture])
   })
 
   it('does not hold a whole career of faces', async () => {

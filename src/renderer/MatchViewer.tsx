@@ -8,6 +8,7 @@ import {
 import type { MatchRenderer, PlayerLabels } from '@render2d'
 import { RinkRenderer } from '@render2d'
 import { LINESMAN_HELMET, REF_HELMET, Rink3dRenderer, type CameraPreset, type DirectorPace } from '@render3d'
+import { loadManFace } from '@render3d/manFace'
 import { readDirectorPace, readMatchCamera, writeDirectorPace, writeMatchCamera } from './lib/matchCamera'
 import { outdoorLine } from './lib/soulText'
 import { GOAL_SEQ } from '@render3d/rink3dRenderer'
@@ -781,6 +782,8 @@ export function MatchViewer(props: {
     if (!host) return
     let disposed = false
     let renderer: MatchRenderer | null = null
+    // (the building takes seconds to stand: the men's own heads are read off the disk meanwhile)
+    if (rendererMode === '3d') for (const head of Object.values(game.playerHeads ?? {})) void loadManFace(head)
 
     const homeIds = new Set<string>(game.homePlayerIds)
     const timeline = new MatchTimeline(game.stream, (id) => homeIds.has(id))

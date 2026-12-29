@@ -11,6 +11,7 @@ import importlib.util
 import json
 import os
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -85,6 +86,12 @@ def check(args, men, orig, _out):
     print(f"{bad} of {seen} pictures")
 
 
+def all_ages(do, ages):
+    """The four ages side by side: packing a picture small takes seconds, and one core of the PC."""
+    with ThreadPoolExecutor(4) as four:
+        return list(four.map(do, ages))
+
+
 def write_head(fits, out, man):
     """One man's 3D head for the game, from fit.py's files (`fits`: age -> their common start). Nothing when the prime age is missing."""
     if 28 not in fits or not os.path.exists(fits[28] + ".head.bin"):
@@ -95,8 +102,8 @@ def write_head(fits, out, man):
         with open(base + ".head.json", encoding="utf-8") as f:
             j = json.load(f)
         ages[str(age)] = {k: j[k] for k in ("tone", "skin", "iris", "hair") if k in j}
-        # (exact: his skin stands under the see-through rim too, and the small copies read it)
-        Image.open(base + ".head.png").resize((384, 384), Image.LANCZOS).save(f"{out}/{man}.a{age}.webp", "WEBP", quality=86, method=6, exact=True)
+    # (exact: his skin stands under the see-through rim too, and the small copies read it)
+    all_ages(lambda age: Image.open(fits[age] + ".head.png").resize((384, 384), Image.LANCZOS).save(f"{out}/{man}.a{age}.webp", "WEBP", quality=86, method=6, exact=True), fits)
     with open(fits[28] + ".head.bin", "rb") as f, open(f"{out}/{man}.shape.gz", "wb") as g:
         g.write(gzip.compress(f.read(), 9, mtime=0))
     # (only what is different at his other ages: a beard, a jaw filled out, lids. 16-bit numbers that run over, facesArt.ts shapeAt)
@@ -133,12 +140,14 @@ def export(args, men, orig, out):
         paths = {a: f"{orig}/{m['id']}.a{a}.png" for a in cast.STAGES}
         if not all(os.path.exists(p) for p in paths.values()):
             continue
-        seen = {a: look(p) for a, p in paths.items()}
+        seen = dict(zip(paths, all_ages(look, paths.values())))
         wrong = [f"{a}: {', '.join(w)}" for a, (_, _, w) in seen.items() if w]
         if wrong:
             held.append(f"{m['id']} ({'; '.join(wrong)})")
             continue
-        for a, (im, layers, _) in seen.items():
+
+        def small(a):
+            im, layers, _ = seen[a]
             stem = f"{faces}/{m['id']}.a{a}"
             k = im.height / 512
             soft = [masks.soft(b, r * k) for b, r in zip(layers, (1.2, 1.0, 2.0))]
@@ -148,6 +157,8 @@ def export(args, men, orig, out):
             stem = f"{large}/{m['id']}.a{a}"
             levels(mask.resize((LARGE_MASK, LARGE_MASK), Image.LANCZOS)).save(stem + ".mask.webp", "WEBP", lossless=True, quality=100, method=6)
             im.resize((LARGE, LARGE), Image.LANCZOS).save(stem + ".webp", "WEBP", quality=LARGE_QUALITY, method=6)
+
+        all_ages(small, seen)
         tone = tone_of(np.asarray(seen[28][0]))
         if tone is None:
             held.append(f"{m['id']} (no skin found)")
