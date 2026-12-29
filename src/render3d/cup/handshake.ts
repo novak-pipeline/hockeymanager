@@ -123,7 +123,7 @@ export function handshakeStretches(o: HandshakeInput): Stretch[] {
       const d = him ? (him.x - me.x) * dir(side) : 0, word = ease(0.1, 1, say) * ease(0.3, 0.7, d) * ease(2.3, 1.9, d)
       const his = men[foe].find((f) => at(f) === him || (at(f)?.x === him!.x && at(f)?.z === him!.z)) ?? '', how = side === 'home' ? pairOf(id, his, o.seed) : pairOf(his, id, o.seed)
       const first = own(side === 'home' ? id : his, 17) < 0.5 === (side === 'home')
-      if (say > 0 || (mate && him === mate)) return shaking(id, s, me, him, k, word, low, me.v, side === beaten, w!.pat && first, { ...how, a: how.a * (1 - 0.6 * say), hug: w!.hug })
+      if (say > 0 || (mate && him === mate)) return shaking(id, s, me, him, k, word, low, me.v, side === beaten, w!.pat && first, { ...how, a: how.a * (1 - 0.6 * say), hug: !!w!.hug })
       return shaking(id, s, me, him, k, how.pat && first ? ease(0.8, 1, k) * ease(0.5, 0.8, d) * ease(2.3, 2.12, Math.abs(him.z - me.z)) : 0, low, me.v, side === beaten, how.pat, how)
     }
     const goalie = (side: Side) => (s: number): { at: Spot; shape: Shape } => {
