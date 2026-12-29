@@ -33,6 +33,29 @@ describe('helmet camera', () => {
   })
 })
 
+describe('helmet camera with the puck on his stick', () => {
+  const carry = (side: number): HelmetInput => ({ ...base, hasPuck: true, puck: { x: 3.6, y: 0.1, z: side } })
+  it('keeps the puck well inside the picture, on either side of him', () => {
+    for (const side of [-2, 0, 2]) {
+      const c = new HelmetCamera(), inp = carry(side)
+      let p = c.step('a', inp)
+      for (let i = 0; i < 240; i++) p = c.step('a', inp)
+      const down = Math.atan2(p.ly - p.py, Math.hypot(p.lx - p.px, p.lz - p.pz)), puck = Math.atan2(inp.puck.y - p.py, Math.hypot(inp.puck.x - p.px, inp.puck.z - p.pz))
+      expect(((down - puck) * 180) / Math.PI).toBeLessThan(30) // (the frame ends near 40; it was 39)
+    }
+  })
+  it('does not swing with every touch when another man dribbles in front of him', () => {
+    const c = new HelmetCamera()
+    let was = yawOf(c.step('a', base)), top = 0
+    for (let i = 0; i < 240; i++) {
+      const y = yawOf(c.step('a', { ...base, puck: { x: 9, y: 0.1, z: 2 * Math.sin(i * 0.2) } }))
+      if (i > 60) top = Math.max(top, Math.abs(y - was) * 60)
+      was = y
+    }
+    expect((top * 180) / Math.PI).toBeLessThan(65) // (88 with the old spring)
+  })
+})
+
 describe('Action Cam', () => {
   it('is the broadcast frame on a longer lens', () => {
     const inp = { dt: 1 / 60, aspect: 16 / 9, puck: { x: 60, y: 0, z: 0 }, carrier: null, focus: { x: 60, z: 0 }, dead: null }
