@@ -169,7 +169,7 @@ Cup, the banner, the title.
 
 - Takes: `scripts/release/store/trailer-takes.json`, filmed with `scripts/dev/broadcast-film.mjs`. Screens: `app-shots.mjs`.
 - `trailer-cut.json` already holds the third cut (deke to the red light, both men in the trade, the pace chart, mods named); it is rendered once Max's notes on cut 2 are in.
-- Story trailer: `story-cut.json` is a 10-second sample (`story-sample-1.mp4`, song Final Surge from 2:00), one man at 18 and at 36 in the same play.
+- Story trailer: `story-cut.json` is a 10-second sample (`story-sample-1.mp4`, song Final Surge from 2:00), one man at 18 and at 36 in the same play. The whole story's shot list, a proposal: `story-shots.txt`.
 - Cut and sounds: `trailer-cut.json`. `trailer-sound.py` mixes the song with the game's own recordings and measures the result
   (-14 LUFS); `trailer.py` makes the film. Both leave every tag out of what they write: the song's file carries an account name.
 - Music: "decisive lift", an instrumental made with Suno, from its 9.55th second to the end. It belongs in the AI disclosure. The song file is never in git.
