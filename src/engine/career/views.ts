@@ -1014,6 +1014,8 @@ export interface AttributeGroupView {
 export interface PlayerBioView {
   nationality?: string
   birthplace?: string
+  /** ISO, in a career that drafts by the 15 September rule. Additive. */
+  birthDate?: string
   jerseyNumber?: number
   heightCm?: number
   weightKg?: number

@@ -1272,7 +1272,7 @@ function TabProfile({
 
         {/* Bio */}
         <div className="pp-band-col">
-          <div className="pp-band-row"><strong>{d.age}</strong><span className="muted"> years old</span></div>
+          <div className="pp-band-row"><strong>{d.age}</strong><span className="muted"> years old{d.bio.birthDate ? `, born ${birthday(d.bio.birthDate)}` : ''}</span></div>
           <BodyLine heightCm={d.bio.heightCm} weightKg={d.bio.weightKg} sinceDraft={d.bio.sinceDraft} />
           {d.bio.nationality && (
             <div className="pp-band-row" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -1700,6 +1700,7 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
       {/* Bio */}
       <Panel title="Personal">
         <InfoRow label="Nationality" value={d.bio.nationality} />
+        <InfoRow label="Born" value={d.bio.birthDate && birthday(d.bio.birthDate)} />
         <InfoRow label="Birthplace" value={d.bio.birthplace} />
         <InfoRow label="Jersey number" value={d.bio.jerseyNumber !== undefined ? `#${d.bio.jerseyNumber}` : undefined} />
         {d.isOwn && !d.retiree && !d.unsignedPick && (
@@ -1718,7 +1719,7 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
       <Panel title="Draft">
         <InfoRow
           label="Status"
-          value={h.nhlDrafted ? 'Drafted' : h.nhlDraftEligible ? 'Draft eligible' : d.draftLine ?? 'Not eligible'}
+          value={h.nhlDrafted ? 'Drafted' : d.draftLine ?? (h.nhlDraftEligible ? 'Draft eligible' : 'Not eligible')}
         />
         {h.draftYear !== undefined && <InfoRow label="Year" value={h.draftYear} />}
         {h.draftRound !== undefined && <InfoRow label="Round" value={`Round ${h.draftRound}`} />}
@@ -2805,6 +2806,8 @@ function TabOpinion({ d }: { d: PlayerProfileView }): JSX.Element {
 }
 
 /* ═══════════════════════════ MAIN SCREEN ═══════════════════════════ */
+
+const birthday = (iso: string): string => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 
 export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
   const client = useClient()
