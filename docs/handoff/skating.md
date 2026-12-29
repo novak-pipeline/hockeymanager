@@ -612,3 +612,20 @@ Files: `pressStick.ts` (which man, aim, poke timing, his body), `coverPuck.ts` (
 - **Foot slip:** near the carrier a skate on the ice goes over 2 ft/s sideways in 2.37 to 2.52 % (610) and 2.54 to 3.06 % (622) of pictures. It is `chasing`:
   2.36 and 2.37 % without it. As many pushes, a little more slip in each. Open.
 - **Meters that draw nothing** run with `--use-angle=swiftshader` and `R.renderer.render` stubbed: same figures, no graphics memory (see `lurch.mjs`).
+
+### The poke is seen again (29 December, later; code 2a8eba9d, bd5b9880, 0b59bfef, 76baee6d). Not cleared for merge yet
+
+Max on rush 610 at 944 s: the lunge is better in the new one, the visible poke attempt was good in the old one. Constants: `POKE_IN` in `pressStick.ts`; off with `?lunge=0`.
+
+- **Cause.** The steady reach had the stick stretched out before the engine's poke and held it there after. 0.4 s after the poke at 947.5 the old blade was
+  back past his feet, the reaching one had come back 1.6 ft.
+- **Now.** Around an engine poke the reach lets the stick go, the clip shows whole, he stays low and goes in with it (`engineS`): back 3.5 ft in 0.4 s.
+  His other jabs: in to his own side, a one-handed shot out with the back leg stretched, back in (2.7 to 6.7 ft toward the man in 0.3 s in that rush).
+- **Chest open in an engine poke.** Turned to the puck it held the stick out after the poke.
+- **Drawn in only to 0.9 of the reach** (`draw`, `back`). At 0.6 the glove left its place outside his hip and the forearm went into his chest.
+- **Guards, on and `?lunge=0`, before the 0.9 change:** lurches a minute without the puck 58 0.4/0.4, 607 0.7/0.7, 622 0.5/0.5, 610 0.6/0.3 (3.4 man-minutes,
+  so about one more); clip-through 58 1.00/1.07, 503 0.55/0.53 %; slip near the man over 2 ft/s 610 3.55/3.56, 622 0.67/0.77 %.
+- **After it:** clip-through 503 on the plays of 0b59bfef 0.85/0.87 %. The press code costs 0.6 microseconds a frame more for ten men, timed alone.
+- **Weak.** The second engine poke of that rush is half hidden by the carrier's body.
+- **Still to do:** six games on this engine (`round2.sh`: now, `?lunge=0`, `?press=0`; only 610, 602 and 622 of "now" are done), the core and athlete tests,
+  lurch on 610 and clip-through again at 76baee6d, films of two or three other moments.
