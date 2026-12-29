@@ -1,5 +1,6 @@
 /** Portraits in a career: everyone made up gets his own, it is saved with him, old saves catch up, retired men free theirs, and real men are left alone. */
 import { describe, expect, it } from 'vitest'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { generateLeague } from '@data/generate'
 import { FACE_STAGES, faceBase, isPoolFace, type PoolFace } from '@domain/facePool'
 import type { Player } from '@domain'
@@ -34,6 +35,30 @@ describe('portraits in a career', () => {
     const again = start()
     again.handOutFaces(pool(8 * 1200))
     expect(facesOf(again)).toEqual(facesOf(c))
+  })
+
+  it('puts a whole old world on a small pack fast, right and the same in pieces as at once', () => {
+    const small = pool(350), world = (): Career => { const data = generateFictionalWorld({ seed: 5 }); return new Career(data, 5, data.league.teams[0]!) }
+    const [whole, pieces] = [world(), world()]
+    const t = performance.now()
+    expect(whole.handOutFaces(small)).toBe(false)
+    // (a third of a second; it was half a minute, so this fails only when somebody goes back to counting man by man)
+    expect(performance.now() - t).toBeLessThan(6000)
+    const men = [...whole.data.players.values()]
+    expect(men.length).toBeGreaterThan(9000)
+    // thirty men and more to a face: still nobody without one, no two under one name, and each of his own tone
+    expect(new Set(men.map((p) => p.faceId)).size).toBe(men.length)
+    const off = men.filter((p) => p.skinTone !== (Number(faceBase(p.faceId!).slice(4)) - 1) % 8)
+    expect(off).toEqual([])
+    // the GM's own club is in the first piece
+    while (!facesOf(pieces).length) expect(pieces.handOutFaces(small, 0)).toBe(true)
+    for (const id of pieces.data.teams.get(pieces.data.league.teams[0]!)!.roster) expect(isPoolFace(pieces.data.players.get(id)!.faceId)).toBe(true)
+    expect(facesOf(pieces).length).toBeLessThan(2000)
+    let rounds = 1
+    while (pieces.handOutFaces(small, 0)) rounds++
+    expect(rounds).toBeGreaterThan(50)
+    expect(facesOf(pieces)).toEqual(facesOf(whole))
+    expect(pieces.handOutFaces(small, 0)).toBe(false)
   })
 
   it('does not change how the career plays', () => {

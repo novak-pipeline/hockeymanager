@@ -3,7 +3,7 @@
  *
  * docs/FACES-AND-CRESTS.md, section 1.5. An identity (`dhm-0423`) is one fictional man drawn at several ages. While the
  * pool lasts one living man holds an identity at a time. When it has no face left that fits, a man shares one with somebody
- * he is unlikely ever to meet (career/faceDesk.ts): he is written `dhm-0423a`, then `b`, `c`, so each has his own club and
+ * he is unlikely ever to meet (career/faceDesk.ts): he is written `dhm-0423a`, then `b`, `c`, and after `z` `aa`, `ab`, so each has his own club and
  * age, and every other one of them shows the picture mirrored. Nobody the game made up goes without.
  */
 import { countryOf, familyOf, kindred, NAMED, neighbours } from './roots'
@@ -30,7 +30,7 @@ export interface PoolFace {
   from?: string[]
 }
 
-const POOL_ID = /^dhm-\d{4,5}[a-z]?$/
+const POOL_ID = /^dhm-\d{4,5}[a-z]{0,2}$/
 /** An identity of the built-in pool (as against a photo from a mod). */
 export function isPoolFace(faceId: string | undefined): faceId is string {
   return faceId !== undefined && POOL_ID.test(faceId)
@@ -38,7 +38,7 @@ export function isPoolFace(faceId: string | undefined): faceId is string {
 
 /** The identity a face is a picture of: `dhm-0423b` -> `dhm-0423`. A mod's photo is its own. */
 export function faceBase(faceId: string): string {
-  return isPoolFace(faceId) ? faceId.replace(/[a-z]$/, '') : faceId
+  return isPoolFace(faceId) ? faceId.replace(/[a-z]+$/, '') : faceId
 }
 
 /** Whether this wearer shows the picture the other way round. */
@@ -46,9 +46,10 @@ export function faceMirrored(faceId: string): boolean {
   return isPoolFace(faceId) && /[acegikmoqsuwy]$/.test(faceId)
 }
 
-/** What the next man to share an identity is written as, given those who have it; undefined when all letters are gone. */
+/** What the next man to share an identity is written as, given those who have it; undefined when all 702 names are gone. */
 export function nextShare(base: string, held: ReadonlySet<string>): string | undefined {
-  for (let i = 0; i < 26; i++) { const id = base + String.fromCharCode(97 + i); if (!held.has(id)) return id }
+  const letter = (i: number): string => String.fromCharCode(97 + i)
+  for (let i = 0; i < 26 * 27; i++) { const id = base + (i < 26 ? letter(i) : letter(Math.floor(i / 26) - 1) + letter(i % 26)); if (!held.has(id)) return id }
   return undefined
 }
 

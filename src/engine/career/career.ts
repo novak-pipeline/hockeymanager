@@ -20,7 +20,7 @@ import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import { headKey, isPoolFace, type PoolFace } from '../../domain/facePool'
-import { GREAT_AGE, isInventedPast, isMadeUp, JUNIOR_RANK, settleFaces, type FacePlace, type PastGreat } from './faceDesk'
+import { GREAT_AGE, isInventedPast, facesInPieces, isMadeUp, JUNIOR_RANK, type FaceRound, type FacePlace, type PastGreat } from './faceDesk'
 import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { ManLook } from '../../domain/manLook'
@@ -58130,20 +58130,34 @@ ${owner}`, {
   private faceMemory = { seen: new Set<string>(), moved: new Set<string>() }
   /** What the last round of portraits looked at; nothing new since = nothing to do. */
   private facesSeen = ''
+  /** A round of portraits that is not finished. */
+  private faceRound: ReturnType<typeof facesInPieces> | null = null
   private realWorld: boolean | null = null
 
   /**
    * Portraits from the built-in pack for the made-up men who have none yet (docs/FACES-AND-CRESTS.md). Cheap when
    * nobody is new; draws no dice, so a career plays out the same with or without the pack.
+   * With `ms`, it stops after about so long, those the GM meets first; true = somebody is still waiting, ask again. The faces are the same either way.
    */
-  handOutFaces(pool: readonly PoolFace[]): void {
-    if (!pool.length) return
+  handOutFaces(pool: readonly PoolFace[], ms = Infinity): boolean {
+    if (!pool.length) return false
     const staff = this.everyStaffMan()
     // (who is on which NHL club: a trade or a call-up counts the moment it is made)
     const benchesNow = [...this.data.teams.values()].filter((t) => t.tier === 'nhl' || t.tier === undefined).map((t) => t.roster.join()).join('|')
     const seen = `${benchesNow}|${pool.length}|${this.year}|${this.phase}|${this.currentDay}|${this.data.players.size}|${staff.map((m) => m.id).join()}`
-    if (seen === this.facesSeen) return
+    const until = performance.now() + ms
+    if (seen !== this.facesSeen) this.faceRound = facesInPieces(this.newFaceRound(pool, staff))
     this.facesSeen = seen
+    while (this.faceRound) {
+      const at = this.faceRound.next()
+      if (at.done) this.faceRound = null
+      else if (at.value === 'free' && performance.now() >= until) return true
+    }
+    return false
+  }
+
+  /** Who is where today, for one round of portraits. */
+  private newFaceRound(pool: readonly PoolFace[], staff: StaffMember[]): FaceRound {
     this.realWorld ??= [...this.data.players.values()].some((p) => !isMadeUp(p))
     const clubs = new Map<string, number>()
     const places = new Map<string, FacePlace>()
@@ -58175,7 +58189,7 @@ ${owner}`, {
     // (everybody has his birthday in the summer, before the draft and before the year turns)
     const eighteen = this.year + 18 + (this.phase === 'offseason' ? 1 : 0)
     let shown: ReadonlySet<string> | undefined
-    settleFaces({
+    return {
       pool, staff, year: this.year, players: this.data.players as unknown as ReadonlyMap<string, Player>, realWorld: this.realWorld, staffFaces: this.staffFaces,
       ageOf: (p) => this.retiredAge(p),
       rank: (p) => {
@@ -58205,8 +58219,8 @@ ${owner}`, {
       staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
       great: (p) => greats.has(p.id as string),
       past: { men: this.pastGreats(), faces: this.pastFaces },
-      remembered: (p) => kept.has(p.id as string) || (this.careerTotalsOf(p.id).gamesPlayed >= 400),
-    })
+      remembered: (p) => kept.has(p.id as string) || (this.retiredAge(p) > 21 && this.careerTotalsOf(p.id).gamesPlayed >= 400),
+    }
   }
 
   /** Whose face is settled in the GM's eyes: his own men and rights, whoever he has looked at, listed or had a report on, and everyone on a card, in a clip or in the news. */
