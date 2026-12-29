@@ -23,6 +23,8 @@ export interface Side {
   tactics: TeamTactics
   /** W3 S4: the coach's system with the tactics on top (coachProfile.ts playbookFor). */
   playbook: Playbook
+  /** EASE_OFF: how far the coach has slid the plan by the score (carrierTilt.ts easeOff; 0 = his own plan). */
+  eased: number
   /** Current role per skater (template role name or 'ONPUCK'/'CHASE'). */
   roles: Map<Body, string>
   /** The skater assigned to pressure the carrier (defending), if any. */

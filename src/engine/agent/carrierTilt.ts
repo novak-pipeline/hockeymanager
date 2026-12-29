@@ -22,6 +22,7 @@
  * and the import is gone (the quick sim keeps its own).
  */
 import type { Playbook } from '@engine/league/coachProfile'
+import type { TeamTactics } from '@domain/tactics'
 
 export interface CarrierTilt {
   shoot: number
@@ -99,6 +100,51 @@ export interface CarrierSituation {
  * 0.4 and 1: 48 / 48 / 52 and 46 / 44 / 46.
  */
 export const SCORE_EFFECT = { early: 0.5, big: 0.4, lateK: 1 }
+
+/**
+ * EASE_OFF (29 December): the coach plays the score, either coach by the same rule. At three up in the third an NHL leader takes 32 tries an
+ * hour and gives 48 (204 games of 2024-25; level, 42 and 44); ours went on at 46 to 35. At every whistle the leader's plan slides `leadK` of
+ * the way (`one` / `two` / `three` / `four` goals up; before the third x`early`, full `rampP` of the game into it) towards a safe one: no pinch, a
+ * calm pace, the puck deep, one man in on the forecheck past `passiveAt`; the depth lines take the top line's shifts (`bench`). The club behind
+ * slides `chase` of that towards an attacking plan, only up to two down, and without sending the defence (that only fed the leader).
+ */
+export const EASE_OFF = { on: true, one: 0.3, two: 0.6, three: 0.9, four: 1, early: 0.45, rampP: 0.1, pinch: 0.1, tempo: 0.2, dump: 0.85, press: 0.25, passiveAt: 0.5, bench: 0.35, chase: 0.6, chasePinch: 0.45, chaseTempo: 0.75 }
+
+/** How far the plan slides at this score and time: > 0 towards safe, < 0 towards attack. */
+export function easeOff(lead: number, progress: number): number {
+  if (!EASE_OFF.on || lead === 0 || progress > 1) return 0
+  const n = Math.abs(lead)
+  const byLead = n >= 4 ? EASE_OFF.four : n === 3 ? EASE_OFF.three : n === 2 ? EASE_OFF.two : EASE_OFF.one
+  const byTime = progress < 2 / 3 ? EASE_OFF.early : Math.min(1, EASE_OFF.early + ((1 - EASE_OFF.early) * (progress - 2 / 3)) / EASE_OFF.rampP)
+  if (lead > 0) return byLead * byTime
+  return n >= 3 ? 0 : -byLead * byTime * EASE_OFF.chase
+}
+
+/** The plan at that slide: the coach's own when it is 0. */
+export function planAt(tactics: TeamTactics, playbook: Playbook, k: number): { tactics: TeamTactics; playbook: Playbook } {
+  if (k === 0) return { tactics, playbook }
+  const e = EASE_OFF
+  const u = Math.abs(k)
+  // only ever towards the target: a club already safer (or bolder) than it stays where it is
+  const to = (v: number, goal: number, down: boolean): number => ((down ? v > goal : v < goal) ? v + (goal - v) * u : v)
+  const t = tactics.tempo
+  if (k > 0) {
+    const passive = u >= e.passiveAt && playbook.forecheck === '2-1-2'
+    return {
+      tactics: {
+        ...tactics,
+        tempo: { pace: to(t.pace, e.tempo, true), passRisk: to(t.passRisk, e.tempo, true), shotEagerness: to(t.shotEagerness, e.tempo, true), defensivePinch: to(t.defensivePinch, e.pinch, true) },
+        dumping: to(tactics.dumping ?? 0.5, e.dump, false),
+        puckPressure: to(tactics.puckPressure ?? 0.5, e.press, true)
+      },
+      playbook: { ...playbook, pinch: to(playbook.pinch, e.pinch, true), forecheck: passive ? '1-2-2' : playbook.forecheck }
+    }
+  }
+  return {
+    tactics: { ...tactics, tempo: { ...t, pace: to(t.pace, e.chaseTempo, false), shotEagerness: to(t.shotEagerness, e.chaseTempo, false) } },
+    playbook: { ...playbook, pinch: to(playbook.pinch, e.chasePinch, false) }
+  }
+}
 
 /** How late it is for the score rows: SCORE_EFFECT.early before the third, full by its last five minutes. */
 export function lateness(progress: number): number {

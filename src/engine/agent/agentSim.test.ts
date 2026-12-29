@@ -63,7 +63,8 @@ const S8_GATE = { ppFamily: 0.55, overloadLead: 0.12, boxShare: 0.6, diamondLead
  * on 12 games the box kill's pressure share read 0.63 (0.45 before) and the PK pressure lead 0.08 against its 0.15;
  * on 36 games it reads 0.50 and the lead 0.21 (0.28 with the change switched off), well clear. docs/SHOT-HEIGHT.md.
  */
-const S10_GATE = { unsetShare: 0.01, s1Games: 12, vt12Games: 16, vt8Games: 12, s8Rounds: 6 }
+// (s8Rounds: 6 until 29 December; 36 games read the aggressive kill's lead anywhere from .13 to .25, 72 of them .20)
+const S10_GATE = { unsetShare: 0.01, s1Games: 12, vt12Games: 16, vt8Games: 12, s8Rounds: 18 }
 
 /** W3 S6 puck gate (design band; before/after in W3-LOG S6). */
 const S6_GATE = { games: 6, reboundFast: 2, gainedPer60: 1.5, throughPer60: 5, ignoredPer60: 1, raceWon: 0.45 }
@@ -657,7 +658,7 @@ describe('agent engine', () => {
     expect(opps).toBeGreaterThan(20)
     expect(st.ppGoals / opps).toBeGreaterThan(S8_GATE.ppPct[0])
     expect(st.ppGoals / opps).toBeLessThan(S8_GATE.ppPct[1])
-  }, 900000)
+  }, 1_800_000)
 
   it('plays the puck: a plausible speed, real bounces, nobody skates through it (W3 S6, VT20 / VT21)', () => {
     // src/engine/analysis/puckPlay.ts on the sim stream, plus the sim's own

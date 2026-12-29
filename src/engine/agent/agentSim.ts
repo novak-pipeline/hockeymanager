@@ -52,7 +52,7 @@ import { approachSeconds, fightSpot, fighterCmds, fighterOf, planFight, ringCmd,
 import type { GameOutcome } from '@engine/shared/outcome'
 // (W3 S5: the score effect is the carrier's tilt now - carrierTilt.ts; scoreEffectMult stays the quick sim's)
 import { benchTilt } from '@engine/shared/scoreEffects'
-import { S5_DEV } from './carrierTilt'
+import { EASE_OFF, easeOff, planAt, S5_DEV } from './carrierTilt'
 import { FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { fragilityWeight } from '@engine/shared/inGameInjury'
 import { INJURY_PLAY, hurtCmds, hurts, type Hurt } from './injury'
@@ -754,6 +754,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     goalie: null as unknown as Body,
     tactics: sim.team.tactics,
     playbook: playbookFor(systemTonight(sim.team, otherId(sim)), sim.team.tactics),
+    eased: 0,
     counter: (() => { const m = sim === home ? onceOnly(edges.home, edges.homeHits) : onceOnly(edges.away, edges.awayHits); return isNeutral(m) ? null : m })(),
     roles: new Map(),
     presser: null,
@@ -963,6 +964,26 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     heatT.observe(e, e.playT)
   }
   const T = (): number => Math.round(clock * 100) / 100
+  /** EASE_OFF: both coaches read the scoreboard at the whistle and set tonight's plan by it. */
+  const gameShare = (): number => (period - 1 + clock / lengthSeconds) / 3
+  const playTheScore = (): void => {
+    if (!EASE_OFF.on) return
+    for (const s of [H, A]) {
+      const k = easeOff(s.sim.goals - oppOf(s).sim.goals, gameShare())
+      if (k === 0 && s.eased === 0) continue
+      const own = s.sim.team.tactics
+      const plan = planAt(own, playbookFor(systemTonight(s.sim.team, oppOf(s).sim.team.id as string), own), k)
+      s.tactics = plan.tactics
+      s.playbook = plan.playbook
+      s.eased = k
+    }
+  }
+  /** The bench by the score: the shared rule, and the leader's top line rested sooner. */
+  const tiltOf = (s: Side): number => {
+    const lead = s.sim.goals - oppOf(s).sim.goals
+    const base = benchTilt(lead, gameShare())
+    return lead >= 3 ? Math.min(base, -EASE_OFF.bench * easeOff(lead, gameShare())) : base
+  }
   /**
    * A stop point (W3 S3, src/engine/shared/matchChanges.ts): the bench's
    * changes due here take effect now, and only here — never in live play.
@@ -987,6 +1008,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         ev({ t: T(), period, type: 'tacticChange', team: sim.team.id, what: 'lines', at })
       }
     }
+    playTheScore()
     return relined
   }
   /** A whistle (or a goal): the game's next stop point. */
@@ -1094,7 +1116,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const beginChange = (s: Side, fly = true): void => {
     const opp = oppOf(s)
     const d = desiredFor(s.sim, opp.sim)
-    const tilt = benchTilt(s.sim.goals - opp.sim.goals, (period - 1 + clock / lengthSeconds) / 3)
+    const tilt = tiltOf(s)
     const ids = (s.sim as unknown as { deployIds(r: Rng, k: DeployKind, c: number, o?: TeamSim, t?: number): PlayerId[] }).deployIds(rng, d.kind, d.count, opp.sim, tilt)
     const cur = new Set(s.skaters.map((b) => b.player.id))
     const incoming = ids.filter((id) => !cur.has(id))
@@ -1312,7 +1334,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     changing.delete(s)
     const opp = oppOf(s)
     const d = desiredFor(s.sim, opp.sim)
-    const tilt = benchTilt(s.sim.goals - opp.sim.goals, (period - 1 + clock / lengthSeconds) / 3)
+    const tilt = tiltOf(s)
     const old = s.skaters.slice()
     const inherit = old.map((b) => ({ x: b.x / HALF_X, y: b.y / HALF_Y }))
     const [curKind, curCount] = s.sim.deployKey.split(':')

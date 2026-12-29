@@ -395,6 +395,28 @@ line while he loads it, tips and blocks within 3 ft. Each has its reason in the 
 - The man on the carrier, within 10 ft of a moving one: behind him 69% of the time with the rules off, 62% on; the carrier's body between him and the puck 53 and 47%; gap opening faster than 3 ft/s 17 and 16%, two thirds of it because he is
   slower and chases from behind. `STAY_ON.sideFt` 3, `aheadFt` 2, `ft` 10 (off) brings him up beside: 43% and 25% on the good side (17% off). First step after the final set.
 
+## The coach plays the score (29 December, EASE_OFF)
+
+Question: when do the goals of a 6-1 game come? Tries an hour, leader v trailer, up three in the third: NHL 32 v 48 (204 games), ours, run-and-gun
+best v worst, 46 v 35. Nobody eased off: tactics and playbook stood still all night, only the carrier leaned a little.
+
+`carrierTilt.ts` EASE_OFF (easeOff, planAt; set at every whistle in agentSim `playTheScore`): the leader's plan slides towards no pinch, a calm pace,
+the puck deep, one man in; his top line gives shifts to the depth. The club behind, up to two down, plays quicker and shoots sooner. The rule is
+the same for both benches, and it never changes the saved tactics, only tonight's plan.
+
+| | before | after |
+| --- | --- | --- |
+| run-and-gun, best v worst: won by five or more (320 games) | 16.2 to 17.7 % | 11.9 % |
+| best v worst, own systems (160) | 11.7 % | 9.4 % |
+| schedule (320): leader's share of the tries in the third, +1 / +2 / +3 | 45.9 / 46.5 / 46.3 % | 44.5 / 39.0 / 40.7 % (NHL 43.1 / 40.6 / 43.9) |
+| schedule: goals a team | 3.02 | 3.09 |
+
+Tried and left out: the club behind sending its defence too (pinch .6 down to three back). It only fed the leader: 16 % again.
+The quick sim has no such rule: a lead only damps its leader's shots a little (`scoreEffectMult`), its tactics stand still. Won by five or more there,
+run-and-gun best v worst: 10.9 %, own systems 9.0 %, so the two engines are now a point apart.
+For the empty-net step: empty-net goals went from .22 to .16 a team on the schedule (NHL .20), on 320 games.
+Not there: neither engine changes a beaten goalie. It touches who gets the win, the box score and the drawn goalie, so it is a piece of its own.
+
 ## The final set, everything on (29 December)
 
 Every table above is on but `EN_LAST`, `SLOT_SIDE` and `HIGH_MAN`; watched and simulated games play by one rule (`LEAGUE_PARITY` 0), and `targets.json` holds shots and goals to the 2024-25 season totals.
