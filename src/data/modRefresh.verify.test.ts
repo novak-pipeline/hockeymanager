@@ -38,6 +38,19 @@ describe.skipIf(!enabled)('refreshed real-roster mod', () => {
       expect(g, `${t.abbreviation} goalies`).toBeGreaterThanOrEqual(2)
     }
 
+    // Everybody is as old as his birth year says: a boy aged up to the validator's floor is drafted too early.
+    const wrongAge = [...data.players.values()].filter((p) => {
+      const born = /_(\d{4})$/.exec(p.faceId ?? '')
+      return born !== null && p.age !== 2026 - Number(born[1])
+    })
+    expect(wrongAge.length, 'men whose age is not the season minus the birth year').toBe(0)
+    // A 15-year-old plays junior, nothing higher.
+    const pro = new Set(data.league.teams.flatMap((id) => {
+      const t = data.teams.get(id)!
+      return [...t.roster, ...(t.affiliateId ? data.teams.get(t.affiliateId)?.roster ?? [] : [])]
+    }))
+    expect([...data.players.values()].filter((p) => p.age < 16 && pro.has(p.id)).length).toBe(0)
+
     const userTid = data.league.teams[0]!
     const career = new Career(data, 4242, userTid)
     const startYear = career.year
