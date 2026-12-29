@@ -180,8 +180,10 @@ def sweater(goalie):
                 p = verts[i]
                 us.append((math.atan2(p.x, p.z) / (2 * math.pi)) % 1.0)
             if max(us) - min(us) > 0.5:
-                # face straddles the front seam: pin the small side to 1.0
-                us = [1.0 if u < 0.5 else u for u in us]
+                # face straddles the front seam: a face on his left starts at 0, one on his right ends at 1
+                # (pinning both to 1.0 pressed the left faces flat: gltfAthlete.ts mendChestSeam)
+                left = sum(verts[i].x for i in f) > 0
+                us = [(0.0 if u > 0.5 else u) if left else (1.0 if u < 0.5 else u) for u in us]
             for i, u in zip(f, us):
                 y = verts[i].y
                 vv = min(1, max(0, (y - t0) / (t1 - t0)))
