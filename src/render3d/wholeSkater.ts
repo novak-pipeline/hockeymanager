@@ -246,8 +246,8 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   // (a wet face shines broadly on brow, nose and cheeks)
   if (skin > 0.3) material.roughness = clamp(mix(material.roughness, mix(0.36, 0.5, uManOn), 0.75 * vWorn.z * skin) - mix(0.15, 0.07, uManOn) * bead, 0.2, 1.0);
   // dark skin shows its form by sheen and by what the ice throws back, not by its own colour: without them brow, cheek and jaw run together in the shade
-  float dark_ = uManOn * skin * smoothstep(0.2, 0.06, dot(uManSkin, vec3(0.2126, 0.7152, 0.0722)));
-  float bare_ = smoothstep(0.35, 0.8, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(dot(uManSkin, vec3(0.2126, 0.7152, 0.0722)), 0.01));
+  float own_l = max(dot(uManOn > 0.5 ? uManSkin : uSkin, vec3(0.2126, 0.7152, 0.0722)), 0.01), dark_ = skin * smoothstep(0.2, 0.06, own_l);
+  float bare_ = smoothstep(0.35, 0.8, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / own_l);
   material.roughness = mix(material.roughness, min(material.roughness, 0.46), dark_ * bare_);
   material.specularColor *= 1.0 + 0.7 * dark_ * bare_;
   if (manEye > 0.5) { material.roughness = 0.08; normal = nonPerturbedNormal; }
@@ -263,9 +263,9 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
     float l = dot(lit_, vec3(0.333)), turn_ = smoothstep(0.0, 0.12, l) * smoothstep(0.75, 0.2, l);
     reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(1.16, 0.95, 0.9), turn_ * skin * smoothstep(0.02, 0.25, diffuseColor.g));
     reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.05, 0.985, 0.965), skin);
-    // (a warm brown: under these lamps and the picture's contrast dark skin went to deep red)
-    reflectedLight.directDiffuse *= mix(vec3(1.0), vec3(0.93, 1.12, 0.94), dark_);
-    reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(1.9, 2.15, 1.75), dark_);
+    // (a warm brown: under these lamps and the picture's contrast dark skin went to deep red. The general head's is painted browner than the portraits' and needs less of it)
+    reflectedLight.directDiffuse *= mix(vec3(1.0), mix(vec3(1.0, 1.04, 1.0), vec3(0.93, 1.12, 0.94), uManOn), dark_);
+    reflectedLight.indirectDiffuse *= mix(vec3(1.0), mix(vec3(2.35, 2.35, 2.25), vec3(1.9, 2.15, 1.75), uManOn), dark_);
   }
   if (shell) {
     vec3 round = normalize(mix(nonPerturbedNormal, normal, 0.1)), up = inverseTransformDirection(reflect(-geometryViewDir, round), viewMatrix);
