@@ -27,6 +27,12 @@ export interface Side {
   roles: Map<Body, string>
   /** The skater assigned to pressure the carrier (defending), if any. */
   presser: Body | null
+  /** SLOT_FORCE: since when each man in their slot has been open, as our carriers saw it. */
+  openSince?: Map<Body, number>
+  /** STAY_ON: the man on their carrier, since when he has been on him without a play, and until when he has let him go. */
+  stay?: { b: Body; c: Body; t: number; off: number } | null
+  /** HIGH_BLOCK: when each man last stepped onto a shooter's line. */
+  stepped?: Map<Body, number>
   /** SLOT_MAN: the man who holds the middle of his own end. */
   slotMan?: Body | null
   /** Each skater's plan: role, job, mark (plans.ts). */
@@ -96,6 +102,8 @@ export interface World {
   delayedOffside: Side | null
   /** Clock time the side in control won the puck (transition detection). */
   possSince: number
+  /** The carrier loading a shot, while he does. */
+  loading?: Body | null
   /** Where (x in the controlling side's attack frame, ft) that possession began. */
   possStartAdv: number
   /** Clock time the present carrier got the puck (how long he has had it: brain.ts TEMPO). */
@@ -106,6 +114,8 @@ export interface World {
   noTag?: Body | null
   /** His shot was called off, he could not face the net (brain.ts SHOT_OFF): when. */
   shotOff?: { by: Body; t: number } | null
+  /** The last puck drop: when, the two who took it, and whether the winner's coach called the shot (brain.ts OFF_DRAW). */
+  drop?: { t: number; by: [Body, Body]; shoot: boolean } | null
   /** Since when the current carrier has had the puck within 30 ft of the net he attacks (-1: not in close). */
   nearSince: number
   nearBy: Body | null

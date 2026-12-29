@@ -196,7 +196,7 @@ it.skipIf(!process.env.FLOW_MEASURE)('game flow + calibration measurement', () =
       ].join(' | ')
   )
   lines.push(
-    `CALIBRATION other (no gate; NHL ref): save% ${(1 - ((counts['goal'] ?? 0) - enGoals) / Math.max(1, counts['shot'] ?? 0)).toFixed(4)} (NHL ${CALIBRATION_TARGETS.shooting.savePct.toFixed(4)}) takeaways ${per('takeaway').toFixed(2)} (${R.takeaways.toFixed(2)}) giveaways ${per('giveaway').toFixed(2)} (${R.giveaways.toFixed(2)}) passes ${per('pass').toFixed(0)} ` +
+    `CALIBRATION other (no gate; NHL ref): save% ${(1 - ((counts['goal'] ?? 0) - enGoals) / Math.max(1, counts['shot'] ?? 0)).toFixed(4)} (empty net out; NHL 0.900 in 2024-25, 0.904 in 2023-24) takeaways ${per('takeaway').toFixed(2)} (${R.takeaways.toFixed(2)}) giveaways ${per('giveaway').toFixed(2)} (${R.giveaways.toFixed(2)}) passes ${per('pass').toFixed(0)} ` +
       `dumps ${(tm.dumps / g2).toFixed(1)} entries carry/dump/pass ${(tm.entriesCarry / g2).toFixed(1)}/${(tm.entriesDump / g2).toFixed(1)}/${(tm.entriesPass / g2).toFixed(1)} rushShots ${(tm.rushShots / g2).toFixed(2)} oneTimers ${(tm.oneTimers / g2).toFixed(2)} ` +
       `pokes ${(tm.pokeAttempts / g2).toFixed(1)} won ${(tm.pokeSuccess / g2).toFixed(1)} fumbles ${(tm.fumbles / g2).toFixed(1)} protects/carrierThinks ${(tm.protects / Math.max(1, tm.carrierThinks)).toFixed(3)} pinWhistles ${(tm.pinWhistles / games).toFixed(2)}/game hitsBoards ${(tm.hitsBoards / Math.max(1, tm.hits)).toFixed(2)} icings ${(tm.icings / g2).toFixed(2)} offsides ${(tm.offsides / g2).toFixed(2)}`
   )

@@ -1002,7 +1002,7 @@ import {
 } from '@engine/league/farmPlayoffs'
 import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE, classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
 import { BUILT_BONUS, applySystemFit, lineupBuilt, systemFitRead } from '@engine/league/systemFit'
-import { counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
+import { BENCH_PLANS, benchPlan, counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
 import { assistantRead, buildGameWhy, coachWhyLine, reportWhyLine, type GameWhy } from '@engine/story/gameWhy'
 import { applyRoleLayer, creditRoleGame, isRoleFor, naturalRole, ROLE_LABEL } from '@engine/league/roles'
 import {
@@ -16376,6 +16376,7 @@ export class Career {
       const away = this.data.teams.get(game.awayTeamId)!
       // Consequences: a revenge game's form bump rides the normal form input.
       const revenge = this.applyRevengeForm(game.homeTeamId, game.awayTeamId)
+      const plansOff = this.setBenchPlans(home, away, nextDay)
       const res = quickSimGame(home, away, this.storyResolve(), {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
@@ -16384,6 +16385,7 @@ export class Career {
         goalieConfidence: this.goalieConfidenceTonight,
         ...this.overtimeRule(),
       })
+      plansOff()
       this.restoreRevengeForm(revenge)
       this.applyOutcome(game, res)
       outcomes.push(res)
@@ -19321,6 +19323,7 @@ export class Career {
       if (isUser) this.lastBroadcast = this.buildBroadcastContext(game.homeTeamId, game.awayTeamId, nextDay, false)
       const sim = isUser ? this.watchSim() : quickSimGame
       const revenge = this.applyRevengeForm(game.homeTeamId, game.awayTeamId)
+      const plansOff = this.setBenchPlans(home, away, nextDay)
       const res = sim(home, away, this.storyResolve(), {
         seed: this.gameSeedFor(game),
         intensity: this.gameHeat(game),
@@ -19329,6 +19332,7 @@ export class Career {
         goalieConfidence: this.goalieConfidenceTonight,
         ...this.overtimeRule(),
       })
+      plansOff()
       this.restoreRevengeForm(revenge)
       if (isUser) this.noteLiveStoryShown(res.stream)
       this.applyOutcome(game, res)
@@ -19465,6 +19469,7 @@ export class Career {
   private static readonly DRAFT_CLEAR_DAYS = 6
   private static readonly PO_NIGHTS_NS = 9422
 
+  private static readonly BENCH_PLAN_NS = 7177
   private static readonly FARM_PO_NS = 9421
   /** Season in which the affiliate's playoff trip was offered (once a year). */
   private farmTripYear: number | null = null
@@ -19654,6 +19659,7 @@ export class Career {
       // Playoff feel (docs/PLAYOFFS.md §3): a hot goalie's spring-long run in the
       // quick sim, and a playoff edge on the watched game's intensity.
       const feel = this.playoffGameOptions(g, isUser && watchUser)
+      const plansOff = this.setBenchPlans(home, away, day)
       const res = sim(home, away, this.storyResolve(), {
         seed,
         rules: 'playoff',
@@ -19663,6 +19669,7 @@ export class Career {
         goalieConfidence: this.goalieConfidenceTonight,
         ...(isUser && watchUser ? this.tellOpening() : {}),
       })
+      plansOff()
       if (res.decidedBy === 'shootout') throw new Error('playoff game decided by shootout')
       if (isUser && watchUser) this.noteLiveStoryShown(res.stream)
       this.accumulatePlayoffLines(res)
@@ -42828,13 +42835,34 @@ export class Career {
       }),
       user: this.matchLineupSide(user),
       opponent: this.matchLineupSide(opp),
-      ...this.matchupScoutField(user, opp, home),
+      ...this.matchupScoutField(user, opp, home, day),
+    }
+  }
+
+  /** Another club's one-game plan for a day's game against `opp`, or null (counters.ts BENCH_PLANS). The same answer in the preview and in the game. */
+  private otherBenchPlan(team: Team, opp: Team, home: boolean, day: number): string | null {
+    if (!BENCH_PLANS.on || (team.id as string) === (this.userTeamId as string)) return null
+    const knows = this.getTeamStaff(team.id as string).headCoach.profile?.tacticsKnowledge ?? 0.5
+    const draw = this.rngFor(Career.BENCH_PLAN_NS, day, this.data.league.teams.indexOf(team.id)).next()
+    return benchPlan(team, opp, home, this.storyResolve(), knows, draw)
+  }
+  /** Sets both benches' plans for tonight (never the user's); the returned call takes them off again. */
+  private setBenchPlans(home: Team, away: Team, day: number): () => void {
+    const h = this.otherBenchPlan(home, away, true, day)
+    const a = this.otherBenchPlan(away, home, false, day)
+    if (h) home.gamePlan = { vs: away.id as string, system: h }
+    if (a) away.gamePlan = { vs: home.id as string, system: a }
+    return () => {
+      if (h) delete home.gamePlan
+      if (a) delete away.gamePlan
     }
   }
 
   /** The pregame system matchup (docs/COUNTERS.md): their system, what fires tonight, and the coach's one-game reply. */
-  private matchupScoutField(user: Team, opp: Team, home: boolean): { matchup?: MatchupScoutView } {
+  private matchupScoutField(user: Team, opp0: Team, home: boolean, day: number): { matchup?: MatchupScoutView } {
     try {
+      const theirs = this.otherBenchPlan(opp0, user, !home, day)
+      const opp = theirs ? { ...opp0, gamePlan: { vs: user.id as string, system: theirs } } : opp0
       const sc = scoutMatchup(user, opp, home, this.storyResolve())
       if (!sc.oppSystem || !sc.userSystem) return {}
       const meta = (id: CoachSystemId) => SYSTEM_META[id]
@@ -42851,6 +42879,7 @@ export class Career {
       return {
         matchup: {
           oppSystem: meta(sc.oppSystem).label,
+          ...(theirs ? { oppPlan: true } : {}),
           oppForecheck: meta(sc.oppSystem).forecheckName,
           userSystem: meta(sc.userSystem).label,
           notes: sc.notes.map((n) => ({ text: n.text, forUs: n.forUs })),

@@ -130,3 +130,10 @@ function binIndex(edges: number[], value: number): number {
   }
   return edges.length - 2
 }
+
+/**
+ * What the 60 sampled games themselves gave: `perTeamPerGame` with the sample's own shots and goals. The older full engine is built on these (its share
+ * of tries that reach the net is shots against blocks of the SAME games); `perTeamPerGame` is what the results are held to, its shots and goals the
+ * 2024-25 season totals.
+ */
+export const SAMPLE_RATES: EventRates = { ...CALIBRATION_TARGETS.perTeamPerGame, ...rawTargets.sample }

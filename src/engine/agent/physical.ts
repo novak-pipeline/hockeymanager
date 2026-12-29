@@ -66,6 +66,13 @@ export const HIT_TUNING = {
 export const HIT_PHYS = { transfer: 0.75, restitution: 0.1, downDv: 8, pinHard: 0.25, rubOut: 0.45 }
 
 /**
+ * HIT_CALLS (28 December; docs/handoff/attack-decides.md): hits drew 1.05 boarding, charging and elbowing minors a team a game, the NHL about
+ * 0.1 of 3.70 penalties in all: most of what we were over. The chance a hit of that kind is called; a hard one is now and then roughing
+ * (NHL 0.40, ours 0.15). Of the stick fouls, slashes `slashK` times as many and `highStick` of the missed pokes come up high (NHL 0.31 and 0.33,
+ * ours 0.19 and 0.18).
+ */
+export const HIT_CALLS = { on: true, boarding: 0.03, charging: 0.01, elbowing: 0.006, roughing: 0.03, slashK: 1.7, highStick: 0.25 }
+/**
  * Rivalry heat in the engine (shared/heat.ts HeatTracker, fed live by agentSim):
  * - `hitPairK`: a man finishes his check on somebody he has heat with more
  *   often - appetite × (1 + hitPairK × the pair's heat above `pairFloor`), so one
@@ -347,9 +354,10 @@ export function resolveHit(w: World, ct: Contact, intents: Map<Body, HitIntent>,
   const hsp = Math.max(speedOf(hitter), 0.1)
   const behind = (hitter.vx * victim.hx + hitter.vy * victim.hy) / hsp > 0.55
   if (!hadPuck && planned && rng.chance(0.25 * k)) penalty = 'interference'
-  else if (boards && behind && hard > 0.25 && rng.chance(0.1 * k)) penalty = 'boarding'
-  else if (ct.closing > 22 && rng.chance(0.04 * k)) penalty = 'charging'
-  else if (hard > 0.5 && rng.chance(0.015 * k)) penalty = 'elbowing'
+  else if (boards && behind && hard > 0.25 && rng.chance((HIT_CALLS.on ? HIT_CALLS.boarding : 0.1) * k)) penalty = 'boarding'
+  else if (ct.closing > 22 && rng.chance((HIT_CALLS.on ? HIT_CALLS.charging : 0.04) * k)) penalty = 'charging'
+  else if (hard > 0.5 && rng.chance((HIT_CALLS.on ? HIT_CALLS.elbowing : 0.015) * k)) penalty = 'elbowing'
+  else if (HIT_CALLS.on && hard > 0.4 && rng.chance(HIT_CALLS.roughing * k)) penalty = 'roughing'
   void hs
   const kind: HitKind = !planned ? 'battle' : boards ? 'boards' : w.carrier === victim ? 'openIce' : 'finish'
   return { hitter, victim, force, boards, loosePuck: loosePuck || (knockdown && w.carrier === victim), penalty, planned, kind, hadPuck, knockdown, pinned }

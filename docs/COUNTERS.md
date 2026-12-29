@@ -72,7 +72,7 @@ by the players on both benches:
 |---|---|---|
 | trapBluntsRush | defence plays a 1-3-1 / 1-4 and the attack is a rush team | rush chances down (one-timers half as much); stronger with good positioning |
 | stretchBeatsPinch | rush team against a 2-1-2 that pinches hard | rush chances up; stronger with passers and speed |
-| forecheckPunishesD | hard 2-1-2 forecheck against slow or poor-passing D, or a team that breaks out with control | loose-puck (scramble) chances up, cycle a little |
+| forecheckPunishesD | hard 2-1-2 forecheck against slow or poor-passing D, or a team that breaks out with control | loose-puck (scramble) chances up, cycle a little (quick sim only: the watched game plays the forecheck itself, `FORECHECK_ONCE`) |
 | cycleBeatsMan | man-to-man D-zone against a cycle team | cycle chances up; stronger with puck protection |
 | possessionBeatsTrap | trap against a possession team | cycle chances up |
 | dumpChaseBeatsTrap | trap against a dump-and-chase forecheck | scramble chances up; stronger with work rate |

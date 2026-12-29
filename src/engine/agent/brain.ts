@@ -128,7 +128,7 @@ const r01 = rLevel
 // marginal chance in the slot and keeps the puck.
 // pointKeep 1.2 -> 0.4 (Match logic 4 calibration): a point shot's worth as a zone-keeper made the points shoot at will - with the
 // slot shooting rule 34.4 shots a team-game at a .925 save%; at 0.4: 28.5 shots, 3.05 goals, .902 (32 games).
-export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, nzBack: 0.0015, carryKeep: 0.004, oz: 0.5, ozRisk: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
+export const VAL = { keepRoute: 3, minCarry: 4, oneTimerV: 1.8, otMinX: 50, otMinY: 14, otMaxY: 32, otMaxFt: 40, nzBack: 0.0015, carryKeep: 0.004, oz: 0.5, ozRisk: 0.14, kPos: 0.15, shoot: 0.35, keep: 0.18, noise: 0.5, nz: 0.009, nzExp: 1, passShot: 0.5, tip: 0.012, tipKeep: 0.3, pointKeep: 0.4, laneRead: 0.95, angleZero: 90, behindNet: 0.85, transMaxX: 70, transBack: 0.003, rushNoBackX: 0, regroupMaxX: 20, ozBack: 0.008 }
 /**
  * D safety (gap discipline): how far ahead a defenceman reads an attacker
  * coming at him (s), the base gap (ft) plus gap per ft/s of the attacker's
@@ -226,6 +226,38 @@ export const HOUSE = {
   letGo: { zone: 0.6, man: 0.45, collapse: 1.2 } as Record<string, number>
 }
 /**
+ * BOX_MATCH (28 December; five times a game a pass found a man alone in our slot: he HAD a marker nine times in ten, 9 to 15 ft away or more,
+ * while two to four of ours had nobody near them). Who takes whom in front of the net is settled for all of ours at once, not man by man: the
+ * worst chance weighs most, and what counts is how late each of ours would be at his side (`noneS`: nobody takes him). It is a switch, called out:
+ * the one who was on him takes over the man the other one left. By role: a defenceman stays low (`dHighS` for a man above `highAdv`), a forward
+ * leaves the crease to him (`fLowS`, a man lower than `lowAdv`), the wing on the far side only drops when the puck is below the goal line (`wingS`).
+ * A man near it counts before he is in it (`edgeAdv`, `edgeHalf`, where he will be in `aheadS`, whichever way he comes): his man waits for him just
+ * inside (`waitAdv`, `waitHalf`), so nobody in front of our net stands there with nobody to mind while one of theirs slides in behind him.
+ * `held`: his man is the one he had a moment ago, not the one the zone gave him this tick (the two changed men back and forth between them);
+ * `edgeKeep` ft further out before a man he has counts as gone.
+ * By the coach's coverage: `leave` is what it costs to let your own man go. Who sees it is his own reading of the game (`lateS`, `missK`, `readK`
+ * times how much better he reads than the men around him): the good defender is there first.
+ */
+export const BOX_MATCH = {
+  on: true, noneS: 3, dHighS: 0.35, highAdv: 56, fLowS: 0.25, lowAdv: 76, wingS: 0.3, keepS: 1.5, lateS: 0.6, missK: 0.15, readK: 1.5, floor: 0.03,
+  held: 1, edgeKeep: 12, edgeAdv: 36, edgeHalf: 32, aheadS: 1.2, waitAdv: 48, waitHalf: 18,
+  leave: { zone: 0.35, man: 0.8, collapse: 0.15 } as Record<string, number>
+}
+/**
+ * HIGH_KEEP (29 December 2026; Max: men in a good spot passing it backwards). SLOT_BACK holds for the slot; the man above it, in the middle
+ * (`midFt`) between `minAdv` ft up ice and the slot, still gave it back to the point 9 times a team-game, 7 of them with nobody near him. With
+ * `openFt` of room and less than `holdS` s on it he does not: he goes in with it, moves it across or down, or shoots.
+ */
+export const HIGH_KEEP = { on: true, midFt: 30, minAdv: 38, openFt: 3, holdS: 4, backFt: 3 }
+/**
+ * STAY_ON (Max: defenders glide beside the carrier; measured: within 10 ft he falls away from him a third of the time, or flies past). The man on a
+ * moving carrier (`minV`) who is within `ft` skates WITH him: his speed, `leadS` ahead, coming in at `closeV` ft/s at most to `wantFt`, on the net side
+ * of him. After `playS` s without a play he makes one (`tryK` times as ready with the stick); still behind and losing him after `peelS` he lets him go
+ * and gets back inside (`offS`). A carrier at speed has committed to a line (CARRY_TURN): a stick beside or in front of him wins the puck up to
+ * `lineK` times as often. The 6 ft and the second are what looks right on film, not NHL measurements.
+ */
+export const STAY_ON = { on: true, sideFt: 0, aheadFt: 1.5, sideIn: 9, ft: 6.5, minV: 8, leadS: 0.6, closeV: 5, wantFt: 2.8, playS: 0.8, tryK: 5, peelS: 1.5, offS: 1.2, lineK: 2, lineV: 20 }
+/**
  * LATE_MAN (Max: men who get free in the slot). Half the open looks at even strength came to a man who was still outside the box a second
  * before, with a marker 15 ft off him or none while two or three of ours had nobody. A man of theirs coming in (`v` ft/s toward our net or
  * more) who will be in the house in `aheadS` is somebody's too: his man waits for him at the edge of it (`edge` ft up ice). And with the
@@ -262,6 +294,11 @@ export const HIGH_MAN = { on: false, gapFt: 9, y: 28, urgency: 0.9, edge: 50, sh
 /** When each of theirs came into the house, for the man who has to notice (HOUSE). */
 const houseSince = new WeakMap<Body, number>()
 /** How well he sees a man come loose behind the play, 0..1 (HOUSE): his reading, his own-end game, what is left in his legs. */
+/** BOX_MATCH: where a man of theirs is met: where he will be, or just inside the house while he is still outside it (the collapse waits deeper). */
+function boxWait(o: Body, a: number, deep: boolean): XY {
+  const adv = -(o.x + o.vx * HOUSE.leadS) * a, y = o.y + o.vy * HOUSE.leadS
+  return { x: -a * Math.max(adv, deep ? LATE_MAN.shellEdge : BOX_MATCH.waitAdv), y: clamp(y, -Math.max(BOX_MATCH.waitHalf, Math.min(Math.abs(o.y), HOUSE.halfW)), Math.max(BOX_MATCH.waitHalf, Math.min(Math.abs(o.y), HOUSE.halfW))) }
+}
 export function houseRead(b: Body): number {
   const m = b.player.ratings.mental
   return clamp((r01(m.anticipation) * 0.3 + r01(m.positioning) * 0.35 + r01(m.defensiveIQ) * 0.35) * (0.6 + 0.4 * clamp(b.energy ?? 1, 0, 1)), 0, 1)
@@ -300,7 +337,7 @@ export const FACE_PLAY = { on: true, spin: true, spinS: 0.15, foreRad: 1.5, back
  * be beaten wide. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind the deepest of them (50 ft at 20 ft/s).
  * `standX` is as far up the ice as a D stands up without the puck near him.
  */
-export const GAP_PLAY = { on: true, base: 5, read: 4, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
+export const GAP_PLAY = { on: true, base: 5, read: 10, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
 export function gapNeed(b: Body, o: Body, a: number): number {
   const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
   const closing = Math.max(0, -o.vx * a - Math.max(0, -b.vx * a))
@@ -343,8 +380,11 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  * `boxAdv` (Max's reel, 2026-12-25: "it should always be a shoot unless there's like a guaranteed good pass play"): the area is the box he
  * drew, between the dots and out to above the circles (ft up ice; their tops are at 54), not only `ft` from the net. From out there a pass
  * instead must be a sure one (`sureComp`). 46 is his box, 99 turns it off. HOUSE pays for it.
+ * `ppFt`: man up he has the time to make it better, so there the rule reaches that far from the net and no further; beyond it his patience
+ * decides (PP_PATIENCE). We shot 3.9 on goal a team from 30-50 ft with a man up, the NHL 1.6. 99 turns it off.
+ * There he does not give it back either: in, across, or the shot (`ppKeep`).
  */
-export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 2.2, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65 }
+export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 2.2, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65, ppFt: 30, ppKeep: true }
 /**
  * SLOT_BACK (Max, 2026-12-26: "still so many times a player will get a great position in the slot and pass it backwards instead of just
  * shooting"). With a clear lane as he decided he shot it nine times in ten; 14 times a game it went back out because a body had just slid into
@@ -372,6 +412,72 @@ const SLOT_STEPS: ReadonlyArray<readonly [number, number]> = [[1, 0], [0.7, 0.7]
  * 5.5 without). What it adds, the weaker shots from out there pay (`roomFt` 6 -> 8, `lane` 0.5 -> 0.7, `screenFt` 42 -> 36, `k` 0.1 -> 0).
  */
 export const FAR_SHOT = { on: true, minFt: 30, maxFt: 55, roomFt: 8, lane: 0.7, screenFt: 36, netFt: 14, k: 0, stepLane: 0.35, slotRoomFt: 6 }
+/**
+ * FAR_LANE (28 December 2026, the shot map: 2.8 a team from 40-50 ft against the NHL's 5.6, 1.0 against 3.8 from 30-50 ft wide of 45 degrees, 1.1
+ * tips against 4.5). FAR_SHOT stays for the hopeless ones. With a mate at the net (`netFt`), `lane` of the way open and `roomFt` to the nearest
+ * man, a shot from outside the slot is a play for a tip or a rebound: no longer weak, and a man who means to (once per touch: `point` or `wall`
+ * chance; `pp` on the power play) puts it there, worth `k` times his best other play. `farFt` is how far out that goes.
+ */
+export const FAR_LANE = { on: true, netFt: 14, lane: 0.3, roomFt: 4, farFt: 64, point: 0.03, wall: 0.1, pp: 0.1, k: 1.1 }
+/**
+ * RUSH_SHOT (29 December 2026: a try that comes back the other way inside 9 s is 1.16 a team-game in the NHL, half of them from beyond 30 ft; ours
+ * 0.53, nearly all in tight - five times a game he carried it in 5.5 s after their try, pulled up and waited). Coming in on a quick one (won
+ * within `wonS`, outside their zone, over the line within `inS`, still at `minV` ft/s), `minFt` to `maxFt` out with `lane` of the way open and
+ * `roomFt` to the nearest man: he shoots it in stride, `p` of the time, worth `k` times his best other play. No longer a weak one (FAR_SHOT).
+ */
+export const RUSH_SHOT = { on: true, wonS: 9, inS: 3.5, minV: 13, minFt: 22, maxFt: 52, lane: 0.35, roomFt: 3.5, p: 0.9, k: 1.1 }
+/**
+ * TIP_PLAY (the same map): the net-front man gets onto the line of a shot from `minFt` out, not only from the point, and gets a piece of a
+ * puck that passes his stick (`tipReach`, the circle the drawing can reach: job 2); `k` scales the chance he gets a piece.
+ */
+export const TIP_PLAY = { on: true, minFt: 30, reachFt: 3, k: 2.6, aheadFt: 3.3, sideFt: 0.6, backFt: 1 }
+/** Whether the line from `f` along (ux, uy) passes his stick: within `reachFt` of a point ahead of him on his stick side, no more than `backFt` across to his backhand. */
+export function tipReach(sk: Body, f: XY, ux: number, uy: number): boolean {
+  const r = sk.player.handedness === 'R' ? 1 : -1
+  const sx = -sk.hy * r, sy = sk.hx * r
+  const px = sk.x + sk.hx * TIP_PLAY.aheadFt + sx * TIP_PLAY.sideFt, py = sk.y + sk.hy * TIP_PLAY.aheadFt + sy * TIP_PLAY.sideFt
+  const s = (px - f.x) * ux + (py - f.y) * uy
+  const qx = f.x + ux * s, qy = f.y + uy * s
+  return Math.hypot(qx - px, qy - py) < TIP_PLAY.reachFt && (qx - sk.x) * sx + (qy - sk.y) * sy > -TIP_PLAY.backFt
+}
+/**
+ * HIGH_BLOCK (the same map: 1.3 blocks a team further than 30 ft from the net, the NHL 6.3; 11.7 within 20 ft, the NHL 5.3). On a shot from
+ * beyond `minFt`: a free man steps into the line of a point man too (`laneXg`, the lane man used to be for closer shots only); one out in front
+ * of the shooter (more than `frontFt` from his net) gets `reach` ft across into it, more the better he blocks; and the shooter believes he gets
+ * it past him (`seen` of the odds). The bodies at the crease (`lowFt`) stop `lowK` of what they did (the shooter reads them as before).
+ * Nobody further than `maxFt` off the line: he goes down where he stands, and the puck would bend to him (job 2); `k`: those near it stop more.
+ * So he skates there first: while they hold it out there, up to `men` of ours out in front of the shooter and within `stepFt` of his line step
+ * onto it. A man whose own check is in front of our net stays with him. When he loads it the ones within `loadFt`
+ * of the line go flat out. The shooter who sees them get there pulls it down
+ * `pullK` as often as he did (the NHL has 29% of its attempts blocked, we had 23%).
+ * One who stepped within the last `holdS` keeps at it: every limit is `holdFt` wider for him. `job` 1 calls him a lane man too; the plan then gives
+ * him that lane and the others swap (job changes a man-minute 33.0, 32.3 without), so 0.
+ */
+export const HIGH_BLOCK = { on: true, minFt: 30, frontFt: 20, reach: 1, maxFt: 3.5, k: 1.8, seen: 0.85, lowFt: 20, lowK: 0.8, laneXg: 0.008, stepFt: 20, men: 3, loadFt: 10, pullK: 0.4, job: 0, holdFt: 5, holdS: 0.6 }
+/** blockChance with HIGH_BLOCK: `s1` ft down a line of `L` ft; `read`: the shooter's guess, not the shot itself. */
+export function laneBlock(o: Body, d: number, s1: number, L: number, slap: boolean, sysK = 1, read = false): number {
+  if (!HIGH_BLOCK.on || L < HIGH_BLOCK.minFt) return blockChance(o, d, slap, sysK)
+  const net = L - s1
+  if (net > HIGH_BLOCK.frontFt) {
+    return read ? blockChance(o, d, slap, sysK) * HIGH_BLOCK.seen
+      : d > HIGH_BLOCK.maxFt ? 0 : blockChance(o, Math.max(0, d - HIGH_BLOCK.reach * (0.5 + rDef(o.player.ratings.defensive.shotBlocking))), slap, sysK * HIGH_BLOCK.k)
+  }
+  return blockChance(o, d, slap, sysK) * (net < HIGH_BLOCK.lowFt && !read ? HIGH_BLOCK.lowK : 1)
+}
+/**
+ * CARRY_TURN (28 December 2026, found by the skating job; Max: "the lurching forward"): the time a heading takes the carrier was worked out from
+ * his speed alone, so straight back at 20 ft/s cost what straight on did. He stopped and set off again 136 times a game, two in three of
+ * them for one needless order to turn round. Now the stop and the new start are in it: `k` x his speed x (1 - cos of the turn) / his brake.
+ * Off until the slot is defended against it: at 0.5 slot shots go from 18.7 to 20.5 a team and shots on goal from 31.4 to 32.7 (240 games).
+ */
+export const CARRY_TURN = { on: true, k: 0.35 }
+/**
+ * OFF_DRAW (28 December 2026, the count of slot shots): on a tied-up draw the puck lay at the dot, and the centre who dug it out shot it 0.75 s
+ * after the drop, from 29.5 ft with the other centre 4 ft away: 3.5 times a team-game, a quarter of all our shots from 20 to 30 ft. For `s`
+ * seconds after the drop the two who took it move it (back to the point, out to the wall), unless the coach called the quick strike or he sees
+ * the chance (`p`).
+ */
+export const OFF_DRAW = { on: true, s: 1.6, p: 0.12 }
 /**
  * SHOT_OFF: past the net after a deke he has his back to it, in tight the shot is off at once, and with SLOT_LOOK leaving him nothing but the
  * shot he chose it again and again and stood there with the puck (VT16's camping). For `s` seconds he skates it or moves it (a pass from in tight comes first, by `passK`).
@@ -440,7 +546,7 @@ export const POINT_OUT = { on: true, pressFt: 7, lowAdv: 52, pointAdv: 50, openF
  * `leadFt` to go. Even strength only: the power play has its own plays (`pp`).
  * `seeBase` -0.1 -> 0 with LATE_MAN and SLOT_MAN: they leave fewer men free there, and the share that went to the slot had dropped from 24.6 to 22.8%.
  */
-export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 3, doorComp: 0.3, doorX: 70, doorY: 16, seeBase: 0, seeK: 1.25, k: 1.15, leadFt: 10, doorK: 1.3, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
+export const WALL_FEED = { on: true, x0: 48, x1: 78, wallY: 27, openFt: 6, comp: 0.45, doorFt: 3, doorComp: 0.3, doorX: 70, doorY: 16, seeBase: 0.12, seeK: 1.25, k: 1.15, leadFt: 10, doorK: 1.3, shotS: 0.3, reactS: 0.35, acc: 14, pp: false }
 /**
  * POINT_DEEP (Max's reel, 2026-12-25: the point man "looking looking looking and then nothing"): held at their line (`x1` ft up ice at most) for
  * `afterS`..`afterS + spanS` s, sooner in a dump-and-chase team and with a man inside `pressFt`, he stops walking it. A pass that is on goes, and off
@@ -456,6 +562,48 @@ export const POINT_DEEP = { on: true, x1: 46, afterS: 1.4, spanS: 1.8, shotY: 28
  * mates heading for the bench add `changeK`. Worth x`k` his best other play.
  */
 export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, base: 0.05, sysK: 0.7, senseK: 0.25, handsK: 0.5, tired: 0.45, changeK: 0.35, k: 1.1 }
+/**
+ * CAUGHT (28 December): a pass picked off or a puck stripped cost nothing extra - all five turned to defend in the instant it happened - so
+ * risk paid. Now a man skating up ice (`minV` ft/s or more) when it goes the other way keeps going `s` seconds before he turns, `readS` less per
+ * 1.0 of laneRead over tonight's average (`min`..`max`). Not the man within `nearFt` of the puck, and not after a dump-in, a clear or a shot:
+ * those they have seen coming. Even strength.
+ */
+export const CAUGHT = { on: true, s: 0.6, readS: 3, min: 0.2, max: 1.2, minV: 5, nearFt: 8 }
+/**
+ * ALL_IN (29 December; the best club playing run-and-gun beat the worst 88% of the time, 24% by five or more: attacking with everybody won shots
+ * and cost none). A coach who sends his defence (playbook pinch over `ref`) has his men deeper in their end with the puck: per point of
+ * pinch the forwards `fFt` ft, the defence `dFt`. When it goes the other way they need `lateS` s per point longer to turn, whichever way they lost
+ * it, those past `x0` ft up ice and not within CAUGHT.nearFt of the puck. The other side breaks out against fewer men. Even strength.
+ * The system and the risk slider both feed the pinch: together they count for `max` at most (run-and-gun with a brave slider).
+ */
+export const ALL_IN = { on: true, ref: 0.45, fFt: 0, dFt: 24, lateS: 1.8, x0: 15, max: 0.3 }
+export function allIn(me: Side): number {
+  return ALL_IN.on && !me.powerPlay && !me.shorthanded && !me.ot && !me.pulled ? clamp(me.playbook.pinch - ALL_IN.ref, 0, ALL_IN.max) : 0
+}
+/**
+ * LINE_STAND (28 December): blocked at their line with no pass on, a man who tried his man anyway out-shot the one who dumped it (0.23 to 0.16
+ * in the next 25 s) and gave up less too (0.10 to 0.14), so a team that never dumps it in had it for free. A defender in front of a carrier
+ * between `x0` and `x1` ft up ice (their line is 25), `frontFt` off at most, has the line behind him and his stick in the lane: he goes for the
+ * puck `tryK` x as often and gets it `winK` x as often. Even strength.
+ */
+export const LINE_STAND = { on: true, x0: 14, x1: 34, frontFt: 7, tryK: 1.5, winK: 7 }
+/**
+ * LANE_READ (28 December): a club's defensive sense and sticks made no difference to the shots in a watched game (+-0.1 point of share for ten
+ * rating points). A man in the lane picks a pass off by how he reads the play against tonight's average (`level`, set per game): `k` per 1.0 of
+ * laneRead. The average chance does not move.
+ */
+export const LANE_READ = { on: true, k: 1, level: 0.5 }
+export function laneRead(p: Body['player']): number {
+  const m = p.ratings.mental
+  return (m.anticipation + m.positioning + m.defensiveIQ + p.ratings.defensive.stickChecking + p.ratings.defensive.takeaway) / 500
+}
+/**
+ * STYLE_PRICE (28 December): a coach's risk sliders were not read by the watched game, so an attacking style cost nothing. `pass` (passRisk):
+ * a man in a high-risk team trusts a tight pass more than he should - it is judged at comp^(`passMid` - `passK` x (passRisk - 0.5) x 2) and picked off
+ * at its real rate. `passPick`: that decides WHICH pass he likes (the longer one, the closing lane, the middle), not how often he passes. `pinch`: a D goes down the wall after their carrier `pinchFt` further per point of pinch over `pinchRef` (less under it),
+ * and is `pinchS` s quicker to go; when they get by him he is behind the play.
+ */
+export const STYLE_PRICE = { pass: true, passMid: 1, passK: 1.6, passPick: true, pinch: true, pinchFt: 40, pinchS: 1, pinchRef: 0.45 }
 /**
  * LINE_HOLD (Max, 2026-12-25: "forced to go offside to avoid somebody instead of just getting the puck deep"): 20 times a game a man skated
  * the puck back out over their line with his mates still in there, and a third of the offsides came of it. He always aimed back in; his feet
@@ -497,6 +645,42 @@ export const SLOT_D = { on: true, dotsFt: 64, reachFt: 26, moreDangerFt: 4, inHo
  * nobody within `freeFt` of him at a sprint (urgency 1, his top speed). Only him: carrying is not made worse for anyone.
  */
 export const PRESS_CLOSE = { on: true, freeFt: 10, afterS: 0.5, faceFt: 7 }
+/**
+ * CLOSE_OUT (28 December 2026: of 12 shots a team from 18-31 ft, 6 came after he had walked in 8 ft or more; half way in, the nearest man was
+ * still 7 ft off or more in half of them - the man on the puck contains at 6-10 ft and jogs there). Their carrier in front of our net (`ft`,
+ * inside `halfW`): the man on the puck steps up at once, flat out, to `gapFt` between him and the net, and holds that on where he is going
+ * (`leadS`). The gap is his reading and his feet: up to `readK` closer or further. Stepping up is not diving in: he stops at his gap.
+ */
+export const CLOSE_OUT = { on: true, ft: 52, halfW: 28, gapFt: 4.5, readK: 2.5, leadS: 0.35 }
+export function closeOutGap(b: Body): number {
+  const t = b.player.ratings
+  const q = 0.35 * r01(t.mental.anticipation) + 0.35 * r01(t.mental.positioning) + 0.3 * r01(t.physical.agility)
+  return CLOSE_OUT.gapFt + (0.5 - q) * 2 * CLOSE_OUT.readK
+}
+/**
+ * SLOT_FORCE (the same map: 58 touches in the slot a team a game, two in three with a man of theirs within 5 ft): from outside it he does not
+ * force the puck into a slot that is taken. A pass to a man there with one of theirs within `ft` of him is worth `passK` (fully open at
+ * `openFt`: unchanged), a carry into it past a man within `ft` of where he is going `carryK`. An open lane is still taken.
+ * And he has to see it: a man in our slot is alone an eighth of the time, mostly for under a second while his marker changes, and the passer found
+ * him every time. He finds him when the man has been open, and he has had the puck, for `seeS` (less with vision and playmaking, `seeK`); before
+ * that the pass is worth `seeV`. `zoneFt`: how far out from the net that slot goes. `seePp`: a set power play looks
+ * for that man: it finds him sooner; so does the man on the half wall (`wallSee`, `wallK`; for him it goes `wallFt` out).
+ * On a rush (`rushS` after the entry) there is no wall of men in front and both read it at full speed (`rushSee`, no price on the slot); the
+ * one-timer man of a set power play is where he expects him (`setSee`); and a man who calls for it, stick ready and square to him (`callCos`), is seen
+ * sooner (`callSee`).
+ */
+export const SLOT_FORCE = { on: true, ft: 5, openFt: 10, passK: 0.6, carryK: 0.6, seeS: 0.9, seeK: 0.7, seeV: 0.15, seePp: 0.6, wallSee: 0.35, wallK: 0.75, wallFt: 34, rushS: 5, rushSee: 0.25, setSee: 0.35, callSee: 0.35, callCos: 0.4, zoneFt: 46 }
+const inForce = (x: number, y: number, a: number): boolean => {
+  const q = fromNet(x, y, a)
+  return q.d < SLOT_FORCE.zoneFt && Math.abs(y) < SLOT_LOOK.halfW && q.deg < SLOT_LOOK.deg && x * a < GOAL_X - 3
+}
+/**
+ * PK_TIGHT (the same map: 5.4 slot attempts a team on the power play, the NHL 2.2; 64% of them by a man with nobody within 9 ft when he got it).
+ * The four men in their box (`y`, `x`: how much narrower, how many ft deeper the high men) and, in front of the net (`ft`, inside `halfW`), each
+ * of theirs has the nearest free killer within `leashFt` of his own spot, `gapFt` from him on the side of the net and the puck (`puckK`). The point
+ * and the flanks are given.
+ */
+export const PK_TIGHT = { on: true, y: 0.75, x: 6, ft: 44, halfW: 22, leashFt: 30, gapFt: 2.5, puckK: 0.5 }
 /**
  * PASSIVE SYSTEMS (docs/COUNTERS.md §Agent engine balance, 2026-12-20): a low-event coach is a choice about WHERE a
  * team hunts the puck and how it moves it, not an order to play slower and softer everywhere. Before this the
@@ -904,8 +1088,8 @@ export function laneOpen(opps: readonly Body[], x: number, y: number, a: number,
     const s1 = ((ox - x) * (nx - x) + (oy - y) * -y) / L
     if (s1 < 3 || s1 > L - 5) continue
     const d0 = Math.abs(-(ox - x) * (-y / L) + (oy - y) * ((nx - x) / L))
-    const d = enSpeed > 0 ? Math.max(0, d0 - enReach(s1, enSpeed)) : d0
-    lane *= 1 - blockChance(o, d, false)
+    const d = enSpeed > 0 ? Math.max(0, d0 - enReach(s1, enSpeed, L)) : d0
+    lane *= 1 - laneBlock(o, d, s1, L, false, 1, true)
   }
   return lane
 }
@@ -927,7 +1111,7 @@ export function shotValue(me: Side, opps: readonly Body[], c: Body, x: number, y
     const s1 = ((ox - x) * (nx - x) + (oy - y) * -y) / L
     if (s1 < 3 || s1 > L - 5) continue
     const d = Math.abs(-(ox - x) * (-y / L) + (oy - y) * ((nx - x) / L))
-    lane *= 1 - blockChance(o, d, false) * VAL.laneRead
+    lane *= 1 - laneBlock(o, d, s1, L, false, 1, true) * VAL.laneRead
   }
   // A man on him in tight will lift his stick.
   if (tight) for (const o of opps) if (Math.hypot(o.x - x, o.y - y) < 3.4) lane *= 0.6
@@ -1077,11 +1261,80 @@ export function emptyLook(opps: readonly Body[], x: number, y: number, a: number
   const dx = GOAL_X - x * a
   if (dx < 1) return 0
   const wide = (Math.atan2(Math.abs(y), dx) * 180) / Math.PI
-  const miss = (1 - clamp(1.05 - Math.hypot(dx, y) / 180, 0.3, 0.95)) * (1 + pressure * 0.35)
+  const miss = (1 - enIn(Math.hypot(dx, y))) * (1 + pressure * 0.35)
   return clamp(1 - miss, 0, 1) * laneOpen(opps, x, y, a, 0, EN_SHOT_SPEED) * clamp((85 - wide) / 20, 0, 1)
 }
-export function enReach(s1: number, speed: number): number {
-  return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS
+/**
+ * EN_LONG (28 December; docs/handoff/attack-decides.md): the long one at an empty net goes in 32% of the time from the shooter's own end in the
+ * NHL and 27% from between the lines; ours 11% and 15%. From beyond `fromFt` he has time and puts it on the net `inP` of the time, and it goes
+ * up over the men in between: they get `reachK` of the way across to it. Between the lines `midP` of them let it go (it was EN_PLAY.midP).
+ */
+export const EN_LONG = { on: true, fromFt: 60, inP: 0.5, reachK: 0.75, midP: 0.5 }
+/** Odds that a try at an empty net from `d` ft is on the net. */
+export function enIn(d: number): number {
+  const q = clamp(1.05 - d / 180, 0.3, 0.95)
+  return EN_LONG.on && d > EN_LONG.fromFt ? Math.max(q, EN_LONG.inP) : q
+}
+export function enReach(s1: number, speed: number, L = 0): number {
+  return Math.max(0, s1 / Math.max(speed, 1) - EN_LANE.reactS) * EN_LANE.stepFtS * (EN_LONG.on && L > EN_LONG.fromFt ? EN_LONG.reachK : 1)
+}
+/**
+ * EN_LAST (coordinator for Max, 2026-12-28): the last man back at his own empty net drifted through the middle and neither went at the shooter nor
+ * stood in his way. The goal-side man who is quickest there gets onto the line from the puck to the net (`leadS` on), and once he is on
+ * it (`onFt`) he comes up it at the carrier, `closeFt` at a time, down to `gapFt` (from there the man on the puck plays him as ever).
+ * From a carrier past `fromAdv` in the carrier's own attack frame; a pass of theirs is met at the man it goes to, and a loose puck they are
+ * nearer to as if they had it (most of these looks come a second after a turnover).
+ * Off until the long tries are settled: on, empty-net goals fall from 0.42 to 0.31 a game (NHL 0.39 to 0.41; docs/handoff/attack-decides.md).
+ */
+export const EN_LAST = { on: false, fromAdv: -30, leadS: 0.35, onFt: 3, closeFt: 14, gapFt: 6, faceFt: 9 }
+function lastManBack(w: World, me: Side, out: ThinkOut): void {
+  const opp = other(w, me)
+  if (!lateEmpty(w, opp, me)) return
+  let c: Body | null = w.carrier
+  let racer: Body | null = null
+  if (c) {
+    if (!opp.skaters.includes(c)) return
+  } else if (w.passTo) {
+    if (!opp.skaters.includes(w.passTo)) return
+    c = w.passTo
+  } else {
+    c = nearestTo(opp.skaters, w.puck.x, w.puck.y).b
+    const ours = nearestTo(me.skaters, w.puck.x, w.puck.y)
+    if (!c || Math.hypot(c.x - w.puck.x, c.y - w.puck.y) > ours.d) return
+    racer = ours.b
+  }
+  if (c.x * opp.a < EN_LAST.fromAdv) return
+  const px = c.x + c.vx * EN_LAST.leadS, py = c.y + c.vy * EN_LAST.leadS
+  const nx = opp.a * GOAL_X
+  const L = Math.hypot(nx - px, py)
+  if (L < 14 || (nx - px) * opp.a < 4) return
+  const ux = (nx - px) / L, uy = -py / L
+  let best: { b: Body; s: number; d: number; t: number } | null = null
+  for (const b of me.skaters) {
+    if (b === racer || b.stun > 0 || me.leaving.has(b)) continue
+    const s = (b.x - px) * ux + (b.y - py) * uy
+    if (s < 2) continue
+    const d = Math.abs(-(b.x - px) * uy + (b.y - py) * ux)
+    // the spot on the line he is at first: level with him or nearer the net
+    let at = clamp(s, EN_LAST.gapFt, L - 6), t = Infinity
+    for (const q of [0, 0.3, 0.6, 0.9]) {
+      const sq = clamp(s + d * q, EN_LAST.gapFt, L - 6)
+      const tq = reachTime(b, px + ux * sq, py + uy * sq)
+      if (tq < t) { t = tq; at = sq }
+    }
+    if (!best || t < best.t) best = { b, s: at, d, t }
+  }
+  if (!best || Math.hypot(best.b.x - c.x, best.b.y - c.y) < EN_LAST.gapFt) return
+  const s = best.d < EN_LAST.onFt ? Math.max(EN_LAST.gapFt, best.s - EN_LAST.closeFt) : best.s
+  const tx = px + ux * s, ty = py + uy * s
+  out.cmds.set(best.b, {
+    tx,
+    ty,
+    speed: best.b.caps.top,
+    arrive: best.d < EN_LAST.onFt ? false : true,
+    urgency: 1,
+    ...(Math.hypot(tx - best.b.x, ty - best.b.y) < EN_LAST.faceFt ? { faceX: c.x, faceY: c.y } : {})
+  })
 }
 /** The pace the carrier expects of his empty-net attempt (ft/s, a wrister from range: agentSim's release speed). */
 export const EN_SHOT_SPEED = 100
@@ -1133,6 +1386,8 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   const outs: Option[] = []
   /** WALL_FEED: passes off the half wall to the slot and the back door he has seen. */
   const feeds: Option[] = []
+  // STYLE_PRICE.passPick: what each pass looks worth to a man who dares, over what it is worth
+  const dared: Array<{ o: Option; d: number }> = []
   const eager = (0.7 + me.tactics.tempo.shotEagerness * 0.6) * (me.powerPlay ? 1.1 : 1)
   const cur = posValue(c.x, c.y, a)
   const sp = speedOf(c)
@@ -1409,7 +1664,9 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (Math.hypot(qx - c.x, qy - c.y) < VAL.minCarry) continue
       // Danger areas: in his own end he does not skate it into his own slot with a forechecker about
       if (ownSlotRule && inSlotFt(qx, qy, -a)) continue
-      const tc = Math.hypot(qx - c.x, qy - c.y) / Math.max(sp * 0.5 + c.caps.top * 0.45, 10)
+      const far = Math.hypot(qx - c.x, qy - c.y)
+      const round = CARRY_TURN.on && sp > 0.5 ? (CARRY_TURN.k * sp * (1 - ((qx - c.x) * c.vx + (qy - c.y) * c.vy) / (far * sp))) / c.caps.brake : 0
+      const tc = far / Math.max(sp * 0.5 + c.caps.top * 0.45, 10) + round
       const ret = retention(c, { x: qx, y: qy }, tc, opps)
       const protect = hd.protect
       const qClose = Math.hypot(a * GOAL_X - qx, qy) < INCLOSE.radius
@@ -1632,6 +1889,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     // POINT_OUT: the open point man, if he is the kind who sees him
     const seesPoint = POINT_OUT.on && adv > POINT_OUT.lowAdv && !slotArea(c.x, c.y, a) && !opp.pulled && !breakaway && chkD < POINT_OUT.pressFt &&
       stableDraw(w.carrierSince, (c.player.id as string) + ':point') < POINT_OUT.seeBase + POINT_OUT.seeK * (r01(m.vision) + r01(m.composure)) * 0.5
+    const keepsHigh = HIGH_KEEP.on && !opp.pulled && !me.powerPlay && adv > HIGH_KEEP.minAdv && adv < 75 && Math.abs(c.y) < HIGH_KEEP.midFt && chkD > HIGH_KEEP.openFt && w.t - w.carrierSince < HIGH_KEEP.holdS
     const pointOut = (f: (typeof infos)[number]): boolean =>
       seesPoint && f.R.x * a > BLUE_X + BACK_SENSE.lineInFt && f.R.x * a < POINT_OUT.pointAdv && f.open > POINT_OUT.openFt && passCompletion({ x: c.x, y: c.y }, f.R, f.speed, c, opps) >= POINT_OUT.comp
     // WALL_FEED: the man in the slot or at the far post, if he sees him
@@ -1701,6 +1959,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // (past his moment in tight - INCLOSE.deadline - anything that gets it off his stick is on:
       // held to shoot-or-feed he stood on it inside the dots, VT16's crease camping)
       if (inTheirSlot && f.R.x * a < DANGER_PLAY.pointAdv && !(w.nearBy === c && w.nearSince >= 0 && w.t - w.nearSince > INCLOSE.deadline)) continue
+      if (keepsHigh && (c.x - f.R.x) * a > HIGH_KEEP.backFt) continue
       // Vision: a mate behind the carrier's shoulders is seen only sometimes.
       const vx = f.r.x - c.x
       const vy = f.r.y - c.y
@@ -1716,7 +1975,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (radv > BLUE_X && radv < GOAL_X - 1 && !opp.pulled) v = Math.max(v, shotValue(me, opps, f.r, f.R.x, f.R.y, eager, false, opp.goalie, me.powerPlay && S8_DEV.pp ? f.d0 / f.speed : 0) * (slotMan ? DANGER_PLAY.slotPassShot : VAL.passShot))
       // Across the royal road to a shooter: the one-timer look (goalie moving).
       const royal =
-        f.R.x * a > VAL.otMinX && Math.abs(f.R.y) >= VAL.otMinY && Math.abs(f.R.y) < VAL.otMaxY && Math.sign(f.R.y || 1) !== Math.sign(c.y || 1) && Math.abs(c.y) > 8
+        f.R.x * a > VAL.otMinX && Math.abs(f.R.y) >= VAL.otMinY && Math.abs(f.R.y) < VAL.otMaxY && Math.hypot(GOAL_X - f.R.x * a, f.R.y) < VAL.otMaxFt && Math.sign(f.R.y || 1) !== Math.sign(c.y || 1) && Math.abs(c.y) > 8
       const oneTimer = royal && f.open > 7
       if (oneTimer) v *= VAL.oneTimerV * tilt.seam
       // W3 S5: does this pass GAIN anything (PROGRESS)? Territory, a better
@@ -1737,7 +1996,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // (nobody in the slot has eleven feet: there a stick's length is open)
       v *= clamp(f.open / (slotMan ? DANGER_PLAY.slotOpenRef : 11), 0.2, givesGround ? 1 : 1.2)
       const cost = posValue(f.R.x, f.R.y, -a, VAL.ozRisk)
-      let ev = comp * v - (1 - comp) * cost * 0.8 * tilt.risk
+      // (STYLE_PRICE: how good he believes the pass is)
+      const dares = STYLE_PRICE.pass ? (me.tactics.tempo.passRisk - 0.5) * 2 : 0
+      const sees = STYLE_PRICE.pass && !STYLE_PRICE.passPick ? Math.pow(comp, clamp(STYLE_PRICE.passMid - STYLE_PRICE.passK * dares, 0.1, 2)) : comp
+      let ev = sees * v - (1 - sees) * cost * 0.8 * tilt.risk
       if (!gains) {
         ev -= PROGRESS.noGainK * tilt.progress * Math.max(v, 0)
         // straight back to the man who just gave it to him: the ping-pong
@@ -1755,8 +2017,22 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       if (dropTo) ev += ST_TILT.drop
       const o: Option = { ev, act: { kind: 'pass', to: f.r, at: f.R, speed: f.speed, oneTimer } }
       opts.push(o)
+      if (STYLE_PRICE.pass && STYLE_PRICE.passPick) {
+        const looks = Math.pow(comp, clamp(STYLE_PRICE.passMid - STYLE_PRICE.passK * dares, 0.1, 2))
+        dared.push({ o, d: (looks - comp) * (v + cost * 0.8 * tilt.risk) })
+      }
       if (pointOut(f)) outs.push(o)
       else if (halfWall && wallFeed(f, comp)) feeds.push(o)
+    }
+    // (the risk he runs decides WHICH pass he likes best, never whether he passes: his favourite is worth what the best pass was worth)
+    if (dared.length > 1) {
+      let best = -Infinity
+      let liked = -Infinity
+      for (const { o, d } of dared) {
+        best = Math.max(best, o.ev)
+        liked = Math.max(liked, o.ev + d)
+      }
+      for (const { o, d } of dared) o.ev += d + best - liked
     }
   }
 
@@ -2049,6 +2325,36 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     for (const o of opts) if (o.act.kind !== 'shoot') top = Math.max(top, o.ev)
     for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, top * POINT_DEEP.k)
   }
+  if (SLOT_FORCE.on) {
+    // (how long each mate in the slot has been open, as the men on the puck have seen it)
+    const seen = (me.openSince ??= new Map())
+    for (const b of me.skaters) {
+      if (b !== c && inForce(b.x, b.y, a) && nearestTo(opps, b.x, b.y).d > SLOT_FORCE.ft + 1) { if (!seen.has(b)) seen.set(b, w.t) } else seen.delete(b)
+    }
+  }
+  if (SLOT_FORCE.on && adv > BLUE_X - 10 && !opp.pulled && !breakaway && !(moment > 0) && !slotArea(c.x, c.y, a)) {
+    const eye = r01(c.player.ratings.mental.vision) * 0.5 + r01(c.player.composites.playmaking) * 0.5
+    // (off the half wall that is the pass he is looking for: Max, 25 December, "he doesn't try and make plays")
+    const fromWall = adv > WALL_FEED.x0 && adv < WALL_FEED.x1 && Math.abs(c.y) > WALL_FEED.wallY
+    const need = SLOT_FORCE.seeS * (me.powerPlay ? SLOT_FORCE.seePp : 1) * (fromWall ? SLOT_FORCE.wallSee : 1) * (1 + (0.5 - eye) * 2 * SLOT_FORCE.seeK)
+    const onRush = oddMan || w.t - me.entryAt < SLOT_FORCE.rushS
+    for (const o of opts) {
+      if (o.ev <= 0 || (o.act.kind !== 'pass' && o.act.kind !== 'carry')) continue
+      const tx = o.act.kind === 'pass' ? o.act.at.x : o.act.cmd.tx, ty = o.act.kind === 'pass' ? o.act.at.y : o.act.cmd.ty
+      if (!inForce(tx, ty, a) || (fromWall && o.act.kind === 'pass' && fromNet(tx, ty, a).d > SLOT_FORCE.wallFt)) continue
+      const free = clamp((nearestTo(opps, tx, ty).d - SLOT_FORCE.ft) / (SLOT_FORCE.openFt - SLOT_FORCE.ft), 0, 1)
+      const k = o.act.kind !== 'pass' ? SLOT_FORCE.carryK : fromWall ? SLOT_FORCE.wallK : SLOT_FORCE.passK
+      if (!onRush) o.ev *= k + (1 - k) * free
+      if (o.act.kind === 'pass') {
+        let to: Body | null = null, td = 12
+        for (const b of me.skaters) if (b !== c) { const d = Math.hypot(b.x - tx, b.y - ty); if (d < td) { td = d; to = b } }
+        const since = to ? me.openSince?.get(to) : undefined
+        const calls = o.act.oneTimer || (to !== null && to.hx * (c.x - to.x) + to.hy * (c.y - to.y) > SLOT_FORCE.callCos * Math.hypot(c.x - to.x, c.y - to.y))
+        const see = Math.min(onRush ? SLOT_FORCE.rushSee : 1, me.powerPlay && o.act.oneTimer ? SLOT_FORCE.setSee : 1, calls ? SLOT_FORCE.callSee : 1)
+        if (since === undefined || w.t - Math.max(since, w.carrierSince) < need * see) o.ev *= SLOT_FORCE.seeV
+      }
+    }
+  }
   if (outs.length > 0) {
     let top = 0
     for (const o of opts) if (o.act.kind !== 'shoot' && !outs.includes(o)) top = Math.max(top, o.ev)
@@ -2062,15 +2368,37 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
   }
   // FAR_SHOT: from distance with a man on him, no lane or no screen, it is not thrown at the net
   let weakFar = false
+  const farPlay = FAR_LANE.on && adv > BLUE_X && !(me.powerPlay && FAR_LANE.pp <= 0) && !opp.pulled && !me.pulled && !breakaway && dNetMe > FAR_SHOT.minFt && dNetMe < FAR_LANE.farFt &&
+    !slotArea(c.x, c.y, a) && myRoom > FAR_LANE.roomFt && laneOpen(opps, c.x, c.y, a) >= FAR_LANE.lane &&
+    me.skaters.some((b) => b !== c && b.x * a < GOAL_X && Math.hypot(b.x - a * GOAL_X, b.y) < FAR_LANE.netFt)
+  const rushLook = RUSH_SHOT.on && adv > BLUE_X && !me.powerPlay && !opp.pulled && !me.pulled && !breakaway && w.t - w.possSince < RUSH_SHOT.wonS && w.possStartAdv < BLUE_X &&
+    w.t - me.entryAt < RUSH_SHOT.inS && sp > RUSH_SHOT.minV && dNetMe > RUSH_SHOT.minFt && dNetMe < RUSH_SHOT.maxFt && myRoom > RUSH_SHOT.roomFt && laneOpen(opps, c.x, c.y, a) >= RUSH_SHOT.lane
   if (FAR_SHOT.on && adv > BLUE_X && !me.powerPlay && !opp.pulled && !me.pulled && !breakaway && !overdue && !(moment > 0) && dNetMe > FAR_SHOT.minFt && dNetMe < FAR_SHOT.maxFt) {
     weakFar = myRoom < FAR_SHOT.roomFt || laneOpen(opps, c.x, c.y, a) < FAR_SHOT.lane ||
       (dNetMe > FAR_SHOT.screenFt && !slotArea(c.x, c.y, a) && !me.skaters.some((b) => b !== c && Math.hypot(b.x - a * GOAL_X, b.y) < FAR_SHOT.netFt))
     if (weakFar && myRoom > Math.max(FAR_SHOT.slotRoomFt, SLOT_LOOK.roomFt) && shootingSpot(opps, c.x, c.y, a)) weakFar = false
+    if (weakFar && (farPlay || rushLook)) weakFar = false
     if (weakFar) for (const o of opts) if (o.act.kind === 'shoot' && o.ev > 0) o.ev *= FAR_SHOT.k
+  }
+  if (farPlay && stableDraw(w.carrierSince, (c.player.id as string) + ':farLane') < (me.powerPlay ? FAR_LANE.pp : c.player.position === 'D' || dNetMe > 50 ? FAR_LANE.point : FAR_LANE.wall)) {
+    let top = 0
+    for (const o of opts) if (o.act.kind !== 'shoot') top = Math.max(top, o.ev)
+    for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, top * FAR_LANE.k)
+  }
+  if (rushLook && stableDraw(w.possSince, (c.player.id as string) + ':rushShot') < RUSH_SHOT.p) {
+    let top = 0
+    for (const o of opts) if (o.act.kind !== 'shoot') top = Math.max(top, o.ev)
+    for (const o of opts) if (o.act.kind === 'shoot') o.ev = Math.max(o.ev, top * RUSH_SHOT.k)
   }
   // SLOT_LOOK: a good look is shot, unless something better is really there. Every option is scored against the shot (1).
   const shotOff = SHOT_OFF.on && !!w.shotOff && w.shotOff.by === c && w.t - w.shotOff.t < SHOT_OFF.s && opts.some((o) => o.act.kind !== 'shoot')
-  if (shotOff) {
+  const offDraw = OFF_DRAW.on && !!w.drop && !w.drop.shoot && w.drop.by.includes(c) && w.t - w.drop.t < OFF_DRAW.s && !opp.pulled &&
+    stableDraw(w.drop.t, (c.player.id as string) + ':draw') >= OFF_DRAW.p && opts.some((o) => o.act.kind !== 'shoot')
+  if (offDraw) {
+    const rest = opts.filter((o) => o.act.kind !== 'shoot')
+    opts.length = 0
+    opts.push(...rest)
+  } else if (shotOff) {
     const from = fromNet(c.x, c.y, a).d
     const turn = heldS < SHOT_OFF.turnS && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a)
     const rest = opts.filter((o) => o.act.kind !== 'shoot' && !(turn && o.act.kind === 'pass' && fromNet(o.act.at.x, o.act.at.y, a).d > from + SLOT_LOOK.betterFt))
@@ -2080,7 +2408,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     if (turn) rest.push({ ev: best + SHOT_OFF.passK, act: { kind: 'carry', protect: false, cmd: { tx: c.x + c.vx * 0.6, ty: (c.y + c.vy * 0.6) * 0.8, speed: c.caps.top * SHOT_OFF.turnV, arrive: false, urgency: 1, faceX: a * GOAL_X, faceY: 0 } } })
     opts.length = 0
     opts.push(...rest)
-  } else if (SLOT_LOOK.on && !weakFar && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && shootingSpot(opps, c.x, c.y, a)) {
+  } else if (SLOT_LOOK.on && !weakFar && adv > BLUE_X && !opp.pulled && !breakaway && w.puck.x * a < GOAL_X - 1 && myRoom > SLOT_LOOK.roomFt && !(me.powerPlay && dNetMe > SLOT_LOOK.ppFt) && shootingSpot(opps, c.x, c.y, a)) {
     const me0 = fromNet(c.x, c.y, a)
     const here = Math.max(dangerAt(opps, c.x, c.y, a), 0.01)
     const shot = opts.find((o) => o.act.kind === 'shoot')
@@ -2113,7 +2441,11 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     opts.length = 0
     opts.push(...scored)
     strict = true
-  } else if (SLOT_BACK.on && adv > BLUE_X && !opp.pulled && !breakaway && !overdue && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a) && w.puck.x * a < GOAL_X - 1) {
+  } else if (SLOT_LOOK.ppKeep && me.powerPlay && dNetMe > SLOT_LOOK.ppFt && adv > BLUE_X && !opp.pulled && !breakaway && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a)) {
+    const from = fromNet(c.x, c.y, a).d
+    const keep = opts.filter((o) => !(o.act.kind === 'pass' && fromNet(o.act.at.x, o.act.at.y, a).d > from + SLOT_LOOK.betterFt))
+    if (keep.length > 0) { opts.length = 0; opts.push(...keep) }
+  } else if (SLOT_BACK.on && adv > BLUE_X && !opp.pulled && !breakaway && !overdue && myRoom > SLOT_LOOK.roomFt && !(me.powerPlay && dNetMe > SLOT_LOOK.ppFt) && slotArea(c.x, c.y, a) && w.puck.x * a < GOAL_X - 1) {
     // SLOT_BACK: a body in the way, but he is still in the slot with room: it does not go back out
     const from = fromNet(c.x, c.y, a).d
     const lane = laneOpen(opps, c.x, c.y, a)
@@ -2165,7 +2497,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     const oneUp = me.sim.goals - opp.sim.goals <= 1
     const here = emptyLook(opps, c.x, c.y, a, pressure) - (adv < 0 && !me.shorthanded ? (oneUp ? EN_PLAY.icedOne : EN_PLAY.iced) * last : 0)
     if (adv > -BLUE_X) {
-      const lets = adv > BLUE_X || stableDraw(w.carrierSince, (c.player.id as string) + ':mid') < EN_PLAY.midP
+      const lets = adv > BLUE_X || stableDraw(w.carrierSince, (c.player.id as string) + ':mid') < (EN_LONG.on ? EN_LONG.midP : EN_PLAY.midP)
       const scored: Option[] = lets ? [{ ev: here, act: { kind: 'shoot' } }] : []
       for (const o of opts) {
         const act = o.act
@@ -2263,7 +2595,7 @@ function supportTable(w: World, me: Side, withPuck: boolean, px: number): RoleSp
   }
   if (me.shorthanded && px < (S8_DEV.pkUp ? -BLUE_X : -10)) return n <= 3 ? PK_TRIANGLE : S8_DEV.pk ? pkShape(me.playbook.pk) : penaltyKill(me.tactics.specialTeams.penaltyKill)
   // W3 S8: the kill up ice - the aggressive kill forechecks, the passive one stands up at its blue line
-  if (S8_DEV.pkUp && me.shorthanded && n === 4 && m === 5 && !me.pulled) return pkPresserCap(me.playbook) === Infinity ? PK_UP_PRESS : PK_UP_STACK
+  if (S8_DEV.pkUp && me.shorthanded && n === 4 && m === 5 && !me.pulled) return pkPresserCap(me.playbook) > 0 ? PK_UP_PRESS : PK_UP_STACK
   // (TRAP_SPRING.counterPress: the trap that has just lost it in their end - a rebound, a battle, their D on a dump-in -
   // hunts it for `retrieveS` the way a 1-2-2 would before it falls back into the 1-3-1)
   const counterPress = evenFive && TRAP_SPRING.on && TRAP_SPRING.counterPress && (me.playbook.forecheck === '1-3-1' || (TRAP_SPRING.shell && me.playbook.forecheck === '1-4')) && w.control === opp && w.t - w.possSince < TRAP_SPRING.retrieveS && w.possStartAdv < -BLUE_X
@@ -2521,6 +2853,32 @@ export interface ThinkOut {
 export function thinkSide(w: World, me: Side, out: ThinkOut): void {
   thinkSideCore(w, me, out)
   if (TRAP_SPRING.on) trapSpring(w, me, out)
+  if (EN_LAST.on) lastManBack(w, me, out)
+  if (HIGH_BLOCK.on && w.loading) stepIn(w, me, w.loading, out)
+}
+
+/** HIGH_BLOCK: he is loading a long one. Whoever is out in front of him and near his line goes onto it, flat out, stick first. */
+function stepIn(w: World, me: Side, c: Body, out: ThinkOut): void {
+  const opp = other(w, me)
+  if (w.carrier !== c || !opp.skaters.includes(c) || c.x * opp.a < BLUE_X || me.pulled) return
+  const nx = opp.a * GOAL_X
+  const L = Math.hypot(nx - c.x, c.y)
+  if (L < HIGH_BLOCK.minFt) return
+  const lx = (nx - c.x) / L, ly = -c.y / L
+  const near: { b: Body; d: number; s1: number }[] = []
+  for (const b of me.skaters) {
+    if (b.stun > 0 || me.leaving.has(b)) continue
+    const s1 = (b.x - c.x) * lx + (b.y - c.y) * ly
+    const d = Math.abs(-(b.x - c.x) * ly + (b.y - c.y) * lx)
+    if (s1 < 3 || L - s1 < HIGH_BLOCK.frontFt || d > HIGH_BLOCK.loadFt) continue
+    // (a man of theirs in front of the net with him: he does not leave him)
+    if (opp.skaters.some((o) => o !== c && Math.hypot(o.x - nx, o.y) < HIGH_BLOCK.minFt && Math.hypot(o.x - b.x, o.y - b.y) < 6)) continue
+    near.push({ b, d, s1 })
+  }
+  near.sort((p, q) => p.d - q.d)
+  for (const { b, s1 } of near.slice(0, HIGH_BLOCK.men)) {
+    out.cmds.set(b, { tx: c.x + lx * s1, ty: c.y + ly * s1, speed: b.caps.top, arrive: true, urgency: 1, faceX: c.x, faceY: c.y })
+  }
 }
 
 /**
@@ -2941,6 +3299,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     if (near && (nd < PLAN.engageFt || boxed)) presser = near
     else if (GAP_PLAY.on && tightD && pool.includes(tightD) && !chasers.has(tightD) && tightD !== lone && threat.vx * a < -6 && tx < 5 && tx > -GAP_PLAY.holdToFt && !me.shorthanded && (tightD.x - threat.x) * -a > 0 && Math.hypot(tightD.x - threat.x, tightD.y - threat.y) < GAP_PLAY.takeFt) presser = tightD
     else if (!lone) {
+      const pinchMore = STYLE_PRICE.pinch && !me.powerPlay && !me.shorthanded ? me.playbook.pinch - STYLE_PRICE.pinchRef : 0
       let bestT = Infinity
       for (const b of pool) {
         if (chasers.has(b) || b === lone) continue
@@ -2952,8 +3311,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         // Deep in their end the forwards forecheck (F1) and the D hold the line.
         // A D may pinch down the wall to the top of the circles, never below
         // it (a D chasing into their corner leaves nobody back).
-        if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7
-        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + (me.surge ? SURGE.pinchFt : 0) + roleShape(b.player).pinchFt && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
+        if (b.player.position === 'D' && threat.x * a > 10) tt += 0.7 - pinchMore * STYLE_PRICE.pinchS
+        if (b.player.position === 'D' && threat.x * a > D_SAFETY.pinchMaxX + pinchMore * STYLE_PRICE.pinchFt + (me.surge ? SURGE.pinchFt : 0) + roleShape(b.player).pinchFt && pool.some((q) => q.player.position !== 'D' && !chasers.has(q))) continue
         if (b === me.presser) tt -= 0.4
         // (GAP_PLAY: the D who has him through the neutral zone keeps him over the line, he does not peel off to a spot at the net)
         if (b === tightD && theyHaveIt && tx < 15 && threat.vx * a < -6 && (b.x - threat.x) * -a > -2) tt -= GAP_PLAY.keepS
@@ -3074,10 +3433,11 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       const inside = pkZone && perimeter ? (pkAggr ? PK_PLAY.gapAggressive : turnedAway || csp < 4 ? PK_PLAY.close : PK_PLAY.gapPassive) : vulnerable ? 3.2 : clamp(10 - pp * 4, 6, 10)
       // SLOT_SIDE: outside the box he is kept from the slot, not only from the net
       const steer = SLOT_SIDE.on && !me.shorthanded && !me.powerPlay && !opp.pulled && !wallPress && cAdvForUs < -BLUE_X && cAdvForUs > -72 && !(cAdvForUs < -LATE_MAN.edge && Math.abs(cy) < HOUSE.halfW)
-      const leadS = wallPress ? WALL_PRESS.leadS : steer ? SLOT_SIDE.leadS : 0.25
+      const leadS = wallPress ? WALL_PRESS.leadS : steer ? SLOT_SIDE.leadS : CLOSE_OUT.on && cAdvForUs < -BLUE_X ? CLOSE_OUT.leadS : 0.25
       const sx = -a * SLOT_SIDE.slotAdv - cx, sy = cy * SLOT_SIDE.shade - cy
       const sl = Math.max(Math.hypot(sx, sy), 1)
-      const gapNow = steer ? Math.min(inside, SLOT_SIDE.gapFt) : inside
+      const closeOut = CLOSE_OUT.on && !me.powerPlay && !opp.pulled && !wallPress && !perimeter && !onWall && cAdvForUs < -BLUE_X && dNet < CLOSE_OUT.ft && Math.abs(cy) < CLOSE_OUT.halfW
+      const gapNow = closeOut ? Math.min(inside, closeOutGap(presser)) : steer ? Math.min(inside, SLOT_SIDE.gapFt) : inside
       const vx = steer ? sx / sl : ux, vy = steer ? sy / sl : uy
       // (SLOT_D.inHouse: in the house and not yet on him, he goes at him flat out - a shooter there gets no time)
       // (not on the kill: its pressure is the PK system's own, S8 - the passive box read as aggressive with it)
@@ -3088,14 +3448,43 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         tx: cx + vx * (wallPress ? WALL_PRESS.gapFt : gapNow) + threat.vx * leadS,
         ty: cy + vy * (wallPress ? WALL_PRESS.gapFt : gapNow) + threat.vy * leadS,
         // (the aggressive kill goes at him flat out)
-        speed: presser.caps.top * (perimeter && pkAggr ? 1 : wallPress ? WALL_PRESS.speed : houseRush ? 1 : 0.75 + pp * 0.25),
-        arrive: !vulnerable && !(perimeter && pkAggr),
-        urgency: (perimeter && pkAggr) || houseRush ? 1 : 0.75 + pp * 0.25,
+        speed: presser.caps.top * (perimeter && pkAggr ? 1 : wallPress ? WALL_PRESS.speed : houseRush || closeOut ? 1 : 0.75 + pp * 0.25),
+        arrive: closeOut ? dP > gapNow - 1 && !inHouse : !vulnerable && !(perimeter && pkAggr),
+        urgency: (perimeter && pkAggr) || houseRush || closeOut ? 1 : 0.75 + pp * 0.25,
         // Face him while he's slow or still coming; once he has speed on
         // you, skate WITH him (angling him to the wall), not backward.
         // (closing at a sprint he skates forward to him - facing him from out there had him half backward, at 0.68 of his top)
-        ...((csp < 12 || dP > 16) && !(houseRush && dP > PRESS_CLOSE.faceFt) ? { faceX: cx, faceY: cy } : {})
+        ...((csp < 12 || dP > 16) && !((houseRush || closeOut) && dP > PRESS_CLOSE.faceFt) ? { faceX: cx, faceY: cy } : {})
       })
+    }
+    if (STAY_ON.on && theyHaveIt && !pkZone) {
+      const csp = speedOf(threat)
+      if (dP > STAY_ON.ft + 2 || !me.stay || me.stay.b !== presser || me.stay.c !== threat) me.stay = dP < STAY_ON.ft ? { b: presser, c: threat, t: w.t, off: me.stay && me.stay.b === presser && me.stay.c === threat ? me.stay.off : -1 } : null
+      const st = me.stay
+      if (st && csp > STAY_ON.minV) {
+        const rx = presser.x - cx, ry = presser.y - cy
+        const losing = (rx * threat.vx + ry * threat.vy) / csp < -1.5 && ((presser.vx - threat.vx) * -rx + (presser.vy - threat.vy) * -ry) / Math.max(dP, 0.5) < 1
+        if (st.off < w.t && losing && w.t - st.t > STAY_ON.peelS) st.off = w.t + STAY_ON.offS
+        if (st.off > w.t) cmds.set(presser, { tx: cx + threat.vx * 0.5 + ux * Math.min(20, dNet * 0.5), ty: cy + threat.vy * 0.5 + uy * Math.min(20, dNet * 0.5), speed: presser.caps.top, arrive: false, urgency: 1 })
+        else {
+          // (half where he is, half the net side of him)
+          let dx = rx / Math.max(dP, 0.5) + ux, dy = ry / Math.max(dP, 0.5) + uy
+          const l = Math.hypot(dx, dy)
+          if (l > 0.3) { dx /= l; dy /= l } else { dx = ux; dy = uy }
+          const want = Math.max(STAY_ON.wantFt, dP - STAY_ON.closeV * STAY_ON.leadS)
+          let tx = cx + threat.vx * STAY_ON.leadS + dx * want, ty = cy + threat.vy * STAY_ON.leadS + dy * want
+          // (`sideFt`: not onto his back but up beside him, on the side the puck is, `aheadFt` ahead of his hip: from behind the carrier's
+          // body lay between him and the puck)
+          if (STAY_ON.sideFt > 0 && dP < STAY_ON.sideIn && (rx * threat.vx + ry * threat.vy) / csp < STAY_ON.aheadFt) {
+            const hx = threat.vx / csp, hy = threat.vy / csp
+            const off = -(puck.x - cx) * hy + (puck.y - cy) * hx, inner = -ux * hy + uy * hx
+            const sd = Math.abs(off) > 0.6 ? Math.sign(off) : Math.sign(inner || 1)
+            tx = cx + threat.vx * STAY_ON.leadS + hx * STAY_ON.aheadFt - hy * sd * STAY_ON.sideFt
+            ty = cy + threat.vy * STAY_ON.leadS + hy * STAY_ON.aheadFt + hx * sd * STAY_ON.sideFt
+          }
+          cmds.set(presser, { tx, ty, speed: Math.min(presser.caps.top, Math.hypot(tx - presser.x, ty - presser.y) / STAY_ON.leadS), arrive: false, urgency: 1 })
+        }
+      }
     }
     me.roles.set(presser, 'ONPUCK')
     setJob(plans, presser, w.t, 'puck', null, 'ONPUCK')
@@ -3119,6 +3508,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
   const table = pickTable(w, me, shapeWithPuck)
   const targets = new Map<string, XY>()
   for (const s of table) targets.set(s.role, spotTarget(s, a, side, puck.x, puck.y))
+  if (PK_TIGHT.on && pkZone && PK_TABLES.has(table)) for (const [k, q] of targets) targets.set(k, { x: q.x * a < -70 ? q.x : q.x - a * PK_TIGHT.x, y: q.y * PK_TIGHT.y })
   // SURGE.shiftFt (Match logic 3): a surging side's whole shape leans up the ice while the puck is in the other half -
   // the forecheck in deeper, the points tight to the line - by moving the role SPOTS, not by changing who does what
   // (the old pressure / pinch push changed jobs and broke the S1 re-plan gate). The D spots move `shiftD`.
@@ -3129,6 +3519,12 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       const nx = Math.min(q.x * a + k, GOAL_X - 8)
       if (nx > q.x * a) targets.set(s.role, { x: a * nx, y: q.y })
     }
+  }
+  const deep = shapeWithPuck && puck.x * a > BLUE_X ? allIn(me) : 0
+  if (deep > 0) for (const s of table) {
+    const q = targets.get(s.role)!
+    const nx = Math.min(q.x * a + deep * (s.pos === 'D' ? ALL_IN.dFt : ALL_IN.fFt), GOAL_X - 8)
+    if (nx > q.x * a) targets.set(s.role, { x: a * nx, y: q.y })
   }
   // Support (SUPPORT_PLAY): our man has it on the wall or behind their net - the
   // low forward comes to him and the strong-side point slides down to be his outlet.
@@ -3341,7 +3737,12 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     const from = dzPlan === 'collapse' ? HOUSE.shell : HOUSE.adv
     const isIn = (x: number, y: number): boolean => -x * a > from && -x * a < HOUSE.advIn && Math.abs(y) < HOUSE.halfW
     const coming = (o: Body): boolean => LATE_MAN.on && -o.vx * a > LATE_MAN.v && o.x * a < -BLUE_X + 12 && [0.6, 1].some((k) => isIn(o.x + o.vx * LATE_MAN.aheadS * k, o.y + o.vy * LATE_MAN.aheadS * k))
-    const inHouse = (o: Body): boolean => isIn(o.x, o.y) || (o.x * a < -BLUE_X && isIn(o.x + o.vx * HOUSE.aheadS, o.y + o.vy * HOUSE.aheadS)) || coming(o)
+    const near = (o: Body): boolean => [0, BOX_MATCH.aheadS].some((t) => {
+      const x = -(o.x + o.vx * t) * a
+      const k = BOX_MATCH.edgeKeep > 0 && rest.some((b) => plans.get(b)?.mark === o) ? BOX_MATCH.edgeKeep : 0
+      return x > (dzPlan === 'collapse' ? BOX_MATCH.edgeAdv + 10 : BOX_MATCH.edgeAdv) - k && x < HOUSE.advIn && Math.abs(o.y + o.vy * t) < BOX_MATCH.edgeHalf + k
+    })
+    const inHouse = (o: Body): boolean => isIn(o.x, o.y) || (o.x * a < -BLUE_X && isIn(o.x + o.vx * HOUSE.aheadS, o.y + o.vy * HOUSE.aheadS)) || coming(o) || (BOX_MATCH.on && near(o))
     const theirs: Body[] = []
     for (const o of opp.skaters) {
       if (o.x * a > -BLUE_X + (LATE_MAN.on ? 12 : 0)) houseSince.delete(o)
@@ -3350,6 +3751,86 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       theirs.push(o)
     }
     theirs.sort((p, q) => xgAt(q.x, q.y, opp.a) - xgAt(p.x, p.y, opp.a))
+    if (BOX_MATCH.on && theirs.length > 0) {
+      const M = BOX_MATCH
+      const men = rest.filter((b) => !collapse.has(b))
+      const was = new Map(marks)
+      if (M.held) for (const b of men) {
+        const p = plans.get(b)
+        if (p?.job === 'mark' && p.mark && p.mark !== threat && opp.skaters.includes(p.mark) && !opp.leaving.has(p.mark)) was.set(b, p.mark)
+      }
+      const boxAt = (o: Body): XY => boxWait(o, a, dzPlan === 'collapse')
+      const cost = theirs.map((o) => {
+        const at = boxAt(o)
+        const ox = at.x, oy = at.y
+        const dm = Math.max(Math.hypot(ownNetX - ox, oy), 1), g = Math.min(HOUSE.gapFt, dm * 0.4)
+        const tx = ox + ((ownNetX - ox) / dm) * g, ty = oy - (oy / dm) * g
+        const danger = Math.max(M.floor, xgAt(ox, oy, opp.a)), adv = -ox * a, since = houseSince.get(o) ?? w.t
+        return {
+          none: danger * M.noneS,
+          by: men.map((b) => {
+            const mine = was.get(b)
+            if (mine !== o) {
+              const read = clamp(houseRead(b) + (laneRead(b.player) - LANE_READ.level) * M.readK, 0, 1)
+              if (w.t - since < M.lateS * (1 - read) || stableDraw(since, (b.player.id as string) + (o.player.id as string)) < M.missK * (1 - read)) return Infinity
+            }
+            const isD = b.player.position === 'D'
+            let t = reachTime(b, tx, ty)
+            if (mine !== o) t += M.keepS
+            if (mine && mine !== o && !theirs.includes(mine)) t += M.leave[dzPlan] ?? 0.35
+            if (isD && adv < M.highAdv) t += M.dHighS
+            if (!isD && adv > M.lowAdv) t += M.fLowS
+            if (roles.get(b)?.role === 'DZ_F3' && puck.x * a > -GOAL_X && adv > M.highAdv) t += M.wingS
+            return danger * Math.min(t, M.noneS - 0.01)
+          })
+        }
+      })
+      // (four of ours and at most four of theirs: every pairing is looked at)
+      let best = Infinity
+      let pairs: number[] = []
+      const now: number[] = []
+      const used = new Set<number>()
+      const go = (i: number, sum: number): void => {
+        if (sum >= best) return
+        if (i === theirs.length) {
+          best = sum
+          pairs = [...now]
+          return
+        }
+        const c = cost[i]!
+        for (let j = 0; j < men.length; j++) {
+          if (used.has(j) || c.by[j]! === Infinity) continue
+          used.add(j)
+          now.push(j)
+          go(i + 1, sum + c.by[j]!)
+          now.pop()
+          used.delete(j)
+        }
+        now.push(-1)
+        go(i + 1, sum + c.none)
+        now.pop()
+      }
+      go(0, 0)
+      for (const o of theirs) {
+        const h = men.find((b) => was.get(b) === o)
+        if (h) marks.delete(h)
+      }
+      pairs.forEach((j, i) => {
+        if (j < 0) return
+        const b = men[j]!
+        marks.set(b, theirs[i]!)
+        spare.delete(b)
+        house.add(b)
+      })
+      // (the switch: the man he left goes to the one who had this one)
+      pairs.forEach((j, i) => {
+        if (j < 0) return
+        const left = was.get(men[j]!)
+        const h = men.find((b) => was.get(b) === theirs[i]!)
+        if (left && !theirs.includes(left) && h && !marks.has(h)) marks.set(h, left)
+      })
+      theirs.length = 0
+    }
     for (const o of theirs) {
       const since = houseSince.get(o) ?? w.t
       const sees = (b: Body): boolean => {
@@ -3436,7 +3917,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     const xg = xgAt(laneFrom.x, laneFrom.y, opp.a)
     // (JOB_HOLD: the lane man already in it holds it down to `laneXg` - he flickered lane <-> spot at the 0.025 line)
     const holdLane = JOB_HOLD.on && rest.some((b) => plans.get(b)?.job === 'lane' && !marks.has(b))
-    if (xg > (holdLane ? JOB_HOLD.laneXg : 0.025)) {
+    const minXg = holdLane ? JOB_HOLD.laneXg : 0.025
+    if (xg > (HIGH_BLOCK.on ? Math.min(minXg, HIGH_BLOCK.laneXg) : minXg)) {
       const lx = laneFrom.x + (ownNetX - laneFrom.x) * 0.3
       const ly = laneFrom.y * 0.7
       // (the man already in the lane keeps it unless another is clearly nearer)
@@ -3487,6 +3969,53 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       }
     }
   }
+  // PK_TIGHT: each of theirs in front of the net has a killer
+  const pkMan = new Map<Body, Body>()
+  if (PK_TIGHT.on && pkSys && theyHaveIt) {
+    const inFront = opp.skaters.filter((o) => o !== threat && !opp.leaving.has(o) && Math.hypot(o.x - ownNetX, o.y) < PK_TIGHT.ft && Math.abs(o.y) < PK_TIGHT.halfW)
+      .sort((p, q) => xgAt(q.x, q.y, opp.a) - xgAt(p.x, p.y, opp.a))
+    for (const o of inFront) {
+      let best: Body | null = null
+      let bd = Infinity
+      for (const b of rest) {
+        if (pkMan.has(b) || b === laneMan) continue
+        const an = targets.get(roles.get(b)!.role)!
+        if (Math.hypot(an.x - o.x, an.y - o.y) > PK_TIGHT.leashFt) continue
+        const d = Math.hypot(b.x - o.x, b.y - o.y) - (plans.get(b)?.mark === o ? PLAN.markMargin : 0)
+        if (d < bd) { bd = d; best = b }
+      }
+      if (best) pkMan.set(best, o)
+    }
+  }
+  // HIGH_BLOCK: the men out in front of a shooter step onto his line
+  const steps = new Map<Body, XY>()
+  // (one who stepped a moment ago keeps at it: every limit `holdFt` wider for him)
+  const kept = (b: Body): number => { const s = HIGH_BLOCK.holdFt > 0 ? me.stepped?.get(b) : undefined; return s !== undefined && w.t - s < HIGH_BLOCK.holdS ? HIGH_BLOCK.holdFt : 0 }
+  if (HIGH_BLOCK.on && HIGH_BLOCK.stepFt > 0 && laneFrom && laneFrom.x * opp.a > BLUE_X) {
+    const fx = laneFrom.x + laneFrom.vx * 0.25, fy = laneFrom.y + laneFrom.vy * 0.25
+    const L = Math.hypot(ownNetX - fx, fy)
+    if (L > HIGH_BLOCK.minFt - Math.max(0, ...rest.map(kept))) {
+      const lx = (ownNetX - fx) / L, ly = -fy / L
+      const near: { b: Body; d: number; at: XY }[] = []
+      for (const b of rest) {
+        if (b === slotMan || b === laneMan || pkMan.has(b)) continue
+        const m = marks.get(b)
+        const hold = kept(b)
+        if (L <= HIGH_BLOCK.minFt - hold) continue
+        if (m && Math.hypot(m.x - ownNetX, m.y) < HIGH_BLOCK.minFt - hold) continue
+        const s1 = (b.x - fx) * lx + (b.y - fy) * ly
+        if (s1 < 4 || L - s1 < HIGH_BLOCK.frontFt - hold) continue
+        const at = { x: fx + lx * s1, y: fy + ly * s1 }
+        const d = Math.hypot(b.x - at.x, b.y - at.y) - hold
+        if (d < HIGH_BLOCK.stepFt) near.push({ b, d, at })
+      }
+      near.sort((p, q) => p.d - q.d)
+      for (const n of near.slice(0, HIGH_BLOCK.men)) {
+        steps.set(n.b, n.at)
+        if (HIGH_BLOCK.holdFt > 0) (me.stepped ??= new Map()).set(n.b, w.t)
+      }
+    }
+  }
   const inZone = puck.x * a >= BLUE_X
   /** One of ours is on their carrier already (ONE_GOES). */
   const onHim = ONE_GOES.on && covering && !!threat && !!presser && Math.hypot(presser.x - threat.x, presser.y - threat.y) < ONE_GOES.onFt
@@ -3527,8 +4056,9 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         if (collapse.has(b)) urgency = 1
         if (house.has(b)) {
           // (where he is going, not where he was; never past the post)
-          const mx = LATE_MAN.on ? -a * Math.max(-(mk.x + mk.vx * HOUSE.leadS) * a, dzPlan === 'collapse' ? LATE_MAN.shellEdge : LATE_MAN.edge) : mk.x + mk.vx * HOUSE.leadS
-          const my = mk.y + mk.vy * HOUSE.leadS
+          const wait = BOX_MATCH.on ? boxWait(mk, a, dzPlan === 'collapse') : null
+          const mx = wait ? wait.x : LATE_MAN.on ? -a * Math.max(-(mk.x + mk.vx * HOUSE.leadS) * a, dzPlan === 'collapse' ? LATE_MAN.shellEdge : LATE_MAN.edge) : mk.x + mk.vx * HOUSE.leadS
+          const my = wait ? wait.y : mk.y + mk.vy * HOUSE.leadS
           const dm = Math.max(Math.hypot(ownNetX - mx, my), 1)
           const g = Math.min(HOUSE.gapFt, dm * 0.4)
           let gx = (ownNetX - mx) / dm, gy = -my / dm
@@ -3546,6 +4076,17 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       }
       faceX = puck.x
       faceY = puck.y
+    } else if (pkMan.has(b)) {
+      const o = pkMan.get(b)!
+      const dn = Math.max(Math.hypot(ownNetX - o.x, o.y), 1), dp = Math.max(Math.hypot(puck.x - o.x, puck.y - o.y), 1)
+      const gx = ((ownNetX - o.x) / dn) * (1 - PK_TIGHT.puckK) + ((puck.x - o.x) / dp) * PK_TIGHT.puckK, gy = (-o.y / dn) * (1 - PK_TIGHT.puckK) + ((puck.y - o.y) / dp) * PK_TIGHT.puckK
+      const l = Math.max(Math.hypot(gx, gy), 0.3)
+      t = { x: o.x + (gx / l) * PK_TIGHT.gapFt, y: o.y + (gy / l) * PK_TIGHT.gapFt }
+      urgency = 0.9
+      faceX = puck.x
+      faceY = puck.y
+      job = 'mark'
+      mk = o
     } else if (!shapeWithPuck && NET_ROLES.has(spot.role) && netFront && ![...marks.values()].includes(netFront)) {
       // Box out the net-front man: goal-side of him, between him and the crease.
       const dx = ownNetX - netFront.x
@@ -3696,7 +4237,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
         const L = Math.hypot(shotFrom.x - nx, shotFrom.y)
         // (JOB_HOLD: a man already screening keeps it until the puck is `screenFt` inside the line - he flickered
         // screen <-> support as the carrier walked across 45 ft)
-        if (L > SCREEN.minShotFt - (JOB_HOLD.on && plans.get(b)?.job === 'screen' ? JOB_HOLD.screenFt : 0)) {
+        if (L > (TIP_PLAY.on ? TIP_PLAY.minFt : SCREEN.minShotFt) - (JOB_HOLD.on && plans.get(b)?.job === 'screen' ? JOB_HOLD.screenFt : 0)) {
           const sx = nx + ((shotFrom.x - nx) / L) * SCREEN.outFt
           const sy = (shotFrom.y / L) * SCREEN.outFt
           const k = clamp(ppSys ? Math.max(me.playbook.screen, PP_SCREEN_K) : me.playbook.screen, 0, 1)
@@ -3749,6 +4290,14 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       urgency = 1
       job = 'spot'
       mk = null
+    }
+    const step = steps.get(b)
+    if (step) {
+      t = step
+      urgency = Math.max(urgency, 0.95)
+      faceX = laneFrom!.x
+      faceY = laneFrom!.y
+      if (HIGH_BLOCK.job) job = 'lane'
     }
     // Delayed offside against us: everyone in the zone skates out to tag up.
     if (w.delayedOffside === me && b.x * a > BLUE_X - 1) {

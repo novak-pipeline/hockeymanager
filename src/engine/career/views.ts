@@ -4385,6 +4385,8 @@ export interface MatchupScoutView {
   /** Their system ("Low-Event Trap") and its forecheck ("1-3-1 Neutral-Zone Trap"). */
   oppSystem: string
   oppForecheck: string
+  /** Additive (28 December): their coach has a plan for us tonight; `oppSystem` is that plan, not their usual game. */
+  oppPlan?: boolean
   /** Ours tonight (a one-game plan when one is set). */
   userSystem: string
   /** What each rule that fires means for us: true = it helps us. */

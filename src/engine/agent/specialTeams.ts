@@ -257,7 +257,7 @@ export const PK_UP_TABLES: ReadonlySet<readonly RoleSpot[]> = new Set([PK_UP_PRE
 
 /** The kill's presser: how far up ice (x′ in our attack frame) he goes after their carrier - the aggressive kill anywhere, the passive one to the red line. */
 export function pkPresserCap(pb: Playbook): number {
-  return pb.pkPressure >= PK_PRESSURE_AGGRESSIVE ? Infinity : 0
+  return pb.pkPressure >= PK_PRESSURE_AGGRESSIVE ? PK_PLAY.upAggressive : 0
 }
 
 /**
@@ -267,7 +267,7 @@ export function pkPresserCap(pb: Playbook): number {
  * who is vulnerable or inside it. The passive kill only goes at the puck in
  * his own area (`areaFt` from his role spot); otherwise the shape holds.
  */
-export const PK_PLAY = { perimeterFt: 32, gapPassive: 13, gapAggressive: 3.4, close: 3.2, areaFt: 18, areaAggressiveFt: 32, laneK: 0.38, seamK: 0.5, seamMinX: 45 }
+export const PK_PLAY = { perimeterFt: 32, gapPassive: 13, gapAggressive: 4, close: 3.2, areaFt: 18, areaAggressiveFt: 34, upAggressive: 25, laneK: 0.38, seamK: 0.5, seamMinX: 45 }
 
 /** The label a frame carries for a side on special teams (FrameEvent.homeSystem / awaySystem). */
 export function specialLabel(table: readonly RoleSpot[] | null, pb: Playbook, entry: PpEntryPlan | null): string | undefined {
