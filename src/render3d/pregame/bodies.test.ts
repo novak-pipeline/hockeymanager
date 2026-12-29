@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MeshBasicMaterial } from 'three'
+import { MeshBasicMaterial, Vector3 } from 'three'
 import { AthleteRig } from '../athlete'
 import { FootLock } from '../footLock'
 import { oneHot } from '../gripState'
@@ -8,7 +8,8 @@ import { LiveBlend } from '../liveBlend'
 import { LastWord } from '../motion/lastWord'
 import { braceRig } from '../netFront'
 import { skaterPose } from '../pose'
-import { bodyPose } from './bodies'
+import { bodyPose, standPose } from './bodies'
+import { keyRig } from '../swingRig'
 
 /** Half an inch (ft). */
 const OFF = 0.042
@@ -63,5 +64,33 @@ describe('a man who comes back into the picture', () => {
     const put = then.slice(then.indexOf('if (again || entered.includes(r))'))
     expect(put).toMatch(/if \(dt === 0 \|\| again \|\| !nearDoor\)/)
     for (const s of ['this.putDown(pose, tx, tz)', 'pose.prevWx = tx', 'pose.prevWz = tz']) expect(put.indexOf(s)).toBeGreaterThan(0)
+  })
+})
+
+describe('a man who stands and waits', () => {
+  // (Max, 2026-12-28, the light show: "the arms are screwed up here still": the top elbow was up at his shoulder in front of his chest,
+  // the forearm folded back down onto the stick, in every starter of both teams)
+  it.each([0, 1])('has both elbows hanging, by anthem and by light show (solemn %i)', (solemn) => {
+    let high = -9, who = ''
+    for (const right of [false, true]) for (const id of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const rig = new AthleteRig(false, 3, new MeshBasicMaterial()), word = new LastWord()
+      if (right) { rig.rightHanded = true; rig.mirrorW = 1 }
+      // (a glove with a palm: it is what the wrist is spared for)
+      for (const h of ['L', 'R'] as const) { rig.gripPalm[h].set(h === 'L' ? 0.05 : -0.05, -0.28, 0.06); rig.gripAxis[h] = new Vector3(0, 0, -1) }
+      for (let k = 0; k < 90; k++) {
+        rig.apply(5.5, 38, 0, skaterPose(0, 0, 0), { mode: 'carry' }, null, { w: oneHot('relaxed') })
+        rig.fitHeldStick()
+        const p = standPose(id, 10 + k / 30, solemn)
+        rig.hang = 1
+        keyRig(rig, p, 1, { ...p.blade, wide: 0 }, 1, true)
+        rig.settleTwist()
+        word.step(rig, id, k ? 1 / 30 : 0, 0)
+      }
+      rig.root.updateMatrixWorld(true)
+      const at = (b: `${'forearm' | 'upperarm'}_${'L' | 'R'}`): Vector3 => new Vector3().setFromMatrixPosition(rig.bones[b].matrixWorld)
+      for (const h of ['L', 'R'] as const) { const y = at(`forearm_${h}`).y - at(`upperarm_${h}`).y; if (y > high) { high = y; who = `${id} ${right ? 'right' : 'left'} shot, ${h}` } }
+    }
+    console.log('standing: highest elbow under the shoulder', high.toFixed(2), who)
+    expect(high, who).toBeLessThan(-0.7)
   })
 })

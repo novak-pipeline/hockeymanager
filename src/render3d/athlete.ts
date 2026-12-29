@@ -1777,6 +1777,8 @@ export class AthleteRig {
     this.mesh.skeleton.size(b)
   }
 
+  /** How much he stands at ease (0..1): his elbows hang then, whatever that asks of a wrist (motion/lastWord.ts). */
+  hang = 0
   /** Right-handed shooter: the pose is mirrored (see mirrorPose). The renderer eases mirrorW toward it. */
   rightHanded = false
   /** 0 = the authored (left-handed) pose, 1 = fully mirrored. */

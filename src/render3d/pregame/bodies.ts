@@ -26,9 +26,9 @@ export function standPose(id: string, t: number, solemn: number): { trunk: numbe
   const look = (1 - solemn) * 0.4 * Math.sin(t * (0.35 + 0.2 * b) + b * 9)
   return {
     trunk: [0.03 * sway, 0.13 + 0.06 * b + 0.01 * Math.sin(t * 1.7 + a * 5), 0.02 * sway], look: [look, 0.04 + 0.1 * solemn * b],
-    hand: [-0.42 + 0.12 * a, -1.5 - 0.08 * b, 0.52], shaft: [0.44, -0.74, 0.51], toe: [0.35, 0, 0.94], gap: 1.35 + 0.3 * a,
+    hand: [-0.88 + 0.12 * a, -1.46 - 0.08 * b, 0.6], shaft: [0.44, -0.74, 0.51], toe: [0.7, 0, 0.7], gap: 1.35 + 0.3 * a,
     // (up tall there is more stick than room between his hands and that spot: the blade goes out. It stayed, and the stick's end went back past his hip and the low arm through his belly after it)
     free: 1,
-    blade: { x: 1.5 + 0.4 * b - 0.1 * solemn, z: 2.75 + 0.45 * a - 0.35 * solemn, lift: 0 },
+    blade: { x: 2.5 + 0.35 * b - 0.1 * solemn, z: 1.55 + 0.4 * a - 0.2 * solemn, lift: 0 },
   }
 }

@@ -1158,6 +1158,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The show: a man who stands and waits has both hands on the stick and the blade on the ice (his playing hold is made for a crouch: up tall it sticks out in the air). */
   private preStand(pose: PlayerPose): void {
     const id = pose.playerId as string | null, now = this.clockPos, pre = this.pre!
+    pose.rig.hang = 0
     if (id === null || pose.official || pose.rig.goalie || pre.show.after) return
     let k = this.stands.get(pose)
     // (before the drop each man goes down into his playing crouch in his own time, so nothing changes when the game starts)
@@ -1166,6 +1167,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     k.w = Math.max(0, Math.min(1, k.w + (free ? 2.2 : now < restUntil(id) ? -3.4 : -1.7) * (now - k.now)))
     k.now = now
     if (k.w <= 0) return
+    pose.rig.hang = smooth01(k.w)
     const p = standPose(id, now, pre.partAt(now).officials ? 1 : 0)
     keyRig(pose.rig, p, smooth01(k.w), { ...p.blade, wide: 0 }, 1, true)
     pose.rig.settleTwist()
@@ -1173,6 +1175,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Lays it on the drawn man, last. */
   private idleLife(pose: PlayerPose): void {
     if (this.pre) { this.preStand(pose); return }
+    pose.rig.hang = 0
     const id = pose.playerId as string | null, now = this.clockPos, sense = this.senses.get(pose)
     if (!this.idleMoves || id === null || !sense || Math.abs(sense.t - now) > 0.1) { this.idles.delete(pose); return }
     let k = this.idles.get(pose)
