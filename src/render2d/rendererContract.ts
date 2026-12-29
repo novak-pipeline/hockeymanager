@@ -64,6 +64,8 @@ export interface PlayerLabel {
   letter?: 'C' | 'A'
   /** Which way he shoots (Player.handedness) — 3D mirrors right-handed skaters. Omitted = left. */
   handedness?: 'L' | 'R'
+  /** He is no player tonight: he stands behind this bench, the head coach (0) or his assistant (1), at this age; `picturedAt` = how old his photo is. */
+  coach?: { side: 'home' | 'away'; seat: number; age?: number; picturedAt?: number }
   /** His size (Player.heightCm, weightKg): the 3D view draws him as tall and as broad. Omitted = a size of his own from his id. */
   heightCm?: number
   weightKg?: number

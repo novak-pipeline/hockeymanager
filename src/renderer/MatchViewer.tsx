@@ -918,13 +918,14 @@ export function MatchViewer(props: {
         const playerLabels: PlayerLabels = {}
         const hands = game.playerHands
         const numbers = game.playerNumbers
-        for (const [id, fullName] of [...Object.entries(game.playerNames), ...(game.honoured ? [[game.honoured.id, game.honoured.name] as const] : [])]) {
+        const behind = new Map((['home', 'away'] as const).flatMap((side) => (game.coaches?.[side] ?? []).flatMap((m, seat) => (m ? [[m.id, { name: m.name, coach: { side, seat, ...(m.age !== undefined ? { age: m.age } : {}), ...(m.picturedAt !== undefined ? { picturedAt: m.picturedAt } : {}) } }] as const] : []))))
+        for (const [id, fullName] of [...Object.entries(game.playerNames), ...(game.honoured ? [[game.honoured.id, game.honoured.name] as const] : []), ...[...behind].map(([id, m]) => [id, m.name] as const)]) {
           const parts = fullName.trim().split(/\s+/)
           const hand = hands?.[id]
           const num = numbers?.[id]
           const skinTone = game.playerSkinTones?.[id]
           const size = game.playerSizes?.[id]
-          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(game.playerHeads?.[id] ? { head: game.playerHeads[id] } : {}), ...(game.playerLooks?.[id] ? { look: game.playerLooks[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(game.playerHeads?.[id] ? { head: game.playerHeads[id] } : {}), ...(game.playerLooks?.[id] ? { look: game.playerLooks[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}), ...(behind.has(id) ? { coach: behind.get(id)!.coach } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         if (!(await turn(0))) return

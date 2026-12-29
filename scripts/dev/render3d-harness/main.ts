@@ -96,6 +96,12 @@ let lettered = 0
 const labels: Record<string, { lastName: string; letter?: 'C' | 'A'; handedness: 'L' | 'R'; heightCm?: number; weightKg?: number; build?: BodyBuild }> = {}
 for (const [id, p] of data.players) labels[id] = { lastName: p.name.split(' ').pop() ?? p.name, handedness: forceHand ?? p.handedness, ...(q.get('letters') === '1' && p.position !== 'G' ? { letter: lettered++ % 2 ? 'A' as const : 'C' as const } : {}), ...(p.heightCm && p.weightKg ? { heightCm: p.heightCm, weightKg: p.weightKg } : {}), ...(q.get('build') === '0' ? {} : { build: bodyBuild(p) }) }
 
+// ?coaches=<head>~48,<head>~61,...: made-up men behind the benches (home head coach, his assistant, then the visitors'), by their head's files and age;
+// `look:grey/short/full~55` = a real man as a mod's words have him
+;(q.get('coaches') ?? '').split(',').filter(Boolean).forEach((c, i) => {
+  const [who, age] = c.split('~') as [string, string], w = who.startsWith('look:') ? who.slice(5).split('/') : null
+  ;(labels as Record<string, unknown>)[`staff:${i}-${who}`] = { lastName: 'Coach', coach: { side: i < 2 ? 'home' : 'away', seat: i % 2, age: Number(age) }, ...(w ? { look: { hair: w[0], cut: w[1], beard: w[2] } } : { head: who }) }
+})
 const colors: RinkColors = { home: Number(q.get('home') ?? 0x1f4fbf), away: Number(q.get('away') ?? 0xc8102e) }
 // ?home=0x000000&home2=0xfcb514: a club with colours but no identity, as in an imported league
 if (q.has('home2')) colors.homeClub = [colors.home, Number(q.get('home2'))]

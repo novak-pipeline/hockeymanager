@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest'
 import { generateFictionalWorld } from '@data/fictionalWorld'
 import { generateLeague } from '@data/generate'
-import { FACE_STAGES, faceBase, isPoolFace, type PoolFace } from '@domain/facePool'
+import { FACE_STAGES, faceBase, headKey, isPoolFace, type PoolFace } from '@domain/facePool'
 import type { Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { LegendRecord } from '@engine/story/records'
+import type { TeamStaff } from '@engine/league/staff'
 import type { CardDesk } from './cardDesk'
 import { Career } from './career'
 import { isInventedPast } from './faceDesk'
@@ -244,4 +245,31 @@ it('a watched game says which men have a photo of their own, and never gives suc
   for (const id of photo) expect(g.playerPhotos![id]).toBe(`mod_${id}`)
   expect(drawn.filter((id) => g.playerPhotos![id])).toEqual([])
   expect(g.playerLooks).toBeUndefined() // (the app fills it in from the mod's file; a save never has it)
+})
+
+it('a watched game says who stands behind the benches: a former player as himself at the age he is now, a real man with his photo and no made-up head', () => {
+  const c = start(), [a, b] = c.data.league.teams as unknown as string[]
+  c.handOutFaces(pool(8 * 1200))
+  const books = (c as unknown as { teamStaffMap: Map<string, TeamStaff> }).teamStaffMap, home = books.get(a!)!, away = books.get(b!)!
+  const old = [...c.data.players.values()].find((p) => p.age === 34 && isPoolFace(p.faceId))!
+  c.data.teams.get(a as never)!.roster = c.data.teams.get(a as never)!.roster.filter((id) => id !== old.id)
+  old.age = 47
+  home.headCoach = { ...home.headCoach, name: old.name, formerPlayerId: old.id as string, faceId: old.faceId! }
+  away.headCoach = { ...away.headCoach, faceId: `Some_Man_${c.year - 58}`, born: undefined as never }
+  away.assistantCoaches[0] = { ...away.assistantCoaches[0]!, unlisted: true }
+  const g = c.devExhibition(a!, b!, 3, 'classic'), [boss, second] = g.coaches!.home!, [guest, nobody] = g.coaches!.away!
+  expect(boss).toEqual({ id: old.id, name: old.name, age: 47 })
+  expect(g.playerHeads![old.id as string]).toBe(headKey(old.faceId!, 47))
+  expect(g.playerSkinTones![old.id as string]).toBe(old.skinTone)
+  // (hired before the career began: his own portrait all the same)
+  const m = home.assistantCoaches[0]!
+  expect(second).toEqual({ id: `staff:${m.id}`, name: m.name, age: c.year - m.born! })
+  expect(g.playerHeads![`staff:${m.id}`]).toBe(headKey(m.faceId!, c.year - m.born!))
+  expect(guest).toMatchObject({ age: 58, picturedAt: 58 })
+  expect(g.playerPhotos![guest!.id]).toBe(`Some_Man_${c.year - 58}`)
+  expect(g.playerHeads![guest!.id]).toBeUndefined()
+  expect(nobody).toBeNull()
+  // nobody behind a bench is listed among the players
+  for (const one of [boss, second, guest]) expect(g.playerNames[one!.id]).toBeUndefined()
+  expect(c.devExhibition(a!, b!, 3, 'classic').coaches).toEqual(g.coaches)
 })

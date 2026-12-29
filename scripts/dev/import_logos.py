@@ -9,7 +9,10 @@ huge PNG to mods/<mod>/logos/<sanitized-name>.png. The renderer resolves crests
 by the same sanitization at run time, so no database changes are needed.
 
 Usage:
-  python scripts/dev/import_logos.py [pack_dir] [mod_dir]
+  python scripts/dev/import_logos.py [pack_dir] [mod_dir] [--missing]
+
+--missing leaves logos that are there alone. A club whose name in the database is not the pack's can be told apart in
+the mod's own logo-aliases.json (git-ignored): {"<City Nickname>": "<League folder>/<file without .png>"}.
 """
 from __future__ import annotations
 
@@ -58,8 +61,10 @@ def collect_team_names(node: object, out: set[str]) -> None:
 
 
 def main() -> None:
-    pack = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PACK
-    mod = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_MOD
+    args = [a for a in sys.argv[1:] if a != "--missing"]
+    missing_only = "--missing" in sys.argv
+    pack = Path(args[0]) if args else DEFAULT_PACK
+    mod = Path(args[1]) if len(args) > 1 else DEFAULT_MOD
     clubs = pack / "clubs" / "huge"
     if not clubs.is_dir():
         sys.exit(f"pack clubs/huge not found at {clubs}")
@@ -83,9 +88,15 @@ def main() -> None:
 
     out_dir = mod / "logos"
     out_dir.mkdir(exist_ok=True)
+    own_file = mod / "logo-aliases.json"
+    own = json.loads(own_file.read_text(encoding="utf-8")) if own_file.is_file() else {}
     copied, missed = 0, []
     for name in sorted(names):
-        src = index.get(loose(ALIASES.get(name, name)))
+        if missing_only and (out_dir / f"{sanitize(name)}.png").is_file():
+            continue
+        src = clubs / f"{own[name]}.png" if name in own else index.get(loose(ALIASES.get(name, name)))
+        if name in own and not src.is_file():
+            sys.exit(f"no such logo in the pack: {src}")
         if src is None:
             missed.append(name)
             continue
