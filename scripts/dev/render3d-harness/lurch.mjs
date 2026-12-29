@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright-core')
 const opt = (k, d) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? d
 const port = process.env.R3D_PORT ?? 5202
 const S = { from: +opt('from', 20), secs: +opt('secs', 90), pace: opt('pace', '60'), man: opt('man', ''), deg: +opt('deg', 7), ft: +opt('ft', 0.2), rows: +opt('rows', 12), hold: opt('hold', ''), ms: opt('pace', '').endsWith('.json') ? JSON.parse(readFileSync(opt('pace', ''), 'utf8')).ms.slice(10) : null }
-const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--mute-audio'] })
+const b = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }) // (draws nothing: the graphics card stays free)
 try {
   const p = await b.newPage({ viewport: { width: 320, height: 200 } })
   await p.addInitScript(() => performance.setResourceTimingBufferSize(5000))
@@ -23,7 +23,7 @@ try {
   if (opt('set', '')) await p.evaluate(async (x) => { const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /motion\/core\.ts/.test(n)); Object.assign((await import(u)).CORE, x) }, JSON.parse(opt('set', '')))
   console.log(await p.evaluate((S) => {
     const R = window.__r3d, V = R.camera.position.constructor, at = (o) => new V().setFromMatrixPosition(o.matrixWorld)
-    R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.adaptQuality = () => {}
+    R.renderer.setAnimationLoop(null); R.composer.render = () => {}; R.renderer.render = () => {}; R.adaptQuality = () => {}
     let now = 1e6, turn = 0
     performance.now = () => now
     const gap = () => { if (S.ms) return S.ms[turn++ % S.ms.length]; if (S.pace !== 'choppy') return 1000 / Number(S.pace); const h = Math.abs(Math.sin(++turn * 12.9898) * 43758.5453) % 1, g = Math.abs(Math.sin(turn * 78.233) * 12543.123) % 1; return h < 0.08 ? 60 + 30 * g : h < 0.3 ? 16.7 : 25 + 15 * g }
