@@ -3,7 +3,7 @@
  * and who controls it. Kept separate so the brain (decisions) and the sim
  * (rules, events, physics loop) can both read it without a module cycle.
  */
-import type { DekeKind, TeamTactics, XY } from '@domain'
+import type { DekeKind, DekeOpen, TeamTactics, XY } from '@domain'
 import type { Rng } from '@engine/shared/rng'
 import type { TeamSim } from '@engine/full/fullSim'
 import type { Body, MoveCmd, Puck } from './physics'
@@ -141,7 +141,7 @@ export type CarrierAction =
   /** `play` names the board play for telemetry: the dump-in, the neutral-zone chip, the clear off the glass, the kill's clear down the ice, the rim. */
   | { kind: 'dump'; at: XY; speed: number; lift: number; play?: BoardPlay }
   /** A 1-on-1 move on a defender (`goalie` false) or the goalie; `dir` is the side (±1) he goes to. */
-  | { kind: 'deke'; on: Body; goalie: boolean; move: DekeKind; p: number; dir: number }
+  | { kind: 'deke'; on: Body; goalie: boolean; move: DekeKind; p: number; dir: number; open?: DekeOpen | undefined }
 
 export function sideOf(w: World, b: Body): Side | null {
   for (const s of w.sides) if (s.skaters.includes(b) || s.goalie === b) return s
