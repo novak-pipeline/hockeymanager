@@ -19,6 +19,7 @@
 .jm-taken small { display: block; color: var(--muted); font-size: 12px; }
 .jm-star, .jm-short[aria-pressed='true'] { color: var(--warning); }
 .jm-short { margin-left: auto; align-self: flex-start; font-size: 16px; }
+.jm-table td.num small { display: block; }
 .jm-table small.jm-rival, .jm-said-rival { color: var(--warning); }
 .jm-table { flex: 1; min-height: 0; overflow: auto; }
 .jm-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg1); }
@@ -46,5 +47,6 @@
 .jm button:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 1px; }
 @media (max-width: 1500px) {
   .jm-body { grid-template-columns: minmax(0, 1fr) 310px; }
-  .jm-table th, .jm-table td { padding-left: 6px; padding-right: 6px; }
+  .jm-table th, .jm-table td { padding-left: 5px; padding-right: 5px; }
+  .jm-who small { max-width: 125px; overflow: hidden; text-overflow: ellipsis; }
 }

@@ -187,7 +187,7 @@ export function JobMarketScreen(): JSX.Element {
                           : <span className="jm-knows">{NATIONS.has(knowsOf(r)) && <FlagIcon nationality={knowsOf(r)} size={13} />}{knowsOf(r) || 'All round'}</span>}</td>
                         <td>{best(r).map(([k, v]) => <span key={k} className="jm-best">{attrName(k)} <b style={{ color: staffAttrColor(v) }}>{v}</b></span>)}</td>
                         {f.role === 'scout' && <td className="num">{r.seasons ?? ''}</td>}
-                        <td className="num">{pay(r.ask)}{r.talk && <small> in talks</small>}{r.talk?.rival && <small className="jm-rival" title={t('jobMarket.rival', { club: r.talk.rival.club, date: shortDate(r.talk.rival.by) })}> {r.talk.rival.club}</small>}</td>
+                        <td className="num">{pay(r.ask)}{r.talk && <small {...(r.talk.rival ? { className: 'jm-rival', title: t('jobMarket.rival', { club: r.talk.rival.club, date: shortDate(r.talk.rival.by) }) } : {})}>in talks</small>}</td>
                       </tr>
                     ))}
                   </tbody>
