@@ -39,7 +39,7 @@ export const NEVER_PRESS = /delete|quit|new career|load career|^load$|overwrite|
 export const ADVANCES = /continue|sim day|sim to|\+7d|to game|to next|advance|play the game|break camp|opening night|skip ahead|simulate|watch|start the season|proceed|next day|end the day/i
 
 /** Ways out of a modal that change nothing. */
-const CLOSERS = ['button[aria-label="Close"]', 'button.modal-close', 'button:has-text("Close")', 'button:has-text("Cancel")', 'button:has-text("Not now")', 'button:has-text("Later")', 'button:has-text("Done")', 'button.wr-close', 'button[aria-label="Close Season Wrapped"]']
+const CLOSERS = ['button[aria-label="Close"]', 'button.modal-close', 'button:has-text("Close")', 'button:has-text("Cancel")', 'button:has-text("Not now")', 'button:has-text("Later")', 'button:has-text("Done")', 'button.wr-close', 'button[aria-label="Close Season Wrapped"]', '.ue-root button:text-is("Back")']
 
 export function slug(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)

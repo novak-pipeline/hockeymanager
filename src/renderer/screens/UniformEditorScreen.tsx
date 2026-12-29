@@ -72,6 +72,12 @@ export function UniformEditorScreen(props: { clubs?: UniformClub[]; start?: stri
   }
   const pick = async (n: string): Promise<void> => { if (n !== name && (await leave())) { setDirty(false); setName(n) } }
   const back = async (): Promise<void> => { if (await leave()) props.onBack() }
+  // Esc goes back like the button. The question about unsaved work takes its own Esc first (ChoiceDialog, capture phase).
+  useEffect(() => {
+    const on = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); void back() } }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
   const club = clubs.find((c) => c.name === name) ?? clubs[0]
   const shown = clubs.filter((c) => `${c.name} ${c.abbr}`.toLowerCase().includes(find.trim().toLowerCase()))
 
