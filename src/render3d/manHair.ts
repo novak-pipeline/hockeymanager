@@ -82,7 +82,7 @@ export function hairBelow(g: THREE.BufferGeometry, top: number): THREE.BufferGeo
   return out
 }
 
-export interface HairUniforms { uHair: { value: THREE.Color }; /** The hair over his ears, and how much of it (w): grey comes there first. */ uSide: { value: THREE.Vector4 }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: THREE.Vector4 }; uTop: { value: number }; uCrown: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null } }
+export interface HairUniforms { uHair: { value: THREE.Color }; /** The hair over his ears, and how much of it (w): grey comes there first. */ uSide: { value: THREE.Vector4 }; uCut: { value: THREE.Vector4 }; uCurl: { value: THREE.Vector2 }; uLine: { value: number[] }; uBeard: { value: THREE.Vector4 }; uTop: { value: number }; uCrown: { value: number }; uBent: { value: number }; uBentFrom: { value: number }; tBend: { value: THREE.Texture | null }; /** 0..1: grey, from the temples and the chin up. */ uGrey: { value: number }; /** 0..1 of cup/heads.ts smiling(): his beard goes with his mouth. */ uSmile: { value: number } }
 
 /** The words of a mod's looks.json as colours (sRGB). */
 export const HAIR_HEX: Record<HairColour, number> = { black: 0x17110d, 'dark brown': 0x2a1a10, brown: 0x4a311c, 'light brown': 0x704d31, blond: 0xab8357, red: 0x70422a, grey: 0x86827b }
@@ -143,18 +143,23 @@ export function hairLike(u: HairUniforms, face: ManFace, from: number): void {
 export function hairCloth(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0, side: THREE.DoubleSide, transparent: true, forceSinglePass: true })
   // (the layers are drawn from the skull out, so each may lie half clear over the one below: soft ends, soft edges)
-  const u: HairUniforms = { uHair: { value: new THREE.Color() }, uSide: { value: new THREE.Vector4() }, uCut: { value: new THREE.Vector4() }, uCurl: { value: new THREE.Vector2(0, 1) }, uLine: { value: [...PLAIN_LINE] }, uBeard: { value: new THREE.Vector4(0.6, 0.6, 0.6, 1) }, uTop: { value: 9 }, uCrown: { value: 1 }, uBent: { value: 0 }, uBentFrom: { value: 0 }, tBend: { value: null } }
+  const u: HairUniforms = { uHair: { value: new THREE.Color() }, uSide: { value: new THREE.Vector4() }, uCut: { value: new THREE.Vector4() }, uCurl: { value: new THREE.Vector2(0, 1) }, uLine: { value: [...PLAIN_LINE] }, uBeard: { value: new THREE.Vector4(0.6, 0.6, 0.6, 1) }, uTop: { value: 9 }, uCrown: { value: 1 }, uBent: { value: 0 }, uBentFrom: { value: 0 }, tBend: { value: null }, uGrey: { value: 0 }, uSmile: { value: 0 } }
   cutHair(u, 'short')
   Object.assign(m.userData, u)
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u)
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec2 shell; attribute vec2 corners; uniform vec4 uCut; uniform vec4 uBeard; uniform float uBent; uniform float uBentFrom; uniform highp sampler2D tBend; varying vec3 vSkin; varying vec2 vShell;
+attribute vec2 shell; attribute vec2 corners; uniform vec4 uCut; uniform vec4 uBeard; uniform float uSmile; uniform float uBent; uniform float uBentFrom; uniform highp sampler2D tBend; varying vec3 vSkin; varying vec2 vShell;
 vec3 bend(float corner) { int k = int(corner - uBentFrom + 0.5) * 2; return k < 0 || k >= ${FACE_CORNERS * 2} ? vec3(0.0) : texelFetch(tBend, ivec2(k % ${FACE_ROW}, k / ${FACE_ROW}), 0).xyz; }`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
   { vSkin = position; vShell = shell;
     if (uBent > 0.5) transformed += 0.5 * (bend(corners.x) + bend(corners.y));
     vec3 n = normalize(normal);
+    if (shell.y > 0.5 && uSmile > 0.0) {
+      float a = abs(position.x), f = smoothstep(0.12, 0.24, position.z); vec2 c = vec2((a - 0.105) / 0.045, (position.y - 5.5685) / 0.042), h = vec2((a - 0.15) / 0.055, (position.y - 5.675) / 0.05);
+      float corner = exp(-dot(c, c)) * f, cheek = exp(-dot(h, h)) * f;
+      transformed += 0.8 * uSmile * vec3(sign(position.x) * (0.016 * corner + 0.008 * cheek), 0.026 * corner + 0.016 * cheek, 0.013 * cheek - 0.01 * corner);
+    }
     if (shell.y > 0.5) transformed += n * (0.004 + 0.0144 * uBeard.w * shell.x);
     else {
       float up = smoothstep(5.86, 6.06, position.y), f = shell.x, a = abs(position.x);
@@ -166,7 +171,7 @@ vec3 bend(float corner) { int k = int(corner - uBentFrom + 0.5) * 2; return k < 
     }
   }`)
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-uniform vec3 uHair; uniform vec4 uSide; uniform vec2 uCurl; uniform vec4 uCut; uniform float uLine[${LINE_X.length}]; uniform vec4 uBeard; uniform float uTop; uniform float uCrown; varying vec3 vSkin; varying vec2 vShell; float gloss = 0.3;
+uniform vec3 uHair; uniform vec4 uSide; uniform vec2 uCurl; uniform vec4 uCut; uniform float uLine[${LINE_X.length}]; uniform vec4 uBeard; uniform float uTop; uniform float uCrown; uniform float uGrey; varying vec3 vSkin; varying vec2 vShell; float gloss = 0.3;
 float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float soft3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -193,6 +198,10 @@ ${BEARD_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
     // (one cell, one hair: drawn out along the way it lies; clumps where it is wet)
     vec3 q = beard ? vSkin * vec3(330.0, 210.0, 330.0) : vSkin * mix(vec3(190.0, 80.0, 60.0), vec3(170.0), uCurl.x);
     float far_ = smoothstep(0.35, 1.3, max(length(dFdx(q)), length(dFdy(q)))), one = mix(hash3(floor(q)), 0.5, 0.7 * far_), clump = soft3(beard ? vSkin * 40.0 : mix(vSkin * vec3(60.0, 26.0, 16.0), vSkin * 34.0 + vShell.x * vec3(1.9, 2.6, 2.2), uCurl.x));
+    // (on the back and the sides it hangs: hairs and locks run down there, or the back of his head is felt)
+    float hang = beard ? 0.0 : (1.0 - uCurl.x) * (1.0 - smoothstep(5.94, 6.1, vSkin.y + 0.05 * (soft3(vSkin * 30.0) - 0.5)));
+    vec3 down = vSkin * vec3(420.0, 46.0, 420.0); down.xz += 9.0 * (soft3(vSkin * vec3(16.0, 11.0, 16.0)) - 0.5);
+    if (hang > 0.0) { one = mix(one, mix(hash3(floor(down)), 0.5, 0.7 * smoothstep(0.35, 1.3, max(length(dFdx(down.xz)), length(dFdy(down.xz))))), hang); clump = mix(clump, soft3(down * vec3(0.2, 0.24, 0.2)), hang); }
     // a curl is a lump with a turn in it: it stands as high as the lump does
     float turn = 0.5 + 0.5 * sin(clump * 26.0 + soft3(vSkin * 90.0) * 5.0), high = mix(0.35 * vShell.x * (1.0 - clump), vShell.x * smoothstep(0.75, 0.2, clump) * 1.1, uCurl.x);
     float want = 1.0 - here * (beard ? 0.96 - 0.55 * vShell.x : 1.06 - 0.8 * vShell.x * vShell.x * (1.0 - 0.6 * uCurl.x) - high);
@@ -204,14 +213,19 @@ ${BEARD_GLSL}`).replace('#include <color_fragment>', `#include <color_fragment>
     if (here < 0.03 || cover < 0.04) discard;
     diffuseColor.a = min(cover, 1.0);
     // (locks: some catch the light, some lie in the shade of the next)
-    float lock_ = mix(soft3(vSkin * vec3(110.0, 30.0, 14.0)), turn, uCurl.x); 
-    vec3 hair = mix(uHair, uSide.rgb, uSide.w * smoothstep(0.17, 0.25, abs(vSkin.x) + 0.6 * max(0.0, 5.95 - vSkin.y) + 0.05 * (clump - 0.5)));
-    gloss = 0.04 + mix(0.7, 1.5, smoothstep(0.01, 0.15, hair.g)) * lock_ * lock_ * (0.4 + 0.6 * one);
-    diffuseColor.rgb = max(hair, vec3(0.011, 0.0095, 0.008)) * (0.42 + 0.75 * vShell.x) * (0.45 + 1.1 * mix(clump, lock_, 0.5)) * (0.85 + 0.3 * one) * mix(1.0, 0.65 + 0.6 * turn, uCurl.x);
+    float lock_ = mix(mix(soft3(vSkin * vec3(110.0, 30.0, 14.0)), soft3(down * vec3(0.32, 0.2, 0.32) + 7.0), hang), turn, uCurl.x);
+    // his colours as his picture has them: over his ears he may be greyer than on top
+    vec3 now_ = mix(uHair, uSide.rgb, uSide.w * smoothstep(0.17, 0.25, abs(vSkin.x) + 0.6 * max(0.0, 5.95 - vSkin.y) + 0.05 * (clump - 0.5)));
+    const vec3 LUM = vec3(0.2126, 0.7152, 0.0722); float light_ = dot(now_, LUM), was_ = dot(uHair, LUM);
+    gloss = 0.04 + mix(0.7, 1.5, smoothstep(0.01, 0.15, now_.g)) * lock_ * lock_ * (0.4 + 0.6 * one);
+    // and what the years since have added. What is grey in the picture is not greyed a second time
+    float had = clamp((light_ - was_) / max(0.29 - was_, 0.02), 0.0, 1.0), gone = uGrey * (1.0 - had) * mix(mix(0.03 + 0.5 * smoothstep(0.02, 0.2, now_.g), 1.1, uGrey * uGrey * uGrey), 1.5, beard ? 1.0 - smoothstep(5.45, 5.62, vSkin.y) : 1.0 - smoothstep(5.74, 6.18, vSkin.y + 0.12 * (clump - 0.5)));
+    vec3 hair_ = mix(now_, vec3(0.3, 0.29, 0.27) * max(1.0, light_ / 0.29), clamp((1.0 - smoothstep(0.25, 0.75, one - gone + 0.5)) * gone * 1.4, 0.0, 0.92));
+    diffuseColor.rgb = max(hair_, vec3(0.011, 0.0095, 0.008)) * (0.42 + 0.75 * vShell.x) * (0.45 + 1.1 * mix(clump, lock_, 0.5)) * (0.85 + 0.3 * one) * mix(1.0, 0.65 + 0.6 * turn, uCurl.x);
     // (a beard is close to the skin: its roots do not go black, or it is a mask of dots)
-    if (beard) diffuseColor.rgb = mix(beardColour(uHair), vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
+    if (beard) diffuseColor.rgb = mix(beardColour(hair_), vec3(0.2, 0.12, 0.085), 0.16) * (0.8 + 0.3 * vShell.x) * (0.9 + 0.16 * clump);
   }`).replace('#include <lights_fragment_begin>', '// (hair in layers would shine like one sheet of plastic)\nmaterial.specularColor *= gloss; material.specularF90 = 0.2;\n#include <lights_fragment_begin>')
   }
-  m.customProgramCacheKey = () => 'man-hair-v8'
+  m.customProgramCacheKey = () => 'man-hair-v9'
   return m
 }

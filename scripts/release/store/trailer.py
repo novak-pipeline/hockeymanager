@@ -4,7 +4,7 @@ The store trailer: every cut lands on a beat of the song, 1080p at 60 frames a s
   python scripts/release/store/trailer.py <cut.json> <song.wav> <out.mp4> <folder with clips> [more folders] [--draft]
 
 cut.json: {"length": s, "beats": [s, ...], "shots": [{"name", "to": the number of the beat it ends on (null = the end), "clip": file, "from": s,
-  "view": [[s, cx, cy, width], ...], "line": words, "title": "short" | "end", "pic": the cover's picture, "lay": where it is cut and where the name stands}]}
+  "view": [[s, cx, cy, width], ...], "line": words, "goes_on": 1 (the same words as the shot before: they stay), "top": 1 (the words at the top), "title": "short" | "end", "pic": the cover's picture, "lay": where it is cut and where the name stands}]}
   `view` moves the frame over the clip: at s seconds into the shot its middle is at (cx, cy) and it is `width` wide, all as parts of the clip's picture. A view is
   never closer than the clip's own pixels, so film the app at 3840 x 2160 for a move in to half. `see`, `faces` and `arms` are notes for the person who films.
 Writes <out>, <out>-small.mp4 (under 30 MB), <out>-sheet.jpg (a picture every half second) and <out>-shots.txt (the shot list with its times).
@@ -51,10 +51,10 @@ def caption(text):
     return np.asarray(im).astype(np.float32)
 
 
-def put_caption(f, layer, i):
+def put_caption(f, layer, i, top=False):
     """It comes out from its amber edge in a fifth of a second and leaves with the cut."""
     w = round(14 + (layer.shape[1] - 14) * ease(i / 13))
-    x, y = 96, H - 96 - layer.shape[0]
+    x, y = 96, 96 if top else H - 96 - layer.shape[0]
     part, a = layer[:, :w, :3], layer[:, :w, 3:] / 255
     f = f.copy()
     f[y:y + layer.shape[0], x:x + w] = f[y:y + layer.shape[0], x:x + w] * (1 - a) + part * a
@@ -73,6 +73,8 @@ def title(s, n):
         k = z * W / still.shape[1]
         f = cv2.warpAffine(still, np.float32([[k, 0, W / 2 - k * still.shape[1] / 2], [0, k, H / 2 - k * still.shape[0] / 2]]), (W, H), flags=cv2.INTER_AREA if k < .85 else cv2.INTER_LINEAR)
         flash = 1 + 1.1 * (1 - ease(i / 14))
+        if s.get("again") and i >= round(s["again"] * FPS):
+            flash = max(flash, 1 + .6 * (1 - ease((i - s["again"] * FPS) / 24)))
         yield f if flash < 1.004 else np.clip(f * flash, 0, 255).astype(np.uint8)
 
 
@@ -132,21 +134,21 @@ def clip(s, n):
 ends = [round((cut["length"] if s["to"] is None else cut["beats"][s["to"]]) * FPS) for s in cut["shots"]]
 starts = [0] + ends[:-1]
 assert all(b > a for a, b in zip(starts, ends)), "a shot ends before it begins"
-V = ["-c:v", "libx264", "-threads", "6", "-pix_fmt", "yuv420p", "-g", "120", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+V = ["-map_metadata", "-1", "-c:v", "libx264", "-threads", "6", "-pix_fmt", "yuv420p", "-g", "120", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
 A = ["-c:a", "aac", "-ar", "48000", "-movflags", "+faststart"]
 quality = ["-preset", "veryfast", "-crf", "24"] if draft else ["-preset", "slow", "-crf", "15", "-maxrate", "40M", "-bufsize", "60M"]
-enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", song, "-map", "0:v", "-map", "1:a",
+enc = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-i", song, "-map", "0:v", "-map", "1:a", "-map_metadata", "-1", "-map_chapters", "-1",
                         "-vf", "scale=out_color_matrix=bt709:out_range=tv", *V, *quality, *A, "-b:a", "320k", "-t", str(ends[-1] / FPS), out], stdin=subprocess.PIPE)
 tiles, text = [], []
 for s, a, b in zip(cut["shots"], starts, ends):
     n, layer = b - a, caption(s["line"]) if s.get("line") else None
     if layer is not None:
-        assert layer.shape[1] < W - 192 and n / FPS >= 2 * len(s["line"].split()) / 4.5 or draft, f"too long to read twice: {s['line']}"
+        assert layer.shape[1] < W - 192 and n / FPS >= 2 * len(s["line"].split()) / 4.5 or s.get("goes_on") or draft, f"too long to read twice: {s['line']}"
     notes = "; ".join(f"{k}: {s[k]}" for k in ("faces", "arms") if k in s)
     text.append(f"{a / FPS:6.2f}  {n / FPS:5.2f} s  {s['name']:<13} {s.get('line', ''):<32} {s.get('see', 'the logo')}{'  [' + notes + ']' if notes else ''}")
     for i, f in enumerate(title(s, n) if "title" in s else clip(s, n)):
         if layer is not None:
-            f = put_caption(f, layer, i)
+            f = put_caption(f, layer, i + (99 if s.get("goes_on") else 0), s.get("top", False))
         if (a + i) % (FPS // 2) == 0:
             tiles.append(Image.fromarray(f).resize((320, 180), Image.LANCZOS))
         enc.stdin.write(np.ascontiguousarray(f).tobytes())
@@ -159,7 +161,7 @@ sheet.save(base + "-sheet.jpg", quality=88)
 open(base + "-shots.txt", "w", encoding="utf-8").write("\n".join(text) + "\n")
 if not draft:
     # two passes to a size: 29 MB with 160k of sound
-    rate = f"{int(29e6 * 8 / (ends[-1] / FPS) - 170e3)}"
+    rate = f"{int(28.5e6 * 8 / (ends[-1] / FPS) - 170e3)}"
     log = base + "-pass"
     for k, tail in ((1, ["-an", "-f", "null", "-"]), (2, [*A, "-b:a", "160k", base + "-small.mp4"])):
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", out, *V, "-preset", "slow", "-b:v", rate, "-maxrate", "9M", "-bufsize", "12M", "-pass", str(k), "-passlogfile", log, *tail], check=True)

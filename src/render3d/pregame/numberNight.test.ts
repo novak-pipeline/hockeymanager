@@ -4,7 +4,7 @@ import type { GameStream } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { nightMan, numberOf, numberTimes, NUMBER_S, orderOf, runningOrder, showGraphics, type ShowLength } from '@render2d/broadcast/pregameScript'
 import { planShow, type ShowClub } from './show'
-import { guestBody, LEGS, lineHalf, numberBanner, numberShots, route, shoe, tapping } from './numberNight'
+import { guestBody, LEGS, lineHalf, numberBanner, numberShots, route, shoe, smile, tapping } from './numberNight'
 
 const slot = { x: -53, y: 76, z: 100.5 }, gate = { x: -22, z: 41 }, LENGTHS: ShowLength[] = ['full', 'short', 'key'], FPS = 1 / 60
 const club = (k: string, end: -1 | 1): ShowClub => ({ ids: Array.from({ length: 14 }, (_, i) => `${k}${i}`), goalie: `${k}g`, end, gate: { x: end * 22, z: 41 }, start: Array.from({ length: 5 }, (_, i) => ({ id: `${k}${i}`, x: end * (4 + i * 5), z: i * 6 - 12, yaw: 0 })), net: { id: `${k}g`, x: end * 84.6, z: 0, yaw: 0 } })
@@ -64,6 +64,11 @@ describe('number night', () => {
       for (let t = T.rise; t + FPS < T.secs; t += FPS) { if (t < T.home && t + FPS >= T.home) continue; expect(numberBanner(t + FPS, T, slot)!.y).toBeGreaterThanOrEqual(numberBanner(t, T, slot)!.y) }
       expect(numberBanner(T.secs, T, slot)).toMatchObject(slot)
     }
+  })
+  it('he walks out with his own face, smiles while he waves, and a little of it is left as his banner goes up', () => {
+    const T = numberTimes(30)
+    expect(smile(T, 3)).toBe(0); expect(smile(T, T.stop + 2)).toBe(1); expect(smile(T, T.home)).toBeGreaterThan(0.2); expect(smile(T, T.home)).toBeLessThan(0.6)
+    for (let t = 0; t < 30; t += 1 / 30) expect(Math.abs(smile(T, t + 1 / 30) - smile(T, t))).toBeLessThan(0.06)
   })
   it('both teams on their lines, off the carpet, a stick apart, and nobody taps for the scoreboard', () => {
     const T = numberTimes(30)

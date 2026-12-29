@@ -199,11 +199,12 @@ export function hairOf(id: string, skin: number, look?: ManLook | null): { colou
 }
 
 /** The hair of a man in a suit (his head is the players', in another group of his mesh), gone grey by `grey` (0..1). Take it off with the function it gives back. */
-export function suitHair(rig: AthleteRig, id: string, group: number, grey: number): (() => void) | null {
+export function suitHair(rig: AthleteRig, id: string, group: number, grey: number, mouth = { value: 0 }): (() => void) | null {
   const names = (rig.mesh.skeleton as Named).follow?.names, gear = [rig.mesh.material].flat()[group]
   if (!names || names.indexOf('Head') < 0 || !gear) return null
-  const h = hairOf(id, rig.skin, (gear.userData.look as ManLook | null | undefined) ?? null), m = hairCloth(), u = m.userData as unknown as HairUniforms, own_ = shapes.get(names)?.hair, geo = own_ ?? hairGeometry(skinOf(rig.mesh.geometry, names, group)), silver = new THREE.Color(0x9c9a96)
+  const h = hairOf(id, rig.skin, (gear.userData.look as ManLook | null | undefined) ?? null), m = hairCloth(), u = m.userData as unknown as HairUniforms, own_ = shapes.get(names)?.hair, geo = own_ ?? hairGeometry(skinOf(rig.mesh.geometry, names, group))
   const q = new THREE.SkinnedMesh(geo, m)
+  m.userData.uSmile = u.uSmile = mouth
   q.name = 'number-hair'; q.receiveShadow = true; q.frustumCulled = false
   q.boundingSphere = rig.mesh.boundingSphere; q.boundingBox = rig.mesh.boundingBox
   q.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
@@ -214,8 +215,7 @@ export function suitHair(rig: AthleteRig, id: string, group: number, grey: numbe
     on = face
     if (face) hairLike(u, face, own_ ? shapes.get(names)!.start : (gear.userData.face as FaceUniforms).uManFrom.value)
     else { u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]; cutHair(u, h.kind === 'long' || h.kind === 'medium' ? 'short' : h.kind, h.long) }
-    // (his portrait is of the man he is now, grey and all)
-    if (!face) u.uHair.value.lerp(silver, grey)
+    u.uGrey.value = face ? face.grey ?? 0 : grey
   }
   rig.mesh.add(q)
   return () => { q.removeFromParent(); m.dispose(); if (!own_) geo.dispose() }

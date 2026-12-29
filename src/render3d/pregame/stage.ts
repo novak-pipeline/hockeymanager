@@ -37,7 +37,7 @@ export interface Show {
   /** The number on that banner; left out, it is the newest title. */
   raises?: number
   /** The man whose number it is (numberNight.ts): where he is and what he does, `s` seconds into the show; null = not to be seen. `B`: the legs and shoes he has. */
-  guest?: { id: string; gate: { x: number; z: number }; at: (s: number, B: Legs) => { at: Spot; body: Body } | null }
+  guest?: { id: string; age?: number; smile: (s: number) => number; gate: { x: number; z: number }; at: (s: number, B: Legs) => { at: Spot; body: Body } | null }
   /** Is this man tapping his stick, and where in a pair of taps is he (goalFinish.ts stickTap)? */
   taps?: (id: string, s: number) => number | null
   /** The home club's colours, for the lamps. */

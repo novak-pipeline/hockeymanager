@@ -38,6 +38,24 @@ const stage = () => {
         if (Number.isFinite(end) && t >= end) a.finish(); else a.currentTime = t
       }
     },
+    // A browser starts no drag of its own on a stepped clock, and a screenshot leaves the carried picture out: the page gets the same events, and the picture is drawn.
+    lift(x, y) {
+      const el = document.elementFromPoint(x, y)?.closest('[draggable=true]')
+      if (!el) throw new Error('nothing to drag here')
+      const part = el.matches('tr') ? el.querySelector('td > *') : el // (a table row is carried as its first cell)
+      const b = part.getBoundingClientRect(), g = part.cloneNode(true)
+      g.style.cssText += `;position:absolute;left:${b.left - x}px;top:${b.top - y}px;width:${b.width}px;height:${b.height}px;opacity:.85;box-shadow:0 8px 24px #000c;background:#1c2740;border-radius:6px`
+      c.insertBefore(g, c.lastChild)
+      this.held = { el, g, data: new DataTransfer(), over: null }
+      this.tell(el, 'dragstart', x, y)
+    },
+    tell(el, type, x, y) { el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, dataTransfer: this.held.data })) },
+    carry(x, y) {
+      const h = this.held, el = document.elementFromPoint(x, y)
+      if (el !== h.over) { if (h.over) this.tell(h.over, 'dragleave', x, y); if (el) this.tell(el, 'dragenter', x, y); h.over = el }
+      if (el) this.tell(el, 'dragover', x, y)
+    },
+    drop(x, y) { const h = this.held; if (h.over) this.tell(h.over, 'drop', x, y); this.tell(h.el, 'dragend', x, y); h.g.remove(); this.held = null },
     off() { c.remove(); delete window.__film; for (const a of document.getAnimations()) if (a.playState === 'paused') a.play() },
   }
 }
@@ -47,7 +65,7 @@ async function film(win, cdp, path, acts, start) {
   await win.clock.pauseAt(await win.evaluate(() => Date.now() + 200))
   const step = await stepFrames(win, FPS)
   const enc = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(FPS), '-i', '-', '-an', '-c:v', 'libx264', '-threads', '6', '-preset', 'medium', '-crf', '12', '-pix_fmt', 'yuv420p', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', path], { stdio: ['pipe', 'inherit', 'inherit'] })
-  let [x, y] = start, press = 0, n = 0
+  let [x, y] = start, press = 0, n = 0, held = false
   const frame = async () => {
     if (press > 0) press = press + 1 / 24 >= 1 ? 0 : press + 1 / 24
     await step()
@@ -60,7 +78,7 @@ async function film(win, cdp, path, acts, start) {
     const box = Array.isArray(sel) ? null : await win.locator(sel).first().boundingBox({ timeout: 4000 })
     const [ax, ay, bx, by] = [x, y, box ? box.x + box.width / 2 : sel[0], box ? box.y + box.height / 2 : sel[1]]
     const k = Math.max(1, Math.round(secs * FPS)), bow = Math.min(40, Math.hypot(bx - ax, by - ay) * 0.08)
-    for (let i = 1; i <= k; i++) { const t = i / k, e = t * t * t * (t * (6 * t - 15) + 10); x = ax + (bx - ax) * e; y = ay + (by - ay) * e - Math.sin(Math.PI * e) * bow; await win.mouse.move(x, y); await frame() }
+    for (let i = 1; i <= k; i++) { const t = i / k, e = t * t * t * (t * (6 * t - 15) + 10); x = ax + (bx - ax) * e; y = ay + (by - ay) * e - Math.sin(Math.PI * e) * bow; if (held) await win.evaluate(([a, b]) => window.__film.carry(a, b), [x, y]); else await win.mouse.move(x, y); await frame() }
   }
   const marks = []
   try {
@@ -68,7 +86,7 @@ async function film(win, cdp, path, acts, start) {
       if (a.mark) marks.push([a.mark, n / FPS])
       if (a.to) await go(a.to, a.secs ?? 0.8)
       if (a.click) { press = 0.01; await win.mouse.down(); await frame(); await frame(); await win.mouse.up(); marks.push(['click', n / FPS]) }
-      if (a.drag) { await win.mouse.down(); await frame(); await go(a.drag, a.secs ?? 1); press = 0.01; await win.mouse.up(); marks.push(['drop', n / FPS]) }
+      if (a.drag) { await win.evaluate(([p, q]) => window.__film.lift(p, q), [x, y]); held = true; await frame(); await go(a.drag, a.secs ?? 1); press = 0.01; await win.evaluate(([p, q]) => window.__film.drop(p, q), [x, y]); held = false; marks.push(['drop', n / FPS]) }
       if (a.type) for (const ch of a.type) { await win.keyboard.type(ch); for (let i = 0; i < Math.round(((a.secs ?? 1) * FPS) / a.type.length); i++) await frame() }
       if (a.key) await win.keyboard.press(a.key)
       if (a.js) await win.evaluate(a.js)
