@@ -275,13 +275,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `clicker.mjs` (140) CLICKER bot — in its own scratch career, visits every screen and tab in every period of the year and presses every enabled button once (per screen,… · runClicker
 - `common.mjs` (94) QA bots — shared moves: touring every screen and tab, checking a screen at the second window size, opening player profiles, a seeded RNG. · SIZES, rng, checkLarge, tour, openProfiles
 - `newPlayer.mjs` (221) NEW PLAYER bot — starts a career from the title screen and plays a full year using only what is on screen: Continue through every gate (picking the… · runNewPlayer
-- `saver.mjs` (154) SAVER bot — plays its own career through the year and, once per period, saves to a named slot, QUITS the app, relaunches it on the same scratch… · runSaver
+- `saver.mjs` (162) SAVER bot — plays its own career through the year and, once per period, saves to a named slot, QUITS the app, relaunches it on the same scratch… · runSaver
 
 ## scripts/dev/qa-bots/lib
 
 - `app.mjs` (174) QA bots — launch the BUILT Electron app fully isolated and watch it for trouble. · AppSession
 - `detect.mjs` (311) QA bots — what a careful player would notice on a screen, measured from the DOM. · TEXT_TELLS, scanScreen, modalState, readTopbar, viewFingerprint
-- `drive.mjs` (477) QA bots — driving the real app like a person: the title screen, a new career, Continue through every gate, the sidebar, tabs, and the checks run on… · ADVANCE_SELECTORS, NEVER_PRESS, ADVANCES, slug, Driver
+- `drive.mjs` (483) QA bots — driving the real app like a person: the title screen, a new career, Continue through every gate, the sidebar, tabs, and the checks run on… · ADVANCE_SELECTORS, NEVER_PRESS, ADVANCES, slug, Driver
 - `issues.mjs` (121) QA bots — the issue collector. · SEVERITY_ORDER, normalise, fingerprint, IssueLog
 - `report.mjs` (123) QA bots — the nightly report: merge every bot's issues, mark each NEW or KNOWN against build/qa/known-issues.json (the cross-night ledger), and… · loadLedger, writeReport
 - `year.mjs` (129) QA bots — walking the calendar. · parseDate, yearPeriod, playYear
@@ -456,13 +456,13 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `bearded.py` (23) How much beard a portrait shows, whatever the words it was made from say. · beard_seen, grey_seen
 - `cast.py` (299) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · lands_of, plan_by_country, pick, tone_of, man, by_country +5
-- `fit.py` (319) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +16
+- `fit.py` (334) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +17
 - `landmarks.py` (53) Measures a generated face: MediaPipe's 468 points on each picture, on the processor (a tenth of a second each). · points, main
 - `make-pool.py` (519) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +21
 - `measure.py` (57) Head against portrait, so nobody has to judge two thousand men by eye (docs/FACES-AND-CRESTS.md). · ratios, main
 - `pack.py` (202) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · faults, look, check, write_head, levels, export +1
 - `read_gnm.py` (44) Reads our own invented portraits with Google GNM's small reader: 729 points of its head and how sure each is (processor, about 0.3 s each). · main
-- `shape.py` (215) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +6
+- `shape.py` (225) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +8
 - `throat.py` (59) The line under his chin, head against side view, which the fit does not use: how far back the throat lies at set depths under the chin's underside,… · picture, reading, curve, measure, profile, main
 - `tone.py` (47) Reads the skin tone (domain/skinTone.ts, 0 to 7) off a portrait. · lightness, skin_lightness, tone_of, tone_for
 

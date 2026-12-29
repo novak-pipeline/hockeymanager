@@ -475,7 +475,7 @@ face; the pool's prompts keep mouths at rest.
   needed for those men (`fronts --who 8:20,14:28`), and `heads` leaves a man out until it is there. The beard is a layer on top, only at
   the ages that have one; the pack holds the shape at 28 and the small differences of the other ages (`<id>.a<age>.shape.gz`).
 - *The picture decides, not the words it was made from*: beard (`bearded.py`), bald crown (`bare_top`), hair colour (from the
-  sides). On the two darkest tones a hollow cheek is as dark as a beard; only hair has grain (`grain`).
+  sides). On the two darkest tones a hollow cheek is as dark as a beard; only hair has grain (`grain`, `chin_hair`). A dark bald crown is told from hair by its warmth. Bare skin is never let greener than his own.
 - *The measure* (`measure.py`, run by `heads`): jaw, chin and mouth against the portrait at the ages without a beard, and the throat
   under the chin against the side view (`throat.py`), which the fit does not use. Men over the limit are in `pool/heads/held.json`, and
   `export` ships their portraits without a head. It sees wrong shapes, not wrong paint: look at a sheet of every batch.
