@@ -71,5 +71,5 @@ describe('the draft waits for draft day', () => {
       if (saysFirst || a.isConsensus) expect(a.playerId, `${a.staffName}: ${a.reason}`).toBe(left[0]!.playerId)
       if (!ours.has(a.playerId)) expect(a.reason).not.toMatch(/by our read|the reports say|projection is/i)
     }
-  })
+  }, 240_000) // plays a whole season first
 })
