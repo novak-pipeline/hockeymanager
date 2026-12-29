@@ -51,8 +51,48 @@ export const JAB = {
   push: 140,
 } as const
 
-export interface PressState { on: boolean; w: Spring; x: Spring; z: Spring; chase: number; jab: Spring; wait: number; out: number; n: number; past: number; near: Spring; body: Spring }
-export const newPress = (): PressState => ({ on: false, w: [0, 0], x: [0, 0], z: [0, 0], chase: 0, jab: [0, 0], wait: 0, out: 0, n: 0, past: 0, near: [0, 0], body: [0, 0] })
+/**
+ * Where both hands on it do not reach (the puck across him, or the man's own body in front of it) one hand does: there he pokes round him,
+ * sooner and more often, and goes in after his stick with chest and front knee. Measured (2026-12-29, six games, the first half second after
+ * the puck changes men left out): that was half of the time he was seen doing nothing.
+ */
+export const POKE_IN = {
+  /** The puck no further round than this (rad), from this near (ft). */
+  rad: 1.9,
+  ft: 3,
+  /** Across him from here on it is out of reach for two hands (rad, his backhand side). */
+  across: -0.5,
+  /** How long it takes to the first one there, and from one to the next, against JAB. */
+  soon: 0.8,
+  /**
+   * One poke is three moves: the stick comes in (this long, down to this much of the reach: any less and the glove leaves its place outside his hip, the forearm into his chest), shoots out, and comes back in. From a stick
+   * already stretched out nothing was left to see of it: the blade came back 1 ft where the old poke's came back 7 (Max, 2026-12-29).
+   */
+  drawS: 0.24,
+  draw: 0.9,
+  outS: 0.3,
+  backS: 0.28,
+  back: 0.9,
+  /** In and back he has the blade round on his own forehand side (rad from the puck, no further round than the second; half-life s, most rad/s²): straight in, his two hands had it 4 ft out already. */
+  wide: [1.1, 1.45],
+  wideHl: 0.07,
+  widePush: 110,
+  /** How the reach goes out in it (half-life s, most force per s²): there in about 0.2 s. */
+  outHl: 0.06,
+  outPush: 170,
+  /** Between two of them (s); every third is followed at once by another, after the second number. */
+  everyS: [0.35, 1.3],
+  againS: 0.08,
+  /** Round a poke of the engine's own the reach lets the stick go, so all of that poke is seen (s before its touch, and after); his body goes in with it from the third to the fourth. */
+  engineS: [0.5, 0.55, 0.22, 0.12],
+  /** His body goes in behind it, the lunge that is seen from up there: asks of the motion core (rad and ft), slower than the stick (half-life s, most force per s²). */
+  body: { lean: 0.14, drop: 0.4, ahead: 0.6, width: 0.45, kick: 0.9 },
+  hl: 0.13,
+  push: 22,
+} as const
+
+export interface PressState { on: boolean; w: Spring; x: Spring; z: Spring; chase: number; jab: Spring; wait: number; out: number; n: number; past: number; near: Spring; body: Spring; lunge: Spring; hold: number; at: number; wide: Spring }
+export const newPress = (): PressState => ({ on: false, w: [0, 0], x: [0, 0], z: [0, 0], chase: 0, jab: [0, 0], wait: 0, out: 0, n: 0, past: 0, near: [0, 0], body: [0, 0], lunge: [0, 0], hold: 1, at: -1, wide: [0, 0] })
 
 export interface PressInput {
   /** He may: play is live, the other side has the puck, nothing else has his body. */
@@ -66,6 +106,8 @@ export interface PressInput {
   manZ?: number
   /** 0..1 skating backward. */
   backward: number
+  /** A poke of the engine's own is on: the stick is its, he stays low, and his chest opens (turned to the puck it held the stick out after the poke). */
+  engine?: boolean
 }
 
 /**
@@ -93,30 +135,60 @@ export function stepPress(s: PressState, i: PressInput, dt: number): PressState 
   s.past = at.side
   const d = Math.hypot(at.x, at.z)
   const short = d > 1e-3 ? Math.max(0, 1 - PRESS.shortFt / d) : 0
-  const x = at.x * short, z = at.z * short
+  let x = at.x * short, z = at.z * short
+  const shoots = s.at >= POKE_IN.drawS && s.at < POKE_IN.drawS + POKE_IN.outS && !i.engine
+  followStep(s.wide, s.at >= 0 && !shoots && !i.engine ? 1 : 0, POKE_IN.wideHl, dt, POKE_IN.widePush)
+  if (s.wide[0] > 0.001) {
+    const to = Math.atan2(x, z), a = to + Math.max(0, Math.min(POKE_IN.wide[0], POKE_IN.wide[1] - to)) * s.wide[0], r = Math.hypot(x, z)
+    x = Math.sin(a) * r; z = Math.cos(a) * r
+  }
   // (still on his way to him he bends the way he skates; the chest comes round as he gets there)
   const n = Math.min(1, Math.max(0, (PRESS_BODY.nearFt[1] - i.manFt) / (PRESS_BODY.nearFt[1] - PRESS_BODY.nearFt[0])))
-  if (dt <= 0) { s.w = [s.on ? 1 : 0, 0]; s.x = [x, 0]; s.z = [z, 0]; s.near = [n, 0]; s.body = [s.on ? 1 : 0, 0]; return s }
+  if (dt <= 0) { s.w = [s.on ? 1 : 0, 0]; s.x = [x, 0]; s.z = [z, 0]; s.near = [n, 0]; s.body = [s.on ? 1 : 0, 0]; s.wide = [0, 0]; return s }
   followStep(s.body, s.on ? 1 : 0, s.on ? PRESS.bodyHl : PRESS.upHl, dt, s.on ? PRESS.bodyPush : PRESS.upPush)
-  followStep(s.near, n, 0.15, dt, 30)
+  followStep(s.near, i.engine ? 0 : n, 0.15, dt, 30)
   // (coming to it from nothing the blade starts on the puck: only how much he does it eases)
   if (s.on && s.w[0] < 0.02) { s.x = [x, 0]; s.z = [z, 0] }
   else if (s.on) { followStep(s.x, x, PRESS.followHl, dt, PRESS.followPush); followStep(s.z, z, PRESS.followHl, dt, PRESS.followPush) }
-  followStep(s.w, s.on ? 1 : 0, PRESS.hl, dt, PRESS.push)
+  followStep(s.w, s.on && !i.engine ? s.hold : 0, shoots ? POKE_IN.outHl : PRESS.hl, dt, shoots ? POKE_IN.outPush : PRESS.push)
   return s
 }
 
 /** One step of the jab, after stepPress. `can`: his hands are his own (no clip on them); `own` 0..1 is the man himself. */
-export function stepJab(s: PressState, i: { can: boolean; own: number }, dt: number): number {
+export function stepJab(s: PressState, i: { can: boolean; own: number; lunge?: boolean; engine?: boolean; strike?: boolean }, dt: number): number {
   const pick = (r: readonly [number, number]): number => r[0] + (r[1] - r[0]) * ((i.own * 7.13 + s.n * 0.618) % 1)
   if (dt <= 0 || !s.on) { s.wait = pick(JAB.firstS); s.out = 0 }
-  if (dt <= 0) { s.jab = [0, 0]; return 0 }
+  if (dt <= 0) { s.jab = [0, 0]; s.lunge = [0, 0]; s.hold = 1; s.at = -1; return 0 }
   const d = Math.hypot(s.x[0], s.z[0]) + PRESS.shortFt
-  const may = s.on && i.can && s.w[0] > 0.6 && d > JAB.ft[0] && d < JAB.ft[1] && Math.abs(Math.atan2(s.x[0], s.z[0])) < JAB.rad
-  if (s.on) s.wait -= dt
+  const to = Math.atan2(s.x[0], s.z[0]), hard = !!i.lunge && (s.past !== 0 || to < POKE_IN.across)
+  const may = s.on && i.can && s.w[0] > 0.6 && d > (hard ? POKE_IN.ft : JAB.ft[0]) && d < JAB.ft[1] && Math.abs(to) < (hard ? POKE_IN.rad : JAB.rad)
+  if (i.lunge) return stepPoke(s, i, d > (hard ? POKE_IN.ft : JAB.ft[0]) && d < JAB.ft[1] && Math.abs(to) < (hard ? POKE_IN.rad : JAB.rad), hard, dt)
+  if (s.on) s.wait -= hard ? dt / POKE_IN.soon : dt
   s.out = may ? s.out - dt : 0
   if (may && s.wait <= 0) { s.out = JAB.outS; s.n++; s.wait = pick(JAB.everyS) }
   followStep(s.jab, s.out > 0 ? 1 : 0, JAB.hl, dt, JAB.push)
+  return Math.min(1, Math.max(0, s.jab[0]))
+}
+
+/** The poke in its three moves (POKE_IN), body in behind it. `reach`: the puck is somewhere he can poke at. */
+function stepPoke(s: PressState, i: { can: boolean; own: number; engine?: boolean; strike?: boolean }, reach: boolean, hard: boolean, dt: number): number {
+  const P = POKE_IN, may = s.on && i.can && reach && !i.engine
+  if (i.engine) s.at = -1
+  if (s.at < 0) {
+    if (s.on) s.wait -= hard ? dt / P.soon : dt
+    if (i.engine) s.wait = Math.max(s.wait, P.everyS[0])
+    if (may && s.wait <= 0 && s.w[0] > 0.6) s.at = 0
+  } else {
+    s.at += dt
+    if (!s.on || !i.can || (!may && s.at < P.drawS + P.outS) || s.at > P.drawS + P.outS + P.backS) {
+      s.at = -1; s.n++
+      s.wait = s.n % 3 === 1 && may ? P.againS : P.everyS[0] + (P.everyS[1] - P.everyS[0]) * ((i.own * 7.13 + s.n * 0.618) % 1)
+    }
+  }
+  const out = s.at >= P.drawS && s.at < P.drawS + P.outS
+  s.hold = s.at < 0 || out ? 1 : s.at < P.drawS ? P.draw : P.back
+  followStep(s.jab, out ? 1 : 0, JAB.hl, dt, JAB.push)
+  followStep(s.lunge, s.on && (i.strike || (s.at > 0.4 * P.drawS && s.at < P.drawS + P.outS)) ? 1 : 0, P.hl, dt, P.push)
   return Math.min(1, Math.max(0, s.jab[0]))
 }
 

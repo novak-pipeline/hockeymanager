@@ -63,6 +63,25 @@ describe('the jab', () => {
     const q = run(6, () => ({ x: 0, z: 7 }))
     for (let i = 1; i < q.length; i++) expect(Math.abs(q[i]!.j - q[i - 1]!.j)).toBeLessThan(0.13)
   })
+  it('pokes round the man when his body hides the puck, and is still two-handed most of the time', () => {
+    const go = (lunge: boolean): { pokes: number; one: number; body: number } => {
+      const s = newPress(); let pokes = 0, was = 0, one = 0, n = 0, body = 0
+      for (let t = 0; t < 12; t += 1 / 60) {
+        const dt = t === 0 ? 0 : 1 / 60
+        stepPress(s, { can: true, manFt: 3.5, backward: 0, x: 0.3, z: 7, manX: 0.2, manZ: 3.5 }, dt)
+        const j = stepJab(s, { can: true, own: 0.4, lunge }, dt)
+        if (was <= 0.4 && j > 0.4) pokes++
+        was = j; n++; if (j > 0.3) one++
+        body = Math.max(body, s.lunge[0])
+      }
+      return { pokes, one: one / n, body }
+    }
+    const on = go(true), off = go(false)
+    expect(on.pokes).toBeGreaterThan(off.pokes)
+    expect(on.one).toBeLessThan(0.5)
+    expect(on.body).toBeGreaterThan(0.6)
+    expect(off.body).toBe(0)
+  })
   it('never pokes at a puck behind him or at his feet', () => {
     expect(Math.max(...run(4, () => ({ x: 6, z: -1 })).map((v) => v.j))).toBe(0)
     expect(Math.max(...run(4, () => ({ x: 0.5, z: 3 })).map((v) => v.j))).toBe(0)
