@@ -6,6 +6,7 @@
 // {"film":"draft","acts":[{"to":"<selector>","secs":0.8},{"click":true},{"wait":1.2},{"type":"text","secs":1},{"drag":"<selector>","secs":1},{"js":"..."}]} records
 //   <outDir>/draft.mp4 at 60 frames a second on a stepped clock, with a drawn cursor that really moves and clicks. "scale": 2 on the job films at 3840x2160,
 //   so the cut can close in on a part and stay sharp. The page's timers and animations move 1/60 s a frame; the sim's worker answers in real time.
+// An act {"box":"<name>","of":"<selector>","n":0} prints where a part stands, as parts of the picture: trailer.py's `focus` and `view` are written from it.
 // "zoom": 1.5 lays the app out as in a 1280x720 window and draws it at 1920x1080, so a store thumbnail can be read.
 import { _electron } from 'playwright-core'
 import { spawn } from 'node:child_process'
@@ -90,6 +91,7 @@ async function film(win, cdp, path, acts, start) {
       if (a.type) for (const ch of a.type) { await win.keyboard.type(ch); for (let i = 0; i < Math.round(((a.secs ?? 1) * FPS) / a.type.length); i++) await frame() }
       if (a.key) await win.keyboard.press(a.key)
       if (a.js) await win.evaluate(a.js)
+      if (a.box) { const b = await win.locator(a.of).nth(a.n ?? 0).boundingBox({ timeout: 4000 }).catch(() => null), v = await win.evaluate(() => [innerWidth, innerHeight]); marks.push([a.box, n / FPS, ...(b ? [b.x / v[0], b.y / v[1], (b.x + b.width) / v[0], (b.y + b.height) / v[1]].map((q) => +q.toFixed(4)) : ['not there'])]) }
       if (a.real) await win.waitForTimeout(a.real) // let the worker finish while the picture stands
       for (let i = 0; i < Math.round((a.wait ?? 0) * FPS); i++) await frame()
     }

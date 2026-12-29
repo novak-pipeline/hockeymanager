@@ -9,7 +9,7 @@
  * ?story=demo adds harness-only storylines (labelled as such in the console) so
  * every ceremony can be screenshotted on one game. Never used by the app.
  * ?after=series|won|lost makes the game the last of a series (made-up names on the Cup's way), ?after=night opens the Cup's night alone, as after a
- * simulated final; ?banner=1 makes it banner night.
+ * simulated final; ?banner=1 makes it banner night (?banner=2030: that year's, the club's first).
  * ?days=60 plays that much of the season first (so the numbers on the graphics are real ones), ?fixture=8 then watches
  * that seed between the user's club and the next (no result kept), ?at=231 starts there. scripts/dev/broadcast-film.mjs
  * films it.
@@ -102,8 +102,9 @@ function Harness(): JSX.Element {
       if (after === 'night') g = { ...g, stream: endOfGame(g.stream, { home: String(end.homeGoalieId ?? [...home][0]), away: String(end.awayGoalieId) }) }
     }
     if (params.get('banner') && g) {
-      g = { ...g, homeRafters: { titles: [2029, 2024], retired: [] } }
-      c = { ...c, storylines: [{ id: 'banner:home', kind: 'bannerNight', side: 'home', title: 'BANNER NIGHT', detail: `${c.homeName} raise the 2030 championship banner`, priority: 100 }, ...c.storylines] }
+      const year = Number(params.get('banner'))
+      g = { ...g, homeRafters: { titles: year > 1 ? [year] : [2029, 2024], retired: [] } }
+      c = { ...c, storylines: [{ id: 'banner:home', kind: 'bannerNight', side: 'home', title: 'BANNER NIGHT', detail: `${c.homeName} raise the ${year > 1 ? year : 2030} championship banner`, priority: 100 }, ...c.storylines] }
     }
     // (&number=1: a number goes up; one of the home men stands in for the retired one. &number=gone: only his banner)
     const num = params.get('number')
