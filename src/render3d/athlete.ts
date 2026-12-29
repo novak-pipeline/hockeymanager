@@ -1053,8 +1053,8 @@ export class AthleteRig {
     this.roleOverride = { helmet: hair, gloves: this.skin, boot: 0x0b0b0d, pants: 0x1c1e24 }
   }
 
-  /** Bare hands (officialHands.ts) take his tone too. */
-  onSkin: ((hex: number) => void) | null = null
+  /** Bare hands (officialHands.ts) take his tone too. `own`: read off his own face, so it is to be shown as it is. */
+  onSkin: ((hex: number, own?: boolean) => void) | null = null
 
   setSkinTone(index: number): void {
     this.skin = SKIN_TONES[index] ?? SKIN_TONES[2]

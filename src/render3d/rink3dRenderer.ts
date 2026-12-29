@@ -3426,7 +3426,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
-      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex) => on(c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead, slot) }
+      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex, his) => on(his ? hex : c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead, slot) }
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
@@ -5381,7 +5381,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const age = g.age ?? (Number(info?.head?.split('@')[1]) || 45), later = head && laterHead(head)
     if (head) void Promise.all([loadManFace(head), later && between(age) > 0 ? loadManFace(later) : null]).then(([face, old]) => {
       if (this.guest?.fig !== fig) return
-      if (face) rig.onSkin?.(shownSkin(face.skin))
+      if (face) rig.onSkin?.(shownSkin(face.skin), true) // (the coaches' shift from tone to painted head made his hands browner than his face)
       if (!face || !old) return putFace(gear, face)
       const now = agedFace(this.renderer, face, old, between(age))
       this.guest.drop = now.drop
