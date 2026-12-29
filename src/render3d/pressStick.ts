@@ -22,6 +22,9 @@ export const PRESS = {
   /** His body gets down to it slower than the stick goes: at the stick's pace, on top of a hard start, it was a lurch. */
   bodyHl: 0.3,
   bodyPush: 9,
+  /** Up again he comes with the stick: still down with it home in front of him, it stood through his own raised thigh. */
+  upHl: 0.14,
+  upPush: 16,
   /** How the blade follows a puck that is being handled (half-life s, most ft/s²). */
   followHl: 0.06,
   followPush: 400,
@@ -94,7 +97,7 @@ export function stepPress(s: PressState, i: PressInput, dt: number): PressState 
   // (still on his way to him he bends the way he skates; the chest comes round as he gets there)
   const n = Math.min(1, Math.max(0, (PRESS_BODY.nearFt[1] - i.manFt) / (PRESS_BODY.nearFt[1] - PRESS_BODY.nearFt[0])))
   if (dt <= 0) { s.w = [s.on ? 1 : 0, 0]; s.x = [x, 0]; s.z = [z, 0]; s.near = [n, 0]; s.body = [s.on ? 1 : 0, 0]; return s }
-  followStep(s.body, s.on ? 1 : 0, PRESS.bodyHl, dt, PRESS.bodyPush)
+  followStep(s.body, s.on ? 1 : 0, s.on ? PRESS.bodyHl : PRESS.upHl, dt, s.on ? PRESS.bodyPush : PRESS.upPush)
   followStep(s.near, n, 0.15, dt, 30)
   // (coming to it from nothing the blade starts on the puck: only how much he does it eases)
   if (s.on && s.w[0] < 0.02) { s.x = [x, 0]; s.z = [z, 0] }

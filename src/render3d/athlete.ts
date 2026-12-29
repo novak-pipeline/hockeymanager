@@ -2379,8 +2379,7 @@ export class AthleteRig {
           turnV(bearing, go.shaft)
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
         }
-        // THE STICK AT THE PUCK: turned about the top glove (that glove goes outside his own hip: across his chest its wrist folds), and
-        // laid flatter or steeper so the blade gets as far as the puck, not past it.
+        // THE STICK AT THE PUCK: turned about the top glove (that glove goes outside his own hip: across his chest its wrist folds).
         this.pressNow = press
         this.jabNow = 0
         if (press > 0.001) {
@@ -2401,9 +2400,6 @@ export class AthleteRig {
           const want = THREE.MathUtils.clamp(Math.atan2(dx, dz), -PRESS_HOLD.across - 0.7 * jab, PRESS_HOLD.out)
           turnV(bearing, (want - Math.atan2(bearing.x, bearing.z)) * press)
           bearing.addScaledVector(up, -bearing.dot(up)).normalize()
-          const flat = Math.min(Math.hypot(dx, dz), 0.96 * L)
-          const now = seat.dot(up) - iceC - 0.18 * load
-          seat.y += THREE.MathUtils.clamp(Math.sqrt(L * L - flat * flat) - now, 0, PRESS_HOLD.up) * press * (1 - jab)
         }
         const height = THREE.MathUtils.clamp(seat.dot(up) - iceC - 0.18 * load - (hb ? up1 * hb.bladeFt : 0) - lifts, 0.4 * up1, L)
         bearing.multiplyScalar(Math.sqrt(L * L - height * height)).add(seat).addScaledVector(up, -height)
@@ -2856,6 +2852,9 @@ export class AthleteRig {
     // forearm in it. (The trunk is the oval clip-through.mjs counts with, in the chest's own frame, and a sleeve's room.)
     const S = this.rootPos(B.upperarm_L, _cS)
     const toChest = _cM.copy(B.chest.matrixWorld).invert().multiply(this.root.matrixWorld)
+    // (and bent low in a poke, his own raised thigh: the forearm goes outside it)
+    const hip = this.rootPos(B.thigh_L, _cH)
+    const shank = this.rootPos(B.shin_L, _cK).sub(hip)
     const clears = (out: number): boolean => {
       pose(out)
       const elbow = _cE.set(0, -this.dims.upperArm, 0).applyQuaternion(upper).add(S)
@@ -2863,6 +2862,10 @@ export class AthleteRig {
       for (let i = 0; i <= 4; i++) {
         const q = _fm.copy(elbow).addScaledVector(arm, i / 4).applyMatrix4(toChest)
         if ((q.x / 0.74) ** 2 + (q.z / 0.54) ** 2 < 1) return false
+        if (this.jabNow < 0.02) continue
+        q.copy(elbow).addScaledVector(arm, i / 4).sub(hip)
+        const along = Math.min(1, Math.max(0, q.dot(shank) / shank.lengthSq()))
+        if (q.addScaledVector(shank, -along).length() < 0.42 * this.jabNow) return false
       }
       return true
     }
@@ -3490,12 +3493,12 @@ const CARRIED = { share: 0.5, ownSide: 0.4 } as const
  */
 const HANGS = { ft: 1.1, soft: 0.1, down: 0.5, most: 1, lowArm: 0.96 } as const
 /**
- * Playing the carrier's puck (pressStick.ts). How far across him / out to his forehand the shaft turns from the top glove (rad); how far
- * that glove goes up for it, and where it is: outside his own hip, the only place its wrist can follow from; `spare`: what his low
+ * Playing the carrier's puck (pressStick.ts). How far across him / out to his forehand the shaft turns from the top glove (rad); where
+ * that glove is: outside his own hip, the only place its wrist can follow from; `spare`: what his low
  * arm may give beyond its usual bend (ft); from which fold of the wrist the stick starts to come back, and where it is all the way back (rad); how
  * far the one hand goes out in a poke, and how far under his hips it is (ft).
  */
-const PRESS_HOLD = { across: 0.2, out: 1.35, up: 0, x: -1.9, z: 0.55, spare: 0.1, folds: [0.9, 1.5], jab: 0.9, jabDown: 0.65 } as const
+const PRESS_HOLD = { across: 0.2, out: 1.35, x: -1.9, z: 0.55, spare: 0.1, folds: [0.9, 1.5], jab: 0.9, jabDown: 0.65 } as const
 const RIDE_BONES = ['upperarm_R', 'forearm_R', 'hand_R', 'upperarm_L', 'forearm_L', 'hand_L'] as const
 const _rPre = RIDE_BONES.map(() => new THREE.Quaternion())
 const _rQi = new THREE.Quaternion()
@@ -3549,6 +3552,8 @@ const _cS = new THREE.Vector3()
 const _cE = new THREE.Vector3()
 const _cF = new THREE.Vector3()
 const _cM = new THREE.Matrix4()
+const _cH = new THREE.Vector3()
+const _cK = new THREE.Vector3()
 const _fQu = new THREE.Quaternion()
 const _fQf = new THREE.Quaternion()
 const _fq = new THREE.Quaternion()
