@@ -339,6 +339,15 @@ export class Director {
             const a = to - w.max
             for (let t = a; t < to - w.min; t += 0.1) if (this.clear(t)) { from = t; break }
           }
+          // (the view was run from further back: its camera starts at the cut, so it must hold the puck from a standing start too)
+          for (let n = 0, held = false; !held; n++) {
+            const own = n < 4 ? this.fit(v.view, from, to, w.min) : null
+            if (!own) { to = -1; break }
+            held = own.from - from < 1e-6
+            from = own.from
+            to = own.to
+          }
+          if (to < 0) continue
           if (!free(from, to, w.rest) || g.fights.some((q) => from < q.to && to > q.from)) continue
           // never out of it and into a whistle: a stoppage inside the last second keeps it on until then
           const stop = g.stops.find((q) => q.from > from && q.from < to + 1)

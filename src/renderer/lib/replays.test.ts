@@ -4,9 +4,8 @@ import { generateLeague } from '../../data/generate'
 import { Career } from '../../engine/career/career'
 import { liveIdentity } from '../../render2d/clubArt/liveIdentity'
 import { isSavedReplay, packReplay, unpackReplay } from '../../render2d/playback/clip'
-import { agentSimGame } from '../../engine/agent/agentSim'
 import { hatTricks } from '../../render2d/hats'
-import type { Player, PlayerId } from '../../domain'
+import { hatTrickGame } from '../../render2d/hatGame.testkit'
 import type { WatchedGame } from '../../worker/protocol'
 import { buildReplay } from './replays'
 
@@ -28,9 +27,7 @@ describe('buildReplay', () => {
   }, 120_000) // (a whole game is played for it: slow on a busy PC)
 
   it('a third goal keeps the first two and the hats; any other clip is the one tape it always was', () => {
-    const data = generateLeague({ seed: 7 })
-    const [h, a] = [data.teams.get(data.league.teams[3]!)!, data.teams.get(data.league.teams[7]!)!]
-    const { stream } = agentSimGame(h, a, (id: PlayerId): Player => data.players.get(id)!, { seed: 314 })
+    const { data, home: h, away: a, stream } = hatTrickGame()
     const names = Object.fromEntries([...h.roster, ...a.roster].map((id) => [id as string, data.players.get(id)!.name]))
     const game = { stream, homePlayerIds: h.roster.map(String), homeName: h.name, awayName: a.name, homeAbbr: h.abbreviation, awayAbbr: a.abbreviation, homeColors: h.colors, awayColors: a.colors, playerNames: names, playerNumbers: {}, playerHands: {}, playerLetters: {} } as unknown as WatchedGame
     const { at, scorer } = hatTricks(stream, () => true)[0]!
@@ -53,5 +50,5 @@ describe('buildReplay', () => {
     const hurt = unpackReplay(file.replace('"parts":[{', '"parts":[{"x":1},{'))
     expect(isSavedReplay(hurt)).toBe(true)
     expect((hurt as { parts?: unknown }).parts).toBeUndefined()
-  }, 120_000)
+  }, 300_000)
 })

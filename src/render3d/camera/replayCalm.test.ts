@@ -91,13 +91,17 @@ describe('replays are calm', () => {
   it('from the shooter\'s side he is in the picture as he shoots', () => {
     // (a game in which he was out of it, or cut by its edge, in 6 clips of 8: 0.64 of these moments before 2026-12-28)
     const data = generateLeague({ seed: 3 }), [home, away] = data.league.teams
-    stream = agentSimGame(data.teams.get(home!)!, data.teams.get(away!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 3 }).stream
-    const d = new Director(stream, 'normal')
-    const mine = d['game'].goals.flatMap((q: { t: number }) => goalReplayPackage(stream, q.t, { extraAngles: true })).filter((c: ReplayClip) => c.angle === 'shooterSide').flatMap((c: ReplayClip) => shotsOf(d, c)) as Shot[]
+    const mine: Shot[] = []
+    // (as many games as it takes for six such clips, in order: one game has two to eight)
+    for (let seed = 3; mine.length < 6; seed++) {
+      stream = agentSimGame(data.teams.get(home!)!, data.teams.get(away!)!, (id: PlayerId): Player => data.players.get(id)!, { seed }).stream
+      const d = new Director(stream, 'normal')
+      mine.push(...d['game'].goals.flatMap((q: { t: number }) => goalReplayPackage(stream, q.t, { extraAngles: true })).filter((c: ReplayClip) => c.angle === 'shooterSide').flatMap((c: ReplayClip) => shotsOf(d, c)))
+    }
     expect(mine.length).toBeGreaterThan(5)
     expect(mine.reduce((a, q) => a + q.him, 0) / mine.length).toBeGreaterThan(0.85)
     expect(Math.min(...mine.map((q) => q.seen))).toBeGreaterThan(0.95)
-  }, 60_000)
+  }, 180_000)
   it('no shot pulls out', () => { expect(over('wide', 1.35)).toEqual([]) })
   it('no two pictures of a shot jump', () => { expect(over('hop', 0.5)).toEqual([]) })
   it('no shot whips round or walks along the glass', () => { expect(over('pan', 90)).toEqual([]); expect(over('walk', 0.01)).toEqual([]) })

@@ -1,11 +1,11 @@
 /** Hats on the ice (hats.ts): which goals, how they fly and lie, that nobody skates through one and the ice is clean for the draw. */
 import { describe, expect, it } from 'vitest'
-import type { GameStream, Player, PlayerId } from '@domain'
+import type { GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
-import { generateLeague } from '@data/generate'
-import { agentSimGame } from '@engine/agent/agentSim'
 import { Director } from '../render3d/camera/director'
+import { BOWL_SHOT } from '../render3d/camera/director'
 import { HATS, HatNight, hatAt, hatTricks, throwHats, toBoards } from './hats'
+import { hatTrickGame } from './hatGame.testkit'
 import { planFor } from './playbackDirector'
 import { MatchTimeline } from './timeline'
 
@@ -13,10 +13,8 @@ const goal = (scorer: string, t: number, more: object = {}): GameStream[number] 
   ({ type: 'goal', t, period: 1, scorer, assists: [], strength: 'ev', pos: { x: 0.9, y: 0 }, ...more }) as unknown as GameStream[number]
 const draw = (t: number): GameStream[number] => ({ type: 'faceoff', t, period: 1, pos: { x: 0, y: 0 }, winner: 'a', loser: 'b' }) as unknown as GameStream[number]
 
-// a watched game with a hat trick in the third
-const data = generateLeague({ seed: 7 })
-const [H, A] = [data.teams.get(data.league.teams[3]!)!, data.teams.get(data.league.teams[7]!)!]
-const { stream } = agentSimGame(H, A, (id: PlayerId): Player => data.players.get(id)!, { seed: 314 })
+// a watched game with a hat trick
+const { home: H, stream } = hatTrickGame()
 const homeIds = new Set(H.roster.map(String))
 const tl = new MatchTimeline(stream, (id) => homeIds.has(id as string))
 const men = (t: number): Array<{ x: number; z: number }> => {
@@ -45,7 +43,9 @@ describe('a hat trick in a real game', () => {
     it(`${home ? 'home: a shower' : 'away: a handful'}, most of it in his end`, () => {
       if (home) expect(hats.length).toBeGreaterThan(130)
       else { expect(hats.length).toBeGreaterThanOrEqual(5); expect(hats.length).toBeLessThanOrEqual(HATS.away.n) }
-      expect(hats.filter((h) => h.rest.x * trick.end > 0).length / hats.length).toBeGreaterThan(0.55)
+      // (a handful is too few to say "most" of: twenty nights of them together)
+      const many = home ? hats : Array.from({ length: 20 }, (_, i) => throwHats({ ...trick, scorer: `${trick.scorer}${i}` }, men)).flat()
+      expect(many.filter((h) => h.rest.x * trick.end > 0).length / many.length).toBeGreaterThan(0.55)
       expect(hats.every((h) => h.t0 > at + 0.5)).toBe(true)
     })
     it(`${home ? 'home' : 'away'}: over the glass, on the ice, and nobody within reach of one that lies there`, () => {
@@ -94,7 +94,10 @@ describe('a hat trick in a real game', () => {
     const d = new Director(stream)
     const shots = d.shots.filter((s) => s.view.cam === 'hats')
     expect(shots).toHaveLength(1)
-    expect(shots[0]!.from - at).toBeGreaterThan(4)
+    // (at home from the first wave on, by design; a visitor's handful after the hug)
+    const his = homeIds.has(hatTricks(stream, () => true)[0]!.scorer)
+    if (his) expect(shots[0]!.from - at).toBeCloseTo(BOWL_SHOT.from, 5)
+    else expect(shots[0]!.from - at).toBeGreaterThan(4)
     expect(shots[0]!.to - shots[0]!.from).toBeGreaterThan(2.5)
     expect(shots[0]!.to).toBeLessThanOrEqual(at + 11.3)
   })
