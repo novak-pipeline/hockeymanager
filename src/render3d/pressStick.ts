@@ -65,14 +65,14 @@ export const POKE_IN = {
   /** How long it takes to the first one there, and from one to the next, against JAB. */
   soon: 0.8,
   /**
-   * One poke is three moves: the stick comes in (this long, down to this much of the reach), shoots out, and comes back in. From a stick
+   * One poke is three moves: the stick comes in (this long, down to this much of the reach: any less and the glove leaves its place outside his hip, the forearm into his chest), shoots out, and comes back in. From a stick
    * already stretched out nothing was left to see of it: the blade came back 1 ft where the old poke's came back 7 (Max, 2026-12-29).
    */
   drawS: 0.24,
-  draw: 0.6,
+  draw: 0.9,
   outS: 0.3,
   backS: 0.28,
-  back: 0.6,
+  back: 0.9,
   /** In and back he has the blade round on his own forehand side (rad from the puck, no further round than the second; half-life s, most rad/s²): straight in, his two hands had it 4 ft out already. */
   wide: [1.1, 1.45],
   wideHl: 0.07,
