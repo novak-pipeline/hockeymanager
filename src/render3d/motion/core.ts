@@ -53,6 +53,8 @@ export const CORE = {
   easyPush: 0.15,
   fullPush: 0.85,
   dragFt: 1.0,
+  /** Going after the man with the puck he works this much harder than the sim's own speed asks (ft/s²): he digs, he does not ride along. */
+  chaseFt: 4,
   dragPerFt: 0.07,
   /** Losing speed faster than this (ft/s²) from faster than this (ft/s) is a stop on the edges; easier than the second it ends. */
   stopFt: [17, 7],
@@ -324,6 +326,8 @@ export interface CoreInput {
   posture: number
   /** On the puck: 1 = alone with it, -1 = a man on him, 0 = off it. */
   gear?: number
+  /** 0..1: he is after the man with the puck and does not have him yet. */
+  chase?: number
   look: number
   /** No new push begins (an action has set his feet). */
   set: boolean
@@ -960,7 +964,8 @@ export class SkatingCore {
     else if (along > -CORE.stopFt[1] || v < 1.6) { s.stopping = false; s.again = CORE.againS }
     s.again = Math.max(0, s.again - dt)
     spring(s.stop, s.stopping ? 1 : 0, s.stopping ? GAITS[s.style.gait].stop.secs : 0.08, EASE.turn)
-    const work = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v : along)) / CORE.fullFt - s.style.lazy, 0, 1)
+    const chase = CORE.chaseFt * clamp(i.chase ?? 0, 0, 1) * sm((v - 4) / 4)
+    const work = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v + chase : along)) / CORE.fullFt - s.style.lazy, 0, 1)
     spring(s.need, s.stopping || i.set ? 0 : work, work > s.need[0] ? 0.05 : 0.18)
     // (his back and his hips do not follow every push and every rest between: a stop holds what he had)
     const drops = s.again > 0 && work > s.hips[0][0] ? CORE.againSeat : CORE.seatS
@@ -1000,7 +1005,7 @@ export class SkatingCore {
     const next = other(s.last), old = s.legs[s.last]
     if (!(dt > 0) || i.set || s.stop[0] > 0.3 || s.carve[0] > 0.55 || s.legs[next].u >= 0) return
     // holding his speed he takes a run of strides and rides it out; flat out he never stops
-    const hard = (Math.max(s.gain[0], s.again > 0 ? along : -Infinity, Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v) / CORE.fullFt - s.style.lazy
+    const hard = (Math.max(s.gain[0], s.again > 0 ? along : -Infinity, Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v + chase) / CORE.fullFt - s.style.lazy
     const owed = s.run === 1 && v > 5 && s.gain[0] > CORE.runOut
     // (and nobody strides while he is losing speed: he rides it off)
     if ((hard < CORE.coastAt || along < CORE.loses) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }

@@ -464,6 +464,10 @@ if (q.get('shotsweep') === '0') SHOT_SWEEP.on = false
 if (q.has('sweepk')) for (const k of Object.keys(SHOT_SWEEP.deg)) SHOT_SWEEP.deg[k]! *= Number(q.get('sweepk'))
 if (q.get('dejected') === '0') r.dejectedGoalie = false
 if (q.get('marks') === '0') r.marks = false
+if (q.get('press') === '0') r.pressing = false
+if (q.get('chase') === '0') r.chasing = false
+if (q.get('cover') === '1') r.covering = true
+if (q.get('jab') === '0') r.jabbing = false
 // ?nftie=dropF:0,tipFt:3: try net-front numbers (netFront.ts NET_TIE) without a rebuild
 if (q.get('nftie')) for (const kv of q.get('nftie')!.split(',')) { const [k, v] = kv.split(':'); if (k && v !== undefined && k in NET_TIE) (NET_TIE as unknown as Record<string, number>)[k] = Number(v) }
 // ?punchphys=0: a landed punch is the keyed rock, not a physical impact (before/after)

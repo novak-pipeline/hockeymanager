@@ -76,6 +76,8 @@ import {
 } from './math'
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
+import { coverBody, newCover, stepCover, type CoverState } from './coverPuck'
+import { newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
@@ -1822,6 +1824,18 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   dejectedGoalie = true
   /** The stream's marks drawn (matchMarks.ts: iron, surge, scrums, jaws, lunges). Off = none of them (harness ?marks=0). */
   marks = true
+  /** A defender near the man with the puck plays it with his stick (pressStick.ts). Off = as before (harness ?press=0). */
+  pressing = true
+  private presses = new WeakMap<PlayerPose, PressState>()
+  /** ...and strides after him instead of gliding along (harness ?chase=0). */
+  chasing = true
+  /** The man with the puck puts his back to a man on him (coverPuck.ts); harness ?cover=1. */
+  /** Off: his chest went over and back 8.8 times a minute with a man near, 6.4 without it (seed 610), however slowly he turned. */
+  covering = false
+  /** A defender on the puck pokes at it now and then, one hand (pressStick.ts JAB); harness ?jab=0. */
+  jabbing = true
+  private covers = new WeakMap<PlayerPose, CoverState>()
+  private pressOn: PlayerId | null = null
   private netTies: (NetTie | WallTie)[] = []
   private tieStream: GameStream | null = null
   /** Board battles drawn as a tie-up on the wall (boardBattle.ts); harness ?boards=0 = as before. */
@@ -9507,6 +9521,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     if (feint) addAsk(ask, { drop: feint.drop, width: feint.open, lean: 0.08, side: feint.shift, turn: feint.turn }, feint.w)
     if (stroke) addAsk(ask, { drop: stroke.drop, width: stroke.open, lean: stroke.lean, ahead: stroke.ahead, side: stroke.side, turn: stroke.turn, kick: stroke.kick }, stroke.w)
+    // (at the carrier's puck he turns his chest to it and gets down over his stick: pressStick.ts)
+    const at = this.presses.get(pose)
+    if (at && habit?.reach) addAsk(ask, pressBody(habit.reach, at.near[0]), Math.min(1, Math.max(0, at.body[0])) * habit.w)
+    const cover = this.covering ? this.coverFor(pose, simDt, dt === 0, free && !stroke && !feint) : null
+    if (cover) addAsk(ask, coverBody(cover.side[0]), cover.w[0])
     if (Math.abs(sway) > 0.01) { const s = rig.rightHanded ? -sway : sway; addAsk(ask, { side: HANDLE_BODY.shift, turn: HANDLE_BODY.turn }, s) }
     const own = eased * eased * (3 - 2 * eased) * (1 - clip) * (1 - (pose.swingW ?? 0))
     if (own <= 0) { this.core.drop(rig); this.coreNow.set(pose, 0); return 0 }
@@ -9514,13 +9533,30 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, look: h.s.look[0], set, ask, trunk, bend, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, chase: habit ? this.presses.get(pose)?.chase ?? 0 : 0, look: h.s.look[0], set, ask, trunk, bend, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
     }
     this.coreNow.set(pose, own)
     return own
+  }
+
+  private coverFor(pose: PlayerPose, simDt: number, cut: boolean, free: boolean): CoverState | null {
+    const has = pose.playerId !== null && pose.playerId === this.lastCarrier
+    let s = this.covers.get(pose)
+    if (!s && !has) return null
+    if (!s) this.covers.set(pose, (s = newCover()))
+    let foeFt = Infinity, foe = 0
+    if (has) for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
+      if (!o.rig.visible || o.mode !== 'play' || o.rig.goalie || o.official) continue
+      const dx = o.worldX.pos - pose.worldX.pos, dz = o.worldZ.pos - pose.worldZ.pos, d = Math.hypot(dx, dz)
+      if (d < foeFt) { foeFt = d; foe = wrapAngle(Math.atan2(dx, dz) - pose.angle) * (pose.rig.rightHanded ? -1 : 1) }
+    }
+    const acting = !!pose.layer?.playing.some((n) => SWING_CLIP.test(n))
+    stepCover(s, { can: has && free && !acting && this.deadAt(this.clockPos) === null, foeFt, foe }, cut ? 0 : simDt)
+    if (!s.on && s.w[0] < 0.001) { this.covers.delete(pose); return null }
+    return s
   }
 
   private habitOf(pose: PlayerPose): { id: string; s: HabitState; w: Spring; load: Spring; lead: Spring; coasting: boolean; leadTo: number } {
@@ -9586,7 +9622,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       puckAheadFt: Math.hypot(this.soon.x - x - pose.vx * HABITS.aheadS, this.soon.z - z - pose.vz * HABITS.aheadS),
       involved: mine || act || (hold.puckW ?? 0) > 0.05 || hold.incoming != null,
       job: kind === 'mark' || kind === 'lane' || kind === 'twoOnOne' ? 'cover' : kind === 'chase' || kind === 'puck' ? 'chase' : 'free',
-      guard: this.coreShare(pose) > 0.5 && guarding,
+      guard: this.coreShare(pose) > 0.5 && guarding && !this.pressing,
       backward: speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0,
       // the carrier reads the ice a little past the puck; everyone else watches the puck
       watch: id !== null && id === (this.lastCarrier as string | null) ? 0 : yawTo(puckWx, puckWz),
@@ -9599,18 +9635,34 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     h.coasting = coasting
     if (dt === 0) h.lead = [h.leadTo, 0]
     else followStep(h.lead, h.leadTo, 0.14, simDt)
+    const m = pose.rig.rightHanded ? -1 : 1 // posed left-handed and mirrored after
+    let press: PressState | null = null, jab = 0
+    if (this.pressing) {
+      this.presses.set(pose, (press = this.presses.get(pose) ?? newPress()))
+      const sin = Math.sin(pose.angle), cos = Math.cos(pose.angle), dx = puckWx - x, dz = puckWz - z
+      // (a puck knocked on ahead of him is still his to lose: the last man who had it, until it is well away from him or someone else has it)
+      if (this.lastCarrier) this.pressOn = this.lastCarrier
+      const his = holder ?? this.allPoses().find((p) => p.playerId === this.pressOn)
+      const near = his ? Math.hypot(puckWx - his.worldX.pos, puckWz - his.worldZ.pos) < (holder ? 7 : 10) : false
+      const man = his && near && his.team !== pose.team && his.rig.visible && !dead && !mine ? Math.hypot(his.worldX.pos - x, his.worldZ.pos - z) : 99
+      const back = speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
+      const hx = his ? his.worldX.pos - x : 0, hz = his ? his.worldZ.pos - z : 0
+      stepPress(press, { can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
+      press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
+      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot }, dt === 0 ? 0 : simDt)
+    }
     const w = Math.min(1, h.w[0])
     if (w <= 0.001) return null
     const p = s.posture[0]
-    const m = pose.rig.rightHanded ? -1 : 1 // posed left-handed and mirrored after
     const turn = splitLook(s.look[0], 1 - (hold.puckW ?? 0))
     const d = pose.rig.dims
     return {
       w, lean: postureLean(p), hip: postureHip(p, d.thigh + d.shin) + d.skate,
       aim: bladeAim(s.own.hand, s.look[0], s.engaged, drive, pose.rig.rightHanded ? -1 : 1),
       swing: this.armSwing ? Math.max(0, s.arms[0]) : 0, swingOwn: s.own.foot,
-      raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0])), bladeFt: 1.3 + 1.3 * s.own.stick,
+      raise: Math.max(0, s.raise[0]), oneHand: Math.min(1, Math.max(0, s.oneHand[0], jab)), bladeFt: 1.3 + 1.3 * s.own.stick,
       chest: turn.chest * m, neck: turn.neck * m, drive, lead: h.lead[0] * m,
+      ...(press && Math.max(press.w[0], press.body[0]) > 0.001 ? { reach: { x: press.x[0], z: press.z[0], w: Math.min(1, Math.max(0, press.w[0])), jab } } : {}),
     }
   }
 
