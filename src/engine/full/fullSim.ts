@@ -2572,6 +2572,8 @@ type ResolveShootout = (ctx: Ctx, home: TeamSim, away: TeamSim, period: number, 
 export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS, decide: ResolveShootout = legacyWinner): void {
   const winner = decide(ctx, home, away, period, at)
   winner.goals++
+  const last = ctx.stream.at(-1)
+  const finalTime = last?.type === 'frame' && last.shootout ? last.playT : undefined
   // A shootout adds one to the team's final score but is NOT a player goal (NHL
   // rules). Emit a nominal goal event so the scoreboard/timeline show the win,
   // attributed to the winner's top forward without touching player stats.
@@ -2581,6 +2583,7 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number,
     .reduce((b, p) => (p.composites.scoring > b.composites.scoring ? p : b))
   ctx.stream.push({
     t: at,
+    ...(finalTime === undefined ? {} : { playT: finalTime }),
     period,
     type: 'goal',
     scorer: nominal.id,
@@ -2778,7 +2781,8 @@ export function runGame(
     }
   }
 
-  ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd' })
+  const endTime = decidedBy === 'shootout' ? ctx.stream.at(-1)?.playT : undefined
+  ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd', ...(endTime === undefined ? {} : { playT: endTime }) })
 
   return {
     homeTeamId: home.id,

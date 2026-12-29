@@ -17,7 +17,7 @@ export function playShootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: num
   let cursor = ctx.stream.at(-1)?.playT ?? t
   for (const attempt of tries) {
     const bench = netminder(attempt.side === 'home' ? home : away)
-    cursor = stage(ctx, attempt, { player: bench.id, pos: { x: 0.97, y: -0.85 } }, period, t, cursor + dt, dt, motion)
+    cursor = stage(ctx, attempt, { player: bench.id, pos: { x: attempt.side === 'home' ? -.12 : .12, y: 1.07 } }, period, t, cursor + dt, dt, motion)
   }
   return winner
 }
@@ -60,7 +60,8 @@ function stage(ctx: Ctx, a: Attempt, off: SkaterSnapshot, period: number, t: num
     const u = i / steps
     const flight = i > steps
     // Accelerate off the dot, coast through release. A smooth arc closes on the slot.
-    const x = releaseX * (u - 0.09 * Math.sin(2 * Math.PI * u))
+    const push = u * Math.max(0, 1 - u / .18) ** 2
+    const x = releaseX * (u - 0.09 * Math.sin(2 * Math.PI * u) - .43 * push)
     const y = lane * Math.sin(Math.PI * u) ** 2 + (deke ? aim * 2 * ease((u - 0.75) * 4) : 0)
     const facing = Math.atan2(attack * lane * Math.PI * Math.sin(2 * Math.PI * u), attack * releaseX)
     const elapsed = (steps - i) * dt
@@ -84,5 +85,17 @@ function stage(ctx: Ctx, a: Attempt, off: SkaterSnapshot, period: number, t: num
   ctx.stream.push({ type: 'shootoutEnd', period, t, playT, ...info, made, result, spot, spotZ, target, from,
     releasePlayT: start + steps * dt, goalieRead: poke ? 'poke' : bite ? 'bite' : 'hold',
     ...(deke ? { deke } : {}), ...(poke ? {} : { shotType: back ? 'backhand' : rng.chance(0.5) ? 'snap' : 'wrist' }) })
-  return playT
+  // Coast away from the crease while the clock remains stopped.
+  const tail = Math.round(2.5 / dt)
+  for (let i = 1; i <= tail; i++) {
+    const s = i * dt
+    const glide = 1 - Math.exp(-s * 0.92)
+    const man = { player: shooter.id, pos: xy(releaseX - 3 + 7 * glide,
+      (deke ? aim * 2 : 0) + aim * 8 * glide * glide), facing: (attack < 0 ? Math.PI : 0) + aim * ease(s / 1.6) }
+    const keeper = { player: goalie.id, pos: xy(gx, gy), facing: attack > 0 ? Math.PI : 0 }
+    ctx.stream.push({ type: 'frame', shootout: info, period, t, playT: playT + s,
+      home: home ? [man] : [], away: home ? [] : [man], homeGoalie: home ? off : keeper, awayGoalie: home ? keeper : off,
+      puck: target, puckZ: spotZ, puckCarrier: null })
+  }
+  return playT + tail * dt
 }

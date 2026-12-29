@@ -16,7 +16,7 @@
  * Positions are the stream's normalised rink coords (x along the length -1..1, y across -1..1).
  */
 import type { FrameEvent, GameEvent, GameEventType, GameStream } from '@domain'
-import { playAbsT } from '@domain'
+import { nominalGoal, playAbsT } from '@domain'
 import { periodBases } from '../../render2d/timeline'
 import type { MoodPush } from './crowdModel'
 
@@ -72,7 +72,7 @@ export const EVENT_SFX: Record<GameEventType, readonly SfxKey[]> = {
   // a coach's decision at a stop point makes no sound on the ice
   tacticChange: [],
   shootoutStart: [],
-  shootoutEnd: [],
+  shootoutEnd: ['crowd_swell', 'shot_wrist', 'post', 'save_pad', 'save_glove', 'save_blocker', 'crowd_cheer', 'crowd_groan', 'horn_goal'],
 }
 
 export type SfxBus = 'fx' | 'crowd'
@@ -239,10 +239,27 @@ export function planGameSfx(stream: GameStream, opts: PlanOptions): SfxPlan {
         }
         break
       }
+      case 'shootoutEnd': {
+        const source = ev.type
+        const { x, y } = ev.target
+        crowd(ev.releasePlayT - 4.6, 'crowd_swell', 0, source, [{ mood: 'hush', amount: .72, hold: 1.4, tau: .9 }])
+        crowd(ev.releasePlayT - 1.4, 'crowd_swell', .38, source, [lift(.38, 1, .7)])
+        if (ev.shotType) fx(ev.releasePlayT, 'shot_wrist', .9, ev.from.x, ev.from.y, source)
+        if (ev.result === 'post') fx(t, 'post', 1, x, y, source)
+        if (ev.result === 'saved' || ev.result === 'poked') {
+          const key = ev.spot === 'topGlove' || ev.spot === 'lowGlove' ? 'save_glove' : ev.spot === 'topBlocker' ? 'save_blocker' : 'save_pad'
+          fx(t, key, .9, x, y, source)
+        }
+        const cheers = ev.made === (ev.side === 'home')
+        crowd(t + .1, cheers ? 'crowd_cheer' : 'crowd_groan', 1, source, cheers ? [up(.85, 1, 1.5)] : [])
+        if (ev.made && ev.side === 'home') fx(t + .28, 'horn_goal', 1, 0, .9, source)
+        break
+      }
       case 'goal': {
         const ours = home(ev.scorer)
         const before = score.home - score.away
         if (ours) score.home++; else score.away++
+        if (nominalGoal(ev)) break
         const late = ev.period >= 4 ? 1 : ev.period === 3 ? 0.45 : 0
         if (ours) {
           // the goal that ties it or wins it is the loudest; the sixth of a rout is a cheer

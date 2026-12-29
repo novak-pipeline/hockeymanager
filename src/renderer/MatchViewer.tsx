@@ -69,6 +69,8 @@ import { MatchLoading, openingFromContext } from './components/broadcast/MatchLo
 import { discColours, matchColours, pictureNow, takePicture } from './lib/earlyPicture'
 import { classicTonight, STRENGTHS, writeClassic } from './lib/classicLook'
 import { t } from './i18n'
+import { shootoutTakes, takeAt } from '@render2d/broadcast/shootout'
+import { ShootoutBug } from './components/broadcast/ShootoutBug'
 import './components/broadcast/classic.css'
 import { WATCH_MODES } from './lib/watchModes'
 import { breathe, CREATED, type OpeningStep } from '@render3d/opening'
@@ -206,6 +208,7 @@ function clipCaption(clip: ReplayClip, names: Record<string, string>): string {
   const m = Math.floor(Math.max(0, clip.t) / 60)
   const clock = `${m}:${String(Math.floor(Math.max(0, clip.t) % 60)).padStart(2, '0')}`
   const [a, b, ...more] = clip.who
+  if (clip.tag === 'SO') return clip.angleLabel + '  /  ' + last(a)
   switch (clip.kind) {
     case 'goal': {
       const helpers = [b, ...more].filter((x): x is string => !!x).map(last)
@@ -339,6 +342,8 @@ export function MatchViewer(props: {
   intermissionDecisions?: IntermissionDecisionPort
 }): JSX.Element {
   const { game } = props
+  const tries = useMemo(() => shootoutTakes(game.stream), [game])
+  const shownDecision = useRef<typeof tries[number] | undefined>(undefined)
   /** The old broadcast this game is shown as (lib/classicLook.ts); null = today's. Settled when the game opens. */
   const [classic] = useState(() => classicTonight(game))
   const [oldK, setOldK] = useState(classic?.strength ?? 0)
@@ -1030,6 +1035,20 @@ export function MatchViewer(props: {
       const s = sessionRef.current
       if (s && s.kind !== 'reel' && s.i + 1 >= s.clips.length && !_wiped(`out${replaySeqRef.current}`, s.clips[s.i])) return
       _nextClip()
+      return
+    }
+    const lastTry = tries.at(-1)
+    if (lastTry && currentAbsT >= lastTry.impact + 1.5 && currentAbsT < dur - .2 &&
+      !seekingRef.current && !ffActiveRef.current && !replaySkipRef.current && !replayActiveRef.current &&
+      shownDecision.current !== lastTry && replaysOn(replayPrefRef.current, pendingModeRef.current)) {
+      const { impact, end } = lastTry
+      shownDecision.current = lastTry
+      _startSession({ kind: 'stoppage', i: 0, clips: [{
+        from: impact - 2.6, to: impact + .8, speed: .55, angle: 'behindNet', at: impact,
+        releaseAt: end.releasePlayT, net: end.attack, side: end.from.y < 0 ? -1 : 1,
+        kind: end.made ? 'goal' : end.result === 'saved' ? 'bigSave' : 'chance',
+        angleLabel: t('so.round', { n: end.round }), who: [end.shooter], tag: 'SO', period: end.period, t: end.t,
+      }] })
       return
     }
     const pending = pendingReplayRef.current
@@ -2175,6 +2194,7 @@ export function MatchViewer(props: {
   // (held through a replay), bucketed to 2 game-seconds so the fold runs a few
   // times a second of play rather than every frame.
   const liveAbsT = ffAbs ?? ((held ?? view) ? (held ?? view)!.progress * gameDurationRef.current : 0)
+  const shootout = takeAt(tries, liveAbsT)
   const liveBucket = phase === 'hero' || phase === 'pregame' ? -1 : Math.floor(liveAbsT / 2) * 2
   const liveStats: MatchStats | null = useMemo(
     () => (liveBucket < 0 ? null : computeMatchStats(matchIndex, liveBucket)),
@@ -2350,7 +2370,13 @@ export function MatchViewer(props: {
           {/* Broadcast package: scorebug + TV graphics over either renderer */}
           {phase !== 'hero' && (
             <div className="bc-layer">
-              {phase === 'playing' && !ffClock && (
+              {phase === 'playing' && !ffClock && shootout && !replayActive && !ended && liveAbsT < gameDurationRef.current && (
+                <ShootoutBug takes={tries} take={shootout} now={liveAbsT} home={bctx.homeAbbr} away={bctx.awayAbbr}
+                  name={game.playerNames[shootout.end.shooter] ?? ''} number={game.playerNumbers?.[shootout.end.shooter]}
+                  goals={bctx.players[shootout.end.shooter]?.seasonGoals}
+                  skip={() => { shownDecision.current = tries.at(-1); handleSeek(1) }} />
+              )}
+              {phase === 'playing' && !ffClock && (!shootout || replayActive || ended || liveAbsT >= gameDurationRef.current) && (
                 <Scorebug ctx={bctx} view={shownView} pp={replayActive ? null : ppNow}
                   ppRemaining={ppNow ? ppLabel(ppNow, absNow) : null} replay={replayActive}
                   sog={liveStats ? { home: liveStats.home.shots, away: liveStats.away.shots } : null} />
@@ -2368,7 +2394,7 @@ export function MatchViewer(props: {
                   projector={projectorOf(rendererRef.current)} bounds={hostSize} />
               )}
               {/* Live story layer: the career on screen, the bench, the flow */}
-              {flowFree && (flowUp || flowPlan) && (
+              {!shootout && flowFree && (flowUp || flowPlan) && (
                 <FlowStrip ctx={bctx} momentum={flowMomentum} shots={flowShots} absT={liveAbsT}
                   flash={playbackMode === 'full' ? flowFlash : null} plan={flowPlan} />
               )}
