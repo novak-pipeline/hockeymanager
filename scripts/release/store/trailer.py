@@ -69,7 +69,7 @@ def spotlight(f, s, t, now, w, h):
         return f
     mask = cv2.GaussianBlur(mask, (0, 0), 9)[..., None]
     soft = cv2.resize(cv2.GaussianBlur(cv2.resize(f, (W // 4, STAGE // 4), interpolation=cv2.INTER_AREA), (0, 0), 2.2), (W, STAGE), interpolation=cv2.INTER_LINEAR)
-    back = f * (1 - most) + soft * (most * .34)
+    back = f * (1 - most) + soft * (most * .46)
     return np.clip(f * mask + back * (1 - mask), 0, 255).astype(np.uint8)
 
 
