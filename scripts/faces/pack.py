@@ -48,10 +48,19 @@ def faults(rgb, shirt):
 
 
 def look(path):
-    """One original: picture, mask layers and what is wrong with it."""
+    """One original: picture, mask layers and what is wrong with it. A shoulder read wrong is tried again with the line of the other one."""
+    im, layers, wrong = _look(path, False)
+    if "shoulder line" in wrong:
+        again = _look(path, True)
+        if not again[2]:
+            return again
+    return im, layers, wrong
+
+
+def _look(path, twin):
     im = Image.open(path).convert("RGB")
     rgb = np.asarray(im)
-    m, collar, shoulder = masks.shirt_mask(rgb)
+    m, collar, shoulder = masks.shirt_mask(rgb, twin)
     wrong = faults(rgb, m)
     if not 0.12 <= m.mean() <= 0.40:
         wrong.append(f"shirt {m.mean():.0%}")
@@ -60,8 +69,10 @@ def look(path):
     # from the neck out a shoulder only falls: where the mask climbs, it took hair or backdrop for cloth
     line, on = np.argmax(m, axis=0).astype(int), np.nonzero(collar.any(axis=0))[0]
     sides = [line[:on[0]][::-1], line[on[-1] + 1:]] if len(on) else []
-    if any((np.maximum.accumulate(side) - side).max(initial=0) > rgb.shape[0] * 0.022 for side in sides):
-        wrong.append("shoulder line")
+    climbs = [np.flatnonzero(np.maximum.accumulate(side) - side > rgb.shape[0] * 0.022) for side in sides]
+    if any(len(c) for c in climbs):
+        # (close to the neck it is hair on the cloth, or wall taken for it from there out: no other shoulder helps)
+        wrong.append("shoulder line" if all(c[0] > rgb.shape[1] * 0.1 for c in climbs if len(c)) else "shoulder line by the neck")
     return im, (m, collar, shoulder), wrong
 
 
