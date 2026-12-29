@@ -156,7 +156,7 @@ import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
-import { headStart, loadManFace, putFace, readFacesAhead, type FaceUniforms, type ManFace } from './manFace'
+import { facesOffCard, headStart, loadManFace, putFace, readFacesAhead, type FaceUniforms, type ManFace } from './manFace'
 import { BEARD_CUTS, cutHair, hairCloth, PLAIN_LINE, putLook, type HairUniforms } from './manHair'
 import { coachHair } from './wholeCoach'
 import { dressHair, hairOf, Heads } from './cup/heads'
@@ -5265,6 +5265,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.warmDark?.dispose()
     this.warmProps?.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat()) (m as THREE.Material).dispose() } })
     for (const drop of this.coachFaces.values()) drop()
+    facesOffCard()
     this.batch.dispose()
     this.hatRain.dispose()
     this.hitPhys?.dispose()

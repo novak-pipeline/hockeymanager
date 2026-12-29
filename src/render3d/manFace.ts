@@ -111,6 +111,11 @@ export function loadManFace(base: string): Promise<ManFace | null> {
   return p
 }
 
+/** A game closes: the kept faces stay read, but let go of the card they were on (a picture remembers every renderer that drew it, and would keep a closed game in memory). */
+export function facesOffCard(): void {
+  for (const p of loaded.values()) void p.then((face) => { face?.shape.dispose(); face?.picture.dispose() })
+}
+
 /** While a game opens: the heads of everybody dressed tonight are read and sent to the card, one a picture, so that nobody comes on without his own or costs the picture he comes on in. */
 export async function readFacesAhead(heads: Iterable<string>, send: (t: THREE.Texture) => void, still: () => boolean): Promise<void> {
   for (const coming of [...new Set(heads)].slice(0, FACES_KEPT).map(loadManFace)) {
