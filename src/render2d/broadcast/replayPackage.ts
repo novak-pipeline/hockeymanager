@@ -370,6 +370,8 @@ export function stoppageReplays(stream: GameStream): StoppageReplay[] {
   // The foul a penalty was given for: always, and before anything else at that whistle.
   for (const [ev, c] of penaltyCalls(stream)) {
     if (ev.type !== 'penalty' || !c.foul || c.foul.force < FOUL_REPLAY_FORCE) continue
+    // (scored on the delayed call: the goal is the show, and the foul would cut into the scorer's celebration)
+    if (tl.some((x) => x.ev.type === 'goal' && Math.abs(x.at - c.at) < 0.5)) continue
     const startAt = c.signAt + c.signS
     // (the live moment is held while it runs: it needs no time of the stoppage, only to come in well before the draw)
     if (startAt + 3 > c.dropAt || tl.some((x) => x.ev.type === 'fight' && x.at >= c.at - 0.5 && x.at <= c.dropAt)) continue

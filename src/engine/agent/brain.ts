@@ -254,9 +254,10 @@ export const HIGH_KEEP = { on: true, midFt: 30, minAdv: 38, openFt: 3, holdS: 4,
  * moving carrier (`minV`) who is within `ft` skates WITH him: his speed, `leadS` ahead, coming in at `closeV` ft/s at most to `wantFt`, on the net side
  * of him. After `playS` s without a play he makes one (`tryK` times as ready with the stick); still behind and losing him after `peelS` he lets him go
  * and gets back inside (`offS`). A carrier at speed has committed to a line (CARRY_TURN): a stick beside or in front of him wins the puck up to
- * `lineK` times as often. The 6 ft and the second are what looks right on film, not NHL measurements.
+ * `lineK` times as often. A man the carrier has gone past is on him from `beatenFt` and comes up beside him (`sideFt`, `aheadFt` of his hip) on the way
+ * to the net, not onto his back; the one goal side of him stays inside (sent out beside him too, 0.7 more tries a team came from the slot). The 6 ft and the second are what looks right on film, not NHL measurements.
  */
-export const STAY_ON = { on: true, sideFt: 0, aheadFt: 1.5, sideIn: 9, ft: 6.5, minV: 8, leadS: 0.6, closeV: 5, wantFt: 2.8, playS: 0.8, tryK: 5, peelS: 1.5, offS: 1.2, lineK: 2, lineV: 20 }
+export const STAY_ON = { on: true, sideFt: 3, aheadFt: 2, sideIn: 9, beatenFt: 12, netSide: 0.2, ft: 6.5, minV: 8, leadS: 0.6, closeV: 5, wantFt: 2.8, playS: 0.8, tryK: 5, peelS: 1.5, offS: 1.2, lineK: 2, lineV: 20 }
 /**
  * LATE_MAN (Max: men who get free in the slot). Half the open looks at even strength came to a man who was still outside the box a second
  * before, with a marker 15 ft off him or none while two or three of ours had nobody. A man of theirs coming in (`v` ft/s toward our net or
@@ -3459,7 +3460,10 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
     }
     if (STAY_ON.on && theyHaveIt && !pkZone) {
       const csp = speedOf(threat)
-      if (dP > STAY_ON.ft + 2 || !me.stay || me.stay.b !== presser || me.stay.c !== threat) me.stay = dP < STAY_ON.ft ? { b: presser, c: threat, t: w.t, off: me.stay && me.stay.b === presser && me.stay.c === threat ? me.stay.off : -1 } : null
+      // (`beatenFt`: a man he has gone past is on him from further off; the one goal side of him stays inside)
+      const beaten = STAY_ON.beatenFt > 0 && Math.hypot(presser.x - ownNetX, presser.y) > dNet + 1
+      const onFt = beaten ? STAY_ON.beatenFt : STAY_ON.ft
+      if (dP > onFt + 2 || !me.stay || me.stay.b !== presser || me.stay.c !== threat) me.stay = dP < onFt ? { b: presser, c: threat, t: w.t, off: me.stay && me.stay.b === presser && me.stay.c === threat ? me.stay.off : -1 } : null
       const st = me.stay
       if (st && csp > STAY_ON.minV) {
         const rx = presser.x - cx, ry = presser.y - cy
@@ -3475,10 +3479,11 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
           let tx = cx + threat.vx * STAY_ON.leadS + dx * want, ty = cy + threat.vy * STAY_ON.leadS + dy * want
           // (`sideFt`: not onto his back but up beside him, on the side the puck is, `aheadFt` ahead of his hip: from behind the carrier's
           // body lay between him and the puck)
-          if (STAY_ON.sideFt > 0 && dP < STAY_ON.sideIn && (rx * threat.vx + ry * threat.vy) / csp < STAY_ON.aheadFt) {
+          if (STAY_ON.sideFt > 0 && (STAY_ON.beatenFt > 0 ? beaten && dP < STAY_ON.beatenFt + 2 : dP < STAY_ON.sideIn) && (rx * threat.vx + ry * threat.vy) / csp < STAY_ON.aheadFt) {
             const hx = threat.vx / csp, hy = threat.vy / csp
             const off = -(puck.x - cx) * hy + (puck.y - cy) * hx, inner = -ux * hy + uy * hx
-            const sd = Math.abs(off) > 0.6 ? Math.sign(off) : Math.sign(inner || 1)
+            // (beaten, he cuts the way to the net first; straight at the net, the puck's side)
+            const sd = beaten && Math.abs(inner) > STAY_ON.netSide ? Math.sign(inner) : Math.abs(off) > 0.6 ? Math.sign(off) : Math.sign(inner || 1)
             tx = cx + threat.vx * STAY_ON.leadS + hx * STAY_ON.aheadFt - hy * sd * STAY_ON.sideFt
             ty = cy + threat.vy * STAY_ON.leadS + hy * STAY_ON.aheadFt + hx * sd * STAY_ON.sideFt
           }
