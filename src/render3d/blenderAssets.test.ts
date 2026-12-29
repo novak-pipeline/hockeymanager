@@ -53,6 +53,21 @@ describe('Blender athletes: skeleton contract', () => {
 })
 
 describe('Blender athletes: mesh', () => {
+  it('wears the whole crest: no face on the front of the sweater is pressed onto one column of its sheet', () => {
+    for (const t of [skater, goalie]) {
+      let front = 0
+      for (let i = 0; i < t.roles.length; i += 3) {
+        if (t.roles[i] !== 'jersey') continue
+        const x = [0, 1, 2].map((k) => t.position.getX(i + k)), z = [0, 1, 2].map((k) => t.position.getZ(i + k)), u = [0, 1, 2].map((k) => t.uvLocal[(i + k) * 2]!), v = t.uvLocal[i * 2 + 1]!
+        const wide = Math.max(...x) - Math.min(...x)
+        if (v < 0.45 || v > 0.9 || Math.min(...z) < 0.3 || Math.max(...x.map(Math.abs)) > 0.35 || wide < 0.2) continue
+        front++
+        expect(Math.max(...u) - Math.min(...u), `face ${i / 3}`).toBeGreaterThan(0.04)
+      }
+      expect(front).toBeGreaterThan(20)
+    }
+  })
+
   it('stands on the ice at hockey height, and is cheap', () => {
     for (const t of [skater, goalie]) {
       const box = new THREE.Box3().setFromBufferAttribute(t.position)

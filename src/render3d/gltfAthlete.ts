@@ -22,6 +22,7 @@
 
 import * as THREE from 'three'
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { ATLAS_REGIONS } from './textures'
 import { fitBoot, levelBoot } from './fitBoot'
 import { BONE_NAMES, type BoneName } from './athlete'
 import { LEG_FIT, cuffBoot, levelSocks } from './legFit'
@@ -213,6 +214,7 @@ export function templateFromGltf(gltf: GLTF, goalie: boolean): AthleteTemplate {
     dw.set(sw.subarray(s * 4, s * 4 + 4), i * 4)
     dr[i] = roles[s]!
   }
+  mendChestSeam(dp, du, dr)
 
   return {
     goalie,
@@ -228,6 +230,24 @@ export function templateFromGltf(gltf: GLTF, goalie: boolean): AthleteTemplate {
     ...(groups ? { groups } : {}),
     ...withStick(stickLength(dp, di, dw)),
   }
+}
+
+/**
+ * The sweater's sheet wraps round him and its two ends meet down the middle of the chest. On some rows the file has the faces left
+ * of that line pressed onto the sheet's last column (u = 1), so half the crest was one smeared line: they get their own place
+ * round the body back, from u = 0. Returns how many triangles it moved.
+ */
+export function mendChestSeam(pos: ArrayLike<number>, uv: Float32Array, roles: ArrayLike<string>): number {
+  let moved = 0
+  for (let i = 0; i + 2 < roles.length; i += 3) {
+    if (roles[i] !== 'jersey') continue
+    const k = [i, i + 1, i + 2]
+    if (!k.every((v) => uv[v * 2]! > 0.9999 && uv[v * 2 + 1]! >= ATLAS_REGIONS.torso[0])) continue
+    if (!(pos[i * 3]! + pos[i * 3 + 3]! + pos[i * 3 + 6]! > 0.01)) continue
+    for (const v of k) uv[v * 2] = Math.max(0, Math.atan2(pos[v * 3]!, pos[v * 3 + 2]!) / (2 * Math.PI))
+    moved++
+  }
+  return moved
 }
 
 const withStick = (len: number | undefined) => (len === undefined ? {} : { stickLen: len })

@@ -15,9 +15,9 @@ export const HELMET = {
   forwardFt: 0.5,
   upFt: 0.24,
   /** Half-lives (s): the head's offset, the view's turn and tilt. */
-  offsetHl: 0.07,
-  yawHl: 0.13,
-  pitchHl: 0.18,
+  offsetHl: 0.1,
+  yawHl: 0.2,
+  pitchHl: 0.26,
   /** How far the view may turn from the way he faces (rad) and tilt down / up (rad). */
   neck: 1.15,
   down: -0.62,
@@ -25,12 +25,12 @@ export const HELMET = {
   /** With the puck he looks this far up ice (ft). */
   aheadFt: 34,
   /** ...and tilts down this far (rad), so his own blade and the puck on it are in the picture. */
-  carryTilt: -0.26,
+  carryTilt: -0.4,
   /**
    * ...and further when the puck is in tight to his feet: it is never lower in the picture than this (rad under the
    * middle). With the puck the lens opens by `carryWiden` (deg), or his own stick sat right on the bottom edge.
    */
-  carryLow: 0.68,
+  carryLow: 0.44,
   carryWiden: 13,
   widenHl: 0.25,
 } as const

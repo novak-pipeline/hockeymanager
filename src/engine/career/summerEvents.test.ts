@@ -240,3 +240,29 @@ describe('reading the combine', () => {
     expect(g).toEqual({ players: 2, avgGain: 16.5, movedUpABand: 2, firstRealRead: 1 })
   })
 })
+
+describe('one public list', () => {
+  it('the war room and the draft board give a boy the same public rank, whoever joins the class on June 1', () => {
+    const { career, c } = toSummer(7301)
+    for (let i = 0; i < 6 && !(c.offseason?.stage === 'awards' && c.offseason.summerBeat === 2); i++) career.step()
+    expect(c.offseason.summerBeat).toBe(2)
+    const cls = c.data.league.draftClasses.find((d: any) => d.year === c.year + 1)
+    // a good boy whose club lets him go that day: until then he is not in the class
+    const boy = cls.prospects[5].playerId as string
+    cls.prospects.splice(5, 1)
+    cls.prospects.forEach((x: any, i: number) => { x.rank = i + 1 })
+    c.getDraftRankings()
+    expect(c.draftRankCache).not.toBeNull()
+    const rights = c.resolveRightsDeadlines.bind(c)
+    c.resolveRightsDeadlines = (...a: any[]) => { rights(...a); if (a[1] !== 'june') return; c.addToOpenDraftClass(c.data.players.get(boy)); expect(c.draftRankCache).toBeNull() }
+    career.step()
+    expect(cls.prospects.some((x: any) => x.playerId === boy)).toBe(true)
+    const room = c.preDraftScene.board as Array<{ playerId: string; consensusRank: number }>
+    expect(room.length).toBeGreaterThan(3)
+    const list = (): Map<string, number> => new Map(cls.prospects.map((x: any) => [x.playerId, x.rank]))
+    for (const k of room) expect(list().get(k.playerId)).toBe(k.consensusRank)
+    career.step()
+    expect(career.draftPending()).toBe(true)
+    for (const k of room) expect(list().get(k.playerId)).toBe(k.consensusRank)
+  })
+})

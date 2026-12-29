@@ -70,9 +70,10 @@ const RULES: Rule[] = [
   ],
 ]
 
-/** The engine's English Continue label, in the active language. */
-export function localizeContinueLabel(label: string | null | undefined): string {
+/** The engine's English Continue label, in the active language. `screen` is the one that is open: the way to the draft is no help in the draft room. */
+export function localizeContinueLabel(label: string | null | undefined, screen?: string): string {
   if (!label) return t('continue.plain')
+  if (screen === 'draft' && label === 'Go to the entry draft') return t('continue.inDraft')
   if (getLanguage() === 'en') return label
   for (const [re, key, vars] of RULES) {
     const m = re.exec(label)

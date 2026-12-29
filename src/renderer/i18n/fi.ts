@@ -546,6 +546,7 @@ export const fi: PartialMessages = {
   'continue.nextPlayoffGames': 'Jatka — seuraavat pudotuspelit',
   'continue.newJob': 'Ota uusi pesti jatkaaksesi',
   'continue.goDraft': 'Siirry varaustilaisuuteen',
+  'continue.inDraft': 'Vie varaustilaisuus loppuun',
   'continue.devCamp': 'Jatka — kehitysleiri, päivä {day}',
   'continue.lottery': 'Jatka varausarvontaan',
   'continue.combine': 'Jatka testileirille',

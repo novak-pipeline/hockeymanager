@@ -546,6 +546,7 @@ export const ru: PartialMessages = {
   'continue.nextPlayoffGames': 'Далее — следующие матчи плей-офф',
   'continue.newJob': 'Найдите новую работу',
   'continue.goDraft': 'На драфт',
+  'continue.inDraft': 'Сначала завершите драфт',
   'continue.devCamp': 'Далее — лагерь развития, день {day}',
   'continue.lottery': 'Далее — лотерея драфта',
   'continue.combine': 'Далее — комбайн',

@@ -134,11 +134,11 @@ function bestAvailableCols(showDraftButton: boolean, over: boolean) {
     { key: 'spread', label: 'Scouts', value: (p) => (p.scoutSpread && p.scoutSpread.length >= 2 ? Math.max(...p.scoutSpread) - Math.min(...p.scoutSpread) : null), title: 'Where each of our scouts has him: a wide spread means the room is split' },
     { key: 'name', label: 'Name', value: (p) => p.name },
     { key: 'position', label: 'Pos', value: (p) => p.position },
-    { key: 'shoots', label: 'S', value: (p) => p.shoots ?? null, title: 'Shoots/catches' },
-    { key: 'age', label: 'Age', value: (p) => p.age, initialDir: 'asc' },
-    { key: 'league', label: 'League', value: (p) => p.leagueAbbr ?? null },
-    { key: 'heightCm', label: 'Ht', value: (p) => p.heightCm ?? null, title: 'Height' },
-    { key: 'weightKg', label: 'Wt', value: (p) => p.weightKg ?? null, title: 'Weight (lb)' },
+    { key: 'shoots', label: 'S', className: 'db-wide', value: (p) => p.shoots ?? null, title: 'Shoots/catches' },
+    { key: 'age', label: 'Age', className: 'db-wide', value: (p) => p.age, initialDir: 'asc' },
+    { key: 'league', label: 'League', className: 'db-wide', value: (p) => p.leagueAbbr ?? null },
+    { key: 'heightCm', label: 'Ht', className: 'db-wide', value: (p) => p.heightCm ?? null, title: 'Height' },
+    { key: 'weightKg', label: 'Wt', className: 'db-wide', value: (p) => p.weightKg ?? null, title: 'Weight (lb)' },
     { key: 'seasonPts', label: 'Season', value: (p) => p.seasonPts ?? null, align: 'right', title: 'Season scoring (GP · G–A–PTS)' },
     { key: 'overall', label: 'OVR', value: (p) => p.overall, align: 'right' },
     { key: 'potentialStars', label: 'Potential', value: (p) => p.potentialStars },
@@ -217,7 +217,7 @@ function BestAvailable(props: {
                     : <span className="muted">—</span>}
                 </td>
                 <td><SpreadDots ranks={p.scoutSpread ?? []} ours={p.scoutRank ?? null} /></td>
-                <td>
+                <td className="db-name">
                   <PlayerLink playerId={p.playerId} name={p.name} />
                   <SourceChip source={p.listSource} name={p.listSourceName} />
                   <PlanInterviewChip interview={p.interview} />
@@ -232,14 +232,19 @@ function BestAvailable(props: {
                     </span>
                   )}
                   {p.club && <div className="muted" style={{ fontSize: 10 }}>{p.club}</div>}
-                  {p.scoutNote && !props.over && <div className="muted" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 380, whiteSpace: 'normal' }} title={p.scoutNote}>{p.scoutNote}</div>}
+                  {/* On a narrow window the five columns to the right are folded into this line. */}
+                  <div className="db-under muted">
+                    {[p.leagueAbbr, `${p.age} years old`, p.shoots && `${p.position === 'G' ? 'catches' : 'shoots'} ${p.shoots}`, p.heightCm && cm(p.heightCm), p.weightKg && `${lb(p.weightKg)}\u00a0lb`].filter(Boolean).join(' · ')}
+                    <CollegeChip cls={p.collegeClass} />
+                  </div>
+                  {p.scoutNote && !props.over && <div className="muted db-note" style={{ fontSize: 10, lineHeight: 1.3, maxWidth: 380, whiteSpace: 'normal' }} title={p.scoutNote}>{p.scoutNote}</div>}
                 </td>
                 <td style={{ color: 'var(--muted)' }}>{p.position}</td>
-                <td style={{ color: 'var(--muted)' }}>{p.shoots ?? '—'}</td>
-                <td style={{ color: 'var(--muted)' }}>{p.age}</td>
-                <td className="small" style={{ color: 'var(--muted)' }}>{p.leagueAbbr ?? '—'}<CollegeChip cls={p.collegeClass} /></td>
-                <td className="small" style={{ color: 'var(--muted)' }}>{cm(p.heightCm)}</td>
-                <td className="small" style={{ color: 'var(--muted)' }}>{lb(p.weightKg)}</td>
+                <td className="db-wide" style={{ color: 'var(--muted)' }}>{p.shoots ?? '—'}</td>
+                <td className="db-wide" style={{ color: 'var(--muted)' }}>{p.age}</td>
+                <td className="small db-wide" style={{ color: 'var(--muted)' }}>{p.leagueAbbr ?? '—'}<CollegeChip cls={p.collegeClass} /></td>
+                <td className="small db-wide" style={{ color: 'var(--muted)' }}>{cm(p.heightCm)}</td>
+                <td className="small db-wide" style={{ color: 'var(--muted)' }}>{lb(p.weightKg)}</td>
                 <td className="num small" style={{ color: 'var(--muted)' }}
                   title={p.seasonIsHistory ? 'Last season' : 'This season'}>
                   {p.seasonGp
@@ -455,8 +460,9 @@ function getOrdinalSuffixD(n: number): string {
 
 // ─── combine tab ──────────────────────────────────────────────────────────────
 
+/** A combine test: the score is out of ten. */
 function StatBar(props: { value: number; color?: string }): JSX.Element {
-  const pct = Math.min(100, Math.max(0, props.value))
+  const pct = Math.min(100, Math.max(0, props.value * 10))
   return (
     <div
       style={{
@@ -854,7 +860,7 @@ export function DraftScreen(): JSX.Element {
   }
 
   return (
-    <section>
+    <section className="draft-room">
       <ScreenHeader title={data ? t('screen.draftYear', { year: data.year }) : t('screen.draft')} help="draft">
         {data && data.userIsOnClock && (
           <span className="chip chip-warn">You are on the clock</span>

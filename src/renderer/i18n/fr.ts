@@ -545,6 +545,7 @@ export const fr: PartialMessages = {
   'continue.nextPlayoffGames': 'Continuer — prochains matchs',
   'continue.newJob': 'Trouvez un poste pour continuer',
   'continue.goDraft': 'Aller au repêchage',
+  'continue.inDraft': 'Repêchage à terminer',
   'continue.devCamp': 'Continuer — camp de dév., jour {day}',
   'continue.lottery': 'Jusqu’à la loterie',
   'continue.combine': 'Jusqu’à la combine',
