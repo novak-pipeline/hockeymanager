@@ -63,14 +63,41 @@ def contour(rgb: np.ndarray) -> np.ndarray:
     return np.rint(ndimage.uniform_filter1d(top.astype(np.float32), size=max(3, w // 90), mode='nearest')).astype(int)
 
 
-def shirt_mask(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def twin_shoulders(top: np.ndarray, h: int) -> np.ndarray:
+    """One shoulder read wrong (a bluish wall taken for cloth, a sleeve in deep shadow missed): it is given the line of the other, from beside the neck outward."""
+    w, half = len(top), len(top) // 2
+    sides = [top[:half][::-1].astype(float), top[w - half:].astype(float)]  # from the middle out
+    peak = [int(w * 0.1) + int(np.argmin(s[int(w * 0.1):int(w * 0.25)])) for s in sides]
+    lines = [s[p:] for s, p in zip(sides, peak)]
+    # a shoulder only falls, and never off a cliff
+    wrong = [(np.maximum.accumulate(s) - s).max() + np.maximum(0, s[8:] - s[:-8] - h * 0.03).max() for s in lines]
+    bad = int(wrong[1] > wrong[0])
+    mine, other = lines[bad], lines[1 - bad]
+    # (no model when it is ragged itself: then the wall reads as cloth on both sides)
+    if np.abs(other - ndimage.uniform_filter1d(other, size=max(5, w // 12), mode='nearest'))[w // 24:-(w // 24)].max() > h * 0.008:
+        return top
+    n = min(len(mine), len(other))
+    near = max(4, int(w * 0.04))
+    line = other[:n] + np.clip(np.median(mine[:near] - other[:near]), -h * 0.03, h * 0.03)
+    line = np.concatenate([line, line[-1] + np.arange(1, len(mine) - n + 1) * max(0.0, (line[-1] - line[-near]) / near)])
+    side = sides[bad]
+    side[peak[bad]:] = np.where(np.abs(mine - line) < h * 0.012, mine, line)
+    out = top.copy()
+    if bad:
+        out[w - half:] = np.rint(side)
+    else:
+        out[:half] = np.rint(side)[::-1]
+    return np.minimum(out, h)
+
+
+def shirt_mask(rgb: np.ndarray, twin: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Shirt, collar band and shoulder band (boolean H x W) for a uint8 portrait.
 
     Below the shirt's top edge everything is shirt (folds and deep shadows go nearly black and would fool a colour
     test). Where skin sits right above that edge it is the neckline: the collar band. Elsewhere it is the shoulder line.
     """
     h, w = rgb.shape[:2]
-    top = contour(rgb)
+    top = twin_shoulders(contour(rgb), h) if twin else contour(rgb)
     rows = np.arange(h)[:, None]
     m = rows >= top[None, :]
     a = rgb.astype(np.int32)
