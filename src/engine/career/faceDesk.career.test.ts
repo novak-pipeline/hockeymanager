@@ -1,11 +1,15 @@
 /** Portraits in a career: everyone made up gets his own, it is saved with him, old saves catch up, retired men free theirs, and real men are left alone. */
 import { describe, expect, it } from 'vitest'
+import { generateFictionalWorld } from '@data/fictionalWorld'
 import { generateLeague } from '@data/generate'
-import { FACE_STAGES, faceBase, isPoolFace, type PoolFace } from '@domain/facePool'
+import { FACE_STAGES, faceBase, headKey, isPoolFace, type PoolFace } from '@domain/facePool'
 import type { Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import type { LegendRecord } from '@engine/story/records'
+import type { TeamStaff } from '@engine/league/staff'
+import type { CardDesk } from './cardDesk'
 import { Career } from './career'
+import { isInventedPast } from './faceDesk'
 
 const pool = (n: number): PoolFace[] => Array.from({ length: n }, (_, i) => ({ id: `dhm-${String(i + 1).padStart(4, '0')}`, tone: i % 8, stages: [...FACE_STAGES] }))
 const start = (seed = 11): Career => {
@@ -32,6 +36,30 @@ describe('portraits in a career', () => {
     const again = start()
     again.handOutFaces(pool(8 * 1200))
     expect(facesOf(again)).toEqual(facesOf(c))
+  })
+
+  it('puts a whole old world on a small pack fast, right and the same in pieces as at once', () => {
+    const small = pool(350), world = (): Career => { const data = generateFictionalWorld({ seed: 5 }); return new Career(data, 5, data.league.teams[0]!) }
+    const [whole, pieces] = [world(), world()]
+    const t = performance.now()
+    expect(whole.handOutFaces(small)).toBe(false)
+    // (a third of a second; it was half a minute, so this fails only when somebody goes back to counting man by man)
+    expect(performance.now() - t).toBeLessThan(6000)
+    const men = [...whole.data.players.values()]
+    expect(men.length).toBeGreaterThan(9000)
+    // thirty men and more to a face: still nobody without one, no two under one name, and each of his own tone
+    expect(new Set(men.map((p) => p.faceId)).size).toBe(men.length)
+    const off = men.filter((p) => p.skinTone !== (Number(faceBase(p.faceId!).slice(4)) - 1) % 8)
+    expect(off).toEqual([])
+    // the GM's own club is in the first piece
+    while (!facesOf(pieces).length) expect(pieces.handOutFaces(small, 0)).toBe(true)
+    for (const id of pieces.data.teams.get(pieces.data.league.teams[0]!)!.roster) expect(isPoolFace(pieces.data.players.get(id)!.faceId)).toBe(true)
+    expect(facesOf(pieces).length).toBeLessThan(2000)
+    let rounds = 1
+    while (pieces.handOutFaces(small, 0)) rounds++
+    expect(rounds).toBeGreaterThan(50)
+    expect(facesOf(pieces)).toEqual(facesOf(whole))
+    expect(pieces.handOutFaces(small, 0)).toBe(false)
   })
 
   it('does not change how the career plays', () => {
@@ -104,6 +132,65 @@ describe('portraits in a career', () => {
     expect(faceBase(man.faceId!)).not.toBe(faceBase(twin.faceId!))
   })
 
+  it('gives men faces of their country, tone and picture together, and swaps an old one only when it is plainly wrong', () => {
+    const lands = ['Canada', 'United States', 'Sweden', 'Russia', 'Czechia'], cast: PoolFace[] = pool(8 * 250).map((f, i) => ({ ...f, from: f.tone > 3 ? ['Canada'] : [lands[Math.floor(i / 8) % 5]!] }))
+    const c = start(), men = [...c.data.players.values()]
+    men.forEach((p, i) => { p.nationality = ['Canada', 'Russia', 'Sweden'][i % 3]! })
+    // two Russians from a save of before: one with a face plainly not his, one with a neighbour's
+    const [far, near] = [men[1]!, men[4]!], black = cast.find((f) => f.tone === 6)!, czech = cast.find((f) => f.from![0] === 'Czechia' && f.tone === 1)!
+    far.faceId = black.id; far.skinTone = 6
+    near.faceId = czech.id; near.skinTone = 1
+    c.handOutFaces(cast)
+    const of = new Map(cast.map((f) => [f.id, f])), worn = (p: Player): PoolFace => of.get(faceBase(p.faceId!))!
+    expect(near.faceId).toBe(czech.id)
+    expect(faceBase(far.faceId!)).not.toBe(black.id)
+    for (const p of men) if (p !== near) expect(p.skinTone, p.name).toBe(worn(p).tone)
+    const russians = men.filter((p, i) => i % 3 === 1 && p !== near)
+    expect(russians.every((p) => worn(p).tone < 4)).toBe(true)
+    expect(russians.filter((p) => worn(p).from![0] === 'Russia').length / russians.length).toBeGreaterThan(0.8)
+    const was = facesOf(c)
+    c.handOutFaces(cast)
+    expect(facesOf(c)).toEqual(was)
+  })
+
+  it('gives every made-up great from before the career a face of his own for good, on his card and in the Hall, and an old save catches up', () => {
+    type Inner = { cardDesk(): CardDesk; pastFaces: Record<string, string> }
+    const of = (c: Career): Record<string, string> => (c as unknown as Inner).pastFaces
+    const c = start(), old = structuredClone(c.exportSnapshot('old', new Date(0).toISOString()))
+    const p = pool(8 * 1200).map((f) => ({ ...f, from: ['Canada', 'United States', 'Sweden', 'Finland', 'Russia', 'Czechia'] }))
+    c.handOutFaces(p)
+    const h = c.getHistory(), faces = of(c)
+    for (const l of h.legends) expect(isPoolFace(l.faceId), l.name).toBe(true)
+    for (const m of h.hall!.members) expect(m.faceId, m.name).toBe(faces[m.name.toLowerCase()])
+    // (the goalies are in the wins column)
+    for (const e of [...h.career.points, ...h.singleSeason.points, ...h.singleSeason.wins]) expect(faces[e.playerName.toLowerCase()], e.playerName).toBeDefined()
+    const all = [...Object.values(faces), ...facesOf(c).map(([, f]) => f)].map(faceBase)
+    expect(new Set(all).size).toBe(all.length)
+    const cards = (c as unknown as Inner).cardDesk().world.legends()
+    expect(cards.length).toBeGreaterThan(5)
+    for (const l of cards) expect(l.facts.faceId, l.facts.name).toBe(faces[l.facts.name.toLowerCase()])
+    // for good: a save, a load and another round change nothing
+    const back = Career.fromSnapshot(structuredClone(c.exportSnapshot('s', new Date(0).toISOString())))
+    back.handOutFaces(p)
+    expect(of(back)).toEqual(faces)
+    const caught = Career.fromSnapshot(old)
+    expect(caught.getHistory().legends.some((l) => l.faceId)).toBe(false)
+    caught.handOutFaces(p)
+    expect(Object.keys(of(caught)).sort()).toEqual(Object.keys(faces).sort())
+  })
+
+  it('never invents a face for a great of an imported book', () => {
+    const data = generateLeague({ seed: 11 }), club = data.teams.get(data.league.teams[0]!)!.name
+    data.importedHistory = { clubRecords: [{ club, type: 'Most career points', year: 1988, value: 1400, player: 'Testman Oldbook' }], competitionHistory: [], hallOfFame: [{ name: 'Testman Oldbook', year: 1992, category: 'player' }] } as unknown as NonNullable<typeof data.importedHistory>
+    const c = new Career(data, 11, data.league.teams[0]!)
+    c.handOutFaces(pool(8 * 1200))
+    const h = c.getHistory()
+    expect(h.hall!.members.map((m) => m.name)).toEqual(['Testman Oldbook'])
+    expect([...h.legends, ...h.hall!.members].filter((x) => x.faceId)).toEqual([])
+    expect((c as unknown as { pastFaces: object }).pastFaces).toEqual({})
+    expect(isInventedPast('hist-legend-Testman Oldbook')).toBe(false)
+  })
+
   it('has a face for everyone even from a pool of eight', () => {
     const c = start()
     c.handOutFaces(pool(8))
@@ -158,4 +245,31 @@ it('a watched game says which men have a photo of their own, and never gives suc
   for (const id of photo) expect(g.playerPhotos![id]).toBe(`mod_${id}`)
   expect(drawn.filter((id) => g.playerPhotos![id])).toEqual([])
   expect(g.playerLooks).toBeUndefined() // (the app fills it in from the mod's file; a save never has it)
+})
+
+it('a watched game says who stands behind the benches: a former player as himself at the age he is now, a real man with his photo and no made-up head', () => {
+  const c = start(), [a, b] = c.data.league.teams as unknown as string[]
+  c.handOutFaces(pool(8 * 1200))
+  const books = (c as unknown as { teamStaffMap: Map<string, TeamStaff> }).teamStaffMap, home = books.get(a!)!, away = books.get(b!)!
+  const old = [...c.data.players.values()].find((p) => p.age === 34 && isPoolFace(p.faceId))!
+  c.data.teams.get(a as never)!.roster = c.data.teams.get(a as never)!.roster.filter((id) => id !== old.id)
+  old.age = 47
+  home.headCoach = { ...home.headCoach, name: old.name, formerPlayerId: old.id as string, faceId: old.faceId! }
+  away.headCoach = { ...away.headCoach, faceId: `Some_Man_${c.year - 58}`, born: undefined as never }
+  away.assistantCoaches[0] = { ...away.assistantCoaches[0]!, unlisted: true }
+  const g = c.devExhibition(a!, b!, 3, 'classic'), [boss, second] = g.coaches!.home!, [guest, nobody] = g.coaches!.away!
+  expect(boss).toEqual({ id: old.id, name: old.name, age: 47 })
+  expect(g.playerHeads![old.id as string]).toBe(headKey(old.faceId!, 47))
+  expect(g.playerSkinTones![old.id as string]).toBe(old.skinTone)
+  // (hired before the career began: his own portrait all the same)
+  const m = home.assistantCoaches[0]!
+  expect(second).toEqual({ id: `staff:${m.id}`, name: m.name, age: c.year - m.born! })
+  expect(g.playerHeads![`staff:${m.id}`]).toBe(headKey(m.faceId!, c.year - m.born!))
+  expect(guest).toMatchObject({ age: 58, picturedAt: 58 })
+  expect(g.playerPhotos![guest!.id]).toBe(`Some_Man_${c.year - 58}`)
+  expect(g.playerHeads![guest!.id]).toBeUndefined()
+  expect(nobody).toBeNull()
+  // nobody behind a bench is listed among the players
+  for (const one of [boss, second, guest]) expect(g.playerNames[one!.id]).toBeUndefined()
+  expect(c.devExhibition(a!, b!, 3, 'classic').coaches).toEqual(g.coaches)
 })

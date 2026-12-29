@@ -3,7 +3,7 @@
  * The parts and their seconds are the picture's own (render2d/broadcast/pregameScript, render3d/cup), so
  * the lights go out with the lamps and the building falls silent when the anthem starts.
  */
-import { SHOW_SECS, callAt, type PartTime } from '../../render2d/broadcast/pregameScript'
+import { SHOW_SECS, callAt, numberTimes, type PartTime } from '../../render2d/broadcast/pregameScript'
 import type { Mood } from './crowdModel'
 import type { SfxBus, SfxKey } from './sfxPlan'
 
@@ -57,6 +57,14 @@ export function planShowSound(order: readonly PartTime[], seed: number): ShowSou
       add(p.from + 0.9, 'reveal', 0.8, 0, 0.6, 'crowd')
       if (secs > 10) add(p.from + secs * 0.6, 'crowd_cheer', 0.8, 0, 0, 'crowd')
     }
+    if (p.name === 'number') {
+      const T = numberTimes(secs), sticks = (a: number, b: number): void => { for (let t = a; t < b; t += 0.13 + 0.16 * r()) add(p.from + t, 'stick_pass', 0.22 + 0.16 * r(), (r() < 0.5 ? -1 : 1) * (0.25 + 0.05 * r()), r() * 0.9 - 0.45) }
+      if (T.stop > 0) { add(p.from + T.stop * 0.35, 'crowd_cheer', 0.7, 0, 0, 'crowd'); add(p.from + T.stop, 'crowd_roar', 0.85, 0, 0, 'crowd'); sticks(T.stop - 2, T.stop + 1.4) }
+      add(p.from + T.board + 0.5, 'crowd_clap', 0.8, 0, 0, 'crowd')
+      add(p.from + T.rise + 0.4, 'reveal', 0.7, 0, 0.6, 'crowd')
+      add(p.from + T.rise + 0.6, 'crowd_roar', 0.8, 0, 0, 'crowd')
+      sticks(T.rise + 0.8, T.home - 0.3)
+    }
     if (p.name === 'ceremony') {
       const [intros, anthem] = SHOW_SECS.full.ceremony!
       for (let i = 0; i < STARTERS; i++) add(p.from + callAt(i, STARTERS, intros) + 0.35, i === STARTERS - 1 ? 'crowd_roar' : 'crowd_cheer', i === STARTERS - 1 ? 0.7 : 0.55 + 0.06 * i, 0, 0, 'crowd')
@@ -77,6 +85,7 @@ export function planShowSound(order: readonly PartTime[], seed: number): ShowSou
         case 'warmup': return {}
         case 'lights': return { up: 0.55 * smooth(0.2, 1.2, t) * (1 - 0.45 * smooth(2.5, 5, t)), lift: 0.6 * smooth(0, 1.5, t), clap: secs > 6 ? 0.7 * hump(t, secs * 0.5, secs, 1, 0.8) : 0 }
         case 'banner': return { up: 0.45 + 0.4 * hump(t, 0.6, secs, 2, 3), lift: 0.4 }
+        case 'number': { const T = numberTimes(secs); return { up: 0.3 + 0.35 * hump(t, Math.max(0, T.stop - 2), T.board + 0.5, 1.5, 1) + 0.35 * hump(t, T.rise, secs, 1.5, 2), clap: 0.6 * hump(t, T.board, secs, 1, 2), lift: 0.3 } }
         case 'ceremony': {
           const [intros, anthem] = SHOW_SECS.full.ceremony!
           return {

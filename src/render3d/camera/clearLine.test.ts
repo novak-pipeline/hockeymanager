@@ -220,7 +220,7 @@ describe('a clear line to the man the shot is about', () => {
     const v = planNetView(tape, 100, 1, 1.6, 1.6)
     expect(v.finishS).toBe(1.6)
     const cost = (z: number): number => inTheWay({ x: REPLAY_CAM.behindNet.x, z }, { x: 60, z: 0 }, [goalie], 2.5)
-    expect(cost(v.netZ[0])).toBeLessThan(cost(0))
+    expect(cost(v.netZ)).toBeLessThan(cost(0))
   })
 })
 
@@ -260,7 +260,7 @@ describe('a pass across the slot, seen from behind the net', () => {
     const puck = (t: number): { x: number; z: number } =>
       t < 99.1 ? { x: net * 68, z: 24 } : t < 99.7 ? { x: net * 68, z: 24 - ((t - 99.1) / 0.6) * 44 } : { x: net * (68 + Math.min(1, (t - 99.7) / 0.3) * 21), z: -20 * (1 - Math.min(1, (t - 99.7) / 0.3)) }
     const plan = planNetView((t) => ({ puck: puck(t), men: [] }), 100, net, 1.6, 0.9)
-    const cam = new ReplayCamera(100, net, { mode: 'behindNet', ...plan })
+    const cam = new ReplayCamera(100, net, { mode: 'behindNet', ...plan, tape: (t) => ({ puck: puck(t) }), from: 100 - plan.finishS, to: 100 })
     let seen = 0
     let n = 0
     for (let t = 100 - plan.finishS; t < 100; t += 0.6 / 60) {
@@ -284,8 +284,8 @@ describe('the view from behind the net', () => {
       const d = Math.hypot(89 - 58, z)
       const goalie = { x: 89 - (5 * 31) / d, z: (5 * z) / d }
       const plan = planNetView(() => ({ puck, men: [goalie] }), 100, 1, 1.6, 0.9)
-      const cam = { x: REPLAY_CAM.behindNet.x, z: plan.netZ[0] }
-      expect(backInFront(cam, puck, [goalie]), `puck at ${z}, stand ${plan.netZ[0]}`).toBeLessThan(0.45)
+      const cam = { x: REPLAY_CAM.behindNet.x, z: plan.netZ }
+      expect(backInFront(cam, puck, [goalie]), `puck at ${z}, stand ${plan.netZ}`).toBeLessThan(0.45)
     }
   })
 })
@@ -361,7 +361,7 @@ describe('a save again', () => {
       expect(save, `${net} ${z0} ${men.length}`).toBeDefined()
       expect((save!.keeper.x - save!.stand.x) * net).toBeGreaterThan(5)
       expect(inTheWay(save!.stand, save!.keeper, f(100).men, 3)).toBeLessThan(0.5)
-      const cam = new ReplayCamera(100, net, { mode: 'save', save: save! })
+      const cam = new ReplayCamera(100, net, { mode: 'save', save: save!, tape: f, from: 98, to: 101 })
       for (let t = 98; t < 101; t += 1 / 30) {
         const s = f(t)
         const p = cam.step(1 / 30, t, 16 / 9, { ...s.puck, y: 0.1 })

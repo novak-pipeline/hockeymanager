@@ -76,6 +76,7 @@ DB_SALARY_CAP = 104_000_000
 C_FIRST, C_SECOND, C_DOB, C_NATION = 1, 2, 3, 4
 C_JOB = 9           # "Job For Club" — "Player" for players
 C_CLUB = 12         # "Club Playing" — current club (routes AHL/loan players correctly)
+C_LEAGUE = 13       # "League Playing" — tells an NHL club from a junior club that shares its nickname
 C_CA, C_PA = 39, 40
 C_GOALIE, C_LD, C_RD, C_LW, C_C, C_RW = 44, 45, 46, 47, 48, 49
 C_HAND = 53
@@ -233,6 +234,26 @@ def match_ahl_club(club):
         if all(word.lower() in club_lower for word in keyword.split()):
             return keyword
     return None
+
+PRO_LEAGUES = ("", "[None]", "National Hockey League", "American Hockey League")
+
+
+def route_club(club, league, club_league_map):
+    """Where a man at this club belongs: (nhl nickname, ahl keyword, competition club), at most one of them set.
+
+    The NHL and AHL matches look for a nickname inside the club name, and many junior, college and European
+    clubs share one, so a club of our own leagues is recognised by its full name first, and the nickname only
+    counts for a man whose league is the NHL or the AHL (or not given).
+    """
+    info = club_league_map.get(str(club or "").strip().lower())
+    if info is not None:
+        return None, None, info
+    if str(league or "").strip() not in PRO_LEAGUES:
+        return None, None, None
+    # AHL first: many AHL club names contain an NHL nickname ("Providence Bruins").
+    ahl_kw = match_ahl_club(club)
+    return (None, ahl_kw, None) if ahl_kw else (match_nhl_club(club), None, None)
+
 
 def map_role(role_str, pos):
     """Map an EHM role string (e.g. 'Centre: Playmaker') to our PlayerRole."""
@@ -559,6 +580,59 @@ def build_attributes(row, pos):
         })
     return a
 
+def our_name(club):
+    """A club's name as the game spells it (city + nickname carries no accent), so name matches find it."""
+    s = str(club or "").strip()
+    return "Montreal Canadiens" if s == "Montréal Canadiens" else s
+
+
+def staff_home(club, divisions, club_league_map):
+    """Where a staff man works: ("nhl", nickname), ("farm", NHL abbreviation), ("club", competition club) or None.
+
+    Goes by the club's own division, never by a nickname inside its name: junior, college and British clubs share
+    the nicknames, and their scouts and owners once sat on NHL lists.
+    """
+    key = str(club or "").strip().lower()
+    info = club_league_map.get(key)
+    if info is not None:
+        return ("club", info)
+    div = divisions.get(key)
+    if div == "National Hockey League":
+        nick = match_nhl_club(club)
+        return ("nhl", nick) if nick else None
+    if div == "American Hockey League":
+        # Carolina's farm is a hand-added affiliate (mod-db-2026-nonplayer.mjs), so it has no keyword.
+        kw = match_ahl_club(club)
+        abbr = AHL_CLUBS[kw][0] if kw else "CAR" if key == "chicago wolves" else None
+        return ("farm", abbr) if abbr else None
+    return None
+
+
+def staff_from_row(r):
+    """(staff entry in the mod's shape, face key) of a non-player row, or None for a job the game has no chair for."""
+    role = map_staff_role(r[C_JOB])
+    first, last = str(r[C_FIRST] or "").strip(), str(r[C_SECOND] or "").strip()
+    if role is None or not (first or last):
+        return None
+    parts = str(r[C_DOB] or "").split(".")
+    face = norm(f"{first}_{last}_{'_'.join(parts)}") if len(parts) == 3 else None
+    # Staff use the NON-PLAYER ability column (player CA is blank).
+    np_ca = to_int(r[C_NP_CA], 0)
+    out = {"name": f"{first} {last}".strip(), "role": role,
+           "rating": clamp(round(np_ca / 2), 1, 99) if np_ca > 0 else 40}
+    # Judgment from the EHM judging-ability / judging-potential (1-20).
+    jraw = max(to_int(r[C_JUDGEMENT], 0), to_int(r[C_JUDGING_POT], 0))
+    if jraw > 0:
+        out["judgment"] = clamp(round(jraw / 20.0 * 100), 0, 100)
+    specialty = staff_specialty(r, role)
+    if specialty is not None:
+        out["specialty"] = specialty
+    attrs = staff_attrs(r)
+    if attrs:
+        out["attributes"] = attrs
+    return out, face
+
+
 def map_staff_role(job_str):
     """Map an EHM job string to our StaffMember role union, or return None to skip.
 
@@ -645,6 +719,8 @@ def _sibling(input_xlsx, name, env):
 
 def load_draft_history(path, keep_keys):
     """draft_history.xlsx -> key -> {year, round, overall, club}. Keyed name+DOB.
+    The sheet also holds the junior leagues' own drafts: only the NHL's counts, or a 17-year-old who was a
+    ninth-round pick of his junior club reads as drafted.
     Cols: Draft1 Year2 Round3 Overall4 Club5 First6 Second7 DOB8."""
     import openpyxl
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
@@ -653,6 +729,8 @@ def load_draft_history(path, keep_keys):
     next(it)
     out = {}
     for r in it:
+        if str(r[1] or "").strip() != "NHL Entry Draft":
+            continue
         first = str(r[6] or "").strip(); last = str(r[7] or "").strip()
         parts = str(r[8] or "").split(".")
         if len(parts) != 3:
@@ -664,7 +742,7 @@ def load_draft_history(path, keep_keys):
             "draftYear": to_int(r[2], 0),
             "draftRound": to_int(r[3], 0),
             "draftOverall": to_int(r[4], 0),
-            "draftClub": str(r[5] or "").strip(),
+            "draftClub": our_name(r[5]),
         }
     wb.close()
     return out
@@ -696,7 +774,7 @@ def load_club_records(path):
         year = to_int(r[2], 0)
         if year <= 1900:
             continue  # EHM placeholder
-        club = str(r[0] or "").strip()
+        club = our_name(r[0])
         player = (str(r[4] or "").strip() + " " + str(r[5] or "").strip()).strip()
         if not club or not player:
             continue
@@ -713,7 +791,7 @@ def load_competition_history(path):
     overlap the current clubs the most."""
     import openpyxl
     def clean(x):
-        s = str(x or "").strip()
+        s = our_name(x)
         return "" if s in ("[None]", "None") else s
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     ws = wb.active
@@ -866,6 +944,16 @@ def load_competition_meta(path):
     return out
 
 
+def load_club_divisions(path):
+    """clubs.xlsx -> club-name(lower) -> division, for every club."""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    it = wb.active.iter_rows(values_only=True); next(it)
+    out = {str(r[1] or "").strip().lower(): str(r[5] or "").strip() for r in it}
+    wb.close()
+    return out
+
+
 def load_club_league_map(path):
     """clubs.xlsx -> club-name(lower) -> {name, nickname, abbr, city, nation, league}
     for clubs whose Division is a whitelisted competition league."""
@@ -977,6 +1065,122 @@ def load_career_history(path, keep_keys):
     return out
 
 
+def player_from_row(r, min_age=16):
+    """One export row -> our player dict (keys starting with "_" are working values, stripped before writing).
+
+    `min_age` is 15 for a junior club, where a 15-year-old may play; an NHL or AHL list starts at 16. A man
+    clamped up a year would be drafted a year early.
+    """
+    first, last = str(r[C_FIRST] or "").strip(), str(r[C_SECOND] or "").strip()
+    if not first and not last:
+        return None
+    dob = str(r[C_DOB] or "")
+    parts = dob.split(".")
+    year = to_int(parts[2]) if len(parts) == 3 else 0
+    age = clamp(SEASON_YEAR - year if year else 25, min_age, 45)
+    ca = to_int(r[C_CA], 50)
+    pa_single, pa_band = resolve_potential(to_int(r[C_PA], ca), ca, age, seed=f"{first}|{last}|{dob}")
+    face_id = norm(f"{first}_{last}_{'_'.join(parts)}") if len(parts) == 3 else None
+    pos = position(r)
+    extended = extended_fields_from_row(r)
+    player = {
+        "externalId": f"ehm-{norm(first)}-{norm(last)}-{year}",
+        "name": f"{first} {last}".strip(),
+        "age": age,
+        "position": pos,
+        "handedness": "L" if str(r[C_HAND] or "Right").lower().startswith("l") else "R",
+        # overall is a caliber fallback only; the loader derives the shown
+        # overall from the real attributes below. potential (PA) is the DB's
+        # potential-ability number (negative = range code), halved to 1-99.
+        "overall": clamp(round(ca / 2), 1, 99),
+        "potential": clamp(round(pa_single / 2), 1, 99),
+        **({"potentialRange": [clamp(round(pa_band[0] / 2), 1, 99), clamp(round(pa_band[1] / 2), 1, 99)]} if pa_band else {}),
+        "attributes": build_attributes(r, pos),
+        "role": map_role(r[C_ROLE], pos),
+        "personality": personality_from_row(r),
+        "faceId": face_id,
+        "_ca": ca,
+        "_pa": pa_single,
+        "_key": face_id,  # norm(first_last_dob) — joins to player_career_history
+        **extended,
+    }
+    contract = contract_from_row(r)
+    if contract is not None:
+        player["contract"] = contract
+    nationality = str(r[C_NATION] or "").strip()
+    if nationality and nationality != "[None]":
+        player["nationality"] = nationality
+    bp = birthplace_from_row(r)
+    if bp is not None:
+        player["birthplace"] = bp
+    jersey = to_int(r[C_SQUAD_NUM], 0) or to_int(r[C_FAV_NUM], 0)
+    if jersey > 0:
+        player["jerseyNumber"] = jersey
+    ht = to_int(r[C_HEIGHT_CM], 0)
+    if ht > 0:
+        player["heightCm"] = ht
+    wt = to_int(r[C_WEIGHT_KG], 0)
+    if wt > 0:
+        player["weightKg"] = wt
+    return player
+
+
+# A junior club is capped at 25 men by present ability, which cuts its youngest first. A man of 17 or younger
+# whose potential band reaches this overall stays whatever the cap says.
+PROSPECT_CEILING = 55
+
+
+def is_graded_prospect(p):
+    top = (p.get("potentialRange") or [0, p["potential"]])[1]
+    return p["age"] <= 17 and top >= PROSPECT_CEILING
+
+
+MIN_COMP_ROSTER = 16  # need >= 2 G, 5 D, 9 F to ice quick-sim lines
+
+
+def pick_comp_roster(plist):
+    """The men a competition club carries, or None when the club cannot ice lines."""
+    if len(plist) < MIN_COMP_ROSTER:
+        return None
+    roster = sorted(plist, key=lambda p: -p["_ca"])
+    g = [p for p in roster if p["position"] == "G"]
+    d = [p for p in roster if p["position"] == "D"]
+    fwd = [p for p in roster if p["position"] in ("C", "W")]
+    # Quick-sim only ices a starter (goalies[0]), so 1 goalie is enough.
+    # National development squads (NTDP U17/U18) legitimately carry a
+    # single goalie; a stricter 2-goalie floor wrongly drops the famous
+    # U18 team (Hughes brothers et al.) and then the whole programme.
+    if len(g) < 1 or len(d) < 5 or len(fwd) < 9:
+        return None
+    return [p for group, cap in ((g, 3), (d, 8), (fwd, 14))
+            for i, p in enumerate(group) if i < cap or is_graded_prospect(p)]
+
+
+def comp_team(abbrev, info, players):
+    """The team object of a competition club."""
+    club_name = info["name"]
+    prim, sec = COMP_PALETTE[zlib.crc32(club_name.encode("utf-8")) % len(COMP_PALETTE)]
+    team_city, team_nick = info["city"] or club_name, info["nickname"]
+    # Some programmes (notably the NTDP) ice an under-17 and an under-18
+    # squad that share a generic nickname ("Team USA") and city, which
+    # collapses to one indistinguishable name. Disambiguate by the age
+    # tier embedded in the club name ("… U18 Team" -> "USA" / "U18").
+    age_tier = re.search(r"\bU(1[0-9]|2[0-9])\b", club_name)
+    if age_tier:
+        team_nick = age_tier.group(0)
+        if abbrev == "NTDP":
+            team_city = "USA"
+    return {
+        "externalId": f"ehm-{abbrev.lower()}-{norm(club_name)}",
+        "city": team_city,
+        "nickname": team_nick,
+        "abbreviation": info["abbr"],
+        "primary": prim,
+        "secondary": sec,
+        "players": players,
+    }
+
+
 def main():
     xlsx, out_dir = sys.argv[1], sys.argv[2]
     facedirs = sys.argv[3:]
@@ -995,8 +1199,8 @@ def main():
     nhl_teams = {nick: [] for nick in NHL}
     # ahl_keyword -> list of player dicts
     ahl_teams = {kw: [] for kw in AHL_CLUBS}
-    # NHL nickname -> list of staff dicts (ModStaff shape)
-    nhl_staff = {nick: [] for nick in NHL}
+    # ("nhl", nickname) | ("farm", NHL abbreviation) | ("club", (league, name)) -> [(order, staff dict)]
+    staff_lists = {}
 
     # Multi-league world: load club->league + league metadata up front so the
     # player loop can route non-NHL/AHL players into their competition club.
@@ -1004,6 +1208,7 @@ def main():
     _comps_path = _sibling(xlsx, "club_competitions.xlsx", "EHM_CLUB_COMPETITIONS")
     club_league_map = load_club_league_map(_clubs_path) if _clubs_path else {}
     comp_meta = load_competition_meta(_comps_path) if _comps_path else {}
+    divisions = load_club_divisions(_clubs_path) if _clubs_path else {}
     # league(proper) -> club-name -> {"info": club_info, "players": [...]}
     comp_clubs = {}
 
@@ -1014,108 +1219,30 @@ def main():
         is_player = job and "player" in job_str.lower()
 
         if not is_player:
-            # Non-player: attempt to collect as staff for an NHL club.
-            staff_role = map_staff_role(job_str)
-            if staff_role is not None:
-                nhl_nick = match_nhl_club(club)
-                if nhl_nick is not None:
-                    first = str(r[C_FIRST] or "").strip()
-                    last = str(r[C_SECOND] or "").strip()
-                    if first or last:
-                        dob = str(r[C_DOB] or "")
-                        parts = dob.split(".")
-                        face_id = norm(f"{first}_{last}_{'_'.join(parts)}") if len(parts) == 3 else None
-                        # Staff use the NON-PLAYER ability column (player CA is blank).
-                        np_ca = to_int(r[C_NP_CA], 0)
-                        rating = clamp(round(np_ca / 2), 1, 99) if np_ca > 0 else 40
-                        # Judgment from the EHM judging-ability / judging-potential (1-20).
-                        jraw = max(to_int(r[C_JUDGEMENT], 0), to_int(r[C_JUDGING_POT], 0))
-                        judgment = clamp(round(jraw / 20.0 * 100), 0, 100) if jraw > 0 else None
-                        specialty = staff_specialty(r, staff_role)
-                        staff_obj = {
-                            "name": f"{first} {last}".strip(),
-                            "role": staff_role,
-                            "rating": rating,
-                        }
-                        if judgment is not None:
-                            staff_obj["judgment"] = judgment
-                        if specialty is not None:
-                            staff_obj["specialty"] = specialty
-                        attrs = staff_attrs(r)
-                        if attrs:
-                            staff_obj["attributes"] = attrs
-                        if face_id is not None:
-                            staff_obj["_faceId"] = face_id  # resolved below
-                        nhl_staff[nhl_nick].append(staff_obj)
+            home = staff_home(club, divisions, club_league_map)
+            made = staff_from_row(r) if home else None
+            if made:
+                staff_obj, face_id = made
+                if face_id is not None:
+                    staff_obj["_faceId"] = face_id  # resolved below
+                kind, where = home
+                where = (where["league"], where["name"]) if kind == "club" else where
+                # The game's owner is the first one listed: the chairman, before a hired president.
+                men = staff_lists.setdefault((kind, where), [])
+                # The export enters a few men twice at one club.
+                if face_id is None or not any(m.get("_faceId") == face_id and m["role"] == staff_obj["role"] for _, m in men):
+                    men.append((0 if "chairman" in job_str.lower() else 1, staff_obj))
             continue
 
         # ── Players (original logic unchanged below) ─────────────────────
 
-        # Match AHL FIRST: many AHL club names contain an NHL nickname
-        # ("Providence Bruins", "Belleville Senators", "Wilkes-Barre Penguins",
-        # "Abbotsford Canucks", "Bridgeport Islanders"), so an NHL-first check
-        # would wrongly route those affiliate players into the NHL pool.
-        ahl_kw = match_ahl_club(club)
-        nhl_nick = None if ahl_kw else match_nhl_club(club)
-
-        # Route non-NHL/AHL players into a whitelisted competition club, if any.
-        comp_club_info = None
-        if nhl_nick is None and ahl_kw is None:
-            comp_club_info = club_league_map.get(str(club or "").strip().lower())
-            if comp_club_info is None:
-                continue
-
-        first, last = str(r[C_FIRST] or "").strip(), str(r[C_SECOND] or "").strip()
-        if not first and not last:
+        nhl_nick, ahl_kw, comp_club_info = route_club(club, r[C_LEAGUE], club_league_map)
+        if nhl_nick is None and ahl_kw is None and comp_club_info is None:
             continue
-        dob = str(r[C_DOB] or "")
-        parts = dob.split(".")
-        year = to_int(parts[2]) if len(parts) == 3 else 0
-        age = clamp(SEASON_YEAR - year if year else 25, 16, 45)
-        ca = to_int(r[C_CA], 50)
-        pa_single, pa_band = resolve_potential(to_int(r[C_PA], ca), ca, age, seed=f"{first}|{last}|{dob}")
-        face_id = norm(f"{first}_{last}_{'_'.join(parts)}") if len(parts) == 3 else None
-        pos = position(r)
-        extended = extended_fields_from_row(r)
-        player = {
-            "externalId": f"ehm-{norm(first)}-{norm(last)}-{year}",
-            "name": f"{first} {last}".strip(),
-            "age": age,
-            "position": pos,
-            "handedness": "L" if str(r[C_HAND] or "Right").lower().startswith("l") else "R",
-            # overall is a caliber fallback only; the loader derives the shown
-            # overall from the real attributes below. potential (PA) is the DB's
-            # potential-ability number (negative = range code), halved to 1-99.
-            "overall": clamp(round(ca / 2), 1, 99),
-            "potential": clamp(round(pa_single / 2), 1, 99),
-            **({"potentialRange": [clamp(round(pa_band[0] / 2), 1, 99), clamp(round(pa_band[1] / 2), 1, 99)]} if pa_band else {}),
-            "attributes": build_attributes(r, pos),
-            "role": map_role(r[C_ROLE], pos),
-            "personality": personality_from_row(r),
-            "faceId": face_id,
-            "_ca": ca,
-            "_pa": pa_single,
-            "_key": face_id,  # norm(first_last_dob) — joins to player_career_history
-            **extended,
-        }
-        contract = contract_from_row(r)
-        if contract is not None:
-            player["contract"] = contract
-        nationality = str(r[C_NATION] or "").strip()
-        if nationality and nationality != "[None]":
-            player["nationality"] = nationality
-        bp = birthplace_from_row(r)
-        if bp is not None:
-            player["birthplace"] = bp
-        jersey = to_int(r[C_SQUAD_NUM], 0) or to_int(r[C_FAV_NUM], 0)
-        if jersey > 0:
-            player["jerseyNumber"] = jersey
-        ht = to_int(r[C_HEIGHT_CM], 0)
-        if ht > 0:
-            player["heightCm"] = ht
-        wt = to_int(r[C_WEIGHT_KG], 0)
-        if wt > 0:
-            player["weightKg"] = wt
+
+        player = player_from_row(r, min_age=15 if comp_club_info else 16)
+        if player is None:
+            continue
         if nhl_nick:
             nhl_teams[nhl_nick].append(player)
         elif ahl_kw:
@@ -1211,8 +1338,8 @@ def main():
     # Build reverse lookup: NHL abbreviation -> NHL nickname key.
     abbr_to_nick = {v[1]: k for k, v in NHL.items()}
 
-    # Club arena/capacity + retired numbers from the DB (matched by full name
-    # ending in our NHL nickname, e.g. "Pittsburgh Penguins" -> "Penguins").
+    # Club arena/capacity + retired numbers from the DB, matched by the whole club name: a nickname alone gave
+    # Florida another Panthers' banners.
     clubs_path = _sibling(xlsx, "clubs.xlsx", "EHM_CLUBS")
     retired_path = _sibling(xlsx, "retired_numbers.xlsx", "EHM_RETIRED")
     clubs = load_clubs(clubs_path) if clubs_path else {}
@@ -1225,18 +1352,12 @@ def main():
     comphist_path = _sibling(xlsx, "club_competition_history.xlsx", "EHM_CLUB_COMPETITION_HISTORY")
     club_records = load_club_records(records_path) if records_path else []
     competition_history = load_competition_history(comphist_path) if comphist_path else []
-    def club_meta(nick):
-        nl = nick.lower()
-        for name, meta in clubs.items():
-            if name.endswith(nl):
-                return meta
-        return None
-    def club_retired(nick):
-        nl = nick.lower()
-        for name, lst in retired.items():
-            if name.endswith(nl):
-                return lst
-        return None
+    def by_full_name(table, nick):
+        full = norm(f"{NHL[nick][0]} {nick}")
+        return next((v for name, v in table.items() if norm(name) == full), None)
+
+    def staff_of(kind, where):
+        return [s for _, s in sorted(staff_lists.get((kind, where), []), key=lambda x: x[0])]
 
     # Assemble conferences/divisions/teams; per NHL team take a sensible roster.
     confs = {}
@@ -1298,6 +1419,7 @@ def main():
 
             clean_aff = resolve_faces(aff_chosen, faces_out, ahl_total, ahl_matched)
 
+            farm_staff = resolve_staff_faces(staff_of("farm", abbr), faces_out, staff_total, staff_matched)
             affiliate_obj = {
                 "city": aff_city,
                 "nickname": aff_nick,
@@ -1305,11 +1427,11 @@ def main():
                 "primary": aff_prim,
                 "secondary": aff_sec,
                 "players": clean_aff,
+                **({"staff": farm_staff} if farm_staff else {}),
             }
 
         # Staff for this NHL club.
-        raw_staff = nhl_staff.get(nick, [])
-        clean_staff = resolve_staff_faces(raw_staff, faces_out, staff_total, staff_matched)
+        clean_staff = resolve_staff_faces(staff_of("nhl", nick), faces_out, staff_total, staff_matched)
 
         team_obj = {
             "externalId": f"ehm-team-{abbr}",
@@ -1320,20 +1442,18 @@ def main():
             team_obj["affiliate"] = affiliate_obj
         if clean_staff:
             team_obj["staff"] = clean_staff
-        meta = club_meta(nick)
+        meta = by_full_name(clubs, nick)
         if meta and meta.get("arena"):
             team_obj["arena"] = meta["arena"]
             if meta.get("capacity"):
                 team_obj["arenaCapacity"] = meta["capacity"]
-        rn = club_retired(nick)
+        rn = by_full_name(retired, nick)
         if rn:
             team_obj["retiredNumbers"] = rn
 
         confs.setdefault(conf, {}).setdefault(div, []).append(team_obj)
 
     # ── Build the wider-world competitions (#95) ────────────────────────────
-    import zlib
-    MIN_COMP_ROSTER = 16  # need >= 2 G, 5 D, 9 F to ice quick-sim lines
     competitions_out = []
     comp_total, comp_matched = [0], [0]
     for league_proper, abbrev in COMP_LEAGUES.items():
@@ -1343,42 +1463,15 @@ def main():
         meta = comp_meta.get(league_proper.lower(), {})
         teams_out = []
         for club_name, bundle in sorted(clubs_in.items()):
-            plist = bundle["players"]
-            if len(plist) < MIN_COMP_ROSTER:
+            chosen = pick_comp_roster(bundle["players"])
+            if chosen is None:
                 continue
-            info = bundle["info"]
-            roster = sorted(plist, key=lambda p: -p["_ca"])
-            g = [p for p in roster if p["position"] == "G"][:3]
-            d = [p for p in roster if p["position"] == "D"][:8]
-            fwd = [p for p in roster if p["position"] in ("C", "W")][:14]
-            # Quick-sim only ices a starter (goalies[0]), so 1 goalie is enough.
-            # National development squads (NTDP U17/U18) legitimately carry a
-            # single goalie; a stricter 2-goalie floor wrongly drops the famous
-            # U18 team (Hughes brothers et al.) and then the whole programme.
-            if len(g) < 1 or len(d) < 5 or len(fwd) < 9:
-                continue
-            chosen = g[:max(2, len(g))] + d + fwd
             clean = resolve_faces(chosen, faces_out, comp_total, comp_matched)
-            prim, sec = COMP_PALETTE[zlib.crc32(club_name.encode("utf-8")) % len(COMP_PALETTE)]
-            team_city, team_nick = info["city"] or club_name, info["nickname"]
-            # Some programmes (notably the NTDP) ice an under-17 and an under-18
-            # squad that share a generic nickname ("Team USA") and city, which
-            # collapses to one indistinguishable name. Disambiguate by the age
-            # tier embedded in the club name ("… U18 Team" -> "USA" / "U18").
-            age_tier = re.search(r"\bU(1[0-9]|2[0-9])\b", club_name)
-            if age_tier:
-                team_nick = age_tier.group(0)
-                if abbrev == "NTDP":
-                    team_city = "USA"
-            teams_out.append({
-                "externalId": f"ehm-{abbrev.lower()}-{norm(club_name)}",
-                "city": team_city,
-                "nickname": team_nick,
-                "abbreviation": info["abbr"],
-                "primary": prim,
-                "secondary": sec,
-                "players": clean,
-            })
+            team = comp_team(abbrev, bundle["info"], clean)
+            men = resolve_staff_faces(staff_of("club", (league_proper, club_name)), faces_out, staff_total, staff_matched)
+            if men:
+                team["staff"] = men
+            teams_out.append(team)
         if len(teams_out) < 2:
             continue
         comp_obj = {

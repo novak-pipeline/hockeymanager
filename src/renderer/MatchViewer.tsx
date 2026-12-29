@@ -53,6 +53,7 @@ import { SimContext } from './hooks/useSim'
 import type { BroadcastContext } from '@engine/story/broadcastStorylines'
 import { afterCards } from '../render2d/broadcast/afterScript'
 import { ShowDesk } from '../render2d/broadcast/showDesk'
+import { nightMan } from '../render2d/broadcast/pregameScript'
 import { directBroadcast, openForWatchMode, stableSeed, powerPlayWindows, ppSecondsLeft, streamClockMap } from '../render2d/broadcast/director'
 import type {
   BroadcastPlan, BroadcastProjector, BroadcastShotConsumer, CommentaryCue, OverlayCue, PresentationCue,
@@ -664,8 +665,9 @@ export function MatchViewer(props: {
     boardFaces.current = faces
     const first = game.stream.find((e) => e.type === 'frame'), ids = first?.type === 'frame' ? first.home.map((p) => p.player as string) : []
     const back = new Set(bctx.storylines.filter((s) => s.kind === 'homecoming').map((s) => s.playerId ?? ''))
-    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? ''), ...back])) {
-      const p = bctx.players[id]
+    for (const id of new Set([...ids, ...bctx.storylines.filter((s) => s.kind === 'debut').map((s) => s.playerId ?? ''), ...back, ...(bctx.numberNight ? [bctx.numberNight.playerId] : [])])) {
+      // (the man whose number goes up is on neither side: he is on the board in the home sweater)
+      const his = bctx.numberNight?.playerId === id ? bctx.numberNight : null, p = his ? { faceId: his.faceId, side: 'home' as const } : bctx.players[id]
       if (!p?.faceId) continue
       // (a man back in his old building is on its board in its sweater)
       const [colours, identity] = p.side === 'home' || back.has(id) ? [game.homeColors, liveIdentity(game.homeIdentity, game.homeName, game.homeAbbr)] as const : [game.awayColors, liveIdentity(game.awayIdentity, game.awayName, game.awayAbbr)] as const
@@ -845,6 +847,7 @@ export function MatchViewer(props: {
         if (r instanceof Rink3dRenderer) {
           renderer3dRef.current = r
           r.setEventStream(game.stream)
+          if (game.after) r.warmAfterShow()
           const probe = probeRef.current
           if (probe) {
             probe.geometry = r.probeGeometry()
@@ -860,8 +863,9 @@ export function MatchViewer(props: {
           if (rafters) {
             r.setRafterBanners([
               ...rafters.titles.map((year) => ({ kind: 'title' as const, year: titleYear(year) })),
+              // (twelve have room; the one that goes up tonight is always among them)
               ...rafters.retired
-                .slice()
+                .filter((x, _i, all) => all.length <= 12 || x.number === game.honoured?.number || all.filter((q) => q.number !== game.honoured?.number).indexOf(x) < (game.honoured ? 11 : 12))
                 .sort((a, b) => a.number - b.number)
                 .map((x) => ({ kind: 'number' as const, number: x.number, name: x.player.trim().split(/\s+/).pop() ?? x.player })),
             ])
@@ -914,13 +918,14 @@ export function MatchViewer(props: {
         const playerLabels: PlayerLabels = {}
         const hands = game.playerHands
         const numbers = game.playerNumbers
-        for (const [id, fullName] of Object.entries(game.playerNames)) {
+        const behind = new Map((['home', 'away'] as const).flatMap((side) => (game.coaches?.[side] ?? []).flatMap((m, seat) => (m ? [[m.id, { name: m.name, coach: { side, seat, ...(m.age !== undefined ? { age: m.age } : {}), ...(m.picturedAt !== undefined ? { picturedAt: m.picturedAt } : {}) } }] as const] : []))))
+        for (const [id, fullName] of [...Object.entries(game.playerNames), ...(game.honoured ? [[game.honoured.id, game.honoured.name] as const] : []), ...[...behind].map(([id, m]) => [id, m.name] as const)]) {
           const parts = fullName.trim().split(/\s+/)
           const hand = hands?.[id]
           const num = numbers?.[id]
           const skinTone = game.playerSkinTones?.[id]
           const size = game.playerSizes?.[id]
-          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(game.playerHeads?.[id] ? { head: game.playerHeads[id] } : {}), ...(game.playerLooks?.[id] ? { look: game.playerLooks[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}) }
+          playerLabels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: parts[parts.length - 1] ?? fullName, ...(num !== undefined ? { number: num } : {}), ...(game.playerLetters?.[id] ? { letter: game.playerLetters[id] } : {}), ...(game.playerHeads?.[id] ? { head: game.playerHeads[id] } : {}), ...(game.playerLooks?.[id] ? { look: game.playerLooks[id] } : {}), ...(hand ? { handedness: hand } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(game.playerBuilds?.[id] ? { build: game.playerBuilds[id] } : {}), ...(behind.has(id) ? { coach: behind.get(id)!.coach } : {}) }
         }
         // Start paused at live speed (1×); will play when user picks a mode
         if (!(await turn(0))) return
@@ -1678,7 +1683,7 @@ export function MatchViewer(props: {
     const worth = (p: BroadcastContext['players'][string]): number => p.seasonGoals + p.seasonAssists
     const men = Object.values(bctx.players).filter((p) => p.position !== 'G').sort((a, b) => worth(b) - worth(a))
     const of = (side: 'home' | 'away'): string[] => men.filter((p) => p.side === side).map((p) => p.id)
-    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.order ? { order: show.order } : {}), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}), ...(show.banner ? { banner: true as const } : {}) }
+    return { seed: stableSeed(bctx.gameKey), length: show.length, club: { home: bctx.homeColors.primary, homeAccent: bctx.homeColors.secondary }, dressed: { home: of('home'), away: of('away') }, stars: men.map((p) => p.id), ...(show.order ? { order: show.order } : {}), ...(show.cards ? { cards: show.cards } : {}), ...(show.rookie ? { rookie: show.rookie } : {}), ...(show.banner ? { banner: true as const } : {}), ...(show.number ? { number: nightMan(show.number, bctx.homeName) } : {}) }
   }
 
   /** Skip the open (click or Space): straight to puck drop. */

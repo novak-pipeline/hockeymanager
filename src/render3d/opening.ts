@@ -24,6 +24,15 @@ export class OpeningCancelled extends Error {
 /** Give the page a turn: clicks, hovers and the bar's picture. */
 export const breathe = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
 
+/**
+ * three's own wait (compileAsync) goes on after the renderer is gone and then fails in a timer nobody can catch. This asks for the
+ * programs of the materials just compiled once, and stops looking the moment `gone` says so.
+ */
+export async function builtOrGone(made: Iterable<{ isReady(): boolean } | undefined>, gone: () => boolean, everyMs = 10): Promise<void> {
+  let left = [...made].filter((p) => p !== undefined)
+  while (!gone() && (left = left.filter((p) => !p.isReady())).length > 0) await new Promise((r) => setTimeout(r, everyMs))
+}
+
 /** Wait until the driver has finished every program asked for, giving a turn with the share that is. Never waits in place. */
 export async function programsReady(list: () => ReadonlyArray<{ isReady(): boolean }>, turn: (part: number) => Promise<void>, everyMs = 30, limitMs = 120_000): Promise<number> {
   const t0 = performance.now()

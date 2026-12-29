@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { AthleteRig } from './athlete'
 import { armOver, armTruth, type ArmBones } from './armTruth'
 import { BENCH_ARMS, cheer, hang, poseBenchArms, POINTS, type BenchArms } from './benchArms'
+import { RAIL } from './rail'
 
 const read = (r: AthleteRig, h: 'L' | 'R'): ArmBones => {
   const at = (n: keyof AthleteRig['bones']): { p: THREE.Vector3; q: THREE.Quaternion } => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); r.bones[n].matrixWorld.decompose(p, q, new THREE.Vector3()); return { p, q } }
@@ -37,7 +38,8 @@ describe('the arms on the bench', () => {
       const b = read(r, h), t = armTruth(b, h === 'L' ? 1 : -1)
       expect(armOver(t), `${h} ${JSON.stringify(t)}`).toBeLessThanOrEqual(0.02)
       expect(t.elbow, h).toBeLessThan(130)
-      if (Math.abs(b.W.y - at.y) < 0.1) on++
+      // (a wrist lies a glove's thickness over what it rests on)
+      if (Math.abs(b.W.y - at.y - RAIL) < 0.1) on++
     }
     expect(on).toBeGreaterThan(0)
   })
@@ -71,7 +73,7 @@ describe('the arms on the bench', () => {
       const L = arm('L'), R = arm('R'), apart = Math.min(...L.flatMap((p) => R.map((q) => p.distanceTo(q))))
       expect(apart, `apart ${turned} ${tilt}`).toBeGreaterThan(0.45)
       const lead = turned > 0 ? 'L' : 'R'
-      expect(Math.abs(read(r, lead).W.y - at.y), `on top ${turned} ${tilt}`).toBeLessThan(0.1)
+      expect(Math.abs(read(r, lead).W.y - at.y - RAIL), `on top ${turned} ${tilt}`).toBeLessThan(0.1)
     }
     r.bones.spine.quaternion.copy(q0); r.root.updateMatrixWorld(true)
   })

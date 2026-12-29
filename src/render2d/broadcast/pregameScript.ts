@@ -7,7 +7,7 @@ import type { BroadcastContext, BroadcastPlayer, BroadcastStoryline } from '@eng
 import type { OverlayData } from './types'
 
 export type ShowLength = 'full' | 'short' | 'key'
-export type ShowPartName = 'rookie' | 'warmup' | 'lights' | 'banner' | 'ceremony'
+export type ShowPartName = 'rookie' | 'warmup' | 'lights' | 'banner' | 'number' | 'ceremony'
 /** Seconds of each part; the ceremony is introductions, anthem, and the way to the dots. */
 export const SHOW_SECS: Record<ShowLength, { rookie: number; warmup: number; warmupAfterRookie: number; lights: number; ceremony: readonly [number, number, number] | null }> = {
   full: { rookie: 10, warmup: 24, warmupAfterRookie: 14, lights: 10, ceremony: [14.2, 5.5, 6] },
@@ -16,18 +16,25 @@ export const SHOW_SECS: Record<ShowLength, { rookie: number; warmup: number; war
 }
 /** Banner night (render3d/pregame/bannerNight.ts): every way of watching has it. */
 export const BANNER_S: Record<ShowLength, number> = { full: 15, short: 9, key: 8 }
+/** The night a number goes up (render3d/pregame/numberNight.ts); `gone`: the man himself is not there, only his banner. */
+export const NUMBER_S: Record<ShowLength, { with: number; gone: number }> = { full: { with: 30, gone: 16 }, short: { with: 14, gone: 9 }, key: { with: 12, gone: 8 } }
+/** Its moments (s into the part): he stops at centre ice, the scoreboard, the banner goes up, it is in its place. `stop` 0 = nobody walks out. */
+export interface NumberTimes { stop: number; board: number; rise: number; home: number; secs: number }
+const NUMBER_AT: Record<number, readonly [number, number, number, number]> = { 30: [11, 17, 21, 27], 14: [3.6, 6.4, 8, 12], 12: [3, 5.4, 6.8, 10.2], 16: [0, 2.6, 7, 13], 9: [0, 1.4, 3.6, 7.2], 8: [0, 1.2, 3.2, 6.3] }
+export function numberTimes(secs: number): NumberTimes { const [stop, board, rise, home] = NUMBER_AT[Math.round(secs)] ?? NUMBER_AT[30]!.map((v) => (v * secs) / 30) as [number, number, number, number]; return { stop, board, rise, home, secs } }
 export interface PartTime { name: ShowPartName; from: number; to: number }
 
 /** `night`: the game's seed; the light show runs up to two seconds longer on some nights, taken off the warm-up, so that no two shows cut at the same seconds. */
-export function runningOrder(length: ShowLength, rookie: boolean, night?: number, banner = false): PartTime[] {
+export function runningOrder(length: ShowLength, rookie: boolean, night?: number, banner = false, number: 'with' | 'gone' | null = null): PartTime[] {
   const more = night === undefined || length !== 'full' || rookie ? 0 : (Math.imul((night ^ (night >>> 13)) >>> 0, 0x5bd1e995) >>> 0) % 3
   const P = SHOW_SECS[length], out: PartTime[] = []
   const add = (name: ShowPartName, secs: number): void => { const from = out[out.length - 1]?.to ?? 0; if (secs > 0) out.push({ name, from, to: from + secs }) }
+  const dark = (): void => { if (banner) add('banner', BANNER_S[length]); if (number) add('number', NUMBER_S[length][number]) }
   // (short modes open on the lights: the picture that says it is game night)
-  if (length !== 'full') { add('lights', P.lights); if (banner) add('banner', BANNER_S[length]) }
+  if (length !== 'full') { add('lights', P.lights); dark() }
   if (rookie) add('rookie', P.rookie)
   add('warmup', (rookie ? P.warmupAfterRookie : P.warmup) - more)
-  if (length === 'full') { add('lights', P.lights + more); if (banner) add('banner', BANNER_S.full); if (P.ceremony) add('ceremony', P.ceremony.reduce((a, b) => a + b, 0)) }
+  if (length === 'full') { add('lights', P.lights + more); dark(); if (P.ceremony) add('ceremony', P.ceremony.reduce((a, b) => a + b, 0)) }
   return out
 }
 /** The long lap: out of the gate, round, and from here (share of its time) the picture is on his team-mates. */
@@ -46,6 +53,15 @@ export function rookieOf(ctx: BroadcastContext): { id: string; side: 'home' | 'a
 
 /** The banner that goes up tonight, if one does: the home club's own opener after it won. */
 export const bannerOf = (ctx: BroadcastContext): BroadcastStoryline | null => ctx.storylines.find((s) => s.kind === 'bannerNight') ?? null
+
+/** The man whose number goes up tonight: the GM's own club, on the night it set. (A title banner has the building to itself.) */
+export const numberOf = (ctx: BroadcastContext): NonNullable<BroadcastContext['numberNight']> | null => (bannerOf(ctx) ? null : ctx.numberNight ?? null)
+/** What the 3D show and the scoreboard need of him: his whole career where the game knows it, else what he did here. */
+export const nightMan = (n: NonNullable<BroadcastContext['numberNight']>, club: string): { id: string; name: string; number: number; here: boolean; years: string; rows: Array<[string, string]>; of: string; age?: number } =>
+  ({ ...(n.age !== undefined ? { age: n.age } : {}), id: n.playerId, name: n.name, number: n.number, here: n.here, years: n.career.length ? `Here ${n.years}` : n.years, rows: n.career.length ? n.career : n.club, of: n.career.length ? 'Career numbers' : `With ${club}` })
+const nightOfHis = (ctx: BroadcastContext): 'with' | 'gone' | null => { const n = numberOf(ctx); return n && (n.here ? 'with' : 'gone') }
+/** The running order for tonight's game, from what is on tonight. */
+export const orderOf = (ctx: BroadcastContext, length: ShowLength, lap: boolean, seed: number): PartTime[] => runningOrder(length, lap, seed, !!bannerOf(ctx), nightOfHis(ctx))
 
 export interface ShowGraphic { at: number; hold: number; data: OverlayData }
 
@@ -87,16 +103,24 @@ export const COUNT_S = 3, BOWL_TO = 6.1
 
 /** Every graphic of the show, one at a time, on the show's clock (s). */
 export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: ShowLength, seed: number): ShowGraphic[] {
-  const out: ShowGraphic[] = [], rookie = rookieOf(ctx), lap = length !== 'key' && rookie !== null, banner = bannerOf(ctx)
+  const out: ShowGraphic[] = [], rookie = rookieOf(ctx), lap = length !== 'key' && rookie !== null, banner = bannerOf(ctx), number = numberOf(ctx)
   let s = seed >>> 0
   const roll = (): number => { s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0; return ((s ^ (s >>> 13)) >>> 0) / 4294967296 }
-  for (const p of runningOrder(length, lap, seed, !!banner)) {
+  for (const p of orderOf(ctx, length, lap, seed)) {
     const len = p.to - p.from
     if (p.name === 'lights') {
       const title = len > 6 ? COUNT_S + 0.7 : 0.3
       out.push({ at: p.from + title, hold: len > 6 ? BOWL_TO - title - 0.35 : len - title - 0.4, data: { kind: 'showTitle' } })
     } else if (p.name === 'banner' && banner) {
       out.push({ at: p.from + 1.2, hold: len * 0.62 - 1.8, data: { kind: 'storyCard', storylineId: banner.id, title: banner.title, detail: banner.detail, side: banner.side } })
+    } else if (p.name === 'number' && number) {
+      // (who it is as he comes out, or as his banner does; then what he did here, while he waves: the scoreboard has the rest)
+      const T = numberTimes(len), story = ctx.storylines.find((q) => q.id === number.storylineId), card = (title: string, detail: string): OverlayData => ({ kind: 'storyCard', storylineId: number.storylineId, title, detail, side: 'home' })
+      const his = `${number.years}: ${number.club.map(([k, v]) => `${v} ${v === '1' ? k.toLowerCase().replace(/s$/, '') : k.toLowerCase()}`).join(', ')}`
+      if (story && T.stop > 0) {
+        out.push({ at: p.from + 0.5, hold: T.stop > 6 ? 5 : T.stop - 0.7, data: card(story.title, story.detail) })
+        out.push({ at: p.from + T.stop + 0.4, hold: T.board - T.stop - 0.7, data: card(number.name, his) })
+      } else if (story) out.push({ at: p.from + T.rise + 0.2, hold: Math.min(4, T.home - T.rise - 0.6), data: card(story.title, story.detail) })
     } else if (p.name === 'rookie' && rookie) {
       const d = ctx.liveStory?.players?.find((q) => q.id === rookie.id), dr = d?.drafted
       const facts: Array<[string, string]> = []
@@ -106,7 +130,7 @@ export function showGraphics(ctx: BroadcastContext, stream: GameStream, length: 
     } else if (p.name === 'warmup') {
       // (a long warm-up opens on the club itself, with nothing over it)
       const lead = len > 12 ? 3.6 : 0.6, n = Math.max(1, Math.floor((len - lead) / 5)), each = (len - lead) / n
-      const cards: OverlayData[] = ctx.storylines.filter((q) => !(lap && q.id === rookie?.story.id) && q !== banner).slice(0, n > 2 ? 2 : 1)
+      const cards: OverlayData[] = ctx.storylines.filter((q) => !(lap && q.id === rookie?.story.id) && q !== banner && q.id !== number?.storylineId).slice(0, n > 2 ? 2 : 1)
         .map((q) => ({ kind: 'storyCard', storylineId: q.id, title: q.title, detail: q.detail, side: q.side, ...(q.playerId ? { playerId: q.playerId } : {}) }))
       const T = tapes(ctx)
       while (cards.length < n && T.length) cards.push(T.splice(Math.floor(roll() * T.length), 1)[0]!)

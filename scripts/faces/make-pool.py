@@ -386,7 +386,7 @@ def fronts(args):
                 break
             if i % 6 == 0:
                 wait_for_room(server.proc.pid, 3)
-            job = {"prompt": f"{cast.VIEWS[view]} His facial hair stays as it is: {m['fuzz']['28']}.", "negative": cast.negative(m).replace("tilted head", "tilted head, smile, open mouth"), "refs": [orig(m, age)], "seed": m["seed"] + 7000 + age, "cfg": CFG, **FRONT}
+            job = {"prompt": f"{cast.VIEWS[view]} His facial hair stays as it is: {m['fuzz'][str(age)]}.", "negative": cast.negative(m).replace("tilted head", "tilted head, smile, open mouth"), "refs": [orig(m, age)], "seed": m["seed"] + 7000 + age, "cfg": CFG, **FRONT}
             took = make(job, dst)
             write_json(dst[:-4] + ".json", {**job, "refs": [os.path.basename(r) for r in job["refs"]], "seconds": round(took, 1)})
             print(f"{m['id']} at {age}, {view}: {took:.0f} s", flush=True)
@@ -394,14 +394,18 @@ def fronts(args):
         server.stop()
 
 
+def side(m, age):
+    return f"{LAB}/out/front-tests/{m['id']}.a{age}.side.png"
+
+
 def heads(args, men):
     """The 3D heads (shape.py) of the men who have all their portraits and a side view. No graphics card; leaves out who is done."""
     import cast as c
-    gnm, work, here = f"{LAB}/gnm", f"{POOL}/heads", os.path.dirname(os.path.abspath(__file__))
+    gnm, work, here = f"{LAB}/gnm", args.work or f"{POOL}/heads", os.path.dirname(os.path.abspath(__file__))
     views, points, fits = (f"{work}/{d}" for d in ("views", "points", "fits"))
     for d in (views, points, fits):
         os.makedirs(d, exist_ok=True)
-    todo = [m for m in men if os.path.exists(f"{LAB}/out/front-tests/{m['id']}.a28.side.png") and all(os.path.exists(orig(m, a)) for a in c.STAGES) and not all(os.path.exists(f"{fits}/{m['id']}.a{a}.head.json") for a in c.STAGES)]
+    todo = [m for m in men if any(os.path.exists(side(m, a)) for a in (20, 28)) and all(os.path.exists(orig(m, a)) for a in c.STAGES) and not all(os.path.exists(f"{fits}/{m['id']}.a{a}.head.bin") for a in c.STAGES)]
     print(f"{len(todo)} heads to make", flush=True)
     for at in range(0, len(todo), 20):
         some = todo[at:at + 20]
@@ -410,13 +414,17 @@ def heads(args, men):
             for a in c.STAGES:
                 fronts_.append(f"{views}/{m['id']}.a{a}.front.png")
                 shutil.copyfile(orig(m, a), fronts_[-1])
-            sides.append(f"{views}/{m['id']}.a28.side.png")
-            shutil.copyfile(f"{LAB}/out/front-tests/{m['id']}.a28.side.png", sides[-1])
+            for a in (20, 28):  # (shape.py picks the one without a beard)
+                if os.path.exists(side(m, a)):
+                    sides.append(f"{views}/{m['id']}.a{a}.side.png")
+                    shutil.copyfile(side(m, a), sides[-1])
         low = {"creationflags": subprocess.IDLE_PRIORITY_CLASS} if os.name == "nt" else {}
         for py, *job in ([args.python, f"{here}/landmarks.py", args.landmarks, points, *fronts_], [f"{gnm}/venv/Scripts/python.exe", f"{here}/read_gnm.py", gnm, points, *fronts_, *sides], [args.python, f"{here}/shape.py", args.owner, gnm, views, points, fits, *(m["id"] for m in some)]):
             subprocess.run([py, "-B", *job], check=True, **low)
         for f in fronts_ + sides:
             os.remove(f)
+    done = sorted(f[:8] for f in os.listdir(fits) if f.endswith(".a55.head.bin"))  # (all who have one, not only today's: the list of those held back is written anew)
+    subprocess.run([args.python, "-B", f"{here}/measure.py", args.owner, points, fits, f"{POOL}/orig", f"{LAB}/out/front-tests", f"{work}/held.json", *done], check=True, **({"creationflags": subprocess.IDLE_PRIORITY_CLASS} if os.name == "nt" else {}))
 
 
 def reject(args):
@@ -479,6 +487,8 @@ def main():
         if name == "heads":
             p.add_argument("--owner", required=True, help="the git-ignored folder with whole_skater.bin and face_marks.json")
             p.add_argument("--landmarks", required=True, help="MediaPipe's face_landmark.tflite, wherever it lies on this PC")
+            p.add_argument("--work", help="another folder than pool/heads, for a try")
+            p.add_argument("--who", help="only these numbers")
             p.add_argument("--python", default="python", help="one with numpy, opencv and Pillow; GNM's reader uses its own")
     p = sub.add_parser("fronts")
     p.add_argument("--who", required=True)
@@ -498,7 +508,7 @@ def main():
     elif args.do == "reject":
         reject(args)
     elif args.do == "heads":
-        heads(args, [the_man(n) for n in range(args.start, args.count + 1)])
+        heads(args, [the_man(n) for n in ([int(q) for q in args.who.split(",")] if args.who else range(args.start, args.count + 1))])
     else:
         import pack
         {"sheet": pack.sheet, "check": pack.check, "export": pack.export}[args.do](args, [the_man(n) for n in range(args.start, args.count + 1)], ORIG, getattr(args, "out", EXPORT))

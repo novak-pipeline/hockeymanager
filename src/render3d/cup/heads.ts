@@ -80,13 +80,13 @@ function without(src: THREE.BufferGeometry, names: readonly string[], drop: Drop
   return g
 }
 
-interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; /** By the height it is cut at. */ under: Record<number, THREE.BufferGeometry>; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
+interface HeadShapes { smile: Partial<Record<1 | 2, THREE.BufferGeometry>>; hair: THREE.BufferGeometry; /** Where the head it was grown on begins (manFace.ts headStart). */ start: number; /** By the height it is cut at. */ under: Record<number, THREE.BufferGeometry>; cap: THREE.BufferGeometry; teeth: [THREE.BufferGeometry, THREE.BufferGeometry]; skinOf: () => Skin }
 interface Skin extends HairSkin { uv: Float32Array }
 const shapes = new WeakMap<object, HeadShapes>()
 
 /** The skin of his head by itself: only the points it needs. */
-function skinOf(src: THREE.BufferGeometry, names: readonly string[]): Skin {
-  const is = kinds(src, names), run = (src.userData.levels as DetailLevels | undefined)?.[0]?.[GEAR] ?? src.groups.find((g) => g.materialIndex === GEAR)!, map = new Map<number, number>(), from: number[] = [], tris: number[] = []
+function skinOf(src: THREE.BufferGeometry, names: readonly string[], group = GEAR): Skin {
+  const is = kinds(src, names), run = (src.userData.levels as DetailLevels | undefined)?.[0]?.[group] ?? src.groups.find((g) => g.materialIndex === group)!, map = new Map<number, number>(), from: number[] = [], tris: number[] = []
   const get = (i: number): number => { let k = map.get(i); if (k === undefined) { k = from.length; from.push(i); map.set(i, k) } return k }
   for (let i = run.start; i < run.start + run.count; i += 3) {
     const t = [0, 1, 2].map((k) => src.index?.getX(i + k) ?? i + k)
@@ -198,6 +198,34 @@ export function hairOf(id: string, skin: number, look?: ManLook | null): { colou
   }
 }
 
+/** His hair as his own face has it, or (`face` null) as his id and his mod say; `grey` = how grey the years have made it when no picture says so. */
+export function dressHair(u: HairUniforms, face: ManFace | null, from: number, h: ReturnType<typeof hairOf>, grey: number): void {
+  if (face) hairLike(u, face, from)
+  else { u.uHair.value.setHex(h.colour).multiplyScalar(h.shade); u.uBeard.value.set(...h.beard); u.uBent.value = 0; u.uLine.value = [...PLAIN_LINE]; cutHair(u, h.kind === 'long' || h.kind === 'medium' ? 'short' : h.kind, h.long) }
+  u.uGrey.value = face ? face.grey ?? 0 : grey
+}
+
+/** The hair of a man in a suit (his head is the players', in another group of his mesh), gone grey by `grey` (0..1). Take it off with the function it gives back. */
+export function suitHair(rig: AthleteRig, id: string, group: number, grey: number, mouth = { value: 0 }): (() => void) | null {
+  const names = (rig.mesh.skeleton as Named).follow?.names, gear = [rig.mesh.material].flat()[group]
+  if (!names || names.indexOf('Head') < 0 || !gear) return null
+  const h = hairOf(id, rig.skin, (gear.userData.look as ManLook | null | undefined) ?? null), m = hairCloth(), u = m.userData as unknown as HairUniforms, own_ = shapes.get(names)?.hair, geo = own_ ?? hairGeometry(skinOf(rig.mesh.geometry, names, group))
+  const q = new THREE.SkinnedMesh(geo, m)
+  m.userData.uSmile = u.uSmile = mouth
+  q.name = 'number-hair'; q.receiveShadow = true; q.frustumCulled = false
+  q.boundingSphere = rig.mesh.boundingSphere; q.boundingBox = rig.mesh.boundingBox
+  q.bind(rig.mesh.skeleton, rig.mesh.bindMatrix)
+  let on: ManFace | null | undefined
+  q.onBeforeRender = () => {
+    const face = (gear.userData.man as ManFace | null | undefined) ?? null
+    if (face === on) return
+    on = face
+    dressHair(u, face, own_ ? shapes.get(names)!.start : (gear.userData.face as FaceUniforms).uManFrom.value, h, grey)
+  }
+  rig.mesh.add(q)
+  return () => { q.removeFromParent(); m.dispose(); if (!own_) geo.dispose() }
+}
+
 interface Worn { key: string; was: THREE.BufferGeometry; parts: THREE.SkinnedMesh[] }
 /** The heads of one show's men. */
 export class Heads {
@@ -218,7 +246,7 @@ export class Heads {
     if (!s) {
       let skin: Skin | null = null
       const get = (): Skin => (skin ??= skinOf(src, names))
-      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), under: {}, cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
+      shapes.set(names, (s = { smile: {}, hair: hairGeometry(get()), start: (mats[GEAR]!.userData.face as FaceUniforms | undefined)?.uManFrom.value ?? 0, under: {}, cap: capOf(head), teeth: [teethOf(head, false), teethOf(head, true)], skinOf: get }))
     }
     const parts: THREE.SkinnedMesh[] = [], add = (g: THREE.BufferGeometry, m: THREE.Material, name: string, shadow = true): void => {
       const q = new THREE.SkinnedMesh(g, m)
@@ -260,6 +288,14 @@ export class Heads {
     for (const p of w.parts) p.removeFromParent()
     if (rig.mesh.geometry !== w.was) { const g = rig.mesh.geometry; rig.mesh.geometry = w.was; for (const k of Object.keys(g.attributes)) g.deleteAttribute(k); g.index = null; g.dispose() } // (its points are the other men's too: only the shell of it goes)
     this.worn.delete(rig)
+  }
+
+  /** Everything a head can wear on `rig` for the length of `ask` (which asks the driver for its programs), then as he was. */
+  warm(rig: AthleteRig, ask: (parts: THREE.Object3D[]) => void): void {
+    this.wear(rig, 'warm', { helmet: 'cap', smile: 2 })
+    const parts = this.worn.get(rig)?.parts
+    if (parts) ask(parts)
+    this.off(rig)
   }
 
   /** Every man has the head he plays with again (before his gloves go back on). */

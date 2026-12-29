@@ -136,8 +136,17 @@ are non-commercial anyway.
 
 - League generation and every newgen (draft class, youth intake, staff hire from outside) call
   `pickFace({ tone, age, seed, taken })`: filter the pool by tone, drop identities in use, pick deterministically from
-  the player id hash (same as `DrawnPlayer`'s picker, so a seed gives the same league). Nation only nudges hair colour
-  odds; we never store or guess race.
+  the player id hash (same as `DrawnPlayer`'s picker, so a seed gives the same league).
+- **Country** (Max, 2026-12-28). `cast.py` casts every invented man for a country, and `faces.json` says which (`from`, a second
+  choice after it: a Canadian of Ukrainian family also fits Ukraine). A made-up player gets a face of his country, then of a
+  neighbour (`src/domain/roots.ts`), and shares one of those before he takes a stranger's. His skin tone follows his country
+  too (`src/domain/skinTone.ts`, the one place for it). Canada and the USA have every background, and some men of other
+  countries have parents from elsewhere: no country has only one look. This describes our invented portraits only. Nothing is
+  read off, stored about or guessed for a real person or a mod's photo.
+- **Old saves.** A man keeps the face he has unless it is plainly from the wrong part of the world (`outOfPlace`); then he gets
+  another, once. Hall members, record holders, men on a card or with 400 games keep theirs whatever it is.
+- **Greats from before the career** (the invented record book) have faces for good too: `pastFaces` in the save, by name, shown
+  on legend cards, in the Hall and under Legends. Men of an imported book are real: they keep the drawing.
 - The pool is stratified by tone with a floor per tone, not only by `FICTIONAL_SWATCH_PERCENT` (17/28/27/21/3/2/1/1),
   so the darker swatches still have at least about 60 distinct men each.
 - **Recycling.** An identity returns to the pool when its last holder has been retired 8+ seasons and is not notable
@@ -460,6 +469,17 @@ give the approved pilot heads again to the last bit (three of the eight compared
 **The order for the pool**: `make-pool.py run`, `check` (and `reject`, never while a run is going), `fronts --views side`, `heads`, `export`, then a build.
 `heads` needs no graphics card, about 35 s a man at low priority on a busy PC. A smile in a portrait leaves dark folds on the 3D
 face; the pool's prompts keep mouths at rest.
+
+**A head for each age (2026-12-29).**
+- *Bone* is read where no beard hides it: from 28, or from 20 when the picture at 28 is bearded (`bone_age`). So a side view at 20 is
+  needed for those men (`fronts --who 8:20,14:28`), and `heads` leaves a man out until it is there. The beard is a layer on top, only at
+  the ages that have one; the pack holds the shape at 28 and the small differences of the other ages (`<id>.a<age>.shape.gz`).
+- *The picture decides, not the words it was made from*: beard (`bearded.py`), bald crown (`bare_top`), hair colour (from the
+  sides). On the two darkest tones a hollow cheek is as dark as a beard; only hair has grain (`grain`, `chin_hair`). A dark bald crown is told from hair by its warmth. Bare skin is never let greener than his own.
+- *The measure* (`measure.py`, run by `heads`): jaw, chin and mouth against the portrait at the ages without a beard, and the throat
+  under the chin against the side view (`throat.py`), which the fit does not use. Men over the limit are in `pool/heads/held.json`, and
+  `export` ships their portraits without a head. It sees wrong shapes, not wrong paint: look at a sheet of every batch.
+- *Hair kind and colour* are words and numbers in `<id>.a<age>.head.json`; new hair shapes need no new fit.
 
 **Before anything made with GNM ships** (its `LICENSE` read 2026-12-27; not legal advice):
 - The model and code are Apache-2.0. Put the full licence text and a line such as "Head shapes made with GNM (Google), Apache License 2.0,

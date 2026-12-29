@@ -9,7 +9,7 @@
  * ?story=demo adds harness-only storylines (labelled as such in the console) so
  * every ceremony can be screenshotted on one game. Never used by the app.
  * ?after=series|won|lost makes the game the last of a series (made-up names on the Cup's way), ?after=night opens the Cup's night alone, as after a
- * simulated final; ?banner=1 makes it banner night.
+ * simulated final; ?banner=1 makes it banner night (?banner=2030: that year's, the club's first).
  * ?days=60 plays that much of the season first (so the numbers on the graphics are real ones), ?fixture=8 then watches
  * that seed between the user's club and the next (no result kept), ?at=231 starts there. scripts/dev/broadcast-film.mjs
  * films it.
@@ -102,8 +102,19 @@ function Harness(): JSX.Element {
       if (after === 'night') g = { ...g, stream: endOfGame(g.stream, { home: String(end.homeGoalieId ?? [...home][0]), away: String(end.awayGoalieId) }) }
     }
     if (params.get('banner') && g) {
-      g = { ...g, homeRafters: { titles: [2029, 2024], retired: [] } }
-      c = { ...c, storylines: [{ id: 'banner:home', kind: 'bannerNight', side: 'home', title: 'BANNER NIGHT', detail: `${c.homeName} raise the 2030 championship banner`, priority: 100 }, ...c.storylines] }
+      const year = Number(params.get('banner'))
+      g = { ...g, homeRafters: { titles: year > 1 ? [year] : [2029, 2024], retired: [] } }
+      c = { ...c, storylines: [{ id: 'banner:home', kind: 'bannerNight', side: 'home', title: 'BANNER NIGHT', detail: `${c.homeName} raise the ${year > 1 ? year : 2030} championship banner`, priority: 100 }, ...c.storylines] }
+    }
+    // (&number=1: a number goes up; one of the home men stands in for the retired one. &number=gone: only his banner)
+    const num = params.get('number')
+    if (num && g) {
+      const p = Object.values(c.players).filter((q) => q.side === 'home' && q.position !== 'G')[9]!, id = `old:${p.id}`, copy = <T,>(m: Record<string, T> | undefined): Record<string, T> | undefined => (m && m[p.id] !== undefined ? { ...m, [id]: m[p.id]! } : m)
+      const sizes = copy(g.playerSizes), tones = copy(g.playerSkinTones), heads = copy(g.playerHeads)
+      if (heads?.[id]) heads[id] = `${heads[id]!.split('@')[0]}@36`
+      g = { ...g, honoured: { id, name: p.name, number: 9 }, homeRafters: { titles: [2024], retired: [{ number: 9, player: p.name }, { number: 17, player: 'Jan Novotny' }] }, ...(sizes ? { playerSizes: sizes } : {}), ...(tones ? { playerSkinTones: tones } : {}), ...(heads ? { playerHeads: heads } : {}) }
+      c = { ...c, storylines: [{ id: `jersey:${id}`, kind: 'jerseyRetirement', side: 'home', title: 'NUMBER RETIREMENT', detail: `No. 9 goes to the rafters for ${p.name}`, priority: 95 }, ...c.storylines],
+        numberNight: { storylineId: `jersey:${id}`, playerId: id, name: p.name, number: 9, position: p.position, here: num !== 'gone', years: '2009 to 2028', club: [['Games', '1,012'], ['Goals', '377'], ['Points', '861']], career: [['Games', '1,214'], ['Goals', '412'], ['Points', '988']], ...(p.faceId ? { faceId: p.faceId } : {}) } }
     }
     try { localStorage.setItem('hockeyMatchRenderer', params.get('r') === '3d' ? '3d' : '2d') } catch { /* ignore */ }
     // Expose goal positions (as scrubber fractions) for the screenshot script.

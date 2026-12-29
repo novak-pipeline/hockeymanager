@@ -1,0 +1,20 @@
+{"song": "Final Surge.mp3", "song_from": 120.22, "length": 9.884, "lufs": -14, "beats": [0, 0.582, 1.163, 1.744, 2.325, 2.907, 3.488, 4.07, 4.651, 5.232, 5.814, 6.395, 6.977, 7.558, 8.14, 8.721, 9.302, 9.884],
+"sounds": [
+  {"shot": "first-shift", "at": 0, "file": "bed_hot_1", "db": 1, "for": 7.5, "in": 0.3, "out": 1.2},
+  {"shot": "first-shift", "at": 0.6, "file": "skate_stride_1", "db": -9},
+  {"shot": "first-shift", "at": 1.3, "file": "skate_stride_2", "db": -9},
+  {"shot": "first-shift", "at": 1.7, "file": "skate_stride_3", "db": -9},
+  {"shot": "first-shift", "at": 2.1, "file": "skate_stride_4", "db": -8},
+  {"shot": "first-shift", "at": 2.5, "file": "skate_stride_5", "db": -8},
+  {"shot": "first-shift", "at": 2.9, "file": "skate_stride_6", "db": -8},
+  {"shot": "one-stride", "at": 0.2, "file": "skate_stride_2", "db": -8},
+  {"shot": "passed", "at": 0.3, "file": "skate_stride_3", "db": -7},
+  {"shot": "passed", "at": 0.65, "file": "skate_stride_1", "db": -7},
+  {"shot": "passed", "at": 1.0, "file": "skate_stride_4", "db": -7}
+],
+"shots": [
+  {"name": "drafted", "to": 4, "clip": "profile-1.mp4", "from": 0, "view": [[0, 0.32, 0.36, 0.6], [1.75, 0.2265, 0.4, 0.378]], "see": "His page in the game: 18 years old, round 1, 16th overall."},
+  {"name": "first-shift", "to": 10, "clip": "st-rookie-37b.mp4", "from": 0.5, "line": "Age 18.", "see": "He comes over the boards and drives up the wall; an opponent fills the picture."},
+  {"name": "one-stride", "to": 12, "clip": "st-veteran-37b.mp4", "from": 3.989, "line": "Age 36.", "see": "The opponent clears and he is the bearded captain, same place, same stride."},
+  {"name": "passed", "to": 17, "clip": "st-veteran-35g.mp4", "from": 1.72, "line": "Age 36.", "goes_on": 1, "see": "A younger man drives past him and he is alone in the picture."}
+]}

@@ -17,6 +17,7 @@
  * else here draws from its OWN Rng after the league is built: every man and club `generateLeague`
  * makes keeps his ratings and contract, and the schedule stands.
  */
+import { lateBorn } from '@domain/birth'
 import { asPlayerId, asTeamId, type Player, type Position, type Team, type TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { rightsDeadline, pathForLeague } from '@engine/league/entryLevel'
@@ -129,12 +130,14 @@ export function generateFictionalWorld(opts: GenerateOptions): LeagueData {
   const clubsOf = new Map<string, Team[]>()
 
   const man = (a: { leagueKey: string; profile: LeagueYouthProfile; age: number; position: Position; pool: string; ceiling?: number; caliber?: number }): Player => {
-    const talent = LEFT_BEHIND[a.age] ?? 1
+    const id = asPlayerId(`p${playerNum++}`)
+    // (a late birthday has not been through his first draft yet, so the best of them are still here)
+    const talent = LEFT_BEHIND[a.age - (lateBorn({ id }) ? 1 : 0)] ?? 1
     const ceiling = a.ceiling ?? rollCeiling(rng, a.pool, talent)
     const base = 10 + 0.4 * ceiling
     const caliber = a.caliber ?? Math.round(base + (GROWN[a.age] ?? 1) * (ceiling - base) + (a.age < 16 ? -2.5 : 0) + rng.normal(0, 3.2))
     const p = makeNewgen({
-      rng, id: asPlayerId(`p${playerNum++}`), year, age: a.age, poolKey: a.pool, profile: a.profile,
+      rng, id, year, age: a.age, poolKey: a.pool, profile: a.profile,
       leagueKey: a.leagueKey, taken, position: a.position, ceiling, caliber,
     })
     if (a.age > 20) p.nhlDraftEligible = false
@@ -248,14 +251,17 @@ function deepenFarms(data: LeagueData, rng: Rng, year: number, nextId: number): 
 
 const compId = (l: FeederLeague): string => `fic-${l.abbrev.toLowerCase()}`
 
-/** Nationalities for the men `generateLeague` made. North Americans keep their names;
- *  everyone else gets one from home. Ratings and contracts are untouched. */
+/** Nationalities for the men `generateLeague` made, and names from home. Ratings and contracts are untouched. (North Americans kept the
+ *  names of the mixed list until 2026-12-28: a Valtteri Yermolov under a Canadian flag.) */
 function dressBigLeague(data: LeagueData, rng: Rng, taken: Set<string>): void {
+  const used = new Set(taken)
   for (const p of data.players.values()) {
     const key = pickOf(rng, BIG_LEAGUE_MIX)
     const na = key === 'Canada' || key === 'United States'
     const bio = generateNationName(rng, key, na ? undefined : taken)
-    if (!na) p.name = bio.name
+    // (two of one name: the second keeps his own first name)
+    p.name = !na || !used.has(bio.name) ? bio.name : `${p.name.split(' ')[0]!} ${bio.name.slice(bio.name.indexOf(' ') + 1)}`
+    used.add(p.name)
     p.nationality = bio.nationality
     p.birthplace = bio.birthplace
     // A pro under contract was drafted or passed over long ago: not an amateur.
@@ -314,7 +320,7 @@ function replayDrafts(data: LeagueData, rng: Rng, year: number): void {
       for (const tid of comp.teamIds) for (const id of data.teams.get(tid)!.roster) {
         const p = data.players.get(id)!
         // What the clubs saw on the day, not what he will be: scouts miss, both ways.
-        if (p.age === age) pool.push({ p, path, score: ratedPotential(p) * (p.position === 'G' ? 0.88 : 1) + 0.35 * ratedOverall(p) + rng.normal(0, 7) })
+        if (p.age - (lateBorn(p) ? 1 : 0) === age) pool.push({ p, path, score: ratedPotential(p) * (p.position === 'G' ? 0.88 : 1) + 0.35 * ratedOverall(p) + rng.normal(0, 7) })
       }
     }
     pool.sort((a, b) => b.score - a.score || (a.p.id < b.p.id ? -1 : 1))

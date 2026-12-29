@@ -16,8 +16,8 @@ import { PER_82 } from '@engine/league/seasonLength'
 
 export type DraftLetter = 'A+' | 'A' | 'A-' | 'B+' | 'B' | 'B-' | 'C+' | 'C' | 'C-' | 'D+' | 'D' | 'F' | 'INC'
 
-/** 'analyst' = a published consensus board. 'proxy' = the league has no such
- *  board (generated worlds), so the writer works from his own list. */
+/** 'analyst' = the public board every club sees on the draft screen. 'proxy' = an old
+ *  save that filed no such board, where the writer worked from his own list. */
 export type DraftBoardKind = 'analyst' | 'proxy'
 
 export type DraftPosGroup = 'C' | 'W' | 'D' | 'G'

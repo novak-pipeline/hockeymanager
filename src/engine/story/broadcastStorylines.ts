@@ -35,8 +35,8 @@ export type StorylineKind =
   | 'bannerNight'
   /** First game back from a long injury layoff. */
   | 'injuryReturn'
-  /** A number going to the rafters tonight: the home opener after the club
-   *  retired a legend's number in-save (clubStatus.ts). */
+  /** A number going to the rafters tonight, retired in-save (clubStatus.ts):
+   *  the GM's club on the night it set (numberNight.ts), others at the opener. */
   | 'jerseyRetirement'
   /** A playoff game: the series score and what tonight means ("GAME 7"),
    *  a story card at the top of the pregame (docs/PLAYOFFS.md §4). */
@@ -140,6 +140,8 @@ export interface BroadcastContext {
    * then simply show none.
    */
   liveStory?: import('./liveStory').LiveStoryFacts
+  /** Additive: tonight the GM's own club raises a number, and this is the man's (numberNight.ts). */
+  numberNight?: import('./numberNight').NumberNight
 }
 
 /* ─────────────────────────── facts → storylines ─────────────────────────── */
@@ -197,7 +199,8 @@ export interface StorylineFacts {
   championshipYear?: number
   /** Numbers the home club retired since last season, raised tonight (home
    *  opener only). The honoured men are retired, so they are not on the ice. */
-  jerseyRetirements?: Array<{ playerId: string; name: string; number: number }>
+  /** `tonight`: this game is the night the club picked for it; without it the ceremony is at the home opener. */
+  jerseyRetirements?: Array<{ playerId: string; name: string; number: number; tonight?: true }>
   players: PlayerStoryFacts[]
 }
 
@@ -241,9 +244,10 @@ export function detectStorylines(f: StorylineFacts): BroadcastStoryline[] {
     })
   }
 
-  // Jersey retirement: the home opener after the club retired a number.
-  if (!f.playoff && f.homeOpener) {
+  // Jersey retirement: the night the club set for it, else the home opener after the club retired a number.
+  if (!f.playoff) {
     for (const j of f.jerseyRetirements ?? []) {
+      if (!f.homeOpener && !j.tonight) continue
       out.push({
         id: `jersey:${j.playerId}`,
         kind: 'jerseyRetirement',

@@ -27,6 +27,8 @@ export interface ActionPlug {
   legs: 'skate' | 'set' | 'clip'
   /** The clip's share of his trunk and head (1 = as authored). */
   trunk?: number
+  /** How far he is bent over stays this much his own (0..1). */
+  bend?: number
   ask?: (t: number, contact: number, args: ActionArgs) => BodyAsk
 }
 /** Clips that are only skating: the core does these itself. */
@@ -34,11 +36,12 @@ export const SKATED = new Set(['skate_start', 'hockey_stop', 'skate_stride', 'sk
 
 export const ACTION_PLUGS: Record<string, ActionPlug> = {
   stickhandle: { legs: 'skate', trunk: 0.35 },
-  pass: { legs: 'set', trunk: 0.8 },
+  pass: { legs: 'set', trunk: 0.8, bend: 0.7 },
   shot_wrist: { legs: 'set' }, shot_wrist_b: { legs: 'set' }, shot_snap: { legs: 'set' }, shot_snap_b: { legs: 'set' },
   shot_onetimer: { legs: 'set' }, shot_backhand: { legs: 'set' }, shot_tip: { legs: 'set' },
   shot_slap: { legs: 'set' }, shot_slap_b: { legs: 'set' },
-  poke: { legs: 'set' },
+  poke: { legs: 'set', bend: 0.7 },
+  deke_toedrag: { legs: 'skate', bend: 0.7 }, deke_wide: { legs: 'skate', bend: 0.7 }, deke_fb: { legs: 'skate', bend: 0.7 }, deke_fake: { legs: 'skate', bend: 0.7 },
 }
 export function plugFor(clip: string): ActionPlug | null {
   if (SKATED.has(clip) || CLIPS[clip]?.base) return null

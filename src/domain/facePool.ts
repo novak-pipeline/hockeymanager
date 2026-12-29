@@ -3,10 +3,11 @@
  *
  * docs/FACES-AND-CRESTS.md, section 1.5. An identity (`dhm-0423`) is one fictional man drawn at several ages. While the
  * pool lasts one living man holds an identity at a time. When it has no face left that fits, a man shares one with somebody
- * he is unlikely ever to meet (career/faceDesk.ts): he is written `dhm-0423a`, then `b`, `c`, so each has his own club and
+ * he is unlikely ever to meet (career/faceDesk.ts): he is written `dhm-0423a`, then `b`, `c`, and after `z` `aa`, `ab`, so each has his own club and
  * age, and every other one of them shows the picture mirrored. Nobody the game made up goes without.
  */
-import { isSkinTone } from './skinTone'
+import { countryOf, familyOf, kindred, NAMED, neighbours } from './roots'
+import { isSkinTone, toneMix } from './skinTone'
 
 export const FACE_STAGES = [20, 28, 36, 55] as const
 /** He takes on the next stage a little before he reaches it. */
@@ -22,9 +23,14 @@ export interface PoolFace {
   hair?: FaceHair
   /** The ages he is drawn at, youngest first. */
   stages: number[]
+  /**
+   * The countries this invented man can come from, his own first, then his family's: he was cast that way (scripts/faces/cast.py) before he
+   * was ever drawn. Nothing is read off a picture, and nothing of the kind is kept or guessed for a real man or a mod's photo.
+   */
+  from?: string[]
 }
 
-const POOL_ID = /^dhm-\d{4,5}[a-z]?$/
+const POOL_ID = /^dhm-\d{4,5}[a-z]{0,2}$/
 /** An identity of the built-in pool (as against a photo from a mod). */
 export function isPoolFace(faceId: string | undefined): faceId is string {
   return faceId !== undefined && POOL_ID.test(faceId)
@@ -32,7 +38,7 @@ export function isPoolFace(faceId: string | undefined): faceId is string {
 
 /** The identity a face is a picture of: `dhm-0423b` -> `dhm-0423`. A mod's photo is its own. */
 export function faceBase(faceId: string): string {
-  return isPoolFace(faceId) ? faceId.replace(/[a-z]$/, '') : faceId
+  return isPoolFace(faceId) ? faceId.replace(/[a-z]+$/, '') : faceId
 }
 
 /** Whether this wearer shows the picture the other way round. */
@@ -40,9 +46,10 @@ export function faceMirrored(faceId: string): boolean {
   return isPoolFace(faceId) && /[acegikmoqsuwy]$/.test(faceId)
 }
 
-/** What the next man to share an identity is written as, given those who have it; undefined when all letters are gone. */
+/** What the next man to share an identity is written as, given those who have it; undefined when all 702 names are gone. */
 export function nextShare(base: string, held: ReadonlySet<string>): string | undefined {
-  for (let i = 0; i < 26; i++) { const id = base + String.fromCharCode(97 + i); if (!held.has(id)) return id }
+  const letter = (i: number): string => String.fromCharCode(97 + i)
+  for (let i = 0; i < 26 * 27; i++) { const id = base + (i < 26 ? letter(i) : letter(Math.floor(i / 26) - 1) + letter(i % 26)); if (!held.has(id)) return id }
   return undefined
 }
 
@@ -53,11 +60,12 @@ export function readFacePool(raw: unknown): PoolFace[] {
   const out: PoolFace[] = []
   for (const [id, v] of Object.entries(faces)) {
     if (!isPoolFace(id) || faceBase(id) !== id || !v || typeof v !== 'object') continue
-    const { tone, hair, stages } = v as Record<string, unknown>
+    const { tone, hair, stages, from } = v as Record<string, unknown>
     if (!isSkinTone(tone) || !Array.isArray(stages)) continue
     const ages = [...new Set(stages.filter((s): s is number => Number.isInteger(s) && s >= 18 && s <= 90))].sort((a, b) => a - b)
     if (!ages.length) continue
-    out.push({ id, tone, stages: ages, ...(typeof hair === 'string' && HAIR.has(hair) ? { hair: hair as FaceHair } : {}) })
+    const lands = Array.isArray(from) ? from.filter((c): c is string => typeof c === 'string' && c.length > 1 && c.length < 40).slice(0, 4) : []
+    out.push({ id, tone, stages: ages, ...(lands.length ? { from: lands } : {}), ...(typeof hair === 'string' && HAIR.has(hair) ? { hair: hair as FaceHair } : {}) })
   }
   return out.sort((a, b) => (a.id < b.id ? -1 : 1))
 }
@@ -91,7 +99,43 @@ export function faceHash(text: string): number {
   return (h ^ (h >>> 16)) >>> 0
 }
 
-/** Countries whose men are more often fair-haired. A nudge to the hair, nothing more: we never store or guess anyone's origin. */
+/** What `farFrom` says of a face that would look plainly out of place on him. */
+export const OUT_OF_PLACE = 1000
+/** Up to here the face is of his country, or of one close by. */
+export const CLOSE_BY = 30
+const KINDRED = 40
+/** Anybody else: so far back that two men who never meet share a countryman's face first (measured 2026-12-28: no more look-alikes in the NHL for it). */
+const ANYBODY = 200
+/** Another tone than his own, when his own has none left: still better than another country. */
+const TONE_STEP = 25
+
+/**
+ * How far this face is from a made-up man of that country and family: 0 a man like him, then his country, a second choice, a neighbour, a man
+ * whose family is from there, anybody. A pack from before faces had a country is the same distance from everybody.
+ */
+export function farFrom(face: PoolFace, land: string | undefined, family?: string): number {
+  const from = face.from
+  if (!from || !land) return KINDRED
+  const named = from.find((c) => NAMED.has(c)), home = countryOf(land)
+  if (named && named !== family && named !== home) return OUT_OF_PLACE
+  // (a tone nobody we make up there has: never by a shade)
+  if (face.tone > 3 && !from.includes(home) && toneMix(home, family)[face.tone] === 0) return OUT_OF_PLACE
+  if (from[0] === home) return !family || from.includes(family) ? 0 : family === named || NAMED.has(family) ? 20 : 8
+  // (a surname that says it, and none of his country: better no portrait of another family than a wrong one)
+  if (family && from.includes(family)) return 20
+  if (from.includes(home)) return 20
+  if (neighbours(from[0]!, home)) return CLOSE_BY
+  const kin = kindred(from.at(-1)!, home)
+  return kin === 'close' ? KINDRED : kin === 'likely' ? ANYBODY : ANYBODY + 25
+}
+
+/** A face plainly from the wrong part of the world for this man. */
+export function outOfPlace(face: PoolFace, man: { nationality?: string; name?: string; birthplace?: string }): boolean {
+  if (!face.from || !man.nationality || face.from.includes(countryOf(man.nationality))) return false
+  return farFrom(face, man.nationality, familyOf(man)) >= OUT_OF_PLACE
+}
+
+/** Countries whose men are more often fair-haired: only for a pack that does not say where its men are from. */
 const FAIR_NATIONS = new Set(['Sweden', 'Finland', 'Norway', 'Denmark', 'Latvia', 'Estonia', 'Lithuania', 'Iceland'])
 
 export interface FaceWant {
@@ -102,11 +146,15 @@ export interface FaceWant {
   toneFixed?: boolean
   age: number
   nation?: string | undefined
+  /** What his surname says (domain/roots.ts). */
+  family?: string | undefined
 }
 
 /** The faces nobody holds, ready to be picked from. */
 export class FreeFaces {
   private readonly byTone = new Map<number, PoolFace[]>()
+  /** `farFrom` for men of one country and family, worked out once for all of them. */
+  private readonly far = new Map<string, Map<PoolFace, number>>()
   left = 0
 
   constructor(pool: readonly PoolFace[], taken: ReadonlySet<string>) {
@@ -128,23 +176,30 @@ export class FreeFaces {
     this.left--
   }
 
-  /** The face for this man, taken off the list; undefined when nothing fits. */
+  /** The face for this man, taken off the list; undefined when nothing fits, or only a face of men from elsewhere: he shares one of his own country then. */
   pick(want: FaceWant): PoolFace | undefined {
     // a neighbouring tone will do when his own has run out, but never across from the light half to the dark one
     const near = want.toneFixed ? [] : [want.tone - 1, want.tone + 1].filter((t) => t >= 0 && (t < 4) === (want.tone < 4))
+    const roots = `${want.nation ?? ''}|${want.family ?? ''}`
+    let known = this.far.get(roots)
+    if (!known) this.far.set(roots, known = new Map())
+    let best = OUT_OF_PLACE, fits: PoolFace[] = []
     for (const tone of [want.tone, ...near]) {
-      const list = this.byTone.get(tone)
-      if (!list?.length) continue
-      const fits = list.filter((f) => fitsAge(f, want.age))
-      if (!fits.length) continue
-      const h = faceHash(want.key)
-      const fair = want.nation !== undefined && FAIR_NATIONS.has(want.nation) && h % 100 < 60 ? fits.filter((f) => f.hair === 'fair') : []
-      const from = fair.length ? fair : fits
-      const face = from[(h >>> 7) % from.length]!
-      list.splice(list.indexOf(face), 1)
-      this.left--
-      return face
+      const step = tone === want.tone ? 0 : TONE_STEP
+      for (const f of this.byTone.get(tone) ?? []) {
+        let far = known.get(f)
+        if (far === undefined) known.set(f, far = farFrom(f, want.nation, want.family))
+        if (far + step > best || far >= OUT_OF_PLACE || far >= ANYBODY || !fitsAge(f, want.age)) continue
+        if (far + step < best) { best = far + step; fits = [] }
+        fits.push(f)
+      }
     }
-    return undefined
+    if (!fits.length) return undefined
+    const h = faceHash(want.key)
+    const fair = want.nation !== undefined && FAIR_NATIONS.has(want.nation) && h % 100 < 60 ? fits.filter((f) => !f.from && f.hair === 'fair') : []
+    const from = fair.length ? fair : fits
+    const face = from[(h >>> 7) % from.length]!
+    this.take(face)
+    return face
   }
 }

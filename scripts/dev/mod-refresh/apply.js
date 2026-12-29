@@ -70,7 +70,7 @@ const dobOfPlayer = (p) => {
     if (!dob) fallback++;
     if (age > 45) { overAge.push(p.externalId); entry.drop = 'age>45'; continue; }
     if (age !== p.age) changed++;
-    p.age = Math.max(16, age);
+    p.age = Math.max(entry.loc.kind === 'comp' ? 15 : 16, age);   // a 15-year-old can play junior, nothing higher
   }
   note(`PASS 1 ages: recomputed as ${SEASON_YEAR}-birthYear; ${changed} changed, ${fallback} without a DOB fell back to age+1, ${overAge.length} would exceed 45 and are dropped`);
   report.agedOut = overAge;

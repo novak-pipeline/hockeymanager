@@ -4,6 +4,7 @@
  */
 import { stableSeed } from '@engine/story/prose'
 import type { StaffContract, StaffMember } from '@engine/league/staff'
+import type { OpenChair, RivalOffer, StaffExit, StaffMove, StaffRetired } from './staffClubMarket'
 
 export type StaffRole = Exclude<StaffMember['role'], 'owner'>
 
@@ -130,6 +131,10 @@ export interface StaffCase {
   nth?: number
   /** What he said last. */
   said?: string
+  /** The day the GM last made him an offer (men on the market). */
+  talkedOn?: string
+  /** Another club wants him too, and how long he waits for the GM. */
+  rival?: RivalOffer
 }
 
 /** Chance that another club calls about him. Only men a club would go out of its way for. */
@@ -201,7 +206,7 @@ export interface StaffDesk {
   budget: number
   cases: StaffCase[]
   /** Men let go with seasons left on their deals. */
-  owed: Array<{ name: string; role: string; salary: number; through: number }>
+  owed: Array<{ name: string; role: string; salary: number; through: number; id?: string }>
   /** Chairs men walked away from, waiting on the GM. */
   emptyDesks: Array<{ role: string; who: string }>
   /** Men between jobs, league-wide. */
@@ -209,6 +214,26 @@ export interface StaffDesk {
   /** Talks with men on the market, this season's only. Additive. */
   jobTalks?: { season: number; cases: StaffCase[] }
   log: Array<{ year: number; line: string }>
+  /* The one market (staffClubMarket.ts). All additive: a save without them gets the list filled when it loads. */
+  /** The year the last new names came in. */
+  stocked?: number
+  /** The week the other clubs last looked at the list. */
+  lookedOn?: string
+  /** Other clubs' empty chairs, and the men who are about to leave one. */
+  chairs?: OpenChair[]
+  exits?: StaffExit[]
+  /** The season whose leavers are settled. */
+  exitsFor?: number
+  /** Who signed where, the latest first. */
+  moves?: StaffMove[]
+  /** Men who stopped after a long career, the latest first. */
+  retired?: StaffRetired[]
+  /** The summer whose round-up has been written. */
+  roundUp?: number
+  /** Men on the market the GM has starred. */
+  short?: string[]
+  /** Clubs that changed their bench during a season, and which. */
+  benchHired?: Record<string, number>
 }
 
 /* ────────────────────────── stars and the staff's call ────────────────────────── */
@@ -254,11 +279,6 @@ export const LEAVE_CHANCE: Record<Exclude<StaffRole, 'headCoach' | 'dataAnalyst'
 }
 /** Chance a new head coach moves an assistant out, whatever his deal says. */
 export const NEW_COACH_SWEEP = 0.5
-/** Men between jobs the market remembers, per job. */
-export const MARKET_KEPT: Record<Exclude<StaffRole, 'headCoach' | 'dataAnalyst'>, number> = {
-  assistantCoach: 10, assistantGM: 5, scout: 16, physio: 6,
-}
-
 /** "$145,000", "$2.4 million". */
 export function payWords(n: number): string {
   return n >= 1_000_000 ? `$${(n / 1e6).toFixed(2).replace(/0$/, '').replace(/\.0$/, '')} million` : `$${n.toLocaleString('en-US')}`

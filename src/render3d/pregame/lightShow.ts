@@ -10,7 +10,7 @@ import { mulberry32 } from '../rng'
 type Img = CanvasImageSource & { width: number; height: number }
 
 /** One spot: where it hangs, where it points, how wide (ft across on the ice), how strong (0..1), its colour. */
-export interface Spot { x: number; z: number; ax: number; az: number; /** Up in the air (0 = on the ice). */ ay?: number; wide: number; k: number; color: THREE.Color; beam: number }
+export interface Spot { x: number; z: number; ax: number; az: number; /** Up in the air (0 = on the ice). */ ay?: number; /** Hung lower than the show's own lamps (ft). */ high?: number; wide: number; k: number; color: THREE.Color; beam: number }
 export interface LightState {
   /** 0 = the lights as in play, 1 = the house is dark. */
   dark: number
@@ -175,9 +175,10 @@ void main() {
       if (n < BEAMS && p.k * p.beam > 0.004) this.beam(n++, p)
       const l = this.d.banks[i], w = this.was.banks[i]
       if (!l || !w || s.dark < 0.02) return
-      l.position.set(p.x, RIG_Y, p.z)
+      const high = p.high ?? RIG_Y
+      l.position.set(p.x, high, p.z)
       l.target.position.set(p.ax, p.ay ?? 0, p.az)
-      const far = Math.hypot(p.ax - p.x, RIG_Y - (p.ay ?? 0), p.az - p.z)
+      const far = Math.hypot(p.ax - p.x, high - (p.ay ?? 0), p.az - p.z)
       l.angle = Math.atan2(p.wide / 2, far)
       l.penumbra = 0.55
       l.color.copy(p.color)

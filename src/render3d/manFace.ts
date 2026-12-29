@@ -18,8 +18,8 @@ const PLAIN = [0.71, 0.312, 0.206] as const
 
 export interface FaceInfo { /** His skin tone's number (domain/skinTone.ts), as read off his portrait. */ tone?: number; skin: [number, number, number]; iris: [number, number, number]; hair?: FaceHair }
 /** How his hair grows when his helmet is off: colour (linear), how far it stands off on the crown (1 = usual, 0 = shaved), how far his hairline has gone back (0 to 1). */
-export interface FaceHair { colour: [number, number, number]; long: number; back: number; /** Which cut it is, and his hairline over the brow (manHair.ts). */ kind?: HairKind; line?: number[] }
-export interface ManFace extends FaceInfo { shape: THREE.DataTexture; picture: THREE.Texture }
+export interface FaceHair { colour: [number, number, number]; long: number; back: number; /** The hair over his ears where it is greyer than on top (linear). */ side?: [number, number, number]; /** Which cut it is, and his hairline over the brow (manHair.ts). */ kind?: HairKind; line?: number[]; /** How bare he is on top (0 to 1); the ring over his ears and round the back stays. */ bald?: number }
+export interface ManFace extends FaceInfo { /** How grey he has gone since this picture (faceAge.ts). */ grey?: number; shape: THREE.DataTexture; picture: THREE.Texture }
 
 export interface FaceUniforms { uManOn: { value: number }; uManFrom: { value: number }; tManShape: { value: THREE.Texture }; tManFace: { value: THREE.Texture }; uManSkin: { value: THREE.Vector3 }; uManIris: { value: THREE.Vector3 }; uManHair: { value: THREE.Vector3 }; uManGrow: { value: THREE.Vector2 } }
 
@@ -32,8 +32,8 @@ const blank = (): { shape: THREE.DataTexture; picture: THREE.DataTexture } => {
   return none
 }
 
-/** Where his head begins among all his corners. */
-export const headStart = (t: { groups?: Array<{ start: number; group: string }> | null } | null | undefined): number => t?.groups?.find((g) => g.group === 'gear')?.start ?? 0
+/** Where his head begins among all his corners. In a suit (wholeCoach.ts) the head is a group of its own, and the same corners in the same order. */
+export const headStart = (t: { groups?: Array<{ start: number; group: string }> | null } | null | undefined, suited = false): number => t?.groups?.find((g) => g.group === (suited ? 'helmet' : 'gear'))?.start ?? 0
 
 export function faceUniforms(from: number): FaceUniforms {
   const b = blank()
@@ -125,6 +125,8 @@ export const FACE_VERT = {
 }
 
 const [u0, v0, u1, v1] = FACE_RECT
+/** How far a fair skin is taken down (0 = as bright as the studio made it). With 1.6 made-up men stood grey beside the general head; at 0.75 their brightest skin is still well under the ice. */
+export const SKIN_DOWN = 0.75
 /** After the bought picture `c` is read: his own colours in place of `diffuseColor`. `eye` = the eyeballs' part of the sheet. */
 export const FACE_FRAG = {
   pars: 'uniform float uManOn; uniform sampler2D tManFace; uniform vec3 uManSkin; uniform vec3 uManIris;\nfloat manFace = 0.0, manEye = 0.0;',
@@ -134,13 +136,15 @@ export const FACE_FRAG = {
       if (eye > 0.5) {
         // the painted eye is twenty points wide with a lamp in it: his is drawn, and the lamps of the building shine in it
         vec2 d = h.x > 0.5 ? h - vec2(0.7516, 0.9488) : h - vec2(0.1775, 0.9505);
-        float r = length(d) / 0.0051, w = max(fwidth(r), 0.02), a = atan(d.y, d.x);
+        float r = length(d) / 0.0057, w = max(fwidth(r), 0.02), a = atan(d.y, d.x);
         if (r < 6.0) {
           // (the lids shade the white, more under a heavy brow, and beside dark skin a white as bright as paper stares)
-          vec3 white = mix(vec3(0.40, 0.36, 0.335), vec3(0.3, 0.17, 0.14), smoothstep(1.6, 3.8, r)) * mix(0.72, 1.0, smoothstep(0.03, 0.3, uManSkin.g));
+          vec3 white = mix(vec3(0.36, 0.32, 0.29), vec3(0.3, 0.17, 0.14), smoothstep(1.6, 3.8, r)) * mix(0.72, 1.0, smoothstep(0.03, 0.3, uManSkin.g));
           float ray = 0.8 + 0.4 * grain(vec2(a * 9.0, r * 2.5));
           vec3 ring = uManIris * ray * mix(1.35, 0.8, smoothstep(0.35, 0.95, r)) * mix(1.0, 0.35, smoothstep(0.78, 1.0, r));
           diffuseColor.rgb = mix(mix(vec3(0.004), ring, smoothstep(0.36 - w, 0.36 + w, r)), white, smoothstep(1.0 - w, 1.0 + w, r));
+          // (the upper lid and its lashes throw their shade on the ball: without it he stares)
+          diffuseColor.rgb *= mix(1.0, 0.42, smoothstep(0.25, 1.0, -d.y / 0.0057));
           manEye = 1.0;
         } else diffuseColor.rgb = uManSkin * 0.6;
       } else {
@@ -152,9 +156,13 @@ export const FACE_FRAG = {
         manFace = q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0 ? his.a : 0.0;
         vec3 own_ = mix(plain_, his.rgb, manFace);
         // His colours are as bright as the studio made them, up to 0.9: no skin throws back more than about 0.6, and under the
-        // lamps of a rink the fair men went white. Dark skin is hardly touched; what is taken down keeps its colour.
-        float lit_ = dot(own_, vec3(0.2126, 0.7152, 0.0722));
-        diffuseColor.rgb = max(mix(vec3(lit_), own_, 1.0 + 0.14 * smoothstep(0.1, 0.5, lit_)), vec3(0.0)) / (1.0 + 1.6 * lit_);
+        // lamps of a rink the fair men went white. Dark skin is hardly touched; what is taken down keeps its colour. The cold
+        // light of the building takes the red out of rosy skin: it gets that back. Yellowish skin turns orange under it and is
+        // held in. (faceAge.ts shownSkin is the same sum for his hands)
+        float lit_ = dot(own_, vec3(0.2126, 0.7152, 0.0722)), fair_ = smoothstep(0.1, 0.5, lit_), yellow_ = smoothstep(0.75, 0.5, own_.b / max(own_.g, 0.001));
+        own_ *= mix(vec3(1.0), vec3(1.1, 0.975, 0.98), smoothstep(0.06, 0.3, lit_) * (1.0 - yellow_));
+        own_ *= lit_ / max(dot(own_, vec3(0.2126, 0.7152, 0.0722)), 0.001);
+        diffuseColor.rgb = max(mix(vec3(lit_), own_, 1.0 + fair_ * mix(0.14, -0.14, yellow_)), vec3(0.0)) / (1.0 + ${SKIN_DOWN.toFixed(2)} * lit_);
       }
     }`,
 }

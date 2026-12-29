@@ -10,6 +10,17 @@
 .jm-attr { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
 .jm-attr input { width: 40px; font: inherit; color: inherit; background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; }
 .jm-attr button { border: 0; background: none; color: inherit; cursor: pointer; }
+/* Who the other clubs signed: one line that scrolls sideways, so the list keeps its room. */
+.jm-taken { display: flex; align-items: baseline; gap: 14px; font-size: 13px; min-width: 0; }
+.jm-taken > b { flex: none; color: var(--muted); font-weight: 600; }
+.jm-taken ul { display: flex; gap: 20px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; min-width: 0; }
+.jm-taken li { flex: none; white-space: nowrap; }
+.jm-taken li.is-ours { color: var(--accent); }
+.jm-taken small { display: block; color: var(--muted); font-size: 12px; }
+.jm-star, .jm-short[aria-pressed='true'] { color: var(--warning); }
+.jm-short { margin-left: auto; align-self: flex-start; font-size: 16px; }
+.jm-table td.num small { display: block; }
+.jm-table small.jm-rival, .jm-said-rival { color: var(--warning); }
 .jm-table { flex: 1; min-height: 0; overflow: auto; }
 .jm-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg1); }
 .jm-table tbody tr { cursor: pointer; }
@@ -36,5 +47,6 @@
 .jm button:focus-visible { outline: 2px solid rgb(var(--accent-rgb)); outline-offset: 1px; }
 @media (max-width: 1500px) {
   .jm-body { grid-template-columns: minmax(0, 1fr) 310px; }
-  .jm-table th, .jm-table td { padding-left: 6px; padding-right: 6px; }
+  .jm-table th, .jm-table td { padding-left: 5px; padding-right: 5px; }
+  .jm-who small { max-width: 125px; overflow: hidden; text-overflow: ellipsis; }
 }

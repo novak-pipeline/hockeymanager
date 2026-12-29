@@ -119,18 +119,66 @@ def profile(ids, text):
 def beard(head, P, rgb, alpha, skin, thick):
     """A full beard stands off the jaw: outwards by as much as his picture is hair there."""
     if not thick: return P
-    u0, v0, u1, v1 = RECT; dark = np.clip(1 - (rgb @ [.2126, .7152, .0722]) / (skin @ [.2126, .7152, .0722]) / .55, 0, 1) * alpha; dark = cv2.GaussianBlur(dark, (0, 0), 14); q = (head.uv - [u0, v0]) / [u1 - u0, v1 - v0] * SIZE; ok = ((q > 0) & (q < SIZE - 1)).all(1); d = np.zeros(CORNERS); d[ok] = dark[q[ok, 1].astype(int), q[ok, 0].astype(int)]
+    u0, v0, u1, v1 = RECT; dark = np.clip(1 - (rgb @ [.2126, .7152, .0722]) / (skin @ [.2126, .7152, .0722]) / .55, 0, 1) * alpha
+    # (a grey one is as bright as his skin: it is told by its lack of colour)
+    dark = np.maximum(dark, np.clip(1.5 - 2.2 * (rgb[..., 0] / np.maximum(rgb[..., 2], 1e-3)) / (skin[0] / skin[2]), 0, 1) * alpha); dark = cv2.GaussianBlur(dark, (0, 0), 14); q = (head.uv - [u0, v0]) / [u1 - u0, v1 - v0] * SIZE; ok = ((q > 0) & (q < SIZE - 1)).all(1); d = np.zeros(CORNERS); d[ok] = dark[q[ok, 1].astype(int), q[ok, 0].astype(int)]
     v = np.zeros(len(P)); np.maximum.at(v, head.at, d); lips = np.hypot((P[:, 0] - .002) / .1, (P[:, 1] - 5.565) / .035); v *= head.skin * ease(5.66, 5.60, P[:, 1]) * ease(.9, 1.6, lips) * ease(.02, .12, P[:, 2]); v = ease(.1, .5, v)
     for _ in range(3): a = np.zeros(len(P)); k = np.zeros(len(P)); [(np.add.at(a, head.F[:, i], v[head.F[:, j]]), np.add.at(k, head.F[:, i], 1)) for i in range(3) for j in range(3)]; v = a / np.maximum(k, 1)
     return P + (head.normals(P) + [0, -.35, 0]) * (v * thick)[:, None]
 
 
-def hair_colour(img, L, k, thin):
+def even(img, L):
+    """The studio's lamp stands on one side. What it does to the other half is not him: broad differences between the halves are shared out, features stay as they are."""
+    h, wd = img.shape[:2]; w = np.linalg.norm(L[33, :2] - L[263, :2]); a = (L[33, :2] + L[263, :2]) / 2; down = L[152, :2] - a; down = down / np.linalg.norm(down); n = np.array([down[1], -down[0]]); c = 2 * n * (a @ n)
+    m = np.float32([[1 - 2 * n[0] ** 2, -2 * n[0] * n[1], c[0]], [-2 * n[0] * n[1], 1 - 2 * n[1] ** 2, c[1]]]); y = np.log(np.maximum(lin(img / 255.), 2e-3)).astype("f4"); s = w * .16; y = cv2.GaussianBlur(y, (0, 0), s)
+    off = cv2.warpAffine(y, m, (wd, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE) - y
+    return (srgb(np.clip(lin(img / 255.) * np.exp(np.clip(off, -1.6, 1.6) / 2), 0, 1)) * 255).round().astype("u1")
+
+
+def side_colour(img, L, crown, skin):
+    """The hair over his ears, which goes grey first: None where it is as on top (or his skin shows there)."""
+    w = np.linalg.norm(L[33, :2] - L[263, :2]); got = []
+    for t, out in ((L[162, :2], -1), (L[389, :2], 1)):
+        x0, x1 = sorted((t[0] + out * .005 * w, t[0] + out * .055 * w)); p = lin(img[int(t[1] - .25 * w):int(t[1]), int(x0):int(x1), ::-1] / 255.).reshape(-1, 3); got.append(np.median(p, 0))
+    c = np.mean(got, 0); warm = lambda q: q[0] / max(q[2], 1e-3)
+    return c if warm(c) < .62 * warm(crown) and c.sum() < .7 * skin.sum() else None
+
+
+def hair_colour(img, L, k, thin, share=18):
     """Between his forehead and the top of his head."""
     x, y = L[10, :2]; w = np.linalg.norm(L[33, :2] - L[263, :2]); a = lin(img[max(0, int(y - .9 * w)):int(y - .12 * w), int(x - .35 * w):int(x + .35 * w), ::-1] / 255.).reshape(-1, 3); g = a @ [.2126, .7152, .0722]; back = lin(img[4:24, 4:60, ::-1] / 255.).mean((0, 1)); hair = a[np.linalg.norm(a - back, axis=1) > .03]
     if len(hair) < 50: return np.array([.02, .014, .01])
     # (what is not backdrop, without the shine; the darkest of it when his scalp shows through)
-    g = hair @ [.2126, .7152, .0722]; return np.clip(np.median(hair[g <= np.percentile(g, 18 if thin else 60)], 0) * min(k, 1.2), .006, .4)
+    g = hair @ [.2126, .7152, .0722]; return np.clip(np.median(hair[g <= np.percentile(g, share if thin else 60)], 0) * min(k, 1.2), .006, .4)
+
+
+# what each word of cast.py's COLOURS looks like (linear): only to choose between the places his picture shows hair
+WORDS = {"pale blond": (.42, .30, .16), "sandy blond": (.30, .19, .09), "red": (.19, .065, .022), "auburn": (.10, .035, .015), "light brown": (.12, .068, .034), "brown": (.06, .032, .017), "dark brown": (.022, .013, .008), "black": (.009, .008, .008), "very dark brown": (.013, .009, .007)}
+
+
+def sides(img, L, k, skin):
+    """The hair over his ears and at his temples, which even a bald man has. None when there is none to see."""
+    pic = lin(img[..., ::-1] / 255.); h, wd = pic.shape[:2]; w = np.linalg.norm(L[33, :2] - L[263, :2]); drop = np.median(pic[int(.02 * h):int(.10 * h), int(.02 * wd):int(.10 * wd)].reshape(-1, 3), 0); got = []
+    for t, out in ((L[21, :2], -1), (L[251, :2], 1)):
+        x0, x1 = sorted((t[0] + out * .02 * w, t[0] + out * .16 * w)); p = pic[max(int(t[1] - .22 * w), 0):int(t[1] + .10 * w), max(int(x0), 0):int(x1)].reshape(-1, 3)
+        far = lambda q: np.abs(np.log(np.maximum(p, 2e-3)) - np.log(np.maximum(q, 2e-3))).sum(1); p = p[(far(drop) > .5) & (far(skin) > .45)]; got.append(p)
+    p = np.concatenate(got); return None if len(p) < 150 else np.clip(np.median(p, 0) * min(k, 1.2), .006, .4)
+
+
+def bare_top(img, L):
+    """0 to 1: how much of his crown shows skin. Hair has a grain that skin has not, grey or fair as it may be (measured on 40 portraits: bare crowns under 2 times his forehead's grain, hair over it). A second look higher up tells a high forehead from a bald head."""
+    Y = [.2126, .7152, .0722]; pic = lin(img[..., ::-1] / 255.); w = np.linalg.norm(L[33, :2] - L[263, :2]); x, y = L[10, :2]; g = np.log(pic @ Y + 3e-3); fine = np.abs(g - cv2.GaussianBlur(g, (0, 0), w * .012))
+    box = lambda a, b: (slice(max(int(y + a * w), 0), max(int(y + b * w), 1)), slice(int(x - .22 * w), int(x + .22 * w))); brow, low, high = box(.1, .28), box(-.42, -.22), box(-.55, -.35)
+    warm = np.log((pic[..., 0] + 2e-3) / (pic[..., 2] + 2e-3))  # (a bald dark crown falls off into shade too, but stays warm; hair does not: 64 men at 55)
+    return float(ease(2.2, 1.0, fine[low].mean() / fine[brow].mean()) * (np.median(g[high]) - np.median(g[brow]) > -1.2 or np.median(warm[high]) - np.median(warm[brow]) > 1.0))
+
+
+def smooth_line(y, fringe):
+    """One clean curve through what was read: how high it is in the middle, how far back at the temples, a little lower on one side. Places where the reading ran off count for nothing."""
+    x = LINE_X; plain = 6.035 - .05 * ease(.08, .2, np.abs(x)); ok = (y > 5.9305) & (y < 6.165)
+    if not fringe: ok &= y > plain - .055
+    if ok.sum() < 4: return plain
+    A = np.stack([np.ones(9), (np.abs(x) / .2) ** 2, x / .2], 1); w = ok * 1.; keep = np.diag([.02, .5, 1.5]); c = np.linalg.solve((A * w[:, None]).T @ A + keep, (A * w[:, None]).T @ (y - plain)); return (plain + A @ c).clip(5.93, 6.13)
 
 
 LINE_X = np.linspace(-.2, .2, 9)  # src/render3d/manHair.ts
@@ -139,11 +187,11 @@ LINE_X = np.linspace(-.2, .2, 9)  # src/render3d/manHair.ts
 def cut(hair):
     """Which of the game's six cuts his hair is (src/render3d/manHair.ts HAIR_KINDS), from the words he was made from."""
     has = lambda *w: any(q in hair for q in w)
-    return ("shaved" if has("shaved", "bald head") else "buzz" if has("buzz", "very short", "crew", "brush cut", "cornrow") else "long" if has("shoulder", "mullet", "locs") else "curly" if has("curl", "afro", "twists")
+    return ("shaved" if has("shaved", "bald head") else "buzz" if has("buzz", "very short", "cornrow", "bald on top") else "long" if has("shoulder", "mullet", "locs") else "curly" if has("curl", "afro", "twists")
             else "medium" if has("medium", "shaggy", "swept", "slicked") else "short")
 
 
-def hairline(head, places, img, skin_at, hair):
+def hairline(head, places, img, skin_at, hair, clipped=False):
     """How high his skin goes over the brow, at nine places across it (rest pose, ft): read from his picture through the places of the head's corners in it."""
     n = 240; F = head.F[head.skin[head.F[:, 0]]]; xy = lambda p: np.stack([(p[:, 0] + .24) / .48 * n, (6.22 - p[:, 1]) / .48 * n, p[:, 2]], 1); T = xy(head.P)[F]; I, B, _ = raster(T, n, n); on = I >= 0
     px = (places[F][np.maximum(I, 0)] * B[..., None]).sum(2).astype("f4"); got = cv2.remap(cv2.GaussianBlur(lin(img[..., ::-1] / 255.).astype("f4"), (0, 0), img.shape[0] / 400), px[..., 0], px[..., 1], cv2.INTER_LINEAR)
@@ -153,7 +201,7 @@ def hairline(head, places, img, skin_at, hair):
         c = int((x + .24) / .48 * n); k = slice(max(c - 5, 0), c + 6); col = np.where(on[:, k], t[:, k], np.nan); col = np.array([np.nanmedian(r) if np.isfinite(r).any() else 1. for r in col]); y = 5.88
         for j in range(int((6.22 - 5.90) / .48 * n), 0, -1):
             y = 6.22 - j * .48 / n
-            if col[max(j - 4, 0):j + 1].min() > .45: break
+            if col[max(j - 4, 0):j + 1].min() > (np.interp(abs(x), [.05, .12], [.2, .45]) if clipped else .45): break  # (clipped hair lets his scalp through)
         out.append(y)
     out = np.array(out); return np.convolve(np.r_[out[0], out, out[-1]], [.2, .6, .2], "valid").clip(5.93, 6.17)
 
@@ -162,7 +210,28 @@ def harmonics(n):
     x, y, z = n[..., 0], n[..., 1], n[..., 2]; return np.stack([np.ones_like(x), x, y, z, x * y, y * z, x * z, x * x - y * y, 3 * z * z - 1], -1)
 
 
-def colour(head, P, img, back, L, tone_light, shaven, places=None):
+def wall(img, L):
+    """Where the picture shows the studio wall and not him, with a margin: it was read as a grey beard at the corner of his jaw."""
+    a = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 2), cv2.COLOR_BGR2LAB); h, w = a.shape[:2]; m = np.zeros((h + 2, w + 2), "u1")
+    for x in (2, w - 3):
+        for y in (int(.03 * h), int(.3 * h), int(.5 * h)):
+            if not m[y + 1, x + 1]: cv2.floodFill(a, m, (x, y), 0, (28, 5, 5), (22, 5, 5), 8 | cv2.FLOODFILL_MASK_ONLY | cv2.FLOODFILL_FIXED_RANGE | (1 << 8))
+    r = int(.045 * np.linalg.norm(L[33, :2] - L[263, :2])); return cv2.dilate(m[1:-1, 1:-1], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))
+
+
+def grain(img, L):
+    """0 to 1: where hair grows. On very dark skin a hollow cheek is as dark as a beard, but smooth: hair has more than about .07 of its own brightness in fine light and dark, shade under .055."""
+    e = np.linalg.norm(L[33, :2] - L[263, :2]); g = np.sqrt(lin(img[..., ::-1] / 255.) @ [.2126, .7152, .0722]); wide = lambda a, s: cv2.GaussianBlur(a, (0, 0), s * e)
+    him = (wall(img, L) == 0) * 1. + 1e-4; near = lambda a: wide(a * him, .035) / wide(him, .035)  # (his outline against the wall is no hair)
+    return ease(.055, .08, near(np.abs(g - wide(g, .012))) / (near(g) + .02)).astype("f4")
+
+
+def chin_hair(img, L):
+    """0 to 1: whether hair grows on his chin or under the corners of his mouth, by its grain."""
+    g = grain(img, L); return float(max(g[int(y), int(x)] for x, y in (L[199, :2], L[149, :2] * .6 + L[61, :2] * .4, L[378, :2] * .6 + L[291, :2] * .4)))
+
+
+def colour(head, P, img, back, L, tone_light, shaven, places=None, fuzzy=False, light_stubble=False):
     """His colouring on the head's unwrap: the front view taken through the bent head, the light in it worked out from the slopes and divided out."""
     u0, v0, u1, v1 = RECT; T = np.concatenate([(head.uv - [u0, v0]) / [u1 - u0, v1 - v0] * SIZE, np.zeros((CORNERS, 1))], 1).reshape(-1, 3, 3)
     T = T.copy(); T[~head.skin[head.F[:, 0]]] = -9; I, B, _ = raster(T, SIZE, SIZE); on = I >= 0; I = np.maximum(I, 0)
@@ -183,18 +252,35 @@ def colour(head, P, img, back, L, tone_light, shaven, places=None):
     light = np.exp(H @ np.r_[0, c[1:]]); flat = got / np.clip(light, .3, 3)[..., None]
     bare = use & (np.abs(y - H @ c) < .12); skin = np.median(flat[bare], 0); k = tone_light / (skin @ [.2126, .7152, .0722]); flat, skin = flat * k, skin * k
     # what the picture really saw: not the turned-away sides, nor his neck, nor the hair at his temples (places on the head as it came)
-    at0 = (head.P[head.F][I] * B[..., None]).sum(2); x0, y0, z0 = abs(at0[..., 0] - .002), at0[..., 1], at0[..., 2]; jaw = y0 - np.maximum(5.56 - z0, 5.43)
-    seen = on * ease(.28, .55, n[..., 2]) * ease(-.004, .008, jaw) * (1 - ease(.16, .20, x0) * ease(5.82, 5.87, y0)) * ease(5.955, 5.915, y0)
-    # (the inside of his lips and nostrils faces away, but the line between his lips is what one sees there)
-    seen = np.maximum(seen, on * ease(1.25, 1.0, np.hypot(x0 / .095, (y0 - 5.568) / .022)))
+    at0 = (head.P[head.F][I] * B[..., None]).sum(2); x0, y0, z0 = abs(at0[..., 0] - .002), at0[..., 1], at0[..., 2]; jaw = y0 - np.maximum(5.56 - z0, 5.43); low_ = ease(5.72, 5.62, y0) * fuzzy
+    seen = on * ease(0, 1, (n[..., 2] - .28 + .16 * low_) / (.27 - .05 * low_)) * ease(-.004, .008, jaw) * (1 - ease(.16, .20, x0) * ease(5.82, 5.87, y0)) * ease(5.955, 5.915, y0)
+    seen *= 1 - ease(5.80, 5.74, y0) * (cv2.remap(wall(img, L), px[..., 0].astype("f4"), px[..., 1].astype("f4"), cv2.INTER_NEAREST) > 0)
+    # (the inside of his lips and nostrils faces away, but the line between his lips is what one sees there; not out to the corners, where it left a red fleck)
+    seen = np.maximum(seen, on * ease(1.25, 1.0, np.hypot(x0 / .056, (y0 - 5.568) / .022)))
     # the rest of the studio's light: broad, slow changes of the bare skin are light, not him
     bare_ = (use & (np.abs(y - H @ c) < .45) & (seen > .5)) * 1.; wide = lambda a, s_: cv2.GaussianBlur(a, (0, 0), s_); lum = np.log(np.maximum(flat @ [.2126, .7152, .0722], 1e-3)); slow = wide(lum * bare_, 38) / np.maximum(wide(bare_, 38), 1e-3); slow = (slow + slow[:, ::-1]) / 2 * .5 + slow * .5
     flat = flat * np.exp(np.clip(np.log(skin @ [.2126, .7152, .0722]) - slow, -.8, .8) * .85 * np.clip(wide(bare_, 38) * 8, 0, 1))[..., None]
-    if shaven:  # nothing grows on his jaw: what is dark there is the studio's shade
-        low = ease(5.72, 5.62, y0) * (1 - ease(1.5, 1.05, np.hypot(x0 / .1, (y0 - 5.568) / .04))); w0 = on * (seen > .5) * low; lum = np.log(np.maximum(flat @ [.2126, .7152, .0722], 1e-3)); near = wide(lum * w0, 9) / np.maximum(wide(w0, 9), 1e-3); flat = flat * np.exp(np.clip(np.log(skin @ [.2126, .7152, .0722]) - .12 - near, 0, 1.4) * .85 * low * np.clip(wide(w0, 9) * 3, 0, 1))[..., None]
-        g_ = flat @ [.2126, .7152, .0722]; flat = flat + (skin * (g_ / (skin @ [.2126, .7152, .0722]))[..., None] - flat) * (low * .9)[..., None]  # (deep shade has no true colour)
+    # (a beard is mostly its own shade: with that taken out it is a smear. It keeps most of what his picture has)
+    raw = got * (np.median(flat[bare] @ [.2126, .7152, .0722]) / np.median(got[bare] @ [.2126, .7152, .0722])); keep_ = low_ * (.8 - .4 * ease(.16, .06, tone_light)) * (1 - ease(1.5, 1.05, np.hypot(x0 / .1, (y0 - 5.568) / .04))); flat = flat ** (1 - keep_)[..., None] * np.maximum(raw, 1e-4) ** keep_[..., None]
+    if fuzzy and tone_light < .13:  # a very dark man's beard ends where his picture's hair ends, and short hair lets the skin through
+        low = ease(5.75, 5.68, y0) * (1 - ease(1.5, 1.05, np.hypot(x0 / .1, (y0 - 5.568) / .04))) * on; hair_ = cv2.remap(grain(img, L), px[..., 0].astype("f4"), px[..., 1].astype("f4"), cv2.INTER_LINEAR); S_ = skin @ [.2126, .7152, .0722]
+        hair_ = cv2.GaussianBlur(hair_, (0, 0), 7); g_ = np.maximum(flat @ [.2126, .7152, .0722], 1e-4); broad = np.exp(wide(np.log(g_) * on, 7) / np.maximum(wide(on * 1., 7), 1e-3))  # (lifted as a whole, so that its hairs stay)
+        k_ = np.maximum(S_ * (.72 * (1 - hair_) + .2 * hair_) / broad, 1) ** low; flat = flat * k_[..., None]; g_ = g_ * k_; own = low * (1 - 1 / k_); flat = flat + ((skin / S_ * (1 - .5 * hair_[..., None]) + np.array([1.12, 1., .82]) * .5 * hair_[..., None]) * g_[..., None] - flat) * own[..., None]
+    if shaven or light_stubble:  # nothing grows on his jaw: what is dark there is the studio's shade
+        low = ease(5.72, 5.62, y0) * (1 - ease(1.5, 1.05, np.hypot(x0 / .1, (y0 - 5.568) / .04))); w0 = on * (seen > .5) * low; lum = np.log(np.maximum(flat @ [.2126, .7152, .0722], 1e-3)); near = wide(lum * w0, 9) / np.maximum(wide(w0, 9), 1e-3); flat = flat * np.exp(np.clip(np.log(skin @ [.2126, .7152, .0722]) - .12 - near, 0, 1.4) * (.85 if shaven else .7) * low * np.clip(wide(w0, 9) * 3, 0, 1))[..., None]
+        g_ = flat @ [.2126, .7152, .0722]; flat = flat + (skin * (g_ / (skin @ [.2126, .7152, .0722]))[..., None] - flat) * (low * (.9 if shaven else .5))[..., None]  # (deep shade has no true colour)
+    # his forehead is one skin: the shade under his hair and the lamp's own spot on it are not colour (lines, which are fine, stay)
+    top = ease(5.86, 5.90, y0) * on; w1 = on * (seen > .3) * (y0 > 5.85); lum = np.log(np.maximum(flat @ [.2126, .7152, .0722], 1e-3)); broad = wide(lum * w1, 11) / np.maximum(wide(w1 * 1., 11), 1e-3); flat = flat * np.exp(np.clip(np.log(skin @ [.2126, .7152, .0722]) - broad, -.6, .9) * .85 * top * np.clip(wide(w1 * 1., 11) * 3, 0, 1))[..., None]
     # beards come out redder under warm lamps than they are: hair keeps its darkness and gives up some colour
-    g_ = flat @ [.2126, .7152, .0722]; dark = ease(.55, .2, g_ / (skin @ [.2126, .7152, .0722])) * ease(5.70, 5.64, y0) * (1 - ease(1.3, 1.0, np.hypot(x0 / .095, (y0 - 5.568) / .034))); flat = flat + (g_[..., None] * [1.12, 1., .82] - flat) * (dark * (0 if shaven else .6))[..., None]
+    g_ = flat @ [.2126, .7152, .0722]; dark = ease(.55, .2, g_ / (skin @ [.2126, .7152, .0722])) * ease(5.70, 5.64, y0) * (1 - ease(1.3, 1.0, np.hypot(x0 / .095, (y0 - 5.568) / .034)) * ease(.24, .42, g_ / (skin @ [.2126, .7152, .0722]))); flat = flat + (g_[..., None] * [1.12, 1., .82] - flat) * (dark * (0 if shaven else .6))[..., None]
+    # (the studio's green wall shines into brows, grey hair and the shade under his chin; neither skin nor hair is greener or bluer than it is red)
+    flat[..., 1] = np.minimum(flat[..., 1], .97 * flat[..., 0]); flat[..., 2] = np.minimum(flat[..., 2], .93 * flat[..., 0])
+    # (skin in the studio's shade or its lamp's spot has lost its own colour: nowhere greener than his skin, hardly brighter; and what hangs over his forehead is hair, not skin)
+    Y_ = np.array([.2126, .7152, .0722]); S_ = skin @ Y_
+    if tone_light < .13 and skin[1] > .48 * skin[0]: was = skin; skin = np.array([skin[0], .48 * skin[0], min(skin[2], .26 * skin[0])]); skin = skin * S_ / (skin @ Y_); flat = flat * (skin / was)
+    hairy_ = np.maximum(ease(5.72, 5.66, y0) * fuzzy * (1 - ease(.8, .3, cv2.remap(grain(img, L), px[..., 0].astype("f4"), px[..., 1].astype("f4"), cv2.INTER_LINEAR)) * (tone_light < .13)), 1 - ease(1.35, 1.6, np.hypot(x0 / .056, (y0 - 5.568) / .022))); g_ = np.maximum(flat @ Y_, 1e-4)
+    brow_ = ease(.6, .4, g_ / S_) * ease(5.89, 5.86, y0); plain_ = (1 - hairy_) * (1 - brow_) * on; to = np.clip(g_, .72 * S_ * top, 1.45 * S_); own = flat * (to / g_)[..., None]
+    over = np.clip(own[..., 1] / np.maximum(own[..., 0], 1e-4) / (skin[1] / skin[0] * 1.08) - 1, 0, 1); hue = np.clip(over * 6, 0, 1); own = own + (skin / S_ * to[..., None] - own) * hue[..., None]; flat = flat + (own - flat) * plain_[..., None]
     # past the edge of it his colours run on softly, with a grain like hair where it is beard
     fill, have = np.zeros_like(flat), np.zeros((SIZE, SIZE, 1)); hard = (seen > .6) * 1.
     for s_ in (5, 12, 30, 70): g = wide(hard, s_)[..., None]; f2 = wide(flat * hard[..., None], s_) / np.maximum(g, 1e-6); w_ = np.clip(g * 6, 0, 1) * (1 - have); fill += f2 * w_; have += w_

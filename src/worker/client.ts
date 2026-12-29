@@ -793,6 +793,10 @@ export class SimClient {
     return this.send({ type: 'offerStaffJob', candidateId, salary, years, ...(replacesId ? { replacesId } : {}) })
   }
 
+  starStaffMan(candidateId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'starStaffMan', candidateId })
+  }
+
   getRetireeMarket(): Promise<WorkerResponse> {
     return this.send({ type: 'getRetireeMarket' })
   }

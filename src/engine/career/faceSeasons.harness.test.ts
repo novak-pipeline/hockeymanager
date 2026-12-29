@@ -2,13 +2,16 @@
  * Does everyone made up have a face, season after season? Plays a career on the fictional world or on a roster mod and counts,
  * each opening night and each draft day: men and staff without one, who shares, where they play, and whether two who share ever meet.
  *
+ * FS_FACES=<faces.json> plays with that pool and says how many men have a face of their own country.
+ *
  *   FS_SEASONS=18 FS_POOL=2000 [FS_MOD_DB=<database.json>] [FS_SEED=2029] npx vitest run src/engine/career/faceSeasons.harness.test.ts --no-file-parallelism
  */
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadModDatabase, validateModDatabase } from '@data'
 import { generateFictionalWorld } from '@data/fictionalWorld'
-import { FACE_STAGES, faceBase, isPoolFace, type PoolFace } from '@domain/facePool'
+import { FACE_STAGES, faceBase, farFrom, isPoolFace, readFacePool, type PoolFace } from '@domain/facePool'
+import { familyOf } from '@domain/roots'
 import { Career } from './career'
 import { isMadeUp, isMadeUpStaff } from './faceDesk'
 
@@ -18,7 +21,8 @@ const MIX = [16, 27, 26, 20, 4, 3, 2, 2].flatMap((n, tone) => Array<number>(n).f
 
 describe.skipIf(!SEASONS)('faces over a long career', () => {
   it('nobody made up is ever without one', () => {
-    const pool: PoolFace[] = Array.from({ length: SIZE }, (_, i) => ({ id: `dhm-${String(i + 1).padStart(4, '0')}`, tone: MIX[(i * 37) % 100]!, stages: [...FACE_STAGES] }))
+    const file = process.env.FS_FACES
+    const pool: PoolFace[] = file ? readFacePool(JSON.parse(readFileSync(file, 'utf8'))).slice(0, SIZE) : Array.from({ length: SIZE }, (_, i) => ({ id: `dhm-${String(i + 1).padStart(4, '0')}`, tone: MIX[(i * 37) % 100]!, stages: [...FACE_STAGES] }))
     const data = MOD ? loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD, 'utf8'))), { seed: SEED }) : generateFictionalWorld({ seed: SEED })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const c: any = new Career(data, SEED, data.league.teams[3]!), from = c.year as number, t0 = Date.now()
@@ -48,6 +52,19 @@ describe.skipIf(!SEASONS)('faces over a long career', () => {
         staff++
         if (!isPoolFace(m.faceId)) none++; else if (!former || former.faceId !== m.faceId) put(m.faceId, { club, level: 'staff', id: m.id })
       }
+      // where the made-up men are from: everybody, and those a GM meets (NHL, farm)
+      const from: Record<string, [number, number, number]> = {}
+      for (const p of c.data.players.values()) if (isMadeUp(p) && p.retiredYear === undefined) { const n = (from[p.nationality ?? '?'] ??= [0, 0, 0]), l = at.get(p.id)?.level; n[0]++; if (l === 'NHL' || l === 'farm') n[1]++; if (p.age <= 20) n[2]++ }
+      process.stdout.write(`[FN] ${c.year} ${when}: staff ${staff}; ${Object.entries(from).sort((a, b) => b[1][0] - a[1][0]).map(([n, v]) => `${n} ${v.join('/')}`).join(', ')}\n`)
+      const byId = new Map(pool.map((f) => [f.id, f])), near: Record<string, number[]> = {}
+      for (const p of c.data.players.values()) {
+        const f = isMadeUp(p) && p.retiredYear === undefined && p.faceId && byId.get(faceBase(p.faceId))
+        if (!f || !f.from || !p.nationality) continue
+        const far = farFrom(f, p.nationality, familyOf(p)), l = at.get(p.id)?.level ?? 'no club', k = far < 20 ? 0 : far === 20 ? 1 : far < 200 ? 2 : far < 1000 ? 3 : 4
+        ;(near[l] ??= [0, 0, 0, 0, 0])[k]!++
+        if (l === 'NHL') (near[`NHL ${p.nationality}`] ??= [0, 0, 0, 0, 0])[k]!++
+      }
+      if (file) process.stdout.write(`[FC] ${c.year} ${when}, own country / second choice / neighbour / anybody / out of place: ${Object.entries(near).map(([l, v]) => `${l} ${v.join('/')}`).join(', ')}\n`)
       const share: Record<string, number> = {}, all: Record<string, number> = {}
       const stuck: Record<string, number> = {}
       let most = 0, club = 0, farm = 0, bench = 0, nhl = 0, draft = 0, mine = 0

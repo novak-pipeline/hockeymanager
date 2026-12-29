@@ -92,8 +92,8 @@ read Hard bargainer.
   edge, the hired coach's grade, the first pick of the class, your pay and
   bonuses, and a sign-off by verdict.
 - 11 Rewards: a met mandate raises next year's owner budget 2%, an exceeded one
-  5% (three times a stint at most); the coach market's candidates gain up to +5
-  rating at a winning, well-run club with a GM of standing.
+  5% (three times a stint at most); men on the staff market ask up to 5% less of a GM with a name
+  above 50. How good they are is the same for every club.
 
 Also fixed in passing: the Living Ledger's grudge lines were pushed into the
 negotiation's numeric hint list and never reached the screen; they now show

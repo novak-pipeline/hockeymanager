@@ -68,6 +68,17 @@ describe('the built-in face pack', () => {
     for (const [id, age] of [['dhm-0001', 36], ['dhm-0002', 28], ['../dhm-0001', 28], ['dhm-0001a', 28]] as const) expect(await readHead(id, age)).toBeNull()
   })
 
+  it('gives him the shape of his age where the pack has one', async () => {
+    const heads = join(process.env.HOCKEY_FACES_ART!, 'heads'), at28 = Buffer.from(Uint16Array.of(5, 65535, 40).buffer), at36 = [7, 2, 40], files = ['dhm-0001.a36.webp', 'dhm-0001.a36.shape.gz'].map((f) => join(heads, f)), was = ['dhm-0001.shape.gz', 'dhm-0001.json'].map((f) => [join(heads, f), readFileSync(join(heads, f))] as const)
+    writeFileSync(was[0]![0], gzipSync(at28)); writeFileSync(was[1]![0], JSON.stringify({ ages: { 28: { skin: [1, 1, 1] }, 36: { skin: [1, 1, 1] } } }))
+    writeFileSync(files[0]!, 'his skin at 36'); writeFileSync(files[1]!, gzipSync(Buffer.from(Uint16Array.of(2, 3, 0).buffer)))
+    const shape = async (age: number): Promise<number[]> => [...new Uint16Array(Uint8Array.from((await readHead('dhm-0001', age))!.shape).buffer)]
+    expect(await shape(28)).toEqual([5, 65535, 40])
+    expect(await shape(36)).toEqual(at36)
+    for (const f of files) rmSync(f)
+    for (const [f, b] of was) writeFileSync(f, b)
+  })
+
   it('ships a head sealed, one file a man, and opens it only with the key of the build', async () => {
     const pack = process.env.HOCKEY_FACES_ART!, owner = join(state.root, 'owner'), loose = join(pack, 'heads'), sealed = join(owner, 'sealed', 'heads')
     writeFileSync(join(loose, 'dhm-0009.json'), '{}') // (not in the index: he does not ship)

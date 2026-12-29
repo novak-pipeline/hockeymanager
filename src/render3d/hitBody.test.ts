@@ -30,6 +30,18 @@ it('a hitter the stream has feet from his man skates there: no faster than a man
   }
 })
 
+it('after the contact he skates on at his own speed: letting him go adds or takes off little', () => {
+  const v = 20, off = { x: -1.2, z: 0 }, T = meetTime((d) => ({ x: v * d, z: 0 }), () => off, MEET.outFt)
+  let was: number | null = null, lo = Infinity, hi = 0
+  for (let u = 0; u <= 1.5; u += 1 / 60) {
+    const now = v * u + off.x * meetShare(u, T, T)
+    if (was !== null) { lo = Math.min(lo, (now - was) * 60); hi = Math.max(hi, (now - was) * 60) }
+    was = now
+  }
+  expect(lo).toBeGreaterThan(v - 0.01)
+  expect(hi).toBeLessThan(v + MEET.outFt + 0.5)
+})
+
 const hit = (force: number, over = {}) => ({ force, knockdown: false, battle: false, ...over })
 const peak = (f: number): number => Math.max(...Array.from({ length: 60 }, (_, i) => hitBend(i / 30, hit(f))?.lean ?? 0))
 

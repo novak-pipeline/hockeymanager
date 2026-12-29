@@ -3,6 +3,7 @@
 Export writes what the game reads: faces/<id>.a<age>.webp at 256 px with the shirt mask beside it, the same two again in
 large/ for the cards and big portraits, and faces.json. A man goes
 in only when all four ages passed the mask check, and his skin tone is measured off the picture, not taken from the prompt.
+The countries he can come from (`from`) are how he was cast before he was drawn (cast.py), never a guess from the picture.
 His 3D head goes beside them in heads/ (src/main/facesArt.ts) when it has been fitted: one shape, a colouring for each age.
 """
 import gzip
@@ -98,6 +99,13 @@ def write_head(fits, out, man):
         Image.open(base + ".head.png").resize((384, 384), Image.LANCZOS).save(f"{out}/{man}.a{age}.webp", "WEBP", quality=86, method=6, exact=True)
     with open(fits[28] + ".head.bin", "rb") as f, open(f"{out}/{man}.shape.gz", "wb") as g:
         g.write(gzip.compress(f.read(), 9, mtime=0))
+    # (only what is different at his other ages: a beard, a jaw filled out, lids. 16-bit numbers that run over, facesArt.ts shapeAt)
+    base = np.fromfile(fits[28] + ".head.bin", "<u2")
+    for age, start in fits.items():
+        if age == 28:
+            continue
+        with open(f"{out}/{man}.a{age}.shape.gz", "wb") as g:
+            g.write(gzip.compress((np.fromfile(start + ".head.bin", "<u2") - base).astype("<u2").tobytes(), 9, mtime=0))
     with open(f"{out}/{man}.json", "w", encoding="utf-8") as f:
         json.dump({"ages": ages}, f, separators=(",", ":"))
     return True
@@ -112,6 +120,11 @@ def export(args, men, orig, out):
     faces, heads, large = f"{out}/faces", f"{out}/heads", f"{out}/large"
     fits = os.path.join(os.path.dirname(orig), "heads", "fits")  # make-pool.py heads
     with_head = set()
+    limit = os.path.join(os.path.dirname(orig), "heads", "held.json")  # measure.py: heads too far from their portraits
+    over = {}
+    if os.path.exists(limit):
+        with open(limit, encoding="utf-8") as f:
+            over = json.load(f)
     os.makedirs(faces, exist_ok=True)
     os.makedirs(large, exist_ok=True)
     index = {}
@@ -141,9 +154,9 @@ def export(args, men, orig, out):
             continue
         if abs(tone - m["wanted_tone"]) > 1:
             off.append(f"{m['id']}: cast as {m['wanted_tone']}, measured {tone}")
-        if write_head({a: f"{fits}/{m['id']}.a{a}" for a in cast.STAGES if os.path.exists(f"{fits}/{m['id']}.a{a}.head.png")}, heads, m["id"]):
+        if m["id"] not in over and write_head({a: f"{fits}/{m['id']}.a{a}" for a in cast.STAGES if os.path.exists(f"{fits}/{m['id']}.a{a}.head.png")}, heads, m["id"]):
             with_head.add(m["id"])
-        index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES)}
+        index[m["id"]] = {"tone": tone, "hair": "none" if "shaved head" in m["hair"]["28"] else m["hair_class"], "stages": list(cast.STAGES), "from": cast.lands_of(m)}
     # the index says what ships: anything else left in the folder is from an older cast
     for folder in (faces, large):
         for name in os.listdir(folder):

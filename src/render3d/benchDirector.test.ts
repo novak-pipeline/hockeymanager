@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ProbeFrame, ProbeGeometry, ProbeRig } from './viewerProbe'
 import { vt24BenchCut, vt25ShotCuts, vt26ShotFraming, vt27LineCross, type VTInput } from './viewerTruth'
-import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
+import { assignBench, benchCoachSpot, benchGoalieSpot, benchLook, benchSpots, benchVariety, BENCH_BOTTLES, benchCellys, benchWalkAt, benchWalkS, boxedAt, seatVariants, BENCH_CX, CELLYS, DEJECTEDS } from './benchPeople'
 import { BroadcastCamera, type BroadcastInput } from './camera/broadcast'
 import { projectNdc } from './camera/project'
 import { netPoint, shotWindowAt, SHOT_POST_S, SHOT_PRE_S } from './camera/shotFrame'
@@ -131,7 +131,13 @@ describe('bench looks (no clones)', () => {
 
   it('walks a man between the door and his seat (no pop)', () => {
     expect(benchWalkS(-22, 45, -27, 47.5)).toBeGreaterThan(0.3)
-    expect(benchWalkS(-22, 45, -40, 47.5)).toBeLessThanOrEqual(1.8)
+    // (at a man's pace however far it is: 23 ft in a second looked like sliding)
+    for (const x of [-22.5, -27, -40]) {
+      const s = benchWalkS(-22, 45, x, 47.5), way = Math.hypot(x + 22, 2.5)
+      let was = 0
+      for (let u = 0.01; u <= 1.001; u += 0.01) { const k = benchWalkAt(u); expect(((k - was) * way) / (0.01 * s)).toBeLessThan(8.01); expect(k).toBeGreaterThan(was); was = k }
+      expect(was).toBe(1)
+    }
   })
 })
 
@@ -156,5 +162,19 @@ describe('shot coverage (live broadcast camera)', () => {
       expect(Math.abs(n.x)).toBeLessThanOrEqual(1)
       expect(Math.abs(n.y)).toBeLessThanOrEqual(1)
     }
+  })
+})
+
+describe('what the men on the bench can reach', () => {
+  it('a fist on the boards only from the boards, a stick up only from a seat, and never two alike side by side', () => {
+    for (const team of ['home', 'away'] as const) for (let k = 0; k < 60; k++) {
+      const men = benchSpots(team).slice(0, 13).map((s, i) => ({ x: s.x, id: `${k}-${i}`, at: s.pose === 'standing' })), out = benchCellys(men), row = [...men].sort((a, b) => a.x - b.x)
+      for (const m of men) expect(out.get(m.id)).not.toBe(m.at ? 'stickUp' : 'glass')
+      for (let i = 1; i < row.length; i++) expect(out.get(row[i]!.id), `${k} ${i}`).not.toBe(out.get(row[i - 1]!.id))
+    }
+  })
+  it('no bottle stands where a man leaning on the boards lays his glove', () => {
+    const stood = benchSpots('home').filter((s) => s.pose === 'standing').map((s) => s.x - BENCH_CX.home)
+    for (const b of BENCH_BOTTLES) for (const o of stood) expect(Math.abs(b - o)).toBeGreaterThan(3.2)
   })
 })

@@ -472,6 +472,18 @@ export interface LeagueTeamsView {
   nhl: LeagueTeamRow[]
   /** AHL affiliates in alphabetical order. */
   ahl: LeagueTeamRow[]
+  /** The clubs of the wider world, league by league (juniors, colleges, Europe). Additive. */
+  world?: WorldTeamRow[]
+}
+
+/** A club outside the big league and its farms, for its page's header and crest. */
+export interface WorldTeamRow {
+  teamId: string
+  name: string
+  abbreviation: string
+  /** Its league's short name ("WHL"). */
+  league: string
+  colors: { primary: number; secondary: number; tertiary?: number }
 }
 
 /* ────────────────────────── shared atoms ────────────────────────── */
@@ -1002,6 +1014,8 @@ export interface AttributeGroupView {
 export interface PlayerBioView {
   nationality?: string
   birthplace?: string
+  /** ISO, in a career that drafts by the 15 September rule. Additive. */
+  birthDate?: string
   jerseyNumber?: number
   heightCm?: number
   weightKg?: number
@@ -3846,8 +3860,10 @@ export interface GMProfileView {
     agentEdgePct: number
     /** Trust points at the trade table. */
     tradeTrust: number
-    /** Rating points on the coaches who want his jobs. */
+    /** Always 0 since the staff market is one list for every club: his name does not make a coach better. */
     coachPull: number
+    /** How much less men on the staff market ask of him, in % (additive). */
+    staffAskPct?: number
     /** Contract ask points at a new club, and a nobody's. */
     askPoints: number
     askBase: number
@@ -4657,6 +4673,8 @@ export interface CareerSnapshot {
   staffFaces?: Record<string, number>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
   faceMemory?: { seen: string[]; moved: string[] }
+  /** Built-in portraits of the made-up greats from before the career: name in lower case -> faceId (career/faceDesk.ts). Additive; absent on old saves. */
+  pastFaces?: Record<string, string>
   /** Live in-season waiver-wire entries. Additive; absent on old saves → empty. */
   waiverWire?: Array<{ playerId: string; fromTeamId: string; placedDay: number }>
   /** Per-team hot/cold streak counters for ambient news. Additive; absent → empty. */
@@ -5183,6 +5201,8 @@ export interface CareerSnapshot {
    * Includes every NHL-tier team; AHL teams share/skip.
    */
   teamStaff?: Array<[string, import('@engine/league/staff').TeamStaff]>
+  /** The mod's own staff of farms and other leagues' clubs. Additive. */
+  clubStaff?: Array<[string, import('@engine/league/staff').TeamStaff]>
   /**
    * Per-player rolling game ratings (last up to 10 per player).
    * [playerId, number[]][] — JSON-safe entry array.
@@ -6356,7 +6376,7 @@ export interface HistoryView {
   /** Every award handed out, newest season last. */
   awards: Array<AwardRecord & { /** The trophy's own name in this league. Additive. */ awardName?: string }>
   /** Retired greats; hallOfFame=true once inducted. */
-  legends: LegendRecord[]
+  legends: Array<LegendRecord & { faceId?: string }>
   /** Per-franchise championship pedigree (banner rafters), most titles first. */
   franchises: FranchiseHistoryView[]
   /** The Hall: its members, the class waiting for November, the ballot. Additive. */
@@ -6379,6 +6399,7 @@ export interface HallMemberView {
   position?: string
   line?: string
   yearsOnBallot?: number
+  faceId?: string
   /** Where he works today, when a staff in the game has him. */
   nowWith?: string
   /** His page: numbers, clubs, honours and why he is in. Absent for a man the save holds no seasons of. */
@@ -6962,6 +6983,8 @@ export interface TentpoleView {
 /** One row in the Personnel screen — a single staff member. */
 export interface StaffRowView {
   id: string
+  /** Nobody is named for this chair: leave it off the page. Additive. */
+  unlisted?: true
   name: string
   /** Human-readable role label, e.g. "Head Coach", "Assistant Coach". */
   roleLabel: string
@@ -7066,10 +7089,17 @@ export interface StaffMarketRowView {
   fit?: number
   former?: { playerId: string; position: string; age: number; games: number; lastSeason: string; playedForYou: boolean; reason: string }
   attributes: Record<string, number>
-  talk?: { offersLeft: number; final: boolean; said: string }
+  /** `rival` (additive): another club wants him too; he waits for the GM until `by` (ISO), and says so in `line`. */
+  talk?: { offersLeft: number; final: boolean; said: string; rival?: { club: string; by: string; line: string } }
+  /** The GM starred him (additive). */
+  starred?: true
 }
 
 export interface StaffMarketView {
+  /** Who signed with another club in the last three weeks, latest first (additive). `ours`: he worked for the GM before. `retired`: he stopped; `club` was his last. */
+  taken?: Array<{ id: string; name: string; role: StaffDealRole; club: string; on: string; was?: string; ours?: true; retired?: true }>
+  /** How much less these men ask because of the GM's name, in % (additive). Already in `ask`. */
+  askPct?: number
   rows: StaffMarketRowView[]
   mine: Array<{ id: string; name: string; role: StaffDealRole; stars: number; pay: number; term: string; owed?: string; fit?: number; system?: string }>
   max: Record<StaffDealRole, number>

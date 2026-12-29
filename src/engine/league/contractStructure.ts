@@ -76,6 +76,11 @@ export function shapedStructure(aav: number, years: number, shape: StructureShap
   })
 }
 
+/** What the talks screen puts on the table first: about 8% under his ask, never under what the league allows. A first contract opens at the ask. */
+export function openingOffer(ask: number, minimum: number, entryLevel: boolean): number {
+  return entryLevel ? ask : Math.max(minimum, to25k(ask * 0.92))
+}
+
 /** Every season of the deal as written, flat when it was never structured. */
 export function payYearsOf(c: Pick<Contract, 'salary' | 'yearsRemaining' | 'payYears' | 'signingBonusPct'>): ContractPayYear[] {
   if (c.payYears && c.payYears.length > 0) return c.payYears

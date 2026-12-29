@@ -80,7 +80,7 @@
 /* red is a rookie's; the other chips each keep their own colour */
 .gc-print.k-draft { background: #b3121d; }
 .gc-print.k-playoff { background: #1668b0; }
-.gc-print.k-legend, .gc-print.k-auto { background: #14202f; }
+.gc-print.k-auto { background: #14202f; }
 .gc-print.k-foil { background: linear-gradient(90deg, #b57a0c, #f2c14e, #b57a0c); color: #2a1a00; }
 
 .gc-side .gc-crest {
@@ -133,10 +133,8 @@
 .gc-puck b { color: #fff; font-size: 1.15em; font-weight: 800; line-height: 1; }
 .gc-team { flex: 1; min-width: 0; font-size: 1.2em; line-height: 1.05; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gc-team.two { white-space: normal; font-size: 1.08em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.gc-team i { display: block; font-style: normal; font-size: 0.86em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gc-serial { font-size: 1.35em; font-weight: 800; letter-spacing: 0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gc-tier { font-size: 1.2em; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: color-mix(in srgb, var(--tm) 66%, #14202f); }
-.gc-puck b.hof { font-size: 0.95em; letter-spacing: -0.01em; }
 
 /* signed */
 .gc-sign { position: absolute; left: 6%; width: 88%; bottom: 9.4em; transform: rotate(-8deg); overflow: visible; }
@@ -170,14 +168,33 @@
   background-position: var(--mx, 20%) var(--my, 30%);
 }
 
-/* a legend is printed on old stock: the same card, gone cream with the years */
-.old .gc-board { background: linear-gradient(180deg, #f7ecd0, #e6d2a4); color: #33230c; }
-.old .gc-team i { color: #6a4a17; }
-
-/* ── the back of a legend: old stock ── */
+/* ── Legends: old stock and a sepia print ── */
 .lg { font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif; color: #34230c; }
-.gc-back.lg { background: linear-gradient(135deg, #5d431c, #a9854a 30%, #6d4f22 55%, #b59257 80%, #56400f); }
+.gc-front.lg, .gc-back.lg { background: linear-gradient(135deg, #5d431c, #a9854a 30%, #6d4f22 55%, #b59257 80%, #56400f); }
+.fin .gc-front.lg { background: none; }
 .lg-stock { position: absolute; inset: 0.75em; border-radius: 0.7em; overflow: hidden; background: #e2cfa4 var(--fx-paper) center / cover; box-shadow: inset 0 0 1.6em rgba(92, 58, 14, 0.5); }
+.lg-rule { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lg-rule path { fill: none; stroke: #5b3f16; stroke-width: 1.1; opacity: 0.75; }
+.lg-window { position: absolute; left: 2.1em; right: 2.1em; top: 3.5em; bottom: 8.2em; overflow: hidden; border-radius: 9.6em 9.6em 0.4em 0.4em; background: #cdb383; box-shadow: 0 0 0 0.16em #4a3210, 0 0 0 0.42em #ead9b1, 0 0 0 0.56em #4a3210; }
+.lg-sky { position: absolute; inset: 0; background: radial-gradient(80% 62% at 50% 38%, color-mix(in srgb, var(--p) 34%, #f0dfb8), color-mix(in srgb, var(--p) 56%, #6b4c20) 78%, color-mix(in srgb, var(--p) 46%, #2d1d08)); }
+.lg-window .fx.win { opacity: 0.62; border-radius: 0; }
+.lg-num { position: absolute; left: 0; right: 0; top: 0.02em; text-align: center; font: 700 12em/1 'Palatino Linotype', Georgia, serif; color: rgba(255, 244, 214, 0.34); }
+.lg .gc-face { filter: sepia(0.82) saturate(0.82) contrast(1.1) brightness(0.98) drop-shadow(0 0 1em rgba(40, 22, 0, 0.55)); }
+.lg .gc-drawn { inset: 9% 0 0; height: 91%; filter: sepia(0.55) contrast(1.04) drop-shadow(0 0 0.8em rgba(40, 22, 0, 0.5)); }
+.lg-fade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 66%, rgba(52, 32, 6, 0.6)), var(--fx-paper) center / cover; background-blend-mode: normal; mix-blend-mode: multiply; opacity: 0.5; }
+.lg-top { position: absolute; left: 2.2em; right: 2.2em; top: 1.15em; display: flex; justify-content: space-between; font-size: 1em; }
+.lg-top span { font-size: 1.35em; font-weight: 700; font-style: italic; }
+.gc-side.lg .gc-crest { left: 1.35em; top: auto; bottom: 5.5em; font-size: 1.5em; filter: sepia(0.35) drop-shadow(0 0.12em 0.3em rgba(40, 22, 0, 0.55)); z-index: 2; }
+.lg-seal { position: absolute; right: 1.6em; bottom: 7.4em; width: 5em; height: 5em; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff3cf; background: radial-gradient(circle at 36% 28%, #b98a35, #7d5512 62%, #5a3b09); box-shadow: inset 0 0 0 0.16em rgba(255, 238, 190, 0.75), 0 0.2em 0.6em rgba(40, 22, 0, 0.6); z-index: 2; }
+.lg-seal b { font-size: 1em; line-height: 1.05; font-weight: 700; max-width: 4.2em; }
+.lg-seal i { font-size: 1.2em; font-style: normal; font-weight: 700; line-height: 1.15; }
+.lg-plate { position: absolute; left: 1.5em; right: 1.5em; bottom: 3.5em; height: 5.3em; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff6df; background: linear-gradient(180deg, color-mix(in srgb, var(--line) 78%, #4a3010), color-mix(in srgb, var(--line) 70%, #1d1204)); box-shadow: 0 0 0 0.14em #4a3210, 0 0 0 0.34em #d9bd80, 0 0 0 0.46em #4a3210, 0 0.4em 1em rgba(40, 22, 0, 0.5); }
+.lg-plate span { font-size: 1.45em; font-style: italic; line-height: 1.1; }
+.lg-plate b { font-size: var(--fit, 2.75em); line-height: 1.05; font-weight: 700; font-variant: small-caps; letter-spacing: 0.03em; white-space: nowrap; }
+.lg-foot { position: absolute; left: 1.6em; right: 1.6em; bottom: 1.1em; font-size: 1em; text-align: center; }
+.lg-foot { font-size: 1.28em; font-weight: 700; font-style: italic; left: 1em; right: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg .gc-sign { bottom: 10.2em; z-index: 3; }
+.lg .gc-sheen { opacity: calc(0.12 + var(--lit, 0) * 0.35); background: radial-gradient(60% 45% at var(--mx, 24%) var(--my, 8%), rgba(255, 246, 214, 0.8), transparent 70%); mix-blend-mode: soft-light; }
 .lg .lgb-head { padding: 1.3em 0.4em 0.6em; text-align: center; border-bottom: 0.14em double #5b3f16; margin: 0 1em; }
 .lgb-head b { display: block; font-size: 2.35em; line-height: 1.05; font-variant: small-caps; }
 .lgb-head span { display: block; margin-top: 0.2em; font-size: 1.25em; line-height: 1.25; font-style: italic; }

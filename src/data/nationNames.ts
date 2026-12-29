@@ -369,6 +369,29 @@ export function poolFor(key: string): NationPool {
 }
 
 /**
+ * Surnames of families from elsewhere, per thousand men: Canada and the United States have every background. The country is what
+ * domain/roots.ts reads off the surname, so that name and portrait go together. Common names all.
+ */
+const FAMILIES: Readonly<Record<string, ReadonlyArray<readonly [number, readonly string[]]>>> = {
+  'Canada': [[15, ['Dhaliwal', 'Sandhu', 'Grewal', 'Sidhu']], [11, ['Chen', 'Wong', 'Leung', 'Zhang']], [6, ['Park', 'Choi', 'Kang', 'Yoon']], [4, ['Tanaka', 'Nakamura', 'Mori']], [5, ['Nguyen', 'Tran', 'Pham']], [6, ['Bautista', 'Reyes', 'Santos']],
+    [16, ['Ricci', 'Moretti', 'Colangelo']], [6, ['Papadakis', 'Economou']], [8, ['Haddad', 'Khoury']], [6, ['Medeiros', 'Furtado']], [5, ['Babic']], [6, ['Adeyemi', 'Okafor']]],
+  'Canada-QC': [[14, ['Baptiste', 'Toussaint']], [8, ['Ricci', 'Moretti']], [8, ['Haddad', 'Khoury']], [4, ['Nguyen', 'Tran']]],
+  'United States': [[14, ['Ramirez', 'Morales', 'Herrera', 'Delgado']], [6, ['Chen', 'Wong', 'Zhang']], [6, ['Park', 'Choi', 'Kang']], [4, ['Tanaka', 'Nakamura', 'Mori']], [4, ['Nguyen', 'Tran', 'Pham']], [3, ['Bautista', 'Reyes', 'Santos']], [4, ['Sandhu', 'Grewal']],
+    [5, ['Petrosyan', 'Hagopian']], [4, ['Haddad', 'Khoury']], [5, ['Adeyemi', 'Okafor']]],
+}
+/** The surname that takes the place of this one, for a few men in a hundred. By the name itself: no dice, so nothing else in the league moves. */
+function familyName(poolKey: string, first: string, last: string): string {
+  const lists = FAMILIES[poolKey]
+  if (!lists) return last
+  let h = 2166136261
+  for (const c of `${first} ${last}`) h = Math.imul(h ^ c.codePointAt(0)!, 16777619)
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b)
+  let roll = ((h ^ (h >>> 13)) >>> 0) % 1000
+  for (const [n, names] of lists) { if (roll < n) return names[(h >>> 20) % names.length]!; roll -= n }
+  return last
+}
+
+/**
  * Generate a fictional name + hometown for a nation pool key. Deterministic in
  * the picker. Re-rolls (bounded) past any famous NHL surname and past any name
  * in `taken` (so one intake never mints two identical kids).
@@ -386,8 +409,9 @@ export function generateNationName(
     const genShare = pool.last.length === 0 ? 1 : pool.nation === 'Sweden' || pool.nation === 'Finland' ? 0.8 : 0.45
     const built = pool.surname && r.next() < genShare ? pool.surname(r) : pick(r, pool.last.length ? pool.last : ['Nordin'])
     // Two parts that meet on the same letter keep two of it: Nils + sson is Nilsson.
-    const last = built.replace(/(\p{L})\1\1/gu, '$1$1')
-    if (FAMOUS_HOCKEY_SURNAMES.has(last)) continue
+    const plain = built.replace(/(\p{L})\1\1/gu, '$1$1')
+    if (FAMOUS_HOCKEY_SURNAMES.has(plain)) continue
+    const last = familyName(poolKey, first, plain)
     name = `${first} ${last}`
     if (taken && taken.has(name)) continue
     break

@@ -39,7 +39,7 @@ export const NEVER_PRESS = /delete|quit|new career|load career|^load$|overwrite|
 export const ADVANCES = /continue|sim day|sim to|\+7d|to game|to next|advance|play the game|break camp|opening night|skip ahead|simulate|watch|start the season|proceed|next day|end the day/i
 
 /** Ways out of a modal that change nothing. */
-const CLOSERS = ['button[aria-label="Close"]', 'button.modal-close', 'button:has-text("Close")', 'button:has-text("Cancel")', 'button:has-text("Not now")', 'button:has-text("Later")', 'button:has-text("Done")', 'button.wr-close', 'button[aria-label="Close Season Wrapped"]']
+const CLOSERS = ['button[aria-label="Close"]', 'button.modal-close', 'button:has-text("Close")', 'button:has-text("Cancel")', 'button:has-text("Not now")', 'button:has-text("Later")', 'button:has-text("Done")', 'button.wr-close', 'button[aria-label="Close Season Wrapped"]', '.ue-root button:text-is("Back")']
 
 export function slug(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
@@ -265,6 +265,12 @@ export class Driver {
         if (await this.clickFirst('.shell-main button.btn-xs:text-is("C")')) return 'named a captain (clicked C)'
       }
       if (await this.clickFirst('button:has-text("Let the coach name him")')) return 'let the coach name the captain'
+    }
+    // The board's offer to the GM must be answered before the draft (his GM Career page opens and a toast says so).
+    if ((await onScreen('offer to you')) && (await this.clickFirst('.shell-main button:text-is("Sign it")'))) {
+      await this.settle(1500)
+      await this.answerModal('first')
+      return 'signed the board\'s offer'
     }
     // A rival's counter waits on the trade desk: turn it down there, as the toast says.
     if (/counter-offer/i.test(label) && (await this.clickFirst('.shell-main button:text-is("Decline")'))) {

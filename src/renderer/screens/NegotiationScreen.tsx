@@ -22,7 +22,7 @@ import { Notice } from '../components/ui'
 import { fmtMoney } from '../components/format'
 import { useClient } from '../hooks/useSim'
 import { bumpRefresh, toast, useUiStore } from '../components/store'
-import { aavOf, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
+import { aavOf, openingOffer, shapedStructure, shapeOf, type StructureShape } from '../../engine/league/contractStructure'
 import { col } from '../i18n/columns'
 
 const CARD: React.CSSProperties = {
@@ -108,9 +108,9 @@ export function NegotiationScreen(): JSX.Element {
 
   const seedBuilder = useCallback((v: NegotiationView) => {
     // Open ~8% under the ask: a starting position, not a surrender. A first
-    // contract opens at his ask less a sliver; the range is too small to haggle.
+    // contract opens at his ask; the range is too small to haggle.
     const entry = v.kind === 'entryLevel'
-    const open = entry ? v.askSalary : Math.round((v.askSalary * 0.92) / 25_000) * 25_000
+    const open = openingOffer(v.askSalary, v.limits?.minSalary ?? 0, entry)
     // Everything but the money starts where his camp asked: the clause he wants
     // (when he can have one) and the signing bonus. Until 2026-12-20 the
     // builder opened with no clause and no bonus, so tabling his full asking

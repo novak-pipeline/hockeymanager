@@ -13,7 +13,7 @@ import { legTo } from './tieStance'
 import type { BodyWord } from './bodyWord'
 
 /** The hardest a point may be thrown (ft/s² in his own frame), how fast a carried difference is let go (s). */
-export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, glove: 390, head: 64, headPull: 10, elbow: 150, turn: 70, turnLetGo: 0.08 }
+export const LAST_WORD = { heel: 380, hand: 215, letGo: 0.05, shots: 8, handShots: 3, passes: 1.5, handPasses: 1.8, meetS: 0.2, through: 20, wrist: 215, glove: 390, head: 64, headPull: 10, elbow: 150, turn: 70, turnLetGo: 0.08, face: 260, faceLetGo: 0.06 }
 /** ...and with room for a loose sleeve. */
 const SLEEVE_ROOM = [0.84, 0.65] as const
 /** A wrist stays this far from its own shoulder (ft). */
@@ -141,6 +141,8 @@ export class EasedPose {
     else this.v.setScalar(0)
     this.at.copy(at); this.off.identity(); this.fresh = 0
   }
+  /** What it is held against has turned by `d`: it goes along, and only what it does on top of that is eased. */
+  carry(d: THREE.Quaternion): void { if (this.fresh >= 0) this.at.premultiply(d) }
   step(goal: THREE.Quaternion, dt: number, most: number, letGo: number): THREE.Quaternion {
     if (this.fresh < 0) { this.at.copy(goal); this.v.setScalar(0); this.off.identity(); this.fresh = 2 }
     if (dt <= 0) return this.at
@@ -191,7 +193,7 @@ const WRIST = { push: 150, most: 16 }
 interface Elbow { s: Spring; off: number; axis: THREE.Vector3; dir: THREE.Vector3 }
 
 /** How a glove sits on the shaft: the palm's place and the hand's turn in the stick's own frame, and how much it holds it. */
-interface Hold { out: Eased; /** the wrist as drawn */ all: Eased; palm: Eased; turn: EasedTurn; on: Spring | null }
+interface Hold { out: Eased; /** the wrist as drawn */ all: Eased; palm: Eased; turn: EasedTurn; /** the glove's turn as drawn (his own frame) */ face: EasedPose; on: Spring | null }
 
 interface Man { trunk: EasedPose[]; head: Settled; short: Eased; /** the stick as it was drawn last (his own frame) */ was: { at: THREE.Vector3; dir: THREE.Vector3 } | null; knob: Eased; heel: Eased; hand: Record<Side, Eased>; hold: Record<Side, Hold>; elbow: Record<Side, Elbow | null>; who: string }
 
@@ -225,7 +227,7 @@ export class LastWord {
     const B = rig.bones
     if (!rig.stick || !B.stick) return
     let m = this.men.get(rig)
-    if (!m || m.who !== who) this.men.set(rig, (m = { trunk: TRUNK.map(() => new EasedPose()), knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, short: new Eased(), was: null, head: new Settled(), hold: { L: { out: new Eased(), all: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null }, R: { out: new Eased(), all: new Eased(), palm: new Eased(), turn: new EasedTurn(), on: null } }, who }))
+    if (!m || m.who !== who) this.men.set(rig, (m = { trunk: TRUNK.map(() => new EasedPose()), knob: new Eased(), heel: new Eased(), hand: { L: new Eased(), R: new Eased() }, elbow: { L: null, R: null }, short: new Eased(), was: null, head: new Settled(), hold: { L: { out: new Eased(), all: new Eased(), palm: new Eased(), turn: new EasedTurn(), face: new EasedPose(), on: null }, R: { out: new Eased(), all: new Eased(), palm: new Eased(), turn: new EasedTurn(), face: new EasedPose(), on: null } }, who }))
     const root = rig.root
     root.updateMatrixWorld(true)
     const inv = root.matrixWorld.clone().invert()
@@ -242,7 +244,7 @@ export class LastWord {
       const back = root.getWorldQuaternion(Q()).invert()
       TRUNK.forEach((n, i) => m!.trunk[i]!.watch(B[n].getWorldQuaternion(Q()).premultiply(back), dt))
       m.knob.watch(V().set(0, L, 0).applyQuaternion(B.stick.quaternion).add(B.stick.position), dt)
-      for (const h of SIDES) { m.hand[h].watch(local(`hand_${h}`), dt); m.elbow[h] = elbowOut(rig, h, null, 0, true); m.hold[h].out.watch(m.hand[h].at, dt); m.hold[h].all.watch(m.hand[h].at, dt); m.hold[h].palm.reset(); m.hold[h].turn.reset(); m.hold[h].on = null }
+      for (const h of SIDES) { m.hand[h].watch(local(`hand_${h}`), dt); m.elbow[h] = elbowOut(rig, h, null, 0, true); m.hold[h].out.watch(m.hand[h].at, dt); m.hold[h].all.watch(m.hand[h].at, dt); m.hold[h].palm.reset(); m.hold[h].turn.reset(); m.hold[h].face.watch(B[`hand_${h}`].getWorldQuaternion(Q()).premultiply(back), dt); m.hold[h].on = null }
       m.was = null
       return
     }
@@ -340,6 +342,7 @@ export class LastWord {
     const swing = Q().setFromUnitVectors(dir0, dir)
     const at = knob.clone().addScaledVector(dir, -L)
     let short = V()
+    const was = m.was, swung = Q().setFromUnitVectors(dir, was?.dir ?? dir)
     const put: Partial<Record<Side, [THREE.Vector3, THREE.Quaternion, THREE.Vector3]>> = {}
     for (const h of SIDES) {
       const g = m.hold[h]
@@ -357,10 +360,14 @@ export class LastWord {
       const p = g.palm.step(spot, dt, handMost)
       const q1 = swing.clone().multiply(q0)
       const gloveOn = q1.clone().multiply(on[h] < 0.02 ? inv0.multiply(turn[h]) : g.turn.step(inv0.multiply(turn[h]), dt))
-      const with_ = V().copy(p).applyQuaternion(q1).add(at).sub(palm.applyQuaternion(gloveOn))
+      // (it turns with the shaft as that swings, but on it no harder than a wrist does: the shaft rolls a quarter turn and more in one picture where
+      // one clip takes over from another, and a hold that ends lets the hand turn back to its clip's. The glove was thrown right round with it, its
+      // palm to the far side of the shaft, and hung beside the stick until his arm had come after it)
+      if (was) g.face.carry(Q().slerp(swung.clone().invert(), held))
+      const hq = g.face.step(turn[h].clone().slerp(gloveOn, held), dt, LAST_WORD.face * handQuick, LAST_WORD.faceLetGo).clone()
+      const with_ = V().copy(p).applyQuaternion(q1).add(at).sub(palm.applyQuaternion(hq))
       const free = m.hand[h].step(V().copy(wrist[h]).addScaledVector(ahead, Math.min(own[h], 0.8)).lerp(with_, held), dt, handMost)
       const goal = V().copy(free).lerp(with_, held)
-      const hq = turn[h].clone().slerp(gloveOn, held)
       const S = local(`upperarm_${h}`), far = goal.distanceTo(S)
       const miss = goal.clone().sub(S).multiplyScalar(armRuns(rig, far) / Math.max(far, 1e-3) - 1)
       put[h] = [goal, hq, with_]
@@ -373,7 +380,6 @@ export class LastWord {
     // half its push, left the glove up to a foot behind a stick that swung hard)
     const came = V().copy(m.short.step(short, dt, LAST_WORD.wrist * handQuick))
     B.stick.position.copy(at).add(came)
-    const was = m.was, swung = Q().setFromUnitVectors(dir, was?.dir ?? dir)
     m.was = { at: B.stick.position.clone(), dir: dir.clone() }
     // (the stick comes to the arm that falls short, and both gloves with it, or the other one was left beside the shaft: but never so
     // near its own shoulder that the elbow folds shut)
@@ -455,6 +461,8 @@ function reach(rig: AthleteRig, h: Side, goal: THREE.Vector3, turn: THREE.Quater
 const FOLD = 0.38
 /** The turns of an elbow that are tried, and how far they go to each side of where it hangs (rad). */
 const TURNS = 27, MOST = 2.3
+/** ...and how much more an elbow is held to where it hangs while he stands at ease: upright, the blade on the ice, the glove would have it up in front of his face to spare the wrist. */
+const HANG = 1.5
 const _cost = new Float64Array(TURNS), _q0 = Q(), _q1 = Q(), _q2 = Q(), _q3 = Q()
 /**
  * What a place for the elbow costs: `deep` in his body (share of it), the wrist's `bend` and `twist` (rad), the elbow `high` over his
@@ -530,7 +538,7 @@ function elbowOut(rig: AthleteRig, h: Side, was: Elbow | null, dt: number, look 
       const bend = Math.acos(THREE.MathUtils.clamp(1 - 2 * (qx * qx + qz * qz), -1, 1))
       const twist = 2 * Math.atan2(Math.abs(qy), Math.abs(qw))
       const off = Math.abs(a - last) % (2 * Math.PI), way = off > Math.PI ? 2 * Math.PI - off : off
-      _cost[i] = armWants(deep, bend, twist, ey - S.y) + 0.1 * a * a + 0.12 * way * way
+      _cost[i] = armWants(deep, bend, twist, ey - S.y) + (0.1 + HANG * rig.hang) * a * a + 0.12 * way * way
       if (_cost[i]! < low1) { low1 = _cost[i]!; best = i }
     }
     // (between the places tried, by how good the ones round the best are)

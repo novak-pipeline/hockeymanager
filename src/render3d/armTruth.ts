@@ -31,7 +31,7 @@ export const ARM_MAX = { elbow: 145, twist: 80, flex: 60, side: 25, inside: 0.05
 export const FOLDED = { behind: 30, elbow: 35, crease: 115, thigh: 45 } as const
 
 const DEG = 180 / Math.PI, V = (): THREE.Vector3 => new THREE.Vector3()
-const TRUNK = { a: 0.72, b: 0.5, z: 0.02 }
+export const TRUNK = { a: 0.72, b: 0.5, z: 0.02 }
 const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI))
 
 /** How deep the forearm from `E` to `W` is in his trunk (ft), under 0 = that far clear. `inv` takes a point into his chest's frame. */

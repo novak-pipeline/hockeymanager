@@ -1,10 +1,13 @@
 """Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man.
 
 Everything about him comes from his number: build, bones, hair, how he ages. No name, no real person, no team ever goes
-into a prompt, and nobody in one is younger than 20. Skin tone follows a fixed mix of a hundred men, close to the
-mix the game asks for (src/domain/skinTone.ts) with a few more dark tones so a long career never runs out of them; where a man is from only colours how he
-looks in the prompt and is not stored with the face.
+into a prompt, and nobody in one is younger than 20.
+
+Where he is from is decided here too, before he is drawn, and goes into faces.json as the countries he can come from (`lands`): his
+own first, then his family's. It describes these invented men only. Nothing is read off a picture, and nothing of the kind is ever
+stored or guessed for a real man or a mod's photo. From man FIRST_BY_COUNTRY on the countries follow what the game needs (NEED); no country has one look.
 """
+import functools
 import random
 
 STAGES = (20, 28, 36, 55)
@@ -51,6 +54,91 @@ FATE = ["keeps all his hair", "keeps all his hair", "keeps all his hair", "hairl
 FILL = ["stays lean", "stays about the same weight", "fills out in the face", "puts on weight, softer jaw", "gets gaunt and lined"]
 
 
+# ─── from man FIRST_BY_COUNTRY on: cast by country (the men before him were drawn already and stay as they were cast) ───
+
+FIRST_BY_COUNTRY, LAST = 361, 2000
+# Men of the pool for each country, of 2,000: between who plays in the NHL and on the farm of the made-up league, who plays anywhere in
+# it (counted over its first four seasons: the shares hardly move) and who is new in a real-roster league (over two), staff as North
+# Americans; a dozen or so for the small ones, so that a national team does not look alike. faceSeasons.harness.test.ts prints the counts.
+NEED = {"Canada": 600, "United States": 490, "Sweden": 180, "Finland": 145, "Russia": 210, "Czechia": 110, "Slovakia": 70, "Germany": 65, "Switzerland": 40,
+        "Belarus": 19, "Austria": 12, "Norway": 12, "Denmark": 12, "Latvia": 12, "Kazakhstan": 12, "Slovenia": 8, "France": 7, "Great Britain": 6}
+# country -> (men in a hundred, what the prompt says, his family's country if another, hair, the tones he may have and how often)
+P, L, M = {0: 40, 1: 40, 2: 20}, {0: 22, 1: 40, 2: 38}, {1: 20, 2: 45, 3: 35}  # pale, light, southern
+O, E, B = {2: 30, 3: 70}, {1: 20, 2: 45, 3: 35}, {5: 45, 6: 33, 7: 22}  # olive, east asian, black
+ORIGINS = {
+    "Canada": [(24, "Canadian of Scottish and English family", "Great Britain", "mid", L), (15, "French-Canadian", "France", "mid", {0: 12, 1: 30, 2: 34, 3: 24}), (7, "Canadian of Ukrainian family", "Ukraine", "mid", L),
+               (8, "Canadian of Irish family", "Ireland", "red", P), (6, "Canadian of German family", "Germany", "mid", L), (3, "Canadian of Dutch family", "Netherlands", "north", P), (2, "Canadian of Swedish family", "Sweden", "north", P),
+               (2, "Canadian of Finnish family", "Finland", "north", P), (2, "Canadian of Polish family", "Poland", "mid", L), (4, "Canadian of Italian family", "Italy", "dark", M), (1.2, "Canadian of Greek family", "Greece", "dark", O),
+               (1.2, "Canadian of Croatian family", "Croatia", "dark", M), (1.6, "Canadian of Lebanese family", "Lebanon", "dark", O), (1.2, "Canadian of Portuguese family", "Portugal", "dark", O), (4, "Métis from the Canadian prairies", None, "dark", {2: 35, 3: 65}),
+               (2, "Cree from northern Canada", None, "black", {3: 40, 4: 60}), (1.5, "Ojibwe from Ontario", None, "black", {3: 40, 4: 60}), (1.6, "Canadian of Punjabi family", "India", "black", {3: 25, 4: 50, 5: 25}),
+               (1.3, "Canadian of Chinese family", "China", "asian", E), (.8, "Canadian of Korean family", "Korea", "asian", E), (.6, "Canadian of Japanese family", "Japan", "asian", E), (.7, "Canadian of Vietnamese family", "Vietnam", "asian", {2: 50, 3: 50}),
+               (.8, "Canadian of Filipino family", "Philippines", "asian", {3: 50, 4: 50}), (1.6, "Canadian with a white mother and a Black father", None, "black", {4: 60, 5: 40}), (1.5, "Black Canadian of Jamaican family", None, "tight", B),
+               (1, "Black Canadian of Haitian family", "Haiti", "tight", B), (.9, "Black Canadian of Nigerian family", "Nigeria", "tight", B), (.8, "Black Canadian from Nova Scotia", None, "tight", B)],
+    "United States": [(20, "American of Irish family", "Ireland", "red", P), (18, "American of German family", "Germany", "mid", L), (15, "American of English family", "Great Britain", "mid", L), (9, "American of Polish family", "Poland", "mid", L),
+               (6, "American of Norwegian family", "Norway", "north", P), (6, "American of Swedish family", "Sweden", "north", P), (7, "American of Italian family", "Italy", "dark", M), (1.5, "American of Greek family", "Greece", "dark", O), (1.5, "American of Croatian family", "Croatia", "dark", M),
+               (2, "American of Czech family", "Czechia", "mid", L), (1, "American of Armenian family", "Armenia", "dark", O), (.7, "American of Lebanese family", "Lebanon", "dark", O), (2.6, "American of Mexican family", "Mexico", "dark", {2: 25, 3: 40, 4: 35}),
+               (.8, "American of Chinese family", "China", "asian", E), (.9, "American of Korean family", "Korea", "asian", E), (.6, "American of Japanese family", "Japan", "asian", E), (.5, "American of Vietnamese family", "Vietnam", "asian", {2: 50, 3: 50}),
+               (.4, "American of Filipino family", "Philippines", "asian", {3: 50, 4: 50}), (.5, "American of Punjabi family", "India", "black", {3: 25, 4: 50, 5: 25}), (1.6, "American with a Black mother and a white father", None, "black", {4: 60, 5: 40}),
+               (5, "Black American", None, "tight", B), (.6, "Black American of Nigerian family", "Nigeria", "tight", B)],
+    "Sweden": [(88, "Swedish", None, "north", {0: 40, 1: 41, 2: 19}), (3, "Swedish of Finnish family", "Finland", "north", P), (3, "Swedish of Iranian family", "Iran", "dark", O), (2, "Swedish of Bosnian family", "Bosnia", "dark", M), (1.5, "Swedish with a Black father and a white mother", None, "black", {4: 70, 5: 30}),
+               (2.5, "Black Swedish of Gambian family", "Gambia", "tight", B)],
+    "Finland": [(96, "Finnish", None, "north", {0: 39, 1: 39, 2: 19, 3: 3}), (1.5, "Finnish with a Black father and a white mother", None, "black", {4: 60, 5: 40}), (1.5, "Black Finnish of Somali family", "Somalia", "tight", B), (1, "Finnish of Turkish family", "Turkey", "dark", O)],
+    "Russia": [(83, "Russian", None, "slav", {0: 22, 1: 39, 2: 29, 3: 10}), (8, "Tatar from Kazan in Russia", None, "dark", M), (6, "Russian from the Urals", None, "slav", L), (3, "Russian from the North Caucasus", None, "dark", O)],
+    "Czechia": [(97, "Czech", None, "slav", {0: 20, 1: 38, 2: 29, 3: 13}), (2, "Czech of Greek family", "Greece", "dark", O), (1, "Czech with a Black father and a white mother", None, "black", {4: 100})],
+    "Slovakia": [(98, "Slovak", None, "slav", {0: 17, 1: 36, 2: 31, 3: 16}), (2, "Slovak of Hungarian family", "Hungary", "dark", M)],
+    "Germany": [(86, "German", None, "mid", {0: 25, 1: 41, 2: 27, 3: 7}), (3, "German of Turkish family", "Turkey", "dark", O), (3, "German of Russian family", "Russia", "slav", L), (3, "German of Polish family", "Poland", "slav", L), (3, "German with a Black father and a white mother", None, "black", {4: 70, 5: 30}), (2, "Black German of Ghanaian family", "Ghana", "tight", B)],
+    "Switzerland": [(68, "Swiss", None, "mid", {0: 25, 1: 41, 2: 27, 3: 7}), (12, "French-speaking Swiss", "France", "mid", L), (10, "Swiss of Italian family", "Italy", "dark", M), (3, "Swiss of Albanian family", "Albania", "dark", M), (4, "Swiss with a Black father and a white mother", None, "black", {4: 60, 5: 40}), (3, "Black Swiss of Congolese family", "Congo", "tight", B)],
+    "Belarus": [(100, "Belarusian", None, "slav", {0: 28, 1: 42, 2: 25, 3: 5})], "Austria": [(90, "Austrian", None, "mid", {0: 23, 1: 40, 2: 28, 3: 9}), (10, "Austrian of Croatian family", "Croatia", "dark", M)],
+    "Norway": [(92, "Norwegian", None, "north", {0: 40, 1: 40, 2: 20}), (8, "Norwegian of Pakistani family", "Pakistan", "dark", {3: 60, 4: 40})], "Denmark": [(92, "Danish", None, "north", {0: 36, 1: 42, 2: 22}), (8, "Danish of Turkish family", "Turkey", "dark", O)],
+    "Latvia": [(75, "Latvian", None, "north", {0: 32, 1: 43, 2: 25}), (25, "Latvian of Russian family", "Russia", "slav", L)], "Kazakhstan": [(80, "Kazakh", None, "asian", {1: 15, 2: 45, 3: 40}), (20, "Russian from Kazakhstan", "Russia", "slav", L)],
+    "Slovenia": [(100, "Slovenian", None, "slav", {0: 15, 1: 34, 2: 33, 3: 18})], "France": [(65, "French", None, "mid", {0: 10, 1: 30, 2: 35, 3: 25}), (15, "French of Algerian family", "Algeria", "dark", O), (20, "Black French of Senegalese family", "Senegal", "tight", B)],
+    "Great Britain": [(70, "English", None, "mid", P), (30, "Scottish", None, "red", P)],
+}
+COLOURS = ["pale blond", "sandy blond", "red", "auburn", "light brown", "brown", "dark brown", "black"]
+HAIR_MIX = {"north": [18, 26, 2, 2, 24, 16, 9, 3], "mid": [5, 14, 5, 5, 20, 27, 20, 4], "slav": [5, 14, 1, 2, 23, 27, 23, 5], "red": [5, 13, 13, 10, 18, 22, 15, 4], "dark": [0, 1, 0, 0, 3, 20, 40, 36], "black": [0, 0, 0, 0, 0, 0, 25, 75], "asian": [0, 0, 0, 0, 0, 0, 20, 80], "tight": [0, 0, 0, 0, 0, 0, 10, 90]}
+# the countries of the men cast before there were countries, by what their prompt says
+OWN = [("Canadian", "Canada"), ("American", "United States"), ("Canada", "Canada"), ("Ontario", "Canada"), ("Swedish", "Sweden"), ("Finnish", "Finland"), ("Russian", "Russia"), ("Czech", "Czechia"), ("Slovak", "Slovakia"), ("Swiss", "Switzerland"), ("German", "Germany"),
+       ("Latvian", "Latvia"), ("Danish", "Denmark"), ("Norwegian", "Norway")]
+FAMILY = {"French-Canadian": "France", "Scottish": "Great Britain", "Ukrainian": "Ukraine", "Irish": "Ireland", "German family": "Germany", "Dutch": "Netherlands", "Polish": "Poland", "Norwegian family": "Norway", "Italian": "Italy", "Greek": "Greece", "Croatian": "Croatia",
+          "Lebanese": "Lebanon", "Portuguese": "Portugal", "Armenian": "Armenia", "Iranian": "Iran", "Punjabi": "India", "Mexican": "Mexico", "Filipino": "Philippines", "Chinese": "China", "Korean": "Korea", "Japanese": "Japan", "Vietnamese": "Vietnam",
+          "Haitian": "Haiti", "Nigerian": "Nigeria", "Gambian": "Gambia", "Somali": "Somalia"}
+
+
+def lands_of(m):
+    """The countries this invented man can come from: his own, then his family's."""
+    return m["lands"] if "lands" in m else _old_lands(m["origin"])
+
+
+def _old_lands(origin):
+    own = next(c for w, c in (OWN if "family" not in origin else [(w, c) for w, c in OWN if w in origin.split(" of ")[0]]) if w in origin)
+    return [own] + [c for w, c in FAMILY.items() if w in origin]
+
+
+@functools.lru_cache(maxsize=None)
+def plan_by_country():
+    """Man number -> (country, row of ORIGINS, tone) for everyone from FIRST_BY_COUNTRY on. Each next man is the one the pool lacks most, so it fits however far a run gets."""
+    have = dict.fromkeys(NEED, 0)
+    for n in range(1, FIRST_BY_COUNTRY):
+        have[lands_of(man(n))[0]] += 1
+    rows = {c: [[0, row, dict.fromkeys(row[4], 0)] for row in ORIGINS[c]] for c in NEED}
+    out = {}
+    for n in range(FIRST_BY_COUNTRY, LAST + 1):
+        at = n / LAST
+        # (the countries furthest behind first; every fourth man is one of a country that has hardly anybody yet)
+        few = [k for k in NEED if have[k] < min(8, NEED[k] / 2)] if n % 4 == 0 else []
+        c = max(few or NEED, key=lambda k: (NEED[k] * at - have[k]) / NEED[k] ** 0.5)
+        have[c] += 1
+        total = sum(r[0] for r in rows[c]) + 1
+        whole = sum(r[1][0] for r in rows[c])
+        row = max(rows[c], key=lambda r: r[1][0] / whole * total - r[0])
+        row[0] += 1
+        made, mix = row[2], row[1][4]
+        tone = max(mix, key=lambda t: mix[t] / sum(mix.values()) * (sum(made.values()) + 1) - made[t])
+        made[tone] += 1
+        out[n] = (c, row[1], tone)
+    return out
+
+
 def pick(r, table):
     return r.choices([t for _, t in table], [w for w, _ in table])[0]
 
@@ -65,6 +153,8 @@ def tone_of(n):
 def man(n, take=0):
     """Man number n as a dict. `take` > 0 recasts him after a reject: the same slot and tone, another face."""
     r = random.Random(f"dhm:{n}:{take}")
+    if n >= FIRST_BY_COUNTRY:
+        return by_country(n, take, r)
     tone = tone_of(n)
     asian = tone in (1, 2, 3) and r.random() < 0.05
     origin = pick(r, ASIAN if asian else FAIR if tone < 3 else OLIVE if tone == 3 else BROWN if tone == 4 else BROWN[2:] + DEEP if tone == 5 else DEEP)
@@ -76,6 +166,21 @@ def man(n, take=0):
     black = tone >= 5 and ("Black" in origin)
     styles = TIGHT if black else ASIAN_HAIR if asian else STRAIGHT
     eyes = r.choice(["dark brown", "brown"]) if asian or tone > 3 else r.choice(["brown", "hazel", "dark brown", "green"]) if tone == 3 else r.choice(["blue", "grey", "green", "hazel", "brown", "pale blue"])
+    return dressed(r, n, take, tone, origin, colour, styles, eyes, black)
+
+
+def by_country(n, take, r):
+    land, (_, origin, family, hair, _), tone = plan_by_country()[n]
+    asian, black = hair == "asian", hair == "tight"
+    colour = r.choices(COLOURS, HAIR_MIX[hair])[0]
+    if colour == "black" and tone < 2 and not asian:
+        colour = "dark brown"
+    styles = TIGHT if black else ASIAN_HAIR if asian else STRAIGHT if hair != "black" else STRAIGHT[:-2] + ["curly hair", "tight curly hair"] if "Black" in origin else STRAIGHT
+    eyes = r.choice(["dark brown", "brown"]) if asian or hair in ("black", "tight") else r.choice(["brown", "hazel", "dark brown", "brown", "green"]) if hair == "dark" or tone == 3 else r.choice(["blue", "pale blue", "grey", "green", "blue", "hazel"]) if hair == "north" else r.choice(["blue", "grey", "green", "hazel", "brown", "pale blue"])
+    return {**dressed(r, n, take, tone, origin, colour, styles, eyes, black), "lands": [land] + ([family] if family else [])}
+
+
+def dressed(r, n, take, tone, origin, colour, styles, eyes, black):
     fate = r.choice(FATE)
     broken, scar = r.random() < BROKEN_NOSE, r.random() < SCAR
     return {
@@ -154,7 +259,7 @@ def age_prompt(m, stage, seen=None):
     deep = DEEP_WORDS.get(seen)
     if stage == 20 and deep:  # (youth came out as light skin)
         text = text.replace("This same man as", f"This same man, with the same {deep} skin, as").replace("a leaner, fresher face, smooth young skin, no lines", "a leaner face without lines")
-        if seen > 3:  # (an olive man came out orange)
+        if seen > 4:  # (an olive man came out orange with this sentence)
             stays += f" His face, ears and neck are plainly {deep}, exposed so that the skin keeps its full depth of colour, not pale and not washed out by the light."
     return text + stays
 

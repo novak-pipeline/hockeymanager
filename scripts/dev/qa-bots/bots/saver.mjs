@@ -15,8 +15,6 @@ import { slug } from '../lib/drive.mjs'
 /** What the GM sees, reduced to comparable text. */
 async function snapshot(d) {
   const snap = {}
-  const t = await readTopbar(d.win)
-  for (const k of ['date', 'phase', 'season', 'record', 'club', 'cont']) snap[`topbar.${k}`] = t[k]
   snap['sidebar.badges'] = await d.win.evaluate(() => Array.from(document.querySelectorAll('nav.sidebar button.sidebar-item')).map((b) => (b.innerText || '').replace(/\s+/g, ' ').trim()).join(' | ')).catch(() => '')
   const tableRows = async () => d.win.evaluate(() => Array.from(document.querySelectorAll('.shell-main table tbody tr')).slice(0, 40).map((tr) => (tr.innerText || '').replace(/\s+/g, ' ').trim())).catch(() => [])
   if ((await d.visit('Roster', { checkIt: false })).ok) snap['roster.rows'] = await tableRows()
@@ -30,6 +28,16 @@ async function snapshot(d) {
     snap['tactics.text'] = await d.win.evaluate(() => (document.querySelector('.shell-main')?.innerText || '').replace(/\s+/g, ' ').replace(/✓ Auto-saved|Saving…/g, '').slice(0, 3000)).catch(() => '')
   }
   await d.goHome()
+  // The top bar last: straight after a press it can still show the day before, and just after a load nothing yet.
+  await d.waitIdle()
+  let t = await readTopbar(d.win)
+  for (let i = 0, same = 0; i < 40 && same < 3; i++) {
+    await d.win.waitForTimeout(250)
+    const n = await readTopbar(d.win)
+    same = n.record && n.date === t.date && n.record === t.record && n.cont === t.cont ? same + 1 : 0
+    t = n
+  }
+  for (const k of ['date', 'phase', 'season', 'record', 'club', 'cont']) snap[`topbar.${k}`] = t[k]
   return snap
 }
 

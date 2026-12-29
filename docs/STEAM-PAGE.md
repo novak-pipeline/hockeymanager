@@ -114,7 +114,7 @@ fictional players and staff". Don't tick it before they are in: Valve asks about
 | Club crests | Qwen-Image 2512, run locally (`src/render2d/clubArt/crests/README.md`) | [ ] |
 | Cloth, leather and tape | `assets/kit-detail.webp`, from text prompts (Qwen-Image) (docs/3D-ANIM-HANDOFF.md). If our own skater ever replaces the bought one, add "and a pair of skates" (Tripo, docs/SKATER-REWORK.md) | [ ] |
 | Title music | "Octane Riff", made with Suno. Max confirmed on 2026-12-27 it is fine to use. The eleven menu tracks (ACE-Step) are not in the build folder today; add "menu music" if they go in | [ ] |
-| Store and library picture | Qwen-Image 2512 (Apache 2.0) on Max's own PC, from written prompts only: no input picture, no real name, club or brand. The prompts are kept in `scripts/release/store/hero-prompts.json`. The title is our own type, set afterwards | [ ] |
+| Store and library picture | Qwen-Image 2512 (Apache 2.0) on Max's own PC, from a written prompt only: no input picture, no real name, club or brand (`scripts/release/store/cover-prompts.py`). The room above, below and beside it is painted on by Qwen-Image-Edit 2511, also on that PC, with our own picture as the only input (`cover-extend.py`). The name is drawn letter by letter by us, no font (`logo.py`) | [ ] |
 | Player portraits | **Not in the build today** (docs/FACES-AND-CRESTS.md). Same local model if they go in | [ ] |
 | Written text and translations | templates drafted with AI, checked by the prose audit, edited | [ ] |
 | "edited by the developer" | true only if Max has looked through them; if not, say "reviewed" for what was reviewed | [ ] |
@@ -134,36 +134,46 @@ content. Card packs are earned in the career and never sold; if the survey asks 
 
 ## Graphical assets
 
-Sizes read on Valve's public pages 2026-12-27 (`/doc/store/assets`, `/standard`, `/libraryassets`, `/rules`, `/trailer`).
+Sizes read on Valve's public pages 2026-12-28 (`/standard`, `/libraryassets`, `/community`, `/rules`) and 2026-12-27 (`/trailer`).
 
 | Asset | Size | Needed | Rules that matter | Draft |
 |---|---|---|---|---|
-| Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | waits for Max's choice |
-| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | waits for Max's choice |
-| Main capsule | 1232×706 | yes | as the header | waits for Max's choice |
-| Vertical capsule | 748×896 | yes | as the header | waits for Max's choice |
-| Page background | 1438×810 | no | quiet; Steam tints it | waits for Max's choice |
+| Header capsule | 920×430 | yes | art, name, nothing else: no quotes, scores, awards or "wishlist now" | done, 28 December |
+| Small capsule | 462×174 | yes | shown down to 120×45: the name should nearly fill it | done, 28 December |
+| Main capsule | 1232×706 | yes | as the header | done, 28 December |
+| Vertical capsule | 748×896 | yes | as the header | done, 28 December |
+| Page background | 1438×810 | no | quiet; Steam tints it | done, 28 December |
 | Screenshots | 1920×1080 or more, 16:9, at least 5 | yes | only the game itself: no concept art, no added words. Mark at least 4 "suitable for all ages" | 12 taken, in the order to upload them |
-| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | rough cut, silent |
+| Trailer | up to 1920×1080, 30 or 60 fps, H.264, 5,000 kbps or more, AAC | yes | the first one should be mostly gameplay | first full cut |
 | Trailer thumbnail | 1920×1080 frame of the video | no | no words | done |
-| Library capsule | 600×900 | yes, before release | name, no other words | waits for Max's choice |
-| Library header | 920×430 | yes, before release | as the header | waits for Max's choice |
-| Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | waits for Max's choice |
+| Library capsule | 600×900 | yes, before release | name, no other words | done, 28 December |
+| Library header | 920×430 | yes, before release | as the header | done, 28 December |
+| Library hero | 3840×1240 PNG | yes, before release | **no words at all**; keep what matters in the middle 860×380 | done, 28 December |
 | Library logo | 1280 wide and/or 720 tall, PNG | yes, before release | the name only, clear background | done |
 | Shortcut icon | 256×256 ICO or PNG | yes | | done |
 | App icon | 184×184 JPG | yes | | done |
 
-The capsule and library art starts from one picture made with a local image model from text only (Max, 2026-12-27).
-`build/steam-store/hero-choices.jpg` shows six ideas, each at header and small capsule size; every size is made once Max
-has picked one. The bought player model never went into an image tool and never left the machine. The screenshots are
+Max chose the cover on 2026-12-28: the captain in black lifts the Cup, with the name in forged white (`forged`; `steel` is one
+word away). `scripts/release/store/store-set.py` lays out every size from it, checks sizes and formats, and makes the contact
+sheet (`build/steam-store/overview-store-set.jpg`; the files are in `build/steam-store/final/`); the tall and the very wide ones use the same picture with more room painted round it, the picture itself untouched.
+The bought player model never went into an image tool and never left the machine. The screenshots are
 straight from the game on the fictional league; only the light show is cut in to lose the window's edge. The words on the
 manager screens and the names on the ice were checked against the real roster database with `real-names.py`.
 
 ## Trailer
 
-`build/steam-store/trailer/trailer-v1.mp4`: a rough cut of 58 seconds from the game's own footage and screens, 1080p, 30 fps, H.264, no
-sound track at all. The cut list is `scripts/release/store/trailer-cut.json` and `trailer.py` makes the film from it, so a
-shot can be swapped in a minute. Valve wants AAC audio in the final file.
+`build/steam-store/trailer/trailer-main-2.mp4` is the second cut: 74.9 seconds, 1080p, 60 fps, H.264 and AAC, with a copy under 30 MB
+beside it (`-small`), a picture every half second (`-sheet.jpg`) and the shot list (`-shots.txt`). Eight seconds of play and the name, the
+manager's year (club, scouts, draft, free agents, trade, lines, numbers, prospects, cards, uniforms) with play in between, the final, the
+Cup, the banner, the title.
+
+- Takes: `scripts/release/store/trailer-takes.json`, filmed with `scripts/dev/broadcast-film.mjs`. Screens: `app-shots.mjs`.
+- `trailer-cut.json` already holds the third cut (deke to the red light, both men in the trade, the pace chart, mods named); it is rendered once Max's notes on cut 2 are in.
+- Story trailer: `story-cut.json` is a 10-second sample (`story-sample-1.mp4`, song Final Surge from 2:00), one man at 18 and at 36 in the same play. The whole story's shot list, a proposal: `story-shots.txt`.
+- Cut and sounds: `trailer-cut.json`. `trailer-sound.py` mixes the song with the game's own recordings and measures the result
+  (-14 LUFS); `trailer.py` makes the film. Both leave every tag out of what they write: the song's file carries an account name.
+- Music: "decisive lift", an instrumental made with Suno, from its 9.55th second to the end. It belongs in the AI disclosure. The song file is never in git.
+- Faces come from the made-up face pool. Every 3D shot is chosen with `scripts/dev/film-meter.mjs` (jumps, slides, men through men) and then looked at.
 
 ## Where each feature line was checked (2026-12-27)
 

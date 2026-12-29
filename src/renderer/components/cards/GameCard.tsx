@@ -2,14 +2,14 @@
  * One card, front and back (docs/CARD-PACKS.md). Everything is sized in em off --cw, so the same
  * markup is a thumbnail in the binder and the big card on the opening stage. The design is our own:
  * a metal-edged white board, the blue line cutting across the sweater with the name on it, and the
- * tier struck on a puck. Every card has this one front: the metal edge is always the tier, a chip in the top
- * corner says what kind of card it is, and a printed finish (CardFinish.tsx) fills the window and tints the board.
+ * tier struck on a puck. Every card of a man in his season has this front: the metal edge is always the tier, a chip in the top
+ * corner says what kind of card it is, and a printed finish (CardFinish.tsx) fills the window and tints the board. A legend has his own: old stock, an arched window and the man in sepia.
  */
 import { useCallback, useMemo, useRef, type CSSProperties, type PointerEvent as RPointerEvent, type RefObject } from 'react'
 import type { CardView } from '../../../worker/protocol'
 import { CrestView } from '../Crest'
 import { FinishLayers } from './CardFinish'
-import { nameSize } from './cardFit'
+import { nameSize, PLATE } from './cardFit'
 import { CardPortrait } from './CardPortrait'
 import { ensureArt } from './finishArt'
 import './cards.css'
@@ -99,15 +99,13 @@ function Chips({ card, fin }: { card: CardView; fin: CardView['finish'] }): JSX.
 }
 
 function CardFront({ card }: { card: CardView }): JSX.Element {
+  if (card.legend) return <LegendFront card={card} />
   const [first, last] = splitName(card.name)
   const ink = inkVars(card.colors) as Record<string, string>
   const fin = finishOf(card)
-  const l = card.legend
-  const team = card.team ?? (l && !l.inHall ? 'Legends' : 'Hall of Fame')
-  // a legend's second line: what he left behind him
-  const kept = l && !(card.serial && team.length > 15) ? [l.inHall && card.team ? `Hall of Fame${l.hall ? ` ${l.hall}` : ''}` : '', l.rafters !== undefined && !card.serial ? `No. ${l.rafters} retired` : ''].filter(Boolean).join(', ') : ''
+  const team = card.team ?? ''
   return (
-    <div className={`gc-side gc-front ${TIER_CLASS[card.tier]} p-${card.print}${l ? ' old' : ''}`} style={ink}>
+    <div className={`gc-side gc-front ${TIER_CLASS[card.tier]} p-${card.print}`} style={ink}>
       <div className="gc-board">
         {fin && <FinishLayers finish={fin} />}
         <div className="gc-window">
@@ -133,11 +131,47 @@ function CardFront({ card }: { card: CardView }): JSX.Element {
         </div>
         {card.print === 'auto' && <Signature name={card.name} />}
         <div className="gc-foot">
-          <span className="gc-puck">{card.pos ? <b>{card.pos}</b> : <b className="hof">HOF</b>}</span>
-          <span className={`gc-team${team.length > 15 ? ' two' : ''}`}>{team}{kept && <i>{kept}</i>}</span>
+          <span className="gc-puck"><b>{card.pos}</b></span>
+          <span className={`gc-team${team.length > 15 ? ' two' : ''}`}>{team}</span>
           {card.serial && <span className="gc-serial">{card.serial}</span>}
           <span className="gc-tier">{card.tierName}</span>
         </div>
+      </div>
+      <div className="gc-sheen" />
+    </div>
+  )
+}
+
+/** A legend: old stock, an arched window, the man in sepia, and what he left behind him. */
+function LegendFront({ card }: { card: CardView }): JSX.Element {
+  const [first, last] = splitName(card.name)
+  const ink = inkVars(card.colors) as Record<string, string>
+  const fin = finishOf(card)
+  const l = card.legend!
+  return (
+    <div className={`gc-side gc-front lg ${TIER_CLASS[card.tier]} p-${card.print}`} style={ink}>
+      {fin && <FinishLayers finish={fin} />}
+      <div className="lg-stock">
+        <svg className="lg-rule" viewBox="0 0 235 335" aria-hidden>
+          <path d="M14 8 H221 M14 327 H221 M8 14 V321 M227 14 V321" />
+          {[[8, 8, 0], [227, 8, 90], [227, 327, 180], [8, 327, 270]].map(([x, y, a]) => <path key={a} className="corner" transform={`translate(${x} ${y}) rotate(${a})`} d="M0 22 C 0 8 8 0 22 0 M5 22 C 5 11 11 5 22 5 M9 9 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0" />)}
+        </svg>
+        <div className="lg-window">
+          <div className="lg-sky" />
+          {fin && <FinishLayers finish={fin} win />}
+          {card.number !== undefined && <div className="lg-num">{card.number}</div>}
+          <div className="gc-portrait"><CardPortrait card={card} primary={ink['--p']!} secondary={ink['--s']!} /></div>
+          <div className="lg-fade" />
+        </div>
+        <div className="lg-top"><span>{l.years ?? ''}</span><span>{fin ? `${card.finishName}${card.serial ? ` ${card.serial}` : ''}` : 'Legends'}</span></div>
+        {card.teamId && card.teamAbbr && <CrestView teamId={card.teamId} abbr={card.teamAbbr} {...(card.team ? { name: card.team } : {})} {...(card.colors ? { colors: card.colors } : {})} className="gc-crest" />}
+        {(l.hall || l.inHall) && <div className="lg-seal"><b>Hall of Fame</b>{l.hall && <i>{l.hall}</i>}</div>}
+        <div className="lg-plate">
+          <span>{first}</span>
+          <b style={{ ['--fit' as string]: `${nameSize(last, PLATE)}em` }}>{last}</b>
+        </div>
+        {card.print === 'auto' && <Signature name={card.name} />}
+        <div className="lg-foot">{card.team ?? (l.inHall ? 'Hall of Fame' : 'Legends')}{l.rafters !== undefined ? `, No. ${l.rafters} retired` : ''}</div>
       </div>
       <div className="gc-sheen" />
     </div>

@@ -208,6 +208,9 @@ export interface League {
   /** Contract rules a mod sets for itself (ModDatabase.rules), kept for every season: `minSalary` in opening-season
    *  dollars, moved with the ceiling. Absent fields follow the shipped rules. Optional/additive. */
   ownContractRules?: { minSalary?: number; maxTermOwnClub?: number; maxTermFreeAgent?: number }
+  /** Who may be drafted: 'sept15' = 18 by 15 September of the draft year (domain/birth.ts). Absent (careers from before 2026-12-29) =
+   *  everybody the summer he turns 18 by the year. Optional/additive. */
+  draftAge?: 'sept15'
   /** The league rules chosen when the career started (src/data/careerRules.ts). Absent = the real rules. Optional/additive. */
   careerRules?: import('@data/careerRules').CareerRules
   /** The career opened with a fantasy draft (engine/league/fantasyDraft.ts): who went where. Optional/additive. */

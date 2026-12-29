@@ -298,6 +298,40 @@ deterministic. `apply.js` reads `IN` (default: the pre-update backup) and writes
 **never at an already-transformed file**, since the contract roll and the rating
 shift are not idempotent.
 
+Then put back the young prospects (and any club) the result lacks. This step can be run again on its own output:
+
+```bash
+python prospects.py <new.json> <EHM export folder> <private list.json> <out folder> [facepack folder ...]
+```
+
+The private list (`prospect-clubs.json`, beside the database, git-ignored) says where a prospect plays when his EHM
+club is outside our leagues, with `public`, `own club` or `guess` as the source. The script prints every man it could
+not place. Why men were missing in 2026-27 (counted 2026-12-28):
+
+- **36 clubs of our own leagues were read as NHL or AHL clubs**, because the importer looked for a nickname inside the
+  club name. Their men went to an NHL club's list, where the roster cap cut most of them. Fixed: `route_club` checks
+  the full club name first, and the nickname only counts for a man whose league is the NHL or the AHL.
+- **Clubs outside our leagues** (U15, U16, U18, prep). By design for older men; the graded prospects come back here.
+- **The 25-man cap** keeps the best by present ability, so it cut the youngest. Graded prospects now stay over it.
+- **Ages were clamped at 16**, which would draft a 15-year-old a year early. A junior club may now hold a 15-year-old.
+- Men born 2013 or later, and the young men with no club, are EHM's invented ones and stay out. A man under 15 cannot
+  be held by the game (`validateCompetitionTeam`); he waits for the next refresh.
+
+Then the staff, the drafts and the rights. This one can also be run again on its own output, and names nobody:
+
+```bash
+python clubs.py <new.json> <EHM export folder> <out.json>
+```
+
+What was wrong until 2026-12-29:
+
+- **Staff went by nickname too.** 578 of the 1,422 men on NHL lists worked for a junior, college, farm or British club,
+  and seven clubs had the wrong owner. `staff_home` now goes by the club's own division. Farms and other leagues'
+  clubs carry their own `staff`, which the game shows on their pages; a chair nobody is named for is left out. Men put on an NHL list by hand stay.
+- **Junior leagues' drafts were stored as NHL drafts** (2,095 men). Only the NHL Entry Draft is kept.
+- **Rights followed the draft club for ever.** `rightsClub` names the club that holds an unsigned man now, or "" for
+  nobody (684 men). Montreal's picks were held by nobody, because the export writes the city with an accent.
+
 Then, before installing:
 
 ```bash

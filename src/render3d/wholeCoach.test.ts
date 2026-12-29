@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { BONE_NAMES } from './athlete'
 import type { AthleteTemplate, OwnerGroup } from './gltfAthlete'
+import { headStart } from './manFace'
 import { wholeCoach } from './wholeCoach'
 
 type Bit = { geo: THREE.BufferGeometry; at: [number, number, number]; group: OwnerGroup; bone: number; uv: [number, number] }
@@ -46,6 +47,10 @@ describe('the coach with the new head', () => {
     expect(corners('gear').every((i) => c.skinIndex.getX(i) === on('foot_L'))).toBe(true)
     expect(corners('helmet').every((i) => c.uvOwn!.getX(i) < 0.5 && c.uvOwn!.getY(i) > 0.5)).toBe(true)
     expect(c.follow!.loose).toBe(true)
+    // a made-up man's face is laid on by corner: from the start of his head they are the bought head's, one by one
+    const his = headStart(c, true), its = headStart(bought)
+    expect(his).toBe(run('helmet').start); expect(his).not.toBe(its)
+    for (let i = 0; i < 300; i++) expect(c.normal.getX(his + i)).toBe(bought.normal.getX(its + i))
   })
   it('grows hair on his scalp only: over the forehead, down to the nape, clear of his skull', () => {
     const hair = corners('visor'), low = (front: boolean): number => Math.min(...hair.filter((i) => (front ? c.position.getZ(i) > 0.25 : c.position.getZ(i) < -0.2)).map(y))

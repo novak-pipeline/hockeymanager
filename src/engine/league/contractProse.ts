@@ -49,6 +49,38 @@ export function elcOpeningLine(args: {
   })
 }
 
+/* ───────────────────────── the agent of a free agent ───────────────────────── */
+
+const FA_OPEN: ContentVariant[] = [
+  ...pool('fa.open.july', [
+    `"July is a seller's market, and you called us. Let's see how serious you are."`,
+    `"You called in July, so you know what July costs. Give me a real one."`,
+    `"It's July and he can sign with anybody. Give him a reason to stop here."`,
+  ], { when: 'july' }),
+  ...pool('fa.open.camp', [
+    `"It's {month} and camp is close. He wants to know where he's going. Give me something I can take to him."`,
+    `"He's unsigned in {month}, so you think he's a bargain. He isn't. Let's hear it."`,
+    `"You waited until {month}. So did he. Let's see if we can both stop."`,
+  ], { when: 'camp' }),
+  ...pool('fa.open.season', [
+    `"It's {month} and he's still without an NHL deal. He'll sign, at the right number."`,
+    `"Nobody calls me in {month} unless they need a player. You need one, I've got one. Let's talk money."`,
+    `"I know what month it is. So does he. Don't try to use it against him."`,
+  ], { when: 'season' }),
+  ...pool('fa.open.any', [
+    `"He's free to sign with anybody, and you called. Let's see how serious you are."`,
+    `"You've got my attention. Give me a number I can take to him."`,
+    `"He'll listen. He won't listen twice to a bad one. Go ahead."`,
+  ], { when: 'any' }),
+]
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+/** What the agent of a free agent says first, for the month (1-12) the call is made in. */
+export function faOpeningLine(key: string, month?: number): string {
+  const when = month === 7 ? 'july' : month === 8 || month === 9 ? 'camp' : month !== undefined && (month >= 10 || month <= 3) ? 'season' : 'any'
+  return renderStable(FA_OPEN, { when }, `fa-open-${key}`, { month: MONTHS[(month ?? 1) - 1]! })
+}
+
 const ELC_ACCEPT: ContentVariant[] = pool('elc.accept', [
   `"Done. Send it over and I'll have {last} sign it tonight."`,
   `"That works. He'll be thrilled, and his mother will cry. Send the paper."`,
@@ -579,6 +611,10 @@ export interface DraftLineFacts {
   lapsed?: { club: string; year: number; draftYear?: number; round?: number; overall?: number }
   /** The next entry draft to be held. */
   nextDraftYear: number
+  /** The first draft he can be picked in, or could have been. */
+  firstDraftYear?: number
+  /** Whether a club can still take him in the next one. Absent = by his age. */
+  inNext?: boolean
 }
 
 /**
@@ -603,7 +639,9 @@ export function draftLine(f: DraftLineFacts): string | null {
         ? `${sel(lapsed.draftYear, lapsed.round, lapsed.overall, lapsed.club)}; rights lapsed ${lapsed.year}`
         : `${lapsed.club} let his rights lapse in ${lapsed.year}`)
     : null
-  if (f.age <= 16) return 'Not yet draft eligible'
+  if (f.firstDraftYear !== undefined ? f.firstDraftYear > f.nextDraftYear : f.age <= 16) return f.firstDraftYear ? `First eligible for the ${f.firstDraftYear} draft` : 'Not yet draft eligible'
+  if (f.inNext === false) return was ?? 'Undrafted'
+  if (!was && f.firstDraftYear !== undefined && f.firstDraftYear < f.nextDraftYear) return `Passed over in ${f.firstDraftYear}, eligible again in ${f.nextDraftYear}`
   if (f.age <= 18) return was ? `${was}. Back in the ${f.nextDraftYear} draft` : `Eligible for the ${f.nextDraftYear} draft`
   if (f.age <= 20) return was ? `${was}. Back in the ${f.nextDraftYear} draft` : `Undrafted, still eligible for the ${f.nextDraftYear} draft`
   return was ?? 'Undrafted'

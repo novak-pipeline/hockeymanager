@@ -125,6 +125,8 @@ export interface StaffMember {
   /** Between jobs: the club he left, by name, and the season he left it. */
   lastClub?: string
   freeSince?: number
+  /** A stand-in where a mod's farm or other league's club names nobody for the chair: the club's page leaves him out. */
+  unlisted?: true
   /** The season he started in this line of work. Scouts are paid by it. Absent on old saves (filled in each summer). */
   startedYear?: number
 }

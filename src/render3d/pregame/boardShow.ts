@@ -6,7 +6,7 @@
 import { panelColour, type BoardGuest } from '../scoreboard'
 
 /** What is up now. `man` is an id: his name and number come from the game. */
-export type BoardNow = { kind: 'clock'; left: number } | { kind: 'count'; left: number } | { kind: 'crest' } | { kind: 'man'; id: string }
+export type BoardNow = { kind: 'clock'; left: number } | { kind: 'count'; left: number } | { kind: 'crest' } | { kind: 'man'; id: string } | { kind: 'honour'; id: string; name: string; number: number; years: string; rows: ReadonlyArray<readonly [string, string]>; of: string }
 export type BoardArt = CanvasImageSource & { width: number; height: number }
 export interface BoardFacts {
   home: string
@@ -24,11 +24,12 @@ export const clockText = (left: number): string => { const s = Math.max(0, Math.
 /** Changes when the picture does (a portrait or the crest may load late), never more than once a second within one kind. */
 export function boardKeyOf(n: BoardNow, f: BoardFacts): string {
   if (n.kind === 'clock' || n.kind === 'count') return `${n.kind}|${clockText(n.left)}`
+  if (n.kind === 'honour') return `honour|${n.id}|${f.face(n.id) ? 1 : 0}`
   return n.kind === 'man' ? `man|${n.id}|${f.face(n.id) ? 1 : 0}${f.crest ? 1 : 0}` : `crest|${f.crest ? 1 : 0}`
 }
 
 export function boardPicture(n: BoardNow, f: BoardFacts): BoardGuest & Required<Pick<BoardGuest, 'under'>> {
-  const colour = panelColour(f.colour, f.accent), man = n.kind === 'man' ? f.man(n.id) : undefined, face = n.kind === 'man' ? f.face(n.id) : null
+  const colour = panelColour(f.colour, f.accent), man = n.kind === 'man' ? f.man(n.id) : n.kind === 'honour' ? n : undefined, face = n.kind === 'man' || n.kind === 'honour' ? f.face(n.id) : null
   const number = man?.number === undefined ? '' : String(man.number)
   const count = n.kind === 'count' ? String(Math.max(1, Math.ceil(n.left - 1e-6))) : ''
   const text = (x: CanvasRenderingContext2D, t: string, px: number, py: number, size: number, max: number, c = WHITE): void => {
@@ -69,6 +70,21 @@ export function boardPicture(n: BoardNow, f: BoardFacts): BoardGuest & Required<
         x.fillStyle = 'rgba(4,6,10,.82)'
         x.fillRect(0, h * 0.79, w, h * 0.21)
         text(x, f.home.toUpperCase(), w / 2, h * 0.9, h * 0.145, w * 0.94)
+      } else if (n.kind === 'honour') {
+        // the man whose number goes up: his face (or the number alone as large as it goes), his name, his years here and what he did
+        wash(x, 0, 0, w, h)
+        const top = h * 0.5, l = face ? w * 0.4 : 0, mid = l + (w - l) / 2, room = w - l
+        if (face) art(x, face, w * 0.02, h * 0.02, l, top - h * 0.02, true)
+        text(x, number, mid, top * 0.53, top * 0.94, room * 0.86)
+        x.fillStyle = 'rgba(4,6,10,.86)'
+        x.fillRect(0, top, w, h - top)
+        text(x, n.name.toUpperCase(), w / 2, h * 0.575, h * 0.125, w * 0.94)
+        text(x, `${n.years}  ·  ${n.of}`.toUpperCase(), w / 2, h * 0.68, h * 0.06, w * 0.92, '#ffd27a')
+        n.rows.forEach(([k, v], i) => {
+          const px = (w * (i + 0.5)) / n.rows.length
+          text(x, v, px, h * 0.82, h * 0.15, (w / n.rows.length) * 0.88)
+          text(x, k.toUpperCase(), px, h * 0.935, h * 0.058, (w / n.rows.length) * 0.88, '#aeb6c2')
+        })
       } else {
         // his face, his number as large as it goes beside it, his name across the foot
         wash(x, 0, 0, w, h)

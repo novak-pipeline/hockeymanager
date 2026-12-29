@@ -64,5 +64,11 @@ export function openJobCase(m: StaffMember, ask: number, years: number, season: 
   return { staffId: m.id, ask, years, floor: Math.min(ask, Math.max(least, Math.round((ask * (1 - room)) / step) * step)), offers: 0 }
 }
 
-/** What he asks to come here. */
-export const jobAsk = (m: StaffMember, season: number, ceiling = Infinity): number => Math.min(payRate(m, season), ceiling)
+/** What he asks to come to a club. `lessPct`: he wants to work for this GM and asks that much less. */
+export const jobAsk = (m: StaffMember, season: number, ceiling = Infinity, lessPct = 0): number => {
+  const rate = payRate(m, season)
+  if (lessPct <= 0) return Math.min(rate, ceiling)
+  const step = payStep(m.role as StaffRole)
+  const less = Math.round((rate * (1 - lessPct / 100)) / step) * step
+  return Math.min(m.role === 'scout' ? Math.max(SCOUT_PAY.low, less) : less, ceiling)
+}

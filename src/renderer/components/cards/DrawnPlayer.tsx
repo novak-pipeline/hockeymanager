@@ -1,6 +1,6 @@
 /**
  * A player with no photo: a shoulders-up drawing in shadow, lit from behind in his club's colours
- * (docs/CARD-PACKS.md). A skater wears his helmet, a goalie his mask, and a legend goes bareheaded.
+ * (docs/CARD-PACKS.md). A skater wears his helmet, a goalie his mask, and a signed card shows him bareheaded; a legend is drawn in DrawnLegend.tsx.
  */
 import { useId } from 'react'
 import type { CardView } from '../../../worker/protocol'
