@@ -860,7 +860,7 @@ import type { DelegateView, DelegationView } from './views'
 import { SD_AGM_DONE_POOL, SD_AGM_POOL, SD_ANSWER_POOL, SD_CLOSE_POOL, SD_IF_LEFT, SD_IF_LEFT_WANTED, SD_OPEN_POOL, SM_FILLED_POOL, SM_GONE_POOL, SM_RIVAL_LINE_POOL, SM_RIVAL_POOL, SM_ROUND_UP_POOL } from './staffDealLines'
 import { heardSheet, jobAsk, openJobCase, staffSheet } from './staffMarket'
 import {
-  ANSWER_DAYS, LIST, LOOKS_THIS_WEEK, RETIRES_AFTER, ROUND_DAYS, SEASON_CHANGE, TALK_DAYS, barAfter, benchPoints, clubPull, daysFrom, exitDate, fitPoints, newNameRating, plusDays, seenRating,
+  ANSWER_DAYS, CLEARLY_BETTER, LIST, LOOKS_THIS_WEEK, RETIRES_AFTER, ROUND_DAYS, SEASON_CHANGE, SPRING_LOOK, TALK_DAYS, barAfter, benchPoints, clubPull, daysFrom, exitDate, fitPoints, newNameRating, plusDays, seenRating,
   type OpenChair, type StaffMove,
 } from './staffClubMarket'
 import type { StaffDealRowView, StaffDealsView, StaffMarketRowView, StaffMarketView } from './views'
@@ -51236,6 +51236,24 @@ export class Career {
     }
   }
 
+  /** April to June: a deal is up and somebody clearly better is looking for work. The club takes him, and lets its own man go. */
+  private springUpgrades(on: string): void {
+    const rng = this.rngFor(Career.CLUB_MARKET_NS, 7, daysFrom('2000-01-01', on))
+    const pulls = this.clubPulls()
+    const clubs = this.otherClubs().map((club) => ({ club, looks: rng.next() < SPRING_LOOK, n: (pulls.get(club) ?? 0) + rng.next() * 0.7 }))
+      .filter((x) => x.looks && !this.stillPlaying(x.club)).sort((a, b) => b.n - a.n)
+    const spoken = new Set([...(this.staffDesk.exits ?? []).map((e) => e.id), ...(this.staffDesk.chairs ?? []).flatMap((c) => (c.holds ? [c.holds] : []))])
+    for (const { club } of clubs) {
+      const ts = this.getTeamStaff(club)
+      const up = Career.allStaff(ts).filter((m) => m !== ts.headCoach && !spoken.has(m.id) && (m.contract?.through ?? 0) <= this.year)
+        .sort((a, b) => a.rating - b.rating || (a.id < b.id ? -1 : 1))[0]
+      const man = up ? this.clubPick(club, up.role as StaffRole, 0, pulls.get(club), undefined, up) : null
+      if (!up || !man || this.inTalks(man.id) || seenRating(club, man, ts.assistantGM.judgment) < up.rating + CLEARLY_BETTER) continue
+      this.seatAtClub(club, man, on, up)
+      this.countLeaver(up)
+    }
+  }
+
   private rivalCalls(m: StaffMember, c: StaffCase, club: string): void {
     const by = plusDays(this.todayISO(), ANSWER_DAYS)
     c.rival = { club, by }
@@ -51351,6 +51369,7 @@ export class Career {
       this.runStaffExits(on)
       this.clubsShop(on, false)
       if (this.phase === 'regularSeason') this.seasonChanges(on)
+      else if (on.slice(5) < '07-01') this.springUpgrades(on)
       this.agmFillsDesks()
       this.trimList()
       this.topUpList(on)

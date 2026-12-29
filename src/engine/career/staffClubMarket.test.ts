@@ -87,6 +87,26 @@ describe('the other clubs on the GM\'s list', () => {
     nobodyTwice(c)
   })
 
+  it('in the spring a club swaps a weak man whose deal is up for a clearly better one, and keeps a good one', () => {
+    const c = fresh()
+    summer(c)
+    const club = other(c, 6)
+    for (const t of c.otherClubs()) for (const m of all(c, t)) m.contract.through = c.year + 2
+    const weak = c.getTeamStaff(club).physios[0]
+    Object.assign(weak, { rating: 40, startedYear: c.year - 3 })
+    weak.contract.through = c.year
+    const good = c.getTeamStaff(other(c, 7)).physios[0]
+    Object.assign(good, { rating: 90 })
+    good.contract.through = c.year
+    for (const m of c.staffDesk.market) if (m.role === 'physio') m.rating = 80
+    let day = `${c.year + 1}-05-01`
+    for (let i = 0; i < 8; i++) { day = plusDays(day, 7); c.springUpgrades(day) }
+    expect(all(c, club)).not.toContain(weak)
+    expect(c.staffDesk.market.find((m: any) => m.id === weak.id).lastClub).toBe(c.data.teams.get(club).name)
+    expect(all(c, other(c, 7))).toContain(good)
+    nobodyTwice(c)
+  })
+
   it('a head coach comes off the list, and the one he follows goes onto it', () => {
     const c = fresh()
     const club = other(c, 2)

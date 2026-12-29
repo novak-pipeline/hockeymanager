@@ -49,6 +49,10 @@ export const TALK_DAYS = 21
 export const LOOKS_THIS_WEEK = 0.6
 /** Chance a week that a club changes a weak man in the middle of a season. */
 export const SEASON_CHANGE = 0.006
+/** Chance a week, from April to June, that a club compares a man whose deal is up with the best on the list, and how much
+ *  better that one has to look. This is where the good men go first. */
+export const SPRING_LOOK = 0.25
+export const CLEARLY_BETTER = 11
 /** From this many seasons in the game a man whose deal is up may stop working. */
 export const RETIRES_AFTER = 24
 /** A new name is at the start of a career in this league, so he is a step below the men who have been in it for years. This is

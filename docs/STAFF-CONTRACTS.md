@@ -57,7 +57,8 @@ one stored list, and all clubs hire off it. Code: `staffClubMarket.ts` (rules), 
   come in) and a ceiling (the longest without a job go); after two summers without work a man is out of the game.
 - **Leaving.** When the regular season ends each other club's men with a deal that is up are settled: most stay, some have
   a day between then and mid July on which they go. Nobody leaves a club still in the playoffs. The only man in a job
-  works on until the next one is signed. A new head coach may still change his assistants in July.
+  works on until the next one is signed. Before July 1 a club may also swap a man whose deal is up for a free one who looks
+  clearly better; that is where good men go first. A new head coach may still change his assistants in July.
 - **Hiring.** Once a week the clubs with an empty chair look, 60% of them on any week. The order leans to clubs men want
   to work for (money, last table, how sharp the office is). A club sees a man roughly (`seenRating`), adds a little for a
   region or specialty it lacks, stays inside the same budget rule as the GM, and lowers its bar the longer the chair is
@@ -75,6 +76,12 @@ one stored list, and all clubs hire off it. Code: `staffClubMarket.ts` (rules), 
   everybody's list now.
 - Outside it: analysts (other clubs have none stored) and the staffs of farm and foreign clubs.
 - Harness: `staffClubMarket.harness.test.ts` (`SM_RUN=1`).
+- Measured, 32 clubs over five seasons: every chair at the other clubs is filled off the list or by a former player, the
+  list holds about 65 to 75 men and is never empty in a job, and the market takes under 0.2 seconds of a season. New names
+  come in a step below the men in the league (`newNameRating`): without that, clubs keep signing the better half and staff
+  everywhere drifts up year after year.
+- Still loose: a man who retires after a long career (24 seasons,
+  28 for a head coach) leaves the list's reach without a line about it, head coaches excepted.
 
 ## Old saves
 
