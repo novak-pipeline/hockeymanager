@@ -76,6 +76,16 @@ function bend(a: THREE.Vector3, b: THREE.Vector3, l1: number, l2: number, pole: 
   return full - L
 }
 
+/**
+ * How far back an arm goes at the shoulder, off his chest (ft, + = ahead of the joint): a hand out beside him stays `ahead` of it, and an elbow
+ * goes no further behind than `elbow`, `hang` more with the arm down at his side. The hands are planned off where he faces, so when his trunk
+ * turned after a puck that had gone by him, or a hand was flung wide, the arm was left behind his back.
+ */
+export const ARM_BACK = { ahead: 0.32, out: 0.35, elbow: 0.22, hang: 0.4, soft: 0.1 } as const
+const over = (d: number): number => 0.5 * (d + Math.hypot(d, ARM_BACK.soft)) - 0.5 * ARM_BACK.soft
+/** What a wrist at `w` off its shoulder (chest frame, `m` +1 = his left) has to come forward by. */
+const forward = (w: THREE.Vector3, m: number): number => over(ARM_BACK.ahead - w.z) * ease((w.x * m + 0.1) / ARM_BACK.out)
+
 export interface GoalieFrame { x: number; z: number; yaw: number; roll?: number; shape: Shape; /** The puck in his own frame (his eyes). */ puck: V
   /** His stick is not in the blocker hand but where that hand would have it here (his other hand has it: drink.ts). */
   stick?: StickHold | undefined
@@ -154,6 +164,16 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
     }
   }
 
+  // (his chest is where it will be: a hand it has left behind comes round with it, and the stick with that hand. One that meets the puck is where the puck is)
+  const chestBack = q.chest!.clone().invert()
+  for (const [k, w] of [['L', gw], ['R', hw]] as const) {
+    if (k === 'R' && f.free) continue
+    const sh = v(rig.restOff[`shoulder_${k}`]).add(v(rig.restOff[`upperarm_${k}`])).applyQuaternion(q.chest!).add(at.chest!), rel = w.clone().sub(sh).applyQuaternion(chestBack), by = forward(rel, k === 'L' ? 1 : -1) * (1 - 0.8 * ease(((k === 'L' ? s.glove : s.block).c - 0.6) / 0.4))
+    if (by < 1e-4) continue
+    w.add(new V3(0, 0, by).applyQuaternion(q.chest!))
+    if (k === 'R') bq = blockTurn(hw, s)
+  }
+
   // head: his eyes on the puck, as far as a neck goes
   put('neck', 'chest', q.chest!.clone())
   const eye = at.neck!.clone()
@@ -191,6 +211,14 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
     put(`shoulder_${k}`, 'chest', q.chest!.clone())
     const sh = v(rig.restOff[`upperarm_${k}`]).applyQuaternion(q.chest!).add(at[`shoulder_${k}`]!), el = new V3()
     lastReach[k === 'L' ? 'glove' : 'block'] = bend(sh, wrist, D.upperArm, D.forearm, v(e).applyQuaternion(q.chest!).add(sh), el)
+    // (an elbow too far behind him swings down and round to the front, about the line from the shoulder to the hand)
+    const pole = v(e).normalize()
+    for (let i = 0; i < 5; i++) {
+      const r = el.clone().sub(sh).applyQuaternion(chestBack), far = over(-r.z - ARM_BACK.elbow - ARM_BACK.hang * Math.max(0, -r.y / D.upperArm))
+      if (far < 0.01) break
+      pole.z += 1.2 * far; pole.y -= 0.5 * far
+      bend(sh, wrist, D.upperArm, D.forearm, pole.clone().applyQuaternion(q.chest!).add(sh), el)
+    }
     const u = el.clone().sub(sh), w = wrist.clone().sub(el), hinge = new V3().crossVectors(u, w).negate()
     if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0)
     const limb = (d: THREE.Vector3): THREE.Quaternion => { const y = d.clone().negate().normalize(), z = new V3().crossVectors(hinge, y); return frameYZ(y, z) }
