@@ -129,6 +129,41 @@ describe('buildDataHubView', () => {
     }
   })
 
+  it('a club\'s rates are per hour of its own clock: a hand-worked club', () => {
+    const career = makeCareerAndPlayGames(33, 1) as any
+    const team = career.data.teams.get(career.data.league.teams[3])
+    const men = team.roster.map((id: any) => career.data.players.get(id))
+    const skaters = men.filter((p: any) => p.position !== 'G').slice(0, 15), goalie = men.find((p: any) => p.position === 'G')
+    const line = [...career.totals.values()][0]
+    career.totals.clear()
+    for (const [, s] of career.standings) s.gamesPlayed = 0
+    Object.assign(career.standings.get(team.id), { gamesPlayed: 10, goalsFor: 30, goalsAgainst: 27 })
+    // ten games of 60 minutes: five skaters on the ice = 3,000 man-minutes, 200 each for 15 men; the goalie plays all 600
+    for (const p of skaters) career.totals.set(p.id, { ...line, goals: 2, shots: 20, xg: 1.8, toi: 200 * 60, shotsAgainst: 0, goalsAgainst: 0, xgAgainst: 0 })
+    career.totals.set(goalie.id, { ...line, goals: 0, shots: 0, xg: 0, toi: 600 * 60, shotsAgainst: 280, goalsAgainst: 25, xgAgainst: 26 }) // (two more went into an empty net)
+    const row = career.getDataHubView().allTeams.find((r: any) => r.teamId === team.id)
+    // 30 goals, 300 shots, 27 expected in ten hours; 27, 280 and 26 against
+    expect([row.gfPer60, row.shotsPer60, row.xgfPer60]).toEqual([3, 30, 2.7])
+    expect([row.gaPer60, row.shotsAgainstPer60, row.xgaPer60]).toEqual([2.7, 28, 2.6])
+  })
+
+  it('goals per 60 lie near goals per game, for and against', () => {
+    const career = makeCareerAndPlayGames(34, 60) as any
+    const st = new Map<string, any>([...career.standings.values()].map((s: any) => [s.teamId, s]))
+    const rows = career.getDataHubView().allTeams
+    const mean = (f: (r: any) => number): number => rows.reduce((n: number, r: any) => n + f(r), 0) / rows.length
+    for (const r of rows) {
+      const s = st.get(r.teamId)
+      expect(s.gamesPlayed).toBeGreaterThan(15)
+      expect(Math.abs(r.gfPer60 / (s.goalsFor / s.gamesPlayed) - 1), r.teamAbbr).toBeLessThan(0.05)
+      expect(Math.abs(r.gaPer60 / (s.goalsAgainst / s.gamesPlayed) - 1), r.teamAbbr).toBeLessThan(0.05)
+    }
+    expect(mean((r) => r.gfPer60)).toBeGreaterThan(2.4)
+    expect(mean((r) => r.shotsPer60)).toBeGreaterThan(22)
+    expect(mean((r) => r.xgfPer60) / mean((r) => r.gfPer60)).toBeGreaterThan(0.75) // (the expected ones on the same clock)
+    expect(mean((r) => r.shotsPer60) / mean((r) => r.shotsAgainstPer60)).toBeCloseTo(1, 0)
+  }, 60_000)
+
   it('allTeams is sorted by xGF/60 descending', () => {
     const career = makeCareerAndPlayGames(44, 10)
     const hub = career.getDataHubView()

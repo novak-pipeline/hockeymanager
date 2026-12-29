@@ -2153,21 +2153,22 @@ export function buildDataHubView(
   // ── Per-team totals aggregated from player stats ──
   // We sum goalsFor, goalsAgainst, shots, shotsAgainst, xGF, xGA from player-stat map.
   // gamesPlayed comes from standings (league-authoritative source).
-  // TOI for rate calculations: each NHL team plays 60 min/game; we derive total
-  // team-level TOI from gamesPlayed × 3600 × (team's on-ice skater count / 5).
-  // But we don't have per-team TOI directly; use gamesPlayed × 3600 as
-  // "skater-minutes" proxy. All teams use the same denominator so percentiles
-  // are unaffected by the specific scaling constant chosen.
+  // The club's own time: players' ice time counts every man on the ice, so the
+  // skaters' sum is five times the clock and the goalies' sum is the clock. The
+  // attack is measured on the skaters' time and the defence on the goalies': a
+  // traded man brings both his numbers and his minutes with him. Goals for and
+  // against are the club's own from the standings, so they stay with the club
+  // and the ones into an empty net count.
 
   // Aggregate from player stat totals into per-team buckets.
   const teamBuckets = new Map<
     string,
-    { gf: number; ga: number; shots: number; shotsAgainst: number; xgf: number; xga: number; toiSec: number }
+    { shots: number; shotsAgainst: number; xgf: number; xga: number; skaterSec: number; goalieSec: number }
   >()
 
   const ensureBucket = (tid: string) => {
     if (!teamBuckets.has(tid)) {
-      teamBuckets.set(tid, { gf: 0, ga: 0, shots: 0, shotsAgainst: 0, xgf: 0, xga: 0, toiSec: 0 })
+      teamBuckets.set(tid, { shots: 0, shotsAgainst: 0, xgf: 0, xga: 0, skaterSec: 0, goalieSec: 0 })
     }
     return teamBuckets.get(tid)!
   }
@@ -2192,18 +2193,22 @@ export function buildDataHubView(
       bk.shots += s.shots
       bk.xgf += s.xg ?? 0
     }
-    bk.gf += s.goals
-    bk.toiSec += s.toi
+    if (ctx.players.get(pid)?.position === 'G') bk.goalieSec += s.toi
+    else bk.skaterSec += s.toi
     // Goalies contribute the other side
     if (s.shotsAgainst > 0 || (s.xgAgainst ?? 0) > 0) {
       bk.shotsAgainst += s.shotsAgainst
       bk.xga += s.xgAgainst ?? 0
-      bk.ga += s.goalsAgainst
     }
   }
 
   // ── Build per-team rows ──
   const standingsMap = new Map(ctx.standingsSorted.map((s) => [s.teamId as string, s]))
+
+  // A game lasts a little over an hour: the league's overtime, shared out.
+  let leagueSec = 0, leagueGames = 0
+  for (const [tid, bk] of teamBuckets) { leagueSec += bk.goalieSec; leagueGames += standingsMap.get(tid)?.gamesPlayed ?? 0 }
+  const gameSec = leagueSec > 0 && leagueGames > 0 ? leagueSec / leagueGames : 3600
 
   const teamRows: TeamAnalyticsRow[] = []
   for (const [tid, team] of ctx.teams) {
@@ -2211,12 +2216,9 @@ export function buildDataHubView(
     const bk = teamBuckets.get(tid as string)
     const standing = standingsMap.get(tid as string)
     const gp = standing?.gamesPlayed ?? 0
-    // Use total on-ice seconds as the denominator for per-60 rates.
-    // We take the max of the goalie TOI bucket and skater bucket / 5 to avoid
-    // double-counting but keep the number meaningful.
-    const toiHours = bk ? bk.toiSec / 3600 : gp
-    const per60 = (n: number): number =>
-      toiHours > 0 ? Math.round((n / toiHours) * 100) / 100 : 0
+    const rate = (n: number, sec: number): number => (sec > 0 ? Math.round(((n * 3600) / sec) * 100) / 100 : 0)
+    const attack = (n: number): number => rate(n, (bk?.skaterSec ?? 0) / 5)
+    const defence = (n: number): number => rate(n, bk?.goalieSec ?? 0)
 
     const st = stMap.get(tid as string)
     teamRows.push({
@@ -2224,12 +2226,12 @@ export function buildDataHubView(
       teamName: team.name,
       teamAbbr: team.abbreviation,
       gamesPlayed: gp,
-      gfPer60: per60(bk?.gf ?? 0),
-      gaPer60: per60(bk?.ga ?? 0),
-      xgfPer60: per60(bk?.xgf ?? 0),
-      xgaPer60: per60(bk?.xga ?? 0),
-      shotsPer60: per60(bk?.shots ?? 0),
-      shotsAgainstPer60: per60(bk?.shotsAgainst ?? 0),
+      gfPer60: rate(standing?.goalsFor ?? 0, gp * gameSec),
+      gaPer60: rate(standing?.goalsAgainst ?? 0, gp * gameSec),
+      xgfPer60: attack(bk?.xgf ?? 0),
+      xgaPer60: defence(bk?.xga ?? 0),
+      shotsPer60: attack(bk?.shots ?? 0),
+      shotsAgainstPer60: defence(bk?.shotsAgainst ?? 0),
       ppPct: st?.ppPct ?? 0,
       pkPct: st?.pkPct ?? 0,
       // percentiles filled in below
