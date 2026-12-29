@@ -1158,6 +1158,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** The show: a man who stands and waits has both hands on the stick and the blade on the ice (his playing hold is made for a crouch: up tall it sticks out in the air). */
   private preStand(pose: PlayerPose): void {
     const id = pose.playerId as string | null, now = this.clockPos, pre = this.pre!
+    pose.rig.hang = 0
     if (id === null || pose.official || pose.rig.goalie || pre.show.after) return
     let k = this.stands.get(pose)
     // (before the drop each man goes down into his playing crouch in his own time, so nothing changes when the game starts)
@@ -1166,6 +1167,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     k.w = Math.max(0, Math.min(1, k.w + (free ? 2.2 : now < restUntil(id) ? -3.4 : -1.7) * (now - k.now)))
     k.now = now
     if (k.w <= 0) return
+    pose.rig.hang = smooth01(k.w)
     const p = standPose(id, now, pre.partAt(now).officials ? 1 : 0)
     keyRig(pose.rig, p, smooth01(k.w), { ...p.blade, wide: 0 }, 1, true)
     pose.rig.settleTwist()
@@ -1173,6 +1175,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** Lays it on the drawn man, last. */
   private idleLife(pose: PlayerPose): void {
     if (this.pre) { this.preStand(pose); return }
+    pose.rig.hang = 0
     const id = pose.playerId as string | null, now = this.clockPos, sense = this.senses.get(pose)
     if (!this.idleMoves || id === null || !sense || Math.abs(sense.t - now) > 0.1) { this.idles.delete(pose); return }
     let k = this.idles.get(pose)
@@ -3423,7 +3426,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       rigs.push(rig)
       // bare-headed in a suit; the players' visors are clear glass (owner, 2026-11: not skin, not a black band)
       if (civ) this.benchCivilians.add(rig)
-      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex) => on(c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead, slot) }
+      if (newHead) { bareHands(rig, true); { const on = rig.onSkin!, c = new THREE.Color(); rig.onSkin = (hex, his) => on(his ? hex : c.setHex(hex).multiply(COACH_HANDS).getHex()); rig.onSkin(rig.skin) } this.combCoach(rig, newHead, slot) }
       else if (coach) rig.suitUp(COACH_HAIR[slot % COACH_HAIR.length]!)
       else if (!ownT && !goalie) rig.glassVisor(this.visorGlass)
       return { rig, layer: new ActionLayer(clips), team, id: null, spot: null, posed: '', shown: false, pos: { x: 0, z: 0 }, walk: null, act: null, look: null, headAt: null, posedWall: 0 }
@@ -5378,7 +5381,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const age = g.age ?? (Number(info?.head?.split('@')[1]) || 45), later = head && laterHead(head)
     if (head) void Promise.all([loadManFace(head), later && between(age) > 0 ? loadManFace(later) : null]).then(([face, old]) => {
       if (this.guest?.fig !== fig) return
-      if (face) rig.onSkin?.(shownSkin(face.skin))
+      if (face) rig.onSkin?.(shownSkin(face.skin), true) // (the coaches' shift from tone to painted head made his hands browner than his face)
       if (!face || !old) return putFace(gear, face)
       const now = agedFace(this.renderer, face, old, between(age))
       this.guest.drop = now.drop

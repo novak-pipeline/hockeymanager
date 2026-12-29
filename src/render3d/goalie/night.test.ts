@@ -7,6 +7,9 @@ import { agentSimGame } from '../../engine/agent/agentSim'
 import { deadWindowsOf } from '../camera/stoppages'
 import { nightAt, planNight, type Night } from './night'
 import { standAt } from './footwork'
+import * as THREE from 'three'
+import { AthleteRig } from '../athlete'
+import { poseGoalie } from './goalieRig'
 
 /** The goalie's plan on a whole game: no sliding without a push, the save where the puck is, no two alike running. */
 describe('the goalie\'s night', () => {
@@ -148,6 +151,33 @@ describe('the goalie\'s night', () => {
         if (shot && a.t - playAbsT(shot) <= 2) expect(tr.tall![Math.round(playAbsT(shot) / tr.dt)]!, `the shot at ${playAbsT(shot).toFixed(2)}`).toBeLessThan(0.15)
       }
     }
+  })
+
+  it('no arm is left behind his back: not when he looks round at one that went by, not after a hand flung wide', () => {
+    const rig = new AthleteRig(true, 0, new THREE.MeshStandardMaterial()), at = (b: 'chest'): THREE.Vector3 => new THREE.Vector3().setFromMatrixPosition(rig.bones[b].matrixWorld), bad: string[] = []
+    let looked = 0, quick = 0
+    for (const n of nights) for (const a of n.acts) {
+      if (a.what === 'life' || a.what === 'seal') continue
+      let was: Record<string, THREE.Vector3> = {}
+      for (let t = a.t - 0.3; t < a.t + 2.2; t += 1 / 30) {
+        const { shape } = nightAt(n, t), is: Record<string, THREE.Vector3> = {}
+        poseGoalie(rig, { x: 0, z: 0, yaw: 0, shape, puck: [0, 0.1, 20] })
+        const inv = rig.bones.chest.matrixWorld.clone().invert(), C = (b: string): THREE.Vector3 => at(b as 'chest').applyMatrix4(inv)
+        looked++
+        for (const [h, m] of [['L', 1], ['R', -1]] as const) {
+          const s = C(`upperarm_${h}`), e = C(`forearm_${h}`).sub(s), w = C(`hand_${h}`).sub(s), on = h === 'L' ? shape.glove.c : shape.block.c
+          is[h] = e
+          if (was[h]) quick = Math.max(quick, was[h]!.distanceTo(e) * 30)
+          // (further back the lower it hangs; the hand that meets the puck is where the puck is)
+          if (-e.z > 0.4 + 0.45 * Math.max(0, -e.y / rig.dims.upperArm)) bad.push(`${t.toFixed(1)} ${a.how} elbow ${h} ${e.z.toFixed(2)}`)
+          if (on < 0.7 && w.x * m > 0.4 && w.z < 0.05) bad.push(`${t.toFixed(1)} ${a.how} hand ${h} ${w.z.toFixed(2)}`)
+        }
+        was = is
+      }
+    }
+    console.log('arms: pictures', looked, 'behind him', bad.length, 'quickest elbow ft/s', quick.toFixed(0))
+    expect(looked).toBeGreaterThan(2000)
+    expect(bad, bad.slice(0, 5).join('; ')).toEqual([])
   })
 
   it('never makes the same save twice running', () => {

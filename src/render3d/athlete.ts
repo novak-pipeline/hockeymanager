@@ -1053,8 +1053,8 @@ export class AthleteRig {
     this.roleOverride = { helmet: hair, gloves: this.skin, boot: 0x0b0b0d, pants: 0x1c1e24 }
   }
 
-  /** Bare hands (officialHands.ts) take his tone too. */
-  onSkin: ((hex: number) => void) | null = null
+  /** Bare hands (officialHands.ts) take his tone too. `own`: read off his own face, so it is to be shown as it is. */
+  onSkin: ((hex: number, own?: boolean) => void) | null = null
 
   setSkinTone(index: number): void {
     this.skin = SKIN_TONES[index] ?? SKIN_TONES[2]
@@ -1777,6 +1777,8 @@ export class AthleteRig {
     this.mesh.skeleton.size(b)
   }
 
+  /** How much he stands at ease (0..1): his elbows hang then, whatever that asks of a wrist (motion/lastWord.ts). */
+  hang = 0
   /** Right-handed shooter: the pose is mirrored (see mirrorPose). The renderer eases mirrorW toward it. */
   rightHanded = false
   /** 0 = the authored (left-handed) pose, 1 = fully mirrored. */
