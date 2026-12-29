@@ -395,6 +395,13 @@ line while he loads it, tips and blocks within 3 ft. Each has its reason in the 
 - The man on the carrier, within 10 ft of a moving one: behind him 69% of the time with the rules off, 62% on; the carrier's body between him and the puck 53 and 47%; gap opening faster than 3 ft/s 17 and 16%, two thirds of it because he is
   slower and chases from behind. `STAY_ON.sideFt` 3, `aheadFt` 2, `ft` 10 (off) brings him up beside: 43% and 25% on the good side (17% off). First step after the final set.
 
+## What counts as a takeaway (29 December, CLEAR_STEAL)
+
+A watched game had 12.7 takeaways a team (20 games; NHL 6.1). 4.9 of them were passes a man had forced without touching the puck, or pucks his side came
+to within 2.5 s. Now his own stick or body takes it and his side has it within 0.6 s: 7.8. Within 0.3 s it is 7.4, so the counting is not what is left.
+Of the 7.8, 4.3 are a stick that has the puck itself at once. Giveaways 9.0 (NHL 7.8), as before. The quick sim deals out 6.1 and 7.8 and plays none of
+it. The play is the same, event for event. What is left is play: the stick on the carrier is credited with about a quarter more than in the NHL.
+
 ## The man on the carrier (29 December, STAY_ON.beatenFt)
 
 Every moment with a defender within 10 ft of a carrier who is moving (engine positions, 16 games): he is behind him 63 %. Of these 63 points, 28.5 he is
