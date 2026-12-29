@@ -668,19 +668,25 @@ function PersonnelTab(props: { teamId: string }): JSX.Element {
 
   const countIn = (f: StaffFilter): number => (f === 'All' ? staff.length : staff.filter((m) => m.dept === f).length)
 
+  const heads = [
+    { m: data.headCoach, role: 'Head Coach' },
+    { m: data.assistantGM, role: 'Assistant General Manager' },
+    { m: data.owner, role: 'Owner' },
+  ].filter((h) => !h.m.unlisted)
+
   return (
     <section className="stack">
       <ScreenHeader title={t('screen.personnel')}>
-        <span className="muted small">{data.teamName} · {staff.length + 3 + (data.adviser ? 1 : 0)} on the payroll</span>
+        <span className="muted small">{data.teamName} · {staff.length + heads.length + (data.adviser ? 1 : 0)} on the payroll</span>
       </ScreenHeader>
 
-      <Panel title="Who runs the club">
-        <div className="row" style={{ gap: 'var(--sp-3)', flexWrap: 'wrap', alignItems: 'stretch' }}>
-          <KeyStaffCard m={data.headCoach} role="Head Coach" mine={mine} />
-          <KeyStaffCard m={data.assistantGM} role="Assistant General Manager" mine={mine} />
-          <KeyStaffCard m={data.owner} role="Owner" mine={mine} />
-        </div>
-      </Panel>
+      {heads.length > 0 && (
+        <Panel title="Who runs the club">
+          <div className="row" style={{ gap: 'var(--sp-3)', flexWrap: 'wrap', alignItems: 'stretch' }}>
+            {heads.map((h) => <KeyStaffCard key={h.role} m={h.m} role={h.role} mine={mine} />)}
+          </div>
+        </Panel>
+      )}
 
       {mine && <AdviserPanel adviser={data.adviser} men={data.adviserMen} />}
 

@@ -164,6 +164,8 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
     if (data) for (const t of [...data.nhl, ...data.ahl]) {
       if (t.colors) { m.set(t.teamId, t.colors); m.set(t.abbreviation, t.colors) }
     }
+    // By id only: a junior club's "BOS" is not Boston.
+    for (const t of data?.world ?? []) m.set(t.teamId, t.colors)
     return m
   }, [data])
   const names = useMemo<Map<string, string>>(() => {
@@ -172,6 +174,7 @@ export function TeamColorsProvider({ children }: { children: React.ReactNode }):
       m.set(t.teamId, t.name)
       m.set(t.abbreviation, t.name)
     }
+    for (const t of data?.world ?? []) m.set(t.teamId, t.name)
     return m
   }, [data])
   const made = useUniformsVersion()

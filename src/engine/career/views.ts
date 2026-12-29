@@ -472,6 +472,18 @@ export interface LeagueTeamsView {
   nhl: LeagueTeamRow[]
   /** AHL affiliates in alphabetical order. */
   ahl: LeagueTeamRow[]
+  /** The clubs of the wider world, league by league (juniors, colleges, Europe). Additive. */
+  world?: WorldTeamRow[]
+}
+
+/** A club outside the big league and its farms, for its page's header and crest. */
+export interface WorldTeamRow {
+  teamId: string
+  name: string
+  abbreviation: string
+  /** Its league's short name ("WHL"). */
+  league: string
+  colors: { primary: number; secondary: number; tertiary?: number }
 }
 
 /* ────────────────────────── shared atoms ────────────────────────── */
@@ -5183,6 +5195,8 @@ export interface CareerSnapshot {
    * Includes every NHL-tier team; AHL teams share/skip.
    */
   teamStaff?: Array<[string, import('@engine/league/staff').TeamStaff]>
+  /** The mod's own staff of farms and other leagues' clubs. Additive. */
+  clubStaff?: Array<[string, import('@engine/league/staff').TeamStaff]>
   /**
    * Per-player rolling game ratings (last up to 10 per player).
    * [playerId, number[]][] — JSON-safe entry array.
@@ -6963,6 +6977,8 @@ export interface TentpoleView {
 /** One row in the Personnel screen — a single staff member. */
 export interface StaffRowView {
   id: string
+  /** Nobody is named for this chair: leave it off the page. Additive. */
+  unlisted?: true
   name: string
   /** Human-readable role label, e.g. "Head Coach", "Assistant Coach". */
   roleLabel: string

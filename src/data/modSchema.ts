@@ -37,7 +37,7 @@ import { alignGoalieToRating, computeComposites, overall } from '@engine/ratings
 import { lowerLeague } from '@engine/league/lowerFarm'
 import { deriveConsistency } from '@engine/league/consistency'
 import { rollPersonality } from '@engine/league/personalityRoll'
-import { Rng } from '@engine/shared/rng'
+import { Rng, deriveSeed } from '@engine/shared/rng'
 import type { PlayerRole } from '@domain'
 import { buildSchedule, buildWeightedSchedule, freshStanding, DEFAULT_SALARY_CAP, budgetForCap, type ScheduleTeam } from './generate'
 import { buildCompetitions, type RawCompetition } from './leagueWorld'
@@ -277,6 +277,8 @@ export interface ModPlayer {
   draftRound?: number
   draftOverall?: number
   draftClub?: string
+  /** The club that holds his unsigned rights when it is not the one that drafted him; "" when nobody does. Absent: his `draftClub`. */
+  rightsClub?: string
   /** The draft year in which the unsigned rights his `draftClub` holds run out. Absent: worked out from where he plays. */
   rightsDeadlineYear?: number
 
@@ -348,6 +350,8 @@ export interface ModAffiliate {
    * Can be thin — the loader backfills from NHL overflow if fewer than 16 total.
    */
   players: ModPlayer[]
+  /** The farm's own staff. Shown on its page, which leaves an empty chair out. */
+  staff?: ModStaff[]
 }
 
 export interface ModTeam {
@@ -387,6 +391,7 @@ export interface ModTeam {
    * Optional real non-player staff. When present the loader builds a TeamStaff
    * from these entries and stores it in LeagueData.staffByTeam. Missing roles
    * (e.g. no owner in the import) are synthesised so every slot is always filled.
+   * On a club of another league: shown on its page, which leaves an empty chair out.
    */
   staff?: ModStaff[]
   /** Home arena name from the source DB. */
@@ -689,7 +694,7 @@ function validatePlayer(raw: unknown, path: string, minAge = 16): ModPlayer {
   }
 
   // Bio: optional, but a wrong type here would break a screen later.
-  for (const k of ['nationality', 'birthplace', 'draftClub']) {
+  for (const k of ['nationality', 'birthplace', 'draftClub', 'rightsClub']) {
     if (r[k] !== undefined && r[k] !== null && typeof r[k] !== 'string') fail(`${path}.${k} must be text, got ${JSON.stringify(r[k])}`)
   }
   for (const k of ['jerseyNumber', 'heightCm', 'weightKg', 'draftYear', 'draftRound', 'draftOverall', 'rightsDeadlineYear']) {
@@ -721,6 +726,13 @@ function validateStaff(raw: unknown, path: string): ModStaff {
   return r as unknown as ModStaff
 }
 
+/** The optional staff list of a farm or a club of another league, checked like an NHL club's. */
+function staffOf(r: Record<string, unknown>, path: string): { staff?: ModStaff[] } {
+  if (r['staff'] === undefined) return {}
+  assertArray(r['staff'], `${path}.staff`)
+  return { staff: (r['staff'] as unknown[]).map((s, i) => validateStaff(s, `${path}.staff[${i}]`)) }
+}
+
 function validateAffiliate(raw: unknown, path: string): ModAffiliate {
   assertObject(raw, path)
   const r = raw as Record<string, unknown>
@@ -748,7 +760,7 @@ function validateAffiliate(raw: unknown, path: string): ModAffiliate {
   // position (imported real-roster DBs often have sparse AHL clubs). The loader
   // tops every affiliate up to valid minimums with synthesised depth fillers.
 
-  return { ...r, players } as ModAffiliate
+  return { ...r, players, ...staffOf(r, path) } as ModAffiliate
 }
 
 function validateTeam(raw: unknown, path: string): ModTeam {
@@ -1042,7 +1054,7 @@ function validateCompetitionTeam(raw: unknown, path: string): ModTeam {
     // A 15-year-old can play junior, nothing higher.
     validatePlayer(p, `${path}.players[${i}]`, 15)
   )
-  return { ...(r as object), abbreviation: abbr, primary, secondary, players } as ModTeam
+  return { ...(r as object), abbreviation: abbr, primary, secondary, players, ...staffOf(r, path) } as ModTeam
 }
 
 function validateCompetition(raw: unknown, path: string): ModCompetition {
@@ -1418,6 +1430,8 @@ function buildTeamStaffFromMod(
   modStaff: ModStaff[],
   fillRng: Rng,
   teamKey: string,
+  /** A farm or a club of another league: only the three chairs at the top are filled, by stand-ins no page shows, and the men travel light in saves. */
+  small = false,
 ): TeamStaff {
   // Helper: turn a ModStaff into a StaffMember.
   const toMember = (ms: ModStaff, idx: number): StaffMember => {
@@ -1436,7 +1450,7 @@ function buildTeamStaffFromMod(
       judgment: j,
       demeanor: dm,
       ...(spec !== undefined ? { specialty: spec } : {}),
-      ...(ms.attributes !== undefined ? { attributes: ms.attributes } : {}),
+      ...(ms.attributes !== undefined && !small ? { attributes: ms.attributes } : {}),
       ...(ms.faceId !== undefined ? { faceId: ms.faceId } : {}),
     }
   }
@@ -1457,36 +1471,38 @@ function buildTeamStaffFromMod(
   // Fallback: generate a synthetic TeamStaff for any role not covered.
   const synthetic = generateTeamStaff(genFill, { existingNames: new Set(modStaff.map((s) => s.name)) })
 
+  const standIn = (m: StaffMember): StaffMember => (small ? { ...m, unlisted: true } : m)
+
   // Head coach: best-rated (first) or fallback.
   const headCoach: StaffMember = headCoaches.length > 0
     ? toMember(headCoaches.sort((a, b) => b.rating - a.rating)[0], 0)
-    : synthetic.headCoach
+    : standIn(synthetic.headCoach)
 
   // Assistant coaches: up to 3 from mod; pad with synthetic if fewer than 2.
   const assistantCoaches: StaffMember[] = assistantCoachList.map((ms, i) => toMember(ms, i))
-  while (assistantCoaches.length < 2) {
+  while (!small && assistantCoaches.length < 2) {
     assistantCoaches.push(synthetic.assistantCoaches[assistantCoaches.length] ?? synthetic.assistantCoaches[0])
   }
 
   // Assistant GM: first or fallback.
   const assistantGM: StaffMember = assistantGMs.length > 0
     ? toMember(assistantGMs[0], 0)
-    : synthetic.assistantGM
+    : standIn(synthetic.assistantGM)
 
   // Scouts: all from mod; pad to 2.
   const scouts: StaffMember[] = scoutList.map((ms, i) => toMember(ms, i))
-  while (scouts.length < 2) {
+  while (!small && scouts.length < 2) {
     scouts.push(synthetic.scouts[scouts.length] ?? synthetic.scouts[0])
   }
 
   // Physios: all from mod; pad to 1.
   const physios: StaffMember[] = physioList.map((ms, i) => toMember(ms, i))
-  if (physios.length === 0) physios.push(synthetic.physios[0])
+  if (!small && physios.length === 0) physios.push(synthetic.physios[0])
 
   // Owner: first or fallback.
   const owner: StaffMember = owners.length > 0
     ? toMember(owners[0], 0)
-    : synthetic.owner
+    : standIn(synthetic.owner)
 
   // Ensure unique ids (unlikely collision but safe).
   const seen = new Set<string>()
@@ -1653,6 +1669,12 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
   let divNum = 0
   // Separate counter for staff-fill Rng (keeps NHL attribute rolls stable).
   let staffNum = 0
+
+  // The staff of farms and other leagues' clubs, each on its own stream so nobody else's rolls move.
+  const smallStaff = (teamId: TeamId, staff: ModStaff[] | undefined): void => {
+    if (staff && staff.length > 0) staffByTeam.set(teamId, buildTeamStaffFromMod(staff, new Rng(deriveSeed(seed, 0x57aff, Number((teamId as string).slice(1)))), teamId as string, true))
+  }
+  const rightsSaid = new Map<PlayerId, string>()
 
   // Track NHL teams + their mod specs so we can build AHL affiliates after.
   const nhlTeamSpecs: Array<{ teamId: TeamId; modTeam: ModTeam; roster: Player[] }> = []
@@ -1956,6 +1978,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         parentTeamId: nhlTeamId,
       }
       teams.set(ahlTeamId, ahlTeam)
+      smallStaff(ahlTeamId, aff.staff)
     } else {
       // No explicit affiliate — synthesise a small fictional one.
       // City: parent city + "AHL". Colors: swapped from parent.
@@ -2063,6 +2086,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
         for (const mp of mt.players) {
           const playerId = asPlayerId(`p${playerNum++}`)
           const player = buildModPlayer(mp, playerId, rng, startYear)
+          if (mp.rightsClub !== undefined) rightsSaid.set(playerId, mp.rightsClub)
           const goaliesBefore = roster.filter((p) => p.position === 'G').length
           if (mp.position === 'G' && goaliesBefore > 0) player.role = 'backup'
           roster.push(player)
@@ -2090,6 +2114,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
           tier: 'world',
         }
         teams.set(teamId, team)
+        smallStaff(teamId, mt.staff)
         membership.push({ teamId, competitionId: mc.id })
         if (isJuniorComp) juniorTeamIds.push(teamId)
       }
@@ -2149,7 +2174,7 @@ export function loadModDatabase(mod: ModDatabase, opts: LoadModOptions): LeagueD
     for (const p of players.values()) {
       if (p.rightsTeamId !== undefined) continue
       if (proRostered.has(p.id as string)) continue
-      const club = p.draftClub
+      const club = rightsSaid.get(p.id) ?? p.draftClub
       if (!club) continue
       const tid = nhlByKey.get(club.toLowerCase())
       if (tid) p.rightsTeamId = tid

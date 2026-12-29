@@ -358,6 +358,9 @@ describe('where he was drafted, on his profile', () => {
     expect(draftLine({ age: 29, drafted: false, nextDraftYear: 2027 })).toBe('Undrafted')
     expect(draftLine({ age: 17, drafted: false, nextDraftYear: 2027 })).toBe('Eligible for the 2027 draft')
     expect(draftLine({ age: 15, drafted: false, nextDraftYear: 2027 })).toBe('Not yet draft eligible')
+    expect(draftLine({ age: 15, drafted: false, nextDraftYear: 2027, firstDraftYear: 2029 })).toBe('First eligible for the 2029 draft')
+    // After the June draft everybody is a year older before the next one: 16 then is next June's class.
+    expect(draftLine({ age: 16, drafted: false, nextDraftYear: 2027, firstDraftYear: 2028 })).toBe('First eligible for the 2028 draft')
     expect(draftLine({ age: 19, drafted: false, nextDraftYear: 2027 })).toBe('Undrafted, still eligible for the 2027 draft')
     expect(draftLine({ age: 12, drafted: false, nextDraftYear: 2027 })).toBeNull()
     expect(draftLine({ age: 20, drafted: false, nextDraftYear: 2027, lapsed: { club: 'Boston', year: 2026, draftYear: 2024, round: 4, overall: 111 } }))

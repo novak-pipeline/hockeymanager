@@ -352,12 +352,18 @@ export function SquadScreen(props: { teamId?: string } = {}): JSX.Element {
       <ScreenHeader title={t('screen.roster')}>
         <div className="row" style={{ gap: 'var(--sp-2)', alignItems: 'center' }}>
           {screenTab === 'nhl' && data && (
-            <span className="muted small" style={{ whiteSpace: 'nowrap' }} title="Roster size · cap used vs ceiling">
-              {data.rosterCount} players ·{' '}
-              <span style={{ color: data.capUsed > data.salaryCap ? 'var(--danger)' : 'var(--success)', fontWeight: 600 }}>
-                {fmtMoney(data.capUsed)}
-              </span>
-              {' / '}{fmtMoney(data.salaryCap)}
+            <span className="muted small" style={{ whiteSpace: 'nowrap' }} title={data.salaryCap > 0 ? 'Roster size · cap used vs ceiling' : 'Roster size'}>
+              {data.rosterCount} players
+              {/* A junior or European club has no cap to measure against. */}
+              {data.salaryCap > 0 && (
+                <>
+                  {' · '}
+                  <span style={{ color: data.capUsed > data.salaryCap ? 'var(--danger)' : 'var(--success)', fontWeight: 600 }}>
+                    {fmtMoney(data.capUsed)}
+                  </span>
+                  {' / '}{fmtMoney(data.salaryCap)}
+                </>
+              )}
             </span>
           )}
           {screenTab === 'nhl' && (

@@ -317,6 +317,21 @@ not place. Why men were missing in 2026-27 (counted 2026-12-28):
 - Men born 2013 or later, and the young men with no club, are EHM's invented ones and stay out. A man under 15 cannot
   be held by the game (`validateCompetitionTeam`); he waits for the next refresh.
 
+Then the staff, the drafts and the rights. This one can also be run again on its own output, and names nobody:
+
+```bash
+python clubs.py <new.json> <EHM export folder> <out.json>
+```
+
+What was wrong until 2026-12-29:
+
+- **Staff went by nickname too.** 578 of the 1,422 men on NHL lists worked for a junior, college, farm or British club,
+  and seven clubs had the wrong owner. `staff_home` now goes by the club's own division. Farms and other leagues'
+  clubs carry their own `staff`, which the game shows on their pages; a chair nobody is named for is left out. Men put on an NHL list by hand stay.
+- **Junior leagues' drafts were stored as NHL drafts** (2,095 men). Only the NHL Entry Draft is kept.
+- **Rights followed the draft club for ever.** `rightsClub` names the club that holds an unsigned man now, or "" for
+  nobody (684 men). Montreal's picks were held by nobody, because the export writes the city with an accent.
+
 Then, before installing:
 
 ```bash

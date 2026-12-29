@@ -43,7 +43,8 @@ export interface LeagueData {
   /**
    * Pre-built staff complements from a mod import. Populated only when a
    * ModDatabase provides real staff data; absent for generated leagues.
-   * Career.generateAllTeamStaff prefers these over generated staff.
+   * Career.generateAllTeamStaff prefers these over generated staff. Farms and
+   * other leagues' clubs are here too when the mod knows their staff.
    */
   staffByTeam?: Map<TeamId, import('@engine/league/staff').TeamStaff>
   /**

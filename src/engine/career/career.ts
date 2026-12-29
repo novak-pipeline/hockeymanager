@@ -2740,6 +2740,9 @@ export class Career {
    * Keyed by TeamId string; built at career construction, persisted in snapshots.
    */
   private readonly teamStaffMap = new Map<string, TeamStaff>()
+  /** The mod's staff of farms and other leagues' clubs: what their pages show. Outside {@link teamStaffMap}, so the
+   *  staff market, the deals and the second careers never see them. */
+  private clubStaff = new Map<string, TeamStaff>()
   /**
    * Available head coaches the GM can hire. Lazily generated per (seed, year),
    * persisted so a hire removes the entry across saves. Null = regenerate.
@@ -3614,11 +3617,10 @@ export class Career {
       const words = raw.trim().split(/\s+/)
       return words.length > 1 ? splitClubName(raw).city : raw.trim()
     }
-    // The next draft: this season's, or the one after once this summer's is done.
-    const held = this.offseason?.draft
-    const heldDone = !!held && held.selections.length >= held.order.length
-    const nextDraftYear = heldDone ? held!.year + 1 : held ? held.year : this.year + 1
-    const facts: DraftLineFacts = { age: p.age, drafted: !!p.nhlDrafted, nextDraftYear }
+    const nextDraftYear = this.comingDraftYear()
+    // Everybody has had his birthday once the class is drawn up, so the first eligible age is 18 then and 17 before.
+    const firstAge = this.offseason?.draft && !this.draftComplete() ? 18 : 17
+    const facts: DraftLineFacts = { age: p.age, drafted: !!p.nhlDrafted, nextDraftYear, firstDraftYear: nextDraftYear + Math.max(0, firstAge - p.age) }
     if (p.draftYear !== undefined) facts.year = p.draftYear
     if (p.draftRound !== undefined) facts.round = p.draftRound
     if (p.draftOverall !== undefined) facts.overall = p.draftOverall
@@ -4318,6 +4320,8 @@ export class Career {
    * the staff pool itself (but may overlap with player names, which is acceptable).
    */
   private generateAllTeamStaff(): void {
+    const big = new Set(this.data.league.teams)
+    for (const [id, ts] of this.data.staffByTeam ?? []) if (!big.has(id)) this.clubStaff.set(id as string, ts)
     const existingNames = new Set<string>()
     this.data.league.teams.forEach((teamId, idx) => {
       // Prefer real staff from a mod import when available.
@@ -4348,7 +4352,7 @@ export class Career {
    * restore), regenerates deterministically from the career seed so callers never throw.
    */
   getTeamStaff(teamId: string): TeamStaff {
-    const existing = this.teamStaffMap.get(teamId)
+    const existing = this.clubStaff.get(teamId) ?? this.teamStaffMap.get(teamId)
     if (existing) {
       this.ensureCoachProfile(teamId, existing)
       return existing
@@ -44761,7 +44765,7 @@ export class Career {
         ...(profile.scoutComp?.names !== undefined ? { compNames: profile.scoutComp.names } : {}),
         ...(elig ? { eligibility: elig } : {}),
         ...(profile.analystDraftLabel !== undefined ? { draftLabel: profile.analystDraftLabel } : {}),
-        draftYear: this.year + 1,
+        draftYear: this.comingDraftYear(),
       }
       profile.scoutSummary = buildScoutSummary(summaryArgs)
       // A formal end-of-season pre-draft edition for draft-eligible prospects.
@@ -45697,8 +45701,8 @@ export class Career {
       ...(rivalsDetail.length > 0 ? { rivalsDetail } : {}),
       staffHeadline: {
         ...(gmName ? { gm: { name: gmName } } : {}),
-        coach: { name: ts.headCoach.name, ...(ts.headCoach.faceId !== undefined ? { faceId: ts.headCoach.faceId } : {}) },
-        ...(ts.owner ? { owner: { name: ts.owner.name, ...(ts.owner.faceId !== undefined ? { faceId: ts.owner.faceId } : {}) } } : {}),
+        ...(ts.headCoach.unlisted ? {} : { coach: { name: ts.headCoach.name, ...(ts.headCoach.faceId !== undefined ? { faceId: ts.headCoach.faceId } : {}) } }),
+        ...(ts.owner && !ts.owner.unlisted ? { owner: { name: ts.owner.name, ...(ts.owner.faceId !== undefined ? { faceId: ts.owner.faceId } : {}) } } : {}),
       },
       finance: {
         payroll, salaryCap: team.finances.salaryCap, budget: team.finances.budget,
@@ -56801,7 +56805,14 @@ ${owner}`, {
   /** The June the next draft is held in: this season's, or the one after once
    *  this summer's picks are all in. */
   private comingDraftYear(): number {
-    return this.offseason?.draft && this.draftComplete() ? this.offseason.draft.year + 1 : this.year + 1
+    return this.draftIsBehind() ? this.year + 2 : this.year + 1
+  }
+
+  /** In a summer, after its draft: one held here, or the one a summer takeover arrives the day after. */
+  private draftIsBehind(): boolean {
+    const os = this.phase === 'offseason' ? this.offseason : null
+    if (!os) return false
+    return os.draft ? this.draftComplete() : os.stage !== 'awards' && os.stage !== 'draft'
   }
 
   /** The one list for a purpose (one draft list per June), started if need be. */
@@ -58060,7 +58071,11 @@ ${owner}`, {
       ...(t.identity ? { identity: t.identity } : {}),
       ...(t.parentTeamId ? { affiliateId: t.parentTeamId as string } : {}),
     }))
-    return { nhl: nhlRows, ahl: ahlRows }
+    const world = (this.data.league.competitions ?? []).flatMap((c) => c.teamIds.flatMap((id) => {
+      const t = this.data.teams.get(id)
+      return t ? [{ teamId: id as string, name: t.name, abbreviation: t.abbreviation, league: c.abbrev, colors: t.colors }] : []
+    }))
+    return { nhl: nhlRows, ahl: ahlRows, ...(world.length > 0 ? { world } : {}) }
   }
 
   /** faceId -> the club its player is on today (portraits wear that club's sweater). Unattached men are left out. */
@@ -58988,8 +59003,10 @@ ${owner}`, {
       .sort((a, b) => b.potentialStars - a.potentialStars || b.currentStars - a.currentStars)
       .slice(0, 20)
       .map((row, i) => ({ rank: i + 1, ...row }))
+    // Once this June's draft is over the board is next June's class, a year out.
+    const behind = this.draftIsBehind()
     const phaseLabel =
-      phase === 'preliminary' ? 'Preliminary ranking'
+      behind || phase === 'preliminary' ? 'Preliminary ranking'
       : phase === 'midseason' ? 'Mid-season ranking'
       : 'Final pre-draft ranking'
 
@@ -59277,7 +59294,7 @@ ${owner}`, {
       }
     }
     const myGuys = this.backedIn(this.year + 1).map((e) => e.playerId)
-    const view = { phase, phaseLabel, draftYear: this.year + 1, ...(myGuys.length ? { myGuys } : {}), rankings, radar, radarUnseen, classCoverage, scoutBoard, scoutBoards, fullRankById }
+    const view = { phase: behind ? 'preliminary' as const : phase, phaseLabel, draftYear: this.comingDraftYear(), ...(myGuys.length ? { myGuys } : {}), rankings, radar, radarUnseen, classCoverage, scoutBoard, scoutBoards, fullRankById }
     this.draftRankCache = { key: cacheKey, view, scoutRanks: fullRankBy, seenBy: history }
     return view
   }
@@ -59421,6 +59438,7 @@ ${owner}`, {
       }
       const notes = tid === this.userTeamId ? this.staffNotesOn(m.name) : undefined
       if (notes) row.notes = notes
+      if (m.unlisted) row.unlisted = true
       if (m.specialty !== undefined) row.specialty = m.specialty
       if (tid === this.userTeamId && m.contract) row.deal = { pay: m.contract.salary, term: this.staffDealLabel(m), open: this.staffDesk.cases.some((c) => c.staffId === m.id) }
       if (m.demeanor !== undefined) row.demeanorLabel = DEMEANOR_LABELS[m.demeanor]
@@ -62885,6 +62903,7 @@ ${owner}`, {
       ...(this.teamStaffMap.size > 0
         ? { teamStaff: [...this.teamStaffMap.entries()].map(([k, v]) => [k, structuredClone(v)] as [string, TeamStaff]) }
         : {}),
+      ...(this.clubStaff.size > 0 ? { clubStaff: [...this.clubStaff].map(([k, v]) => [k, structuredClone(v)] as [string, TeamStaff]) } : {}),
       playerRatings: [...this.playerRatings.entries()].map(([k, v]) => [k, [...v]] as [string, number[]]),
       playerGameLog: [...this.playerGameLog.entries()].map(([k, v]) => [k, v.map((e) => ({ ...e }))] as [string, PlayerGameLogEntry[]]),
       seasonRatingTotals: [...this.seasonRatingTotals.entries()].map(([k, v]) => [k, { ...v }] as [string, { sum: number; n: number }]),
@@ -63336,6 +63355,7 @@ ${owner}`, {
     } else {
       career.staff = generateStaff({ rng: new Rng(deriveSeed(snapshot.seed, 9200)) })
     }
+    career.clubStaff = new Map(structuredClone(snapshot.clubStaff ?? []))
     // Restore per-team staff or regenerate from the career seed.
     if (snapshot.teamStaff && snapshot.teamStaff.length > 0) {
       for (const [k, v] of snapshot.teamStaff) {
