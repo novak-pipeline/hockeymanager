@@ -111,7 +111,7 @@ describe('chrome helpers', () => {
     expect(localizeContinueLabel('Continue to Oct 14')).toBe('Continue to Oct 14')
     // the way to the draft everywhere but in the draft room itself
     expect(localizeContinueLabel('Go to the entry draft', 'offseason')).toBe('Go to the entry draft')
-    expect(localizeContinueLabel('Go to the entry draft', 'draft')).toBe('Finish the draft to continue')
+    expect(localizeContinueLabel('Go to the entry draft', 'draft')).toBe('Finish the draft first')
   })
 
   it('translates shared column heads and passes unknown ones through', () => {
