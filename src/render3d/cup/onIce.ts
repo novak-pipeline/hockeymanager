@@ -18,6 +18,14 @@ import { Falling, theAward, theCup, theTable } from './props'
 export interface DrawnMan { rig: AthleteRig; playerId: string | null; angle: number; vx: number; vz: number; stridePhase: number }
 export interface AfterLook { /** The club's colours, for the carpet and the paper. */ colours: number[]; /** Paper falls from this second on (none = none), for so long. */ paper?: { from: number; over: number }; seed: number }
 
+/** One of each thing a show brings onto the ice, only to have the driver build what draws them ahead of time (rink3dRenderer.ts, warmAfterShow). */
+export function showProps(): THREE.Group {
+  const g = new THREE.Group()
+  g.add(new Falling([0xffffff], 1, 0, 1).group, theCup(), theAward(), theTable(0x223344), flashCard())
+  return g
+}
+const flashCard = (): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> => new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide }))
+
 const NO_STICK = 1e-4
 export class OnIce {
   readonly group = new THREE.Group()
@@ -76,7 +84,7 @@ export class OnIce {
   private burst(f: { p: V3; k: number } | undefined): void {
     if (!f || f.k <= 0.01) { if (this.flash) this.flash.visible = false; return }
     if (!this.flash) {
-      this.flash = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false, side: THREE.DoubleSide }))
+      this.flash = flashCard()
       this.flash.renderOrder = 999
       this.flash.frustumCulled = false
       this.group.add(this.flash)

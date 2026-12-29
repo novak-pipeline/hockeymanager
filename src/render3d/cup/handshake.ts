@@ -16,9 +16,9 @@ export interface HandshakeInput { home: Club; away: Club; winner: Side; captains
 /**
  * Feet between two men of a line (and how far off that he may be), and the time from one hand to the next (s). Both lines go in the same
  * steps: with even gaps every pair along them meets at the same time, so they all but stand for the shake and glide on to the next man.
- * The goalie is last and so much further back (`goalie`): there is arm's length to his blocker when they stand.
+ * The goalie is last, so much further back (`goalie`) and further out (`wide`: his stick stands up beside his hand): there is arm's length to his blocker when they stand.
  */
-export const LINE = { gap: 4.9, loose: 0.17, beat: 1.8, still: 0.93, goalie: 1.75 } as const
+export const LINE = { gap: 4.9, loose: 0.17, beat: 1.8, still: 0.93, goalie: 1.75, wide: 0.45 } as const
 const TAU = 2 * Math.PI
 
 /** Two men stop for a word: from when, how long, and whether it comes with a pat on the chest or a hand on the arm. */
@@ -62,7 +62,7 @@ export function handshakeStretches(o: HandshakeInput): Stretch[] {
   // (not one of them keeps his distance to the inch, so the hands do not all meet on one beat)
   const place = { home: men.home.map((_, i) => i * LINE.gap + (rng() * 2 - 1) * LINE.loose), away: men.away.map((_, i) => i * LINE.gap + (rng() * 2 - 1) * LINE.loose) }
   const lane = new Map([...men.home, ...men.away].map((id) => [id, (rng() * 2 - 1) * 0.07]))
-  const goalieAt = (side: Side, way: number): Spot => ({ x: dir(side) * (way - (men[side].length * LINE.gap + LINE.goalie)), z: -dir(side) * SHAKE.lane, yaw: (dir(side) * Math.PI) / 2 })
+  const goalieAt = (side: Side, way: number): Spot => ({ x: dir(side) * (way - (men[side].length * LINE.gap + LINE.goalie)), z: -dir(side) * (SHAKE.lane + LINE.wide), yaw: (dir(side) * Math.PI) / 2 })
   /** A stretch of the lines passing: `way0` ft each line's first man is past centre ice when it opens (below 0: still short of it). */
   const passing = (name: string, secs: number, way0: number, words: Word[], shots: Stretch['shots']): Stretch => {
     const { way, waits } = progress(way0, words)
@@ -75,7 +75,7 @@ export function handshakeStretches(o: HandshakeInput): Stretch[] {
     })
     /** How much of a word he is having now. The two of them step in for it. */
     const talks = (id: string, s: number): number => { const w = pairs.find((p) => p.pair?.includes(id)); return w ? ease(w.at - 0.1, w.at + 0.35, s) * (1 - ease(w.at + w.secs - 0.35, w.at + w.secs + 0.1, s)) : 0 }
-    const line = (side: Side): Stretch['home'] => men[side].map((id, i) => ({ id, path: (s: number): Spot => ({ x: dir(side) * (way(s) - place[side][i]!), z: -dir(side) * (SHAKE.lane + lane.get(id)! - 0.3 * talks(id, s)), yaw: (dir(side) * Math.PI) / 2 }) }))
+    const line = (side: Side): Stretch['home'] => men[side].map((id, i) => ({ id, path: (s: number): Spot => ({ x: dir(side) * (way(s) - place[side][i]!), z: -dir(side) * (SHAKE.lane + lane.get(id)! - 0.2 * talks(id, s)), yaw: (dir(side) * Math.PI) / 2 }) }))
     const body = (id: string, s: number, me: Spot & { v: number }, at: (id: string) => Spot | null): Body => {
       const side = sideOf.get(id)!, foe: Side = side === 'home' ? 'away' : 'home', low = side === beaten ? 0.75 : 0.12
       const w = pairs.find((p) => p.pair?.includes(id)), mate = w && at(w.pair![w.pair![0] === id ? 1 : 0]), say = mate ? talks(id, s) : 0
@@ -118,7 +118,7 @@ export function handshakeStretches(o: HandshakeInput): Stretch[] {
 function moment(o: HandshakeInput, beaten: Side, men: Record<Side, string[]>): Stretch | null {
   const h = men.home[0], a = men.away[0]
   if (!h || !a) return null
-  const secs = o.short ? 3.8 : 5.2, reach = 1.9, lane = 0.3
+  const secs = o.short ? 3.8 : 5.2, reach = 2.35, lane = 0.3
   const H = comes({ x: -5, z: -lane - 0.5 }, { x: -reach / 2, z: -lane }, -0.6, 1.1, Math.PI / 2 - 0.12, 0.2), A = comes({ x: 5, z: lane + 0.5 }, { x: reach / 2, z: lane }, -0.6, 1.1, -Math.PI / 2 - 0.12, 0.2)
   const body = (id: string, s: number, me: Spot & { v: number }, at: (id: string) => Spot | null): Body => {
     const foe = at(id === h ? a : h), side: Side = id === h ? 'home' : 'away', low = side === beaten ? 0.7 : 0.1

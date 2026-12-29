@@ -118,6 +118,21 @@ describe('the end of the game', () => {
     expect(side === 'home' ? s.homeGoalie : s.awayGoalie).toEqual(side === 'home' ? end.homeGoalie : end.awayGoalie)
   })
 
+  it('a high shot that ended the game falls in the net, it is not on the ice at once', () => {
+    const last = { ...timeline().sampleAt(horns[0]! - 0.02)!, puck: { x: 87.4 / X(1), y: 0 }, puckZ: 3.1 }
+    const w = hornWalk(last, { ...last, puck: { x: 60 / X(1), y: 0 } }, 0.25, { side: 'home', scorer: last.homeIds![0] as string })
+    expect(w(0).puckZ).toBeCloseTo(3.1)
+    let was = 3.1
+    for (let u = 1 / 60; u < 2; u += 1 / 60) {
+      const h = w(u).puckZ!
+      expect(h).toBeLessThanOrEqual(was)
+      expect(was - h).toBeLessThan(0.3)
+      was = h
+    }
+    expect(w(0.2).puckZ).toBeGreaterThan(2)
+    expect(was).toBe(0)
+  })
+
   it('the puck that ended the game stays in the net, and a loose one never goes through it', () => {
     const last = timeline().sampleAt(horns[0]! - 0.02)!
     const scorer = last.homeIds![0] as string

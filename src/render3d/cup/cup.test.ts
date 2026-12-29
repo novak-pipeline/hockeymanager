@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DT } from '../pregame/mover'
 import type { Show } from '../pregame/stage'
 import { planAfter, type AfterInput } from './plan'
+import { clipsAt } from './reach.meter'
 import { MatchTimeline } from '@render2d/timeline'
 import { endOfGame } from '@engine/story/afterGame'
 import type { GameStream } from '@domain'
@@ -34,6 +35,14 @@ describe('the scenes after a game', () => {
     expect(wide).toBeLessThan(41)
     for (let s = 0.1; s < show.secs; s += 0.5) { const c = show.camera!(s)!; expect(Math.abs(c.pose.pz)).toBeLessThan(60); expect(c.pose.py).toBeGreaterThan(3) }
     expect(show.shots!.at(-1)!.to).toBeCloseTo(show.secs, 6)
+  })
+  it.each(shows.slice(0, 12))('%s: nobody reaches into anybody: hands, arms and legs, a goalie\'s pads, glove and stick', (_name, inp) => {
+    const show = planAfter(inp), seen: string[] = []
+    let looked = 0
+    for (const p of show.parts) for (let k = 0; k < p.home.n; k += 10) { looked++; for (const c of clipsAt(p, k, show.shots)) if (c.seen) seen.push(`${c.part} ${c.s.toFixed(1)} ${c.who} ${c.what} > ${c.into} ${c.deep.toFixed(2)} ft`) }
+    expect(looked).toBeGreaterThan(50)
+    // (it was three moments in four: a clapping man's hands came out through the goalie's chest beside the captain)
+    expect(seen, seen.slice(0, 6).join('; ')).toEqual([])
   })
   it('a final nobody watched opens at its end: the score, the last period, a goalie in each net', () => {
     const goal = (period: number, t: number, scorer: string): GameStream[number] => ({ type: 'goal', period, t, scorer, assists: [], goalie: null, strength: 'ev' }) as unknown as GameStream[number]

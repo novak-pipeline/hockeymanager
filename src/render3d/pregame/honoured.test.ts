@@ -3,10 +3,11 @@ import * as THREE from 'three'
 import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { AthleteRig } from '../athlete'
-import { numberTimes } from '@render2d/broadcast/pregameScript'
+import { numberTimes, NUMBER_S } from '@render2d/broadcast/pregameScript'
 import { handFrame, WRIST } from '../cup/hand'
-import { guestBody, LEGS, numberBanner, route } from './numberNight'
-import { carpet, Honoured } from './honoured'
+import { guestBody, LEGS, numberBanner, route, shoe } from './numberNight'
+import { gait, through } from './walk.meter'
+import { carpet, Honoured, pile } from './honoured'
 
 const rig = new AthleteRig(false, 0, new THREE.MeshStandardMaterial())
 rig.gripPalm.L.set(-0.08, -0.36, 0); rig.gripPalm.R.set(0.08, -0.36, 0)
@@ -34,6 +35,34 @@ describe('the honoured man', () => {
     if (process.env.OUT) writeFileSync(process.env.OUT, `bad ${bad.length} of ${out.length}\n${bad.join('\n')}\n\n${out.join('\n')}`)
     expect(bad).toEqual([])
   })
+  it.each([30, NUMBER_S.short.with])('nothing of his trousers comes through his jacket, from the gate to the banner under the roof (%i s)', (secs) => {
+    const T = numberTimes(secs), way = route(T, gate), suit = rig.mesh.getObjectByName('number-suit') as THREE.SkinnedMesh, bad: string[] = []
+    // (every step of the walk is much like the last: a few of them, then all of the stop, the waves and the turn)
+    for (let t = 0; t < T.home; t += t > 2.5 && t < T.stop - 2.5 ? 0.37 : 0.12) { man.pose(way(t), guestBody('p9', T, way, t, numberBanner(t, T, slot), man.legs)); const q = through(suit, rig); if (q.points) bad.push(`${t.toFixed(2)}: ${q.points} by ${q.worst.toFixed(3)}`) }
+    expect(bad).toEqual([])
+  }, 90_000)
+  it('walks like a man in shoes: feet close to one line, knees over his toes, heel first and off the toe, and nothing slides', () => {
+    const held: Partial<Record<'L' | 'R', { on: string; p: THREE.Vector3 }>> = {}, apart: number[] = [], heel: number[] = [], toe: number[] = [], swing: number[] = [], stand: number[] = []
+    for (let t = 1; t < T.stop + 1.5; t += 1 / 30) {
+      man.pose(way(t), guestBody('p9', T, way, t, null, man.legs))
+      const g = gait(rig, man.legs), walking = t < T.stop - 2.2
+      if (walking) apart.push(g.apart)
+      for (const [h, l] of [['L', 1], ['R', -1]] as const) {
+        const q = shoe(way, l, t, man.legs), on = q.tip > 0.02 ? 'toe' as const : q.tip < -0.02 ? 'heel' as const : 'foot' as const
+        // (as wide as the knee of a leg that is bent over a foot turned a few degrees out; a bow leg was twice that on a straight one)
+        expect(g[h].out, `knee ${h} at ${t.toFixed(2)}`).toBeLessThan(walking ? 0.09 : 0.14)
+        if (!q.down) { delete held[h]; if (walking) swing.push(g[h].bend); continue }
+        if (walking) { if (on === 'heel') heel.push(-g[h].tip); if (on === 'toe') toe.push(g[h].tip); if (on === 'foot') { stand.push(g[h].bend); expect(g[h].out).toBeLessThan(0.05) } }
+        if (held[h]?.on !== on) held[h] = { on, p: g[h][on].clone() }
+        expect(Math.hypot(g[h][on].x - held[h]!.p.x, g[h][on].z - held[h]!.p.z), `${h} ${on} at ${t.toFixed(2)}`).toBeLessThan(0.0328) // (1 cm)
+      }
+    }
+    apart.sort((a, b) => a - b)
+    const mid = apart[apart.length >> 1]!, deg = 180 / Math.PI
+    expect(mid).toBeGreaterThan(0.25); expect(mid).toBeLessThan(0.45) // (8 to 14 cm)
+    expect(Math.max(...heel) * deg).toBeGreaterThan(15); expect(Math.max(...toe) * deg).toBeGreaterThan(40)
+    expect(Math.max(...swing) * deg).toBeGreaterThan(50); expect(Math.max(...stand) * deg).toBeLessThan(28)
+  })
   it('waves at the near stands with an open palm at the height of his head', () => {
     for (let t = T.stop + 0.8; t < T.board; t += 0.1) { put(t); const q = hand('R'); expect(q.look.z).toBeLessThan(-0.6); expect(q.fingers.y).toBeGreaterThan(0.6); expect(q.at.y).toBeGreaterThan(5.1) }
   })
@@ -50,6 +79,11 @@ describe('the honoured man', () => {
     for (let s = 2; s < 2.65; s += 1 / 60) { man.rehearse(s); if (rig.visible) { expect(rig.root.position.y).toBeLessThan(-50); expect(shown()).toBeLessThan(2); (suit.material as THREE.Material[]).forEach((m, i) => { if (m.visible) seen.add(i) }) } }
     expect(seen.size).toBe(4)
     put(1); expect(rig.root.position.y).toBeGreaterThan(-1); expect(shown()).toBe(4); expect(man.ground.position.y).toBe(0)
+  })
+  it('stands on a carpet that is cloth under a black club too, and its own colour under the rest', () => {
+    const lum = (c: THREE.Color): number => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722
+    for (const club of [0x000000, 0x111111, 0x0a1a2a]) expect(lum(pile(new THREE.Color(club)))).toBeGreaterThanOrEqual(0.0359)
+    const blue = pile(new THREE.Color(0x1f4fbf)); expect(blue.b).toBeGreaterThan(blue.r * 4)
   })
   it('hands the suit back and takes the carpet up', () => { man.end(); expect(rig.visible).toBe(false); expect(scene.getObjectByName('number-carpet')).toBeUndefined() })
 })

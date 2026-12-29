@@ -148,13 +148,13 @@ import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
-import { FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
+import { bareHands as glovesOff, FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
 import { AutoQuality } from './autoQuality'
 import { buildOf } from './build'
-import { headStart, loadManFace, putFace, type ManFace } from './manFace'
+import { headStart, loadManFace, putFace, type FaceUniforms, type ManFace } from './manFace'
 import { BEARD_CUTS, cutHair, hairCloth, putLook, type HairUniforms } from './manHair'
 import { coachHair } from './wholeCoach'
 import { hairOf, Heads } from './cup/heads'
@@ -191,7 +191,7 @@ import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
 import { ShowPucks } from './pregame/pucks'
-import { OnIce as AfterMen, type DrawnMan } from './cup/onIce'
+import { OnIce as AfterMen, showProps, type DrawnMan } from './cup/onIce'
 import { planAfter, type AfterInput } from './cup/plan'
 import { LightShow } from './pregame/lightShow'
 import { boardKeyOf, boardPicture, type BoardArt } from './pregame/boardShow'
@@ -199,6 +199,8 @@ import { tributePicture, tributeScene, type BoardTribute } from './tributeBoard'
 import { RisingBanner } from './pregame/bannerNight'
 import { carpet, Honoured } from './pregame/honoured'
 import type { NightMan } from './pregame/numberNight'
+import { agedFace, between, greyAt, laterHead, shownSkin } from './faceAge'
+import { own } from './cup/man'
 import { bannerFontReady } from './rafterBanner'
 import { planShow, planShowSteps, type ShowClub, type ShowInput } from './pregame/show'
 import type { ShowLength } from '@render2d/broadcast/pregameScript'
@@ -3408,6 +3410,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         : ownT && ownerMats
           ? fresh ?? ownerMats(team, goalie)
           : mat
+      // (his head's corners begin elsewhere than a skater's: told the skater's place, a made-up man in a suit had his own colours on another man's shape)
+      if (newHead) ((mats as THREE.Material[])[3]!.userData.face as FaceUniforms).uManFrom.value = headStart(newHead, true)
       const rig = new AthleteRig(goalie, slot, mats, template)
       if (fresh) this.freshRigs.add(rig)
       rig.kit = coach ? COACH_KIT : team === 'home' ? this.homeKit : this.awayKit
@@ -3967,7 +3971,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (m.way) waiting.shift()
     }
     this.placeSips()
-    for (const [rig, c] of this.coachHairs) c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
+    for (const [rig, c] of this.coachHairs) if (rig === this.guest?.fig.rig) c.hair.visible = false /* (tonight he is another man, with hair of his own) */; else c.shell.visible = !(c.hair.visible = manShare(this.camera.position.distanceTo(rig.root.position), this.camera.fov) > COACH_HAIR_SHARE)
   }
 
   /** Whether a man posed looks for his arms' whole way there and then: in a test. In a match he waits for his turns (`waiting` in updateBench). */
@@ -5176,6 +5180,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   destroy(): void {
     this.renderer.setAnimationLoop(null)
     this.warmHeads?.end()
+    this.warmDark?.dispose()
+    this.warmProps?.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); for (const m of [o.material].flat()) (m as THREE.Material).dispose() } })
     this.batch.dispose()
     this.hatRain.dispose()
     this.hitPhys?.dispose()
@@ -5357,7 +5363,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
   private showFailed = false
   /** The night a number goes up: the man himself, in the assistant coach's suit (pregame/honoured.ts). */
-  private guest: { man: Honoured; fig: BenchFig } | null = null
+  private guest: { man: Honoured; fig: BenchFig; drop?: () => void } | null = null
   private guestOn(g: NonNullable<Show['guest']>): void {
     const b = this.bench?.home, fig = b?.assistants.shift()
     if (!fig) return
@@ -5369,9 +5375,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     putFace(gear, null)
     putLook(gear, head ? null : look, colour)
     // (a made-up man has his own face, at the age he is now; a real one the nearest look, never an invented face)
-    if (head) void loadManFace(head).then((face: ManFace | null) => { if (this.guest?.fig === fig) putFace(gear, face) })
-    const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home), age = Number(info?.head?.split('@')[1]) || 45
-    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, Math.max(0, Math.min(0.75, (age - 38) / 30))), fig }
+    const age = g.age ?? (Number(info?.head?.split('@')[1]) || 45), later = head && laterHead(head)
+    if (head) void Promise.all([loadManFace(head), later && between(age) > 0 ? loadManFace(later) : null]).then(([face, old]) => {
+      if (this.guest?.fig !== fig) return
+      if (face) rig.onSkin?.(shownSkin(face.skin))
+      if (!face || !old) return putFace(gear, face)
+      const now = agedFace(this.renderer, face, old, between(age))
+      this.guest.drop = now.drop
+      putFace(gear, now.face)
+    })
+    const club = new THREE.Color((this.pre?.show.colours ?? this.arenaColours()).home)
+    this.guest = { man: new Honoured(rig, carpet(g.gate, club), this.scene, id, club, greyAt(age, own(id, 78))), fig }
     this.warmGuest(this.guest.man)
   }
   /** What only he wears is asked of the driver while the lights still play: left to his first picture, that one stood still for a second and a half. */
@@ -5402,6 +5416,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!g) return
     this.guest = null
     g.man.end()
+    g.fig.rig.onSkin?.(g.fig.rig.skin)
+    g.drop?.()
     const gear = [g.fig.rig.mesh.material].flat()[3] ?? [g.fig.rig.mesh.material].flat()[1]
     putFace(gear, null); putLook(gear, null)
     // (back behind the bench, as if he had just been told off for the night)
@@ -5426,18 +5442,41 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private afterMen: AfterMen | null = null
   /** The heads the driver was asked about, kept so their programs stay. */
   private warmHeads: Heads | null = null
-  /** For a game that ends a series: the hair, caps and teeth of its scenes are made ready while it loads. Left to the first picture without a helmet, that one stood still for a second. */
+  private warmProps: THREE.Object3D | null = null
+  private warmDark: THREE.Material | null = null
+  /**
+   * For a game that ends a series: the hair, caps and teeth of its scenes, the bare hands and their shadow, the paper, the Cup and the
+   * table are made ready while it loads. Left to the first picture of the show, that one stood still for a second.
+   */
   warmAfterShow(): void {
     const rig = this.allPoses().find((p) => !p.official && !p.rig.goalie)?.rig
     if (!rig || this.warmHeads) return
     this.warmHeads = new Heads([0, 0, 0])
-    this.warmHeads.warm(rig, (parts) => {
+    const ask = (parts: THREE.Object3D[], camera: THREE.Camera = this.camera, target: THREE.WebGLRenderTarget = this.composer.readBuffer): void => {
       const list = { traverse: (f: (o: THREE.Object3D) => void) => parts.forEach(f), traverseVisible: () => undefined } as unknown as THREE.Scene
-      this.renderer.setRenderTarget(this.composer.readBuffer)
+      this.renderer.setRenderTarget(target)
       // (nobody waits for them; three's own waiting would go on after the match is left)
-      this.renderer.compile(list, this.camera, this.scene)
+      this.renderer.compile(list, camera, this.scene)
       this.renderer.setRenderTarget(null)
-    })
+    }
+    const meshes = (o: THREE.Object3D): THREE.Mesh[] => { const out: THREE.Mesh[] = []; o.traverse((q) => { if (q instanceof THREE.Mesh) out.push(q) }); return out }
+    this.warmHeads.warm(rig, ask)
+    ask(meshes((this.warmProps = showProps())))
+    glovesOff(rig, true)
+    const hands = rig.mesh.children.filter((o) => o.name === 'bare-fists').flatMap(meshes)
+    ask(hands)
+    // their shadow: drawn into a lamp's own picture, without fog, from behind (as three's shadow map does it)
+    let lamp: THREE.SpotLight | THREE.DirectionalLight | null = null
+    this.scene.traverse((o) => { if ((o instanceof THREE.SpotLight || o instanceof THREE.DirectionalLight) && o.castShadow && o.shadow.map) lamp ??= o })
+    const from = lamp as THREE.SpotLight | null
+    if (from) {
+      const dark = new THREE.MeshDepthMaterial({ side: THREE.BackSide }), fog = this.scene.fog
+      this.scene.fog = null
+      for (const h of hands) { const m = h.material; h.material = dark; ask([h], from.shadow.camera, from.shadow.map as THREE.WebGLRenderTarget); h.material = m }
+      this.scene.fog = fog
+      this.warmDark = dark
+    }
+    glovesOff(rig, false)
   }
   /**
    * The handshake line, the Cup: a show that runs when the game is over, from this moment on. The clock stays at the end for everybody
@@ -7581,7 +7620,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const s = this.clockPos + this.pre.show.secs, now = this.guest && this.pre.show.guest?.at(s, this.guest.man.legs)
       const his = this.pre.show.parts.find((p) => p.name === 'number'), early = !!his && s < his.from
       if (early) this.guest?.man.rehearse(s)
-      else this.guest?.man.pose(now?.at ?? null, now?.body ?? null)
+      else this.guest?.man.pose(now?.at ?? null, now?.body ?? null, this.pre.show.guest?.smile(s) ?? 0)
       if (this.guest && !early) this.guest.man.ground.visible = this.pre.partAt(this.clockPos).name === 'number'
       if (this.pre.show.taps) for (const p of this.allPoses()) {
         const t = p.playerId && !p.rig.goalie && p.rig.visible ? this.pre.show.taps(p.playerId, s) : null

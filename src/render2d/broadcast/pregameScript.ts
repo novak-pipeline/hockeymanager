@@ -57,8 +57,8 @@ export const bannerOf = (ctx: BroadcastContext): BroadcastStoryline | null => ct
 /** The man whose number goes up tonight: the GM's own club, on the night it set. (A title banner has the building to itself.) */
 export const numberOf = (ctx: BroadcastContext): NonNullable<BroadcastContext['numberNight']> | null => (bannerOf(ctx) ? null : ctx.numberNight ?? null)
 /** What the 3D show and the scoreboard need of him: his whole career where the game knows it, else what he did here. */
-export const nightMan = (n: NonNullable<BroadcastContext['numberNight']>, club: string): { id: string; name: string; number: number; here: boolean; years: string; rows: Array<[string, string]>; of: string } =>
-  ({ id: n.playerId, name: n.name, number: n.number, here: n.here, years: n.career.length ? `Here ${n.years}` : n.years, rows: n.career.length ? n.career : n.club, of: n.career.length ? 'Career numbers' : `With ${club}` })
+export const nightMan = (n: NonNullable<BroadcastContext['numberNight']>, club: string): { id: string; name: string; number: number; here: boolean; years: string; rows: Array<[string, string]>; of: string; age?: number } =>
+  ({ ...(n.age !== undefined ? { age: n.age } : {}), id: n.playerId, name: n.name, number: n.number, here: n.here, years: n.career.length ? `Here ${n.years}` : n.years, rows: n.career.length ? n.career : n.club, of: n.career.length ? 'Career numbers' : `With ${club}` })
 const nightOfHis = (ctx: BroadcastContext): 'with' | 'gone' | null => { const n = numberOf(ctx); return n && (n.here ? 'with' : 'gone') }
 /** The running order for tonight's game, from what is on tonight. */
 export const orderOf = (ctx: BroadcastContext, length: ShowLength, lap: boolean, seed: number): PartTime[] => runningOrder(length, lap, seed, !!bannerOf(ctx), nightOfHis(ctx))

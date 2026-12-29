@@ -165,6 +165,25 @@ const WHIP = 1.4
 /** Places along the boards the camera on the shooter's side may take (ft out from the middle), its own first. */
 const SIDE_X: readonly number[] = [REPLAY_CAM.shooterSide.x, 66, 86, 56, 46, 36]
 
+/** From the shooter's side he is held with the puck: the look leans back to him by this much of the way (at most `most` rad), from `lead` s before the shot. */
+const WITH_HIM = { share: 0.5, most: 0.42, lead: 0.35, till: 0.35 } as const
+/** Where the man stood whose shot this was, and when it left his stick: the last moment before the goal at which the puck was still slow. */
+export function shotFrom(tape: Tape, goalAbsT: number): { t: number; x: number; z: number } | null {
+  const D = 0.05, at = (t: number): Spot | null => tape(t)?.puck ?? null
+  const pace = (t: number): number => { const [p, q] = [at(t - D), at(t)]; return p && q ? Math.hypot(q.x - p.x, q.z - p.z) / D : 0 }
+  let most = 0
+  for (let t = goalAbsT; t > goalAbsT - 0.5; t -= D) most = Math.max(most, pace(t))
+  for (let t = goalAbsT - D; t > goalAbsT - 1.8; t -= D) {
+    if (pace(t) > most * 0.5) continue
+    const p = at(t), g = at(goalAbsT)
+    if (!p || !g) return null
+    // (he is behind the puck, a stick's length)
+    const far = Math.max(1, Math.hypot(g.x - p.x, g.z - p.z))
+    return { t, x: p.x - ((g.x - p.x) / far) * 3, z: p.z - ((g.z - p.z) / far) * 3 }
+  }
+  return null
+}
+
 /** One planned shot: where it looks and through what, a step at a time from `from`. */
 interface Shot { from: number; yaw: Float64Array; tilt: Float64Array; far: Float64Array; fov: readonly [number, number] }
 
@@ -658,6 +677,17 @@ export class ReplayCamera {
       const whip = (sx: number): number => { let most = 0; for (let i = 1; i < n; i++) { const [u, v] = [i - 1, i].map((k) => Math.atan2(z[k]! - this.side * REPLAY_CAM.shooterSide.z, x[k]! - this.net * sx)) as [number, number]; most = Math.max(most, Math.abs(Math.atan2(Math.sin(v - u), Math.cos(v - u))) / PLAN_DT) } return Math.max(WHIP, most) }
       this.sideX = SIDE_X.reduce((p, q) => (whip(q) < whip(p) - 0.05 ? q : p))
     }
+    const him = a === 'shooterSide' ? shotFrom(this.tape!, this.goalAbsT) : null
+    if (him) {
+      const c = this.stand(a), to = Math.atan2(him.z - c.z, him.x - c.x), smooth = (u: number): number => { const v = Math.max(0, Math.min(1, u)); return v * v * (3 - 2 * v) }
+      for (let i = 0; i < n; i++) {
+        const w = smooth((from + i * PLAN_DT - him.t + WITH_HIM.lead) / (2 * WITH_HIM.lead))
+        if (!w) continue
+        const b = Math.atan2(z[i]! - c.z, x[i]! - c.x), far = Math.hypot(x[i]! - c.x, z[i]! - c.z), d = Math.atan2(Math.sin(to - b), Math.cos(to - b))
+        const lean = b + w * WITH_HIM.most * Math.tanh((d * WITH_HIM.share) / WITH_HIM.most)
+        x[i] = c.x + Math.cos(lean) * far; z[i] = c.z + Math.sin(lean) * far
+      }
+    }
     const s = this.stand(a), off = (i: number): number => Math.hypot(x[i]! - s.x, s.y - REPLAY_CAM[a].look.y, z[i]! - s.z)
     // (as wide as `ft` of ice at that distance)
     const lensFor = (ft: number, d: number): number => (2 * Math.atan(ft / 2 / Math.max(1, d) / Math.max(0.5, aspect)) * 180) / Math.PI
@@ -682,6 +712,8 @@ export class ReplayCamera {
         const sees = (sx: number, sy: number, sz: number, m = 0.94): boolean => { const v = projectNdc(view, aspect, sx, sy, sz); return v.front && Math.abs(v.x) < m && Math.abs(v.y) < m }
         // the goalie whole or not at all, the net too, and settled on it once it is in; the man who makes the save from a second before it
         if (a === 'behindNet') { if (sees(this.net * 86, 5.2, 0, 0.98) && !sees(this.net * 86, 0.9, 0, 0.98)) out += 1; if (!sees(this.net * 89, 2, 0)) out += after > 0.3 ? 1 : 0.4 }
+        // (the man who takes it, whole across the picture until it is in)
+        if (him && from + i * PLAN_DT > him.t - WITH_HIM.lead && after < WITH_HIM.till && !sees(him.x, 3, him.z, 0.84)) out += 1
         if (a === 'save' && this.save && after > -1.05 && !sees(this.save.keeper.x, 2.5, this.save.keeper.z, 0.9)) out += 1
       }
       const cost = out / n + j * 0.004

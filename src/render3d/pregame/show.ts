@@ -15,7 +15,7 @@ import { aheadOfHim, countThenBowl, underTheBoard } from '../camera/showMoves'
 import { DT } from './mover'
 import type { BoardNow } from './boardShow'
 import { bannerAt, bannerHalf, bannerLight, bannerShots, type Slot } from './bannerNight'
-import { guestBody, lineHalf, numberBanner, numberLight, numberShots, route, tapping, type NightMan } from './numberNight'
+import { guestBody, lineHalf, numberBanner, numberLight, numberShots, route, smile, tapping, type NightMan } from './numberNight'
 import { own } from '../cup/man'
 import { pair, type LightState, type Spot } from './lightShow'
 
@@ -347,7 +347,7 @@ export function* planShowSteps(inp: ShowInput): Generator<undefined, Show, undef
       raises: n.number,
       banner: (s) => (s >= his!.to ? null : (on(s) && numberBanner(s - his!.from, T, n.slot)) || 'out'),
       taps: (id, s) => (on(s) ? tapping(T, s - his!.from, own(id, 21)) : null),
-      ...(n.here ? { guest: { id: n.id, gate: clubs.home.gate, at: (s, B) => { const t = s - his!.from; return on(s) && t < T.home ? { at: way(t), body: guestBody(n.id, T, way, t, numberBanner(t, T, n.slot), B) } : null } } } : {}),
+      ...(n.here ? { guest: { id: n.id, ...(n.age !== undefined ? { age: n.age } : {}), smile: (s: number) => smile(T, s - his!.from), gate: clubs.home.gate, at: (s, B) => { const t = s - his!.from; return on(s) && t < T.home ? { at: way(t), body: guestBody(n.id, T, way, t, numberBanner(t, T, n.slot), B) } : null } } } : {}),
     }
   }
   return {

@@ -18,8 +18,8 @@ const PLAIN = [0.71, 0.312, 0.206] as const
 
 export interface FaceInfo { /** His skin tone's number (domain/skinTone.ts), as read off his portrait. */ tone?: number; skin: [number, number, number]; iris: [number, number, number]; hair?: FaceHair }
 /** How his hair grows when his helmet is off: colour (linear), how far it stands off on the crown (1 = usual, 0 = shaved), how far his hairline has gone back (0 to 1). */
-export interface FaceHair { colour: [number, number, number]; long: number; back: number; /** Which cut it is, and his hairline over the brow (manHair.ts). */ kind?: HairKind; line?: number[] }
-export interface ManFace extends FaceInfo { shape: THREE.DataTexture; picture: THREE.Texture }
+export interface FaceHair { colour: [number, number, number]; long: number; back: number; /** The hair over his ears where it is greyer than on top (linear). */ side?: [number, number, number]; /** Which cut it is, and his hairline over the brow (manHair.ts). */ kind?: HairKind; line?: number[] }
+export interface ManFace extends FaceInfo { /** How grey he has gone since this picture (faceAge.ts). */ grey?: number; shape: THREE.DataTexture; picture: THREE.Texture }
 
 export interface FaceUniforms { uManOn: { value: number }; uManFrom: { value: number }; tManShape: { value: THREE.Texture }; tManFace: { value: THREE.Texture }; uManSkin: { value: THREE.Vector3 }; uManIris: { value: THREE.Vector3 }; uManHair: { value: THREE.Vector3 }; uManGrow: { value: THREE.Vector2 } }
 
@@ -32,8 +32,8 @@ const blank = (): { shape: THREE.DataTexture; picture: THREE.DataTexture } => {
   return none
 }
 
-/** Where his head begins among all his corners. */
-export const headStart = (t: { groups?: Array<{ start: number; group: string }> | null } | null | undefined): number => t?.groups?.find((g) => g.group === 'gear')?.start ?? 0
+/** Where his head begins among all his corners. In a suit (wholeCoach.ts) the head is a group of its own, and the same corners in the same order. */
+export const headStart = (t: { groups?: Array<{ start: number; group: string }> | null } | null | undefined, suited = false): number => t?.groups?.find((g) => g.group === (suited ? 'helmet' : 'gear'))?.start ?? 0
 
 export function faceUniforms(from: number): FaceUniforms {
   const b = blank()

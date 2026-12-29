@@ -19,7 +19,7 @@ import numpy as np  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cast  # noqa: E402
-from fit import SWATCH, Head, beard, bend, colour, cut, ease, hair_colour, hairline, iris, lin, marks, norm, srgb  # noqa: E402
+from fit import SWATCH, Head, beard, bend, colour, cut, ease, even, hair_colour, hairline, iris, lin, marks, norm, side_colour, srgb  # noqa: E402
 from tone import tone_for  # noqa: E402
 
 LENS = 2.4  # the studio's lens, in picture heights
@@ -113,11 +113,17 @@ class Laid:
 
 
 def paint(head, P, man, age, img, L, places):
-    tone = tone_for(img[..., ::-1], man["wanted_tone"]); s = lin(np.array([SWATCH[tone] >> 16, SWATCH[tone] >> 8 & 255, SWATCH[tone] & 255]) / 255.); fuzz, hair = man["fuzz"][str(age)], man["hair"][str(age)] if str(age) in man["hair"] else cast.hair_late(man, age)
-    rgb, alpha, skin, more, k = colour(head, P, img, None, L, float(s @ [.2126, .7152, .0722]), "clean" in fuzz, places); P = beard(head, P, rgb, alpha, skin, .034 if "full" in fuzz or "playoff" in fuzz else .014 if "beard" in fuzz or "goatee" in fuzz else 0)
+    tone = tone_for(img[..., ::-1], man["wanted_tone"]); seen, img = img, even(img, L); s = lin(np.array([SWATCH[tone] >> 16, SWATCH[tone] >> 8 & 255, SWATCH[tone] & 255]) / 255.); fuzz, hair = man["fuzz"][str(age)], man["hair"][str(age)] if str(age) in man["hair"] else cast.hair_late(man, age)
+    rgb, alpha, skin, more, k = colour(head, P, img, None, L, float(s @ [.2126, .7152, .0722]), "clean" in fuzz, places, "clean" not in fuzz and "light" not in fuzz); P = beard(head, P, rgb, alpha, skin, .034 if "full" in fuzz or "playoff" in fuzz else .024 if "boxed" in fuzz else .014 if "beard" in fuzz or "heavy" in fuzz or "goatee" in fuzz else 0)
     q, w = L[10, :2], np.linalg.norm(L[33, :2] - L[263, :2]); brow = np.median(lin(img[int(q[1] + .12 * w):int(q[1] + .3 * w), int(q[0] - .2 * w):int(q[0] + .2 * w), ::-1] / 255.).reshape(-1, 3), 0); thin = "reced" in hair
     long = 0 if "shaved" in hair or "bald" in hair else .15 if "buzz" in hair else .35 if "fade" in hair or "crew" in hair else 1.15 if "medium" in hair or "curly" in hair else .7
-    look = {"colour": hair_colour(img, L, k, thin).round(4).tolist(), "long": long, "back": .8 if thin else .25, "kind": cut(hair), "line": hairline(head, places, img, brow, hair_colour(img, L, 1., thin)).round(3).tolist()}
+    look = {"colour": hair_colour(seen, L, k, thin or cut(hair) == "buzz", 18 if thin else 40).round(4).tolist(), "long": long, "back": .8 if thin else .25, "kind": cut(hair), "line": hairline(head, places, img, brow, hair_colour(img, L, 1., thin), cut(hair) == "buzz").round(3).tolist()}
+    # (light taken out of a deep shade leaves it orange: round his eyes and nose no place is much warmer than his skin)
+    warm = rgb[..., 0] / np.maximum(rgb[..., 2], 1e-3) / (skin[0] / skin[2]); over = np.clip(1 - 1.15 / np.maximum(warm, 1e-3), 0, 1) * ease(250, 215, np.arange(len(rgb)) * 512 / len(rgb))[:, None]; g = rgb @ [.2126, .7152, .0722]; rgb = rgb + (g[..., None] * skin / (skin @ [.2126, .7152, .0722]) - rgb) * over[..., None] ** .5
+    if age > 45:  # the lines of his years: the sheet is half as fine as his picture, and lamps wash them out
+        y = np.log(np.maximum(rgb @ [.2126, .7152, .0722], 1e-3)); fine = cv2.GaussianBlur(y, (0, 0), .8) - cv2.GaussianBlur(y, (0, 0), 6); rgb = rgb * np.exp(np.clip(fine, -.5, .15) * .9 * cv2.GaussianBlur((alpha > .9) * 1., (0, 0), 6))[..., None]
+    side = side_colour(seen, L, np.array(look["colour"]), brow)
+    if side is not None and look["long"]: look["side"] = side.round(4).tolist()
     return P, np.concatenate([srgb(np.clip(rgb[..., ::-1], 0, 1)), alpha[..., None]], 2), more | {"hair": look, "tone": tone, "skin": skin.round(4).tolist(), "iris": iris(img, L).round(4).tolist()}
 
 

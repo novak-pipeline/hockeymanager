@@ -10,7 +10,7 @@ import { getupPose, type GetupKind } from './getupPose'
 
 const SK = 0.77
 const ss = (u: number): number => { const t = Math.min(1, Math.max(0, u)); return t * t * (3 - 2 * t) }
-type Full = Required<DownBody>
+type Full = Required<Omit<DownBody, 'straight'>>
 export type HurtPose = Full & { /** His hand on the ice, or on his own knee as he rises (own frame). */ prop: number[] }
 const mixA = (a: number[], b: number[], k: number): number[] => a.map((v, i) => v + (b[i]! - v) * k)
 const mix = <T extends Record<string, number[]>>(a: T, b: T, k: number): T => {

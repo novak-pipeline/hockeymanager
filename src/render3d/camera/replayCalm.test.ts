@@ -1,7 +1,7 @@
 /** The replays of one whole game, watched picture by picture: inside a shot the lens does not pull out, the camera does not walk, and no two pictures jump. */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import type { Player, PlayerId } from '@domain'
+import type { GameStream, Player, PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { goalReplayPackage, replaySpeedAt, stoppageReplays, type ReplayClip } from '../../render2d/broadcast/replayPackage'
 import { normXtoWorld, normYtoWorld } from '../math'
@@ -13,7 +13,7 @@ import { atOnce, netViewSteps, openingSteps, planSave, ReplayCamera, REPLAY_CAM 
 const FPS = 60, ASPECT = 16 / 9
 const at = (m: { x: number; y: number }): { x: number; z: number } => ({ x: normXtoWorld(m.x), z: normYtoWorld(m.y) })
 /** One shot as the watcher sees it. `hop`: how far one step between two pictures differs from the step before, in hundredths of the picture. */
-interface Shot { what: string; wide: number; pan: number; hop: number; walk: number; seen: number }
+interface Shot { what: string; wide: number; pan: number; hop: number; walk: number; seen: number; /** Of the moments round the shot: how many have the man who took it whole across the picture. */ him: number }
 
 function shotsOf(d: Director, c: ReplayClip): Shot[] {
   const tl = d['tl'], out: Shot[] = [], mode = c.angle
@@ -34,16 +34,24 @@ function shotsOf(d: Director, c: ReplayClip): Shot[] {
     mode, side: c.side, from, to, tape: all, railSide: open.railSide, opening: open.opening, netZ: view.netZ, finishS: mode === 'auto' ? open.finishS ?? view.finishS : view.finishS,
     ...(open.fromEnd ? { fromEnd: true } : {}), ...(open.closeStand ? { closeStand: open.closeStand } : {}), ...(save ? { save } : {}),
   } as ConstructorParameters<typeof ReplayCamera>[2])
+  const scorer = stream.find((e) => e.type === 'goal' && Math.abs(((e as { playT?: number }).playT ?? 0) - c.at) < 0.1) as unknown as { scorer: PlayerId } | undefined
+  let near = 0
   let shot: Shot & { n: number; min: number } | null = null, was: { x: number; z: number; dir: number[] } | null = null, step: number[] | null = null
   for (let t = from; t < to;) {
     const dt = replaySpeedAt(c, t) / FPS, q = all(t).puck, p = cam.step(was ? dt : 0, t, ASPECT, { ...q, y: 0.1 }, puckAhead(tl, [], t, [0.15, 0.3]))
     const far = Math.hypot(p.lx - p.px, p.ly - p.py, p.lz - p.pz), dir = [(p.lx - p.px) / far, (p.ly - p.py) / far, (p.lz - p.pz) / far]
     if (cam.cut || !shot) {
-      shot = { what: `${cam.angleAt(t)} of ${c.at.toFixed(1)}`, wide: 1, pan: 0, hop: 0, walk: 0, seen: 0, n: 0, min: p.fov }
+      shot = { what: `${cam.angleAt(t)} of ${c.at.toFixed(1)}`, wide: 1, pan: 0, hop: 0, walk: 0, seen: 0, him: 0, n: 0, min: p.fov }
       out.push(shot); was = null; step = null
     }
     const n = projectNdc(p, ASPECT, q.x, 0.1, q.z)
     shot.n++
+    if (scorer && t > c.at - 0.7 && t < c.at + 0.3) {
+      const f = sample(t), k = f.homeIds!.indexOf(scorer.scorer), m = k >= 0 ? f.home[k] : f.away[f.awayIds!.indexOf(scorer.scorer)]
+      const v = m && projectNdc(p, ASPECT, at(m).x, 3.5, at(m).z)
+      near++
+      shot.him += ((v?.front && Math.abs(v.x) < 0.9 ? 1 : 0) - shot.him) / near
+    }
     shot.seen += ((n.front && Math.abs(n.x) < 0.95 && Math.abs(n.y) < 0.95 ? 1 : 0) - shot.seen) / shot.n
     shot.min = Math.min(shot.min, p.fov)
     shot.wide = Math.max(shot.wide, p.fov / shot.min)
@@ -60,11 +68,13 @@ function shotsOf(d: Director, c: ReplayClip): Shot[] {
   return out
 }
 
+let stream: GameStream = []
 describe('replays are calm', () => {
   let shots: Shot[] = []
   beforeAll(() => {
     const data = generateLeague({ seed: 3 }), [home, away] = data.league.teams
     const g = agentSimGame(data.teams.get(home!)!, data.teams.get(away!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 21 }).stream
+    stream = g
     const d = new Director(g, 'normal')
     const clips = [
       ...d['game'].goals.flatMap((q: { t: number }) => [...goalReplayPackage(g, q.t, { extraAngles: true }), ...goalReplayPackage(g, q.t, { extraAngles: false, high: true })]),
@@ -78,6 +88,16 @@ describe('replays are calm', () => {
     expect(new Set(shots.map((s) => s.what.split(' ')[0])).size).toBeGreaterThanOrEqual(5)
   })
   // (before 2026-12-28 the view from behind the net opened to more than twice as wide, and hopped by a tenth of the picture)
+  it('from the shooter\'s side he is in the picture as he shoots', () => {
+    // (a game in which he was out of it, or cut by its edge, in 6 clips of 8: 0.64 of these moments before 2026-12-28)
+    const data = generateLeague({ seed: 3 }), [home, away] = data.league.teams
+    stream = agentSimGame(data.teams.get(home!)!, data.teams.get(away!)!, (id: PlayerId): Player => data.players.get(id)!, { seed: 3 }).stream
+    const d = new Director(stream, 'normal')
+    const mine = d['game'].goals.flatMap((q: { t: number }) => goalReplayPackage(stream, q.t, { extraAngles: true })).filter((c: ReplayClip) => c.angle === 'shooterSide').flatMap((c: ReplayClip) => shotsOf(d, c)) as Shot[]
+    expect(mine.length).toBeGreaterThan(5)
+    expect(mine.reduce((a, q) => a + q.him, 0) / mine.length).toBeGreaterThan(0.85)
+    expect(Math.min(...mine.map((q) => q.seen))).toBeGreaterThan(0.95)
+  }, 60_000)
   it('no shot pulls out', () => { expect(over('wide', 1.35)).toEqual([]) })
   it('no two pictures of a shot jump', () => { expect(over('hop', 0.5)).toEqual([]) })
   it('no shot whips round or walks along the glass', () => { expect(over('pan', 90)).toEqual([]); expect(over('walk', 0.01)).toEqual([]) })
