@@ -382,8 +382,9 @@ export const SLOT_SHOOT = { on: true, ft: 35, halfW: 22, lane: 0.5, backFt: 3, m
  * instead must be a sure one (`sureComp`). 46 is his box, 99 turns it off. HOUSE pays for it.
  * `ppFt`: man up he has the time to make it better, so there the rule reaches that far from the net and no further; beyond it his patience
  * decides (PP_PATIENCE). We shot 3.9 on goal a team from 30-50 ft with a man up, the NHL 1.6. 99 turns it off.
+ * There he does not give it back either: in, across, or the shot (`ppKeep`).
  */
-export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 2.2, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65, ppFt: 99 }
+export const SLOT_LOOK = { on: true, ft: 35, halfW: 22, deg: 58, laneFt: 2.5, lane: 0.6, roomFt: 3.5, openFt: 8, passK: 1.35, carryK: 2.2, carryS: 1.5, betterFt: 2, wideDeg: 40, midDeg: 25, extra: 0.35, extraFrom: 0.5, ringFt: 28, ringK: 1, ringOpenFt: 6, boxAdv: 46, sureComp: 0.65, ppFt: 99, ppKeep: true }
 /**
  * SLOT_BACK (Max, 2026-12-26: "still so many times a player will get a great position in the slot and pass it backwards instead of just
  * shooting"). With a clear lane as he decided he shot it nine times in ten; 14 times a game it went back out because a body had just slid into
@@ -566,6 +567,16 @@ export const DUMP_SENSE = { on: true, x0: 2, frontFt: 16, openFt: 8, comp: 0.6, 
  * those they have seen coming. Even strength.
  */
 export const CAUGHT = { on: false, s: 0.6, readS: 3, min: 0.2, max: 1.2, minV: 5, nearFt: 8 }
+/**
+ * ALL_IN (29 December; the best club playing run-and-gun beat the worst 88% of the time, 24% by five or more: attacking with everybody won shots
+ * and cost none). A coach who sends his defence (playbook pinch over `ref`) has his men deeper in their end with the puck: per point of
+ * pinch the forwards `fFt` ft, the defence `dFt`. When it goes the other way they need `lateS` s per point longer to turn, whichever way they lost
+ * it, those past `x0` ft up ice and not within CAUGHT.nearFt of the puck. The other side breaks out against fewer men. Even strength.
+ */
+export const ALL_IN = { on: false, ref: 0.45, fFt: 14, dFt: 24, lateS: 1.8, x0: 15 }
+export function allIn(me: Side): number {
+  return ALL_IN.on && !me.powerPlay && !me.shorthanded && !me.ot && !me.pulled ? Math.max(0, me.playbook.pinch - ALL_IN.ref) : 0
+}
 /**
  * LINE_STAND (28 December): blocked at their line with no pass on, a man who tried his man anyway out-shot the one who dumped it (0.23 to 0.16
  * in the next 25 s) and gave up less too (0.10 to 0.14), so a team that never dumps it in had it for free. A defender in front of a carrier
@@ -2427,6 +2438,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     opts.length = 0
     opts.push(...scored)
     strict = true
+  } else if (SLOT_LOOK.ppKeep && me.powerPlay && dNetMe > SLOT_LOOK.ppFt && adv > BLUE_X && !opp.pulled && !breakaway && myRoom > SLOT_LOOK.roomFt && slotArea(c.x, c.y, a)) {
+    const from = fromNet(c.x, c.y, a).d
+    const keep = opts.filter((o) => !(o.act.kind === 'pass' && fromNet(o.act.at.x, o.act.at.y, a).d > from + SLOT_LOOK.betterFt))
+    if (keep.length > 0) { opts.length = 0; opts.push(...keep) }
   } else if (SLOT_BACK.on && adv > BLUE_X && !opp.pulled && !breakaway && !overdue && myRoom > SLOT_LOOK.roomFt && !(me.powerPlay && dNetMe > SLOT_LOOK.ppFt) && slotArea(c.x, c.y, a) && w.puck.x * a < GOAL_X - 1) {
     // SLOT_BACK: a body in the way, but he is still in the slot with room: it does not go back out
     const from = fromNet(c.x, c.y, a).d
@@ -3501,6 +3516,12 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       const nx = Math.min(q.x * a + k, GOAL_X - 8)
       if (nx > q.x * a) targets.set(s.role, { x: a * nx, y: q.y })
     }
+  }
+  const deep = shapeWithPuck && puck.x * a > BLUE_X ? allIn(me) : 0
+  if (deep > 0) for (const s of table) {
+    const q = targets.get(s.role)!
+    const nx = Math.min(q.x * a + deep * (s.pos === 'D' ? ALL_IN.dFt : ALL_IN.fFt), GOAL_X - 8)
+    if (nx > q.x * a) targets.set(s.role, { x: a * nx, y: q.y })
   }
   // Support (SUPPORT_PLAY): our man has it on the wall or behind their net - the
   // low forward comes to him and the strong-side point slides down to be his outlet.

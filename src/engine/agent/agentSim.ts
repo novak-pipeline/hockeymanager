@@ -110,7 +110,7 @@ import { HeatTracker } from '@engine/shared/heat'
 import { jobName, newTeamPlan, setJob } from './plans'
 import { emptyAgentTelemetry, type AgentTelemetry } from './telemetry'
 import { faceoffFacing, faceoffLineup } from './faceoff'
-import { CAUGHT, LANE_READ, laneRead, LINE_STAND, STAY_ON } from './brain'
+import { ALL_IN, allIn, CAUGHT, LANE_READ, laneRead, LINE_STAND, STAY_ON } from './brain'
 import { ACTION_FLOOR, FOUL_COST, TRIP_FALL, PUCK_SPEED, settleFloor, windupFloor, type ActName } from './constraints'
 import { pathAt } from './puckPath'
 import { playFocus } from './focus'
@@ -437,6 +437,13 @@ const RETRY_S = 0.3
  */
 export const GOALIE_READ = { withinS: 1.0, slotFt: 34, slotHalfW: 16, leadS: 0.1, leadReadS: 0.3, beyondS: 0.35, toMan: 1, manS: 1.4, manLeadS: 0.55, manReadS: 0.5, manFt: 75, windK: 0.45 }
 export const REBOUND = { chest: 0.15, blocker: 0.25, padDeg: 6, padCtrlDeg: 30, blockerDeg: 32, sd: 14, chestSd: 18, maxDeg: 40 }
+/**
+ * ALONE (29 December): a man in alone scored on 7% of his breakaways, hardly more than on any shot, so being caught up ice cost nothing. Having
+ * skated it `holdS` s or more, inside `ft`, with none of theirs nearer the net than he is, he scores up to x`k`: all of it with nobody within
+ * `roomFt`, a quarter of it with a man on his back. On top of his finish and the goalie's night, like every shot. Aim: 20 to 25% of the tries of a
+ * man really alone (a cautious value, no source: neither the season files nor the 204 games mark breakaways or penalty shots).
+ */
+export const ALONE = { on: false, k: 2.5, ft: 35, backFt: 2, roomFt: 6, holdS: 0.6 }
 /**
  * SECOND_SHOTS (docs/SHOT-REALISM.md, 2026-12-24): a team got 5.2 more attempts within 3 s of a save and 3.5 within 4.5 s of a
  * block (NHL 3.0 and 1.9): the rebound lay in front and their man was first to half of them. What changed is the play:
@@ -1800,7 +1807,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // Possession changes
   // -------------------------------------------------------------------------
   /** CAUGHT: the side that just lost it in open play, and when. */
-  let caught: { side: Side; t: number } | null = null
+  let caught: { side: Side; t: number; seen: boolean } | null = null
   const gainControl = (b: Body, s: Side): void => {
     const picked = flight?.kind === 'pass' && flight.side !== s
     const stripped = !!poke && poke.side === s
@@ -1908,7 +1915,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         w.possStartAdv = prevPoss.adv
       } else {
         if (prevSide) prevPoss = { side: prevSide, since: w.possSince, adv: w.possStartAdv }
-        if (CAUGHT.on && prevSide && prevSide !== s && (picked || stripped) && !s.powerPlay && !s.shorthanded) caught = { side: prevSide, t: now }
+        if (CAUGHT.on && prevSide && prevSide !== s && (picked || stripped || allIn(prevSide) > 0) && !s.powerPlay && !s.shorthanded) caught = { side: prevSide, t: now, seen: !(picked || stripped) }
         w.possSince = now
         w.possStartAdv = puck.x * s.a
       }
@@ -2348,6 +2355,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
           if (tm && cd < SHOT_CONTEST.onFt) tm.dbg['shotContested'] = (tm.dbg['shotContested'] ?? 0) + 1
         }
         if (tipper) eff *= 1.4
+        else if (ALONE.on && !opp.pulled && dist < ALONE.ft && now - gotAt >= ALONE.holdS && opp.skaters.every((o) => o.stun > 0 || Math.hypot(a * GOAL_X - o.x, o.y) > Math.hypot(a * GOAL_X - c.x, c.y))) {
+          eff *= 1 + (ALONE.k - 1) * clamp((Math.min(...opp.skaters.map((o) => (o.stun > 0 ? 99 : Math.hypot(o.x - c.x, o.y - c.y)))) - ALONE.backFt) / (ALONE.roomFt - ALONE.backFt), 0.25, 1)
+          if (tm) tm.dbg['alone'] = (tm.dbg['alone'] ?? 0) + 1
+        }
         // in the right place and still beaten: what opened him (goalieBeat.ts)
         let room = Infinity
         for (const o of opp.skaters) if (o.stun <= 0) room = Math.min(room, Math.hypot(o.x - c.x, o.y - c.y))
@@ -3160,12 +3171,14 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
       w.loading = windup?.c ?? null
       for (const s of sides) thinkSide(w, s, out)
-      const late = caught as { side: Side; t: number } | null
-      if (late && (w.control === late.side || now - late.t > CAUGHT.max)) caught = null
+      const late = caught as { side: Side; t: number; seen: boolean } | null
+      const more = late ? allIn(late.side) * ALL_IN.lateS : 0
+      if (late && (w.control === late.side || now - late.t > CAUGHT.max + more)) caught = null
       else if (late) {
         for (const b of late.side.skaters) {
-          if (late.side.leaving.has(b) || b.stun > 0 || b.vx * late.side.a < CAUGHT.minV || Math.hypot(b.x - puck.x, b.y - puck.y) < CAUGHT.nearFt) continue
-          if (now - late.t >= clamp(CAUGHT.s - (laneRead(b.player) - LANE_READ.level) * CAUGHT.readS, CAUGHT.min, CAUGHT.max)) continue
+          if (late.side.leaving.has(b) || b.stun > 0 || Math.hypot(b.x - puck.x, b.y - puck.y) < CAUGHT.nearFt) continue
+          if (b.vx * late.side.a < CAUGHT.minV && !(more > 0 && b.x * late.side.a > ALL_IN.x0)) continue
+          if (now - late.t >= (late.seen ? 0 : clamp(CAUGHT.s - (laneRead(b.player) - LANE_READ.level) * CAUGHT.readS, CAUGHT.min, CAUGHT.max)) + (b.x * late.side.a > ALL_IN.x0 ? more : 0)) continue
           cmds.set(b, { tx: b.x + b.vx * 0.6, ty: b.y + b.vy * 0.6, speed: speedOf(b), arrive: false, urgency: 0.4 })
         }
       }
