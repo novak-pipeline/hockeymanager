@@ -138,7 +138,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `history-snap.mjs` (81) Load a save into the REAL app (isolated user data, off-screen, muted) and photograph the history screens: seasons, the three record books, awards, a…
 - `hitch-trace.mjs` (46) —
 - `i18n-overflow.mjs` (294) i18n overflow checker — launch the REAL Electron app in a language (default: German, the longest), walk the front end and the main career screens,…
-- `import_ehm.py` (1435) DEV-ONLY EHM roster importer. · detect_clause_columns, clause_truthy, norm, match_nhl_club, match_ahl_club, map_role +27
+- `import_ehm.py` (1481) DEV-ONLY EHM roster importer. · detect_clause_columns, clause_truthy, norm, match_nhl_club, match_ahl_club, route_club +32
 - `import_logos.py` (103) Copy team logos from an EHM logo megapack into a mod's logos/ folder. · sanitize, loose, collect_team_names, main
 - `in-system-snap.mjs` (121) IN THE SYSTEM (work queue L): photograph the Roster screen's In the system tab, a late-season call-up, the farm tab's player types and the Roster…
 - `intl-live-snap.mjs` (122) Photograph a live international tournament in the built app: the World → International page (groups, bracket, next games with Watch), a tournament…
@@ -243,6 +243,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `history2025.py` (101) Adds the 2025-26 season to careerHistory in the real-roster mod (one row a club, regular season, all leagues). · walk, club
 - `merge_truth.js` (61) —
 - `plan.js` (75) Decide, for every player in the world, where he belongs for 2026-27.
+- `prospects.py` (249) Puts back the clubs and the young prospects the real-roster mod is missing. · born, words, same_man, read_export, main
 - `pull_cw.js` (27) —
 - `pull_landing.js` (29) —
 - `pull_stats.js` (36) —
@@ -658,7 +659,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `boardRoom.ts` (482) The owner's room: Read, Bet, Payoff, Learn on top of the September meeting and the April review (boardMeeting.ts keeps the choices and what they do). · CardId, CardFit, BoardCard, CASE_MAX, LAND_GOODWILL, PATIENCE_EASY +25
 - `boardRoomLines.ts` (174) What gets said in the owner's room (boardRoom.ts): how he takes the evidence the GM puts in front of him, what he says to a commitment, how he… · BR_CARD_POOL, BR_HEARD_POOL, BR_SAY_POOL, BR_ASK_POOL, BR_MEMORY_POOL, BR_APRIL_POOL +8
 - `boxScore.ts` (151) Builds the post-game BoxScoreView from a GameOutcome. · buildBoxScore
-- `buildViews.ts` (2466) Stateless view builders for the management screens. · ViewCtx, FogCtx, lineRoleView, badge, standingRowView, buildStandingsView +24
+- `buildViews.ts` (2468) Stateless view builders for the management screens. · ViewCtx, FogCtx, lineRoleView, badge, standingRowView, buildStandingsView +24
 - `callups.ts` (73) Injury call-ups: the choice of who comes up, and the bookkeeping the career keeps while he is up. · PosGroup, EmergencyCallup, CallupNote, groupOf, wantedForward, pickCallup
 - `campBattles.ts` (344) Training camp BATTLES — the pure half of camp (docs/depth-audit-2026-09, audit-gameplay-loop.md §5 "Battles"). · CampGroup, CampCandidate, CAMP_TARGETS, BATTLE_BAND, CampDepth, detectBattles +7
 - `cardDesk.ts` (574) The card desk (docs/CARD-PACKS.md): which career events earn a pack, and the binder as the UI draws it. · MILESTONE_PACKS_PER_SEASON, CardMail, CardDesk, readySets, setPackDue, settleMissions +17
@@ -666,7 +667,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (720) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (63625) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (63626) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8

@@ -298,6 +298,25 @@ deterministic. `apply.js` reads `IN` (default: the pre-update backup) and writes
 **never at an already-transformed file**, since the contract roll and the rating
 shift are not idempotent.
 
+Then put back the young prospects (and any club) the result lacks. This step can be run again on its own output:
+
+```bash
+python prospects.py <new.json> <EHM export folder> <private list.json> <out folder> [facepack folder ...]
+```
+
+The private list (`prospect-clubs.json`, beside the database, git-ignored) says where a prospect plays when his EHM
+club is outside our leagues, with `public`, `own club` or `guess` as the source. The script prints every man it could
+not place. Why men were missing in 2026-27 (counted 2026-12-28):
+
+- **36 clubs of our own leagues were read as NHL or AHL clubs**, because the importer looked for a nickname inside the
+  club name. Their men went to an NHL club's list, where the roster cap cut most of them. Fixed: `route_club` checks
+  the full club name first, and the nickname only counts for a man whose league is the NHL or the AHL.
+- **Clubs outside our leagues** (U15, U16, U18, prep). By design for older men; the graded prospects come back here.
+- **The 25-man cap** keeps the best by present ability, so it cut the youngest. Graded prospects now stay over it.
+- **Ages were clamped at 16**, which would draft a 15-year-old a year early. A junior club may now hold a 15-year-old.
+- Men born 2013 or later, and the young men with no club, are EHM's invented ones and stay out. A man under 15 cannot
+  be held by the game (`validateCompetitionTeam`); he waits for the next refresh.
+
 Then, before installing:
 
 ```bash
