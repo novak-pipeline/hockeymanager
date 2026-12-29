@@ -9710,10 +9710,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const man = his && near && his.team !== pose.team && his.rig.visible && !dead && !mine ? Math.hypot(his.worldX.pos - x, his.worldZ.pos - z) : 99
       const back = speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
       const hx = his ? his.worldX.pos - x : 0, hz = his ? his.worldZ.pos - z : 0
-      const engine = this.lunging && man < 90 && !!this.pokeTimes.get(id!)?.some((t) => now > t - POKE_IN.engineS[0] && now < t + POKE_IN.engineS[1])
+      const his1 = this.lunging && man < 90 ? this.pokeTimes.get(id!)?.find((t) => now < t + POKE_IN.engineS[1]) ?? Infinity : Infinity
+      const engine = now > his1 - POKE_IN.engineS[0], strike = now > his1 - POKE_IN.engineS[2] && now < his1 + POKE_IN.engineS[3]
       stepPress(press, { engine, can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
       press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
-      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot, lunge: this.lunging, engine }, dt === 0 ? 0 : simDt)
+      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot, lunge: this.lunging, engine, strike }, dt === 0 ? 0 : simDt)
     }
     const w = Math.min(1, h.w[0])
     if (w <= 0.001) return null
