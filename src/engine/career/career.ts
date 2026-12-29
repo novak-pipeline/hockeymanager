@@ -1365,6 +1365,7 @@ import {
   type ScoutPosGroup,
   type ScoutingCompetition,
 } from '@engine/league/scouting'
+import { birthdayOf, lateBorn } from '@domain/birth'
 import type { ScoutAssignment } from '@domain/scouting'
 import { answerInterviewQuestion, INTERVIEW_QUESTIONS } from '@engine/career/interview'
 import { readAttribute, readAttributeBand, readCurrent, readValue, searchPlayers as runPlayerSearch, contractLabelOf, READ_LABEL } from './playerSearch'
@@ -2826,6 +2827,7 @@ export class Career {
     this.installEconomy() // wage index + performance-sensitive asks (economy.ts)
     this.playerCounter = this.computePlayerCounter()
     if (!restored) {
+      this.data.league.draftAge = 'sept15'
       // World Renewal: seed the missing youngest cohorts before the scouts'
       // fog is built, so every 16-year-old starts unknown.
       this.bootstrapWorldRenewal()
@@ -3220,7 +3222,7 @@ export class Career {
         for (const pid of t.roster) {
           const p = this.data.players.get(pid)
           if (!p) continue
-          const elig = draftEligibility(p.age, !!p.nhlDrafted)
+          const elig = this.draftStanding(p)
           if (elig && elig !== 'radar') ids.add(pid as string)
         }
       }
@@ -3262,7 +3264,7 @@ export class Career {
         if (!t) continue
         for (const pid of t.roster) {
           const p = this.data.players.get(pid)
-          if (p && draftEligibility(p.age, !!p.nhlDrafted) === 'radar') ids.add(pid as string)
+          if (p && this.draftStanding(p) === 'radar') ids.add(pid as string)
         }
       }
     }
@@ -3281,7 +3283,17 @@ export class Career {
    */
   private isEntryDraftEligible(p: Player): boolean {
     if (p.nhlDrafted) return false
-    return (p.age >= 18 && p.age <= 19) || (p.draftReentry === true && p.age <= 20)
+    const a = this.draftAge(p)
+    return (a >= 18 && a <= 19) || (p.draftReentry === true && p.age <= 20)
+  }
+
+  /** His age as the entry draft counts it: a boy born after 15 September goes with the class a year behind him, and gets his second
+   *  chance a year later too. Only the draft asks this; tournaments, contracts and development go by his age. */
+  private draftAge(p: Player): number {
+    return p.age >= 14 && p.age <= 21 && this.data.league.draftAge === 'sept15' && lateBorn(p) ? p.age - 1 : p.age
+  }
+  private draftStanding(p: Player, drafted = !!p.nhlDrafted): ReturnType<typeof draftEligibility> {
+    return p.age > 20 ? null : draftEligibility(this.draftAge(p), drafted)
   }
 
   /** Will he be in the next draft held? Everybody has a birthday before the class is drawn up, so in winter a
@@ -3289,7 +3301,8 @@ export class Career {
    *  and the war room all ask this, so nobody argues over a kid no club can take. */
   private inComingDraft(p: Player): boolean {
     if (this.offseason?.draft && !this.draftComplete()) return this.isEntryDraftEligible(p)
-    return !p.nhlDrafted && ((p.age >= 17 && p.age <= 18) || (p.draftReentry === true && p.age <= 19))
+    const a = this.draftAge(p)
+    return !p.nhlDrafted && ((a >= 17 && a <= 18) || (p.draftReentry === true && p.age <= 19))
   }
 
   /**
@@ -3604,6 +3617,13 @@ export class Career {
     return advice
   }
 
+  /** The day he was born (ISO), in a career that drafts by it. */
+  private birthDateOf(p: Player): string | null {
+    if (this.data.league.draftAge !== 'sept15') return null
+    const { month, day } = birthdayOf(p), two = (n: number): string => String(n).padStart(2, '0')
+    return `${this.year + (this.phase === 'offseason' ? 1 : 0) - (p.retiredYear === undefined ? p.age : this.retiredAge(p))}-${two(month)}-${two(day)}`
+  }
+
   /**
    * Where a man was drafted, for the top of his profile. The club is named the
    * way a fan would say it: the city of the club that took him, whether the
@@ -3623,7 +3643,7 @@ export class Career {
     const nextDraftYear = this.comingDraftYear()
     // Everybody has had his birthday once the class is drawn up, so the first eligible age is 18 then and 17 before.
     const firstAge = this.offseason?.draft && !this.draftComplete() ? 18 : 17
-    const facts: DraftLineFacts = { age: p.age, drafted: !!p.nhlDrafted, nextDraftYear, firstDraftYear: nextDraftYear + Math.max(0, firstAge - p.age) }
+    const facts: DraftLineFacts = { age: p.age, drafted: !!p.nhlDrafted, nextDraftYear, firstDraftYear: nextDraftYear + firstAge - this.draftAge(p), inNext: this.inComingDraft(p) }
     if (p.draftYear !== undefined) facts.year = p.draftYear
     if (p.draftRound !== undefined) facts.round = p.draftRound
     if (p.draftOverall !== undefined) facts.overall = p.draftOverall
@@ -17349,6 +17369,7 @@ export class Career {
       if (kind === 'worldJuniors') { if (p.age > 19 || (nhl.has(id) && !wjFree.has(id))) continue }
       // The U18s are the draft's scouting stops: this draft class and the next
       // one (the board's 'eligible' first-timers and its 'radar'), undrafted.
+      // By age alone: an under-18 event asks for the year he was born, not for his draft.
       else if (isU18Event(kind)) {
         const elig = draftEligibility(p.age, !!p.nhlDrafted)
         if ((elig !== 'eligible' && elig !== 'radar') || nhl.has(id)) continue
@@ -33397,7 +33418,7 @@ export class Career {
       return { applies: true, open: true, rightsHeld: false, stance: 'ready' }
     }
     if (p.rightsTeamId && !ours) return none
-    if (!ours && (this.isEntryDraftEligible(p) || (p.nhlDrafted && !p.lapsedRights) || p.age < 18)) return none
+    if (!ours && (this.isEntryDraftEligible(p) || (p.nhlDrafted && !p.lapsedRights) || this.draftAge(p) < 18)) return none
     if (!this.isFirstContract(p)) return none
     if (this.orgContractCount(this.userTeamId) >= ORG_CONTRACT_LIMIT) return shut(`You're at the ${ORG_CONTRACT_LIMIT}-contract limit`)
     const stance = this.prospectStanceFor(p, home)
@@ -44422,6 +44443,8 @@ export class Career {
       if (status) profile.signedProspect = status
       const drafted = this.draftLineFor(playerForLeague)
       if (drafted) profile.draftLine = drafted
+      const born = this.birthDateOf(playerForLeague)
+      if (born) profile.bio.birthDate = born
       // Which of our scouts found him first.
       const found = this.creditIndex().get(playerForLeague.id as string)?.found
       if (found) {
@@ -44680,7 +44703,7 @@ export class Career {
       const scoutedCeil = this.scoutedCeilingOf(player)
       profile.scoutsCeilingRole = ceilingRoleShort(scoutedCeil, player.position)
 
-      const elig = draftEligibility(player.age, !!player.nhlDrafted)
+      const elig = this.draftStanding(player)
       if (elig) {
         const board = this.getDraftRankings()
         // The analysts' published row (eligible board, else the radar list) — its
@@ -52463,7 +52486,7 @@ export class Career {
       key: g.key, g,
       kids: [...g.home.roster, ...g.away.roster].filter((id) => {
         const p = this.data.players.get(id)
-        return !!p && !!draftEligibility(p.age, !!p.nhlDrafted) && (g.res.playerStats.get(id)?.toi ?? 0) > 0
+        return !!p && !!this.draftStanding(p) && (g.res.playerStats.get(id)?.toi ?? 0) > 0
       }).map((id) => id as string),
     }))
     const taken = new Set<string>()
@@ -52596,7 +52619,7 @@ export class Career {
   }
 
   private gmCanSee(p: Player): boolean {
-    return !!draftEligibility(p.age, !!p.nhlDrafted) && p.draftOverall === undefined && this.isAmateurWorldPlayer(p.id)
+    return !!this.draftStanding(p) && p.draftOverall === undefined && this.isAmateurWorldPlayer(p.id)
   }
 
   private gmVisitOf(p: Player): GmVisitView | null {
@@ -52632,7 +52655,7 @@ export class Career {
 
   /** What our scouts saw of a kid nobody has drafted yet, the men with live looks first. */
   private cluesOn(p: Player): ScoutClue[] {
-    if (!draftEligibility(p.age, !!p.nhlDrafted) || !this.isAmateurWorldPlayer(p.id)) return []
+    if (!this.draftStanding(p) || !this.isAmateurWorldPlayer(p.id)) return []
     const saw = new Set(scoutsWhoSaw(this.scouting, p.id as string))
     const looks = new Map((this.scoutNights.get(p.id as string) ?? []).map((l) => [l.sid, l.n] as const))
     const used = new Set<string>()
@@ -57651,7 +57674,7 @@ ${owner}`, {
    *  the recommendation (and fires an inbox note) or null. */
   private evaluateForRecommendation(p: Player, day: number, by?: string): ScoutRecommendation | null {
     if (p.age > YOUTH_MAX_AGE) return null
-    const elig = draftEligibility(p.age, !!p.nhlDrafted)
+    const elig = this.draftStanding(p)
     const evalRes = this.prospectEval(p, this.leagueAbbrevForPlayer(p), this.analystProjectionNoise())
     // Grade the find on OUR scouts' (fog-aware) ceiling read — the same number the
     // profile/grade and the find card show — so a flagged player is one our staff
@@ -57745,7 +57768,7 @@ ${owner}`, {
       const t = s.target
       let inScope = false
       if (t.kind === 'player') inScope = t.playerId === pid
-      else if (t.kind === 'draftClass') inScope = !!draftEligibility(p.age, !!p.nhlDrafted)
+      else if (t.kind === 'draftClass') inScope = !!this.draftStanding(p)
       else if (t.kind === 'freeAgents') inScope = faIds.has(pid)
       else if (t.kind === 'ownProspects') {
         const u = this.userTeamId as string
@@ -58249,7 +58272,7 @@ ${owner}`, {
         return p.nhlDrafted ? 2400 + good : 4000 + good
       },
       placeOf: (p) => {
-        const draft = p.draftYear ?? (p.age <= 20 ? eighteen - p.age : undefined)
+        const draft = p.draftYear ?? (p.age <= 20 ? eighteen - this.draftAge(p) : undefined)
         if (p.retiredYear !== undefined) return { level: 'gone' as const, ...(draft !== undefined ? { draft } : {}) }
         const at = places.get(p.id as string) ?? { level: 'free' as const }
         const best = p.age <= 23 ? Math.max(ratedOverall(p), ratedPotential(p)) : ratedOverall(p)
@@ -58893,7 +58916,7 @@ ${owner}`, {
           const p = this.data.players.get(pid)
           if (!p) continue
           const id = p.id as string
-          const elig = draftEligibility(p.age, !!p.nhlDrafted && !called.has(id))
+          const elig = this.draftStanding(p, !!p.nhlDrafted && !called.has(id))
           if (elig === null || (elig !== 'radar' && !called.has(id) && !this.inComingDraft(p))) continue
           // Perceived ceiling = hidden true ceiling + pre-draft analyst optimism
           // + a production premium (analysts rank on what he's DONE when the book

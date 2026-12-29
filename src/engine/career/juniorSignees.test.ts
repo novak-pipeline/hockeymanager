@@ -386,6 +386,6 @@ describe('where he was drafted, on his profile', () => {
     vet.nhlDrafted = false
     delete vet.draftYear; delete vet.draftRound; delete vet.draftOverall; delete vet.draftClub
     expect(career.getPlayer(vet.id as string).draftLine).toBe('Undrafted')
-    expect(career.getPlayer(ohl[1]!.id as string).draftLine).toMatch(/^Eligible for the \d{4} draft$/)
+    expect(career.getPlayer(ohl[1]!.id as string).draftLine).toMatch(/^(Eligible for the \d{4} draft|Passed over in \d{4}, eligible again in \d{4})$/)
   })
 })

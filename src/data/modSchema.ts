@@ -72,7 +72,7 @@ export function clubDisplayName(city: string, nickname: string): string {
   if (!c) return n
   const fc = foldName(c)
   const fn = foldName(n)
-  if (fc === fn) return n
+  if (fc.replace(/-/g, ' ') === fn.replace(/-/g, ' ')) return n
   // The nickname is the tail of the city: "Nizhny Novgorod" + "Novgorod".
   if (fc.endsWith(' ' + fn)) return c
   // The nickname already contains the city: "Ambri" + "Ambrì-Piotta".

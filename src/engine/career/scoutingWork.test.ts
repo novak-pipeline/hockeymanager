@@ -9,6 +9,7 @@
  * that makes the removal worth it: a pin genuinely redirects the department.
  */
 import { describe, expect, it } from 'vitest'
+import { lateBorn } from '@domain/birth'
 import type { Player, PlayerId, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { generateLeague } from '@data/generate'
@@ -264,7 +265,8 @@ function juniorWorld(seed = 2029): { career: Career; eligibleIds: string[]; rada
         for (const k of Object.keys(g)) { if (k !== 'height') g[k] = Math.max(8, Math.round(g[k] * 0.62)) }
       }
       p.composites = computeComposites(p.ratings, p.role, p.position)
-      ;(radar ? radarIds : eligibleIds).push(p.id as string)
+      // (17 and born after 15 September: next year's class, so on the radar too)
+      ;(radar || (p.age === 17 && lateBorn(p)) ? radarIds : eligibleIds).push(p.id as string)
     }
   }
   // The user's club must NOT be one of the junior sides, or his own roster's

@@ -1,7 +1,7 @@
 /**
  * Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). Read by mods.ts after every running mod, so a facepack always wins.
  *
- * The pack is `faces.json` beside a `faces/` folder (256 px), a `large/` folder with the same men at 640 px for the cards (optional), and a `heads/` folder for the 3D view (optional): `<id>.shape.gz` (how the head bends, the same at every age), `<id>.a<age>.webp` (his colouring) and `<id>.json` (skin, eyes and hair by age). It never enters git; the first of these that has it is used:
+ * The pack is `faces.json` beside a `faces/` folder (256 px), a `large/` folder with the same men at 640 px for the cards (optional), and a `heads/` folder for the 3D view (optional): `<id>.shape.gz` (how the head bends at 28), `<id>.a<age>.shape.gz` (optional: what is different at that age, a beard or a fuller jaw), `<id>.a<age>.webp` (his colouring) and `<id>.json` (skin, eyes and hair by age). It never enters git; the first of these that has it is used:
  *   1. $HOCKEY_FACES_ART
  *   2. <userData>/faces-pack
  *   3. packaged: resources/art/faces; unpackaged: $FACE_LAB/export (default K:/facegen-lab/export), then <repo>/assets/faces
@@ -72,8 +72,16 @@ async function headFiles(dir: string, id: string, stage: number, key: string): P
   const small = (path: string): string => { if (statSync(path).size > HEAD_CAP) throw new Error('too big for a head'); return path }
   const sealed = join(dir, `${id}.head`)
   if (key && existsSync(sealed)) return openPack(await readFile(small(sealed)), Buffer.from(key, 'base64'))
-  const names = ['json', 'shape.gz', `a${stage}.webp`]
+  const names = ['json', 'shape.gz', `a${stage}.webp`, ...(existsSync(join(dir, `${id}.a${stage}.shape.gz`)) ? [`a${stage}.shape.gz`] : [])]
   return Object.fromEntries(await Promise.all(names.map(async (n) => [n, await readFile(small(join(dir, `${id}.${n}`)))] as const)))
+}
+
+/** His shape at an age: the numbers of the one at 28, each with its difference added (16 bits that run over, as pack.py took them). */
+export function shapeAt(base: Uint8Array, change: Uint8Array | null): Uint8Array {
+  if (!change || change.byteLength !== base.byteLength) return base
+  const out = new Uint8Array(base.byteLength), a = new DataView(base.buffer, base.byteOffset, base.byteLength), b = new DataView(change.buffer, change.byteOffset, change.byteLength), o = new DataView(out.buffer)
+  for (let i = 0; i + 1 < out.byteLength; i += 2) o.setUint16(i, (a.getUint16(i, true) + b.getUint16(i, true)) & 0xffff, true)
+  return out
 }
 
 /** One man's 3D head at one of his ages, or null: then he wears the general head in his own skin tone. */
@@ -81,11 +89,12 @@ export async function readHead(id: string, stage: number, key: string = typeof _
   const dir = packDir()
   if (!dir || !isPoolFace(id) || faceBase(id) !== id || !Number.isInteger(stage)) return null
   try {
-    const { json, 'shape.gz': zipped, [`a${stage}.webp`]: picture } = await headFiles(join(dir, 'heads'), id, stage, key)
+    const { json, 'shape.gz': zipped, [`a${stage}.webp`]: picture, [`a${stage}.shape.gz`]: change } = await headFiles(join(dir, 'heads'), id, stage, key)
     if (!json || !zipped || !picture) return null
     const parsed = parseJsonSafe(Buffer.from(json).toString('utf8'), { maxBytes: HEAD_CAP, maxDepth: 6 }), info = parsed.ok ? (parsed.value as { ages?: Record<string, unknown> } | null)?.ages?.[String(stage)] : undefined
     if (!info) return null
-    return { shape: await promisify(gunzip)(zipped, { maxOutputLength: HEAD_CAP }), picture, info }
+    const open = (z: Uint8Array): Promise<Uint8Array> => promisify(gunzip)(z, { maxOutputLength: HEAD_CAP })
+    return { shape: shapeAt(await open(zipped), change ? await open(change) : null), picture, info }
   } catch {
     return null
   }

@@ -14,6 +14,7 @@
  *   DH_RUN=1 DH_SEED=2029 DH_SEASONS=3 DH_TAG=before npx vitest run src/engine/career/draftHitRate.harness.test.ts --no-file-parallelism
  *   DH_REPORT=1 DH_TAG=before npx vitest run src/engine/career/draftHitRate.harness.test.ts
  *
+ * DH_KEEP=1 keeps a GM the board lets go in his job, for long runs.
  * Env: DH_MOD_DB (imported database.json, read only) · DH_OUT (JSON dir, default $TMP/draft-hit-rate).
  * Gated; excluded from the suite like every *.harness.test.ts.
  */
@@ -57,7 +58,7 @@ interface Row {
   fill?: number
 }
 interface Bars { regular: { s: number; g: number }; top: { s: number; g: number }; star: { s: number; g: number } }
-interface ClassFile { seed: number; year: number; userTeam: string; bars: Bars; rows: Row[]; flags: { year: number; filed: number; filed4: number; filed45: number }[]; credit?: { scouts: number; found: Record<string, number>; pushed: Record<string, number> } }
+interface ClassFile { seed: number; year: number; userTeam: string; bars: Bars; rows: Row[]; /** Every eligible in the world by age, before the class is cut to its size. */ pool?: Record<number, number>; flags: { year: number; filed: number; filed4: number; filed45: number }[]; credit?: { scouts: number; found: Record<string, number>; pushed: Record<string, number> } }
 
 function loadLeague(seed: number): LeagueData {
   if (existsSync(MOD_DB)) return loadModDatabase(validateModDatabase(JSON.parse(readFileSync(MOD_DB, 'utf8'))), { seed })
@@ -142,10 +143,19 @@ describe.skipIf(!process.env.DH_RUN)('draft hit rate — run', () => {
     const flagLog: ClassFile['flags'] = []
     let guard = 0
     let drafts = 0
+    const born = new Map<string, string>()
     while (career.year < startYear + seasons && guard++ < 40000) {
       if (career.draftPending()) {
         const rows = fileClass(career)
-        const b = bars(career)
+        // Everybody in the class is 18 by 15 September, and nobody's birth date has moved since the last draft.
+        if (career.data.league.draftAge) for (const p of career.data.players.values() as Iterable<Player>) {
+          const day = career.birthDateOf(p) as string, was = born.get(p.id as string)
+          if (was !== undefined && p.retiredYear === undefined) expect(day).toBe(was)
+          born.set(p.id as string, day)
+        }
+        if (career.data.league.draftAge) for (const r of rows) expect(born.get(r.id)! <= `${career.offseason.draft.year - 18}-09-15`).toBe(true)
+        const b = bars(career), pool: Record<number, number> = {}
+        for (const p of career.realDraftEligibles() as Player[]) pool[p.age] = (pool[p.age] ?? 0) + 1
         career.autoDraft()
         const d = career.offseason?.draft
         const order = d.order as Array<{ ownerTeamId: string }>
@@ -173,12 +183,13 @@ describe.skipIf(!process.env.DH_RUN)('draft hit rate — run', () => {
           if (e.found && e.found.year === career.year) credit.found[e.found.scoutId] = (credit.found[e.found.scoutId] ?? 0) + 1
           for (const c of e.pushed ?? []) if (c.year === d.year) credit.pushed[c.scoutId] = (credit.pushed[c.scoutId] ?? 0) + 1
         }
-        const cf: ClassFile = { seed, year: career.year, userTeam: career.userTeamId as string, bars: b, rows, flags: [...flagLog], credit }
+        const cf: ClassFile = { seed, year: career.year, userTeam: career.userTeamId as string, bars: b, pool, rows, flags: [...flagLog], credit }
         writeFileSync(join(OUT, `class-${seed}-${cf.year}-${tag}.json`), JSON.stringify(cf))
         drafts++
         process.stdout.write(`[DH] seed=${seed} filed ${cf.year} (${rows.length} kids, ${rows.filter((r) => r.pick).length} picked) after ${((Date.now() - t0) / 1000).toFixed(0)}s\n`)
         continue
       }
+      if (process.env.DH_KEEP) career.boardState.firedAtYear = null
       career.step()
       for (const rec of (career.scouting.recommendations ?? []) as Array<{ playerId: string }>) {
         if (seenRec.has(rec.playerId)) continue

@@ -611,8 +611,10 @@ export interface DraftLineFacts {
   lapsed?: { club: string; year: number; draftYear?: number; round?: number; overall?: number }
   /** The next entry draft to be held. */
   nextDraftYear: number
-  /** The first draft he can be picked in, for a boy still too young. */
+  /** The first draft he can be picked in, or could have been. */
   firstDraftYear?: number
+  /** Whether a club can still take him in the next one. Absent = by his age. */
+  inNext?: boolean
 }
 
 /**
@@ -637,7 +639,9 @@ export function draftLine(f: DraftLineFacts): string | null {
         ? `${sel(lapsed.draftYear, lapsed.round, lapsed.overall, lapsed.club)}; rights lapsed ${lapsed.year}`
         : `${lapsed.club} let his rights lapse in ${lapsed.year}`)
     : null
-  if (f.age <= 16 && (f.firstDraftYear ?? Infinity) > f.nextDraftYear) return f.firstDraftYear ? `First eligible for the ${f.firstDraftYear} draft` : 'Not yet draft eligible'
+  if (f.firstDraftYear !== undefined ? f.firstDraftYear > f.nextDraftYear : f.age <= 16) return f.firstDraftYear ? `First eligible for the ${f.firstDraftYear} draft` : 'Not yet draft eligible'
+  if (f.inNext === false) return was ?? 'Undrafted'
+  if (!was && f.firstDraftYear !== undefined && f.firstDraftYear < f.nextDraftYear) return `Passed over in ${f.firstDraftYear}, eligible again in ${f.nextDraftYear}`
   if (f.age <= 18) return was ? `${was}. Back in the ${f.nextDraftYear} draft` : `Eligible for the ${f.nextDraftYear} draft`
   if (f.age <= 20) return was ? `${was}. Back in the ${f.nextDraftYear} draft` : `Undrafted, still eligible for the ${f.nextDraftYear} draft`
   return was ?? 'Undrafted'
