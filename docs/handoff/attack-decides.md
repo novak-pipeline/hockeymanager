@@ -521,3 +521,11 @@ Bounds unchanged, more games: `foulCost.test.ts` 24 for 6 (13 fouls were the who
 - First after this set: the power play (18% on a schedule, 23 to 26% with the systems of the kill test; why they differ is not known), and speed v trap (watched 55%
   wins, quick 46%: a trap should slow a rush team, so probably the watched game is wrong).
 - The defender on the carrier sits behind him: `STAY_ON.sideFt` is the next step.
+
+## Nobody in the box is on the ice (29 December)
+
+The engine changed the men at a whistle only when their NUMBER changed. A third penalty at three against five, and any penalty in three-on-three
+overtime, takes nobody off by count, so the man just called stayed out for the draw (seen on film: he won it). At a stoppage a side with a boxed man
+still out there now changes (agentSim `boxedOut`, `syncStrength`, `deploySide`). In the code since the first agent engine (27 September). `box.test.ts`
+plays the two known games and 40 more; 600 games by hand gave none. Open: a third minor still runs at once beside the other two (in the real rule it
+waits until the first is over).
