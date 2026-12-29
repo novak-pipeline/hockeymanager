@@ -547,6 +547,7 @@ export const en = {
   'continue.nextPlayoffGames': 'Continue — next playoff games',
   'continue.newJob': 'Take a new job to continue',
   'continue.goDraft': 'Go to the entry draft',
+  'continue.inDraft': 'Finish the draft to continue',
   'continue.devCamp': 'Continue — development camp, day {day}',
   'continue.lottery': 'Continue to the draft lottery',
   'continue.combine': 'Continue to the combine',

@@ -106,8 +106,12 @@ describe('chrome helpers', () => {
     expect(localizeContinueLabel('Something new')).toBe('Something new')
     expect(localizeContinueLabel('Continue to 1:30 PM')).toBe('Weiter bis 13:30')
     expect(localizeContinueLabel('Continue — rights lapse on 2 unsigned prospects')).toBe('Weiter — 2 Rechte verfallen')
+    expect(localizeContinueLabel('Go to the entry draft', 'draft')).toBe('Erst den Draft beenden')
     setLanguage('en')
     expect(localizeContinueLabel('Continue to Oct 14')).toBe('Continue to Oct 14')
+    // the way to the draft everywhere but in the draft room itself
+    expect(localizeContinueLabel('Go to the entry draft', 'offseason')).toBe('Go to the entry draft')
+    expect(localizeContinueLabel('Go to the entry draft', 'draft')).toBe('Finish the draft to continue')
   })
 
   it('translates shared column heads and passes unknown ones through', () => {

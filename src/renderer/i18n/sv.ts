@@ -545,6 +545,7 @@ export const sv: PartialMessages = {
   'continue.nextPlayoffGames': 'Fortsätt — nästa slutspelsmatcher',
   'continue.newJob': 'Ta ett nytt jobb för att fortsätta',
   'continue.goDraft': 'Gå till draften',
+  'continue.inDraft': 'Avsluta draften först',
   'continue.devCamp': 'Fortsätt — utvecklingsläger, dag {day}',
   'continue.lottery': 'Fortsätt till draftlotteriet',
   'continue.combine': 'Fortsätt till combinen',

@@ -546,6 +546,7 @@ export const cs: PartialMessages = {
   'continue.nextPlayoffGames': 'Dál — další zápasy play-off',
   'continue.newJob': 'Najděte si nové místo',
   'continue.goDraft': 'Na vstupní draft',
+  'continue.inDraft': 'Nejdřív dokončete draft',
   'continue.devCamp': 'Dál — kemp talentů, den {day}',
   'continue.lottery': 'Dál — draftová loterie',
   'continue.combine': 'Dál — kombajn',
