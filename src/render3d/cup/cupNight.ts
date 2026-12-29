@@ -60,7 +60,7 @@ function mob(name: string, secs: number, side: Side, o: CupInput, there: { x: nu
   const { x, z, e } = there, men = o[side].ids.slice(0, 12), slots: Array<{ id: string; x: number; z: number; ring: number; t: number; path: Path; a: number }> = []
   const put = (id: string, i: number, n: number, ring: number): void => {
     // (open toward centre ice first: nobody has to come round through the net)
-    const half = ring === 1 ? 1.75 : 1.42, a = (e > 0 ? -Math.PI / 2 : Math.PI / 2) - half + (2 * half * i) / Math.max(1, n - 1), r = ring === 1 ? 2.95 : 5.55, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, t = arrived ? -1 : 1.05 + (ring - 1) * 0.65 + own(id, 11) * 0.45
+    const half = ring === 1 ? 1.75 : 1.6, a = (e > 0 ? -Math.PI / 2 : Math.PI / 2) - half + (2 * half * i) / Math.max(1, n - 1), r = ring === 1 ? 3.45 : 6.2, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, t = arrived ? -1 : 1.05 + (ring - 1) * 0.65 + own(id, 11) * 0.45
     const from = { x: x + Math.sin(a) * (r + 25 + ring * 5), z: Math.max(-36, Math.min(36, z + Math.cos(a) * (r + 17 + ring * 3))) }
     slots.push({ id, x: px, z: pz, ring, t, a, path: comes(from, { x: px, z: pz }, arrived ? -9 : -0.9, t, Math.atan2(x - px, z - pz), 0.3) })
   }
@@ -70,12 +70,20 @@ function mob(name: string, secs: number, side: Side, o: CupInput, there: { x: nu
   const body: Act['body'] = (id, s, me, at) => {
     const q = by.get(id)
     if (!q) return otherBody(id, s, me, at)
-    const come = cheering(id, s, own(id, 12) < 0.35 ? 'L' : own(id, 12) < 0.55 ? 'R' : 'both'), k = ease(q.t - 0.25, q.t + 0.45, s)
+    // (his arms are down again when he gets there: there is no room for them beside the others)
+    const come = cheering(id, s, own(id, 12) < 0.35 ? 'L' : own(id, 12) < 0.55 ? 'R' : 'both'), k = ease(q.t - 0.95, q.t - 0.3, s)
     if (k <= 0) return come
     const mates = ring(q.ring), i = mates.indexOf(q), L = mates[i - 1], R = mates[i + 1], u = 0.5 + 0.5 * Math.sin(TAU * (s * 1.25 + own(id, 3)))
-    // (he looks at the middle, so the next one round is on his right)
-    const a = L && at(L.id), b = R && at(R.id), up = cheering(id, s)
-    const there: Body = { ...up, trunk: [up.trunk[0], 0.16 + 0.1 * (1 - u), up.trunk[2]], look: [up.look[0], 0.08], L: a && ease(L!.t, L!.t + 0.4, s) > 0 && own(id, 13) < 0.7 ? round(me, a, 1, ease(L!.t, L!.t + 0.6, s), up.L) : up.L, R: b && own(id, 14) < 0.7 ? round(me, b, -1, ease(R!.t, R!.t + 0.6, s), up.R) : up.R }
+    // (he looks at the middle, so the next one round is on his right. Two neighbours have an arm round each other, or one of them has that arm up and the other has not)
+    const up = cheering(id, s), hang = easy(id, s), near = (l: 1 | -1, m: typeof L, man: string): Arm => {
+      const base = l > 0 ? hang.L : hang.R, high = l > 0 ? up.L : up.R
+      if (!m) return high
+      const him = at(m.id), t = Math.max(q.t, m.t)
+      if (!him) return base
+      if (own(man, 13) < 0.72) return ease(t, t + 0.6, s) > 0 ? round(me, him, l, ease(t, t + 0.6, s), base) : base
+      return own(man, 14) < 0.5 === l > 0 ? mixBody(hang, up, ease(t + 0.1, t + 0.7, s))[l > 0 ? 'L' : 'R'] : base
+    }
+    const there: Body = { ...up, trunk: [up.trunk[0], 0.16 + 0.1 * (1 - u), up.trunk[2]], look: [up.look[0], 0.08], L: near(1, L, L?.id ?? ''), R: near(-1, R, id) }
     return mixBody(come, there, k)
   }
   const goalie = (s: number): { at: Spot; shape: Shape } => ({ at: { x, z, yaw: e > 0 ? -Math.PI / 2 : Math.PI / 2 }, shape: joyful(s, arrived ? 1 : ease(0.1, 0.8, s)) })
@@ -91,30 +99,55 @@ const heads = (o: CupInput, caps: boolean) => (id: string): HeadLook => {
 }
 const captainOf = (o: CupInput): string => { const c = o.captains[o.winner], ids = o[o.winner].ids; return c && ids.includes(c) ? c : ids[0]! }
 
+/** Room a man needs where he stands (ft): his body with an arm up, the hands he claps with out in front of him, and a goalie with his pads, glove and stick. */
+const ROOM = { body: 1.7, ahead: 1.35, hands: 0.95, goalie: 2.15 } as const
+/** The men moved apart by as little as lets nobody reach into the next one or into a goalie (`keep`). They look at `c`; men `tied` to each other move as one and stay as they stand. */
+function apart(men: Array<{ id: string; x: number; z: number; yaw: number }>, c: { x: number; z: number }, keep: ReadonlyArray<{ x: number; z: number }>, tied: ReadonlyArray<readonly number[]> = []): void {
+  const with_ = men.map((_, i) => tied.find((t) => t.includes(i)) ?? [i]), move = (i: number, x: number, z: number): void => { for (const j of with_[i]!) { men[j]!.x += x; men[j]!.z += z } }
+  const discs = (m: { x: number; z: number; yaw: number }): Array<[number, number, number]> => [[m.x, m.z, ROOM.body], [m.x + Math.sin(m.yaw) * ROOM.ahead, m.z + Math.cos(m.yaw) * ROOM.ahead, ROOM.hands]]
+  const by = (A: Array<[number, number, number]>, B: Array<[number, number, number]>): [number, number] => {
+    let most = 0, px = 0, pz = 0
+    A.forEach((a, i) => B.forEach((b, j) => { if (i && j) return; const dx = b[0] - a[0], dz = b[1] - a[1], d = Math.hypot(dx, dz) || 1e-3, q = a[2] + b[2] - d; if (q > most) { most = q; px = (dx / d) * q; pz = (dz / d) * q } }))
+    return [px, pz]
+  }
+  for (let n = 0; n < 60; n++) {
+    men.forEach((m, i) => {
+      for (let j = i + 1; j < men.length; j++) if (!with_[i]!.includes(j)) { const [x, z] = by(discs(m), discs(men[j]!)); move(i, -x * 0.35, -z * 0.35); move(j, x * 0.35, z * 0.35) }
+      for (const g of keep) { const [x, z] = by([[g.x, g.z, ROOM.goalie]], discs(m)); move(i, x * 0.7, z * 0.7) }
+      if (with_[i]!.length < 2) m.yaw = Math.atan2(c.x - m.x, c.z - m.z)
+    })
+  }
+}
+
 interface Ring { men: Array<{ id: string; path: Path }>; body: Act['body']; holds: Array<[string, string]> }
 /**
  * Men in an arc behind `c`, looking at him, and what each does about it. From second `t` on (the Cup is up) no two do the same: pairs
  * fall into each other's arms, one goes down on his knees, one points at the roof, two watch with an arm round each other, the rest cheer or clap.
  */
-function ringOf(ids: string[], c: { x: number; z: number }, r: number, seed: number, t: number, wild: boolean): Ring {
+function ringOf(ids: string[], c: { x: number; z: number }, r: number, seed: number, t: number, wild: boolean, keep: ReadonlyArray<{ x: number; z: number }> = []): Ring {
   const n = ids.length, spots = ids.map((id, i) => {
     const a = -1.25 + (2.5 * (i + 0.45 * (own(id, seed + 1) - 0.5))) / Math.max(1, n - 1), rr = r + (i % 2) * 2.4 + own(id, seed) * 1.5, x = c.x + Math.sin(a) * rr, z = c.z + Math.cos(a) * rr
     return { id, x, z, yaw: Math.atan2(c.x - x, c.z - z) }
   })
+  apart(spots, c, keep)
   const hugs = wild ? (n >= 9 ? [[1, 2], [n - 3, n - 2]] : n >= 6 ? [[n - 3, n - 2]] : []) : [], down = wild && n >= 8 ? 3 : -1, points = wild ? (n >= 8 ? n - 1 : 0) : -1, arms = n >= 9 ? [4, 5] : []
   const pal = new Map<string, string>(), step = new Map<string, Path>(), hugAt = new Map<string, number>()
+  // (those who will be in each other's arms, the two with an arm round each other and the man on his knees take their places; then the rest make room for them)
+  const pair = ([i, j]: readonly number[], half: number, look: boolean): void => { const A = spots[i!]!, B = spots[j!]!, mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, yaw = Math.atan2(c.x - mx, c.z - mz), cx = Math.cos(yaw), cz = -Math.sin(yaw), l = (B.x - A.x) * cx + (B.z - A.z) * cz > 0 ? 1 : -1; [A, B].forEach((m, k) => { const q = (k ? l : -l) * half; m.x = mx + cx * q; m.z = mz + cz * q; m.yaw = look ? yaw : Math.atan2(c.x - m.x, c.z - m.z) }) }
+  for (const h of hugs) pair(h, 1.75, false)
+  if (arms.length) pair(arms, 1.18, true)
+  if (down >= 0) { const m = spots[down]!, k = 0.72; m.x = c.x + (m.x - c.x) * k; m.z = c.z + (m.z - c.z) * k }
+  apart(spots, c, keep, [...hugs, ...(arms.length ? [arms] : [])])
   hugs.forEach(([i, j], h) => {
     const A = spots[i!]!, B = spots[j!]!, mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz) || 1, t0 = t + 0.25 + 0.7 * h + 0.3 * own(A.id, seed + 2)
     for (const [m, s, him] of [[A, -1, B], [B, 1, A]] as const) {
       // (a step toward each other, each a little to his own left)
-      const yaw = Math.atan2((-s * dx) / d, (-s * dz) / d), sx = mx + (s * 1.45 * dx) / d, sz = mz + (s * 1.45 * dz) / d, ex = mx + (s * HUG.near * dx) / d / 2 + (Math.cos(yaw) * HUG.off) / 2, ez = mz + (s * HUG.near * dz) / d / 2 - (Math.sin(yaw) * HUG.off) / 2, turn = Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw))
+      const yaw = Math.atan2((-s * dx) / d, (-s * dz) / d), sx = m.x, sz = m.z, ex = mx + (s * HUG.near * dx) / d / 2 + (Math.cos(yaw) * HUG.off) / 2, ez = mz + (s * HUG.near * dz) / d / 2 - (Math.sin(yaw) * HUG.off) / 2, turn = Math.atan2(Math.sin(yaw - m.yaw), Math.cos(yaw - m.yaw))
       pal.set(m.id, him.id)
       step.set(m.id, (q) => { const k = ease(t0, t0 + 0.8, q); return { x: sx + (ex - sx) * k, z: sz + (ez - sz) * k, yaw: m.yaw + turn * ease(t0 - 0.15, t0 + 0.55, q) } })
     }
     hugAt.set(A.id, t0); hugAt.set(B.id, t0)
   })
-  if (arms.length) { const [A, B] = arms.map((i) => spots[i]!) as [typeof spots[number], typeof spots[number]], mx = (A.x + B.x) / 2, mz = (A.z + B.z) / 2, yaw = Math.atan2(c.x - mx, c.z - mz), cx = Math.cos(yaw), cz = -Math.sin(yaw); [A, B].forEach((m, k) => { const q = (k ? 1 : -1) * ((B.x - A.x) * cx + (B.z - A.z) * cz > 0 ? 1 : -1) * 1.18; m.x = mx + cx * q; m.z = mz + cz * q; m.yaw = yaw }) }
-  if (down >= 0) { const m = spots[down]!, k = 0.72; m.x = c.x + (m.x - c.x) * k; m.z = c.z + (m.z - c.z) * k }
   const body: Act['body'] = (id, s, me, at) => {
     const i = ids.indexOf(id), late = own(id, 33) * 0.7
     const first = own(id, 22) < 0.62 ? clapping(id, s, 0) : own(id, 22) < 0.8 ? cheering(id, s * 0.8, own(id, 23) < 0.5 ? 'L' : 'R') : easy(id, s, 0)
@@ -163,7 +196,8 @@ function best(o: CupInput): Stretch | null {
 /** The captain takes it off the table and it goes up. */
 function lift(name: string, o: CupInput, secs: number, shots: Stretch['shots'], others: Stretch['home'] = [], otherBody?: Act['body']): Stretch {
   const side = o.winner, ids = o[side].ids, cap = captainOf(o), him = { x: TABLE.x, z: TABLE.z + 1.75 }
-  const path = comes({ x: -6, z: him.z + 1.2 }, him, -0.8, 1.2, Math.PI, 0.35), ring = ringOf(ids.filter((id) => id !== cap).slice(0, 10), him, 8.6, 31, 3.1, true), mates = ring.men
+  const keeper = { x: 9.6, z: TABLE.z + 6.2 }
+  const path = comes({ x: -6, z: him.z + 1.2 }, him, -0.8, 1.2, Math.PI, 0.35), ring = ringOf(ids.filter((id) => id !== cap).slice(0, 10), him, 8.6, 31, 3.1, true, [keeper]), mates = ring.men
   const up = (s: number): number => ease(2.35, 3.7, s), prop = (q: Spot, s: number): PropAt => mixProp(onTable(), heldBy(q, up(s), s), ease(1.75, 2.45, s))
   const body: Act['body'] = (id, s, now, at) => {
     if (id === cap) {
@@ -177,7 +211,7 @@ function lift(name: string, o: CupInput, secs: number, shots: Stretch['shots'], 
   const mine = [{ id: cap, path }, ...mates]
   return {
     name, secs, home: side === 'home' ? mine : others, away: side === 'home' ? others : mine, shots,
-    act: { body, holds: ring.holds, head: heads(o, true), goalie: { [side]: (s: number) => ({ at: { x: 9.6, z: TABLE.z + 6.2, yaw: Math.PI + 0.75 }, shape: joyful(s, ease(3, 3.8, s)) }) }, props: (s, at) => { const q = at(cap); return { table: { ...TABLE, yaw: 0 }, cup: q ? prop(q, s) : onTable() } } },
+    act: { body, holds: ring.holds, head: heads(o, true), goalie: { [side]: (s: number) => ({ at: { ...keeper, yaw: Math.PI + 0.75 }, shape: joyful(s, ease(3, 3.8, s)) }) }, props: (s, at) => { const q = at(cap); return { table: { ...TABLE, yaw: 0 }, cup: q ? prop(q, s) : onTable() } } },
   }
 }
 
@@ -230,7 +264,7 @@ function picture(o: CupInput): Stretch {
   const side = o.winner, ids = o[side].ids, cap = captainOf(o), rest = ids.filter((id) => id !== cap)
   const front = [rest[1], rest[3], cap, rest[2], rest[4]].filter((x): x is string => !!x), back = [rest[0], ...rest.slice(5, 12)].filter((x): x is string => !!x), zf = 2, zb = 5
   const row = (l: string[], gap: number, z: number, bend: number): Array<{ id: string; path: Path; x: number }> => l.map((id, i) => { const x = (i - (l.length - 1) / 2) * gap; return { id, x, path: stand(x, z - bend * x * x, Math.PI + x * 0.028) } })
-  const F = row(front, 3.05, zf, 0.012), B = row(back, 2.32, zb, 0.012), c: PropAt = { p: [0, 0.02, zf - 1.25], yaw: Math.PI, tilt: 0 }
+  const F = row(front, 3.35, zf, 0.012), B = row(back, 2.42, zb, 0.012), c: PropAt = { p: [0, 0.02, zf - 1.25], yaw: Math.PI, tilt: 0 }
   c.p[0] = F.find((q) => q.id === cap)!.x
   // the last of the back row is late; the man he will stand beside calls him in
   const late = B.length > 3 ? B[0]! : null
@@ -250,15 +284,16 @@ function picture(o: CupInput): Stretch {
       return i === 1 && late ? { ...called, L: set.L, R: set.R } : set
     }
     const k = kneeling(id, s), n = F.findIndex((q) => q.id === id), sway: Body = { ...k, hip: [k.hip[0] + 0.05 * shift, k.hip[1], k.hip[2], k.hip[3]], trunk: [k.trunk[0] + 0.06 * shift, k.trunk[1], k.trunk[2] - 0.04 * shift], look: [k.look[0] + talk, k.look[1] - 0.12 * loose] }
-    if (id !== cap) { const up = cheering(id, s), one = n % 2 ? { L: up.L } : { R: up.R }, low = (a: Arm): Arm => ({ ...a, at: [a.at[0], a.at[1] - 1.05, a.at[2]] }); return mixBody(sway, { ...sway, fists: true, ...(one.L ? { L: low(one.L) } : { R: low(one.R!) }) }, loose) }
+    // (the outer arm: beside him is another man's)
+    if (id !== cap) { const up = cheering(id, s), one = n < F.length / 2 ? { L: up.L } : { R: up.R }, low = (a: Arm): Arm => ({ ...a, at: [a.at[0], a.at[1] - 1.05, a.at[2]] }); return mixBody(sway, { ...sway, fists: true, ...(one.L ? { L: low(one.L) } : { R: low(one.R!) }) }, loose) }
     const arm = (g: 1 | -1): Arm => ({ at: [g * 0.6, 2, 1.2], out: [g, 0, -0.3], world: { p: gripAt(c, g, [0.46, 1.86, 0.05]), k: 1, palm: [g, -0.15, 0], fingers: [0, -0.7, -0.7] } })
     return { ...sway, hip: [0, 1.95, -0.02, 0], trunk: [0, 0.24, 0], look: [k.look[0] + talk * 0.5, -0.02], L: arm(1), R: arm(-1) }
   }
   const mine = [...F, ...B].map(({ id, path }) => ({ id, path })), blink = (s: number): number => FLASH.reduce((m, t) => Math.max(m, s < t ? 0 : Math.exp(-(s - t) / 0.07)), 0)
   return {
     name: 'picture', secs: PICTURE_S, home: side === 'home' ? mine : [], away: side === 'away' ? mine : [],
-    act: { body, head: heads(o, true), goalie: { [side]: (s: number) => ({ at: { x: (B.length / 2) * 2.32 + 1.3, z: zb - 0.6, yaw: Math.PI + 0.22 }, shape: joyful(s * 0.5, 0) }) }, props: (s) => ({ cup: c, flash: { p: [0, 4.5, -12], k: blink(s) } }) },
-    shots: [{ secs: 1, name: 'team', cam: between([0, 6.4, -23, 0.4, 3.5, 3.4, 31], [0, 5.6, -20.4, 0.4, 3.4, 3.4, 30]) }],
+    act: { body, head: heads(o, true), goalie: { [side]: (s: number) => ({ at: { x: (B.length / 2) * 2.42 + 2.1, z: zb - 0.6, yaw: Math.PI + 0.22 }, shape: joyful(s * 0.5, 0) }) }, props: (s) => ({ cup: c, flash: { p: [0, 4.5, -12], k: blink(s) } }) },
+    shots: [{ secs: 1, name: 'team', cam: between([0.6, 6.4, -23.6, 1.1, 3.5, 3.4, 32.5], [0.6, 5.6, -21, 1.1, 3.4, 3.4, 32]) }],
   }
 }
 /** An arm out toward the man who is late, the hand pulling him in. */
