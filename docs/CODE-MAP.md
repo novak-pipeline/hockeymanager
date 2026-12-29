@@ -454,13 +454,16 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## scripts/faces
 
+- `bearded.py` (23) How much beard a portrait shows, whatever the words it was made from say. · beard_seen, grey_seen
 - `cast.py` (299) Casts the fictional men of the built-in face pool (docs/FACES-AND-CRESTS.md): man number n is always the same man. · lands_of, plan_by_country, pick, tone_of, man, by_country +5
-- `fit.py` (319) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +16
+- `fit.py` (334) One face in both (docs/FACES-AND-CRESTS.md): bends the skater's own head to an invented man's portrait and lays his colouring on it. · Head, raster, marks, similar, bend, field +17
 - `landmarks.py` (53) Measures a generated face: MediaPipe's 468 points on each picture, on the processor (a tenth of a second each). · points, main
 - `make-pool.py` (519) Makes the built-in face pool with the local Qwen models (docs/FACES-AND-CRESTS.md). · write_json, read_json, quiet, others_gpu, other_comfy, free_ram_gb +21
+- `measure.py` (57) Head against portrait, so nobody has to judge two thousand men by eye (docs/FACES-AND-CRESTS.md). · ratios, main
 - `pack.py` (202) Contact sheets and the finished face pack, for scripts/faces/make-pool.py. · faults, look, check, write_head, levels, export +1
 - `read_gnm.py` (44) Reads our own invented portraits with Google GNM's small reader: 729 points of its head and how sure each is (processor, about 0.3 s each). · main
-- `shape.py` (215) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +6
+- `shape.py` (225) One man's 3D head from his own portraits (docs/FACES-AND-CRESTS.md): Google GNM's shape differences, carried onto the skater's head. · Gnm, turn, solve, nearest, shared, Laid +8
+- `throat.py` (59) The line under his chin, head against side view, which the fit does not use: how far back the throat lies at set depths under the chin's underside,… · picture, reading, curve, measure, profile, main
 - `tone.py` (47) Reads the skin tone (domain/skinTone.ts, 0 to 7) off a portrait. · lightness, skin_lightness, tone_of, tone_for
 
 ## scripts/mocap

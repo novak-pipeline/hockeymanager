@@ -19,7 +19,7 @@ import numpy as np  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cast  # noqa: E402
-from fit import SWATCH, Head, beard, bend, WORDS, bare_top, colour, cut, ease, even, hair_colour, hairline, iris, sides, smooth_line, lin, marks, norm, side_colour, srgb  # noqa: E402
+from fit import chin_hair, SWATCH, Head, beard, bend, WORDS, bare_top, colour, cut, ease, even, hair_colour, hairline, iris, sides, smooth_line, lin, marks, norm, side_colour, srgb  # noqa: E402
 from bearded import beard_seen, grey_seen  # noqa: E402
 from tone import tone_for  # noqa: E402
 
@@ -116,9 +116,19 @@ class Laid:
 LOW = (13, 17, 61, 291, 200, 199, 152, 377, 148, 400, 176, 378, 149, 379, 150, 365, 136, 397, 172, 288, 58, 361, 132)
 
 
+def smooth(man, img, L):
+    """Dark skin in the studio's shade, without a hair: as dark as a beard, but no beard."""
+    tone = man.get("wanted_tone", 0); return tone >= 5 and chin_hair(img, L) < (.8 if tone >= 7 else .2)
+
+
+def darkness(man, img, L):
+    return 0. if smooth(man, img, L) else beard_seen(img, L)
+
+
 def as_seen(man, age, img, L):
     """The words for his beard, put right where his picture disagrees with them."""
     said, much = man["fuzz"][str(age)], beard_seen(img, L); grown = any(w in said for w in ("beard", "goatee"))
+    if not grown and smooth(man, img, L): return said
     # (on very dark skin the cheeks shine and a bare chin does not: there only a great difference is hair)
     deep = man.get("wanted_tone", 0) >= 6; much += 1.0 if deep else 0
     if not grown and (much < -1.6 or age > 40 and grey_seen(img, L) < (-.7 if deep else -.15)): return "a full thick beard" if much < -1.6 else "a short boxed beard"
@@ -173,7 +183,7 @@ def paint(head, P, man, age, img, L, places):
     look = {"colour": hair_colour(seen, L, k, thin or cut(hair) == "buzz", 18 if thin else 40).round(4).tolist(), "long": long, "back": .8 if thin else .25, "kind": cut(hair), "line": hairline(head, places, img, brow, hair_colour(img, L, 1., thin), cut(hair) == "buzz").round(3).tolist()}
     # the hair over his ears is certain; what lies above his forehead is hair only if he has some there
     known = np.array(WORDS[man["colour"]]); far = lambda q: np.abs(np.log(np.maximum(q, 4e-3)) - np.log(np.maximum(known, 4e-3))) @ [1, 1, 1]; own_side = sides(seen, L, k, brow); fate = man.get("fate", "") if age > 40 else ""; bald = 0.
-    if own_side is not None and any(w_ in fate for w_ in ("bald", "thin", "reced")) and "shaves" not in fate: bald = max(crown, .85 if "bald" in fate else .6) if "reced" not in fate else crown if crown > .5 else .35
+    if own_side is not None and any(w_ in fate for w_ in ("bald", "thin", "reced")) and "shaves" not in fate: bald = crown if crown > .5 else .35
     tops = [np.array(look["colour"]), hair_colour(seen, L, k, False, 60), hair_colour(seen, L, k, False, 100)]
     if age < 40: pick = min(tops + ([own_side] if own_side is not None else []), key=far); grey = lambda q: q @ [.2126, .7152, .0722]; hue = np.sqrt(np.maximum(pick, 4e-3) * known); to = np.sqrt(grey(pick) * grey(known)) if grey(pick) < grey(known) or far(pick) > 3 else grey(pick); look["colour"] = (hue * to / grey(hue)).round(4).tolist()  # (slicked flat, his picture shows hardly more than its shade)
     elif own_side is not None and (bald > .3 or far(tops[0]) > far(own_side) + .4 or tops[0][0] / tops[0][2] > 1.7 * own_side[0] / own_side[2]): look["colour"] = own_side.round(4).tolist()
@@ -196,7 +206,7 @@ def main():
     read = lambda f, kind: json.load(open(f"{pts}/{f}.{kind}.json"))
     for w in who:
         if not any(os.path.exists(f"{pts}/{w}.a{a}.side.gnm.json") for a in (20, 28)): print(w, "has no front and side view: left out"); continue
-        man = cast.PILOT[int(w[6:]) - 1] if w.startswith("pilot-") else cast.man(int(w[4:])); grew = {a: beard_seen(cv2.imread(f"{pics}/{w}.a{a}.front.png"), np.array(read(f"{w}.a{a}.front", "points")["points"], float)) for a in (20, 28)}; born = bone_age(man, grew); bare_no = grew[20] < -.9; front = read(f"{w}.a{born}.front", "gnm"); has = os.path.exists(f"{pts}/{w}.a{born}.side.gnm.json"); side = read(f"{w}.a{born if has else 48 - born}.side", "gnm")
+        man = cast.PILOT[int(w[6:]) - 1] if w.startswith("pilot-") else cast.man(int(w[4:])); grew = {a: darkness(man, cv2.imread(f"{pics}/{w}.a{a}.front.png"), np.array(read(f"{w}.a{a}.front", "points")["points"], float)) for a in (20, 28)}; born = bone_age(man, grew); bare_no = grew[20] < -.9; front = read(f"{w}.a{born}.front", "gnm"); has = os.path.exists(f"{pts}/{w}.a{born}.side.gnm.json"); side = read(f"{w}.a{born if has else 48 - born}.side", "gnm")
         if not has and born == 20: print(w, "waits for his side view at 20", flush=True); continue
         if not has and bare_no: side["leave"] = gnm.T[np.array(side["index"]), 1] < .25  # (a beard in the side view may not set his chin)
         own, posed, err = min((solve(gnm, [front, side], [0, -1.4 * s]) for s in (1, -1)), key=lambda r: sum(r[2])); P0 = jaw(head, laid, laid.shape(own), np.array(read(f"{w}.a{born}.front", "points")["points"], float), front["size"])
