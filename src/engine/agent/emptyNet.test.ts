@@ -14,15 +14,23 @@ import { EN_LAST, EN_PLAY } from './brain'
 const data = generateLeague({ seed: 99 })
 const ids = data.league.teams
 const res = (id: PlayerId): Player => data.players.get(id)!
-/** Games that end with a goalie on the bench (found with the realism harness, same pairing and seeds). */
-const GAMES = [3438, 3132, 3315, 3341, 3408, 3429, 3137, 3325]
+/**
+ * The rule for which games are judged, written down before any was looked at (29 December 2026; the eight picked by hand before were games of an
+ * older engine): the first `NET_GAMES` from game 4600 on, in order, in which a team leads with the other net empty. No game is left out for how it went.
+ */
+const NET_GAMES = 24
+const found: number[] = []
+const netGames = (): number[] => {
+  for (let g = 4600; found.length < NET_GAMES; g++) if (emptyNet(play(g)).length > 0) found.push(g)
+  return found
+}
 const play = (g: number) => {
   const team = (i: number) => data.teams.get(ids[i % ids.length]!)!
   return agentSimGame(team(g), team(g + 1 + (Math.floor(g / ids.length) % (ids.length - 1))), res, { seed: 810_000 + g }).stream
 }
-const spells = (): EmptySpell[] => GAMES.flatMap((g) => emptyNet(play(g)))
-/** The first eight games of 4000-4599 where the leaders carry it past centre at the empty net for 2.5 s or more with a man back, rule on or off. */
-const BACK = [4011, 4018, 4019, 4029, 4061, 4062, 4078, 4089]
+const spells = (): EmptySpell[] => netGames().flatMap((g) => emptyNet(play(g)))
+/** Every game from 4000 to 4049, none picked: the leaders carrying it past centre at the empty net with a man back (before, eight picked by a rule: too few, one long spell decided it). */
+const BACK = Array.from({ length: 50 }, (_, i) => 4000 + i)
 /** The share of that time with one of theirs in the lane to the net. */
 const inLane = (): number => {
   const all = BACK.map((g) => emptyTries(play(g)))

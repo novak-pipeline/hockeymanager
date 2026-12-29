@@ -89,7 +89,7 @@ somebody holds the middle), `HOUSE` tighter, `FAR_POST`, `ZONE_PLAY.farK` 0.22. 
 | open chances a game | 136 | 129 * | down |
 | slot shots a team | 18.9 | **20.7 *** | toward 12.3 |
 | shots on goal a team | 30.7 | **34.3 *** | 31.5 at most |
-| goals a team | 3.04 | 3.23 | 2.96 (our own level of 26 December) |
+| goals a team | 3.04 | 3.23 | 2.96 (our own level of 26 December: see "The yardstick, corrected") |
 | save % | 91.0 | 91.1 | hold |
 | back door, share of half-wall passes | 1.7% | 2.7% * | up |
 
@@ -362,6 +362,9 @@ later notes and orders took it for the target. The rows above that said so are c
 - The sample is every sixth game by number from the first week to the last. Twelve did not load, in three runs of four (numbers 319-337, 655-673,
   991-1009). By thirds of the season it has 3.19, 2.81 and 3.25 goals: noise. It keeps no club names, so a lean to some clubs cannot be ruled out; the season
   totals have none and agree with it. Goals, shots and saves are held to the season; the map of where shots come from can only be the sample.
+- **Decided (coordinator, 29 December): the 2024-25 season totals are the target: goals 3.01, shots on goal 28.3, goalie saves .900, empty net 0.20. The 204
+  games serve only for where shots come from, counter-attacks and shape. Every other note points here.** `targets.json` moves its goals and shots to
+  them in the commit of the final set, the bounds as wide as before; penalties stay 3.72.
 - Count the same way: overtime in, the shootout winner out, the empty net apart from the goalie's saves. PP% near 21, penalties 3.70, offsides 4.35 a game
   are from `targets.json` and `matchTargets.json`. The slot is 12.7 in the sample; the older 12.3 was another count.
 - `judgeSpecialTeams` counted the dead time after every power-play goal as one more power play. Counted right (checked against the penalties called,
@@ -380,3 +383,14 @@ later notes and orders took it for the target. The rows above that said so are c
 killer on each man in front), `HIT_CALLS` (boarding, charging and elbowing 1.28 a team to 0.33, NHL about 0.1; roughing, slashing and high sticks up
 to the NHL's), `EN_LONG` (long tries at the empty net: own end in 30%, centre 33%, NHL 32 and 27%), and in `HIGH_BLOCK` the men who skate onto the
 line while he loads it, tips and blocks within 3 ft. Each has its reason in the comment above it.
+
+### 29 December, night: counters, passes back, men swapped
+
+- Counters: a quick one that got into the zone was mostly turned back or dumped. `RUSH_SHOT` lets the carrier shoot in stride: 0.43 to about 0.8 a team (NHL 1.16).
+- Shots 32.7 to 29.6 (NHL 28.3). A third of the surplus was one-timers from 30 to 50 ft on the power play: `VAL.otMaxFt` 40, `SLOT_LOOK.ppFt` 30. Man up now 4.55 (NHL 4.5).
+- The box coverage changed its men back and forth: it asked who had whom from the zone's choice of this tick, not from a moment ago (`BOX_MATCH.held`, `edgeKeep`). Changes of job a man-minute, 12 games: 29.2 to 28.3, 27.5 with every rule off.
+- Passes back: a man above the slot with room does not give it back (`HIGH_KEEP`). The turn cost stays at 0.35: at 0.5 the share of passes back is over its bound.
+- Rebounds: 1.6 to 2.06 a team (NHL 2.54), the rebound drops nearer and the tie-ups are fewer (`SECOND_SHOTS` in the set).
+- `VAL.shoot` lower, more men for high blocks: no effect on shots, dropped.
+- The man on the carrier, within 10 ft of a moving one: behind him 69% of the time with the rules off, 62% on; the carrier's body between him and the puck 53 and 47%; gap opening faster than 3 ft/s 17 and 16%, two thirds of it because he is
+  slower and chases from behind. `STAY_ON.sideFt` 3, `aheadFt` 2, `ft` 10 (off) brings him up beside: 43% and 25% on the good side (17% off). First step after the final set.
