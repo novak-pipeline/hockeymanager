@@ -2,7 +2,7 @@
 
   python scripts/release/store/trailer-sound.py <cut.json> <song file> <folder with the game's sounds> <out.wav>
 
-cut.json holds "sounds": [{"shot": name, "at": s into that shot, "file": name without its ending, "db": gain, "for": s (default: all of it), "in": s, "out": s}], and "lufs".
+cut.json holds "sounds": [{"shot": name, "at": s into that shot, "file": name without its ending, "db": gain, "for": s (default: all of it), "in": s, "out": s}], and "lufs". "song_from": the second of the song the trailer starts on.
 A sound may run past its shot: a roar falls away under the next one. The .wav carries no tags, so the song's own stay with the song."""
 import glob
 import json
@@ -39,7 +39,7 @@ def write(y, path, af):
 
 ends = [cut["length"] if s["to"] is None else cut["beats"][s["to"]] for s in cut["shots"]]
 start = dict(zip((s["name"] for s in cut["shots"]), [0] + ends[:-1]))
-music, under = fit(load(song)), np.zeros((N, 2), np.float32)
+music, under = fit(load(song)[round(cut.get("song_from", 0) * SR):]), np.zeros((N, 2), np.float32)
 for s in cut["sounds"]:
     path = next(iter(sorted(glob.glob(os.path.join(folder, s["file"] + ".*")))), None)
     assert path, f"no sound {s['file']}"
