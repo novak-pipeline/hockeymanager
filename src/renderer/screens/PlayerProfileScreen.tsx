@@ -1718,7 +1718,7 @@ function TabInformation({ d }: { d: PlayerProfileView }): JSX.Element {
       <Panel title="Draft">
         <InfoRow
           label="Status"
-          value={h.nhlDrafted ? 'Drafted' : h.nhlDraftEligible ? 'Draft eligible' : 'Not eligible'}
+          value={h.nhlDrafted ? 'Drafted' : h.nhlDraftEligible ? 'Draft eligible' : d.draftLine ?? 'Not eligible'}
         />
         {h.draftYear !== undefined && <InfoRow label="Year" value={h.draftYear} />}
         {h.draftRound !== undefined && <InfoRow label="Round" value={`Round ${h.draftRound}`} />}

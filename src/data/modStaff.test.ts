@@ -239,3 +239,93 @@ describe('Career.getTeamStaff — prefers staffByTeam', () => {
     expect(ts.physios.length).toBeGreaterThanOrEqual(1)
   })
 })
+
+/* ─────────────── Staff and rights outside the big league ─────────────── */
+
+describe('staff of farms and other leagues', () => {
+  const FARM: ModStaff[] = [
+    { name: 'Farm Coach', role: 'headCoach', rating: 60, attributes: { motivating: 12 } },
+    { name: 'Farm Assistant', role: 'assistantCoach', rating: 50 },
+  ]
+  const JUNIOR: ModStaff[] = [
+    { name: 'Junior Coach', role: 'headCoach', rating: 55 },
+    { name: 'Junior Chairman', role: 'owner', rating: 50 },
+    { name: 'Junior Scout', role: 'scout', rating: 48 },
+  ]
+  function mod(withSmall: boolean): ModDatabase {
+    const db = makeMod([makeTeam(0, FULL_STAFF), makeTeam(1), makeTeam(2), makeTeam(3)])
+    db.conferences[0]!.divisions[0]!.teams[0]!.affiliate = {
+      city: 'Farmtown', nickname: 'Hands', abbreviation: 'FRM',
+      primary: '#1A2B3C', secondary: '#4D5E6F', players: makeRoster(5000), ...(withSmall ? { staff: FARM } : {}),
+    }
+    db.competitions = [{
+      id: 'jun', name: 'Junior League', abbrev: 'JUN', nation: 'Canada', level: 1, reputation: 10, upperAgeLimit: 20,
+      teams: [makeTeam(60, withSmall ? JUNIOR : undefined), makeTeam(61)],
+    }]
+    return db
+  }
+  const load = (withSmall: boolean) => loadModDatabase(validateModDatabase(mod(withSmall)), { seed: 9 })
+  const byExt = (data: ReturnType<typeof load>, ext: string): string => [...data.teams.values()].find((t) => t.externalId === ext)!.id as string
+
+  it('go to their own club, and a stand-in for an empty chair at the top is marked so no page shows him', () => {
+    const data = load(true)
+    const farm = data.staffByTeam!.get([...data.teams.values()].find((t) => t.tier === 'ahl' && t.name.includes('Farmtown'))!.id)!
+    expect(farm.headCoach.name).toBe('Farm Coach')
+    expect(farm.headCoach.attributes).toBeUndefined()
+    expect(farm.assistantCoaches.map((s) => s.name)).toEqual(['Farm Assistant'])
+    expect([...farm.scouts, ...farm.physios]).toHaveLength(0)
+    expect([farm.headCoach.unlisted, farm.assistantGM.unlisted, farm.owner.unlisted]).toEqual([undefined, true, true])
+    const junior = data.staffByTeam!.get(byExt(data, 'ext-team-60') as never)!
+    expect(junior.owner.name).toBe('Junior Chairman')
+    expect(junior.scouts.map((s) => s.name)).toEqual(['Junior Scout'])
+  })
+
+  it('leave every other roll of the world alone', () => {
+    const a = load(true), b = load(false)
+    expect([...a.players.values()]).toEqual([...b.players.values()])
+    expect(a.staffByTeam!.get(a.league.teams[0]!)).toEqual(b.staffByTeam!.get(b.league.teams[0]!))
+  })
+
+  it('show on the club page and come back out of a save, outside the staff market', () => {
+    const data = load(true)
+    const id = byExt(data, 'ext-team-60')
+    const career = new Career(data, 9, data.league.teams[0]!)
+    expect(career.getTeamStaff(id).headCoach.name).toBe('Junior Coach')
+    expect(career.getTeamStaffView(id).assistantGM.unlisted).toBe(true)
+    expect(career.getTeamStaffView(id).owner.unlisted).toBeUndefined()
+    const snap = JSON.parse(JSON.stringify(career.exportSnapshot('t', '2026-12-29T00:00:00.000Z')))
+    expect(snap.clubStaff).toHaveLength(2)
+    expect(snap.teamStaff.some(([k]: [string]) => k === id)).toBe(false)
+    expect(Career.fromSnapshot(snap).getTeamStaff(id).headCoach.name).toBe('Junior Coach')
+    const world = career.getLeagueTeams().world!
+    expect(world.map((t) => t.league)).toEqual(['JUN', 'JUN'])
+    expect(world.find((t) => t.teamId === id)!.name).toContain('City60')
+  })
+
+  it('a bad entry is refused with its place', () => {
+    const db = mod(true)
+    db.competitions![0]!.teams[0]!.staff = [{ name: 'X', role: 'mascot' as never, rating: 50 }]
+    expect(() => validateModDatabase(db)).toThrow(/staff\[0\]/)
+  })
+})
+
+describe('who holds an unsigned man', () => {
+  it('his draft club, unless the mod names another club or nobody', () => {
+    const db = makeMod([makeTeam(0), makeTeam(1), makeTeam(2), makeTeam(3)])
+    const team = makeTeam(60)
+    const drafted = { nhlDrafted: true, draftYear: 2024, draftClub: 'City1 Nickname1' }
+    Object.assign(team.players[0]!, drafted)
+    Object.assign(team.players[1]!, drafted, { rightsClub: 'City2 Nickname2' })
+    Object.assign(team.players[2]!, drafted, { rightsClub: '' })
+    db.competitions = [{ id: 'eu', name: 'Euro League', abbrev: 'EUR', nation: 'Sweden', level: 1, reputation: 10, teams: [team, makeTeam(61)] }]
+    const data = loadModDatabase(validateModDatabase(db), { seed: 9 })
+    const roster = [...data.teams.values()].find((t) => t.externalId === 'ext-team-60')!.roster
+    const holder = (name: string): string | undefined => {
+      const p = roster.map((id) => data.players.get(id)!).find((x) => x.name === name)!
+      return p.rightsTeamId ? data.teams.get(p.rightsTeamId)!.name : undefined
+    }
+    expect(holder(team.players[0]!.name)).toBe('City1 Nickname1')
+    expect(holder(team.players[1]!.name)).toBe('City2 Nickname2')
+    expect(holder(team.players[2]!.name)).toBeUndefined()
+  })
+})

@@ -5,7 +5,7 @@
  * Layout:
  *   [◄]  [▼ affiliate]  [►]   ABBR  Team Name   [dropdown]   [Back to my club]
  *
- * ◄ / ► cycle through NHL teams in standings order.
+ * ◄ / ► cycle through NHL teams in standings order (or the league of the world club on show).
  * ▼     jumps to the viewed team's AHL affiliate (or back to NHL parent).
  * Dropdown lists all NHL teams + AHL affiliates for direct jump.
  * "Back to my club" is shown when viewing any team other than the user's own.
@@ -16,6 +16,7 @@ import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from './NavContext'
 import type { ScreenId } from './NavContext'
 import { CrestView } from './Crest'
+import { t as tr } from '../i18n'
 
 interface TeamHeaderProps {
   /** The team currently being viewed (may be own team). */
@@ -48,13 +49,21 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
     [allTeams, viewedTeamId]
   )
 
+  // A club of the wider world: junior, college, Europe.
+  const worldTeam = useMemo(() => leagueTeams?.world?.find((t) => t.teamId === viewedTeamId), [leagueTeams, viewedTeamId])
+  const shown = viewedTeam ?? worldTeam
+
   // Affiliate jump target
   const affiliateId = viewedTeam?.affiliateId ?? null
 
-  // Cycle index within NHL list
-  const nhlIndex = useMemo(
-    () => nhlList.findIndex((t) => t.teamId === viewedTeamId),
-    [nhlList, viewedTeamId]
+  // The clubs the arrows go through: the big league, or the league of the world club on show.
+  const ring = useMemo<Array<{ teamId: string }>>(
+    () => (worldTeam ? (leagueTeams?.world ?? []).filter((t) => t.league === worldTeam.league) : nhlList),
+    [leagueTeams, nhlList, worldTeam]
+  )
+  const ringIndex = useMemo(
+    () => ring.findIndex((t) => t.teamId === viewedTeamId),
+    [ring, viewedTeamId]
   )
 
   function goTo(teamId: string): void {
@@ -73,8 +82,8 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
       if (viewedTeam.affiliateId) goTo(viewedTeam.affiliateId)
       return
     }
-    const prevIdx = (nhlIndex - 1 + nhlList.length) % nhlList.length
-    const prev = nhlList[prevIdx]
+    const prevIdx = (ringIndex - 1 + ring.length) % ring.length
+    const prev = ring[prevIdx]
     if (prev) goTo(prev.teamId)
   }
 
@@ -84,8 +93,8 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
       if (viewedTeam.affiliateId) goTo(viewedTeam.affiliateId)
       return
     }
-    const nextIdx = (nhlIndex + 1) % nhlList.length
-    const next = nhlList[nextIdx]
+    const nextIdx = (ringIndex + 1) % ring.length
+    const next = ring[nextIdx]
     if (next) goTo(next.teamId)
   }
 
@@ -144,7 +153,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
             className="teamnav-btn"
             title="Previous team"
             onClick={goPrev}
-            disabled={nhlIndex <= 0 && !isAhl}
+            disabled={ringIndex <= 0 && !isAhl}
             style={navBtnStyle}
           >
             ‹
@@ -162,7 +171,7 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
             className="teamnav-btn"
             title="Next team"
             onClick={goNext}
-            disabled={!isAhl && nhlIndex >= nhlList.length - 1}
+            disabled={!isAhl && ringIndex >= ring.length - 1}
             style={navBtnStyle}
           >
             ›
@@ -173,8 +182,8 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
       {/* Crest + name */}
       <CrestView
         teamId={viewedTeamId}
-        abbr={viewedTeam?.abbreviation ?? '??'}
-        {...(viewedTeam?.colors ? { colors: viewedTeam.colors } : {})}
+        abbr={shown?.abbreviation ?? ''}
+        {...(shown?.colors ? { colors: shown.colors } : {})}
         style={{
           width: 28,
           height: 28,
@@ -189,8 +198,9 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
       />
 
       <span className="team-header-name">
-        {viewedTeam?.name ?? viewedTeamId}
+        {shown?.name ?? ''}
       </span>
+      {worldTeam && <span className="chip" style={{ fontSize: 10 }}>{worldTeam.league}</span>}
 
       {isAhl && (
         <span className="chip chip-warn" style={{ fontSize: 10 }}>Farm</span>
@@ -198,6 +208,17 @@ export function TeamHeader({ viewedTeamId, userTeamId, currentTab }: TeamHeaderP
 
       {/* Spacer */}
       <div style={{ flex: 1 }} />
+
+      {/* Another club's own people */}
+      {!isOwnTeam && (
+        <button
+          className="btn btn-ghost btn-sm"
+          data-testid="other-club-staff"
+          onClick={() => nav.navigate(currentTab === 'personnel' ? 'squad' : 'personnel', { teamId: viewedTeamId })}
+        >
+          {currentTab === 'personnel' ? tr('nav.roster') : tr('nav.staff')}
+        </button>
+      )}
 
       {/* Team dropdown */}
       <div style={{ position: 'relative' }}>
