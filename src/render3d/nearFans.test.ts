@@ -43,3 +43,13 @@ describe('near fans', () => {
     expect(FIXED_STAND.z < -60 && FIXED_STAND.y > 28).toBe(true)
   })
 })
+
+describe('the bodies near the camera', () => {
+  it('know their vertex by an attribute: with gl_VertexID the app (not a newer Chrome) reads the next attribute as a whole number, and the fans were black', async () => {
+    const { TABLES, personGeometry } = await import('./people')
+    expect(TABLES).not.toContain('gl_VertexID')
+    const g = personGeometry({ verts: 3, index: new Uint16Array([0, 1, 2]), rest: new Int16Array([0, 0, 0, 6, 1, 0, 0, 3, 0, 1, 0, 0]) } as never, 1)
+    expect([...g.getAttribute('aVertex').array]).toEqual([0, 1, 2])
+    expect([...g.getAttribute('aRegion').array]).toEqual([6, 3, 0])
+  })
+})

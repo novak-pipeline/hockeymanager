@@ -170,24 +170,30 @@ export function lightIndex(p: Person, { scale, nrm }: Pick<PeopleArt, 'scale' | 
 export function personGeometry(p: Person, scale: number, index: Uint16Array = p.index): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry()
   g.setIndex(new THREE.BufferAttribute(index, 1))
-  const rest = new Float32Array(p.verts * 3), reg = new Float32Array(p.verts)
+  const rest = new Float32Array(p.verts * 3), reg = new Float32Array(p.verts), at = new Float32Array(p.verts)
   for (let i = 0; i < p.verts; i++) {
     for (let k = 0; k < 3; k++) rest[i * 3 + k] = p.rest[i * 4 + k]! / scale
     reg[i] = p.rest[i * 4 + 3]!
+    at[i] = i
   }
   g.setAttribute('position', new THREE.BufferAttribute(rest, 3))
   g.setAttribute('aRegion', new THREE.BufferAttribute(reg, 1))
+  g.setAttribute('aVertex', new THREE.BufferAttribute(at, 1))
   return g
 }
 
-/** Reading the tables: vertex `gl_VertexID` of the person in pose `k`. */
+/**
+ * Reading the tables: vertex `aVertex` of the person in pose `k`. Not gl_VertexID: the app's Chromium (Electron 42, Direct3D) then reads the
+ * attribute after it as a whole number. That was aRegion, so all but the sweaters came out as black cloth, in the app only; a newer Chrome is right.
+ */
 export const TABLES = `
 precision highp isampler2D;
+in float aVertex;
 uniform isampler2D tPos;
 uniform sampler2D tNrm;
 uniform ivec2 uPerson; // first texel, vertices
 uniform float uScale;
-ivec2 texel(int k) { int i = uPerson.x + k * uPerson.y + gl_VertexID; return ivec2(i % ${TABLE_W}, i / ${TABLE_W}); }
+ivec2 texel(int k) { int i = uPerson.x + k * uPerson.y + int(aVertex + 0.5); return ivec2(i % ${TABLE_W}, i / ${TABLE_W}); }
 vec3 poseAt(int k) { return vec3(texelFetch(tPos, texel(k), 0).xyz) / uScale; }
 vec4 normalAt(int k) {
   vec4 c = floor(texelFetch(tNrm, texel(k), 0) * 255.0 + 0.5);

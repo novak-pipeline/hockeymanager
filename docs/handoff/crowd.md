@@ -202,3 +202,11 @@ Same moments, before -> after (brightness of 255): skin in the replay 85 -> 92, 
 Crowd on minus off on the graphics card stayed in the noise before and after (quietest tenth, ms: by the glass .00 / -.02, front rows .01 / .01).
 **Still weak:** the change is small at the size replays show; black chair backs and dark sweaters still make the near stand dark from the action camera; hands are coarse; collars and
 sleeves tear on some sweaters. One replay pair differed in lens blur between runs, so it is left out.
+
+## Black fans in the app, right on the test page (2026-12-29)
+
+The bodies near the camera had black skin, hair, hats and trousers; sweaters were right. Only in the app: its Chromium (Electron 42 = Chrome 148, Direct3D) lists `gl_VertexID`
+second among the attributes and reads the float after it as a whole number. That was `aRegion`, so 1 to 9 became huge and everything but region 0 (the sweater) was painted as
+the last branch, near-black cloth. Chrome 159, which the test page runs in, lists it last. The person tables are now read by an attribute of our own, `aVertex`.
+**Never use `gl_VertexID` ahead of another attribute**, and look at crowd changes in the app too: `heads-in-app.mjs <user data> <pack> --games=t3-t0,t1-t2 --crowd=<dir>`
+compares every body's head with the same man's card and fails when they are black or when a shader has an attribute after `gl_VertexID`.

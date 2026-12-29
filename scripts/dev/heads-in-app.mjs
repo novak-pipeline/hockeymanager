@@ -7,6 +7,9 @@
  *     [--uncapped=1: pictures as fast as the PC can, or a cost hides under the screen's own pace]
  *     [--wait=3: seconds on the opening screen; 0 = the puck drops at once, nobody is that quick] [--shots=<dir>: pictures instead of times, first game only]
  *
+ *   --crowd=<dir>: instead of all that, are the fans near the camera (bodies) as bright as on their flat cards? Before the game in the dark, in the corner, from
+ *     the end zone, from the action camera and behind a close-up, in every game of --games; pictures in <dir>; ends with an error if they are black.
+ *
  * The save comes from src/engine/career/facePoolSaves.harness.test.ts; heads may lie sealed (.head) or loose in the pack.
  * SAFETY: HOCKEY_USER_DATA=<userDataDir> (never the real profile), off-screen, muted. Needs a build (electron-vite build).
  */
@@ -18,11 +21,45 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const flag = (k, d) => { const x = process.argv.find((a) => a.startsWith(`--${k}=`)); return x ? x.slice(k.length + 3) : d }
-const [userData, packs] = process.argv.slice(2), games = flag('games', 't3-t0,t1-t2,t4-t5,t6-t7,t3-t0').split(',').map((g) => g.split('-')), secs = +flag('secs', 40), wait = +flag('wait', 3), shots = flag('shots', '')
+const [userData, packs] = process.argv.slice(2), games = flag('games', 't3-t0,t1-t2,t4-t5,t6-t7,t3-t0').split(',').map((g) => g.split('-')), secs = +flag('secs', 40), wait = +flag('wait', 3), shots = flag('shots', ''), crowd = flag('crowd', '')
 if (!userData || !packs) throw new Error('usage: heads-in-app.mjs <userDataDir> <face pack>[,<another>] [--games=t3-t0,...] [--secs=40]')
+/** In the page: the fans' heads that are bodies now, how bright each is, and how bright the same man is on his card. */
+const fans = () => {
+  let R = window.__rink?.arena?.near && document.contains(window.__rink.renderer.domElement) ? window.__rink : null
+  // (the viewer keeps its renderer to itself: found through React)
+  for (const el of R ? [] : document.querySelectorAll('.match-stage, .match-stage *, canvas')) {
+    const key = Object.keys(el).find((x) => x.startsWith('__reactFiber'))
+    for (let f = key && el[key]; f && !R; f = f.return) for (let h = f.memoizedState; h && typeof h === 'object' && 'next' in h; h = h.next) { const c = h.memoizedState?.current; if (c?.arena?.near && c.renderer) { R = c; break } }
+    if (R) break
+  }
+  if (!R) throw new Error('no 3D picture found')
+  window.__rink = R
+  const near = R.arena.near, W = 960, H = 540, c = document.createElement('canvas'), v = R.camera.position.clone(); c.width = W; c.height = H
+  const g = c.getContext('2d', { willReadFrequently: true })
+  const draw = (on) => { near.enabled = on; for (let i = 0; i < 3; i++) R.animLoop(performance.now()); g.drawImage(R.renderer.domElement, 0, 0, W, H); return g.getImageData(0, 0, W, H).data }
+  const a = draw(true), who = []
+  near.people.forEach((q, i) => {
+    if (!near.is[i]) return
+    v.set(q.x, q.y + (q.pose === undefined ? 3.6 : 5.3), q.z)
+    const d = v.distanceTo(R.camera.position); v.project(R.camera)
+    if (v.z < 1 && Math.abs(v.x) < 0.99 && Math.abs(v.y) < 0.98) who.push([(v.x + 1) * W / 2, (1 - v.y) * H / 2, 0.4 * H / (2 * d * Math.tan(R.camera.fov * Math.PI / 360) / R.camera.zoom)])
+  })
+  const b = draw(false), mean = (d, [x, y, r]) => { let s = 0; for (let j = -2; j < 3; j++) for (let k = -2; k < 3; k++) { const i = (Math.min(H - 1, Math.max(0, Math.round(y + j * r * 0.4))) * W + Math.min(W - 1, Math.max(0, Math.round(x + k * r * 0.3)))) * 4; s += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 25 } return s }
+  const mid = (d) => { const s = who.map((w) => mean(d, w)).sort((x, y) => x - y); return s.length ? +s[s.length >> 1].toFixed(1) : 0 }
+  const out = { bodies: who.length, body: mid(a), card: mid(b), dark: +(who.filter((w) => mean(a, w) < 0.5 * mean(b, w)).length / Math.max(1, who.length)).toFixed(2) }
+  draw(true)
+  // the cause of 2026-12-29: Electron 42 reads the attribute listed after gl_VertexID as a whole number
+  const gl = R.renderer.getContext(), after = new Set()
+  for (const { program: p } of R.renderer.info.programs) {
+    const names = Array.from({ length: gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES) }, (_, i) => gl.getActiveAttrib(p, i).name), i = names.indexOf('gl_VertexID')
+    if (i >= 0 && names[i + 1]) after.add(names[i + 1])
+  }
+  out.misread = [...after]
+  return out
+}
 const at = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0 }
 for (const pack of packs.split(',')) {
-  const errors = []
+  const errors = [], black = [], misread = new Set()
   const app = await _electron.launch({
     args: [root, ...(flag('uncapped', '') ? ['--disable-gpu-vsync', '--disable-frame-rate-limit'] : []), '--js-flags=--expose-gc', '--mute-audio', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'],
     cwd: userData, // so the repo's own mods/ folder is not picked up
@@ -60,9 +97,36 @@ for (const pack of packs.split(',')) {
       await win.waitForTimeout(wait * 1000)
       await win.evaluate(() => window.__viewerProbe.dropPuck('full'))
       await win.waitForFunction(() => ['pregame', 'playing'].includes(window.__viewerProbe.state().phase), null, { timeout: 60000 })
+      const look = async (name) => {
+        const f = await win.evaluate(fans), // (in the dark house single heads are noise and phones: there only the middle one counts)
+          bad = f.bodies > 3 && ((f.card > 4 && f.body < 0.5 * f.card) || (f.card > 50 && f.dark > 0.25))
+        console.log(`game ${k + 1} ${name}: ${f.bodies} fans as bodies, heads ${f.body} of 255, on their cards ${f.card}, less than half as bright ${Math.round(f.dark * 100)}%${bad ? '  BLACK' : f.bodies < 4 ? '  (too few to tell)' : ''}`)
+        if (bad) black.push(`${k + 1} ${name}`)
+        for (const a of f.misread) misread.add(a)
+        await win.waitForTimeout(500); await win.screenshot({ path: join(crowd, `${k + 1}-${name}.png`) })
+        return f
+      }
+      if (crowd) {
+        mkdirSync(crowd, { recursive: true })
+        if ((await state()).phase === 'pregame') { for (let n = 0, got = 0; n < 40 && got < 2 && (await state()).phase === 'pregame'; n++) { await win.waitForTimeout(1500); const f = await win.evaluate(fans); if (f.bodies > 9 && f.card > 4) { await look(`dark-${++got}`); await win.waitForTimeout(3000) } } }
+      }
       if ((await state()).phase === 'pregame') await win.evaluate(() => window.__viewerProbe.skipPregame())
       await win.waitForFunction(() => window.__viewerProbe.state().phase === 'playing', null, { timeout: 60000 })
       const play = Date.now(), cpu = () => os.cpus().reduce((s, c) => { const x = Object.values(c.times).reduce((a, b) => a + b, 0); return [s[0] + x - c.times.idle, s[1] + x] }, [0, 0]), c0 = cpu()
+      if (crowd) {
+        const call = (n, ...x) => win.evaluate(([n, x]) => window.__viewerProbe[n](...x), [n, x])
+        await call('jumpTo', 1150); await win.waitForTimeout(4000); await call('pause'); await win.waitForTimeout(500); await look('corner')
+        const ids = await win.evaluate(() => (window.__viewerProbe.peek() ?? []).slice(-1)[0]?.rigs.filter((r) => r.visible && r.id).map((r) => r.id) ?? [])
+        let best = null
+        for (const id of ids) if (await call('closeUp', 'face', id)) { await win.waitForTimeout(500); const f = await win.evaluate(fans); if (!best || f.bodies > best.n) best = { id, n: f.bodies } }
+        if (best) { await call('closeUp', 'face', best.id); await win.waitForTimeout(800); await look('close-up'); await call('closeUp', null) }
+        for (const cam of ['endzone', 'action']) for (const t of [1155, 700, 300, 1600, 2100, 2600]) { // (another moment until some of them are near)
+          await call('jumpTo', t); await win.waitForTimeout(700); await win.evaluate((c) => { window.__rink.setCamera(c) }, cam); await win.waitForTimeout(2500); await call('pause'); await win.waitForTimeout(500)
+          if ((await win.evaluate(fans)).bodies > 7 || t === 2600) { await look(cam); break }
+        }
+        await win.click('button:has-text("Leave game")', { timeout: 5000 }).catch(() => console.log('  (could not leave the game)')); await win.waitForTimeout(3000)
+        continue
+      }
       if (shots) {
         mkdirSync(shots, { recursive: true })
         const probe = (name, ...a) => win.evaluate(([n, x]) => window.__viewerProbe[n]?.(...x), [name, a])
@@ -90,6 +154,7 @@ for (const pack of packs.split(',')) {
     }
   } finally {
     await app.close()
+    if (crowd) { console.log(black.length ? `THE FANS NEAR THE CAMERA ARE BLACK: ${black.join(', ')}` : 'no black fans'); if (misread.size) console.log(`ATTRIBUTES THIS APP MISREADS (they follow gl_VertexID): ${[...misread].join(', ')}`); if (black.length || misread.size) process.exitCode = 1 }
     console.log(errors.length ? `errors ${errors.length}:\n${[...new Set(errors)].slice(0, 6).map((e) => e.slice(0, 400)).join('\n')}` : 'no page errors')
   }
 }
