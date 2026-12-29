@@ -15,6 +15,12 @@ describe('coverPuck', () => {
     expect(r.at(-1)!.turn).toBeLessThan(-0.35)
     expect(l.find((q) => q.w > 0.8)!.t).toBeGreaterThan(0.16)
   })
+  it('holds the turn when the man drops off, and comes out of it over more than a second', () => {
+    const q = run(4, (t) => ({ can: true, foeFt: t < 1 ? 4 : 12, foe: 1.3 }))
+    expect(q.find((x) => x.t > 2)!.w).toBeGreaterThan(0.9)
+    expect(q.find((x) => x.t > 2.6)!.w).toBeGreaterThan(0.4)
+    expect(q.at(-1)!.w).toBeLessThan(0.25)
+  })
   it('leaves a man alone with room about him', () => expect(Math.max(...run(1, () => ({ can: true, foeFt: 9, foe: 1 })).map((q) => q.w))).toBeLessThan(0.01))
   it('does not start and stop as the gap goes in and out', () => {
     const q = run(4, (t) => ({ can: true, foeFt: 5.5 + 1.2 * Math.sin(t * 5), foe: 1.2 })).filter((x) => x.t > 1.5)

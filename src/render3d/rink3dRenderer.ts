@@ -1829,8 +1829,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private presses = new WeakMap<PlayerPose, PressState>()
   /** ...and strides after him instead of gliding along (harness ?chase=0). */
   chasing = true
-  /** The man with the puck puts his back to a man on him (coverPuck.ts); harness ?cover=0. */
-  covering = true
+  /** The man with the puck puts his back to a man on him (coverPuck.ts); harness ?cover=1. */
+  /** Off: his chest went over and back 8.8 times a minute with a man near, 6.4 without it (seed 610), however slowly he turned. */
+  covering = false
   /** A defender on the puck pokes at it now and then, one hand (pressStick.ts JAB); harness ?jab=0. */
   jabbing = true
   private covers = new WeakMap<PlayerPose, CoverState>()
