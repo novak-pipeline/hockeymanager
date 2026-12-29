@@ -595,5 +595,6 @@ Files: `pressStick.ts` (which man, aim, poke timing, his body), `coverPuck.ts` (
   stick home, the shaft stood through his raised thigh.
 - **The carrier turning his back is off** (`Rink3dRenderer.covering`). Chest over and back near a man, seed 610: 6.4 a minute without it, 9.6 following
   the man, 8.8 turning once, 8.8 holding the turn 1.2 s with less crouch. The turn adds to the stride's own swing. It needs a movement of its own in the core.
-- **Passive** (within 10 ft, no stick, body or hard strides), before to now: seeds 610 38.5 to 30.9 %, 622 44.3 to 32.2 %. What is left is mostly men who
+- **Passive** (within 10 ft, no stick, body or hard strides), before to now: seeds 610 38.5 to 30.9 %, 622 44.3 to 32.2 %, but 602 34.0 to 34.0 % (there only
+  no stick or body fell, 47.7 to 43.6 %). What is left is mostly men who
   drop off, are beaten, or have the carrier behind them: that is the engine's (`STAY_ON`).
