@@ -19,7 +19,7 @@ import numpy as np  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cast  # noqa: E402
-from fit import chin_hair, SWATCH, Head, beard, bend, WORDS, bare_top, colour, cut, ease, even, hair_colour, hairline, iris, sides, smooth_line, lin, marks, norm, side_colour, srgb  # noqa: E402
+from fit import chin_hair, old_hair, SWATCH, Head, beard, bend, WORDS, bare_top, colour, cut, ease, even, hair_colour, hairline, iris, sides, smooth_line, lin, marks, norm, side_colour, srgb  # noqa: E402
 from bearded import beard_seen, grey_seen  # noqa: E402
 from tone import tone_for  # noqa: E402
 
@@ -198,6 +198,9 @@ def paint(head, P, man, age, img, L, places):
         y = np.log(np.maximum(rgb @ [.2126, .7152, .0722], 1e-3)); fine = cv2.GaussianBlur(y, (0, 0), .8) - cv2.GaussianBlur(y, (0, 0), 6); rgb = rgb * np.exp(np.clip(fine, -.5, .15) * .9 * cv2.GaussianBlur((alpha > .9) * 1., (0, 0), 6))[..., None]
     side = side_colour(seen, L, np.array(look["colour"]), brow)
     if side is not None and look["long"]: look["side"] = plain(side)
+    if age > 40 and crown < .3 and look["long"] and (two := old_hair(seen, L, 1., brow)):
+        look["colour"] = plain(two[0]); look.pop("side", 0)
+        if two[1] is not None: look["side"] = plain(two[1])
     return P, np.concatenate([srgb(np.clip(rgb[..., ::-1], 0, 1)), alpha[..., None]], 2), more | {"hair": look, "tone": tone, "skin": skin.round(4).tolist(), "iris": iris(img, L).round(4).tolist()}
 
 

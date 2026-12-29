@@ -165,6 +165,18 @@ def sides(img, L, k, skin):
     p = np.concatenate(got); return None if len(p) < 150 else np.clip(np.median(p, 0) * min(k, 1.2), .006, .4)
 
 
+def old_hair(img, L, k, skin):
+    """(on top, over his ears) for a man past 40 who has hair on top: what lies above his forehead and is neither wall nor skin. Grey comes to the sides first, and is no reason to paint all of him grey. None when too little shows."""
+    pic = lin(img[..., ::-1] / 255.); w = np.linalg.norm(L[33, :2] - L[263, :2]); x, y = L[10, :2]; out = wall(img, L) > 0; got = []
+    for c in range(int(x - .22 * w), int(x + .22 * w), 2):  # (down from the upper edge of his head: there it can only be hair)
+        rows = np.flatnonzero(~out[:int(y), c])
+        if len(rows): got.append(pic[rows[0] + int(.01 * w):min(rows[0] + int(.10 * w), int(y - .08 * w)), c])
+    p = np.concatenate(got) if got else np.zeros((0, 3))
+    if len(p) < 200: return None
+    warm = lambda q: q[0] / max(q[2], 1e-3); top = np.clip(np.median(p, 0) * min(k, 1.2), .006, .4); side = sides(img, L, k, skin)
+    return top, side if side is not None and (warm(side) < .8 * warm(top) or side.sum() > 1.5 * top.sum()) else None
+
+
 def bare_top(img, L):
     """0 to 1: how much of his crown shows skin. Hair has a grain that skin has not, grey or fair as it may be (measured on 40 portraits: bare crowns under 2 times his forehead's grain, hair over it). A second look higher up tells a high forehead from a bald head."""
     Y = [.2126, .7152, .0722]; pic = lin(img[..., ::-1] / 255.); w = np.linalg.norm(L[33, :2] - L[263, :2]); x, y = L[10, :2]; g = np.log(pic @ Y + 3e-3); fine = np.abs(g - cv2.GaussianBlur(g, (0, 0), w * .012))
