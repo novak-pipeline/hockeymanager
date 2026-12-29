@@ -266,6 +266,12 @@ export class Driver {
       }
       if (await this.clickFirst('button:has-text("Let the coach name him")')) return 'let the coach name the captain'
     }
+    // The board's offer to the GM must be answered before the draft (his GM Career page opens and a toast says so).
+    if ((await onScreen('offer to you')) && (await this.clickFirst('.shell-main button:text-is("Sign it")'))) {
+      await this.settle(1500)
+      await this.answerModal('first')
+      return 'signed the board\'s offer'
+    }
     // A rival's counter waits on the trade desk: turn it down there, as the toast says.
     if (/counter-offer/i.test(label) && (await this.clickFirst('.shell-main button:text-is("Decline")'))) {
       await this.settle(1500)
