@@ -9,7 +9,7 @@
  * `every`: n = one picture every n frames (the film still plays at normal speed); `w`, `h`: the picture (1920 x 1080).
  * `save`: write the game (stream, names, graphics context) to this file and film nothing; `game`: film a game saved so, whatever
  * the engine now makes of its seed (before-after-film.mjs); a bare file name is looked for in the folder BC_GAMES. `follow`: a player id, a lens 12 ft off him instead of the cameras
- * (`lens`: { side: 2.6, off: 9, up: 5 } = how far round from the way he skates in radians, how many feet off, how high: from behind, the name on his back).
+ * (`lens`: { side: 2.6, off: 9, up: 5 } = how far round from the way he skates in radians, how many feet off, how high: from behind, the name on his back; `fov`: its angle, 33; `far`: from the other side of the rink; `sharp`: no blur on the men, who else smear although the lens goes with him).
  * `drop`: "full" | "extended" | "key" = pick that watch mode and film the pregame show; `demo`: with made-up storylines (a debut).
  * `click`: press the first button with this text, a second after it comes up. `skipAt`: seconds in, press Space. `run`: seconds in, evaluate `js` in the page (jump to the end of a Key Moments game).
  * `say`: print this expression, worked out in the page at the end. `from`: seconds of the film not written. `stills`: seconds to also save as png.
@@ -87,10 +87,11 @@ for (const j of jobs) {
       const to = v > 4 ? Math.atan2(p.vx, p.vz) : f.a
       f.a += Math.atan2(Math.sin(to - f.a), Math.cos(to - f.a)) * (1 - 0.95 ** (30 / fps))
       // (ahead of him and to the broadcast side: his face and his hands)
-      const side = Math.cos(f.a + lens.side) < Math.cos(f.a - lens.side) ? lens.side : -lens.side
+      const side = (Math.cos(f.a + lens.side) < Math.cos(f.a - lens.side)) !== !!lens.far ? lens.side : -lens.side
+      if (lens.sharp) r.motionBlur = 0
       f.s = (f.s ?? side) + (side - (f.s ?? side)) * (1 - 0.96 ** (30 / fps))
       const x = p.worldX.pos + p.vx / fps, z = p.worldZ.pos + p.vz / fps
-      r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * lens.off, py: lens.up, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * lens.off)), lx: x, ly: 3.7, lz: z, fov: 33 })
+      r.setDebugCamera({ px: x + Math.sin(f.a + f.s) * lens.off, py: lens.up, pz: Math.max(-41, Math.min(41, z + Math.cos(f.a + f.s) * lens.off)), lx: x, ly: 3.7, lz: z, fov: lens.fov ?? 33 })
     }, [j.follow, FPS, { side: 0.7, off: 12, up: 5.2, ...j.lens }])
     if (j.click && !j.clicked && await page.getByRole('button', { name: j.click }).count()) {
       j.up = (j.up ?? 0) + every / FPS
