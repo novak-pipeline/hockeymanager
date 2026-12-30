@@ -174,6 +174,15 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
       const r = Math.hypot(m.x - o.x, m.z - o.z)
       if (o === m || r >= HORN.body || r < 1e-3) continue
       const by = Math.min(won ? 0.2 : 0.12, (HORN.body - r) / 2)
+      // (and neither goes on into the other: what is left of their closing speed is braked, half by each)
+      const [nx, nz] = [(m.x - o.x) / r, (m.z - o.z) / r]
+      const closing = won ? -((m.vx - o.vx) * nx + (m.vz - o.vz) * nz) : 0
+      if (closing > 0) {
+        m.vx += (nx * closing) / 2
+        m.vz += (nz * closing) / 2
+        o.vx -= (nx * closing) / 2
+        o.vz -= (nz * closing) / 2
+      }
       const at = clampToRink(m.x + ((m.x - o.x) / r) * by, m.z + ((m.z - o.z) / r) * by, 0.5)
       m.x = at.x
       m.z = at.z
