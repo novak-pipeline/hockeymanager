@@ -110,3 +110,27 @@ export function dekeWait(t: number, lead: number, has: (t: number, near?: boolea
   }
   return null
 }
+
+/** One clock for the hands and the weight shift. The engine marks the final
+ * second as the move. Keep the backhand through contact instead of resetting. */
+export function tryHandle(kind: string | undefined, left: number) {
+  const u = Math.max(0, 1 - left)
+  const w = s01((2.8 - left) / .5) * s01((left + .06) / .15)
+  const phase = (left - (kind ? 1 : 0)) * (kind ? 6.7 : 5.3)
+  const beat = Math.cos(phase)
+  const carry = { x: .55 + 1.75 * beat, z: 3.3 - .38 * beat * beat }
+  const body = {
+    w, turn: .29 * Math.cos(phase - .38), look: .42 * Math.cos(phase - .7),
+    shift: .32 * beat, drop: .32, open: .35, release: 0,
+  }
+  if (!kind || !u) return { w, body, puck: carry }
+  const progress = kind === 'forehandBackhand' ? Math.min(.72, u * .94) : u * .73
+  const sell = dekeBody(kind, progress)
+  const target = dekeTarget(kind, progress, carry)
+  const mix = (a: number, b: number) => a + (b - a) * sell.w
+  return {
+    w, puck: target.puck,
+    body: { ...body, shift: mix(body.shift, sell.shift * 1.6),
+      turn: mix(body.turn, sell.turn * 1.4), look: mix(body.look, sell.look) },
+  }
+}

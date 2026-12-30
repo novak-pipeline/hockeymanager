@@ -1,15 +1,15 @@
-﻿import {chromium} from 'playwright-core'
+import {chromium} from 'playwright-core'
 import {writeFileSync,mkdirSync} from 'node:fs'
 import sharp from 'sharp'
 const dir='K:/codex-lab/shootout3d/'
 const [tag='before',seed='1']=process.argv.slice(2)
 const b=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--mute-audio','--window-position=-4000,-4000','--disable-background-networking']})
 try {
-const p=await b.newPage({viewport:{width:800,height:450}})
+const p=await b.newPage({viewport:{width:1280,height:720}})
 p.setDefaultTimeout(90000)
 p.on('pageerror',e=>console.error(e.message.slice(0,300)))
 await p.route('**/*',r=>/^http:\/\/localhost:5331\//.test(r.request().url())&&!r.request().url().includes('assets/owner')?r.continue():r.abort())
-await p.goto('http://localhost:5331/?shootout'+(tag==='post'?'&checkSkip':'')+'&league=99&homeIdx='+seed+''+(tag==='after'?'&bare':'&hud=0')+'&model=blender&cam='+(tag==='before'||tag==='after'?'broadcast':'director')+'&w=800&h=450')
+await p.goto('http://localhost:5331/?shootout'+(tag==='post'?'&checkSkip':'')+'&league=99&homeIdx='+seed+''+(tag==='after'?'&bare':'&hud=0')+'&model=blender&cam='+(tag==='before'||tag==='after'?'broadcast':'director')+'&w=1280&h=720')
 await p.waitForFunction(()=>window.__r3d,null,{timeout:180000})
 const tries=await p.evaluate(()=>__stream.filter(e=>e.type==='shootoutEnd'))
 console.log(tries.map(e=>[e.result,e.playT]),await p.evaluate(()=>__duration))
@@ -101,8 +101,49 @@ if(tag==='proof'||tag==='benches'||tag==='post'){
   }
  }
 }
-if(tag==='film'){
- const path=dir+'round2-frames/'
+if(tag.startsWith('measure') || tag==='round3'){
+ console.log(await p.evaluate(()=>{
+  const r=__r3d, gl=r.renderer.getContext()
+  const data=new Uint8Array(32*32*4), blank=data.slice()
+  const draw=r.drawFrame.bind(r)
+  r.drawFrame=()=>{}
+  const rows=[]
+  for(const take of r.tries){
+   r.seekFraction(take.start/__duration)
+   let seen=0,total=0,one=0,lance=0,grips=0
+   for(let i=0;i<Math.round((take.end.releasePlayT-take.start)*30);i++){
+    if(i)r.oneFrame=1/30
+    draw(performance.now())
+    for(const g of r.gripProbe())if(g.carrying&&!g.swing){grips++;one+=+!!g.oneHand;lance+=+!!g.lance}
+    if(i%3)continue
+    total++
+    const m=r.puckMesh,v=m.position.clone().project(r.camera)
+    const x=Math.round((1+v.x)*640)-16,y=Math.round((1+v.y)*360)-16
+    if(!m.visible||Math.abs(v.z)>1||x<0||y<0||x>1248||y>688)continue
+    const sample=a=>{
+     r.renderer.render(r.scene,r.camera)
+     gl.readPixels(x,y,32,32,gl.RGBA,gl.UNSIGNED_BYTE,a)
+    }
+    sample(data)
+    m.visible=false
+    sample(blank)
+    m.visible=true
+    for(let j=0;j<1024;j++){
+     if(j%32<30 && [0,1,2].every(k=>blank[(j+k)*4]-data[(j+k)*4]>35)){seen++;break}
+    }
+   }
+   rows.push([take.end.deke,take.end.spot,take.end.goalieRead,seen,total,grips,one,lance])
+  }
+  return rows
+ }))
+}
+if(tag==='round3'){
+ await p.reload()
+ await p.waitForFunction(()=>window.__r3d,null,{timeout:180000})
+ await p.waitForTimeout(900)
+}
+if(tag==='film'||tag==='round3'){
+ const path=dir+(tag==='film'?'round2-frames/':'round3-frames/')
  mkdirSync(path,{recursive:true})
  const start=await p.evaluate(()=>__stream.find(e=>e.type==='shootoutStart').playT)
  await p.evaluate(t=>__r3d.seekFraction(t/__duration),start)
@@ -111,7 +152,7 @@ if(tag==='film'){
   const r=__r3d
   window.renderOne=r.drawFrame.bind(r)
   r.drawFrame=()=>{}
-  return Math.ceil((__duration-start+8)*fps)
+  return Math.ceil((__duration-start+12.5)*fps)
  },[start,fps])
  const cut=Math.round((tries.at(-1).playT+1.5-start)*fps)
  const count=185
@@ -141,6 +182,12 @@ if(tag==='film'){
   },[i,fps])
   writeFileSync(path+String(i).padStart(5,'0')+'.jpg',await p.screenshot({type:'jpeg',quality:88}))
   if(i%120===0)console.log(i,at)
+  if(tag==='round3' && i%15===0 && (i>1800 || i>1320&&i<1390))console.log('actors',i,await p.evaluate(()=>{
+   const r=__r3d,e=r.tries.at(-1).end
+   const keeper=r.allPoses().find(q=>q.playerId===e.goalie)
+   return r.allPoses().filter(q=>q.rig.visible&&q.playerId&&q.mode!=='idle').map(q=>[
+    q.playerId===e.shooter?'lost':'skater',q.layer?.playing,keeper?Math.round(Math.hypot(q.worldX.pos-keeper.worldX.pos,q.worldZ.pos-keeper.worldZ.pos)):null])
+  }))
  }
 }
 } finally {await b.close()}

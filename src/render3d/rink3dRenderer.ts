@@ -216,7 +216,7 @@ import { OfficialSkating } from './officialSkating'
 import { CREW_WAY, lookAhead, type Ahead } from './crewWay'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
-import { DEKE_PUCK, dekeBody, dekeFollow, dekeTarget, dekeWait, lineFree } from './dekeMove'
+import { DEKE_PUCK, tryHandle, dekeBody, dekeFollow, dekeTarget, dekeWait, lineFree } from './dekeMove'
 import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
 import { atOwnLean, downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
@@ -3165,7 +3165,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.puckGlowRing.position.set(px, 0.05, pz)
     this.puckGlowRing.scale.setScalar(haloR)
     // the puck never shrinks below ~2 px radius on screen (real size up close; owner 2026-12-14: 3.5 px read too big at the broadcast camera)
-    const ps = Math.max(1, (2 * w) / PUCK_R)
+    const ps = Math.max(1, ((this.attempt ? 3.1 : 2) * w) / PUCK_R)
     this.puckMesh.scale.set(ps, Math.min(ps, 2), ps)
     const c = this.carrierMarkPose
     this.carrierRing.visible = c !== null && c.rig.visible && !this.pre // (the show has a puck for every man: nobody to point out)
@@ -6079,7 +6079,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
             ids.push(id as PlayerId)
           }
         }
-        let won: Won = { side, ...(scorer ? { scorer } : {}) }
+        let won: Won = { side, ...(scorer ? { scorer } : deciding ? { departing: deciding.shooter } : {}) }
         walk = hornWalk(last, before, 0.25, won)
         const shots: DirectorShot[] = []
         let endS = GOAL_SEQ.bench + 0.6
@@ -8137,6 +8137,17 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         this.puck = puckTrackStep(from, pTargetX, pTargetZ, key, dt, held ? 0.025 : PUCK_HANDOFF_HL)
       }
     }
+    if (this.attempt && carrierPose && blade && absT < this.attempt.end.releasePlayT) {
+      const a = carrierPose.angle
+      // Clear the blade face even when the toe points straight up ice.
+      const heel = carrierPose.rig.bones.stick.matrixWorld.elements
+      const dx = blade.x - heel[12]!, dz = blade.z - heel[14]!
+      const side = carrierPose.rig.rightHanded ? 1 : -1
+      const across = side * .24 / Math.max(.4, Math.hypot(dx, dz))
+      this.puck = { x: blade.x + .39 * Math.sin(a) - across * dz,
+        z: blade.z + .39 * Math.cos(a) + across * dx, cx: 0, cz: 0, key: tkey }
+      direct = true
+    }
     this.puckDirect = direct
     this.puckAbsT = absT
     // ...and never outside the boards (W3 S8, VT20: the handoff correction
@@ -9300,7 +9311,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const rush = this.attempt
     if (rush && pose.playerId === rush.end.shooter) {
       const left = rush.end.releasePlayT - this.clockPos
-      drive = Math.max(drive, smooth01(Math.min(1, Math.max(0, (left - .3) / 1.2))) * .93)
+      const cheer = this.clockPos - rush.impact - .42
+      if (rush.end.made && cheer >= 0 && cheer < simDt) pose.layer?.play('celly_raise')
+      drive = Math.max(drive, smooth01(Math.min(1, Math.max(0, left / .32))) * .93)
     }
     if (drive > 0) pose.stridePhase = (pose.stridePhase + 2 * Math.PI * effortRateHz(strideRateHz(pose.speedSm), drive) * simDt) % (2 * Math.PI)
     else pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
@@ -9418,7 +9431,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const fc = pose.official || bw > 0.001 || sb > 0.001 ? null : this.faceoffCrouch(pose)
     const lb = pose.official ? this.lineBend.get(pose) ?? 0 : 0
     const move = this.dekeMove && this.fake?.by === pose.playerId ? this.dekeProgress(pose) : null
-    const feint = move && move.u < 1 ? dekeBody(move.kind, move.u) : null
+    const hands = rush && pose.playerId === rush.end.shooter ? tryHandle(rush.end.deke, rush.end.releasePlayT - this.clockPos) : null
+    const feint = hands?.w ? hands.body : move && move.u < 1 ? dekeBody(move.kind, move.u) : null
     const stk = this.strokeMove && pose.playerId !== null && !pose.official && pose.mode === 'play' && !nt && !(pose.layer && pose.layer.bodyBusy() > 0.02) ? strokeAt(this.strokes.get(pose.playerId as string), this.clockPos) : null
     const sbd = stk ? strokeBody(stk.kind, stk.u) : null
     const go = !sbd && this.strokeMove && !nt && !pose.official && pose.mode === 'play' ? pose.layer?.clipIn('skate_start') : null
@@ -11241,7 +11255,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         hd.on = sh.on ?? Math.min(1, hd.amt[0])
         // a deke: the puck makes the move (dekeMove.ts) and the blade carries it there
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
-        if (dk) {
+        const run = this.attempt
+        const touch = run && id === run.end.shooter ? tryHandle(run.end.deke, run.end.releasePlayT - this.clockPos) : null
+        if (touch?.w) {
+          const { w } = touch
+          puck = { x: puck.x + (touch.puck.x - puck.x) * w, z: puck.z + (touch.puck.z - puck.z) * w }
+          handle = { w: Math.max(handle.w, w), lift: 0 }
+          deke = { weight: w, tuck: 0 }
+        } else if (dk) {
           const target = dekeTarget(dk.kind, dk.u, puck)
           // (where the puck keeps to the engine's, the blade keeps to the puck)
           const line = DEKE_PUCK.on ? this.dekeLine(pose, normXtoWorld(snap.puck.x)) : 1
@@ -11464,7 +11485,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const resting = end.side === pose.team
       const p = pose.team === 'home' ? this.lastSnap.homeGoalie : this.lastSnap.awayGoalie
       const x = resting ? BENCH_CX[pose.team] * .46 : normXtoWorld(p.x)
-      const z = resting ? BENCH_Z : normYtoWorld(p.y)
+      const s = this.clockPos - this.attempt.impact
+      const reach = end.result === 'saved' ? smooth01(Math.max(0, Math.min(1, 1 + s / .55))) * smooth01(Math.max(0, Math.min(1, 1 - s / .85))) : 0
+      const z = resting ? BENCH_Z : normYtoWorld(p.y) - Math.sign(end.target.y) * reach * (end.goalieRead === 'bite' ? 2.6 : 1.55)
       const yaw = resting ? Math.PI : -end.attack * Math.PI / 2
       pose.worldX = snapSpring(x)
       pose.worldZ = snapSpring(z)
@@ -11817,7 +11840,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const x = hero?.worldX.pos ?? end.attack * 79, z = hero?.worldZ.pos ?? 0
       const wide = s < 2.8
       const pose = wide
-        ? { px: x * .43, py: 38, pz: -50, lx: x * .56, ly: 2, lz: 17, fov: 48 }
+        ? { px: x * .34, py: 38, pz: -50, lx: x * .41, ly: 2, lz: 17, fov: 48 }
         : { px: x - end.attack * 14, py: 12, pz: z - 29, lx: x - end.attack * 4, ly: 2, lz: z + 2, fov: 39 }
       this.syncSprings(pose)
       this.applyPose(pose)
@@ -11833,7 +11856,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const p = this.allPoses().find(q => q.playerId === (angle === 'goalie' ? end.goalie : end.shooter) && q.rig.visible)
       if (p) {
         const eyes = angle === 'shooter' || angle === 'goalie'
-        const pose = eyes ? this.eyes(p, String(p.playerId), gameDt) : tryCamera(angle, end.attack, p.worldX.pos, p.worldZ.pos)
+        const pose = eyes ? this.eyes(p, String(p.playerId), gameDt) : tryCamera(angle, end.attack, p.worldX.pos, p.worldZ.pos, p.rig.rightHanded ? 1 : -1)
         if (eyes) {
           pose.lx = angle === 'goalie' ? this.puck.x : end.attack * 89
           pose.lz = angle === 'goalie' ? this.puck.z : 0

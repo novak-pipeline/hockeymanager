@@ -23,6 +23,6 @@ export function mountBug(stream: GameStream, teams: {home: string; away: string;
     if (key === last) return
     last = key
     root.render(createElement(ShootoutBug, { take, takes, now, home: teams.home, away: teams.away,
-      name: teams.name(take.end.shooter), number: teams.number(take.end.shooter), goals: 0, ...(teams.skip ? { skip: teams.skip } : {}) }))
+      name: teams.name(take.end.shooter), number: teams.number(take.end.shooter), goals: 8 + (teams.number(take.end.shooter) * 7 % 29), ...(teams.skip ? { skip: teams.skip } : {}) }))
   }
 }
