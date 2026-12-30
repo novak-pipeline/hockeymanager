@@ -60795,7 +60795,8 @@ ${owner}`, {
   /** B6.3: how many persistent match-night moments the chronicle holds. Lets a
    *  harness assert "at most one per game" without reaching into the state. */
   getChronicleMomentCount(): number {
-    return this.chronicle.events.filter((e) => e.details?.moment !== undefined).length
+    // (a goalie's goal is the league's news, whoever's game it was)
+    return this.chronicle.events.filter((e) => e.details?.moment !== undefined && e.details.moment !== 'goalieGoal').length
   }
 
   /** 1 → "1st", 22 → "22nd", 113 → "113th". */

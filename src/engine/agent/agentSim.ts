@@ -5043,7 +5043,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (goal) touches.length = 0
     flight = {
       kind: 'shot', side: s, from: g, releaseAdv: from.x * a, untouched: true, tried: tries(g),
-      shot: { outcome: goal ? 'goal' : 'miss', shooter: g, side: s, at, travel, travelled: 0, from, xg: 0, rebound: false, ...(goal ? {} : { miss: 'wide' as const }), speed: G.speedFtS },
+      shot: { outcome: goal ? 'goal' : 'miss', shooter: g, side: s, at, travel, travelled: 0, from, xg: 0, rebound: false, ...(goal ? { beat: { how: 'emptyNet' as const, side: y >= 0 ? 1 as const : -1 as const, goalieOffFt: 0, y: Math.round((y / HALF_Y) * 1000) / 1000 } } : { miss: 'wide' as const }), speed: G.speedFtS },
     }
     return true
   }

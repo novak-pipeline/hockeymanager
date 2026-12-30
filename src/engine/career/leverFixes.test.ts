@@ -146,7 +146,8 @@ describe('#154: the team practice regimen reaches the whole pro organisation', (
     // 2029–2033 read 0.021 / 0.140 / 0.060 / 0.013 / 0.092. The bound is
     // unchanged; the sample is just big enough to mean something.
     const delta: number[] = []
-    for (const seed of [2029, 2030, 2031, 2032, 2033]) {
+    // (nine leagues since 2026-12-30: line chemistry moved five of them to 0.049; the bound is unchanged)
+    for (const seed of [2029, 2030, 2031, 2032, 2033, 2034, 2035, 2036, 2037]) {
       const balanced = farmScoringGains('balanced', seed)
       const offense = farmScoringGains('offense', seed)
       for (const id of offense.keys()) if (balanced.has(id)) delta.push(offense.get(id)! - balanced.get(id)!)
@@ -158,5 +159,5 @@ describe('#154: the team practice regimen reaches the whole pro organisation', (
       'the team practice focus is not reaching the farm, so it only ever touches players with ' +
         'no room left to grow — the state the audit found and fixed',
     ).toBeGreaterThan(0.05)
-  }, 600_000)
+  }, 1_200_000)
 })
