@@ -581,6 +581,19 @@ export function tickLockerRoom(args: {
  *  - Positive relationships (friendship/mentorship) add lift
  *  - Feuds subtract
  */
+/** The time a line or pair has had together, and who in it gets on or doesn't: what chemistryModifier counts, for the Tactics board. */
+export function timeTogether(state: LockerRoomState, ids: string[]): { games: number; settled: boolean; ties: Array<{ a: string; b: string; kind: Relationship['kind'] }> } {
+  let fam = 0, n = 0
+  const ties: Array<{ a: string; b: string; kind: Relationship['kind'] }> = []
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+    fam += getFamiliarity(state, pairKey(ids[i]!, ids[j]!)); n++
+    const rel = findRelationship(state, ids[i]!, ids[j]!)
+    if (rel && rel.strength >= 25) ties.push({ a: ids[i]!, b: ids[j]!, kind: rel.kind })
+  }
+  const avg = n ? fam / n : 0
+  return { games: Math.round(avg / FAMILIARITY_GAIN_PER_GAME), settled: avg >= 98, ties }
+}
+
 export function chemistryModifier(
   state: LockerRoomState,
   onIceIds: string[]

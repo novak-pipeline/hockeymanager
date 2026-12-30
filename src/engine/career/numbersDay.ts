@@ -10,6 +10,7 @@ import { stableSeed } from '@engine/story/prose'
 import { candidates, ownFindings, pickOfTheWeek, tell, type ClubNames } from '@engine/story/numbers/finder'
 import { authorOf, daysNeeded, MIN_GAMES, settleCalls, trackRecord, writeReport, type ReportKind } from '@engine/story/numbers/reports'
 import { ASKS_MAX, PIECES_MAX, REPORTS_MAX, TOLD_MAX, type NumbersDesk } from '@engine/story/numbers/desk'
+import { BOOK_FROM, bookFindings, type OwnBook } from '@engine/story/numbers/ownBook'
 import type { NMan, NTrade, NTradeAsset, NTradeSide, NumbersFacts, NumbersFinding } from '@engine/story/numbers/types'
 
 /** What the desk needs from the career: live public numbers, names, the date. */
@@ -28,6 +29,8 @@ export interface NumbersHost {
   men: () => NMan[]
   standings: () => Array<{ teamId: string; abbr: string; name: string; gp: number; pts: number; gf: number; ga: number }>
   trees: () => TreeInputs
+  /** Our own regular-season box scores, and who plays with whom now. */
+  book: () => OwnBook
   nameOf: (playerId: string) => string | null
   post: (p: Pick<NewsItem, 'body' | 'teamId' | 'playerId' | 'salience' | 'engagement' | 'numbersId'>) => void
   mail: (headline: string, body: string, reportId: string, about: { playerId?: string }) => void
@@ -185,8 +188,10 @@ export function askForReport(h: NumbersHost, kind: ReportKind, ids: string[]): {
 export function ownLive(h: NumbersHost): { findings: NumbersFinding[]; none?: string } {
   const f = numbersFacts(h)
   const gp = f.clubs.find((c) => c.id === h.userTeamId)?.gp ?? 0
-  if (gp < COLUMN_FROM_GAMES) return { findings: [], none: gp === 0 ? 'The season has not started. Findings need games.' : `${gp} games in. Around ${COLUMN_FROM_GAMES} is where the numbers start to mean something.` }
-  const cs = ownFindings(candidates(f, h.clubNames, { own: h.userTeamId, settled: !h.playing }))
+  if (gp < BOOK_FROM) return { findings: [], none: gp === 0 ? 'The season has not started. Findings need games.' : `${gp} games in. Around ${BOOK_FROM} is where the numbers start to mean something.` }
+  // Our own box scores first (nobody else in the league has these), then where we stand among everybody.
+  const book = bookFindings(h.book(), h.userTeamId).slice(0, 3)
+  const cs = [...book, ...(gp < COLUMN_FROM_GAMES ? [] : ownFindings(candidates(f, h.clubNames, { own: h.userTeamId, settled: !h.playing })))].slice(0, 5)
   const used: string[] = []
   const findings = cs.flatMap((c) => { const t = tell(c, f, 'staff', used); if (t) used.push(t.line); return t ? [t.finding] : [] })
   return findings.length ? { findings } : { findings, none: 'Nothing about us stands out this week. Everybody is about where the chances say he should be.' }

@@ -164,3 +164,21 @@ Fourth lines: checkingLine 47% (generated) / 56% (mod), thinFinish 16% / 19%, no
 **Calibration and fairness** (one regular season each, real Career, quick sim; before → after): goals per game 6.227 → 6.229 and 6.213 → 6.152 (generated), 6.774 → 6.768 (mod; target 6.13, the mod ran high before). League average top-nine chemistry (each column on its own read): AI 51.5 → 59.4, 52.6 → 60.3, 50.1 → 61.3. The GM's club left to its coach: 40.1 → 59.5, 59.3 → 64.3, 49.5 → 54.7 (the AI clubs' 59.4 / 60.3 / 61.3: same builder; the mod gap is that one roster). Tests: `src/engine/league/coachLines.test.ts`. Screenshot walk: `scripts/dev/lines-snap.mjs`.
 
 **Open.** A GM in 'coach' mode who once edits a line owns the whole board from then on (pressing "Ask the coach to set lines" hands it back). The importer's and generator's `buildLines` still fill lines by overall; the coach replaces them at career start, so only farm and junior clubs keep them.
+
+## What chemistry is worth (2026-12-30)
+
+Each reason in a line's read acts on the skills it is about (`src/engine/league/unitChemistry.ts`): no finisher costs goals, nobody on the walls costs pucks, both D jumping costs chances against. Time together and friendships or feuds still lift or cut everything. The size on the whole is unchanged (0.95 to 1.05).
+
+Goals over 82 games for 1 % on one unit's attack / on its defence, 28,000 simulated games a unit (eight clubs, plus and minus 10 %, same seeds):
+
+| Unit | Attack | Defence |
+|---|---|---|
+| Line 1 | 1.45 | 0.52 |
+| Line 2 | 0.96 | 0.41 |
+| Line 3 | 0.59 | 0.41 |
+| Line 4 | 0.35 | 0.44 |
+| Pair 1 | 0.73 | 0.65 |
+| Pair 2 | 0.52 | 0.60 |
+| Pair 3 | 0.27 | 0.25 |
+
+The board says Strong or Poor from three goals a season; between those it is neither, and not red. The assistant's bar shows up to three exact swaps worth a standings point or more (`assistantCalls.ts`), and is gone when he has none.

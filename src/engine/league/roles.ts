@@ -304,7 +304,8 @@ const SKILL_KEYS: readonly (keyof CompositeRatings)[] = ['scoring', 'playmaking'
  * Returns `p` itself when nothing applies. `raw` is the stored player (natural
  * role and fit are read from him, never from a condition-scaled copy).
  */
-export function applyRoleLayer(p: Player, raw: Player, unitMult: number): Player {
+export function applyRoleLayer(p: Player, raw: Player, unitMult: number | ((key: keyof CompositeRatings) => number)): Player {
+  const unit = typeof unitMult === 'number' ? (): number => unitMult : unitMult
   const roleSet = raw.position !== 'G' && !isDefaultRole(raw)
   if (unitMult === 1 && !roleSet) {
     bindRoleShape(p, raw)
@@ -313,14 +314,14 @@ export function applyRoleLayer(p: Player, raw: Player, unitMult: number): Player
   const composites = { ...p.composites } as unknown as Record<string, number>
   if (!roleSet) {
     for (const key of Object.keys(composites)) {
-      composites[key] = Math.max(1, Math.min(99, Math.round(composites[key]! * unitMult)))
+      composites[key] = Math.max(1, Math.min(99, Math.round(composites[key]! * unit(key as keyof CompositeRatings))))
     }
   } else {
     const fit = fitMultiplier(raw)
     const duty = effectiveDuty(raw)
     const shift = duty === 'support' ? undefined : DUTY_SHIFT[duty]
     for (const key of Object.keys(composites)) {
-      let m = unitMult
+      let m = unit(key as keyof CompositeRatings)
       if ((SKILL_KEYS as readonly string[]).includes(key)) m *= fit
       const d = shift?.[key as keyof CompositeRatings]
       if (d !== undefined) m *= 1 + d

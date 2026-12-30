@@ -21,6 +21,7 @@
  * the goal sequence is over; a stoppage replay starts STOPPAGE_REPLAY_DELAY_S
  * after the whistle; the reel runs while the game is at intermission.
  */
+import { nominalGoal } from '@domain'
 import type { GameEvent, GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
 import { BIG_HIT_FORCE, BIG_SAVE_DANGER } from '../highlights'
@@ -177,7 +178,7 @@ function timeline(stream: GameStream): readonly Timed[] {
   if (had && had.n === stream.length) return had.tl
   const bases = streamPeriodBases(stream)
   const out: Timed[] = []
-  for (const ev of stream) if (ev.type !== 'frame') out.push({ at: playAbsT(ev, bases), ev })
+  for (const ev of stream) if (ev.type !== 'frame' && !nominalGoal(ev) && ev.type !== 'shootoutStart' && ev.type !== 'shootoutEnd') out.push({ at: playAbsT(ev, bases), ev })
   out.sort((a, b) => a.at - b.at)
   kept.set(stream, { n: stream.length, tl: out })
   return out
@@ -234,6 +235,7 @@ export function goalFromEnd(stream: GameStream, goalAbsT: number): boolean {
 
 /** `high`: the end view has its turn (goalFromEnd): the build-up is seen from there (not a second look: the show often has no time for one). */
 export function goalReplayPackage(stream: GameStream, goalAbsT: number, opts: { extraAngles: boolean; high?: boolean }): ReplayClip[] {
+  if (stream.some(e => nominalGoal(e) && Math.abs(playAbsT(e) - goalAbsT) < 0.01)) return []
   const tl = timeline(stream)
   let gi = -1
   let best = Infinity

@@ -554,8 +554,37 @@ export interface SkaterSnapshot {
  * skater positions between consecutive frames; discrete events (shot/goal/hit)
  * are layered on top as animation cues.
  */
+export interface ShootoutTry {
+  round: number // one-based
+  side: 'home' | 'away'
+  shooter: PlayerRef
+  goalie: PlayerRef
+  attack: 1 | -1
+}
+
+export type ShootoutStart = GameEventBase & ShootoutTry & { type: 'shootoutStart' }
+export type ShootoutEnd = GameEventBase & ShootoutTry & {
+  type: 'shootoutEnd'
+  made: boolean
+  result: 'goal' | 'saved' | 'missed' | 'post' | 'poked'
+  shotType?: ShotType // absent on a poke
+  deke?: DekeKind
+  spot: ShotSpot
+  releasePlayT: number
+  from: XY
+  target: XY // final puck position, including contact on a save
+  spotZ: number // feet
+  goalieRead: 'bite' | 'hold' | 'poke'
+}
+
+export function nominalGoal(e: GameEvent): boolean {
+  return e.type === 'goal' && e.period >= 4 && !e.assists.length && e.pos.x === 0 && e.pos.y === 0
+}
+
 export type FrameEvent = GameEventBase & {
   type: 'frame'
+  /** Hard cut between tries. Only the defending goalie is on the ice. */
+  shootout?: ShootoutTry
   home: SkaterSnapshot[]
   away: SkaterSnapshot[]
   homeGoalie: SkaterSnapshot
@@ -604,6 +633,8 @@ export type FrameEvent = GameEventBase & {
 }
 
 export type GameEvent =
+  | ShootoutStart
+  | ShootoutEnd
   | FaceoffEvent
   | CarryEvent
   | PassEvent

@@ -103,3 +103,9 @@ Measured with `adviser.harness.test.ts` (off unless `AD_RUN=1`):
 
 No former player became a general manager in the ten summers: it takes about seven seasons of staff work. The unit test
 covers it. A man who said he was finished takes the call about 15 times in 100 with 100 games for the club, 30 with 600.
+
+## Jobs abroad (30 December)
+- `src/engine/league/retireeWorld.ts`: after the league's own summer hiring, ready men without a job look at the other competitions, most of them near home. What a club asks for follows its league's strength; a bench or office of his own asks for more. They stay on the Job Market ("Former players"), learn at 80 % speed, move up after two seasons, and may lose the job (15 % a summer).
+- The stint sits in `secondCareers` with `world: true`; the club's own staff list is untouched, only the club page's headline names him.
+- NHL clubs now read his sheet before they call: 65 % / 40 % / 12 % for a rating of 60+ / 54+ / less. One man in twelve is good at a job from the first day.
+- A save from before this gets its first round at the next weekly staff look, without news.

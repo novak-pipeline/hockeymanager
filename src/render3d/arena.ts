@@ -922,6 +922,17 @@ ${NEAR_WINDOW}`)
     return r.amp * NET_RING.rad * Math.exp(-r.t / NET_RING.decayS) * Math.sin(2 * Math.PI * NET_RING.hz * r.t)
   }
 
+  private readonly meshPanels: THREE.Mesh[][] = []
+
+  // Stretch only the cord behind the goal line. The posts stay pegged.
+  shootoutNet(end: number, elapsed: number): void {
+    for (const [i, panels] of this.meshPanels.entries()) {
+      const hit = i === (end < 0 ? 0 : 1) && elapsed > 0 && elapsed < .7
+      const stretch = hit ? .32 * Math.sin(19 * elapsed) * Math.exp(-5 * elapsed) : 0
+      for (const panel of panels) panel.scale.x = 1 + stretch
+    }
+  }
+
   updateNets(dt: number): void {
     for (const sign of [-1, 1] as const) {
       const i = sign < 0 ? 0 : 1
@@ -1032,6 +1043,7 @@ ${NEAR_WINDOW}`)
       roof.renderOrder = 1.95
       roof.userData.noReflect = true
       g.add(roof)
+      this.meshPanels[sign < 0 ? 0 : 1] = [net, roof]
 
       // white skirt along the base
       const spos: number[] = []

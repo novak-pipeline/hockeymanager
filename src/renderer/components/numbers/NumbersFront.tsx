@@ -1,7 +1,7 @@
 /**
- * The Data Hub's front page (docs/STORIES-IN-NUMBERS-DESIGN.md): two or three live findings about our own club with
- * one open, the league's public column beside them, and our analyst's desk, where the GM asks for a report on a
- * club, a man or two men and finds the ones he has had. Without an analyst it says so and shows the public pieces.
+ * The Data Hub's front page (docs/STORIES-IN-NUMBERS-DESIGN.md): live findings about our own club with
+ * one open, this week's league story beside them, and our analyst's desk, where the GM asks for a report on a
+ * club, a man or two men and finds the ones he has had. Without an analyst it says so.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
@@ -33,8 +33,9 @@ export function NumbersFront(): JSX.Element {
   if (error) return <Notice kind="warn">{error}</Notice>
   if (!hub) return <div className="muted small">Loading</div>
   const report = hub.reports.find((r) => r.id === reportId) ?? null
-  const all = [...hub.findings, ...hub.pieces]
-  const shown = all.find((f) => f.id === pick) ?? all[0] ?? null
+  // One league story, off to the side: this page is about our own club.
+  const piece = hub.pieces[0] ?? null
+  const shown = [...hub.findings, ...(piece ? [piece] : [])].find((f) => f.id === pick) ?? hub.findings[0] ?? null
   const choose = (id: string): void => { open(null); setPick(id) }
   return (
     <div className="nmh">
@@ -49,13 +50,13 @@ export function NumbersFront(): JSX.Element {
       </Panel>
       <aside className="nmh-side">
         <Desk hub={hub} openId={report?.id ?? null} onOpen={open} onHub={setFresh} />
-        <Panel title="The public column">
-          {hub.pieces.length === 0 ? <p className="muted small" style={{ margin: 0 }}>PuckModel writes once a week in The Feed, once clubs have about 16 games played.</p> : (
+        {piece && (
+          <Panel title="From The Feed this week">
             <ul className="nmh-list">
-              {hub.pieces.map((p) => <li key={p.id}><button type="button" className={!report && shown?.id === p.id ? 'is-on' : ''} onClick={() => choose(p.id)}><span title={p.headline}>{p.headline}</span><span className="muted">{p.big.value}</span></button></li>)}
+              <li><button type="button" className={!report && shown?.id === piece.id ? 'is-on' : ''} onClick={() => choose(piece.id)}><span title={piece.headline}>{piece.headline}</span><span className="muted">{piece.big.value}</span></button></li>
             </ul>
-          )}
-        </Panel>
+          </Panel>
+        )}
       </aside>
     </div>
   )

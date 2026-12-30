@@ -76,7 +76,7 @@ import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
-import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
+import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight } from '@engine/shared/inGameInjury'
 import { CALIBRATION_TARGETS, lookupXg, SAMPLE_RATES } from '@calibrate'
@@ -2546,11 +2546,13 @@ function simPeriod(
   return { ended: endedSuddenDeath }
 }
 
-export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS): void {
+export function legacyWinner(ctx: Ctx, home: TeamSim, away: TeamSim): TeamSim {
   const rng = ctx.rng
   // Each team's snipers, best first; a round sends the next one down the list and
   // wraps around once everyone's shot (NHL rules).
-  const order = (t: TeamSim): Player[] => shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
+  const order = (t: TeamSim): Player[] => t.team.shootoutOrder?.length
+    ? shooterPlan(t.team, id => t.resolve(id), new Set(t.sidelined.filter(f => f.expiresAt === Number.MAX_SAFE_INTEGER).map(f => f.playerId))).odds
+    : shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
   const homeShooters = order(home)
   const awayShooters = order(away)
   const goaltending = (t: TeamSim): number => t.resolve(t.team.lines.goalies[0]).composites.goaltending
@@ -2570,8 +2572,16 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number,
     if (attempt(homeShooters, round, away)) h++
     if (attempt(awayShooters, round, home)) a++
   }
-  const winner = h > a ? home : away
+  return h > a ? home : away
+}
+
+type ResolveShootout = (ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at: number) => TeamSim
+
+export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS, decide: ResolveShootout = legacyWinner): void {
+  const winner = decide(ctx, home, away, period, at)
   winner.goals++
+  const last = ctx.stream.at(-1)
+  const finalTime = last?.type === 'frame' && last.shootout ? last.playT : undefined
   // A shootout adds one to the team's final score but is NOT a player goal (NHL
   // rules). Emit a nominal goal event so the scoreboard/timeline show the win,
   // attributed to the winner's top forward without touching player stats.
@@ -2581,6 +2591,7 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number,
     .reduce((b, p) => (p.composites.scoring > b.composites.scoring ? p : b))
   ctx.stream.push({
     t: at,
+    ...(finalTime === undefined ? {} : { playT: finalTime }),
     period,
     type: 'goal',
     scorer: nominal.id,
@@ -2675,7 +2686,8 @@ export function runGame(
   away: Team,
   resolve: (id: PlayerId) => Player,
   opts: FullSimOptions,
-  makePeriodSim: (ctx: Ctx) => PeriodSim
+  makePeriodSim: (ctx: Ctx) => PeriodSim,
+  decide?: ResolveShootout
 ): GameOutcome {
   const rules = opts.rules ?? 'regularSeason'
   const rng = new Rng(opts.seed)
@@ -2731,7 +2743,7 @@ export function runGame(
   let finalPeriod = REGULATION_PERIODS
   if (homeSim.goals === awaySim.goals) {
     const overtime = opts.overtime ?? overtimeFormat(rules)
-    if (!overtime.shootout) {
+    if (rules === 'playoff' || !overtime.shootout) {
       // Full 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
       let period = REGULATION_PERIODS + 1
@@ -2771,13 +2783,14 @@ export function runGame(
       if (ot.ended) {
         decidedBy = 'overtime'
       } else {
-        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds)
+        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds, decide)
         decidedBy = 'shootout'
       }
     }
   }
 
-  ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd' })
+  const endTime = decidedBy === 'shootout' ? ctx.stream.at(-1)?.playT : undefined
+  ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd', ...(endTime === undefined ? {} : { playT: endTime }) })
 
   return {
     homeTeamId: home.id,

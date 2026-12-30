@@ -93,6 +93,9 @@ export interface ChronicleEvent {
     /** signing */
     salary?: number
     years?: number
+    /** gameMoment goalieGoal: who and for whom, as they were called that night. */
+    name?: string
+    club?: string
     /** promise: what was promised + due horizon. */
     promiseKind?: string
     dueYear?: number

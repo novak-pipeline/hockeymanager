@@ -466,6 +466,9 @@ export class SimClient {
     return this.send(cardIds ? { type: 'markCardsSeen', cardIds } : { type: 'markCardsSeen' })
   }
 
+  swapCardGoal(slot: number): Promise<WorkerResponse> {
+    return this.send({ type: 'swapCardGoal', slot })
+  }
   chaseCardSet(setId: string | null): Promise<WorkerResponse> {
     return this.send({ type: 'chaseCardSet', setId })
   }
@@ -916,6 +919,15 @@ export class SimClient {
   phoneCall(talkId: string, act: 'take' | 'letGo'): Promise<WorkerResponse> { return this.send({ type: 'phoneCall', talkId, act }) }
   phoneRead(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneRead', threadId }) }
   setPhoneRules(reach: 'all' | 'work' | 'urgent', agmTakesCalls: boolean): Promise<WorkerResponse> { return this.send({ type: 'setPhoneRules', reach, agmTakesCalls }) }
+
+  phoneKeep(act: 'pin' | 'unpin' | 'archive' | 'restore' | 'readAll' | 'archiveOld', threadId?: string): Promise<WorkerResponse> { return this.send({ type: 'phoneKeep', act, ...(threadId ? { threadId } : {}) }) }
+  getLineupRules(): Promise<WorkerResponse> { return this.send({ type: 'getLineupRules' }) }
+  phoneRule(ask: import('@engine/league/lineupRules').LineupRuleAsk): Promise<WorkerResponse> { return this.send({ type: 'phoneRule', ask }) }
+  getCoachWhy(): Promise<WorkerResponse> { return this.send({ type: 'getCoachWhy' }) }
+  phoneWhy(playerId?: string): Promise<WorkerResponse> { return this.send({ type: 'phoneWhy', ...(playerId ? { playerId } : {}) }) }
+  coachTry(playerId: string, once: boolean): Promise<WorkerResponse> { return this.send({ type: 'coachTry', playerId, once }) }
+  undoCoachLines(): Promise<WorkerResponse> { return this.send({ type: 'undoCoachLines' }) }
+  phoneRuleOff(ruleId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneRuleOff', ruleId }) }
 
   getTradeTexts(teamId: string): Promise<WorkerResponse> {
     return this.send({ type: 'getTradeTexts', teamId })

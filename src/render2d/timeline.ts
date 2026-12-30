@@ -349,7 +349,7 @@ export class MatchTimeline {
     // the line on the ice toward the opening draw, handed the rigs to the next
     // period's men mid-ice and drew the puck 94 ft in one frame - the two
     // frames are different pieces of hockey with an intermission between.
-    if (b.period !== a.period) return snapshotOf(a)
+    if (b.period !== a.period || a.shootout?.side !== b.shootout?.side || a.shootout?.round !== b.shootout?.round) return snapshotOf(a)
     const frameAT = this.frames[i].absT
     const frameBT = next.absT
     const span = frameBT - frameAT
@@ -370,7 +370,7 @@ export class MatchTimeline {
     const after = this.frames[i + 2]?.frame
     const smooth =
       prev !== undefined &&
-      after !== undefined &&
+      after !== undefined && !a.shootout && !after.shootout &&
       stoppageT === null &&
       this.firstStoppageBetween(this.frames[i - 1].absT, frameAT) === null &&
       this.firstStoppageBetween(frameBT, this.frames[i + 2].absT) === null

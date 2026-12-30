@@ -154,6 +154,52 @@ export const NUMBERS_STAFF: Record<string, ContentVariant[]> = {
     ['What we get for {last}\'s {cap}', '{per} points a season. The league gets {fair} for that. I would want a reason from the bench before we add a year to it.'],
     ['{last}\'s deal is the one under the line', '{fair} points is the going rate at {cap} and he is giving us {per}. It could be his minutes. It is still our cap space.'],
   ]),
+  // From our own box scores (ownBook.ts).
+  'periods:leak': p('spl', [
+    ['We leak in the {period}', '{n} of the {all} goals against us came in the {period}. The usual share is {fair}. I would ask the coach who is on the ice for them.'],
+    ['The {period} period is costing us', 'Over {gp} games it is {n} against in the {period}, where I would expect {fair}. Goals into our empty net are not in that count.'],
+    ['Look at our {period} periods', '{extra} more against than the usual split gives you. Take the other two together and we are better than it.'],
+  ]),
+  'periods:burst': p('spb', [
+    ['We do our scoring in the {period}', '{n} of our {all} goals, and {fair} is the usual share. If the lines change, watch that this does not go with them.'],
+    ['The {period} is our period', '{n} goals in it over {gp} games. A normal split of what we have scored would be {fair}.'],
+    ['Other clubs do not enjoy our {period}', 'We have {extra} more goals there than the usual split. The other side of it is that the rest of the game has been quieter.'],
+  ]),
+  'duo:apart': p('sda', [
+    ['{a} and {b} are on different lines', 'They have made {n} goals together at even strength in {gp} games. Right now they do not start a shift together. I would ask the coach why, or put them back.'],
+    ['We split up {a} and {b}', '{n} times this season one of them has set the other up at evens. No two men we have on different units have done it more.'],
+    ['Put {a} back with {b}?', '{n} even-strength goals with one scoring and the other passing. It may be the matchup the coach is after. It is still {n} goals.'],
+  ]),
+  'duo:pair': p('sdp', [
+    ['{a} and {b} make goals together', '{n} of our {ours} goals had one of them scoring and the other with an assist, {ev} of those at even strength. I would leave them alone.'],
+    ['Our best pair is {a} and {b}', '{n} goals between them in {gp} games, one finishing what the other started. No other two men of ours have more.'],
+    ['{n} goals from {a} and {b}', 'One passes, the other scores. If one of them gets hurt, plan on losing some of the other one too.'],
+  ]),
+  'tired:legs': p('sti', [
+    ['The second night is hurting us', '{ta} against on back-to-backs, {ra} when we are rested. We are {w} and {l} on those nights. The backup and a fresh fourth line are the two things we control.'],
+    ['We are a different club on tired legs', 'Second game in two nights: {ta} goals against. Any other night: {ra}. That is {n} games, so do not carve it in stone.'],
+    ['Back-to-backs: {w} wins, {l} losses', 'It is at our end that it shows, {ta} against to {ra}. I would look at who is in net before I looked at anything else.'],
+  ]),
+  'box:taken': p('sbt', [
+    ['We take too many penalties', '{taken} taken, {drawn} drawn in {gp} games. {man} has {k} of them. That is a word with him, or fewer shifts when it is close.'],
+    ['{gap} more taken than drawn', 'That is where we are after {gp} games. {last} leads the way with {k}.'],
+    ['{last} has been in the box {k} times', 'As a team it is {taken} taken and {drawn} drawn. Every one of ours is two minutes with a man short.'],
+  ]),
+  'box:drawn': p('sbd', [
+    ['We stay out of the box', '{taken} taken, {drawn} drawn. Over {gp} games that is {gap} more calls for us than against us.'],
+    ['{gap} penalties to the good', 'Other clubs have to hold us to stop us. {drawn} drawn against {taken} taken. {man} has the most of ours, with {k}.'],
+    ['The whistle has been our friend', 'We have drawn {drawn} and taken {taken}. A second power-play unit that scores would get more out of this than anything I can think of.'],
+  ]),
+  'leads:blown': p('slb', [
+    ['{lost} leads after two, gone', 'We have been ahead after forty minutes {n} times and won {won}. With leads that size I would expect about {fair} to get away.'],
+    ['We do not close games', 'Ahead after two in {n} games, {lost} of them lost. Ask the coach who he sends out for the last ten minutes.'],
+    ['The third period keeps costing us points', '{won} wins from {n} leads. The list below is the last of the ones we gave back.'],
+  ]),
+  'leads:held': p('slh', [
+    ['When we lead after two, we win', '{won} of {n}. The size of those leads says about {fair} should have slipped, and we have let {lost} go.'],
+    ['We close', 'Ahead after forty minutes {n} times, {won} wins. Whoever the coach has out late, I would leave alone.'],
+    ['A lead is safe with us', '{lost} lost out of {n} after two periods. That is better than the leads deserved.'],
+  ]),
 }
 
 /** One line under the chart: how the number is made. */
@@ -164,6 +210,11 @@ export const NUMBERS_HOW: Record<NumbersShape, string> = {
   pace: 'The goals he has, plus the games he has left at the rate his chances and his last three seasons support. The band catches about eight in ten.',
   trade: 'Points for skaters and two for each goalie win, for the new club, in seasons after the deal. Picks count as the men taken with them.',
   money: 'Points over a full season against cap hit, with a line through every man at his position. Entry-level deals are left out.',
+  periods: 'Goals by period from our box scores, empty nets left out, against how goals usually fall in this league: a few more in the third than in the first.',
+  duo: 'Every goal where one of the two scored and the other had an assist.',
+  tired: 'Goals against a game on the second of two nights running, and on every other night.',
+  box: 'Every penalty in our box scores, theirs and ours.',
+  leads: 'Games we led after two periods, against how often leads of that size are usually held.',
 }
 
 /** What it cannot tell you. */
@@ -174,10 +225,15 @@ export const NUMBERS_CAVEAT: Record<NumbersShape, string> = {
   pace: 'A new linemate or a new club changes the chances, and then this changes too.',
   trade: 'Goals kept out, leadership and cap room are not in it. A defender can lose this count and win the trade.',
   money: 'It counts points. A shutdown man earns his money where this chart is not looking.',
+  periods: 'It knows when, not why. Tired legs, one bad pair and bad luck all look the same from here.',
+  duo: 'It counts goals and not minutes. Two men who play every shift together will always look good.',
+  tired: 'There are not many of these nights in a season, and some clubs on them were better than others.',
+  box: 'A hook that saves a goal counts the same as a lazy one.',
+  leads: 'One bad bounce late can put a game on this list.',
 }
 
 /** Lines that say "the most" or "nobody else": only for whoever is first on the list. */
-export const TOP_ONLY = new Set(['nm.fc.4', 'nm.fh.4', 'nm.gb.2', 'nm.gw.5', 'nm.cf.4', 'nm.cu.2', 'nm.cu.5', 'nm.mb.1', 'nm.mb.5', 'nm.md.4', 'nm.smb.2'])
+export const TOP_ONLY = new Set(['nm.fc.4', 'nm.fh.4', 'nm.gb.2', 'nm.gw.5', 'nm.cf.4', 'nm.cu.2', 'nm.cu.5', 'nm.mb.1', 'nm.mb.5', 'nm.md.4', 'nm.smb.2', 'nm.sbt.2', 'nm.sbd.1', 'nm.sbd.2'])
 
 /** The yearbook: the season is over, so it speaks of it as done. `text` headline, `text2` the card. */
 export const NUMBERS_WRAPPED: Record<string, ContentVariant[]> = {
