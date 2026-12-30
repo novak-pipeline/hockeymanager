@@ -339,6 +339,8 @@ export function detectCandidates(w: SlWorld, st: StorylineState): SlCandidate[] 
       if (p.age < 22 || p.expectedPpg < 0.35 && p.group !== 'G') continue
       const sore = p.scratchedWeight <= -6 || p.buriedWeight <= -4
       if (!sore || p.morale > 56 || !p.roleNote) continue
+      // ("{gp} of {teamGames}" is only fair to a man who was here for all of them)
+      if (st.arrivals.some((a) => a.playerId === p.id && a.year === w.year && a.day > 0)) continue
       out.push({
         kind: 'brokenRole', playerIds: [p.id],
         facts: { roleNote: lowerFirst(p.roleNote), gp: p.gp, teamGames: w.teamGames },
@@ -569,7 +571,7 @@ export const STORYLINE_SCENES: Record<StorylineKind, SlSceneDef> = {
         `I'll be honest with you: every week we wait, the ask goes up. If you want to talk now, I'll take the call. If not, see you on July 1."`,
         { variant: 'thriving' }),
       V('sl.cy.thrive.2', `{name} is playing for his next deal`,
-        `{name} is on {points} {pointsWord} through {gp} games in the last year of his contract, well clear of his {lastPoints} last season. ` +
+        `{name} has {points} {pointsWord} through {gp} games in the last year of his contract. He had {lastPoints} all last season. ` +
         `His agent sent a one-line email: "Happy to start talks whenever you are. The market will start them for us otherwise."`,
         { variant: 'thriving' }),
       V('sl.cy.thrive.3', `Contract-year heater: {name}`,
@@ -620,14 +622,14 @@ export const STORYLINE_SCENES: Record<StorylineKind, SlSceneDef> = {
   mentor: {
     speaker: 'coach',
     pool: [
-      V('sl.mentor.1', `{last2} and {last}: {games} games on {tier}`,
-        `{coach} has an idea. "{name2} and {name} have been on {tier} together for {games} games, since {since}. ` +
+      V('sl.mentor.1', `{last2} and {last}: {games} games together`,
+        `{coach} has an idea. "{name2} and {name} have been together for {games} games, since {since}. ` +
         `I'd like to make it formal: video together, rooming on the road, {last2} gets to tell him the things I can't."`),
       V('sl.mentor.2', `A mentor for {name}?`,
-        `{games} games on {tier}, {name2} beside the rookie since {since}. {coach} thinks it should be more than a {unit}. ` +
+        `{games} games now, {name2} beside the rookie since {since}. {coach} thinks it should be more than a {unit}. ` +
         `"{last2} has seen everything this league does to a young player. Let him take {last} under his wing."`),
       V('sl.mentor.3', `{last2} could take {last} under his wing`,
-        `{agm} passes on a suggestion from {coach}: {name2}, who has shared {tier} with {name} for {games} games, as the kid's mentor. ` +
+        `{agm} passes on a suggestion from {coach}: {name2}, who has skated with {name} for {games} games, as the kid's mentor. ` +
         `"Veterans like being asked. Kids like being looked after. Worst case, nothing changes."`),
     ],
     options: () => [
@@ -712,7 +714,7 @@ export const STORYLINE_SCENES: Record<StorylineKind, SlSceneDef> = {
         `{coach} has the save numbers on a sheet of paper. "{name} is at {recentSv} over his last {starts}. {name2} is at {backupSv} on the year in {backupGp} games. ` +
         `The room knows who's playing better. I need to know who you want in there."`),
       V('sl.crease.2', `Who's the starter? {last} or {last2}`,
-        `{writer} asked it at the morning skate and it's in {outlet} by lunch: {name}, {recentSv} in his last {starts} starts, or {name2}, {backupSv} on the season. ` +
+        `{writer} asked at the morning skate and it's in {outlet} by lunch. Who gets the net, {name} at {recentSv} in his last {starts} appearances or {name2} at {backupSv} on the season? ` +
         `{coach} would like the answer from you before the next game.`),
       V('sl.crease.3', `{lastPoss} grip on the net is slipping`,
         `{agm} isn't one for drama, but he flags it anyway. "{last}: {recentSv} over {starts}. {last2}: {backupSv} in {backupGp} appearances. ` +
@@ -781,7 +783,7 @@ const CALLBACK: Record<string, ContentVariant[]> = {
     V('sl.cb.cy.up.1', `{name} since {your} answer: {sinceLine}`,
       `On {choiceDate} {you} told {lastPoss} camp: {quote} Since then he has {sinceLine} in {sinceGp} games. Whatever the next contract says, he's earning it.`),
     V('sl.cb.cy.up.2', `{last} answers the contract question`,
-      `{sinceLine} in {sinceGp} games since {choiceDate}, when {you} said {quote} The walk year that looked heavy in the fall is turning out fine.`),
+      `{sinceLine} in {sinceGp} games since {choiceDate}, when {you} said {quote} That's a good stretch to take into contract talks.`),
   ],
   'contractYear.down': [
     V('sl.cb.cy.down.1', `{last} is still pressing`,
@@ -833,6 +835,18 @@ const CALLBACK: Record<string, ContentVariant[]> = {
       `{sinceLine} in {sinceGp} games since {choiceDate}. {You} told him {quote} The production hasn't followed yet.`),
     V('sl.cb.move.s.2', `{last} is still looking for his game`,
       `{sinceGp} games since {choiceDate} and {name} has {sinceLine}. {coach} says the work is there and the bounces aren't.`),
+  ],
+  'homeMove.betterGoalie': [
+    V('sl.cb.move.bg.1', `{name} has found his feet`,
+      `He's stopped {sinceSv} in {sinceGp} games since {choiceDate}, when {you} told him {quote} {last} looks like the goalie the club {howVerb}.`),
+    V('sl.cb.move.bg.2', `{lastPoss} game has caught up with the move`,
+      `{name} is at {sinceSv} in {sinceGp} games since {choiceDate}, which is closer to what the club {howVerb} him for.`),
+  ],
+  'homeMove.sameGoalie': [
+    V('sl.cb.move.sg.1', `{name} is still finding his way`,
+      `{name} is at {sinceSv} in {sinceGp} games since {choiceDate}. {You} told him {quote} The saves haven't followed yet.`),
+    V('sl.cb.move.sg.2', `{last} is still looking for his game`,
+      `{sinceGp} games since {choiceDate} and {name} is at {sinceSv}. {coach} says the work is there.`),
   ],
   // ── slump ──
   'slumpStory.scored': [
@@ -927,6 +941,8 @@ export function callbackBranch(arc: Storyline, since: SlSince, subject: SlPlayer
     }
     case 'mentor':
       if (!since.stillHere) return null
+      // made official and not in place any more (traded, or it never took): nothing to report on
+      if (arc.choice === 'formal' && !subject?.mentored) return null
       return { key: arc.choice === 'formal' ? 'mentor.formal' : 'mentor.natural', slots: base }
     case 'homeMove': {
       if (!since.stillHere) return null
@@ -934,7 +950,7 @@ export function callbackBranch(arc: Storyline, since: SlSince, subject: SlPlayer
       const better = subject?.group === 'G'
         ? since.shotsAgainst > 0 && since.saves / since.shotsAgainst >= 0.905
         : ppgNow >= exp * 0.75
-      return { key: better ? 'homeMove.better' : 'homeMove.same', slots: { ...base, howVerb: arc.facts.how === 'trade' ? 'traded for' : 'signed' } }
+      return { key: `${better ? 'homeMove.better' : 'homeMove.same'}${subject?.group === 'G' ? 'Goalie' : ''}`, slots: { ...base, howVerb: arc.facts.how === 'trade' ? 'traded for' : 'signed' } }
     }
     case 'slumpStory': {
       if (!since.stillHere) return null
@@ -960,11 +976,13 @@ export function callbackBranch(arc: Storyline, since: SlSince, subject: SlPlayer
       const mine = since.shotsAgainst > 0 ? since.saves / since.shotsAgainst : 0
       const theirs = o.shotsAgainst > 0 ? o.saves / o.shotsAgainst : 0
       const slots = { ...base, otherSv: svPct(o.saves, o.shotsAgainst), otherGp: String(o.gp) }
+      // a man who hasn't played since has no numbers to compare
+      if (since.shotsAgainst === 0 || o.shotsAgainst === 0) return null
       if (arc.choice === 'switch') {
-        const kept = since.starterId === arc.playerIds[1] && (o.shotsAgainst === 0 || theirs >= 0.895)
+        const kept = since.starterId === arc.playerIds[1] && theirs >= 0.895
         return { key: kept ? 'goalieControversy.switched' : 'goalieControversy.open', slots }
       }
-      const settled = mine >= 0.905 && mine >= theirs - 0.005
+      const settled = since.starterId === arc.playerIds[0] && mine >= 0.905 && mine >= theirs - 0.005
       return { key: settled ? 'goalieControversy.held' : 'goalieControversy.open', slots }
     }
   }

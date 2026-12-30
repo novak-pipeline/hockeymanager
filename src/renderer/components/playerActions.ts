@@ -45,6 +45,7 @@ export type PlayerActionId =
   | 'meeting'
   | 'staffJob'
   | 'callOldPlayer'
+  | 'phoneHim'
 
 export interface PlayerAction {
   id: PlayerActionId
@@ -170,6 +171,7 @@ export function buildPlayerActions(p: PlayerActionSubject, host: PlayerActionHos
     out.push({ id: 'viewContract', label: 'View contract', group: 'view' })
   }
   if (host.onProfile) out.push({ id: 'compare', label: 'Compare with…', group: 'view' })
+  if (inOrg) out.push({ id: 'phoneHim', label: 'Call him…', group: 'view', hint: 'Ask how he is, or ask something of him, on your phone' })
 
   /* ── contract ── */
   if (f) {

@@ -114,7 +114,7 @@ describe('the code in the career', () => {
     inner.lastDecisionDay = -99
     expect(inner.sceneWeekOwed(next.day - 1)).toBe(false)
     inner.raiseCodeScene(next.day - 1)
-    const scene = c.getInbox().interactions?.find((i) => /treatment room from that hit/.test(i.message))
+    const scene = c.getInbox().interactions?.find((i) => /forgotten what he did to/.test(i.message))
     expect(scene).toBeDefined()
     expect(inner.gameHeat({ homeTeamId: inner.userTeamId, awayTeamId: oppId })).toBeLessThan(1)
     c.respondToInteraction(scene!.id, 'answer-it')

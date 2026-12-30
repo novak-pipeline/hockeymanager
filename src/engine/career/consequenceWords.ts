@@ -130,16 +130,16 @@ export const IDENTITY_PRESS_POOL: ContentVariant[] = [
 /** The one that got away: a player you moved on from is a star elsewhere.
  *  Slots: {name} {club} {how} {line}. ctx: kind ('traded' | 'released' | 'passed'). */
 export const GOT_AWAY_POOL: ContentVariant[] = [
-  { id: 'cq.ga.t.1', conditions: { kind: 'traded' }, text: `{name}, the one we let go`, text2: `{how}. This season with {club}: {line}.` },
+  { id: 'cq.ga.t.1', conditions: { kind: 'traded' }, text: `{name}, the one we let go`, text2: `{how}. He's with {club} now: {line} this season.` },
   { id: 'cq.ga.t.2', conditions: { kind: 'traded' }, text: `{name} is a star now, in {clubPoss} colours`, text2: `{how}. {line} this year. The fans haven't forgotten who made the call.` },
   { id: 'cq.ga.t.3', conditions: { kind: 'traded' }, text: `Look who's thriving in {club}`, text2: `{name}, {line} this season. {how}.` },
   { id: 'cq.ga.r.1', conditions: { kind: 'released' }, text: `{name} found a home in {club}`, text2: `{how}. {line} this season. Somebody else saw it.` },
-  { id: 'cq.ga.r.2', conditions: { kind: 'released' }, text: `{name}, the one we let go`, text2: `{how}. Now: {line} for {club}.` },
-  { id: 'cq.ga.r.3', conditions: { kind: 'released' }, text: `{name} made the most of the second chance`, text2: `{how}. {club} gave him minutes and he gave them {line}.` },
-  { id: 'cq.ga.p.1', conditions: { kind: 'passed' }, text: `The pick after ours: {name}`, text2: `{how}. This season for {club}: {line}.` },
-  { id: 'cq.ga.p.2', conditions: { kind: 'passed' }, text: `{name}, and the draft-day call we made`, text2: `{how}. {line} for {club} this year.` },
-  { id: 'cq.ga.p.3', conditions: { kind: 'passed' }, text: `The draft board will hear about {name}`, text2: `{how}. He has {line} for {club} this season.` },
-  { id: 'cq.ga.b.1', conditions: { kind: 'brag' }, text: `Our pick, their regret: {name}`, text2: `{how}. {line} this season, more than anyone taken after him.` },
+  { id: 'cq.ga.r.2', conditions: { kind: 'released' }, text: `{name}, the one we let go`, text2: `{how}. He's with {club} now, and it's {line} this season.` },
+  { id: 'cq.ga.r.3', conditions: { kind: 'released' }, text: `{name} made the most of the second chance`, text2: `{how}. He's with {club} these days: {line} this season.` },
+  { id: 'cq.ga.p.1', conditions: { kind: 'passed' }, text: `The pick after ours: {name}`, text2: `{how}. This season: {line}. He plays for {club}.` },
+  { id: 'cq.ga.p.2', conditions: { kind: 'passed' }, text: `{name}, and the draft-day call we made`, text2: `{how}. {line} this year. He plays for {club}.` },
+  { id: 'cq.ga.p.3', conditions: { kind: 'passed' }, text: `The draft board will hear about {name}`, text2: `{how}. He has {line} this season, and he's with {club}.` },
+  { id: 'cq.ga.b.1', conditions: { kind: 'brag' }, text: `Our pick, their regret: {name}`, text2: `{how}. {line} this season, more than any of the next three picks.` },
   { id: 'cq.ga.b.2', conditions: { kind: 'brag' }, text: `{name} is making the scouts look smart`, text2: `{how}. {line} this year. The players taken right after him aren't close.` },
   { id: 'cq.ga.b.3', conditions: { kind: 'brag' }, text: `The draft call that paid off: {name}`, text2: `{how}. {line} this season.` },
 ]
@@ -178,16 +178,16 @@ export const FAN_MOVE_POOL: ContentVariant[] = [
   { id: 'cq.fm.fo.3', conditions: { move: 'favouriteOut' }, text: `The {name} trade goes over badly`, text2: `{club} fans spent the night online arguing about it. The club shop is selling his jersey at half price, and the comments under that post are not kind.` },
   { id: 'cq.fm.si.1', conditions: { move: 'starIn' }, text: `{club} fans buzzing about {name}`, text2: `Ticket office phones were busy within the hour. Fans want to see {name} in person, and they're buying to do it.` },
   { id: 'cq.fm.si.2', conditions: { move: 'starIn' }, text: `{name} sells tickets in {club}`, text2: `The club reports a jump in season-ticket calls since the news broke. A star changes the mood in a building.` },
-  { id: 'cq.fm.si.3', conditions: { move: 'starIn' }, text: `{club} has a new face on the billboards`, text2: `{name} is the first star this market has had in a while, and the fans are acting like it.` },
+  { id: 'cq.fm.si.3', conditions: { move: 'starIn' }, text: `{club} has a new face on the billboards`, text2: `{name} is already a hit with the fans.` },
 ]
 
 /** The room reacts to a leader leaving or arriving. Slots: {name} {voice}
  *  {club}. ctx: move ('leaderOut' | 'leaderIn'). */
 export const ROOM_MOVE_POOL: ContentVariant[] = [
   { id: 'cq.rm.o.1', conditions: { move: 'leaderOut' }, text: `{voice} on losing {name}`, text2: `{voice}: "He was the guy who talked in here when things went bad. Somebody has to do that now. I don't know who yet."` },
-  { id: 'cq.rm.o.2', conditions: { move: 'leaderOut' }, text: `The room feels the {name} trade`, text2: `{voice}: "It's a business. We all know it. Doesn't make it easy when it's the guy who wore the letter."` },
-  { id: 'cq.rm.o.3', conditions: { move: 'leaderOut' }, text: `{voice}: "Strange day"`, text2: `{voice}: "{name} was here before most of us. Practice was quiet. It'll take a while."` },
-  { id: 'cq.rm.i.1', conditions: { move: 'leaderIn' }, text: `{voice} on {name}'s arrival`, text2: `{voice}: "He's won before. You can tell in the first practice. The young guys are already following him around."` },
+  { id: 'cq.rm.o.2', conditions: { move: 'leaderOut' }, text: `The room feels the {name} trade`, text2: `{voice}: "It's a business. We all know it. Doesn't make it easy when it's a guy everybody in here listened to."` },
+  { id: 'cq.rm.o.3', conditions: { move: 'leaderOut' }, text: `{voice}: "Strange day"`, text2: `{voice}: "Strange day without {name}. Practice was quiet. It'll take a while."` },
+  { id: 'cq.rm.i.1', conditions: { move: 'leaderIn' }, text: `{voice} on {name}'s arrival`, text2: `{voice}: "First practice and the young guys are already following him around."` },
   { id: 'cq.rm.i.2', conditions: { move: 'leaderIn' }, text: `{name} brings a voice to {club}`, text2: `{voice}: "We needed someone who's been there. He talked for two minutes after practice and everybody listened."` },
   { id: 'cq.rm.i.3', conditions: { move: 'leaderIn' }, text: `The room likes the {name} move`, text2: `{voice}: "That's a pro. He was the first one on the ice today. That stuff spreads."` },
 ]

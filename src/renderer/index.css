@@ -1557,6 +1557,7 @@ button.topnav-beat:hover { filter: brightness(1.25); }
 .phone-bubble { max-width: min(72%, 62ch); padding: 7px 11px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; background: rgba(255,255,255,0.08); border-radius: 14px 14px 14px 4px; }
 .phone-bubble .player-link, .phone-line .player-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .phone-bubble-row.me .phone-bubble { background: var(--accent, #f5b301); color: #0a0f18; border-radius: 14px 14px 4px 14px; }
+.phone-remind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
 .phone-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; min-height: 52px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .phone-says { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; width: 100%; }
 .phone-say { max-width: 62ch; padding: 7px 12px; font-size: 13.5px; text-align: left; color: var(--text); background: none; border: 1px solid var(--accent, #f5b301); border-radius: 14px; cursor: pointer; }

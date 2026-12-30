@@ -6,6 +6,8 @@
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { closeTalk, type PhoneHost } from './desk'
 import * as L from './lines'
+import { COACH_STORY_IDS } from './coachCalls'
+import { MAN_STORY_IDS } from './manCalls'
 import { TIRED_AT, type PhoneMan, type PhoneWorld } from './scan'
 import { dayGap, type PhoneFacts, type PhoneState } from './types'
 
@@ -58,6 +60,12 @@ export const STALE: Record<string, Rule> = {
   poOwn: (f, w) => over(!!w.series && w.series.opp !== f.opp && w.series.us + w.series.them > 0),
   how: never,
   down: (f, w) => { const m = man(f, w); return over(!m || !m.hurt) },
+  // Calls you make: over when he is no longer yours.
+  ...Object.fromEntries([...MAN_STORY_IDS].map((s): [string, Rule] => [s, (f, w) => over(!w.own(pid(f)))])),
+  // A reminder is only a reminder: it lapses by itself.
+  remind: () => over(false),
+  // What he told you about a man who has left since is over; the rest stands until it lapses.
+  ...Object.fromEntries([...COACH_STORY_IDS].map((s): [string, Rule] => [s, (f, w) => over(f.manId !== undefined && !w.own(String(f.manId)))])),
   old: (f, w) => over(!w.whereIs(pid(f))?.retired),
 }
 

@@ -47,7 +47,7 @@ export const TOLD_POOL: ContentVariant[] = [
     'I\'ve been healthy and I\'ve sat out {missed} of the last {window}.',
     '{Missed} of the last {window} in a suit. Nothing wrong with me.',
     'I count {missed} scratches in {window} games. I tape my sticks and then I go upstairs.',
-    'You\'ve played {window} and I\'ve watched {missed} of them. It adds up.'),
+    'I\'ve watched {missed} of the last {window}. It adds up.'),
   ...L('why.less', { ask: 'why', about: 'ice', state: 'less' },
     'I was getting {avg} a night. I\'m at {toi} over the last five.',
     '{Toi} a night lately. It was {avg}. Nobody has told me what I did.',

@@ -1246,6 +1246,19 @@ function TabProfile({
       <MindsetPanel mindset={d.mindset} learned={learned} {...(d.interviewScheduled !== undefined ? { interviewDate: d.interviewScheduled } : {})} />
     ) })
   }
+  if (d.toldYou?.length) {
+    cards.push({ key: 'told', cols: [R, M], est: 80 + d.toldYou.length * 48, node: (
+      <Panel title={t('phone.told.title')}>
+        <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+          {d.toldYou.map((x) => (
+            <div key={x.story} style={{ paddingLeft: 10, borderLeft: '2px solid var(--line)', fontSize: 13, lineHeight: 1.5 }}>
+              {x.text} <span className="muted small">{new Date(`${x.on.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    ) })
+  }
   if (d.moodFactors && d.moodFactors.length > 0) {
     cards.push({ key: 'mood', cols: [R, M], est: 90 + d.moodFactors.length * 34, node: <MoodFactorsPanel factors={d.moodFactors} /> })
   }

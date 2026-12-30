@@ -12,6 +12,7 @@
  * The book is JSON-safe (plain records) and saved verbatim. Past springs are
  * kept as compact arrays, newest first, the last PAST_SPRINGS_KEPT of them.
  */
+import type { GameOutcome } from '@engine/shared/outcome'
 import type { GameStream } from '@domain'
 
 export const PAST_SPRINGS_KEPT = 10
@@ -68,6 +69,9 @@ export interface PlayoffGameStat {
 }
 
 export interface PlayoffGameInput {
+  /** The goalies of record and the starters taken out (shared/goalieHook.ts); absent on older records. */
+  decision?: GameOutcome['decision']
+  hooks?: GameOutcome['hooks']
   homeTeamId: string
   awayTeamId: string
   homeGoals: number
@@ -185,6 +189,12 @@ export function recordPlayoffGame(
     }
   }
 
+  // (the engine names the goalies of record; a starter taken out can still wear the loss)
+  if (game.decision) for (const id of [game.decision.win, game.decision.loss]) {
+    const p = info(id)
+    if (p?.teamId && keeper[p.teamId]) keeper[p.teamId] = { id, toi: 0 }
+  }
+
   for (const goal of goalsInOrder(game.stream)) {
     const line = book.lines[goal.scorer]
     if (!line) continue
@@ -207,7 +217,7 @@ export function recordPlayoffGame(
       const line = book.lines[k.id]!
       if (side === winner) {
         line.w++
-        if ((game.playerStats.get(k.id)?.goalsAgainst ?? 1) === 0) line.so++
+        if ((game.playerStats.get(k.id)?.goalsAgainst ?? 1) === 0 && !game.hooks?.some((h) => h.in === k.id)) line.so++
       } else {
         line.l++
       }

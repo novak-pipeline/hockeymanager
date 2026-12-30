@@ -373,7 +373,7 @@ export const WIRE_DEAD_POOL: ContentVariant[] = [
   { id: 'wx.right.a', conditions: { called: 'right' },
     text: `The {name} talks between {seller} and {buyer} are over. They never got close.` },
   { id: 'wx.right.b', conditions: { called: 'right' },
-    text: `{Buyer} have moved on from {name}. As reported {ago}, the price never came down.` },
+    text: `{Buyer} have moved on from {name}. I first reported the talks {ago}.` },
   { id: 'wx.right.c', conditions: { called: 'right' },
     text: `Nothing between {seller} and {buyer} on {name}. That one is dead.` },
   { id: 'wx.right.d', conditions: { called: 'right' },
@@ -744,6 +744,7 @@ export function runWireDay(state: WireState, input: WireTickInput): WirePost[] {
     const c = club(r.sellerTeamId)
     if (!c) continue
     const slots = { ...playerSlots(r.player), ...clubSlots(c) }
+    if (input.teamOf(r.player.id) !== r.sellerTeamId) continue // (signed, but with the club that traded for him)
     const text = line(WIRE_STALL_DONE_POOL, {}, `wsd|${r.id}`, slots, input)
     if (text) out.push({ key: `wire-stalldone-${r.id}-${year}`, kind: 'stallDone', authorId: r.insiderId, text, score: 48, teamId: c.teamId, playerId: r.player.id, facts: { player: r.player.name, club: c.abbr, stalledDay: r.day } })
   }

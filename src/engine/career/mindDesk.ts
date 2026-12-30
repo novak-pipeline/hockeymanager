@@ -82,6 +82,8 @@ interface World {
   looks: Map<string, ClubLook>
   /** League rank within his position group, 1 is the best. */
   place: Map<string, number>
+  /** The ratings behind it, best first, to place a man who is on no roster. */
+  sorted: Record<Group, number[]>
   rungs: Map<string, number>
   mood: Map<string, number>
   rich: number
@@ -142,15 +144,16 @@ export class MindDesk {
       }
       // The net is a matter of starts, not of tonight's card.
       goalies.sort((a, b) => h.line(b.id).gp - h.line(a.id).gp || ratedOverall(b) - ratedOverall(a) || (a.id < b.id ? -1 : 1))
-      goalies.forEach((g, i) => rungs.set(g.id as string, Math.min(2, i + 1)))
+      goalies.forEach((g, i) => rungs.set(g.id as string, Math.min(3, i + 1)))
       mood.set(tid as string, k ? sum / k : 58)
     }
     const place = new Map<string, number>()
+    const sorted: Record<Group, number[]> = { F: [], D: [], G: [] }
     for (const g of ['F', 'D', 'G'] as const) {
-      men[g].map((p) => ({ id: p.id as string, r: ratedOverall(p) })).sort((a, b) => b.r - a.r || (a.id < b.id ? -1 : 1)).forEach((x, i) => place.set(x.id, i + 1))
+      men[g].map((p) => ({ id: p.id as string, r: ratedOverall(p) })).sort((a, b) => b.r - a.r || (a.id < b.id ? -1 : 1)).forEach((x, i) => { place.set(x.id, i + 1); sorted[g].push(x.r) })
     }
     pay.sort((a, b) => b - a)
-    const w: World = { looks, place, rungs, mood, rich: Math.max(pay[Math.floor(n * 1.5)] ?? Infinity, h.cap * 0.075) }
+    const w: World = { looks, place, sorted, rungs, mood, rich: Math.max(pay[Math.floor(n * 1.5)] ?? Infinity, h.cap * 0.075) }
     this.cache = { key, h, w }
     return { h, w }
   }
@@ -170,12 +173,20 @@ export class MindDesk {
     return memo ? h.teams.get(asTeamId(memo.t)) ?? null : null
   }
 
+  /** Where he stands in the league at his position, on a roster or not. */
+  private placeOf(w: World, p: Player): number {
+    const at = w.place.get(p.id as string)
+    if (at !== undefined) return at
+    const mine = ratedOverall(p)
+    return w.sorted[groupOf(p)].filter((r) => r > mine).length + 1
+  }
+
   /** The rung an ordinary club would give him, and the one he thinks he has earned. */
   private rungsOf(w: World, h: MindHost, p: Player): { fair: number; self: number } {
     const g = groupOf(p)
     const spec = RUNGS[g]
     const n = h.clubs.length
-    const place = w.place.get(p.id as string) ?? spec.size * spec.max * n + 1
+    const place = this.placeOf(w, p)
     const at = (x: number): number => Math.max(1, Math.min(spec.max, Math.ceil(x / (spec.size * n))))
     // An ambitious man rounds himself up, a modest one does not.
     const ego = 1 - 0.18 * ((p.personality.ambition - 10.5) / 9.5) - (p.age <= 23 ? 0.12 : 0)
@@ -192,7 +203,8 @@ export class MindDesk {
     const { fair, self } = this.rungsOf(w, h, p)
     const onRoster = t.roster.includes(p.id)
     // Hurt, he still has the job he had; healthy and out of the line-up, he has none.
-    const rung = w.rungs.get(id) ?? (!onRoster ? self : p.injuryStatus ? self : RUNGS[g].max + (g === 'G' ? 0 : 1))
+    const farm = !onRoster && !!t.affiliateId && !!h.teams.get(t.affiliateId)?.roster.includes(p.id)
+    const rung = farm ? RUNGS[g].max + 1 : w.rungs.get(id) ?? (!onRoster || p.injuryStatus ? self : h.phase === 'offseason' ? this.rungAt(p, t) : RUNGS[g].max + 1)
     const mine = ratedOverall(p)
     const before = p.stats.filter((s) => (s.league ?? 'nhl') === 'nhl' && s.gamesPlayed > 0)
     const now = h.line(p.id)
@@ -238,12 +250,12 @@ export class MindDesk {
     const coachDays = user && this.state.coach?.club === (t.id as string) && this.state.coach.on !== undefined ? on - this.state.coach.on : undefined
     return {
       id, name: p.name, age: p.age, goalie: g === 'G', p: traitsOf(p), morale: p.morale, free: contractStatus(p) === 'UFA', left: p.contract.yearsRemaining,
-      paid: p.contract.salary / Math.max(1, askTerms(p, h.year).salary), rich: p.contract.salary >= w.rich, rings: h.cups(id), club: lk, rung, self, fair,
+      paid: p.contract.salary / Math.max(1, askTerms(p, h.year).salary), rich: p.contract.salary >= w.rich, rings: h.cups(id), club: lk, rung, self, fair, outAt: RUNGS[g].max, ...(farm ? { farm: true } : {}),
       ...(ahead ? { ahead } : {}), seasons, drafted: h.draftedBy(id) === (t.id as string) || (p.nhlDrafted === true && p.draftClub === t.name),
       ...(letter ? { letter } : {}), homeHere, ...(homeClub ? { homeClub } : {}), ...(p.birthplace ? { from: p.birthplace } : {}),
       friends: mates.map(lastName), friendsUp: mates.filter((q) => q.contract.yearsRemaining <= upAt).map(lastName),
       feud: (room?.relationships ?? []).some((r) => r.kind === 'feud' && r.strength >= 40 && (r.a === id || r.b === id)), roomMood: w.mood.get(t.id as string) ?? 58,
-      hurt: (p.comeback?.missed ?? 0) >= 25, form, fringe: (w.place.get(id) ?? 9999) > RUNGS[g].size * RUNGS[g].max * h.clubs.length * 0.85, on, season,
+      hurt: (p.comeback?.missed ?? 0) >= 25, form, fringe: this.placeOf(w, p) > RUNGS[g].size * RUNGS[g].max * h.clubs.length * 0.85, on, season,
       beforeJanuary: h.phase === 'regularSeason' && h.today < `${h.year + 1}-01-01`,
       ...(arrived !== undefined && arrived >= 0 ? { arrived } : {}), ...(coachDays !== undefined && coachDays >= 0 ? { newCoach: coachDays } : {}),
       ...(promise ? { promise } : {}), promisesOut: user ? h.promisesOut() : 0, ...(h.retiring(id) ? { retiring: true } : {}),
@@ -340,7 +352,8 @@ export class MindDesk {
           (this.state.asked ??= {})[p.id as string] = { year: h.year, t: tid as string }
         }
       }
-      this.state.rosters[tid as string] = men.map((p) => p.id as string)
+      // The farm's men too: one who goes down and comes back up is not a newcomer.
+      this.state.rosters[tid as string] = [...men.map((p) => p.id as string), ...farm]
     }
   }
 

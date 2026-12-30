@@ -127,10 +127,10 @@ export const SM_FILLED_POOL: ContentVariant[] = [
 
 /** July: who went where, for the league digest. Slots: n, lines. */
 export const SM_ROUND_UP_POOL: ContentVariant[] = [
-  { id: 'sm.u.1', text: `Staff moves around the league`, text2: `{n} men have changed jobs since the season ended. The big ones:\n\n{lines}` },
-  { id: 'sm.u.2', text: `New faces behind the benches`, text2: `The clubs have made {n} staff hires this summer. Among them:\n\n{lines}` },
-  { id: 'sm.u.3', text: `Who hired whom this summer`, text2: `{n} staff jobs have been filled since April. Some of them:\n\n{lines}` },
-  { id: 'sm.u.4', text: `The staff market so far`, text2: `{n} signings since the season ended. The names to know:\n\n{lines}` },
+  { id: 'sm.u.1', text: `Staff moves around the league`, text2: `{n} staff moves around the league since the middle of April. The big ones:\n\n{lines}` },
+  { id: 'sm.u.2', text: `New faces behind the benches`, text2: `The clubs have made {n} staff moves since the middle of April. Among them:\n\n{lines}` },
+  { id: 'sm.u.3', text: `Who hired whom this summer`, text2: `{n} staff moves since the middle of April. Some of them:\n\n{lines}` },
+  { id: 'sm.u.4', text: `The staff market so far`, text2: `{n} moves since the middle of April. The names to know:\n\n{lines}` },
 ]
 
 /** The same digest: men who are done. Slots: names. */

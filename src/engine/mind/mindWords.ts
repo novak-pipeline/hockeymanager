@@ -32,9 +32,9 @@ const WHY: Record<GoalWhy, string[]> = {
   securityFringe: ['A job in this league is not a given for him.', 'He knows how fast a man at his level is out of work.'],
   securityAge: ['He is {age} and wants the years settled.', 'At {age} he would rather have term than a big year.'],
   security: ['He would sleep better with some years on paper.', 'He likes to know where he will be playing.'],
-  roleBlocked: ['He plays {rung} and thinks he belongs higher.', 'He is on {rung}. He sees himself above it.'],
+  roleBlocked: ['He plays {rung} and thinks he belongs higher.', 'He is on {rung}. He sees himself above it.', 'He is {out} and thinks he can play here.'],
   roleYoung: ['He is {age} and wants the ice time to grow.', 'He is {age}. Minutes matter more to him than anything on paper.'],
-  role: ['He wants to matter in the lineup.', 'He wants a job that counts, on {rung} or better.'],
+  role: ['He wants to matter in the lineup.', 'He wants a job that counts, no lower than {rung}.'],
   rootsHome: ['He is playing close to where he grew up.', 'He is from around here, and it matters to him.'],
   rootsCaptain: ['He wears the C here.', 'He is the captain, and this is his team.'],
   rootsLong: ['This is season {seasonth} for him here.', 'He has {years} seasons in with this club.'],
@@ -51,11 +51,13 @@ const WHY: Record<GoalWhy, string[]> = {
 /** Every slot the lines use, from the facts alone. */
 export function slotsOf(f: MindFacts): Record<string, string> {
   const rungWord = f.goalie ? (f.rung === 1 ? "the starter's job" : "the backup's job") : ['the first', 'the second', 'the third', 'the fourth'][Math.min(3, f.rung - 1)]!
+  // Not in the line-up at all: no line to name, and the lines that name one are not used.
+  const out = f.rung > (f.goalie ? 2 : f.outAt ?? 4)
   const spring = f.club.springs[0]
   const n = f.seasons + (f.season === 'games' || f.season === 'playoffs' ? 1 : 0)
   return {
     name: f.name, last: last(f.name), age: String(f.age), Age: String(f.age), club: f.club.name, years: num(Math.max(1, f.seasons)), seasonth: num(Math.max(1, n)),
-    rung: rungWord, ahead: f.ahead?.name ?? '', aheadUntil: f.ahead?.until ? String(f.ahead.until) : '',
+    rung: out ? '' : rungWord, out: out ? (f.farm ? 'on the farm' : f.goalie ? 'the third goalie' : 'out of the lineup') : '', ahead: f.ahead?.name ?? '', aheadUntil: f.ahead?.until ? String(f.ahead.until) : '',
     friend: f.friends[0] ?? '', homeClub: f.homeClub?.name ?? '', homeOffer: f.homeOffer ?? '',
     spring: spring === undefined ? '' : spring >= 1 ? 'won the Cup' : spring >= 0.8 ? 'lost the final' : spring >= 0.55 ? 'lost in the conference final' : spring >= 0.3 ? 'went out in the second round' : spring >= 0 ? 'went out in the first round' : 'missed the playoffs',
     due: f.promise ? f.promise.due : '', promise: f.promise ? f.promise.text : '',
@@ -64,7 +66,7 @@ export function slotsOf(f: MindFacts): Record<string, string> {
 /** "the second line" for a forward, "the second pair" for a defenceman. */
 const say = (f: MindFacts, isD: boolean, lines: string[], key: string, extra: Record<string, string> = {}): string => {
   const sl = { ...slotsOf(f), ...extra }
-  if (!f.goalie) sl.rung = `${sl.rung} ${isD ? 'pair' : 'line'}`
+  if (!f.goalie && sl.rung) sl.rung = `${sl.rung} ${isD ? 'pair' : 'line'}`
   // A line that needs a name the facts do not have is never picked.
   const ok = lines.filter((t) => [...t.matchAll(/\{(\w+)\}/g)].every((m) => sl[m[1]!] !== undefined && sl[m[1]!] !== ''))
   return renderStable(pool(key.split('|')[0]!, ok.length ? ok : ['']), {}, `${f.id}|${key}`, sl)
@@ -90,7 +92,7 @@ const PULL: Record<Driver, Record<Tone, string[]>> = {
   },
   role: {
     stay: ['He has a job he likes here.', 'He is on {rung}, and that is what he came to play.', 'He likes his minutes.'],
-    go: ['He is stuck on {rung} and thinks he can play higher somewhere else.', '{ahead} is ahead of him and he does not see that changing.', 'He wants a bigger job than {rung}.'],
+    go: ['He is stuck on {rung} and thinks he can play higher somewhere else.', '{ahead} is ahead of him and he does not see that changing.', 'He wants a bigger job than {rung}.', 'He is {out} and thinks he can play regularly somewhere else.'],
   },
   roots: {
     stay: ['His life is here. He has {years} seasons in with the {club}.', 'He is settled and does not want to move.', 'This is his club, and he would like to keep it that way.'],
@@ -181,7 +183,7 @@ export function waitUntil(m: NonNullable<Mind['wait']>): string {
 /* ───────────────────────── what would move him ───────────────────────── */
 
 const LEVER: Record<Lever['key'], string[]> = {
-  role: ['A bigger job than {rung}, promised and then given.'],
+  role: ['A bigger job than {rung}, promised and then given.', 'A regular job, promised and then given. He is {out} now.'],
   minutes: ['More ice time. He has to see it, because he will not take your word for it.'],
   help: ['A real addition to this team, promised with a date on it.'],
   win: ['Winning. A good run would change how he sees this club.'],
@@ -199,7 +201,7 @@ const HOLD: Record<Driver, string[]> = {
   ring: ['"The number is fine. He wants to know who else you are bringing in, because he wants to win."', '"This is not about the money. He does not see this team winning yet."'],
   money: ['"That is what we asked for, and I am telling you July pays more. Make it worth his while to skip it."', '"He can wait for July. If you want him now, it costs more than the asking price."'],
   security: ['"The money works. He is looking for something that makes him feel he is staying."', '"He wants to feel safe here, and this does not get him there."'],
-  role: ['"Good number. What is his job? That is what he keeps asking me."', '"He is not turning down the money. He is turning down {rung}."'],
+  role: ['"Good number. What is his job? That is what he keeps asking me."', '"He is not turning down the money. He is turning down {rung}."', '"He is {out}. Tell me what his job is going to be and we can talk."'],
   roots: ['"Fair number. He just does not feel tied to the place."', '"He has nothing against the offer. He is not sure this is where he wants to live."'],
   home: ['"You met the ask. He still wants to play closer to home."', '"I have no problem with the number. Home is pulling at him."'],
   people: ['"The number is fine. The room has changed on him, and that is what he talks about."', '"He does not mind the money. He misses the people."'],
@@ -236,7 +238,7 @@ export const moveLine = (id: string, d: Driver, yes: boolean, slots: { from: str
 /** He asks for a trade, in his own words, over the thing that made him. */
 const ASK_OUT: Record<Driver, string[]> = {
   ring: ['"I want to win, and I don\'t think we will. I\'d like you to find me a trade."'],
-  role: ['"I can play higher than {rung}. You don\'t see it that way, so I\'d like to go somewhere that does."'],
+  role: ['"I can play higher than {rung}. You don\'t see it that way, so I\'d like to go somewhere that does."', '"I\'m {out}, and I can play in this league. I\'d like to go somewhere that uses me."'],
   word: ['"You told me one thing and did another. I\'d like a trade."'],
   mood: ['"I\'m not happy here and I haven\'t been for a while. I think a trade is best for both of us."'],
   people: ['"This room isn\'t the same for me. I\'d like a trade."'],

@@ -618,6 +618,7 @@ export type WorkerRequestBody =
   | { type: 'phoneRead'; threadId: string }
   | { type: 'setPhoneRules'; reach: 'all' | 'work' | 'urgent'; agmTakesCalls: boolean }
   /** Tidy the phone: pin, put away, bring back, all read. Additive (2026-12). */
+  | { type: 'phoneRemind'; threadId: string; days: number }
   | { type: 'phoneKeep'; act: 'pin' | 'unpin' | 'archive' | 'restore' | 'readAll' | 'archiveOld'; threadId?: string }
   /** The standing lineup rules you gave your coach, and a new one or one less. Additive (2026-12). */
   | { type: 'getLineupRules' }

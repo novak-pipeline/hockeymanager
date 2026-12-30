@@ -49,6 +49,10 @@ export interface MindFacts {
   rung: number
   self: number
   fair: number
+  /** The lowest rung his position has (3 for a defenceman); past it he is out of the line-up. */
+  outAt?: number
+  /** With the farm club. */
+  farm?: boolean
   /** The man in front of him, when there is one. */
   ahead?: { name: string; until?: number }
   seasons: number
@@ -261,6 +265,8 @@ export function happened(f: MindFacts, memo: MindMemo, k: EventKind, x?: string,
   let list = (memo.e ?? []).filter((e) => Math.abs(e.w) * Math.pow(0.5, (f.on - e.on) / EVENTS[e.k].fade) > 0.03)
   // His place was never in danger after all: the worry goes.
   if (k === 'heldSpot') list = list.filter((e) => e.k !== 'rivalIn')
+  // The same news about the same man is one memory, not two.
+  if (x) list = list.filter((e) => !(e.k === k && e.x === x))
   const same = list.filter((e) => e.k === k)
   if (same.length >= REMEMBER.sameKind) list.splice(list.indexOf(same[0]!), 1)
   list.push({ k, on: f.on, w, ...(x ? { x } : {}) })
