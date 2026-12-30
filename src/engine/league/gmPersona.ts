@@ -118,7 +118,7 @@ function hashId(id: string): number {
 /** Human-readable style from the two most extreme axes. */
 export function styleLabel(p: GmPersona): string {
   const traits: Array<{ v: number; hi: string; lo: string }> = [
-    { v: p.aggression, hi: 'aggressive dealer', lo: 'cautious operator' },
+    { v: p.aggression, hi: 'aggressive dealer', lo: 'patient dealer' },
     { v: p.pickHoarding, hi: 'draft-capital hoarder', lo: 'picks-for-players trader' },
     { v: p.loyalty, hi: 'loyal to his own', lo: 'sentiment-free mover' },
     { v: p.capDiscipline, hi: 'cap surgeon', lo: 'cap gambler' },

@@ -322,8 +322,8 @@ export function agmOption(ev: Pick<DecisionEvent, 'id' | 'speaker'>): DecisionOp
       `The assistant GM took the owner's call and gave him the club line. He accepted it, and he noticed who wasn't on the phone.`,
     ],
     press: [
-      `Your assistant GM gave the reporter the club line and nothing else. It ran in the fourth paragraph.`,
-      `The assistant GM handled the question for you. "We don't comment on that" made the notes column and went no further.`,
+      `Your assistant GM gave the reporter the club line and nothing else. The reporter had hoped to get you.`,
+      `The assistant GM handled the question for you. "We don't comment on that," and the call was over.`,
     ],
   }
   const pool = pools[ev.speaker ?? 'player']
