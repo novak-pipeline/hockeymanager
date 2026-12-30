@@ -39,7 +39,7 @@ const WHY: Record<GoalWhy, string[]> = {
   rootsCaptain: ['He wears the C here.', 'He is the captain, and this is his team.'],
   rootsLong: ['This is season {seasonth} for him here.', 'He has {years} seasons in with this club.'],
   roots: ['He likes it here and does not enjoy moving.', 'He would rather not pack up again.'],
-  homeClub: ['The {homeClub} play closest to where he grew up.', 'He is from {homeClub} country.'],
+  homeClub: ['The {homeClub} play near where he grew up.', 'He grew up near the {homeClub}.'],
   homeLand: ['The {homeOffer} want him back home.', 'There is a place for him at home with the {homeOffer}.'],
   peopleFriends: ['{friend} is a close friend in that room.', 'He and {friend} are close.'],
   people: ['Who he sits next to matters to him.', 'He wants a room he likes walking into.'],
@@ -100,7 +100,7 @@ const PULL: Record<Driver, Record<Tone, string[]>> = {
   },
   home: {
     stay: ['He is from around here, and that counts.', 'He plays close to where he grew up and does not want to give that up.'],
-    go: ['He would like to play closer to where he grew up, and that means the {homeClub}.', 'The {homeOffer} have offered him a way home.'],
+    go: ['He would like to play closer to where he grew up, and the {homeClub} are there.', 'The {homeOffer} have offered him a way home.'],
   },
   people: {
     stay: ['He likes this room.', '{friend} is here, and so are the people he likes playing with.'],

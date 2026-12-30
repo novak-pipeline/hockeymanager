@@ -236,6 +236,8 @@ export class MindDesk {
         const c = h.teams.get(tid)
         const f = c ? fromAround(p.birthplace, c.city) : 0
         if (c && f > best) { best = f; homeClub = { id: tid as string, name: c.name } }
+        // His province has more than one club: he means any of them, and we do not know which is nearer.
+        else if (c && homeClub && f === best && f > 0) homeClub = { ...homeClub, name: `${homeClub.name} and the ${c.name}` }
       }
     }
     let ahead: MindFacts['ahead']

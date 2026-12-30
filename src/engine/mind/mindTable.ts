@@ -120,7 +120,7 @@ export const STAY = { securityPar: 0.08, security: 0.15, rootsBase: 0.15, roots:
 
 export const GAP = {
   scale: 1.6,            // turns the weighted sum into the gap
-  inertia: 0.13,         // moving house is work: everybody leans to staying a little
+  inertia: 0.09,         // moving house is work: everybody leans to staying a little
   loyalty: 0.06, ambition: -0.03,
   word: 0.22,            // what the GM's word adds or takes away, whatever he wants
   morale: 0.1,           // a happy or an unhappy man, at the ends
