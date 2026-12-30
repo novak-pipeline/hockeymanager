@@ -883,6 +883,7 @@ import {
 } from '@engine/story/recordChase'
 import { RECORD_CHASE_POOL } from '@engine/story/recordChaseWords'
 import { askForReport, authorOf, numbersDay, ownLive, trackRecord, yearsBest, type NumbersHost } from './numbersDay'
+import type { OwnBook } from '@engine/story/numbers/ownBook'
 import { emptyDesk as emptyNumbersDesk, normalizeDesk as normalizeNumbersDesk, tapeGame, type NumbersDesk } from '@engine/story/numbers/desk'
 import type { NMan, NSeason } from '@engine/story/numbers/types'
 import { buildTradeTree, treeVerdict, treeWeight, type TradeTree, type TreeInputs, type TreePlayer } from '@engine/story/tradeTree'
@@ -60310,6 +60311,33 @@ ${owner}`, {
     return out
   }
 
+  /** Our regular-season box scores as the analyst reads them. */
+  private ownBook(): OwnBook {
+    const at = new Map(this.data.league.schedule.map((g) => [g.id as string, g]))
+    const us = this.userTeam
+    const men: OwnBook['men'] = new Map()
+    const units = [...us.lines.forwards.map((l, i) => [`F${i}`, l] as const), ...us.lines.defensePairs.map((l, i) => [`D${i}`, l] as const)]
+    for (const id of us.roster) {
+      const p = this.data.players.get(id)
+      const unit = units.find(([, l]) => (l as readonly PlayerId[]).includes(id))?.[0]
+      if (p) men.set(p.name, { id: id as string, ...(unit ? { unit } : {}) })
+    }
+    const games: OwnBook['games'] = []
+    for (const [id, b] of this.boxScoreHistory) {
+      const g = at.get(id)
+      if (!g) continue
+      const home = g.homeTeamId === this.userTeamId
+      if (!home && g.awayTeamId !== this.userTeamId) continue
+      const abbr = home ? b.homeAbbr : b.awayAbbr
+      games.push({
+        id, day: g.day, opp: home ? b.awayName : b.homeName, gf: home ? b.homeGoals : b.awayGoals, ga: home ? b.awayGoals : b.homeGoals,
+        goals: b.goals.map((x) => ({ us: x.teamAbbr === abbr, period: x.period, strength: x.strength, scorer: x.scorer, assists: x.assists })),
+        minors: b.penalties.filter((x) => x.teamAbbr === abbr && x.minutes === 2).map((x) => x.player), theirMinors: b.penalties.filter((x) => x.teamAbbr !== abbr && x.minutes === 2).length,
+      })
+    }
+    return { games, men }
+  }
+
   private numbersHost(): NumbersHost {
     const club = (id: string): Team | undefined => this.data.teams.get(asTeamId(id))
     const cities = new Map<string, number>()
@@ -60329,6 +60357,7 @@ ${owner}`, {
       men: () => (men ??= this.numbersMen()),
       standings: () => [...this.standings.values()].map((s) => ({ teamId: s.teamId as string, abbr: club(s.teamId as string)?.abbreviation ?? '', name: club(s.teamId as string)?.name ?? '', gp: s.gamesPlayed, pts: s.points, gf: s.goalsFor, ga: s.goalsAgainst })),
       trees: () => this.tradeTreeInputs(),
+      book: () => this.ownBook(),
       nameOf: (id) => this.data.players.get(asPlayerId(id))?.name ?? null,
       addDays: addDaysISO,
       post: (p) => {

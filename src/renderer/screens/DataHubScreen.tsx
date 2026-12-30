@@ -36,6 +36,7 @@ import { NumbersFront, useNumbersUi } from '../components/numbers/NumbersFront'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
+import { ordinalOf } from '@engine/story/officeCopy'
 
 /* ═══════════════════════════════════════════════════════════════════
    Helpers
@@ -167,7 +168,7 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
                 {ax.rawLabel}
               </text>
               <text x={lx} y={ly + 18} textAnchor={textAnchor} fontSize={11} fontWeight={700} fill={pctileColor(ax.percentile)} fontFamily="inherit">
-                {Math.round(ax.percentile)}th %ile
+                {ordinalOf(Math.round(ax.percentile))} %ile
               </text>
             </g>
           )

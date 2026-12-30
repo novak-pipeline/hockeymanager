@@ -2393,7 +2393,7 @@ export function MatchViewer(props: {
                     if (c.data.kind === 'faceoffLines') return !(storyLT || (benchBeat && captionFits(benchOwner(benchBeat), shotOn)))
                     if (c.data.kind === 'penaltyCall') return captionUp === c.id
                     // (the final score waits until the winners stand together; an intermission has said the period's)
-                    if (c.data.kind === 'periodSummary') return c.data.summary.final ? (finalCard ?? ended) && phase === 'playing' : !shownBreaksRef.current.has(c.data.summary.period)
+                    if (c.data.kind === 'periodSummary') return c.data.summary.final ? (finalCard ?? ended) && phase === 'playing' : !shootout && !shownBreaksRef.current.has(c.data.summary.period) // (the first shooter does not wait behind the overtime's table)
                     const owner = overlayOwner(c.data)
                     return !owner || captionFits(owner, shotOn)
                   })}
