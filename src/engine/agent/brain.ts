@@ -78,6 +78,7 @@ import {
   PK_TABLES,
   PK_UP_PRESS,
   PK_UP_STACK,
+  PK_UP_TABLES,
   PP_ENTRY_TABLES,
   PP_TABLES,
   S8_DEV,
@@ -339,12 +340,39 @@ export const FACE_PLAY = { on: true, spin: true, spinS: 0.15, foreRad: 1.5, back
  * be beaten wide. It replaces a fixed line 1.5 s of the attacker's speed plus 12-22 ft behind the deepest of them (50 ft at 20 ft/s).
  * `standX` is as far up the ice as a D stands up without the puck near him.
  */
-export const GAP_PLAY = { on: true, base: 5, read: 10, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: -15, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
+export const GAP_PLAY = { on: true, base: 5, read: 10, reactS: 1, leadS: 0.25, min: 4, max: 45, standX: 5, partnerS: 1.5, partnerFt: 14, numbers: true, trailFt: 15, holdToFt: 60, wallK: 0.95, takeFt: 28, keepS: 0.8 }
+/**
+ * PK_GAP (Max, 29 December 2026: "look how bad the gap is for defenders. they're all the way in our zone for no reason"). The kill was
+ * left on the old line (1.5 s of the attacker's speed plus 12-22 ft): with the carrier at the blue line its two D were sent 50 ft inside it.
+ * It keeps the matching-speed gap of GAP_PLAY now, `roomFt` looser, the two D side by side (`partnerFt`), and stands no higher than
+ * `standX`. With fewer than `men` of the kill goal side of the puck, or one more rusher than `spare` over that, it backs off as before.
+ */
+export const PK_GAP = { on: true, roomFt: 4, partnerFt: 5, partnerS: 0.5, standX: -5, men: 3, spare: 2 }
+/**
+ * OPEN_ICE (Max, 29 December 2026: "players with the puck will glide too much instead of doing a fast break"): a carrier going up the ice
+ * with nobody of theirs within `ft` ahead (inside `cos` of straight up it) skates it at full effort, `speedK` of his top. He asked for four fifths
+ * of it at an easy effort, and an easy effort stops pushing 4.5 ft/s short (PHYS.glideDeadband): 63% of his top, coasting 4 frames in 10.
+ * OFF until it is decided: over 158 watched games it adds 1.2 (`speedK` .82) to 2.1 (.9) shots a team, and the shots were to stay put.
+ */
+export const OPEN_ICE = { on: false, ft: 25, cos: 0.5, upCos: 0.35, speedK: 0.9, toAdv: 25 }
+/** GAP_SKATE: the room he keeps once he goes at the carrier's pace: his reading of it and the system's gap setting. */
+export function gapNeedMatched(b: Body, gapControl: number): number {
+  const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
+  return (GAP_SKATE.base + (0.5 - read) * GAP_PLAY.read) * (1.25 - gapControl * 0.5)
+}
 export function gapNeed(b: Body, o: Body, a: number): number {
   const read = r01(b.player.ratings.mental.anticipation) * 0.5 + r01(b.player.ratings.mental.positioning) * 0.5
   const closing = Math.max(0, -o.vx * a - Math.max(0, -b.vx * a))
   return clamp(GAP_PLAY.base + (0.5 - read) * GAP_PLAY.read * 2 + closing * GAP_PLAY.reactS, GAP_PLAY.min, GAP_PLAY.max)
 }
+/**
+ * GAP_SKATE (Max, 29 December 2026): the D who has the rush skates back AT THE CARRIER'S PACE, a little faster or slower as the gap asks.
+ * He was sent to a spot on the ice in front of the carrier and pulled up to arrive on it, while the spot went on at 25 ft/s: he slowed
+ * from 15 to 7 ft/s with the man 20 ft off and was passed at his own blue line. From `fromAdv` ft up ice to `toAdv` ft inside our line, on a
+ * carrier coming at `minV` or more. `gapK` ft/s for a foot too close (a foot too far off slows him), at most `upV` up ice; `readyS` s of the
+ * speed between them is when he starts to go; `sideS` s to be in front of him; `outFt` more room when they have the numbers.
+ */
+export const GAP_SKATE = { on: true, fromAdv: 45, toAdv: 32, minV: 10, base: 7, gapK: 1.1, readyS: 1, upV: 6, sideS: 0.8, wallK: 0.85, outFt: 10, onFt: 7, beatFt: 2 }
 /** RUSH_GAP (Match logic 3): the D on a carrier coming through the neutral zone holds `base` + `perV` per ft/s of the carrier's speed (x the system's gap setting), between `min` and `max` ft. D_SAFETY.rushLook 3 -> 1.5 s goes with it (the safety line read the rush 3 s ahead: 60 ft behind a man at 20 ft/s). */
 export const RUSH_GAP = { on: true, base: 6, perV: 0.3, min: 7, max: 18 }
 /** WIDE_SHOT (Match logic 4e): a shot from within `boardsFt` of the boards or over `deg` off the net, inside 50 ft, is worth x`k` (even strength / short). */
@@ -1604,6 +1632,12 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
     const inClose = dNetC < INCLOSE.radius && !opp.pulled
     const heldClose = inClose && w.nearBy === c && w.nearSince >= 0 ? w.t - w.nearSince : 0
     const mustAct = heldClose > INCLOSE.deadline
+    // OPEN_ICE: nobody of theirs in front of him - the break is on, he skates it
+    const openUp = OPEN_ICE.on && !inClose && adv < OPEN_ICE.toAdv && !opps.some((o) => {
+      const gx = adv < BLUE_X ? a : a * GOAL_X - c.x, gy = adv < BLUE_X ? 0 : -c.y
+      const rx = o.x - c.x, ry = o.y - c.y, rl = Math.hypot(rx, ry)
+      return rl < OPEN_ICE.ft && rx * gx + ry * gy > OPEN_ICE.cos * rl * Math.hypot(gx, gy)
+    })
     // Game flow: protecting it is skating away from the MAN ON HIM with the
     // body between - straight away from him with room, along the wall (either
     // way) when the wall is in the way. It was "away from their net": in a
@@ -1737,10 +1771,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
             // Protecting is skating AWAY with the body between, not standing on it.
             // (SPRINT, Match logic 3: on a breakaway he goes flat out - the chasers sprint now, and at three quarters
             // of his speed he was caught and pushed wide: S5's net-attack share fell to 0.84, corner 0.25)
-            speed: protect ? c.caps.top * INCLOSE.protectSpeed : breakaway && SPRINT_CARRY.breakaway ? c.caps.top : c.caps.top * clamp(0.55 + urg * 0.4, inClose ? INCLOSE.minSpeed : 0.55, 0.95),
+            speed: protect ? c.caps.top * INCLOSE.protectSpeed : breakaway && SPRINT_CARRY.breakaway ? c.caps.top : openUp && (qx - c.x) * a > OPEN_ICE.upCos * far && !(offsideMate && qx * a >= capX - 1) ? c.caps.top * OPEN_ICE.speedK : c.caps.top * clamp(0.55 + urg * 0.4, inClose ? INCLOSE.minSpeed : 0.55, 0.95),
             // Holding up at the line for a mate to tag up: stop short of it.
             arrive: offsideMate && qx * a >= capX - 1 && !heldUp,
-            urgency: inClose || (breakaway && SPRINT_CARRY.breakaway) ? 1 : clamp(urg, 0.3, 1),
+            urgency: inClose || (breakaway && SPRINT_CARRY.breakaway) || (openUp && !protect && (qx - c.x) * a > OPEN_ICE.upCos * far && !(offsideMate && qx * a >= capX - 1)) ? 1 : clamp(urg, 0.3, 1),
             // (Protecting = skating away from the pressure with the body between:
             // he faces where he is going, never backpedals with the puck.)
           }
@@ -3008,6 +3042,7 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
   /** GAP_PLAY: on the rush each D has his own line - what he needs depends on how well he is matching their speed. */
   const rushSafety = new Map<Body, number>()
   let tightD: Body | null = null
+  let outnumbered = false
   // (Also while the puck is loose outside their zone — not a pass of ours in
   // flight, not a rebound they must keep in: a D does not leave the goal side for a
   // puck nobody has yet — the other team may get to it first.)
@@ -3029,7 +3064,8 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       safety = Math.min(safety, ox + vIn * lookS - (D_SAFETY.gap - vIn * D_SAFETY.gapPerV))
     }
     // (not shorthanded: the kill keeps the shape and the pressure its system calls for, W3 S8)
-    if (GAP_PLAY.on && !me.shorthanded && puck.x * a > -GAP_PLAY.holdToFt) {
+    const kill = me.shorthanded
+    if (GAP_PLAY.on && (!kill || (PK_GAP.on && !me.ot && !opp.pulled && puck.x * a > -BLUE_X)) && puck.x * a > -GAP_PLAY.holdToFt) {
       // (the D on the puck's side is the tight one; his partner is the safety valve, `partnerFt` deeper and on the old, longer read)
       tightD = me.skaters.filter((b) => b.player.position === 'D').sort((p, q) => Math.hypot(p.x - puck.x, p.y - puck.y) - Math.hypot(q.x - puck.x, q.y - puck.y) + (p === me.presser ? -10 : q === me.presser ? 10 : 0))[0] ?? null
       // (outnumbered - more of them on the rush than men of ours goal-side of the puck: he gives ground on the old, deeper line and
@@ -3037,11 +3073,13 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       const px = puck.x * a
       const goalSide = me.skaters.filter((q) => q.stun <= 0 && !me.leaving.has(q) && q.x * a < px - 2).length
       const rushers = opp.skaters.filter((o) => !opp.leaving.has(o) && o.x * a < px + GAP_PLAY.trailFt).length
-      const covered = goalSide >= rushers
+      const covered = kill ? goalSide >= PK_GAP.men && goalSide >= rushers - PK_GAP.spare : goalSide >= rushers
+      outnumbered = !covered
+      const pS = kill ? PK_GAP.partnerS : GAP_PLAY.partnerS, pFt = kill ? PK_GAP.partnerFt : GAP_PLAY.partnerFt, room = kill ? PK_GAP.roomFt : 0
       for (const b of me.skaters) {
         if (b.player.position !== 'D') continue
         let line = Infinity
-        for (const o of opp.skaters) if (!opp.leaving.has(o)) line = Math.min(line, o.x * a + Math.min(0, o.vx * a) * (b === tightD ? GAP_PLAY.leadS : GAP_PLAY.partnerS) - gapNeed(b, o, a) - (b === tightD ? 0 : GAP_PLAY.partnerFt))
+        for (const o of opp.skaters) if (!opp.leaving.has(o)) line = Math.min(line, o.x * a + Math.min(0, o.vx * a) * (b === tightD ? GAP_PLAY.leadS : pS) - gapNeed(b, o, a) - room - (b === tightD ? 0 : pFt))
         rushSafety.set(b, covered || !GAP_PLAY.numbers ? Math.max(line, safety) : safety)
       }
     }
@@ -4354,9 +4392,10 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       const line = theyHaveIt && puck.x * a > -BLUE_X ? (rushSafety.get(b) ?? safety) : safety
       // (GAP_PLAY: with the puck coming through the middle he stands up to it, on his side of it - he stood on a spot 15 ft inside
       // his own blue line, 40 ft off a carrier at the red line)
-      if (GAP_PLAY.on && rushSafety.has(b) && theyHaveIt && carrier && table === NZ_DEFENSE && (!mk || b === tightD)) {
+      const killUp = me.shorthanded && PK_UP_TABLES.has(table)
+      if (GAP_PLAY.on && rushSafety.has(b) && theyHaveIt && carrier && (table === NZ_DEFENSE || killUp) && (!mk || b === tightD)) {
         // (the tight one has the carrier's lane whoever his check is - half the loose entries had the D across the ice)
-        t = { x: a * clamp(Math.min(line, carrier.x * a - GAP_PLAY.min), -80, GAP_PLAY.standX), y: b === tightD ? carrier.y * 0.75 : carrier.y * 0.2 - Math.sign(carrier.y || 1) * 8 }
+        t = { x: a * clamp(Math.min(line, carrier.x * a - GAP_PLAY.min), -80, killUp ? PK_GAP.standX : GAP_PLAY.standX), y: b === tightD ? carrier.y * 0.75 : carrier.y * 0.2 - Math.sign(carrier.y || 1) * 8 }
         urgency = Math.max(urgency, 0.95)
       }
       if (t.x * a > line) {
@@ -4474,5 +4513,19 @@ function thinkSideCore(w: World, me: Side, out: ThinkOut): void {
       // (HOUSE: not on his man yet, he turns and skates with him; backing in, watching the puck, he was beaten to the slot)
       ...(faceX !== undefined && !(house.has(b) && dist > HOUSE.turnFt) ? { faceX, faceY } : {})
     })
+  }
+  // GAP_SKATE: the D who has the rush, whatever his spot was
+  if (GAP_SKATE.on && tightD && theyHaveIt && threat && tightD !== lone && !chasers.has(tightD) && pool.includes(tightD) && tightD.stun <= 0) {
+    const d = tightD
+    const vIn = -threat.vx * a, adv = threat.x * a, gap = (threat.x - d.x) * a
+    const need = gapNeedMatched(d, me.tactics.gapControl ?? 0.5) + (me.shorthanded ? PK_GAP.roomFt : 0) + (outnumbered ? GAP_SKATE.outFt : 0)
+    const closing = Math.max(0, vIn + d.vx * a)
+    if (vIn > GAP_SKATE.minV && adv < GAP_SKATE.fromAdv && adv > -GAP_SKATE.toAdv && gap > GAP_SKATE.beatFt && gap < need + closing * GAP_SKATE.readyS && Math.hypot(gap, threat.y - d.y) > GAP_SKATE.onFt) {
+      const back = clamp(vIn + (need - gap) * GAP_SKATE.gapK, -GAP_SKATE.upV, d.caps.top)
+      const side = clamp((threat.y * GAP_SKATE.wallK - d.y) / GAP_SKATE.sideS + threat.vy * 0.5, -14, 14)
+      const v = Math.min(Math.hypot(back, side), d.caps.top)
+      const face = back < d.caps.topBack * 0.9
+      cmds.set(d, { tx: d.x - a * back * 1.5, ty: d.y + side * 1.5, speed: v, arrive: false, urgency: 1, ...(face ? { faceX: threat.x, faceY: threat.y } : {}) })
+    }
   }
 }

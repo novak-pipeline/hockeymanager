@@ -53,6 +53,15 @@ describe.skipIf(!process.env.FB_RUN)('free-agent bids', () => {
       const ends = new Map<number, string>()
       const opening = (): void => {
         if (c.phase !== 'regularSeason' || ends.has(c.year)) return
+        // the good men of the summer who are on no club of the league now: what they asked, who bid, where they are
+        const nhl = new Set(c.data.league.teams.flatMap((t: any) => c.data.teams.get(t).roster))
+        const good = [...(open.get(c.year - 1) ?? open.get(c.year) ?? new Map()).entries()].filter(([, v]) => v.ovr >= 73)
+        const lost = good.filter(([id]) => !nhl.has(id))
+        console.log(`[FB] seed ${seed} ${c.year}: ${good.length} men of 73+ in the class, ${lost.length} on no club at opening`)
+        for (const [id, v] of lost) {
+          const p = c.data.players.get(id), at = [...c.data.teams.values()].find((t: any) => t.roster.includes(id)) as any
+          console.log(`[FB]     ${v.ovr.toFixed(0)} ${p?.position} age ${p ? c.year - p.birthYear : '?'} ask ${(v.ask / 1e6).toFixed(2)}M ${v.tier} bids ${v.bids} -> ${at ? `${at.name} (${at.leagueId ?? at.league ?? ''})` : c.faPool.includes(id) ? 'unsigned' : 'gone'}`)
+        }
         const clubs = c.data.league.teams.filter((t: any) => t !== c.userTeamId).map((t: any) => c.data.teams.get(t))
         const used = clubs.map((t: any) => capUsedFor(t, c.data.players) / t.finances.salaryCap)
         const under = clubs.filter((t: any) => capUsedFor(t, c.data.players) < capFloorFor(t.finances.salaryCap)).length
