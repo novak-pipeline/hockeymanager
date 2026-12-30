@@ -43,6 +43,7 @@ things on the previous to do lists". So: earlier asks first, world expansion in 
 this list only when it is merged AND looked at in the app, or Max cuts it.
 
 **Now**
+0. [ ] (RUNNING, Max 2026-12-30) What players want: the game feels too easy; "way more depth to players wants / ambitions". A man can lean to free agency, put off extension talks or refuse them, with a true reason, a warning in time and something that could change his mind. Same rules for the other clubs. Then where else it fits (no-trade consent, free agents, stars asking about direction).
 1. [x] 3D skating and animation study (docs/3D-STUDY-2026-12.md). Test fix is in, OFF by default (it did not clearly win).
    Max 2026-12-22: no animator ("i am one person making this game"); "i dont think the skating looks bad, it just lacks
    polish". Direction: a POLISH PASS on what exists, judged as whole pictures at the game camera, not on the jank meter.
