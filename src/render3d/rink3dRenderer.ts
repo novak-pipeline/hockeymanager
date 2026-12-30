@@ -77,6 +77,7 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { coverBody, newCover, stepCover, type CoverState } from './coverPuck'
+import { newRush, RUSH, stepRush, type Rush } from './carrierRush'
 import { POKE_IN, newPress, newTurnIn, pressBody, pressChase, stepJab, stepPress, stepTurnIn, TURN_IN, type PressState, type TurnIn } from './pressStick'
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
@@ -9635,7 +9636,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (hold) hold.ownTorso = own > 0.5
     rig.coreSeat = own
     rig.preStick = (r) => {
-      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, chase: habit ? this.presses.get(pose)?.chase ?? 0 : 0, look: h.s.look[0], set, ask, trunk, bend, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
+      this.core.pose(r, { id: id!, build: this.labels[id!]?.build ?? null, dt: simDt, cut: dt === 0, vx: pose.vx, vz: pose.vz, posture: h.s.posture[0], gear: h.s.gear, chase: habit ? this.presses.get(pose)?.chase ?? 0 : 0, rush: this.rushes.get(pose)?.w[0] ?? 0, look: h.s.look[0], set, ask, trunk, bend, own, feet: this.tieStance.standing(rig), arms: Math.min(ARM_DRIVE.turnMost, Math.max(0.45 - 0.25 * (hold?.puckW ?? 0), habit ? habit.oneHand * habit.w : 0) + ARM_DRIVE.turn * (habit?.swing ?? 0) * (habit?.w ?? 0)) })
       r.coreHip.copy(this.core.hipAt)
       r.coreTurn = this.core.chestAt
       r.coreLean = this.core.leanAt
@@ -9690,6 +9691,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (dt === 0) h.w = [free ? 1 : 0, 0]
     else followStep(h.w, free ? 1 : 0, free ? 0.14 : 0.085, simDt, 34)
     if (h.w[0] < 0.002 && !free) { h.w = [0, 0]; h.s.fresh = true }
+    this.stepRushOf(pose, free, simDt, dt === 0)
 
     let foe = Infinity
     for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
@@ -11297,6 +11299,34 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return best
   }
 
+  /** The man with the puck and ice in front of him digs (carrierRush.ts; harness ?rush=0). */
+  rushing = true
+  private readonly rushes = new WeakMap<PlayerPose, Rush>()
+  private stepRushOf(pose: PlayerPose, free: boolean, simDt: number, cut: boolean): void {
+    const id = pose.playerId as string | null, has = this.rushing && id !== null && id === this.lastCarrier && id !== this.windupNow
+    let st = this.rushes.get(pose)
+    if (!st) { if (!has) return; this.rushes.set(pose, (st = newRush())) }
+    if (!has && st.w[0] < 0.001) { this.rushes.delete(pose); return }
+    const x = pose.worldX.pos, z = pose.worldZ.pos, v = Math.hypot(pose.vx, pose.vz), ux = pose.vx / (v || 1), uz = pose.vz / (v || 1)
+    let frontFt = 99, wallFt = 0, laterFt = 0, bend = 0
+    const can = has && free && this.soon.carrier === id && v > RUSH.speedFt[0] && ux * Math.sin(pose.angle) + uz * Math.cos(pose.angle) > 0.5
+    if (can) {
+      for (const o of pose.team === 'home' ? this.awayPoses : this.homePoses) {
+        if (!o.rig.visible || o.mode !== 'play' || o.official) continue
+        const dx = o.worldX.pos - x, dz = o.worldZ.pos - z, d = Math.hypot(dx, dz)
+        if (dx * ux + dz * uz > RUSH.ahead * d) frontFt = Math.min(frontFt, d)
+      }
+      wallFt = Math.min(ux ? (Math.sign(ux) * 98 - x) / ux : 99, uz ? (Math.sign(uz) * 41 - z) / uz : 99)
+      const s = this.timeline?.sampleAt(this.clockPos + RUSH.aheadS), h = s?.homeIds?.indexOf(pose.playerId!) ?? -1
+      const p = h >= 0 ? s?.home[h] : s?.away[s.awayIds?.indexOf(pose.playerId!) ?? -1]
+      if (p) {
+        const dx = normXtoWorld(p.x) - x, dz = normYtoWorld(p.y) - z
+        laterFt = Math.hypot(dx, dz) / RUSH.aheadS
+        bend = Math.abs(Math.atan2(dx * uz - dz * ux, dx * ux + dz * uz))
+      }
+    }
+    stepRush(st, { can, speedFt: v, laterFt, bend, frontFt, wallFt }, cut ? 0 : simDt)
+  }
   /** Beside the man with the puck on slow feet he turns to it (pressStick.ts TURN_IN; harness ?turnin=0). */
   turningIn = true
   private readonly turns = new WeakMap<PlayerPose, TurnIn>()
