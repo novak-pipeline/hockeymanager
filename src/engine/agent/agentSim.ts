@@ -387,9 +387,9 @@ const GOAL_TAPS_S = 3.4
 const GOALIE_SCORED = { v: 22, stayS: 5, least: 9.5, most: 12.5, ringFt: 6, outFt: 15 } as const
 /**
  * He sets himself for the shot down the ice for `s`, the puck lying still for the last `still` of it, `behind` and `beside` it (ft); sooner with their first
- * man `rush` s away. He watches it go for `after` s more than he stands over any other puck. `room`: his own men keep this far off him till the puck is down the ice, `alone` s after he lets it go (ft). `clearFt`: how far off the middle he plays it from behind his net. `lifts`: the share he gets in the air, for `air` s.
+ * man `rush` s away. He watches it go for `after` s more than he stands over any other puck. `free`: he does not try it with one of his own this near, or about to be (ft). `room`: his own men keep this far off him till the puck is down the ice, `alone` s after he lets it go (ft). `clearFt`: how far off the middle he plays it from behind his net. `lifts`: the share he gets in the air, for `air` s.
  */
-const GOALIE_AIM = { s: 1.3, still: 0.45, after: 0.8, behind: 0.5, beside: 1.9, rush: 0.45, room: 11, alone: 2.4, clearFt: 4.4, lifts: 0.75, air: 1.25 } as const
+const GOALIE_AIM = { s: 1.3, still: 0.45, after: 0.8, behind: 0.5, beside: 1.9, rush: 0.45, free: 6, room: 11, alone: 2.4, clearFt: 4.4, lifts: 0.75, air: 1.25 } as const
 /** Half the bench's length either side of its middle (ft), and the middle (the benches are 30 ft, centred at x -/+26). */
 const BENCH_HALF_FT = 13
 const BENCH_MID_X = 26
@@ -5077,6 +5077,13 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (!G.on || !them.sim.pulled || s.sim.pulled || w.left === undefined || Math.abs(puck.y) > 38) return false
     if (tm) tm.dbg['goalieCould'] = (tm.dbg['goalieCould'] ?? 0) + 1
     if (stableDraw(now + 0.13, `${id}:goes`) >= G.tries * byLeadForIt(s.sim.goals - them.sim.goals) * handsForIt(g.player.ratings.goalie?.puckHandlingG)) return false
+    // (with one of his own at his elbow, or on his way past him, there is no room for it)
+    const crowds = (b: Body): boolean => {
+      const dx = b.x - g.x, dy = b.y - g.y, v2 = b.vx * b.vx + b.vy * b.vy
+      const u = v2 > 1 ? clamp(-(dx * b.vx + dy * b.vy) / v2, 0, GOALIE_AIM.s) : 0
+      return Math.hypot(dx + b.vx * u, dy + b.vy * u) < GOALIE_AIM.free
+    }
+    if (s.skaters.some(crowds)) { if (tm) tm.dbg['goalieCrowded'] = (tm.dbg['goalieCrowded'] ?? 0) + 1; return false }
     if (tm) tm.dbg['goalieShot'] = (tm.dbg['goalieShot'] ?? 0) + 1
     // (the way down the ice goes by his own net, not through it)
     const side = Math.abs(puck.y) > 0.3 ? Math.sign(puck.y) : 1, behind = -puck.x * a > GOAL_X - 2

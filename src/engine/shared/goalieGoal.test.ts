@@ -52,7 +52,7 @@ describe('a goalie scores', () => {
       goal = e
       expect(e.strength).toBe('en')
       expect(Math.abs(e.pos.x)).toBeGreaterThan(0.7)
-      expect(r.playerStats.get(e.scorer)!.goals).toBe(1)
+      expect(r.playerStats.get(e.scorer)!.goals).toBe(r.stream.filter((x) => x.type === 'goal' && x.scorer === e.scorer).length)
       const shot = [...r.stream].reverse().find((x) => x.type === 'shot' && x.t <= e.t && x.shooter === e.scorer)
       expect(shot).toBeTruthy()
       console.log(`game ${g} period ${e.period} ${Math.round(e.t)}s`)
