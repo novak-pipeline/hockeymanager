@@ -15,10 +15,12 @@ import { fmtValue, GameCard } from './GameCard'
 import { PackWrapper } from './PackWrapper'
 import { useCardUi } from './PackOpening'
 import { AllCareers } from './AllCareers'
+import { Album } from './Album'
+import { useAlbumText } from '../../i18n/album'
 import { SetPages } from './CardSets'
 import './binder.css'
 
-type Tab = 'cards' | 'sets' | 'all' | 'missions' | 'archive'
+type Tab = 'album' | 'cards' | 'sets' | 'all' | 'missions' | 'archive'
 export type Sort = 'value' | 'trend' | 'new' | 'old' | 'tier' | 'club' | 'name'
 
 export const SORTS: Array<{ id: Sort; label: string }> = [
@@ -58,7 +60,8 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
   const openPack = useCardUi((s) => s.openPack)
   const { data: read, loading, error } = useScreenData<CardBinderView>(() => client.getCards(), (r) => (r.type === 'cards' ? r.cards : null))
   const { data: office } = useScreenData<OfficeView>(() => client.getOffice(), (r) => (r.type === 'office' ? r.office : null))
-  const [tab, setTab] = useState<Tab>('cards')
+  const [tab, setTab] = useState<Tab>('album')
+  const albumText = useAlbumText()
   const [set, setSet] = useState('')
   const [tier, setTier] = useState('')
   const [club, setClub] = useState('')
@@ -104,7 +107,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
   const done = (l: CardMissionView[]): string => `${l.filter((m) => m.done).length} of ${l.length}`
 
   return (
-    <div className="bn">
+    <div className={tab === 'album' ? 'bn bn-home' : 'bn'}>
       <div className="bn-top">
         <div>
           <RsHeading level={1}>Card binder</RsHeading>
@@ -135,7 +138,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
 
       <div className="bn-bar">
         <div className="bn-tabs" role="tablist">
-          {([['cards', `Cards (${data.cards.length})`], ['sets', `Sets (${done(pages)})`], ['missions', `Missions (${done(missions)})`], ['all', 'All Careers'], ['archive', `Office archive (${archive.length})`]] as const).map(([id, label]) => (
+          {([['album',albumText('album')],['cards', `Cards (${data.cards.length})`], ['sets', `Sets (${done(pages)})`], ['missions', `Missions (${done(missions)})`], ['all', 'All Careers'], ['archive', `Office archive (${archive.length})`]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`bn-tab${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
@@ -199,6 +202,7 @@ export function CardBinder(props: { onNavigate: (screen: ScreenId, params?: NavP
 
       {tab === 'all' && <AllCareers {...(data.careerId ? { currentId: data.careerId } : {})} onNavigate={props.onNavigate} />}
 
+      {tab === 'album' && <Album data={data} open={open} swap={slot => ask(client.swapCardGoal(slot))} busy={busy} />}
       {tab === 'sets' && <SetPages sets={pages} cards={byId} busy={busy} onOpen={open} onChase={(id) => ask(client.chaseCardSet(id))} />}
 
       {tab === 'missions' && <div className="bn-missions">{[...missions].sort((a, b) => Number(a.done) - Number(b.done) || b.have / b.need - a.have / a.need).map((m) => <Mission key={m.id} m={m} />)}</div>}

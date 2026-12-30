@@ -1,7 +1,7 @@
 /**
  * The portrait slot on a card (docs/CARD-PACKS.md). One function decides what stands in the window:
  * the portrait a player has in a mod, in the sweater of the club printed on the card when it can wear one
- * (a card keeps the club it was printed for), else a drawn player in that club's colours. A studio photo is
+ * (a card keeps the club it was printed for), else a drawn player in that club's colours (a legend: his number on a banner). A studio photo is
  * cut off its backdrop first, so he stands on the card's own ice in front of his number and the foil.
  */
 import { useEffect, useMemo, useRef } from 'react'
@@ -9,8 +9,8 @@ import { cutBackdrop } from '@render2d/faces/backdrop'
 import type { Portrait } from '../../lib/mods'
 import { sweaterOf, usePortrait, useSweater, type Sweater } from '../FaceClubs'
 import { portraitCanvas } from '../JerseyPortrait'
-import { DrawnLegend } from './DrawnLegend'
 import { DrawnPlayer, type PortraitProps } from './DrawnPlayer'
+import { LegendBanner } from './LegendBanner'
 
 /** The printed club's sweater: its full kit when the card's club is one of this career's, else the card's colours. */
 function useCardSweater(card: PortraitProps['card']): Sweater | undefined {
@@ -28,7 +28,7 @@ export function CardPortrait(props: PortraitProps): JSX.Element {
   const portrait = usePortrait(props.card.faceId, props.card.age ?? (props.card.legend ? 28 : undefined), SIZES[2])
   const sweater = useCardSweater(props.card)
   if (portrait) return <CardPhoto portrait={portrait} sweater={sweater} at={props.card.legend ? ARCH : WINDOW} />
-  return props.card.legend ? <DrawnLegend {...props} /> : <DrawnPlayer {...props} />
+  return props.card.legend ? <LegendBanner {...props} /> : <DrawnPlayer {...props} />
 }
 
 /** Widths a photo is painted at: the first one that covers the window in real pixels. */

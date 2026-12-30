@@ -12,6 +12,8 @@ import { TIRED_FATIGUE } from '@engine/league/condition'
 import { unquote } from '@engine/league/moraleMemory'
 import { closeStale } from './stale'
 import { storyOf } from './stories'
+import type { CoachAskView } from './coachCalls'
+import { factsFor, type ManAsk } from './manCalls'
 import { addDays, dayGap, whenSaid, type PhoneFacts, type PhoneState } from './types'
 
 /** What you told him, ready to stand between a line's own quote marks: the promise is kept as the answer you clicked,
@@ -85,6 +87,11 @@ export interface PhoneWorld {
   kid: (scoutId: string, rng: Rng) => { id: string; name: string; age: number; pos: string; club: string; reason: string; doubt?: string } | null
   trade: () => { id: string; teamId: string; ours: string; ourStat: string; theirs: string; theirStat: string; oursId: string; theirsId: string } | null
   needOf: (teamId: string) => { need: string; mover?: string } | null
+  /** You ring one of your own men, here or on the farm: what is true about him, and which calls make sense (career/manDesk.ts). */
+  ownMan?: (playerId: string) => ManAsk | null
+  farmIds?: () => string[]
+  /** You ring your coach (career/coachTalk.ts). */
+  coachAsk?: (topic?: string) => CoachAskView
   /** Where a man who left is now. */
   whereIs: (playerId: string) => { name: string; teamId?: string; club?: string; city?: string; stat?: string; retired: boolean; voice: Voice; agent: string } | null
   rng: (salt: number) => Rng
@@ -357,13 +364,15 @@ export function topicsFor(st: PhoneState, w: PhoneWorld, threadId: string): Topi
     if (since(st, `${story}|${threadId}`, w.today) >= storyOf(story)!.everyMan) out.push({ story, label: storyOf(story)!.mine!.label, f })
   }
   if (kind === 'player') {
+    const his = w.ownMan?.(id)
+    if (his) for (const s of his.topics) add(s, factsFor(his, s, st, threadId, w.today))
     const m = w.men.find((x) => x.id === id)
     if (m) {
       const f = manFacts(m)
       if (m.hurt && m.hurt.days >= 4) add('askHurt', { ...f, playing: w.playing })
       if (goodNight(m, w.today)) add('praise', { ...f, line: lineWords(m.last!, m.goalie), again: since(st, `praise|${threadId}`, w.today) < 25 })
       if (m.dry >= 5 && !m.hurt) { add('slump', f); if (since(st, `slump|${threadId}`, w.today) >= 14) add('slumpPush', f) }
-    } else {
+    } else if (!his) {
       const at = w.whereIs(id)
       if (at && at.club && at.stat && !at.retired) add('hi', { playerId: id, name: at.name, last: last(at.name), club: at.club, city: at.city ?? at.club, stat: at.stat, voice: at.voice, agent: at.agent })
     }
@@ -377,6 +386,7 @@ export function topicsFor(st: PhoneState, w: PhoneWorld, threadId: string): Topi
     const g = w.gms.find((x) => x.teamId === id)
     if (g && w.trading) { const n = w.needOf(id); add('sound', { ...gmFacts(g), cold: g.rel < 35, hasMover: !!n?.mover && g.rel >= 50, ...(n ? { need: n.need, ...(n.mover && g.rel >= 50 ? { mover: n.mover } : {}) } : {}) }) }
   } else if (kind === 'coach') {
+    for (const s of w.coachAsk?.('').topics ?? []) add(s, w.coachAsk!(s).f)
     const low = [...w.men].filter((m) => m.morale < 58).sort((a, b) => a.morale - b.morale)[0]
     if (w.playing) add('room', { room: w.roomMorale >= 66 ? 'good' : w.roomMorale >= 48 ? 'ok' : 'bad', ...(low ? { low: true, lowName: last(low.name) } : { low: false }), fed: fedLately(st, w.today) })
   } else if (kind === 'scout') {
@@ -392,7 +402,7 @@ function fedLately(st: PhoneState, today: string): boolean {
 
 /** Everyone in the phone book with something to say to today. */
 export function contacts(st: PhoneState, w: PhoneWorld): Array<{ threadId: string; topics: Topic[] }> {
-  const ids = ['coach', 'owner', ...w.scouts.map((s) => `scout:${s.id}`), ...w.men.map((m) => `player:${m.id}`),
+  const ids = ['coach', 'owner', ...w.scouts.map((s) => `scout:${s.id}`), ...w.men.map((m) => `player:${m.id}`), ...(w.farmIds?.() ?? []).map((x) => `player:${x}`),
     ...st.gone.filter((g) => g.how === 'traded' && g.games >= 60).map((g) => `player:${g.id}`),
     ...new Set(w.men.map((m) => `agent:${m.agent}`)), ...w.gms.map((g) => `gm:${g.teamId}`)]
   return [...new Set(ids)].map((threadId) => ({ threadId, topics: topicsFor(st, w, threadId) })).filter((c) => c.topics.length > 0)

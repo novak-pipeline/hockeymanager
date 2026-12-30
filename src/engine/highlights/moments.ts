@@ -14,6 +14,7 @@
  * last five minutes of a one-goal game. The day's posts and the weekly Top 5
  * both rank by it. Pure: same game in, same moments out.
  */
+import { nominalGoal } from '@domain'
 import type { GameEvent, GameStream, GoalStrength } from '@domain'
 
 export type MomentKind =
@@ -29,6 +30,8 @@ export type MomentKind =
   | 'shutoutSave'
   | 'bigHit'
   | 'fight'
+  /** A goalie shot it the length of the ice into the empty net (shared/goalieGoal.ts): about once a season in the whole league. */
+  | 'goalieGoal'
   /** A goal by a ranked draft prospect in his own league (prospects.ts); never in the daily picks or the Top 5. */
   | 'prospectGoal'
 
@@ -37,6 +40,7 @@ export type MomentKind =
  * user's own game at or above USER_FLOOR when it is a different one: one or two clips a day, never a flood.
  */
 export const MOMENT_BASE: Record<MomentKind, number> = {
+  goalieGoal: 95,
   careerHundred: 84,
   fiftieth: 82,
   hatTrick: 70,
@@ -123,6 +127,8 @@ export interface MomentContext {
   careerGoalsBefore(id: string): number | null
   /** May tonight's first goal be called his first NHL goal (careerLedger.canClaimFirstGoal)? */
   canClaimFirst(id: string, goalsBefore: number): boolean
+  /** A goalie: his goal is its own moment, whatever else it was. */
+  isGoalie?(id: string): boolean
 }
 
 const LATE_S = 1080 // the last two minutes of the third
@@ -170,7 +176,7 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
       }
       continue
     }
-    if (e.type === 'goal') {
+    if (e.type === 'goal' && !nominalGoal(e)) {
       const sc = e.scorer as string
       const homeSide = c.isHomePlayer(sc)
       const before = { ...score }
@@ -190,6 +196,7 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
       const lateClose = e.period === 3 && e.t >= LATE_CLOSE_S && Math.abs(before.home - before.away) <= 1
       const common = { period: e.period, t: e.t, homeSide, playerId: sc, assists: e.assists.map((a) => a as string), strength: e.strength, scoreAfter: { ...score }, tonight: t }
       const cands: Array<{ kind: MomentKind; number?: number }> = []
+      if (c.isGoalie?.(sc)) cands.push({ kind: 'goalieGoal' })
       if (e.period > 3 && isGwg) cands.push({ kind: 'otWinner' })
       if (e.period === 3 && e.t >= LATE_CLOSE_S && isGwg && before.home === before.away) cands.push({ kind: 'lateWinner' })
       if (e.period === 3 && e.t >= LATE_CLOSE_S && tiedNow) cands.push({ kind: 'lateEqualizer' })
@@ -201,7 +208,7 @@ export function findMoments(stream: GameStream, c: MomentContext): HighlightMome
         const no = careerBefore + t
         if (no >= 100 && no % 100 === 0) cands.push({ kind: 'careerHundred', number: no })
       }
-      if (t === 1 && c.canClaimFirst(sc, careerBefore ?? 0)) cands.push({ kind: 'firstGoal', number: 1 })
+      if (t === 1 && !c.isGoalie?.(sc) && c.canClaimFirst(sc, careerBefore ?? 0)) cands.push({ kind: 'firstGoal', number: 1 })
       if (e.strength === 'sh') cands.push({ kind: 'shorthanded' })
       if (cands.length === 0) continue
       // one moment per goal: the biggest reason to show it

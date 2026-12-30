@@ -651,7 +651,7 @@ const WEEKLY_HOMER: WeeklyTemplateFn[] = [
       : wins >= losses
         ? alt(sheet, 'h0w', [
             `${wins}–${losses} and I'll take it`,
-            `${wins}–${losses} in ${stretch(sheet)}: the ${t.name} keep climbing`,
+            `${t.name} go ${wins}–${losses} in ${stretch(sheet)}`,
             `The ${t.name} are ${recordStr(sheet)}, and I like where this is going`,
           ])
         : alt(sheet, 'h0l', [`${wins}–${losses}. Not good enough, and here's what has to change.`, `A ${wins}–${losses} stretch. I'm not panicking yet.`])
@@ -1233,23 +1233,23 @@ const RANKINGS_FRAME_POOL: ContentVariant[] = [
   /* beat — measured */
   { id: 'pr.b.early.a', conditions: { voice: 'beat', phase: 'early' }, text: `Power rankings: {top} set the early pace`, text2: `HARBOR CITY — Enough games are in the books to start sorting the contenders from the hot starts. Here is the updated order.` },
   { id: 'pr.b.early.b', conditions: { voice: 'beat', phase: 'early' }, text: `Power rankings refresh: the league's pecking order after the early going`, text2: `HARBOR CITY — It is early, and some of this will not last. Here is where things stand.` },
-  { id: 'pr.b.early.c', conditions: { voice: 'beat', phase: 'early' }, text: `Early power rankings: {top} out in front`, text2: `HARBOR CITY — A few weeks in, the table is starting to mean something. Here is the order.` },
+  { id: 'pr.b.early.c', conditions: { voice: 'beat', phase: 'early' }, text: `Early power rankings: {top} out in front`, text2: `HARBOR CITY — It's early, and the table still moves every night. Here is the order.` },
   { id: 'pr.b.mid.a', conditions: { voice: 'beat', phase: 'mid' }, text: `Power rankings: {top} still the team to catch`, text2: `HARBOR CITY — We are deep enough into the season that the standings have stopped lying. Here is the updated order.` },
   { id: 'pr.b.mid.b', conditions: { voice: 'beat', phase: 'mid' }, text: `Power rankings: {top} on top as the season turns`, text2: `HARBOR CITY — The middle of the season is where good teams separate. Some have. Here is the order.` },
-  { id: 'pr.b.mid.c', conditions: { voice: 'beat', phase: 'mid' }, text: `Midseason power rankings: {top} lead the way`, text2: `HARBOR CITY — Half a season is a real sample. Here is what it says.` },
+  { id: 'pr.b.mid.c', conditions: { voice: 'beat', phase: 'mid' }, text: `Midseason power rankings: {top} lead the way`, text2: `HARBOR CITY — Midseason, and this is how I have them.` },
   { id: 'pr.b.late.a', conditions: { voice: 'beat', phase: 'late' }, text: `Power rankings: {top} lead into the stretch drive`, text2: `HARBOR CITY — The stretch run is here, and the order now matters. Here it is.` },
   { id: 'pr.b.late.b', conditions: { voice: 'beat', phase: 'late' }, text: `Power rankings: the order heading for the playoffs`, text2: `HARBOR CITY — A handful of weeks left. Here is who looks ready for April.` },
   { id: 'pr.b.late.c', conditions: { voice: 'beat', phase: 'late' }, text: `Late-season power rankings: {top} out front`, text2: `HARBOR CITY — Nobody is a hot start any more. This is who these teams are.` },
-  { id: 'pr.b.riser.a', conditions: { voice: 'beat', riser: true }, text: `Power rankings: {riser} climb as {top} hold No. 1`, text2: `HARBOR CITY — The top spot did not change hands this week; plenty below it did. Here is the order.` },
-  { id: 'pr.b.riser.b', conditions: { voice: 'beat', riser: true }, text: `Power rankings: {riser} on the move`, text2: `HARBOR CITY — One club made a real jump this week. Here is the full order.` },
-  { id: 'pr.b.riser.c', conditions: { voice: 'beat', riser: true }, text: `Power rankings: {top} stay first, {faller} slide`, text2: `HARBOR CITY — A lot of movement in the middle this week. Here is where everyone landed.` },
+  { id: 'pr.b.riser.a', conditions: { voice: 'beat', riser: true }, text: `Power rankings: {riser} move up`, text2: `HARBOR CITY — The board moved this week. Here's the latest top eight.` },
+  { id: 'pr.b.riser.b', conditions: { voice: 'beat', riser: true }, text: `Power rankings: {riser} on the move`, text2: `HARBOR CITY — One club made a real jump this week. Here's my top eight.` },
+  { id: 'pr.b.riser.c', conditions: { voice: 'beat', riser: true }, text: `Power rankings: {top} first, {faller} slide`, text2: `HARBOR CITY — One club up, one club down. Here's the top eight.` },
   /* national — opinionated */
-  { id: 'pr.n.a', conditions: { voice: 'national' }, text: `Power rankings: the definitive list, explained`, text2: `Every team, in order. Argue with it if you like.` },
-  { id: 'pr.n.b', conditions: { voice: 'national' }, text: `My power rankings: {top} first, and it isn't close`, text2: `Somebody has to say it plainly. Here is my order.` },
+  { id: 'pr.n.a', conditions: { voice: 'national' }, text: `Power rankings: the top eight`, text2: `My top eight. Argue with it if you like.` },
+  { id: 'pr.n.b', conditions: { voice: 'national' }, text: `My power rankings: {top} first`, text2: `Somebody has to say it plainly. Here is my order.` },
   { id: 'pr.n.c', conditions: { voice: 'national' }, text: `Power rankings: why I still believe in {top}`, text2: `The standings tell part of it. Here is the rest.` },
-  { id: 'pr.n.d', conditions: { voice: 'national' }, text: `Ranking the league: {top} at No. 1, and the rest of my list`, text2: `One through the end of the list, and the reasons for the top of it.` },
+  { id: 'pr.n.d', conditions: { voice: 'national' }, text: `Power rankings: {top} at No. 1`, text2: `Here's my top eight.` },
   { id: 'pr.n.pre.a', conditions: { voice: 'national', phase: 'pre' }, text: `Preseason power rankings: {top} start on top`, text2: `Nothing has been played, so this is a judgement of rosters, not results. Here is mine.` },
-  { id: 'pr.n.pre.b', conditions: { voice: 'national', phase: 'pre' }, text: `My preseason order: {top} first, and here is why`, text2: `Summer is over. Here is how I have the league before a puck drops.` },
+  { id: 'pr.n.pre.b', conditions: { voice: 'national', phase: 'pre' }, text: `My preseason pick for No. 1: {top}`, text2: `Summer is over. Here is how I have the league before a puck drops.` },
   { id: 'pr.n.pre.c', conditions: { voice: 'national', phase: 'pre' }, text: `Before the puck drops: ranking the league`, text2: `Projections, not records. Hold me to them in April.` },
   { id: 'pr.n.late.a', conditions: { voice: 'national', phase: 'late' }, text: `Final stretch power rankings: who is built for April`, text2: `Regular-season points are nice. Here is who I trust when they stop being handed out.` },
   { id: 'pr.n.late.b', conditions: { voice: 'national', phase: 'late' }, text: `Power rankings: {top} the favourite as the playoffs close in`, text2: `The race is nearly run. My order, with the playoffs in mind.` },
@@ -1259,7 +1259,7 @@ const RANKINGS_FRAME_POOL: ContentVariant[] = [
 /** The homer on the rankings. text = headline; text2 = "lede|closer". {team} {rank} */
 const HOMER_RANKINGS_POOL: ContentVariant[] = [
   { id: 'prh.top.a', conditions: { band: 'top' }, text: `Power rankings are out, and the {team} are right there!`, text2: `{rank} in the power rankings. Say it slowly. Let it sink in.|I'll take it. Every week.` },
-  { id: 'prh.top.b', conditions: { band: 'top' }, text: `Top five and climbing: the {team} are the real deal`, text2: `The experts have finally caught up. The {team} are {rank}.|Told you so. I'll keep telling you so.` },
+  { id: 'prh.top.b', conditions: { band: 'top' }, text: `The {team} are in the top five`, text2: `The experts have finally caught up. The {team} are {rank}.|Told you so. I'll keep telling you so.` },
   { id: 'prh.top.c', conditions: { band: 'top' }, text: `Look who's near the top: YOUR {team}`, text2: `{rank}! I've been saying it since training camp and nobody listened.|Get used to this view.` },
   { id: 'prh.top.late.a', conditions: { band: 'top', late: true }, text: `The {team} are {rank} with the playoffs in sight`, text2: `This is when it counts, and the {team} are right where they need to be.|Book the parade route. (Kidding. Mostly.)` },
   { id: 'prh.top.late.b', conditions: { band: 'top', late: true }, text: `{rank} and ready: the {team} head for the stretch`, text2: `The rankings have the {team} {rank}. I've never felt better about a spring.|Let's go.` },
@@ -1268,11 +1268,11 @@ const HOMER_RANKINGS_POOL: ContentVariant[] = [
   { id: 'prh.mid.b', conditions: { band: 'mid' }, text: `The {team} at {rank}? Underrated, and I'll die on that hill`, text2: `{rank}. The rankers don't watch every game. I do.|Mark my words.` },
   { id: 'prh.mid.c', conditions: { band: 'mid' }, text: `{rank} in the rankings, and the {team} are knocking on the door`, text2: `Middle of the pack, sure. But you've seen the way this team competes.|One good week changes everything.` },
   { id: 'prh.mid.late.a', conditions: { band: 'mid', late: true }, text: `The {team} at {rank}: it's playoff-race time`, text2: `{rank} in the rankings with the stretch run on. Every game is a big game now.|Let's go.` },
-  { id: 'prh.mid.late.b', conditions: { band: 'mid', late: true }, text: `Bubble watch: the {team} sit {rank}`, text2: `Not where I want them this late, but it's not over.|Every point matters from here.` },
-  { id: 'prh.mid.late.c', conditions: { band: 'mid', late: true }, text: `{rank} and fighting: the {team} in the race`, text2: `The rankings have them {rank}. The standings will have the final say.|Let's finish strong.` },
+  { id: 'prh.mid.late.b', conditions: { band: 'mid', late: true }, text: `Power rankings: {team} at {rank}`, text2: `Not where I want them this late, but it's not over.|Every point matters from here.` },
+  { id: 'prh.mid.late.c', conditions: { band: 'mid', late: true }, text: `The {team} rank {rank} down the stretch`, text2: `The rankings have them {rank}. The standings will have the final say.|Let's finish strong.` },
   { id: 'prh.low.a', conditions: { band: 'low' }, text: `The {team} are {rank} in the rankings. I'm not panicking. (I'm panicking a little.)`, text2: `{rank}. I'm not going to pretend that's good.|Better days are coming. They have to be.` },
   { id: 'prh.low.b', conditions: { band: 'low' }, text: `Power rankings: the {team} at {rank}, and that hurts`, text2: `I've watched every game. {rank} is fair, and I hate that it's fair.|Chin up. Somebody has to say it.` },
-  { id: 'prh.low.c', conditions: { band: 'low' }, text: `{rank}? Ugh. Here's where YOUR {team} stand`, text2: `The rankings are out and the {team} are {rank}. Not a fun read.|We've been here before. We got out of it before.` },
+  { id: 'prh.low.c', conditions: { band: 'low' }, text: `{rank}? Ugh. Here's where YOUR {team} stand`, text2: `The rankings are out and the {team} are {rank}. Not a fun read.|` },
   { id: 'prh.low.d', conditions: { band: 'low' }, text: `Somebody ranked the {team} {rank}, and I read it so you don't have to`, text2: `{rank}. I looked for the typo. There isn't one.|I'll be in my seat for the next one anyway.` },
   { id: 'prh.low.e', conditions: { band: 'low' }, text: `The {team} at {rank}: my mailbag is not friendly`, text2: `You've been writing in, and most of it I can't print. {rank} will do that.|Keep the letters coming. I read them all.` },
   { id: 'prh.low.f', conditions: { band: 'low' }, text: `{rank}. Fine. Let's talk about the {team}`, text2: `The list is the list, and the {team} are {rank} on it.|I've sat through worse, and I had a worse seat.` },
@@ -1300,7 +1300,7 @@ const POWER_RANKINGS_BEAT: TentpoleTemplateFn[] = [
   (sheet) => {
     const s = asScheduled(sheet)
     const headline = `Preseason power rankings: who's built to contend`
-    const lede = `HARBOR CITY — A new season, a blank slate. Before a single puck is dropped, here is where every club in the league stands — and why.`
+    const lede = `HARBOR CITY — A new season, a blank slate. Here's the preseason top eight.`
     const tableStr = rankingsSection(s, 8)
     const userBlurb = userRankingBlurb(s)
     const expLine = expectationBlurb(sheet) ?? ''
@@ -1339,8 +1339,8 @@ const POWER_RANKINGS_NATIONAL: TentpoleTemplateFn[] = [
     const risers = s.powerRankings.filter((r) => (r.delta ?? 0) >= 2).slice(0, 2)
     const fallers = s.powerRankings.filter((r) => (r.delta ?? 0) <= -2).slice(0, 2)
     const movePara = [
-      risers.length > 0 ? `Biggest movers up: ${risers.map((r) => r.teamName).join(', ')}.` : '',
-      fallers.length > 0 ? `Biggest movers down: ${fallers.map((r) => r.teamName).join(', ')}.` : '',
+      risers.length > 0 ? `Moving up: ${risers.map((r) => r.teamName).join(', ')}.` : '',
+      fallers.length > 0 ? `Moving down: ${fallers.map((r) => r.teamName).join(', ')}.` : '',
     ].filter(Boolean).join(' ')
     const userBlurb = userRankingBlurb(s)
     const expLine = expectationBlurb(sheet) ?? ''
@@ -1632,7 +1632,7 @@ const AWARDS_NIGHT_BEAT: TentpoleTemplateFn[] = [
     const s = asScheduled(sheet)
     const t = sheet.team
     const headline = `Awards season: the front-runners and what they're chasing`
-    const lede = `HARBOR CITY — With the season in the books and trophies on the table, here is the state of play for every major award.`
+    const lede = `HARBOR CITY — Here's a look at the season's numbers.`
     const awardsLines = s.awardFrontrunners.map(
       (a) => `${a.awardName}: ${a.leaderName} (${a.leaderTeamAbbr}) — ${a.statLine}`
     )
@@ -1650,7 +1650,7 @@ const AWARDS_NIGHT_NATIONAL: TentpoleTemplateFn[] = [
   (sheet) => {
     const s = asScheduled(sheet)
     const t = sheet.team
-    const headline = `Awards night preview: who wins, who gets robbed, and what it says about this league`
+    const headline = `Awards night preview`
     const lede = `Trophy season is the last gasp of the hockey calendar before the summer. And this year, the arguments are worth having.`
     const awardsLines = s.awardFrontrunners.slice(0, 3).map(
       (a) => `${a.awardName}: ${a.leaderName} (${a.leaderTeamAbbr}) leads with ${a.statLine}.`

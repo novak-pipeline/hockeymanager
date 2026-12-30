@@ -281,7 +281,7 @@ function Hero({ club, primary, secondary }: { club: ClubInfoView; primary: strin
       {staff && (staff.gm || staff.coach || staff.owner) && (
         <div className="ci-hero-staff">
           {staff.owner && <StaffChip role="Owner" name={staff.owner.name} faceId={staff.owner.faceId} />}
-          {staff.gm && <StaffChip role="General manager" name={staff.gm.name} />}
+          {staff.gm && <StaffChip role="General manager" name={staff.gm.name} faceId={staff.gm.faceId} />}
           {staff.coach && <StaffChip role="Head coach" name={staff.coach.name} faceId={staff.coach.faceId} />}
         </div>
       )}

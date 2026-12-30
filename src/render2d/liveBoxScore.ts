@@ -133,7 +133,7 @@ export class LiveBoxScoreBuilder {
     // Seed the goalies of record from the first positional frame, so a goal
     // scored before the first save is still charged to somebody.
     for (const ev of opts.stream) {
-      if (ev.type !== 'frame') continue
+      if (ev.type !== 'frame' || ev.shootout) continue
       if (this.starters.size === 0) {
         this.goalie.home = ev.homeGoalie.player as string
         this.goalie.away = ev.awayGoalie.player as string
@@ -268,6 +268,9 @@ export class LiveBoxScoreBuilder {
         this.shiftStart[side] = absT
         break
       }
+      case 'shootoutStart':
+        this.onIce = { home: [], away: [] }
+        break
       case 'periodEnd':
       case 'gameEnd': {
         for (const side of ['home', 'away'] as const) {

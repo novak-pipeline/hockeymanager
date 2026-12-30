@@ -8,6 +8,7 @@
  *    night gives overtime away): 60 minutes until overtime has actually started, then that overtime as well;
  *  - so there is no total, no tick and no empty stretch that the rule book doesn't already promise.
  */
+import { nominalGoal } from '@domain'
 import { playAbsT, streamPeriodBases, type GameStream } from '@domain'
 
 export type MarkKind = 'goal' | 'penalty' | 'fight' | 'injury' | 'bigHit' | 'bigSave' | 'period'
@@ -56,7 +57,7 @@ export function playbackMarks(stream: GameStream, isHome: (id: string) => boolea
       case 'goal': {
         const s = side(e.scorer as string)
         score[s]++
-        push('goal', s, [e.scorer as string, ...(e.assists as string[])], { score: { ...score }, ...(e.strength !== 'ev' ? { note: e.strength.toUpperCase() } : {}) })
+        push('goal', s, nominalGoal(e) ? [] : [e.scorer as string, ...(e.assists as string[])], { score: { ...score }, ...(e.strength !== 'ev' ? { note: e.strength.toUpperCase() } : {}) })
         break
       }
       case 'penalty':

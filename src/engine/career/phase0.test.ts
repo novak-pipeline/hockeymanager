@@ -358,6 +358,7 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
   it('an AI club\'s line gets the same synergy scaling the user\'s does', async () => {
     const { lineSynergy, UNIT_MULT_RANGE: U } = await import('@engine/league/archetypes')
     const { chemistryModifier } = await import('@engine/league/lockerRoom')
+    const { unitEffect } = await import('@engine/league/unitChemistry')
     const { c } = makeCareer(651)
     const resolveWith = c.storyResolve()
     const { effectiveResolve } = await import('@engine/league/condition')
@@ -372,7 +373,7 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
       for (const line of team.lines.forwards) {
         const ids = line.map((x: unknown) => x as string)
         const players = ids.map((id: string) => c.data.players.get(id)).filter(Boolean)
-        const syn = lineSynergy(players, { finishBar: c.leagueFinishBar() }).multiplier
+        const mix = lineSynergy(players, { finishBar: c.leagueFinishBar() }), syn = mix.multiplier
         if (syn === 1) continue
         const combined = Math.min(U.hi, Math.max(U.lo, chemistryModifier(lr, ids) * syn))
         const chemOnly = Math.min(U.hi, Math.max(U.lo, chemistryModifier(lr, ids)))
@@ -380,17 +381,17 @@ describe('line synergy is one rule for the whole league (PHASE 0)', () => {
         const pid = ids[0]
         const raw = conditioned(pid).composites as unknown as Record<string, number>
         const got = resolveWith(pid).composites as Record<string, number>
-        // Every composite is exactly the chem × synergy scaling (then system fit) — and at least
+        // Every composite is exactly the unit's effect on that skill (league/unitChemistry.ts, then system fit) — and at least
         // one differs from what chemistry alone would give.
         // System fit (docs/COUNTERS.md) then applies on top, the same for every club.
         const { applySystemFit } = await import('@engine/league/systemFit')
-        const scaled = (m: number): Record<string, number> => {
+        const scaled = (m: number | ((k: never) => number)): Record<string, number> => {
           const comp: Record<string, number> = {}
-          for (const k of Object.keys(raw)) comp[k] = Math.max(1, Math.min(99, Math.round(raw[k]! * m)))
+          for (const k of Object.keys(raw)) comp[k] = Math.max(1, Math.min(99, Math.round(raw[k]! * (typeof m === 'number' ? m : m(k as never)))))
           const condP = conditioned(pid)
           return applySystemFit({ ...condP, composites: comp } as any, c.data.players.get(pid), team.coachSystem).composites as unknown as Record<string, number>
         }
-        const want = scaled(combined)
+        const want = scaled(unitEffect(mix, chemistryModifier(lr, ids)).on)
         const chemWant = scaled(chemOnly)
         let differs = false
         for (const k of Object.keys(raw)) {

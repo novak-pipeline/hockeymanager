@@ -40,6 +40,10 @@ const api = {
   lists: {
     exportCsv: (name: string, csv: string): Promise<string> => ipcRenderer.invoke('lists:exportCsv', name, csv),
   },
+  /** "This line is off" (src/main/lineFlags.ts): answered by the test version only. */
+  flags: {
+    add: (f: { text: string; screen: string; note: string }): Promise<number> => ipcRenderer.invoke('flags:add', f),
+  },
   /** The per-install achievement record (src/main/achievements.ts): beside the saves, never in them. */
   achievements: {
     read: (): Promise<{ version: 1; unlocked: Record<string, string> }> => ipcRenderer.invoke('achievements:read'),

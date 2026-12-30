@@ -4,7 +4,9 @@
  * potential has a field here, so no model, sort order or sentence built on these types can leak one.
  */
 
+/** The second row is our own analyst's only (ownBook.ts): it is read off our own box scores. */
 export type NumbersShape = 'finish' | 'goalies' | 'clubs' | 'pace' | 'trade' | 'money'
+  | 'periods' | 'duo' | 'tired' | 'box' | 'leads'
 
 /** One regular season as the record book has it. `xg`/`xga` are absent on seasons archived before they were kept. */
 export interface NSeason { season: number; gp: number; g: number; a: number; shots: number; xg?: number; sa: number; ga: number; xga?: number }
@@ -67,9 +69,9 @@ export interface NRow {
 export interface NVersion { name: string; flaw?: string; rows: NRow[] }
 
 export type NumbersChart =
-  | { kind: 'countdown'; versions: NVersion[]; unit: string; /** Who the story is about. */ lit: string[]; /** Values run both ways from nought. */ signed?: boolean }
+  | { kind: 'countdown'; versions: NVersion[]; unit: string; /** Who the story is about. */ lit: string[]; /** Values run both ways from nought. */ signed?: boolean; /** Rows are not men or clubs: no links. */ plain?: boolean }
   | { kind: 'scatter'; x: string; y: string; fmt: { x: 'pct' | 'money' | 'n'; y: 'pct' | 'money' | 'n' }; dots: Array<[id: string, x: number, y: number]>; named: Array<{ id: string; name: string; teamId?: string }>; lit: string[]; line: [a: number, b: number]; over: string; under: string; subject: 'club' | 'player' }
-  | { kind: 'gap'; rows: Array<{ id: string; name: string; teamId?: string; expected: number; actual: number }>; expected: string; actual: string; lit: string[] }
+  | { kind: 'gap'; rows: Array<{ id: string; name: string; teamId?: string; expected: number; actual: number }>; expected: string; actual: string; lit: string[]; plain?: boolean }
   | { kind: 'pace'; playerId: string; name: string; teamId: string; now: { gp: number; g: number; pace: number }; games: number; past: Array<{ season: number; gp: number; g: number; per: number }>; land: { low: number; mid: number; high: number } }
   | { kind: 'ledger'; sides: Array<{ teamId: string; total: number; seasons: Array<{ season: number; value: number }>; assets: Array<{ label: string; playerId?: string; value: number }> }>; unit: string }
   | { kind: 'line'; teamId: string; /** Points a game of an average club. */ par: number; actual: string; expected: string; points: Array<{ gp: number; actual: number; expected: number }> }

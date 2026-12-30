@@ -4,7 +4,7 @@
  * return a call. The engine owns every word and every effect; this only draws them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { PhoneBookRow, PhoneContact, PhoneConversation, PhoneListRow, PhoneSide, PhoneView } from '@engine/phone/view'
+import type { BookGroup, PhoneBookRow, PhoneContact, PhoneConversation, PhoneListRow, PhoneSide, PhoneView } from '@engine/phone/view'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
@@ -17,6 +17,8 @@ import { openPhoneLink } from '../components/PhoneCallOverlay'
 import { bumpRefresh } from '../components/store'
 import { momentSound } from '../lib/momentSounds'
 import { moraleColor, moraleWord } from '../components/format'
+import { CoachRules } from '../components/CoachRules'
+import { CoachWhyAsk } from '../components/CoachWhy'
 import { t, useT } from '../i18n'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -24,7 +26,15 @@ const day = (at: string): string => `${MONTHS[Number(at.slice(5, 7)) - 1] ?? ''}
 /** How long he types before a reply that comes the same evening. */
 const TYPING_MS = 900
 
-type Filter = 'all' | 'waiting' | 'calls'
+type Filter = 'all' | 'waiting' | 'calls' | 'archived'
+const GROUPS: BookGroup[] = ['pinned', 'forward', 'defence', 'goalie', 'farm', 'staff', 'gm', 'agent', 'former']
+/** Which groups are folded, as you left them. */
+const FOLDS = 'hm.phone.folds'
+const FOLDED_AT_FIRST: BookGroup[] = ['farm', 'agent', 'former']
+function readFolds(): BookGroup[] {
+  try { const x = JSON.parse(localStorage.getItem(FOLDS) ?? 'null') as unknown; return Array.isArray(x) ? GROUPS.filter((g) => x.includes(g)) : FOLDED_AT_FIRST } catch { return FOLDED_AT_FIRST }
+}
+const hit = (who: { name: string; sub: string }, q: string): boolean => !q || `${who.name} ${who.sub}`.toLowerCase().includes(q)
 
 export function PhoneScreen(): JSX.Element {
   // (a scout may name a boy who was not in the league when the save was loaded)
@@ -38,6 +48,7 @@ export function PhoneScreen(): JSX.Element {
   const [book, setBook] = useState<PhoneBookRow[] | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [find, setFind] = useState('')
+  const [settings, setSettings] = useState(false)
   const [typing, setTyping] = useState(0)
   const [busy, setBusy] = useState(false)
   /** The call that just ended here: his last words stay up until the phone is put down. */
@@ -46,7 +57,7 @@ export function PhoneScreen(): JSX.Element {
 
   const rows = phone?.rows ?? []
   // Nothing chosen: the man who is waiting, else the latest.
-  const wanted = openId ?? rows.find((r) => r.waiting || r.ringing)?.threadId ?? rows[0]?.threadId ?? null
+  const wanted = openId ?? rows.find((r) => r.waiting || r.ringing)?.threadId ?? rows.find((r) => !r.archived)?.threadId ?? null
 
   const load = useCallback(async (id: string): Promise<void> => {
     const r = await client.getPhoneThread(id)
@@ -88,14 +99,13 @@ export function PhoneScreen(): JSX.Element {
   }
   const showBook = async (): Promise<void> => {
     const r = await client.getPhoneBook()
-    if (r.type === 'phoneBook') { setBook(r.book); setFind('') }
+    if (r.type === 'phoneBook') setBook(r.book)
   }
+  const search = (v: string): void => { setFind(v); if (v && !book) void showBook() }
+  const keep = (act: Parameters<typeof client.phoneKeep>[0], id?: string): void => { void client.phoneKeep(act, id).then(() => { bumpRefresh(); if (book) void showBook() }) }
 
-  const shown = useMemo(() => rows.filter((r) => filter === 'all' || (filter === 'waiting' ? !!(r.waiting || r.ringing) : r.last.startsWith(':') || !!r.ringing)), [rows, filter])
-  const inBook = useMemo(() => {
-    const q = find.trim().toLowerCase()
-    return (book ?? []).filter((b) => !q || `${b.name} ${b.sub}`.toLowerCase().includes(q))
-  }, [book, find])
+  const q = find.trim().toLowerCase()
+  const shown = useMemo(() => rows.filter((r) => hit(r, q) && (filter === 'archived' ? !!r.archived : (!r.archived || q !== '') && (filter === 'all' || (filter === 'waiting' ? !!(r.waiting || r.ringing) : r.last.startsWith(':') || !!r.ringing)))), [rows, filter, q])
 
   const ended = !!thread && over === thread.threadId
   const onCall = !!thread && !book && (ended || isRinging(thread) || (!!thread.talk && !thread.talk.door && !thread.ringing))
@@ -104,9 +114,13 @@ export function PhoneScreen(): JSX.Element {
     <div className="phone-screen" data-testid="phone-screen">
       <aside className="phone-list">
         <div className="phone-list-head">
-          <button className="btn btn-sm btn-primary" onClick={() => void showBook()}>{t('phone.new')}</button>
+          <div className="phone-list-top">
+            <input className="phone-find" value={find} placeholder={t('phone.find')} aria-label={t('phone.find')} onChange={(e) => search(e.target.value)} />
+            <button className={settings ? 'phone-icon on' : 'phone-icon'} aria-expanded={settings} aria-label={t('phone.settings')} title={t('phone.settings')} onClick={() => setSettings(!settings)}><Icon size={16}><Icons.Settings /></Icon></button>
+          </div>
+          <button className="btn btn-sm btn-primary" onClick={() => { setFind(''); void showBook() }}>{t('phone.new')}</button>
           <div className="phone-filters" role="tablist">
-            {(['all', 'waiting', 'calls'] as const).map((f) => (
+            {(['all', 'waiting', 'calls', 'archived'] as const).map((f) => (
               <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'phone-filter on' : 'phone-filter'} onClick={() => setFilter(f)}>
                 {t(`phone.filter.${f}`)}{f === 'waiting' && (phone?.waiting ?? 0) > 0 ? ` ${phone!.waiting}` : ''}
               </button>
@@ -114,11 +128,13 @@ export function PhoneScreen(): JSX.Element {
           </div>
         </div>
         <div className="phone-rows">
-          {shown.map((r) => <Row key={r.threadId} row={r} on={!book && r.threadId === wanted} onOpen={() => open(r.threadId)} />)}
+          {shown.map((r) => <Row key={r.threadId} row={r} on={!book && r.threadId === wanted} onOpen={() => open(r.threadId)} onKeep={(act) => keep(act, r.threadId)} />)}
           {phone && shown.length === 0 && <div className="muted small" style={{ padding: 'var(--sp-4)' }}>{t(filter === 'all' ? 'phone.empty' : 'phone.emptyFilter')}</div>}
         </div>
-        {phone && (
+        {phone && settings && (
           <div className="phone-rules">
+            <button className="btn btn-sm" onClick={() => keep('readAll')}>{t('phone.readAll')}</button>
+            <button className="btn btn-sm" onClick={() => keep('archiveOld')}>{t('phone.archiveOld')}</button>
             <label>{t('phone.reach')}
               <select value={phone.reach} onChange={(e) => void client.setPhoneRules(e.target.value as PhoneView['reach'], phone.agmTakesCalls).then(() => bumpRefresh())}>
                 {(['all', 'work', 'urgent'] as const).map((r) => <option key={r} value={r}>{t(`phone.reach.${r}`)}</option>)}
@@ -130,24 +146,13 @@ export function PhoneScreen(): JSX.Element {
       </aside>
 
       {book ? (
-        <section className="phone-talk">
+        <section className="phone-talk phone-talk-book">
           <header className="phone-head">
             <div className="phone-strip-name">{t('phone.who')}</div>
-            <input className="phone-find" value={find} placeholder={t('phone.find')} onChange={(e) => setFind(e.target.value)} autoFocus />
+            <input className="phone-find" value={find} placeholder={t('phone.find')} aria-label={t('phone.find')} onChange={(e) => setFind(e.target.value)} />
             <button className="btn btn-sm btn-ghost" onClick={() => setBook(null)}>{t('phone.back')}</button>
           </header>
-          <div className="phone-book">
-            {inBook.map((b) => (
-              <div key={b.threadId} className="phone-book-row">
-                <Face who={b} size={34} />
-                <div className="phone-row-who"><div className="phone-row-name">{b.name}</div><div className="muted small">{b.sub}</div></div>
-                <div className="phone-book-topics">
-                  {b.topics.map((x) => <button key={x.story} className="btn btn-sm" disabled={busy} onClick={() => { setBook(null); void act(() => client.phoneStart(b.threadId, x.story), Number.MAX_SAFE_INTEGER) }}>{x.label}</button>)}
-                </div>
-              </div>
-            ))}
-            {inBook.length === 0 && <div className="muted small" style={{ padding: 'var(--sp-4)' }}>{t('phone.nobody')}</div>}
-          </div>
+          <Book rows={book} q={q} onOpen={open} onKeep={keep} />
         </section>
       ) : thread && onCall ? (
         <>
@@ -194,7 +199,7 @@ export function PhoneScreen(): JSX.Element {
             )}
           </footer>
         </section>
-        <Side thread={thread} side={thread.side} />
+        <Side thread={thread} side={thread.side} onTalk={(th) => { setThread(th); setTyping(0); void client.phoneRead('coach') }} />
         </>
       ) : (
         <section className="phone-talk phone-talk-empty"><div className="muted">{t('phone.pick')}</div></section>
@@ -233,10 +238,12 @@ function Face({ who, size }: { who: PhoneContact; size: number }): JSX.Element {
 }
 
 /** Beside the talk: who he is to you today. */
-function Side({ thread, side, bare }: { thread: PhoneConversation; side: PhoneSide | undefined; /** His face is on the call already. */ bare?: boolean }): JSX.Element {
+function Side({ thread, side, bare, onTalk }: { onTalk?: (th: PhoneConversation) => void;  thread: PhoneConversation; side: PhoneSide | undefined; /** His face is on the call already. */ bare?: boolean }): JSX.Element {
+  const client = useClient()
   return (
     <aside className="phone-side" aria-label={thread.name}>
       {!bare && <div className="phone-side-who"><Face who={thread} size={96} /><div className="phone-strip-name">{thread.name}</div><div className="muted small">{thread.sub}</div></div>}
+      {thread.threadId === 'coach' && onTalk && <><CoachRules onTalk={onTalk} /><CoachWhyAsk onTalk={onTalk} /></>}
       {side && (
         <>
           <dl>
@@ -255,22 +262,82 @@ function Side({ thread, side, bare }: { thread: PhoneConversation; side: PhoneSi
           )}
         </>
       )}
+      {onTalk && thread.threadId !== 'agm' && (
+        <label className="phone-remind small">
+          <span className="muted">{thread.remindOn ? t('phone.remind.on', { day: day(thread.remindOn) }) : t('phone.remind')}</span>
+          <select value="" onChange={(e) => void client.phoneRemind(thread.threadId, Number(e.target.value)).then((r) => { if (r.type === 'phoneThread' && r.thread) onTalk(r.thread) })}>
+            <option value="" disabled>{t('phone.remind.when')}</option>
+            {[7, 14, 30, 60].map((n) => <option key={n} value={n}>{t('phone.remind.days', { n })}</option>)}
+            {thread.remindOn && <option value={0}>{t('phone.remind.off')}</option>}
+          </select>
+        </label>
+      )}
     </aside>
   )
 }
 
-function Row({ row, on, onOpen }: { row: PhoneListRow; on: boolean; onOpen: () => void }): JSX.Element {
+/** Your people, group by group; a group folds and stays as you left it. Two to a line, so a whole roster is one look. */
+function Book({ rows, q, onOpen, onKeep }: { rows: PhoneBookRow[]; q: string; onOpen: (id: string) => void; onKeep: (act: 'pin' | 'unpin', id: string) => void }): JSX.Element {
+  const [folds, setFolds] = useState(readFolds)
+  const fold = (g: BookGroup): void => {
+    const next = folds.includes(g) ? folds.filter((x) => x !== g) : [...folds, g]
+    setFolds(next)
+    try { localStorage.setItem(FOLDS, JSON.stringify(next)) } catch { /* private window */ }
+  }
+  const found = rows.filter((r) => hit(r, q))
+  const groups = GROUPS.map((g) => ({ g, men: found.filter((r) => (g === 'pinned' ? r.pinned : !r.pinned && r.group === g)) })).filter((x) => x.men.length > 0)
+  return (
+    <div className="phone-book">
+      {groups.map(({ g, men }) => {
+        const shut = q === '' && folds.includes(g)
+        return (
+          <section key={g}>
+            <button className="phone-group" aria-expanded={!shut} onClick={() => fold(g)}><Icon size={14}>{shut ? <Icons.ChevronRight /> : <Icons.ChevronDown />}</Icon> {t(`phone.group.${g}`)} <span className="muted">{men.length}</span></button>
+            {!shut && <div className="phone-group-rows">{men.map((m) => <BookRow key={m.threadId} m={m} onOpen={() => onOpen(m.threadId)} onKeep={(act) => onKeep(act, m.threadId)} />)}</div>}
+          </section>
+        )
+      })}
+      {groups.length === 0 && <div className="muted small" style={{ padding: 'var(--sp-4)' }}>{t('phone.nobody')}</div>}
+    </div>
+  )
+}
+
+function BookRow({ m, onOpen, onKeep }: { m: PhoneBookRow; onOpen: () => void; onKeep: (act: 'pin' | 'unpin') => void }): JSX.Element {
+  const dead = m.thread ? undefined : m.off
+  const place = m.at === undefined ? '' : m.at === 0 ? t('phone.at.out') : t(m.pos === 'G' ? (m.at === 1 ? 'phone.at.net1' : 'phone.at.net2') : m.pos === 'D' ? 'phone.at.pair' : 'phone.at.line', { n: String(m.at) })
+  const today = m.today ? (m.today.k === 'waiting' ? t('phone.waits') : t(`phone.today.${m.today.k}`, { v: m.today.v ?? '' })) : ''
+  return (
+    <div className={`phone-book-row${m.off ? ' off' : ''}`}>
+      <button className="phone-book-open" disabled={!!dead} title={dead ? t(`phone.off.${dead}`) : m.topics.map((x) => x.label).join(' · ')} onClick={onOpen}>
+        <Face who={m} size={28} />
+        <span className="phone-row-who">
+          <span className="phone-row-name">{m.name}</span>
+          <span className="phone-row-last">{place ? `${m.sub}, ${place}` : m.sub}{today ? <> · <b className={`phone-today ${m.today!.k}`}>{today}</b></> : dead ? ` · ${t(`phone.off.${dead}`)}` : ''}</span>
+        </span>
+      </button>
+      <button className={m.pinned ? 'phone-icon on' : 'phone-icon'} aria-pressed={!!m.pinned} aria-label={t(m.pinned ? 'phone.unpin' : 'phone.pin')} title={t(m.pinned ? 'phone.unpin' : 'phone.pin')} onClick={() => onKeep(m.pinned ? 'unpin' : 'pin')}><Icon size={14}><Icons.Pin /></Icon></button>
+    </div>
+  )
+}
+
+function Row({ row, on, onOpen, onKeep }: { row: PhoneListRow; on: boolean; onOpen: () => void; onKeep: (act: 'pin' | 'unpin' | 'archive' | 'restore') => void }): JSX.Element {
   const last = row.last === ':missed' ? t('phone.missed') : row.last === ':taken' ? t('phone.taken') : row.last === ':ring' ? t('phone.incoming') : row.last === ':door' ? t('phone.door') : row.last
   return (
-    <button className={`phone-row${on ? ' on' : ''}${row.unread > 0 ? ' unread' : ''}`} onClick={onOpen}>
-      <Face who={row} size={36} />
+    <div className={`phone-row${on ? ' on' : ''}${row.unread > 0 ? ' unread' : ''}`}>
+      <button className="phone-row-open" onClick={onOpen}>
+      <Face who={row} size={34} />
       <span className="phone-row-who">
-        <span className="phone-row-name">{row.name}<span className="phone-row-day">{day(row.at)}</span></span>
+        <span className="phone-row-name"><span className="phone-row-full">{row.name}</span><span className="phone-row-day">{day(row.at)}</span></span>
         <span className="phone-row-last">{row.lastMine ? `${t('phone.you')}: ` : ''}{last}</span>
-        {(row.waiting || row.ringing) && <span className="phone-row-wait">{row.door || !row.ringing ? t('phone.waits') : t('phone.wantsCall')}</span>}
+        <span className="phone-row-foot"><span className="phone-tag">{t(`phone.tag.${row.role}`)}</span>{(row.waiting || row.ringing) && <span className="phone-row-wait">{row.door || !row.ringing ? t('phone.waits') : t('phone.wantsCall')}</span>}</span>
       </span>
       {row.unread > 0 && <span className="phone-dot" aria-label={t('phone.unread')} />}
-    </button>
+      </button>
+      <span className="phone-row-keep">
+        <button className={row.pinned ? 'phone-icon on' : 'phone-icon'} aria-label={t(row.pinned ? 'phone.unpin' : 'phone.pin')} title={t(row.pinned ? 'phone.unpin' : 'phone.pin')} onClick={() => onKeep(row.pinned ? 'unpin' : 'pin')}><Icon size={14}><Icons.Pin /></Icon></button>
+        {!row.waiting && !row.ringing && <button className="phone-icon" aria-label={t(row.archived ? 'phone.restore' : 'phone.archive')} title={t(row.archived ? 'phone.restore' : 'phone.archive')} onClick={() => onKeep(row.archived ? 'restore' : 'archive')}><Icon size={14}>{row.archived ? <Icons.Back /> : <Icons.Close />}</Icon></button>}
+      </span>
+    </div>
   )
 }
 

@@ -38,6 +38,25 @@ describe('portraits in a career', () => {
     expect(facesOf(again)).toEqual(facesOf(c))
   })
 
+  it('gives every rival GM a face of his own that stays with him, and his successor another', () => {
+    const c = start(), own = c.data.league.teams[0]!, rivals = c.data.league.teams.filter((t) => t !== own)
+    for (const t of rivals) c.gmPersonaFor(t)
+    c.handOutFaces(pool(8 * 1200))
+    const faces = rivals.map((t) => c.gmPersonaFor(t).faceId)
+    expect(faces.every((f) => isPoolFace(f))).toBe(true)
+    expect(new Set(faces).size).toBe(rivals.length)
+    const { ages, staff } = c.getFaceAges()
+    rivals.forEach((t, i) => { expect(staff[faces[i]!]).toBe(t); expect(ages[faces[i]!]).toBeGreaterThan(36) })
+    const back = Career.fromSnapshot(c.exportSnapshot('x', '2026-12-30'))
+    back.handOutFaces(pool(8 * 1200))
+    expect(rivals.map((t) => back.gmPersonaFor(t).faceId)).toEqual(faces)
+    const chair = back as unknown as { hireGmSuccessor(t: string, old: string): void }
+    chair.hireGmSuccessor(rivals[0]! as string, back.gmPersonaFor(rivals[0]!).name)
+    back.handOutFaces(pool(8 * 1200))
+    expect(isPoolFace(back.gmPersonaFor(rivals[0]!).faceId)).toBe(true)
+    expect(back.gmPersonaFor(rivals[0]!).faceId).not.toBe(faces[0])
+  })
+
   it('puts a whole old world on a small pack fast, right and the same in pieces as at once', () => {
     const small = pool(350), world = (): Career => { const data = generateFictionalWorld({ seed: 5 }); return new Career(data, 5, data.league.teams[0]!) }
     const [whole, pieces] = [world(), world()]
@@ -186,7 +205,8 @@ describe('portraits in a career', () => {
     c.handOutFaces(pool(8 * 1200))
     const h = c.getHistory()
     expect(h.hall!.members.map((m) => m.name)).toEqual(['Testman Oldbook'])
-    expect([...h.legends, ...h.hall!.members].filter((x) => x.faceId)).toEqual([])
+    // his photo's name in a mod's face pack, never a portrait from the pool
+    expect([...h.legends, ...h.hall!.members].map((x) => x.faceId).filter((f) => f && f !== 'legend_testman_oldbook')).toEqual([])
     expect((c as unknown as { pastFaces: object }).pastFaces).toEqual({})
     expect(isInventedPast('hist-legend-Testman Oldbook')).toBe(false)
   })

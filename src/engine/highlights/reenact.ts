@@ -178,6 +178,8 @@ export function reenact(
       stream: [],
       stats: new Map(),
       telemetry: null,
+      net: [],
+      hooks: [],
       levelAvg,
       scoringMult: want.kind !== 'goal' || loaded ? 1 : RE_SCORING,
       ...(want.kind === 'goal' && loaded ? { loadedMan: { id: want.scorer, k: RE_SCORING_D, rest: RE_SCORING_OTHERS } } : {}),
@@ -185,6 +187,7 @@ export function reenact(
     const hs = new TeamSim(h, resolve)
     const as = new TeamSim(a, resolve)
     hs.isHome = true
+    hs.relieved = as.relieved = true // (one goal: nobody is taken out in it)
     if (want.kind === 'goal') (want.homeSide ? as : hs).goalieNight = RE_LEAKY_GOALIE
     // Into an empty net: the end of the third, the other side a goal down, so their coach pulls his goalie as he would have.
     if (want.kind === 'goal' && want.strength === 'en') (want.homeSide ? hs : as).goals = 1

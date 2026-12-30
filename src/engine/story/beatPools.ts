@@ -157,10 +157,10 @@ export const WATCH: ContentVariant[] = [
   { id: 'w.ms.b', conditions: { kind: 'milestone' }, text: `Milestone watch: {name} needs {n} for {other}.` },
   { id: 'w.ms.c', conditions: { kind: 'milestone' }, text: `{n} more and {name} reaches {other}.` },
   { id: 'w.rev.a', conditions: { kind: 'revenge' }, text: `{name} faces his old club. He will not say it matters. It matters.` },
-  { id: 'w.rev.b', conditions: { kind: 'revenge' }, text: `Old friends: {name} spent time with the {opp} and sees them for the first time in a while.` },
+  { id: 'w.rev.b', conditions: { kind: 'revenge' }, text: `{name} knows the {opp} dressing room. He used to be in it.` },
   { id: 'w.rev.c', conditions: { kind: 'revenge' }, text: `{name} against the {opp}, the club that moved him. Watch the first shift.` },
   { id: 'w.inj.a', conditions: { kind: 'injury' }, text: `{nick} are without {name} ({other}). Somebody gets his minutes.` },
-  { id: 'w.inj.b', conditions: { kind: 'injury' }, text: `No {name} again tonight: {other}. The lineup around him shifts.` },
+  { id: 'w.inj.b', conditions: { kind: 'injury' }, text: `No {name} tonight. The lineup shifts with him out ({other}).` },
   { id: 'w.inj.c', conditions: { kind: 'injury' }, text: `{name} is out ({other}), so the depth gets tested.` },
   { id: 'w.stakes.a', conditions: { kind: 'stakes' }, text: `The {opp} sit {n} {ptWord} away in the standings. This is one of those games that counts twice.` },
   { id: 'w.stakes.b', conditions: { kind: 'stakes' }, text: `{n} {ptWord} between these two clubs. A regulation win matters.` },
@@ -507,7 +507,7 @@ export const MB_A: ContentVariant[] = [
   { id: 'a.po.bub.a', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Honestly, coin flip. They are within {gap} of the line either way with {left} to go. The games that are left decide it.` },
   { id: 'a.po.bub.b', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `Bubble team. That is not a knock, that is the standings. They have {left} to play and nothing is settled.` },
   { id: 'a.po.bub.c', conditions: { topic: 'playoffs', verdict: 'bubble' }, text: `It will go down to the wire. I lean yes, barely, but I would not argue with anyone who leans the other way.` },
-  { id: 'a.po.out.a', conditions: { topic: 'playoffs', verdict: 'out' }, text: `I don't see it. {gap} back with {left} to play means passing several teams, and they have not shown that kind of run.` },
+  { id: 'a.po.out.a', conditions: { topic: 'playoffs', verdict: 'out' }, text: `I don't see it. They're {gap} back with {left} to play.` },
   { id: 'a.po.out.b', conditions: { topic: 'playoffs', verdict: 'out' }, text: `Not this year. {gap} is a big hole. The honest conversation now is about next season.` },
   { id: 'a.po.out.c', conditions: { topic: 'playoffs', verdict: 'out' }, text: `The math is not kind: {gap} back, {left} left. Stranger things have happened. Not many.` },
   /* draft: {slot} {nick} */
@@ -543,7 +543,7 @@ export const MB_A: ContentVariant[] = [
   { id: 'a.rk.flat.b', conditions: { topic: 'rookie', verdict: 'flat' }, text: `It is early. {gp} games, {pts} points. I would give him the rest of the month before deciding anything.` },
   { id: 'a.rk.flat.c', conditions: { topic: 'rookie', verdict: 'flat' }, text: `Mixed. He has {pts} in {gp}. Some nights he looks ready, some nights he looks {age}.` },
   /* streak: {name} {n} {pts} */
-  { id: 'a.hs.a', conditions: { topic: 'streak' }, text: `Some of it. {n} straight games with a point is a hot streak, and hot streaks end. The shot volume says he will keep producing, just not like this.` },
+  { id: 'a.hs.a', conditions: { topic: 'streak' }, text: `Some of it. He's got points in {n} straight. I'd still take him on my power play when the streak ends.` },
   { id: 'a.hs.b', conditions: { topic: 'streak' }, text: `Enjoy it while it lasts. {n} games in a row is great; the percentages will come back to earth eventually.` },
   { id: 'a.hs.c', conditions: { topic: 'streak' }, text: `The streak is at {n}. He is getting to good areas, which is the part that lasts. The streak itself will not.` },
   /* extension: {name} {age} {pts} {status} {aav} */

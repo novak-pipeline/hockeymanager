@@ -32,10 +32,11 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
-import { NumbersFront } from '../components/numbers/NumbersFront'
+import { NumbersFront, useNumbersUi } from '../components/numbers/NumbersFront'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
+import { ordinalOf } from '@engine/story/officeCopy'
 
 /* ═══════════════════════════════════════════════════════════════════
    Helpers
@@ -167,7 +168,7 @@ function PercentileRadar({ axes, size = 280, title }: PercentileRadarProps): JSX
                 {ax.rawLabel}
               </text>
               <text x={lx} y={ly + 18} textAnchor={textAnchor} fontSize={11} fontWeight={700} fill={pctileColor(ax.percentile)} fontFamily="inherit">
-                {Math.round(ax.percentile)}th %ile
+                {ordinalOf(Math.round(ax.percentile))} %ile
               </text>
             </g>
           )
@@ -1023,9 +1024,16 @@ function CategoryPowerPlay({ hub, onPlayerClick }: { hub: TeamDataHubView; onPla
 }
 
 /* ── Category: Penalty Kill ── */
-function CategoryPenaltyKill({ hub }: { hub: TeamDataHubView }): JSX.Element {
+function CategoryPenaltyKill({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlayerClick: (id: string) => void }): JSX.Element {
   const allTeams = hub.allTeams
   const team = hub.team
+  const killers = hub.players.filter((p) => (p.pkToiPerGame ?? 0) >= 10).sort((a, b) => (b.pkToiPerGame ?? 0) - (a.pkToiPerGame ?? 0))
+  const pkCols: PlayerColDef[] = [
+    { key: 'shPoints', label: 'SHP', format: (r) => String(r.shPoints ?? 0) },
+    { key: 'blockedShots', label: 'BLK', format: (r) => String(r.blockedShots) },
+    { key: 'takeaways', label: 'TK', format: (r) => String(r.takeaways) },
+    { key: 'pkToiPerGame', label: 'PK/GP', format: (r) => `${Math.floor((r.pkToiPerGame ?? 0) / 60)}:${String((r.pkToiPerGame ?? 0) % 60).padStart(2, '0')}` },
+  ]
   const pkRank = [...allTeams].sort((a, b) => b.pkPct - a.pkPct).findIndex((r) => r.teamId === team.teamId) + 1
   const n = allTeams.length
   const st = hub.specialTeams
@@ -1040,9 +1048,7 @@ function CategoryPenaltyKill({ hub }: { hub: TeamDataHubView }): JSX.Element {
           <div style={{ fontSize: 10, color: 'var(--muted)' }}>PK% league %ile</div>
         </div>
       </div>
-      <div style={{ color: 'var(--muted)', fontSize: 12, padding: 'var(--sp-3)' }}>
-        Shorthanded player-level scoring splits are tracked at team level only. Individual shorthanded production will be surfaced in a future update.
-      </div>
+      <TeamPlayerTable rows={killers} cols={pkCols} title="Penalty Killers" onPlayerClick={onPlayerClick} />
     </div>
   )
 }
@@ -1104,7 +1110,7 @@ function TeamCategoryTabs({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
       {category === 'offense'     && <CategoryOffense     hub={hub} onPlayerClick={onPlayerClick} />}
       {category === 'defence'     && <CategoryDefence     hub={hub} onPlayerClick={onPlayerClick} />}
       {category === 'powerplay'   && <CategoryPowerPlay   hub={hub} onPlayerClick={onPlayerClick} />}
-      {category === 'penaltykill' && <CategoryPenaltyKill hub={hub} />}
+      {category === 'penaltykill' && <CategoryPenaltyKill hub={hub} onPlayerClick={onPlayerClick} />}
       {category === 'goaltending' && <CategoryGoaltending hub={hub} onPlayerClick={onPlayerClick} />}
     </div>
   )
@@ -1184,15 +1190,15 @@ type Scope = 'league' | 'team'
  * directly on the Team page (not just under the League → Analytics tab).
  */
 export function TeamDataHubBody({ teamId, own = false }: { teamId: string; own?: boolean }): JSX.Element {
-  const [numbers, setNumbers] = useState(false)
-  // Our own Data Hub opens on the stories; the tables are one click away. Another club's page is its tables.
+  // The tables are the front page (Max, 2026-12-30); the analyst's page is one click away, or opens by itself from his mail.
+  const [numbers, setNumbers] = useState(() => useNumbersUi.getState().reportId === null)
   if (!own) return <TeamNumbersBody teamId={teamId} />
   return (
     <section className="stack">
       <ScreenHeader title={t('nav.dataHub')}>
         <div className="seg">
-          <button type="button" aria-pressed={!numbers} className={`seg-btn${numbers ? '' : ' active'}`} onClick={() => setNumbers(false)}>Findings</button>
-          <button type="button" aria-pressed={numbers} className={`seg-btn${numbers ? ' active' : ''}`} onClick={() => setNumbers(true)}>All the numbers</button>
+          <button type="button" aria-pressed={numbers} className={`seg-btn${numbers ? ' active' : ''}`} onClick={() => { useNumbersUi.getState().open(null); setNumbers(true) }}>All the numbers</button>
+          <button type="button" aria-pressed={!numbers} className={`seg-btn${numbers ? '' : ' active'}`} onClick={() => setNumbers(false)}>Our analyst</button>
         </div>
       </ScreenHeader>
       {numbers ? <TeamNumbersBody teamId={teamId} bare /> : <NumbersFront />}

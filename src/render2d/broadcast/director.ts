@@ -18,6 +18,7 @@
  *  - AT THE MOMENT. The goal call is cued AT the goal's absT with zero delay and
  *    the highest priority; everything else in a goal sequence is delayed behind it.
  */
+import { nominalGoal } from '@domain'
 import type { GameEvent, GameStream, GoalEvent } from '@domain'
 import type { BroadcastContext, BroadcastStoryline } from '@engine/story/broadcastStorylines'
 import { playAbsT } from '@domain'
@@ -468,7 +469,7 @@ export function directBroadcast(
 
   for (const ev of stream) {
     const at = playAbsT(ev)
-    if (ev.type === 'frame') onIce = ev
+    if (ev.type === 'frame' && !ev.shootout) onIce = ev
     else if (ev.type === 'whistle' || ev.type === 'periodEnd') stoppedAt = at
     switch (ev.type) {
       case 'faceoff': {
@@ -633,6 +634,7 @@ export function directBroadcast(
     const side = sideOf(ev.scorer)
     const before = { ...score }
     score[side]++
+    if (nominalGoal(ev)) return out
     const pd = periodOf(ev.period)
     pd[side].goals++
     pd.goals.push({ playerId: ev.scorer, side, elapsed: elapsedLabel(ev.t), strength: ev.strength, period: ev.period })

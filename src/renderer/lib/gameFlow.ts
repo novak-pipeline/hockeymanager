@@ -11,6 +11,7 @@
  *
  * Pure: built once per game, then sampled at any playback second.
  */
+import { nominalGoal } from '@domain'
 import type { GameEvent, GameStream } from '@domain'
 import { playAbsT, streamPeriodBases } from '@domain'
 import { attackSigns, type LiveSide } from '@engine/story/liveStory'
@@ -67,7 +68,7 @@ export function buildGameFlow(stream: GameStream, isHome: (playerId: string) => 
   for (const ev of stream) {
     const absT = playAbsT(ev, bases)
     duration = Math.max(duration, absT)
-    if (ev.type !== 'frame') timed.push({ absT, ev })
+    if (ev.type !== 'frame' && !nominalGoal(ev) && ev.type !== 'shootoutStart' && ev.type !== 'shootoutEnd') timed.push({ absT, ev })
   }
   timed.sort((a, b) => a.absT - b.absT)
 

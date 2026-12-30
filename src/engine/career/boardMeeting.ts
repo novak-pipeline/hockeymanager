@@ -336,7 +336,7 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
     objectiveOptions.push({
       id: 'askPatience',
       label: 'Ask for patience — at a price',
-      detail: `Argue the roster read (${facts.postureReason}). If the board accepts the softer bar ("${softer.text}"), they'll want a receipt: ${facts.topProspects[0] ?? 'your top prospects'} and the young core get real big-league minutes this season.`,
+      detail: `Ask for a lower target. If approved, finish with two players age 23 or younger who've each played at least 40 games.`,
     })
   }
   const item1: MeetingAgendaItem = {
@@ -395,12 +395,12 @@ export function buildBoardMeeting(facts: BoardMeetingFacts, rng: Rng): BoardMeet
       {
         id: 'balance',
         label: 'Compete, but grow the core',
-        detail: 'Stay the course: no promises either way, no shields either way.',
+        detail: 'Keep the current plan without making another promise.',
       },
       {
         id: 'youth',
         label: 'This season is for the kids',
-        detail: `Commit to real development minutes: at least two U23 players play 40+ games for the big club. The board tolerates growing pains — IF the receipts show the kids actually played.`,
+        detail: `Finish the season with two players age 23 or younger who've each played at least 40 games.`,
       },
     ],
   }
@@ -425,11 +425,11 @@ function buildWildcard(facts: BoardMeetingFacts, rng: Rng): MeetingAgendaItem | 
       id: 'wc-payroll',
       title: 'The payroll problem',
       intro: [
-        { speakerId: 'owner', text: `One more thing, and it's not optional. Payroll is ${money(over)} over the ceiling. I'm not writing luxury cheques for a roster that hasn't won anything.` },
+        { speakerId: 'owner', text: `One more thing, and it's not optional. Payroll is ${money(over)} over the ceiling. I want that payroll down.` },
         { speakerId: 'agm', text: `We have movable contracts. It costs us depth or a sweetener, but it's doable before the deadline.` },
       ],
       options: [
-        { id: 'shed', label: 'Promise to fix it by the deadline', detail: `Commit to a cap-compliant payroll by season's end. Fail, and the board's trust takes a real hit.` },
+        { id: 'shed', label: 'Promise to get under the cap by season\'s end', detail: `Commit to a cap-compliant payroll by season's end. Fail, and the board's trust takes a real hit.` },
         { id: 'defend', label: 'Defend the spend', detail: `Argue the roster justifies it. The owner backs down this time, but his patience is shorter now.` },
       ],
     }
@@ -453,10 +453,10 @@ function buildWildcard(facts: BoardMeetingFacts, rng: Rng): MeetingAgendaItem | 
       id: 'wc-fans',
       title: 'The empty seats',
       intro: [
-        { speakerId: 'owner', text: `Look at the gate numbers. Interest is at ${facts.fanInterest} — the building's a library on weeknights. Give me something to sell.` },
+        { speakerId: 'owner', text: `I want to give fans a reason to buy tickets.` },
       ],
       options: [
-        { id: 'star', label: 'Promise a name this market cares about', detail: `Commit to acquiring a marquee player this season (trade or signing). Deliver and the gate follows; don't, and the owner remembers.` },
+        { id: 'star', label: 'Promise a name this market cares about', detail: `Trade for a star this season.` },
         { id: 'wins', label: '"Winning sells tickets."', detail: `No stunts — the product on the ice is the marketing plan. The owner accepts it, grudgingly.` },
       ],
     }
@@ -534,7 +534,7 @@ export function resolveBoardMeeting(
           fx.confidenceDelta -= 3
           fx.promises.push({
             kind: 'youthGames',
-            text: 'Two U23 players play 40+ games for the big club — the price of patience',
+            text: 'Finish with two players age 23 or younger who\'ve each played 40 or more games.',
             value: 40,
             count: 2,
             dueYear: facts.year,
@@ -576,7 +576,7 @@ export function resolveBoardMeeting(
       fx.patienceDelta += 6
       fx.promises.push({
         kind: 'youthGames',
-        text: 'Two U23 players play 40+ games for the big club — the development season, made real',
+        text: 'Finish with two players age 23 or younger who\'ve each played 40 or more games.',
         value: 40,
         count: 2,
         dueYear: facts.year,
@@ -586,7 +586,7 @@ export function resolveBoardMeeting(
       break
     default:
       say('balance')
-      summaryBits.push('You made no promise about who plays.')
+      summaryBits.push('You made no additional ice time promises.')
   }
 
   /* wildcard */
@@ -625,12 +625,12 @@ export function resolveBoardMeeting(
       case 'wc-fans:star':
         fx.promises.push({
           kind: 'marqueeName',
-          text: 'Acquire a marquee player this season — something the market can sell',
+          text: 'Trade for a star this season.',
           value: 0,
           dueYear: facts.year,
         })
         say('star')
-        summaryBits.push('You promised him a big name this season.')
+        summaryBits.push('You promised to trade for a star this season.')
         break
       case 'wc-fans:wins':
         say('wins')

@@ -29,8 +29,11 @@ import { penaltyStart, releaseEarliest, running, type PenaltyClock } from '@engi
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { EMPTY_NET_RATE, goaliePullWindow } from '@engine/shared/goaliePull'
+import { byLeadForIt, GOALIE_GOAL, goalieDraw, handsForIt } from '@engine/shared/goalieGoal'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
-import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
+import { decisionOf, hooked, type NetLog } from '@engine/shared/goalieHook'
+import type { GoalieHook } from '@engine/shared/outcome'
+import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight, type InGameInjuryPlan } from '@engine/shared/inGameInjury'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
@@ -191,6 +194,11 @@ class TeamSim {
   /** Multiplier on goals this starter concedes tonight (mean 1.0; <1 = hot, >1 =
    *  leaking) — the "hot goalie / off night" lever, set once per game. */
   goalieNight = 1
+  /** The night of any of his goalies (set once per game), for the man who comes in. */
+  nightOf: (id: PlayerId) => number = () => 1
+  /** The coach has seen enough: he goes in from the next shift (shared/goalieHook.ts). Once a game. */
+  relief: PlayerId | null = null
+  relieved = false
   /** Season parity (QuickSimOptions.parity): the multiplier on this side's finishing
    *  that takes some of the class gap off tonight's scoreline. 1 = off. */
   parity = 1
@@ -218,6 +226,11 @@ class TeamSim {
    *  goals, as in the full sim), the even-strength lines otherwise. */
   pickOnIce(rng: Rng, situation: 'ev' | 'pp' | 'pk' = 'ev', t = 0, tilt = 0): OnIce {
     const lines = this.team.lines
+    if (this.relief) {
+      this.startingGoalie = this.relief
+      this.goalieNight = this.nightOf(this.relief)
+      this.relief = null
+    }
     const goalie = this.resolve(this.startingGoalie ?? lines.goalies[0])
     if (situation === 'pp' && lines.powerPlayUnits.length > 0) {
       const unit = lines.powerPlayUnits[weightedIndex(rng, lines.powerPlayUnits.map((_, i) => PP_UNIT_WEIGHTS[i] ?? 0.15))]
@@ -350,6 +363,21 @@ interface Ctx {
   injury?: { plan: InGameInjuryPlan; rng: Rng; done: boolean }
   /** The game seed (shot-origin tags hash off it; never the main stream). */
   seed?: number
+  playoffs?: boolean
+  /** Who was in net at each goal, and who was taken out (shared/goalieHook.ts). */
+  net: NetLog[]
+  hooks: GoalieHook[]
+}
+
+/** A goal went in on `keeper`: does his coach take him out? */
+function maybeHook(ctx: Ctx, side: TeamSim, other: TeamSim, isHome: boolean, keeper: PlayerId, period: number, t: number): void {
+  const next = side.team.lines.goalies.find((g) => g && g !== keeper)
+  if (side.relieved || !next || !side.resolve(next)) return
+  const s = stat(ctx, keeper)
+  if (!hooked({ goalsAgainst: s.goalsAgainst, shotsAgainst: s.shotsAgainst, behind: other.goals - side.goals, period, t, playoffs: !!ctx.playoffs }, ctx.seed ?? 0, keeper as string)) return
+  side.relief = next
+  side.relieved = true
+  ctx.hooks.push({ side: isHome ? 'home' : 'away', out: keeper, in: next, period, t, goalsAgainst: s.goalsAgainst, shotsAgainst: s.shotsAgainst })
 }
 
 function stat(ctx: Ctx, id: PlayerId): GamePlayerStat {
@@ -544,6 +572,8 @@ function simShift(
     if (rng.chance(pGoal)) {
       attacking.goals++
       goalieStat.goalsAgainst++
+      ctx.net.push({ at: period * 10000 + tShot, home: attackingIsHome, homeNet: attackingIsHome ? atk.goalie.id : goalie.id, awayNet: attackingIsHome ? goalie.id : atk.goalie.id })
+      if (!suddenDeath) maybeHook(ctx, defending, attacking, !attackingIsHome, goalie.id, period, tShot)
       const assists = pickAssists(rng, atk.skaters, shooter)
       stat(ctx, shooter.id).goals++
       for (const a of assists) stat(ctx, a.id).assists++
@@ -803,7 +833,9 @@ function shootout(ctx: Ctx, home: TeamSim, away: TeamSim): void {
   // Best-of-3 then sudden death; each team sends its snipers best-first, cycling
   // back once everyone's shot. A specific shooter vs the goalie each attempt.
   const rng = ctx.rng
-  const order = (t: TeamSim): Player[] => shootoutOrder(t.team.lines.forwards.flat().map(t.resolve))
+  const order = (t: TeamSim): Player[] => t.team.shootoutOrder?.length
+    ? shooterPlan(t.team, id => t.resolve(id), new Set(t.sidelined.filter(f => f.until === Number.MAX_SAFE_INTEGER).map(f => f.id))).odds
+    : shootoutOrder(t.team.lines.forwards.flat().map(t.resolve))
   const homeShooters = order(home)
   const awayShooters = order(away)
   const goaltending = (t: TeamSim): number =>
@@ -959,14 +991,21 @@ function simEmptyNetPhase(
     const other = intoIt ? trailing : leading
     const on = scoring.pickOnIce(rng)
     const against = other.pickOnIce(rng)
-    const scorer = pickShooter(rng, on.skaters)
-    if (!scorer) return // empty bench: no goal rather than a crash
-    const assists = pickAssists(rng, on.skaters, scorer)
+    const skater = pickShooter(rng, on.skaters)
+    if (!skater) return // empty bench: no goal rather than a crash
+    const helpers = pickAssists(rng, on.skaters, skater)
+    // Once a season somewhere in the league it is the goalie who shot it down the ice (shared/goalieGoal.ts). A draw of its own:
+    // the game's dice are untouched.
+    const keeper = on.goalie
+    const his = GOALIE_GOAL.on && intoIt && goalieDraw(at, keeper.id as string) < GOALIE_GOAL.quickShare * byLeadForIt(Math.abs(lead)) * handsForIt(keeper.ratings.goalie?.puckHandlingG)
+    const scorer = his ? keeper : skater
+    const assists = his ? [] : helpers
     // home attacks +x in the third
     const side = scoring === home ? 1 : -1
     // A goal is a shot: the scorer is credited the shot on goal and the stream carries it (it used to leave him 1 G on 0 S).
     pushGoalShot(ctx, at, period, scorer.id, side)
     scoring.goals++
+    ctx.net.push({ at: period * 10000 + at, home: scoring === home, homeNet: scoring === home ? on.goalie.id : against.goalie.id, awayNet: scoring === home ? against.goalie.id : on.goalie.id })
     stat(ctx, scorer.id).goals++
     for (const a of assists) stat(ctx, a.id).assists++
     for (const sk of on.skaters) stat(ctx, sk.id).plusMinus += 1
@@ -1062,7 +1101,7 @@ export function chooseStartingGoalie(
 ): PlayerId {
   const gs = team.lines.goalies
   if (gs.length < 2 || (gs[0] as string) === (gs[1] as string)) return gs[0]
-  if (isPlayoffRules(rules)) return gs[0]
+  if (isPlayoffRules(rules) || team.starterSet) return gs[0]
   const starter = resolve(gs[0])
   const backup = resolve(gs[1])
   const relGap = (starter.composites.goaltending - backup.composites.goaltending) / Math.max(1, leagueAvg)
@@ -1097,7 +1136,7 @@ export function quickSimGame(
     // A league on another rating scale (the imported real rosters) is read
     // against its own level; the calibration league and explicit world-league
     // baselines are untouched.
-    rng, stream: [], stats: new Map(), leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
+    rng, stream: [], stats: new Map(), net: [], hooks: [], leagueAvg: opts.leagueAvg ?? gameLevelAvg(home, away, resolve, LEAGUE_AVG),
     scoringMult: isPlayoffRules(rules) ? QUICK_PLAYOFF_SCORING_MULT : 1,
     ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(isPlayoffRules(rules) ? { whistleMult: PLAYOFF_WHISTLE_MULT, homeIceEdge: PLAYOFF_HOME_ICE_EDGE } : {}),
@@ -1107,6 +1146,7 @@ export function quickSimGame(
   const homeSim = new TeamSim(home, resolve)
   const awaySim = new TeamSim(away, resolve)
   ctx.seed = opts.seed
+  ctx.playoffs = isPlayoffRules(rules)
   // docs/COUNTERS.md: the two systems against each other, once at puck drop.
   const edges = matchupEdges(home, away, resolve)
   homeSim.system = edges.homeSystem
@@ -1126,17 +1166,14 @@ export function quickSimGame(
   awaySim.startingGoalie = chooseStartingGoalie(away, resolve, ctx.leagueAvg, gRng, rules)
   // The starter's night (hot goalie / off night), mean 1.0 so season scoring is
   // unchanged — stable hash, so the shot stream is untouched.
-  homeSim.goalieNight = goalieNightFactor(opts.seed, homeSim.startingGoalie as string)
-  awaySim.goalieNight = goalieNightFactor(opts.seed, awaySim.startingGoalie as string)
-  // How sure of himself he is tonight (league/goalieConfidence.ts).
-  if (opts.goalieConfidence) {
-    homeSim.goalieNight *= opts.goalieConfidence(homeSim.startingGoalie as string)
-    awaySim.goalieNight *= opts.goalieConfidence(awaySim.startingGoalie as string)
-  }
-  // The spring's hot goalie (docs/PLAYOFFS.md): one factor for his whole run.
-  if (rules === 'playoff' && opts.goalieRun) {
-    homeSim.goalieNight *= opts.goalieRun(homeSim.startingGoalie as string)
-    awaySim.goalieNight *= opts.goalieRun(awaySim.startingGoalie as string)
+  // Times how sure of himself he is tonight (league/goalieConfidence.ts), and in
+  // the playoffs the spring's hot goalie (docs/PLAYOFFS.md): one factor for his whole run.
+  const nightOf = (id: PlayerId): number => goalieNightFactor(opts.seed, id as string)
+    * (opts.goalieConfidence ? opts.goalieConfidence(id as string) : 1)
+    * (rules === 'playoff' && opts.goalieRun ? opts.goalieRun(id as string) : 1)
+  for (const s of [homeSim, awaySim]) {
+    s.nightOf = nightOf
+    s.goalieNight = nightOf(s.startingGoalie as PlayerId)
   }
 
   for (let period = 1; period <= REGULATION_PERIODS; period++) {
@@ -1205,6 +1242,8 @@ export function quickSimGame(
     awayGoals: awaySim.goals,
     decidedBy,
     stream: ctx.stream,
-    playerStats: ctx.stats
+    playerStats: ctx.stats,
+    decision: decisionOf(ctx.net, homeSim.goals, awaySim.goals, { homeNet: homeSim.relief ?? homeSim.startingGoalie!, awayNet: awaySim.relief ?? awaySim.startingGoalie! }),
+    ...(ctx.hooks.length ? { hooks: ctx.hooks } : {})
   }
 }

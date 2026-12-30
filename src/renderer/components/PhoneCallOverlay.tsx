@@ -278,5 +278,5 @@ function onTheLine(c: PhoneConversation): Omit<OpenLine, 'call'> {
 }
 
 export function openPhoneLink(nav: ReturnType<typeof useNav>, l: PhoneLink): void {
-  nav.navigate(l.screen, { ...(l.playerId ? { playerId: l.playerId } : {}), ...(l.teamId ? { teamId: l.teamId } : {}) })
+  nav.navigate(l.screen, { ...(l.playerId ? { playerId: l.playerId } : {}), ...(l.teamId ? { teamId: l.teamId } : {}), ...(l.threadId ? { threadId: l.threadId } : {}) })
 }

@@ -22,6 +22,7 @@ import { SimView } from './SimView'
 import { ActionsContext, type ShellActions, type WatchMode } from './components/ActionsContext'
 import { NavContext, type NavApi, type NavParams, type ScreenId } from './components/NavContext'
 import { PlayerActionMenu } from './components/PlayerActionMenu'
+import { LineFlagMenu } from './components/LineFlagMenu'
 import { ProcessingOverlay, type ProcessingData } from './components/ProcessingOverlay'
 import { resetNameIndex } from './components/Linkify'
 import { UserTeamContext } from './components/UserTeamContext'
@@ -1489,6 +1490,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         const res = await client.devFindScenarios(engine, seeds, opponents)
         return res.type === 'devScenarios' ? res : { error: res.type === 'error' ? res.message : res.type }
       },
+      /** How a pinned game ends: its last period and whether it took a shootout. */
+      ending: async (homeId: string, awayId: string, seed: number): Promise<{ period: number; so: boolean }> => {
+        const res = await client.devWatchFixture(homeId, awayId, seed, 'agent')
+        if (res.type !== 'watch' || !res.game) throw new Error(res.type === 'error' ? res.message : res.type)
+        return { period: res.game.stream.reduce((m, e) => Math.max(m, e.period), 0), so: res.game.stream.some((e) => e.type === 'shootoutStart') }
+      },
       close: (): void => closeViewer(),
     }
     ;(window as unknown as { __reel?: unknown }).__reel = api
@@ -1704,6 +1711,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           </div>
         )}
         <PlayerActionMenu />
+        {/* Right click on a line of text: "this line is off". The test version only. */}
+        {(import.meta.env.DEV || (window as unknown as { hockey?: { devViewerProbe?: boolean } }).hockey?.devViewerProbe === true) &&
+          <LineFlagMenu screen={watched ? 'match' : officeOpen ? 'office' : nav.screen} />}
         {/* First-season mentor (docs/MENTOR.md): a card beside the game, never a gate. */}
         <MentorCard mentor={dashboard?.mentor} hidden={!!watched || !!processing || officeOpen} />
         {/* First-encounter hints (EXCELLENCE B1.3): one line under the real control, silent if the GM just acts. */}

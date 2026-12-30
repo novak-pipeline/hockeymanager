@@ -4,6 +4,7 @@
  */
 import type { CardMissionView, CardSlotView, CardView } from '../../../worker/protocol'
 import { RsButton, RsPanel } from '../Rinkside'
+import { useAlbumText } from '../../i18n/album'
 import { GameCard } from './GameCard'
 
 export function SetPages(props: { sets: CardMissionView[]; cards: Map<string, CardView>; busy: boolean; onOpen: (id: string, among: string[]) => void; onChase: (id: string | null) => void }): JSX.Element {
@@ -21,14 +22,17 @@ export function SetPages(props: { sets: CardMissionView[]; cards: Map<string, Ca
 }
 
 function Page({ m, cards, busy, onOpen, onChase }: { m: CardMissionView; cards: Map<string, CardView>; busy: boolean; onOpen: (id: string, among: string[]) => void; onChase: (id: string | null) => void }): JSX.Element {
+  const t = useAlbumText()
+  const kind = m.id.split(':')[0]!
+  const table = ['forwards','defence','goalies'].includes(kind)
   const slots = m.slots ?? []
   const mine = slots.flatMap((s) => s.cardId ?? [])
   return (
     <RsPanel className={`bn-set${m.done ? ' done' : ''}${m.chased ? ' chased' : ''}`} {...(m.chased ? { goal: true } : {})}>
       <div className="head">
-        <h3>{m.name}</h3>
+        <h3>{table ? t(kind === 'defence' ? 'backs' : kind) + m.name.slice(m.name.indexOf(' ·')) : m.name}</h3>
         <b>{m.done ? 'Finished' : `${m.have} of ${m.need}`}</b>
-        <p>{m.blurb}</p>
+        <p>{table ? t(kind === 'goalies' ? 'wins' : 'points') : m.blurb}</p>
         <div className="track"><i style={{ width: `${Math.round((m.have / Math.max(1, m.need)) * 100)}%` }} /></div>
         <div className="prize">{m.done ? `Finished in ${m.doneLabel}.${m.owed ? ' Its pack comes next season.' : ''}` : m.reward}</div>
         {!m.done && <RsButton disabled={busy} {...(m.chased ? {} : { variant: 'primary' as const })} onClick={() => onChase(m.chased ? null : m.id)}>{m.chased ? 'Stop chasing' : 'Chase this set'}</RsButton>}

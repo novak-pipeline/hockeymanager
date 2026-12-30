@@ -5,6 +5,7 @@
  * limb the sim stopped it with, at the point and the moment the sim says; the goal that goes through a hole he left; the
  * way back to his feet; the post when the puck is behind him; what he does between whistles. `at(t)` is a pure function.
  */
+import { nominalGoal } from '@domain'
 import type { GameStream, XY } from '@domain'
 import { playAbsT } from '@domain'
 import { GOALIE_REACT_S } from '../goalieReact'
@@ -47,7 +48,7 @@ interface Frames { t: number[]; gx: number[]; gz: number[]; yaw: number[]; px: n
 function framesOf(stream: GameStream, side: 'home' | 'away'): Frames {
   const f: Frames = { t: [], gx: [], gz: [], yaw: [], px: [], pz: [], py: [], act: [] }
   for (const e of stream) {
-    if (e.type !== 'frame') continue
+    if (e.type !== 'frame' || e.shootout) continue
     const t = playAbsT(e), g = side === 'home' ? e.homeGoalie : e.awayGoalie
     if (f.t.length && t <= f.t[f.t.length - 1]! + 1e-4) continue
     const x = normXtoWorld(g.pos.x), z = normYtoWorld(g.pos.y), px = normXtoWorld(e.puck.x), pz = normYtoWorld(e.puck.y)
@@ -138,7 +139,7 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
   }
   // (it starts and stops softly: twice the mean of the fifth of a second round it)
   for (const q of [tr.deep!, tr.tall!]) for (let k = 0; k < 2; k++) { const was = q.slice(); for (let i = 2; i < n - 2; i++) q[i] = (was[i - 2]! + was[i - 1]! + was[i]! + was[i + 1]! + was[i + 2]!) / 5 }
-  const goals = stream.flatMap((e) => (e.type === 'goal' && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
+  const goals = stream.flatMap((e) => (e.type === 'goal' && !nominalGoal(e) && !mine(e.scorer as string) && against(e.pos, e, f, tr) ? [e] : []))
   const after = new Map<object, AfterGoal>()
   for (const g of goals) {
     const t = playAbsT(g), i0 = Math.min(n - 1, Math.floor((t + 1.2) / DT)), turn = inp.turnAfter?.(t, tr.yaw[i0]!, tr.x[i0]!, tr.z[i0]!)

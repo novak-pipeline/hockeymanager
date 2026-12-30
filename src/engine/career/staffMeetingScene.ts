@@ -27,6 +27,7 @@ import type { SuggestionDirection } from '@engine/league/coachTactics'
 import type { PracticeFocus } from '@engine/league/practice'
 import { askDefault, askOpening, type AskFacts, askOptions, askTitle, type StaffAsk } from './staffRoom'
 import { poDefault, poOptions, poTitle, type PoFacts, type PoMoment } from './playoffRoom'
+import { numberWord } from '@engine/story/wrapped'
 import type { ContentVariant } from '@engine/story/contentEngine'
 import { TRADE_HINDSIGHT_LEAD_POOL } from './consequenceWords'
 import {
@@ -423,7 +424,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
       else if ((l10 ?? 0) + (o10 ?? 0) >= (w10 ?? 0) + 2) c.last10bad = true
       else c.flat = true
       const lead = say(room, FORM_LEAD_POOL, c, 'form', {
-        streak: f.streakText, last10, gf: f.gfPer.toFixed(1), ga: f.gaPer.toFixed(1),
+        streak: f.streakText, last10, ten: numberWord((w10 ?? 0) + (l10 ?? 0) + (o10 ?? 0)), gf: f.gfPer.toFixed(1), ga: f.gaPer.toFixed(1),
         rec: f.record, gp: `${f.gp ?? 0} game${(f.gp ?? 0) === 1 ? '' : 's'}`,
       })
       return info(id, cast.headCoach.id, 'Where we stand', lead, [
@@ -468,7 +469,7 @@ function proposalFor(f: StaffFinding, room: Room, idx: number): StaffProposal {
       })
       const p = info(id, cast.asstGM.id, f.why === 'resign' ? "Next year's cap" : 'Cap & roster', lead, [
         `Cap space: $${f.capSpaceM.toFixed(1)}M`,
-        ...(f.nextYearSpaceM !== undefined ? [`Committed for next season leaves $${f.nextYearSpaceM.toFixed(1)}M`] : [`Cap used: ${f.usedPct}%`]),
+        ...(f.nextYearSpaceM !== undefined ? [`Room at today's cap after the signed deals: $${f.nextYearSpaceM.toFixed(1)}M`] : [`Cap used: ${f.usedPct}%`]),
         ...(f.expiring && f.expiring.length ? [`Deals running out: ${f.expiring.join(', ')}`] : [`Active roster: ${f.rosterSize}`]),
       ])
       return { ...p, subject: { kind: f.kind, playerId: 'org' } }

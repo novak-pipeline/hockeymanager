@@ -5,6 +5,8 @@
  */
 import type { ContentVariant } from '@engine/story/contentEngine'
 import * as L from './lines'
+import { COACH_STORIES, REMIND_STORY } from './coachCalls'
+import { MAN_STORIES } from './manCalls'
 import type { PhoneEffect, PhoneFacts, PhoneLink, PhoneTone } from './types'
 
 type Fx = (f: PhoneFacts) => PhoneEffect[]
@@ -220,5 +222,6 @@ function FEEL(first: boolean): StoryOption[] {
   ]
 }
 
+STORIES.push(...MAN_STORIES, ...COACH_STORIES, REMIND_STORY)
 const BY_ID = new Map(STORIES.map((s) => [s.id, s]))
 export function storyOf(sid: string): Story | undefined { return BY_ID.get(sid) }

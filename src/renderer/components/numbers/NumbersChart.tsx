@@ -65,15 +65,16 @@ function Countdown({ c, ...o }: { c: Of<'countdown'> } & Common): JSX.Element {
   const step = 42
   return (
     <div className="nm-count">
-      <div className="nm-steps" role="tablist" aria-label="How the measure was built">
+      {last > 0 && <div className="nm-steps" role="tablist" aria-label="How the measure was built">
         {c.versions.map((x, i) => (
           <button key={x.name} type="button" role="tab" aria-selected={i === v} className={`nm-step${i === v ? ' is-on' : ''}${i < v ? ' is-past' : ''}`}
             onClick={(e) => { e.stopPropagation(); touched.current = true; setV(i) }}>
             <b>{i + 1}</b><span>{x.name}</span>
           </button>
         ))}
-      </div>
-      <div className="nm-rows" style={{ height: 5 * step }}>
+      </div>}
+      {last === 0 && <p className="nm-flaw is-final" style={{ marginTop: 0 }}>{ver.name}</p>}
+      <div className="nm-rows" style={{ height: Math.min(5, last === 0 ? all.length : 5) * step }}>
         {all.map(([id, who]) => {
           const at = ver.rows.findIndex((r) => r.id === id)
           const r = ver.rows[at]
@@ -82,7 +83,7 @@ function Countdown({ c, ...o }: { c: Of<'countdown'> } & Common): JSX.Element {
           return (
             <div key={id} className={`nm-row${lit ? ' is-lit' : ''}`} aria-hidden={!r} style={{ transform: `translateY(${(at < 0 ? 5 : at) * step}px)`, opacity: r ? 1 : 0, pointerEvents: r ? 'auto' : 'none', ['--nm-club' as string]: chartInk(who.teamId ? o.colors[who.teamId] : undefined) }}>
               <span className="nm-rank">{at < 0 ? '' : at + 1}</span>
-              <span className="nm-name"><Who id={id} name={who.name} plain={o.plain} club={who.teamId === id} /> {who.teamId && who.teamId !== id && <em>{o.colors[who.teamId]?.abbr}</em>}</span>
+              <span className="nm-name"><Who id={id} name={who.name} plain={o.plain || !!c.plain} club={who.teamId === id} /> {!c.plain && who.teamId && who.teamId !== id && <em>{o.colors[who.teamId]?.abbr}</em>}</span>
               <span className="nm-bar"><i style={{ width: `${w}%` }} /></span>
               <span className="nm-val">{r?.text}</span>
               <span className="nm-sub">{r?.sub}</span>
@@ -90,7 +91,7 @@ function Countdown({ c, ...o }: { c: Of<'countdown'> } & Common): JSX.Element {
           )
         })}
       </div>
-      <p className={`nm-flaw${ver.flaw ? '' : ' is-final'}`}>{ver.flaw ? <><b>The catch:</b> {ver.flaw}</> : <>This is the list that counts.</>}</p>
+      {last > 0 && <p className={`nm-flaw${ver.flaw ? '' : ' is-final'}`}>{ver.flaw ? <><b>The catch:</b> {ver.flaw}</> : <>This is the list that counts.</>}</p>}
     </div>
   )
 }
@@ -201,7 +202,7 @@ function Gap({ c, ...o }: { c: Of<'gap'> } & Common): JSX.Element {
         const d = r.actual - Math.round(r.expected)
         return (
           <div key={r.id} className={`nm-gaprow${c.lit.includes(r.id) ? ' is-lit' : ''}${d < 0 ? ' is-short' : ''}`} style={{ ['--nm-club' as string]: chartInk(r.teamId ? o.colors[r.teamId] : undefined), ['--nm-i' as string]: i }} title={`${r.name}: ${r.actual} goals, chances worth ${r.expected.toFixed(1)}`}>
-            <span className="nm-name"><Who id={r.id} name={r.name} plain={o.plain} /></span>
+            <span className="nm-name"><Who id={r.id} name={r.name} plain={o.plain || !!c.plain} /></span>
             <span className="nm-track">
               <i className="nm-luck" style={{ left: `${(lo / hi) * 100}%`, width: `${((up - lo) / hi) * 100}%` }} />
               <i className="nm-exp" style={{ left: `${(r.expected / hi) * 100}%` }} />

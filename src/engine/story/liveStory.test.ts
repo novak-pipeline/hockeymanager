@@ -342,6 +342,19 @@ describe('live story — planner and rate limits', () => {
     expect(beaten.beats.find((b) => b.kind === 'shutoutBid' && b.side === 'home')).toBeUndefined()
   })
 
+  it('a change of goalies is told when play starts again, with what the man who left gave up', () => {
+    const men = [...crowd(), player('hg', 'home', { position: 'G', name: 'Olle Berg' })]
+    const shots = Array.from({ length: 9 }, (_, i) => ev({ type: 'shot', period: 1, t: 30 + i * 20, shooter: 'a2', from: P, target: { x: -1, y: 0 }, danger: 0.2 }))
+    const change = ev({ type: 'tacticChange', period: 1, t: 400, team: 'HOM', what: 'goalie', side: 'home', goalies: { out: 'hg', in: 'hb' }, at: { kind: 'stop', index: 3 } })
+    const plan = planLiveStory(baseStream([...shots, goal(1, 200, 'a1'), goal(1, 300, 'a1'), goal(1, 400, 'a1'), change, ev({ type: 'faceoff', period: 1, t: 401, winner: 'h1', loser: 'a1', dot: P })]), facts(men, { goalieNames: { hb: 'Matti Sund' } }))
+    const card = plan.beats.filter((b) => b.kind === 'goalieChange')
+    expect(card).toHaveLength(1)
+    expect(card[0]!.text).toMatch(/Sund/)
+    expect(card[0]!.text).toMatch(/Berg/)
+    expect(card[0]!.text).toMatch(/3\D+9/)
+    expect(card[0]!.at).toBeGreaterThan(400)
+  })
+
   it('is deterministic', () => {
     const f = facts(crowd(), { bench: { side: 'home', captainId: 'h1', debutIds: [], injured: [], sore: [], feuds: [], veterans: [] } })
     const s = baseStream([goal(1, 300, 'a1'), goal(2, 100, 'h2', ['h1'])])

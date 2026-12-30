@@ -15,7 +15,7 @@ export const GOALIE_MIND_POOL: ContentVariant[] = [
   v('gm.shutout.b', { why: 'shutout' }, `{last} after the shutout`, `He stopped all {sa} against the {opp}. He's in a good place. I'd ride it.`),
   v('gm.shutout.c', { why: 'shutout' }, `Good place for {last} to be`, `He just shut out the {opp} on {sa} shots, and it had been coming. He should have the net again next time.`),
   v('gm.goodRun.a', { why: 'goodRun' }, `{last} is feeling it`, `{sv} over his last {n}. I'd ride him while it lasts.`),
-  v('gm.goodRun.b', { why: 'goodRun' }, `{last} has settled in`, `{ga} goals on {sa} shots in his last {n}. He's sure of himself, and it shows on the second and third chances.`),
+  v('gm.goodRun.b', { why: 'goodRun' }, `{last} has settled in`, `{sv} in his last {n} on {sa} shots. He's sure of himself, and it shows on the second and third chances.`),
   v('gm.goodRun.c', { why: 'goodRun' }, `The net is {lastPoss} right now`, `{N} games at {sv}. When a goalie gets like this you find him starts.`),
   v('gm.wonNet.a', { why: 'wonNet' }, `{last} likes being the man`, `He has the net now and he's playing like he means to keep it. Let him have a few in a row.`),
   v('gm.wonNet.b', { why: 'wonNet' }, `The net suits {last}`, `Knowing the job is his has done him good. I'd stay with him.`),

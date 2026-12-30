@@ -53,16 +53,20 @@ describe('line matching — quick sim', () => {
       (a, b) => b.reduce((s, i) => s + off(i), 0) / b.length - a.reduce((s, i) => s + off(i), 0) / a.length
     )[0]
     const topSet = new Set(topLine.map(String))
+    const awaySet = new Set(away.roster.map(String))
     const run = (matching: boolean) => {
       let wins = 0
-      let ga = 0
+      let ga = 0 // even strength only: nobody matches lines on a power play
       let top = 0
-      const N = 6000 // the effect is about a point and a half of share: 600 games could not tell it from luck
+      const N = 12000 // the effect is a point to a point and a half of share: 600 games could not tell it from luck
       for (let i = 0; i < N; i++) {
         const o = quickSimGame(homeWith(matching), away, resolve, { seed: 40000 + i })
-        ga += o.awayGoals
         if (o.homeGoals > o.awayGoals) wins++
-        for (const e of o.stream) if (e.type === 'goal' && topSet.has(String(e.scorer))) top++
+        for (const e of o.stream) {
+          if (e.type !== 'goal' || (e.strength ?? 'ev') !== 'ev' || !awaySet.has(String(e.scorer))) continue
+          ga++
+          if (topSet.has(String(e.scorer))) top++
+        }
       }
       return { win: wins / N, topShare: top / Math.max(1, ga) }
     }
