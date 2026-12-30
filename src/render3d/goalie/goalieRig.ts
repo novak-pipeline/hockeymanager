@@ -86,6 +86,47 @@ const over = (d: number): number => 0.5 * (d + Math.hypot(d, ARM_BACK.soft)) - 0
 /** What a wrist at `w` off its shoulder (chest frame, `m` +1 = his left) has to come forward by. */
 const forward = (w: THREE.Vector3, m: number): number => over(ARM_BACK.ahead - w.z) * ease((w.x * m + 0.1) / ARM_BACK.out)
 
+/**
+ * A wrist (rad): free to bend back, forward and to its sides as far as `easy`, never past `most`; the forearm turns the hand over by `roll` to
+ * either side of thumb up, never past `rollMost`. The elbow goes round the line from the shoulder to the hand (by `swing` at most, looked at every
+ * `step`) to where the hand can be as it is meant with the least of that: it was a fixed place, and the glove stood on a folded wrist.
+ */
+export const WRIST = { easy: 0.45, most: 0.63, roll: 1.15, rollMost: 1.5, swing: 1.5, step: 0.25, sure: 0.05 } as const
+/** `x` as far as `easy`, then slower and slower, never past `most`. */
+const upTo = (x: number, easy: number, most: number): number => (x <= easy ? x : easy + (most - easy) * (1 - Math.exp((easy - x) / (most - easy))))
+const DOWN = new THREE.Vector3(0, -1, 0)
+const _sw = new THREE.Quaternion(), _tw = new THREE.Quaternion(), _hr = new THREE.Quaternion(), _hd = new THREE.Vector3()
+/** A hand's turn off its forearm, in two: `sw` the bend of the wrist, `roll` the forearm's turn under it (rad). */
+function wristTurn(fore: THREE.Quaternion, hand: THREE.Quaternion): { bend: number; roll: number } {
+  _hr.copy(fore).invert().multiply(hand)
+  _hd.copy(DOWN).applyQuaternion(_hr)
+  _sw.setFromUnitVectors(DOWN, _hd)
+  _tw.copy(_sw).invert().multiply(_hr)
+  const a = 2 * Math.atan2(_tw.y, _tw.w)
+  return { bend: _hd.angleTo(DOWN), roll: a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a }
+}
+/** The nearest to `hand` that a wrist on that forearm can do. */
+export function wristHeld(fore: THREE.Quaternion, hand: THREE.Quaternion): THREE.Quaternion {
+  const w = wristTurn(fore, hand), k = w.bend > 1e-6 ? upTo(w.bend, WRIST.easy, WRIST.most) / w.bend : 1
+  _sw.slerp(_tw.identity(), 1 - k)
+  _tw.setFromAxisAngle(_hd.set(0, 1, 0), Math.sign(w.roll) * upTo(Math.abs(w.roll), WRIST.roll, WRIST.rollMost))
+  return fore.clone().multiply(_sw).multiply(_tw)
+}
+
+/** How far his head goes off his chest (rad): round, up (he looks out from under it bent over), down, and over to a side: freely, and at the most. */
+export const NECK = { yaw: [0.9, 1.25], up: [0.7, 0.98], down: [0.5, 0.75], tip: [0.25, 0.42] } as const
+const _ne = new THREE.Euler()
+/** The nearest to `face` that his neck allows on that chest. */
+export function neckHeld(chest: THREE.Quaternion, face: THREE.Quaternion): THREE.Quaternion {
+  const e = _ne.setFromQuaternion(chest.clone().invert().multiply(face), 'YXZ'), to = (x: number, a: readonly [number, number]): number => Math.sign(x) * upTo(Math.abs(x), a[0], a[1])
+  return chest.clone().multiply(new THREE.Quaternion().setFromEuler(_ne.set(to(e.x, e.x < 0 ? NECK.up : NECK.down), to(e.y, NECK.yaw), to(e.z, NECK.tip), 'YXZ')))
+}
+
+/** How much of the way round to the puck the open side of his glove goes, and the most of it across him and out (rad). */
+const TO_PUCK = { share: 0.6, in: 0.5, out: 0.7 } as const
+/** A post: its line, how far it is from the middle, its height; within `room` of it a hand goes up to `by` further out (ft). */
+const POST = { x: 89, z: 3, top: 4.2, room: 0.7, by: 0.5 } as const
+
 export interface GoalieFrame { x: number; z: number; yaw: number; roll?: number; shape: Shape; /** The puck in his own frame (his eyes). */ puck: V
   /** His stick is not in the blocker hand but where that hand would have it here (his other hand has it: drink.ts). */
   stick?: StickHold | undefined
@@ -135,7 +176,9 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   const hip = v(s.hip)
 
   // hands: whole turns first, so the reach can be measured before the trunk is settled
-  const gq = handTurn(s.glove)
+  // (the trapper's open side goes round a little with the man who has the puck, before his feet do)
+  const open = TO_PUCK.share * lookRound(f.puck[0], f.puck[2]) * s.eyes * (1 - ease(s.glove.c / 0.5)), aim = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.max(-TO_PUCK.in, Math.min(TO_PUCK.out, open)))
+  const gq = aim.multiply(handTurn(s.glove))
   const gw = wristOf(s.glove, gq, HOLD.pocket)
   const hw = v(s.block.p)
   let bq = blockTurn(hw, s)
@@ -181,7 +224,7 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   const px = f.puck[0] - eye.x, py = f.puck[1] - eye.y, pz = f.puck[2] - eye.z
   const yaw = s.look[0] * (1 - s.eyes) + lookRound(px, pz) * s.eyes
   const pitch = (s.look[1] * (1 - s.eyes) + Math.max(-0.25, Math.min(0.75, Math.atan2(-py, Math.hypot(px, pz)))) * s.eyes)
-  const face = new THREE.Quaternion().setFromEuler(E.set(pitch, yaw, -lean[2] * 0.35, 'YXZ'))
+  const face = neckHeld(q.chest!, new THREE.Quaternion().setFromEuler(E.set(pitch, yaw, -lean[2] * 0.35, 'YXZ')))
   put('neck', 'chest', q.chest!.clone().slerp(face, 0.5))
   put('head', 'neck', face)
 
@@ -205,23 +248,75 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
     put(`foot_${k}`, `shin_${k}`, lie.slerp(stand, l.flat))
   }
 
+  // (a pad that goes out or up as he steps takes the hand beside it along: the hands were clear of the pads where he stood, and in them on his way)
+  for (const [k, w, h] of [['L', gw, s.glove], ['R', hw, s.block]] as const) {
+    if (k === 'R' && f.free) continue
+    const by = offPad(k, (k === 'L' ? HOLD.pocket : HOLD.board).clone().applyQuaternion(k === 'L' ? gq : bq).add(w), at[`shin_${k}`]!, q[`shin_${k}`]!).multiplyScalar(1 - ease((h.c - 0.2) / 0.5))
+    if (by.lengthSq() < 1e-8) continue
+    w.add(by)
+    if (k === 'R') bq = blockTurn(hw, s)
+  }
+
+  // (a hand that goes by a post as he moves across goes by in front of it, not through it)
+  for (const [k, w, h] of [['L', gw, s.glove], ['R', hw, s.block]] as const) {
+    if (k === 'R' && f.free) continue
+    const m = (k === 'L' ? HOLD.pocket : HOLD.board).clone().applyQuaternion(k === 'L' ? gq : bq).add(w), cy = Math.cos(f.yaw), sy = Math.sin(f.yaw)
+    const wx = f.x + m.x * cy + m.z * sy, wz = f.z - m.x * sy + m.z * cy, e = Math.sign(wx) || 1
+    const near = Math.hypot(Math.abs(wx) - POST.x, Math.abs(wz) - POST.z) / POST.room
+    if (near >= 1) continue
+    const by = -e * POST.by * (1 - near * near) ** 2 * (1 - ease((h.c - 0.2) / 0.5)) * ease((POST.top - m.y) / 0.4)
+    w.x += by * cy; w.z += by * sy
+    if (k === 'R') bq = blockTurn(hw, s)
+  }
+
   // arms
   const arm = (k: 'L' | 'R', wrist: THREE.Vector3, turn: THREE.Quaternion, e: V): void => {
     B[`shoulder_${k}`].quaternion.identity()
     put(`shoulder_${k}`, 'chest', q.chest!.clone())
-    const sh = v(rig.restOff[`upperarm_${k}`]).applyQuaternion(q.chest!).add(at[`shoulder_${k}`]!), el = new V3()
-    lastReach[k === 'L' ? 'glove' : 'block'] = bend(sh, wrist, D.upperArm, D.forearm, v(e).applyQuaternion(q.chest!).add(sh), el)
-    // (an elbow too far behind him swings down and round to the front, about the line from the shoulder to the hand)
-    const pole = v(e).normalize()
-    for (let i = 0; i < 5; i++) {
-      const r = el.clone().sub(sh).applyQuaternion(chestBack), far = over(-r.z - ARM_BACK.elbow - ARM_BACK.hang * Math.max(0, -r.y / D.upperArm))
-      if (far < 0.01) break
-      pole.z += 1.2 * far; pole.y -= 0.5 * far
-      bend(sh, wrist, D.upperArm, D.forearm, pole.clone().applyQuaternion(q.chest!).add(sh), el)
-    }
-    const u = el.clone().sub(sh), w = wrist.clone().sub(el), hinge = new V3().crossVectors(u, w).negate()
-    if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0)
+    const sh = v(rig.restOff[`upperarm_${k}`]).applyQuaternion(q.chest!).add(at[`shoulder_${k}`]!), el = new V3(), u = new V3(), w = new V3(), hinge = new V3()
     const limb = (d: THREE.Vector3): THREE.Quaternion => { const y = d.clone().negate().normalize(), z = new V3().crossVectors(hinge, y); return frameYZ(y, z) }
+    const m = k === 'L' ? 1 : -1, line = new V3(), meant = v(e).applyQuaternion(q.chest!), middle = k === 'L' ? s.glove.c : 0, held = turn.clone()
+    /** The arm with its elbow toward `pole` (chest-turned, from the shoulder). */
+    const solve = (pole: THREE.Vector3): number => {
+      const far = bend(sh, wrist, D.upperArm, D.forearm, pole.clone().add(sh), el)
+      u.copy(el).sub(sh); w.copy(wrist).sub(el); hinge.crossVectors(u, w).negate()
+      if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0)
+      return far
+    }
+    for (let pass = 0; pass < (k === 'L' ? 4 : 1); pass++) {
+      line.copy(wrist).sub(sh).normalize()
+      let sum = 0, by = 0
+      for (let a = -WRIST.swing; a <= WRIST.swing + 1e-6; a += WRIST.step) {
+        const to = wrist.clone()
+        solve(meant.clone().applyAxisAngle(line, a))
+        wrist.copy(to)
+        const t = wristTurn(limb(w), turn), r = u.clone().applyQuaternion(chestBack), over1 = Math.max(0, t.bend - 0.38), over2 = Math.max(0, Math.abs(t.roll) - 1.05)
+        // (out of his ribs, not behind his back, and not up over his shoulder)
+        const x = r.x + m * 0.55, inside = Math.max(0, 1 - Math.hypot((x * m) / 0.78, r.z / 0.55)), behind = Math.max(0, -r.z - ARM_BACK.elbow), up = Math.max(0, r.y + 0.1)
+        const cost = over1 * over1 * 1.6 + over2 * over2 * 1.6 + 0.06 * a * a + 3 * inside * inside + 2.5 * behind * behind + 0.8 * up, k1 = Math.exp(-cost / WRIST.sure)
+        sum += k1; by += k1 * a
+      }
+      const pole = meant.clone().applyAxisAngle(line, sum > 0 ? by / sum : 0)
+      const far = solve(pole)
+      if (!pass) lastReach[k === 'L' ? 'glove' : 'block'] = far
+      // (an elbow too far behind him swings down and round to the front, about the line from the shoulder to the hand)
+      const p = pole.applyQuaternion(chestBack).normalize()
+      for (let i = 0; i < 5; i++) {
+        const r = el.clone().sub(sh).applyQuaternion(chestBack), back = over(-r.z - ARM_BACK.elbow - ARM_BACK.hang * Math.max(0, -r.y / D.upperArm))
+        if (back < 0.01) break
+        p.z += 1.2 * back; p.y -= 0.5 * back
+        solve(p.clone().applyQuaternion(q.chest!))
+      }
+      if (k === 'R') break
+      const last = wristHeld(limb(w), held)
+      if (pass && last.angleTo(held) < 0.02) break
+      // the catching glove turns on its wrist no further than a wrist goes; its pocket stays on the puck
+      const now = wristHeld(limb(w), turn)
+      wrist.addScaledVector(HOLD.pocket.clone().applyQuaternion(held), middle).addScaledVector(HOLD.pocket.clone().applyQuaternion(now), -middle)
+      held.copy(now)
+      solve(p.clone().applyQuaternion(q.chest!))
+    }
+    turn = held
     put(`upperarm_${k}`, `shoulder_${k}`, limb(u), sh)
     put(`forearm_${k}`, `upperarm_${k}`, limb(w), el)
     lastReach[k === 'L' ? 'wristL' : 'wristR'] = w.normalize().angleTo(new V3(0, -1, 0).applyQuaternion(turn))

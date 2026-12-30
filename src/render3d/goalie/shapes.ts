@@ -94,7 +94,7 @@ export const SET: Shape = {
   L: { a: [0.98, ANKLE, 0], k: [0.95, 1.6, 1.6], f: [0.12, 0, 1], flat: 1, toe: 0.3, heel: 0 },
   R: { a: [-0.98, ANKLE, 0], k: [-0.95, 1.6, 1.6], f: [-0.12, 0, 1], flat: 1, toe: -0.3, heel: 0 },
   // (the elbow in at his side, so the forearm goes out to the glove and the wrist has little to do)
-  glove: { p: [1.5, 2.5, 1.0], c: 0, g: [0.8, 0.6, 0.5], n: [-0.3, -0.3, 1], e: [0.35, -1, -0.4] },
+  glove: { p: [1.5, 2.5, 1.0], c: 0, g: [0.95, 0, 0.45], n: [-0.35, -0.1, 1], e: [0.35, -1, -0.4] },
   block: { p: [-1.52, 2.18, 0.95], c: 0, g: [-0.3, -0.3, 0.8], n: [-0.12, 0, 1], e: [-0.9, -0.8, -0.35] },
   heel: [-0.5, 0.02, 2.0], ice: 1,
 }
@@ -112,7 +112,7 @@ export const EASY: Shape = {
 /** Up on his legs with his hands ready: the puck is live but far from his net. */
 export const WATCH: Shape = withPart(EASY, {
   hip: [0, 3.02, -0.3], hipR: [0.26, 0, 0], back: [0.18, 0, 0],
-  glove: { p: [1.2, 2.72, 0.85], g: [0.5, 0.2, 0.7], n: [-0.45, -0.25, 0.9], e: [0.6, -0.9, -0.45] },
+  glove: { p: [1.2, 2.72, 0.85], g: [0.8, -0.35, 0.35], n: [-0.5, -0.1, 0.9], e: [0.6, -0.9, -0.45] },
   block: { p: [-1.25, 2.42, 0.85] },
 })
 
@@ -120,15 +120,15 @@ export const WATCH: Shape = withPart(EASY, {
 export const STAND: Shape = withPart(EASY, {
   hip: [0, 3.25, -0.12], hipR: [0.16, 0, 0], back: [0.14, 0, 0], grip: 0.85,
   glove: { p: [0.95, 3.3, 0.8], g: [0.1, -0.7, 0.7], n: [-0.6, -0.2, 0.75], e: [0.7, -0.7, -0.6] },
-  block: { p: [-1.1, 3.3, 0.75] }, heel: [-0.6, 0.02, 1.5],
+  block: { p: [-1.25, 3.05, 0.75] }, heel: [-0.6, 0.02, 1.5],
 })
 
 /** Bent over with his hands on his pads: a long stoppage. */
 export const REST: Shape = withPart(EASY, {
-  hip: [0, 2.6, -0.95], hipR: [0.85, 0, 0], back: [0.6, 0, 0], look: [0, 0.18],
-  // (the glove lies on the top edge of his pad, the blocker is beside the other)
-  glove: { p: [0.64, 3.24, 0.62], g: [-0.02, -0.12, 1], n: [-0.1, -1, -0.2], e: [0.7, -0.6, -0.3] },
-  block: { p: [-1.3, 2.3, 0.95], n: [-0.6, 0.1, 0.7] },
+  hip: [0, 2.85, -0.78], hipR: [0.5, 0, 0], back: [0.36, 0, 0], look: [0, 0.18],
+  // (the glove lies on the top edge of his pad, the blocker is beside the other: his trunk goes no lower than his arms are long over the pads)
+  glove: { p: [0.72, 3.3, 0.76], g: [0.1, -0.45, 1], n: [-0.35, -0.9, -0.2], e: [0.9, -0.4, -0.3] },
+  block: { p: [-1.5, 2.55, 0.85], n: [-0.5, 0.1, 0.8] },
   heel: [-0.75, 0.02, 1.7],
 })
 
@@ -139,7 +139,7 @@ export const FLY: Shape = {
   hip: [0, 1.72, 0.05], hipR: [0.12, 0, 0], back: [0.22, 0, 0], look: [0, 0.2], eyes: 1,
   L: { a: [1.52, 0.46, 0.12], k: [0.62, 0.2, 1.4], f: [0.12, 0.1, 1], flat: 0, toe: 0.5, heel: 0 },
   R: { a: [-1.52, 0.46, 0.12], k: [-0.62, 0.2, 1.4], f: [-0.12, 0.1, 1], flat: 0, toe: -0.5, heel: 0 },
-  glove: { p: [1.42, 1.95, 0.98], c: 0, g: [0.8, 0.5, 0.5], n: [-0.25, -0.2, 1], e: [0.35, -1, -0.35] },
+  glove: { p: [1.42, 1.95, 0.98], c: 0, g: [0.9, 0, 0.35], n: [-0.3, -0.05, 1], e: [0.35, -1, -0.35] },
   block: { p: [-1.2, 1.78, 0.95], c: 0, g: [-0.3, -0.3, 0.8], n: [-0.1, 0, 1], e: [-0.9, -0.8, -0.3] },
   heel: [-0.5, 0.02, 2.1], ice: 1,
 }
@@ -170,7 +170,7 @@ export const KNEE_R: Shape = withPart(FLY, {
   hip: [-0.12, 1.86, -0.12], hipR: [0.36, 0, -0.06], back: [0.32, 0, 0], look: [0, 0.15],
   L: { a: [1.35, 0.46, -0.25], k: [0.5, 0.2, 1.4] },
   R: { a: [-0.95, ANKLE, 0.25], k: [-0.85, 1.95, 1.7], f: [-0.15, 0, 1], flat: 1, toe: -0.35 },
-  glove: { p: [1.32, 2.1, 0.95] }, block: { p: [-1.28, 2.05, 0.95] },
+  glove: { p: [1.32, 2.1, 0.95] }, block: { p: [-1.4, 1.82, 0.95] },
 })
 
 /** One knee: the left leg stays up and out, the right knee is down (the half butterfly for a shot up on his left). */
@@ -185,10 +185,10 @@ export const HALF_L: Shape = withPart(FLY, {
  * and presses him into it, his shoulder leans on the iron, the stick covers what is left.
  */
 export const SEAL_L: Shape = withPart(FLY, {
-  hip: [0.18, 1.62, -0.25], hipR: [0.22, 0.1, 0.24], back: [0.24, 0.12, 0.16], look: [0.35, 0.12],
+  hip: [0.08, 1.62, -0.25], hipR: [0.22, 0.1, 0.2], back: [0.24, 0.12, 0.1], look: [0.35, 0.12],
   L: { a: [1.42, 0.46, -0.12], k: [0.2, 0.3, 1.3], f: [0.1, 0.12, 1], toe: 0.5 },
   R: { a: [-1.12, ANKLE, -0.25], k: [-0.85, 1.6, 1.5], f: [-0.25, 0, 1], flat: 1, toe: -0.55 },
-  glove: { p: [1.32, 1.95, 0.55], g: [0.35, 0.55, 0.6], n: [0.1, 0, 1] },
+  glove: { p: [1.34, 1.95, 0.62], g: [0.75, 0, 0.4], n: [-0.3, 0, 1] },
   block: { p: [-0.95, 1.85, 1.05] }, heel: [-0.35, 0.02, 1.95],
 })
 
@@ -205,7 +205,7 @@ export const COVER: Shape = withPart(FLY, {
 export const TRAP: Part = {
   back: [0.62, 0, 0], look: [0, 0.75], eyes: 0.2,
   glove: { p: [0.28, 2.0, 0.75], g: [-0.8, -0.1, 0.35], n: [-0.1, 0, -1], e: [0.9, -0.6, 0.1] },
-  block: { p: [-0.62, 1.95, 0.95], g: [0.3, -0.3, 0.6], n: [-0.3, 0, 1], e: [-0.9, -0.6, 0.1] },
+  block: { p: [-0.62, 1.7, 0.95], g: [0.3, -0.3, 0.6], n: [-0.3, 0, 1], e: [-0.9, -0.6, 0.1] },
   heel: [0.35, 0.02, 2.2],
 }
 
@@ -223,8 +223,8 @@ export const STRETCH_L: Shape = withPart(FLY, {
   hip: [-0.3, 1.45, -0.2], hipR: [0.35, 0, -0.05], back: [0.45, 0.1, 0.05], look: [0.2, 0.2], eyes: 0,
   L: { a: [2.0, 0.55, 0.2], k: [0.9, 1.0, 1.2], f: [0.1, 0.5, 0.9], flat: 0, toe: 0.4 },
   R: { a: [-1.05, 0.46, -0.6], k: [-0.55, 0.2, 1.4] },
-  glove: { p: [0.75, 1.35, 1.0], g: [0.2, -0.5, 0.8], n: [-0.3, -0.8, 0.2] },
-  block: { p: [-0.85, 1.4, 1.0], n: [-0.3, 0.3, 0.9] }, heel: [-0.2, 0.02, 2.7],
+  glove: { p: [1.25, 1.4, 1.35], g: [0.2, -0.5, 0.8], n: [-0.3, -0.8, 0.2] },
+  block: { p: [-1.15, 1.3, 1.15], n: [-0.3, 0.3, 0.9] }, heel: [-0.2, 0.02, 2.7],
 })
 
 /** One knee down, the other leg shot out low with the toe turned up at it: the kick save. */
@@ -249,21 +249,21 @@ export const STACK_L: Shape = withPart(FLY, {
   L: { a: [2.65, 1.45, 0.2], k: [1.5, 1.9, 0.9], f: [0, 0.05, 1], toe: 0.3 },
   R: { a: [2.6, 0.5, 0.25], k: [1.4, 0.7, 0.9], f: [0, 0.05, 1], toe: 0.3 },
   glove: { p: [0.75, 2.15, 0.7], g: [0.8, 0.2, 0.4], n: [0, 0.1, 1] },
-  block: { p: [-1.75, 0.75, 0.85], g: [-0.6, -0.2, 0.6], n: [-0.1, 0.2, 1], e: [-0.6, -0.8, -0.2] }, heel: [-0.35, 0.05, 2.6],
+  block: { p: [-2.0, 0.55, 0.85], g: [-0.6, -0.2, 0.6], n: [-0.1, 0.2, 1], e: [-0.6, -0.8, -0.2] }, heel: [-0.35, 0.05, 2.35],
 })
 
 /** The poke check: the stick thrown out along the ice at the puck, the whole arm behind it. */
 export const POKE: Shape = withPart(SET, {
   hip: [-0.1, 2.05, -0.5], hipR: [0.6, 0, 0], back: [0.65, 0.18, -0.08],
-  block: { p: [-1.2, 1.6, 1.9], g: [-0.1, -0.3, 1], n: [-0.3, 0.1, 0.9], e: [-0.9, -0.5, 0.2] }, heel: [-0.35, 0.02, 4.1],
+  block: { p: [-1.2, 1.35, 1.9], g: [-0.1, -0.3, 1], n: [-0.3, 0.1, 0.9], e: [-0.9, -0.5, 0.2] }, heel: [-0.35, 0.02, 4.1],
 })
 
 /** Every named shape (the gym and the tests read this). */
 export const SHAPES: Record<string, Shape> = {
-  SET, EASY, REST, FLY, KICK_L, KICK_R: mirror(KICK_L), SPLIT_L, SPLIT_R: mirror(SPLIT_L), SLIDE_L, SLIDE_R: mirror(SLIDE_L), KNEE_R, KNEE_L: mirror(KNEE_R),
+  SET, EASY, REST, FLY, KICK_L, KICK_R: withPart(mirror(KICK_L), { block: { p: [-1.25, 1.55, 0.85] } }), SPLIT_L, SPLIT_R: mirror(SPLIT_L), SLIDE_L, SLIDE_R: mirror(SLIDE_L), KNEE_R, KNEE_L: mirror(KNEE_R),
   HALF_L, HALF_R: mirror(HALF_L), SEAL_L, SEAL_R: withPart(mirror(SEAL_L), {
     // (blocker side: the blocker is in the corner over the post, the glove out in front)
-    block: { p: [-1.3, 1.85, 0.7], g: [-0.3, -0.3, 0.8], n: [-0.25, 0, 1] }, glove: { p: [0.95, 1.85, 1.05], g: [0.4, 0.35, 0.8], n: [0, 0, 1] }, heel: [-0.75, 0.02, 2.0],
+    block: { p: [-1.5, 1.6, 0.85], g: [-0.3, -0.3, 0.8], n: [-0.55, 0, 1] }, glove: { p: [1.1, 1.85, 1.0], g: [0.75, -0.3, 0.5], n: [-0.35, 0, 1] }, heel: [-0.75, 0.02, 2.0],
   }), COVER, TRAP_FLY: withPart(FLY, TRAP), SLUMP, STRETCH_L, STRETCH_R: mirror(STRETCH_L),
   TOE_L, TOE_R: mirror(TOE_L), PADDLE, STACK_L, STACK_R: mirror(STACK_L), POKE,
 }

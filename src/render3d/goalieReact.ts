@@ -1,9 +1,10 @@
 /**
- * THE BEATEN GOALIE: what he does in the seconds after one goes in. Four quiet reactions, each a slow change on top of
- * his stance (rink3dRenderer.goalieDejected puts them on the bones):
+ * THE BEATEN GOALIE: what he does in the seconds after one goes in. Six quiet reactions, each a slow change on top of
+ * his stance (goalie/beaten.ts makes the shape of it):
  *
- *   net       bent over with a glove on his pad he looks back at the puck in his net, drops his head, shakes it, and
- *             straightens slowly
+ *   net       up on his skates, one short look back over his shoulder at the puck in his net; he drops his head and shakes it
+ *   ahead     he stares up the ice, his head goes down for a breath, and he stares again
+ *   circle    out of his crease and round in a small loop
  *   bottle    his stick goes over into the glove, he takes the water bottle off the top of his net, drinks through the cage, two
  *             squeezes, shakes the water off and puts it back where it stood (goalie/drink.ts)
  *   board     he straightens and stares up at the clock over centre ice, shakes his head, looks down, looks up once more
@@ -18,8 +19,8 @@
 
 import { DRINK_S, drinkAt } from './goalie/drink'
 
-export type GoalieReaction = 'net' | 'bottle' | 'board' | 'post'
-export const GOALIE_REACTIONS: readonly GoalieReaction[] = ['net', 'bottle', 'board', 'post']
+export type GoalieReaction = 'net' | 'bottle' | 'board' | 'post' | 'ahead' | 'circle'
+export const GOALIE_REACTIONS: readonly GoalieReaction[] = ['net', 'bottle', 'board', 'post', 'ahead', 'circle']
 /** The two that need the net within reach. */
 const AT_THE_NET: ReadonlySet<GoalieReaction> = new Set<GoalieReaction>(['bottle', 'post'])
 
@@ -34,7 +35,7 @@ const ALIVE = { deep: 0.05, calm: 0.022, rate: 0.46, sway: 0.045, swayS: 4.7 } a
 export interface GoalieReactPose {
   spine: number
   chest: number
-  /** Of the head and neck together. */
+  /** Of the head. */
   headPitch: number
   /** Turn of the trunk and of the head toward the side the reaction looks to (0..1 of the renderer's angle for it). */
   trunkTurn: number
@@ -70,15 +71,32 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
   const no = (at: number, size: number): number => size * Math.sin(2 * Math.PI * 0.62 * (s - at)) * held(at, at + 0.5, at + 1.5, at + 2.1, s)
   switch (kind) {
     case 'net': {
-      // down over his knees; round to the puck behind him; the head goes down, no, no; and up he comes, slowly
-      const look = held(2, 3.4, 5.9, 7, s), up = sm(8.3, 10.4, s)
-      p.rest = held(1.1, 2.7, 8.3, 10.3, s); p.tall = 0.8 * sm(8.3, 10.3, s)
-      // (his eyes go down to the puck in there, and up at the net over it)
-      p.headPitch = 0.1 + 0.22 * sm(2.9, 3.9, s) * (1 - sm(4.3, 5.2, s)) + 0.3 * sm(5.7, 6.9, s) - 0.36 * up
-      p.bodyTurn = back(1.6, 3.8)
-      p.at = 'pad'; p.hand = p.rest
-      p.trunkTurn = 0.3 * look; p.headTurn = look + 0.3 * up
-      p.shake = no(6.7, 0.15)
+      // up on his skates; one short look back over his shoulder at the puck in there; his head drops, no, no; and up again
+      const look = held(4.3, 5, 6.1, 6.9, s), drop = held(6.6, 7.4, 8.8, 9.9, s)
+      p.tall = sm(1.3, 3, s)
+      p.spine = 0.04 + 0.06 * drop
+      p.headPitch = 0.12 + 0.12 * look + 0.36 * drop
+      p.bodyTurn = back(1.8, 3.8)
+      p.trunkTurn = 0.2 * look; p.headTurn = 0.15 * sm(2.6, 3.6, s) + 0.85 * look
+      p.shake = no(7.3, 0.13)
+      break
+    }
+    case 'ahead': {
+      // he straightens up and stares ahead of him, up the ice; a breath out and his head goes down for a moment; back to staring
+      const down = held(3.6, 4.4, 5.6, 6.4, s) + 0.6 * held(8.2, 8.9, 9.5, 10.3, s)
+      p.tall = sm(1.4, 3.2, s)
+      p.spine = 0.02 + 0.07 * down
+      p.headPitch = -0.02 + 0.48 * down
+      p.shake = no(5, 0.1) + 0.12 * Math.sin(2 * Math.PI * 0.16 * (s - 6.2)) * held(6.2, 7, 9.5, 10.5, s)
+      break
+    }
+    case 'circle': {
+      // out of his crease and round in a small loop, head down at first (the plan of his night skates it: night.ts)
+      const down = held(1.9, 2.8, 4.8, 6, s)
+      p.tall = 0.85 * sm(1.2, 2.4, s)
+      p.spine = 0.05 * down
+      p.headPitch = 0.05 + 0.4 * down - 0.05 * sm(6, 7, s)
+      p.shake = no(4.2, 0.1) + 0.14 * Math.sin(2 * Math.PI * 0.2 * (s - 6)) * held(6, 7, 9.5, 10.5, s)
       break
     }
     case 'board': {
@@ -135,7 +153,7 @@ const hash = (n: number): number => {
 /** One reaction a goal, in order. `atNet`: the beaten man stands by his net, so the bottle and the post are within reach. */
 export function reactionsFor(goals: ReadonlyArray<{ t: number; atNet: boolean }>): GoalieReaction[] {
   const out: GoalieReaction[] = []
-  // (dealt like cards: all four come round before any comes again, as far as the net allows)
+  // (dealt like cards: all of them come round before any comes again, as far as the net allows)
   let left: GoalieReaction[] = []
   goals.forEach((g, i) => {
     const last = out[i - 1]
