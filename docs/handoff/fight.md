@@ -24,6 +24,20 @@ until each is led off. The gear lies where it fell until the next faceoff.
 - **A trap for test cameras:** the game does not draw the bodies of men its own camera does not see (`lessWork.ts` `Parked`), only their shadows on the
   ice. A second camera then shows dark patches and no men. Call `R.parked.sort(cam, R.menOnIce())` first, as `fight-film.mjs` does.
 
+## Shorter fights and marks (2026-12-29)
+
+**Length** (`engine/agent/fight.ts`, 2,000 planned fights): gloves off to linesmen 28.3 s before, 12.1 s now (p90 14.9, longest 19.4); the whole stoppage 36.3 to 20.1 s.
+Fewer flurries, shorter circling and clinches; the gap between two punches is as it was. Landed share, endings, helmets and injuries are held by `SHORT`, which makes gas
+and damage count more per punch. A game is the same up to its fight and goes its own way after it, since the stoppage is shorter.
+
+**Marks.** `domain/faceMarks.ts` is the one place that says which punch marks him where (`blowsOn`, from the punch's own time, no random stream), how marks add up, and
+how they heal. `render3d/faceMarks.ts` paints them in the head's own material, at places on the undressed body (`vRest`), so they sit right on every head.
+- `engine/shared/fightMarks.ts`: a simulated game has only two majors, so the fight is planned there off its own stream. No result reads it.
+- Career: `fightMarks` (additive in the save, healed ones dropped). `WatchedGame.playerMarks`, highlight clips and saved replays carry the older ones; tonight's come from the stream.
+- "Blood in fights" (Settings, match graphics) off: `fightBlood: false`, bruises only.
+- Pictures: `scripts/dev/render3d-harness/face-marks.mjs`. A fight with a cut: seed 15, the first one.
+- **Trap:** `new THREE.Vector4()` has w = 1. Left so, every empty place counted as swollen and dried, and the whole face went out of shape as soon as he had one mark.
+
 **Falls short**
 - The game's camera waits at the next faceoff circle while the two are led off (seed 42, about 32.6 s after the drop on): nobody sees it.
 - An ordinary penalty: the camera is at the next dot too, and he is seen for the first 2 to 3 s only.
