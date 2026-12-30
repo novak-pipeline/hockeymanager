@@ -15,8 +15,12 @@ export const GOALIE_GOAL = {
   byLead: [0, 0.25, 1.4, 1.6],
   /** Quick sim: of the goals into an empty net, how many are his (before lead and hands). ~0.4 such goals a game. */
   quickShare: 0.00165,
-  /** Watched games: when he stops a puck behind his line with their net empty, the odds he shoots, and that it goes in. */
-  tries: 0.1,
+  /**
+   * Watched games: when he stops a puck behind his line with their net empty, the odds he shoots, and that it goes in. Counted over
+   * 660 games (2026-12-30): 8 such pucks a goal up, 14 two up, 16 three or more up, so 0.0715 a game after byLead; 1 in 1,312 needs
+   * tries x goesIn = 0.0107.
+   */
+  tries: 0.043,
   goesIn: 0.25,
   speedFtS: 78,
 }
