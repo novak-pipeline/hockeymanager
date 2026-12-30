@@ -25,7 +25,7 @@ export const LT_POINT_STREAK: ContentVariant[] = [
   { id: 'lt.ps.2', text: '{name} brings a {n}-game point streak into tonight.' },
   { id: 'lt.ps.3', text: '{name}: points in each of his last {n} games, {points} on the season.' },
   { id: 'lt.ps.4', text: '{n} games running on the scoresheet for {name}.' },
-  { id: 'lt.ps.5', text: 'Point streak: {name}, {n} games. {goals} goals this season.' },
+  { id: 'lt.ps.5', text: '{name} has points in {n} straight.' },
   { id: 'lt.ps.6', text: '{name} has not been held off the scoresheet in {n} games.' },
 ]
 
@@ -98,9 +98,9 @@ export const LT_FORMER_CLUB: ContentVariant[] = [
 
 /** First NHL season and every NHL game he has played is this season's. */
 export const LT_ROOKIE: ContentVariant[] = [
-  { id: 'lt.rk.1', text: '{name}, {age}, has {goals} goals and {points} points in his first {games} games in the league.' },
+  { id: 'lt.rk.1', text: '{name}, {age}, has {statLine} in his first {games} games in the league.' },
   { id: 'lt.rk.2', text: 'Rookie {name}: {points} points through {games} big-league games.' },
-  { id: 'lt.rk.3', text: '{name} is {games} games into his big-league career. {goals} goals, {assists} assists.' },
+  { id: 'lt.rk.3', text: '{name} is {games} games into his big-league career. {statLine} so far.' },
   { id: 'lt.rk.4', text: 'First season in the league for {name}. {statLine} in {games} games.' },
 ]
 
@@ -124,7 +124,7 @@ export const LT_MILESTONE_LIVE: ContentVariant[] = [
 /** Consecutive shutouts coming in. `single` = exactly one. */
 export const LT_SHUTOUT_RUN: ContentVariant[] = [
   { id: 'lt.so.s1', conditions: { single: true }, text: '{name} comes in off a shutout.' },
-  { id: 'lt.so.s2', conditions: { single: true }, text: '{name} blanked his last opponent. {so} shutouts this season.' },
+  { id: 'lt.so.s2', conditions: { single: true }, text: '{name} blanked his last opponent. That brings his shutout total to {so}.' },
   { id: 'lt.so.s3', conditions: { single: true }, text: 'Last time out, {name} did not allow a goal.' },
   { id: 'lt.so.m1', conditions: { single: false }, text: '{name} has shut out his last {n} opponents.' },
   { id: 'lt.so.m2', conditions: { single: false }, text: '{n} straight shutouts for {name}.' },

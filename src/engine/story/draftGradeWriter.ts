@@ -370,8 +370,8 @@ const OWN_UNSIGNED: ContentVariant[] = [
 ]
 
 const OWN_NOPICKS: ContentVariant[] = [
-  { id: 'dg.op.a', text: `The {nick} made no selection at the {year} draft, so the league card lists them as incomplete. Every pick they held went out the door before the first name was called.` },
-  { id: 'dg.op.b', text: `There's nothing to grade. The {nick} held no picks when the {year} draft opened and left without a new name in the system.` },
+  { id: 'dg.op.a', text: `The {nick} made no selection at the {year} draft, so the league card lists them as incomplete. Every pick they held had been traded away.` },
+  { id: 'dg.op.b', text: `There's nothing to grade. The {nick} traded every pick they had in the {year} draft and left without a new name in the system.` },
   { id: 'dg.op.c', text: `{writer} left the {nick} blank on his card, and he had no choice. The club didn't call a name at the {year} draft.` },
 ]
 

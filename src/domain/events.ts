@@ -424,6 +424,8 @@ export type TacticChangeEvent = GameEventBase & {
   plan?: ScorePlan
   /** Additive, with `plan`: which bench. */
   side?: 'home' | 'away'
+  /** Additive (2026-12-30), what = 'goalie': the shelled starter and the man who relieves him. */
+  goalies?: { out: PlayerRef; in: PlayerRef }
   /** The tactics fields changed (what = 'tactics'). */
   fields?: string[]
   at: { kind: 'stop'; index: number } | { kind: 'period'; period: number }

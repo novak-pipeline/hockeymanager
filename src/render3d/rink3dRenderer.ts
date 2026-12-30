@@ -11610,9 +11610,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.vx = pose.worldX.vel / pb
       pose.vz = pose.worldZ.vel / pb
     } else this.putDown(pose, wx, wz)
-    // A pulled goalie sits at the bench position — hide him (the extra
-    // attacker is already in the skater array).
-    pose.rig.visible = Math.abs(wx) > 45
+    // A goalie called off sits at the bench position: hide him there (the extra attacker is already in the skater array).
+    // On his way he is drawn (he used to vanish at 45 ft, out on the ice).
+    pose.rig.visible = Math.abs(wx) > 45 || Math.abs(wz) < 34
 
     // Face puck — clamped turn rate (goalies can turn faster than skaters)
     const pWx = normXtoWorld(puck.x)

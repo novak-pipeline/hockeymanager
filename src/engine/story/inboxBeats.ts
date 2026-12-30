@@ -696,6 +696,23 @@ export const FIGHT_LINE_POOL: ContentVariant[] = [
   { id: 'fl.e', text: `{ours} took on {theirs} at one point; both got majors.` },
 ]
 
+/**
+ * A starter was taken out of the net (shared/goalieHook.ts): one line in the result mail.
+ * ctx: ours (bool), busy (the man who came in faced shots)
+ * slots: {out} {in} {ga} {sa} {inSaves} {inShots} {period} {opp}
+ */
+export const GOALIE_HOOK_LINE_POOL: ContentVariant[] = [
+  { id: 'gh.o.a', conditions: { ours: true, busy: true }, text: `{out} gave up {ga} on {sa} shots and was done for the night. {in} stopped {inSaves} of {inShots} after that.` },
+  { id: 'gh.o.b', conditions: { ours: true, busy: true }, text: `{in} took over in the {period} after {ga} got past {out}. He made {inSaves} saves on {inShots} shots.` },
+  { id: 'gh.o.c', conditions: { ours: true, busy: true }, text: `The coach took {out} out in the {period}: {ga} goals on {sa} shots. {in} faced {inShots} and stopped {inSaves}.` },
+  { id: 'gh.o.d', conditions: { ours: true, busy: false }, text: `{out} came out in the {period} after {ga} goals on {sa} shots. {in} finished and had next to nothing to do.` },
+  { id: 'gh.o.e', conditions: { ours: true, busy: false }, text: `{ga} goals on {sa} shots, and the coach sent {in} in for {out}.` },
+  { id: 'gh.o.f', conditions: { ours: true, busy: false }, text: `{out} was beaten {ga} times on {sa} shots before the coach made the change in the {period}. {in} finished.` },
+  { id: 'gh.t.a', conditions: { ours: false }, text: `You chased {out} in the {period} with {ga} goals on {sa} shots. {in} played the rest for {opp}.` },
+  { id: 'gh.t.b', conditions: { ours: false }, text: `{out} was gone in the {period} after {ga} goals on {sa} shots, and {in} came in for {opp}.` },
+  { id: 'gh.t.c', conditions: { ours: false }, text: `{opp} took {out} out in the {period}. You'd put {ga} past him on {sa} shots.` },
+]
+
 /* ═══════════════════════ a scout's note on a flagged prospect ═══════════════════════
  * Stored on the recommendation and read back in digests and the Centre, so it
  * is chosen with pickStable (by player id), never the ledger.

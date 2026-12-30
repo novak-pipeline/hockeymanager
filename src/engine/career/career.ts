@@ -906,6 +906,7 @@ import {
   DELEGATED_MEETING_POOL,
   FIGHT_LINE_POOL,
   GAME_STORY_POOL,
+  GOALIE_HOOK_LINE_POOL,
   GAMES_MILESTONE_POOL,
   OFFER_LEAD_POOL,
   OWN_PICK_POOL,
@@ -5965,6 +5966,7 @@ export class Career {
       year: r.year, clubShort: nick(r.club), league: r.top ? leagueShort : r.league ?? '', top: r.top,
       gamesPlayed: r.gamesPlayed, goals: r.goals, assists: r.assists, wins: r.wins, shutouts: r.shutouts, penaltyMinutes: r.penaltyMinutes,
       ...(r.shotsAgainst > 0 ? { savePct: r.saves / r.shotsAgainst } : {}),
+      ...(r.split && r.split.length > 1 ? { moved: true } : {}),
       ...(r.top && lengths.has(r.year) ? { length: lengths.get(r.year)! } : {}),
       ...(r.top ? {} : { leagueWords: fullLeague(r), clubFull: r.club ?? 'his club' }),
     }))
@@ -6055,7 +6057,7 @@ export class Career {
       seasons,
       ...(live ? {
         current: {
-          year: this.year, top: live.top,
+          year: this.year, top: live.top, ...(live.split && live.split.length > 1 ? { moved: true } : {}),
           clubShort: live.top ? club?.nickname ?? nick(live.club) : nick(live.club),
           gamesPlayed: live.gamesPlayed, goals: live.goals, assists: live.assists, wins: live.wins, shutouts: live.shutouts,
           ...(live.top ? {} : { leagueWords: fullLeague(live), ...(live.club ? { clubFull: live.club } : {}) }),
@@ -7124,7 +7126,8 @@ export class Career {
     const id = p.id as string
     const t = this.totals.get(p.id)
     const nhl = p.stats.filter((s) => (s.league ?? 'nhl') === 'nhl')
-    const last = nhl[nhl.length - 1]
+    // (last season's line and no older one: "last year" is what the agent says)
+    const last = nhl.find((s) => s.season === this.year - 1)
     const ptsOf = (s: (typeof nhl)[number]): number => s.ev.goals + s.ev.assists + s.pp.goals + s.pp.assists + s.pk.goals + s.pk.assists
     const mem = p.moraleMemory ?? []
     const scratched = mem.find((m) => m.kind === 'scratched')
@@ -7138,7 +7141,7 @@ export class Career {
     return {
       id, name: p.name, last: p.name.split(' ').slice(-1)[0] ?? p.name, age: p.age,
       group: p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F',
-      yearsRemaining: p.contract.yearsRemaining,
+      yearsRemaining: this.yearsSigned(p),
       capHit: `$${(p.contract.salary / 1e6).toFixed(1).replace(/\.0$/, '')} million`,
       ufaNext: contractStatus(p) === 'UFA',
       gp: this.gp.get(p.id) ?? 0,
@@ -10006,6 +10009,11 @@ export class Career {
     }
   }
 
+  /** The night's goalie changes, for a clip that has to know who was in net when it happened. */
+  private static netChanges(res: GameOutcome): Pick<DeskGame, 'hooks'> {
+    return res.hooks?.length ? { hooks: res.hooks.map((h) => ({ side: h.side, out: h.out as string, in: h.in as string, period: h.period, t: h.t })) } : {}
+  }
+
   /** Who was in net for each side: the man who faced the most shots. */
   private goaliesInNet(res: GameOutcome, home: Team, away: Team): { home?: string; away?: string } {
     const best = (t: Team): string | undefined => {
@@ -10069,7 +10077,7 @@ export class Career {
       } else {
         deskAddGame(desk, gameKey, {
           home: structuredClone(home.lines), away: structuredClone(away.lines),
-          goalies: this.goaliesInNet(res, home, away), playoff,
+          goalies: this.goaliesInNet(res, home, away), ...Career.netChanges(res), playoff,
         }, posted)
       }
       deskAddMoments(desk, ms, posted)
@@ -10172,7 +10180,7 @@ export class Career {
       rankOf: (id) => board.ranks.get(id),
     })
     if (ms.length === 0) return
-    const lines: DeskGame = { home: structuredClone(g.home.lines), away: structuredClone(g.away.lines), goalies: this.goaliesInNet(res, g.home, g.away), playoff: false }
+    const lines: DeskGame = { home: structuredClone(g.home.lines), away: structuredClone(g.away.lines), goalies: this.goaliesInNet(res, g.home, g.away), ...Career.netChanges(res), playoff: false }
     const posted = this.postedClipIds()
     for (const m of ms) deskAddProspect(this.highlightDesk, m, gameKey, lines, posted)
   }
@@ -10367,7 +10375,8 @@ export class Career {
       if (!want) return null
       this.ensureCoachSystem(home)
       this.ensureCoachSystem(away)
-      const goalies = { ...g.goalies, ...(want.kind === 'save' ? (m.homeSide ? { home: m.playerId } : { away: m.playerId }) : {}) }
+      const at = Object.fromEntries((g.hooks ?? []).map((h) => [h.side, m.period > h.period || (m.period === h.period && m.t > h.t) ? h.in : h.out]))
+      const goalies = { ...g.goalies, ...at, ...(want.kind === 'save' ? (m.homeSide ? { home: m.playerId } : { away: m.playerId }) : {}) }
       // The rosters of that night: a man traded since still scored it for his old club.
       const dressed = (l: Lines): PlayerId[] => [...new Set([...l.forwards.flat(), ...l.defensePairs.flat(), ...l.goalies].filter(Boolean))]
       const menH = dressed(g.home), menA = dressed(g.away)
@@ -10939,6 +10948,7 @@ export class Career {
       // theirs (prose audit 2026-12-20: 2,817 rumour beats in four seasons).
       const leagueIds = new Set(this.data.league.teams.map((id) => id as string))
       const leagueTeams = new Map([...this.data.teams].filter(([id]) => leagueIds.has(id as string)))
+      const inkedNow = new Set(this.allPendingExtensions().map((e) => e.playerId))
       const r = tickRumors({
         state: this.tentpoles,
         teams: leagueTeams,
@@ -10951,6 +10961,7 @@ export class Career {
         near: (tid) => this.data.teams.get(tid as TeamId)?.divisionId === this.userTeam.divisionId,
         // Forty games played and eight points under the line: the race is over.
         outOfRace: (tid) => { const r = this.raceOf(tid as TeamId); return r.gp >= 40 && !r.inSpot && r.gap <= -8 },
+        extended: (id) => inkedNow.has(id),
         ledger: this.contentLedger,
       })
       this.pushSeeds(r.newsSeeds)
@@ -12381,11 +12392,12 @@ export class Career {
       if (!prov) continue
       const mine = team.roster.includes(id)
       const other = mine ? (opp.id as string) : (this.userTeamId as string)
+      if (this.data.players.get(id)?.injuryStatus) continue
       const moved = prov.acquisitions.some((a) => a.fromTeamId === other && this.year - a.year <= 2)
       if (!moved) continue
       const p = this.data.players.get(id)
       if (p) {
-        watch.push({ kind: 'revenge', name: p.name, playerId: id as string })
+        watch.push({ kind: 'revenge', name: p.name, other: this.clubNick(other), playerId: id as string })
         break
       }
     }
@@ -12596,7 +12608,8 @@ export class Career {
     // Playoffs + draft.
     if (race && race.gp >= 20) {
       const left = this.userGamesScheduled() - race.gp
-      items.push({
+      // (settled by the arithmetic: nobody writes in to ask)
+      if (Math.abs(race.gap) <= left * 2) items.push({
         topic: 'playoffs', verdict: race.gap >= 6 ? 'in' : race.gap <= -6 ? 'out' : 'bubble', label: 'the playoff race',
         slots: { rank: ordinalWord(race.confRank), gap: ptsWord(race.gap), left: String(left), nick: clubNickname(this.castTeam(team.id)!) },
         weight: left <= 25 ? 5 : 3,
@@ -14045,6 +14058,9 @@ export class Career {
         if (this.resolve(id).position !== 'G') continue
         if (!best || s.toi > best.toi) best = { id, toi: s.toi }
       }
+      // The goalie of record, when the engine says who it was (a starter taken out can still wear the loss).
+      const record = won ? res.decision?.win : res.decision?.loss
+      if (record && team.roster.includes(record)) best = { id: record, toi: 0 }
       if (!best) return
       const map = won ? this.goalieWins : this.goalieLosses
       map.set(best.id, (map.get(best.id) ?? 0) + 1)
@@ -14055,7 +14071,7 @@ export class Career {
       // against him, so a clean-sheet win is a genuine shutout.
       if (won) {
         const bs = res.playerStats.get(best.id)
-        if (bs && bs.goalsAgainst === 0) {
+        if (bs && bs.goalsAgainst === 0 && !res.hooks?.some((h) => h.in === best.id)) {
           this.shutouts.set(best.id, (this.shutouts.get(best.id) ?? 0) + 1)
           if (share?.teamId === (teamId as string)) share.shutouts++
         }
@@ -14067,7 +14083,7 @@ export class Career {
       for (const id of team.roster) {
         const s = res.playerStats.get(id)
         if (!s || s.toi <= 0 || this.resolve(id).position !== 'G') continue
-        const shutout = won && id === best.id && s.goalsAgainst === 0
+        const shutout = won && id === best.id && s.goalsAgainst === 0 && !res.hooks?.some((h) => h.in === id)
         this.shutoutRuns.set(id as string, shutout ? (this.shutoutRuns.get(id as string) ?? 0) + 1 : 0)
       }
     }
@@ -14498,6 +14514,7 @@ export class Career {
     for (const [pid, s] of res.playerStats) {
       if (!userRoster.has(pid as unknown as string) || s.toi <= 0) continue
       const p = this.resolve(pid)
+      if (res.hooks?.some((h) => h.in === pid)) continue // (nothing in after he came in is not a shutout)
       userLines.push({
         playerId: pid as unknown as string,
         name: p.name,
@@ -14697,6 +14714,16 @@ export class Career {
       parts.push(
         renderStable(FIGHT_LINE_POOL, {}, `fight|${beatKey}`, { ours: fight.ourName, theirs: fight.theirName, opp: opp.name })
       )
+    }
+    for (const h of res.hooks ?? []) {
+      const ours = (h.side === 'home') === userIsHome
+      const after = res.playerStats.get(h.in)
+      const line = renderStable(GOALIE_HOOK_LINE_POOL, { ours, ...(ours ? { busy: (after?.shotsAgainst ?? 0) >= 4 && (after?.saves ?? 0) >= 2 } : {}) }, `hook|${beatKey}|${h.side}`, {
+        out: this.resolve(h.out).name, in: this.resolve(h.in).name, ga: String(h.goalsAgainst), sa: String(h.shotsAgainst),
+        inSaves: String(after?.saves ?? 0), inShots: String(after?.shotsAgainst ?? 0),
+        period: ['first', 'second', 'third'][h.period - 1] ?? 'third', opp: theClub(opp.name),
+      })
+      parts.push(line.charAt(0).toUpperCase() + line.slice(1))
     }
     resultItem.body = parts.filter(Boolean).join(' ')
     // Spring: every result carries the series (docs/PLAYOFFS.md §1).
@@ -42936,7 +42963,7 @@ export class Career {
         seasonGames: this.gp.get(p.id) ?? 0,
         seasonGoals: t?.goals ?? 0,
         seasonAssists: t?.assists ?? 0,
-        ...(!playoff && !isG && p.contract.yearsRemaining <= 1 && p.contract.salary > 0 ? { contractYear: { capHit: p.contract.salary } } : {}),
+        ...(!playoff && !isG && p.contract.yearsRemaining <= 1 && !this.allPendingExtensions().some((e) => e.playerId === (p.id as string)) && p.contract.salary > 0 ? { contractYear: { capHit: p.contract.salary } } : {}),
         ...(p.draftYear !== undefined && p.draftRound !== undefined && p.draftOverall !== undefined && p.draftClub
           ? { drafted: { year: p.draftYear, round: p.draftRound, overall: p.draftOverall, club: p.draftClub } }
           : {}),
@@ -43828,6 +43855,8 @@ export class Career {
       decidedBy: res.decidedBy,
       stream: res.stream,
       playerStats: new Map([...res.playerStats].map(([k, v]) => [k as string, v])),
+      ...(res.decision ? { decision: res.decision } : {}),
+      ...(res.hooks ? { hooks: res.hooks } : {}),
     }
     recordPlayoffGame(this.playoffStatBook, game, info)
     return playoffGameDecider(game, (pid) => info(pid)?.teamId ?? null)

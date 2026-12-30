@@ -75,6 +75,8 @@ import {
   type FullSimOptions,
   type PeriodOutcome,
   type PeriodSpec,
+  bringIn,
+  netAtGoal,
   type TeamSim
 } from '@engine/full/fullSim'
 import type { Ctx, RSkater } from '@engine/full/types'
@@ -1041,6 +1043,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   // Deployment / strength / line changes
   // -------------------------------------------------------------------------
   const goalieAtBench = new Set<TeamSim>()
+  /** The man who relieved a shelled starter, on his way from the bench to the net: the draw waits for him. */
+  const goalieComing = new Set<TeamSim>()
   /** goalieSpot.ts: the spot each goalie has pushed to and holds. */
   /** Out of his net to play a puck (goaliePuck.ts). */
   const goalieOut = new Map<TeamSim, Out>()
@@ -1744,6 +1748,10 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (!lined) linedAt = null
     else if (linedAt === null) linedAt = now
     let set = waited >= FACEOFF_MIN_WAIT && !!hC && !!aC && lined
+    // (the backup coming in for a shelled starter: nobody drops the puck on an empty net)
+    for (const s of sides) if (goalieComing.has(s.sim) && Math.hypot(s.goalie.x + s.a * GOAL_X, s.goalie.y) < 9) goalieComing.delete(s.sim)
+    const noGoalie = sides.some((s) => s.sim.relief || goalieComing.has(s.sim))
+    if (noGoalie) set = false
     if (set) {
       for (const s of sides) {
         const spots = faceoffSpots(s, p.dot)
@@ -1772,7 +1780,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // (the linesman does not drop it on a centre who is still skating in: after an icing a centre
     // who had chased it 140 ft was a stride past the dot, still moving, when the 12 s ran out -
     // agentSim.test's faceoff-set gate, seed 1101 P3. The hard cap below still ends the wait.)
-    let coming = false
+    let coming = noGoalie
     for (const [s, tk] of [[H, hC], [A, aC]] as const) {
       const q = tk ? faceoffSpots(s, p.dot).get(tk) : undefined
       if (tk && q && speedOf(tk) > 2.5 && Math.hypot(q.x - tk.x, q.y - tk.y) > FACEOFF_SET_FT.centre) coming = true
@@ -2755,6 +2763,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       s.sim.goals++
       const gs = opp.pulled ? null : stat(ctx, g.player.id)
       if (gs) gs.goalsAgainst++
+      netAtGoal(ctx, s.sim, opp.sim, period, clock)
       stat(ctx, sp.shooter.player.id).goals++
       // Assists: the last two teammates to touch it before the scorer.
       const assists: PlayerId[] = []
@@ -2931,6 +2940,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const d = desiredFor(s.sim, oppOf(s).sim)
     s.sim.deploy(rng, d.kind, d.count, undefined, oppOf(s).sim, 0)
     bindSide(s)
+    if (s.sim.relief) relieve(s, true)
   }
   for (const s of sides) {
     s.shorthanded = s.sim.shorthanded(oppOf(s).sim)
@@ -5096,20 +5106,42 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     return wayTo(own, g, o.phase === 'home' ? home : o.at, side)
   }
 
+  /** The shelled starter is at the door: the backup comes out of it (shared/goalieHook.ts). */
+  function relieve(s: Side, atNet = false): void {
+    const out = s.goalie
+    creditShift(s, now)
+    s.sim.unit.goalie.pos = atNet ? { x: (-s.a * (GOAL_X - 1.5)) / HALF_X, y: 0 } : { x: out.x / HALF_X, y: out.y / HALF_Y }
+    s.sim.unit.goalie.vel = { x: 0, y: 0 }
+    if (!bringIn(s.sim)) return
+    bodies.delete(out.player.id)
+    s.goalie = bodyFor(s.sim.unit.goalie)
+    s.goalie.hx = s.a
+    if (!atNet) goalieComing.add(s.sim)
+    ev({ t: T(), period, type: 'tacticChange', team: s.sim.team.id, what: 'goalie', goalies: { out: out.player.id, in: s.goalie.player.id }, side: s === H ? 'home' : 'away', at: { kind: 'stop', index: Math.max(0, game.stops - 1) } })
+  }
+
   function stepGoalie(s: Side): void {
     const g = s.goalie
-    if (s.sim.pulled) {
+    const hooked = s.sim.relief !== null && deadAt !== null
+    if (s.sim.pulled || hooked) {
       // Skates hard for his bench door (never through the play: along the boards).
       const tx = gateOf(s).x
       const ty = BENCH_GATE.y
       const d = Math.hypot(tx - g.x, ty - g.y)
+      if (hooked && d < 5) {
+        relieve(s)
+        return
+      }
       if (d < 5) goalieAtBench.add(s.sim)
-      const sp = Math.min(d / DT, 22)
+      const sp = Math.min(d / DT, hooked ? 17 : 22)
       if (d > 0.01) {
         g.vx = ((tx - g.x) / d) * sp
         g.vy = ((ty - g.y) / d) * sp
         g.x += g.vx * DT
         g.y += g.vy * DT
+        // (he skates the way he is looking)
+        g.hx = (tx - g.x) / Math.max(d, 1)
+        g.hy = (ty - g.y) / Math.max(d, 1)
       }
       return
     }

@@ -994,7 +994,7 @@ function capDump(args: LeagueDealArgs, ranks: Map<string, number>, year: number)
     summary: `Cap dump: ${dumper.team.abbreviation} sends ${dump.position} ${dump.name} (${money(salary)} × ${dump.contract.yearsRemaining})${chosen.length ? ` and ${chosen.map(pickLabel).join(' and ')}` : ''} to ${taker.team.abbreviation} for ${back ? pickLabel(back.pick) : 'future considerations'}.`,
     rationale: {
       seller: dumper.persona.capDiscipline >= 0.6
-        ? `${dumper.persona.name} made the cap space before he needed it`
+        ? `${dumper.persona.name} wanted the money off his books`
         : chosen.length ? `${dumper.persona.name} was out of cap space and had to pay somebody to take the contract` : `${dumper.persona.name} was out of cap space and took what he could get`,
       buyer: underFloor
         ? `${taker.persona.name} needed salary to reach the floor${chosen.length ? ' and got paid to take it' : ''}`
