@@ -53,7 +53,9 @@ describe('quick-sim / full-sim parity (#155)', () => {
     if (!p) throw new Error(`unknown player ${id}`)
     return p
   }
-  const GAMES = 200
+  // 1,000, not 200: over 200 games the gap in games past regulation swings by 4 points either way on luck alone
+  // (measured 6.3 points over 1,500 and 6,000 games). The limits are the same.
+  const GAMES = 1000
   const full = measure((h, a, s) => fullSimGame(h, a, resolve, { seed: s }), data, GAMES)
   const quick = measure((h, a, s) => quickSimGame(h, a, resolve, { seed: s }), data, GAMES)
 
