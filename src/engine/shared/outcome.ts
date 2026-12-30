@@ -72,7 +72,14 @@ export interface GameOutcome {
   decidedBy: DecidedBy
   stream: GameStream
   playerStats: Map<PlayerId, GamePlayerStat>
+  /** The goalies of record (shared/goalieHook.ts). Absent on outcomes from before the hook: then the man with the most ice time. */
+  decision?: { win: PlayerId; loss: PlayerId }
+  /** Starters taken out of the net tonight. Absent: nobody. */
+  hooks?: GoalieHook[]
 }
+
+/** A starter taken out: by whom he was relieved, when, and what had gone in on how many shots. */
+export interface GoalieHook { side: 'home' | 'away'; out: PlayerId; in: PlayerId; period: number; t: number; goalsAgainst: number; shotsAgainst: number }
 
 export function emptyStat(playerId: PlayerId): GamePlayerStat {
   return {

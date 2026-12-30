@@ -29,11 +29,11 @@ export const SR_HOT_POOL = pool('sr.hot', [[{}, [
 ]]])
 
 export const SR_COLD_POOL = pool('sr.cold', [[{}, [
-  `{man} has {n} points in his last {g}. How long do we wait?`,
-  `{N} points in {g} games for {man}. I can't sell that to the bench.`,
-  `{man}'s squeezing the stick. {N} points in {g}.`,
-  `{N} points in {g}. If {man} was a rookie, he'd be sitting already.`,
-  `Take some weight off {man}. {N} points in his last {g}.`,
+  `{man} has {pts} in his last {g}. How long do we wait?`,
+  `{Pts} in {g} games for {man}. I can't sell that to the bench.`,
+  `{man}'s squeezing the stick. {Pts} in {g}.`,
+  `{Pts} in {g}. If {man} was a rookie, he'd be sitting already.`,
+  `Take some weight off {man}. {Pts} in his last {g}.`,
 ]]])
 
 export const SR_BODY_POOL = pool('sr.body', [[{}, [
@@ -194,7 +194,7 @@ export const SR_NET_BETTER_POOL = pool('sr.nbet', [[{}, [
   `Forget the names. One guy's at {sv} and the other's at {x}.`,
 ]]])
 export const SR_NET_BODY_POOL = pool('sr.nbody', [[{}, [
-  `{man}'s started {n} games for us. You don't throw that away over a bad week.`,
+  `{man}'s played {n} games this season. You don't throw that away over a bad week.`,
   `Pull him now and he looks over his shoulder all year. He's our guy. {N} starts.`,
   `{N} starts. {man} got us here.`,
   `Goalies go through this. {man}'s started {n}. He'll find it.`,
@@ -208,8 +208,8 @@ export const SR_NET_LOAD_POOL = pool('sr.nload', [[{}, [
   `We've leaned on {man} too hard. {N} of the last {m} games.`,
 ]]])
 export const SR_NET_THIN_POOL = pool('sr.nthin', [[{}, [
-  `{last}'s started {n} games. I don't know what he is yet.`,
-  `{N} starts for {last}. You can't read a goalie off that.`,
+  `{last}'s started {gms}. I don't know what he is yet.`,
+  `{Sts} for {last}. You can't read a goalie off that.`,
   `Backups look great until you need them every night. {last}'s started {n}.`,
   `{last} plays once in a while and he's fine. Every night is a different job.`,
   `He's started {n}. Ask me about {last} when it's twenty.`,
@@ -234,7 +234,7 @@ export const SR_AGE_POOL = pool('sr.age', [[{}, [
 export const SR_MILES_POOL = pool('sr.miles', [[{}, [
   `{last} plays {n} minutes a night. Nobody does that all year.`,
   `{N} minutes a night. We've been riding him.`,
-  `Look at his ice time. {N} minutes, every night.`,
+  `Look at his ice time. {N} minutes a night, on average.`,
   `He's at {n} minutes a night. That adds up in the legs.`,
   `We ask {last} for {n} minutes and then wonder why he's tired.`,
 ]]])
@@ -287,7 +287,7 @@ export const SR_SAT_POOL = pool('sr.sat', [[{}, [
   `Either he plays or he goes down. He's dressed for {n} of the last {m}.`,
 ]]])
 export const SR_HOLDS_POOL = pool('sr.holds', [[{}, [
-  `He isn't hurting us. We're not getting outscored when {last}'s out there.`,
+  `He isn't hurting us. {last}'s not a minus player.`,
   `{last}'s holding his own. You don't send a kid down for that.`,
   `He's doing what I ask. Why would I send {last} away?`,
   `{last}'s not in over his head. Look at the plus-minus.`,
@@ -297,7 +297,7 @@ export const SR_UPHERE_POOL = pool('sr.uphere', [[{}, [
   `He practises against big-league players every day. That counts.`,
   `He sees how the older guys live. You don't get that down there.`,
   `Send {last} down and he thinks we've given up on him.`,
-  `{last}'s getting faster just from being around it. I see it every morning.`,
+  `I'd keep {last} here for practice.`,
   `I'll find him more ice. Leave him with me.`,
 ]]])
 export const SR_BODIES_POOL = pool('sr.bodies', [[{}, [

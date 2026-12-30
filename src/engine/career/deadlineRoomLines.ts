@@ -50,7 +50,7 @@ export const ROOM_JOB_POOL = pool('dr.job', [
     `When we're a man down, I send {last}. {Value} minutes a night.`,
   ]],
   [{ what: 'blocks', side: 'ours' }, [
-    `{last}'s blocked {value} shots for us. Who's doing that next week?`,
+    `{last} has blocked {value} shots this season.`,
     `{Value} blocks. The guys see that, you know.`,
     `You're trading {value} blocked shots. I'm the one who has to coach after that.`,
     `He's got {value} blocks and the bruises to go with them. I want him here.`,
@@ -83,7 +83,7 @@ export const ROOM_POINTS_POOL = pool('dr.pts', [
   ]],
   [{ side: 'ours', hot: true }, [
     `{Pts} points. Who scores those if he goes?`,
-    `He's got {pts} in {gp} games for us. You don't trade that.`,
+    `He's got {pts} in {gp} games. You don't trade that.`,
     `{last} has {pts} points. Go find me {pts} points.`,
     `We don't score enough to send {pts} points somewhere else.`,
     `{Pts} in {gp}. I'm not giving that away.`,
@@ -144,11 +144,11 @@ export const ROOM_RACE_POOL = pool('dr.race', [
 /** What he costs. ctx: rental (a free agent in July). */
 export const ROOM_PRICE_POOL = pool('dr.price', [
   [{ rental: true }, [
-    `{Price} for {left} games. Then he's a free agent.`,
-    `He walks in July and we're out {price}.`,
-    `{Left} games. That's what {price} buys us.`,
+    `{Price} for {left} games of regular season. Then he's a free agent if we can't sign him.`,
+    `If he walks in July, we're out {price}.`,
+    `{Left} games of regular season. That's what {price} buys us, plus whatever comes after.`,
     `{Price}. For a rental. Say it out loud.`,
-    `I'm not paying {price} for a guy who's gone in July.`,
+    `I wouldn't pay {price} for a rental.`,
   ]],
   [{ rental: false }, [
     `{Price}. They don't hand those back.`,
@@ -261,8 +261,8 @@ export const ROOM_CAP_POOL = pool('dr.cap', [
 /** He can leave in July and we get nothing. */
 export const ROOM_WALKS_POOL = pool('dr.walks', [
   [{}, [
-    `He's up in July. We get something today or we get a handshake.`,
-    `{last}'s deal is done in the summer. After today he's worth nothing to us.`,
+    `He's up in July. We get something today or we risk getting a handshake.`,
+    `{last} could leave this summer.`,
     `If he walks in July, what do we have to show for it?`,
     `He's a free agent in July. He hasn't signed with us. That's the whole story.`,
     `Today somebody pays for him. In July nobody has to.`,

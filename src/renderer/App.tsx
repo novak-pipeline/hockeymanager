@@ -22,6 +22,7 @@ import { SimView } from './SimView'
 import { ActionsContext, type ShellActions, type WatchMode } from './components/ActionsContext'
 import { NavContext, type NavApi, type NavParams, type ScreenId } from './components/NavContext'
 import { PlayerActionMenu } from './components/PlayerActionMenu'
+import { LineFlagMenu } from './components/LineFlagMenu'
 import { ProcessingOverlay, type ProcessingData } from './components/ProcessingOverlay'
 import { resetNameIndex } from './components/Linkify'
 import { UserTeamContext } from './components/UserTeamContext'
@@ -1710,6 +1711,9 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
           </div>
         )}
         <PlayerActionMenu />
+        {/* Right click on a line of text: "this line is off". The test version only. */}
+        {(import.meta.env.DEV || (window as unknown as { hockey?: { devViewerProbe?: boolean } }).hockey?.devViewerProbe === true) &&
+          <LineFlagMenu screen={watched ? 'match' : officeOpen ? 'office' : nav.screen} />}
         {/* First-season mentor (docs/MENTOR.md): a card beside the game, never a gate. */}
         <MentorCard mentor={dashboard?.mentor} hidden={!!watched || !!processing || officeOpen} />
         {/* First-encounter hints (EXCELLENCE B1.3): one line under the real control, silent if the GM just acts. */}

@@ -27,7 +27,7 @@ const v = (voice: string, ...ts: string[]): Line[] => ts.map((t): Line => [t, { 
 export const HURT_OPEN = P('hurt.open',
   ...v('quiet', 'Saw the trainer this morning. {Left} for the {injury}. Sorry.', 'They say I\'ve still got {left}. I hate watching from upstairs.', 'They say {left} until I\'m back from the {injury}. I\'m doing everything they tell me.', '{Left} until I\'m back from the {injury}. I\'m riding the bike and counting the days.', 'The trainer says {left}. I told him I can be patient. I lied.', 'Not long now. {Left}. I miss the small things, even the bus.'),
   ...v('loud', '{Left} more. I\'m going insane up in that press box.', 'Tell the trainers I\'m fine. They say {left}, but I feel ready to play tomorrow.', 'I hate watching from the ninth floor. {Left} to go.', '{Left} until I\'m back!! I\'m yelling at the TV now.', 'They won\'t let me on the ice. {Left}. I asked twice today.', 'Tell the guys I\'m yelling from upstairs. Still {left} to go.'),
-  ...v('dry', '{Left} left. I have now watched every show there is.', 'Trainer says {left}. He also said that last week.', 'I\'ve got {left} to go with the {injury}. I expect to be fine after that.', '{Left}. I know the name of everybody in the medical room and their kids.', 'Status report: {injury}, {left}, bad coffee.', '{Left} to go. I miss playing.'),
+  ...v('dry', '{Left} left. I have now watched every show there is.', 'Trainer says {left}. I was hoping for less.', 'I\'ve got {left} to go with the {injury}. I expect to be fine after that.', '{Left}. I know the name of everybody in the medical room and their kids.', 'Status report: {injury}, {left}, bad coffee.', '{Left} to go. I miss playing.'),
 )
 export const HURT_ME_REST = P('hurt.me.rest', 'Take as long as you need. Your spot will be here when you get back.', 'Take your time. I want you healthy when you get back.', 'Do what the trainers say. Nobody is taking your stall.')
 export const HURT_ME_NEED = P('hurt.me.need', 'We miss you out there. Get back as fast as they let you.', 'I need you back. Push it as far as the trainers allow.', 'Every day matters for us. Work hard at rehab.')
@@ -85,7 +85,7 @@ export const BYE_OPEN = P('bye.open',
   'So that\'s it after {games} games. Say hi to the trainers for me. I didn\'t get to all of them.',
   'Not going to lie, I didn\'t see {club} coming. No hard feelings. {Games} games is a lot of games.',
   'Cleaned out my stall today. {Games} games in that room. Good luck the rest of the way.',
-  'First skate with {club} tomorrow. Weird putting on a different sweater after {games} games.',
+  'Still getting used to the {club} sweater after {games} games with you guys.',
 )
 export const BYE_SUMMER = P('bye.summer',
   'So it\'s {city} next season. {Games} games with you guys. Wanted to say thanks before the summer gets busy.',
@@ -100,9 +100,9 @@ export const BYE_RE_THANKS = P('bye.re.thanks', 'That means more than you think.
 export const BYE_RE_DOOR = P('bye.re.door', 'I\'ll remember you said that.', 'Careful. I have a good memory.', 'Good to know. My agent will love that one.')
 export const BYE_RE_COLD = P('bye.re.cold', 'Yeah. Ok.', 'Wow. Alright.', 'Sure. See you when we play.')
 export const FACE_OPEN = P('face.open',
-  ['We play you guys on {day}. I remember you told me "{said}" {when}. I\'ll say hi after I score.', { remembers: true }],
+  ['We play you guys {day}. I remember you told me "{said}" {when}. I\'ll say hi after I score.', { remembers: true }],
   ['See you {day}. I still have your message from {whenBare}. No mercy though.', { remembers: true }],
-  ['{Day}. First time against you. You wrote "{said}". Hope you still think so after.', { remembers: true }],
+  ['We play you {day}. You wrote "{said}". Hope you still think so after.', { remembers: true }],
 )
 export const FACE_ME_FUN = P('face.me.fun', 'Keep your head up. Our guys know all your moves.', 'Say hi before the game. You might not feel like it afterward.', 'We told the goalie about you. He laughed.')
 export const FACE_ME_WARM = P('face.me.warm', 'Looking forward to seeing you. The fans will give you a hand.', 'I\'ll come down and find you. How\'s it over there?', 'Play well. Just not that well.')
@@ -133,8 +133,8 @@ export const NEAR_OPEN = P('near.open',
   'You remember "{promise}", right? {By}.',
 )
 export const NEAR_COUNT = P('near.count',
-  'Still {left} {games} to go before {by}. Are you keeping track?',
-  'You said "{promise}". We\'ve got {left} {games} left.',
+  'I still need {left} {games} before {by}. Are you keeping track?',
+  'You said "{promise}". I still need {left} {games}.',
   '{By} is coming up. I\'m still {left} {games} short of what you told me.',
 )
 export const NEAR_ME_YES = P('near.me.yes', 'I haven\'t forgotten. You\'ll have it.', 'It\'s on my desk. You\'ll get what I said.', 'I said I\'d do it and I will.')
@@ -227,7 +227,7 @@ export const FEEL_RE_NO = P('feel.re.no',
   ...v('stone', 'Understood.', 'Clear answer. Good.', 'Fine. Thank you.'),
   ...v('straight', 'I\'d say the same. Had to ask.', 'Fair. If it ever changes, call me first.', 'No problem. Good luck this week.'),
 )
-export const FEEL_AGMLINE = P('feel.agm', '{gmName} from {club} called about {last}. I told him he isn\'t on the block and to go through you if he\'s serious.', 'Took a call for you. {gmName} from {club} asked about {last}. I said no and thanked him.', '{club} called about {last}. {gmName} was fishing. I didn\'t give him anything.')
+export const FEEL_AGMLINE = P('feel.agm', '{gmName} from {club} called about {last}. I told him to go through you if he\'s serious.', 'Took a call for you. {gmName} from {club} asked about {last}. I said no and thanked him.', '{club} called about {last}. {gmName} was fishing. I didn\'t give him anything.')
 export const RIB_OPEN = P('rib.open',
   ['{us}-{them}. I turned it off in the third. Enjoy it.', { won: true }], ['You could have stopped at {less}. {us}-{them} is just rude.', { won: true }], ['My coach isn\'t speaking to anyone after {us}-{them}. Well played.', { won: true }], ['{us}-{them}. My owner called me twice. Thanks for that.', { won: true }],
   ['{them}-{us}. I don\'t feel bad about that one.', { won: false }], ['I enjoyed that {them}-{us} win the other night.', { won: false }], ['{them}-{us}. If you want to sell anything now, I\'m at my desk.', { won: false }], ['Don\'t take {them}-{us} too hard. We got a few lucky bounces.', { won: false }],
@@ -297,7 +297,7 @@ export const ROOM_RE = P('room.re',
   ['Fine. Not great. {lowName} is the one I\'d talk to.', { room: 'ok', low: true }], ['It\'s OK. {lowName} heads home right after practice. I think something\'s bothering him.', { room: 'ok', low: true }], ['Normal. A bit tired of each other. Keep an eye on {lowName}.', { room: 'ok', low: true }],
   ['Not good. It starts with {lowName}, and it isn\'t only him.', { room: 'bad', low: true }], ['It\'s too quiet in there. Talk to {lowName} first.', { room: 'bad', low: true }], ['I\'ve had better rooms. {lowName} seems the unhappiest of the group.', { room: 'bad', low: true }],
   ['No complaints. Really. Leave it alone.', { room: 'good' }], ['The best I\'ve had it. I\'m not touching anything.', { room: 'good' }], ['Good. They stay for lunch without being asked.', { room: 'good' }],
-  ['Fine. Win two and it\'s great.', { room: 'ok' }], ['Normal room. Nobody at your door this week.', { room: 'ok' }], ['Nothing to report. That\'s good news.', { room: 'ok' }],
+  ['Fine. Win two and it\'s great.', { room: 'ok' }], ['Pretty quiet in here today.', { room: 'ok' }], ['Nothing to report. That\'s good news.', { room: 'ok' }],
   ['The guys are down. I think a win would help more than another talk.', { room: 'bad' }], ['It isn\'t nice in there right now.', { room: 'bad' }], ['They\'re down. All of them, a little.', { room: 'bad' }],
 )
 export const ROOM_ME_DINNER = P('room.me.dinner', 'Take them out for dinner on the road. The team\'s paying.', 'Take the whole team out for a nice dinner. Send me the bill.', 'Get everyone out together this week. My treat.')

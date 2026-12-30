@@ -136,13 +136,13 @@ function mandateFromRank(
 }
 
 /** Build a short mandate statement for the news / UI. */
-export function mandateText(mandate: Mandate, targetRank: number, n: number): string {
+export function mandateText(mandate: Mandate, targetRank: number, _n: number): string {
   const qual = ordinalShort(targetRank)
   switch (mandate) {
     case 'cupOrBust':
       return 'Anything short of a championship is failure.'
     case 'contend':
-      return `We expect this team to contend — a top-${Math.min(targetRank + 1, Math.ceil(n * 0.3))} finish is the floor.`
+      return `We expect this team to contend. The target is ${qual}.`
     case 'makePlayoffs':
       return `Get this team into the playoffs. A ${qual}-place finish or better is the goal.`
     case 'competeRespectably':

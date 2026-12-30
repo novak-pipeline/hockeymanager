@@ -371,8 +371,8 @@ export const CODE_EVENTS: DecisionEvent[] = [
     id: 'ev.code.rematch',
     speaker: 'player',
     scene:
-      `{last} doesn't sit down. "The {opp} are in tomorrow. {hitter} is dressing, and {victim} is still in the ` +
-      `treatment room from that hit. The guys want to know where you stand before they decide where they stand."`,
+      `{last} doesn't sit down. "We play the {opp} tomorrow. {hitter} is dressing, and nobody in there has ` +
+      `forgotten what he did to {victim}. The guys want to know where you stand before they decide where they stand."`,
     options: [
       {
         id: 'answer-it',

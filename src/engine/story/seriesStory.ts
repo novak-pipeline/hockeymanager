@@ -686,7 +686,7 @@ export function memoryCallback(m: { year: number; kind: PlayoffMemoryKind; games
     case 'game7Win': return `They went seven ${when}, and ${usShort} won Game 7.`
     case 'game7Loss': return `They went seven ${when}, and ${oppShort} won Game 7.`
     case 'sweepWin': return `${capFirst(when)} ${usShort} swept them.`
-    case 'sweptBy': return `${capFirst(when)} ${oppShort} swept ${usShort} out in four.`
+    case 'sweptBy': return `${capFirst(when)} ${oppShort} swept ${usShort}.`
     case 'cup': return `${capFirst(when)} ${usShort} beat them in the Final and lifted the Cup.`
     case 'finalLoss': return `${capFirst(when)} ${oppShort} beat ${usShort} in the Final.`
   }
@@ -707,7 +707,7 @@ export function lastSpringLine(m: PlayoffMemory, usShort: string): string {
     case 'collapse': return `Last spring ended with a 3-1 series lead against ${m.oppShort} that did not hold.`
     case 'game7OtLoss': return `Last spring ended in overtime of Game 7 against ${m.oppShort}${m.playerName ? `, on ${possess(m.playerName)} goal` : ''}.`
     case 'game7Loss': return `Last spring ended in Game 7 against ${m.oppShort}.`
-    case 'sweptBy': return `Last spring ended in four straight losses to ${m.oppShort}.`
+    case 'sweptBy': return `${m.oppShort} swept them last spring.`
     case 'comebackWin': return `Last spring they came back from 3-1 down against ${m.oppShort} in the ${m.roundName}.`
     case 'game7OtWin': return m.playerName ? `Last spring ${m.playerName} won a Game 7 against ${m.oppShort} in overtime.` : `Last spring they won a Game 7 against ${m.oppShort} in overtime.`
     case 'game7Win': return `Last spring they won a Game 7 against ${m.oppShort} in the ${m.roundName}.`

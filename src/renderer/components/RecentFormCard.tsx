@@ -116,7 +116,7 @@ export function RecentFormCard(props: {
           const g = p.game
           const scored = !isG && g.goals > 0
           const assisted = !isG && !scored && g.assists > 0
-          const shutout = isG && g.goalsAgainst === 0
+          const shutout = isG && g.goalsAgainst === 0 && g.toi > 3300 // (the whole game: a man who came in for ten minutes has none)
           const r = scored ? 5.5 : assisted ? 4.5 : 3.2
           const fill = scored || shutout ? 'var(--accent2, #f5b301)' : assisted ? 'var(--bg1)' : 'rgb(var(--accent-rgb))'
           const stroke = scored || shutout ? 'var(--accent2, #f5b301)' : 'rgb(var(--accent-rgb))'

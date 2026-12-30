@@ -8,7 +8,8 @@
  */
 import type { GameEvent, Player, PlayerId, XY } from '@domain'
 import type { Rng } from '@engine/shared/rng'
-import type { GamePlayerStat } from '@engine/shared/outcome'
+import type { GamePlayerStat, GoalieHook } from '@engine/shared/outcome'
+import type { NetLog } from '@engine/shared/goalieHook'
 
 /** Seconds of game time per emitted frame (4 fps — smooth at 1×–8× playback). */
 export const FRAME_DT = 0.25
@@ -199,6 +200,11 @@ export interface Ctx {
    *  imported NHL league (ratings ~9 points higher across the board) doesn't
    *  shoot and score more just for its rating scale. Absent → LEAGUE_AVG. */
   levelAvg?: number
+  /** Who was in net at each goal, and who was taken out (shared/goalieHook.ts). */
+  net: NetLog[]
+  hooks: GoalieHook[]
+  seed?: number
+  playoffs?: boolean
 }
 
 export function clamp(v: number, lo: number, hi: number): number {

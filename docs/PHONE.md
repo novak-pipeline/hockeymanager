@@ -55,6 +55,25 @@ Max, 30 Dec: "asking him to explain his reasoning for what he does after ask the
 - A spot that is your rule, a staff meeting's decision, a feud you split or a board you drew is said to be that.
 - The last set is kept in `PhoneState.lines`. Undo lasts until another board is saved and is not in the save.
 
+## You call your coach
+
+Max, 30 Dec: "if we want to propose a different system, and any other thing you think might be useful". Buttons in his thread (`coachCalls.ts` words, `career/coachTalk.ts` counts).
+
+- **The system.** He names how many of the men who dress are better or worse in what you play now, and the same for the one you propose, from the multipliers both sims use. Then: from the next game; every other game for six and then for good; five games on trial, after which he writes with the true results and you keep it or go back (board and sliders as they were); or leave it. Switching when he says it makes us worse costs some of his trust. **There is no learning curve:** the sims have none, so he does not claim one. A trial that the season cuts short goes back.
+- **Who has earned more ice** (last five games against the man one line up; "move him up" makes a standing rule), **who is struggling and why** (tired, back from injury, unhappy, wrong role, wrong system, or he says he has no reason), **what we are missing** (the club's own needs), **who he would call up** (against the weakest man who dresses).
+
+## You call a player
+
+Any man on the roster, on the farm, or signed and still with his junior team: from the contacts, his page or the right click ("Call him"). Words in `manCalls.ts`, facts in `career/manDesk.ts`.
+
+- **You ask:** how he is, his ice, his body, who he likes to play with, the room, what matters in his next deal. **You ask of him:** extra practice, looking after a kid, another role, a word with a team-mate who is down, a better game after a bad one.
+- **How much he says** goes by what he remembers of you, his loyalty, his years here and his nature (`openness`). A wary man says little. A proud man says he can play when he is worn out.
+- **The room** is as he sees it: a friend who is down first, then a quarrel, his own side of his own.
+- **No farming:** the same question within three weeks (`MAN_AGAIN`) gets "nothing new" and has no answers to give. Effects are one to three points.
+- **What he told you** is kept on his page with the date (`PhoneState.told`).
+
+**Remind me about him** (beside any thread): the assistant GM brings him up on that day, with a button to the thread (`PhoneState.remind`).
+
 ## Tidy
 
 Contacts are in groups that fold and stay folded (this computer). A row says who he is, where he plays and the one thing worth knowing today: waiting for you, hurt, unhappy, contract up. Somebody you can do nothing with is grey, with the reason. The thread list has who waits for you first, then what you pinned, then the rest by date. Putting a thread away hides it until something new comes; nothing is deleted. One search covers both sides.

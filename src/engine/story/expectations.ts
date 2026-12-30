@@ -61,27 +61,27 @@ export interface NewsSeed {
 /* ────────────────────────── internal blurb templates ────────────────────────── */
 
 const CHAMPION_BLURBS: ReadonlyArray<string> = [
-  'The analytics back it up: this is the team to beat.',
-  'The best roster in the league heading into the season, by the numbers.',
-  'Depth up and down the lineup. Every forecaster has them as the favourite.',
-  'When strength ratings say this clearly, you listen.',
-  'Consensus No. 1 and it is hard to argue otherwise.',
+  'Picked first. Anything short of a long spring is a disappointment.',
+  'They open the season on top of our board.',
+  'First on our list, and everybody plays them hard from the first night.',
+  'We have them finishing ahead of everybody.',
+  'Our pick to win it. Now they have to play the games.',
 ]
 
 const DARK_HORSE_BLURBS: ReadonlyArray<string> = [
-  'Flying under the radar, but the pieces are quietly in place.',
-  'Do not sleep on this group — they are better than their seeding suggests.',
-  'Ranked lower than they should be: the dark horse of the season.',
-  'A team that tends to outperform expectations every year.',
-  'The sleeper pick — if things click, watch out.',
+  'We have them in the middle and wouldn\'t be shocked to see them higher.',
+  'If one team outside the favourites makes us look silly, it\'s this one.',
+  'Our sleeper. Nobody wants them in the first round.',
+  'We\'d take the over on where we have them.',
+  'The team below the favourites we like best.',
 ]
 
 const BASEMENT_BLURBS: ReadonlyArray<string> = [
-  'A rebuild in progress; patience is the word from management.',
-  'Projections suggest a long season ahead.',
-  'Talent thin up and down the roster.',
-  'A season to develop prospects rather than chase points.',
-  'It will take more than hope to turn this season around.',
+  'We have them near the bottom, and it could be a long winter.',
+  'They need a lot to go right just to be in the race at Christmas.',
+  'Picked low. A good start would change the mood in a hurry.',
+  'Not much on this list says playoffs.',
+  'We\'d be surprised to see them playing in late April.',
 ]
 
 const MIDDLE_BLURBS: ReadonlyArray<string> = [

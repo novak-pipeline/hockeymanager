@@ -879,6 +879,8 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'setPhoneRules':
       return { id: req.id, type: 'phone', phone: must().setPhoneRules(req.reach, req.agmTakesCalls) }
+    case 'phoneRemind':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneRemind(req.threadId, req.days) }
     case 'phoneKeep':
       return { id: req.id, type: 'phone', phone: must().phoneKeep(req.act, req.threadId) }
     case 'getLineupRules':

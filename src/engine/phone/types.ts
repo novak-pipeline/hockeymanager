@@ -4,7 +4,7 @@
  * JSON-safe and additive: an old save has no phone and gets an empty one.
  */
 import type { ContentUse } from '@engine/story/contentEngine'
-import type { Lines } from '@domain'
+import type { Lines, TeamTactics } from '@domain'
 import type { LineupRule } from '@engine/league/lineupRules'
 import type { LineupTrace } from '@engine/league/lineupWhy'
 
@@ -55,10 +55,27 @@ export type PhoneEffect =
   | { k: 'backed'; playerId: string }
   /** His name went round: the living ledger's quiet leak roll. */
   | { k: 'leak'; playerId: string }
+  /** He got it off his chest: the memory `kind` weighs a little less. */
+  | { k: 'ease'; playerId: string; kind: string }
+  /** You take it to the coach: a line for him, or a man beside him or away from him (career/coachDesk.ts, askRule). */
+  | { k: 'askLine'; playerId: string; line: number }
+  | { k: 'askPair'; playerId: string; mateId: string; apart: boolean }
+  | { k: 'focus'; playerId: string; focus: 'offense' | 'defense' | 'skating' | 'physical' }
+  | { k: 'mentor'; playerId: string; kidId: string }
+  | { k: 'job'; playerId: string; role: string }
+  /** A leader talked to him. Once a month counts. */
+  | { k: 'word'; playerId: string; d: number }
+  /** You name a system: his read of it, as facts. Then: from now on, every other game first, or five games and a report. */
+  | { k: 'sysLook'; system: string }
+  | { k: 'system'; system: string; how: 'now' | 'ease' | 'try'; against: boolean }
+  /** His own idea, taken up: the man on that line, as a standing rule. */
+  | { k: 'coachRule'; playerId: string; line: number }
+  | { k: 'callUp'; playerId: string }
+  | { k: 'remind'; threadId: string; days: number }
   /** The agent puts the talks in the paper. */
   | { k: 'press'; playerId: string; agent: string }
 
-export interface PhoneLink { label: string; screen: 'trades' | 'faMarket' | 'player' | 'gmCareer' | 'practice' | 'tactics'; playerId?: string; teamId?: string }
+export interface PhoneLink { label: string; screen: 'trades' | 'faMarket' | 'player' | 'gmCareer' | 'practice' | 'tactics' | 'phone'; playerId?: string; teamId?: string; threadId?: string }
 
 export interface PhoneTalk {
   id: string
@@ -114,6 +131,10 @@ export interface PhoneState {
   lines?: CoachLinesMemo
   /** Kept on top of the list. Absent: your coach, your captain and the assistant GM. */
   pins?: string[]
+  /** "Remind me about him": the day the assistant GM brings him up. One for each man. */
+  remind?: Array<{ threadId: string; on: string; set: string }>
+  /** What your men told you when you rang them, newest last (his page and his thread show it). */
+  told?: Array<{ playerId: string; story: string; text: string; on: string }>
   /** Put away: hidden until somebody writes in it again. Nothing is ever deleted. */
   archived?: Record<string, { n: number; on: string }>
 }
@@ -126,6 +147,8 @@ export interface CoachBook {
   n: number
   /** How far he goes along with you, 0-100. Low: he argues sooner. */
   trust: number
+  /** A system being brought in, or tried for five games: what we played before, and the table when it started. */
+  system?: { id: string; was: string; wasTactics: TeamTactics; how: 'ease' | 'try'; coachId: string; on: string; year: number; at: { gp: number; w: number; l: number; o: number; gf: number; ga: number }; told?: true; done?: { w: number; l: number; o: number; gf: number; ga: number } }
   /** Rules your own board has overruled since. */
   drawn?: string[]
 }

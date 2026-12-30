@@ -24,6 +24,8 @@ export interface DeskGame {
   away: Lines
   /** Who was in net for each side (most shots faced). */
   goalies: { home?: string; away?: string }
+  /** Goalies changed during the game: from this moment the other man was in net. */
+  hooks?: Array<{ side: 'home' | 'away'; out: string; in: string; period: number; t: number }>
   playoff: boolean
 }
 

@@ -111,7 +111,7 @@ export const RULE_REASON: Record<RuleReason, ContentVariant[]> = {
   hotPair: V('hotPair', {}, 'They have {mine} between them in the last {span}.', 'It\'s been working. {Mine} between them in {span} games.', '{Mine} between the two of them, last {span} games.'),
   unit: V('unit', {}, '{Other} is better at it, and he\'d come off.', 'It costs {other} his place, and he\'s the better man there.', 'I\'d have to take {other} off, and I trust him more in that job.'),
   unitLoss: V('unitLoss', {}, '{Other} takes his place, and he isn\'t as good at it.', 'He\'s one of our better ones there. {Other} is next in line.', 'Then it\'s {other}, and that\'s a step down.'),
-  load: V('load', {}, 'He\'s the starter. That\'s a lot of nights in a row for him.', 'He plays most nights already. He\'ll be tired.', 'He needs his nights off.'),
+  load: V('load', {}, 'He\'s the starter. That\'s a lot of nights in a row for him.', 'I\'d give him the second night off if he plays the first.', 'He needs his nights off.'),
   net: V('net', {}, '{Other} is the better goalie.', '{Other} gives us a better chance to win most nights.', 'I trust {other} more, and he\'d sit for it.'),
   netSelf: V('netSelf', {}, 'He\'s the better goalie. I want him in there more than that.', '{Other} would play more, and {other} isn\'t as good.', 'That gives {other} a lot of games. He isn\'t as good.'),
   tiredSit: V('tiredSit', {}, 'He\'s tired anyway.', 'His legs are heavy. He can use it.', 'He\'s worn down right now, so it\'s a good time.'),

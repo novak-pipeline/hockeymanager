@@ -76,6 +76,7 @@ import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
+import { decisionOf, hooked } from '@engine/shared/goalieHook'
 import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight } from '@engine/shared/inGameInjury'
@@ -341,6 +342,13 @@ export class TeamSim {
   /** Multiplier on goals this goalie concedes tonight (mean 1.0; <1 = hot, >1 =
    *  leaking) — the "hot goalie / off night" lever, rolled once per game. */
   goalieNight = 1
+  /** The night of any of his goalies (set once per game), for the man who comes in. */
+  nightOf: (id: PlayerId) => number = () => 1
+  /** The man coming in for a goalie who has been shelled, until he is in the net (shared/goalieHook.ts). Once a game. */
+  relief: PlayerId | null = null
+  relieved = false
+  /** Tonight's goalie: the starter, then the man who relieved him. */
+  netman(): PlayerId { return this.unit?.goalie.player.id ?? this.team.lines.goalies[0] }
   /** Whether this side has the last change (set once by fullSimGame). */
   isHome = false
   /** Combatants serving fighting majors — off the ice until expiry, but no
@@ -1203,6 +1211,7 @@ function simPeriod(
       if (isGoal) {
         atk.goals++
         if (gStat) gStat.goalsAgainst++
+        netAtGoal(ctx, atk, def, period, clk.t)
         stat(ctx, shooterSk.player.id).goals++
         for (const as of assists) stat(ctx, as).assists++
         // Plus/minus: on-ice skaters get ±1 on EV/SH goals (NHL rule excludes PP).
@@ -2016,6 +2025,11 @@ function simPeriod(
       if (celebration.ticks >= GOAL_CELEBRATION_TICKS) {
         // Celebration over: transition into the normal faceoff-staging (pending).
         celebration = null
+        if (home.relief || away.relief) {
+          creditShift(clk.t)
+          bringIn(home)
+          bringIn(away)
+        }
         stopPlay(CENTER_DOT, 'neutral', GOAL_EXTRA_STAGING_TICKS)
       }
       continue
@@ -2555,7 +2569,7 @@ export function legacyWinner(ctx: Ctx, home: TeamSim, away: TeamSim): TeamSim {
     : shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
   const homeShooters = order(home)
   const awayShooters = order(away)
-  const goaltending = (t: TeamSim): number => t.resolve(t.team.lines.goalies[0]).composites.goaltending
+  const goaltending = (t: TeamSim): number => t.resolve(t.netman()).composites.goaltending
   const attempt = (shooters: Player[], round: number, def: TeamSim): boolean => {
     const shooter = shooters[round % Math.max(1, shooters.length)]
     return rng.chance(shootoutGoalChance(shootoutSkill(shooter.composites), goaltending(def), LEAGUE_AVG))
@@ -2696,6 +2710,7 @@ export function runGame(
   const ctx: Ctx = {
     rng, stream: [], stats: new Map(), telemetry: opts.telemetry ?? null,
     levelAvg: gameLevelAvg(home, away, resolve),
+    net: [], hooks: [], seed: opts.seed, playoffs: rules !== 'regularSeason',
     scoringMult: playoffScoringMult(rules),
     ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(opts.heat ? { heat: opts.heat } : {}),
@@ -2707,18 +2722,15 @@ export function runGame(
   const awaySim = new TeamSim(budgetTactics(away), resolve)
   homeSim.isHome = true // last change — enables line matching if the bench uses it
   // Roll each starter's nightly sharpness once (stable hash → no RNG-stream cost).
-  homeSim.goalieNight = goalieNightFactor(opts.seed, home.lines.goalies[0] as string)
-  awaySim.goalieNight = goalieNightFactor(opts.seed, away.lines.goalies[0] as string)
-  // How sure of himself he is tonight (league/goalieConfidence.ts).
-  if (opts.goalieConfidence) {
-    homeSim.goalieNight *= opts.goalieConfidence(home.lines.goalies[0] as string)
-    awaySim.goalieNight *= opts.goalieConfidence(away.lines.goalies[0] as string)
-  }
-  // The spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
+  // Times how sure of himself he is tonight (league/goalieConfidence.ts), and in the
+  // playoffs the spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
   // sim reads, so a goalie who has found it in the series has it when watched too.
-  if (rules === 'playoff' && opts.goalieRun) {
-    homeSim.goalieNight *= opts.goalieRun(home.lines.goalies[0] as string)
-    awaySim.goalieNight *= opts.goalieRun(away.lines.goalies[0] as string)
+  const nightOf = (id: PlayerId): number => goalieNightFactor(opts.seed, id as string)
+    * (opts.goalieConfidence ? opts.goalieConfidence(id as string) : 1)
+    * (rules === 'playoff' && opts.goalieRun ? opts.goalieRun(id as string) : 1)
+  for (const s of [homeSim, awaySim]) {
+    s.nightOf = nightOf
+    s.goalieNight = nightOf(s.team.lines.goalies[0])
   }
 
   let absBase = 0
@@ -2799,8 +2811,36 @@ export function runGame(
     awayGoals: awaySim.goals,
     decidedBy,
     stream: ctx.stream,
-    playerStats: ctx.stats
+    playerStats: ctx.stats,
+    decision: decisionOf(ctx.net, homeSim.goals, awaySim.goals, { homeNet: homeSim.relief ?? homeSim.netman(), awayNet: awaySim.relief ?? awaySim.netman() }),
+    ...(ctx.hooks.length ? { hooks: ctx.hooks } : {})
   }
+}
+
+/**
+ * A goal for `atk` (watched engines, before the plus/minus): who was in net for each side, and whether the coach takes his man out. The change
+ * itself waits for `bringIn`, when the men come back for the draw.
+ */
+export function netAtGoal(ctx: Ctx, atk: TeamSim, def: TeamSim, period: number, t: number): void {
+  const home = atk.isHome ? atk : def, away = atk.isHome ? def : atk
+  ctx.net.push({ at: period * 10000 + t, home: atk.isHome, homeNet: home.netman(), awayNet: away.netman() })
+  const out = def.netman()
+  const next = def.team.lines.goalies.find((g) => g && g !== out)
+  if (def.pulled || def.relieved || !next || !def.resolve(next)) return
+  const s = stat(ctx, out)
+  if (!hooked({ goalsAgainst: s.goalsAgainst, shotsAgainst: s.shotsAgainst, behind: atk.goals - def.goals, period, t, playoffs: !!ctx.playoffs }, ctx.seed ?? 0, out as string)) return
+  def.relief = next
+  def.relieved = true
+  ctx.hooks.push({ side: def.isHome ? 'home' : 'away', out, in: next, period, t, goalsAgainst: s.goalsAgainst, shotsAgainst: s.shotsAgainst })
+}
+
+/** The backup is in the net. Credit the other man's ice time first. False: nobody is waiting. */
+export function bringIn(team: TeamSim): boolean {
+  if (!team.relief || !team.unit) return false
+  team.unit.goalie = { ...team.unit.goalie, player: team.resolve(team.relief) }
+  team.goalieNight = team.nightOf(team.relief)
+  team.relief = null
+  return true
 }
 
 // Re-export the pieces tests and tooling reach for, so `@engine/full/fullSim`
