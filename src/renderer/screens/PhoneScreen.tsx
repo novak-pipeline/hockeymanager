@@ -243,16 +243,6 @@ function Side({ thread, side, bare, onTalk }: { onTalk?: (th: PhoneConversation)
   return (
     <aside className="phone-side" aria-label={thread.name}>
       {!bare && <div className="phone-side-who"><Face who={thread} size={96} /><div className="phone-strip-name">{thread.name}</div><div className="muted small">{thread.sub}</div></div>}
-      {onTalk && thread.threadId !== 'agm' && (
-        <label className="phone-remind small">
-          <span className="muted">{thread.remindOn ? t('phone.remind.on', { day: day(thread.remindOn) }) : t('phone.remind')}</span>
-          <select value="" onChange={(e) => void client.phoneRemind(thread.threadId, Number(e.target.value)).then((r) => { if (r.type === 'phoneThread' && r.thread) onTalk(r.thread) })}>
-            <option value="" disabled>{t('phone.remind.when')}</option>
-            {[7, 14, 30, 60].map((n) => <option key={n} value={n}>{t('phone.remind.days', { n })}</option>)}
-            {thread.remindOn && <option value={0}>{t('phone.remind.off')}</option>}
-          </select>
-        </label>
-      )}
       {thread.threadId === 'coach' && onTalk && <><CoachRules onTalk={onTalk} /><CoachWhyAsk onTalk={onTalk} /></>}
       {side && (
         <>
@@ -271,6 +261,16 @@ function Side({ thread, side, bare, onTalk }: { onTalk?: (th: PhoneConversation)
             </div>
           )}
         </>
+      )}
+      {onTalk && thread.threadId !== 'agm' && (
+        <label className="phone-remind small">
+          <span className="muted">{thread.remindOn ? t('phone.remind.on', { day: day(thread.remindOn) }) : t('phone.remind')}</span>
+          <select value="" onChange={(e) => void client.phoneRemind(thread.threadId, Number(e.target.value)).then((r) => { if (r.type === 'phoneThread' && r.thread) onTalk(r.thread) })}>
+            <option value="" disabled>{t('phone.remind.when')}</option>
+            {[7, 14, 30, 60].map((n) => <option key={n} value={n}>{t('phone.remind.days', { n })}</option>)}
+            {thread.remindOn && <option value={0}>{t('phone.remind.off')}</option>}
+          </select>
+        </label>
       )}
     </aside>
   )

@@ -58,6 +58,12 @@ export function openness(p: Player, games: number): 'open' | 'plain' | 'wary' {
   return x >= 8 ? 'open' : x <= -14 && mannerOf(p) !== 'hot' ? 'wary' : 'plain'
 }
 
+/** Whether he sees himself here, and what counts most in his next deal. The only place a call reads his future: a deeper stance goes in here. */
+export function futureOf(p: Player): { stay: 'yes' | 'maybe' | 'no'; first: string } {
+  const pull = (p.morale - 55) / 3 + (p.personality.loyalty - 10) + (p.moraleMemory ?? []).reduce((n, m) => n + m.weight, 0)
+  return { stay: pull >= 5 ? 'yes' : pull <= -7 ? 'no' : 'maybe', first: valuesInOrder(p)[0]! }
+}
+
 export function manAsk(h: ManHost, id: string): ManAsk | null {
   const p = h.player(id)
   if (!p || p.retiredYear !== undefined) return null
@@ -156,10 +162,9 @@ export function manAsk(h: ManHost, id: string): ManAsk | null {
 
   // The next deal: what counts most with him, and whether he sees himself here.
   if (p.contract.yearsRemaining <= 2 && !h.signed(id)) {
-    const v = valuesInOrder(p)
-    const pull = (p.morale - 55) / 3 + (p.personality.loyalty - 10) + (p.moraleMemory ?? []).reduce((n, m) => n + m.weight, 0)
-    f.stay = pull >= 5 ? 'yes' : pull <= -7 ? 'no' : 'maybe'
-    f.want1 = WANT_WORDS[v[0]!]![stableSeed(`want|${id}`) % 3]!
+    const next = futureOf(p)
+    f.stay = next.stay
+    f.want1 = WANT_WORDS[next.first]![stableSeed(`want|${id}`) % 3]!
     topics.push('mcDeal')
   }
 

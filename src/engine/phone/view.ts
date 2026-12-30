@@ -125,7 +125,7 @@ export function phoneView(st: PhoneState, src: PhoneSource, extraThreads: string
     rows.push({
       ...who, threadId, last: call?.state === 'ring' && !call.promised ? (call.door ? ':door' : ':ring') : last ? (last.call ? `:${last.call}` : previewOf(last.text, last.at)) : ':ring', lastMine: last?.by === 'me', at: call && (!last || last.at < call.at) ? call.at : last?.at ?? `${talk!.openedOn}T18:00`,
       unread: own ? unreadIn(own) : 0,
-      ...(talk?.state === 'mine' ? { waiting: dayWords(talk.lapseOn) } : {}),
+      ...(talk?.state === 'mine' && !(talk.byMe && talk.medium === 'call') ? { waiting: dayWords(talk.lapseOn) } : {}),
       ...(talk?.state === 'ring' ? { ringing: talk.id } : {}),
       // His call comes first: a question by text can wait until you hang up.
       ...(call ? (call.state === 'mine' ? { waiting: call.until ?? '-' } : { ringing: call.talkId }) : {}),

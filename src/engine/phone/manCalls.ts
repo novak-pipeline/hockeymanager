@@ -62,7 +62,7 @@ const MOOD_RE: ContentVariant[] = [
 ]
 const MOOD_HEAR = P('mood.hear', 'Thanks for telling me. I\'ll keep it in mind.', 'I\'m glad you said it.', 'Okay. I hear you.')
 const MOOD_FAIR = P('mood.fair', 'I understand. I still think it was right for the team.', 'I know. I\'d do it the same way again.', 'I get it. It was the right call for us.')
-const MOOD_HEARD = P('mood.heard', 'Okay. Thanks for asking.', 'Appreciate it.', 'It helps to say it.', 'Good. That\'s all I wanted.')
+const MOOD_HEARD = P('mood.heard', 'Okay. Thanks for asking.', 'Appreciate it.', 'It helps to say it.', 'Good. Thanks for listening.')
 const MOOD_TOOK: ContentVariant[] = [
   ...W('mood.took', { pro: true }, 'Fair. I don\'t have to like it.', 'At least you\'re straight with me.', 'Okay. I can live with that.'),
   ...W('mood.sour', { pro: false }, 'If you say so.', 'Then why did you ask?', 'Right. Okay.'),
@@ -203,14 +203,10 @@ export const MAN_STORIES: Story[] = [
   { id: 'mcMates', ...base, mine: { label: 'Ask who he likes to play with', say: MATES_ME, wait: 0 }, steps: { start: { say: [{ pool: orAgain(MATES_RE) }], options: [
     fresh({ id: 'pair', tone: 'warm', say: MATES_ASK, reply: MATES_ASK_RE, when: (f) => !!f.mateId && !f.beside && f.open !== 'wary', fx: (f) => [{ k: 'askPair', playerId: id(f), mateId: String(f.mateId), apart: false }] }),
     fresh({ id: 'apart', tone: 'straight', say: APART_ASK, reply: APART_RE, when: (f) => f.tie === 'not' && f.open !== 'wary', fx: (f) => [{ k: 'askPair', playerId: id(f), mateId: String(f.foeId), apart: true }] }),
-    fresh({ id: 'noted', tone: 'straight', say: NOTED, reply: NOTED_RE, when: (f) => f.open !== 'wary' }),
+    fresh({ id: 'noted', tone: 'straight', say: NOTED, reply: NOTED_RE, when: (f) => f.open !== 'wary' && ((!!f.mateId && !f.beside) || f.tie === 'not') }),
   ] } } },
-  { id: 'mcRoom', ...base, mine: { label: 'Ask him about the room', say: ROOM_ME, wait: 0 }, steps: { start: { say: [{ pool: orAgain(ROOM_RE) }], options: [
-    fresh({ id: 'noted', tone: 'warm', say: NOTED, reply: NOTED_RE, when: (f) => f.open !== 'wary' }),
-  ] } } },
-  { id: 'mcDeal', ...base, mine: { label: 'Ask what he wants in his next deal', say: DEAL_ME, wait: 0 }, steps: { start: { say: [{ pool: orAgain(STAY) }], options: [
-    fresh({ id: 'noted', tone: 'warm', say: NOTED, reply: NOTED_RE, when: (f) => f.open !== 'wary', link: (f) => ({ label: 'Open his profile', screen: 'player', playerId: id(f) }) }),
-  ] } } },
+  { id: 'mcRoom', ...base, mine: { label: 'Ask him about the room', say: ROOM_ME, wait: 0 }, steps: { start: { say: [{ pool: orAgain(ROOM_RE) }], options: [] } } },
+  { id: 'mcDeal', ...base, mine: { label: 'Ask what he wants in his next deal', say: DEAL_ME, wait: 0 }, steps: { start: { say: [{ pool: orAgain(STAY) }], options: [] } } },
   { id: 'mcWork', ...base, mine: { label: 'Ask him to work on something', say: WORK_ME, wait: 0 }, steps: { start: { say: [{ pool: WORK_RE }], options: WORK.map(([k, words, key]) => ({
     id: k, tone: 'straight' as const, say: P(key, `Your ${words}.`, `I want you on your ${words}.`, `Put the time into your ${words}.`), reply: WORK_YES, when: (f: PhoneFacts) => f.focus !== k, fx: (f: PhoneFacts) => [{ k: 'focus' as const, playerId: id(f), focus: k as 'offense' }],
   })) } } },

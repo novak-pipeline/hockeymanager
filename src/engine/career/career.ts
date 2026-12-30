@@ -8479,7 +8479,9 @@ export class Career {
   }
 
   private phoneCaptain(): string | undefined {
-    return (this.userTeam.captainId ?? this.lockerRooms.get(this.userTeamId)?.captainId ?? undefined) as string | undefined
+    // (a captain who retired or left keeps the letter on paper until a new one is named)
+    const id = this.userTeam.captainId ?? this.lockerRooms.get(this.userTeamId)?.captainId
+    return id && this.userTeam.roster.includes(asPlayerId(id as string)) ? (id as string) : undefined
   }
 
   /** The phone book: your people in their groups, what is worth knowing about each today, and what you could write to him. */
