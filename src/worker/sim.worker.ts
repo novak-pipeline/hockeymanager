@@ -463,6 +463,11 @@ function handle(req: WorkerRequest): WorkerResponse {
       c.markCardsSeen(req.cardIds)
       return { id: req.id, type: 'cards', cards: c.getCardsView() }
     }
+    case 'swapCardGoal': {
+      const c = must()
+      c.swapCardGoal(req.slot)
+      return { id:req.id,type:'cards',cards:c.getCardsView() }
+    }
     case 'chaseCardSet': {
       const c = must()
       c.chaseCardSet(req.setId)

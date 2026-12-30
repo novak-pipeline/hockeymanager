@@ -121,7 +121,7 @@ export function missionList(s: CardState, w: MissionWorld, world?: CardWorld): M
   }
   for (const set of s.sets ?? []) {
     const big = set.men.length >= RARE_MEN
-    group(set.id, set.name, set.blurb, big ? 'A Reserve pack: one rare finish for certain' : 'A Collector pack', big ? 'rare' : 'pack', set.men, set.y, { curated: true })
+    group(set.id, set.name, set.blurb, big ? 'A Reserve pack: one rare finish for certain' : 'A Collector pack', big ? 'rare' : 'pack', set.men, set.y, { curated: true, draft: set.kind === 'draft' })
   }
 
   // the same man, season after season: what a second and a third card of him are for
