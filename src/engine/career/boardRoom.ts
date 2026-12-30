@@ -343,7 +343,7 @@ export function buildBoardRoom(i: BoardRoomInput): { view: BoardRoomView; usedLi
     } else if (a.id === 'direction') {
       const options: BoardOptionView[] = [
         { id: 'now', side: 'for', label: 'We play to win now', stake: 'The playoffs, on the record', result: 'Kids sit when it is close. A kept promise buys a lot of trust' },
-        { id: 'balance', side: 'none', label: 'Promise him neither', stake: '', result: 'The best players play, and nothing goes in his book' },
+        { id: 'balance', side: 'none', label: 'Promise him neither', stake: '', result: 'The best players play. No new promise about ice time' },
         { id: 'youth', side: 'against', label: 'We play the kids', stake: 'Two of them play forty games', result: 'He puts up with a worse winter' },
       ]
       const reasons: Reason[] = [
@@ -404,7 +404,7 @@ function wildcard(id: string, title: string, i: BoardRoomInput, k: string, used:
       options: [o('sanction', 'for', 'Ask him for a rebuild', 'This group, and this season', 'You sell veterans, and a losing year cannot get you fired'), o('ride', 'against', 'One more year with this group', 'Next year they are a year older', 'He trusts you a little more, and the number stands')],
     },
     fans: {
-      sides: ['Get a name', 'Just win'], why: 'There are empty seats on weeknights, and he sees every one of them.',
+      sides: ['Get a name', 'Just win'], why: 'The owner wants to sell more tickets.',
       options: [o('star', 'for', 'Promise him a big name', 'A star traded for before the season ends', 'A kept promise buys a lot of trust'), o('wins', 'against', 'Tell him winning sells tickets', '', 'Nothing goes in his book')],
     },
     invest: {

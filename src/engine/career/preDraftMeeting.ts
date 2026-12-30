@@ -473,7 +473,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
       replies,
       facts: [`Our ${ord(theirs.ourRank)}, the public lists ${ord(theirs.consensusRank)}`, evidenceOf(theirs), ...(rec ? [`${last(sc.name)}'s record: ${rec.line.split('. ')[0]!.replace(/\.$/, '')}`] : [])],
       options: [
-        { id: 'boost', label: `Move ${last(theirs.name)} up our list`, detail: ahead ? `${theirs.name} goes ahead of ${ahead.name} on draft day` : `${theirs.name} moves up our list`, action: { type: 'boost', id: theirs.playerId } },
+        { id: 'boost', label: `Move ${last(theirs.name)} up our list`, detail: ahead ? `We push ${theirs.name} up toward ${ahead.name} for draft day` : `${theirs.name} moves up our list`, action: { type: 'boost', id: theirs.playerId } },
         { id: 'hold', label: 'Leave him where he is', detail: 'The board stays as the staff built it', action: { type: 'none' } },
       ],
       defaultOptionId: 'hold',
@@ -502,9 +502,9 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
       ],
       facts: [`${last(hi.name)} has him ${ord(hi.rank)}, ${last(lo.name)} ${ord(lo.rank)}; our board ${ord(split.ourRank)}, the public ${ord(split.consensusRank)}`, evidenceOf(split)],
       options: [
-        { id: 'hi', label: `Go with ${last(hi.name)}`, detail: `${split.name} moves up our list`, action: { type: 'boost', id: split.playerId } },
-        { id: 'lo', label: `Go with ${last(lo.name)}`, detail: `${split.name} drops ${SINK_PLACES} places on our list`, action: { type: 'sink', id: split.playerId } },
-        { id: 'room', label: 'Leave it to the room', detail: `He stays ${ord(split.ourRank)}, where the scouts' reads average out`, action: { type: 'none' } },
+        { id: 'hi', label: `Go with ${last(hi.name)}`, detail: `We push ${split.name} up our list`, action: { type: 'boost', id: split.playerId } },
+        { id: 'lo', label: `Go with ${last(lo.name)}`, detail: `We push ${split.name} down our list`, action: { type: 'sink', id: split.playerId } },
+        { id: 'room', label: 'Leave it to the room', detail: `He stays around ${ord(split.ourRank)}, where the scouts' reads average out`, action: { type: 'none' } },
       ],
       defaultOptionId: 'room',
     })
@@ -529,7 +529,7 @@ export function buildPreDraftScene(input: PreDraftInput): PreDraftScene {
       intro: [{ speakerId: hs.id, text: say(SLEEPER_POOL, {}, `slp:${top.p.playerId}`, { last: last(top.p.name), rank: ord(top.p.consensusRank), ours: ord(top.p.ourRank), pick: ord(top.at.overall) }) }],
       facts: sleepers.map((s) => `${s.p.name}: the public ${ord(s.p.consensusRank)}, our board ${ord(s.p.ourRank)}${s.p.statLine ? `, ${s.p.statLine}` : ''}; our ${ord(s.at.overall)} should still get him`),
       options: [
-        ...sleepers.map((s) => ({ id: `slp:${s.p.playerId}`, label: `Move ${sleepers.some((o) => o !== s && last(o.p.name) === last(s.p.name)) ? s.p.name : last(s.p.name)} up our list`, detail: `${s.p.name} goes higher on our board for draft day`, action: { type: 'boost', id: s.p.playerId } as PreDraftAction })),
+        ...sleepers.map((s) => ({ id: `slp:${s.p.playerId}`, label: `Move ${sleepers.some((o) => o !== s && last(o.p.name) === last(s.p.name)) ? s.p.name : last(s.p.name)} up our list`, detail: `We push ${s.p.name} up our board for draft day`, action: { type: 'boost', id: s.p.playerId } as PreDraftAction })),
         { id: 'hold', label: 'Leave the board as it is', detail: 'The staff takes them where they sit on our list', action: { type: 'none' } },
       ],
       defaultOptionId: 'hold',
@@ -759,7 +759,7 @@ export function applyPreDraftChoices(scene: PreDraftScene, choices: Record<strin
         break
       case 'boost':
         plan.boosted.push(a.id)
-        receipts.push(`${nameOf.get(a.id) ?? 'He'} moves up our list.`)
+        receipts.push(`We pushed ${nameOf.get(a.id) ?? 'him'} up our list.`)
         break
       case 'dnd':
         plan.dnd.push(a.id)
@@ -767,7 +767,7 @@ export function applyPreDraftChoices(scene: PreDraftScene, choices: Record<strin
         break
       case 'sink':
         plan.sunk = [...(plan.sunk ?? []), a.id]
-        receipts.push(`${nameOf.get(a.id) ?? 'He'} drops down our list.`)
+        receipts.push(`We pushed ${nameOf.get(a.id) ?? 'him'} down our list.`)
         break
       case 'plan':
         plan.plan = a.plan
@@ -787,7 +787,12 @@ export function applyPreDraftChoices(scene: PreDraftScene, choices: Record<strin
       receipts.push(`${nameOf.get(id) ?? scene.pickPlan?.kids.find((x) => x.playerId === id)?.name ?? 'He'} is off our list.`)
     }
   }
-  // A man taken off the board can't stay locked.
+  // A man taken off the board can't stay locked, and the note says so.
+  if (plan.locked.some((id) => plan.dnd.includes(id))) {
+    const left = plan.locked.filter((id) => !plan.dnd.includes(id)).map((id) => nameOf.get(id) ?? '?')
+    const at = receipts.findIndex((t) => t.startsWith('Locked: '))
+    if (at >= 0) receipts.splice(at, 1, ...(left.length > 0 ? [`Locked: ${left.join(', ')}.`] : []))
+  }
   plan.locked = plan.locked.filter((id) => !plan.dnd.includes(id))
   // ... and each pick's line: a chosen name at its head, or best available. The card and draft day read the same lines.
   const pp = scene.pickPlan
@@ -1181,7 +1186,7 @@ const FLAG_UNSEEN: ContentVariant[] = [
 const COVERAGE_GAP: ContentVariant[] = [
   { id: 'pd.cg.1', text: `I'll be straight with you: {n} of our top {of} nobody in this department has seen enough. Past the names we know, we're drafting off the public lists.` },
   { id: 'pd.cg.2', text: `Our coverage didn't reach this class. {n} of the top {of} are other people's reads, not ours.` },
-  { id: 'pd.cg.3', text: `Most of this board is the public book: {n} of {of} we never got eyes on. Next year that changes.` },
+  { id: 'pd.cg.3', text: `Most of this board is the public book: {n} of {of} we never got eyes on.` },
 ]
 
 const PLAN_NEED: ContentVariant[] = [

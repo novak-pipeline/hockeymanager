@@ -186,10 +186,11 @@ describe('the code, settled (bug hunt 2026-12-13)', () => {
   }
   const game = (inner: CodeInner, oppId: string, fight: boolean, pim: number) => {
     const ours = inner.data.teams.get(inner.userTeamId)!.roster[0]!
+    const his = inner.data.teams.get(oppId)!.roster[0]!
     return {
       homeTeamId: inner.userTeamId, awayTeamId: oppId,
-      playerStats: new Map([[ours, { penaltyMinutes: pim }]] as never),
-      stream: fight ? [{ type: 'penalty', infraction: 'fighting', player: ours, t: 100, period: 1 }] : [],
+      playerStats: new Map([[ours, { penaltyMinutes: pim }], [his, { toi: 600 }]] as never),
+      stream: fight ? [ours, his].map((player) => ({ type: 'penalty', infraction: 'fighting', player, minutes: 5, t: 100, period: 1 })) : [],
     }
   }
   it('two settled rematches in a season do not read the same, and a quiet one sends nothing', () => {

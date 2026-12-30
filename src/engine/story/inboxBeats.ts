@@ -66,7 +66,7 @@ export const GAME_STORY_POOL: ContentVariant[] = [
   { id: 'gs.bl.ot.a', conditions: { kind: 'blownLead', ot: true }, text: `{lead}-goal lead gone, then the extra point with it` },
   { id: 'gs.bl.ot.b', conditions: { kind: 'blownLead', ot: true }, text: `A point salvaged from a game they led by {lead}` },
   { id: 'gs.bl.ot.c', conditions: { kind: 'blownLead', ot: true }, text: `Led by {lead}, lost in extra time to {opp}` },
-  { id: 'gs.bl.big.a', conditions: { kind: 'blownLead', minLead: 3 }, text: `A {lead}-goal lead, and nothing to show for it` },
+  { id: 'gs.bl.big.a', conditions: { kind: 'blownLead', minLead: 3 }, text: `Lost after leading by {lead}` },
   { id: 'gs.bl.big.b', conditions: { kind: 'blownLead', minLead: 3 }, text: `{opp} erase a {lead}-goal deficit to stun {us}` },
   { id: 'gs.bl.big.c', conditions: { kind: 'blownLead', minLead: 3 }, text: `Up {lead} and lost: the night everything unravelled` },
   { id: 'gs.bl.po.a', conditions: { kind: 'blownLead', playoff: true }, text: `A {lead}-goal playoff lead gets away against {opp}` },
@@ -134,8 +134,8 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
   { id: 'pn.htl.c', conditions: { kind: 'hatTrick', won: false }, text: `{namePoss} three goals come in a losing effort`,
     text2: `It will be a strange hat trick for {name} to remember: three goals and a loss, {score} to {opp}.` },
   /* ── four or more ── */
-  { id: 'pn.four.a', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `Four goals for {name}`,
-    text2: `{name} scored {goals} against {opp}. Four-goal games come around a handful of times a season across the whole league.` },
+  { id: 'pn.four.a', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `{name} fills the net`,
+    text2: `{name} scored {goals} against {opp}.` },
   { id: 'pn.four.b', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `{name} scores {goals} against {opp}`,
     text2: `{goals} goals in one night for {name}. {opp} had no answer for him.` },
   { id: 'pn.four.c', conditions: { kind: 'hatTrick', minGoals: 4, four: true }, text: `{goals} goals, one night: {name} runs riot`,
@@ -158,14 +158,14 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
     text2: `{name} had {pts} points. When he plays like that the top of the lineup looks very different.` },
   { id: 'pn.bn.h', conditions: { kind: 'bigNight' }, text: `{name} has {pts} points in one game`,
     text2: `{name} was in on {pts} goals against {opp} — {goals} of his own, {assists} set up.` },
-  { id: 'pn.bnl.a', conditions: { kind: 'bigNight', won: false }, text: `{pts} points for {name}, none for the team`,
+  { id: 'pn.bnl.a', conditions: { kind: 'bigNight', won: false }, text: `{pts} points for {name} in a loss`,
     text2: `{name} had {goals} goals and {assists} assists and still went home with a loss. {score} to {opp}.` },
   { id: 'pn.bnl.b', conditions: { kind: 'bigNight', won: false }, text: `{namePoss} big night ends in a loss`,
     text2: `{pts} points from {name} were not enough. {opp} won it {score}.` },
   { id: 'pn.bnl.c', conditions: { kind: 'bigNight', won: false }, text: `{name} does his part in {score} defeat`,
     text2: `{name} was in on {pts} goals. The problem was at the other end of the ice.` },
   { id: 'pn.set.a', conditions: { kind: 'bigNight', setup: true }, text: `{name} sets up {assists} goals against {opp}`,
-    text2: `No goals for {name} and it did not matter: {assists} assists, every one of them a pass somebody only had to finish.` },
+    text2: `{name} finished with {assists} assists.` },
   { id: 'pn.set.b', conditions: { kind: 'bigNight', setup: true }, text: `{assists} assists for {name}`,
     text2: `{name} made {assists} goals against {opp} without scoring one himself.` },
   { id: 'pn.set.c', conditions: { kind: 'bigNight', setup: true }, text: `{name} the provider against {opp}`,
@@ -183,7 +183,7 @@ export const PLAYER_NIGHT_POOL: ContentVariant[] = [
   { id: 'pn.so.e', conditions: { kind: 'shutout' }, text: `Zero for {opp}`,
     text2: `{name} made {saves} saves and {opp} never got on the board.` },
   { id: 'pn.so.f', conditions: { kind: 'shutout' }, text: `{name} shuts the door on {opp}`,
-    text2: `{name} was not tested often, and when he was he stopped it. {saves} saves, shutout.` },
+    text2: `{name} stopped every shot he faced. {saves} saves, shutout.` },
   { id: 'pn.so.g', conditions: { kind: 'shutout' }, text: `A {saves}-save shutout for {name}`,
     text2: `{name} kept {opp} off the board in a {score} win.` },
   { id: 'pn.so.h', conditions: { kind: 'shutout' }, text: `{name} earns the shutout`,
@@ -313,7 +313,7 @@ export const RETURN_POOL: ContentVariant[] = [
   { id: 'ret.d', text: `{name} good to go`, text2: `{name} is off the injury report.` },
   { id: 'ret.r.a', conditions: { rusty: true }, text: `{name} back, and a little rusty`, text2: `{name} is cleared. After that much time off, expect about {rust} before he looks like himself.` },
   { id: 'ret.r.b', conditions: { rusty: true }, text: `{name} returns, rust and all`, text2: `{name} is available again. The staff think it will take {rust} to get his timing back.` },
-  { id: 'ret.r.c', conditions: { rusty: true }, text: `{name} cleared after weeks out`, text2: `{name} has been given the all-clear. He has not played in a while — give him {rust}.` },
+  { id: 'ret.r.c', conditions: { rusty: true }, text: `{name} cleared to play`, text2: `{name} has been given the all-clear. He has not played in a while — give him {rust}.` },
   { id: 'ret.r.d', conditions: { rusty: true }, text: `Welcome back, {name}`, text2: `{name} is healthy. Match fitness is another matter: figure {rust} before he is at full speed.` },
 ]
 
@@ -359,7 +359,7 @@ export const CALLUP_STAYS_POOL: ContentVariant[] = [
 ]
 
 export const CALLUP_CAP_POOL: ContentVariant[] = [
-  { id: 'cu.cap.a', text: `That leaves us {over} over the cap until someone goes back down.` },
+  { id: 'cu.cap.a', text: `We're {over} over the cap after the moves.` },
   { id: 'cu.cap.b', text: `We're {over} over the cap with him on the roster.` },
   { id: 'cu.cap.c', text: `The cap sheet takes a hit: {over} over the ceiling for now.` },
 ]
@@ -374,6 +374,9 @@ export const CALLUP_HEAD_POOL: ContentVariant[] = [
   { id: 'cu.h.d.a', conditions: { shape: 'down' }, text: `{down} back to {farm}` },
   { id: 'cu.h.d.b', conditions: { shape: 'down' }, text: `{down} sent down` },
   { id: 'cu.h.d.c', conditions: { shape: 'down' }, text: `{down} returns to {farm}` },
+  { id: 'cu.h.s.a', conditions: { shape: 'stuck' }, text: `{agm} can't send a call-up back without waivers` },
+  { id: 'cu.h.s.b', conditions: { shape: 'stuck' }, text: `{agm}: waivers stand in the way of a send-down` },
+  { id: 'cu.h.s.c', conditions: { shape: 'stuck' }, text: `{agm} on a send-down: it takes waivers now` },
   { id: 'cu.h.m.a', conditions: { shape: 'many' }, text: `Roster moves: {summary}` },
   { id: 'cu.h.m.b', conditions: { shape: 'many' }, text: `{agm} on the shuttle: {summary}` },
   { id: 'cu.h.m.c', conditions: { shape: 'many' }, text: `Farm shuttle: {summary}` },
@@ -386,12 +389,12 @@ export const CALLUP_HEAD_POOL: ContentVariant[] = [
  * slots: {names} {pos} {farm} {agm} {verb}
  */
 export const OUT_OF_BODIES_POOL: ContentVariant[] = [
-  { id: 'ob.s.a', conditions: { grp: 'skater' }, text: `Out of {pos}: {names} double-shifting`, text2: `We have no healthy {pos} left in the organisation, {farm} included. {names} {verb} two spots until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
-  { id: 'ob.s.b', conditions: { grp: 'skater' }, text: `We have no {pos} left to call up`, text2: `{farm} has no healthy {pos} either, so {names} {verb} two spots. It stays that way until you sign someone or make a trade.` },
-  { id: 'ob.s.c', conditions: { grp: 'skater' }, text: `{names} on two lines: no {pos} left`, text2: `{agm} went through the whole organisation and {farm} has no healthy {pos} to send. A signing or a trade is the only fix, and those are yours to make.` },
-  { id: 'ob.g.a', conditions: { grp: 'G' }, text: `{farm} has no goalie left to send`, text2: `{farm} has nobody healthy in net either, so we dress short at the position until you add a body. Sign someone or make a trade. {agm} won't sign anyone without you.` },
-  { id: 'ob.g.b', conditions: { grp: 'G' }, text: `Short in net, and nothing at {farm}`, text2: `{agm} went through the whole organisation and there isn't a healthy goalie left at {farm}. A signing or a trade is the only fix, and those are yours to make.` },
-  { id: 'ob.g.c', conditions: { grp: 'G' }, text: `Out of goalies, {farm} included`, text2: `There is no healthy goalie to bring up from {farm}. We play short in net until you sign someone or make a trade.` },
+  { id: 'ob.s.a', conditions: { grp: 'skater' }, text: `Short on {pos}: {names} double-shifting`, text2: `{farm} has no healthy {pos} to send us, so {names} {verb} two spots. Sign someone, make a trade, or wait for a man to heal. {agm} won't sign anyone without you.` },
+  { id: 'ob.s.b', conditions: { grp: 'skater' }, text: `We have no {pos} left to call up`, text2: `{farm} has no healthy {pos} either, so {names} {verb} two spots. It stays that way until somebody heals or you add a body.` },
+  { id: 'ob.s.c', conditions: { grp: 'skater' }, text: `Short on {pos}: {names} on two lines`, text2: `{agm} went through the whole organisation and {farm} has no healthy {pos} to send. If you want one before our own men heal, it takes a signing or a trade.` },
+  { id: 'ob.g.a', conditions: { grp: 'G' }, text: `{farm} has no goalie left to send`, text2: `{farm} has nobody healthy in net either, so we dress short at the position until a goalie heals or you add one. {agm} won't sign anyone without you.` },
+  { id: 'ob.g.b', conditions: { grp: 'G' }, text: `Short in net, and nothing at {farm}`, text2: `{agm} went through the whole organisation and there isn't a healthy goalie left at {farm}. If you want one now, it takes a signing or a trade.` },
+  { id: 'ob.g.c', conditions: { grp: 'G' }, text: `Short a goalie, and none at {farm}`, text2: `There is no healthy goalie to bring up from {farm}. We play short in net until one heals or you find one.` },
 ]
 
 /* ═══════════════════════ the delegated meeting ═══════════════════════
@@ -421,20 +424,30 @@ export const DELEGATED_MEETING_POOL: ContentVariant[] = [
  * slots: {a} {b} {n} {rest} {total}
  */
 export const SCOUT_DIGEST_POOL: ContentVariant[] = [
-  { id: 'sd.one.a', conditions: { count: 1 }, text: `Scouts flag {a}` },
-  { id: 'sd.one.b', conditions: { count: 1 }, text: `One new name this week: {a}` },
-  { id: 'sd.one.c', conditions: { count: 1 }, text: `{a} added to the list` },
-  { id: 'sd.one.d', conditions: { count: 1 }, text: `Scouting week: {a} gets a look` },
-  { id: 'sd.two.a', conditions: { count: 2 }, text: `Scouts flag {a} and {b}` },
-  { id: 'sd.two.b', conditions: { count: 2 }, text: `{a}, {b} added to the scouting list` },
-  { id: 'sd.two.c', conditions: { count: 2 }, text: `Two new names: {a} and {b}` },
-  { id: 'sd.many.a', conditions: { minCount: 3 }, text: `{a}, {b} and {rest} more flagged this week` },
-  { id: 'sd.many.b', conditions: { minCount: 3 }, text: `Scouting week: {total} new names, led by {a}` },
-  { id: 'sd.many.c', conditions: { minCount: 3 }, text: `{a} heads this week's {total} scouting finds` },
-  { id: 'sd.many.d', conditions: { minCount: 3 }, text: `Busy week for the scouts: {a}, {b} and others` },
-  { id: 'sd.star.a', conditions: { star: true }, text: `Scouts are excited about {a}` },
-  { id: 'sd.star.b', conditions: { star: true }, text: `Top grade for {a} in this week's scouting` },
-  { id: 'sd.star.c', conditions: { star: true }, text: `{a} is the name from the scouting trail this week` },
+  { id: 'sd.one.a', conditions: { fresh: true, count: 1 }, text: `Scouts flag {a}` },
+  { id: 'sd.one.b', conditions: { fresh: true, count: 1 }, text: `One new name this week: {a}` },
+  { id: 'sd.one.c', conditions: { fresh: true, count: 1 }, text: `{a} added to the list` },
+  { id: 'sd.one.d', conditions: { fresh: true, count: 1 }, text: `Scouting week: {a} gets a look` },
+  { id: 'sd.two.a', conditions: { fresh: true, count: 2 }, text: `Scouts flag {a} and {b}` },
+  { id: 'sd.two.b', conditions: { fresh: true, count: 2 }, text: `{a}, {b} added to the scouting list` },
+  { id: 'sd.two.c', conditions: { fresh: true, count: 2 }, text: `Two new names: {a} and {b}` },
+  { id: 'sd.many.a', conditions: { fresh: true, minCount: 3 }, text: `{a}, {b} and {rest} more flagged this week` },
+  { id: 'sd.many.b', conditions: { fresh: true, minCount: 3 }, text: `Scouting week: {total} new names, led by {a}` },
+  { id: 'sd.many.c', conditions: { fresh: true, minCount: 3 }, text: `{a} heads this week's {total} scouting finds` },
+  { id: 'sd.many.d', conditions: { fresh: true, minCount: 3 }, text: `Busy week for the scouts: {a}, {b} and others` },
+  { id: 'sd.star.a', conditions: { fresh: true, star: true }, text: `Scouts are excited about {a}` },
+  { id: 'sd.star.b', conditions: { fresh: true, star: true }, text: `Top grade for {a} in this week's scouting` },
+  { id: 'sd.star.c', conditions: { fresh: true, star: true }, text: `{a} is the name from the scouting trail this week` },
+  // Nobody new: men already on the file whom the GM has not been told about.
+  { id: 'sd.old.a', conditions: { fresh: false, count: 1 }, text: `Also worth a look: {a}` },
+  { id: 'sd.old.b', conditions: { fresh: false, count: 1 }, text: `From the scouts' file: {a}` },
+  { id: 'sd.old.c', conditions: { fresh: false, count: 1 }, text: `The scouts still like {a}` },
+  { id: 'sd.old.d', conditions: { fresh: false, count: 2 }, text: `Also worth a look: {a} and {b}` },
+  { id: 'sd.old.e', conditions: { fresh: false, count: 2 }, text: `From the scouts' file: {a} and {b}` },
+  { id: 'sd.old.f', conditions: { fresh: false, count: 2 }, text: `The scouts still like {a} and {b}` },
+  { id: 'sd.old.g', conditions: { fresh: false, minCount: 3 }, text: `Also worth a look: {a}, {b} and {rest} more` },
+  { id: 'sd.old.h', conditions: { fresh: false, minCount: 3 }, text: `From the scouts' file: {total} names, {a} first` },
+  { id: 'sd.old.i', conditions: { fresh: false, minCount: 3 }, text: `The scouts still like {a}, {b} and others` },
 ]
 
 /* ═══════════════════════ a scout's full report on one player ═══════════════════════
@@ -483,7 +496,7 @@ export const CEILING_POOL: ContentVariant[] = [
   { id: 'cl.up.c', conditions: { dir: 'up' }, text: `Stock rising: {name}`,
     text2: `{name} has given the scouts reason to revise upward. They now have him as {role}.` },
   { id: 'cl.up.d', conditions: { dir: 'up' }, text: `New projection for {name}: {role}`,
-    text2: `The latest reports on {name} are the best yet.` },
+    text2: `The scouts raised their projection for {name}.` },
   { id: 'cl.upo.a', conditions: { dir: 'up', own: true }, text: `{name} is outgrowing his projection`,
     text2: `The development staff have bumped their long-term read on {name}. They now see {role}.` },
   { id: 'cl.upo.b', conditions: { dir: 'up', own: true }, text: `Good news on {name}`,
@@ -498,12 +511,12 @@ export const CEILING_POOL: ContentVariant[] = [
     text2: `The reports on {name} have been less encouraging. The staff now have him as {role}.` },
   { id: 'cl.dn.d', conditions: { dir: 'down' }, text: `Lower ceiling for {name}`,
     text2: `{name}, {age}, is not tracking the way the scouts hoped. Revised projection: {role}.` },
-  { id: 'cl.dno.a', conditions: { dir: 'down', own: true }, text: `{name} has stalled`,
+  { id: 'cl.dno.a', conditions: { dir: 'down', own: true }, text: `Scouts lower their projection for {name}`,
     text2: `The development staff have lowered their long-term read on {name}. They now see {role}.` },
   { id: 'cl.dno.b', conditions: { dir: 'down', own: true }, text: `Staff temper expectations for {name}`,
     text2: `{name} has not taken the step the staff expected. Projection: {role}.` },
   { id: 'cl.dno.c', conditions: { dir: 'down', own: true }, text: `Concern over {namePoss} development`,
-    text2: `The staff have revised {name} down to {role}. There is time, but the curve has flattened.` },
+    text2: `The staff have revised {name} down to {role}.` },
 ]
 
 /* ═══════════════════════ back from load management ═══════════════════════
@@ -533,12 +546,12 @@ export const CODE_SETTLED_POOL: ContentVariant[] = [
   { id: 'code.f.e', conditions: { fought: true }, text: `{hitter} knew it was coming`,
     text2: `The rematch had a debt on it, and it got paid: gloves off, a full bench on its feet.` },
   { id: 'code.m.a', conditions: { fought: false }, text: `A message sent to {opp}`,
-    text2: `No fight, but nobody on the other bench mistook it for a quiet night: {pim} penalty minutes and every one of them on purpose.` },
+    text2: `No fight, but nobody on the other bench mistook it for a quiet night: {pim} penalty minutes, all of it rough stuff.` },
   { id: 'code.m.b', conditions: { fought: false }, text: `No fight with {opp}, but the point was made`,
-    text2: `{pim} penalty minutes against the club that sent {hitter} after us last time. Not one of them was an accident.` },
-  { id: 'code.m.c', conditions: { fought: false }, text: `Finishing every check on {hitter}`,
-    text2: `{hitter} wore it all night. {pim} penalty minutes, and the bench did not apologise for any of them.` },
-  { id: 'code.m.d', conditions: { fought: false }, text: `A long night for {hitter}`,
+    text2: `{pim} penalty minutes for rough stuff against the club that sent {hitter} after us last time.` },
+  { id: 'code.m.c', conditions: { fought: false }, text: `Rough stuff with {hitter} back in front of us`,
+    text2: `{hitter} dressed for all of it. {pim} penalty minutes, and the bench did not apologise for any of them.` },
+  { id: 'code.m.d', conditions: { fought: false }, text: `A rough night against {opp}`,
     text2: `No fight. Just {pim} penalty minutes of reminders that the last meeting was not forgotten.` },
 ]
 
@@ -588,12 +601,12 @@ export const UFA_SIGNING_POOL: ContentVariant[] = [
   { id: 'ufa.c', text: `Done deal: {name} to {team}`, text2: `{term} at {aav} per season for {name}, {age}. That is one fewer name on the market.` },
   { id: 'ufa.d', text: `{team} add {name} on a {years}-year deal`, text2: `{name} ({pos}, {age}) joins {team} at {aav} a season.` },
   { id: 'ufa.e', text: `{name} off the market`, text2: `{team} got him: {term}, {aav} a year for the {age}-year-old {pos}.` },
-  { id: 'ufa.f', text: `{team} win the race for {name}`, text2: `{name} ({pos}, {age}) is going to {team} on a {years}-year contract worth {aav} a season.` },
-  { id: 'ufa.g', text: `{name} to {team}: {term}, {total}`, text2: `{aav} a season. One of the names every contender called about has made his choice.` },
+  { id: 'ufa.f', text: `{team} sign {name}`, text2: `{name} ({pos}, {age}) is going to {team} on a {years}-year contract worth {aav} a season.` },
+  { id: 'ufa.g', text: `{name} to {team}: {term}, {total}`, text2: `{aav} a season.` },
   { id: 'ufa.h', text: `{team} make their summer splash with {name}`, text2: `{name}, {age}, signs on for {term} at {aav} a season.` },
   { id: 'ufa.long.a', conditions: { long: true }, text: `{team} commit {term} to {name}`, text2: `A long one: {term} at {aav} a season for {name}, who is {age}.` },
   { id: 'ufa.long.b', conditions: { long: true }, text: `{name} signs long-term with {team}`, text2: `{term}, {aav} a year. {team} are betting on {name} for a long time.` },
-  { id: 'ufa.long.c', conditions: { long: true }, text: `{name} gets his term — {term} from {team}`, text2: `{name} ({pos}, {age}) wanted term and got it: {term} at {aav} a season.` },
+  { id: 'ufa.long.c', conditions: { long: true }, text: `{name} gets his term — {term} from {team}`, text2: `{name} ({pos}, {age}) signed for {term} at {aav} a season.` },
 ]
 
 /* ═══════════════════════ the trade column: where the new man slots in ═══════════════════════
@@ -601,11 +614,11 @@ export const UFA_SIGNING_POOL: ContentVariant[] = [
  * slots: {name} {caliber}  ({caliber} like "a top-six forward")
  */
 export const TRADE_SLOT_POOL: ContentVariant[] = [
-  { id: 'ts.top.a', conditions: { tier: 'top' }, text: `{name} — {caliber} — walks straight into the top of the lineup.` },
+  { id: 'ts.top.a', conditions: { tier: 'top' }, text: `{name} projects as {caliber}.` },
   { id: 'ts.top.b', conditions: { tier: 'top' }, text: `{name} is {caliber}, and he will play like one here from his first shift.` },
-  { id: 'ts.top.c', conditions: { tier: 'top' }, text: `They added {caliber} in {name}, and the top of the lineup looks different tonight.` },
+  { id: 'ts.top.c', conditions: { tier: 'top' }, text: `They added {caliber} in {name}.` },
   { id: 'ts.mid.a', conditions: { tier: 'mid' }, text: `{name} is {caliber}: not a headline act, but a real piece of the lineup.` },
-  { id: 'ts.mid.b', conditions: { tier: 'mid' }, text: `{name}, {caliber}, fills a hole they have been talking about for weeks.` },
+  { id: 'ts.mid.b', conditions: { tier: 'mid' }, text: `They picked up {caliber} in {name}.` },
   { id: 'ts.mid.c', conditions: { tier: 'mid' }, text: `{name} is {caliber}. Useful, dependable, and exactly the kind of player contenders go looking for.` },
 ]
 
@@ -715,14 +728,14 @@ export const SCOUT_NOTE_POOL: ContentVariant[] = [
 
 /** What the staff see in your own man when the season is over. Slots: {name} {age} {pos} */
 export const YEAR_CHANGE_POOL: ContentVariant[] = [
-  { id: 'yc.breakout.a', conditions: { kind: 'breakout' }, text: `{name} took a step this year`, text2: `He's {age} and he is a better player than the one who came to camp. The staff have changed their notes on him.` },
-  { id: 'yc.breakout.b', conditions: { kind: 'breakout' }, text: `The staff have moved {name} up`, text2: `A {pos} of {age} who finished the year better than he started it. He goes into the summer higher on our list.` },
-  { id: 'yc.breakout.c', conditions: { kind: 'breakout' }, text: `{name} is a better player than he was in October`, text2: `The coaches put it down to the work. He's {age}, so there may be more of it.` },
-  { id: 'yc.breakout.d', conditions: { kind: 'breakout' }, text: `A big year for {name}, whatever the points say`, text2: `He does things at {age} that he couldn't do in the fall. That's from the people who have him every day.` },
-  { id: 'yc.decline.a', conditions: { kind: 'decline' }, text: `{name} has lost a step`, text2: `He's {age}. The coaches see it in his first few strides, and so will the rest of the league.` },
-  { id: 'yc.decline.b', conditions: { kind: 'decline' }, text: `The staff are worried about {name}`, text2: `The {pos} isn't the player he was a year ago. At {age}, nobody expects that to turn around on its own.` },
-  { id: 'yc.decline.c', conditions: { kind: 'decline' }, text: `{name} is slowing down`, text2: `The staff have marked him down after the season. He's {age}, and his ice time is a question for the fall.` },
-  { id: 'yc.decline.d', conditions: { kind: 'decline' }, text: `A hard read on {name}`, text2: `He gave us less this year than last. He's {age}, so that's the direction to plan for.` },
+  { id: 'yc.breakout.a', conditions: { kind: 'breakout' }, text: `{name} took a step this year`, text2: `He's {age}, and the staff have marked him up after the season.` },
+  { id: 'yc.breakout.b', conditions: { kind: 'breakout' }, text: `The staff have moved {name} up`, text2: `We think more of the {pos} than we did. He's {age}, and he goes into the summer higher on our list.` },
+  { id: 'yc.breakout.c', conditions: { kind: 'breakout' }, text: `The staff have marked {name} up`, text2: `The coaches put it down to the work. He's {age}, so there may be more of it.` },
+  { id: 'yc.breakout.d', conditions: { kind: 'breakout' }, text: `A big year for {name}, whatever the points say`, text2: `He took a step at {age}. That's from the people who have him every day.` },
+  { id: 'yc.decline.a', conditions: { kind: 'decline' }, text: `{name} has lost a step`, text2: `He's {age}, and the coaches have marked him down.` },
+  { id: 'yc.decline.b', conditions: { kind: 'decline' }, text: `The staff are worried about {name}`, text2: `The {pos} took a step back. At {age}, nobody expects that to turn around on its own.` },
+  { id: 'yc.decline.c', conditions: { kind: 'decline' }, text: `The staff have marked {name} down`, text2: `The staff have marked him down after the season. He's {age}, and his ice time is a question for the fall.` },
+  { id: 'yc.decline.d', conditions: { kind: 'decline' }, text: `A hard read on {name}`, text2: `We have him lower than we did. He's {age}, so that's the direction to plan for.` },
   { id: 'yc.confidenceBoost.a', conditions: { kind: 'confidenceBoost' }, text: `{name} goes home happy`, text2: `He did far more than anybody asked of him this season, and he knows it.` },
   { id: 'yc.confidenceBoost.b', conditions: { kind: 'confidenceBoost' }, text: `A year {name} will want to repeat`, text2: `The {pos} beat what was expected of him by a distance. He'll come to camp believing it.` },
   { id: 'yc.confidenceBoost.c', conditions: { kind: 'confidenceBoost' }, text: `{name} finishes the year sure of himself`, text2: `The season went better than anyone here planned. He'd like to start the next one tomorrow.` },
@@ -744,12 +757,12 @@ export const RETIRE_SHORT_POOL: ContentVariant[] = [
 
 /** An unsigned veteran finds work elsewhere. Slots: {name} {age} {club} {league} {term} */
 export const OVERSEAS_POOL: ContentVariant[] = [
-  { id: 'ov.x.a', text: `{name} heads to the {league}`, text2: `No offer came, so {name}, {age}, has taken {term} with {club}.` },
-  { id: 'ov.x.b', text: `{name} finds a club: {club}`, text2: `The phone didn't ring in this league. At {age} he's off to the {league} for {term}.` },
+  { id: 'ov.x.a', text: `{name} heads to the {league}`, text2: `{name}, {age}, signed with {club} for {term}.` },
+  { id: 'ov.x.b', text: `{name} finds a club: {club}`, text2: `At {age} he's off to the {league} for {term}.` },
   { id: 'ov.x.c', text: `{club} sign {name}`, text2: `He's {age} and went unsigned here. {club} gave him {term} in the {league}.` },
-  { id: 'ov.x.d', text: `{name} signs in the {league}`, text2: `{club} have him for {term}. He's {age}, and nobody in this league had a contract for him.` },
+  { id: 'ov.x.d', text: `{name} signs in the {league}`, text2: `{club} signed him for {term}.` },
   { id: 'ov.x.e', text: `{name} takes the job at {club}`, text2: `{age}, unsigned and still wanting to play. The {league} gets him for {term}.` },
-  { id: 'ov.x.f', text: `The {league} is next for {name}`, text2: `{term} with {club}, after a summer without an offer here.` },
+  { id: 'ov.x.f', text: `The {league} is next for {name}`, text2: `He signed with {club} for {term}.` },
 ]
 
 /** A retired man takes a job with another club. Slots: {name} {team} {job} {season} */
@@ -806,9 +819,9 @@ export const WAIVER_TERM_POOL: ContentVariant[] = [
 export const WAIVER_FIT_POOL: ContentVariant[] = [
   { id: 'wf.fitstrue.a', conditions: { fits: true }, text: `You have {room} of cap room, so he fits.` },
   { id: 'wf.fitstrue.b', conditions: { fits: true }, text: `He fits under our cap with {room} to work with.` },
-  { id: 'wf.fitstrue.c', conditions: { fits: true }, text: `We could take him as we stand: there's {room} in room.` },
+  { id: 'wf.fitstrue.c', conditions: { fits: true }, text: `There's {room} of cap space if you want him.` },
   { id: 'wf.fitstrue.d', conditions: { fits: true }, text: `Money isn't the obstacle. You have {room} free.` },
-  { id: 'wf.fitstrue.e', conditions: { fits: true }, text: `A claim works today, with {room} of space.` },
+  { id: 'wf.fitstrue.e', conditions: { fits: true }, text: `The cap works, with {room} of space.` },
   { id: 'wf.fitsfalse.a', conditions: { fits: false }, text: `You'd have to clear {over} first.` },
   { id: 'wf.fitsfalse.b', conditions: { fits: false }, text: `We're {over} short of the room to claim him.` },
   { id: 'wf.fitsfalse.c', conditions: { fits: false }, text: `He doesn't fit as we stand. The gap is {over}.` },
@@ -864,10 +877,10 @@ export const SCOUT_WEEK_POOL: ContentVariant[] = [
 /** A round number of career goals, points or shutouts. Slots: {name} {n} {unit} {pos} {team} {season} */
 export const CAREER_NUMBER_POOL: ContentVariant[] = [
   { id: 'cn.a', text: `{name} reaches {n} career {unit}`, text2: `The {team} {pos} got there this week, with {season} on the season.` },
-  { id: 'cn.b', text: `{n} for {name}`, text2: `That's {n} {unit} in the league, {season} of them this year with the {team}.` },
+  { id: 'cn.b', text: `{n} for {name}`, text2: `That's {n} career {unit}, including {season} this year.` },
   { id: 'cn.c', text: `{name} has his {n}`, text2: `Count the {unit}: {n} of them now. He's {age}, and {season} have come this season.` },
   { id: 'cn.d', text: `Career {unit}: {name} is at {n}`, text2: `The {pos} is {age} and in the {team} lineup, with {season} this season.` },
-  { id: 'cn.e', text: `{name} gets to {n} {unit}`, text2: `He's {age}. The {team} have had {season} of the {n} this season.` },
+  { id: 'cn.e', text: `{name} gets to {n} {unit}`, text2: `He's {age} and has {season} this season.` },
 ]
 
 /** Our man hurt on a hit, somebody to blame. Slots: {hitter} {name} {opp} {last} */
@@ -889,7 +902,7 @@ export const SAFETY_FINE_POOL: ContentVariant[] = [
 export const WAIVER_LINE_POOL: ContentVariant[] = [
   { id: 'wl.a', text: `He has {pts} in {gp} games.` },
   { id: 'wl.b', text: `{gp} games this season, {pts}.` },
-  { id: 'wl.c', text: `They played him {gp} times and got {pts}.` },
+  { id: 'wl.c', text: `He has {pts} in {gp} games this season.` },
   { id: 'wl.d', text: `His season so far: {pts} over {gp} games.` },
 ]
 

@@ -58,9 +58,9 @@ export function warRoomAsks(items: readonly PreDraftItem[], kids: ReadonlyMap<st
       sides = [`Higher, ${ord(e.hi.rank)}`, `Lower, ${ord(e.lo.rank)}`]
       why = `${e.hi.scout.name} has him ${ord(e.hi.rank)}. ${e.lo.scout.name} has him ${ord(e.lo.rank)}.`
       options = [
-        { id: 'hi', side: 'for', label: `Go with ${H}`, stake: `He's ${ord(kid.book)} on the public lists. If ${H} is wrong, you take him too early`, result: `${kid.name} moves up our list for draft day` },
-        { id: 'lo', side: 'against', label: `Go with ${W}`, stake: `If ${H} is right, another club gets him`, result: `${kid.name} drops down our list for draft day` },
-        { id: 'room', side: 'none', label: 'Leave him where he is', stake: 'Neither man gets his way', result: `${kid.name} stays ${ord(kid.ours)}, where the scouts average out` },
+        { id: 'hi', side: 'for', label: `Go with ${H}`, stake: `He's ${ord(kid.book)} on the public lists. If ${H} is wrong, you take him too early`, result: `We push ${kid.name} up our list for draft day` },
+        { id: 'lo', side: 'against', label: `Go with ${W}`, stake: `If ${H} is right, another club gets him`, result: `We push ${kid.name} down our list for draft day` },
+        { id: 'room', side: 'none', label: 'Leave him where he is', stake: 'Neither man gets his way', result: `${kid.name} stays around ${ord(kid.ours)}, where the scouts average out` },
       ]
     } else if (has('boost') && kid) {
       // The scout who wants him, and whoever of ours saw something else. His old calls come back with him.
@@ -77,7 +77,7 @@ export function warRoomAsks(items: readonly PreDraftItem[], kids: ReadonlyMap<st
       const up = it.options.find((o) => o.id === 'boost')!
       options = [
         { id: 'boost', side: 'for', label: up.label, stake: `Somebody you have ahead of him may go to another club`, result: up.detail },
-        { id: 'hold', side: 'against', label: 'Leave him where he is', stake: speaker ? `${speaker.name} said it in front of the room, and he'll remember` : '', result: `${kid.name} stays ${ord(kid.ours)} on our list` },
+        { id: 'hold', side: 'against', label: 'Leave him where he is', stake: speaker ? `${speaker.name} said it in front of the room, and he'll remember` : '', result: `${kid.name} stays around ${ord(kid.ours)} on our list` },
       ]
     } else if (has('dnd') && kid) {
       written(it.speakerId, 'for', joined(it.intro))
@@ -87,7 +87,7 @@ export function warRoomAsks(items: readonly PreDraftItem[], kids: ReadonlyMap<st
       why = `Our board has him ${ord(kid.ours)}, the public lists ${ord(kid.book)}.`
       options = [
         { id: 'dnd', side: 'for', label: 'Take him off our board', stake: `If ${L} turns out fine, he does it for somebody else`, result: `${kid.name} won't be picked or recommended on draft day` },
-        { id: 'keep', side: 'against', label: 'Keep him on the board', stake: 'You could spend a pick on the problem', result: `${kid.name} stays ${ord(kid.ours)} on our list` },
+        { id: 'keep', side: 'against', label: 'Keep him on the board', stake: 'You could spend a pick on the problem', result: `${kid.name} stays around ${ord(kid.ours)} on our list` },
       ]
     } else if (it.options.some((o) => o.id.startsWith('slp:')) && kid) {
       written(it.speakerId, 'for', joined(it.intro))

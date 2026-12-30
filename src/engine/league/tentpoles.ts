@@ -1250,7 +1250,7 @@ export function runCombine(args: RunCombineArgs): RunCombineResult {
       newsSeeds.push({
         category: 'draft',
         headline: `Combine riser: ${pr.name} impresses scouts with elite testing`,
-        body: `${pr.name} (ranked #${pr.rank}) posted a sprint of ${row.sprint}/10 and agility of ${row.agility}/10, drawing interest from multiple teams ahead of the draft.`,
+        body: `No. ${pr.rank} prospect ${pr.name} tested well above his draft ranking.`,
         playerId: pid
       })
     }
@@ -1350,7 +1350,7 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
     newsSeeds.push({
       category: 'award',
       headline: `${ep.player.name} selected for ${year} World Championship`,
-      body: `${ep.player.name} will represent their nation at the World Championship. The selection is recognition of a strong season.`,
+      body: `${ep.player.name} made the World Championship roster.`,
       playerId: ep.player.id as string,
       teamId: userTeamId
     })
@@ -1358,11 +1358,10 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
 
   // News: user player snubs (if any)
   for (const ep of userSnubs) {
-    const ovr = overall(ep.player.composites, ep.player.position)
     newsSeeds.push({
       category: 'league',
       headline: `${ep.player.name} misses World Championship selection — a snub?`,
-      body: `Despite a ${ovr >= 75 ? 'strong' : 'respectable'} season, ${ep.player.name} was not named to their national squad. Coaches cited depth at the position.`,
+      body: `${ep.player.name} missed the cut for the World Championship.`,
       playerId: ep.player.id as string,
       teamId: userTeamId
     })
@@ -1402,8 +1401,8 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
       ? `${teamAName} and ${teamBName} share gold in dramatic final`
       : `${winner} claim gold at the ${year} World Championship`,
     body: medalResult === 'draw'
-      ? `An extraordinary final between ${teamAName} and ${teamBName} ended level after extra time. Both nations share the honor.`
-      : `${winner} defeated ${loser} to be crowned champions. Several players from the league had strong tournament showings.`
+      ? `${teamAName} and ${teamBName} tied in the final. Both nations share the honor.`
+      : `${winner} defeated ${loser} to be crowned champions.`
   })
 
   // Return effects for participants

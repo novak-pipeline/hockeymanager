@@ -61,6 +61,7 @@ import {
   type TeamTactics,
   type MoraleMemoryKind,
   type InjuryEvent,
+  type PenaltyEvent,
   type ClubIdentity,
   playAbsT,
   streamPeriodBases,
@@ -2094,6 +2095,8 @@ const TEEN_NHL_MARGIN = 2
 const FARM_PROMOTE_MARGIN = 3
 /** Match days a call-up note stays open to further moves. */
 const CALLUP_NOTE_WINDOW = 7
+/** Penalties that say something to the other bench; a trip or a delay of game doesn't. */
+const ROUGH_STUFF: ReadonlySet<string> = new Set(['fighting', 'roughing', 'boarding', 'charging', 'cross-checking', 'elbowing', 'slashing', 'high-sticking'])
 /** To the dollar: a league minimum is a rule, not a figure to round. */
 const moneyExact = (n: number): string => `$${n.toLocaleString('en-US')}`
 /** Over the inbox's high-priority bar, under the BREAKING one. */
@@ -5569,7 +5572,7 @@ export class Career {
       hart
         ? `${seasonLabel(this.year)} awards: ${this.resolve(hart.playerId).name} takes MVP honours`
         : `${seasonLabel(this.year)} league awards announced`,
-      `The votes are in. ${bodyParts.join(' · ')}.`,
+      `Here are the winners. ${bodyParts.join(' · ')}.`,
       hart ? { playerId: hart.playerId as string } : {}
     )
     // Dedicated items for the Calder and Norris — the two races that had no
@@ -5586,7 +5589,7 @@ export class Career {
       this.pushNews(
         'award',
         `${p.name} wins the ${trophy}`,
-        `${p.name} is voted the league's ${role} for ${seasonLabel(this.year)} (${w.value}).`,
+        `${p.name} is the league's ${role} for ${seasonLabel(this.year)} (${w.value}).`,
         { playerId: w.playerId as string }
       )
     }
@@ -11931,6 +11934,10 @@ export class Career {
   }
 
   /** The user's next game after `day`, if any (regular season). */
+  private userGamesLeft(): number {
+    return this.data.league.schedule.filter((g) => !g.result && (g.homeTeamId === this.userTeamId || g.awayTeamId === this.userTeamId)).length
+  }
+
   private nextUserGame(afterDay: number): { day: number; oppId: TeamId; home: boolean } | null {
     for (const g of this.data.league.schedule) {
       if (g.result || g.day <= afterDay) continue
@@ -13947,6 +13954,7 @@ export class Career {
     const got = (g: number, a: number): string =>
       g >= 3 ? 'a hat trick' : g + a >= 2 ? `${['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'][g + a] ?? g + a} points` : g === 1 ? 'a goal' : 'an assist'
     const tonight = log[log.length - 1]
+    const here = new Set(this.data.league.schedule.filter((g) => g.result && (g.homeTeamId === teamId || g.awayTeamId === teamId)).map((g) => g.id as string))
     const span = run > 0 && log.length >= run ? log.slice(-run) : undefined
     const before = run > 0 ? log[log.length - 1 - run] : undefined
     const mine = this.seasonLineOf(pid).pts
@@ -13958,7 +13966,7 @@ export class Career {
       pos: p.position === 'C' ? 'centre' : p.position === 'D' ? 'defenceman' : 'winger',
       team: splitClubName(this.data.teams.get(teamId)?.name ?? '').nickname,
       age: p.age,
-      cap: moneyWords(p.contract.salary),
+      cap: moneyWords(nhlCapHit(p)),
       rich: p.contract.salary >= 5_000_000,
       expiring: p.contract.yearsRemaining <= 1,
       leadsClub: mine > 0 && mates.every((id) => this.seasonLineOf(id).pts < mine),
@@ -13967,6 +13975,7 @@ export class Career {
         run: {
           g: span.reduce((n, e) => n + e.goals, 0), a: span.reduce((n, e) => n + e.assists, 0),
           w: span.filter((e) => e.gf > e.ga).length, l: span.filter((e) => e.gf < e.ga).length,
+          ...(span.some((e) => !here.has(e.gameId)) ? { moved: true } : {}),
         },
       } : {}),
       ...(before && before.goals + before.assists > 0
@@ -14253,7 +14262,7 @@ export class Career {
           const how = seen ? injuryHowLine(injuryFacts(seen, (id) => this.data.players.get(id as PlayerId)?.name ?? ''), Math.round(seen.t)) : undefined
           this.pushInjuryNews(player, injury, true, this.data.teams.get(oppId)?.name ?? 'the opposition', how)
           // Hockey soul: the code — was it a hit, and whose? (seen in the game: only a hit is owed for)
-          if (this.phase === 'regularSeason' && (!seen || seen.cause === 'hit' || seen.cause === 'boards')) this.noteCodeDebt(player, res, seen?.byPlayer)
+          if (this.phase === 'regularSeason' && (!seen || (seen.byPlayer && (seen.cause === 'hit' || seen.cause === 'boards')))) this.noteCodeDebt(player, res, seen?.byPlayer)
         }
       }
     }
@@ -14463,7 +14472,7 @@ export class Career {
       // not read identically eleven times a season.
       const written = writeBeat({
         pool: playoffSafePool(GAME_STORY_POOL, playoff),
-        ctx: { kind: beat.kind, ot: res.decidedBy !== 'regulation', playoff, deficit: beat.deficit, lead: beat.lead },
+        ctx: { kind: beat.kind, ot: res.decidedBy === 'overtime', playoff, deficit: beat.deficit, lead: beat.lead },
         slots: {
           us: theClub(this.userTeam.name),
           opp: theClub(opp.name),
@@ -15655,7 +15664,7 @@ export class Career {
     }
     const moves = note.ups.length + note.downs.length
     const summary = [note.ups.length > 0 ? `${note.ups.length} up` : '', note.downs.length > 0 ? `${note.downs.length} down` : ''].filter(Boolean).join(', ')
-    const shape = moves !== 1 ? 'many' : note.downs.length === 1 ? 'down' : note.firstFor ? 'cover' : 'up'
+    const shape = moves === 0 ? 'stuck' : moves !== 1 ? 'many' : note.downs.length === 1 ? 'down' : note.firstFor ? 'cover' : 'up'
     const headline = this.callupLine(CALLUP_HEAD_POOL, { shape }, {
       up: note.ups[0] ?? '', for: note.firstFor ?? '', down: note.downs[0] ?? '',
       farm: fresh.farm ?? '', summary, agm: this.agmFirstName(),
@@ -26580,7 +26589,7 @@ export class Career {
       this.pushNews(
         'scouting',
         `Dev camp scrimmages: ${played.results.join(' · ') || 'the kids played'}`,
-        `The prospects played ${played.results.length === 1 ? 'a full intra-squad game' : `${played.results.length} intra-squad games`} today, every one of them dressed.` +
+        `The prospects played ${played.results.length === 1 ? 'a full intra-squad game' : `${played.results.length} intra-squad games`} today.` +
         (top ? ` ${top.p.name} was the best of them: he ${top.evidence}.` : '') +
         ` The staff file their reads tomorrow — and the calls on who signs, who turns pro and who goes back are yours.`,
         { teamId: this.userTeamId as string }
@@ -26835,8 +26844,7 @@ export class Career {
     this.pushNews(
       'scouting',
       `Development camp report from ${coachName}`,
-      `Development camp wrapped this week: ${invitees.length} of the organisation's young players on the ice, ` +
-      `this year's draft class included.` +
+      `Development camp wrapped this week, with ${invitees.length} of our young players invited.` +
       `${standout ? ` The staff named ${standout.player.name} the camp standout. He ${standout.reason}.` : ''}` +
       (contractLines.length > 0
         ? `\n\n${campContractsIntro(`${this.year}`, contractLines.length, bestFirst.some((a) => this.isUnattachedPick(a.p)))}\n\n• ${contractLines.join('\n• ')}`
@@ -29902,7 +29910,7 @@ export class Career {
     const key = `${cand.id as string}|${this.year}|${day}`
     const w = writeBeat({
       pool: WAIVER_POOL, ctx: {},
-      slots: { name: cand.name, team: team.name, abbr: team.abbreviation, pos: Career.posWord(cand), age: String(cand.age), hit: moneyWords(cand.contract.salary) },
+      slots: { name: cand.name, team: team.name, abbr: team.abbreviation, pos: Career.posWord(cand), age: String(cand.age), hit: moneyWords(nhlCapHit(cand)) },
       key, ...use,
     })
     if (!w) return
@@ -29912,7 +29920,7 @@ export class Career {
     }
     const years = cand.contract.yearsRemaining
     const room = this.userTeam.finances.salaryCap - this.userCapUsed()
-    const over = cand.contract.salary - room
+    const over = nhlCapHit(cand) - room
     const line = this.seasonLineOf(cand.id)
     const season = cand.position !== 'G' && line.gp >= 5 ? say(WAIVER_LINE_POOL, {}, { pts: plural(line.pts, 'point'), gp: String(line.gp) }) : ''
     const body = [w.body, season,
@@ -38399,16 +38407,16 @@ export class Career {
     const lines = log.map((l) => `• ${l.club} asked about ${l.target}`)
     // Headline names the week's story (who called about whom), so the weekly
     // digest never reads the same twice in a row.
-    const asked = new Map<string, number>()
-    for (const l of log) asked.set(l.target, (asked.get(l.target) ?? 0) + 1)
-    const [topTarget, topN] = [...asked.entries()].sort((a, b) => b[1] - a[1])[0]!
+    const asked = new Map<string, Set<string>>()
+    for (const l of log) asked.set(l.target, (asked.get(l.target) ?? new Set<string>()).add(l.club))
+    const [topTarget, topClubs] = [...asked.entries()].sort((a, b) => b[1].size - a[1].size)[0]!
     const headline = log.length === 1
       ? `Trade desk: ${log[0]!.club} asked about ${topTarget}`
-      : topN > 1
-        ? `Trade desk: ${topN} clubs called about ${topTarget}`
+      : topClubs.size > 1
+        ? `Trade desk: ${topClubs.size} clubs called about ${topTarget}`
         : `Trade desk: ${log.length} calls, from ${log[0]!.club} to ${log[log.length - 1]!.club}`
     this.pushNews('trade', headline,
-      `${agm} fielded the routine calls and passed. None was a clear win on our numbers, and none came near fair value for a player you've made a promise to:\n\n${lines.join('\n')}\n\n` +
+      `${agm} fielded the routine calls and passed. None was a clear win on our numbers. Here's who called:\n\n${lines.join('\n')}\n\n` +
       `A clear win, a serious bid for your core, and every call in deadline week still come straight to you.`,
       { teamId: this.userTeamId as string })
   }
@@ -38456,8 +38464,8 @@ export class Career {
     this.pushNews(
       'trade',
       headline,
-      `${agm} worked the phones so you didn't have to. He turned down ${clubs.join(', ')}; ` +
-      `nothing on the table was worth what it asked for. The desk is clear.`,
+      `${agm} worked the phones so you didn't have to. He turned down ${clubs.join(', ')}: ` +
+      `nothing on the table was worth what it asked for.`,
       { teamId: this.userTeamId as string }
     )
     return {
@@ -43611,6 +43619,8 @@ export class Career {
     const oppId = (res.homeTeamId === this.userTeamId ? res.awayTeamId : res.homeTeamId) as string
     const opp = this.data.teams.get(oppId as TeamId)
     if (!opp) return
+    // The words promise a rematch: there has to be one.
+    if (!this.data.league.schedule.some((g) => !g.result && g.day > this.currentDay && [g.homeTeamId, g.awayTeamId].includes(this.userTeamId) && [g.homeTeamId as string, g.awayTeamId as string].includes(oppId))) return
     const oppRoster = new Set(opp.roster.map((id) => id as string))
     const cands: HitterCandidate[] = []
     for (const [pid, st] of res.playerStats) {
@@ -43661,6 +43671,8 @@ export class Career {
     if (!next || next.day !== day + 1) return
     const debt = this.codeDebts.find((d) => d.year === this.year && !d.raised && d.oppId === (next.oppId as string))
     if (!debt) return
+    const his = this.data.players.get(asPlayerId(debt.hitterId))
+    if (!his || his.injuryStatus !== null || this.teamOf(his.id) !== next.oppId) return
     debt.raised = true
     const roster = this.userTeam.roster
       .map((id) => this.data.players.get(id))
@@ -43678,7 +43690,7 @@ export class Career {
         victim: this.data.players.get(asPlayerId(debt.victimId))?.name ?? 'our guy',
         opp: opp ? clubNickname(opp) : 'opposition',
       },
-      headline: `The ${opp?.name ?? 'rematch'} are in tomorrow: the room wants a word`,
+      headline: `We play the ${opp?.name ?? 'other club'} tomorrow: the room wants a word`,
       allowBusy: true,
     })
     if (id) debt.interactionId = id
@@ -43703,8 +43715,11 @@ export class Career {
     if (this.codeSettled.length > 12) this.codeSettled = this.codeSettled.slice(-12)
     const heated = this.codeHeat?.oppId === oppId
     if (heated) this.codeHeat = null
-    const fought = res.stream.some((e) => isEvent(e, 'penalty') && e.infraction === 'fighting')
-    const pim = [...res.playerStats].filter(([pid]) => this.userTeam.roster.includes(pid)).reduce((n, [, s]) => n + s.penaltyMinutes, 0)
+    // He has to have played, the fight has to be his, and only rough stuff counts as a message.
+    if ((res.playerStats.get(asPlayerId(debt.hitterId))?.toi ?? 0) <= 0) return
+    const calls = res.stream.filter((e): e is PenaltyEvent => isEvent(e, 'penalty'))
+    const fought = calls.some((e) => e.infraction === 'fighting' && (e.player as string) === debt.hitterId)
+    const pim = calls.filter((e) => ROUGH_STUFF.has(e.infraction) && this.userTeam.roster.includes(e.player)).reduce((n, e) => n + e.minutes, 0)
     const hitter = this.data.players.get(asPlayerId(debt.hitterId))?.name ?? 'their man'
     if (!heated && !fought) return
     // A heated rematch with no fight and no penalties is a quiet night, not a
@@ -46629,7 +46644,7 @@ export class Career {
     // Two weeks of games tell nobody anything.
     if ((st?.gamesPlayed ?? 0) < 10) return out
     const gmBoard = this.lineManagementMode === 'fillGaps'
-    const common = { team: { w: recent.split('').filter((c) => c === 'W').length, gp: st?.gamesPlayed ?? 0 }, race: { inSpot: race.inSpot, gap: race.gap, gp: race.gp }, ...(gmBoard ? { gmBoard } : {}) }
+    const common = { team: { w: recent.split('').filter((c) => c === 'W').length, gp: st?.gamesPlayed ?? 0 }, race: { inSpot: race.inSpot, gap: race.gap, gp: race.gp }, ...(this.userGamesLeft() < CALL_GAMES ? { late: true } : {}), ...(gmBoard ? { gmBoard } : {}) }
     const ok = (id: PlayerId | undefined): Player | null => {
       const p = id ? this.data.players.get(id) : undefined
       return p && team.roster.includes(p.id) && canDress(p) && !p.injuryStatus && !p.resting && !(p.rustGames ?? 0) && !this.practiceState.scratched.includes(p.id as string) ? p : null
@@ -46957,7 +46972,7 @@ export class Career {
   /** Pull the lever an answer names. Says plainly when it could not be done. */
   private applyAskAction(action: StaffAction, ask: StaffAsk, side: 'for' | 'against'): { ok: boolean; text: string } {
     const nameOf = (id: string): string => this.data.players.get(asPlayerId(id))?.name ?? 'He'
-    const until = this.lineManagementMode === 'fillGaps' ? '' : ' for the next ten games'
+    const until = this.lineManagementMode === 'fillGaps' ? '' : this.phase === 'regularSeason' && this.userGamesLeft() < CALL_GAMES ? ' for the rest of the season' : ' for the next ten games'
     switch (action.type) {
       case 'hold': {
         const done = this.holdStaffCall(action)
@@ -46974,8 +46989,8 @@ export class Career {
         }
         const r = this.callUp(action.playerId)
         if (!r.ok) return { ok: false, text: `${nameOf(action.playerId)} could not be recalled: ${r.reason}${note}` }
-        this.holdStaffCall({ type: 'hold', slot: 'line', playerId: action.playerId, overId: action.overId, tier: action.tier })
-        return { ok: true, text: `${nameOf(action.playerId)} is up and in the lineup.${note}` }
+        const held = this.holdStaffCall({ type: 'hold', slot: 'line', playerId: action.playerId, overId: action.overId, tier: action.tier })
+        return { ok: true, text: `${nameOf(action.playerId)} is up${held ? ' and in the lineup' : ''}.${note}` }
       }
       case 'sendDown': {
         const r = this.sendDown(action.playerId)
@@ -57044,7 +57059,7 @@ ${owner}`, {
       this.pushNews(
         'playoffs',
         `${team.name} clinch a playoff spot`,
-        `It's official: the ${team.name} have mathematically secured a place in the playoffs.${this.clubLogFact('clinch')} The regular-season job is done; now the real tournament begins.`,
+        `It's official: the ${team.name} have mathematically secured a place in the playoffs.${this.clubLogFact('clinch')}`,
         { teamId: this.userTeamId as string, salience: 90 }
       )
       // The room celebrates on the feed (FEED-V2-1): the best player and, if
@@ -58635,7 +58650,7 @@ ${owner}`, {
     const headCount = top.length > 0 ? fresh.length : unseenCards.length
     const digestHead = writeBeat({
       pool: SCOUT_DIGEST_POOL,
-      ctx: { count: Math.min(3, headCount), star: (top[0]?.grade ?? unseenCards[0]?.grade) === 'A+' },
+      ctx: { count: Math.min(3, headCount), fresh: top.length > 0, star: (top[0]?.grade ?? unseenCards[0]?.grade) === 'A+' },
       slots: {
         a: headNames[0] ?? '',
         b: headNames[1] ?? '',
