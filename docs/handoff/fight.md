@@ -38,6 +38,14 @@ how they heal. `render3d/faceMarks.ts` paints them in the head's own material, a
 - Pictures: `scripts/dev/render3d-harness/face-marks.mjs`. A fight with a cut: seed 15, the first one.
 - **Trap:** `new THREE.Vector4()` has w = 1. Left so, every empty place counted as swollen and dried, and the whole face went out of shape as soon as he had one mark.
 
+## The fight can be seen (2026-12-30)
+
+- The officials wait beyond the two men as the lens sees them (`fightChoreo.ts` `linesmenSpots`, `beyondThem`; `rink3dRenderer.ts` `toFightLens`). They stood on a side fixed at the drop,
+  and when the pair came round one had his back in a third of the picture. The lens also leaves a stand from which somebody hides one of the two (`cuts.ts` `lensBlocked`).
+- The lens stands on the side the worst mark is on (`fightSide`), and moves in once they have hold of each other (`FIGHT_PUSH`): a head is about 180 pixels high at 1080p, 93 before.
+- After it, if there is a cut or a bad mark: the man close as he is led off (often short, or not at all when the box is near), and again in the box once nobody stands at the glass.
+- Measure: `fight-view.mjs` (share of the close picture's frames with somebody in front of either man).
+
 **Falls short**
 - The game's camera waits at the next faceoff circle while the two are led off (seed 42, about 32.6 s after the drop on): nobody sees it.
 - An ordinary penalty: the camera is at the next dot too, and he is seen for the first 2 to 3 s only.

@@ -68,7 +68,9 @@ describe('fight close-up (owner reel 2026-11: the lens behind Domi hid Zadorov)'
     const a = { x: -4, z: 0 }
     const b = { x: 4, z: 0 }
     expect(fightHidden(a, b, [])).toBe(false)
-    expect(fightHidden(a, b, [{ x: 4, z: -6 }])).toBe(true)
+    // (one man in front: the lens itself goes to a stand past him since 2026-12-30; a row of men leaves it none)
+    expect(fightHidden(a, b, [{ x: 4, z: -6 }])).toBe(false)
+    expect(fightHidden(a, b, Array.from({ length: 24 }, (_, i) => ({ x: 4 + 8 * Math.cos(i * Math.PI / 12), z: 8 * Math.sin(i * Math.PI / 12) })))).toBe(true)
     expect(fightHidden(a, b, [{ x: 4, z: 6 }])).toBe(false) // behind him
     expect(fightHidden(a, b, [{ x: 12, z: -6 }])).toBe(false) // beside them
   })
