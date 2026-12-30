@@ -683,3 +683,36 @@ One hour of six games (622 610 602 621 603 607), drawn, without and with it:
 
 **Still open.** It breaks the long spells up, the total hardly moves. Left: men who face the puck and do nothing, a puck at the defender's own
 feet, and drawn board battles, which the count calls idle.
+
+## A carrier with open ice digs, 30 December
+
+Max: "players with the puck will glide too much instead of doing a fast break they skate upright the whole time". Drawing side only.
+
+**Cause.** The legs ride for about 1.6 s after two pushes unless the engine speeds a man up nearly flat out, and it rarely does that to a carrier.
+**Rule** (`carrierRush.ts`, `CORE.rush`, `rushEasy`, `rushWide`; off with `?rush=0`): fast, with ice in front of him, he does not ride between
+his pushes, sits lower and leans further over. He rides again near a man, before a pass, shot or move, before a hard turn, and when the engine slows him.
+
+Carrier with nobody within 20 ft in front, over 60 % of his top speed, 300 s each of 610 602 621 607 (68 s of such carrying; 35 s of it in 621 and
+607, which nothing was tuned on). The "without" of 610 and 602 is from an earlier run of the same seconds:
+
+| | without | with | men without the puck |
+|---|---|---|---|
+| glides | 39 % | 13 % | 27 % |
+| pushes | 43 % | 77 % | 60 % |
+| pushes a second | 0.7 | 1.4 | 1.1 |
+| size of a push | 0.75 | 0.83 | 0.89 |
+| trunk lean | 38.1° | 41.8° | 36.3° |
+| glides, 621 and 607 alone | 32 % | 11 % | 27 % |
+| trunk lean, 621 and 607 alone | 39.6° | 43.4° | 37.6° |
+
+Clip-through, without and with: 503 0.69 0.69, 58 0.59 0.62 (one poke, 5 frames), 621 0.99 0.97, 607 1.08 1.08. Lurch the same at 58:1386, 610:1500,
+602:780, 610:690, but each of these holds only 0.2 to 0.4 man-minutes with the puck.
+
+**By eye** (frames): clear close up at 602 796.4 and 610 1573.2, the second also at the broadcast camera. 602 811.2 looks the same.
+
+**Tried and out.** One hand off the stick: the free arm stood straight out in front of him. Legs driven further back, and letting go before a hard
+turn, as cures for the heavy man's stick through his thigh: neither cured it (the turn rule stayed). What did: `rushWide`, men of the wide, heavy stride
+dig at 40 %.
+
+**Still open.** Both hands stay on the stick in a full sprint with the puck. Heavy men still ride a good deal. The NHL film has about 47° of lean at
+full speed.
