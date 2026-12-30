@@ -182,6 +182,9 @@ export interface League {
      *  mid-season they come out different, and every trade value moves). */
     talentYear?: number
     talentNow?: number
+    /** This season's price level against the money there is (economy.ts marketLevel), measured once a year. */
+    levelYear?: number
+    levelNow?: number
     payYear?: number
     payToleranceNow?: number
     /**

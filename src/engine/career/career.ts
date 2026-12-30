@@ -465,7 +465,7 @@ import { draftRounds, setDraftRounds } from '@engine/league/draftFormat'
 import { TIER_MOVES, TIER_TWO_AWARDS, raisedBar, seatsAfter, secondDivision, setTiers, softerBar, spokenRank, tierMoves, tierOf, TIER_NAMES, TIER_SIZE, TIER_TWO_MONEY } from '@engine/league/tiers'
 import { capScale, clausesAllowed, pointsPerGame, pointsShare, pointsSystem, setCustomRules } from '@engine/league/customRules'
 import { customOvertime, type OvertimeFormat } from '@engine/shared/rules'
-import { indexed, maxContract, cupFade, cupLift, MAX_CUP_LIFT, setAskModifier, setCupLift, setCeiling, setContractRules, setGoalieMarket, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
+import { indexed, maxContract, cupFade, cupLift, MAX_CUP_LIFT, setAskModifier, setCupLift, setCeiling, setContractRules, setGoalieMarket, setMarketLevel, levelFor, setPayTolerance, setTalentShift, setWageIndex, wageIndex } from '@engine/league/economy'
 import {
   buildBoardMeeting,
   buildSeasonReviewScene,
@@ -39655,12 +39655,18 @@ export class Career {
       // the same scale) near +9 — otherwise every re-signing there comes in at
       // half the money and payrolls sag toward half the ceiling.
       league.economy.baseTalent = this.talentNow
+      setMarketLevel(1)
       setAskModifier(null)
       setCupLift(null)
       league.economy.priceShift = this.calibratePriceShift()
     }
     if (!(league.economy.baseTalent && league.economy.baseTalent > 0)) league.economy.baseTalent = this.talentNow
     setTalentShift(league.economy.priceShift + league.economy.baseTalent - this.talentNow)
+    if (league.economy.levelYear !== this.year || league.economy.levelNow === undefined) {
+      league.economy.levelNow = this.priceLevelNow(cap)
+      league.economy.levelYear = this.year
+    }
+    setMarketLevel(league.economy.levelNow)
     setAskModifier((p) => this.askPerformanceFactor(p))
     setCupLift((p) => this.cupLiftOf(p))
     setRightsShare((p) => this.tradeRightsShare(p))
@@ -39700,6 +39706,27 @@ export class Career {
       .map((x) => x.ratio)
       .sort((a, b) => a - b)
     return ratios[Math.floor(ratios.length * 0.75)] ?? 0
+  }
+
+  /** How far prices have to come down for the clubs to be able to carry the best man for every seat (economy.ts marketLevel).
+   *  Counts everybody who could play here, the men who went abroad for want of a club too. */
+  private priceLevelNow(cap: number): number {
+    const clubs = this.data.league.teams.length
+    const seats = { F: 14 * clubs, D: 7 * clubs, G: 2 * clubs }
+    setMarketLevel(1)
+    setAskModifier(null)
+    const men = [...this.data.players.values()]
+      .filter((p) => p.retiredYear === undefined && p.age >= 20 && ratedOverall(p) >= 55)
+      .map((p) => ({ p, o: ratedOverall(p) }))
+      .sort((a, b) => b.o - a.o || ((a.p.id as string) < (b.p.id as string) ? -1 : 1))
+    let asks = 0
+    for (const { p } of men) {
+      const g = this.posGroup(p.position) as 'F' | 'D' | 'G'
+      if (seats[g]-- > 0) asks += askTerms(p, this.year).salary
+    }
+    let paid = 0
+    for (const id of this.data.league.teams) paid += capUsedFor(this.data.teams.get(id)!, this.data.players)
+    return cap > 0 ? levelFor(asks / (cap * clubs), paid / (cap * clubs)) : 1
   }
 
   /** The talent shift at which Σ ask ≈ Σ salary over today's NHL rosters

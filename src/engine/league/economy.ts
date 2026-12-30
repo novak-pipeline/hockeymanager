@@ -62,6 +62,35 @@ export function setPayTolerance(ratio: number): void {
   currentPayTolerance = Number.isFinite(ratio) ? Math.max(1.15, Math.min(3, ratio)) : 1.15
 }
 
+/**
+ * THE PRICE LEVEL. What the best men for every seat in the league ask, together, against what the clubs may spend. The clubs can carry
+ * asks of about 1.24 times the ceiling, because a third of the men are on young men's deals: that is where the league opens, and its first
+ * summers clear. Nothing held it there. By the sixth season the asks came to 1.38 times, every club sat at 98 to 99 % of the ceiling, and
+ * 19 to 28 good men a summer found no club (lateMarket.harness.test.ts, 2026-12-30). Above that point everybody's price comes down
+ * together; below it nothing happens.
+ */
+const LEVEL_TARGET = 1.24
+/** The league opens with about 10 % of the ceiling unspent. When the clubs have less than this left, there is less to pay a free agent
+ *  with, and the target comes down by so much for each share of the ceiling they are short of it. */
+const LEVEL_ROOM = 0.08
+const LEVEL_SQUEEZE = 3
+const LEVEL_LEAST = 0.6
+/** @param asks what the best men for every seat ask, as a share of all the clubs' ceilings; @param paid what the clubs carry, the same way. */
+export function levelFor(asks: number, paid: number): number {
+  if (!(asks > 0)) return 1
+  const target = LEVEL_TARGET - LEVEL_SQUEEZE * Math.max(0, Math.min(1, paid) - (1 - LEVEL_ROOM))
+  return Math.round(Math.max(LEVEL_LEAST, Math.min(1, target / asks)) * 1000) / 1000
+}
+let currentLevel = 1
+
+export function marketLevel(): number {
+  return currentLevel
+}
+
+export function setMarketLevel(level: number): void {
+  currentLevel = Number.isFinite(level) ? Math.max(LEVEL_LEAST, Math.min(1, level)) : 1
+}
+
 /** Today's ceiling as a multiple of the ceiling the league opened with. */
 export function wageIndex(): number {
   return currentIndex

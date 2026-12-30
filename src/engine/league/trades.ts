@@ -33,7 +33,7 @@
 import type { DraftPick, Handedness, Player, PlayerId, Position, Team, TeamId } from '@domain'
 import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import type { Rng } from '@engine/shared/rng'
-import { cupLiftFor, payTolerance, talentShift, wageIndex } from './economy'
+import { cupLiftFor, payTolerance, talentShift, marketLevel, wageIndex } from './economy'
 import { clubNeeds, needFitMultiplier, type ClubNeed } from './clubNeeds'
 import { LEAGUE_RULES } from '@data/leagueRules'
 import { clubGamesInDays } from './seasonLength'
@@ -125,7 +125,7 @@ function ageMultiplier(age: number): number {
  *  ceiling grows. */
 export const fairSalaryFor = (rawOvr: number): number => {
   const ovr = rawOvr + talentShift()
-  return (0.7 + Math.pow(Math.max(0, ovr - 45) / 45, 2.2) * 11) * 1e6 * wageIndex()
+  return (0.7 + Math.pow(Math.max(0, ovr - 45) / 45, 2.2) * 11) * 1e6 * wageIndex() * marketLevel()
 }
 
 /** The most a cheap deal adds to a man's value, as a share of it. */

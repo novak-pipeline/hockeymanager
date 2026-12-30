@@ -33,7 +33,7 @@ import { ratedOverall, ratedPotential } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
 import { capScale, clausesAllowed, waiversOn } from './customRules'
 import {
-  askModifierFor, ceilingNow, goalieMarketFor, indexed, leagueMinSalary, maxContract, maxTermFreeAgent, maxTermOwnClub, talentShift, wageIndex,
+  askModifierFor, ceilingNow, goalieMarketFor, indexed, leagueMinSalary, maxContract, maxTermFreeAgent, maxTermOwnClub, marketLevel, talentShift, wageIndex,
 } from './economy'
 import { CLEAR_MARGIN, COIN_FLIP_MARGIN, OPENING_MARKET_DAYS, faStature, rivalRaise, salaryToLead } from './faDecision'
 import { LEAGUE_RULES, SALARY_SCALE_BASE_CAP } from '@data/leagueRules'
@@ -342,7 +342,7 @@ function goalieAsk(player: Player, ovr: number, rng: Rng): number {
   // In base-year dollars against the ceiling the league opened with, then the
   // wage index and the season he just had, like every other ask.
   const baseCap = ceilingNow() > 0 ? ceilingNow() / wageIndex() : SALARY_SCALE_BASE_CAP
-  const m = share * baseCap * wageIndex() * askModifierFor(player)
+  const m = share * baseCap * wageIndex() * marketLevel() * askModifierFor(player)
   return Math.max(leagueMinSalary(), Math.min(maxContract(), roundTo25k(m)))
 }
 
@@ -367,7 +367,7 @@ export function askTerms(player: Player, year: number): { salary: number; years:
   m *= rng.float(0.96, 1.04)
   // The economy: base-year dollars moved with the cap, and the season he just
   // had (a contract-year breakout, a ring, a slump) — see economy.ts.
-  m *= wageIndex() * askModifierFor(player)
+  m *= wageIndex() * marketLevel() * askModifierFor(player)
 
   const salary = Math.max(leagueMinSalary(), Math.min(maxContract(), roundTo25k(m * 1e6)))
   const years = askYears(player.age, ovr, rng)
