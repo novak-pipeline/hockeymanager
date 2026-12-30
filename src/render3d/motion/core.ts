@@ -55,6 +55,13 @@ export const CORE = {
   dragFt: 1.0,
   /** Going after the man with the puck he works this much harder than the sim's own speed asks (ft/s²): he digs, he does not ride along. */
   chaseFt: 4,
+  /** On a rush with the puck (carrierRush.ts) he works this much harder (ft/s²), carries himself this much of his posture lower, his back goes this much
+   *  further over (rad), and a run of strides ends only when he loses this much (ft/s², slowly followed: a push at the puck is not slowing down). */
+  rush: [4.5, 0.85, 0.1, -2.5],
+  /** ...and holding his speed there he takes longer over each push: by this share, none of it once he gains this much (ft/s²). */
+  rushEasy: [0.35, 5],
+  /** ...and a wide, heavy man has this much of all of it: digging without a rest his legs, out to the sides, ran through his own stick. */
+  rushWide: 0.4,
   dragPerFt: 0.07,
   /** Losing speed faster than this (ft/s²) from faster than this (ft/s) is a stop on the edges; easier than the second it ends. */
   stopFt: [17, 7],
@@ -328,6 +335,8 @@ export interface CoreInput {
   gear?: number
   /** 0..1: he is after the man with the puck and does not have him yet. */
   chase?: number
+  /** 0..1: the puck is his and there is ice in front of him (carrierRush.ts). */
+  rush?: number
   look: number
   /** No new push begins (an action has set his feet). */
   set: boolean
@@ -345,6 +354,7 @@ export interface CoreInput {
 }
 
 const BODY = ['hips', 'spine', 'chest', 'neck', 'head', 'thigh_L', 'shin_L', 'foot_L', 'thigh_R', 'shin_R', 'foot_R'] as const satisfies readonly BoneName[]
+const rushOf = (s: Man, i: CoreInput): number => clamp(i.rush ?? 0, 0, 1) * (s.style.gait === 'heavy' ? CORE.rushWide : 1)
 const V = (): THREE.Vector3 => new THREE.Vector3()
 const Q = (): THREE.Quaternion => new THREE.Quaternion()
 const _e = new THREE.Euler()
@@ -464,7 +474,7 @@ export class SkatingCore {
     const stopHalf = SHAPES.stop.half + S.stop.half + picked.half
     // (at speed nobody glides bolt upright, however far off the play)
     const tall = Math.max(0, s.gear[0]) * (1 - clamp(stop, 0, 1)) * mix(0.6, 1.25, ownNumber(s.id, 34)), pressed = Math.max(0, -s.gear[0])
-    const p0 = spring(s.posture, i.posture * (1 - 0.55 * sm((v - 11) / 10)), s.stopping ? 0.09 : CORE.seatS)
+    const p0 = spring(s.posture, i.posture * (1 - CORE.rush[1] * rushOf(s, i)) * (1 - 0.55 * sm((v - 11) / 10)), s.stopping ? 0.09 : CORE.seatS)
     const p = Math.min(1, p0 + CORE.gear[0] * tall)
     const work = go * s.down[0] * (1 - stop)
     // (his own seat, less of it in a crossover: the crossing leg needs the room; in the first steps he has yet to get down to it)
@@ -501,7 +511,7 @@ export class SkatingCore {
     const idle = (1 - go) * (Math.sin(s.t * 0.8) * 0.6 + Math.sin(s.t * 0.31 + 1.3) * 0.4)
     const pushing = Math.max(0, ...SIDES.map((h) => { const u = s.legs[h].u; return u >= 0 && u < CORE.beat[1] ? s.legs[h].amp * Math.sin((Math.PI * u) / CORE.beat[1]) ** 2 : 0 }))
     const beat = spring(s.beat, CORE.beat[0] * settled * (1 - back) * pushing, 0.03, EASE.rad)
-    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), mine), bends) + shape('lean') + S.lean * calm * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * s.fast[0] * go + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
+    const lean = beat + spring(s.lean, clamp(mix(postureLean(p), mix(mix(0.62, 0.8, seat), mix(gait.lean[0], gait.lean[1], seat), mine), bends) + shape('lean') + S.lean * calm * (0.4 + 0.6 * go) * (1 - 0.8 * work * own) + 0.1 * seat * go * (1 - own) + CORE.fast[0] * s.fast[0] * go + CORE.rush[2] * rushOf(s, i) * go * (1 - stop) + i.ask.lean, 0.02, 0.98), 0.1, EASE.rad)
     // his weight over his skates: the further his back goes forward, the further his hips go behind
     const H = 3
     const hx = wx + spring(s.hx, leanX * H * (1 - CORE.feetShare) + sway * legsGive + 0.13 * idle + i.ask.side, 0.065, EASE.ft)
@@ -956,7 +966,9 @@ export class SkatingCore {
     spring(s.fast, s.back || s.stopping ? 0 : sm((s.v[0] - CORE.fast[1]) / (CORE.fast[2] - CORE.fast[1])), CORE.fast[3])
     // (alone he goes down for it when he gains speed, not for a single push)
     const gaining = sm((s.gain[0] - CORE.gearFt[0]) / (CORE.gearFt[1] - CORE.gearFt[0]))
-    const gear = clamp(i.gear ?? 0, -1, 1)
+    const rush = rushOf(s, i)
+    // (nor does he stand up over it with ice to skate into)
+    const gear = mix(clamp(i.gear ?? 0, -1, 1), Math.min(0, i.gear ?? 0), rush)
     // (nor does he change it in the middle of a pass: the clip has his back then)
     spring(s.gear, i.trunk > 0.2 ? s.gear[0] : gear > 0 ? gear * (1 - Math.max(gaining, sm((s.seat[0] - CORE.gearEasy[0]) / (CORE.gearEasy[1] - CORE.gearEasy[0])))) : gear, gear > s.gear[0] ? CORE.gear[4] : CORE.gear[3])
     s.lost = along < -CORE.stopFt[1] ? s.lost - along * dt : 0
@@ -964,8 +976,8 @@ export class SkatingCore {
     else if (along > -CORE.stopFt[1] || v < 1.6) { s.stopping = false; s.again = CORE.againS }
     s.again = Math.max(0, s.again - dt)
     spring(s.stop, s.stopping ? 1 : 0, s.stopping ? GAITS[s.style.gait].stop.secs : 0.08, EASE.turn)
-    const chase = CORE.chaseFt * clamp(i.chase ?? 0, 0, 1) * sm((v - 4) / 4)
-    const work = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 ? CORE.dragFt + CORE.dragPerFt * v + chase : along)) / CORE.fullFt - s.style.lazy, 0, 1)
+    const chase = CORE.chaseFt * clamp(i.chase ?? 0, 0, 1) * sm((v - 4) / 4) + CORE.rush[0] * rush
+    const work = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 || rush > 0.5 ? CORE.dragFt + CORE.dragPerFt * v + chase : along)) / CORE.fullFt - s.style.lazy, 0, 1)
     spring(s.need, s.stopping || i.set ? 0 : work, work > s.need[0] ? 0.05 : 0.18)
     // (his back and his hips do not follow every push and every rest between: a stop holds what he had)
     const drops = s.again > 0 && work > s.hips[0][0] ? CORE.againSeat : CORE.seatS
@@ -1008,9 +1020,9 @@ export class SkatingCore {
     const hard = (Math.max(s.gain[0], s.again > 0 ? along : -Infinity, Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v + chase) / CORE.fullFt - s.style.lazy
     const owed = s.run === 1 && v > 5 && s.gain[0] > CORE.runOut
     // (and nobody strides while he is losing speed: he rides it off)
-    if ((hard < CORE.coastAt || along < CORE.loses) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }
+    if ((hard < CORE.coastAt || (rush > 0.5 ? s.gain[0] < CORE.rush[3] : along < CORE.loses)) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }
     const easy = 1 - sm((hard - CORE.runTo[0]) / (CORE.runTo[1] - CORE.runTo[0]))
-    const rests = Math.abs(cross) < 0.8 && s.run >= s.runFor && easy > 0.05
+    const rests = Math.abs(cross) < 0.8 && s.run >= s.runFor && easy > 0.05 && rush < 0.5
     const wait = (mix(1.35, 0, sm(e * 1.9)) / s.style.quick) * (s.run > 0 && s.run < s.runFor ? 0.3 : 1) + (rests ? (s.rideFor + old.secs * (1 - TOE_OFF)) * easy : 0)
     if ((e > 0.12 || owed) && (old.u < 0 ? s.since > old.secs * TOE_OFF + wait : old.u >= TOE_OFF && wait < 0.05)) {
       const l = s.legs[next], k = sideOf(next)
@@ -1033,7 +1045,7 @@ export class SkatingCore {
       l.amp *= l.kind === 'start' ? mix(0.3, 1, clamp(v / 10, 0, 1)) : mix(0.4, 1, sm(v / 11))
       // (easy and slow together still leave him a push to be seen)
       l.amp = Math.max(l.amp, CORE.easyPush)
-      l.secs = ((P.secs * mix(1.16, 0.9, e)) / s.style.quick) * (1 + 0.08 * r(4))
+      l.secs = ((P.secs * mix(1.16, 0.9, e)) / s.style.quick) * (1 + 0.08 * r(4)) * (1 + CORE.rushEasy[0] * rush * (1 - sm(s.gain[0] / CORE.rushEasy[1])))
       l.angle = P.angle + s.style.angle * (s.back ? 0 : 1) + (l.kind === 'start' ? -0.35 * sm((v - 3) / 6) : 0) + 0.08 * r(5)
       // (a leg still on its way back hurries: one skate is always down before the other leaves)
       if (old.u > TOE_OFF) old.secs = Math.min(old.secs, l.secs)
