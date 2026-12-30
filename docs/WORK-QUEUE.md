@@ -43,6 +43,7 @@ things on the previous to do lists". So: earlier asks first, world expansion in 
 this list only when it is merged AND looked at in the app, or Max cuts it.
 
 **Now**
+**MERGED 2026-12-30 06:00, HEAD 20ca345d, not installed: silhouettes, gliding (3ed7c497), goalie posture + his own shot (cd062f2d), pulled goalie skates off (33769377), fights (20ca345d). Needs a full run on the mini, then install. Waiting: gap (a40b5bad, 38676d3e + deke test).**
 **USAGE 2026-12-30 05:30: week at 91 %, resets 2027-01-02 16:00Z. Until then: no new Claude agents; finish ambitions first, then gliding, gap, goalie, fights. Astra has its own budget.**
 0a. [x] (bc98960e + 1b3cc5f4, full test set running, not installed; 6.4 % of starts; a caption names the man who came in) (Max 2026-12-30: "Yes coaches should pull a goalie if they're shelled") The hook: same rule in the quick sim and both watched engines, the backup finishes, win and loss go to the right man (NHL rule), box score and texts name both, the change is seen in 3D.
 0b. [x] (36a34121, not installed yet) "This line is off": right click a line of text in the test version; list in userData/text-flags.json. READ IT every heartbeat.
@@ -658,7 +659,7 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [x] Card packs, Max 2026-12-30: no bronze to diamond ladder, no large name behind the card.
 - [x] Goalie "Third time this month you've pulled me" after one start, Max 2026-12-30: only a struggling starter comes now, and he asks if the net is his.
 - [x] "Breakout summer: He played all season" on a rookie, Max 2026-12-30: says how many games, last season, in which league.
-- [ ] Max 2026-12-29: "i want blood / brusies in fights and they shouldnt last so long" (aabfd989: shorter bouts, marks from the punches that land, switch "Blood in fights"). "and the bruises should persist after this game but go away after a bit": kept in the save, fading over 1-2 weeks of game days. Steam: the content survey must then say blood in fights.
+- [x] (20ca345d, clip sent 2026-12-30, not installed. Left: arm's length at times, a helmet knocked off stays on, wider suites on the mini) Max 2026-12-29: "i want blood / brusies in fights and they shouldnt last so long" (aabfd989: shorter bouts, marks from the punches that land, switch "Blood in fights"). "and the bruises should persist after this game but go away after a bit": kept in the save, fading over 1-2 weeks of game days. Steam: the content survey must then say blood in fights.
 - [ ] Real prospects without a photo show initials (1,856 of 4,475 active real men; no invented face for a real man): silhouette in the club jersey, offered to Max 29 Dec, waits for the answer.
 - [ ] The puck carrier in normal play: shaft or forearm goes through his own body in 29 % of the pictures in the last 2.5 s before a shot (default skater, clip-through.mjs at 0.12 ft; shaft through torso 22.5 %). The shootout handle has 7 %: K:/codex-lab/report-shootout3d.md, and swingRig.ts/dekeMove.ts on astra-shootout. Measure on the owner model first.
 - [ ] Max 2026-12-29: shootouts played out in the watched game ("yes"), after the dekes: docs/handoff/shootout.md. He may pick his shooters; the coach's order is the default. Engine half and a first 3D version on branch astra-shootout (not merged); round 2 with Astra: K:/codex-lab/task-shootout3d-2.md.
