@@ -68,7 +68,8 @@ it.runIf(process.env.WA_RUN === '1')('life stories', () => {
       lines.push(`  ${c.year} ${when}: ${club}, age ${p.age}, ${ratedOverall(p)}, plays ${f.rung} thinks ${f.self}, ${p.contract.yearsRemaining}y left at ${(p.contract.salary / 1e6).toFixed(1)}M, ${f.free ? 'free to go' : 'restricted'}, morale ${Math.round(p.morale)}`)
       lines.push(`      wants ${w}`)
       lines.push(`      club ${word(b.path)}, place ${word(b.place)}, their word ${word(b.word)}, people ${word(b.people)}, worth ${word(b.worth)}${ev ? ` | carries ${ev}` : ''}`)
-      if (p.contract.yearsRemaining <= 1 || mind.option === 'out') lines.push(`      says: ${st}${mind.wait ? ` | ${waitLine(f, d, mind.wait.why)} (${waitUntil(mind.wait)})` : ` | ${reasonLine(f, d, mind)}`} | would: ${mind.option}, else ${mind.runnerUp} | ${mind.voice} | gap ${mind.gap.toFixed(2)}${mind.levers.length ? ` | levers: ${mind.levers.map((l) => leverLine(f, d, l)).join(' / ')}` : ''}`)
+      if ([...(c.pendingExtensions ?? []), ...(c.aiPendingExtensions ?? [])].some((e: any) => e.playerId === id)) lines.push('      his next deal is signed')
+      else if (p.contract.yearsRemaining <= 1 || mind.option === 'out') lines.push(`      says: ${st}${mind.wait ? ` | ${waitLine(f, d, mind.wait.why)} (${waitUntil(mind.wait)})` : ` | ${reasonLine(f, d, mind)}`} | would: ${mind.option}, else ${mind.runnerUp} | ${mind.voice} | gap ${mind.gap.toFixed(2)}${mind.levers.length ? ` | levers: ${mind.levers.map((l) => leverLine(f, d, l)).join(' / ')}` : ''}`)
       last.set(id, { stance: mind.stance, club: club.replace(' (farm)', ''), year: c.year })
     }
   }

@@ -52,8 +52,10 @@ function measure(seed: number): any {
   const lookAll = (): void => {
     for (const t of clubs(c)) for (const id of t.roster) {
       const p = c.data.players.get(id)
-      if (!p || p.contract.yearsRemaining > 1 || ratedOverall(p) < 74) continue
+      if (!p || p.contract.yearsRemaining > 1 || ratedOverall(p) < 70) continue
       const s = c.contractStanceOf(p)?.stance
+      // A quiet man's lean is hidden until January (career.ts mindViewFor).
+      if (s === 'market' && c.phase === 'regularSeason' && c.todayISO() < `${c.year + 1}-01-02` && c.mindOf(id)?.mind.voice === 'quiet') continue
       if (s === 'market' || s === 'gone') { if (!sign.has(id)) sign.set(id, c.todayISO()) } else if (s !== 'wait') sign.delete(id)
     }
   }

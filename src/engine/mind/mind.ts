@@ -466,7 +466,10 @@ export function think(f: MindFacts, memo: MindMemo): Mind {
   // Everybody likes a sure contract a little: that is his reason only when it means more to him than to most.
   const forStay = [...pl].sort((a, b) => b.v - (b.key === 'security' ? STAY.securityPar : 0) - (a.v - (a.key === 'security' ? STAY.securityPar : 0)))[0]!.key
   const forGo = sorted[sorted.length - 1]!.key
-  const wait = stance === 'gone' || stance === 'market' && gap < LINES.market ? undefined : waitFor(f, memo, wants, gap)
+  // A man who is leaning away says that, not "later": the GM has to see it while there is time. Only a man who has just
+  // come, or who is holding you to a promise, may keep it at "later", and only while the games are on.
+  const held = stance === 'gone' && gap < LINES.market ? undefined : waitFor(f, memo, wants, gap)
+  const wait = held && (stance === 'stay' || stance === 'listen' || f.season === 'games' && (held.why === 'arrived' || held.why === 'promise') && stance !== 'gone') ? held : undefined
 
   const hot = f.p.temperament <= 7 || f.p.ambition >= 12
   const cause = forGo === 'role' || forGo === 'ring' || forGo === 'word' || forGo === 'mood'

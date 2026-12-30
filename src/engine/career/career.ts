@@ -6052,7 +6052,7 @@ export class Career {
     const talked = this.negotiations.get(p.id as string)?.year === this.year
     const agent = standingOf(relationOf(this.agentRapport, agentFor(p).name).rapport)
     const sure = mind.voice === 'himself' || mind.voice === 'press' || r.memo.told === this.year || talked || agent === 'Trusted' || agent === 'Cordial' ||
-      this.phase !== 'regularSeason' || (near && !!(mind.wait || mind.stance === 'gone'))
+      this.phase !== 'regularSeason' || (near && !!(mind.wait || mind.stance === 'gone' || mind.stance === 'market' && this.todayISO() >= `${this.year + 1}-01-02`))
     let wants = mind.wants.slice(0, 4)
     if (!sure) {
       // The staff's guess: near the truth, and sometimes in the wrong order. The same guess all season.
