@@ -1,4 +1,5 @@
 import { Fragment, useState, useRef, useEffect, useCallback } from 'react'
+import { ShootoutCard } from './ShootoutCard'
 import { askText } from '../components/ChoiceDialog'
 import { OverallStars } from '../components/Stars'
 import type { TacticsView, LinesUpdate } from '../../worker/protocol'
@@ -26,6 +27,7 @@ import { RoleMenu, roleName, roleShort } from '../components/RolePicker'
 
 function linesViewToUpdate(lines: LinesView): LinesUpdate {
   return {
+    shootoutOrder: lines.shootoutOrder ?? [],
     forwards: lines.forwards.map((line) => line.map((s) => s.player?.playerId ?? '')),
     defensePairs: lines.defensePairs.map((pair) => pair.map((s) => s.player?.playerId ?? '')),
     goalies: lines.goalies.map((s) => s.player?.playerId ?? ''),
@@ -1431,44 +1433,53 @@ export function TacticsScreen(): JSX.Element {
               </div>
 
               {/* Special teams (units only — formation is coach-owned) */}
-              <Panel title="Special Teams">
-                <div className="stack" style={{ gap: 'var(--sp-4)' }}>
-                  <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-                    <div className="panel-title">Power Play</div>
-                    {lines.powerPlayUnits.map((unit, li) => (
-                      <TokenRow
-                        key={li}
-                        slots={unit}
-                        section="pp"
-                        lineIdx={li}
-                        label={`${li + 1}`}
-                        roster={roster}
-                        synergy={null}
-                        onOpenPicker={(l2, s2) => openPicker('pp', l2, s2)}
-                        packed
-                        {...dnd}
-                      />
-                    ))}
-                  </div>
-                  <div className="stack" style={{ gap: 'var(--sp-2)' }}>
-                    <div className="panel-title">Penalty Kill</div>
-                    {lines.penaltyKillUnits.map((unit, li) => (
-                      <TokenRow
-                        key={li}
-                        slots={unit}
-                        section="pk"
-                        lineIdx={li}
-                        label={`${li + 1}`}
-                        roster={roster}
-                        synergy={null}
-                        onOpenPicker={(l2, s2) => openPicker('pk', l2, s2)}
-                        packed
-                        {...dnd}
-                      />
-                    ))}
-                  </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)', alignItems: 'start' }}>
+                <div style={{ flex: '2 1 770px', minWidth: 0 }}>
+                  <Panel title="Special Teams">
+                    <div className="stack" style={{ gap: 'var(--sp-4)' }}>
+                      <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+                        <div className="panel-title">Power Play</div>
+                        {lines.powerPlayUnits.map((unit, li) => (
+                          <TokenRow
+                            key={li}
+                            slots={unit}
+                            section="pp"
+                            lineIdx={li}
+                            label={`${li + 1}`}
+                            roster={roster}
+                            synergy={null}
+                            onOpenPicker={(l2, s2) => openPicker('pp', l2, s2)}
+                            packed
+                            {...dnd}
+                          />
+                        ))}
+                      </div>
+                      <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+                        <div className="panel-title">Penalty Kill</div>
+                        {lines.penaltyKillUnits.map((unit, li) => (
+                          <TokenRow
+                            key={li}
+                            slots={unit}
+                            section="pk"
+                            lineIdx={li}
+                            label={`${li + 1}`}
+                            roster={roster}
+                            synergy={null}
+                            onOpenPicker={(l2, s2) => openPicker('pk', l2, s2)}
+                            packed
+                            {...dnd}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </Panel>
                 </div>
-              </Panel>
+                <ShootoutCard
+                  lines={lines}
+                  saving={saving}
+                  onChange={shootoutOrder => setLines(l => ({ ...l, shootoutOrder }))}
+                />
+              </div>
 
               {/* Depth pool / scratches — drop target */}
               <div

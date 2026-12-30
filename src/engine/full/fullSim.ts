@@ -75,7 +75,7 @@ import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
-import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
+import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight } from '@engine/shared/inGameInjury'
 import { CALIBRATION_TARGETS, lookupXg, SAMPLE_RATES } from '@calibrate'
@@ -2544,7 +2544,9 @@ export function legacyWinner(ctx: Ctx, home: TeamSim, away: TeamSim): TeamSim {
   const rng = ctx.rng
   // Each team's snipers, best first; a round sends the next one down the list and
   // wraps around once everyone's shot (NHL rules).
-  const order = (t: TeamSim): Player[] => shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
+  const order = (t: TeamSim): Player[] => t.team.shootoutOrder?.length
+    ? shooterPlan(t.team, id => t.resolve(id), new Set(t.sidelined.filter(f => f.expiresAt === Number.MAX_SAFE_INTEGER).map(f => f.playerId))).odds
+    : shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
   const homeShooters = order(home)
   const awayShooters = order(away)
   const goaltending = (t: TeamSim): number => t.resolve(t.team.lines.goalies[0]).composites.goaltending

@@ -260,6 +260,30 @@ function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk
 }
 /** How his arms were moved out of him, per man, for a hold posed elsewhere (clearHold). */
 const HOLDS = new WeakMap<AthleteRig, RoomState>()
+/** After the swing and stride blend, slide the lower glove along the shaft.
+ * If the entire shaft is out of reach, bring both hands in over the ice. */
+export function seatLowerGlove(rig: AthleteRig): void {
+  const b = rig.bladeWorld?.()
+  if (!b || !rig.stick) return
+  const B = rig.bones, low = rig.mirrorW > .5 ? 'R' : 'L'
+  const inv = rig.root.matrixWorld.clone().invert()
+  const heel = V().setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv)
+  const dir = V().setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
+  const offset = B[`hand_${low}`].localToWorld(rig.gripPalm[low].clone()).applyMatrix4(inv).sub(heel)
+  const along = offset.dot(dir)
+  const w = THREE.MathUtils.smoothstep(offset.addScaledVector(dir, -along).length(), .12, .38)
+  if (!w) return
+  const shoulder = V().setFromMatrixPosition(B[`upperarm_${low}`].matrixWorld).applyMatrix4(inv)
+  const L = rig.dims.stickLen - RIDE.knobFt
+  const { t, shift } = gripOnShaft(heel, dir, shoulder, along, 1.95, Math.max(1.4, L - 2.1), L - .95)
+  const toe = V().set(b.x, b.y, b.z).applyMatrix4(inv).sub(heel)
+  const chest = V().setFromMatrixColumn(B.chest.matrixWorld, 2).transformDirection(inv)
+  if (shift) heel.add(V().set(shift.x, 0, shift.z))
+  const top = low === 'R' ? 'L' : 'R'
+  gripShaft(rig, heel, dir, toe, { [low]: t, [top]: L }, w, Math.atan2(chest.x, chest.z), {}, false, {}, true)
+  shaftThroughPalms(rig, dir, 1, Math.max(0, heel.y - RIDE.iceFt), w)
+}
+
 /**
  * A two-handed hold as some other pose left it (a faceoff, a carry): if a forearm or the shaft is in his trunk or legs, the stick
  * turns about its blade, which stays where it is, the hands go up or the elbows out, until it is not. A hold that is clear is not touched.

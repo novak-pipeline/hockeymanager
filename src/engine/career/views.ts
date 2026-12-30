@@ -1638,6 +1638,8 @@ export interface LineSlotView {
 }
 
 export interface LinesView {
+  shootoutOrder?: string[]
+  shootoutSkaters?: Array<{ id: string; name: string; position: string; number: number | null; goals: number }>
   forwards: LineSlotView[][]
   defensePairs: LineSlotView[][]
   goalies: LineSlotView[]
@@ -1718,6 +1720,7 @@ export interface ApplyCoachSuggestionRequest {
 
 /** Sent UI → worker to overwrite even-strength + special-teams deployment. */
 export interface LinesUpdate {
+  shootoutOrder?: string[]
   forwards: string[][]
   defensePairs: string[][]
   goalies: string[]
@@ -5225,7 +5228,7 @@ export interface CareerSnapshot {
   /** The league's median drive, read once, so a retiree's answer never changes. Additive. */
   retireeBaseline?: number
   /** Saved named line-board presets for the user club. Optional (back-compat). */
-  lineSetups?: Array<{ name: string; lines: Lines }>
+  lineSetups?: Array<{ name: string; lines: Lines; shootoutOrder?: string[] }>
   /** The line board as the GM last set it himself ('fillGaps' restores to it
    *  as injured men return). Optional/additive. */
   gmBoard?: Lines

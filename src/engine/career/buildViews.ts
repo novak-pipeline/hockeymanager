@@ -1155,7 +1155,14 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
   team.lines.defensePairs.forEach((l) => l.forEach(mark))
   team.lines.goalies.forEach(mark)
 
+  const shootoutSkaters = [...team.lines.forwards.flat(), ...team.lines.defensePairs.flat()].flatMap(id => {
+    const p = ctx.players.get(id)
+    if (!p || p.injuryStatus || p.position === 'G' || !team.roster.includes(id)) return []
+    return [{ id: String(id), name: p.name, position: p.position, number: p.jerseyNumber ?? null, goals: ctx.totals.get(id)?.goals ?? 0 }]
+  })
   const lines: LinesView = {
+    shootoutSkaters,
+    shootoutOrder: (team.shootoutOrder ?? []).filter(id => shootoutSkaters.some(p => p.id === id)),
     forwards: team.lines.forwards.map((line) => line.map((id, i) => slot(FWD_SLOTS[i] ?? 'F', id))),
     defensePairs: team.lines.defensePairs.map((pair) =>
       pair.map((id, i) => slot(DEF_SLOTS[i] ?? 'D', id))

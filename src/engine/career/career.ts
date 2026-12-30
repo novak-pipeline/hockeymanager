@@ -14759,6 +14759,7 @@ export class Career {
     this.conformActiveRosters()
     // Sending a man down redraws the units he was on: the GM's word goes back on top.
     this.keepStaffHolds()
+    if (this.userTeam.shootoutOrder) this.setShooters(this.userTeam.shootoutOrder)
     this.refreshCoachFit()
     this.flushCallupNote()
     this.flagOutOfBodies()
@@ -14782,6 +14783,7 @@ export class Career {
     if (!this.userSeasonLive()) return
     this.emergencyRecalls(this.userTeamId)
     repairLines(this.userTeam, this.data.players)
+    if (this.userTeam.shootoutOrder) this.setShooters(this.userTeam.shootoutOrder)
     this.userTeam.finances.capUsed = capUsedFor(this.userTeam, this.data.players)
     this.flushCallupNote()
     this.flagOutOfBodies()
@@ -14921,6 +14923,18 @@ export class Career {
   }
   getLineManagementMode(): 'coach' | 'fillGaps' { return this.lineManagementMode }
   setLineManagementMode(mode: 'coach' | 'fillGaps'): void { this.lineManagementMode = mode }
+
+  /** The GM's shooters stand whoever draws the lines: a man who is not dressed drops out, an empty list is the coach's order. */
+  private setShooters(ids: readonly string[]): void {
+    const team = this.userTeam
+    const dressed = new Set([...team.lines.forwards.flat(), ...team.lines.defensePairs.flat()])
+    const order = [...new Set(ids)].map(asPlayerId).filter(id => {
+      const p = this.data.players.get(id)
+      return dressed.has(id) && team.roster.includes(id) && p && !p.injuryStatus && p.position !== 'G'
+    }).slice(0, 5)
+    if (order.length) team.shootoutOrder = order
+    else delete team.shootoutOrder
+  }
 
   /** Ensure a team's NHL lineup dresses the best available healthy skaters:
    *  swap a dressed player for a benched one who is clearly better (by a margin,
@@ -25264,6 +25278,7 @@ export class Career {
       powerPlayUnits: update.powerPlayUnits.map((u) => u.map(asPlayerId)),
       penaltyKillUnits: update.penaltyKillUnits.map((u) => u.map(asPlayerId)),
     }
+    this.setShooters(update.shootoutOrder ?? team.shootoutOrder ?? [])
     // The board as the GM drew it: what 'fillGaps' restores to as men come back.
     this.gmBoard = structuredClone(team.lines)
     // Lines he has drawn himself since the meeting are his last word.
@@ -25347,16 +25362,17 @@ export class Career {
   /* ── saved line setups (named depth-chart presets) ───────────────────────── */
   /** Named snapshots of the user's line board, so the GM can keep e.g. an
    *  "Even strength" and a "Shut-down" setup and swap between them. */
-  private lineSetups: Array<{ name: string; lines: Lines }> = []
+  private lineSetups: Array<{ name: string; lines: Lines; shootoutOrder?: string[] }> = []
 
   /** Save the current line board under a name (overwrites a same-named preset). */
   saveLineSetup(name: string): { ok: boolean } {
     const trimmed = name.trim().slice(0, 40)
     if (!trimmed) return { ok: false }
     const lines = structuredClone(this.userTeam.lines)
+    const setup = { name: trimmed, lines, shootoutOrder: [...(this.userTeam.shootoutOrder ?? [])] }
     const existing = this.lineSetups.findIndex((s) => s.name.toLowerCase() === trimmed.toLowerCase())
-    if (existing >= 0) this.lineSetups[existing] = { name: trimmed, lines }
-    else this.lineSetups.push({ name: trimmed, lines })
+    if (existing >= 0) this.lineSetups[existing] = setup
+    else this.lineSetups.push(setup)
     return { ok: true }
   }
 
@@ -25367,6 +25383,7 @@ export class Career {
     if (!setup) return { ok: false }
     this.userTeam.lines = structuredClone(setup.lines)
     repairLines(this.userTeam, this.data.players)
+    this.setShooters(setup.shootoutOrder ?? [])
     this.gmBoard = structuredClone(setup.lines)
     this.coachOwnsLines = false
     return { ok: true }
@@ -58664,7 +58681,7 @@ ${owner}`, {
     // Snapshot the temp lines into the view via buildTacticsView on a temporary
     // Team shell — reuse the existing view builder (handles slot labels, badges,
     // scratches, issues, synergies etc.)
-    const tempTeam = { ...this.userTeam, lines: result.lines }
+    const tempTeam = { ...this.userTeam, lines: result.lines, shootoutOrder: [] }
     const ctx = { ...this.ctx(), teams: new Map(this.ctx().teams).set(this.userTeamId, tempTeam as typeof this.userTeam) }
     return buildTacticsView(ctx).lines
   }

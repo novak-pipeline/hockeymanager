@@ -1,5 +1,7 @@
 /** Replay the same tied OT boundary through both watched-game resolvers. */
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as shooting from '../shared/shootout'
+import { quickSimGame } from '../quick/quickSim'
 import { nominalGoal, type FrameEvent, type PlayerId, type XY } from '@domain'
 import { runGame, TeamSim } from '../full/fullSim'
 import { benchOrder, resolveTries } from '../shared/watchedShootout'
@@ -10,6 +12,32 @@ import { FRAME_DT } from './agentSim'
 import { team, player, tied } from './shootoutFixture'
 
 const distance = (a: XY, b: XY) => Math.hypot(100 * (a.x - b.x), 42.5 * (a.y - b.y))
+it('keeps the quick result intact by default and prices the GM picks in both games', () => {
+  const home = team(0), away = team(1)
+  const play = (seed: number, club = home) => quickSimGame(club, away, player, { seed })
+  let seed = 1
+  while (seed < 300 && play(seed).decidedBy !== 'shootout') seed++
+  const baseline = play(seed)
+  expect(baseline.decidedBy).toBe('shootout')
+  expect(play(seed, { ...home, shootoutOrder: [] })).toEqual(baseline)
+  expect(play(seed, { ...home, shootoutOrder: [away.roster[0]!] })).toEqual(baseline)
+  const picks = home.lines.defensePairs.flat().slice(0, 3)
+  const club = { ...home, shootoutOrder: [away.roster[0]!, ...picks] }
+  const chance = vi.spyOn(shooting, 'shootoutGoalChance')
+  try {
+    expect(play(seed, club).decidedBy).toBe('shootout')
+    expect([0, 2, 4].map(i => chance.mock.calls[i]?.[0])).toEqual(picks.map(id => shootoutSkill(player(id).composites)))
+  } finally {
+    chance.mockRestore()
+  }
+  const h = new TeamSim(club, player), a = new TeamSim(away, player)
+  const rng = new Rng(2)
+  let draws = 0
+  rng.chance = () => ++draws === 7
+  expect(resolveTries(rng, h, a).tries.filter(r => r.side === 'home').slice(0, 3).map(r => r.shooter.id)).toEqual(picks)
+  h.sidelined.push({ playerId: picks[0]!, expiresAt: Number.MAX_SAFE_INTEGER })
+  expect(benchOrder(h)[0]!.id).toBe(picks[1])
+})
 it('matches the old six-roll loop and stages only live attempts', () => {
   let expected = 0, makes = 0, tries = 0, early = 0, sudden = 0, maxSpeed = 0, maxTurn = 0
   const results = { goal: 0, post: 0, missed: 0, saved: 0, poked: 0 }

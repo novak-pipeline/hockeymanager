@@ -10,6 +10,19 @@ it('carries across twice before release and keeps the pull on the backhand', () 
   expect(tryHandle('shoulderFake', .4).body.look).toBeLessThan(0)
 })
 
+it('keeps the sweep ahead of the knees and joins the finish without a jump', () => {
+  for (const kind of [undefined, 'forehandBackhand', 'shoulderFake']) {
+    const path = Array.from({ length: 251 }, (_, i) => tryHandle(kind, 2.5 - i / 100))
+    const xs = path.map(p => p.puck.x)
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(3.5)
+    expect(Math.min(...path.map(p => p.puck.z))).toBeGreaterThan(4.5)
+    expect(Math.max(...path.map(p => Math.abs(p.body.turn)))).toBeLessThan(.11)
+    const before = tryHandle(kind, 1).puck
+    const after = tryHandle(kind, .9999).puck
+    expect(Math.hypot(before.x - after.x, before.z - after.z)).toBeLessThan(.001)
+  }
+})
+
 describe('a deke waits for the puck', () => {
   const from = (at: number, to = 99) => (t: number): boolean => t >= at - 1e-6 && t <= to
   it('at its own time when he has had it, later when he is just getting it', () => {

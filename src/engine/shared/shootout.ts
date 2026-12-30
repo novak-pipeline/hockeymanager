@@ -10,7 +10,7 @@
  * the skills competition; a one-star, thin-depth club is only good for a round or
  * two.
  */
-import type { CompositeRatings, Player } from '@domain'
+import type { CompositeRatings, Player, Team, PlayerId } from '@domain'
 
 /** A shooter's shootout ability: finishing, with a puck-control (deke) kicker. */
 export function shootoutSkill(c: CompositeRatings): number {
@@ -25,6 +25,23 @@ export function shootoutOrder(forwards: Player[]): Player[] {
       shootoutSkill(b.composites) - shootoutSkill(a.composites) ||
       ((a.id as string) < (b.id as string) ? -1 : 1)
   )
+}
+
+/** Preserve forward-only odds unless the GM has an eligible pick. */
+export function shooterPlan(team: Team, resolve: (id: PlayerId) => Player, out: ReadonlySet<string>) {
+  const custom = !!team.shootoutOrder?.length
+  const rank = (ids: PlayerId[]) => shootoutOrder(ids
+    .filter(id => !custom || (team.roster.includes(id) && !out.has(id)))
+    .map(id => resolve(id))
+    .filter(p => !custom || (!p.injuryStatus && p.position !== 'G')))
+  const forwards = rank(team.lines.forwards.flat())
+  const bench = new Map([...forwards, ...rank(team.lines.defensePairs.flat())].map(p => [p.id, p]))
+  const picks = [...new Set(team.shootoutOrder)].filter(id => bench.has(id)).slice(0, 5)
+  // The original odds wrap at the end of the forwards even while the
+  // watched bench continues through the defense in long shootouts.
+  if (!picks.length && (!custom || forwards.length)) return { order: [...bench.values()], odds: forwards }
+  const order = [...new Set([...picks, ...bench.keys()])].map(id => bench.get(id)!)
+  return { order, odds: order }
 }
 
 // Base per-attempt conversion, tuned so the top shooters convert at the real

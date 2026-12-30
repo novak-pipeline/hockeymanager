@@ -3,16 +3,17 @@ import type { Player, ShootoutTry } from '@domain'
 import type { TeamSim } from '../full/fullSim'
 import { LEAGUE_AVG } from '../full/types'
 import type { Rng } from './rng'
-import { shootoutGoalChance, shootoutOrder, shootoutSkill } from './shootout'
+import { shootoutGoalChance, shooterPlan, shootoutSkill } from './shootout'
 
 const ROUNDS = 3 // IIHF five-round format would select its opening count here.
 
+function plan(s: TeamSim) {
+  const out = new Set(s.sidelined.filter(f => f.expiresAt === Number.MAX_SAFE_INTEGER).map(f => f.playerId))
+  return shooterPlan(s.team, id => s.resolve(id), out)
+}
+
 export function benchOrder(s: TeamSim): Player[] {
-  const { forwards, defensePairs } = s.team.lines
-  const ranked = (ids: Player['id'][]) => shootoutOrder(ids.map(id => s.resolve(id)))
-  const dressed = new Map([...ranked(forwards.flat()), ...ranked(defensePairs.flat())].map(p => [p.id, p]))
-  const ids = new Set([...(s.team.shootoutOrder ?? []), ...dressed.keys()])
-  return [...ids].flatMap(id => dressed.has(id) ? [dressed.get(id)!] : [])
+  return plan(s).order
 }
 
 export function netminder(s: TeamSim): Player {
@@ -28,15 +29,9 @@ export interface Attempt {
 }
 
 export function resolveTries(rng: Rng, home: TeamSim, away: TeamSim) {
-  const orders = [benchOrder(home), benchOrder(away)]
-  // The legacy draw schedule wraps forwards even in round 13. Keep those
-  // probability slots for default games, while the actual bench keeps rotating.
-  // An explicit GM selection opts into pricing the selected shooters instead.
-  const odds = [home, away].map((s, i) => {
-    const order = orders[i]!
-    if (s.team.shootoutOrder?.some(id => order.some(p => p.id === id))) return order
-    return shootoutOrder(s.team.lines.forwards.flat().map(id => s.resolve(id)))
-  })
+  const plans = [plan(home), plan(away)]
+  const orders = plans.map(p => p.order)
+  const odds = plans.map(p => p.odds)
   const defenders = [netminder(away), netminder(home)]
   const tries: Attempt[] = []
   let margin = 0

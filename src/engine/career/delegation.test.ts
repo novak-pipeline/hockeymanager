@@ -21,6 +21,31 @@ const load = (s: any): any => Career.fromSnapshot(JSON.parse(JSON.stringify(s)))
 const ALL: SimStops = { offers: true, injuries: true, mail: true, gameDay: true }
 
 describe('the delegation switches', () => {
+  it('saves the shootout list with the board, closes gaps and stands whoever draws the lines', () => {
+    const c = fresh()
+    c.setLineManagementMode('fillGaps')
+    const l = structuredClone(c.userTeam.lines)
+    const [a, b, d, e, f, g] = l.defensePairs.flat()
+    const order = [a, b, d, e, f]
+    c.setLines({ ...l, shootoutOrder: [a, a, ...order, g, l.goalies[0]] })
+    expect(c.getTactics().lines.shootoutOrder).toEqual(order)
+    c.saveLineSetup('Road')
+    const restored = load(save(c))
+    expect(restored.getTactics().lines.shootoutOrder).toEqual(order)
+    restored.setLines({ ...l, shootoutOrder: [] })
+    expect(restored.userTeam.shootoutOrder).toBeUndefined()
+    restored.applyLineSetup('Road')
+    expect(restored.userTeam.shootoutOrder).toEqual(order)
+    const spare = c.userTeam.roster.find((id: string) => !l.defensePairs.flat().includes(id) && c.data.players.get(id).position === 'D')
+    expect(spare).toBeTruthy()
+    l.defensePairs[0][0] = spare
+    restored.setLines({ ...l, shootoutOrder: order })
+    expect(restored.userTeam.shootoutOrder).toEqual(order.slice(1))
+    restored.setLineManagementMode('coach')
+    expect(restored.userTeam.shootoutOrder).toEqual(order.slice(1))
+    restored.setLines({ ...l, shootoutOrder: [] })
+    expect(restored.userTeam.shootoutOrder).toBeUndefined()
+  })
   it('lines: the coach dresses the better man who was sitting, or leaves the GM board alone', () => {
     const run = (mode: 'coach' | 'fillGaps'): boolean => {
       const c = inSeason()

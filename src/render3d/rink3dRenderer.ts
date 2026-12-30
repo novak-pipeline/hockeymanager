@@ -218,7 +218,7 @@ import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeig
 import { Inertializer } from './inertia'
 import { DEKE_PUCK, tryHandle, dekeBody, dekeFollow, dekeTarget, dekeWait, lineFree } from './dekeMove'
 import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
-import { atOwnLean, downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
+import { seatLowerGlove, atOwnLean, downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
 import { DOWN_CLEAR, STAND_CLEAR, StickRoom, bodyCaps, wayClear } from './downClear'
 import { softShadowParams } from './softShadow'
@@ -7782,6 +7782,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null, this.oneSolve ? this.bodyWord : null)
+    if (take && absT <= take.end.releasePlayT) {
+      const shooter = this.allPoses().find(p => p.playerId === take.end.shooter && p.rig.visible)
+      if (shooter) seatLowerGlove(shooter.rig)
+    }
     this.lastWordFor.clear()
     if (this.pre && this.afterMen) {
       const s = this.clockPos + this.pre.show.secs, part = this.pre.partAt(this.clockPos)
@@ -9521,7 +9525,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // stickhandling is not only hands: his hips go over the puck and his shoulders turn with it, his eyes stay up ice
     const swayS = this.puckSway.get(pose) ?? [0, 0]
     this.puckSway.set(pose, swayS)
-    const hp = pose.handle
+    const hp = rush ? null : pose.handle
     followSpring(swayS, this.strokeMove && hp && hp.id === (pose.playerId as string | null) && hp.seen === this.clockPos ? hp.across : 0, 0.05, simDt)
     const sway = swayS[0]
     const lowS = this.puckLow.get(pose) ?? [0, 0]
