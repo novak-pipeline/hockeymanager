@@ -44,6 +44,9 @@ export interface GmPersona {
   dismissedYear?: number
   /** He used to play: his player record. Additive. */
   formerPlayerId?: string
+  /** His portrait and the year he was born (career/faceDesk.ts). Additive. */
+  faceId?: string
+  born?: number
   /** The stance he committed to at the last checkpoint (optional — older saves
    *  start with none and commit at the next checkpoint). */
   postureMemory?: PostureMemory

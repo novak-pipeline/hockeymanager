@@ -2434,6 +2434,8 @@ export interface TradeTextThreadView {
   teamName: string
   teamAbbr: string
   gmName: string
+  /** His portrait. Additive. */
+  gmFaceId?: string
   gmStyle: string
   messages: Array<{ from: 'me' | 'them'; text: string; dateISO: string; playerId?: string }>
   /** A place to go from here (the assistant GM's thread: the offers on the desk). */
@@ -2491,6 +2493,8 @@ export interface TradePartnerView {
   philosophy: string
   /** The club's named GM (Living World LW2). Optional/additive. */
   gmName?: string
+  /** His portrait. Additive. */
+  gmFaceId?: string
   /** His public reputation ("aggressive dealer, analytics believer"). */
   gmStyle?: string
   /** Seasonal stance: 'contend' | 'retool' | 'rebuild'. */
@@ -4674,6 +4678,8 @@ export interface CareerSnapshot {
   offerSheets?: Array<{ playerId: string; fromTeamId: string; salary: number; years: number; decideDay?: number }>
   /** Built-in portraits worn by staff: faceId -> last season (career/faceDesk.ts). Additive; absent on old saves. */
   staffFaces?: Record<string, number>
+  /** Portraits of players' agents, by name. Additive. */
+  agentFaces?: Record<string, { faceId?: string; born?: number }>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
   faceMemory?: { seen: string[]; moved: string[] }
   /** Built-in portraits of the made-up greats from before the career: name in lower case -> faceId (career/faceDesk.ts). Additive; absent on old saves. */
@@ -7849,6 +7855,9 @@ export interface TeamPlayerAnalyticsRow extends PlayerAnalyticsRow {
   ppAssists: number
   /** Power-play points (ppGoals + ppAssists). */
   ppPoints: number
+  /** Shorthanded points, and seconds a game on the kill. Additive. */
+  shPoints?: number
+  pkToiPerGame?: number
   /** Blocked shots. */
   blockedShots: number
   /** Takeaways. */

@@ -2462,6 +2462,8 @@ export function buildTeamDataHubView(
           ppGoals: ppG,
           ppAssists: ppA,
           ppPoints: ppG + ppA,
+          shPoints: (ctx.shGoals?.get(pid) ?? 0) + (ctx.shAssists?.get(pid) ?? 0),
+          pkToiPerGame: gp > 0 ? Math.round((s.pkToi ?? 0) / gp) : 0,
           blockedShots: s.blockedShots,
           takeaways: s.takeaways,
         })

@@ -821,7 +821,7 @@ DECISION_EVENTS.push(
         id: 'noncommittal',
         label: `"Let's see where we are in the summer."`,
         effects: { morale: -10, residue: 'wasShopped', leakChance: 0.3 },
-        outcome: `He wanted a yes and didn't get one.`,
+        outcome: `He wanted a yes and didn't get one. He'll ask again in the summer.`,
       },
       {
         id: 'honest-rebuild',
@@ -886,7 +886,7 @@ DECISION_EVENTS.push(
         id: 'earn-it',
         label: `"Keep playing well and we'll talk."`,
         effects: { morale: -4, roomRespect: 4 },
-        outcome: `He wanted more than that. He'll wait.`,
+        outcome: `He wanted a new contract now. He'll wait for it.`,
       },
       {
         id: 'make-plans',
@@ -1720,7 +1720,7 @@ DECISION_EVENTS.push(
         id: 'coach-plan',
         label: `"Listen to the goalie coach."`,
         effects: { morale: -6, roomRespect: 4, residue: 'wasDismissed' },
-        outcome: `He didn't like it, and he told you so.`,
+        outcome: `He didn't like the answer, and he told you so.`,
       },
       {
         id: 'ride-him',

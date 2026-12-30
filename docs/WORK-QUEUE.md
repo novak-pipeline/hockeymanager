@@ -664,3 +664,6 @@ Not now: online leagues. Not needed for Steam: code signing.
 - [x] Installed 2026-12-29 11:49 (2ecf3401, 7,849 tests): balance set against lopsided games, lottery owners, breakaway camera, made-up men's 3D heads (366 of 368 portraits).
 - [x] Installed 2026-12-29 15:56 (1866ed23, 7,860 tests): both coaches play the score (`EASE_OFF`, 60bbc059, run-and-gun v worst club won by 5+ 11.9 %) with a line in the match view (24b91f85); see the line in a running game first. Also in: near spectators, beaten defenders come up beside the carrier, clear-steal takeaways, no foul replay in a goal celebration, a penalised man always leaves the ice (1f80fddf).
 - [x] Black, featureless spectators near the glass, also likely Max's "completely black silhouette faces" of 25 Dec: a browser fault with gl_VertexID in the crowd shader, only in the app (9875ce78, merged, next install). Check crowd changes in the app. Trailer shots recorded in the app with near fans: record again.
+
+- [x] Max, 30 Dec: "make faces for the gms in the league as well" (rival GMs and agents: `deskMen`; to look at on screen before install)
+- [x] Max, 30 Dec: "wondering why my PK is so bad every year": average killers and two unlucky years, no fault in the sim; the Data Hub kill page now lists the killers.

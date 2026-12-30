@@ -22,11 +22,23 @@ export function isMadeUp(p: Player): boolean {
 
 /** A staff man the game made up. In a real-roster career the database's own staff are real people. */
 export function isMadeUpStaff(m: StaffMember, realWorld: boolean): boolean {
-  return !realWorld || /^(coach|agm|analyst)-/.test(m.id) || /-20\d\d$/.test(m.id)
+  return !realWorld || /^(coach|agm|analyst|gmface|agentface)-/.test(m.id) || /-20\d\d$/.test(m.id)
 }
 
 const STAFF_AGE: Record<StaffMember['role'], [number, number]> = {
   headCoach: [46, 64], assistantCoach: [38, 58], assistantGM: [38, 57], scout: [40, 66], physio: [30, 58], owner: [56, 76], dataAnalyst: [27, 42],
+}
+
+/**
+ * A rival GM or a player's agent, as the portrait round sees a man on a staff: what it writes on him goes straight to where he
+ * is kept. A new man in the chair is a new man here (`key`).
+ */
+export function deskMan(key: string, name: string, kept: { faceId?: string; born?: number }, formerPlayerId?: string): StaffMember {
+  return {
+    id: key, name, role: 'assistantGM', ...(formerPlayerId !== undefined ? { formerPlayerId } : {}),
+    get faceId() { return kept.faceId }, set faceId(v) { if (v !== undefined) kept.faceId = v },
+    get born() { return kept.born }, set born(v) { if (v !== undefined) kept.born = v },
+  } as StaffMember
 }
 
 /** The year he was born: a former player's own, else a likely one for the job, the same every time. */
