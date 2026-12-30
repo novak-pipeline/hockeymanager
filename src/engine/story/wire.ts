@@ -135,6 +135,8 @@ export interface WireBlockFacts {
   player: WirePlayerFacts
   teamId: string
   reason: WireBlockReason
+  /** He has asked his club for a trade. */
+  asked?: boolean
   /** The club's price, in pick words ("a first-round pick"). */
   ask: string
   /** The rumour mill's heat on him, if the mill has him (0-100). */
@@ -419,14 +421,20 @@ export const WIRE_CHASING_POOL: ContentVariant[] = [
 /** A man on the block, with his club's price. ctx: why. Slots: {Club} {club}
  *  {name} {last} {age} {pos} {posPlural} {cap} {term} {ask}. */
 export const WIRE_SHOPPING_POOL: ContentVariant[] = [
-  { id: 'wsh.unhappy.a', conditions: { why: 'unhappy' },
+  { id: 'wsh.unhappy.a', conditions: { why: 'unhappy', asked: true },
     text: `{Club} are taking calls on {name}, who wants out. The ask: {ask}.` },
-  { id: 'wsh.unhappy.b', conditions: { why: 'unhappy' },
+  { id: 'wsh.unhappy.b', conditions: { why: 'unhappy', asked: true },
     text: `{name} has asked out of {club}, and they're listening. They want {ask} for the {age}-year-old {pos}.` },
-  { id: 'wsh.unhappy.d', conditions: { why: 'unhappy' },
+  { id: 'wsh.unhappy.d', conditions: { why: 'unhappy', asked: true },
     text: `{Club} know {name} wants a new address. They'll grant it for {ask}.` },
-  { id: 'wsh.unhappy.c', conditions: { why: 'unhappy' },
+  { id: 'wsh.unhappy.c', conditions: { why: 'unhappy', asked: true },
     text: `{name} wants a trade and {club} will make one, for {ask}. He carries {cap} with {term}.` },
+  { id: 'wsh.unhappy.q1', conditions: { why: 'unhappy', asked: false },
+    text: `{name} hasn't been happy in {city}, and {club} are taking calls on him. The ask: {ask}.` },
+  { id: 'wsh.unhappy.q2', conditions: { why: 'unhappy', asked: false },
+    text: `{Club} would move {name} for {ask}. He hasn't asked to go. It just hasn't been a good year for him there.` },
+  { id: 'wsh.unhappy.q3', conditions: { why: 'unhappy', asked: false },
+    text: `Clubs calling {club} about {name}, {cap} with {term}, are told {ask}. The {pos} has looked unhappy for weeks.` },
   { id: 'wsh.cap.a', conditions: { why: 'capSqueeze' },
     text: `{Club} need cap room, and {name} at {cap} is the contract they're shopping. They want {ask} back.` },
   { id: 'wsh.cap.b', conditions: { why: 'capSqueeze' },
@@ -880,7 +888,7 @@ export function runWireDay(state: WireState, input: WireTickInput): WirePost[] {
     const c = club(b.teamId)
     if (!c) continue
     const slots = { ...playerSlots(b.player), ...clubSlots(c), ask: b.ask }
-    const text = line(WIRE_SHOPPING_POOL, { why: b.reason }, key, slots, input)
+    const text = line(WIRE_SHOPPING_POOL, { why: b.reason, asked: b.asked === true }, key, slots, input)
     if (!text) continue
     const hot = (b.heat ?? 0) >= 70 ? line(WIRE_HOT_POOL, {}, `whot|${b.player.id}|${year}`, slots, input) : ''
     markPosted(state, key, year, day)

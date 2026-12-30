@@ -576,6 +576,14 @@ export class SimClient {
     return this.send({ type: 'setNegotiationRole', playerId, pitch })
   }
 
+  setNegotiationHelp(playerId: string, on: boolean): Promise<WorkerResponse> {
+    return this.send({ type: 'setNegotiationHelp', playerId, on })
+  }
+
+  askStance(playerId: string): Promise<WorkerResponse> {
+    return this.send({ type: 'askStance', playerId })
+  }
+
   getFaHub(): Promise<WorkerResponse> {
     return this.send({ type: 'getFaHub' })
   }

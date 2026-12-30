@@ -2589,4 +2589,14 @@ export const fi: PartialMessages = {
   'adviser.ours': 'Oma pelaaja',
   'adviser.free': 'Vapaa pelaaja',
   'adviser.mentored': 'Hänellä on jo mentori',
+  /* ── what a player wants ── */
+  'mind.title': 'Mitä hän haluaa',
+  'mind.wants': 'Mitä hän haluaa, tärkein ensin',
+  'mind.guess': 'Mitä henkilökuntasi arvelee hänen haluavan',
+  'mind.deal': 'Uusi sopimus täällä',
+  'mind.levers': 'Mikä voisi muuttaa hänen mielensä',
+  'mind.nothing': 'Ei mitään, mitä voit nyt tarjota.',
+  'mind.ask': 'Kysy, mitä hän ajattelee',
+  'mind.help': 'Hankimme kunnon vahvistuksen',
+  'mind.helpWhy': 'Seuraavaan siirtorajaan mennessä. Jos hän allekirjoittaa, hän muistaa lupauksen.',
 }

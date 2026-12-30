@@ -2589,4 +2589,14 @@ export const cs: PartialMessages = {
   'adviser.ours': 'Náš hráč',
   'adviser.free': 'Volný hráč',
   'adviser.mentored': 'Už má mentora',
+  /* ── what a player wants ── */
+  'mind.title': 'Co chce',
+  'mind.wants': 'Co chce, od nejdůležitějšího',
+  'mind.guess': 'Co podle tvého štábu chce',
+  'mind.deal': 'Nová smlouva tady',
+  'mind.levers': 'Co by ho mohlo přesvědčit',
+  'mind.nothing': 'Teď mu nemáš co nabídnout.',
+  'mind.ask': 'Zeptat se ho, jak to vidí',
+  'mind.help': 'Přivedeme skutečnou posilu',
+  'mind.helpWhy': 'Do příští uzávěrky přestupů. Když podepíše, připomene ti to.',
 }

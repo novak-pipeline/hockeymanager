@@ -74,6 +74,8 @@ export type ExtensionBlock =
   | 'windowClosed'
   | 'oneYearDeal'
   | 'alreadyExtended'
+  /** He is not ready to talk, or has decided to leave: the reason is his own (engine/mind). */
+  | 'hisChoice'
 
 export interface ExtensionEligibility {
   eligible: boolean
@@ -96,6 +98,8 @@ export function extensionBlockReason(block: ExtensionBlock): string {
       return `He is on a one-year deal. Extension talks open ${TALKS_CALENDAR.oneYearExtensionOpens}.`
     case 'alreadyExtended':
       return 'He has already signed an extension. It starts when this deal ends.'
+    case 'hisChoice':
+      return 'He is not ready to talk about a new deal.'
   }
 }
 

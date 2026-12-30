@@ -298,6 +298,11 @@ import { buildScoutDraftRead, scoutBoardNote, scoutSignalParts } from '@engine/c
 import { farmSplit } from '@engine/career/farmReassign'
 import { runDrills, showingOf, gradeOf, citeWeek, readinessOf, choicesFor, staffRead, type DrillResult, type DevGroup, type Readiness, type ChoiceSet } from '@engine/career/devCamp'
 import { detectBattles, rankBattle, battleRead, type CampCandidate, type CampGroup } from '@engine/career/campBattles'
+import { MindDesk, emptyMinds, pitchRung, type MindHost } from '@engine/career/mindDesk'
+import { LINES, TABLE } from '@engine/mind/mindTable'
+import { marketPull, marketTaste, own01, paperWeights, shiftAt, type Mind, type MindFacts, type MindMemo } from '@engine/mind/mind'
+import { askOutLine, changeMail, goalLabel, holdLine, leverLine, moveLine, lowerFirst, reasonLine, refuseLine, stanceKey, STANCE_LABEL, waitLine, waitUntil, wantWhy } from '@engine/mind/mindWords'
+import { fromAround } from '@data/placeCoords'
 import { seasonSpans, devCampDateISO, resignDateISO, faDateISO, campDateISO, lateSummerDateISO, boardMeetingDateISO, inHolidayFreeze, allStarBreakDay, HOLIDAY_FREEZE, FREE_AGENCY, ARBITRATION, TRAINING_CAMP, draftDateISO, summerBeatDateISO, tradeDeadlineDay } from '@engine/career/seasonSpans'
 import { editionCapFor, editionMinSalary, gamesForSeason, LEAGUE_RULES, onEditionTrack, rolloverCap, ruleMonthDay, termLimitsFor } from '@data/leagueRules'
 import { currentBuildStamp, readBuildStamp, type BuildStamp } from '@data/buildStamp'
@@ -1115,6 +1120,8 @@ import {
   nhlCapHit,
   faMoneyWeight,
   aiResignDay,
+  type Will,
+  type MarketTaste,
   aiResignFarmDay,
   arbitrationEligible,
   ownClubAsk,
@@ -1242,6 +1249,7 @@ import {
   agentFor,
   clubFitValue,
   evaluateRound,
+  type MindAtTable,
   faAskDecay,
   findComparables,
   normalizeOffer,
@@ -1252,7 +1260,6 @@ import {
   openingLines,
   valuesInOrder,
   priorityHints,
-  priorityWeights,
   ROLE_PITCH_LABEL,
   rolePitchLabel,
   rolePitchLine,
@@ -2309,6 +2316,9 @@ const listed = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.sl
 /** The owner's words to a new club, and how many of its people turn up to look (0-100, 60 = a club as it always was). */
 const EXPANSION_MANDATE = 'Build us a team this city wants to come back for. Nobody is asking for the playoffs in year one.'
 const EXPANSION_FANS = 72
+
+/** The mind's goals in the five words the agent's read of a man knows. */
+const GOAL_VALUE: Record<string, 'money' | 'term' | 'role' | 'winning' | 'home'> = { ring: 'winning', money: 'money', prove: 'money', security: 'term', role: 'role', roots: 'home', home: 'home', people: 'home' }
 
 export class Career {
   readonly data: LeagueData
@@ -5696,6 +5706,7 @@ export class Career {
   /** Locker-room bookkeeping when a player leaves a club (any path). */
   private lockerDeparture(teamId: TeamId | null, playerId: PlayerId): void {
     if (!teamId) return
+    this.minds.leaving(teamId, playerId)
     const lr = this.lockerRooms.get(teamId)
     if (!lr) return
     const rng = this.rngFor(7107, this.currentDay, Career.pidNum(playerId as string))
@@ -5792,6 +5803,263 @@ export class Career {
         item.moodCause = true
       },
       rng: (salt) => this.rngFor(Career.MOOD_NS, day, salt),
+    }
+  }
+
+  /* ───── one mind per man (docs/PLAYER-WANTS.md) ───── */
+
+  private minds = new MindDesk(emptyMinds(), () => this.mindHost())
+
+  private mindHost(): MindHost {
+    const n = Math.max(2, this.data.league.teams.length)
+    let place: Map<string, number> | null = null
+    const placeOf = (tid: TeamId): number | null => {
+      const gp = this.standings.get(tid)?.gamesPlayed ?? 0
+      if (this.phase === 'offseason' ? gp < 40 : gp < 15) return null
+      if (!place) {
+        const rows = [...this.standings.values()].map((s) => ({ id: s.teamId as string, pct: s.gamesPlayed ? s.points / s.gamesPlayed : 0 })).sort((a, b) => b.pct - a.pct || (a.id < b.id ? -1 : 1))
+        place = new Map(rows.map((x, i) => [x.id, i]))
+      }
+      const at = place.get(tid as string)
+      return at === undefined ? null : 1 - at / (n - 1)
+    }
+    let drafted: Map<string, { draftedBy?: string | null }> | null = null
+    const due = (pr: PlayerPromise): string => ledgerDate(promiseDueISO(pr))
+    const label = this.historyLeagueLabel()
+    let cups: Map<string, number> | null = null
+    return {
+      year: this.year, today: this.todayISO(), phase: this.phase, rolled: this.contractsRolledOver() || this.phase === 'offseason' && this.offseason?.stage !== 'awards' && this.offseason?.stage !== 'draft',
+      ...(this.offseason ? { stage: this.offseason.stage } : {}),
+      userTeamId: this.userTeamId, clubs: this.data.league.teams, teams: this.data.teams, players: this.data.players,
+      ranks: () => this.strengthRanks(), tableShare: placeOf, posture: (id, ranks) => this.livePostureFor(id, ranks).posture,
+      seasons: () => this.clubSeasonMap(), rooms: this.lockerRooms,
+      line: (id) => {
+        const t = this.totals.get(id)
+        return { gp: this.gp.get(id) ?? 0, pts: t ? t.goals + t.assists : 0 }
+      },
+      teamGames: (id) => this.standings.get(id)?.gamesPlayed ?? 0, losing: (id) => this.losingStreaks.get(id as string) ?? 0,
+      draftedBy: (id) => (drafted ??= new Map(this.chronicle.provenance as Array<[string, { draftedBy?: string | null }]>)).get(id)?.draftedBy ?? undefined,
+      cups: (id) => {
+        if (!cups) {
+          cups = new Map()
+          for (const a of this.recordsState.awards) if (a.award === 'Stanley Cup') cups.set(a.playerId, (cups.get(a.playerId) ?? 0) + 1)
+        }
+        return (cups.get(id) ?? 0) + (this.data.players.get(asPlayerId(id))?.stanleyCups ?? 0)
+      },
+      promise: (id) => {
+        const pr = this.playerPromises.find((x) => x.playerId === id && x.status === 'open' && (x.kind === 'iceTime' || x.kind === 'help'))
+        return pr ? { text: unquote(pr.text), due: due(pr) } : undefined
+      },
+      promisesOut: () => this.playerPromises.filter((x) => x.status === 'open' && (x.kind === 'iceTime' || x.kind === 'help' || x.kind === 'newDeal')).length,
+      retiring: (id) => this.hasToldUsHeIsDone(id), homeOffer: (p) => this.homeBoundOffer(p),
+      coachId: this.getTeamStaff(this.userTeamId as string).headCoach.id,
+      historyLabel: label, cap: this.userTeam.finances.salaryCap,
+    }
+  }
+
+  /** Once a match day: the GM's men take a look around every week, a third of the league's other clubs with them. */
+  private tickMinds(day: number): void {
+    const mine = this.userTeamId as string
+    const due = this.data.league.teams.filter((t, i) => (t as string) === mine ? day % 7 === 0 : day % 21 === (i % 3) * 7)
+    if (due.length === 0) return
+    const before = new Map(this.userTeam.roster.map((id) => [id as string, this.minds.state.men[id as string]?.st]))
+    this.minds.tick(due)
+    if (due.some((t) => (t as string) === mine)) this.tellGmOfMinds(before)
+  }
+
+  /** The season turned a page: everybody looks at once. */
+  private allMindsLook(): void {
+    const before = new Map(this.userTeam.roster.map((id) => [id as string, this.minds.state.men[id as string]?.st]))
+    this.minds.prune()
+    this.minds.tick(this.data.league.teams)
+    this.tellGmOfMinds(before)
+  }
+
+  /** What reaches the GM's desk: a man who matters has moved, twice a season at most (a man who has decided to go is
+   *  always told), and in January one note from his assistant on who to talk to first. */
+  private tellGmOfMinds(before: ReadonlyMap<string, string | undefined>): void {
+    if (this.phase === 'offseason' && this.offseason?.stage !== 'awards' && this.offseason?.stage !== 'draft' && this.offseason?.stage !== 'resign') return
+    const st = this.minds.state
+    if (st.alerts?.year !== this.year) st.alerts = { year: this.year, ids: [] }
+    const upAt = this.contractsRolledOver() ? 0 : 1
+    const extended = new Set(this.userPendingExtensions().map((e) => e.playerId))
+    const due = this.userTeam.roster.map((id) => this.data.players.get(id))
+      .filter((p): p is Player => !!p && p.contract.yearsRemaining === upAt && !extended.has(p.id as string) && this.resignStatus.get(p.id) !== 'signed')
+      .flatMap((p) => { const r = this.minds.read(p, this.userTeam); return r && r.f.free && r.f.self <= 2 && !r.f.retiring ? [{ p, ...r }] : [] })
+      .sort((a, b) => a.f.self - b.f.self || a.mind.gap - b.mind.gap || (a.p.id < b.p.id ? -1 : 1))
+    for (const x of due) {
+      const id = x.p.id as string
+      const was = before.get(id), now = st.men[id]?.st
+      if (!was || !now || was === now) continue
+      const to = now === 'gone' ? 'gone' as const : now === 'market' && was !== 'gone' ? 'market' as const : (was === 'market' || was === 'gone') && (now === 'listen' || now === 'stay') ? 'back' as const : null
+      if (!to || (to !== 'gone' && st.alerts.ids.length >= 2) || (to === 'back' && !st.alerts.ids.includes(id))) continue
+      st.alerts.ids.push(id)
+      const memo = st.men[id]!
+      memo.told = this.year
+      const m = changeMail(x.f, x.p.position === 'D', x.mind, to)
+      this.pushNews('contract', m.headline, m.body, { playerId: id, teamId: this.userTeamId as string, reach: 'ownClub', salience: 66 })
+    }
+    if (this.phase === 'regularSeason' && this.todayISO() >= `${this.year + 1}-01-02` && this.currentDay < this.deadlineDay && st.noted !== this.year) {
+      st.noted = this.year
+      const men = due.filter((x) => x.mind.stance !== 'stay' || x.mind.wait).slice(0, 3)
+      if (men.length === 0) return
+      const lines = men.map((x) => {
+        const d = x.p.position === 'D'
+        const lever = x.mind.levers[0]
+        const w = x.mind.wait
+        return `${x.p.name} (${x.p.position}, ${x.p.age}): ${STANCE_LABEL[stanceKey(x.f, x.mind)].toLowerCase()}. ${w ? `${waitLine(x.f, d, w.why)} He will talk ${waitUntil(w)}.` : reasonLine(x.f, d, x.mind)}${lever && !w ? ` What would help: ${lowerFirst(leverLine(x.f, d, lever))}` : ''}`
+      })
+      for (const x of men) { const memo = st.men[x.p.id as string]; if (memo) memo.told = this.year }
+      this.pushNews('contract', men.length === 1 ? `One contract to think about before the deadline` : `${men.length === 2 ? 'Two' : 'Three'} contracts to think about before the deadline`,
+        `${this.agmFirstName()} went through the men who are free to leave on July 1.\n\n${lines.join('\n\n')}\n\nAnybody you do not expect to keep is worth something in a trade until the deadline.`,
+        { playerId: men[0]!.p.id as string, teamId: this.userTeamId as string, reach: 'ownClub', salience: 70 })
+    }
+  }
+
+  /** What one man thinks today, for anything that needs to know (the phone included). Reads only: asking never changes him. */
+  mindOf(playerId: string): { f: MindFacts; memo: MindMemo; mind: Mind } | null {
+    const p = this.data.players.get(asPlayerId(playerId))
+    return p ? this.minds.read(p) : null
+  }
+
+  /** The same in plain words, for a call: where he stands, the true reason, what he wants most and what would change his mind. */
+  mindInWords(playerId: string): { stance: string; reason: string; wants: string[]; levers: string[]; wait?: string } | null {
+    const p = this.data.players.get(asPlayerId(playerId))
+    const r = p ? this.minds.read(p) : null
+    if (!p || !r) return null
+    const d = p.position === 'D'
+    return {
+      stance: STANCE_LABEL[stanceKey(r.f, r.mind)], reason: reasonLine(r.f, d, r.mind), wants: r.mind.wants.slice(0, 3).map((w) => goalLabel(w.key, r.f)),
+      levers: r.mind.levers.map((l) => leverLine(r.f, d, l)), ...(r.mind.wait ? { wait: `${waitLine(r.f, d, r.mind.wait.why)} He will talk ${waitUntil(r.mind.wait)}.` } : {}),
+    }
+  }
+
+  /** Has he really asked the club he plays for to trade him, this season. Everything that says so in print reads this. */
+  hasAskedOut(id: string): boolean {
+    if (this.userTeam.roster.some((x) => (x as string) === id)) {
+      return this.interactions.some((i) => i.playerId === id && i.kind === 'tradeRequest' && i.year === this.year) ||
+        this.playerPromises.some((pr) => pr.playerId === id && pr.kind === 'exploreTrade' && pr.status === 'open')
+    }
+    const a = this.minds.state.asked?.[id]
+    return !!a && a.year === this.year && !!this.data.teams.get(asTeamId(a.t))?.roster.some((x) => (x as string) === id)
+  }
+
+  /** For the audits (engine/audit/wants*.harness.test.ts). */
+  contractStanceOf(p: Player): { stance: string; reasonKey: string; wants: Mind['wants']; gap: number } | null {
+    const r = this.minds.read(p)
+    return r ? { stance: r.mind.wait ? 'wait' : r.mind.stance, reasonKey: r.mind.stance === 'stay' || r.mind.stance === 'listen' ? r.mind.forStay : r.mind.forGo, wants: r.mind.wants, gap: r.mind.gap } : null
+  }
+  wantsOf(p: Player): Mind['wants'] { return this.minds.read(p)?.mind.wants ?? [] }
+
+  /** Can the club talk to its own man about a new deal, as far as HE is concerned. */
+  private hisAnswer(p: Player): { open: boolean; why: string } {
+    const r = this.minds.read(p, this.ownClubOf(p))
+    if (!r) return { open: true, why: '' }
+    const d = p.position === 'D'
+    if (r.mind.wait) return { open: false, why: `${waitLine(r.f, d, r.mind.wait.why)} He will talk ${waitUntil(r.mind.wait)}.` }
+    if (r.f.free && r.mind.stance === 'gone') return { open: false, why: refuseLine(r.f, d, r.mind) }
+    return { open: true, why: '' }
+  }
+  private ownClubOf(p: Player): Team | undefined { return this.ownOrgIds().has(p.id as string) ? this.userTeam : undefined }
+
+  /** His mind as the table meets it, with what has been put on it. Null for a man who is not the club's own. */
+  private mindTable(p: Player, state: NegotiationState, clause: boolean): MindAtTable | undefined {
+    if (state.kind !== 'resign' && state.kind !== 'extension') return undefined
+    const r = this.minds.read(p, this.userTeam)
+    if (!r) return undefined
+    const rung = pitchRung(state.rolePitch, p)
+    return {
+      shift: shiftAt(r.f, r.memo, { ...(rung !== undefined ? { rung } : {}), clause, ...(state.helpPromised ? { help: true } : {}) }),
+      weights: paperWeights(r.mind.wants), hold: holdLine(r.f, p.position === 'D', r.mind, state.rounds.length),
+    }
+  }
+
+  /** The June window's quick offers: his price today as a share of his ask, or the reason there is none. */
+  private junePrice(p: Player): { price: number; closed?: string; note: string } {
+    const r = this.minds.read(p, this.userTeam)
+    if (!r) return { price: 1, note: '' }
+    const d = p.position === 'D'
+    const shift = shiftAt(r.f, r.memo)
+    if (r.f.free && (r.mind.stance === 'gone' || -shift > TABLE.payLever * 1.75)) return { price: 1 - shift, closed: refuseLine(r.f, d, r.mind), note: '' }
+    return { price: 1 - shift, note: shift < 0 ? reasonLine(r.f, d, r.mind) : '' }
+  }
+
+  /** His ask in the June window, with where he stands in it: the number that signs him today. */
+  private juneAsk(p: Player): { salary: number; years: number; capped?: true } {
+    const plain = this.ownAsk(p)
+    const his = this.junePrice(p)
+    return { ...plain, salary: Math.round((plain.salary * his.price) / 25_000) * 25_000 }
+  }
+
+  /** What one of the other clubs' men says to a fair offer. His club pays a little over for the men it is built on. */
+  private aiWill(p: Player, team: Team): Will {
+    const r = this.minds.read(p, team)
+    if (!r) return { signs: true, price: 1 }
+    const { f, memo, mind } = r
+    if (f.season === 'games' && mind.wait) return { signs: false, price: 1 }
+    const shift = shiftAt(f, memo)
+    if (!f.free) return { signs: true, price: 1 - shift, ...(mind.option === 'bridge' && mind.stance !== 'stay' && mind.stance !== 'listen' ? { years: 2 } : {}) }
+    const most = f.self === 1 ? 0.12 : f.self === 2 ? 0.06 : 0.02
+    return { signs: mind.stance !== 'gone' && -shift <= most, price: 1 - shift }
+  }
+
+  /** How he looks at July offers. */
+  private tasteOf(p: Player): MarketTaste | undefined {
+    const r = this.minds.read(p)
+    if (!r) return undefined
+    const { f, mind } = r
+    const old = Math.max(-1, Math.min(1, mind.gap * 2))
+    return {
+      ...marketTaste(mind.wants),
+      pull: (tid) => {
+        const t = this.data.teams.get(tid)
+        return marketPull(mind.wants, { home: !!t && fromAround(p.birthplace, t.city) > 0, friend: false, ...((tid as string) === f.club.id ? { old } : {}) })
+      },
+    }
+  }
+
+  /** You ask him where he stands. He tells you, or his agent does, and he likes that you asked. Once a season is enough. */
+  askStance(playerId: string): { ok: boolean; message: string } {
+    const p = this.data.players.get(asPlayerId(playerId))
+    if (!p || !this.ownOrgIds().has(playerId)) return { ok: false, message: 'He is not one of your players.' }
+    const memo = this.minds.state.men[playerId]
+    if (memo?.told !== this.year) this.minds.tell(p, 'heard')
+    const now = this.minds.state.men[playerId]
+    if (now) now.told = this.year
+    const w = this.mindInWords(playerId)
+    return { ok: true, message: w ? `${w.stance}. ${w.wait ?? w.reason}` : 'He has nothing to say about it.' }
+  }
+
+  /** His mind for a screen: what the club knows of it. A quiet man is a guess until somebody asks him. */
+  private mindViewFor(p: Player): PlayerMindView | undefined {
+    if (!this.ownOrgIds().has(p.id as string)) return undefined
+    const r = this.minds.read(p, this.userTeam)
+    if (!r) return undefined
+    const { f, mind } = r
+    const d = p.position === 'D'
+    const upAt = this.contractsRolledOver() ? 0 : 1
+    const signed = this.userPendingExtensions().some((e) => e.playerId === (p.id as string))
+    const near = p.contract.yearsRemaining <= upAt && !signed
+    const talked = this.negotiations.get(p.id as string)?.year === this.year
+    const agent = standingOf(relationOf(this.agentRapport, agentFor(p).name).rapport)
+    const sure = mind.voice === 'himself' || mind.voice === 'press' || r.memo.told === this.year || talked || agent === 'Trusted' || agent === 'Cordial' ||
+      this.phase !== 'regularSeason' || (near && !!(mind.wait || mind.stance === 'gone'))
+    let wants = mind.wants.slice(0, 4)
+    if (!sure) {
+      // The staff's guess: near the truth, and sometimes in the wrong order. The same guess all season.
+      const g = (k: string): number => 0.65 + 0.7 * own01(p.id as string, `staff|${this.year}|${k}`)
+      wants = [...mind.wants].sort((a, b) => b.weight * g(b.key) - a.weight * g(a.key)).slice(0, 4)
+    }
+    const key = stanceKey(f, mind)
+    return {
+      sure,
+      wants: wants.map((w) => ({ key: w.key, label: goalLabel(w.key, f), why: wantWhy(f, d, w.why) })),
+      ...(near || mind.option === 'out' ? {
+        stance: sure ? { key: mind.option === 'out' ? 'gone' : key, label: mind.option === 'out' && !near ? 'Wants out' : STANCE_LABEL[key] } : { key: 'unsure', label: STANCE_LABEL.unsure },
+        reason: !sure ? 'His agent will not say yet. This is what your staff think he wants.' : mind.wait ? `${waitLine(f, d, mind.wait.why)} He will talk ${waitUntil(mind.wait)}.` : reasonLine(f, d, mind),
+        ...(sure && mind.stance !== 'stay' ? { levers: mind.levers.map((l) => leverLine(f, d, l)) } : {}),
+      } : {}),
+      canAsk: !sure,
     }
   }
 
@@ -6894,6 +7162,27 @@ export class Career {
       if ((kindCount.get('future') ?? 0) >= Career.MAX_FUTURE_TALKS_PER_SEASON) quiet.add('future')
       if (this.playerPromises.some((pr) => pr.playerId === pidStr && pr.kind === 'newDeal' && pr.status === 'open')) quiet.add('future')
       if (this.yearsSigned(p) > 1) quiet.add('future')
+      // What he comes to say is what he thinks (engine/mind).
+      const mine = this.minds.read(p, team)
+      if (mine) {
+        if (mine.mind.wait || mine.mind.stance === 'market' || mine.mind.stance === 'gone') quiet.add('future')
+        if (mine.mind.belief.place > 0.1) quiet.add('iceTime')
+        if (mine.mind.stance === 'stay') quiet.add('tradeRequest')
+        if (mine.mind.option === 'out' && !this.interactions.some((i) => i.playerId === pidStr && i.kind === 'tradeRequest' && i.year >= this.year - 1)) {
+          this.interactions.unshift({
+            id: `pi${this.interactionCounter++}`, playerId: pidStr, teamId: this.userTeamId as string, year: this.year, day, kind: 'tradeRequest', severity: 'serious',
+            message: askOutLine(mine.f, p.position === 'D', mine.mind),
+            options: [
+              { id: 'promise', label: 'Promise to explore his options', tone: 'promise' },
+              { id: 'supportive', label: 'Ask for one more chance to fix it', tone: 'supportive' },
+              { id: 'firm', label: 'Make clear he’s going nowhere', tone: 'firm' },
+            ],
+            status: 'open',
+          })
+          this.chronicleTradeRequest(pidStr, 'unhappy with his situation')
+          break
+        }
+      }
       const interaction = maybeRaiseInteraction({
         player: p,
         lockerRoom: lr,
@@ -9554,7 +9843,7 @@ export class Career {
       const aFirst = pickValue({ year: this.year, round: 1, originalTeamId: tid, ownerTeamId: tid }, { year: this.year })
       const words = priceSizeWords(aFirst > 0 ? keep / aFirst : 9)
       const heat = this.tentpoles.rumors.find((r) => r.playerId === (p.id as string))?.heat
-      return { player: Career.wirePlayer(p), teamId: tid as string, reason, ask: PRICE[words] ?? words, ...(heat !== undefined ? { heat } : {}) }
+      return { player: Career.wirePlayer(p), teamId: tid as string, reason, ...(reason === 'unhappy' ? { asked: this.hasAskedOut(p.id as string) } : {}), ask: PRICE[words] ?? words, ...(heat !== undefined ? { heat } : {}) }
     })
     this.wireBlockMemo = { key, rows }
     return rows
@@ -10474,11 +10763,29 @@ export class Career {
     }
   }
 
+  /** You said the club would add a real player. */
+  private judgeHelp(pr: PlayerPromise, day: number, last = false): void {
+    const old = new Set(pr.roster ?? [])
+    const man = this.userTeam.roster.map((id) => this.data.players.get(id)).filter((q): q is Player => !!q && !old.has(q.id as string) && this.minds.isReal(q)).sort((a, b) => ratedOverall(b) - ratedOverall(a))[0]
+    const p = this.data.players.get(asPlayerId(pr.playerId))
+    const here = this.ownOrgIds().has(pr.playerId)
+    if (!man && !last && here && (pr.dueDay === undefined || day < pr.dueDay)) return
+    pr.status = man ? 'kept' : 'broken'
+    pr.outcome = man ? `You brought in ${man.name}.` : here ? `Nobody of that level came in by ${ledgerDate(promiseDueISO(pr))}.` : 'He left before it came due.'
+    if (p && here && man) p.morale = Math.min(100, p.morale + 6)
+    if (p && here && !man) {
+      p.morale = Math.max(0, p.morale - 12)
+      this.pushNews('contract', `${p.name} is still waiting for help`, `You told him you would add a real player to this team. The day has come and nobody of that level is here. He has not forgotten what you said.`, { playerId: pr.playerId, teamId: this.userTeamId as string })
+    }
+    this.chroniclePromise(pr, day)
+  }
+
   private evaluatePlayerPromises(day: number): void {
     const team = this.data.teams.get(this.userTeamId)
     for (const pr of this.playerPromises) {
       if (pr.status !== 'open' || pr.year !== this.year) continue
       if (pr.kind === 'elc' || pr.kind === 'visit' || pr.kind === 'camp') { this.judgeProspectWord(pr, day); continue }
+      if (pr.kind === 'help') { this.judgeHelp(pr, day); continue }
       const done = pr.need !== undefined && (pr.count ?? 0) >= pr.need
       if (pr.dueDay === undefined || (day < pr.dueDay && !done)) continue
       const p = this.data.players.get(asPlayerId(pr.playerId))
@@ -10919,6 +11226,7 @@ export class Career {
     this.tickArrivalMeeting(day)
     if (wonByTeam.has(this.userTeamId as string)) this.countPromiseNights(day)
     this.evaluatePlayerPromises(day)
+    this.tickMinds(day)
     // Living Ledger: leaks break, confrontations walk in, agents call — the
     // world responding to what the GM did (docs/NARRATIVE-ENGINE.md layer 0).
     this.processLedgerReactions(day)
@@ -10951,6 +11259,7 @@ export class Career {
         near: (tid) => this.data.teams.get(tid as TeamId)?.divisionId === this.userTeam.divisionId,
         // Forty games played and eight points under the line: the race is over.
         outOfRace: (tid) => { const r = this.raceOf(tid as TeamId); return r.gp >= 40 && !r.inSpot && r.gap <= -8 },
+        asked: (id) => this.hasAskedOut(id),
         ledger: this.contentLedger,
       })
       this.pushSeeds(r.newsSeeds)
@@ -19085,6 +19394,7 @@ export class Career {
       summerOf: this.year,
       ...this.resignPersonaCtx(),
       ...this.juneCapCtx(),
+      will: (p, t) => this.aiWill(p, t),
     })
     this.bookAiReSignings(ai.signings)
     this.noteMarketTesters(ai.testing)
@@ -22233,6 +22543,7 @@ export class Career {
           summerOf: this.year,
           ...this.resignPersonaCtx(),
           ...this.juneCapCtx(),
+          will: (p, t) => this.aiWill(p, t),
         })
         this.telemetry.season(this.year).resigns.ai += ai.signings.length
         this.bookAiReSignings(ai.signings)
@@ -22659,13 +22970,16 @@ export class Career {
           if (!tracked && !inTalks) continue
           const p = this.resolve(s.playerId)
           const t = this.data.teams.get(s.teamId)!
-          const w = priorityWeights(p)
-          const reason =
-            w.money >= 0.35
+          // What came first for him, if this deal is an answer to it (engine/mind).
+          const first = this.minds.read(p)?.mind.wants.slice(0, 2).map((x) => x.key) ?? []
+          const near = fromAround(p.birthplace, t.city) > 0
+          const reason = first.includes('home') && near
+            ? `home: he grew up near there and wanted to go back`
+            : first[0] === 'ring' && (this.strengthRanks().get(s.teamId as string) ?? 99) <= 8
+              ? `winning: he thinks ${theClub(t.name)} have a real chance`
+            : first[0] !== 'security' || s.years < 4
               ? `the money — $${(s.salary / 1e6).toFixed(2)}M a year was the market, and someone paid it`
-              : w.term >= 0.3 && s.years >= 4
-                ? `the term — ${s.years} guaranteed years bought the security his camp wanted`
-                : `the fit — ${t.name} offered the role his agent kept asking about`
+              : `the term — ${s.years} guaranteed years bought the security his camp wanted`
           this.pushNews(
             'contract',
             this.faLossHead(p, t.abbreviation),
@@ -25470,6 +25784,7 @@ export class Career {
         // Made in the summer about the season now starting: not due yet.
         if (pr.year >= this.year) continue
         if (pr.kind === 'elc' || pr.kind === 'visit' || pr.kind === 'camp') { this.judgeProspectWord(pr, 0, true); continue }
+        if (pr.kind === 'help') { this.judgeHelp(pr, 0, true); continue }
         const p = this.data.players.get(asPlayerId(pr.playerId))
         const onOrg = p ? this.ownOrgIds().has(pr.playerId as string) : false
         if (pr.kind === 'newDeal') {
@@ -30471,6 +30786,7 @@ export class Career {
     const expiring = new Set(this.orgExpiring())
     for (const id of [...this.resignStatus.keys()]) if (!expiring.has(id)) this.resignStatus.delete(id)
     for (const id of expiring) if (!this.resignStatus.has(id)) this.resignStatus.set(id, 'pending')
+    this.allMindsLook()
     this.warnHomeOffers()
   }
 
@@ -31016,7 +31332,7 @@ export class Career {
     if (open.length === 0) return
     const lines = open.map((id) => {
       const p = this.resolve(id)
-      const ask = this.ownAsk(p)
+      const ask = this.juneAsk(p)
       return `• ${p.name} (${p.position}, ${p.age}): qualify at $${(qualifyingOffer(p) / 1e6).toFixed(2)}M, his ask is $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}. ${this.agmWouldTender(p) ? 'The AGM would tender.' : 'The AGM would let him go.'}`
     })
     this.pushNews('contract', `QO deadline tonight: ${open.length} RFA${open.length === 1 ? '' : 's'} still undecided`,
@@ -31078,6 +31394,8 @@ export class Career {
     if (!this.ownDealFits(player, salary)) {
       return { ok: false, message: 'That offer does not fit under your cap — clear space before you table it.' }
     }
+    const his = this.junePrice(player)
+    if (his.closed) return { ok: false, message: his.closed }
     const rng = this.rngFor(8026, this.resignDay, Career.pidNum(playerId))
     const decideDay = this.resignDay + 1 + rng.range(0, 1)
     this.resignOffers = this.resignOffers.filter((o) => o.playerId !== playerId)
@@ -31144,7 +31462,8 @@ export class Career {
         this.resignOffers = this.resignOffers.filter((o) => o !== row)
         continue
       }
-      const ask = this.ownAsk(player)
+      const his = this.junePrice(player)
+      const ask = this.juneAsk(player)
       const rng = this.rngFor(8027, day, Career.pidNum(row.playerId))
       const res = evaluateResignOffer({
         player,
@@ -31192,6 +31511,7 @@ export class Career {
         row.status = 'countered'
         row.counterSalary = res.counter.salary
         row.counterYears = res.counter.years
+        if (his.note) res.lines.push(his.note)
         row.note = res.lines.join(' ')
         this.pushNews('contract', `${player.name}'s camp counters`,
           `${res.lines.join(' ')} (Your offer: $${(row.salary / 1e6).toFixed(2)}M × ${row.years}.)`,
@@ -31227,7 +31547,8 @@ export class Career {
       const player = this.resolve(id)
       const ask = askTerms(player, this.year)
       const rng = this.rngFor(8028, day, Career.pidNum(pid))
-      if (!acceptsQualifyingOffer(player, ask, rng)) continue
+      const his = this.minds.read(player, this.userTeam)
+      if (!acceptsQualifyingOffer(player, ask, rng, his ? paperWeights(his.mind.wants).money : undefined)) continue
       const qo = qualifyingOffer(player)
       try {
         this.signOwn(player, qo, 1)
@@ -31612,7 +31933,9 @@ export class Career {
     if (this.onUserFarm(id) && !this.ownDealFits(player, salary)) {
       return { signed: false, message: `A one-way deal at that number doesn't fit under your cap.` }
     }
-    const ask = this.ownAsk(player)
+    const his = this.junePrice(player)
+    if (his.closed) return { signed: false, message: his.closed }
+    const ask = this.juneAsk(player)
     const rng = this.rngFor(8006, Number((playerId.match(/\d+/) ?? ['0'])[0]))
     if (offerAcceptable(player, { salary, years }, ask, rng)) {
       this.signOwn(player, salary, years)
@@ -31645,7 +31968,7 @@ export class Career {
     }
     return {
       signed: false,
-      message: `Not enough. He is asking around $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}.`,
+      message: `Not enough. He is asking around $${(ask.salary / 1e6).toFixed(2)}M × ${ask.years}.${his.note ? ` ${his.note}` : ''}`,
     }
   }
 
@@ -31992,22 +32315,26 @@ export class Career {
     const capUsedNow = this.userCapUsed()
     const capFits = capUsedNow + this.userDeadCap + ask.salary <= this.userTeam.finances.salaryCap
     const contender = (expectedRankOf(this.expectationsState, this.userTeamId as string) ?? 16) <= 8
-    const w = priorityWeights(p)
+    // What he wants decides how much each thing about the club is worth to him (engine/mind).
+    const wants = this.minds.read(p)?.mind.wants ?? []
+    const taste = marketTaste(wants)
+    const near = fromAround(p.birthplace, this.userTeam.city) > 0
 
     let score = 25
-    if (holeAtPosition) score += 30
+    if (holeAtPosition) score += Math.round(30 * Math.min(1.3, 0.6 + 0.4 * taste.role))
     if (capFits) score += 20
     else score -= 25
-    if (contender) score += 15
-    // Stable personal lean (family/geography flavor the fog never fully explains).
-    score += Math.round((Number((p.id.match(/\d+/) ?? ['0'])[0]) % 31) - 15)
+    score += Math.round((contender ? 15 : -6) * taste.win)
+    if (near) score += 15
 
     const interest = score >= 60 ? 'keen' : score >= 35 ? 'warm' : 'cold'
     const note = !capFits
       ? 'His agent knows your cap sheet — the money is not there today.'
       : holeAtPosition
         ? `He sees the open ${grp === 'G' ? 'crease' : grp === 'D' ? 'pairing' : 'forward slot'} — a real role is on offer.`
-        : contender && w.money < 0.35
+        : near && wants.slice(0, 3).some((x) => x.key === 'home')
+          ? 'He grew up near here and would like to come home.'
+        : contender && wants[0]?.key === 'ring'
           ? 'A contender pick — winning moves him more than the last dollar.'
           : interest === 'cold'
             ? 'His camp is listening elsewhere first.'
@@ -32032,6 +32359,7 @@ export class Career {
       strengthRankOf: (tid) => contender.get(tid as string) ?? 16,
       floorOf: (t) => capFloorFor(t.finances.salaryCap),
       landedOf: (tid) => landed.get(tid as string) ?? 0,
+      tasteOf: (p) => this.tasteOf(p),
     }
   }
 
@@ -32090,7 +32418,7 @@ export class Career {
    *  way HE ranks them, each with the reason he'd give. */
   private faLiveOffers(p: Player, book = this.faBook()): FaChoice[] {
     const bids = this.faRivalBids(p, book)
-    return rankOffers({ player: p, bids, year: this.year, strengthRankOf: book.market.strengthRankOf, nTeams: book.nTeams })
+    return rankOffers({ player: p, bids, year: this.year, strengthRankOf: book.market.strengthRankOf, nTeams: book.nTeams, taste: book.market.tasteOf?.(p) })
   }
 
   /** The rival clubs bidding on a free agent (abbreviations, his order). */
@@ -32106,7 +32434,7 @@ export class Career {
     const mine = clubMarketState(this.userTeam, this.data.players, book.market)
     const grp = this.posGroup(p.position)
     bids.push({ teamId: this.userTeamId, salary: offer.salary, years: offer.years, upgrade: ratedOverall(p) - mine.replacement[grp], want: clubWant(mine, p), user: true, edge: this.faUserEdge(p) })
-    const ranked = rankOffers({ player: p, bids, year: this.year, strengthRankOf: book.market.strengthRankOf, nTeams: book.nTeams })
+    const ranked = rankOffers({ player: p, bids, year: this.year, strengthRankOf: book.market.strengthRankOf, nTeams: book.nTeams, taste: book.market.tasteOf?.(p) })
     return { user: ranked.find((c) => c.bid.user)!, field: ranked.filter((c) => !c.bid.user) }
   }
 
@@ -32858,7 +33186,7 @@ export class Career {
         agentName: agent.name,
         interest,
         interestNote: note,
-        wants: priorityHints(p)[0] ?? '',
+        wants: ((r) => (r?.mind.wants[0] ? `${goalLabel(r.mind.wants[0].key, r.f)} comes first. ${wantWhy(r.f, p.position === 'D', r.mind.wants[0].why)}` : priorityHints(p)[0] ?? ''))(this.minds.read(p)),
         // In season nobody is shopping: clubs that would step in once he has an offer are not circling yet.
         hot: this.marketHeatFor(p) > 0.35 || (julyMarket && rivals.length >= 3),
         shortlisted: this.faShortlist.has(p.id as string),
@@ -32947,7 +33275,7 @@ export class Career {
       if (status !== 'pending' || this.isFarmDepth(pid)) continue
       const p = this.data.players.get(pid)
       if (!p) continue
-      const ask = this.ownAsk(p)
+      const ask = this.juneAsk(p)
       const v = this.wholeValue(p)
       const kind = contractStatus(p)
       pool.push({
@@ -34022,7 +34350,7 @@ export class Career {
     const offer = normalizeOffer(rawOffer)
     const player = this.resolve(asPlayerId(playerId))
     const problems = this.offerProblems(state.kind, player, offer)
-    const band = offerBand({ player, state, offer, clubFit: this.clubFitFor(player, state.kind) })
+    const band = offerBand({ player, state, offer, clubFit: this.clubFitFor(player, state.kind), ...((m) => (m ? { mind: m } : {}))(this.mindTable(player, state, offer.clause !== 'none')) })
     const last = player.name.split(' ').slice(-1)[0] ?? player.name
     const read = offerReadLine(band, `${playerId}-${state.rounds.length}`, { last, agent: agentFor(player).name })
     const veteranRule = state.kind === 'entryLevel' ? this.bonusWarningLine(offer) : this.veteranRuleLine(state.kind, player, offer)
@@ -34169,6 +34497,8 @@ export class Career {
   private negotiationDepthFor(player: Player, state: NegotiationState): Partial<NegotiationView> {
     const agent = agentFor(player)
     const status = this.contractStatusLines(player, state)
+    const mind = this.mindViewFor(player)
+    const his = mind ? null : this.minds.read(player)
     const order = valuesInOrder(player)
     const last = player.name.split(' ').slice(-1)[0] ?? player.name
     const ranks = this.strengthRanks()
@@ -34176,7 +34506,8 @@ export class Career {
     const clubLine = rank <= 8
       ? `Your roster helps you here.`
       : rank >= 24 ? `Your place in the standings won't.` : `You'll have to sell him on where this is going.`
-    const top = order[0] ?? 'money'
+    const first = mind?.wants[0]?.key ?? his?.mind.wants[0]?.key
+    const top = first ? GOAL_VALUE[first] : order[0] ?? 'money'
     const elc = state.kind === 'entryLevel'
     const clauseOk = clauseEligible(player)
     const delegate = this.delegateVerdict(state)
@@ -34185,7 +34516,9 @@ export class Career {
       statusDetail: status.detail,
       yearsToUfa: yearsToUnrestricted(player),
       arbitrationRights: state.kind !== 'entryLevel' && arbitrationEligible(player),
-      values: order.map((key, i) => ({ key, label: VALUE_LABEL[key], weight: i === 0 ? 'Comes first' : i === 1 ? 'Matters' : i <= 3 ? 'Some' : 'Least' })),
+      ...(mind ? { mind } : {}),
+      ...(state.kind === 'resign' || state.kind === 'extension' ? { helpPromised: state.helpPromised === true } : {}),
+      values: mind || his ? (mind?.wants ?? his!.mind.wants.slice(0, 4).map((w) => ({ key: w.key, label: goalLabel(w.key, his!.f) }))).map((w, i) => ({ key: w.key, label: w.label, weight: i === 0 ? 'Comes first' : i === 1 ? 'Matters' : 'Some' })) : order.map((key, i) => ({ key, label: VALUE_LABEL[key], weight: i === 0 ? 'Comes first' : i === 1 ? 'Matters' : i <= 3 ? 'Some' : 'Least' })),
       agentRead: agentReadLine(top, `${player.id as string}-${state.kind}`, { last, agent: agent.name, clubLine }),
       market: this.marketComparables(player, state),
       capOutlook: this.capOutlookFor(player, state),
@@ -34530,13 +34863,18 @@ export class Career {
       (this.userTeam.affiliateId
         ? (this.data.teams.get(this.userTeam.affiliateId)?.roster ?? []).some((r) => (r as string) === playerId)
         : false)
-    return extensionEligibility({
+    const calendar = extensionEligibility({
       player: p,
       onOwnRoster: onRoster,
       beforeJuly: this.ownSummerTalksOpen(),
       pastJanuary: this.pastJanuaryFirst(),
       alreadyExtended: this.allPendingExtensions().some((e) => e.playerId === playerId),
     })
+    if (!calendar.eligible) return calendar
+    // The calendar allows it. Does he? Talks he has already opened stay open.
+    if (this.negotiations.get(playerId)?.year === this.year && this.negotiations.get(playerId)?.kind === 'extension') return calendar
+    const his = this.hisAnswer(p)
+    return his.open ? calendar : { eligible: false, block: 'hisChoice', reason: his.why }
   }
 
   /** January 1 has passed, in this season's own year. */
@@ -34599,7 +34937,7 @@ export class Career {
       }
       const offerArgs = {
         team, player: p, players: this.data.players, year: this.year, committedNext: committed,
-        persona: ctx.personaOf(team.id), posture: ctx.postureOf(team.id),
+        persona: ctx.personaOf(team.id), posture: ctx.postureOf(team.id), will: (q: Player) => this.aiWill(q, team),
       }
       const offer = aiExtensionOffer(offerArgs)
       if (!offer) {
@@ -34613,6 +34951,7 @@ export class Career {
         noTradeClause: false, aiTeamId: team.id as string,
       })
       this.telemetry.season(this.year).aiExtensions[when]++
+      this.minds.signed(team.id, p, offer.salary)
       this.reportAiExtension(team, p, offer)
     }
   }
@@ -34789,7 +35128,8 @@ export class Career {
         ...(r.aside ? { aside: true as const } : {}),
       })),
       comparables: comps,
-      revealedHints: state.revealedHints.map((i) => hints[i]).filter((h): h is string => !!h),
+      // His own men's wants are on the screen in full (engine/mind).
+      revealedHints: state.kind === 'resign' || state.kind === 'extension' ? [] : state.revealedHints.map((i) => hints[i]).filter((h): h is string => !!h),
       // An offer out with another free agent holds its cap room until he answers.
       capSpace: this.userTeam.finances.salaryCap - capUsedNow - this.userDeadCap - (state.kind === 'freeAgent' ? this.faHeldCap(state.playerId) : 0),
       ...(state.kind === 'freeAgent' && state.status === 'open' ? this.faAwaitingFor(state.playerId) : {}),
@@ -34834,8 +35174,19 @@ export class Career {
     }
     const ovr = ratedOverall(player)
     const keys: Array<Exclude<RolePitch, 'path'>> = ['star', 'topSix', 'middleSix', 'specialist', 'depth', 'none']
+    // One of his own men: what a role means depends on where he plays now and how much he cares (engine/mind).
+    const r = state && (state.kind === 'resign' || state.kind === 'extension') ? this.minds.read(player, this.userTeam) : null
+    const care = r ? r.mind.wants.findIndex((w) => w.key === 'role') : 9
     return keys.map((key) => {
       const v = rolePitchValue(key, ovr)
+      const step = r && key !== 'none' ? r.f.rung - (pitchRung(key, player) ?? r.f.rung) : null
+      if (r && step !== null && v >= 0) {
+        const effect = step <= 0 ? 'He has that job already. Saying it changes nothing.'
+          : r.mind.belief.word <= -0.25 ? 'A step up, if he believed you. He will wait to see it.'
+          : care <= 1 ? 'A step up from where he plays now, and it is near the top of what he wants.'
+          : care <= 3 ? 'A step up from where he plays now. It helps.' : 'A step up, but it is not what decides this for him.'
+        return { key, label: rolePitchLabel(key, player.position), effect }
+      }
       const effect =
         key === 'none'
           ? 'No commitment, no discount — this is a pure money conversation.'
@@ -34968,6 +35319,23 @@ export class Career {
     return { view: this.buildNegotiationView(state), message: line }
   }
 
+  /** Tell his camp the club will add a real player by the next deadline. It counts at the table for a man who wants to win,
+   *  and it is a promise the day he signs. */
+  setNegotiationHelp(playerId: string, on: boolean): { view: NegotiationView; message: string } {
+    const state = this.negotiations.get(playerId)
+    if (!state || state.year !== this.year) throw new Error('no open negotiation with this player')
+    const player = this.resolve(asPlayerId(playerId))
+    if (state.status !== 'open' || (state.kind !== 'resign' && state.kind !== 'extension')) return { view: this.buildNegotiationView(state), message: 'There is nothing to promise him here.' }
+    if (on) state.helpPromised = true
+    else delete state.helpPromised
+    const r = this.minds.read(player, this.userTeam)
+    const cares = r ? r.mind.wants.slice(0, 3).some((w) => w.key === 'ring') : false
+    const doubts = r ? r.mind.belief.word <= -0.25 || r.f.promisesOut > TABLE.crowdFree : false
+    const line = !on ? '"All right. We leave that out."' : !cares ? '"He would be glad to see it. It is not what decides this for him."' : doubts ? '"He has heard that kind of thing before. He will believe it when he sees the man."' : '"That matters to him. He will hold you to it."'
+    state.rounds.push({ offer: { ...state.ask }, verdict: 'close', agentLines: [on ? 'You told them you will add a real player by the next trade deadline.' : 'You took back what you said about adding a player.', line], askAfter: { ...state.ask }, patienceAfter: state.patience, aside: true })
+    return { view: this.buildNegotiationView(state), message: line }
+  }
+
   getNegotiation(playerId: string): NegotiationView | null {
     const state = this.negotiations.get(playerId)
     if (!state || state.year !== this.year) return null
@@ -35059,6 +35427,7 @@ export class Career {
       // E1: what you told him he'd be here is part of the deal.
       rolePitch: state.rolePitch,
       clubFit: this.clubFitFor(player, kind),
+      ...((m) => (m ? { mind: m } : {}))(this.mindTable(player, state, offer.clause !== 'none')),
     })
     state.rounds.push(result.round)
     state.ask = { ...result.ask, salary: Math.max(result.ask.salary, this.minimumFor(kind)) }
@@ -35124,6 +35493,14 @@ export class Career {
     return { view: this.buildNegotiationView(state), signed: false, message: 'The talks continue.' }
   }
 
+  /** The role said at the table is a step up from where he plays now: his mind counted it, so it is a promise. */
+  private promisedUp(p: Player, state: NegotiationState): boolean {
+    if (state.kind !== 'resign' && state.kind !== 'extension') return false
+    const rung = pitchRung(state.rolePitch, p)
+    const f = this.minds.read(p, this.userTeam)?.f
+    return rung !== undefined && !!f && rung < f.rung
+  }
+
   /** The deal is done: the agent remembers it, the contract is written (or
    *  held for next season), and a role promised at the table becomes a debt.
    *  `lead` opens the signing mail when the player took his time over it. */
@@ -35148,6 +35525,14 @@ export class Career {
     else if (kind === 'entryLevel') this.commitEntryLevel(player, offer, state)
     else this.commitNegotiatedContract(player, offer, kind, lead)
     this.noteContractEnvy(player)
+    if (kind === 'resign' || kind === 'extension') this.minds.signed(this.userTeamId, player, offer.salary)
+    if (state.helpPromised && (kind === 'resign' || kind === 'extension')) {
+      const now = this.phase === 'regularSeason' && this.currentDay < this.deadlineDay - 10
+      this.playerPromises.push({
+        id: `pp${this.interactionCounter++}`, playerId, kind: 'help', text: 'We will add a real player to this team', day: this.currentDay,
+        year: now ? this.year : this.year + 1, madeYear: this.year, dueDay: this.deadlineDay > 0 ? this.deadlineDay : 150, roster: this.userTeam.roster.map((x) => x as string), status: 'open',
+      })
+    }
     // A new deal with the club he is already at: remembered warmly, and any
     // earlier breakdown in talks is water under the bridge.
     if (kind !== 'freeAgent') {
@@ -35158,7 +35543,7 @@ export class Career {
     // LW5 promise machinery already knows how to collect on ice time.
     // A European playing out his season overseas can't be judged on this season's ice.
     const overseas = this.phase === 'regularSeason' && this.springDeals.some((d) => d.playerId === playerId)
-    if (!overseas && state.rolePitch !== undefined && rolePitchValue(state.rolePitch, ratedOverall(player)) > 0) {
+    if (!overseas && state.rolePitch !== undefined && (rolePitchValue(state.rolePitch, ratedOverall(player)) > 0 || this.promisedUp(player, state))) {
       // Judged five weeks after he starts playing for you — in the summer,
       // that is next season (E3 audit: summer promises used to be settled
       // as 'kept' at the rollover without anyone looking).
@@ -37967,29 +38352,24 @@ export class Career {
     if (p.ntcWaived) {
       return { ok: true, verdict: 'granted', message: `${p.name} has already agreed to waive his clause.` }
     }
-    // Willingness 0–1: unhappy / fringe / older players lean yes; loyal, happy
-    // core men lean no.
-    let w = 0.4
-    w += (50 - p.morale) / 100 * 0.6
-    w += p.personality.loyalty <= 8 ? 0.2 : p.personality.loyalty >= 15 ? -0.25 : 0
-    w += p.age >= 34 ? 0.15 : 0
-    w += p.form < -2 ? 0.1 : 0
-    w += p.squadStatus === 'surplus' ? 0.2 : p.squadStatus === 'keyPlayer' ? -0.2 : 0
-    const roll = this.rngFor(7031, this.currentDay, Career.pidNum(playerId)).float(-0.12, 0.12)
-    const score = w + roll
+    // One mind (engine/mind): he opens the door when he no longer sees himself here, names clubs when he is torn.
+    const r = this.minds.read(p, this.userTeam)
+    const gap = (r?.mind.gap ?? 0) - (p.squadStatus === 'surplus' ? 0.1 : 0)
+    const why = r ? ` ${reasonLine(r.f, p.position === 'D', r.mind)}` : ''
+    const score = gap < LINES.market || r?.mind.option === 'out' ? 1 : gap < LINES.stay + 0.1 ? 0.4 : 0
     if (score >= 0.55) {
       p.ntcWaived = true
       this.pushNews('contract', `${p.name} agrees to waive his no-trade clause`,
         `After a call from his camp, ${p.name}'s agent says he's open to a move — he'll waive the clause for the right situation. You're free to shop him.`,
         { playerId, teamId: this.userTeamId as string })
-      return { ok: true, verdict: 'granted', message: `${p.name}'s agent will waive the clause — he's open to a move.` }
+      return { ok: true, verdict: 'granted', message: `${p.name}'s agent will waive the clause.${why}` }
     }
     if (score >= 0.32) {
       return { ok: true, verdict: 'conditional',
         message: `${p.name}'s agent won't sign a blanket waiver, but says he'd consider certain clubs. Ask ${p.name} directly which teams he'd accept.` }
     }
     return { ok: true, verdict: 'refused',
-      message: `${p.name} intends to honour his no-trade clause. His agent politely shut the door.` }
+      message: `${p.name} will not waive his clause.${why}` }
   }
 
   /**
@@ -38006,16 +38386,16 @@ export class Career {
     if (!p.contract.noTradeClause) {
       return { ok: false, teams: [], message: `${p.name} has no no-trade clause — he can be dealt anywhere.` }
     }
-    const rng = this.rngFor(7032, this.currentDay, Career.pidNum(playerId))
-    // How many clubs he'll name: happier/loyal players give a short list; unhappy
-    // ones open the door wider.
-    const base = p.morale < 40 ? 8 : p.morale < 60 ? 6 : 4
-    const count = Math.max(3, Math.min(10, base + rng.range(-1, 1)))
+    // The clubs that serve what he wants (engine/mind). Being asked already tells him something, so he looks a little wider.
     const ranked = this.data.league.teams
       .filter((tid) => (tid as string) !== (this.userTeamId as string))
-      .map((tid) => ({ tid, score: this.clubDesirability(tid) + rng.float(-6, 6) }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, count)
+      .flatMap((tid) => { const m = this.minds.move(p, this.userTeam, this.data.teams.get(tid)!, 0.1); return m?.yes ? [{ tid, score: m.v }] : [] })
+      .sort((a, b) => b.score - a.score || (a.tid < b.tid ? -1 : 1))
+      .slice(0, 10)
+    if (ranked.length === 0) {
+      const r = this.minds.read(p, this.userTeam)
+      return { ok: false, teams: [], message: `${p.name} does not want to go anywhere.${r ? ` ${reasonLine(r.f, p.position === 'D', { ...r.mind, stance: 'stay' })}` : ''}` }
+    }
     p.tradeAcceptTeams = ranked.map((r) => r.tid)
     const teams = ranked.map((r) => ({ teamId: r.tid as string, name: this.data.teams.get(r.tid)?.name ?? (r.tid as string) }))
     this.pushNews('contract', `${p.name} submits a trade list`,
@@ -38074,6 +38454,11 @@ export class Career {
   /** How a man with a no-trade clause reads a move from one club to another:
    *  the answer, and each reason that pulls on it. */
   private ntcMoveRead(p: Player, holder: Team, dest: Team, ranks = this.strengthRanks()): { yes: boolean; reasons: Array<{ w: number; yes: string; no: string }> } {
+    const m = this.minds.move(p, holder, dest)
+    if (m) {
+      const line = moveLine(p.id as string, m.why.key, m.yes, { from: holder.name, to: dest.name })
+      return { yes: m.yes, reasons: [{ w: m.yes ? 1 : -1, yes: line, no: line }] }
+    }
     const ours = this.clubPostureFor(dest.id, ranks).posture
     const theirs = this.clubPostureFor(holder.id, ranks).posture
     const role = clubRoleOf(p, holder, this.data.players)
@@ -41779,7 +42164,7 @@ export class Career {
   private blockReasonWords(reason: BlockReason, p: Player, team: Team): { label: string; line: string } {
     const cap = `$${(p.contract.salary / 1e6).toFixed(1)}M`
     switch (reason) {
-      case 'unhappy': return { label: 'wants out', line: `${p.name} is unhappy in ${team.name.split(' ').slice(0, -1).join(' ') || team.name} and the club knows it.` }
+      case 'unhappy': return { label: this.hasAskedOut(p.id as string) ? 'wants out' : 'unhappy', line: this.hasAskedOut(p.id as string) ? `${p.name} has asked for a trade.` : `${p.name} is unhappy in ${team.name.split(' ').slice(0, -1).join(' ') || team.name} and the club knows it.` }
       case 'capSqueeze': return { label: 'cap squeeze', line: `${theClub(team.name, true)} are out of cap room and he carries ${cap}.` }
       case 'expiring': return { label: 'expiring deal', line: `A pending free agent on a club that is not chasing a Cup this year.` }
       case 'decline': return { label: 'ageing veteran', line: `${p.age} years old with ${p.contract.yearsRemaining} years left at ${cap}, on a club that is not contending.` }
@@ -44924,6 +45309,8 @@ export class Career {
         const elig = this.extensionEligibilityFor(idStr)
         profile.profileContract.canExtend = elig.eligible
         profile.profileContract.extensionStatus = elig.reason
+        const mind = this.mindViewFor(playerForLeague)
+        if (mind) profile.mind = mind
         const camp = this.extensionDiscounts.find((d) => d.playerId === idStr && d.year === this.year)
         if (camp) profile.profileContract.extensionDiscountNote = camp.note
       }
@@ -50007,7 +50394,7 @@ export class Career {
     if (kind === 'word') return undefined // what he is sore about is the report
     if (own) {
       if ((sorestMemory(x)?.weight ?? 0) <= SORE_ENOUGH) return { left: 'sore' }
-      const ask = this.ownAsk(x)
+      const ask = this.offseason?.stage === 'resign' ? this.juneAsk(x) : this.ownAsk(x)
       return { left: 'price', pay: payWords(ask.salary >= 1e6 ? Math.round(ask.salary / 1e5) * 1e5 : ask.salary), years: `${numberWord(ask.years)} ${ask.years === 1 ? 'year' : 'years'}` }
     }
     const top = this.faLiveOffers(x)[0]
@@ -61604,7 +61991,7 @@ ${owner}`, {
         return order.map(([id, status]) => {
           const pid = id as string
           const p = this.resolve(id)
-          const ask = this.ownAsk(p)
+          const ask = this.juneAsk(p)
           const rights = contractStatus(p)
           const pending = this.resignOffers.find((o) => o.playerId === pid)
           // §B4: the ask AAV repriced for every legal term, so a GM can SEE
@@ -61646,6 +62033,8 @@ ${owner}`, {
               ? { counter: { salary: pending.counterSalary, years: pending.counterYears, note: pending.note ?? '' } }
               : {}),
             ...(pending && pending.status === 'refused' ? { lastRefusal: pending.note ?? '' } : {}),
+            // He is not coming back: say so, and why, before the GM spends a day on it.
+            ...(!pending && status === 'pending' ? ((c) => (c ? { lastRefusal: c } : {}))(this.junePrice(p).closed) : {}),
             ...(this.resignPatience.has(pid) ? { patience: this.resignPatience.get(pid)! } : {}),
           }
         })
@@ -63930,6 +64319,7 @@ ${owner}`, {
       lockerRooms: [...this.lockerRooms.entries()].map(
         ([k, v]) => [k as string, structuredClone(v)] as [string, LockerRoomState]
       ),
+      minds: structuredClone(this.minds.state),
       interactions: this.interactions.map((i) => structuredClone(i)),
       worldActions: this.worldActions.map((a) => structuredClone(a)),
       ledgerReactions: this.ledgerReactions.map((r) => structuredClone(r)),
@@ -64418,6 +64808,7 @@ ${owner}`, {
     // E2: an extension answered before the save survives it, with its teeth.
     career.pendingExtensions = (snapshot.pendingExtensions ?? []).map((e) => ({ ...e }))
     career.dropNeedlessDeals()
+    if (snapshot.minds?.v === 1) career.minds.state = structuredClone(snapshot.minds)
     career.aiPendingExtensions = (snapshot.aiPendingExtensions ?? []).map((e) => ({ ...e }))
     career.springDeals = structuredClone(snapshot.springDeals ?? [])
     career.collegeMarket = snapshot.collegeMarket ? structuredClone(snapshot.collegeMarket) : null

@@ -631,10 +631,16 @@ export const AIR_NEED_POOL = pool('da.need', [
 
 /** A man on the block. Slots {ask}. ctx: why. */
 export const AIR_BLOCK_POOL = pool('da.block', [
-  [{ why: 'unhappy' }, [
+  [{ why: 'unhappy', asked: true }, [
     `{name} wants out of {city}, and {club} are taking calls. The ask is {ask}.`,
     `{Club} will move {name}. He's asked for it. They want {ask}.`,
     `{name} and {city} are done with each other. {Ask} gets him.`,
+    `{Club} have an unhappy {pos} in {name}. Price: {ask}.`,
+  ]],
+  [{ why: 'unhappy', asked: false }, [
+    `{name} hasn't been happy in {city}, and {club} are taking calls. The ask is {ask}.`,
+    `{Club} will listen on {name}. He hasn't asked to go. They want {ask}.`,
+    `It hasn't worked for {name} in {city} lately. {Ask} gets him.`,
     `{Club} have an unhappy {pos} in {name}. Price: {ask}.`,
   ]],
   [{ why: 'capSqueeze' }, [
@@ -784,10 +790,10 @@ export const DEAL_SELL_POOL = pool('dd.sell', [
     `{Club} wanted the {cap} back badly enough to pay for it.`,
   ]],
   [{ why: 'unhappy' }, [
-    `{last} wanted out of {city}.`,
+    `It had gone sour for {last} in {city}.`,
     `{last} hasn't been happy in {city}. Now he's gone.`,
     `{Club} had an unhappy player and moved him.`,
-    `{last} was done with {city}.`,
+    `{last} needed a new start, and {club} gave him one.`,
     `It hadn't worked for {last} in {city}.`,
   ]],
   [{ why: 'swap' }, [

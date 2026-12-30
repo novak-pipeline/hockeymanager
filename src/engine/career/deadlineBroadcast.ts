@@ -136,7 +136,7 @@ export function airBlock(i: AirInput): AirReport[] {
       const c = b && i.clubs.get(b.teamId)
       if (b && c && push({
         kind: 'block', insiderId: ins, source: b.player.id, name: b.player.name, playerIds: [b.player.id], teamIds: [b.teamId],
-        text: say(AIR_BLOCK_POOL, { why: b.reason }, 'block', {
+        text: say(AIR_BLOCK_POOL, { why: b.reason, asked: b.asked === true }, 'block', {
           name: b.player.name, ask: b.ask, Ask: b.ask[0]!.toUpperCase() + b.ask.slice(1), cap: wireMoney(b.player.salary), age: String(b.player.age), Age: String(b.player.age),
           pos: posWord(b.player.pos), term: termWords(b.player.years), city: c.city, ...slotsClub(c.name, 'club'),
         }),

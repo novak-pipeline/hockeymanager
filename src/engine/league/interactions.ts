@@ -104,7 +104,7 @@ export interface InteractionResult {
 
 /* ─────────────────────────── promises (LW5) ─────────────────────────── */
 
-export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip' | 'elc' | 'visit' | 'camp'
+export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip' | 'elc' | 'visit' | 'camp' | 'help'
 
 /**
  * How an ice-time promise is judged (U, 2026-12-22). "More ice time" and "you
@@ -121,7 +121,7 @@ export type PromiseKind = 'iceTime' | 'newDeal' | 'exploreTrade' | 'farmTrip' | 
 export type PromiseKeep = 'minutesUp' | 'holdMinutes' | 'minutesDown' | 'dressed' | 'stays' | 'beside' | 'net'
 
 /** Every kind that can enter the ledger (the audit test walks these). */
-export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip', 'elc', 'visit', 'camp']
+export const PROMISE_KINDS: readonly PromiseKind[] = ['iceTime', 'newDeal', 'exploreTrade', 'farmTrip', 'elc', 'visit', 'camp', 'help']
 
 /**
  * A promise the GM made to a player's face. JSON-safe; lives in the save.
@@ -161,6 +161,8 @@ export interface PlayerPromise {
   mate?: { id: string; name: string }
   need?: number
   count?: number
+  /** help: everybody on the roster when it was said, so a new man can be told from an old one. */
+  roster?: string[]
   /** farmTrip: the affiliate whose run it is. */
   subject?: string
   /** What happened, written when it settles. */

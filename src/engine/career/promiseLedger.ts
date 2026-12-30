@@ -78,6 +78,7 @@ function keepOf(pr: PlayerPromise): PromiseKeep {
 export function promiseWords(pr: Pick<PlayerPromise, 'kind' | 'keep' | 'pledge'>, by: string): string | undefined {
   if (pr.kind === 'newDeal') return 'you will get a new contract'
   if (pr.kind === 'exploreTrade') return 'I will find you a new club'
+  if (pr.kind === 'help') return `we add a real player by ${by}`
   if (pr.kind !== 'iceTime' || pr.pledge) return undefined
   switch (pr.keep ?? 'minutesUp') {
     case 'minutesUp': return `more ice time by ${by}`
@@ -148,6 +149,10 @@ export function describePromise(pr: PlayerPromise): PromiseRow {
     case 'exploreTrade':
       about = 'A trade to a new club'
       keepRule = `Kept if he has been moved by ${due}. Broken if he is still here.`
+      break
+    case 'help':
+      about = 'A real addition to the team'
+      keepRule = `Kept once you bring in a first-line forward, a top-pair defenceman or a starting goalie from another club, by ${due}.`
       break
     case 'farmTrip':
       about = pr.subject ? `Watching the ${pr.subject} playoff run in person` : 'Watching the farm club\'s playoff run in person'

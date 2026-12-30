@@ -208,13 +208,12 @@ export function evaluateResignOffer(args: {
  * worth far more turns it down and keeps negotiating (or files). Deterministic
  * through the caller's Rng.
  */
-export function acceptsQualifyingOffer(player: Player, ask: { salary: number }, rng: Rng): boolean {
+export function acceptsQualifyingOffer(player: Player, ask: { salary: number }, rng: Rng, moneyWeight = priorityWeights(player).money): boolean {
   const qo = qualifyingOffer(player)
   const generosity = qo / Math.max(1, ask.salary)
-  const w = priorityWeights(player)
   // At/above his ask it's free money; well below it he's insulted by it. The
   // money-motivated hold out longer than the security-motivated.
-  let p = (generosity - 0.72) * 2.1 - (w.money - 0.3) * 0.6
+  let p = (generosity - 0.72) * 2.1 - (moneyWeight - 0.3) * 0.6
   p = Math.max(0.02, Math.min(0.95, p))
   return rng.chance(p)
 }

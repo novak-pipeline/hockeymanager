@@ -2588,4 +2588,14 @@ export const sv: PartialMessages = {
   'adviser.ours': 'En av våra',
   'adviser.free': 'Fri spelare',
   'adviser.mentored': 'Har redan en mentor',
+  /* ── what a player wants ── */
+  'mind.title': 'Vad han vill',
+  'mind.wants': 'Vad han vill, viktigast först',
+  'mind.guess': 'Vad din stab tror att han vill',
+  'mind.deal': 'Ett nytt kontrakt här',
+  'mind.levers': 'Vad som kan ändra hans beslut',
+  'mind.nothing': 'Inget du kan erbjuda honom just nu.',
+  'mind.ask': 'Fråga honom hur han tänker',
+  'mind.help': 'Vi värvar en riktig förstärkning',
+  'mind.helpWhy': 'Före nästa deadline. Skriver han på kommer han att hålla dig till det.',
 }

@@ -180,6 +180,8 @@ export interface TickRumorsArgs {
   /** True once a club's playoff race really is over in the standings. "They're out
    *  of it" is only ever said then. Absent: every seller counts as out. */
   outOfRace?: (teamId: string) => boolean
+  /** He really has asked his club for a trade. Only then does a line say so. Absent: nobody has. */
+  asked?: (playerId: string) => boolean
   /** The save's shared no-repeat ledger. Absent: a stable pick. */
   ledger?: ContentUse[]
 }
@@ -219,18 +221,28 @@ export const RUMOR_SPAWN_POOL: ContentVariant[] = [
   // Slots: {name} {last} {team} {abbr} {age} {pos} {cap}. Conditions: why,
   // plus rich (cap hit ≥ $5M) so "an expensive contract" is only ever said of
   // one (audit F11: it was said of near-minimum depth players).
-  { id: 'rum.unhappy.a', conditions: { why: 'unhappy' },
+  { id: 'rum.unhappy.a', conditions: { why: 'unhappy', asked: true },
     text: `{name} unhappy at {team}, asking for a trade`,
     text2: `{name} has asked {team} to move him. Clubs with cap room are already returning calls.` },
-  { id: 'rum.unhappy.b', conditions: { why: 'unhappy', rich: true },
+  { id: 'rum.unhappy.b', conditions: { why: 'unhappy', asked: true, rich: true },
     text: `{name} wants out of {team}`,
     text2: `{name} has made it clear to {team} that he wants a trade. At {cap} a season, he won't be easy to move.` },
-  { id: 'rum.unhappy.b2', conditions: { why: 'unhappy', rich: false },
+  { id: 'rum.unhappy.b2', conditions: { why: 'unhappy', asked: true, rich: false },
     text: `{name} wants out of {team}`,
     text2: `{name} has told {team} he wants a trade. At {cap}, there's a market for a {age}-year-old {pos} if they want to use it.` },
-  { id: 'rum.unhappy.c', conditions: { why: 'unhappy' },
+  { id: 'rum.unhappy.c', conditions: { why: 'unhappy', asked: true },
     text: `Word from {team}: {name} has asked for a move`,
     text2: `{name} wants a trade. {team} would rather he hadn't said so out loud, and every rival GM now knows anyway.` },
+  // Unhappy, and nobody has asked for anything: the line says only what can be seen.
+  { id: 'rum.unhappy.q1', conditions: { why: 'unhappy', asked: false },
+    text: `{name} is not happy at {team}, and other clubs have noticed`,
+    text2: `{name} hasn't asked for a trade. Clubs with cap room are calling {team} about him anyway.` },
+  { id: 'rum.unhappy.q2', conditions: { why: 'unhappy', asked: false },
+    text: `Clubs are asking {team} about {name}`,
+    text2: `The {age}-year-old {pos} has been unhappy for a while. He makes {cap} a season, and {team} haven't said he's available.` },
+  { id: 'rum.unhappy.q3', conditions: { why: 'unhappy', asked: false },
+    text: `Things aren't right between {name} and {team}`,
+    text2: `Nobody has asked for a trade. {team} are getting calls about their {pos} all the same.` },
   { id: 'rum.expiring.a', conditions: { why: 'expiring' },
     text: `{namePoss} deal runs out, and {team} have a decision`,
     text2: `{name} is {age} with one year left and no extension talk anyone will confirm. Clubs shopping for a rental have him on the list.` },
@@ -299,18 +311,27 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
     text2: `Publicly, {team} aren't shopping anyone. The phone says otherwise: {name}, {age}, {cap} a season, has buyers.` },
   // 2026-12-20: situation-specific lines, picked first when they fit. They say
   // WHY he is on the block, so two hot rumours a week don't read alike.
-  { id: 'rum.hot.unhappy.a', conditions: { why: 'unhappy' },
+  { id: 'rum.hot.unhappy.a', conditions: { why: 'unhappy', asked: true },
     text: `{name} still wants out, and {team} are running out of reasons to say no`,
     text2: `The trade request hasn't gone away. {team} have taken offers on {name} to the coaching staff, which is a step they hadn't taken before.` },
-  { id: 'rum.hot.unhappy.b', conditions: { why: 'unhappy' },
+  { id: 'rum.hot.unhappy.b', conditions: { why: 'unhappy', asked: true },
     text: `{team} and {name}: the stand-off is nearly over`,
     text2: `{name} wants a fresh start and has said so. {team} want a return that doesn't look like a giveaway. The gap between those is what's being worked on.` },
-  { id: 'rum.hot.unhappy.c', conditions: { why: 'unhappy', vet: true },
+  { id: 'rum.hot.unhappy.c', conditions: { why: 'unhappy', asked: true, vet: true },
     text: `A {age}-year-old {pos} who wants to win somewhere else`,
     text2: `{name} doesn't have many seasons left to waste on a team going sideways, and {team} know it. Contenders have asked what he'd cost.` },
-  { id: 'rum.hot.unhappy.d', conditions: { why: 'unhappy', young: true },
+  { id: 'rum.hot.unhappy.d', conditions: { why: 'unhappy', asked: true, young: true },
     text: `{name} is {age} and already wants a new address`,
     text2: `{team} drafted around him and planned around him. Now {name} wants out, and the clubs calling want to know if the asking price came down with the mood.` },
+  { id: 'rum.hot.unhappy.q1', conditions: { why: 'unhappy', asked: false },
+    text: `{team} are listening to offers for {name}`,
+    text2: `{name} is unhappy and hasn't asked to go. {team} are weighing whether to move him before he does.` },
+  { id: 'rum.hot.unhappy.q2', conditions: { why: 'unhappy', asked: false },
+    text: `The calls about {name} are getting serious`,
+    text2: `He's {age}, he makes {cap} a season, and it hasn't gone well for him at {team} lately. {team} have told clubs what they'd want back.` },
+  { id: 'rum.hot.unhappy.q3', conditions: { why: 'unhappy', asked: false },
+    text: `{name} and {team}: fix it or trade him`,
+    text2: `The {pos} hasn't asked for a trade. {team} know he isn't happy, and they're taking calls on him.` },
   { id: 'rum.hot.expiring.a', conditions: { why: 'expiring' },
     text: `{team} won't let {name} walk for nothing`,
     text2: `No extension, one year left, and the deadline close. {team} would rather take a pick for {name} now than watch him sign elsewhere in July.` },
@@ -339,16 +360,16 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
     text: `{team} would trade {name}, but somebody has to fit {cap}`,
     text2: `The interest in {name} is real. The cap is the problem: a buyer has to send money back or have room for {cap}, and only a few do.` },
   // Siblings, so every specific situation has at least three ways to read.
-  { id: 'rum.hot.unhappy.c2', conditions: { why: 'unhappy', vet: true },
+  { id: 'rum.hot.unhappy.c2', conditions: { why: 'unhappy', asked: true, vet: true },
     text: `{name} wants one more real shot, and not at {team}`,
     text2: `At {age}, {name} has asked to go somewhere with a chance this spring. {team} have started listening to the clubs that can offer him one.` },
-  { id: 'rum.hot.unhappy.c3', conditions: { why: 'unhappy', vet: true },
+  { id: 'rum.hot.unhappy.c3', conditions: { why: 'unhappy', asked: true, vet: true },
     text: `{team} weigh what a {age}-year-old {name} is still worth`,
     text2: `{name} wants out, and the return for a {pos} his age shrinks every week. {team} know they can't wait much longer.` },
-  { id: 'rum.hot.unhappy.d2', conditions: { why: 'unhappy', young: true },
+  { id: 'rum.hot.unhappy.d2', conditions: { why: 'unhappy', asked: true, young: true },
     text: `{team} won't give {name} away, whatever he wants`,
     text2: `{name} is {age}, unhappy and under contract. {team} are listening, but the clubs calling have been told a kid this young costs real assets.` },
-  { id: 'rum.hot.unhappy.d3', conditions: { why: 'unhappy', young: true },
+  { id: 'rum.hot.unhappy.d3', conditions: { why: 'unhappy', asked: true, young: true },
     text: `Can {team} fix it with {name}, or is it time?`,
     text2: `The meetings haven't changed his mind. {name} still wants a trade, and {team} have started taking the calls seriously.` },
   { id: 'rum.hot.expiring.b2', conditions: { why: 'expiring', rich: true },
@@ -488,7 +509,7 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
         && (why !== 'seller' || (args.outOfRace?.(teamId) ?? true))
       if (newsworthy && rumorNewsEmitted < MAX_RUMOR_NEWS_PER_TICK) {
         rumorNewsEmitted++
-        const spawnV = rumorLine(args, RUMOR_SPAWN_POOL, { why, rich: p.contract.salary >= 5_000_000 }, `rum|${pid as string}|${year}`, rumorSlots)
+        const spawnV = rumorLine(args, RUMOR_SPAWN_POOL, { why, asked: args.asked?.(pid as string) === true, rich: p.contract.salary >= 5_000_000 }, `rum|${pid as string}|${year}`, rumorSlots)
         const headline = renderTemplate(spawnV.text, rumorSlots)
         const body = renderTemplate(spawnV.text2 ?? '', rumorSlots)
         newsSeeds.push({
@@ -544,7 +565,7 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
         // young player at the end of his deal stays his club's restricted FA.
         const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 && isRental(p) ? 'expiring' : rank <= sellerThreshold && (args.outOfRace?.(rumor.teamId) ?? true) ? 'seller' : 'any'
         const hotCtx = {
-          why, pos: p.position, rich: p.contract.salary >= 5_000_000,
+          why, asked: args.asked?.(rumor.playerId) === true, pos: p.position, rich: p.contract.salary >= 5_000_000,
           vet: p.age >= 31, young: p.age <= 24,
         }
         const hotV = rumorLine(args, RUMOR_HOT_POOL, hotCtx, `hot|${rumor.playerId}|${year}`, hotSlots)

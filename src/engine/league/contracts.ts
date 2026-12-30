@@ -710,6 +710,11 @@ export function testsMarket(player: Player, year: number): boolean {
   return roll < Math.max(0.05, Math.min(0.45, p))
 }
 
+/** What a man says to his own club's best honest offer: whether he signs, and the share of his ask it takes. */
+export interface Will { signs: boolean; price: number; years?: number }
+const willing = (ask: { salary: number; years: number }, will: Will | undefined): { salary: number; years: number } =>
+  will ? { salary: Math.max(leagueMinSalary(), Math.min(maxContract(), roundTo25k(ask.salary * will.price))), years: will.years ?? ask.years } : ask
+
 /** Core men only: an AI club extends the players it builds around early and
  *  leaves the depth to June. */
 export const AI_EXTENSION_OVERALL = 72
@@ -749,16 +754,19 @@ export function aiExtensionOffer(args: {
   committedNext: number
   persona: { loyalty: number; capDiscipline: number }
   posture: 'contend' | 'retool' | 'rebuild'
+  /** What the man himself wants (engine/mind). Absent: the old roll ({@link testsMarket}). */
+  will?: (player: Player) => Will
 }): { salary: number; years: number } | null {
   const { team, player, players, year } = args
+  const will = args.will?.(player)
   if (player.contract.yearsRemaining !== 1 || player.retiredYear !== undefined) return null
   if (playerOverall(player) < AI_EXTENSION_OVERALL) return null
   const status = contractStatus(player)
   if (status === 'UFA') {
     if (!personaWantsBack(team, player, players, args.persona, args.posture)) return null
-    if (testsMarket(player, year)) return null
+    if (will ? !will.signs : testsMarket(player, year)) return null
   }
-  const ask = ownClubAsk(player, year)
+  const ask = willing(ownClubAsk(player, year), will)
   const cushion = team.finances.salaryCap * 0.03 * args.persona.capDiscipline
   if (args.committedNext + ask.salary > team.finances.salaryCap - cushion) return null
   return { salary: ask.salary, years: Math.min(maxTermOwnClub(), ask.years) }
@@ -774,11 +782,12 @@ export function aiExtensionBlocker(args: Parameters<typeof aiExtensionOffer>[0])
   const { team, player, players, year } = args
   if (player.contract.yearsRemaining !== 1 || player.retiredYear !== undefined) return null
   if (playerOverall(player) < AI_EXTENSION_OVERALL) return null
+  const will = args.will?.(player)
   if (contractStatus(player) === 'UFA') {
     if (!personaWantsBack(team, player, players, args.persona, args.posture)) return 'notWanted'
-    if (testsMarket(player, year)) return 'market'
+    if (will ? !will.signs : testsMarket(player, year)) return 'market'
   }
-  const ask = ownClubAsk(player, year)
+  const ask = willing(ownClubAsk(player, year), will)
   const cushion = team.finances.salaryCap * 0.03 * args.persona.capDiscipline
   if (args.committedNext + ask.salary > team.finances.salaryCap - cushion) return 'cap'
   return null
@@ -820,6 +829,8 @@ export function aiResignDay(args: {
    *  with hearing rights: the deal a hearing gets him at, or null to pay his
    *  ask. `fits` says whether that ask fits the club's books. */
   arbitrate?: (team: Team, player: Player, ask: { salary: number; years: number }, fits: boolean) => { salary: number; years: number } | null
+  /** What each man wants (engine/mind). Absent: the old roll ({@link testsMarket}). */
+  will?: (player: Player, team: Team) => Will
 }): {
   signings: Array<{ playerId: PlayerId; teamId: TeamId; salary: number; years: number; arbitration?: true }>
   /** Wanted unrestricted men who chose to hear July 1 offers instead. */
@@ -847,6 +858,7 @@ export function aiResignDay(args: {
     let filed = false
     for (const player of expiring) {
       const restricted = contractStatus(player) !== 'UFA'
+      const will = args.will?.(player, team)
       if (restricted) {
         // A restricted FA has no leverage — his club qualifies him and he can't
         // walk, so we skip the acceptance check. The club only declines a fringe
@@ -865,17 +877,17 @@ export function aiResignDay(args: {
           : isKeeper(team, player, players)
         if (!wanted && !(mustSpend && isKeeper(team, player, players))) continue
         // His camp may want July 1 more than June's number (testsMarket).
-        if (summerOf !== undefined && testsMarket(player, year)) {
+        if (summerOf !== undefined && (will ? !will.signs : testsMarket(player, year))) {
           testing.push({ playerId: player.id, teamId: team.id })
           continue
         }
         const ask = ownClubAsk(player, year)
-        if (!offerAcceptable(player, ask, ask, rng)) continue
+        if (!offerAcceptable(player, ask, ask, rng) && !will) continue
       }
       const without = summerOf === undefined
         ? capUsedFor(team, players) - player.contract.salary
         : capUsedFor(team, players, summerOf) - capHitFor(player, summerOf)
-      let ask = ownClubAsk(player, year)
+      let ask = willing(ownClubAsk(player, year), will)
       if (mustSpend) {
         // The money goes to the men who play for it, not to a stranger in September.
         const going = askTerms(player, year)
@@ -1119,6 +1131,17 @@ export interface FaMarketContext {
    *  ice time are spoken for (playtest 2026-12-14: one club signed every top
    *  free agent two summers running). Absent: none. */
   landedOf?: (teamId: TeamId) => number
+  /** What moves this man between offers (engine/mind): how he bends the parts that are not money, and what a club means
+   *  to him that no offer sheet shows. Absent: the rule by age and character alone. */
+  tasteOf?: (player: Player) => MarketTaste | undefined
+}
+
+export interface MarketTaste {
+  term: number
+  win: number
+  role: number
+  /** Share of his asking price, small and bounded. */
+  pull: (teamId: TeamId) => number
 }
 
 /** A free agent whose ask is this share of the ceiling or more is a top name
@@ -1463,11 +1486,17 @@ export function rankOffers(args: {
   strengthRankOf: (teamId: TeamId) => number
   nTeams: number
   rng?: Rng
+  taste?: MarketTaste | undefined
 }): FaChoice[] {
   const { player, bids, year, strengthRankOf, nTeams, rng } = args
   const ask = askTerms(player, year)
   const wMoney = faMoneyWeight(player)
-  const w = faSideWeights(player)
+  const plain = faSideWeights(player)
+  const taste = args.taste
+  const bent = taste ? { term: plain.term * taste.term, win: plain.win * taste.win, role: plain.role * taste.role } : plain
+  // His wants move weight between the parts. They never add to the whole, so a clearly richer offer still wins.
+  const keep = taste ? Math.min(1, (plain.term + plain.win + plain.role) / Math.max(1e-6, bent.term + bent.win + bent.role)) : 1
+  const w = { term: bent.term * keep, win: bent.win * keep, role: bent.role * keep }
   const scored = bids.map((b) => {
     const money = b.salary / Math.max(1, ask.salary)
     const term = termSecurityScore(player, ask.years, b.years)
@@ -1475,7 +1504,7 @@ export function rankOffers(args: {
     const role = b.upgrade >= 4 ? 1 : b.upgrade >= 0 ? 0.6 : 0.25
     const parts = [wMoney * money, w.term * term, w.win * win, w.role * role]
     // Clubs that want him most also sell hardest: a small, capped pitch.
-    const u = parts[0]! + parts[1]! + parts[2]! + parts[3]! + 0.001 * Math.min(10, b.want) + (b.edge ?? 0) + (rng ? rng.float(0, 0.012) : 0.006)
+    const u = parts[0]! + parts[1]! + parts[2]! + parts[3]! + 0.001 * Math.min(10, b.want) + (b.edge ?? 0) + (taste ? wMoney * taste.pull(b.teamId) : 0) + (rng ? rng.float(0, 0.012) : 0.006)
     return { b, parts, u }
   })
   // Stable: the first offer at the top score wins ties (the market's order).
@@ -1578,7 +1607,8 @@ function marketFreeAgencyDay(args: {
       }
     }
     if (bids.length === 0) continue
-    let ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng })
+    const taste = market.tasteOf?.(player)
+    let ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng, taste })
     // A close race is not settled on the spot (faDecision.ts): his agent takes
     // the leading number back to the runner-up, once, and a top name in the
     // opening days takes one more night, once. The same rule the GM's own
@@ -1596,7 +1626,7 @@ function marketFreeAgencyDay(args: {
           const raise = need === null ? null : rivalRaise({ bid: chaser.bid, need, aggression: club.gm.aggression, room: club.room - cushion })
           if (raise !== null) {
             chaser.bid.salary = raise
-            ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng })
+            ranked = rankOffers({ player, bids, year, strengthRankOf: market.strengthRankOf, nTeams, rng, taste })
           }
         }
       }

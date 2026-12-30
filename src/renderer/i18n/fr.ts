@@ -2588,4 +2588,14 @@ export const fr: PartialMessages = {
   'adviser.ours': 'Un des nôtres',
   'adviser.free': 'Joueur libre',
   'adviser.mentored': 'A déjà un mentor',
+  /* ── what a player wants ── */
+  'mind.title': "Ce qu'il veut",
+  'mind.wants': "Ce qu'il veut, par ordre d'importance",
+  'mind.guess': "Ce qu'il veut, selon ton personnel",
+  'mind.deal': 'Un nouveau contrat ici',
+  'mind.levers': "Ce qui pourrait le faire changer d'avis",
+  'mind.nothing': 'Rien que tu puisses lui offrir en ce moment.',
+  'mind.ask': 'Lui demander où il en est',
+  'mind.help': 'On va ajouter un vrai joueur',
+  'mind.helpWhy': "D'ici la prochaine date limite des transactions. Il va s'en souvenir s'il signe.",
 }
