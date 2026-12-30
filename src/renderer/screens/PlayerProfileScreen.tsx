@@ -32,6 +32,8 @@ import type {
   TraitRarity,
 } from '../../engine/career/views'
 import { RADAR_AXES } from '../../engine/career/views'
+import { STAFF_ATTR_GROUPS, staffAttrColor } from './TeamScreen'
+import { StaffStars } from '../components/StaffStars'
 import type { SquadView } from '../../engine/career/views'
 import { NationLink, useNav, TeamLink, PlayerLink } from '../components/NavContext'
 import { Linkify } from '../components/Linkify'
@@ -452,7 +454,7 @@ function GoalieHistoryRow({ g }: { g: GoalieSeasonLine }): JSX.Element {
       <td className="num">.{Math.round(g.savePct * 1000)}</td>
       <td className="num">{g.goalsAgainstAverage.toFixed(2)}</td>
       <td className="num">{g.shutouts}</td>
-      <td className="num"></td>
+      <td className="num">{g.goals ?? ''}</td>
       <td className="num"></td>
       <td className="num">{g.avgRating !== undefined ? g.avgRating.toFixed(2) : ''}</td>
     </>
@@ -1243,6 +1245,19 @@ function TabProfile({
       <MindsetPanel mindset={d.mindset} learned={learned} {...(d.interviewScheduled !== undefined ? { interviewDate: d.interviewScheduled } : {})} />
     ) })
   }
+  if (d.toldYou?.length) {
+    cards.push({ key: 'told', cols: [R, M], est: 80 + d.toldYou.length * 48, node: (
+      <Panel title={t('phone.told.title')}>
+        <div className="stack" style={{ gap: 'var(--sp-2)' }}>
+          {d.toldYou.map((x) => (
+            <div key={x.story} style={{ paddingLeft: 10, borderLeft: '2px solid var(--line)', fontSize: 13, lineHeight: 1.5 }}>
+              {x.text} <span className="muted small">{new Date(`${x.on.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    ) })
+  }
   if (d.moodFactors && d.moodFactors.length > 0) {
     cards.push({ key: 'mood', cols: [R, M], est: 90 + d.moodFactors.length * 34, node: <MoodFactorsPanel factors={d.moodFactors} /> })
   }
@@ -1252,6 +1267,46 @@ function TabProfile({
     cards.push({ key: 'storylines', cols: [R, M], est: 70 + beats * 70, node: (
       <Panel title="Storylines"><StorylineList items={d.storylines} /></Panel>
     ) })
+  }
+
+  if (d.retiree) {
+    // His playing attributes and roles are history: the page is his career, and what he can do for a staff.
+    const gone = new Set(['position', 'role', 'deployment', 'fit', 'status', 'form', 'season', 'proscons', 'ratings', 'mindset', 'mood', 'goalieMind', 'marks', 'attributes'])
+    for (let i = cards.length - 1; i >= 0; i--) if (gone.has(cards[i]!.key)) cards.splice(i, 1)
+    const sheet = d.retiree.sheet
+    const groups = STAFF_ATTR_GROUPS.map((g) => ({ ...g, attrs: g.attrs.filter(([k]) => sheet?.attributes[k] !== undefined) })).filter((g) => g.attrs.length > 0)
+    if (sheet && groups.length > 0) {
+      cards.push({ key: 'staffSheet', cols: [M], est: 130 + Math.max(...groups.map((g) => g.attrs.length)) * 23, node: (
+        <Panel title="Staff attributes">
+          <div className="muted small" style={{ marginBottom: 'var(--sp-3)' }}>
+            As {/^[aeiou]/i.test(sheet.roleLabel) ? 'an' : 'a'} {sheet.roleLabel}, 1 to 20.{sheet.heard ? ' He hasn\'t worked for you, so any number can be a little off.' : ''}
+          </div>
+          <div className="pp-attr-grid" data-testid="retiree-staff-sheet">
+            {groups.map((g) => (
+              <div key={g.title}>
+                <div className="pp-attr-head">{g.title}</div>
+                {g.attrs.map(([k, label]) => (
+                  <div key={k} className="pp-attr-row"><span className="pp-attr-name">{label}</span><span className="pp-attr-val" style={{ color: staffAttrColor(sheet.attributes[k]!) }}>{sheet.attributes[k]}</span></div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      ) })
+    }
+    const all = d.careerRecord?.totals
+    const tiles: Array<[string, number]> = !all ? [] : isGoalie
+      ? [['Games', all.gamesPlayed], ['Wins', all.wins], ['Shutouts', all.shutouts]]
+      : [['Games', all.gamesPlayed], ['Goals', all.goals], ['Assists', all.assists], ['Points', all.points]]
+    if (all) {
+      cards.push({ key: 'career', cols: [R, L], est: 110, node: (
+        <Panel title={`His playing days, ${d.careerRecord!.league}`}>
+          <div className="row" style={{ gap: 'var(--sp-5, 28px)', flexWrap: 'wrap' }}>
+            {tiles.map(([label, v]) => <div key={label} className="stat"><div className="stat-value" style={{ fontSize: 22 }}>{v.toLocaleString('en-US')}</div><div className="stat-label">{label}</div></div>)}
+          </div>
+        </Panel>
+      ) })
+    }
   }
 
   const columns = balanceColumns(cards)
@@ -1401,7 +1456,17 @@ function TabProfile({
           )}
         </div>
 
-        {/* Abilities */}
+        {/* Abilities: a retired man's are what he can do for a staff */}
+        {d.retiree ? (
+          <div className="pp-band-col pp-band-abilities">
+            {d.retiree.sheet && (
+              <div className="pp-ability">
+                <div className="pp-band-label">As {/^[aeiou]/i.test(d.retiree.sheet.roleLabel) ? 'an' : 'a'} {d.retiree.sheet.roleLabel}</div>
+                <StaffStars rating={0} stars={d.retiree.sheet.stars} size={17} {...(d.retiree.sheet.heard ? { market: true } : {})} />
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="pp-band-col pp-band-abilities">
           <div className="pp-ability">
             <div className="pp-band-label">Current Ability</div>
@@ -1446,14 +1511,15 @@ function TabProfile({
               >
                 {t(d.devYear.kind === 'breakout' ? 'devYear.title.breakout' : 'devYear.title.stall', { year: d.devYear.year + 1 })}
                 {' · '}
-                {tMaybe(`devYear.${d.devYear.kind}.${d.devYear.reason}`, t(`devYear.${d.devYear.kind}.none` as 'devYear.breakout.none'))}
+                {d.devYear.kind === 'breakout' && d.devYear.reason === 'iceTime' && d.devYear.league ? t('devYear.breakout.iceTimeAt', { games: d.devYear.games ?? 0, league: d.devYear.league }) : tMaybe(`devYear.${d.devYear.kind}.${d.devYear.reason}`, t(`devYear.${d.devYear.kind}.none` as 'devYear.breakout.none'))}
               </div>
             )}
           </div>
         </div>
+        )}
 
         {/* Calling-card trait badges — full-width strip inside the identity card */}
-        {d.scoutReport.traits.length > 0 && (
+        {!d.retiree && d.scoutReport.traits.length > 0 && (
           <div style={{
             gridColumn: '1 / -1',
             display: 'flex', alignItems: 'flex-start', gap: 'var(--sp-4)',
@@ -1501,6 +1567,7 @@ function ThisSeasonStrip({ season, isGoalie }: { season: PlayerProfileView['seas
         { label: 'SV%', value: `.${Math.round(season.goalie.savePct * 1000)}` },
         { label: 'GAA', value: season.goalie.goalsAgainstAverage.toFixed(2) },
         { label: 'SO', value: season.goalie.shutouts },
+        ...(season.goalie.goals ? [{ label: 'G', value: season.goalie.goals }] : []),
       ]
     : season.skater
       ? [
@@ -2066,7 +2133,7 @@ function careerStatCols(isGoalie: boolean) {
           { key: 'svpct', label: 'SV%', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.savePct ?? null },
           { key: 'gaa', label: 'GAA', align: 'right', initialDir: 'asc', value: (s: CareerSeasonRow) => s.goalie?.goalsAgainstAverage ?? null },
           { key: 'so', label: 'SO', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.shutouts ?? null },
-          { key: 'blank1', label: '', align: 'right' },
+          { key: 'gg', label: 'G', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.goals ?? null },
           { key: 'blank2', label: '', align: 'right' },
           { key: 'avr', label: 'AVR', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.avgRating ?? null },
         ] as const)
@@ -3050,7 +3117,7 @@ export function PlayerProfileScreen(props: { playerId: string }): JSX.Element {
 
       {/* ── Tabs ── */}
       <div className="tabs">
-        {TABS.filter((tab) => !d.retiree || (tab.id !== 'contract' && tab.id !== 'scout')).map((tab) => (
+        {TABS.filter((tab) => !d.retiree || (tab.id !== 'contract' && tab.id !== 'scout' && tab.id !== 'positions' && tab.id !== 'opinion')).map((tab) => (
           <button
             key={tab.id}
             className={`tab${activeTab === tab.id ? ' active' : ''}`}

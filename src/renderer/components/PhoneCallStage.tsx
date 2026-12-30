@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PhoneConversation } from '@engine/phone/view'
 import { Icon } from './primitives'
 import { Icons } from './icons'
+import { Linkify } from './Linkify'
 import { t } from '../i18n'
 
 /** A breath, then about as long as it takes to say it. */
@@ -87,11 +88,11 @@ export function PhoneCallStage({ thread, face, busy, over, onTake, onLetGo, onCl
       </header>
       <div ref={boxRef} className="phone-msgs phone-stage-lines" aria-live="polite" onClick={() => setSeen(lines.length)}>
         {shown.map((m) => (
-          m.note ? <div key={m.n} className="phone-event">{m.text}</div>
+          m.note ? <div key={m.n} className="phone-event"><Linkify text={m.text} /></div>
             : (
               <div key={m.n} className={m.by === 'me' ? 'phone-bubble-row me' : 'phone-bubble-row'}>
                 {m.act && <div className="phone-act">{t(`phone.act.${m.act}`)}</div>}
-                <div className="phone-bubble">{m.text}</div>
+                <div className="phone-bubble"><Linkify text={m.text} /></div>
               </div>
             )
         ))}

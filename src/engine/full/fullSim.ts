@@ -71,11 +71,13 @@ import type {
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
+import { penaltyStart, releaseEarliest } from '@engine/shared/penaltyClock'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
-import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
+import { decisionOf, hooked } from '@engine/shared/goalieHook'
+import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight } from '@engine/shared/inGameInjury'
 import { CALIBRATION_TARGETS, lookupXg, SAMPLE_RATES } from '@calibrate'
@@ -312,6 +314,8 @@ export function weightedIndex(rng: Rng, weights: number[]): number {
 /** An active minor. Expiry is on the ABSOLUTE game clock, not period-local —
  * a penalty taken at 19:10 of the 2nd is still being killed at 0:30 of the 3rd. */
 interface BoxedPenalty {
+  /** When the clock starts, if he had to wait for one (shared/penaltyClock.ts). */
+  from?: number
   expiresAt: number
   playerId: PlayerId
 }
@@ -338,6 +342,13 @@ export class TeamSim {
   /** Multiplier on goals this goalie concedes tonight (mean 1.0; <1 = hot, >1 =
    *  leaking) — the "hot goalie / off night" lever, rolled once per game. */
   goalieNight = 1
+  /** The night of any of his goalies (set once per game), for the man who comes in. */
+  nightOf: (id: PlayerId) => number = () => 1
+  /** The man coming in for a goalie who has been shelled, until he is in the net (shared/goalieHook.ts). Once a game. */
+  relief: PlayerId | null = null
+  relieved = false
+  /** Tonight's goalie: the starter, then the man who relieved him. */
+  netman(): PlayerId { return this.unit?.goalie.player.id ?? this.team.lines.goalies[0] }
   /** Whether this side has the last change (set once by fullSimGame). */
   isHome = false
   /** Combatants serving fighting majors — off the ice until expiry, but no
@@ -579,13 +590,15 @@ export class TeamSim {
     if (this.sidelined.length > 0) this.sidelined = this.sidelined.filter((p) => p.expiresAt > absT)
   }
 
-  clearEarliestPenalty(): void {
-    if (this.penalties.length === 0) return
-    let idx = 0
-    for (let i = 1; i < this.penalties.length; i++) {
-      if (this.penalties[i].expiresAt < this.penalties[idx].expiresAt) idx = i
-    }
-    this.penalties.splice(idx, 1)
+  clearEarliestPenalty(absT: number): void {
+    this.penalties = releaseEarliest(this.penalties, absT)
+  }
+
+  /** A man sent off for `seconds`: his clock runs at once, or when one of two running ones is over. Returns the seconds he waits. */
+  sendOff(playerId: PlayerId, absT: number, seconds: number): number {
+    const from = penaltyStart(this.penalties, absT)
+    this.penalties.push({ from, expiresAt: from + seconds, playerId })
+    return from - absT
   }
 }
 
@@ -1198,6 +1211,7 @@ function simPeriod(
       if (isGoal) {
         atk.goals++
         if (gStat) gStat.goalsAgainst++
+        netAtGoal(ctx, atk, def, period, clk.t)
         stat(ctx, shooterSk.player.id).goals++
         for (const as of assists) stat(ctx, as).assists++
         // Plus/minus: on-ice skaters get ±1 on EV/SH goals (NHL rule excludes PP).
@@ -1222,7 +1236,7 @@ function simPeriod(
         // interpolate its position across this event until the 'faceoff' fires.
         ctx.stream.push({ t: clk.t, period, type: 'whistle', reason: 'goal', pos: { x: puck.x, y: puck.y } })
         noteStop('goal')
-        if (gs === 'pp') def.clearEarliestPenalty()
+        if (gs === 'pp') def.clearEarliestPenalty(absBase + clk.t)
         if (suddenDeath) {
           endedSuddenDeath = true
           return
@@ -2011,6 +2025,11 @@ function simPeriod(
       if (celebration.ticks >= GOAL_CELEBRATION_TICKS) {
         // Celebration over: transition into the normal faceoff-staging (pending).
         celebration = null
+        if (home.relief || away.relief) {
+          creditShift(clk.t)
+          bringIn(home)
+          bringIn(away)
+        }
         stopPlay(CENTER_DOT, 'neutral', GOAL_EXTRA_STAGING_TICKS)
       }
       continue
@@ -2156,7 +2175,7 @@ function simPeriod(
             team.unit.skaters[
               weightedIndex(rng, team.unit.skaters.map((r) => 1 + r.player.composites.penaltyProne))
             ]
-          team.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: offender.player.id })
+          const waitS = team.sendOff(offender.player.id, absNow, PENALTY_SECONDS)
           stat(ctx, offender.player.id).penaltyMinutes += 2
           ctx.stream.push({
             t: clk.t,
@@ -2164,7 +2183,8 @@ function simPeriod(
             type: 'penalty',
             player: offender.player.id,
             infraction: 'minor',
-            minutes: 2
+            minutes: 2,
+            ...(waitS > 0 ? { waitS } : {})
           })
           ctx.stream.push({ t: clk.t, period, type: 'whistle', pos: { x: puck.x, y: puck.y } })
           noteBeat('penaltyWhistle')
@@ -2540,14 +2560,16 @@ function simPeriod(
   return { ended: endedSuddenDeath }
 }
 
-export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS): void {
+export function legacyWinner(ctx: Ctx, home: TeamSim, away: TeamSim): TeamSim {
   const rng = ctx.rng
   // Each team's snipers, best first; a round sends the next one down the list and
   // wraps around once everyone's shot (NHL rules).
-  const order = (t: TeamSim): Player[] => shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
+  const order = (t: TeamSim): Player[] => t.team.shootoutOrder?.length
+    ? shooterPlan(t.team, id => t.resolve(id), new Set(t.sidelined.filter(f => f.expiresAt === Number.MAX_SAFE_INTEGER).map(f => f.playerId))).odds
+    : shootoutOrder(t.team.lines.forwards.flat().map((id) => t.resolve(id)))
   const homeShooters = order(home)
   const awayShooters = order(away)
-  const goaltending = (t: TeamSim): number => t.resolve(t.team.lines.goalies[0]).composites.goaltending
+  const goaltending = (t: TeamSim): number => t.resolve(t.netman()).composites.goaltending
   const attempt = (shooters: Player[], round: number, def: TeamSim): boolean => {
     const shooter = shooters[round % Math.max(1, shooters.length)]
     return rng.chance(shootoutGoalChance(shootoutSkill(shooter.composites), goaltending(def), LEAGUE_AVG))
@@ -2564,8 +2586,16 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number,
     if (attempt(homeShooters, round, away)) h++
     if (attempt(awayShooters, round, home)) a++
   }
-  const winner = h > a ? home : away
+  return h > a ? home : away
+}
+
+type ResolveShootout = (ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at: number) => TeamSim
+
+export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number, at = OT_SECONDS, decide: ResolveShootout = legacyWinner): void {
+  const winner = decide(ctx, home, away, period, at)
   winner.goals++
+  const last = ctx.stream.at(-1)
+  const finalTime = last?.type === 'frame' && last.shootout ? last.playT : undefined
   // A shootout adds one to the team's final score but is NOT a player goal (NHL
   // rules). Emit a nominal goal event so the scoreboard/timeline show the win,
   // attributed to the winner's top forward without touching player stats.
@@ -2575,6 +2605,7 @@ export function shootout(ctx: Ctx, home: TeamSim, away: TeamSim, period: number,
     .reduce((b, p) => (p.composites.scoring > b.composites.scoring ? p : b))
   ctx.stream.push({
     t: at,
+    ...(finalTime === undefined ? {} : { playT: finalTime }),
     period,
     type: 'goal',
     scorer: nominal.id,
@@ -2669,7 +2700,8 @@ export function runGame(
   away: Team,
   resolve: (id: PlayerId) => Player,
   opts: FullSimOptions,
-  makePeriodSim: (ctx: Ctx) => PeriodSim
+  makePeriodSim: (ctx: Ctx) => PeriodSim,
+  decide?: ResolveShootout
 ): GameOutcome {
   const rules = opts.rules ?? 'regularSeason'
   const rng = new Rng(opts.seed)
@@ -2678,6 +2710,7 @@ export function runGame(
   const ctx: Ctx = {
     rng, stream: [], stats: new Map(), telemetry: opts.telemetry ?? null,
     levelAvg: gameLevelAvg(home, away, resolve),
+    net: [], hooks: [], seed: opts.seed, playoffs: rules !== 'regularSeason',
     scoringMult: playoffScoringMult(rules),
     ...(opts.intensity !== undefined ? { intensity: opts.intensity } : {}),
     ...(opts.heat ? { heat: opts.heat } : {}),
@@ -2689,18 +2722,15 @@ export function runGame(
   const awaySim = new TeamSim(budgetTactics(away), resolve)
   homeSim.isHome = true // last change — enables line matching if the bench uses it
   // Roll each starter's nightly sharpness once (stable hash → no RNG-stream cost).
-  homeSim.goalieNight = goalieNightFactor(opts.seed, home.lines.goalies[0] as string)
-  awaySim.goalieNight = goalieNightFactor(opts.seed, away.lines.goalies[0] as string)
-  // How sure of himself he is tonight (league/goalieConfidence.ts).
-  if (opts.goalieConfidence) {
-    homeSim.goalieNight *= opts.goalieConfidence(home.lines.goalies[0] as string)
-    awaySim.goalieNight *= opts.goalieConfidence(away.lines.goalies[0] as string)
-  }
-  // The spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
+  // Times how sure of himself he is tonight (league/goalieConfidence.ts), and in the
+  // playoffs the spring's hot goalie (docs/PLAYOFFS.md): the same run factor the quick
   // sim reads, so a goalie who has found it in the series has it when watched too.
-  if (rules === 'playoff' && opts.goalieRun) {
-    homeSim.goalieNight *= opts.goalieRun(home.lines.goalies[0] as string)
-    awaySim.goalieNight *= opts.goalieRun(away.lines.goalies[0] as string)
+  const nightOf = (id: PlayerId): number => goalieNightFactor(opts.seed, id as string)
+    * (opts.goalieConfidence ? opts.goalieConfidence(id as string) : 1)
+    * (rules === 'playoff' && opts.goalieRun ? opts.goalieRun(id as string) : 1)
+  for (const s of [homeSim, awaySim]) {
+    s.nightOf = nightOf
+    s.goalieNight = nightOf(s.team.lines.goalies[0])
   }
 
   let absBase = 0
@@ -2725,7 +2755,7 @@ export function runGame(
   let finalPeriod = REGULATION_PERIODS
   if (homeSim.goals === awaySim.goals) {
     const overtime = opts.overtime ?? overtimeFormat(rules)
-    if (!overtime.shootout) {
+    if (rules === 'playoff' || !overtime.shootout) {
       // Full 20-minute sudden-death periods until somebody scores.
       decidedBy = 'overtime'
       let period = REGULATION_PERIODS + 1
@@ -2765,13 +2795,14 @@ export function runGame(
       if (ot.ended) {
         decidedBy = 'overtime'
       } else {
-        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds)
+        shootout(ctx, homeSim, awaySim, finalPeriod, overtime.seconds, decide)
         decidedBy = 'shootout'
       }
     }
   }
 
-  ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd' })
+  const endTime = decidedBy === 'shootout' ? ctx.stream.at(-1)?.playT : undefined
+  ctx.stream.push({ t: 0, period: finalPeriod, type: 'gameEnd', ...(endTime === undefined ? {} : { playT: endTime }) })
 
   return {
     homeTeamId: home.id,
@@ -2780,8 +2811,36 @@ export function runGame(
     awayGoals: awaySim.goals,
     decidedBy,
     stream: ctx.stream,
-    playerStats: ctx.stats
+    playerStats: ctx.stats,
+    decision: decisionOf(ctx.net, homeSim.goals, awaySim.goals, { homeNet: homeSim.relief ?? homeSim.netman(), awayNet: awaySim.relief ?? awaySim.netman() }),
+    ...(ctx.hooks.length ? { hooks: ctx.hooks } : {})
   }
+}
+
+/**
+ * A goal for `atk` (watched engines, before the plus/minus): who was in net for each side, and whether the coach takes his man out. The change
+ * itself waits for `bringIn`, when the men come back for the draw.
+ */
+export function netAtGoal(ctx: Ctx, atk: TeamSim, def: TeamSim, period: number, t: number): void {
+  const home = atk.isHome ? atk : def, away = atk.isHome ? def : atk
+  ctx.net.push({ at: period * 10000 + t, home: atk.isHome, homeNet: home.netman(), awayNet: away.netman() })
+  const out = def.netman()
+  const next = def.team.lines.goalies.find((g) => g && g !== out)
+  if (def.pulled || def.relieved || !next || !def.resolve(next)) return
+  const s = stat(ctx, out)
+  if (!hooked({ goalsAgainst: s.goalsAgainst, shotsAgainst: s.shotsAgainst, behind: atk.goals - def.goals, period, t, playoffs: !!ctx.playoffs }, ctx.seed ?? 0, out as string)) return
+  def.relief = next
+  def.relieved = true
+  ctx.hooks.push({ side: def.isHome ? 'home' : 'away', out, in: next, period, t, goalsAgainst: s.goalsAgainst, shotsAgainst: s.shotsAgainst })
+}
+
+/** The backup is in the net. Credit the other man's ice time first. False: nobody is waiting. */
+export function bringIn(team: TeamSim): boolean {
+  if (!team.relief || !team.unit) return false
+  team.unit.goalie = { ...team.unit.goalie, player: team.resolve(team.relief) }
+  team.goalieNight = team.nightOf(team.relief)
+  team.relief = null
+  return true
 }
 
 // Re-export the pieces tests and tooling reach for, so `@engine/full/fullSim`

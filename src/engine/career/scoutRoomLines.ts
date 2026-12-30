@@ -198,19 +198,19 @@ export const SC_LATER_POOL = pool('sc.later', [
   ]],
   [{ k: 'look', moved: 'same' }, [
     `{who} is back from two weeks on {last}. He's {now} on our board, about where he was.`,
-    `Two weeks on {last} didn't move him. {Was} before {who} went, {now} after.`,
-    `{who} watched {last} for two weeks and came back where we started. He's {now} for us.`,
+    `Two weeks on {last} didn't move him much. {Was} before {who} went, {now} after.`,
+    `{who} watched {last} for two weeks and came back close to where we started. He's {now} for us.`,
   ]],
   [{ k: 'pro', role: 'changed' }, [
-    `The week on {last} is done. We had him down as {wasRole}. Now it's {nowRole}.`,
+    `We had {last} as {wasRole}. Now we see {nowRole}.`,
     `{who} is back. {last} was {wasRole} on our sheet. Cross that out and write {nowRole}.`,
-    `A week with {last} changed the page. It said {wasRole}. It says {nowRole} now.`,
+    `Our read on {last} changed from {wasRole} to {nowRole}.`,
   ]],
   [{ k: 'pro', role: 'more' }, [
     `Still {nowRole}, {last}, but a better one than we had written down.`,
     `{who} liked {last} more in the building than on paper. {NowRole}, and a good one.`,
-    `The week was kind to {last}. Same word on the file, {nowRole}, with more behind it.`,
-    `We had {last} as {nowRole}. After a week we have him as a better one.`,
+    `We still see {last} as {nowRole}. We like him more now.`,
+    `We've got a better read on {last}. We still see {nowRole}.`,
   ]],
   [{ k: 'pro', role: 'less' }, [
     `Still {nowRole}, {last}, but less of one than we thought.`,
@@ -219,9 +219,9 @@ export const SC_LATER_POOL = pool('sc.later', [
     `We had {last} as {nowRole}. We still do, with a question mark now.`,
   ]],
   [{ k: 'pro', role: 'same' }, [
-    `The week on {last} is done. We had him down as {nowRole}, and that's what he looked like.`,
+    `We still see {last} as {nowRole}.`,
     `{who} is back. {last} is {nowRole}. That's what we thought, and now somebody has seen it.`,
-    `A week with {last}, and the page still says {nowRole}. Now it says it with a name under it.`,
+    `Our latest report still has {last} as {nowRole}.`,
   ]],
 ])
 

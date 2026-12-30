@@ -67,7 +67,7 @@ export function capFirst(s: string): string {
 export const OPENING_POOL: ContentVariant[] = [
   // early season
   { id: 'op.early.1', conditions: { early: true }, text: `{rec}. Small sample, but I'd rather fix what I see now than in December.` },
-  { id: 'op.early.2', conditions: { early: true }, text: `{rec} out of the gate. Here's what the staff has after the first week.` },
+  { id: 'op.early.2', conditions: { early: true }, text: `{rec} out of the gate. Here's what we've seen so far.` },
   { id: 'op.early.3', conditions: { early: true }, text: `Too early for the standings to mean much at {rec}. The habits mean plenty. Let's go through them.` },
   // losing skid
   { id: 'op.skid.1', conditions: { skid: true, hasNext: false }, text: `{n} straight losses. Nobody leaves this room happy with that, so let's get to it.` },
@@ -88,7 +88,7 @@ export const OPENING_POOL: ContentVariant[] = [
   { id: 'op.in.2', conditions: { raceInClose: true }, text: `{rec}, holding a spot by {gap}. Here's what keeps us there.` },
   { id: 'op.in.3', conditions: { raceInClose: true }, text: `Holding on by {gap}. I want every one of these sorted before the next game.` },
   // deadline weeks
-  { id: 'op.dl.1', conditions: { deadline: true }, text: `{days} to the deadline. Hockey first, then {agm} has the market.` },
+  { id: 'op.dl.1', conditions: { deadline: true }, text: `{days} to the deadline. Hockey first. Then we go through the list.` },
   { id: 'op.dl.2', conditions: { deadline: true }, text: `{rec}, with {days} until the deadline. Let's see what we have before we go shopping.` },
   { id: 'op.dl.3', conditions: { deadline: true }, text: `The phones get busy from here, {days} out. First, our own group.` },
   // ordinary weeks
@@ -108,24 +108,24 @@ export const OPENING_POOL: ContentVariant[] = [
 
 /** ctx: skid, streakW, last10good, last10bad, flat, early. */
 export const FORM_LEAD_POOL: ContentVariant[] = [
-  { id: 'fm.skid.1', conditions: { skid: true }, text: `{streak}. {last10} over ten, and the room knows it.` },
-  { id: 'fm.skid.2', conditions: { skid: true }, text: `{streak}, {last10} in the last ten. That's past a slump. It's a trend.` },
-  { id: 'fm.skid.3', conditions: { skid: true }, text: `Here's the hole: {streak} and {last10} over ten.` },
-  { id: 'fm.hot.1', conditions: { streakW: true }, text: `{streak}. {last10} in the last ten. I'll take it.` },
-  { id: 'fm.hot.2', conditions: { streakW: true }, text: `We've {streak}, scoring {gf} a night. Here's the sheet.` },
+  { id: 'fm.skid.1', conditions: { skid: true }, text: `{streak}. {last10} over the last {ten}, and the room knows it.` },
+  { id: 'fm.skid.2', conditions: { skid: true }, text: `{streak}, {last10} in the last {ten}. That's past a slump. It's a trend.` },
+  { id: 'fm.skid.3', conditions: { skid: true }, text: `Here's the hole: {streak} and {last10} over the last {ten}.` },
+  { id: 'fm.hot.1', conditions: { streakW: true }, text: `{streak}. {last10} in the last {ten}. I'll take it.` },
+  { id: 'fm.hot.2', conditions: { streakW: true }, text: `We've {streak}, and we're at {gf} goals a game for the season. Here's the sheet.` },
   { id: 'fm.hot.3', conditions: { streakW: true }, text: `The run: {streak}. Don't let the room read it as finished business.` },
-  { id: 'fm.good.1', conditions: { last10good: true }, text: `{last10} in the last ten. Better than the record says.` },
-  { id: 'fm.good.2', conditions: { last10good: true }, text: `We're trending up: {last10} over ten.` },
-  { id: 'fm.good.3', conditions: { last10good: true }, text: `Ten-game form is {last10}. That's the group I thought we had.` },
-  { id: 'fm.bad.1', conditions: { last10bad: true }, text: `{last10} in the last ten. We've cooled off and the sheet shows where.` },
-  { id: 'fm.bad.2', conditions: { last10bad: true }, text: `The last ten went {last10}. That's the number I care about, not the season record.` },
-  { id: 'fm.bad.3', conditions: { last10bad: true }, text: `We're {last10} over ten. Not a crisis yet. It gets there if we shrug at it.` },
-  { id: 'fm.bad.4', conditions: { last10bad: true }, text: `{last10} in the last ten. I want to see a response this week.` },
-  { id: 'fm.good.4', conditions: { last10good: true }, text: `{last10} over ten. Keep doing what we're doing.` },
-  { id: 'fm.flat.4', conditions: { flat: true }, text: `{last10} in the last ten. Nothing's broken, nothing's humming.` },
-  { id: 'fm.flat.1', conditions: { flat: true }, text: `{last10} over ten. Treading water.` },
-  { id: 'fm.flat.2', conditions: { flat: true }, text: `Even stretch, {last10} in the last ten. Nothing to panic about, nothing to frame.` },
-  { id: 'fm.flat.3', conditions: { flat: true }, text: `Win one, lose one: {last10} over ten.` },
+  { id: 'fm.good.1', conditions: { last10good: true }, text: `{last10} in the last {ten}. I can work with that.` },
+  { id: 'fm.good.2', conditions: { last10good: true }, text: `We're trending up: {last10} over the last {ten}.` },
+  { id: 'fm.good.3', conditions: { last10good: true }, text: `Our form is {last10} over {ten} games. That's the group I thought we had.` },
+  { id: 'fm.bad.1', conditions: { last10bad: true }, text: `{last10} in the last {ten}. The points have dried up and the sheet shows where.` },
+  { id: 'fm.bad.2', conditions: { last10bad: true }, text: `The last {ten} went {last10}. That's the number I care about, not the season record.` },
+  { id: 'fm.bad.3', conditions: { last10bad: true }, text: `We're {last10} over the last {ten}. Not a crisis yet. It gets there if we shrug at it.` },
+  { id: 'fm.bad.4', conditions: { last10bad: true }, text: `{last10} in the last {ten}. I want to see a response this week.` },
+  { id: 'fm.good.4', conditions: { last10good: true }, text: `{last10} over the last {ten}. Keep doing what we're doing.` },
+  { id: 'fm.flat.4', conditions: { flat: true }, text: `{last10} in the last {ten}. Nothing's broken, nothing's humming.` },
+  { id: 'fm.flat.1', conditions: { flat: true }, text: `{last10} over the last {ten}. Treading water.` },
+  { id: 'fm.flat.2', conditions: { flat: true }, text: `Even stretch, {last10} in the last {ten}. Nothing to panic about, nothing to frame.` },
+  { id: 'fm.flat.3', conditions: { flat: true }, text: `Win one, lose one: {last10} over the last {ten}.` },
   { id: 'fm.early.1', conditions: { early: true }, text: `{rec} after {gp}. Here's the sheet, for what a week is worth.` },
   { id: 'fm.early.2', conditions: { early: true }, text: `First numbers of the year. Don't frame them.` },
   { id: 'fm.early.3', conditions: { early: true }, text: `{gp} in. Here's where we sit.` },
@@ -154,16 +154,16 @@ export const STRETCH_LEAD_POOL: ContentVariant[] = [
   { id: 'st.t.3', conditions: { tough: true }, text: `{toughCount} of the next {games} are top-{cut} teams. I want the lineup set before we start it.` },
   { id: 'st.s.1', conditions: { soft: true }, text: `Soft stretch coming: {softCount} of the next {games} are bottom-{cut} clubs. These are the points we can't leave behind.` },
   { id: 'st.s.2', conditions: { soft: true }, text: `{opps} next. On paper we should take most of those.` },
-  { id: 'st.s.3', conditions: { soft: true }, text: `{softCount} of the next {games} are teams below us. This is where you bank points.` },
+  { id: 'st.s.3', conditions: { soft: true }, text: `{softCount} of the next {games} are against teams near the bottom. This is where you bank points.` },
 ]
 
 export const DEADLINE_POOL: ContentVariant[] = [
   { id: 'dl.b.1', conditions: { stance: 'buy' }, text: `{days} to the deadline. We're a playoff team and I'd add, but not with a first.` },
   { id: 'dl.b.2', conditions: { stance: 'buy' }, text: `At {days} out, I'd be a buyer. One piece, the right price, nothing from the top of the pipeline.` },
-  { id: 'dl.b.3', conditions: { stance: 'buy' }, text: `We're in it. I'd spend some of the space before the deadline, {days} from now.` },
+  { id: 'dl.b.3', conditions: { stance: 'buy' }, text: `We're in it. I'd look to add before the deadline, {days} from now.` },
   { id: 'dl.h.1', conditions: { stance: 'hold' }, text: `{days} to the deadline and we're on the line. I'd not buy rentals and I'd not sell.` },
   { id: 'dl.h.2', conditions: { stance: 'hold' }, text: `Close race, {days} out. Listen on everything, commit to nothing yet.` },
-  { id: 'dl.h.3', conditions: { stance: 'hold' }, text: `We're close enough that selling would cost the room and far enough that buying is a gamble. {days} days to decide.` },
+  { id: 'dl.h.3', conditions: { stance: 'hold' }, text: `We're close enough that selling would cost the room and far enough that buying is a gamble. {days} to decide.` },
   { id: 'dl.s.1', conditions: { stance: 'sell' }, text: `{days} to the deadline. We're a long way out. I'd take calls on anyone expiring.` },
   { id: 'dl.s.2', conditions: { stance: 'sell' }, text: `At {days} out and this far back, our expiring deals are worth more to someone else.` },
   { id: 'dl.s.3', conditions: { stance: 'sell' }, text: `The honest read, {days} out: we're sellers. I'd get what we can for the rentals.` },
@@ -195,7 +195,7 @@ export const MORALE_POOL: ContentVariant[] = [
 export const FARM_LEAD_POOL: ContentVariant[] = [
   { id: 'farm.1', text: `Before we get to the games, the kids. This is where the next roster comes from.` },
   { id: 'farm.2', text: `Quick word on the system. Here's who's pushing.` },
-  { id: 'farm.3', text: `The farm report. A couple of these names will be in this room by spring.` },
+  { id: 'farm.3', text: `The farm report. Here's who I'm watching.` },
   { id: 'farm.4', text: `Down the pipeline, here's who has my attention.` },
 ]
 
@@ -215,14 +215,14 @@ export const SLUMP_POOL: ContentVariant[] = [
 
 /** The cap, when it matters. ctx: why ('tight'|'snug'|'resign'). */
 export const CAP_POOL: ContentVariant[] = [
-  { id: 'cap.t.1', conditions: { why: 'tight' }, text: `We're right up against the cap: {space} of room. Nothing comes in without money going out.` },
+  { id: 'cap.t.1', conditions: { why: 'tight' }, text: `We're right up against the cap: {space} of room. Look at the cap hit before we add anyone.` },
   { id: 'cap.t.2', conditions: { why: 'tight' }, text: `{space} in space. If you want to add, tell me who goes the other way.` },
   { id: 'cap.t.3', conditions: { why: 'tight' }, text: `The cap is the story: {space} left. Any call-up has to fit under it.` },
   { id: 'cap.s.1', conditions: { why: 'snug' }, text: `The cap is tight enough that any add needs planning. {space} left.` },
   { id: 'cap.s.2', conditions: { why: 'snug' }, text: `We have {space} to work with. Not nothing, not much.` },
   { id: 'cap.s.3', conditions: { why: 'snug' }, text: `{space} of room. Enough for a depth piece, not a difference-maker.` },
-  { id: 'cap.r.1', conditions: { why: 'resign' }, text: `Re-signing season is coming. {n} deals run out, and what's already committed leaves {next} for next year.` },
-  { id: 'cap.r.2', conditions: { why: 'resign' }, text: `Before the summer: {next} of room next season once the signed deals count, and {n} of ours to decide on.` },
-  { id: 'cap.r.3', conditions: { why: 'resign' }, text: `I want you thinking about next year's cap now. {next} free, {n} contracts expiring.` },
+  { id: 'cap.r.1', conditions: { why: 'resign' }, text: `Re-signing season is coming. At today's cap we'd have {next} left after the men already signed.` },
+  { id: 'cap.r.2', conditions: { why: 'resign' }, text: `Before the summer: {next} of room at today's cap once the signed deals count, and our own men to decide on.` },
+  { id: 'cap.r.3', conditions: { why: 'resign' }, text: `I want you thinking about next year's cap now. {next} free at today's ceiling, with our own men still to sign.` },
 ]
 

@@ -135,12 +135,12 @@ export const TIER_BOARD_UP: ContentVariant = {
 export const FO_FA_OPEN: ContentVariant = {
   id: 'fo.fa.open',
   text: `Free agency is open: {count} on the market`,
-  text2: `The window is open and the board is deep — unsigned veterans, cap casualties and expiring deals all on offer. Names to know: {names}. The Free Agents desk has the whole market.`,
+  text2: `The market's open. Names to know: {names}. The Free Agents desk has the whole market.`,
 }
 export const FO_FA_OPEN_MORE: ContentVariant = {
   id: 'fo.fa.open.more',
   text: `Free agency is open: {count} on the market`,
-  text2: `The window is open and the board is deep — unsigned veterans, cap casualties and expiring deals all on offer. Names to know: {names}, and {more} more. The Free Agents desk has the whole market.`,
+  text2: `Free agency is open. Names to know: {names}, and {more} more. The Free Agents desk has the whole market.`,
 }
 
 /** July 1 raises the cap; the space on the dashboard jumps with it. slots: {cap} {old} {used} {room} */
@@ -193,7 +193,7 @@ export const FO_FRENZY_ITEM: ContentVariant = {
 export const FO_FRENZY_DAY2: ContentVariant = {
   id: 'fo.frenzy.day2',
   text: `Frenzy, day two: the second wave signs`,
-  text2: `The market kept moving: {names} all found homes as clubs filled the holes day one left open.`,
+  text2: `Day two signings: {names}.`,
 }
 
 /* ── an AI club extends one of its own ── slots: {abbr} {name} (body: AI_EXTENSION_NEWS) */
@@ -232,7 +232,7 @@ export const FO_ASSIGN_WAIVERS: ContentVariant = {
 export const FO_TRADE_WEIGHING: ContentVariant = {
   id: 'fo.trade.weighing',
   text: `{abbr} are weighing your offer`,
-  text2: `{gm} took your proposal under advisement — he'll get back to you in a day or two.`,
+  text2: `{gm} is looking at your offer. He'll get back to you in the next few days.`,
 }
 export const FO_TRADE_MOVED: ContentVariant = {
   id: 'fo.trade.moved',

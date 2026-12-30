@@ -206,7 +206,7 @@ const SHAPE_PLAYOFF_POOL: ContentVariant[] = [
   { id: 'mr.po.ot.win', conditions: { won: true, decidedBy: 'overtime' }, text: `The {us} scored in sudden death. {ourGoals}-{theirGoals} in overtime.` },
   { id: 'mr.po.ot.win.b', conditions: { won: true, decidedBy: 'overtime' }, text: `Overtime, five on five, next goal wins. The {us} got it, {ourGoals}-{theirGoals}.` },
   { id: 'mr.po.ot.loss', conditions: { won: false, decidedBy: 'overtime' }, text: `One goal in overtime, and it went the wrong way. The {us} lose {theirGoals}-{ourGoals}.` },
-  { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' }, text: `The {them} scored in overtime. {theirGoals}-{ourGoals}, and the {us} have to go again.` },
+  { id: 'mr.po.ot.loss.b', conditions: { won: false, decidedBy: 'overtime' }, text: `The {them} scored in overtime. {theirGoals}-{ourGoals}, and that one is going to sting.` },
   { id: 'mr.po.wire', conditions: { won: true, neverTrailed: true, wireToWire: true }, text: `The {us} scored first and never trailed. {ourGoals}-{theirGoals} in a playoff game is a good night.` },
   { id: 'mr.po.win.a', conditions: { won: true }, text: `The {us} beat the {them} {ourGoals}-{theirGoals}. A playoff win is a playoff win.` },
   { id: 'mr.po.win.b', conditions: { won: true }, text: `The {us} take this one {ourGoals}-{theirGoals}.` },
@@ -265,7 +265,7 @@ const RARE_POOL: ContentVariant[] = [
   { id: 'mr.rare.emptyDagger.b', conditions: { kind: 'emptyDagger' }, text: `The empty-net goal was {namePoss}.` },
   { id: 'mr.rare.flurry', conditions: { kind: 'flurry' }, text: `The {team} scored three goals in {n} seconds.` },
   { id: 'mr.rare.flurry.b', conditions: { kind: 'flurry' }, text: `It took the {team} {n} seconds to score three. That was most of the game right there.` },
-  { id: 'mr.rare.dGoal', conditions: { kind: 'defencemanOtWinner' }, text: `Three-on-three, and it was a defenceman who ended it: {name}.` },
+  { id: 'mr.rare.dGoal', conditions: { kind: 'defencemanOtWinner' }, text: `It was a defenceman who ended it in overtime: {name}.` },
   { id: 'mr.rare.penalties', conditions: { kind: 'penaltyFest' }, text: `{n} penalty minutes between them. The refs had a long night.` },
   { id: 'mr.rare.multiOt', conditions: { kind: 'multiOt' }, text: `It took more than one overtime. Everybody will be tired tomorrow.` },
 ]
@@ -319,7 +319,7 @@ export function detectRareBeat(inp: MatchReportInput): RareBeat | null {
     byScorer.set(g.scorerName, list)
   }
   for (const [name, list] of byScorer) {
-    if (list.length >= 4) return { ...mk('fourGoals', list[0]!), name }
+    if (list.length === 4) return { ...mk('fourGoals', list[0]!), name }
   }
 
   // A defenceman winning it in overtime.

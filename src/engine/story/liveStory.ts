@@ -34,7 +34,7 @@ import {
   BENCH_BENCHED, BENCH_BOX, BENCH_CAPTAIN_RALLY, BENCH_DEBUT, BENCH_FEUD_GOAL, BENCH_FEUD_SHIFT, BENCH_SORE,
   BENCH_TURNOVER, LT_CONTRACT_YEAR, LT_DRAFTED_OPP, LT_DRAFTED_OWN, LT_DROUGHT, LT_DROUGHT_LIVE, LT_FORMER_CLUB,
   LT_MILESTONE, LT_MILESTONE_LIVE, LT_POINT_STREAK, LT_POINT_STREAK_LIVE, LT_RIVALRY, LT_ROOKIE, LT_SEASON_SERIES,
-  LT_SHUTOUTS, LT_SHUTOUT_BID, LT_SHUTOUT_RUN, ROOM_TRAINER, ROOM_VETERAN,
+  LT_GOALIE_CHANGE, LT_SHUTOUTS, LT_SHUTOUT_BID, LT_SHUTOUT_RUN, ROOM_TRAINER, ROOM_VETERAN,
   LT_BAD_BLOOD, LT_HEAT_ANSWER, LT_HEAT_FACE, LT_HEAT_REPEAT, LT_HEAT_STAR, LT_HEAT_TEAM,
 } from './liveStoryPools'
 import { computeGameHeat, gameHeatAt, topScorers, type GameHeat } from './rivalryHeat'
@@ -122,6 +122,8 @@ export interface LiveStoryFacts {
   awayAbbr: string
   /** The GM's side, null when he isn't playing (dev exhibitions of two others). */
   userSide: LiveSide | null
+  /** Both clubs' dressed goalies by id: the second one isn't in `players` until he plays. */
+  goalieNames?: Record<string, string>
   /** This season's completed meetings, oldest first (regular season). */
   seasonSeries: SeriesGame[]
   /** A registered rivalry between the two clubs. */
@@ -169,7 +171,7 @@ export interface LiveHeatFacts {
 
 export type LowerThirdKind =
   | 'pointStreak' | 'drought' | 'contractYear' | 'drafted' | 'formerClub' | 'rookie'
-  | 'milestone' | 'shutoutRun' | 'shutouts' | 'shutoutBid' | 'seasonSeries' | 'rivalry'
+  | 'milestone' | 'shutoutRun' | 'shutouts' | 'shutoutBid' | 'goalieChange' | 'seasonSeries' | 'rivalry'
   /** Rivalry heat: history from an earlier meeting / tonight's run-ins. */
   | 'badBlood' | 'heat'
 
@@ -586,6 +588,8 @@ function badBloodText(p: LiveHeatPair, nameOf: (id: string) => string, key: stri
 interface LtMoment {
   at: number
   period: number
+  /** Belongs to one moment and nothing else tells it: seated before the rest. */
+  first?: true
   /** Ranked options; the scheduler takes the first one still unused. */
   options: Array<{ cardId: string; playerId?: string; kind: LowerThirdKind; side: LiveSide; title: string; text: string; score: number }>
 }
@@ -921,6 +925,19 @@ export function planLiveStory(stream: GameStream, f: LiveStoryFacts, opts: PlanO
         if (userPlayer(pid) && ev.minutes === 2) box.set(pid, { until: ev.t + 120, period: ev.period, infraction: ev.infraction, minutes: ev.minutes })
         break
       }
+      case 'tacticChange': {
+        // The change happens behind the celebration and the replay: the card comes up as play starts again.
+        if (ev.what !== 'goalie' || !ev.goalies || !ev.side) break
+        const [out, inn] = [ev.goalies.out as string, ev.goalies.in as string].map((id) => ({ id, name: byId.get(id)?.name ?? f.goalieNames?.[id] ?? '' })) as [{ id: string; name: string }, { id: string; name: string }]
+        const drop = faceoffs.find((x) => x > abs(ev))
+        const ga = goalsAgainstBy[ev.side], sa = shotsFaced[ev.side]
+        if (!out.name || !inn.name || drop === undefined || ga < 2 || sa <= ga) break
+        lt.push({ at: drop + 1, period: ev.period, first: true, options: [{
+          cardId: `gc:${inn.id}`, playerId: inn.id, kind: 'goalieChange', side: ev.side, title: 'IN GOAL', score: 400,
+          text: render(LT_GOALIE_CHANGE, {}, `${key}:${inn.id}:gc`, { in: surname(inn.name), out: surname(out.name), ga: String(ga), sa: String(sa) }),
+        }] })
+        break
+      }
       case 'goal': {
         const at = abs(ev)
         const scorer = ev.scorer as string
@@ -1120,9 +1137,12 @@ export const LT_KIND_CAP: Partial<Record<LowerThirdKind, number>> = { pointStrea
 function schedule(lt: LtMoment[], bench: BenchCandidate[], busy: Array<[number, number]>, benchSide: LiveSide): LiveBeat[] {
   type Item = { at: number; period: number; lt?: LtMoment; bench?: BenchCandidate }
   const byTime = (a: Item, b: Item): number => a.at - b.at || (b.bench?.priority ?? 0) - (a.bench?.priority ?? 0)
-  const urgent: Item[] = bench.filter((b) => b.priority >= URGENT_BENCH).map((b) => ({ at: b.at, period: b.period, bench: b })).sort(byTime)
+  const urgent: Item[] = [
+    ...lt.filter((m) => m.first).map((m) => ({ at: m.at, period: m.period, lt: m })),
+    ...bench.filter((b) => b.priority >= URGENT_BENCH).map((b) => ({ at: b.at, period: b.period, bench: b })).sort(byTime),
+  ]
   const rest: Item[] = [
-    ...lt.map((m) => ({ at: m.at, period: m.period, lt: m })),
+    ...lt.filter((m) => !m.first).map((m) => ({ at: m.at, period: m.period, lt: m })),
     ...bench.filter((b) => b.priority < URGENT_BENCH).map((b) => ({ at: b.at, period: b.period, bench: b })),
   ].sort(byTime)
 

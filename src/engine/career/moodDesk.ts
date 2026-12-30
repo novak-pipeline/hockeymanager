@@ -291,6 +291,8 @@ function readBoard(s: MoodDeskState, h: MoodHost): void {
     const p = byId.get(id)
     const before = was.get(id)
     if (!fit(p) || before === undefined || before === tier) continue
+    // Back up again before he got to the door: he has nothing to come and ask about.
+    if (tier < before) s.pending = s.pending.filter((w) => !(w.playerId === id && w.cause === 'movedDown'))
     if (h.day - (movedOn.get(id) ?? -99) < MOVE_COOLDOWN) continue
     const isD = p.position === 'D'
     if (tier > before) {

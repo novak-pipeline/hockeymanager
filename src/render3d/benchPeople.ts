@@ -56,11 +56,14 @@ const FACE_BOX_ICE = 0
  * the middle first and alternates seats and standers, so a short bench still
  * shows gaps.
  */
-export function benchSpots(team: 'home' | 'away'): BenchSpot[] {
+export function benchSpots(team: 'home' | 'away', shootout = false): BenchSpot[] {
   const cx = BENCH_CX[team]
   const s = towardCentre(team)
   const seat = (o: number): BenchSpot => ({ x: cx + o * s, z: BENCH_SEAT_Z, y: BENCH_FLOOR_Y, heading: FACE_ICE, pose: 'seated' })
   const stand = (o: number): BenchSpot => ({ x: cx + o * s, z: BENCH_STAND_Z, y: BENCH_FLOOR_Y, heading: FACE_ICE, pose: 'standing' })
+  if (shootout) return Array.from({ length: 18 }, (_, i) => ({
+    ...stand(-12 + (i % 9) * 3 + (i >= 9 ? 1 : 0)), z: BENCH_STAND_Z + (i >= 9 ? 2 : 0)
+  }))
   return [
     seat(-0.6), stand(1.2), seat(7.4), seat(-3.3), stand(6.8), seat(10.1), seat(-6.0),
     stand(-4.65), seat(-8.7), seat(12.8), stand(11.45), seat(-11.4), stand(-10.05), seat(4.6), stand(-7.35),

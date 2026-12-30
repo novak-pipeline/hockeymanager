@@ -134,7 +134,7 @@ export function detectClubBeats(args: {
         out.push({
           key, kind: 'tear', category: 'milestone', playerId: f.playerId, salience: 58,
           score: 40 + (ppg(f) - tearThreshold(f.where)) * 40 + (f.potential - 60) * 0.3,
-          headline: `${f.name} is running away with the ${f.leagueLabel}`,
+          headline: `${f.name} is scoring at a good clip in the ${f.leagueLabel}`,
           body:
             `${f.name}, ${f.age}, ${pedigree(f)}, has ${f.points} points in ${f.gamesPlayed} games ` +
             `${whereLine(f)} — ${ppg(f).toFixed(2)} a game. ` +
@@ -168,9 +168,8 @@ export function detectClubBeats(args: {
         out.push({
           key, kind: 'firstPro', category: 'milestone', playerId: f.playerId, salience: 48,
           score: 20 + (f.potential - 60) * 0.35,
-          headline: `${f.name} has ${f.gamesPlayed} pro games behind him now`,
+          headline: `${f.name} has played ${f.gamesPlayed} games on the farm this season`,
           body:
-            `The first professional season is the one that tells you what a prospect is. ` +
             `${f.name}, ${f.age}, has ${f.goals} ${f.goals === 1 ? 'goal' : 'goals'} and ${f.points} ${f.points === 1 ? 'point' : 'points'} in ${f.gamesPlayed} ${f.gamesPlayed === 1 ? 'game' : 'games'} with the affiliate. ` +
             `Coaches down there say the pace has stopped surprising him.`,
         })
@@ -187,8 +186,7 @@ export function detectClubBeats(args: {
           headline: `${f.name} has outgrown the farm`,
           body:
             `${f.points} points in ${f.gamesPlayed} games, and the affiliate's staff have stopped pretending this is ` +
-            `a development assignment. He is a better player than at least one man in your lineup. ` +
-            `The only question left is which one.`,
+            `a development assignment. I'd give him a look up here.`,
         })
       }
     }
@@ -202,7 +200,7 @@ export function detectClubBeats(args: {
           score: 38 + (f.savePct - 0.925) * 600,
           headline: `${f.name} is stopping everything ${whereLine(f)}`,
           body:
-            `A .${Math.round(f.savePct * 1000)} save percentage across ${f.gamesPlayed} games from ${pedigree(f)}. ` +
+            `His save percentage is ${f.savePct.toFixed(3).replace(/^0/, '')} through ${f.gamesPlayed} games. ` +
             `Your goalie coach says young goalies can fool you, but not usually for this long.`,
         })
       }
@@ -264,17 +262,17 @@ export function farmBriefing(prospects: readonly ProspectFact[]): {
   const goalies = played.filter((p) => p.position === 'G' && p.savePct !== undefined)
   if (goalies[0]) {
     const g = goalies[0]
-    facts.push(`${g.name} (${g.age}, G) — .${Math.round((g.savePct ?? 0) * 1000)} across ${g.gamesPlayed} ${whereLine(g)}.`)
+    facts.push(`${g.name} (${g.age}, G) — ${(g.savePct ?? 0).toFixed(3).replace(/^0/, '')} in ${g.gamesPlayed} games.`)
   }
   for (const s of strugglers) {
-    facts.push(`${s.name} (${s.age}, ${s.position}) — ${s.points} in ${s.gamesPlayed}. Below where we projected him.`)
+    facts.push(`${s.name} (${s.age}, ${s.position}) — ${s.points} in ${s.gamesPlayed}.`)
   }
   if (facts.length === 0) return null
 
   const inJuniors = played.filter((p) => p.where === 'junior').length
   const onFarm = played.filter((p) => p.where === 'ahl').length
   return {
-    headline: `The system: ${onFarm} on the farm, ${inJuniors} still in junior`,
+    headline: `Prospects with at least 10 games: ${onFarm} on the farm, ${inJuniors} in junior`,
     facts,
   }
 }

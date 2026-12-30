@@ -15,7 +15,10 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 | A player's call as a conversation | `src/engine/phone/playerCall.ts`, `playerCallLines.ts`, `callVoice.ts` |
 | You ring a prospect | `src/engine/phone/prospectCall.ts`, `prospectCallLines.ts` |
 | Authored scenes told over the phone | `src/engine/phone/sceneCalls.ts` |
+| Rules you give your coach | `src/engine/career/coachDesk.ts`, laid over the lines by `src/engine/league/lineupRules.ts`, wording in `src/engine/phone/coachRules.ts` |
+| Why he set the lines that way | `src/engine/career/coachLines.ts`, the sums in `src/engine/league/lineupWhy.ts`, wording in `src/engine/phone/coachWhy.ts`, `CoachWhy.tsx` |
 | Facts in, effects out | `career.ts`: `phoneWorld`, `applyPhoneEffect`, `tickPhone` |
+| The rules list and its pickers (phone and Tactics) | `CoachRules.tsx` |
 | Screen / the call on it / ringing strip | `PhoneScreen.tsx` / `PhoneCallStage.tsx` / `PhoneCallOverlay.tsx` |
 
 ## Rules
@@ -26,11 +29,54 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 - **A question dies with its reason.** `stale.ts` holds one rule per story (a test fails if a new story has none). It runs every day before replies and clocks, and again when the GM opens the phone: he plays again, was traded, signed, was drafted, the streak ended, the game was played, the window shut. The talk closes with one last line where a person would send one, otherwise silently, and never costs anything. An answer already sent still gets its reply.
 - **Volume:** about one contact a week. At least 3 days between two people (1 for a goodbye, a serious injury, a meeting with an old player, a series won), 8 between calls, two a week at most. While something big is on (`hotOf`: the last week before the deadline, the first days of July, a series, a run of five) it is 2 days, 4 between market calls, and three in any seven days at most. "Who may reach you" cuts it to work, or to what needs an answer. The assistant GM can take the calls and texts you who rang.
 - **The board's offer to the GM** is one call per offer (`boardRing`), it stays readable in the owner's thread, and it leads to the GM Career screen, where it is answered. The summer desk only lists it as open.
-- **Faces:** the game's portrait where the person has one; rival GMs and agents are invented people without a picture and get initials (a GM on his club's colour).
+- **Faces:** the game's portrait where the person has one; rival GMs and agents have portraits from the built-in pack too (`deskMen` in career.ts; a new GM is a new face). Initials only where the pack is missing.
 - **Memory:** an answer marked `keep` is stored with its date, and can be quoted ("You told me ... in November").
 - **Own dice** (`PHONE_NS`): nothing here moves the main random stream, and nothing changes the club until the GM answers.
 
 Talks that already existed stay where they were and also show here: trade questions to rival GMs, and what the assistant GM heard when he shopped a man.
+
+## Your coach: standing lineup rules
+
+Max, 30 Dec: "i want ability to contact my coach on my phone to either set lineup rules (like always keep xyz here)". Optional: a career without rules plays the same days as before (tested).
+
+- **Kinds:** on a line or pair, two men together or apart, dresses every night, sits until you say, a kid's minutes (no lower than the third line or second pair), on or off the power play and penalty kill, a goalie's share of the starts, the second night of a back to back. Six at most.
+- **Obeyed** by everything that sets your lines: the daily preparation, the weekly rebuild, a repair after an injury, "Ask the coach to set lines", and in both line-management modes. The rules go on last. Tonight's goalie is put first in `setBenchPlans` with `Team.starterSet`, so the quick sim and the watched game start the same man. In the playoffs the starter plays every night whatever his share.
+- **What he says** is measured: the rule is tried on a copy of the board, and he compares the man with the one who makes way in the sum his own lineup is built on. About even: he agrees. Worse: he warns. Much worse, or two men who don't speak: he argues once, and does it if you insist. That costs some of his trust, and a coach who trusts you little argues sooner. He takes no order without saying why (list full, two orders that contradict, the man is on the farm).
+- **Pauses and ends:** hurt, away or on the farm stops a rule and he writes; it starts again by itself. Traded or gone ends it. A board you draw yourself that breaks a rule ends it at the next day: your last word counts.
+- **Ten games on** he says so when a rule went plainly badly (and offers to drop it), or admits it when one he argued against went well.
+- **Saved** in `PhoneState.coach`; absent on old saves.
+
+## Your coach: why these lines
+
+Max, 30 Dec: "asking him to explain his reasoning for what he does after ask the coach to set lines is hit". `coachSetLineup` writes its sums down while it decides (`LineupTrace` in `lineupWhy.ts`; writing them changes nothing, tested), and `career/coachLines.ts` reads the reason out of them: the part of the sum without which the other man would have had the spot. Wording in `coachWhy.ts`. No reason is made up afterwards.
+
+- On Tactics a panel opens after "Ask the coach to set lines": who moved from where to where, "Why?" on each and on any man, and "Undo his lines". The same question works in his thread.
+- When two men are about even in his book (`CLOSE_CALL`) he names the other one. You can have that man for the next game only (a rule with `untilGp`, gone after it, and his own lines come back) or from now on (a standing rule).
+- A spot that is your rule, a staff meeting's decision, a feud you split or a board you drew is said to be that.
+- The last set is kept in `PhoneState.lines`. Undo lasts until another board is saved and is not in the save.
+
+## You call your coach
+
+Max, 30 Dec: "if we want to propose a different system, and any other thing you think might be useful". Buttons in his thread (`coachCalls.ts` words, `career/coachTalk.ts` counts).
+
+- **The system.** He names how many of the men who dress are better or worse in what you play now, and the same for the one you propose, from the multipliers both sims use. Then: from the next game; every other game for six and then for good; five games on trial, after which he writes with the true results and you keep it or go back (board and sliders as they were); or leave it. Switching when he says it makes us worse costs some of his trust. **There is no learning curve:** the sims have none, so he does not claim one. A trial that the season cuts short goes back.
+- **Who has earned more ice** (last five games against the man one line up; "move him up" makes a standing rule), **who is struggling and why** (tired, back from injury, unhappy, wrong role, wrong system, or he says he has no reason), **what we are missing** (the club's own needs), **who he would call up** (against the weakest man who dresses).
+
+## You call a player
+
+Any man on the roster, on the farm, or signed and still with his junior team: from the contacts, his page or the right click ("Call him"). Words in `manCalls.ts`, facts in `career/manDesk.ts`.
+
+- **You ask:** how he is, his ice, his body, who he likes to play with, the room, what matters in his next deal. **You ask of him:** extra practice, looking after a kid, another role, a word with a team-mate who is down, a better game after a bad one.
+- **How much he says** goes by what he remembers of you, his loyalty, his years here and his nature (`openness`). A wary man says little. A proud man says he can play when he is worn out.
+- **The room** is as he sees it: a friend who is down first, then a quarrel, his own side of his own.
+- **No farming:** the same question within three weeks (`MAN_AGAIN`) gets "nothing new" and has no answers to give. Effects are one to three points.
+- **What he told you** is kept on his page with the date (`PhoneState.told`).
+
+**Remind me about him** (beside any thread): the assistant GM brings him up on that day, with a button to the thread (`PhoneState.remind`).
+
+## Tidy
+
+Contacts are in groups that fold and stay folded (this computer). A row says who he is, where he plays and the one thing worth knowing today: waiting for you, hurt, unhappy, contract up. Somebody you can do nothing with is grey, with the reason. The thread list has who waits for you first, then what you pinned, then the rest by date. Putting a thread away hides it until something new comes; nothing is deleted. One search covers both sides.
 
 ## When a player calls
 

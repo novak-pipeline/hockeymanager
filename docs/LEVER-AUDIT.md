@@ -83,6 +83,8 @@ visible. Every figure below reproduces byte-for-byte on re-run (fixed seeds).
 | **Coach roster fit** | Staff → hire coach | coachFit 100 vs 0 | **+2.5** | +1.8 … +3.2 | 7.2 | −0.09 | +0.50 | **REAL** |
 | Line matching | coach-owned, not GM-settable | on vs off | +1.8 | +1.1 … +2.4 | 5.0 | +0.32 | +0.03 | **TOO WEAK** *(by design — see §6)* |
 
+Power-play unit, 29 December 2026: a minor now lasts its full two minutes in the quick sim, which had raised this lever to 11.3 to 15.5 points on four rosters (60,000 games each). The unit's skill now pulls less on shot volume (`PP_UNIT_PULL`), and it is worth 8.8, 9.3, 8.8 and 11.0. Before the longer minors: 8.2, 8.6, 8.7 and 11.2.
+
 **Read this table before anything else.** Line assembly is worth **twenty-four
 standings points** — an order of magnitude more than any tactical setting. The
 game's deepest lever is already the one on the screen the GM spends most of his

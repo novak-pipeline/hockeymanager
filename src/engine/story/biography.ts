@@ -52,6 +52,8 @@ export interface BioSeason {
   league: string
   /** True when this season was played in the league this save plays. */
   top: boolean
+  /** He played for two clubs or more that season; the numbers are all of them, the club is the last. */
+  moved?: boolean
   gamesPlayed: number
   goals: number
   assists: number
@@ -118,6 +120,8 @@ export interface BiographyFacts {
     /** True when the club he is playing for is in the league this save plays.
      *  A man on the farm has games this season but no games in THIS league. */
     top: boolean
+    /** Two clubs or more this season (the numbers are all of them). */
+    moved?: boolean
     gamesPlayed: number
     goals: number
     assists: number
@@ -627,6 +631,22 @@ const NOW_POOL: ContentVariant[] = [
     'This is his first {leagueShort} season. He has {curWinsWord} in {curGames} for the {clubShort}.',
     'He is in his first {leagueShort} season with the {clubShort}, {curGames} and {curWinsWord} into it.',
   ]),
+  ...line('now', 'moved', [
+    'He has {curPtsWord} in {curGames} this season, not all of them for the {clubShort}.', 'He changed clubs during this season and has {curPtsWord} in {curGames}.',
+    'This season he has {curPtsWord} in {curGames}, split between clubs.',
+  ]),
+  ...line('now', 'movedGoalie', [
+    'He has {curWinsWord} in {curGames} this season, not all of them for the {clubShort}.', 'He changed clubs during this season and has {curWinsWord} in {curGames}.',
+    'This season he has {curWinsWord} in {curGames}, split between clubs.',
+  ]),
+  ...line('now', 'doneMoved', [
+    'He had {lastPtsWord} in {lastGames} in {lastSeason} and finished it with the {lastClub}.', 'In {lastSeason} he changed clubs and had {lastPtsWord} in {lastGames}.',
+    'He is coming off {lastPtsWord} in {lastGames}, split between clubs.',
+  ]),
+  ...line('now', 'doneMovedGoalie', [
+    'He played {lastGames} in {lastSeason} and finished it with the {lastClub}.', 'In {lastSeason} he changed clubs and played {lastGames}.',
+    'He is coming off {lastGames} in {lastSeason}, split between clubs.',
+  ]),
   ...line('now', 'elsewhere', [
     'He is in {curLeague} this season with {curClubFull}.', 'This season he plays for {curClubFull} in {curLeague}.', 'He has played {curGames} for {curClubFull} in {curLeague} this season.',
   ]),
@@ -661,7 +681,7 @@ const NOW_POOL: ContentVariant[] = [
   ]),
   ...line('now', null, [
     'He has {curPtsWord} in {curGames} for the {clubShort} this season.', 'This season he has played {curGames} for the {clubShort} and has {curPtsWord}.',
-    'He is at {curPtsWord} in {curGames} with the {clubShort} this season.', 'For the {clubShort} this season he has {curG} goals and {curA} assists in {curGames}.',
+    'He is at {curPtsWord} in {curGames} with the {clubShort} this season.', 'For the {clubShort} this season he has {curPtsWord} in {curGames}.',
   ]),
 ]
 
@@ -691,9 +711,9 @@ const CLUB_RECORD_POOL: ContentVariant[] = [
 /* ── NOT IN THIS LEAGUE YET ── */
 const PROSPECT_POOL: ContentVariant[] = [
   ...line('prospect', 'skater', [
-    'In {jrSeason} he had {jrG} goals and {jrPts} points in {jrGames} in {jrLeague} ({jrClub}).',
+    'In {jrSeason} he had {jrPtsWord} in {jrGames} in {jrLeague} ({jrClub}).',
     'He had {jrPtsWord} in {jrGames} with {jrClub} of {jrLeague} in {jrSeason}.',
-    'His last season was {jrSeason} with {jrClub} in {jrLeague}: {jrGames}, {jrG} goals, {jrPts} points.',
+    'His last season was {jrSeason} with {jrClub} in {jrLeague}: {jrGames}, {jrPtsWord}.',
     'With {jrClub} in {jrLeague} he put up {jrPtsWord} in {jrGames} in {jrSeason}.',
   ]),
   ...line('prospect', 'goalie', [
@@ -1098,7 +1118,7 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
   const firstDeal = lastMove?.via === 'signing' && lastMove.toClubShort === facts.draft?.club && stops.every((s) => s.club === lastMove.toClubShort)
   const freshMove = lastMove !== undefined && !retired && !firstDeal && lastMove.year >= facts.currentYear - 1
   const named = tops.every((s) => s.clubShort)
-  if (stops.length === 1 && totals.seasons >= 5 && whole && !freshMove && (facts.clubShort === undefined || facts.clubShort === stops[0]!.club)) {
+  if (stops.length === 1 && named && !tops.some((s) => s.moved) && !cur?.moved && totals.seasons >= 5 && whole && !freshMove && (facts.clubShort === undefined || facts.clubShort === stops[0]!.club)) {
     say('oneClub', ONE_CLUB_POOL, retired ? 'retired' : null, 1, 66, { clubShort: stops[0]!.club })
   } else if (freshMove && lastMove.via !== undefined && lastMove.via !== 'draft' && (tops.length > 0 || playingInLeague)) {
     const via = lastMove.via === 'trade' ? (lastMove.fromClubShort ? 'traded' : 'tradedTo') : lastMove.via === 'waiver' ? 'waiver' : 'signed'
@@ -1118,7 +1138,8 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
     }
   } else if (stops.length >= 2 && facts.clubShort !== undefined && named) {
     const here = stops.find((s) => s.club === facts.clubShort)
-    if (here && here.seasons >= 4 && here.to === lastTop?.year) say('tenure', TENURE_POOL, null, 1, 25, { tenureStart: String(here.from), tenureWord: spell(here.seasons) })
+    // (without a break: a man who came back has not been here since his first stint)
+    if (here && here.seasons >= 4 && here.to === lastTop?.year && tops.every((s) => s.year < here.from || s.clubShort === here.club)) say('tenure', TENURE_POOL, null, 1, 25, { tenureStart: String(here.from), tenureWord: spell(here.seasons) })
   }
 
   const league = facts.awards.filter((a) => a.kind !== 'intl')
@@ -1180,13 +1201,13 @@ export function buildBiography(facts: BiographyFacts): BiographyView | null {
     }
     if (cur) {
       const pts = cur.goals + cur.assists
-      say('now', NOW_POOL, !cur.top ? (cur.leagueWords && cur.clubFull ? 'elsewhere' : null) : trueRookie ? (goalie ? 'rookieGoalie' : 'rookie') : goalie ? 'goalie' : null, 3, 95, {
+      say('now', NOW_POOL, !cur.top ? (cur.leagueWords && cur.clubFull ? 'elsewhere' : null) : cur.moved ? (goalie ? 'movedGoalie' : 'moved') : trueRookie ? (goalie ? 'rookieGoalie' : 'rookie') : goalie ? 'goalie' : null, 3, 95, {
         clubShort: cur.clubShort, curGames: count(cur.gamesPlayed, 'game'), curG: String(cur.goals), curA: String(cur.assists), curWins: String(cur.wins),
         curWinsWord: count(cur.wins, 'win'), curPtsWord: count(pts, 'point'), curLeague: cur.leagueWords ?? '', curClubFull: cur.clubFull ?? '',
       })
     } else if (justDone && justDone.clubShort && !beats.some((b) => b.key === 'decline')) {
       const best = peak?.year === justDone.year && !older && tops.length > 2 && br?.s.year !== justDone.year
-      if (br?.s.year !== justDone.year) say('now', NOW_POOL, goalie ? (best ? 'doneBestGoalie' : justDone.wins === 0 ? 'doneBlankGoalie' : 'doneGoalie') : best ? 'doneBest' : points(justDone) === 0 ? 'doneBlank' : 'done', 3, 92, seasonSlots(justDone, 'last'))
+      if (br?.s.year !== justDone.year) say('now', NOW_POOL, justDone.moved ? (goalie ? 'doneMovedGoalie' : 'doneMoved') : goalie ? (best ? 'doneBestGoalie' : justDone.wins === 0 ? 'doneBlankGoalie' : 'doneGoalie') : best ? 'doneBest' : points(justDone) === 0 ? 'doneBlank' : 'done', 3, 92, seasonSlots(justDone, 'last'))
     } else if (tops.length > 0 && totals.gamesPlayed >= 200 && !justDone) {
       say('totals', TOTALS_POOL, goalie ? 'goalie' : null, 3, 60)
     }

@@ -47,9 +47,9 @@ year**: four different seasons of one man earn his signed card, so a second and 
 
 ## Curated sets (`cardSets.ts`)
 
-Named men out of what really happened, written down once in the summer and never changed. Two a summer
-(`SETS_PER_SUMMER`): the champions (three forwards, two defencemen, the goalie), and in turn the award winners, the best
-rookies, your own top line or the first five picks of the draft. More would pile up faster than packs can fill them. One more opens with every club you run: men from its record book beside its best today. A career
+Named men out of what really happened, written down once in the summer and never changed. Up to eight a summer
+(`SETS_PER_SUMMER`): the champions (three forwards, two defencemen, the goalie), three positional leader sets, the award winners, the best
+rookies, your own top line and the first five picks of the draft. A list needs at least three names. One more opens with every club you run: men from its record book beside its best today. A career
 that never had sets starts with its last two closed seasons. Your own Cup team, draft classes, 50-goal men and rookie
 winners are shown beside them; those were missions before.
 
@@ -166,7 +166,7 @@ of the club on the card. A studio photo on a plain backdrop is cut off it first 
 the backdrop is read off the edges and followed inward, so the ice, the number and the foil stay visible behind him.
 There is always a little air over his hair. A cut-out picture (mod facepacks) stands in the window as it is; a photo with
 a real background fills it. A player with no photo is a drawn figure in shadow in his club's colours (`DrawnPlayer.tsx`),
-a legend one from before helmets (`DrawnLegend.tsx`).
+a legend his number on a banner (`LegendBanner.tsx`).
 The scouting line on the back is the club's own read (1–20 as the profile shows it, fog of war included): his
 best traits at 15 or more and the hole in his game at 7 or less, else his role.
 
@@ -213,7 +213,7 @@ the awards are in and every 28 days of the season.
 | Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `chaseCardSet`, `setCardShowcase`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
 | Card and cover / wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` / `PackWrapper.tsx`, `wrapper.css` |
 | Finishes | `CardFinish.tsx` (layers), `finish.css` (light and looks), `finishArt.ts` (textures) |
-| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` or `DrawnLegend.tsx` |
+| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` or `LegendBanner.tsx` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
 | Binder | `CardBinder.tsx`, `CardSets.tsx` (album pages), `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
 | Sound | `src/renderer/lib/cardSounds.ts`: the pack's own tear, flip and reveal, crowd and horn for the big ones, at the match volume settings (docs/SOUNDS.md) |
@@ -232,3 +232,42 @@ the awards are in and every 28 days of the season.
   side by side, for judging a look without a save.
 - `node scripts/dev/card-finishes-snap.mjs --userdata=<dir> --out=<dir> --names="Save A,Save B" [--clip]`: finishes, Rookie
   Cards, legends, the opening and All Careers in the built app, over several saves.
+
+## Album and club missions, 30 December
+
+The binder opens on three close pages, the club board and the chapter shelf. Pockets with a plus show examples.
+A page needs different players. A different season of the same player helps the returners page and earns a stamp.
+Only printed facts count. Pages with too few distinct candidates disappear. Completed pages keep their printed evidence.
+The desk builds the page index on a binder request or settlement. A game day uses a smaller ownership index and the box score.
+
+The short, medium and long slots pay 3, 6 and 24 stamps. One swap starts a seven-day wait across all slots.
+Club and season changes reset the board. The board replaces stale goals after 7, 22 or 65 games.
+Page steps add 1, 2 or 3 stamps. A full chapter has a gold page. Every 24 stamps seals a Collector pack with a
+new player if the pool still has one. Old binders receive at most 120 stamps for pages they already filled.
+Sealed packs stay sealed on autopilot. The finish roll and its odds are unchanged.
+
+### Controlled economy check
+
+Targets set before tuning were 16 to 24 packs a season on average, progress in most playing weeks, about half
+the pages after ten seasons and under 80% for each seed. The first pass at 12 stamps averaged 33.7 packs.
+The table uses 24. Set CARD_PAIR to a fresh output path and run cardPacks.harness.test.ts alone.
+Each seed uses 820 quick games on a fixed fictional roster, seven scheduled packs a season, immediate opening
+and the existing collection payouts on both sides. The baseline disables the board, page and repeat payouts.
+The baseline percentage scores those cards against the new pages for comparison. This isolates the rewards.
+It does not simulate roster turnover, postseason bonuses, new summer lists or an evolving career.
+
+| Seed | Packs/year before → after | Weeks with a completion / 270 | Pages after ten years | Repeat players / cards after | Random finishes / pack before → after |
+|---|---|---|---|---|---|
+| 4242 | 7.7 → 17.6 | 7 → 232 | 77/260 → 155/262 | 284/880 | 0.260 → 0.278 |
+| 4249 | 7.9 → 19.2 | 9 → 234 | 82/261 → 169/263 | 339/960 | 0.215 → 0.271 |
+| 4257 | 7.7 → 18.8 | 5 → 237 | 70/259 → 155/262 | 310/940 | 0.208 → 0.255 |
+
+Across the three seeds, 7.8 → 18.5 packs per season and 21 → 703 of 810 playing weeks.
+The measured finish frequency rose from 53/233 to 149/556. The printer uses the same independent per-card roll.
+
+### Performance
+
+CARD_COST runs nine samples with 1,500 cards. Median elapsed time per game day for the measured path
+went from 0.0003 ms (find the game) to 0.5851 ms (also track the club, build the desk when due and seal rewards).
+The median getCardsView call took 46.96 ms. This measures engine work, excluding IPC, rendering and hockey simulation.
+A first run during concurrent checks measured 8.11 ms and 539 ms respectively. The figures above are the isolated rerun.

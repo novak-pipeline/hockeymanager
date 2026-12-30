@@ -10,6 +10,8 @@
  * the line going dead. --say=<n> picks the n-th answer (0 is the first), --then=<n> the ones after it. --way=office|word|page starts
  * it from the office phone, "Have a word" (Dynamics) or an old player's page (--man=<name>) instead.
  *
+ * --coach photographs the coach: his rules, the lines he sets and why, at both window sizes.
+ *
  * --faces copies the pictures the save names into the scratch folder, so a worktree (which has no
  * mods/) shows portraits too. The folder it reads is never written to, and nothing is committed.
  *
@@ -69,7 +71,9 @@ try {
   await win.waitForSelector('.title-menu', { timeout: 90000 })
   await win.click('.title-item:has-text("Load career")')
   await win.locator('.savemgr-row button:has-text("Load")').first().click({ timeout: 20000 })
-  await win.locator('nav button, aside button').filter({ hasText: /^Phone/ }).first().waitFor({ timeout: 300000 })
+  // (the scratch face pack was not running when the save was made)
+  if (FACES) await win.locator('button:has-text("Load anyway")').click({ timeout: 90000 }).catch((e) => console.log('  no mods question', e.message.split('\n')[0]))
+  await win.locator('nav button, aside button').filter({ hasText: /^Phone/ }).first().waitFor({ timeout: 900000 })
   await win.waitForTimeout(6000)
   await snap('home')
   await win.keyboard.press('Escape')
@@ -156,6 +160,47 @@ try {
       await heard()
     }
     await snap('call-over')
+  } else if (process.argv.includes('--coach')) { // the coach: rules, the lines he sets and why, and the tidy lists
+    const nav = (name) => win.locator('nav button, aside button').filter({ hasText: new RegExp(`^${name}`) }).first().click({ timeout: 8000 })
+    for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+      await size(w, h)
+      await nav('Phone')
+      await win.waitForSelector('[data-testid="phone-screen"]', { timeout: 20000 })
+      await snap(`phone-${h}`)
+      await win.locator('.phone-list-head .btn-primary').click()
+      await win.waitForTimeout(1200)
+      await snap(`book-${h}`)
+      await win.locator('.phone-book-open').filter({ hasText: /head coach/i }).first().click()
+      await win.waitForTimeout(1200)
+      await snap(`coach-${h}`)
+      const why = win.locator('.coach-rules button.btn-sm').last()
+      if (await why.count()) { await why.click(); await win.waitForTimeout(1200); await snap(`coach-why-${h}`) }
+      // You ring him about the system, then one of your men.
+      const topic = async (text, slug) => {
+        const b = win.locator('.phone-foot button').filter({ hasText: text })
+        if (!await b.count()) { console.log(`  no "${text}" today`); return }
+        await b.first().click()
+        await win.waitForTimeout(6000)
+        await snap(`${slug}-${h}`)
+      }
+      if (h === 768) await topic('Talk about the system', 'coach-system')
+      await nav('Home'); await win.waitForTimeout(800); await nav('Phone'); await win.waitForTimeout(1200)
+      await win.locator('.phone-list-head .btn-primary').click()
+      await win.waitForTimeout(1200)
+      await win.locator('.phone-group-rows').nth(1).locator('.phone-book-open:not([disabled])').nth(h === 768 ? 0 : 3).click()
+      await win.waitForTimeout(1200)
+      await snap(`man-${h}`)
+      await topic('Ask him about the room', 'man-room')
+      await nav('Home'); await win.waitForTimeout(800)
+      await nav('Tactics')
+      await win.waitForTimeout(2500)
+      await win.locator('button:has-text("Ask the coach to set lines")').click()
+      await win.waitForSelector('[data-testid="coach-why"]', { timeout: 20000 })
+      await win.locator('[data-testid="coach-why"] .coach-rules-head button').click().catch(() => {})
+      await snap(`tactics-why-${h}`)
+      await win.locator('.coach-rules-pop > button').nth(1).click()
+      await snap(`tactics-rules-${h}`)
+    }
   } else { // the whole phone
   if (await win.locator('.phone-strip').count()) {
     // Pick up, say the first thing twice: the strip carries the whole call.
@@ -183,7 +228,8 @@ try {
   await rows.nth(0).click()
   await snap('thread-small')
   }
-} catch (e) { console.error('FAILED', e?.message?.split('\n').slice(0, 3).join(' ')); code = 1 } finally {
+} catch (e) { console.error('FAILED', e?.message?.split('\n').slice(0, 3).join(' ')); code = 1
+  await (await app.firstWindow()).screenshot({ path: join(OUT, 'failed.png'), timeout: 60000 }).catch(() => {}) } finally {
   await app.close().catch(() => {})
   console.log(`  console errors: ${errors.length}`, errors.slice(0, 5))
   const same = before === fingerprint()

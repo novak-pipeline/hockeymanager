@@ -298,3 +298,29 @@ describe('"address the room" is done, not promised', () => {
     expect(asPlayerId(a)).toBeTruthy()
   })
 })
+
+describe('a man who has signed does not ask for a deal (Max, 2026-12-29: seven years left, "I\'d like to stay")', () => {
+  it('no scene that promises a new contract can reach a man with years left', () => {
+    for (const ev of DECISION_EVENTS) {
+      if (!ev.options.some((o) => o.effects.promise === 'newDeal')) continue
+      const k = ev.conditions ?? {}
+      expect(k.contractYearsRemaining ?? k.maxContractYearsRemaining, ev.id).toBe(1)
+    }
+  })
+
+  it('an old save drops the promise and the waiting call of a signed man, and keeps those of a man in his last year', () => {
+    const { career, c } = makeCareer(511)
+    const [long, last, extended] = c.userTeam.roster as string[]
+    const years = (id: string, n: number): void => { const p = c.data.players.get(id); p.contract = { ...p.contract, yearsRemaining: n } }
+    years(long!, 7); years(last!, 1); years(extended!, 1)
+    c.pendingExtensions.push({ playerId: extended, years: 4, salary: 5e6, startYear: c.year + 1 })
+    for (const id of [long, last, extended]) {
+      c.playerPromises.push({ id: `pp-${id}`, playerId: id, year: c.year, day: 5, status: 'open', kind: 'newDeal', text: 'a new contract is coming' })
+      stage(c, 'ev.room.returning-face', id!)
+    }
+    const back = Career.fromSnapshot(JSON.parse(JSON.stringify(career.exportSnapshot('x', '2026-12-29')))) as any
+    expect(back.playerPromises.filter((p: any) => p.kind === 'newDeal').map((p: any) => p.playerId)).toEqual([last])
+    expect(back.interactions.filter((i: any) => i.status === 'open' && i.scene).map((i: any) => i.playerId)).toEqual([last])
+    expect(back.yearsSigned(back.data.players.get(extended))).toBe(5)
+  })
+})

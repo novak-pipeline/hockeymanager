@@ -2906,9 +2906,12 @@ function stepIn(w: World, me: Side, c: Body, out: ThinkOut): void {
  * reaches the three men across the neutral zone the nearest of them jumps him with the man on the puck - two on the
  * carrier, the middle taken away, so he has to chip it in or lose it. Before this the three across only held their
  * spots, the carrier skated round them, and the trap gave up MORE carried entries than a 1-2-2 (71 a game to 58).
+ * `retrieveS` (1.5 -> 2.5 on 29 December): how long F1 stays on the D who picks it up deep, before he falls back to the top of the circles. At 1.5
+ * every club walked out of its own end against a trap and the trap won nothing back for it: speed beat it 57%, possession 60%, a two-way club
+ * 55%. At 4 it was better against everybody, the clubs that should beat a trap included.
  * Even strength only; never the kill or the power play.
  */
-export const TRAP_SPRING = { on: true, shell: true, shellFromX: 2, counterPress: true, lanes: true, laneAreaFt: 30, laneK: 0.3, laneUpFt: 12, retrieveS: 1.5, standUpK: 0.55, standUpFt: 20, standUpBackFt: 3, fromX: 34, toX: -27, reachFt: 26, insideFt: 3, behindFt: 8 }
+export const TRAP_SPRING = { on: true, shell: true, shellFromX: 2, counterPress: true, lanes: true, laneAreaFt: 30, laneK: 0.3, laneUpFt: 12, retrieveS: 2.5, standUpK: 0.55, standUpFt: 20, standUpBackFt: 3, fromX: 34, toX: -27, reachFt: 26, insideFt: 3, behindFt: 8 }
 
 /**
  * THE COUNTER (docs/COUNTERS.md, agent balance): what a passive team sits back for. When the 1-3-1 or the 1-4 wins the

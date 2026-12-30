@@ -24,17 +24,20 @@ function playOut(c: Career): PlayoffsState {
   return po
 }
 
+/** A league's save on the first morning of its playoffs. */
+function springOf(seed: number): string {
+  const data = generateLeague({ seed, teamCount: 16 })
+  // (the strongest club: the check needs one that is in the playoffs, whatever the dice of the season)
+  const best = buildTeamList(data).sort((a, b) => b.strength - a.strength)[0]!.teamId
+  const career = new Career(data, seed, data.league.teams.find((t) => t === best)!)
+  while (career.advanceDay()) { /* the regular season */ }
+  expect(career.getDashboard().phase).toBe('playoffs')
+  return save(career)
+}
+
 describe('the playoff calendar', () => {
   let spring = ''
-  beforeAll(() => {
-    const data = generateLeague({ seed: 5, teamCount: 16 })
-    // (the strongest club: the check needs one that is in the playoffs, whatever the dice of the season)
-    const best = buildTeamList(data).sort((a, b) => b.strength - a.strength)[0]!.teamId
-    const career = new Career(data, 5, data.league.teams.find((t) => t === best)!)
-    while (career.advanceDay()) { /* the regular season */ }
-    expect(career.getDashboard().phase).toBe('playoffs')
-    spring = save(career)
-  }, 240_000)
+  beforeAll(() => { spring = springOf(5) }, 240_000)
 
   it('names our next game on the night it is played, whoever plays in between', () => {
     const career = load(spring)
@@ -153,8 +156,9 @@ describe('the playoff calendar', () => {
 
   it('through and waiting, only the series that names the next opponent holds Continue', () => {
     let held = 0, quiet = 0
-    for (let k = 0; k < 8; k++) {
-      const c = load(spring)
+    // (three springs: in a single one it can happen that no other series ends while we wait, or that ours all name a rival)
+    for (const from of [spring, springOf(6), springOf(7)]) for (let k = 0; k < 8; k++) {
+      const c = load(from)
       const i = inside(c)
       const s = i.playoffs.rounds[0]!.series
       if (k >= s.length) break
@@ -182,7 +186,7 @@ describe('the playoff calendar', () => {
     }
     expect(held).toBeGreaterThan(0)
     expect(quiet).toBeGreaterThan(0)
-  })
+  }, 240_000)
 
   it('other series\' scores go to the Feed while we are playing, not to his desk', () => {
     const c = load(spring)

@@ -26,7 +26,7 @@ export const HORN = { secs: 6, glide: 0.35, each: 0.16, coast: 1.9, pace: 11, pu
  */
 export const FINAL = { secs: 14, pace: 24, push: 15, home: 8, ring: 5, out: 3, slots: [22, 60, 98, 136, -150, -115], first: 3.2, last: 5.6, hold: 3.6 } as const
 /** The game was won: by whom, and by the goal of this man at the very end (`scorer`); `lens`: the side (z) they are seen from. */
-export interface Won { side: 'home' | 'away'; scorer?: string; lens?: 1 | -1 }
+export interface Won { departing?: string; side: 'home' | 'away'; scorer?: string; lens?: 1 | -1 }
 
 const STEP = 1 / 30
 const BENCH_X = { home: -26, away: 26 } as const
@@ -129,8 +129,9 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
       // (to the man who won it: up to him, not into him)
       const d = Math.max(0, Math.hypot(dx, dz) - (at && hero ? FINAL.ring : 0)) || 1e-3
       const way = Math.hypot(dx, dz) || 1
-      if (t > m.goS && m !== hero) {
-        const want = Math.min(mate ? FINAL.pace : won ? FINAL.home : HORN.pace, d * (mate ? 1.3 : 0.9))
+      const exit = !!won?.departing && m.id === won.departing
+      if ((exit || t > m.goS) && m !== hero) {
+        const want = Math.min(mate ? FINAL.pace : exit ? 19 : won ? FINAL.home : HORN.pace, d * (mate ? 1.3 : 0.9))
         ax = ((dx / way) * want - m.vx) * 2.2
         az = ((dz / way) * want - m.vz) * 2.2
       }
@@ -174,6 +175,15 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
       const r = Math.hypot(m.x - o.x, m.z - o.z)
       if (o === m || r >= HORN.body || r < 1e-3) continue
       const by = Math.min(won ? 0.2 : 0.12, (HORN.body - r) / 2)
+      // (and neither goes on into the other: what is left of their closing speed is braked, half by each)
+      const [nx, nz] = [(m.x - o.x) / r, (m.z - o.z) / r]
+      const closing = won ? -((m.vx - o.vx) * nx + (m.vz - o.vz) * nz) : 0
+      if (closing > 0) {
+        m.vx += (nx * closing) / 2
+        m.vz += (nz * closing) / 2
+        o.vx -= (nx * closing) / 2
+        o.vz -= (nz * closing) / 2
+      }
       const at = clampToRink(m.x + ((m.x - o.x) / r) * by, m.z + ((m.z - o.z) / r) * by, 0.5)
       m.x = at.x
       m.z = at.z

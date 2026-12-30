@@ -74,10 +74,10 @@ describe('the phone in a career', () => {
       for (const l of side.lines) expect(l.v, `${id} ${l.k}`).toMatch(/^(?!.*(undefined|NaN)).+$/)
     }
   })
-  it('the phone book only lists people with something to talk about, by name', () => {
+  it('the phone book has your people by name, and says why when there is nothing to do with one', () => {
     const book = c.getPhoneBook()
     expect(book.length).toBeGreaterThan(5)
-    for (const b of book) { expect(b.name).toBeTruthy(); expect(b.topics.length).toBeGreaterThan(0) }
+    for (const b of book) { expect(b.name).toBeTruthy(); expect(b.topics.length > 0 || !!b.off || b.today?.k === 'waiting' || b.threadId === 'coach', b.threadId).toBe(true) }
     const coach = book.find((b: any) => b.role === 'coach')
     const conv = c.phoneStart(coach.threadId, coach.topics[0].story)
     expect(conv.msgs.length).toBeGreaterThanOrEqual(2)

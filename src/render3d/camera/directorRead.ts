@@ -4,6 +4,7 @@
  * never how it ended: a rush is read the same way whether it scores or is cleared, so a cut can't give a goal away.
  * Pure; world feet, absolute playback seconds.
  */
+import { nominalGoal } from '@domain'
 import { thirdGoals } from '../../render2d/highlights'
 import { playAbsT, type FrameEvent, type GameStream, type StoppageDetail } from '@domain'
 import { normXtoWorld, normYtoWorld } from '../math'
@@ -97,7 +98,7 @@ export function readGame(stream: GameStream): GameRead {
   const side = new Map<string, Side>()
   const frames: Array<{ t: number; f: FrameEvent }> = []
   for (const e of stream) {
-    if (e.type !== 'frame') continue
+    if (e.type !== 'frame' || e.shootout) continue
     frames.push({ t: playAbsT(e), f: e })
     for (const s of ['home', 'away'] as const) {
       for (const q of e[s]) if (!side.has(q.player as string)) side.set(q.player as string, s)
@@ -138,7 +139,7 @@ export function readGame(stream: GameStream): GameRead {
   let p3End = Infinity
   let otFrom = Infinity
   for (const e of stream) {
-    if (e.type === 'frame') continue
+    if (e.type === 'frame' || nominalGoal(e)) continue
     const t = playAbsT(e)
     seed = hash(hash(seed, Math.round(t * 100)), e.type.charCodeAt(0) * 31 + e.type.length)
     if (e.type === 'shot' || e.type === 'missedShot' || e.type === 'blockedShot') {

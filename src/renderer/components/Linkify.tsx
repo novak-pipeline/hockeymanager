@@ -11,6 +11,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { PlayerLink, TeamLink } from './NavContext'
 import { useClient } from '../hooks/useSim'
+import { findNames } from '../lib/findNames'
 import type { SimClient } from '../../worker/client'
 
 let CACHE: Map<string, string> | null = null
@@ -56,10 +57,6 @@ export function useNameIndex(): Map<string, string> | null {
   return idx
 }
 
-// A "name" = two or more capitalized tokens (letters, incl. accents, apostrophes,
-// hyphens). Requiring 2+ tokens avoids matching ordinary sentence-start words.
-const NAME_RE = /\p{Lu}[\p{L}'.\-]*(?:\s\p{Lu}[\p{L}'.\-]*)+/gu
-
 export function Linkify({ text, className }: { text: string; className?: string }): JSX.Element {
   const index = useNameIndex()
   if (!index || index.size === 0 || !text) return <>{text}</>
@@ -67,13 +64,7 @@ export function Linkify({ text, className }: { text: string; className?: string 
   const nodes: ReactNode[] = []
   let last = 0
   let key = 0
-  for (const m of text.matchAll(NAME_RE)) {
-    const raw = m[0]
-    const start = m.index ?? 0
-    // Strip a trailing possessive so "Tankov's" still links "Tankov".
-    const clean = raw.replace(/['’`]s$/u, '')
-    const id = index.get(clean.toLowerCase())
-    if (!id) continue
+  for (const { start, end, name: clean, id } of findNames(text, index)) {
     if (start > last) nodes.push(text.slice(last, start))
     // Team names are tagged `team:<id>` in the index (see getNameIndex) so a
     // club link routes to the squad screen; everything else is a player.
@@ -82,8 +73,7 @@ export function Linkify({ text, className }: { text: string; className?: string 
     } else {
       nodes.push(<PlayerLink key={key++} playerId={id} name={clean} />)
     }
-    if (clean.length < raw.length) nodes.push(raw.slice(clean.length))
-    last = start + raw.length
+    last = end
   }
   if (nodes.length === 0) return <>{text}</>
   if (last < text.length) nodes.push(text.slice(last))

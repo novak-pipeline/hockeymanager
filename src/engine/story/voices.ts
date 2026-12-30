@@ -35,6 +35,7 @@ export type VoiceEventKind =
   | 'milestone'      // round career number crossed (500 goals, 1,000 points…)
   | 'hatTrick'       // three goals tonight
   | 'firstNhlGoal'   // the first one ever
+  | 'goalieGoal'     // a goalie shot it into the empty net
   | 'callup'         // recalled to the NHL
   | 'traded'         // moved between clubs (either direction)
   | 'signed'         // put pen to paper with the user's club
@@ -221,6 +222,18 @@ const HATTRICK_POOL: ContentVariant[] = [
 ]
 
 /** The first NHL goal ever. */
+const GOALIE_GOAL_POOL: ContentVariant[] = [
+  { id: 'v.ggoal.kid', conditions: { maxAge: 23 }, text: `i have a goal in this league. as a goalie. i'm never going to shut up about this` },
+  { id: 'v.ggoal.vet', conditions: { minAge: 33 }, text: `Waited a long time for that one. The body feels a little younger tonight.` },
+  { id: 'v.ggoal.cocky', conditions: { minAmbition: 15 }, text: `I'd like to talk to somebody about some power-play time` },
+  { id: 'v.ggoal.fiery', conditions: { maxTemperament: 8 }, text: `leave the net empty and i'm shooting. every time.` },
+  { id: 'v.ggoal.pro', conditions: { minProfessionalism: 15 }, text: `We got the win first. That's the job. But yes, I'm keeping the puck.` },
+  { id: 'v.ggoal.plain', text: `I scored a goal. I play goalie. Good night.` },
+  { id: 'v.ggoal.plain2', text: `You see an empty net at the other end and you think, why not. Well. It went in.` },
+  { id: 'v.ggoal.plain3', text: `To the forwards on my team: it's not that hard, boys` },
+  { id: 'v.ggoal.plain4', text: `Yes I'm keeping the puck. No you can't hold it.` },
+]
+
 const FIRST_GOAL_POOL: ContentVariant[] = [
   { id: 'v.first.rookiecocky', conditions: { maxAge: 22, minAmbition: 14 },
     text: `FIRST BIG-LEAGUE GOAL. been dreaming about that exact shot since i was 6. puck's going in my bag` },
@@ -229,7 +242,7 @@ const FIRST_GOAL_POOL: ContentVariant[] = [
   { id: 'v.first.late', conditions: { minAge: 25 },
     text: `Took me longer than most. Don't care. That puck goes on my shelf tonight — first goal in the league. Never stopped believing.` },
   { id: 'v.first.vet', conditions: { minAge: 30 },
-    text: `First big-league goal, at thirty. I had more or less made my peace with the idea that it might never come. Turns out you should not make peace with anything.` },
+    text: `First big-league goal. I'm in my thirties and I finally got one.` },
   { id: 'v.first.grinder', conditions: { minDetermination: 15 },
     text: `First goal in the league tonight. To every coach who stayed on the ice with me after practice — that was yours too. Thank you.` },
   { id: 'v.first.fiery', conditions: { maxTemperament: 8 },
@@ -411,7 +424,7 @@ const MEETING_POOL: ContentVariant[] = [
   { id: 'v.meet.fiery', conditions: { maxTemperament: 8 },
     text: `said what i needed to say. he listened. respect 🤝` },
   { id: 'v.meet.vet', conditions: { minAge: 31 },
-    text: `Sat down with the GM this morning. I have had that conversation in four buildings now and it is the first time I walked out knowing exactly where I stand.` },
+    text: `Sat down with the GM today. I know where I stand with him.` },
   { id: 'v.meet.grinder', conditions: { minDetermination: 15 },
     text: `Talked with the GM. Now it's on me to hold up my end. Fine by me — that's the fun part.` },
   { id: 'v.meet.ambitious', conditions: { minAmbition: 13 },
@@ -601,6 +614,13 @@ const CLUB_FIRST_GOAL_POOL: ContentVariant[] = [
     text: `{first}'s first. 🥹 That puck is going home with him. #{abbr}` },
 ]
 
+const CLUB_GOALIE_GOAL_POOL: ContentVariant[] = [
+  { id: 'c.ggoal.plain', text: `GOALIE GOAL 🚨🚨🚨 {name}, from his own end, into the empty net. #{abbr}` },
+  { id: 'c.ggoal.plain2', text: `{name} makes the saves. {name} scores the goals. 🥅 #{abbr}` },
+  { id: 'c.ggoal.plain4', text: `Your goal scorer: {name}. Your goalie: also {name}. 🚨 #{abbr}` },
+  { id: 'c.ggoal.plain3', text: `Tonight's goal scorers for {team} include the goalie. 🚨 {name}, ladies and gentlemen. #{abbr}` },
+]
+
 const CLUB_CLINCH_POOL: ContentVariant[] = [
   { id: 'c.clinch.plain',
     text: `WE'RE IN. 🎟️ The {team} have clinched a playoff berth. Thank you, {city}. #{abbr}` },
@@ -622,6 +642,7 @@ const CLUB_POOLS: Partial<Record<VoiceEventKind, ContentVariant[]>> = {
   milestone: CLUB_MILESTONE_POOL,
   hatTrick: CLUB_HATTRICK_POOL,
   firstNhlGoal: CLUB_FIRST_GOAL_POOL,
+  goalieGoal: CLUB_GOALIE_GOAL_POOL,
   clinch: CLUB_CLINCH_POOL,
   // NOT injuryReturn: measured on a live timeline the club account posted
   // "activated from injured reserve" three times in a week, which is exactly
@@ -640,6 +661,7 @@ export const VOICE_POOLS: Record<VoiceEventKind, ContentVariant[]> = {
   milestone: MILESTONE_POOL,
   hatTrick: HATTRICK_POOL,
   firstNhlGoal: FIRST_GOAL_POOL,
+  goalieGoal: GOALIE_GOAL_POOL,
   callup: CALLUP_POOL,
   traded: TRADED_POOL,
   signed: SIGNED_POOL,
@@ -707,7 +729,7 @@ function ledgerViewFor(ledger: ContentUse[], owner: string): ContentUse[] {
 
 /** Base newsworthiness per event kind (before the star bump). */
 const KIND_SCORE: Record<VoiceEventKind, number> = {
-  milestone: 62, hatTrick: 60, firstNhlGoal: 66, callup: 56, traded: 68,
+  milestone: 62, hatTrick: 60, firstNhlGoal: 66, goalieGoal: 90, callup: 56, traded: 68,
   signed: 58, clinch: 72, injuryReturn: 52, scratchGripe: 57, shopSubtweet: 64,
   meetingGood: 48, gmTrade: 55,
 }

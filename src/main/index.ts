@@ -5,6 +5,7 @@ import electronUpdater from 'electron-updater'
 import { registerSaveIpc, setHeaderReader } from './saves'
 import { registerReplayIpc } from './replays'
 import { registerListExportIpc } from './listExport'
+import { registerLineFlags } from './lineFlags'
 import { readHeaderInWorker } from './readHeaderInWorker'
 import { registerCollectionIpc } from './cardCollection'
 import { registerAchievementIpc } from './achievements'
@@ -183,6 +184,7 @@ app.whenReady().then(() => {
   registerAchievementIpc(ipcMain)
   registerReplayIpc(ipcMain)
   registerListExportIpc(ipcMain)
+  registerLineFlags()
   registerPressIpc(ipcMain, { aiWriter: isDev })
   registerModIpc(ipcMain)
   registerOfficeIpc(ipcMain)

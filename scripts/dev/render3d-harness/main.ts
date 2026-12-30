@@ -26,6 +26,7 @@ import * as agentTables from '@engine/agent/agentSim'
 import * as brainTables from '@engine/agent/brain'
 import * as physicsTables from '@engine/agent/physics'
 import { TRIP_FALL } from '@engine/agent/constraints'
+import { RinkRenderer } from '@render2d/rinkRenderer'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
@@ -87,7 +88,9 @@ const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
 if (q.get('scrumhold') === '0') AFTER_WHISTLE.hold = false
 // ?tripfall=0: a tripped carrier keeps his feet, as before 2026-12-23
 if (q.get('tripfall') === '0') TRIP_FALL.on = false
-const out = sim(home, away, resolve, { seed: Number(q.get('simseed') ?? seed * 7) })
+const out = q.has('shootout')
+  ? (await import('@engine/agent/shootoutFixture')).tied(hi, true).out
+  : sim(home, away, resolve, { seed: Number(q.get('simseed') ?? seed * 7) })
 const homeIds = new Set<PlayerId>(home.roster)
 const tl = new MatchTimeline(out.stream, (id) => homeIds.has(id))
 // ?hand=R|L forces every skater's handedness (mirroring checks); default = the player's own
@@ -202,6 +205,12 @@ if (q.get('model') === 'owner' && !drawn && q.get('standin') !== '1') {
   throw new Error('model=owner was asked for, but the owner models did not load (missing, or outside the folders this vite server may serve)')
 }
 r.setEventStream(out.stream)
+if (q.has('shootout') && !q.has('bare')) {
+  // The tied boundary fixture omits regulation, where the renderer learns the dressed lines.
+  const cast = (r as unknown as { dressed: Record<string, { skaters: string[] }> }).dressed
+  for (const [side, club] of [['home', home], ['away', away]] as const)
+    cast[side]!.skaters = [...club.lines.forwards.flat(), ...club.lines.defensePairs.flat()]
+}
 if (q.has('core')) r.skatingCore = q.get('core') === '1' // (?core=1: the skating core, motion/core.ts)
 if (q.get('body') === '1') r.oneSolve = true // (?body=1: one owner for trunk and legs, motion/bodyWord.ts)
 // ?logo=1: generated stand-in club logos (the real ones are mod logo-pack data, never in the repo)
@@ -225,8 +234,15 @@ if (q.get('logo') === '1') {
 // ?cam=director[&cuts=calm|normal|lively]: the Director camera; its cut log is __r3d.directorLog
 if (q.has('cuts')) r.setDirectorPace(q.get('cuts') as DirectorPace)
 r.setCamera((q.get('cam') ?? 'broadcast') as CameraPreset)
+const scoreboard = q.has('shootout') && !q.has('bare') ? await import('./shootoutBug').then(m => m.mountBug(out.stream, {
+  home: home.abbreviation, away: away.abbreviation,
+  name: id => resolve(id as PlayerId).name,
+  number: id => (r as unknown as { numberOf(id: string): number }).numberOf(id),
+  skip: q.has('checkSkip') ? () => r.seekFraction(1) : undefined
+})) : null
 let last = ''
 r.onUpdate((v) => {
+  scoreboard?.(v.progress * tl.duration)
   const s = `P${v.period} ${v.clock}  ${v.homeScore}-${v.awayScore}`
   if (s !== last) { hud.textContent = s; last = s }
 })
@@ -338,6 +354,18 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+if (q.has('shootout')) Object.assign(window, {
+  async shootout2D() {
+    const panel = document.body.appendChild(document.createElement('div'))
+    panel.style.cssText = 'position:absolute;inset:0;background:black;z-index:4'
+    r.onUpdate(() => {})
+    const flat = await RinkRenderer.create(panel, colors)
+    flat.load(tl, colors)
+    flat.onUpdate(v => scoreboard?.(v.progress * tl.duration))
+    return flat
+  },
+  highlightPlan: planFor(out.stream, 'key'),
+})
 // ?pregame=all|rookie|warmup|lights|banner|number|ceremony[&gone=1 (number: the man is not there)][&titles=<how many>][&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]

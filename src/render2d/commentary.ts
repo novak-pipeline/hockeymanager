@@ -5,6 +5,7 @@
  * Deterministic: same stream + same names → same lines. All "randomness" is
  * derived from (absT, playerId hash) via mulberry32 — no Math.random.
  */
+import { nominalGoal } from '@domain'
 import type { GameStream, PlayerRef } from '@domain'
 import { playAbsT } from '@domain'
 import { injuryFacts, injuryFeedLine } from '@engine/story/injuryWords'
@@ -393,6 +394,11 @@ export function generateCommentary(
       }
 
       case 'goal': {
+        if (nominalGoal(ev)) {
+          if (isHome(ev.scorer)) score.home++
+          else score.away++
+          break
+        }
         const scorerFull = names(ev.scorer)
         tracker.set(`${ev.period}:${ev.scorer}`, true)
 

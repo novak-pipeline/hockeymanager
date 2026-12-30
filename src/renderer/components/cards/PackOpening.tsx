@@ -18,7 +18,7 @@ import { syncCardCollection } from '../../lib/cardCollection'
 import { cardSound, cardSoundsStart } from '../../lib/cardSounds'
 import { bumpRefresh, toast } from '../store'
 import { RsButton } from '../Rinkside'
-import { CardCover, fmtValue, GameCard, glowOf, lineOf, TIER_GLOW } from './GameCard'
+import { CardCover, fmtValue, GameCard, glowOf, lineOf } from './GameCard'
 import { PackWrapper } from './PackWrapper'
 import { ensureArt } from './finishArt'
 import './wrapper.css'
@@ -43,11 +43,8 @@ type Phase = 'sealed' | 'tearing' | 'rise' | 'dealt' | 'show' | 'charge' | 'up' 
 const isBig = (c: CardView): boolean => !!c.finish || c.tier >= 2 || c.print === 'one' || c.print === 'auto' || c.print === 'foil'
 const isHuge = (c: CardView): boolean => !!c.finish || c.tier === 3 || c.print === 'one' || c.print === 'auto'
 const FINISH_CHARGE = { holo: 1700, prism: 1900, gold: 2000, one: 3000 } as const
-/** The climb: every step lights a tier. The last one stays longest, or gives way to the finish's own tell. */
-const STEP_MS = 400
-const topRung = (c: CardView): number => (c.finish || c.print === 'one' || c.print === 'auto' ? 3 : Math.max(2, c.tier))
+/** How long a big card holds its light before it turns; a rare finish shows its own tell. No ladder of tiers (Max, 2026-12-30). */
 const lastMs = (c: CardView): number => (c.finish ? FINISH_CHARGE[c.finish] : isHuge(c) ? 950 : 650)
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Diamond'] as const
 
 /** The collections an opened card has just filled a place in. */
 function fillsOf(c: CardView, b: CardBinderView | null): string {
@@ -146,7 +143,6 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
   const [cards, setCards] = useState<CardView[]>([])
   const [at, setAt] = useState(-1)
   const [flash, setFlash] = useState(0)
-  const [rung, setRung] = useState(0)
   const [binder, setBinder] = useState<CardBinderView | null>(null)
   const foil = useRef<HTMLDivElement>(null)
   const grab = useRef<{ x: number; w: number; far: number } | null>(null)
@@ -163,9 +159,9 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
   }, [])
 
   const cur = at >= 0 ? cards[at] : undefined
-  // past the last step of the ladder a rare finish shows its own light
-  const tell = !!cur && phase === 'charge' && rung > topRung(cur)
-  const glow = phase === 'done' || !cur || phase === 'show' ? '#9fc4dd' : phase === 'charge' && !tell ? TIER_GLOW[Math.min(3, rung) as 0 | 1 | 2 | 3] : glowOf(cur)
+  const tell = !!cur?.finish && phase === 'charge'
+  // the build-up is plain light: the colour of the tier waits for the turn
+  const glow = phase === 'done' || !cur || phase === 'show' || (phase === 'charge' && !tell) ? '#9fc4dd' : glowOf(cur)
 
   /* ── layout: every card is one element moved by transform ── */
   const packW = Math.round(Math.min(330, h * 0.42))
@@ -216,16 +212,9 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
     setPhase('show')
     timer.current = window.setTimeout(() => {
       if (!isBig(c)) { turn(i); return }
-      const top = topRung(c)
-      const climb = (r: number): void => {
-        setRung(r)
-        if (r > top) { if (c.finish === 'prism') cardSound.crack(); else cardSound.charge() } else cardSound.rung(r)
-        const last = c.finish ? r > top : r === top
-        timer.current = window.setTimeout(() => (last ? turn(i) : climb(r + 1)), last ? lastMs(c) : STEP_MS)
-      }
       setPhase('charge')
-      if (!c.finish) cardSound.charge()
-      climb(1)
+      if (c.finish === 'prism') cardSound.crack(); else cardSound.charge()
+      timer.current = window.setTimeout(() => turn(i), lastMs(c))
     }, i === cards.length - 1 ? 760 : 520)
   }, [cards, reduced, turn])
 
@@ -328,7 +317,6 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
   const hot = phase === 'up' && !!cur && isBig(cur)
   const great = hot && isHuge(cur) && !reduced
   const waiting = (binder?.packs ?? []).filter((p) => p.id !== pack.id)
-  const last = cur ? cur.name.slice(cur.name.indexOf(' ') + 1) : ''
 
   return (
     <div ref={root} className={`po${phase === 'charge' || hot ? ' dark' : ''}${cur?.finish && (tell || hot) ? ` fin-${cur.finish}` : ''}`} role="dialog" aria-modal="true" aria-label={`${pack.name} pack`} tabIndex={-1}
@@ -345,7 +333,6 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
         </div>
       )}
 
-      {great && <div key={`n${cur!.id}`} className="po-surname" style={{ fontSize: `min(40vh, ${(172 / Math.max(4, last.length)).toFixed(1)}vw)` }} aria-hidden>{last}</div>}
 
       {(phase === 'sealed' || phase === 'tearing' || phase === 'rise') && (
         <div ref={foil} className={`po-pack${phase !== 'sealed' ? ' tear' : ''}${phase === 'rise' ? ' gone sink' : ''}`} style={{ fontSize: packW / 27 }}
@@ -375,12 +362,6 @@ function PackOpening({ pack }: { pack: CardPackView }): JSX.Element {
           </div>
         )
       })}</div>
-
-      {phase === 'charge' && cur && !tell && (
-        <div className="po-rungs" style={{ top: h * 0.5 + stageY, left: w * 0.5 - W * 0.56 - 44 }} aria-hidden>
-          {TIERS.map((t, i) => <span key={t} className={i <= rung ? 'on' : ''} style={{ ['--c' as string]: TIER_GLOW[i as 0 | 1 | 2 | 3] }}>{t}</span>)}
-        </div>
-      )}
 
       {phase === 'up' && cur && (
         <div key={cur.id} className="po-plate" style={{ top: h * 0.5 + stageY, left: w * 0.5 + W * 0.56 + 44, width: Math.min(340, w * 0.5 - W * 0.56 - 70) }}>

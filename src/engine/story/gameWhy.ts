@@ -184,7 +184,7 @@ export function buildGameWhy(inp: GameWhyInput): GameWhy {
 
   // Chance quality at even strength (xG less the power-play goals' share as a rough cut).
   const xgDiff = us.xg - them.xg
-  if (Math.abs(xgDiff) >= 0.7) {
+  if (Math.abs(xgDiff) >= 0.7 && us.shots !== them.shots) { // (every chance line speaks of who had more shots)
     f.push({ kind: 'chances', favours: xgDiff > 0 ? 'us' : 'them', size: Math.abs(xgDiff) * 0.7, facts: { shotsAgree: Math.sign(us.shots - them.shots) === Math.sign(xgDiff) ? '1' : '0', shots: String(us.shots), oppShots: String(them.shots), xg: r1(us.xg), oppXg: r1(them.xg), good: String(us.goodChances), oppGood: String(them.goodChances) } })
   }
 
@@ -244,7 +244,8 @@ export function buildGameWhy(inp: GameWhyInput): GameWhy {
 
   f.sort((a, b) => b.size - a.size)
   const winner: 'us' | 'them' | null = inp.userGoals === inp.oppGoals ? null : won ? 'us' : 'them'
-  const decisive = (winner ? f.find((x) => x.favours === winner) : undefined) ?? f[0] ?? null
+  // (nothing measured went the winner's way: no reason is given, never the loser's edge as why he won)
+  const decisive = (winner ? f.find((x) => x.favours === winner) : f[0]) ?? null
   return { us, them, factors: f, decisive, won }
 }
 
@@ -279,13 +280,13 @@ const COACH: ContentVariant[] = [
   V('cw.ug.t.d', 'ourGoalie', false, `{goalie} will want a couple of those back. {gaW} on {shotsW}.`),
   V('cw.ug.t.e', 'ourGoalie', false, `I'm not putting {ga} goals on one man, but {goalie} knows what we need from him.`),
   V('cw.ug.t.f', 'ourGoalie', false, `Ask {goalie} and he'll tell you himself: {gaW} on {shotsW} isn't good enough.`),
-  V('cw.st.u.a', 'specialTeams', true, `The power play won it. {ppg} on {ppc}, and that's the margin.`),
+  V('cw.st.u.a', 'specialTeams', true, `The power play came through for us. We went {ppg} for {ppc}.`),
   V('cw.st.u.b', 'specialTeams', true, `Special teams were the difference. We scored {ppg} with the extra man and they got {oppPpg}.`),
   V('cw.st.u.c', 'specialTeams', true, `Our power play went {ppg} for {ppc}. When it clicks like that we're hard to beat.`),
   V('cw.st.t.a', 'specialTeams', false, `Their power play beat us. {oppPpg} on {oppPpc}, and we went {ppg} for {ppc}.`),
   V('cw.st.t.b', 'specialTeams', false, `Special teams cost us. They scored {oppPpg} with the man advantage and we got {ppg}.`),
   V('cw.st.t.c', 'specialTeams', false, `The penalty kill let in {oppPpgW}. That's the game.`),
-  V('cw.dc.u.a', 'discipline', true, `We stayed out of the box and they didn't. They took {oppMinorsW} and we scored {ppg} on them.`),
+  V('cw.dc.u.a', 'discipline', true, `They took {oppMinorsW} and we scored {ppg} on them.`),
   V('cw.dc.u.b', 'discipline', true, `They gave us {ppcW} and we made them pay {ppgTimes}.`),
   V('cw.dc.u.c', 'discipline', true, `Discipline won that one. {oppPenW} against them, {pen} against us.`),
   V('cw.dc.t.a', 'discipline', false, `We took {penW}. You can't do that against a power play like theirs, and they scored {oppPpg}.`),
@@ -298,7 +299,7 @@ const COACH: ContentVariant[] = [
   V2('cw.ch.u.x.b', 'chances', true, false, `Don't read the shot clock. They shot from everywhere, we shot from the slot.`),
   V2('cw.ch.u.x.c', 'chances', true, false, `We picked our spots. Fewer shots than them, better chances.`),
   V2('cw.ch.t.s.a', 'chances', false, true, `They were better than us. {oppShots} shots to {shots}, and they got to the slot more than we did.`),
-  V2('cw.ch.t.s.b', 'chances', false, true, `They outplayed us five-on-five. {oppShots}-{shots} on the shot clock tells you most of it.`),
+  V2('cw.ch.t.s.b', 'chances', false, true, `They outplayed us. {oppShots}-{shots} on the shot clock tells you most of it.`),
   V2('cw.ch.t.s.c', 'chances', false, true, `We spent too much time in our own end. They outshot us {oppShots}-{shots}.`),
   V2('cw.ch.t.x.a', 'chances', false, false, `We had the shots, they had the chances. {oppXg} expected goals to our {xg}.`),
   V2('cw.ch.t.x.b', 'chances', false, false, `We threw a lot at the net from the outside. They got to the slot.`),
@@ -390,13 +391,13 @@ const REPORT: ContentVariant[] = [
   V2('rw.ch.u.s.c', 'chances', true, true, `The {us} had the better of the play, {shotsW} to {oppShots}.`),
   V2('rw.ch.u.x.a', 'chances', true, false, `{opp} had more shots, {oppShots}-{shots}, but the {us} had the better chances: {xg} expected goals to {oppXg}.`),
   V2('rw.ch.u.x.b', 'chances', true, false, `The {us} were outshot {oppShots}-{shots} and still had the better looks.`),
-  V2('rw.ch.u.x.c', 'chances', true, false, `Most of the {opp} shots came from the outside; the {us} had {xg} expected goals to {oppXg}.`),
+  V2('rw.ch.u.x.c', 'chances', true, false, `The {us} had {xg} expected goals to {oppXg} for {opp}.`),
   V2('rw.ch.t.s.a', 'chances', false, true, `{opp} outshot the {us} {oppShots}-{shots} and had {oppXg} expected goals to {xg}.`),
   V2('rw.ch.t.s.b', 'chances', false, true, `The shots were {oppShots}-{shots} for {opp}, and most of the good looks were theirs.`),
   V2('rw.ch.t.s.c', 'chances', false, true, `{opp} had the better of the play, {oppShots} shots to {shots}.`),
   V2('rw.ch.t.x.a', 'chances', false, false, `The {us} outshot {opp} {shots}-{oppShots}, but the better chances went the other way: {oppXg} expected goals to {xg}.`),
   V2('rw.ch.t.x.b', 'chances', false, false, `The {us} had more shots and fewer good ones.`),
-  V2('rw.ch.t.x.c', 'chances', false, false, `Most of the {us} shots came from the outside; {opp} had {oppXg} expected goals to {xg}.`),
+  V2('rw.ch.t.x.c', 'chances', false, false, `{opp} had the better chances, {oppXg} expected goals to {xg}.`),
   V('rw.ru.u.a', 'rush', true, `The {us} scored {goalsW} off the rush on {chancesW} in transition.`),
   V('rw.ru.u.b', 'rush', true, `The {us} got {goalsW} off the rush.`),
   V('rw.ru.u.c', 'rush', true, `The {us} had {rushW} to {other} for {opp}, and scored {goalsW}.`),

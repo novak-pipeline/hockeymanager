@@ -116,7 +116,7 @@ export interface ArcPlayerFacts {
   /** His last full season in this league (20+ games). */
   last?: { gp: number; pts: number }
   /** Over the run's games: his goals and assists, and the club's record in them. */
-  run?: { g: number; a: number; w: number; l: number }
+  run?: { g: number; a: number; w: number; l: number; /** He played part of it for another club: no club record to give. */ moved?: true }
   /** The game before a drought began: 'a goal' / 'an assist' / 'two points', 'the Rangers', 'Nov 3'. */
   lastPoint?: { what: string; opp: string; date: string }
   /** Tonight: who they played and what he had. */
@@ -517,10 +517,10 @@ function manFacts(inputs: ArcInputs, pid: string, teamId: string, run: number): 
   }
   if (f.run) {
     slots['runLine'] = goalsAssists(f.run.g, f.run.a)
-    slots['runRec'] = `${f.run.w}-${f.run.l}`
+    if (!f.run.moved) slots['runRec'] = `${f.run.w}-${f.run.l}`
     ctx['line'] = f.run.g + f.run.a > 0
-    ctx['won'] = f.run.w >= f.run.l + 2
-    ctx['lost'] = f.run.l >= f.run.w + 2
+    ctx['won'] = !f.run.moved && f.run.w >= f.run.l + 2
+    ctx['lost'] = !f.run.moved && f.run.l >= f.run.w + 2
   }
   if (f.lastPoint) {
     Object.assign(slots, { lpWhat: f.lastPoint.what, lpOpp: f.lastPoint.opp, lpOppCap: capFirst(f.lastPoint.opp), since: f.lastPoint.date })

@@ -91,6 +91,8 @@ export interface AskFacts {
   build?: string
   /** The board is the GM's own to run: a change stands until he moves it. */
   gmBoard?: boolean
+  /** Fewer than ten games left: the call holds for the rest of the season. */
+  late?: boolean
 }
 
 /** The habit a reason belongs to. A man with that habit reaches for it sooner. */
@@ -151,7 +153,7 @@ export function askReasons(f: AskFacts): StaffReason[] {
   if (b && (fam === 'slot' || fam === 'kidup')) {
     const coldBar = b.position === 'D' ? 0.15 : 0.3
     if (b.l10.gp >= 6 && rate(b.l10.pts, b.l10.gp) <= coldBar) {
-      add('cold', 'for', { ac: 2.4, hc: 2.2, agm: 2 }, L.SR_COLD_POOL, { ...n(b.l10.pts), g: spoken(b.l10.gp) }, {}, 'change')
+      add('cold', 'for', { ac: 2.4, hc: 2.2, agm: 2 }, L.SR_COLD_POOL, { pts: points(b.l10.pts), Pts: cap(points(b.l10.pts)), g: spoken(b.l10.gp) }, {}, 'change')
     }
     if (b.l10.pm <= -5) add('mman', 'for', { hc: 2, ac: 2, an: 2 }, L.SR_MINUS_MAN_POOL, { ...n(-b.l10.pm), g: spoken(b.l10.gp) }, {}, 'change')
   }
@@ -190,7 +192,7 @@ export function askReasons(f: AskFacts): StaffReason[] {
     if (a.net.starts >= 4 && a.net.sv >= b.net.sv + 0.008) add('better', 'for', { an: 3, agm: 2, ac: 1 }, L.SR_NET_BETTER_POOL, { sv: svSay(a.net.sv), Sv: cap(svSay(a.net.sv)), x: svSay(b.net.sv) }, {}, 'change')
     if (b.net.starts >= 12) add('body', 'against', { hc: 2.4, ac: 2, agm: 1 }, L.SR_NET_BODY_POOL, n(b.net.starts), {}, 'patience')
     if (f.dressed && f.dressed.m >= 8 && f.dressed.n >= f.dressed.m - 1) add('load', 'for', { py: 3, ac: 1 }, L.SR_NET_LOAD_POOL, { ...n(f.dressed.n), m: spoken(f.dressed.m) })
-    if (a.net.starts <= 9) add('thin', 'against', { agm: 2, hc: 1, an: 2 }, L.SR_NET_THIN_POOL, n(a.net.starts), {}, 'patience')
+    if (a.net.starts <= 9) add('thin', 'against', { agm: 2, hc: 1, an: 2 }, L.SR_NET_THIN_POOL, { ...n(a.net.starts), gms: `${count(a.net.starts)} game${a.net.starts === 1 ? '' : 's'}`, Sts: `${cap(count(a.net.starts))} start${a.net.starts === 1 ? '' : 's'}` }, {}, 'patience')
   }
 
   if (fam === 'kidup' && b) {
@@ -261,7 +263,7 @@ export function askTitle(f: AskFacts): string {
 
 export function askOptions(f: AskFacts): AskOption[] {
   const { a, b, spot } = f
-  const until = f.gmBoard ? 'until you move him' : 'for the next ten games'
+  const until = f.gmBoard ? 'until you move him' : f.late ? 'for the rest of the season' : 'for the next ten games'
   const o = (id: Stance, label: string, stake: string, result: string): AskOption => ({ id, side: id, label, stake, result })
   switch (askFamily(f.kind)) {
     case 'slot': return [

@@ -91,6 +91,11 @@ const POOLS: Record<MomentKind, string[]> = {
     '{who} scores with {team} a man down {clock}. {final}.',
     '{team} on the kill, and {who} scores anyway {clock}. {final}.',
   ],
+  goalieGoal: [
+    'The goalie scored. {who}, the length of the ice, into the empty net with {left} left. {final}.',
+    '{who} has a goal. The net was empty, he was in his own end, and it went in with {left} left. {final}.',
+    'Watch the puck all the way down: {who} scores from his own end {clock}. {final}.',
+  ],
   lateSave: [
     '{who} keeps it a one-goal game with {left} left. {final}.',
     'The stop of the night, with {left} to play and {team} up one: {who}. {final}.',
@@ -129,6 +134,7 @@ const KIND_LABEL: Record<MomentKind, (m: HighlightMoment) => string> = {
   fiftieth: () => '50th goal',
   careerHundred: (m) => `${ordinalOf(m.number ?? 100)} career goal`,
   shorthanded: () => 'shorthanded goal',
+  goalieGoal: () => 'goalie goal',
   lateSave: () => 'late save',
   shutoutSave: () => 'shutout save',
   bigHit: () => 'big hit',
