@@ -157,6 +157,28 @@ export function contractStatus(player: Player): 'ELC' | 'RFA' | 'UFA' {
   return 'RFA'
 }
 
+/**
+ * The man as he will stand when his next deal starts, for the rules above only. In the last year of a deal that is a year older with one
+ * more season on his record: at 26 in January he can walk in July. Until 2026-12-30 he was read as restricted all season, priced so and
+ * said so, and was free the day the year turned over. Anybody else is who he is.
+ */
+export function atDealStart(player: Player): Player {
+  if (player.contract.yearsRemaining !== 1) return player
+  return { ...player, age: player.age + 1, stats: [...player.stats, ...player.stats.slice(-1)] }
+}
+
+/** Restricted or free when his deal runs out ({@link atDealStart}). */
+export function rightsWhenUp(player: Player): 'RFA' | 'UFA' {
+  const left = Math.max(0, player.contract.yearsRemaining)
+  return player.age + left >= 27 || player.stats.length + left >= 7 ? 'UFA' : 'RFA'
+}
+
+/** The label on his page: inside a first deal that leaves him restricted, else what he will be when it ends. */
+export function rightsLabelOf(player: Player): 'ELC' | 'RFA' | 'UFA' {
+  const then = rightsWhenUp(player)
+  return then === 'RFA' && contractStatus(player) === 'ELC' ? 'ELC' : then
+}
+
 /** How much a club cares about one of its affiliate men whose deal is up. */
 export type FarmPriority = 'key' | 'depth'
 
@@ -371,9 +393,10 @@ const RFA_ARB_DISCOUNT = 0.1
  */
 export function ownClubAsk(player: Player, year: number): { salary: number; years: number } {
   const ask = askTerms(player, year)
-  if (contractStatus(player) !== 'RFA') return ask
-  const restricted = Math.min(ask.years, yearsToUnrestricted(player)) / Math.max(1, ask.years)
-  const d = (arbitrationEligible(player) ? RFA_ARB_DISCOUNT : RFA_DISCOUNT) * restricted
+  const then = atDealStart(player)
+  if (then === player ? contractStatus(player) !== 'RFA' : contractStatus(then) === 'UFA') return ask
+  const restricted = Math.min(ask.years, yearsToUnrestricted(then)) / Math.max(1, ask.years)
+  const d = (arbitrationEligible(then) ? RFA_ARB_DISCOUNT : RFA_DISCOUNT) * restricted
   return { salary: Math.max(leagueMinSalary(), roundTo25k(ask.salary * (1 - d))), years: ask.years }
 }
 
@@ -702,7 +725,7 @@ const TEST_MARKET_MAX_AGE = 33
  * can still bid for him on the open market like anyone else.
  */
 export function testsMarket(player: Player, year: number): boolean {
-  if (contractStatus(player) !== 'UFA') return false
+  if (rightsWhenUp(player) !== 'UFA') return false
   if (playerOverall(player) < TEST_MARKET_OVERALL || player.age > TEST_MARKET_MAX_AGE) return false
   const pers = player.personality
   const p = 0.25 + ((pers.ambition - 10.5) / 19) * 0.3 - ((pers.loyalty - 10.5) / 19) * 0.3
@@ -761,8 +784,7 @@ export function aiExtensionOffer(args: {
   const will = args.will?.(player)
   if (player.contract.yearsRemaining !== 1 || player.retiredYear !== undefined) return null
   if (playerOverall(player) < AI_EXTENSION_OVERALL) return null
-  const status = contractStatus(player)
-  if (status === 'UFA') {
+  if (rightsWhenUp(player) === 'UFA') {
     if (!personaWantsBack(team, player, players, args.persona, args.posture)) return null
     if (will ? !will.signs : testsMarket(player, year)) return null
   }
@@ -783,7 +805,7 @@ export function aiExtensionBlocker(args: Parameters<typeof aiExtensionOffer>[0])
   if (player.contract.yearsRemaining !== 1 || player.retiredYear !== undefined) return null
   if (playerOverall(player) < AI_EXTENSION_OVERALL) return null
   const will = args.will?.(player)
-  if (contractStatus(player) === 'UFA') {
+  if (rightsWhenUp(player) === 'UFA') {
     if (!personaWantsBack(team, player, players, args.persona, args.posture)) return 'notWanted'
     if (will ? !will.signs : testsMarket(player, year)) return 'market'
   }
@@ -1302,12 +1324,33 @@ export interface FaMarketBid {
   edge?: number
 }
 
+/**
+ * The prove-it deal. A man still on the market two days after he was ready to sign has found that nobody can pay his price, and takes one
+ * year for what there is, the way it goes in the real league: any club may offer it, a rebuilding one too (it can move him at the
+ * deadline), and the GM's own one-year offer is held to the same floor. By days past his decision day, the least share of that day's price
+ * he takes. Until 2026-12-30 nobody proposed it: by the third summer 16 to 20 clubs had no room, the rebuilding ones would not talk, and
+ * 3 to 9 men of 74+ a summer, a 93 goalie among them, went abroad without one offer.
+ */
+export const PROVE_IT = { from: 2, share: 0.9, perDay: 0.1, least: 0.6, extra: 2 }
+
+/** The least a free agent takes today on a deal this long. */
+export function faFloor(player: Player, year: number, faDay: number, decisionDay: number, years: number): number {
+  const base = marketTerms(player, year, faDay, decisionDay).base
+  const late = faDay - decisionDay - PROVE_IT.from
+  return years === 1 && late >= 0 ? Math.max(leagueMinSalary(), base * Math.max(PROVE_IT.least, PROVE_IT.share - PROVE_IT.perDay * late)) : 0.9 * base
+}
+
 /** His price today: his ask, a little less for every day he has waited past his decision day. */
-interface MarketTerms { base: number; years: number }
+interface MarketTerms { base: number; years: number; proveIt?: number }
 function marketTerms(player: Player, year: number, faDay: number, decisionDay: number): MarketTerms & { ask: number } {
   const ask = askTerms(player, year)
   const discount = Math.max(0.7, 1 - 0.05 * Math.max(0, faDay - decisionDay))
-  return { ask: ask.salary, years: ask.years, base: Math.max(leagueMinSalary(), roundTo25k(ask.salary * discount)) }
+  const base = Math.max(leagueMinSalary(), roundTo25k(ask.salary * discount))
+  const late = faDay - decisionDay - PROVE_IT.from
+  return {
+    ask: ask.salary, years: ask.years, base,
+    ...(late >= 0 ? { proveIt: Math.max(leagueMinSalary(), base * Math.max(PROVE_IT.least, PROVE_IT.share - PROVE_IT.perDay * late)) } : {}),
+  }
 }
 
 /** What one club would put in front of him, or null when it can't or won't. */
@@ -1315,20 +1358,27 @@ function clubBid(c: ClubMarketState, player: Player, terms: MarketTerms & { ask:
   if (c.team.roster.length >= MAX_ROSTER_SIZE) return null
   const { gm, posture, room, underFloor } = c
   const upgrade = playerOverall(player) - c.replacement[groupOf(player)]
-  if (posture === 'rebuild' && player.age >= 30 && terms.years >= 2 && !underFloor) return null
-  if (posture === 'rebuild' && terms.base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25 && c.floorPay <= FLOOR_PAY_MIN) return null
+  const tooOld = posture === 'rebuild' && player.age >= 30 && terms.years >= 2 && !underFloor
+  const tooDear = posture === 'rebuild' && terms.base >= indexed(REBUILD_MAX_UFA_AAV) && player.age > 25 && c.floorPay <= FLOOR_PAY_MIN
+  if ((tooOld || tooDear) && terms.proveIt === undefined) return null
   // Diminishing pull: a club that has already landed big names this summer
   // wants the next one less, and past the limit it is out of that market.
   const landed = terms.ask >= BIG_FA_SHARE * c.team.finances.salaryCap ? c.landed ?? 0 : 0
-  if (landed >= MAX_BIG_FA_PER_SUMMER) return null
+  // The limit is there so one club does not buy the whole class on July 1. For a man who is left it stretches by two, on one year.
+  const stretched = landed >= MAX_BIG_FA_PER_SUMMER
+  if (landed >= MAX_BIG_FA_PER_SUMMER + (terms.proveIt === undefined ? 0 : PROVE_IT.extra)) return null
   const want = clubWant(c, player) / (1 + 0.6 * landed)
   if (want <= 0.5) return null
   const over = (0.1 * gm.aggression * Math.min(1, Math.max(0, upgrade) / 6)) / (1 + landed) + Math.max(c.floorPay, underFloor ? FLOOR_PAY_MIN : 0)
   // A club may bid over his ask, never over the most one man can earn (20% of the ceiling).
   const salary = Math.min(maxContract(), roundTo25k(terms.base * (1 + over)))
   const cushion = underFloor ? 0 : c.team.finances.salaryCap * 0.02 * gm.capDiscipline
-  if (salary > room - cushion) return null
-  return { teamId: c.team.id, salary, years: posture === 'rebuild' && player.age >= 30 ? 1 : terms.years, upgrade, want }
+  if (salary > room - cushion) {
+    // He has waited: one year, for the room there is.
+    const left = Math.floor((room - cushion) / 25_000) * 25_000
+    return terms.proveIt !== undefined && left >= terms.proveIt ? { teamId: c.team.id, salary: left, years: 1, upgrade, want } : null
+  }
+  return { teamId: c.team.id, salary, years: stretched || tooOld || tooDear || (posture === 'rebuild' && player.age >= 30) ? 1 : terms.years, upgrade, want }
 }
 
 /** How far a club's own taste moves a man up or down its list: its scouts like some men more than others. */
@@ -1404,7 +1454,8 @@ export function marketBidsFor(args: {
   const terms = marketTerms(player, year, faDay, decisionDay)
   const bids: FaMarketBid[] = []
   for (const c of clubs) {
-    if (c.targets && !c.targets.has(player.id as string)) continue
+    // Its list was made for July 1. Word gets round about a man who is still there and has come down.
+    if (c.targets && !c.targets.has(player.id as string) && terms.proveIt === undefined) continue
     const bid = clubBid(c, player, terms)
     if (!bid) continue
     if (rng) bid.want += rng.float(0, 0.5)
@@ -1597,9 +1648,7 @@ function marketFreeAgencyDay(args: {
     const bids = marketBidsFor({ player, clubs, year, faDay, decisionDay, rng })
     const ub = args.userBids?.get(player.id as string)
     if (ub && userState) {
-      const ask = askTerms(player, year)
-      const discount = Math.max(0.7, 1 - 0.05 * Math.max(0, faDay - decisionDay))
-      const floor = 0.9 * Math.max(leagueMinSalary(), roundTo25k(ask.salary * discount))
+      const floor = faFloor(player, year, faDay, decisionDay, ub.years)
       if (ub.salary < floor) {
         userOutcomes.push({ playerId: player.id, won: false, salary: ub.salary, years: ub.years, reason: 'holdout', suitors: bids.length })
       } else {

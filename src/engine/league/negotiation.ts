@@ -24,7 +24,7 @@
 import type { ContractPayYear, Player } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
 import { deriveSeed, Rng } from '@engine/shared/rng'
-import { askTerms, ownClubAsk, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
+import { askTerms, atDealStart, ownClubAsk, clauseEligible, contractStatus, leagueMinSalary, termPriceMultiplier, termSecurityScore, twoWayCeiling } from './contracts'
 import { aavOf, frontLoadIndex, totalPay } from './contractStructure'
 import { clausesAllowed } from './customRules'
 import { entryLevelAsk, type ProspectStance } from './entryLevel'
@@ -258,7 +258,7 @@ export function faAskDecay(faDaysUnsigned: number): number {
 /** Clause expectations scale with stature: stars want full protection. */
 function expectedClause(player: Player): ClauseLevel {
   const ovr = ratedOverall(player)
-  if (!clauseEligible(player)) return 'none'
+  if (!clauseEligible(atDealStart(player))) return 'none'
   if (ovr >= 84) return 'full'
   if (ovr >= 76) return 'modified'
   return 'none'
@@ -916,7 +916,7 @@ export function openingLines(player: Player, state: NegotiationState, ctx: { com
     lines.push(elcOpeningLine({ stance: state.elcStance ?? 'ready', key: `${player.id}-${state.year}`, last, askLine, slotLine }))
     return lines
   }
-  const status = contractStatus(player)
+  const status = contractStatus(atDealStart(player))
   const intro =
     state.kind === 'resign'
       ? `"Good to sit down. My client likes it here — but ${status === 'RFA' ? 'restricted or not, ' : ''}he's earned a real contract."`

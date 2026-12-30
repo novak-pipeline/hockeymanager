@@ -20,7 +20,7 @@ import type { Player, PlayerId, Team, TeamId } from '@domain'
 import type { ScoutingState } from '@domain/scouting'
 import { knowledgeOf, accuracyOf, eyesOn, maskAttribute, maskedOverall, SCOUT_SEEN_THRESHOLD } from '@engine/league/scouting'
 import { classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
-import { requiresWaivers, contractStatus } from '@engine/league/contracts'
+import { requiresWaivers, rightsWhenUp } from '@engine/league/contracts'
 import { profileAttributeSource, to20 } from './profileAttributes'
 import { ratedOverall, ratedPotential, overallToStars } from '@engine/ratings/composites'
 import { scoutedCeilingK } from './buildViews'
@@ -250,7 +250,7 @@ export function searchPlayers(ctx: PlayerSearchCtx, q: PlayerSearchQuery): Playe
     if (q.health === 'injured' && !p.injuryStatus) continue
     if (q.health === 'healthy' && p.injuryStatus) continue
     if (q.waiverExemptOnly && requiresWaivers(p)) continue
-    if (q.expiryStatus && (contractStatus(p) === 'UFA' ? 'UFA' : 'RFA') !== q.expiryStatus) continue
+    if (q.expiryStatus && rightsWhenUp(p) !== q.expiryStatus) continue
     if (q.heightMin !== undefined && !(p.heightCm !== undefined && p.heightCm >= q.heightMin)) continue
     if (q.heightMax !== undefined && !(p.heightCm !== undefined && p.heightCm <= q.heightMax)) continue
     if (q.weightMin !== undefined && !(p.weightKg !== undefined && p.weightKg >= q.weightMin)) continue

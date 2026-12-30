@@ -36,7 +36,7 @@ import { buildSquadFitNotes } from '@engine/career/scoutFit'
 import { buildScoutPanel } from '@engine/career/multiScout'
 import { importedCareerIn } from '@engine/story/careerLedger'
 import type { StaffMember } from '@engine/league/staff'
-import { contractStatus, requiresWaivers, capFloorFor, leagueMinSalary } from '@engine/league/contracts'
+import { rightsLabelOf, requiresWaivers, capFloorFor, leagueMinSalary } from '@engine/league/contracts'
 import { contractExpiryYear } from '@engine/league/contractStructure'
 import type { GamePlayerStat } from '@engine/shared/outcome'
 import { lineupIssues } from '@engine/league/lineup'
@@ -734,7 +734,7 @@ function buildProfileContract(p: Player, hasTeam: boolean, isAmateur = false, sa
     // The rights status he'll carry when this deal ends (ELC/RFA → club retains
     // rights; UFA → free to leave). Drives both the engine's re-sign logic and the
     // profile label so they agree.
-    rightsStatus: contractStatus(p),
+    rightsStatus: rightsLabelOf(p),
     ...(salaryCap !== undefined ? { salaryCap } : {}),
   }
   // Two-way contracts: buried cap hit is the minor-league minimum (approximation).

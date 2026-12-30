@@ -1138,8 +1138,13 @@ import {
   askTerms,
   capUsedFor,
   capHitFor,
+  atDealStart,
+  faFloor,
+  PROVE_IT,
   clauseEligible,
   contractStatus,
+  rightsLabelOf,
+  rightsWhenUp,
   farmDealFits,
   farmPriority,
   initialPicks,
@@ -6001,7 +6006,9 @@ export class Career {
   private juneAsk(p: Player): { salary: number; years: number; capped?: true } {
     const plain = this.ownAsk(p)
     const his = this.junePrice(p)
-    return { ...plain, salary: Math.round((plain.salary * his.price) / 25_000) * 25_000 }
+    // Past what a hearing would award him he has nothing to threaten with, whatever he thinks of the club.
+    const price = plain.capped ? Math.min(1, his.price) : his.price
+    return { ...plain, salary: Math.round((plain.salary * price) / 25_000) * 25_000 }
   }
 
   /** What one of the other clubs' men says to a fair offer. His club pays a little over for the men it is built on. */
@@ -7444,7 +7451,7 @@ export class Career {
       group: p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F',
       yearsRemaining: this.yearsSigned(p),
       capHit: `$${(p.contract.salary / 1e6).toFixed(1).replace(/\.0$/, '')} million`,
-      ufaNext: contractStatus(p) === 'UFA',
+      ufaNext: rightsWhenUp(p) === 'UFA',
       gp: this.gp.get(p.id) ?? 0,
       goals: t?.goals ?? 0, assists: t?.assists ?? 0, saves: t?.saves ?? 0, shotsAgainst: t?.shotsAgainst ?? 0,
       lastGp: last?.gamesPlayed ?? 0,
@@ -26451,10 +26458,11 @@ export class Career {
   private static bridgeYears(m: Mind, f: MindFacts): number | null { return m.option === 'bridge' ? (f.self === 1 ? 3 : 2) : null }
   private ownAskFor(p: Player): { salary: number; years: number; capped?: true } {
     const base = ownClubAsk(p, this.year)
-    if (contractStatus(p) !== 'RFA' || !arbitrationEligible(p)) return base
+    const then = atDealStart(p)
+    if (contractStatus(then) !== 'RFA' || !arbitrationEligible(then)) return base
     const ceiling = Math.round((this.arbitrationAward(p) * ARB_ASK_MARGIN) / 25_000) * 25_000
     if (base.salary <= ceiling) return base
-    const restricted = Math.min(base.years, Math.max(0, yearsToUnrestricted(p)))
+    const restricted = Math.min(base.years, Math.max(0, yearsToUnrestricted(then)))
     const salary = Math.round(((restricted * ceiling + (base.years - restricted) * base.salary) / Math.max(1, base.years)) / 25_000) * 25_000
     return { salary: Math.max(leagueMinSalary(), salary), years: base.years, capped: true }
   }
@@ -32719,7 +32727,7 @@ export class Career {
     ask: { salary: number; years: number },
     book = this.faBook(),
   ): { standing: 'leading' | 'competitive' | 'trailing'; note: string } {
-    const floor = 0.9 * ask.salary
+    const floor = Math.min(0.9 * ask.salary, faFloor(player, this.year, this.offseason?.faDay ?? 0, this.faDecisionDayFor(player), offer.years))
     const { user, field } = this.faUserChoice(player, offer, book)
     const top = field[0]
     const abbr = (c: FaChoice): string => this.data.teams.get(c.bid.teamId)?.abbreviation ?? 'a rival'
@@ -33003,8 +33011,7 @@ export class Career {
     const agent = agentFor(player)
     if (!rec.talks) {
       // A standing offer was never agreed with his camp: below his floor it is a no.
-      const discount = Math.max(0.7, 1 - 0.05 * Math.max(0, (this.offseason?.faDay ?? 0) - this.faDecisionDayFor(player)))
-      const floor = 0.9 * Math.max(leagueMinSalary(), Math.round((ask.salary * discount) / 25_000) * 25_000)
+      const floor = faFloor(player, this.year, this.offseason?.faDay ?? 0, this.faDecisionDayFor(player), rec.years)
       if (rec.salary < floor) {
         this.applyFaUserOutcomes([{ playerId: player.id, won: false, salary: rec.salary, years: rec.years, reason: 'holdout', suitors: this.faLiveOffers(player).length }])
         return { kind: 'holdout', message: `${player.name} passes on your offer.` }
@@ -33462,6 +33469,8 @@ export class Career {
         ...(rivals.length > 0 ? { rivals } : {}),
         ...(bids.length > 0 ? { bids } : {}),
         ...(offers[0] && julyMarket ? { lean: `Leaning ${bids[0]!.teamAbbr}: ${offers[0].reason}.` } : {}),
+        ...(!offers[0] && julyMarket && faDay - decideDay >= PROVE_IT.from
+          ? { lean: `No offers. He'd take one year for ${Career.approxMoney(faFloor(p, this.year, faDay, decideDay, 1))}.` } : {}),
       }
     })
 
@@ -34416,7 +34425,7 @@ export class Career {
     } else if (offer.signingBonusPct > 30) {
       out.push('Signing bonus can be at most 30% of the deal.')
     }
-    if (offer.clause !== 'none' && !clauseEligible(player)) {
+    if (offer.clause !== 'none' && !clauseEligible(atDealStart(player))) {
       out.push(`He can't have trade protection until he's free to sign anywhere, at 27 or seven pro seasons.`)
     }
     if (offer.twoWay && offer.salary >= twoWayCeiling()) {
@@ -34777,13 +34786,13 @@ export class Career {
     const first = mind?.wants[0]?.key ?? his?.mind.wants[0]?.key
     const top = first ? GOAL_VALUE[first] : order[0] ?? 'money'
     const elc = state.kind === 'entryLevel'
-    const clauseOk = clauseEligible(player)
+    const clauseOk = clauseEligible(atDealStart(player))
     const delegate = this.delegateVerdict(state)
     return {
       statusLine: status.headline,
       statusDetail: status.detail,
-      yearsToUfa: yearsToUnrestricted(player),
-      arbitrationRights: state.kind !== 'entryLevel' && arbitrationEligible(player),
+      yearsToUfa: yearsToUnrestricted(atDealStart(player)),
+      arbitrationRights: state.kind !== 'entryLevel' && arbitrationEligible(atDealStart(player)),
       ...(mind ? { mind } : {}),
       ...(state.kind === 'resign' || state.kind === 'extension' ? { helpPromised: state.helpPromised === true } : {}),
       values: mind || his ? (mind?.wants ?? his!.mind.wants.slice(0, 4).map((w) => ({ key: w.key, label: goalLabel(w.key, his!.f) }))).map((w, i) => ({ key: w.key, label: w.label, weight: i === 0 ? 'Comes first' : i === 1 ? 'Matters' : 'Some' })) : order.map((key, i) => ({ key, label: VALUE_LABEL[key], weight: i === 0 ? 'Comes first' : i === 1 ? 'Matters' : i <= 3 ? 'Some' : 'Least' })),
@@ -34843,7 +34852,8 @@ export class Career {
   }
 
   /** RFA, UFA and the rest in one headline and one plain sentence. */
-  private contractStatusLines(player: Player, state: NegotiationState): { headline: string; detail: string } {
+  private contractStatusLines(now: Player, state: NegotiationState): { headline: string; detail: string } {
+    const player = atDealStart(now)
     const toFree = yearsToUnrestricted(player)
     const yrs = (n: number): string => (n === 1 ? 'one year' : `${n} years`)
     if (state.kind === 'entryLevel') {
@@ -34866,7 +34876,7 @@ export class Career {
     return {
       headline: 'Restricted',
       detail: `His club keeps his rights with a qualifying offer of $${(qualifyingOffer(player) / 1e6).toFixed(2)}M. ` +
-        `${arb ? 'He has arbitration rights.' : 'No arbitration rights yet.'} ${toFree === 0 ? 'He is unrestricted after this deal.' : `${yrs(toFree)} to unrestricted.`}`,
+        `${arb ? 'He has arbitration rights.' : 'No arbitration rights yet.'} ${toFree === 0 ? 'He is unrestricted after this deal.' : `${toFree === 1 ? 'One year' : `${toFree} years`} to unrestricted.`}`,
     }
   }
 
@@ -35230,7 +35240,7 @@ export class Career {
     const n = words[offer.years] ?? String(offer.years)
     const pos = p.position === 'D' ? 'defenceman' : p.position === 'G' ? 'goaltender' : p.position === 'C' ? 'centre' : 'winger'
     // A kid on his first deal is headed for restricted free agency too: he could not walk.
-    const body = renderStable(AI_EXTENSION_NEWS, { rfa: contractStatus(p) !== 'UFA' }, `aiext|${p.id as string}|${this.year}`, {
+    const body = renderStable(AI_EXTENSION_NEWS, { rfa: rightsWhenUp(p) !== 'UFA' }, `aiext|${p.id as string}|${this.year}`, {
       team: team.name, name: p.name, pos,
       term: `${n} year${offer.years === 1 ? '' : 's'}`,
       termAdj: `${n}-year`,
@@ -35373,7 +35383,7 @@ export class Career {
       player: badge(player),
       kind: state.kind,
       status: state.status,
-      rightsLabel: contractStatus(player),
+      rightsLabel: contractStatus(atDealStart(player)),
       currentSalary: player.contract.salary,
       agentName: agent.name,
       agentStyle: agent.style,
@@ -35920,7 +35930,7 @@ export class Career {
    */
   private commitExtension(player: Player, offer: ContractOffer): void {
     const playerId = player.id as string
-    const ntcEligible = clauseEligible(player)
+    const ntcEligible = clauseEligible(atDealStart(player))
     const pending: PendingExtension = {
       playerId,
       salary: offer.salary,
@@ -38624,7 +38634,9 @@ export class Career {
     const r = this.minds.read(p, this.userTeam)
     const gap = (r?.mind.gap ?? 0) - (p.squadStatus === 'surplus' ? 0.1 : 0)
     const why = r ? ` ${reasonLine(r.f, p.position === 'D', r.mind)}` : ''
-    const score = gap < LINES.market || r?.mind.option === 'out' ? 1 : gap < LINES.stay + 0.1 ? 0.4 : 0
+    // Told he is surplus and miserable with it, he has no reason to hold on to the clause.
+    const done = p.squadStatus === 'surplus' && p.morale < 35
+    const score = done || gap < LINES.market || r?.mind.option === 'out' ? 1 : gap < LINES.stay + 0.1 ? 0.4 : 0
     if (score >= 0.55) {
       p.ntcWaived = true
       this.pushNews('contract', `${p.name} agrees to waive his no-trade clause`,
@@ -39500,7 +39512,7 @@ export class Career {
     // Before the summer tick the season just played is still on the books.
     const done = stage === 'resign' ? p.contract.yearsRemaining <= 0 : p.contract.yearsRemaining <= 1
     if (!done) return 1
-    if (contractStatus(p) === 'UFA') return 0.15
+    if (rightsWhenUp(p) === 'UFA') return 0.15
     const ours = this.ownOrgIds().has(p.id as string)
     const unqualified = ours ? this.qualifyingOffers.get(p.id as string) === 'declined' : belowQualifyingBar(p)
     return unqualified ? 0.15 : 1
@@ -41727,7 +41739,7 @@ export class Career {
       gp, pts: (t?.goals ?? 0) + (t?.assists ?? 0),
       pkMin: gp > 0 ? (t?.pkToi ?? 0) / gp / 60 : 0, blocks: t?.blockedShots ?? 0, hits: t?.hits ?? 0,
       race: { inSpot: race.inSpot, gap: race.gap, gp: race.gp, left: Math.max(0, this.seasonLength() - race.gp) },
-      expiring: p.contract.yearsRemaining <= 1 && contractStatus(p) === 'UFA'
+      expiring: p.contract.yearsRemaining <= 1 && rightsWhenUp(p) === 'UFA'
         && !this.pendingExtensions.some((e) => e.playerId === (p.id as string)),
       years: p.contract.yearsRemaining, capHit: wireMoney(p.contract.salary - (p.contract.retainedByOthers ?? 0)),
     }
@@ -45568,7 +45580,7 @@ export class Career {
         Object.assign(profile.profileContract, {
           salary: c.salary, capHit: c.salary, yearsRemaining: c.yearsRemaining,
           expiryYear: contractExpiryYear(c, this.dealYear), twoWay: c.twoWay,
-          rightsStatus: contractStatus(playerForLeague),
+          rightsStatus: rightsLabelOf(playerForLeague),
         })
       }
     }
@@ -58914,7 +58926,7 @@ ${owner}`, {
         shots: tot?.shots ?? 0,
         toiPerGame: r.gp > 0 ? Math.round((tot?.toi ?? 0) / r.gp) : 0,
         yearsLeft: signed ? p.contract.yearsRemaining : 0,
-        ...(signed ? { expiryYear: p.contract.expiryYear, expiryStatus: contractStatus(p) === 'UFA' ? 'UFA' as const : 'RFA' as const } : {}),
+        ...(signed ? { expiryYear: p.contract.expiryYear, expiryStatus: rightsWhenUp(p) } : {}),
         noTrade: signed && !!p.contract.noTradeClause,
         draftEligible: isEligible,
         ...(opts.attrs.length > 0 ? { attrs } : {}),

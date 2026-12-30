@@ -71,7 +71,10 @@ describe('the arbitration ceiling', () => {
   it('never raises an ask: with a normal league the ceiling does not bind a fairly priced man', () => {
     const { career, pid } = setup(41, false)
     const row = career.getOffseason()!.expiring.find((r) => r.playerId === pid)!
-    expect(row.askSalary).toBeLessThanOrEqual(ownClubAsk(playerOf(career, pid), career.year).salary)
+    // What he thinks of the club moves his price (engine/mind); the ceiling adds nothing to that.
+    const p = playerOf(career, pid)
+    const his = (career as unknown as { junePrice(p: Player): { price: number } }).junePrice(p).price
+    expect(row.askSalary).toBeLessThanOrEqual(ownClubAsk(p, career.year).salary * Math.max(1, his) + 25_000)
   })
 
   it('the club can take him to a hearing: he skips the market and the award binds at the chosen term', () => {

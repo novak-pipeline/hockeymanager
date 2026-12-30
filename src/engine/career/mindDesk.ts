@@ -5,7 +5,7 @@
  * somebody never changes him.
  */
 import { asPlayerId, asTeamId, type Competition, type MoraleMemoryKind, type Player, type PlayerId, type Team, type TeamId } from '@domain'
-import { askTerms, clauseEligible, contractStatus } from '@engine/league/contracts'
+import { askTerms, atDealStart, clauseEligible, rightsWhenUp } from '@engine/league/contracts'
 import { friendsOf } from '@engine/league/moodSpread'
 import type { LockerRoomState } from '@engine/league/lockerRoom'
 import { ratedOverall } from '@engine/ratings/composites'
@@ -254,7 +254,7 @@ export class MindDesk {
     const promise = user ? h.promise(id) : undefined
     const coachDays = user && this.state.coach?.club === (t.id as string) && this.state.coach.on !== undefined ? on - this.state.coach.on : undefined
     return {
-      id, name: p.name, age: p.age, goalie: g === 'G', p: traitsOf(p), morale: p.morale, free: contractStatus(p) === 'UFA', left: p.contract.yearsRemaining,
+      id, name: p.name, age: p.age, goalie: g === 'G', p: traitsOf(p), morale: p.morale, free: rightsWhenUp(p) === 'UFA', left: p.contract.yearsRemaining,
       paid: p.contract.salary / Math.max(1, askTerms(p, h.year).salary), rich: p.contract.salary >= w.rich, rings: h.cups(id), club: lk, rung, self, fair, outAt: RUNGS[g].max, ...(farm ? { farm: true } : {}),
       ...(ahead ? { ahead } : {}), seasons, drafted: h.draftedBy(id) === (t.id as string) || (p.nhlDrafted === true && p.draftClub === t.name),
       ...(letter ? { letter } : {}), homeHere, ...(homeClub ? { homeClub } : {}), ...(p.birthplace ? { from: p.birthplace } : {}),
@@ -265,7 +265,7 @@ export class MindDesk {
       beforeJanuary: h.phase === 'regularSeason' && h.today < `${h.year + 1}-01-01`,
       ...(arrived !== undefined && arrived >= 0 ? { arrived } : {}), ...(coachDays !== undefined && coachDays >= 0 ? { newCoach: coachDays } : {}),
       ...(promise ? { promise } : {}), promisesOut: user ? h.promisesOut() : 0, ...(h.retiring(id) ? { retiring: true } : {}),
-      ...(homeOffer ? { homeOffer: homeOffer.team.name } : {}), clause: clauseEligible(p),
+      ...(homeOffer ? { homeOffer: homeOffer.team.name } : {}), clause: clauseEligible(atDealStart(p)),
     }
   }
 

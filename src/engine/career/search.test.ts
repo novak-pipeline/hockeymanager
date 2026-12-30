@@ -714,9 +714,12 @@ describe('negotiation sessions (DEPTH 1)', () => {
     expect(again.askSalary).toBe(v.askSalary)
   })
 
-  it('meeting the full ask signs the player and executes the contract', () => {
+  it('meeting the full ask signs a man who is open to it and executes the contract', () => {
     const c = summerCareer()
-    const row = c.getOffseason()!.expiring.find((r) => r.status === 'pending')!
+    // Some men will not sign in June, and some want more than the ask to skip July (engine/mind): this is about one who does neither.
+    const inner = c as unknown as { junePrice(p: unknown): { closed?: string; price: number }; resolve(id: string): unknown }
+    const open = (id: string): boolean => { const j = inner.junePrice(inner.resolve(id)); return !j.closed && j.price <= 1 }
+    const row = c.getOffseason()!.expiring.find((r) => r.status === 'pending' && open(r.playerId))!
     const v = c.startNegotiation(row.playerId)
     const res = c.submitNegotiationOffer(row.playerId, {
       salary: v.askSalary,

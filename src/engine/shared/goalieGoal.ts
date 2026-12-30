@@ -18,9 +18,10 @@ export const GOALIE_GOAL = {
   /**
    * Watched games: when he stops a puck behind his line with their net empty, the odds he shoots, and that it goes in. Counted over
    * 660 games (2026-12-30): 8 such pucks a goal up, 14 two up, 16 three or more up, so 0.0715 a game after byLead; 1 in 1,312 needs
-   * tries x goesIn = 0.0107.
+   * tries x goesIn = 0.0107. He lets it go when one of his own is in the way: 29 of 83 tries over 1,200 games, so he looks 1.54 times
+   * as often.
    */
-  tries: 0.043,
+  tries: 0.066,
   goesIn: 0.25,
   speedFtS: 78,
 }
