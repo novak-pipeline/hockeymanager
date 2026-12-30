@@ -1400,6 +1400,19 @@ export class AthleteRig {
         return add3(toV3(hipC), this.seatRel)
       })()
       let top = lerpV(T2, TO, oh)
+      const carry = grip?.deke?.approach
+      if (carry && grip?.puck) {
+        // Work the blade in front of the skates. The knob stays beside the
+        // ribs and leads the lower glove clear of the chest as he turns.
+        const centre = (tsR.x + tsL.x) * .5
+        const front = (tsR.z + tsL.z) * .5
+        const sweep = grip.puck.x - 1.65
+        const span = 2.9
+        const knob = { x: centre - 1.22 + .14 * sweep, y: .02 + Math.sqrt(Math.max(10, full ** 2 - span ** 2)), z: Math.min(hipT.z + 1.36, front + .62) }
+        const angle = 1.08 + .24 * sweep - .48 * yawT
+        top = lerpV(top, knob, carry)
+        heel = lerpV(heel, { x: knob.x + span * Math.sin(angle), y: .02, z: knob.z + span * Math.cos(angle) }, carry)
+      }
       // the blade on the puck: no slide-out, the knob runs on past the hand
       if (pkW > 0) full += (Math.min(full, len3(sub3(top, heel))) - full) * pkW
       {

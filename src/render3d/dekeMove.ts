@@ -140,3 +140,15 @@ export function tryHandle(kind: string | undefined, left: number) {
       turn: mix(body.turn, sell.turn * .3), look: mix(body.look, sell.look) },
   }
 }
+
+/** Time in seconds to the release. Ease off the opening pushes and let the
+ * last skate recover before the pull. The shot in stride keeps its feet. */
+export function approachPush(left: number, duration: number, inStride: boolean): number {
+  if (left <= (inStride ? 0 : .65)) return 0
+  return .48 + .42 * Math.min(1, Math.max(0, (left / duration - .42) / .22))
+}
+
+export function approachCarry(left: number, deke: boolean): number {
+  const u = Math.min(1, Math.max(0, (left - (deke ? .17 : .23)) / .4))
+  return u * u * (3 - 2 * u)
+}

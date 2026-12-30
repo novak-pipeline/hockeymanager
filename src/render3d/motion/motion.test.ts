@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from '../athlete'
+import { approachPush } from '../dekeMove'
 import { SkatingCore, type CoreInput } from './core'
 import { Eased, LAST_WORD, Settled } from './lastWord'
 import { GAITS, PUSHES, TOE_OFF, track } from './moves'
@@ -47,7 +48,7 @@ describe('styles and plugs', () => {
 })
 
 /** One man on a path: speed and turn per second in, what his body did out. */
-function skate(id: string, secs: number, a: (t: number, v: number) => number, turn: (t: number) => number = () => 0, o: { v0?: number; facing?: number; right?: boolean; hz?: number; posture?: number; drop?: number } = {}) {
+function skate(id: string, secs: number, a: (t: number, v: number) => number, turn: (t: number) => number = () => 0, o: { v0?: number; facing?: number; right?: boolean; hz?: number; posture?: number; drop?: number; approach?: boolean } = {}) {
   const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
   if (o.right) { rig.rightHanded = true; rig.mirrorW = 1 }
   const core = new SkatingCore()
@@ -60,7 +61,7 @@ function skate(id: string, secs: number, a: (t: number, v: number) => number, tu
     v = Math.max(0, v + a(t, v) / hz); dir += turn(t) / hz
     x += Math.sin(dir) * v / hz; z += Math.cos(dir) * v / hz
     rig.root.position.set(x, 0, z); rig.root.rotation.set(0, dir + (o.facing ?? 0), 0)
-    const i: CoreInput = { id, dt: k ? 1 / hz : 0, cut: k === 0, vx: Math.sin(dir) * v, vz: Math.cos(dir) * v, posture: o.posture ?? 0.5, look: 0, set: false, ask: { ...noAsk(), drop: o.drop ?? 0 }, trunk: 0, own: 1 }
+    const i: CoreInput = { approach: o.approach ? approachPush(secs - t, secs, false) : 0, id, dt: k ? 1 / hz : 0, cut: k === 0, vx: Math.sin(dir) * v, vz: Math.cos(dir) * v, posture: o.posture ?? 0.5, look: 0, set: false, ask: { ...noAsk(), drop: o.drop ?? 0 }, trunk: 0, own: 1 }
     core.pose(rig, i)
     if (o.right) rig.mirrorPose(1)
     rig.root.updateMatrixWorld(true)
@@ -137,6 +138,14 @@ describe('the skating core', () => {
     expect(has(skate('p1', 2, () => -4, () => 1.6, { v0: 20 }), 'carve')).toBe(true)
     expect(has(skate('p1', 2, () => 2, () => 0, { v0: 8, facing: Math.PI }), 'back')).toBe(true)
     expect(has(skate('p1', 4, () => -1, () => 0, { v0: 14 }), 'glide')).toBe(true)
+  })
+  it('keeps taking easy pushes on a decelerating shootout approach', () => {
+    for (const right of [true, false]) {
+      const frames = skate('p1', 5, () => -3, () => 0, { v0: 22, right, approach: true })
+      for (let i = 1; i <= 3; i++) {
+        expect(frames.some(f => f.t >= i && f.t < i + 1 && f.move === 'stride')).toBe(true)
+      }
+    }
   })
   it('strides in runs when he holds his speed, does not stop when he works flat out, and never pushes while he loses speed', () => {
     const rides = (o: ReturnType<typeof skate>): number => o.filter((f) => f.move === 'glide').length / o.length
