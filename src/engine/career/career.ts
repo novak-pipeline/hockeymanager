@@ -32144,6 +32144,19 @@ export class Career {
     const clubs = [...this.data.teams.values()].filter(
       (t) => t.tier !== 'ahl' && t.tier !== 'world' && t.id !== this.userTeamId
     )
+    // Nor is a man who would play every night on a typical club: the young and the two-way men are not cut here, so a crowded
+    // club's "weakest" was now and then a good regular, on the market after everybody had stopped shopping: a 77 goalie sat
+    // out a season (found 2026-12-30). His bar is the last regular (12 forwards, 6 D, 2 goalies) of the middle club.
+    const groupOf = (p: Player): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : p.position === 'D' ? 'D' : 'F')
+    const lastRegular = { F: 0, D: 0, G: 0 }
+    if (!bigReleases) for (const [g, seats] of [['F', 12], ['D', 6], ['G', 2]] as const) {
+      const last = clubs
+        .map((t) => t.roster.map((id) => this.data.players.get(id)).filter((p): p is Player => !!p && groupOf(p) === g).map((p) => ratedOverall(p)).sort((a, b) => b - a)[seats - 1])
+        .filter((r): r is number => r !== undefined)
+        .sort((a, b) => a - b)
+      lastRegular[g] = last[Math.floor(last.length / 2)] ?? 0
+    }
+    const spare = (p: Player): boolean => bigReleases || ratedOverall(p) <= lastRegular[groupOf(p)]
     const release = (team: Team, cut: Player): void => {
       team.roster = team.roster.filter((id) => id !== cut.id)
       cut.contract.yearsRemaining = 0
@@ -32167,7 +32180,7 @@ export class Career {
       if (surplus <= 0) continue
       const sheddable = team.roster
         .map((id) => this.data.players.get(id))
-        .filter((p): p is Player => !!p && p.contract.twoWay === false && p.age >= 27 && ratedOverall(p) < 80 && cheap(team, p) && !holdsNoMove(p) && !inPool.has(p.id as string))
+        .filter((p): p is Player => !!p && p.contract.twoWay === false && p.age >= 27 && ratedOverall(p) < 80 && cheap(team, p) && spare(p) && !holdsNoMove(p) && !inPool.has(p.id as string))
         .sort((a, b) => ratedOverall(a) - ratedOverall(b))
       for (let i = 0; i < surplus && i < sheddable.length; i++) {
         if (team.roster.length <= FLOOR) break
@@ -32180,7 +32193,7 @@ export class Career {
     if (this.faPool.length < POOL_FLOOR) {
       const extra = clubs
         .flatMap((t) => t.roster.map((id) => ({ t, p: this.data.players.get(id) })))
-        .filter((x): x is { t: Team; p: Player } => !!x.p && x.p.contract.twoWay === false && x.p.age >= 28 && ratedOverall(x.p) < 74 && cheap(x.t, x.p) && !holdsNoMove(x.p) && !inPool.has(x.p.id as string))
+        .filter((x): x is { t: Team; p: Player } => !!x.p && x.p.contract.twoWay === false && x.p.age >= 28 && ratedOverall(x.p) < 74 && cheap(x.t, x.p) && spare(x.p) && !holdsNoMove(x.p) && !inPool.has(x.p.id as string))
         .sort((a, b) => ratedOverall(a.p) - ratedOverall(b.p))
       for (const { t, p } of extra) {
         if (this.faPool.length >= POOL_FLOOR) break
@@ -38970,16 +38983,17 @@ export class Career {
       const count = { F: 0, D: 0, G: 0 }
       for (const p of men) count[grp(p)]++
       const dressed = new Set<string>([...nhl.lines.forwards.flat(), ...nhl.lines.defensePairs.flat(), ...nhl.lines.goalies].map((id) => id as string))
+      // (somebody there must be signed for more than the man who goes: the cheapest scratch on $2.6M was the end of it for a club
+      // with two men on the minimum, and it opened $2.5M short, 2026-12-30)
+      const raise = (p: Player): boolean => market.some(({ ask }) => ask > capHitFor(p) && ask <= nhl.finances.salaryCap - used + capHitFor(p))
       const out = men
-        .filter((p) => !holdsNoMove(p) && (
+        .filter((p) => !holdsNoMove(p) && raise(p) && (
           (p.contract.twoWay !== false && p.contract.salary <= leagueMinSalary() && !this.requiresWaivers(p)) ||
           (camp && !dressed.has(p.id as string)))
           // A regular only makes way when a man near his level is there to be signed.
           && (!dressed.has(p.id as string) || market.some((m) => grp(m.p) === grp(p) && ratedOverall(m.p) >= ratedOverall(p) - FLOOR_SWAP_MAX_DROP)) && count[grp(p)] > LEGAL_ORG_MINIMUM[grp(p)])
         .sort((a, b) => Number(dressed.has(a.id as string)) - Number(dressed.has(b.id as string)) || a.contract.salary - b.contract.salary || ratedOverall(a) - ratedOverall(b) || (a.id < b.id ? -1 : 1))[0]
       if (!out) continue
-      const room = nhl.finances.salaryCap - used + capHitFor(out)
-      if (!market.some(({ ask }) => ask > capHitFor(out) && ask <= room)) continue
       nhl.roster = nhl.roster.filter((id) => id !== out.id)
       ahl.roster.push(out.id)
       repairLines(nhl, this.data.players)

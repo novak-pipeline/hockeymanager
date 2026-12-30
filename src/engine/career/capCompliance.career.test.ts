@@ -136,6 +136,24 @@ describe('an AI club at the floor', () => {
     expect(club.roster.length).toBeLessThan(before.length)
   })
 
+  it('does not cut a good regular loose at camp because everybody else is young', () => {
+    const ahl = c.data.teams.get(club.affiliateId)
+    const extra = (ahl.roster as string[]).slice(0, 5).map((id) => c.data.players.get(id)) as Player[]
+    ahl.roster = ahl.roster.filter((id: string) => !extra.some((p) => p.id === id))
+    for (const p of extra) { p.injuryStatus = null; club.roster.push(p.id) }
+    // One man may be cut by his age and his deal: the club's best defenceman, then its worst.
+    const only = (who: Player): void => { for (const p of men(club)) { p.age = p === who ? 30 : 22; if (p === who) p.contract = { ...p.contract, salary: 1_500_000, twoWay: false, noTradeClause: false, clause: 'none' } } }
+    const d = men(club).filter((p) => p.position === 'D').sort((a, b) => ratedOverall(b) - ratedOverall(a))
+    c.faPool = [ahl.roster.pop()]
+    club.finances.salaryCap = capUsedFor(club, c.data.players)
+    only(d[0]!)
+    c.stockFreeAgentMarket()
+    expect(club.roster).toContain(d[0]!.id)
+    only(d.at(-1)!)
+    c.stockFreeAgentMarket()
+    expect(club.roster).not.toContain(d.at(-1)!.id)
+  })
+
   it('brings the money it has on its farm up before it buys any', () => {
     const ahl = c.data.teams.get(club.affiliateId)
     const paid = (ahl.roster as string[]).map((id) => c.data.players.get(id)).find((p: Player) => p.position !== 'G')

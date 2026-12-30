@@ -57,10 +57,18 @@ describe.skipIf(!process.env.FB_RUN)('free-agent bids', () => {
         const nhl = new Set(c.data.league.teams.flatMap((t: any) => c.data.teams.get(t).roster))
         const good = [...(open.get(c.year - 1) ?? open.get(c.year) ?? new Map()).entries()].filter(([, v]) => v.ovr >= 73)
         const lost = good.filter(([id]) => !nhl.has(id))
+        // ... and the good men on the market now, whenever they came to it
+        for (const id of c.faPool) {
+          const p = c.data.players.get(id)
+          if (!p || ratedOverall(p) < 73) continue
+          const v = (open.get(c.year - 1) ?? open.get(c.year))?.get(id as string)
+          const news = (c.news as any[]).filter((n) => `${n.headline} ${n.body}`.includes(p.name)).slice(-4).map((n) => `${n.day ?? ''} ${n.headline}`)
+          console.log(`[FB]     UNSIGNED ${ratedOverall(p).toFixed(0)} ${p.position} age ${p.age} pot ${p.potential ?? '?'} ask ${(askTerms(p, c.year).salary / 1e6).toFixed(2)}M ${v ? `in the class, bids ${v.bids}` : 'not in the July class'} rights ${p.rightsTeamId ?? '-'} contract ${JSON.stringify(p.contract)} | ${news.join(' ; ')}`)
+        }
         console.log(`[FB] seed ${seed} ${c.year}: ${good.length} men of 73+ in the class, ${lost.length} on no club at opening`)
         for (const [id, v] of lost) {
           const p = c.data.players.get(id), at = [...c.data.teams.values()].find((t: any) => t.roster.includes(id)) as any
-          console.log(`[FB]     ${v.ovr.toFixed(0)} ${p?.position} age ${p ? c.year - p.birthYear : '?'} ask ${(v.ask / 1e6).toFixed(2)}M ${v.tier} bids ${v.bids} -> ${at ? `${at.name} (${at.leagueId ?? at.league ?? ''})` : c.faPool.includes(id) ? 'unsigned' : 'gone'}`)
+          console.log(`[FB]     ${v.ovr.toFixed(0)} ${p?.position} age ${p?.age ?? '?'} ask ${(v.ask / 1e6).toFixed(2)}M ${v.tier} bids ${v.bids} -> ${at ? `${at.name} (${at.leagueId ?? at.league ?? ''})` : c.faPool.includes(id) ? 'unsigned' : 'gone'}`)
         }
         const clubs = c.data.league.teams.filter((t: any) => t !== c.userTeamId).map((t: any) => c.data.teams.get(t))
         const used = clubs.map((t: any) => capUsedFor(t, c.data.players) / t.finances.salaryCap)
