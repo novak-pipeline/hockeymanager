@@ -10,8 +10,8 @@ const sm = (a: number, b: number, x: number): number => { const k = Math.max(0, 
 /** Up on straight legs, chest over his hips, the stick low in front of him and the glove hanging easy. */
 export const TALL: Shape = withPart(EASY, {
   hip: [0, 3.2, -0.1], hipR: [0.1, 0, 0], back: [0.1, 0, 0], look: [0, 0.05], eyes: 0,
-  glove: { p: [1.08, 2.8, 0.62], g: [0.1, -0.75, 0.6] },
-  block: { p: [-1.12, 2.7, 0.7] },
+  glove: { p: [1.2, 2.8, 0.66], g: [0.1, -0.75, 0.6] },
+  block: { p: [-1.32, 2.75, 0.75] },
 })
 
 /** On both skates (1) or still down on a knee (0): only a standing man straightens or leans on his pads. */

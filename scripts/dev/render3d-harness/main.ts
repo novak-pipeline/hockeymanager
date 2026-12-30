@@ -23,6 +23,7 @@ import { bodyBuild, type BodyBuild, type Player, type PlayerId } from '@domain'
 import { fullSimGame } from '@engine/full/fullSim'
 import { AFTER_WHISTLE, agentSimGame } from '@engine/agent/agentSim'
 import * as agentTables from '@engine/agent/agentSim'
+import { GOALIE_GOAL } from '@engine/shared/goalieGoal'
 import * as brainTables from '@engine/agent/brain'
 import * as physicsTables from '@engine/agent/physics'
 import { TRIP_FALL } from '@engine/agent/constraints'
@@ -60,7 +61,7 @@ const seed = Number(q.get('seed') ?? 3)
 for (const kv of (q.get('set') ?? '').split(',').filter(Boolean)) {
   const [path, v] = kv.split('=') as [string, string]
   const [table, key] = path.split('.') as [string, string]
-  const t = ({ ...agentTables, ...brainTables, ...physicsTables } as unknown as Record<string, Record<string, number | boolean>>)[table]
+  const t = ({ ...agentTables, ...brainTables, ...physicsTables, GOALIE_GOAL } as unknown as Record<string, Record<string, number | boolean>>)[table]
   if (!t || !(key in t)) throw new Error(`unknown ${path}`)
   t[key] = typeof t[key] === 'boolean' ? v === '1' : Number(v)
 }
