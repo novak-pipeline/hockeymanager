@@ -2786,7 +2786,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         tm.goals++
         tm.stoppages.goal++
       }
-      if (strength === 'pp') opp.sim.clearEarliestPenalty()
+      if (strength === 'pp') opp.sim.clearEarliestPenalty(absBase + clock)
       // A goal while the arm is up wipes out the minor being called. On a power play it ends the one being served instead, and the
       // new one is called (rule 15.3).
       if (delayed && tm) tm.dbg['delay:goals'] = (tm.dbg['delay:goals'] ?? 0) + 1
@@ -2906,9 +2906,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     if (tm && delayFrom >= 0) tm.dbg['delay:s'] = (tm.dbg['delay:s'] ?? 0) + now - delayFrom
     delayFrom = -1
     const absNow = absBase + clock
-    d.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: d.offender.player.id })
+    const waitS = d.side.sim.sendOff(d.offender.player.id, absNow, PENALTY_SECONDS)
     stat(ctx, d.offender.player.id).penaltyMinutes += 2
-    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}), ...(d.fouled ? { fouled: d.fouled } : {}) })
+    ev({ t: T(), period, type: 'penalty', player: d.offender.player.id, infraction: d.infraction, minutes: 2, ...(waitS > 0 ? { waitS } : {}), ...(d.drawnBy ? { drawnBy: d.drawnBy.player.id } : {}), ...(d.fell ? { fell: d.fell } : {}), ...(d.fouled ? { fouled: d.fouled } : {}) })
     if (tm) {
       tm.penalties++
       tm.infractions[d.infraction] = (tm.infractions[d.infraction] ?? 0) + 1
@@ -4562,9 +4562,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     const aggr = (b: Body): number => r01(b.player.ratings.mental.aggression) + b.player.composites.penaltyProne / 100
     const sit = (b: Body, drawn: Body): void => {
       const s = sideOf(b)!
-      s.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: b.player.id })
+      const waitS = s.sim.sendOff(b.player.id, absNow, PENALTY_SECONDS)
       stat(ctx, b.player.id).penaltyMinutes += 2
-      ev({ t: T(), period, type: 'penalty', player: b.player.id, infraction: 'roughing', minutes: 2, drawnBy: drawn.player.id })
+      ev({ t: T(), period, type: 'penalty', player: b.player.id, infraction: 'roughing', minutes: 2, drawnBy: drawn.player.id, ...(waitS > 0 ? { waitS } : {}) })
       if (tm) {
         tm.penalties++
         tm.infractions.roughing = (tm.infractions.roughing ?? 0) + 1
@@ -4683,9 +4683,9 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       const hit = { by: c.hitter, on: c.victim, penalty: c.penalty }
       boutDue = c.side === H ? { h: c.answerer, a: c.hitter, cause: 'code', rng: brng, hit } : { h: c.hitter, a: c.answerer, cause: 'code', rng: brng, hit }
     } else {
-      c.side.sim.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: c.answerer.player.id })
+      const waitS = c.side.sim.sendOff(c.answerer.player.id, absNow, PENALTY_SECONDS)
       stat(ctx, c.answerer.player.id).penaltyMinutes += 2
-      ev({ t: T(), period, type: 'penalty', player: c.answerer.player.id, infraction: 'roughing', minutes: 2, drawnBy: c.hitter.player.id })
+      ev({ t: T(), period, type: 'penalty', player: c.answerer.player.id, infraction: 'roughing', minutes: 2, drawnBy: c.hitter.player.id, ...(waitS > 0 ? { waitS } : {}) })
       if (tm) tm.penalties++
     }
     if (tm) tm.codeAnswers++
