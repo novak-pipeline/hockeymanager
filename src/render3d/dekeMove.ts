@@ -91,22 +91,26 @@ export function dekeFollow(elapsed: number, span: number, puckX: number, line = 
 }
 
 /**
- * A deke waits for the puck: `onBladeS` after the engine gives it to him the catch has settled on his blade (s). Seen no more than `most` late (the man
- * he beats goes the wrong way at the engine's time), and he has to keep it `keep` long. `far`, `high`: how far out and how high (ft) his blade still has the puck.
+ * A deke waits for the puck: `onBladeS` after the engine gives it to him he can move it (s). Seen no more than `most` late (the man he beats goes the
+ * wrong way at the engine's time), and he has to keep it `keep` long. `rush`: the most a move goes faster to land on the engine's moment.
+ * `late`, `nearFt`: one later than that (s) needs a man still that near him at the move itself, or he dekes nobody.
+ * `far`, `high`: how far out and how high (ft) his blade still has the puck.
  */
-export const DEKE_PUCK = { on: true, onBladeS: 0.28, most: 0.65, keep: 0.3, far: 8, high: 1.1 }
+export const DEKE_PUCK = { on: true, onBladeS: 0.2, most: 0.65, keep: 0.3, rush: 1.5, late: 0.15, nearFt: 7, far: 8, high: 1.1 }
 
 /**
- * How much later than its own time a deke is seen (s), or null for none. The engine often names it as he gets the puck, and the clip starts
- * `lead` before: in a third of them he made the move while the pass was still on its way. `has(t, near)`: the engine's puck is his then
- * (`near`: or loose beside him, as he handles it).
+ * How much later than its own time a deke is seen (s) and how much faster it goes, or null for none. The engine often names it as he gets the puck,
+ * and the clip starts `lead` before: in a third of them he made the move while the pass was still on its way. `has(t, near)`: the engine's puck is
+ * his then (`near`: or loose beside him, as he handles it).
  */
-export function dekeWait(t: number, lead: number, has: (t: number, near?: boolean) => boolean): number | null {
-  const from = t - lead, step = 0.02
+export function dekeWait(t: number, lead: number, has: (t: number, near?: boolean) => boolean): { wait: number; rush: number } | null {
+  const step = 0.02
   const held = (a: number, b: number): boolean => { for (let k = a; k <= b + 1e-6; k += step) if (!has(k, true)) return false; return true }
-  for (let w = 0; w <= DEKE_PUCK.most + 1e-6; w += step) {
-    const at = from + w
-    if (has(at - DEKE_PUCK.onBladeS) && held(at - DEKE_PUCK.onBladeS, at + DEKE_PUCK.keep)) return w
+  for (let a = t - lead; a <= t + DEKE_PUCK.most; a += step) {
+    const rush = Math.min(DEKE_PUCK.rush, Math.max(1, lead / Math.max(1e-3, t - a)))
+    const wait = Math.max(0, a + lead / rush - t)
+    if (wait > DEKE_PUCK.most) return null
+    if (has(a - DEKE_PUCK.onBladeS) && held(a - DEKE_PUCK.onBladeS, a + DEKE_PUCK.keep)) return { wait: wait < 1e-6 ? 0 : wait, rush }
   }
   return null
 }

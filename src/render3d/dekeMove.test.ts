@@ -4,9 +4,14 @@ import { DEKE_PUCK, dekeBody, dekeFollow, dekeOffset, dekeTarget, dekeWait, line
 describe('a deke waits for the puck', () => {
   const from = (at: number, to = 99) => (t: number): boolean => t >= at - 1e-6 && t <= to
   it('at its own time when he has had it, later when he is just getting it', () => {
-    expect(dekeWait(10, 0.33, from(5))).toBe(0)
-    const w = dekeWait(10, 0.33, from(9.75))!
-    expect(10 - 0.33 + w).toBeGreaterThanOrEqual(9.75 + DEKE_PUCK.onBladeS - 1e-6)
+    expect(dekeWait(10, 0.33, from(5))).toEqual({ wait: 0, rush: 1 })
+    // (a little late with the puck: he goes faster and is on time)
+    const q = dekeWait(10, 0.33, from(9.52))!
+    expect(q.wait).toBeLessThan(0.02)
+    expect(q.rush).toBeGreaterThan(1)
+    expect(q.rush).toBeLessThanOrEqual(DEKE_PUCK.rush)
+    const { wait: w, rush } = dekeWait(10, 0.33, from(9.75))!
+    expect(10 + w - 0.33 / rush).toBeGreaterThanOrEqual(9.75 + DEKE_PUCK.onBladeS - 1e-6)
     expect(w).toBeLessThanOrEqual(DEKE_PUCK.most)
   })
   it('none when he does not get it, or loses it at once', () => {

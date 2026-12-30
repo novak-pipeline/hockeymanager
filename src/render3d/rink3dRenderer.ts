@@ -1698,7 +1698,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   /** A deke moves the carried puck (dekeMove.ts; harness ?dekemove=0: the old, the puck at its carry spot). */
   dekeMove = true
   /** A single active puck move. The engine supplies the outcome and steers the beaten opponent. */
-  private fake: { by: string; on?: string; t: number; won: boolean; through: boolean; goalie: boolean } | null = null
+  private fake: { rush?: number; by: string; on?: string; t: number; won: boolean; through: boolean; goalie: boolean } | null = null
   /** The deke clip a carrier is in, when it started (game s) and how long it runs. */
   private readonly dekeAt = new WeakMap<PlayerPose, { clip: string; t0: number; span: number }>()
   /** The skater in a deke clip with the sim's loose puck within his reach, or null. */
@@ -1725,8 +1725,16 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const at = h >= 0 ? s.home[h] : w >= 0 ? s.away[w] : undefined
         return !!at && Math.hypot(normXtoWorld(s.puck.x) - normXtoWorld(at.x), normYtoWorld(s.puck.y) - normYtoWorld(at.y)) < 3.5
       }
-      const wait = dekeWait(c.absT, CLIPS[DEKE_CLIP[c.dekeKind ?? ''] ?? 'deke_fb']?.contact ?? 0.3, has)
-      return wait === null ? [] : [wait > 0 ? { ...c, absT: c.absT + wait } : c]
+      const w = dekeWait(c.absT, CLIPS[DEKE_CLIP[c.dekeKind ?? ''] ?? 'deke_fb']?.contact ?? 0.3, has)
+      if (w === null) return []
+      const wait = w.wait
+      if (wait > DEKE_PUCK.late) {
+        const s = tl.sampleAt(c.absT + wait), home = s?.homeIds?.indexOf(c.actorId as PlayerId) ?? -1
+        const me = !s ? undefined : home >= 0 ? s.home[home] : s.away[s.awayIds?.indexOf(c.actorId as PlayerId) ?? -1]
+        const near = !!s && !!me && [...(home >= 0 ? s.away : s.home), home >= 0 ? s.awayGoalie : s.homeGoalie].some((o) => Math.hypot(normXtoWorld(o.x) - normXtoWorld(me.x), normYtoWorld(o.y) - normYtoWorld(me.y)) < DEKE_PUCK.nearFt)
+        if (!near) return []
+      }
+      return [wait > 0 || w.rush > 1 ? { ...c, absT: c.absT + wait, rush: w.rush } : c]
     })
   }
   /** How free of a blue line his deke is (0..1): all of it while none of his mates is over that line to look offside. */
@@ -1744,7 +1752,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const kind = clip === 'deke_toedrag' ? 'toeDrag' : clip === 'deke_fake' ? 'shoulderFake' : clip === 'deke_wide' ? 'wide' : 'forehandBackhand'
     const ev = this.fake
     const move = ev && ev.by === pose.playerId && Math.abs(this.clockPos - ev.t) < 1 ? ev : null
-    const duration = Math.max(0.2, Math.min(d.span, move?.goalie ? 0.54 : 0.69))
+    const duration = Math.max(0.2, Math.min(d.span, move?.goalie ? 0.54 : 0.69) / (move?.rush ?? 1))
     return { kind: move?.through ? 'through' : kind, u: Math.min(1, Math.max(0, (this.clockPos - d.t0) / duration)) }
   }
   /** Poses ease between rules (lean, net-front glove) and a blade never goes under the ice. Off = as before (harness ?ease=0). */
@@ -3350,7 +3358,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       )
       for (const p of all()) p.overlay = this.choreo.overlayFor(p)
       this.choreo.onDeke = (c, goalie) => {
-        this.fake = { by: c.actorId, ...(c.targetId ? { on: c.targetId } : {}), t: c.absT, won: !!c.success, goalie,
+        this.fake = { rush: c.rush ?? 1, by: c.actorId, ...(c.targetId ? { on: c.targetId } : {}), t: c.absT, won: !!c.success, goalie,
           through: c.dekeKind === 'toeDrag' && !!c.success && Math.abs(c.nx) < 0.45 }
       }
       this.choreo.goalClip = id => this.gather?.scorer === id ? this.gather.baseClip : null
@@ -7949,7 +7957,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const active = this.dekeMove && this.fake?.by === carrierId
         const move = active ? this.dekeProgress(carrierPose) : null
         const timing = active ? this.dekeAt.get(carrierPose) : null
-        const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span, puckWx, this.dekeLine(carrierPose, puckWx)) : 0
+        const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span / (this.fake?.rush ?? 1), puckWx, this.dekeLine(carrierPose, puckWx)) : 0
         catchingDeke = follow > 0
         // Let the puck ride the blade in open ice. Restore the sim leash
         // approaching either blue line, or the goal line anywhere near the net (in the corner it is only a line).
