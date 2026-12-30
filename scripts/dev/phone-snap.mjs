@@ -10,6 +10,8 @@
  * the line going dead. --say=<n> picks the n-th answer (0 is the first), --then=<n> the ones after it. --way=office|word|page starts
  * it from the office phone, "Have a word" (Dynamics) or an old player's page (--man=<name>) instead.
  *
+ * --coach photographs the coach: his rules, the lines he sets and why, at both window sizes.
+ *
  * --faces copies the pictures the save names into the scratch folder, so a worktree (which has no
  * mods/) shows portraits too. The folder it reads is never written to, and nothing is committed.
  *
@@ -156,6 +158,30 @@ try {
       await heard()
     }
     await snap('call-over')
+  } else if (process.argv.includes('--coach')) { // the coach: rules, the lines he sets and why, and the tidy lists
+    const nav = (name) => win.locator('nav button, aside button').filter({ hasText: new RegExp(`^${name}`) }).first().click({ timeout: 8000 })
+    for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+      await size(w, h)
+      await nav('Phone')
+      await win.waitForSelector('[data-testid="phone-screen"]', { timeout: 20000 })
+      await snap(`phone-${h}`)
+      await win.locator('.phone-list-head .btn-primary').click()
+      await win.waitForTimeout(1200)
+      await snap(`book-${h}`)
+      await win.locator('.phone-rows button').filter({ hasText: /coach/i }).first().click()
+      await win.waitForTimeout(1200)
+      await snap(`coach-${h}`)
+      const why = win.locator('.coach-rules button.btn-sm').last()
+      if (await why.count()) { await why.click(); await win.waitForTimeout(1200); await snap(`coach-why-${h}`) }
+      await nav('Tactics')
+      await win.waitForTimeout(2500)
+      await win.locator('button:has-text("Ask the coach to set lines")').click()
+      await win.waitForSelector('[data-testid="coach-why"]', { timeout: 20000 })
+      await win.locator('[data-testid="coach-why"] .coach-rules-head button').click().catch(() => {})
+      await snap(`tactics-why-${h}`)
+      await win.locator('.coach-rules-pop > button').nth(1).click()
+      await snap(`tactics-rules-${h}`)
+    }
   } else { // the whole phone
   if (await win.locator('.phone-strip').count()) {
     // Pick up, say the first thing twice: the strip carries the whole call.
