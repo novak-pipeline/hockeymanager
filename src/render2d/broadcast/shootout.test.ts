@@ -14,6 +14,22 @@ const takes = shootoutTakes(out.stream)
 const homeIds = new Set(team(1).roster)
 const tape = new MatchTimeline(out.stream, id => homeIds.has(id))
 
+it('samples archived attempts without a finish and draws a goalie pose', () => {
+  const stream = out.stream.map(e => {
+    if (e.type !== 'shootoutEnd') return e
+    const archived = { ...e }
+    delete archived.finish
+    return archived
+  })
+  const timeline = new MatchTimeline(stream, id => homeIds.has(id))
+  const old = shootoutTakes(stream)
+  expect(old).toHaveLength(takes.length)
+  for (const take of old) {
+    expect(timeline.sampleAt(take.impact)?.puck).toEqual(tape.sampleAt(take.impact)?.puck)
+    expect(tryShape(take, take.impact, false).glove.p.every(Number.isFinite)).toBe(true)
+  }
+})
+
 it('cuts on the first frame, reveals at impact and awards just one goal after the glide', () => {
   expect(takes.length).toBeGreaterThan(3)
   for (const a of takes) {
