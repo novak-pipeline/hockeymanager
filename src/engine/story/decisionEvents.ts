@@ -310,7 +310,7 @@ export function agmOption(ev: Pick<DecisionEvent, 'id' | 'speaker'>): DecisionOp
       `You sent your assistant GM. He listened, wrote it down and promised nothing, which is what {last} expected to hear from the assistant.`,
     ],
     agent: [
-      `Your assistant GM returned the agent's call. Polite, non-committal, nothing on paper. The agent will ask for you next time.`,
+      `Your assistant GM returned the agent's call. Polite, non-committal, nothing on paper. The agent would rather have talked to you.`,
       `The assistant GM handled {last}'s agent: thanks for the call, we'll stay in touch. Agents know what that means.`,
     ],
     owner: [
@@ -351,26 +351,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `{name} wants to know where he stands`,
     scene:
-      `{name} closed the office door behind him and didn't sit down. {gp} games in this league, and tonight he's in a suit. ` +
-      `"Just tell me straight. Am I done here, or am I in your plans? I've earned the truth either way."`,
+      `{name} closed the door behind him and didn't sit down. He came into the season with {gp} games. Now he's a scratch. "Just tell me straight. Am I done here, or am I in your plans?"`,
     options: [
       {
         id: 'plans',
-        label: `"You're in my plans. You dress tomorrow."`,
+        label: `"You're in my plans. I'll take you off the scratch list."`,
         effects: { morale: 10, promise: 'iceTime', promiseKeep: 'dressed', roomRespect: 2, act: 'dress' },
-        outcome: `He said "good" and hung up. He's in the lineup tomorrow, and the room will be watching whether he stays in it.`,
+        outcome: `He said "good." He's off the scratch list, and he expects to play.`,
       },
       {
         id: 'truth',
-        label: `"You deserve the truth: we're going younger."`,
+        label: `"I can't promise you a spot."`,
         effects: { morale: -8, roomRespect: 6, residue: 'wasScratched' },
-        outcome: `It hurt him to hear it. The veterans heard about it by lunch and respected that you told him yourself.`,
+        outcome: `It hurt him to hear it. The other veterans respected that you told him yourself.`,
       },
       {
         id: 'door',
-        label: `"I don't owe minutes to anyone. Door's behind you."`,
+        label: `"I don't owe anybody minutes."`,
         effects: { morale: -14, roomMorale: -4, roomRespect: -10, leakChance: 0.4, residue: 'wasScratched' },
-        outcome: `The line went dead. Whether that conversation stays between the two of you is up to him now.`,
+        outcome: `That was the end of the conversation. He may keep it to himself. He may not.`,
       },
     ],
   },
@@ -380,26 +379,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `Your captain, {last}, asks for five minutes`,
     scene:
-      `{name} asked for five minutes and used all of them. "The room's fine. But the guys see how the young ones are getting ` +
-      `treated, and they're waiting to see if anyone says anything. So I'm saying something."`,
+      `{name} asked for five minutes. "The guys are down right now. Nobody wants to be the one to tell you, so I am."`,
     options: [
       {
         id: 'back-him',
-        label: `Back your captain publicly`,
+        label: `Say in public that he's right`,
         effects: { morale: 6, roomMorale: 8, roomRespect: 5, leakChance: 0.3 },
-        outcome: `You said his name to the cameras and agreed with him. The players had heard about it before the reporters filed.`,
+        outcome: `You told the media your captain was right. The players appreciated it.`,
       },
       {
         id: 'private',
-        label: `Agree privately, say nothing publicly`,
+        label: `Agree with him, keep it between you`,
         effects: { morale: 3, roomMorale: 3, roomRespect: -2 },
-        outcome: `He got what he asked for and none of the credit. He noticed you kept your own name out of it.`,
+        outcome: `He was glad you listened. He would have liked you to say it out loud.`,
       },
       {
         id: 'overstep',
         label: `Tell him the letter doesn't make him management`,
         effects: { morale: -10, roomMorale: -6, roomRespect: -8, residue: 'wasDismissed' },
-        outcome: `He didn't argue. He'll stop bringing things to you, and his agent will hear about this conversation before you hear about the next problem.`,
+        outcome: `He didn't argue. He got up and left, and he was angry.`,
       },
     ],
   },
@@ -411,20 +409,19 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 3,
     headline: `{last} says he can play hurt`,
     scene:
-      `The physio's report is careful. {name} is not. "It's manageable. I want to play." The medical staff won't ` +
-      `say no outright. They've written "GM's call" at the bottom of the report.`,
+      `{name} is still listed as hurt. He wants to play anyway. "It's manageable. I want to play."`,
     options: [
       {
         id: 'play',
-        label: `Let him play. The standings won't wait.`,
+        label: `Let him play`,
         effects: { morale: 8, roomRespect: 3, promise: 'iceTime', promiseKeep: 'dressed', act: 'playThrough' },
-        outcome: `He's in. If the knock gets worse, the report with your name at the bottom is still in the trainer's file.`,
+        outcome: `He's cleared to dress, and he's playing hurt.`,
       },
       {
         id: 'sit',
-        label: `Sit him. The season is long.`,
+        label: `Sit him until it's healed`,
         effects: { morale: -6, roomMorale: 2, roomRespect: 4 },
-        outcome: `He's furious, politely. The trainers were relieved.`,
+        outcome: `He's angry about it. The medical staff think it's the right call.`,
       },
     ],
   },
@@ -434,26 +431,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `A column singles out {last}`,
     scene:
-      `A columnist wrote that your club has "no identity and no urgency," named {name} as the example, and asked ` +
-      `whether the GM has a plan. You have three messages about it. So does he.`,
+      `A columnist wrote that your club has "no identity and no urgency," and used {name} as the example.`,
     options: [
       {
         id: 'defend',
-        label: `Defend him publicly, take the shot yourself`,
+        label: `Defend him in public and take the blame yourself`,
         effects: { morale: 12, roomMorale: 6, roomRespect: 8, promise: 'iceTime', promiseKeep: 'holdMinutes' },
-        outcome: `You put your name where his was, on camera. Tomorrow's column will be about you, and you've tied yourself to his ice time in public.`,
+        outcome: `You took the blame yourself, on camera. You also said he'd keep his minutes.`,
       },
       {
         id: 'silent',
-        label: `Say nothing. Let it burn out.`,
+        label: `Say nothing`,
         effects: { morale: -4, roomMorale: -2 },
-        outcome: `It burned out in four days. He noticed it took four days.`,
+        outcome: `You let it go. He had hoped you would say something.`,
       },
       {
         id: 'agree',
-        label: `Publicly agree the urgency isn't good enough`,
+        label: `Agree with the column`,
         effects: { morale: -12, roomMorale: -8, roomRespect: -6, leakChance: 0.5 },
-        outcome: `The quote ran with his name next to yours. Every player in the room now knows what you say when a microphone is on.`,
+        outcome: `You agreed with the column. He took it personally, and so did his teammates.`,
       },
     ],
   },
@@ -466,28 +462,26 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     speaker: 'agent',
     headline: `{last}'s agent offers an early extension`,
     scene:
-      `{name}'s agent floated something unusual: sign the extension now, a year early, below what he'll be worth ` +
-      `if the season keeps going like this. "He likes it here. That discount has an expiry date, and it's June."`,
+      `{name}'s agent called about an extension. "He likes it here. Get it done this season and we'll come down on the price."`,
     options: [
       {
         id: 'sign-now',
-        label: `Take the discount. Open extension talks today.`,
+        label: `Take the discount`,
         effects: { morale: 8, promise: 'newDeal', roomRespect: 3, extensionDiscount: 0.87 },
         outcome:
-          `His camp will hold the number until the season ends. Open extension talks from his profile. ` +
-          `The deal starts next season and counts against next season's cap, not this one. In June the discount is gone.`,
+          `His camp will hold the lower price until the season ends. Open extension talks from his profile. The deal starts next season and counts against next season's cap, not this one.`,
       },
       {
         id: 'wait',
-        label: `Wait. Let the season finish and negotiate on facts.`,
+        label: `Wait until the season is over`,
         effects: { morale: -6, residue: 'wasShopped' },
-        outcome: `A sensible answer, and he heard it as hesitation. His agent made a note of it.`,
+        outcome: `The agent said he understood. His player took it as a no for now.`,
       },
       {
         id: 'lowball',
-        label: `Counter well below even the discount`,
+        label: `Ask for a much bigger discount`,
         effects: { morale: -12, roomRespect: -4, leakChance: 0.35 },
-        outcome: `The agent laughed, then stopped laughing. The goodwill he walked in with is gone, and next summer's talks start from here.`,
+        outcome: `The agent didn't like it. Neither did his player.`,
       },
     ],
   },
@@ -505,7 +499,7 @@ export const DECISION_EVENTS: DecisionEvent[] = [
         id: 'starter',
         label: `"You're my starter. Go play."`,
         effects: { morale: 12, promise: 'iceTime', promiseKeep: 'dressed', roomRespect: -3 },
-        outcome: `He thanked you and left. If he keeps losing games, the players will remember you picked him.`,
+        outcome: `He thanked you and left. He expects to keep starting.`,
       },
       {
         id: 'earn-it',
@@ -515,9 +509,9 @@ export const DECISION_EVENTS: DecisionEvent[] = [
       },
       {
         id: 'tandem',
-        label: `"You two are going to split it for a while."`,
+        label: `"I'm not promising you the net."`,
         effects: { morale: -10, roomMorale: 3, leakChance: 0.3, residue: 'wasDemoted' },
-        outcome: `He said he understood. He won't forget it.`,
+        outcome: `He said he understood. He wasn't happy about it.`,
       },
     ],
   },
@@ -528,26 +522,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     speaker: 'press',
     headline: `A reporter asks if {last} is available`,
     scene:
-      `The beat writer skips the small talk. "We hear {name} was available. Is he in your plans, or is he a rental ` +
-      `for somebody else?" The recorder is already running.`,
+      `A beat writer asks you about {name}. "We keep hearing his name. Is he in your plans?"`,
     options: [
       {
         id: 'deny',
         label: `"He's not going anywhere."`,
         effects: { morale: 8, promise: 'iceTime', promiseKeep: 'stays', roomRespect: -5, leakChance: 0.45, act: 'untouchable' },
-        outcome: `He'll read that tonight and believe it. So will the GMs you were talking to, and one of them knows you offered him last week.`,
+        outcome: `He's off the market, and he was glad to read it. If you trade him now, he'll remember what you said.`,
       },
       {
         id: 'honest',
         label: `"I listen on everybody. That's the job."`,
         effects: { morale: -9, roomRespect: 8, residue: 'wasShopped' },
-        outcome: `The room respects a GM who doesn't lie to it. {last} still had to explain the headline to his family.`,
+        outcome: `It was an honest answer. He didn't like reading it.`,
       },
       {
         id: 'nocomment',
         label: `"I don't discuss internal conversations."`,
         effects: { morale: -4, roomMorale: -3, leakChance: 0.55 },
-        outcome: `By morning somebody with a source in another front office had filled in the blank for you.`,
+        outcome: `He noticed you didn't say he was staying.`,
       },
     ],
   },
@@ -557,26 +550,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 3,
     headline: `{last} wants to play through the injury`,
     scene:
-      `The physio's report says {name} sits until it heals. {last} says he's playing. "That report is a guess. ` +
-      `I've played through worse and you know it."`,
+      `The physio wants {name} out until it heals. {last} wants to play. "I know my body. Let me play."`,
     options: [
       {
         id: 'let-him',
-        label: `Let him play. You need the points.`,
+        label: `Let him play`,
         effects: { morale: 8, roomRespect: 5, roomMorale: -2, act: 'playThrough' },
-        outcome: `He dressed. The medical staff put their objection in writing and filed it.`,
+        outcome: `He's cleared to dress. The medical staff don't agree with it.`,
       },
       {
         id: 'sit-him',
-        label: `Sit him. The season is longer than one game.`,
+        label: `Sit him until it's healed`,
         effects: { morale: -10, roomMorale: 4, promise: 'iceTime', promiseKeep: 'dressed' },
-        outcome: `He was furious, and he's protected. When he's healthy he expects his minutes back, and he'll be counting.`,
+        outcome: `He was angry. He expects to be back in the lineup when he's healthy.`,
       },
       {
         id: 'defer',
         label: `Leave it to the medical staff`,
         effects: { morale: -3, roomRespect: -6 },
-        outcome: `You didn't decide, so the trainers did. The players noticed you kept your name off it.`,
+        outcome: `The medical staff kept him out. The players noticed you didn't make the call yourself.`,
       },
     ],
   },
@@ -585,31 +577,29 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     conditions: { minLosingStreak: 6, minMediaHeat: 60 },
     weight: 4,
     speaker: 'owner',
-    headline: `The owner calls at 7 a.m.`,
+    headline: `The owner calls about the losing streak`,
     scene:
-      `The owner called at seven in the morning. Six straight losses, and he brought up {name} twice ` +
-      `without being asked. "I'm not telling you how to do your job. But I want to hear that somebody is ` +
-      `accountable, and I want to hear it today."`,
+      `The owner called at seven in the morning about the losing streak. He asked about {name} twice. "I'm not telling you how to do your job. But I want to know who's accountable for this."`,
     options: [
       {
         id: 'coach',
-        label: `Put the coach on notice publicly`,
+        label: `Blame the coaching in public`,
         effects: { roomMorale: -8, roomRespect: -6, leakChance: 0.6, residue: 'wasDismissed' },
-        outcome: `The owner is satisfied. Your coach read it at the same time the players did.`,
+        outcome: `The owner was satisfied. The players didn't like seeing the coach take the blame.`,
       },
       {
         id: 'own-it',
-        label: `"It's on me. I built this roster."`,
+        label: `"It's on me."`,
         // Costs standing with the owner rather than the room, so it reads as a
         // real trade rather than the obviously-correct answer.
         effects: { roomMorale: 6, roomRespect: 10, leakChance: 0.35 },
-        outcome: `The quote ran by lunchtime and the room got some air. The owner took note of whose name was on it.`,
+        outcome: `The players liked hearing it. The owner noticed that you blamed yourself.`,
       },
       {
         id: 'shake',
-        label: `Promise changes to the lineup`,
+        label: `Tell the players nobody's spot is safe`,
         effects: { roomMorale: -4, roomRespect: -2 },
-        outcome: `You bought a week. Every player in the room spent the afternoon wondering if he's one of the changes.`,
+        outcome: `The owner liked it. The players didn't.`,
       },
     ],
   },
@@ -619,26 +609,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 4,
     headline: `{last} asks if he'll finish the year here`,
     scene:
-      `The deadline is days away. {name} is on an expiring deal, and he's asked you ` +
-      `straight out: "Am I finishing the year here?"`,
+      `The trade deadline is close, and {name}'s contract is up after the season. He asked you straight out: "Am I finishing the year here?"`,
     options: [
       {
         id: 'commit',
         label: `"You finish it here. My word."`,
         effects: { morale: 14, promise: 'newDeal', roomRespect: 4, act: 'untouchable' },
-        outcome: `He believed you. He's off the market now, and so is the best trade chip you had this week.`,
+        outcome: `He believed you. He's off the market now.`,
       },
       {
         id: 'honest',
         label: `"I can't promise that. You've earned honesty."`,
         effects: { morale: -7, roomRespect: 9, residue: 'wasShopped' },
-        outcome: `He thanked you. He played the next two nights like a man auditioning for every other team in the league.`,
+        outcome: `He thanked you for telling him. He knows he could be traded.`,
       },
       {
         id: 'dodge',
         label: `"Let's talk after the deadline."`,
         effects: { morale: -11, roomMorale: -4, leakChance: 0.4 },
-        outcome: `He heard "you're available." So did everyone he told.`,
+        outcome: `He took that to mean he could be traded.`,
       },
     ],
   },
@@ -648,26 +637,25 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     weight: 2,
     headline: `{name} asks for his release`,
     scene:
-      `{name} is {age}, has {gp} games on his record, and is riding the bus in the minors. He isn't asking for a call-up. "Just release me. ` +
-      `Let me go be useful somewhere. I'm not doing this for another year."`,
+      `{name} is {age}, came into the season with {gp} games, and he's in the minors. He isn't asking for a call-up. "Just release me. Let me go play somewhere I can help."`,
     options: [
       {
         id: 'recall',
         label: `Bring him up`,
         effects: { morale: 12, promise: 'iceTime', promiseKeep: 'dressed', roomMorale: -4, act: 'callUp' },
-        outcome: `A younger player just lost his spot to a man you'd written off. Now he has to play like it was the right call.`,
+        outcome: `He's up with the big club, and he expects to dress.`,
       },
       {
         id: 'release',
-        label: `Let him go, with thanks`,
+        label: `Release him`,
         effects: { morale: 5, roomRespect: 7, residue: 'wasDismissed', act: 'release' },
-        outcome: `You lost the depth. Every veteran in your system heard that this club lets a man leave on his own terms.`,
+        outcome: `He's a free agent. The other veterans liked how you handled it.`,
       },
       {
         id: 'keep',
-        label: `"I need the insurance. You stay."`,
+        label: `"I need the depth. You stay."`,
         effects: { morale: -14, roomRespect: -7, leakChance: 0.4 },
-        outcome: `He stays, and so does his contract. He'll spend the year in the minors telling anyone who asks how he got there.`,
+        outcome: `He stays in the minors, and he's not happy about it.`,
       },
     ],
   },
@@ -708,28 +696,27 @@ DECISION_EVENTS.push(
     id: 'ev.deadline.rental-vs-room',
     conditions: { deadlineWeek: true, minImportance: 72, contractYearsRemaining: 1 },
     weight: 4,
-    headline: `Two clubs call about {last}`,
+    headline: `Trade {last} or keep him?`,
     scene:
-      `Two clubs have called about {name} in two days, and the second offer was serious. He's {age}, on an expiring ` +
-      `deal, and one of the three best players in your room. The deadline is days away.`,
+      `The trade deadline is close. {name} is {age}, on an expiring deal, and one of your better players. If you don't sign him, you could lose him for nothing.`,
     options: [
       {
         id: 'sell',
-        label: `Take the picks. He was never signing anyway.`,
+        label: `Call around and take the best offer`,
         effects: { roomMorale: -10, roomRespect: -4, residue: 'wasShopped', leakChance: 0.6, act: 'sell' },
-        outcome: `You got the picks. The room watched a good teammate get traded for futures in February, and every player in it did the math on himself.`,
+        outcome: `You were ready to trade a good player from this team, and his teammates know it.`,
       },
       {
         id: 'keep-run',
-        label: `Keep him. We're going for it.`,
+        label: `Keep him`,
         effects: { morale: 10, roomMorale: 8, roomRespect: 6, promise: 'newDeal', act: 'untouchable' },
-        outcome: `You told the room this year counts. If it ends in the first round, that's what they'll remember you said.`,
+        outcome: `He's off the market, and his teammates are happy he's staying.`,
       },
       {
         id: 'extend-now',
-        label: `Try to extend him before the deadline`,
+        label: `Try to sign him before the deadline`,
         effects: { morale: 6, promise: 'newDeal', leakChance: 0.3 },
-        outcome: `You want the player and the asset. His agent now knows how badly you want the deal, and his number just went up.`,
+        outcome: `He's glad you want him. You can open talks from his profile.`,
       },
     ],
   },
@@ -738,29 +725,27 @@ DECISION_EVENTS.push(
     conditions: { minLosingStreak: 5, minMediaHeat: 60 },
     weight: 3,
     speaker: 'owner',
-    headline: `The owner wants something to announce`,
+    headline: `The owner asks about trading {last}`,
     scene:
-      `The owner's office called before the ticket report reached you. Attendance is down, season-ticket renewals ` +
-      `open in three weeks, and he wants "something to announce." Not a plan. An announcement. He brought up ` +
-      `{name} without being asked. Twenty minutes later {last} is at your door. Somebody in the building talks.`,
+      `The owner called about the losing streak. He wants something he can tell the fans, and he asked if you would trade {name}.`,
     options: [
       {
         id: 'make-a-move',
-        label: `Give him a move. Trade someone the fans know.`,
+        label: `Call around and take the best offer`,
         effects: { roomMorale: -8, roomRespect: -6, residue: 'wasShopped', leakChance: 0.5, act: 'sell' },
-        outcome: `He got his headline. You traded a player for three weeks of good press, and the room saw how you'll handle the next losing streak.`,
+        outcome: `The owner got what he asked for. The players saw how you handle a losing streak.`,
       },
       {
         id: 'hold-the-line',
-        label: `Tell him the plan doesn't change for a renewal window`,
+        label: `Tell him the plan doesn't change`,
         effects: { roomRespect: 8, roomMorale: 4, leakChance: 0.35 },
-        outcome: `You told the man who signs your cheques no, in writing. Expect a columnist to hear there was friction.`,
+        outcome: `The owner didn't like it. The players did.`,
       },
       {
         id: 'sell-the-kids',
-        label: `Offer him the prospects story instead`,
-        effects: { morale: -4, roomMorale: 2, promise: 'iceTime' },
-        outcome: `You promised the owner young faces in the lineup, which means you've promised those kids ice time too.`,
+        label: `Tell him {last} is going to play more`,
+        effects: { morale: 4, roomMorale: 2, promise: 'iceTime' },
+        outcome: `You told the owner {last} will get more ice. {last} is going to hold you to it.`,
       },
     ],
   },
@@ -768,28 +753,27 @@ DECISION_EVENTS.push(
     id: 'ev.crease.goalie-controversy',
     conditions: { position: 'G', isStarter: true, minImportance: 74, maxSavePct: 89, minSeasonGp: 12, inMinors: false },
     weight: 3,
-    headline: `The crease question reaches your office`,
+    headline: `Is {last} still your starter?`,
     scene:
-      `{name} is under .900 for the season. He hasn't asked for a night off. ` +
-      `Your goalie coach wants to know if you'd rather see more of the backup.`,
+      `{name} is under .900 for the season. Your goalie coach wants to know if you're sticking with him.`,
     options: [
       {
         id: 'ride-him',
-        label: `He's the starter. He plays through it.`,
+        label: `Stick with him`,
         effects: { morale: 4, roomMorale: -4, promise: 'iceTime', promiseKeep: 'dressed', act: 'makeStarter' },
-        outcome: `He's your starter, in public and on the lineup card. If the slide continues, any change now will look like panic.`,
+        outcome: `He's still your starter, and he was glad to hear it.`,
       },
       {
         id: 'split',
-        label: `Split the net until someone takes it`,
+        label: `Tell him the job is open`,
         effects: { morale: -8, roomMorale: 4, roomRespect: 4 },
-        outcome: `You told a starting goalie he's in a competition. His agent will call before the week is out.`,
+        outcome: `He didn't like it. His teammates thought it was fair.`,
       },
       {
         id: 'bench-him',
-        label: `Sit him. Let the backup run with it.`,
+        label: `Start somebody else`,
         effects: { morale: -14, roomMorale: 2, residue: 'wasScratched', leakChance: 0.45, act: 'benchStarter' },
-        outcome: `A benched starter is a story by the next morning skate. You'll know in a month whether you saved his season or ended his time here.`,
+        outcome: `He's lost the starting job, and he's not happy about it.`,
       },
     ],
   },
@@ -797,23 +781,21 @@ DECISION_EVENTS.push(
     id: 'ev.prospect.rush-or-ripen',
     conditions: { maxAge: 20, minPotential: 82, inMinors: true },
     weight: 3,
-    headline: `Your staff are split on {last}`,
+    headline: `{last} wants to know when he's coming up`,
     scene:
-      `{name} is {age} and has nothing left to prove where he is. Your development staff want another half-season of ` +
-      `big minutes in the minors. Your coach wants him tomorrow. His agent has started saying "clear runway." ` +
-      `{last} put it his own way: "I've done what you asked down here. Tell me what's left."`,
+      `{name} is {age}, he's in the minors, and he's one of your best prospects. He asked you straight out: "What do I still have to do to get up there?"`,
     options: [
       {
         id: 'call-up',
-        label: `Bring him up now, top-nine minutes`,
+        label: `Call him up and promise him regular minutes`,
         effects: { morale: 10, roomMorale: -3, promise: 'iceTime', act: 'callUp' },
-        outcome: `He's up, and you've promised him top-nine minutes. If he ends up in the press box, his camp will say you wasted a year of him.`,
+        outcome: `He's up, and you've promised him regular minutes.`,
       },
       {
         id: 'ripen',
-        label: `Leave him down. He plays every situation there.`,
+        label: `Leave him down for now`,
         effects: { morale: -8, roomRespect: 4 },
-        outcome: `Right for his development, and he took it as a door that didn't open. His camp is counting the games.`,
+        outcome: `He was disappointed. He stays in the minors.`,
       },
     ],
   },
@@ -823,26 +805,25 @@ DECISION_EVENTS.push(
     weight: 5,
     headline: `{last} wants to talk about next year`,
     scene:
-      `{name} asked for the meeting himself this time. He's played well since you shopped him, said nothing publicly, ` +
-      `and wants to talk about next year while he still has leverage. "I'd like to stay. I'd like to know you want that too."`,
+      `{name} asked for the meeting. His contract is up after the season. "I'd like to stay. Do you want me here?"`,
     options: [
       {
         id: 'commit',
-        label: `Tell him plainly: you want him here`,
+        label: `Tell him you want him here`,
         effects: { morale: 14, roomRespect: 6, promise: 'newDeal' },
-        outcome: `He'll hold you to the deal that conversation implied. Until it's signed, the room is watching whether your word survives a negotiation.`,
+        outcome: `He's happy. He expects a contract offer from you.`,
       },
       {
         id: 'noncommittal',
         label: `"Let's see where we are in the summer."`,
         effects: { morale: -10, residue: 'wasShopped', leakChance: 0.3 },
-        outcome: `That's the second time he's heard he might be available. He'll take meetings this summer, and not only with you.`,
+        outcome: `He wanted a yes and didn't get one.`,
       },
       {
         id: 'honest-rebuild',
-        label: `Be straight: the club is going younger`,
+        label: `Tell him you don't plan to bring him back`,
         effects: { morale: -6, roomRespect: 10, residue: 'wasShopped' },
-        outcome: `He thanked you and meant it. Then he called his agent to start looking.`,
+        outcome: `He thanked you for telling him yourself. He knows he'll need a new club.`,
       },
     ],
   },
@@ -855,31 +836,30 @@ DECISION_EVENTS.push(
     id: 'ev.room.dismissed-leader-returns',
     conditions: { formerlyDismissed: true, minImportance: 68 },
     weight: 5,
-    headline: `{last} brings you a problem, again`,
+    headline: `{last} comes to you again`,
     scene:
-      `{name} hasn't brought you a room problem since the last time you waved him off. He's bringing you one now, and he ` +
-      `opened with it: "I know how this went before. I'm telling you anyway, because somebody has to."`,
+      `You've turned {name} down before. He came to see you anyway. "I know how it went last time. I still want you to hear this."`,
     options: [
       {
         id: 'listen-properly',
-        label: `Hear him out fully this time`,
+        label: `Hear him out`,
         // U: this used to file an ice-time promise ("Hear him out fully this
         // time" in the ledger, with nothing to keep). Acting on his word is done
         // on the spot; the price is the men who didn't agree with him.
         effects: { morale: 12, roomMorale: -2, roomRespect: 6 },
-        outcome: `You let him finish, then did what he asked. Not everyone in the room agreed with him, and a couple of them noticed whose word moved you.`,
+        outcome: `He said what he came to say, and you listened. He left happier than he came in.`,
       },
       {
         id: 'polite-nothing',
         label: `Thank him, do nothing`,
         effects: { morale: -8, roomMorale: -4, residue: 'wasDismissed' },
-        outcome: `He won't be back a third time, and the room will hear why from him.`,
+        outcome: `He could tell you weren't going to do anything about it.`,
       },
       {
         id: 'own-it',
-        label: `Admit you got it wrong last time`,
+        label: `Tell him you should have listened last time`,
         effects: { morale: 10, roomRespect: 12, roomMorale: 4, leakChance: 0.25 },
-        outcome: `GMs don't apologize often, and he knew it. If it gets out of the room, it'll be told as weakness by people who weren't there.`,
+        outcome: `He wasn't expecting that. He respected it.`,
       },
     ],
   },
@@ -894,21 +874,21 @@ DECISION_EVENTS.push(
     options: [
       {
         id: 'finish-here',
-        label: `"You finish here."`,
+        label: `"I want to sign you again."`,
         effects: { morale: 16, roomMorale: 8, roomRespect: 6, promise: 'newDeal' },
-        outcome: `You promised a {age}-year-old his last contract. If he slows down faster than you expect, you'll be choosing between your word and your cap sheet in public.`,
+        outcome: `He's happy. He expects a contract offer from you.`,
       },
       {
         id: 'earn-it',
-        label: `"Play like you have been and we'll talk in March."`,
+        label: `"Keep playing well and we'll talk."`,
         effects: { morale: -4, roomRespect: 4 },
-        outcome: `He heard the "if." He'll play the rest of the season like every game is a tryout.`,
+        outcome: `He wanted more than that. He'll wait.`,
       },
       {
         id: 'make-plans',
         label: `"Make other plans."`,
         effects: { morale: -16, roomMorale: -8, residue: 'wasShopped', leakChance: 0.4 },
-        outcome: `He thanked you flatly and called his agent that night. The room will hear his version first.`,
+        outcome: `He thanked you and left. He knows you don't plan to sign him.`,
       },
     ],
   },
