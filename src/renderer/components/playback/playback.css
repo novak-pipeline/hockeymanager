@@ -104,7 +104,9 @@
 .hl-caption small { font-size: 12px; }
 
 .pb.zoom .pb-line { background: rgba(251, 191, 36, 0.22); }
-.pb-pick { position: absolute; z-index: 18; transform: translate(-50%, calc(-100% - 10px)); }
+.pb-pick { position: absolute; z-index: 18; transform: translate(-50%, calc(-100% - 10px)); display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 14px; font-size: 13.5px; white-space: nowrap; border-radius: 17px; border: 2px solid rgba(255,255,255,0.85); box-shadow: 0 4px 14px rgba(0,0,0,0.5); cursor: pointer; }
+.pb-pick:hover, .pb-pick:focus-visible { filter: brightness(1.12); border-color: #fff; }
+.pb-back { position: absolute; z-index: 18; left: 50%; bottom: 14px; transform: translateX(-50%); min-height: 34px; padding: 6px 14px; font-size: 13.5px; border-radius: 17px; background: rgba(10,14,20,0.86); color: #fff; border: 2px solid rgba(255,255,255,0.55); cursor: pointer; }
 .pb-volume .pb-pop { right: auto; left: 60px; width: 260px; }
 /* the element a highlight's renderer draws into (clipStage.ts), filling whatever view holds it */
 .clip-stage { position: absolute; inset: 0; overflow: hidden; }

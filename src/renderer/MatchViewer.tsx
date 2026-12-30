@@ -583,6 +583,9 @@ export function MatchViewer(props: {
   const [full, setFull] = useState(false)
   /** The man clicked on the ice (or his name plate), and where. */
   const [picked, setPicked] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [pickHeld, setPickHeld] = useState(false)
+  /** The camera he left to look through a man's eyes: one click takes him back. */
+  const [camBefore, setCamBefore] = useState<CameraPreset>('director')
 
   // ── SFX: tonight's sound plan (planned once) + the soundscape that plays it ───
   const sfxPlan = useMemo(() => planGameSfx(game.stream, { homeIds: new Set(game.homePlayerIds) }), [game])
@@ -1913,10 +1916,11 @@ export function MatchViewer(props: {
     setPicked(id ? { id, x: Math.max(100, Math.min(b.width - 100, x)), y } : null)
   }
   useEffect(() => {
-    if (!picked) return
-    const t = setTimeout(() => setPicked(null), 4000)
+    if (!picked || pickHeld) return
+    const t = setTimeout(() => setPicked(null), 8000)
     return () => clearTimeout(t)
-  }, [picked])
+  }, [picked, pickHeld])
+  useEffect(() => { if (camPreset !== 'helmet') setCamBefore(camPreset) }, [camPreset])
 
   function handleDirectorPace(p: DirectorPace): void {
     setDirectorPace(p)
@@ -2455,9 +2459,13 @@ export function MatchViewer(props: {
 
           {picked && phase === 'playing' && !replayActive && (
             <button className="btn btn-primary btn-sm pb-pick" style={{ left: picked.x, top: Math.max(44, picked.y) }}
-              onClick={() => { handleHelmetPlayer(picked.id); handleCamPreset('helmet'); setPicked(null) }}>
-              Helmet cam: {menName(picked.id)}
+              title="See the game through his eyes" onMouseEnter={() => setPickHeld(true)} onMouseLeave={() => setPickHeld(false)}
+              onClick={() => { handleHelmetPlayer(picked.id); handleCamPreset('helmet'); setPicked(null); setPickHeld(false) }}>
+              <Icon size={16}><Icons.Watch /></Icon> Switch to helmet cam: {menName(picked.id)} ›
             </button>
+          )}
+          {rendererMode === '3d' && camPreset === 'helmet' && phase === 'playing' && !replayActive && (
+            <button className="btn btn-sm pb-back" onClick={() => handleCamPreset(camBefore)}>‹ Back to {CAMERA_LABELS[camBefore]}</button>
           )}
 
           {/* Stoppage chip */}
