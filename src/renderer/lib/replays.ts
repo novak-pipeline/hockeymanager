@@ -94,6 +94,7 @@ export function buildReplay(game: WatchedGame, duration: number, ask: ClipAsk, n
     builds: pick(game.playerBuilds),
     heads: pick(game.playerHeads),
     looks: pick(game.playerLooks),
+    marks: pick(game.playerMarks),
     ...(game.night ? { night: game.night } : {}),
     stream,
     ...(hat ? { parts: hat.parts } : {}),

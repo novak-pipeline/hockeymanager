@@ -870,6 +870,8 @@ export const en = {
   'settings.qualityNote.low': 'No ice reflections, snow or moving jerseys. For older PCs.',
   'settings.blur': 'Motion blur',
   'settings.blurNote': 'A light streak on fast players and sticks in replays, close-ups and the helmet camera.',
+  'settings.blood': 'Blood in fights',
+  'settings.bloodNote': 'A cut can bleed when a punch lands hard. Off: bruises only.',
   'classic.title': 'Old broadcasts',
   'classic.note': 'Watch games the way an old broadcast looked. Changes apply from the next game you watch.',
   'classic.auto': 'Auto',

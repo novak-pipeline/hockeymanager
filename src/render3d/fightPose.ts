@@ -63,7 +63,7 @@ const CLINCH_GAP = 2.0
 /** Hip joints above the ice in the stance, as a share of the straight leg. */
 const STANCE_LEG = 0.93
 /** Holding the sweater the elbow sits at about this (deg): the pair stands that reach apart. */
-const HOLD_ELBOW = 112
+const HOLD_ELBOW = 102
 /** A hold stretched past this (deg) draws the two men together (the arm is a rope, not a rod). */
 const HOLD_TAUT = 150
 /** The lean's shares: pelvis, lower back, chest. */

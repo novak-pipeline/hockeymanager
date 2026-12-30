@@ -33,7 +33,7 @@ import { gesture, officialCalls, signal, signalDuration, type Call } from './off
 import { shootoutTakes, takeAt, type Take as ShootoutTake } from '@render2d/broadcast/shootout'
 import { tryAngle, tryCamera } from './camera/shootout'
 import { tryShape } from './goalie/shootout'
-import { nominalGoal, playAbsT } from '@domain'
+import { addMarks, blowsOn, nominalGoal, playAbsT } from '@domain'
 import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
 import { tapsFor, winner, WINNER, type Tap } from './goalie/after'
 import { blend, type Shape } from './goalie/shapes'
@@ -123,7 +123,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
-import { dropShadow, holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
+import { dropShadow, holdEvery, OneShadow, Parked, quietBones } from './lessWork'
 import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
@@ -155,8 +155,9 @@ import { ContactShadePass } from './contactShade'
 import { LENS, LensBlurPass } from './lensBlur'
 import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
-import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
+import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, beyondThem, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
 import { bareHands as glovesOff, FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
+import { markedAt, putMarks } from './faceMarks'
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
@@ -194,7 +195,7 @@ import { HatRain } from './hatRain'
 import { HATS_VIEW_S, HatNight } from '../render2d/hats'
 import { hatsPose } from './camera/directorCams'
 import { FINAL, finalLens, finalMeet, HORN, hornMan, hornWalk, inHisNet, type Won } from './hornLook'
-import { closeUpPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightAxisStep, fightCutNow, fightHidden, fightNormal, fightSideKept, FIGHT_TURN, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
+import { closeUpPose, FIGHT_PUSH, lensBlocked, MARKED_SHOT, fightPush, markedPose, CUT_END_BEFORE_DROP_S, CUT_WAIT_MS, fightCloseUpPose, fightAxisStep, fightCutNow, fightHidden, fightNormal, fightSideKept, FIGHT_TURN, type CameraCutConsumer, type CameraCutRequest, type FightLens } from './camera/cuts'
 import { largestCover, projectNdc, type BodyPart, type CamPose } from './camera/project'
 import { loadArenaArt, type ArenaArt } from './arenaArt'
 import { crowdUp, PregameStage, type Show } from './pregame/stage'
@@ -258,7 +259,7 @@ import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END }
 import { hash01 } from './animCatalog'
 import { FOUL_STICKS, foulPose } from './foulStick'
 import { bareHands, fingers, handShapes } from './officialHands'
-import { lyingGear, lyingGlove } from './fightGear'
+import { lyingGear, lyingGlove, rawHands } from './fightGear'
 import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingFrom, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
@@ -321,6 +322,8 @@ export interface Render3dOptions {
   motionBlur?: number
   /** 'auto' (default) = full detail, stepping down when frames run slow; the others hold one step (qualityLadder.ts). */
   quality?: QualityMode
+  /** Blood in fights (faceMarks.ts; default); off = bruises only. */
+  fightBlood?: boolean
   /** An even pace on a screen faster than the PC (steadyPace.ts; default), or every picture as soon as it is there. */
   steadyPace?: boolean
   /** Told how far the opening is, 0..1 (opening.ts). */
@@ -333,7 +336,7 @@ export interface Render3dOptions {
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled' | 'classic'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
+export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled' | 'classic'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, fightBlood: true, quality: 'auto', steadyPace: true }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -547,6 +550,9 @@ const LED_TILL_S = 4
 const FIGHT_LENS_LOOKAHEAD_S = 0.7
 /** The fight close-up drifts this far each way round the pair (deg), one way and back in about 2 pi times this (wall s). */
 const FIGHT_ORBIT_DEG = 9
+/** The close picture of a marked man is held this long at the most: on his way off, and in the box (game s). */
+const MARKED_S = 3.6
+const SEATED_S = 2.8
 const FIGHT_ORBIT_S = 4.5
 /** The drawn puck's track key once a goal is in (a dead puck finishes its path into the net; puckTrackStep's free-puck speed cap is for live play). */
 const GOAL_PUCK_KEY = '#goal'
@@ -1917,41 +1923,27 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh; lies: number }> = []
   private fightClock = 0
   private readonly gloveOut = new THREE.Vector3()
-  private readonly fightSpots = new Map<StagedFight, THREE.Group>()
-  private readonly faceMarks = new Map<AthleteRig, { bruise: THREE.Mesh; cut: THREE.Mesh }>()
+  /** Who has marks on him now (faceMarks.ts). */
+  private readonly marked = new Set<AthleteRig>()
+  /** Blood in fights (a display setting): off = bruises only. */
+  fightBlood = true
 
-  // Optional pregame flag, resolved by the career on the day of the match.
-  private updateFace(p: PlayerPose, t: number): void {
-    const id = p.playerId as string | null
-    const label = id ? this.labels[id] as { blackEye?: boolean } | undefined : undefined
-    let bruised = !!label?.blackEye
-    let bleeding = false
-    for (const f of this.fights) {
-      if (t < f.absT + f.separateAt) continue
-      if (id === f.loser) bruised = true
-      if (id === f.cut && t < f.clearAt) bleeding = true
-    }
-    let marks = this.faceMarks.get(p.rig)
-    if (!marks && (bruised || bleeding)) {
-      const mark = (color: number, opacity: number, w: number, h: number, y: number) => {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }))
-        m.scale.set(w, h, 0.034)
-        m.position.set(0.105, y, 0.34)
-        m.rotation.y = 0.36
-        wakeBone(p.rig.bones.head)
-        p.rig.bones.head.add(m)
-        return m
-      }
-      marks = { bruise: mark(0x452432, 0.56, 0.092, 0.046, 0.29), cut: mark(0x901f21, 0.9, 0.018, 0.053, 0.218) }
-      this.faceMarks.set(p.rig, marks)
-    }
-    if (marks) {
-      marks.bruise.visible = bruised
-      marks.cut.visible = bleeding
-    }
+  /** What a fight left on him, tonight's or one still healing (faceMarks.ts). A plain reckoning from the time, so a replay and a jump show what was there then. */
+  private updateFace(rig: AthleteRig, id: string | null, t: number): void {
+    if (rig.goalie || rig.kit === COACH_KIT) return
+    const m = rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, worn = id ? this.labels[id]?.marks : undefined
+    const now = id && (worn?.length || this.fights.some((f) => t > f.absT && (f.home === id || f.away === id))) ? markedAt(id, t, worn, this.fights, this.fightBlood) : null
+    if (!now && !this.marked.has(rig)) return
+    putMarks(gear, now)
+    rig.setStained(now?.drops ?? 0, now?.dry ?? 0, id ? ownNumber(id, 73) : 0)
+    rawHands(rig, now?.knuckles.L ?? 0, now?.knuckles.R ?? 0, now?.knuckles.blood ?? 0)
+    if (now) this.marked.add(rig); else this.marked.delete(rig)
   }
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
   private fightCutFor = -1
+  /** ...and for whose marks the close picture after it. */
+  private markedCutFor = -1
+  private seatedCutFor = -1
   /**
    * A scoring shot plays a little slower: the wind-up, the puck's flight and the puck crossing the
    * line took about a second at full speed and the owner could not take it in (2026-12-05). Time
@@ -2574,6 +2566,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     await step('building', 0.7)
     inst.applyArtStyle()
     inst.motionBlur = o.motionBlur
+    inst.fightBlood = o.fightBlood
     inst.buildPost(w, h)
     if (BENCH_RIDE.on) inst.addRideLens()
     await step('building', 0.8)
@@ -4524,11 +4517,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       } else {
         let sp: { x: number; z: number } = spots[role]
         if (fp) {
-          // a referee at a fight: 16 ft off the pair, toward his own boards
+          // a referee at a fight: some way off the pair, one to each side, beyond them as the lens sees it
           const mx = (fp.h.worldX.pos + fp.a.worldX.pos) / 2
           const mz = (fp.h.worldZ.pos + fp.a.worldZ.pos) / 2
-          const sd = role === 'R1' ? -1 : 1
-          sp = { x: mx + (role === 'R1' ? -11 : 11), z: mz + sd * 12 }
+          sp = beyondThem(mx, mz, this.toFightLens(fp), role === 'R1' ? -13 : 13, 12)
         }
         // after a goal the scorer comes home along his bench and the lens stands there for him: nobody waits on that side
         if (lane) sp = afterGoal(role, lane, sp)
@@ -4694,32 +4686,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ;(g.mesh.material as THREE.Material).dispose()
     }
     this.fightGear = []
-    for (const spots of this.fightSpots.values()) {
-      spots.removeFromParent()
-      for (const m of spots.children) if (m instanceof THREE.Mesh) {
-        m.geometry.dispose()
-        m.material.dispose()
-      }
-    }
-    this.fightSpots.clear()
     // the gear the two men drop: their own gloves (a block in the team colour on the other bodies), the stick dark
     const own = this.owner?.fresh
     const gloveGeo = new THREE.BoxGeometry(0.42, 0.28, 0.62)
     const stickGeo = propStickGeometry(true)
     for (const f of fights) {
-      if (f.cut) {
-        const spots = new THREE.Group()
-        for (const [x, z, r] of [[0, 0, 0.105], [0.23, 0.07, 0.05], [-0.14, 0.19, 0.035]] as const) {
-          const m = new THREE.Mesh(new THREE.CircleGeometry(r, 12), new THREE.MeshBasicMaterial({ color: 0x88232a }))
-          m.rotation.x = -Math.PI / 2
-          m.position.set(x, 0.015, z)
-          spots.add(m)
-        }
-        spots.position.set(f.x, 0, f.z)
-        spots.visible = false
-        this.scene.add(spots)
-        this.fightSpots.set(f, spots)
-      }
       for (const prop of fightProps(f)) {
         const kit = prop.side === 'home' ? this.homeKit : this.awayKit
         const worn = prop.hand && own?.whole && NEW_SKATER.teams.includes(prop.side) ? lyingGlove(own.template, prop.hand) : null
@@ -4756,6 +4727,49 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (!f || t > f.absT + f.boxAt + ESCORT_WALK_S + 3) return null
     const men = this.allPoses().filter((q) => q.rig.visible && q.mode !== 'idle' && ((q.playerId as string | null) === f.home || (q.playerId as string | null) === f.away))
     return men.length ? { x: men.reduce((n, q) => n + q.worldX.pos, 0) / men.length, z: men.reduce((n, q) => n + q.worldZ.pos, 0) / men.length } : null
+  }
+
+  /** The way from the two men to the close picture's lens, or to where it will stand (unit): the officials keep to the other side of them. */
+  private fightTo: { absT: number; x: number; z: number } | null = null
+  private toFightLens(fp: { f: StagedFight; h: PlayerPose; a: PlayerPose }): { x: number; z: number } {
+    const was = this.fightTo?.absT === fp.f.absT ? this.fightTo : null
+    // (once it has stood, the line it stood on; before that, square to them on the side the marks will be seen from)
+    if (was && (this.fightCam?.absT === fp.f.absT || this.clockPos >= fp.f.absT + fp.f.separateAt)) return was
+    const dx = fp.a.worldX.pos - fp.h.worldX.pos, dz = fp.a.worldZ.pos - fp.h.worldZ.pos, d = Math.hypot(dx, dz) || 1
+    const side = this.fightSide(fp.f, dx / d, dz / d) ?? 1, mx = fp.h.worldX.pos + dx / 2, mz = fp.h.worldZ.pos + dz / 2
+    const { pose } = fightCloseUpPose(mx - (dx / d) * 2, mz - (dz / d) * 2, mx + (dx / d) * 2, mz + (dz / d) * 2, side)
+    const l = Math.hypot(pose.px - mx, pose.pz - mz) || 1
+    this.fightTo = { absT: fp.f.absT, x: (pose.px - mx) / l, z: (pose.pz - mz) / l }
+    return this.fightTo
+  }
+
+  /** The side of the pair (camera/cuts.ts) from which the worst of what this fight leaves on a face is seen; undefined = either. (ux, uz) = from the home man to the other. */
+  private fightSide(f: StagedFight, ux: number, uz: number): 1 | -1 | undefined {
+    const n = fightNormal(ux, uz)
+    let sum = 0
+    for (const who of ['home', 'away'] as const) {
+      const k = who === 'home' ? 1 : -1
+      // (his left, facing the other man, against the lens on side +1)
+      const left = uz * k * n.x - ux * k * n.z > 0 ? 1 : -1
+      for (const b of blowsOn(f.beats, who)) sum += left * (b.side === 'L' ? 1 : -1) * (b.force * b.force + (b.cut ? 1 : 0))
+    }
+    return Math.abs(sum) < 0.15 ? undefined : sum > 0 ? 1 : -1
+  }
+
+  /** The way his face looks over the ice (rad, as his root turns). */
+  private faceYaw(p: PlayerPose): number {
+    const e = p.rig.bones.head.matrixWorld.elements
+    return Math.atan2(e[8]!, e[10]!)
+  }
+
+  /** The man this fight marked worst, if there is something to see, and the side of his face it is on. */
+  private worstMarked(f: StagedFight): { id: string; to: 1 | -1 } | null {
+    let best: { id: string; to: 1 | -1 } | null = null, most = 0.55
+    for (const who of ['home', 'away'] as const) for (const m of addMarks(blowsOn(f.beats, who))) {
+      const w = m.force + (m.cut && this.fightBlood ? 1 : 0)
+      if (w > most) { most = w; best = { id: who === 'home' ? f.home : f.away, to: m.side === 'L' ? 1 : -1 } }
+    }
+    return best
   }
 
   /** Is a fight on? Then the linesmen are placed by updateFight (and the faceoff schedule waits). */
@@ -4803,7 +4817,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * them off, and the gear is on the ice until the faceoff.
    */
   private updateFight(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
-    for (const [f, spots] of this.fightSpots) spots.visible = absT >= f.absT + f.separateAt && absT < f.clearAt
     this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
     const fp = this.fightPair(absT)
     // the gloves and the stick leave his hands as they are drawn (after a jump past that moment they lie where the sim dropped them)
@@ -4824,7 +4837,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const fighting = new Set(this.fightMen(absT, STICK_OFF_S))
     for (const p of [...this.homePoses, ...this.awayPoses]) {
       const s = fighting.has(p) || this.hurtStickless(p) ? 1e-4 : 1
-      this.updateFace(p, absT)
       if (p.rig.bones.stick.scale.x !== s) {
         p.rig.bones.stick.scale.setScalar(s)
         p.rig.bones.stick_blade.scale.setScalar(s)
@@ -4837,18 +4849,45 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (fightCutNow(tau, gap, fp.f.beats.find((b) => b.kind === 'square')?.at ?? 1, fp.f.separateAt, () => {
         const spot = (q: PlayerPose): { x: number; z: number } => ({ x: q.worldX.pos, z: q.worldZ.pos })
         const near = this.roundTheFight(fp.h, fp.a)
+        this.toFightLens(fp)
         return fightHidden(spot(fp.h), spot(fp.a), near.map(spot), near.flatMap((q) => this.lensBodies(q)))
       })) {
         this.fightCutFor = fp.f.absT
-        const holdMs = ((fp.f.separateAt + 1.5 - tau) * 1000) / Math.max(0.25, this.speed)
+        // (with a marked man to show, it stays till the linesmen's arms are down and he can be seen)
+        const holdMs = (((this.worstMarked(fp.f) ? fp.f.boxAt + 0.6 : fp.f.separateAt + 1.5) - tau) * 1000) / Math.max(0.25, this.speed)
         this.requestCut({ kind: 'fight', players: [fp.f.home, fp.f.away], holdMs, waitMs: 0 })
+      }
+    }
+    // ...then the man it marked, close, on his way off
+    if (fp && dt > 0 && this.camPreset === 'broadcast' && this.markedCutFor !== fp.f.absT && (!this.shot || this.shot.cut?.kind === 'fight') && absT - fp.f.absT > fp.f.boxAt && absT + 1 < fp.f.clearAt - LED_TILL_S) {
+      const him = this.worstMarked(fp.f), p = him && (him.id === fp.f.home ? fp.h : fp.a)
+      if (!him || absT - fp.f.absT > fp.f.boxAt + 1.5) this.markedCutFor = fp.f.absT
+      // (on his feet, not on the move yet, with nobody in front of him)
+      else if (p && Math.hypot(p.vx, p.vz) < 5 && p.rig.bones.head.getWorldPosition(this.projTmp).y > 4.5 && this.cutTarget({ kind: 'marked', players: [him.id], holdMs: 1 })) {
+        this.markedCutFor = fp.f.absT
+        this.requestCut({ kind: 'marked', players: [him.id], holdMs: (MARKED_S * 1000) / Math.max(0.25, this.speed), waitMs: 0 })
+      }
+      if (this.shot?.cut?.kind !== 'marked') this.markedCam = null
+    }
+    // (he has turned his back, or is off through his door: enough of him)
+    const on = this.shot?.cut?.kind === 'marked' && this.markedCam ? this.shot : null, seen = on && this.posesOf(on.cut!.players ?? [])[0]
+    if (on && (!seen || Math.cos(this.faceYaw(seen) - Math.atan2(this.camera.position.x - seen.worldX.pos, this.camera.position.z - seen.worldZ.pos)) < 0.25 || Math.hypot(seen.worldX.pos - this.lookX.pos, seen.worldZ.pos - this.lookZ.pos) > 0.7)) on.until = Math.min(on.until, performance.now())
+    // ...and once more in the box
+    const sat = dt > 0 && this.camPreset === 'broadcast' && !this.shot ? this.fights.find((q) => absT > q.absT + q.boxAt && absT < q.clearAt - SEATED_S - 1) : undefined
+    if (sat && this.seatedCutFor !== sat.absT) {
+      const him = this.worstMarked(sat), f = him && this.benchFigOf(him.id)
+      if (!him) this.seatedCutFor = sat.absT
+      // (once nobody stands at the glass in front of him)
+      else if (f?.spot && f.spot.z < 0 && !this.posesOf([him.id]).length && !lensBlocked(f.pos.x + 4 * him.to, -32, [f.pos], [...this.allPoses(), ...this.officials()].filter((q) => q.rig.visible && q.mode !== 'idle').map((q) => ({ x: q.worldX.pos, z: q.worldZ.pos })), 1.3)) {
+        this.seatedCutFor = sat.absT
+        this.requestCut({ kind: 'marked', players: [him.id], holdMs: (SEATED_S * 1000) / Math.max(0.25, this.speed), waitMs: 0 })
       }
     }
     const l1 = this.linesman
     const l2 = this.linesman2
     // (no fight: the crew is placed by updateOfficials)
     if (!fp || !l1) return
-    const spots = linesmenSpots(fp.f, absT - fp.f.absT, { x: fp.h.worldX.pos, z: fp.h.worldZ.pos }, { x: fp.a.worldX.pos, z: fp.a.worldZ.pos })
+    const spots = linesmenSpots(fp.f, absT - fp.f.absT, { x: fp.h.worldX.pos, z: fp.h.worldZ.pos }, { x: fp.a.worldX.pos, z: fp.a.worldZ.pos }, this.toFightLens(fp))
     if (!spots) return
     const lines = l2 ? [l1, l2] : [l1]
     // FIGHT-POSE hook: nobody stands on a man who is down: the linesmen keep off his body
@@ -4990,7 +5029,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
 
     this.choreo?.reset()
     this.fightStager?.reset()
-    this.fightCutFor = -1
+    this.fightCutFor = this.markedCutFor = this.seatedCutFor = -1
     this.hitPhys?.reset()
     this.getups = new WeakMap()
     this.choreoClock = 0
@@ -5085,7 +5124,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.choreo?.reset()
     this.fightStager?.reset()
-    this.fightCutFor = -1
+    this.fightCutFor = this.markedCutFor = this.seatedCutFor = -1
     this.hitPhys?.reset()
     this.getups = new WeakMap()
     this.choreoClock = this.clockPos
@@ -6392,7 +6431,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    */
   requestCut(req: CameraCutRequest): boolean {
     if (this.injuryNow()) return false
-    if (req.kind !== 'faceoff' && !req.at && !(req.players ?? []).some((id) => this.posesOf([id]).length > 0 || (req.kind === 'penalty' && this.benchFigOf(id) !== null))) return false
+    if (req.kind !== 'faceoff' && !req.at && !(req.players ?? []).some((id) => this.posesOf([id]).length > 0 || ((req.kind === 'penalty' || req.kind === 'marked') && this.benchFigOf(id) !== null))) return false
     if (this.stoppageFor(CUT_END_BEFORE_DROP_S + 0.3)) {
       this.takeCut(req)
       return true
@@ -6404,10 +6443,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   }
 
   /** The fight close-up's eased line between the two men and the side it shoots from (cutTarget). */
-  private fightCam: { ux: number; uz: number; side: 1 | -1 | undefined; n?: { x: number; z: number }; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
+  private fightCam: { absT: number; ux: number; uz: number; side: 1 | -1 | undefined; n?: { x: number; z: number }; wall: number; lens?: FightLens; want?: FightLens; lensWall?: number; t0?: number } | null = null
+
+  /** The close picture of a marked man: where it stands (cutTarget). */
+  private markedCam: { px: number; pz: number } | null = null
 
   private takeCut(req: CameraCutRequest): void {
     this.fightCam = null
+    this.markedCam = null
     this.sentOffAt = null
     const cue: ShotCue = { channel: 'shot', id: `cut:${req.kind}`, clock: 'game', at: this.clockPos, holdMs: req.holdMs, shot: 'broadcast' }
     this.shot = { cue, until: performance.now() + req.holdMs, cut: req }
@@ -6444,7 +6487,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // the line between them, eased (a punch or the knockdown must not swing the lens)
         const now = this.wallTime
         const fc = this.fightCam
-        if (!fc) this.fightCam = { ux, uz, side: undefined, wall: now }
+        const f = this.fights.find((q) => q.home === (req.players ?? [])[0] && this.clockPos >= q.absT - 0.05 && this.clockPos < q.clearAt)
+        if (!fc) this.fightCam = { absT: f?.absT ?? -1, ux, uz, side: f && this.fightSide(f, ux, uz), wall: now }
         else {
           const dt = Math.max(0, now - fc.wall)
           const to = fightAxisStep({ x: fc.ux, z: fc.uz }, { x: ux, z: uz }, 1 - Math.exp(-dt / FIGHT_AXIS_TAU_S), FIGHT_TURN.axis * dt)
@@ -6477,8 +6521,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (never a locked-off shot: the lens drifts slowly round the pair, inside the arc it was cleared for)
         const orbit = FIGHT_ORBIT_DEG * Math.sin((now - (c.t0 ??= now)) / FIGHT_ORBIT_S)
         const r = fightCloseUpPose(mx - c.ux * 2, mz - c.uz * 2, mx + c.ux * 2, mz + c.uz * 2, c.side, { at: { ...c.lens, arc: c.lens.arc + orbit } })
-        return r.pose
+        const l = Math.hypot(r.pose.px - mx, r.pose.pz - mz) || 1
+        if (f) this.fightTo = { absT: f.absT, x: (r.pose.px - mx) / l, z: (r.pose.pz - mz) / l }
+        const at_ = (k: string): number | undefined => f?.beats.find((b) => b.kind === k)?.at
+        const push = f ? fightPush(this.clockPos - f.absT, at_('grab') ?? 2, Math.min(at_('down') ?? Infinity, at_('linesmen') ?? f.separateAt)) : 0
+        return { ...r.pose, fov: r.pose.fov * (1 - (1 - FIGHT_PUSH.fov) * push), ly: r.pose.ly + (FIGHT_PUSH.ly - r.pose.ly) * push }
       }
+    }
+    if (req.kind === 'marked') {
+      const p = this.posesOf(req.players ?? [])[0], f = this.fights.find((q) => this.clockPos >= q.absT && this.clockPos < q.clearAt)
+      if (!p) {
+        // (in the box: the same look at him there)
+        const s = this.benchFigOf((req.players ?? [])[0] ?? ''), side = f ? (this.worstMarked(f)?.to ?? 1) : 1
+        return s?.spot && s.spot.z < 0 ? { px: s.pos.x + 4 * side, py: 5.8, pz: -32, lx: s.pos.x, ly: 4.5, lz: s.pos.z, fov: 10.5 } : null
+      }
+      const was = this.markedCam
+      // (the lens stands still and turns after him: carried round with his face, it lost him as he left)
+      if (was) return { px: was.px, py: MARKED_SHOT.y, pz: was.pz, lx: p.worldX.pos, ly: p.rig.bones.head.getWorldPosition(this.projTmp).y - 0.25, lz: p.worldZ.pos, fov: MARKED_SHOT.fov }
+      const H = p.rig.bones.head.getWorldPosition(this.projTmp), y = H.y, to = (f && this.worstMarked(f)?.to) ?? 1
+      // (the way his face looks, not his skates: he is still turning as he gets up)
+      const face = this.faceYaw(p)
+      const bodies = [...this.allPoses(), ...this.officials()].filter((q) => q !== p && q.rig.visible && q.mode !== 'idle').flatMap((q) => this.lensBodies(q))
+      const r = markedPose(p.worldX.pos, y, p.worldZ.pos, face, to, bodies)
+      if (!r) return null
+      this.markedCam = { px: r.pose.px, pz: r.pose.pz }
+      return r.pose
     }
     if (!at) {
       const ps = this.posesOf(req.players ?? [])
@@ -7765,6 +7832,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     else this.updateOfficials(absT, dt, simDt, puckWx, puckWz)
     this.updateHats(absT)
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
+    for (const p of this.allPoses()) this.updateFace(p.rig, p.playerId as string | null, absT)
+    for (const f of this.benchFigs()) this.updateFace(f.rig, f.id, absT)
     this.updateBench(absT, snap, dt)
     this.standClear(dt)
     this.gloveTaps(absT, dt)
@@ -12057,7 +12126,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // 15 ft and framed whoever was behind him)
     // (so it is with a man sent off: it trailed him till he was out of the picture; and where its stand jumps, to the ice side of him at the
     // boxes and to his seat, it is a cut there: it flew across empty ice)
-    const sentOff = this.shot?.cut?.kind === 'penalty'
+    const sentOff = this.shot?.cut?.kind === 'penalty' || this.shot?.cut?.kind === 'marked'
     const hl = sentOff || (this.goalSeq && this.camPreset === 'broadcast' && !this.shot && this.goalSeqTarget()) ? 0.06 : tune.springHL
     if (sentOff && this.sentOffAt && Math.hypot(safeTarget.px - this.sentOffAt.px, safeTarget.pz - this.sentOffAt.pz) > 8) this.snapCameraSprings()
     this.sentOffAt = sentOff ? { px: safeTarget.px, pz: safeTarget.pz } : null

@@ -105,7 +105,10 @@ describe('match sfx plan', () => {
     if (soft.length && big.length) expect(mean(big)).toBeGreaterThan(mean(soft) * 1.3)
     // a small one is one bump: no glass, no crowd
     for (const h of hits) if (h.type === 'hit' && (h.force ?? 0.5) < 0.5) {
-      expect(plan.cues.some((c) => c.src === 'hit' && (c.key === 'glass_body' || c.bus === 'crowd') && Math.abs(c.at - (h.playT ?? h.t)) < 0.15)).toBe(false)
+      // (planned on its own: in the whole game a big hit may fall within a tenth of a second of it)
+      const own = planGameSfx([h], { homeIds: new Set([h.by as string]) }).cues
+      expect(own.length).toBeGreaterThan(0)
+      expect(own.some((c) => c.key === 'glass_body' || c.bus === 'crowd')).toBe(false)
     }
     expect(hardness('check', 1).lowpassHz).toBeGreaterThan(hardness('check', 0.2).lowpassHz * 2)
     expect(hardness('check', 1).rate).toBeLessThan(hardness('check', 0).rate)

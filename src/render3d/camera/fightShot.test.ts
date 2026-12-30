@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIGHT_CLEAR, FIGHT_FITS_FT, fightAxisStep, fightCloseUpPose, fightCutNow, fightNormal, fightSideKept, FIGHT_TURN, fightHidden, lensClearance } from './cuts'
+import { fightPush, lensBlocked, markedPose, FIGHT_CLEAR, FIGHT_FITS_FT, fightAxisStep, fightCloseUpPose, fightCutNow, fightNormal, fightSideKept, FIGHT_TURN, fightHidden, lensClearance } from './cuts'
 
 /** The angle (deg) between the lens's line of sight and the line between the two men. */
 function sightAngle(ax: number, az: number, bx: number, bz: number, p: { px: number; pz: number; lx: number; lz: number }): number {
@@ -68,7 +68,9 @@ describe('fight close-up (owner reel 2026-11: the lens behind Domi hid Zadorov)'
     const a = { x: -4, z: 0 }
     const b = { x: 4, z: 0 }
     expect(fightHidden(a, b, [])).toBe(false)
-    expect(fightHidden(a, b, [{ x: 4, z: -6 }])).toBe(true)
+    // (one man in front: the lens itself goes to a stand past him since 2026-12-30; a row of men leaves it none)
+    expect(fightHidden(a, b, [{ x: 4, z: -6 }])).toBe(false)
+    expect(fightHidden(a, b, Array.from({ length: 24 }, (_, i) => ({ x: 4 + 8 * Math.cos(i * Math.PI / 12), z: 8 * Math.sin(i * Math.PI / 12) })))).toBe(true)
     expect(fightHidden(a, b, [{ x: 4, z: 6 }])).toBe(false) // behind him
     expect(fightHidden(a, b, [{ x: 12, z: -6 }])).toBe(false) // beside them
   })
@@ -113,5 +115,26 @@ describe('fight close-up (owner reel 2026-11: the lens behind Domi hid Zadorov)'
     const r = fightCloseUpPose(-10, 0, -6, 0, 1, { at: { arc: 6, back: 2, lift: 1 } })
     expect(r.lens).toEqual({ arc: 6, back: 2, lift: 1 })
     expect(r.pose.py).toBeCloseTo(7.2, 5)
+  })
+})
+
+describe('what a fight leaves on a face can be read', () => {
+  it('the lens goes to a stand from which nobody hides either man', () => {
+    const man = { x: -9, z: -10 }, a = { x: -10, z: 0 }, b = { x: -6, z: 0 }
+    const r = fightCloseUpPose(a.x, a.z, b.x, b.z, undefined, { bodies: [man] })
+    expect(lensBlocked(r.pose.px, r.pose.pz, [a, b], [man])).toBe(false)
+  })
+  it('it moves in once they have hold of each other and out again at the end', () => {
+    expect(fightPush(2, 3, 12)).toBe(0)
+    expect(fightPush(8, 3, 12)).toBe(1)
+    expect(fightPush(13, 3, 12)).toBe(0)
+  })
+  it('the marked man is seen from the front, on the side he was hit, past the linesman', () => {
+    // he looks along +z; his left is +x
+    const r = markedPose(0, 5.6, 0, 0, 1, [])!
+    expect(r.pose.pz).toBeGreaterThan(4)
+    expect(r.pose.px).toBeGreaterThan(2)
+    const officer = { x: r.pose.px / 2, z: r.pose.pz / 2 }, q = markedPose(0, 5.6, 0, 0, 1, [officer])!
+    expect(lensBlocked(q.pose.px, q.pose.pz, [{ x: 0, z: 0 }], [officer], 1.1)).toBe(false)
   })
 })

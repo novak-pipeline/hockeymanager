@@ -80,6 +80,23 @@ describe('fight plan', () => {
     expect(m.injured).toBeLessThan(0.06)
   })
 
+  it('is over soon: the linesmen are in after about 12 s and never later than 20, with punches no closer together than they were', () => {
+    const rng = new Rng(9)
+    const ins: number[] = []
+    for (let i = 0; i < 1000; i++) {
+      const p = planFight(fighterOf(skaters[rng.int(skaters.length)]!, rng.float(0.5, 1)), fighterOf(skaters[rng.int(skaters.length)]!, rng.float(0.5, 1)), rng, rng.float(1.5, 3))
+      ins.push(p.beats.find((b) => b.kind === 'linesmen')!.at)
+      const at = p.beats.filter((b) => b.kind === 'punch').map((b) => b.at)
+      for (let k = 1; k < at.length; k++) expect(at[k]! - at[k - 1]!).toBeGreaterThan(0.43)
+    }
+    ins.sort((a, b) => a - b)
+    expect(ins[500]!).toBeGreaterThan(10.5)
+    expect(ins[500]!).toBeLessThan(13.5)
+    expect(ins[999]!).toBeLessThanOrEqual(20)
+    // (and from as far apart as two men ever start)
+    for (let i = 0; i < 300; i++) expect(planFight(avg, avg, new Rng(i), 4.5).beats.find((b) => b.kind === 'linesmen')!.at).toBeLessThanOrEqual(20)
+  })
+
   it('the better fighter wins more often', () => {
     const tough: Fighter = { punch: 85, reach: 75, chin: 80, wrestle: 80, gas: 75, aggression: 80 }
     let w = 0

@@ -20,6 +20,15 @@ export function writeMotionBlur(on: boolean): void {
   try { localStorage.setItem(LS_BLUR, on ? 'on' : 'off') } catch { /* ignore */ }
 }
 
+/** Blood in fights: on unless switched off; off leaves bruises only. */
+const LS_BLOOD = 'hockeyMatchFightBlood'
+export function readFightBlood(): boolean {
+  try { return localStorage.getItem(LS_BLOOD) !== 'off' } catch { return true }
+}
+export function writeFightBlood(on: boolean): void {
+  try { localStorage.setItem(LS_BLOOD, on ? 'on' : 'off') } catch { /* ignore */ }
+}
+
 /** How much detail the 3D view draws: auto (default) steps down by itself on a slow PC, the others hold one step. */
 const LS_QUALITY = 'hockeyMatchQuality'
 export function readQuality(): QualityMode {
@@ -45,9 +54,10 @@ export function writeFramePacing(v: FramePacing): void {
 
 /** The options a watched game hands Rink3dRenderer.create (defaults left out). The experimental mocap clips are not
  *  one of them: their switch was removed 2026-12-24, and a choice an older build stored is never read. */
-export function render3dPrefs(): { artStyle: ArtStyle; motionBlur?: number; quality?: QualityMode; steadyPace?: boolean } {
+export function render3dPrefs(): { artStyle: ArtStyle; motionBlur?: number; fightBlood?: boolean; quality?: QualityMode; steadyPace?: boolean } {
   const out: ReturnType<typeof render3dPrefs> = { artStyle: MATCH_LOOK }
   if (readMotionBlur()) out.motionBlur = 1
+  if (!readFightBlood()) out.fightBlood = false
   const quality = readQuality()
   if (quality !== 'auto') out.quality = quality
   if (readFramePacing() === 'fastest') out.steadyPace = false

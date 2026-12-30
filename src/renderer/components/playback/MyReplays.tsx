@@ -222,7 +222,7 @@ function ReplayPlayer({ replay }: { replay: SavedReplay }): JSX.Element {
       const h = replay.hands[id]
       const skinTone = replay.skinTones?.[id]
       const size = replay.sizes?.[id]
-      labels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(replay.letters?.[id] ? { letter: replay.letters[id] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(replay.builds?.[id] ? { build: replay.builds[id] } : {}), ...(replay.heads?.[id] ? { head: replay.heads[id] } : {}), ...(replay.looks?.[id] ? { look: replay.looks[id] } : {}) }
+      labels[id] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(replay.letters?.[id] ? { letter: replay.letters[id] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(replay.builds?.[id] ? { build: replay.builds[id] } : {}), ...(replay.heads?.[id] ? { head: replay.heads[id] } : {}), ...(replay.looks?.[id] ? { look: replay.looks[id] } : {}), ...(replay.marks?.[id] ? { marks: replay.marks[id] } : {}) }
     }
     Rink3dRenderer.create(el, kits, render3dPrefs()).then((r) => {
       if (dead) { r.destroy(); return }

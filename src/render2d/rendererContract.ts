@@ -22,6 +22,7 @@ import type { CrestArt } from './clubArt/crest'
  */
 import type { BodyBuild } from '../domain/bodyBuild'
 import type { ManLook } from '../domain/manLook'
+import type { WornMark } from '../domain/faceMarks'
 
 export interface RinkColors {
   home: number
@@ -57,6 +58,8 @@ export interface PlayerLabel {
   head?: string
   /** Hair and beard of a real man in a mod, in words (WatchedGame.playerLooks). Omitted = from his id. */
   look?: ManLook
+  /** Marks of a fight some days ago that have not healed (WatchedGame.playerMarks). Omitted = none. Tonight's come from the stream. */
+  marks?: WornMark[]
   lastName: string
   /** Jersey number — omitted when unavailable (e.g. quick-sim, tests). */
   number?: number

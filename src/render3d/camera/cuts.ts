@@ -19,7 +19,7 @@
  * waitMs 0, or the stoppage it was queued for never came within waitMs).
  */
 
-export type CutKind = 'goal' | 'penalty' | 'faceoff' | 'fight'
+export type CutKind = 'goal' | 'penalty' | 'faceoff' | 'fight' | 'marked'
 
 export interface CameraCutRequest {
   kind: CutKind
@@ -53,6 +53,7 @@ export function closeUpPose(kind: CutKind, x: number, z: number): { px: number; 
   const S = {
     faceoff: { side: 4, back: 21, y: 5.5, ly: 1.4, fov: 22 },
     fight: { side: 8, back: 24, y: 6.5, ly: 3.6, fov: 26 },
+    marked: { side: 3, back: 9, y: 5.5, ly: 5.2, fov: 17 },
     penalty: { side: 6, back: 26, y: 7, ly: 3.4, fov: 28 },
     goal: { side: 14, back: 10, y: 5.5, ly: 3.4, fov: 30 },
   }[kind]
@@ -113,20 +114,55 @@ export function lensClearance(px: number, py: number, pz: number, bodies: Readon
 /** Half of a man in his pads and gloves, seen from anywhere (ft). */
 const FIGHT_HALF_FT = 1.7
 
+/** Does one of `bodies` stand between this lens and one of the two (`half` = half his width, ft)? */
+export function lensBlocked(px: number, pz: number, men: ReadonlyArray<{ x: number; z: number }>, bodies: ReadonlyArray<{ x: number; z: number }>, half: number = FIGHT_HALF_FT): boolean {
+  return men.some((m) => {
+    const dx = m.x - px
+    const dz = m.z - pz
+    const d = Math.hypot(dx, dz) || 1
+    return bodies.some((q) => {
+      const along = ((q.x - px) * dx + (q.z - pz) * dz) / d
+      const off = Math.abs((q.x - px) * dz - (q.z - pz) * dx) / d
+      // (his own half and the fighter's, which is narrower that near the lens)
+      return along > 1 && along < d - 1 && off < half * (1 + along / d)
+    })
+  })
+}
+
 /** Would a third man stand in front of one of the two in the close picture, cut to now? `clearOf`: whom the lens keeps clear of when it is stood (the renderer adds where they are skating to). */
 export function fightHidden(a: { x: number; z: number }, b: { x: number; z: number }, bodies: ReadonlyArray<{ x: number; z: number }>, clearOf = bodies): boolean {
   const { pose } = fightCloseUpPose(a.x, a.z, b.x, b.z, undefined, { bodies: clearOf })
-  return [a, b].some((m) => {
-    const dx = m.x - pose.px
-    const dz = m.z - pose.pz
-    const d = Math.hypot(dx, dz) || 1
-    return bodies.some((q) => {
-      const along = ((q.x - pose.px) * dx + (q.z - pose.pz) * dz) / d
-      const off = Math.abs((q.x - pose.px) * dz - (q.z - pose.pz) * dx) / d
-      // (his own half and the fighter's, which is narrower that near the lens)
-      return along > 1 && along < d - 1 && off < FIGHT_HALF_FT * (1 + along / d)
-    })
-  })
+  return lensBlocked(pose.px, pose.pz, [a, b], bodies)
+}
+
+/**
+ * The close picture moves in on them once they have hold of each other, so that what the punches leave on a face can be read, and out
+ * again when one goes down or the linesmen come (0 = the whole men, 1 = from the hips up). `tau` s after the drop.
+ */
+export const FIGHT_PUSH = { fov: 0.47, ly: 4.45, inS: 1.4, outS: 0.7 } as const
+export function fightPush(tau: number, grabAt: number, outAt: number): number {
+  const s = (a: number, b: number): number => { const u = Math.min(1, Math.max(0, (tau - a) / (b - a))); return u * u * (3 - 2 * u) }
+  return s(grabAt, grabAt + FIGHT_PUSH.inS) * (1 - s(outAt, outAt + FIGHT_PUSH.outS))
+}
+
+/**
+ * After it: the man with the most to show, close, as he is led off (`face` = the way he looks, `to` = the side of his face that was hit, +1 his left).
+ * The lens stands ahead of him, off to that side, where nobody is between them.
+ */
+export const MARKED_SHOT = { back: 9, y: 5.5, fov: 17, arcs: [28, 12, 45, 0, 60, -15, -35, 75, -55] } as const
+export function markedPose(x: number, y: number, z: number, face: number, to: 1 | -1, bodies: ReadonlyArray<{ x: number; z: number }>): { pose: FightPose; arc: number } | null {
+  const S = MARKED_SHOT
+  const at = (arc: number): FightPose | null => {
+    const a = face + (arc * to * Math.PI) / 180
+    const px = x + Math.sin(a) * S.back
+    const pz = z + Math.cos(a) * S.back
+    return insideRink(px, pz, 1.5) ? { px, py: S.y, pz, lx: x, ly: y - 0.25, lz: z, fov: S.fov } : null
+  }
+  for (const arc of S.arcs) {
+    const pose = at(arc)
+    if (pose && !lensBlocked(pose.px, pose.pz, [{ x, z }], bodies, 1.1) && lensClearance(pose.px, pose.py, pose.pz, bodies) > 4) return { pose, arc }
+  }
+  return null
 }
 
 /** Square to the pair's line (ux, uz), pointing to the broadcast side (-z): what `side` +1 means in fightCloseUpPose. */
@@ -217,12 +253,15 @@ export function fightCloseUpPose(
     }
   } else {
     const bodies = opts.bodies ?? []
+    const two = [{ x: ax, z: az }, { x: bx, z: bz }]
     let best: { pose: FightPose; side: 1 | -1; lens: FightLens; c: number } | null = null
     /** Stand the lens there; true when it is clear of everyone. */
-    const tryLens = (side: 1 | -1, back: number, arc: number, lift: number, need: number = FIGHT_CLEAR.ft): boolean => {
+    const tryLens = (side: 1 | -1, back: number, arc: number, lift: number, need: number = FIGHT_CLEAR.ft, half = FIGHT_HALF_FT): boolean => {
       const pose = lensAt(side, back, arc, lift)
       if (!pose) return false
-      const c = lensClearance(pose.px, pose.py, pose.pz, bodies)
+      // (nor does anybody stand between it and one of the two: from the least bad stand, a man off to the side before one in front)
+      const shut = lensBlocked(pose.px, pose.pz, two, bodies, half)
+      const c = lensClearance(pose.px, pose.py, pose.pz, bodies) - (shut ? 100 : 0)
       const cand = { pose, side, lens: { arc, back: back - S.back, lift }, c }
       if (c >= need) {
         best = cand
@@ -232,7 +271,7 @@ export function fightCloseUpPose(
       return false
     }
     const P = opts.prefer
-    if (P && keep && tryLens(keep, S.back + P.back, P.arc, P.lift, FIGHT_CLEAR.ft - FIGHT_CLEAR.hold)) return best!
+    if (P && keep && tryLens(keep, S.back + P.back, P.arc, P.lift, FIGHT_CLEAR.ft - FIGHT_CLEAR.hold, FIGHT_HALF_FT - 0.3)) return best!
     best = null
     // the smallest move from where it stands that clears them: a step round, back or up (it went all the way round its arc before it rose a foot)
     const from = P ?? { arc: 0, back: 0, lift: 0 }
