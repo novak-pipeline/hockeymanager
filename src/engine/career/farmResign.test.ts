@@ -157,13 +157,14 @@ describe('a deal keeps him on the farm', () => {
     const capBefore = c.userCapUsed()
     const nhlBefore = c.userTeam.roster.length
     const salary = Math.round(twoWayCeiling() * 0.8)
-    const res = c.resignPlayer(id, Math.max(salary, c.getOffseason().expiring.find((r: any) => r.playerId === id).askSalary), 1)
+    const row = c.getOffseason().expiring.find((r: any) => r.playerId === id)
+    const res = c.resignPlayer(id, Math.max(salary, row.askSalary), row.askYears)
     expect(res.signed).toBe(true)
     expect(farm.roster).toContain(id)
     expect(c.userTeam.roster).not.toContain(id)
     expect(c.userTeam.roster.length).toBe(nhlBefore)
     expect(c.userCapUsed()).toBe(capBefore)
-    expect(p.contract.yearsRemaining).toBe(1)
+    expect(p.contract.yearsRemaining).toBe(row.askYears)
   })
 
   it('a two-way deal states what it pays in the minors', () => {

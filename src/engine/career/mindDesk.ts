@@ -277,13 +277,15 @@ export class MindDesk {
       // already written down about this club, faded by the time since.
       const m = freshMemo(f)
       for (const mm of p.moraleMemory ?? []) {
-        const k = FROM_MOOD[mm.kind], d = dayNumber(mm.date)
+        // An old save can hold a memory without a date: he has had it a while.
+        const k = FROM_MOOD[mm.kind], d = (mm.date as string | undefined) ? dayNumber(mm.date) : upTo - 60
         if (k && k !== 'friendStays' && d < upTo && upTo - d < 730) happened({ ...f, on: d }, m, k)
       }
       return m
     }
     const m: MindMemo = { ...memo, b: [...memo.b], ...(memo.e ? { e: memo.e.map((e) => ({ ...e })) } : {}) }
     for (const mm of p.moraleMemory ?? []) {
+      if (!(mm.date as string | undefined)) continue
       const k = FROM_MOOD[mm.kind]
       const d = dayNumber(mm.date)
       if (!k || d < memo.on || d >= upTo) continue

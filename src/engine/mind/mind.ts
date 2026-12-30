@@ -288,19 +288,21 @@ export function look(f: MindFacts, memo: MindMemo): void {
     })
     memo.on = f.on
   }
-  const next = stepped(memo, gapOf(f, memo), f.on, f.season === 'games' || f.season === 'july')
+  const next = stepped(memo, gapOf(f, memo), f.on, canTurn(f))
   if (next !== memo.st) { memo.st = next; memo.since = f.on }
 }
 
+/** Once the season is over nothing new happens on the ice, until July. */
+const canTurn = (f: MindFacts): boolean => f.season === 'games' || f.season === 'july'
 /** The stance the gap asks for, one step at a time downwards; a man comes round at once when he is given a reason. */
-function stepped(memo: MindMemo, gap: number, on: number, canTurn: boolean): Stance {
+function stepped(memo: MindMemo, gap: number, on: number, mayTurn: boolean): Stance {
   const at = STEP.indexOf(memo.st)
   const h = SLOW.hold
   const line = (edge: number, above: number): number => (at <= above ? edge - h : edge + h)
   const to = gap >= line(LINES.stay, 0) ? 0 : gap >= line(LINES.listen, 1) ? 1 : gap >= line(LINES.market, 2) ? 2 : 3
   if (to <= at) return STEP[to]!
   // A man who would listen when the season ended does not turn in June: the GM has had no sign of it. His price can still move.
-  if (!canTurn && at <= 1) return STEP[Math.min(to, 1)]!
+  if (!mayTurn && at <= 1) return STEP[Math.min(to, 1)]!
   return on - memo.since >= SLOW.daysBetweenSteps ? STEP[at + 1]! : memo.st
 }
 
@@ -459,7 +461,7 @@ export function think(f: MindFacts, memo: MindMemo): Mind {
   const belief = Object.fromEntries(BELIEFS.map((k) => [k, beliefOf(memo, k, f.on)])) as Record<Belief, number>
   const pl = pulls(f, memo, wants)
   const gap = gapOf(f, memo)
-  const stance = stepped(memo, gap, f.on)
+  const stance = stepped(memo, gap, f.on, canTurn(f))
   const sorted = [...pl].sort((a, b) => b.v - a.v)
   // Everybody likes a sure contract a little: that is his reason only when it means more to him than to most.
   const forStay = [...pl].sort((a, b) => b.v - (b.key === 'security' ? STAY.securityPar : 0) - (a.v - (a.key === 'security' ? STAY.securityPar : 0)))[0]!.key
