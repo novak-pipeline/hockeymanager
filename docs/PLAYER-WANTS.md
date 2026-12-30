@@ -76,3 +76,16 @@ Retirement odds and the offer from a club at home (the mind reads the result), p
 | AI clubs' payroll in the last year, share of the cap | 96.2% | 95.5% |
 
 A top-ten club asked at everybody's ask loses about 0.2 men of 70+ a summer for good and pays 5% or more over for about 0.75.
+
+## The July market after this (2026-12-30)
+
+Good free agents (74+) left without a North American club, by summer, three leagues, eight seasons (`src/engine/audit/lateMarket.harness.test.ts`):
+
+| | Summers 1-3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|
+| One-year deals only | 0 | 1-4 | 8-14 | 7-19 | 12-22 | 19-28 |
+| With the price level | 0-1 | 0 | 0-1 | 0 | 0-2 | 0-3 |
+
+- `PROVE_IT` (contracts.ts): a man still there two days after his decision day takes one year for less, from any club, the GM's too.
+- `marketLevel` (economy.ts): once a year the asks of the best man for every seat are held against the ceilings and the room left. When they outgrow the money, every ask and the fair price in trades come down together. It reached about 0.7 in the later seasons of the one league measured; it never rises above 1.
+- `rightsWhenUp`: a man in his last season is read as restricted or not for the day the deal ends.
