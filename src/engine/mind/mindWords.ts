@@ -56,7 +56,7 @@ export function slotsOf(f: MindFacts): Record<string, string> {
   const spring = f.club.springs[0]
   const n = f.seasons + (f.season === 'games' || f.season === 'playoffs' ? 1 : 0)
   return {
-    name: f.name, last: last(f.name), age: String(f.age), Age: String(f.age), club: f.club.name, years: num(Math.max(1, f.seasons)), seasonth: num(Math.max(1, n)),
+    name: f.name, last: last(f.name), age: String(f.age), Age: String(f.age), club: f.club.name, years: f.seasons >= 4 ? num(f.seasons) : '', seasonth: num(Math.max(1, n)),
     rung: out ? '' : rungWord, out: out ? (f.farm ? 'on the farm' : f.goalie ? 'the third goalie' : 'out of the lineup') : '', ahead: f.ahead?.name ?? '', aheadUntil: f.ahead?.until ? String(f.ahead.until) : '',
     friend: f.friends[0] ?? '', homeClub: f.homeClub?.name ?? '', homeOffer: f.homeOffer ?? '',
     spring: spring === undefined ? '' : spring >= 1 ? 'won the Cup' : spring >= 0.8 ? 'lost the final' : spring >= 0.55 ? 'lost in the conference final' : spring >= 0.3 ? 'went out in the second round' : spring >= 0 ? 'went out in the first round' : 'missed the playoffs',
@@ -80,14 +80,14 @@ type Tone = 'stay' | 'go'
 const PULL: Record<Driver, Record<Tone, string[]>> = {
   ring: {
     stay: ['He thinks the {club} can win.', 'He looks at this roster and sees a run in it.', 'He believes a Cup is possible here.'],
-    go: ['He does not see the {club} winning while he is still in his prime.', 'He wants to win, and he does not see it coming here.', 'He has looked at where the {club} are headed, and it is not where he wants to spend his next years.'],
+    go: ['He does not see the {club} winning any time soon.', 'He wants to win, and he does not see it coming here.', 'He has looked at where the {club} are headed, and it is not where he wants to spend his next years.'],
   },
   money: {
     stay: ['The market has little to offer him that you cannot.', 'He is not chasing the last dollar.'],
     go: ['He thinks the open market will pay him more.', 'He wants to hear what others would pay.', 'He believes July would bring a bigger number than June.'],
   },
   security: {
-    stay: ['He would rather have a deal in hand than wait for July.', 'He does not want to gamble with his next contract.'],
+    stay: ['He would rather have a deal in hand than wait for July.', 'He does not want to gamble with his next contract.', 'He wants to know where he will be next year, and here is fine with him.', 'He has no interest in a summer without a contract.', 'He is {age} and would like this settled.'],
     go: ['He wants more years than he expects to get here.', 'He is looking for the longest deal he can find.'],
   },
   role: {
@@ -144,11 +144,13 @@ const EVENT_LINE: Record<string, string[]> = {
   heard: ['He was glad you sat down with him.'],
 }
 
+/** He has the job he wants and still leans away over it: it is the next months he does not trust. */
+const UNSURE = ['He has the minutes now. He does not trust them to last.', 'He is not sure his job here is safe.', 'He thinks somebody else could have his spot by next year.']
 /** The one or two sentences that say why he stands where he does. The same facts that decided it. */
 export function reasonLine(f: MindFacts, isD: boolean, m: Mind): string {
   const staying = m.stance === 'stay' || m.stance === 'listen'
   const d = staying ? m.forStay : m.forGo
-  const base = say(f, isD, PULL[d][staying ? 'stay' : 'go'], `pull.${d}.${staying ? 's' : 'g'}|${f.on >> 6}`)
+  const base = say(f, isD, !staying && d === 'role' && f.rung <= f.self ? UNSURE : PULL[d][staying ? 'stay' : 'go'], `pull.${d}.${staying ? 's' : 'g'}|${f.on >> 6}`)
   const ev = m.event ? say(f, isD, EVENT_LINE[m.event.k] ?? [], `event.${m.event.k}|${m.event.on}`, { x: m.event.x ?? '' }) : ''
   return ev ? `${base} ${ev}` : base
 }
@@ -177,7 +179,7 @@ const WAIT_LINE: Record<WaitWhy, string[]> = {
 }
 export const waitLine = (f: MindFacts, isD: boolean, why: WaitWhy): string => say(f, isD, WAIT_LINE[why], `wait.${why}`)
 export function waitUntil(m: NonNullable<Mind['wait']>): string {
-  return m.until === 'january' ? 'after January 1' : m.until === 'due' && m.date ? `after ${m.date}` : 'when the season is over'
+  return m.until === 'weeks' ? 'in a few weeks' : m.until === 'january' ? 'after January 1' : m.until === 'due' && m.date ? `after ${m.date}` : 'when the season is over'
 }
 
 /* ───────────────────────── what would move him ───────────────────────── */

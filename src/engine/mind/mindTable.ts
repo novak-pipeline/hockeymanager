@@ -116,7 +116,7 @@ export const LEAVE = {
   people: -0.1,
   prove: 0.2,
 }
-export const STAY = { security: 0.15, rootsBase: 0.15, roots: 0.6, prove: 0.08 }
+export const STAY = { securityPar: 0.08, security: 0.15, rootsBase: 0.15, roots: 0.6, prove: 0.08 }
 
 export const GAP = {
   scale: 1.6,            // turns the weighted sum into the gap

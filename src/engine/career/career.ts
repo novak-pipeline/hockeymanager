@@ -1695,6 +1695,7 @@ import {
   type OwnerRequestView,
   type PickAssetView,
   type PlayerProfileView,
+  type PlayerMindView,
   type PlayerGameLogEntry,
   type PlayerActionFacts,
   type PlayoffBracketView,
@@ -5857,7 +5858,7 @@ export class Career {
       promisesOut: () => this.playerPromises.filter((x) => x.status === 'open' && (x.kind === 'iceTime' || x.kind === 'help' || x.kind === 'newDeal')).length,
       retiring: (id) => this.hasToldUsHeIsDone(id), homeOffer: (p) => this.homeBoundOffer(p),
       coachId: this.getTeamStaff(this.userTeamId as string).headCoach.id,
-      historyLabel: label, cap: this.userTeam.finances.salaryCap,
+      historyLabel: label ?? '', cap: this.userTeam.finances.salaryCap,
     }
   }
 
@@ -6002,7 +6003,7 @@ export class Career {
     const { f, memo, mind } = r
     if (f.season === 'games' && mind.wait) return { signs: false, price: 1 }
     const shift = shiftAt(f, memo)
-    if (!f.free) return { signs: true, price: 1 - shift, ...(mind.option === 'bridge' && mind.stance !== 'stay' && mind.stance !== 'listen' ? { years: 2 } : {}) }
+    if (!f.free) return { signs: true, price: 1 - shift, ...((y) => (y !== null ? { years: y } : {}))(Career.bridgeYears(mind, f)) }
     const most = f.self === 1 ? 0.12 : f.self === 2 ? 0.06 : 0.02
     return { signs: mind.stance !== 'gone' && -shift <= most, price: 1 - shift }
   }
@@ -26399,6 +26400,17 @@ export class Career {
    * `capped` says the ceiling bit, so the room holds it against heat and grudges.
    */
   private ownAsk(p: Player): { salary: number; years: number; capped?: true } {
+    const ask = this.ownAskFor(p)
+    const club = this.ownClubOf(p)
+    const r = club ? this.minds.read(p, club) : null
+    // He wants a short deal and says so (engine/mind): that is what he asks for, at the short deal's price.
+    const most = r ? Career.bridgeYears(r.mind, r.f) : null
+    if (most === null || ask.years <= most) return ask
+    return { ...ask, years: most, salary: Math.max(leagueMinSalary(), Math.round((ask.salary * termPriceMultiplier(p, ask.years, most)) / 25_000) * 25_000) }
+  }
+  /** The longest deal a man who wants a bridge will sign, or null when he does not. */
+  private static bridgeYears(m: Mind, f: MindFacts): number | null { return m.option === 'bridge' ? (f.self === 1 ? 3 : 2) : null }
+  private ownAskFor(p: Player): { salary: number; years: number; capped?: true } {
     const base = ownClubAsk(p, this.year)
     if (contractStatus(p) !== 'RFA' || !arbitrationEligible(p)) return base
     const ceiling = Math.round((this.arbitrationAward(p) * ARB_ASK_MARGIN) / 25_000) * 25_000
@@ -45518,7 +45530,7 @@ export class Career {
         const elig = this.extensionEligibilityFor(idStr)
         profile.profileContract.canExtend = elig.eligible
         profile.profileContract.extensionStatus = elig.reason
-        const mind = this.mindViewFor(playerForLeague)
+        const mind = playerForLeague && this.mindViewFor(playerForLeague)
         if (mind) profile.mind = mind
         const camp = this.extensionDiscounts.find((d) => d.playerId === idStr && d.year === this.year)
         if (camp) profile.profileContract.extensionDiscountNote = camp.note

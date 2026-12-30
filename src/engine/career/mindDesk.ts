@@ -204,7 +204,10 @@ export class MindDesk {
     const onRoster = t.roster.includes(p.id)
     // Hurt, he still has the job he had; healthy and out of the line-up, he has none.
     const farm = !onRoster && !!t.affiliateId && !!h.teams.get(t.affiliateId)?.roster.includes(p.id)
-    const rung = farm ? RUNGS[g].max + 1 : w.rungs.get(id) ?? (!onRoster || p.injuryStatus ? self : h.phase === 'offseason' ? this.rungAt(p, t) : RUNGS[g].max + 1)
+    // In summer the lines on file are leftovers: he goes by the men around him. What the season was like he remembers anyway.
+    const summer = h.phase === 'offseason' && onRoster ? this.rungAt(p, t) : 9
+    const listed = w.rungs.get(id)
+    const rung = farm ? RUNGS[g].max + 1 : (listed !== undefined ? Math.min(listed, summer) : undefined) ?? (!onRoster || p.injuryStatus ? self : h.phase === 'offseason' ? this.rungAt(p, t) : RUNGS[g].max + 1)
     const mine = ratedOverall(p)
     const before = p.stats.filter((s) => (s.league ?? 'nhl') === 'nhl' && s.gamesPlayed > 0)
     const now = h.line(p.id)
@@ -325,7 +328,9 @@ export class MindDesk {
       const farm = t.affiliateId ? new Set((h.teams.get(t.affiliateId)?.roster ?? []).map((x) => x as string)) : new Set<string>()
       const left = was ? was.filter((id) => !nowIds.has(id) && !farm.has(id)).map((id) => h.players.get(asPlayerId(id))).filter((p): p is Player => !!p) : []
       const skid = h.losing(tid)
-      for (const p of men) {
+      // The farm's men with a deal coming up look around as well.
+      const down = [...farm].map((id) => h.players.get(asPlayerId(id))).filter((p): p is Player => !!p && p.contract.yearsRemaining <= 1)
+      for (const p of [...men, ...down]) {
         const f = this.facts(p, t)
         if (!f) continue
         const memo = this.caughtUp(p, f, this.state.men[p.id as string], f.on)

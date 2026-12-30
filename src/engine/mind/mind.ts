@@ -345,7 +345,7 @@ export interface Mind {
   option: Option
   /** The next best thing he could do. */
   runnerUp: Option
-  wait?: { why: WaitWhy; until: 'january' | 'season' | 'due'; date?: string }
+  wait?: { why: WaitWhy; until: 'weeks' | 'january' | 'season' | 'due'; date?: string }
   /** The strongest pull each way. */
   forStay: Driver
   forGo: Driver
@@ -421,7 +421,7 @@ function waitFor(f: MindFacts, memo: MindMemo, wants: readonly Want[], gap: numb
   const top = wants.slice(0, 2).map((w) => w.key)
   const until = f.beforeJanuary ? 'january' as const : 'season' as const
   if (f.promise && f.season === 'games') return { why: 'promise', until: 'due', date: f.promise.due }
-  if (f.arrived !== undefined && f.arrived < WAIT.arrivedDays) return { why: 'arrived', until }
+  if (f.arrived !== undefined && f.arrived < WAIT.arrivedDays) return { why: 'arrived', until: 'weeks' }
   if (gap >= LINES.stay + SLOW.hold) return undefined
   if (f.newCoach !== undefined && f.newCoach < WAIT.newCoachDays && f.beforeJanuary) return { why: 'coach', until: 'january' }
   if (f.beforeJanuary && top.includes('role') && beliefOf(memo, 'place', f.on) < WAIT.placeBelow && gap >= LINES.market) return { why: 'place', until: 'january' }
@@ -438,7 +438,8 @@ export function think(f: MindFacts, memo: MindMemo): Mind {
   const gap = gapOf(f, memo)
   const stance = stepped(memo, gap, f.on)
   const sorted = [...pl].sort((a, b) => b.v - a.v)
-  const forStay = sorted[0]!.key
+  // Everybody likes a sure contract a little: that is his reason only when it means more to him than to most.
+  const forStay = [...pl].sort((a, b) => b.v - (b.key === 'security' ? STAY.securityPar : 0) - (a.v - (a.key === 'security' ? STAY.securityPar : 0)))[0]!.key
   const forGo = sorted[sorted.length - 1]!.key
   const wait = stance === 'gone' || stance === 'market' && gap < LINES.market ? undefined : waitFor(f, memo, wants, gap)
 

@@ -38,6 +38,8 @@ it.runIf(process.env.WA_RUN === '1')('life stories', () => {
   const book = new Map<string, string[]>(pick.map((x: any) => [x.id, []]))
   const last = new Map<string, { stance: string; club: string; year: number }>()
   const odd: string[] = []
+  /** Not a contradiction of his: the club did not keep a man who wanted to stay. */
+  const letGo: string[] = []
   const counts = { alerts: 0, notes: 0, asksOut: 0, seasons: 0 }
   const seen = new Set<string>()
   const once = (k: string): boolean => (seen.has(k) ? false : (seen.add(k), true))
@@ -53,6 +55,7 @@ it.runIf(process.env.WA_RUN === '1')('life stories', () => {
     for (const [id, lines] of book) {
       const p = c.data.players.get(asPlayerId(id))
       if (!p || p.retiredYear !== undefined) { if (once(`ret${id}`)) lines.push(`  ${c.year} ${when}: retired`); continue }
+      if (where(id) === 'out of the league') { if (once(`out${id}${c.year}`)) lines.push(`  ${c.year} ${when}: out of the league`); continue }
       const r = c.mindOf(id) as { f: MindFacts; memo: MindMemo; mind: Mind } | null
       if (!r) continue
       const { f, memo, mind } = r
@@ -85,8 +88,8 @@ it.runIf(process.env.WA_RUN === '1')('life stories', () => {
         else if (sal !== sal2 || exp !== exp2) lines.push(`  ** ${c.year} ${when}: new deal with ${b}, ${(Number(sal2) / 1e6).toFixed(1)}M through ${exp2}`)
         const l = last.get(id)
         if (l && l.year >= c.year - 1 && a === l.club) {
-          if (l.stance === 'gone' && a === b && (exp !== exp2 || (e2 && !e0)) && p.age >= 27) odd.push(`${p.name}: said he was leaving, then signed (${c.year})`)
-          if (l.stance === 'stay' && b === 'the market') odd.push(`${p.name}: wanted to stay, reached the market (${c.year})`)
+          if (l.stance === 'gone' && a !== 'out of the league' && a === b && (exp !== exp2 || (e2 && !e0)) && p.age >= 27) odd.push(`${p.name}: said he was leaving, then signed (${c.year})`)
+          if (l.stance === 'stay' && b === 'the market') letGo.push(`${p.name} (${c.year}, ${ratedOverall(p)}, ${p.age}, from ${a})`)
         }
       }
       sigs.set(id, k)
@@ -119,6 +122,6 @@ it.runIf(process.env.WA_RUN === '1')('life stories', () => {
     return `#${i + 1} ${p.name}, ${p.position}, from ${p.birthplace}${x.mine ? ' (the GM\'s club)' : ''} | ambition ${p.personality.ambition} loyalty ${p.personality.loyalty} drive ${p.personality.determination} professional ${p.personality.professionalism} temper ${p.personality.temperament}\n${book.get(x.id)!.join('\n')}`
   }).join('\n\n')
   const size = JSON.stringify(c.minds.state).length
-  if (process.env.WA_OUT) writeFileSync(process.env.WA_OUT, `seed ${SEED}, ${SEASONS} seasons. minds in the save: ${size} bytes for ${Object.keys(c.minds.state.men).length} men. ${JSON.stringify(counts)}\nCONTRADICTIONS: ${odd.length}\n${odd.join('\n')}\n\n${text}\n`)
+  if (process.env.WA_OUT) writeFileSync(process.env.WA_OUT, `seed ${SEED}, ${SEASONS} seasons. minds in the save: ${size} bytes for ${Object.keys(c.minds.state.men).length} men. ${JSON.stringify(counts)}\nCONTRADICTIONS: ${odd.length}\n${odd.join('\n')}\nLET GO THOUGH HE WANTED TO STAY: ${letGo.length} ${letGo.join('; ')}\n\n${text}\n`)
   expect(book.size).toBeGreaterThan(0)
 }, 3_600_000)
