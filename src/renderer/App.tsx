@@ -1489,6 +1489,12 @@ function Shell(props: { team: TeamInfo; engineVersion: string; onClub: (team: Te
         const res = await client.devFindScenarios(engine, seeds, opponents)
         return res.type === 'devScenarios' ? res : { error: res.type === 'error' ? res.message : res.type }
       },
+      /** How a pinned game ends: its last period and whether it took a shootout. */
+      ending: async (homeId: string, awayId: string, seed: number): Promise<{ period: number; so: boolean }> => {
+        const res = await client.devWatchFixture(homeId, awayId, seed, 'agent')
+        if (res.type !== 'watch' || !res.game) throw new Error(res.type === 'error' ? res.message : res.type)
+        return { period: res.game.stream.reduce((m, e) => Math.max(m, e.period), 0), so: res.game.stream.some((e) => e.type === 'shootoutStart') }
+      },
       close: (): void => closeViewer(),
     }
     ;(window as unknown as { __reel?: unknown }).__reel = api

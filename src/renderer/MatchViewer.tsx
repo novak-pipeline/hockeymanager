@@ -1810,6 +1810,8 @@ export function MatchViewer(props: {
       /** The frames so far, not drained (contact sheet debugging). */
       peek: (): readonly ProbeFrame[] => probe.frames,
       events: (): VTEvent[] => events,
+      /** The shootout's tries with their game seconds (empty: none). */
+      shootouts: () => tries,
       state: () => ({
         ...probeViewerRef.current(), clock: lastAbsTRef.current, duration: gameDurationRef.current,
         home: game.homeAbbr, away: game.awayAbbr, frames: probe.frames.length, goalsSeen: probe.goals.length,
