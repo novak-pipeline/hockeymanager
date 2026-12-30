@@ -874,6 +874,23 @@ function handle(req: WorkerRequest): WorkerResponse {
     }
     case 'setPhoneRules':
       return { id: req.id, type: 'phone', phone: must().setPhoneRules(req.reach, req.agmTakesCalls) }
+    case 'phoneKeep':
+      return { id: req.id, type: 'phone', phone: must().phoneKeep(req.act, req.threadId) }
+    case 'getLineupRules':
+      return { id: req.id, type: 'lineupRules', rules: must().getLineupRules() }
+    case 'phoneRule':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneRule(req.ask) }
+    case 'getCoachWhy':
+      return { id: req.id, type: 'coachWhy', why: must().getCoachWhy() }
+    case 'phoneWhy':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneWhy(req.playerId) }
+    case 'coachTry':
+      return { id: req.id, type: 'phoneThread', thread: must().coachTry(req.playerId, req.once) }
+    case 'undoCoachLines':
+      must().undoCoachLines()
+      return { id: req.id, type: 'coachWhy', why: must().getCoachWhy() }
+    case 'phoneRuleOff':
+      return { id: req.id, type: 'phoneThread', thread: must().phoneRuleOff(req.ruleId) }
     case 'shopPlayer': {
       const r = must().shopPlayer(req.playerId)
       return { id: req.id, type: 'shopResult', count: r.count, message: r.message }

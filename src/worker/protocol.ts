@@ -612,6 +612,17 @@ export type WorkerRequestBody =
   | { type: 'phoneCall'; talkId: string; act: 'take' | 'letGo' }
   | { type: 'phoneRead'; threadId: string }
   | { type: 'setPhoneRules'; reach: 'all' | 'work' | 'urgent'; agmTakesCalls: boolean }
+  /** Tidy the phone: pin, put away, bring back, all read. Additive (2026-12). */
+  | { type: 'phoneKeep'; act: 'pin' | 'unpin' | 'archive' | 'restore' | 'readAll' | 'archiveOld'; threadId?: string }
+  /** The standing lineup rules you gave your coach, and a new one or one less. Additive (2026-12). */
+  | { type: 'getLineupRules' }
+  | { type: 'phoneRule'; ask: import('@engine/league/lineupRules').LineupRuleAsk }
+  | { type: 'phoneRuleOff'; ruleId: string }
+  /** Why your coach's lines look the way they do: what he changed and the reason, on the board or in his thread. Additive (2026-12). */
+  | { type: 'getCoachWhy' }
+  | { type: 'phoneWhy'; playerId?: string }
+  | { type: 'coachTry'; playerId: string; once: boolean }
+  | { type: 'undoCoachLines' }
   | { type: 'acceptTrade'; offerId: string }
   | { type: 'rejectTrade'; offerId: string }
   /** Playtest A6: the one-click escape from the trade-offer gate — the AGM
@@ -1028,6 +1039,8 @@ export type WorkerResponse = { id: number } & (
   | { type: 'tradeTexts'; thread: TradeTextThreadView }
   | { type: 'phone'; phone: import('@engine/phone/view').PhoneView }
   | { type: 'phoneThread'; thread: import('@engine/phone/view').PhoneConversation | null }
+  | { type: 'coachWhy'; why: import('@engine/career/coachLines').CoachWhyView | null }
+  | { type: 'lineupRules'; rules: import('@engine/career/coachDesk').LineupRulesView }
   | { type: 'phoneBook'; book: import('@engine/phone/view').PhoneBookRow[] }
   /** A free agent's agent's read on the market (may deflect). */
   | { type: 'agentRead'; text: string }

@@ -148,6 +148,8 @@ export interface Team {
    * layer clears it once the game is played. Absent = the coach's own system.
    */
   gamePlan?: { vs: string; system: string }
+  /** The GM's word on tonight's goalie: `lines.goalies[0]` starts, no rotation. Set for one game by the career, cleared after it. */
+  starterSet?: true
   /** Home arena name from the source DB (display-only). */
   arena?: string
   /** Home arena capacity from the source DB (display-only). */
