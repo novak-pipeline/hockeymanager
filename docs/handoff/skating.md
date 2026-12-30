@@ -656,3 +656,30 @@ The stream is handed over before the timeline: the cues are planned again in `lo
 
 Planned in four games: 106 of 115 engine dekes, 75 on the engine's moment (0.05 s), 28 more than 0.2 s late (at most 0.53).
 Open: 602 at 285.25 (he gets his own blocked shot back with the stick still up), 621 at 364.5 (near the goal line) and 3889.
+
+## The idle defender turns in, 29 and 30 December
+
+Max: defenders "just idly skate next to who has the puck". Drawing side only; where he stands is the engine's.
+
+**Cause.** In more than half of the spells over a second he had his side or his back to the puck, where neither stick nor chest can act.
+**Rule** (`TURN_IN`, `stepTurnIn` in `pressStick.ts`; off with `?turnin=0`): a defender on slow feet within 8 ft of the carrier turns to the
+puck on the spot in about half a second, and keeps the side he began by.
+
+One hour of six games (622 610 602 621 603 607), drawn, without and with it:
+
+| a game | without | with |
+|---|---|---|
+| spells over 1 s in which the nearest man does nothing | 26 | 18 |
+| the same without drawn board battles | 21 | 14 |
+| spells over 0.7 s | 79 | 75 |
+| longest, without board battles | 2.10 s | 1.75 s |
+| all idle time | 239 s | 235 s |
+
+97 turns a game, 8 of them begun again within 1.5 s. Lurch the same at 58:1386, 607:1200, 622:900 and 610:1500; clip-through 58 0.59 and
+0.59, 503 0.70 and 0.69; slip the same.
+
+**By eye** (frames, broadcast and close): plain at 602 828.0, where 45 had his back to the carrier for over a second. At 607 3198 and 603
+2356 the difference is hard to see.
+
+**Still open.** It breaks the long spells up, the total hardly moves. Left: men who face the puck and do nothing, a puck at the defender's own
+feet, and drawn board battles, which the count calls idle.

@@ -77,7 +77,7 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { coverBody, newCover, stepCover, type CoverState } from './coverPuck'
-import { POKE_IN, newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
+import { POKE_IN, newPress, newTurnIn, pressBody, pressChase, stepJab, stepPress, stepTurnIn, TURN_IN, type PressState, type TurnIn } from './pressStick'
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
@@ -9122,6 +9122,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // (on his way to the box or the bench he skates off the way he faces: backing up in front of the puck is for play)
       let target = simAngle ?? facingTarget(Math.atan2(pose.velSmX, pose.velSmZ), smSpeed, Math.atan2(puckWx - pose.worldX.pos, puckWz - pose.worldZ.pos), pose.mode === 'departing' || (pose.playerId !== null && pose.playerId === this.lastCarrier))
       if (target !== null) target += this.carrierOpen(pose, target)
+      if (target !== null && this.turningIn) target += this.turnIn(pose, target, puckWx, puckWz, simDt)
       // A man about to shoot turns toward the net BEFORE the release: no more than SHOT_FACE_MAX off the line
       // to it (a shooter stands side-on, never with his back to the net). Measured 2026-12-05: 15 of 40 shots
       // left a body turned more than 100 deg away (the owner: shot by a player not facing the net). He starts
@@ -11296,6 +11297,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return best
   }
 
+  /** Beside the man with the puck on slow feet he turns to it (pressStick.ts TURN_IN; harness ?turnin=0). */
+  turningIn = true
+  private readonly turns = new WeakMap<PlayerPose, TurnIn>()
+  private turnIn(pose: PlayerPose, a: number, puckWx: number, puckWz: number, simDt: number): number {
+    const his = this.lastCarrier === null ? undefined : this.allPoses().find((p) => p.playerId === this.lastCarrier)
+    let st = this.turns.get(pose)
+    if (!st) {
+      if (!his || his.team === pose.team) return 0
+      this.turns.set(pose, (st = newTurnIn()))
+    }
+    const x = pose.worldX.pos, z = pose.worldZ.pos
+    const can = !!his && his.team !== pose.team && his.rig.visible && !his.rig.goalie && pose.mode === 'play' && !pose.rig.goalie && !pose.official && !pose.netTie && !pose.faceOverride
+      && pose.playerId !== null && this.soon.carrier !== pose.playerId && this.deadAt(this.clockPos) === null && !pose.layer?.playing.some((n) => SWING_CLIP.test(n) || /hit|check|bump|stagger|fall|get_?up/.test(n))
+    return stepTurnIn(st, { can, manFt: his ? Math.hypot(his.worldX.pos - x, his.worldZ.pos - z) : 99, speedFt: Math.hypot(pose.vx, pose.vz), off: wrapAngle(Math.atan2(puckWx - x, puckWz - z) - a), later: () => {
+      const s = this.timeline?.sampleAt(this.clockPos + TURN_IN.way[2]), h = s?.homeIds?.indexOf(pose.playerId!) ?? -1
+      const f = h >= 0 ? s?.homeFacing?.[h] : s?.awayFacing?.[s.awayIds?.indexOf(pose.playerId!) ?? -1]
+      return f === undefined ? 0 : wrapAngle(Math.atan2(Math.cos(f), Math.sin(f)) - a)
+    } }, simDt)
+  }
   /**
    * A carrier whose sim puck sits dead ahead or across on his backhand side
    * opens his shoulders to it (a yaw toward his backhand, render only), so the

@@ -210,3 +210,44 @@ export function pressBody(to: { x: number; z: number }, near = 1): { turn: numbe
   const k = Math.max(-1, Math.min(1, (Math.atan2(to.x, to.z) - PRESS_BODY.mid) / 0.8)) * (PRESS_BODY.far + (1 - PRESS_BODY.far) * Math.min(1, Math.max(0, near)))
   return { turn: PRESS_BODY.turn * k, hips: PRESS_BODY.hips * k, side: PRESS_BODY.side * k, lean: PRESS_BODY.lean, drop: PRESS_BODY.drop }
 }
+
+/**
+ * A defender on slow feet a stick's length from the man with the puck turns to it. Measured as drawn (2026-12-29, one hour of play from six
+ * games): 26 times a game the nearest man did nothing for over a second, and in 14 of them he stood with his side or his back to the puck,
+ * where neither stick nor chest can do anything. The place he stands is the engine's; only the way he looks is turned, on the spot.
+ */
+export const TURN_IN = {
+  /** The carrier this near / this far, and he himself this slow / this fast (ft, ft/s): starts / stops. */
+  ft: [8, 10],
+  slow: [8, 10.5],
+  /** The puck further round than this from the way the engine has him / nearer than this (rad): starts / stops. */
+  rad: [1.2, 0.9],
+  /** He leaves the puck this far off his nose (rad): his stick has the rest. */
+  leave: 0.45,
+  /** With the puck further round than the first (rad), and the engine turning him more than the second (rad) in the third (s) from now: he goes round its way. */
+  way: [1.7, 0.4, 0.6],
+  /** How the turn comes and goes (half-life s, most rad/s²): about half a second, no snap. */
+  hl: 0.14,
+  push: 45,
+} as const
+
+export interface TurnIn { on: boolean; side: number; a: Spring }
+export const newTurnIn = (): TurnIn => ({ on: false, side: 1, a: [0, 0] })
+
+/** The turn to add to the engine's facing (rad). `off`: from that facing to the puck; `later`: how far the engine turns him from it in `way[2]`. The side he turns by is kept: with the puck behind him he does not swing back and forth. */
+export function stepTurnIn(st: TurnIn, i: { can: boolean; manFt: number; speedFt: number; off: number; later: () => number }, dt: number): number {
+  const k = st.on ? 1 : 0, off = Math.abs(i.off)
+  const on = i.can && i.manFt < TURN_IN.ft[k]! && i.speedFt < TURN_IN.slow[k]! && off > TURN_IN.rad[k]!
+  if (on && !st.on && Math.abs(st.a[0]) < 0.2) {
+    const l = off > TURN_IN.way[0] ? i.later() : 0
+    st.side = Math.sign(Math.abs(l) > TURN_IN.way[1] ? l : i.off) || 1
+  }
+  st.on = on
+  // (past his back it is the long way round for the side he is on)
+  const round = Math.sign(i.off) === st.side ? off : off > 2.2 ? 2 * Math.PI - off : 0
+  if (on && round === 0) st.side = -st.side
+  const goal = on ? st.side * Math.max(0, Math.min(Math.PI, round || off) - TURN_IN.leave) : 0
+  if (dt > 0) followStep(st.a, goal, TURN_IN.hl, dt, TURN_IN.push)
+  else { st.on = false; st.a = [0, 0] }
+  return st.a[0]
+}
