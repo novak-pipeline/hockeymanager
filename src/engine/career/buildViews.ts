@@ -169,6 +169,14 @@ function isExact(fog: FogCtx | undefined, playerId: string): boolean {
 
 /* ────────────────────────── atoms ────────────────────────── */
 
+/** The league he played most of a season in, and his games there (a rookie's breakout summer follows a junior season). */
+function seasonWhere(p: Player, year: number): { games?: number; league?: string } {
+  const by = new Map<string, number>()
+  for (const h of p.careerHistory ?? []) if (h.year === year && h.league) by.set(h.league, (by.get(h.league) ?? 0) + h.gamesPlayed)
+  const top = [...by].sort((a, b) => b[1] - a[1])[0]
+  return top && top[1] > 0 ? { league: top[0], games: top[1] } : {}
+}
+
 /** docs/ROLES.md: a unit's synergy for the Tactics board — score, its one-line
  *  reason, and the best single role change. */
 function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], kind: 'F' | 'D', chem: ChemistryOpts = {}): LineSynergyView {
@@ -1059,7 +1067,7 @@ export function buildPlayerProfile(
     potentialTrend: trendOf(p.ceilingTrend),
     // A breakout or a lost year: the coaches know their own players' summers.
     ...((isOwnPlayer || mindsetCtx?.isOwn === true) && p.devYear && p.devYear.year >= ctx.year - 1
-      ? { devYear: { year: p.devYear.year, kind: p.devYear.kind, reason: p.devYear.reason, ...(p.devYear.ceilingDelta ? { ceiling: p.devYear.ceilingDelta > 0 ? 'up' as const : 'down' as const } : {}) } }
+      ? { devYear: { year: p.devYear.year, kind: p.devYear.kind, reason: p.devYear.reason, ...seasonWhere(p, p.devYear.year), ...(p.devYear.ceilingDelta ? { ceiling: p.devYear.ceilingDelta > 0 ? 'up' as const : 'down' as const } : {}) } }
       : {}),
     potentialBand: potentialBandOf(p, fog?.scouting),
     potentialConfidence: ceilingReadOf(p, fog?.scouting).confidence,

@@ -987,6 +987,7 @@ export const fr: PartialMessages = {
   'ceiling.read.tip': 'Où son plafond devrait se situer. Plus d\'observations affinent la lecture; son développement reste ouvert.',
   'devYear.title.breakout': 'Été de l\'éclosion, {year}',
   'devYear.title.stall': 'Année perdue, {year}',
+  'devYear.breakout.iceTimeAt': 'Il a joué {games} matchs la saison dernière ({league}) et il est revenu meilleur.',
   'devYear.breakout.iceTime': 'Il a joué toute la saison, et ça a paru.',
   'devYear.breakout.production': 'Il a produit plus que ce qu\'on lui demandait, et ça s\'est poursuivi.',
   'devYear.breakout.mentor': 'Le vestiaire et le personnel d\'entraîneurs l\'ont fait cheminer.',

@@ -994,6 +994,7 @@ export const en = {
   'ceiling.read.tip': 'Where his peak should land. More viewings sharpen the read; how he develops is still open.',
   'devYear.title.breakout': 'Breakout summer, {year}',
   'devYear.title.stall': 'Lost year, {year}',
+  'devYear.breakout.iceTimeAt': 'He played {games} games last season ({league}) and came back better.',
   'devYear.breakout.iceTime': 'He played all season, and it showed.',
   'devYear.breakout.production': 'He outscored what we asked of him, and it carried over.',
   'devYear.breakout.mentor': 'The room and the coaching staff brought him along.',

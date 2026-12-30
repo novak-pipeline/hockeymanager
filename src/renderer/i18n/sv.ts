@@ -987,6 +987,7 @@ export const sv: PartialMessages = {
   'ceiling.read.tip': 'Var hans topp bör hamna. Fler bevakningar skärper bilden; hur han utvecklas är fortfarande öppet.',
   'devYear.title.breakout': 'Genombrottssommar {year}',
   'devYear.title.stall': 'Förlorat år {year}',
+  'devYear.breakout.iceTimeAt': 'Han spelade {games} matcher förra säsongen ({league}) och kom tillbaka bättre.',
   'devYear.breakout.iceTime': 'Han spelade hela säsongen, och det märktes.',
   'devYear.breakout.production': 'Han gjorde mer poäng än vi bad om, och det satt i.',
   'devYear.breakout.mentor': 'Omklädningsrummet och tränarstaben lyfte honom.',

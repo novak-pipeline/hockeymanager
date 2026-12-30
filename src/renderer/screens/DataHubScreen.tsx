@@ -32,7 +32,7 @@ import { Panel, ScreenHeader, ScreenStateNotices } from '../components/ui'
 import { placeScatterNames } from '../lib/scatterNames'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
-import { NumbersFront } from '../components/numbers/NumbersFront'
+import { NumbersFront, useNumbersUi } from '../components/numbers/NumbersFront'
 import { SortHeaders, sortColumns, useTableSort } from '../components/sortable'
 import { t } from '../i18n'
 import { col } from '../i18n/columns'
@@ -1184,15 +1184,15 @@ type Scope = 'league' | 'team'
  * directly on the Team page (not just under the League → Analytics tab).
  */
 export function TeamDataHubBody({ teamId, own = false }: { teamId: string; own?: boolean }): JSX.Element {
-  const [numbers, setNumbers] = useState(false)
-  // Our own Data Hub opens on the stories; the tables are one click away. Another club's page is its tables.
+  // The tables are the front page (Max, 2026-12-30); the analyst's page is one click away, or opens by itself from his mail.
+  const [numbers, setNumbers] = useState(() => useNumbersUi.getState().reportId === null)
   if (!own) return <TeamNumbersBody teamId={teamId} />
   return (
     <section className="stack">
       <ScreenHeader title={t('nav.dataHub')}>
         <div className="seg">
-          <button type="button" aria-pressed={!numbers} className={`seg-btn${numbers ? '' : ' active'}`} onClick={() => setNumbers(false)}>Findings</button>
-          <button type="button" aria-pressed={numbers} className={`seg-btn${numbers ? ' active' : ''}`} onClick={() => setNumbers(true)}>All the numbers</button>
+          <button type="button" aria-pressed={numbers} className={`seg-btn${numbers ? ' active' : ''}`} onClick={() => { useNumbersUi.getState().open(null); setNumbers(true) }}>All the numbers</button>
+          <button type="button" aria-pressed={!numbers} className={`seg-btn${numbers ? '' : ' active'}`} onClick={() => setNumbers(false)}>Our analyst</button>
         </div>
       </ScreenHeader>
       {numbers ? <TeamNumbersBody teamId={teamId} bare /> : <NumbersFront />}

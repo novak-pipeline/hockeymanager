@@ -492,33 +492,32 @@ export const DECISION_EVENTS: DecisionEvent[] = [
     ],
   },
   {
+    // Was "Third time this month you've pulled me": no goalie is ever pulled here, and a backup with one start got it.
     id: 'ev.goalie.pulled-again',
-    // savePct is a whole-number percent in the runner's ctx; the old 0.888 could
-    // never be met, so this scene had never once fired.
-    conditions: { position: 'G', maxSavePct: 88, minGamesPlayed: 20 },
+    // savePct is a whole-number percent in the runner's ctx.
+    conditions: { position: 'G', isStarter: true, maxSavePct: 88, minSeasonGp: 12, minGamesPlayed: 20, inMinors: false },
     weight: 2,
-    headline: `{last} wants to talk about getting pulled`,
+    headline: `{last} wants to talk about the net`,
     scene:
-      `{name} caught you in the hallway, still in his gear. "Third time this month you've pulled me. ` +
-      `I can wear that. But I need to know if you're pulling the goalie or pulling me."`,
+      `{name} came by after practice. "I know what my numbers look like. I just want to know if the net's still mine."`,
     options: [
       {
         id: 'starter',
-        label: `"You're my starter. I'll stop pulling you."`,
+        label: `"You're my starter. Go play."`,
         effects: { morale: 12, promise: 'iceTime', promiseKeep: 'dressed', roomRespect: -3 },
-        outcome: `He straightened up. You've also just taken the hook away from your coach, and the first night it costs a game, the bench will know why.`,
+        outcome: `He thanked you and left. If he keeps losing games, the players will remember you picked him.`,
       },
       {
         id: 'earn-it',
-        label: `"You're pulled when you're beaten. Same as anyone."`,
+        label: `"You keep it if you stop pucks. Same as anyone."`,
         effects: { morale: -6, roomRespect: 7 },
-        outcome: `He didn't like it. The skaters who heard about it did: one set of rules for everybody.`,
+        outcome: `He didn't like it. The skaters who heard about it did.`,
       },
       {
         id: 'tandem',
-        label: `"We're going to a tandem for a while."`,
+        label: `"You two are going to split it for a while."`,
         effects: { morale: -10, roomMorale: 3, leakChance: 0.3, residue: 'wasDemoted' },
-        outcome: `He heard "you're not the starter any more," because that's what it means. His agent will date the end of his run from today.`,
+        outcome: `He said he understood. He won't forget it.`,
       },
     ],
   },
@@ -767,12 +766,12 @@ DECISION_EVENTS.push(
   },
   {
     id: 'ev.crease.goalie-controversy',
-    conditions: { position: 'G', minImportance: 74, maxSavePct: 89 },
+    conditions: { position: 'G', isStarter: true, minImportance: 74, maxSavePct: 89, minSeasonGp: 12, inMinors: false },
     weight: 3,
     headline: `The crease question reaches your office`,
     scene:
-      `{name} is under .900 for the season, and your backup has been the better goalie for a month. ` +
-      `{last} hasn't asked for a night off. The goalie coach says he's "stopped sleeping."`,
+      `{name} is under .900 for the season. He hasn't asked for a night off. ` +
+      `Your goalie coach wants to know if you'd rather see more of the backup.`,
     options: [
       {
         id: 'ride-him',

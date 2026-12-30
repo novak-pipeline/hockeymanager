@@ -988,6 +988,7 @@ export const ru: PartialMessages = {
   'ceiling.read.tip': 'Где должен оказаться его потолок. Новые просмотры уточняют оценку; его развитие ещё впереди.',
   'devYear.title.breakout': 'Лето прорыва, {year}',
   'devYear.title.stall': 'Потерянный год, {year}',
+  'devYear.breakout.iceTimeAt': 'В прошлом сезоне он сыграл {games} матчей ({league}) и вернулся сильнее.',
   'devYear.breakout.iceTime': 'Он играл весь сезон, и это было видно.',
   'devYear.breakout.production': 'Он набрал больше, чем от него ждали, и это сохранилось.',
   'devYear.breakout.mentor': 'Раздевалка и тренерский штаб подтянули его.',

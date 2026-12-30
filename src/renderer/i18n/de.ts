@@ -995,6 +995,7 @@ export const de: Messages = {
   'ceiling.read.tip': 'Wo sein Höhepunkt landen dürfte. Mehr Sichtungen schärfen das Bild; wie er sich entwickelt, ist noch offen.',
   'devYear.title.breakout': 'Durchbruch-Sommer {year}',
   'devYear.title.stall': 'Verlorenes Jahr {year}',
+  'devYear.breakout.iceTimeAt': 'Er hat letzte Saison {games} Spiele gemacht ({league}) und kam stärker zurück.',
   'devYear.breakout.iceTime': 'Er hat die ganze Saison gespielt, und das hat man gesehen.',
   'devYear.breakout.production': 'Er hat mehr gepunktet, als wir verlangt haben, und das hat er mitgenommen.',
   'devYear.breakout.mentor': 'Kabine und Trainerstab haben ihn mitgezogen.',

@@ -1446,7 +1446,7 @@ function TabProfile({
               >
                 {t(d.devYear.kind === 'breakout' ? 'devYear.title.breakout' : 'devYear.title.stall', { year: d.devYear.year + 1 })}
                 {' · '}
-                {tMaybe(`devYear.${d.devYear.kind}.${d.devYear.reason}`, t(`devYear.${d.devYear.kind}.none` as 'devYear.breakout.none'))}
+                {d.devYear.kind === 'breakout' && d.devYear.reason === 'iceTime' && d.devYear.league ? t('devYear.breakout.iceTimeAt', { games: d.devYear.games ?? 0, league: d.devYear.league }) : tMaybe(`devYear.${d.devYear.kind}.${d.devYear.reason}`, t(`devYear.${d.devYear.kind}.none` as 'devYear.breakout.none'))}
               </div>
             )}
           </div>

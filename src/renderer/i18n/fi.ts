@@ -988,6 +988,7 @@ export const fi: PartialMessages = {
   'ceiling.read.tip': 'Mihin hänen huippunsa pitäisi osua. Lisää seurantaa tarkentaa arviota; kehitys on yhä auki.',
   'devYear.title.breakout': 'Läpimurtokesä {year}',
   'devYear.title.stall': 'Menetetty vuosi {year}',
+  'devYear.breakout.iceTimeAt': 'Hän pelasi viime kaudella {games} ottelua ({league}) ja palasi parempana.',
   'devYear.breakout.iceTime': 'Hän pelasi koko kauden, ja sen huomasi.',
   'devYear.breakout.production': 'Hän teki enemmän pisteitä kuin pyysimme, ja se jäi päälle.',
   'devYear.breakout.mentor': 'Pukukoppi ja valmennus nostivat hänet mukaan.',

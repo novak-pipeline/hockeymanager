@@ -988,6 +988,7 @@ export const cs: PartialMessages = {
   'ceiling.read.tip': 'Kam by měl jeho vrchol dosáhnout. Další zhlédnutí obraz zpřesní; jeho vývoj je stále otevřený.',
   'devYear.title.breakout': 'Průlomové léto {year}',
   'devYear.title.stall': 'Ztracený rok {year}',
+  'devYear.breakout.iceTimeAt': 'V minulé sezoně odehrál {games} zápasů ({league}) a vrátil se lepší.',
   'devYear.breakout.iceTime': 'Hrál celou sezonu a bylo to znát.',
   'devYear.breakout.production': 'Bodoval víc, než jsme po něm chtěli, a vydrželo mu to.',
   'devYear.breakout.mentor': 'Kabina a trenérský štáb ho vytáhli nahoru.',

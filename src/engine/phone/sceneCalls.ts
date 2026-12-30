@@ -41,7 +41,7 @@ export const SCENE_CALLS: Record<string, SceneCall> = {
     say: `I've got something unusual for you. {name} would sign now, a year early, for less than he'll be worth if he keeps this up. He likes it there. That discount has an expiry date, and it's June.`, asks: ['number'],
     you: { 'sign-now': `I'll take that. Let's start today.`, wait: `Let him finish the season. We'll talk when we know what he is.`, lowball: `I like a discount. I'd want a much bigger one.` },
   },
-  'ev.goalie.pulled-again': { say: `Third time this month you've pulled me. I can wear that. But I need to know if you're pulling the goalie or pulling me.`, asks: ['form', 'coach', 'want'], about: 'ice' },
+  'ev.goalie.pulled-again': { say: `I know what my numbers look like. I just want to know if the net's still mine.`, asks: ['form', 'coach', 'want'], about: 'ice' },
   'ev.injury.play-through-it': {
     say: `The physio says I sit until it heals. That report is a guess. I've played through worse and you know it. I'm playing.`, asks: ['want'],
     you: { 'let-him': `All right. Play. We need the points.`, 'sit-him': `No. The season is longer than one game. You sit, and you're back in when it's healed.`, defer: `That's up to the medical staff. I'm not going over their heads.` },
