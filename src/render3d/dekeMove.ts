@@ -122,6 +122,7 @@ export function tryHandle(kind: string | undefined, left: number) {
   const w = s01((2.8 - left) / .5) * s01((left + .06) / .15)
   const phase = (left - (kind ? 1 : 0)) * (kind ? 6.7 : 5.3)
   const beat = Math.cos(phase)
+  // Spend a little longer under the body on the shorter backhand arc.
   // Keep the pull ahead of the knees. A longer reach needs a wider target
   // to keep the same sweep once both arms reach their limits.
   const carry = { x: .55 + 1.85 * beat, z: 5.15 - .35 * beat }
@@ -151,4 +152,21 @@ export function approachPush(left: number, duration: number, inStride: boolean):
 export function approachCarry(left: number, deke: boolean): number {
   const u = Math.min(1, Math.max(0, (left - (deke ? .17 : .23)) / .4))
   return u * u * (3 - 2 * u)
+}
+
+/** Count backwards from a forehand catch. Integrating the change in tempo
+ * keeps the hands moving smoothly as the shooter sets up the goalie. */
+export function approachHandle(end: { shooter: string; puckControl?: number; deke?: string }, left: number, duration: number) {
+  let hash = 0
+  for (const c of end.shooter) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619)
+  const style = (Math.imul(hash, 2654435761) >>> 0) / 4294967296
+  const skill = s01(((end.puckControl ?? 65) - 45) / 45)
+  const t = Math.max(0, left - (end.deke ? 1 : .78))
+  const hz = 1.18 + .28 * skill + .14 * style
+  const phase = 2 * Math.PI * (hz * t - .2 * Math.min(1, t))
+  const width = (.78 + .22 * skill) * (1 - .28 * s01((left / duration - .55) / .32) + .14 * s01(1 - t))
+  const beat = Math.cos(phase)
+  const sweep = width * (beat - .2 * (1 - beat ** 2))
+  const face = Math.max(-1, Math.min(1, Math.sin(phase) * 2.4))
+  return { sweep, face, lift: .21 * (1 - face ** 10) * s01(t * 12), weight: s01(t / .26) }
 }

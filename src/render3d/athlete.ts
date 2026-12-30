@@ -1401,17 +1401,29 @@ export class AthleteRig {
       })()
       let top = lerpV(T2, TO, oh)
       const carry = grip?.deke?.approach
-      if (carry && grip?.puck) {
+      if (carry && grip?.puck && grip.deke?.handle) {
         // Work the blade in front of the skates. The knob stays beside the
         // ribs and leads the lower glove clear of the chest as he turns.
         const centre = (tsR.x + tsL.x) * .5
         const front = (tsR.z + tsL.z) * .5
-        const sweep = grip.puck.x - 1.65
-        const span = 2.9
-        const knob = { x: centre - 1.22 + .14 * sweep, y: .02 + Math.sqrt(Math.max(10, full ** 2 - span ** 2)), z: Math.min(hipT.z + 1.36, front + .62) }
-        const angle = 1.08 + .24 * sweep - .48 * yawT
-        top = lerpV(top, knob, carry)
-        heel = lerpV(heel, { x: knob.x + span * Math.sin(angle), y: .02, z: knob.z + span * Math.cos(angle) }, carry)
+        const { sweep, face, lift, weight } = grip.deke.handle
+        const catchAngle = 1.2 - .48 * yawT
+        const catchTop = { x: centre - 1.15, y: .02 + Math.sqrt(Math.max(10, full ** 2 - 2.9 ** 2)), z: Math.min(hipT.z + 1.36, front + .62) }
+        const catchHeel = { x: catchTop.x + 2.9 * Math.sin(catchAngle), y: .02, z: catchTop.z + 2.9 * Math.cos(catchAngle) }
+        // Draw the heel in as the shaft crosses the skates.
+        const span = 2.08 + .95 * sweep
+        // Keep the glove ahead of the shoulder through the stride, even
+        // when the torso twists away from the direction of travel.
+        const knob = turnY({
+          x: -1.56 - .14 * sweep,
+          y: .02 + 1.4 * lift + Math.sqrt(Math.max(10, full ** 2 - span ** 2)),
+          z: Math.min(hipT.z + 1.12, front + .54),
+        }, hipT, -yawT)
+        knob.z = Math.max(tsR.z + .4, Math.min(knob.z, hipT.z + .52 + .45 * sweep))
+        const angle = .68 + .58 * sweep - yawT
+        bladeDir = norm(lerpV(bladeDir, turnY({ x: -.18 + .38 * sweep + .34 * face, y: 0, z: 1 }, ZERO3, -yawT), weight))
+        top = lerpV(top, lerpV(catchTop, knob, weight), carry)
+        heel = lerpV(heel, lerpV(catchHeel, { x: knob.x + span * Math.sin(angle), y: .02 + lift, z: knob.z + span * Math.cos(angle) }, weight), carry)
       }
       // the blade on the puck: no slide-out, the knob runs on past the hand
       if (pkW > 0) full += (Math.min(full, len3(sub3(top, heel))) - full) * pkW

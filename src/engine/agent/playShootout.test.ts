@@ -116,6 +116,7 @@ it('matches the old six-roll loop and stages only live attempts', () => {
       const f = prev!
       const g = e.side === 'home' ? f.awayGoalie : f.homeGoalie
       expect(e.finish).toBeDefined()
+      expect(e.puckControl).toBe(player(e.shooter).composites.puckControl)
       expect(e.finish).not.toBe(previousFinish)
       previousFinish = e.finish
       const gap = 89 - 100 * e.from.x * e.attack

@@ -262,7 +262,7 @@ function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk
 const HOLDS = new WeakMap<AthleteRig, RoomState>()
 /** After the swing and stride blend, slide the lower glove along the shaft.
  * If the entire shaft is out of reach, bring both hands in over the ice. */
-export function seatLowerGlove(rig: AthleteRig, carry = false): void {
+export function seatLowerGlove(rig: AthleteRig, carry = false, handle?: { weight: number; lift: number }): void {
   const b = rig.bladeWorld?.()
   if (!b || !rig.stick) return
   const B = rig.bones, low = rig.mirrorW > .5 ? 'R' : 'L'
@@ -287,23 +287,60 @@ export function seatLowerGlove(rig: AthleteRig, carry = false): void {
     const local = inv.clone().multiply(B.chest.matrixWorld).invert()
     const ahead = chest.clone().setY(0).normalize()
     const gain = V().copy(ahead).transformDirection(local).z
+    const work = handle?.weight ?? 0
+    // A knob past the far shoulder leaves the forearm across the chest
+    // even when the glove itself has cleared the ribs.
+    if (work) {
+      const knob = heel.clone().addScaledVector(dir, L).applyMatrix4(local)
+      const cross = Math.max(0, knob.x * rig.bladeSide - .42)
+      const lateral = V().setFromMatrixColumn(B.chest.matrixWorld, 0).transformDirection(inv)
+      heel.addScaledVector(lateral.setY(0).normalize(), -rig.bladeSide * work * cross)
+    }
     let room = 0
     for (const at of [L, t]) {
       const hand = heel.clone().addScaledVector(dir, at).applyMatrix4(local)
-      const centre = 1 - THREE.MathUtils.smoothstep(Math.abs(hand.x), .5, 1)
-      room = Math.max(room, centre * (.62 - hand.z) / Math.max(.5, gain))
+      const centre = 1 - THREE.MathUtils.smoothstep(Math.abs(hand.x), .5 + .18 * work, 1)
+      room = Math.max(room, centre * (.62 + .09 * work - hand.z) / Math.max(.5, gain))
     }
-    heel.addScaledVector(ahead, Math.min(.9, room))
+    heel.addScaledVector(ahead, Math.min(.9 + .65 * work, room))
   }
   gripShaft(rig, heel, dir, toe, { [low]: t, [top]: L }, w, yaw, carry ? { [low]: 1.1, [top]: 1.3 } : {}, false, {}, true)
-  shaftThroughPalms(rig, dir, 1, Math.max(0, heel.y - RIDE.iceFt), w)
+  // At a steep lie the toe hangs below the heel. Allow for that drop
+  // while rolling the blade over the puck.
+  let lift = Math.max(handle?.lift ?? 0, heel.y - RIDE.iceFt)
+  shaftThroughPalms(rig, dir, 1, lift, w)
+  if (handle?.lift) {
+    for (let pass = 0; pass < 3; pass++) {
+      // Leave room above the one-inch puck without tipping the shaft
+      // farther forward once the blade has cleared it.
+      const short = Math.min(.14, handle.lift) - rig.bladeWorld()!.y
+      if (short <= .005) break
+      lift += short
+      shaftThroughPalms(rig, dir, 1, lift, w)
+    }
+  }
   if (carry) {
     // Grounding rotates the shaft about the knob. Follow that last turn
     // with the low glove, sliding it up if the elbow runs out of room.
     heel.setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv)
     dir.setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
+    // Grounding a steep shaft can send the toe past the skates. Bring
+    // the knob back with it before solving the lower elbow.
+    if (handle?.weight) {
+      const blade = rig.bladeWorld()!
+      const inward = V().setFromMatrixPosition(B.hips.matrixWorld).sub(blade).setY(0)
+      const excess = inward.length() - 4.28
+      if (excess > 0) {
+        heel.addScaledVector(inward.transformDirection(inv), excess * handle.weight)
+        gripShaft(rig, heel, dir, toe, { [top]: L }, 1, yaw, { [top]: 1.3 }, false, {}, true)
+        shaftThroughPalms(rig, dir, 1, lift, 0)
+        heel.setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv)
+        dir.setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
+      }
+    }
     const reach = rig.dims.upperArm + rig.dims.forearm - .03
-    const slide = gripOnShaft(heel, dir, shoulder, t, reach, L - 2, L - .65)
+    const tuck = handle?.weight ?? 0
+    const slide = gripOnShaft(heel, dir, shoulder, t - .38 * tuck, reach, L - 2, L - .65 - .83 * tuck)
     if (slide.shift) {
       // Keep the knob in front of the chest as the lower hand catches up.
       const adjust = V().set(slide.shift.x, 0, slide.shift.z)
@@ -314,7 +351,18 @@ export function seatLowerGlove(rig: AthleteRig, carry = false): void {
       heel.setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv)
       dir.setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
     }
-    gripShaft(rig, heel, dir, toe, { [low]: slide.t }, 1, yaw, { [low]: 1.1 }, false, {}, true)
+    const poles: Partial<Record<Side, THREE.Vector3>> = {}
+    if (handle?.weight) {
+      const pole = elbowPole(low === 'L' ? 1 : -1, 1.1, yaw)
+      poles[low] = pole.addScaledVector(chest, .85 * handle.weight)
+    }
+    gripShaft(rig, heel, dir, toe, { [low]: slide.t }, 1, yaw, { [low]: 1.1 }, false, poles, true)
+    if (tuck) {
+      // Slide the top glove down the steep shaft on the backhand, then
+      // take the knob again as the blade flattens out for the move.
+      const high = L - (.48 + .34 * THREE.MathUtils.smoothstep(dir.y, .78, .95)) * tuck
+      gripShaft(rig, heel, dir, toe, { [top]: high }, 1, yaw, { [top]: .6 }, false, {}, true)
+    }
     // The default Blender mitts have no authored grip axis. Roll about
     // the forearm, keeping the cuff aligned and the wrist on the shaft.
     for (const h of [low, top] as const) {

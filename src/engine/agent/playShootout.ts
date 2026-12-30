@@ -120,6 +120,7 @@ function stage(ctx: Ctx, a: Attempt, finish: ShootoutFinish, off: SkaterSnapshot
   }
   const playT = start + last * dt
   ctx.stream.push({ type: 'shootoutEnd', period, t, playT, ...info, finish, made, result, spot, spotZ, target, from,
+    puckControl: shooter.composites.puckControl,
     releasePlayT: start + steps * dt, goalieRead: poke ? 'poke' : bite ? 'bite' : 'hold',
     ...(deke ? { deke } : {}), ...(poke ? {} : { shotType: back ? 'backhand' : rng.chance(0.5) ? 'snap' : 'wrist' }) })
   // Coast away from the crease while the clock remains stopped.
