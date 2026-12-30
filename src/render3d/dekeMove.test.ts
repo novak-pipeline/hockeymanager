@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { dekeBody, dekeFollow, dekeOffset, dekeTarget } from './dekeMove'
+import { DEKE_PUCK, dekeBody, dekeFollow, dekeOffset, dekeTarget, dekeWait, lineFree } from './dekeMove'
+
+describe('a deke waits for the puck', () => {
+  const from = (at: number, to = 99) => (t: number): boolean => t >= at - 1e-6 && t <= to
+  it('at its own time when he has had it, later when he is just getting it', () => {
+    expect(dekeWait(10, 0.33, from(5))).toBe(0)
+    const w = dekeWait(10, 0.33, from(9.75))!
+    expect(10 - 0.33 + w).toBeGreaterThanOrEqual(9.75 + DEKE_PUCK.onBladeS - 1e-6)
+    expect(w).toBeLessThanOrEqual(DEKE_PUCK.most)
+  })
+  it('none when he does not get it, or loses it at once', () => {
+    expect(dekeWait(10, 0.33, () => false)).toBeNull()
+    expect(dekeWait(10, 0.33, from(12))).toBeNull()
+    expect(dekeWait(10, 0.33, from(9.75, 10.1))).toBeNull()
+  })
+  it('at a blue line the puck keeps to the engine, unless he is free of it', () => {
+    expect(lineFree(25)).toBe(0)
+    expect(lineFree(-29)).toBe(1)
+    expect(dekeFollow(0.5, 0.7, 25, 1)).toBe(1)
+  })
+})
 
 describe('dekeMove', () => {
   it('each move takes the puck well off its carry spot mid-move and settles back by the end', () => {
