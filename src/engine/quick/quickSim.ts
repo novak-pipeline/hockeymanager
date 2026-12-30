@@ -61,6 +61,17 @@ const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.9
 // 0.0825 -> 0.079 with the empty net played out (shared/goaliePull.ts): 0.36 goals a game now come late, where the NHL's do.
 const BASE_SHOT_CONVERSION = 0.079
 const PENALTY_CHANCE_PER_SHIFT = 0.045
+/**
+ * TEAM_FOULS (29 December): a hard forecheck costs penalties. The watched game reads the club's aggression in every foul and gives a club at full
+ * tilt about 28% more minors than an even one (4.8 to 3.8 a game, 960 games of hard forecheck v possession); here every club took the same, so the
+ * rough styles were free in a simmed game. `lo` / `hi`: the rate at aggression 0 / 1 (0.5 = 1), set to give that 28%.
+ */
+export const TEAM_FOULS = { on: true, lo: 0.7, hi: 1.4 }
+function teamFouls(aggressiveness: number | undefined): number {
+  if (!TEAM_FOULS.on) return 1
+  const v = Math.max(0, Math.min(1, aggressiveness ?? 0.5)) - 0.5
+  return 1 + v * 2 * (v < 0 ? 1 - TEAM_FOULS.lo : TEAM_FOULS.hi - 1)
+}
 const PENALTY_SECONDS = 120
 // (1.8 -> 2.5 on 2026-12-24: a late penalty no longer runs through the next period, which had carried a quarter of the
 // power-play goals. The same 0.6 a team-game and the same shots and goals in all: the base volume's 0.94 -> 0.9.)
@@ -569,7 +580,7 @@ function simShift(
   // with more trips to the box on a rivalry night.
   // A GM-set role tilts the unit's trips to the box (an enforcer line takes
   // more); default players read 1, so this is exactly the old rate for them.
-  const proneness = (avg(atk.skaters, (c) => c.penaltyProne) / LEAGUE_AVG) * unitPen(atk.skaters)
+  const proneness = (avg(atk.skaters, (c) => c.penaltyProne) / LEAGUE_AVG) * unitPen(atk.skaters) * teamFouls(attacking.team.tactics.aggressiveness)
   if (rng.chance(PENALTY_CHANCE_PER_SHIFT * proneness * (1 + (ctx.intensity ?? 0) * 0.3) * (ctx.whistleMult ?? 1))) {
     const offender = atk.skaters.length > 0
       ? atk.skaters[weightedIndex(rng, atk.skaters.map((p) => (1 + p.composites.penaltyProne) * roleShape(p).pen))]
