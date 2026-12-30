@@ -50,6 +50,9 @@ const GOALIE_COLS: Col<PlayoffGoalieRow>[] = [
   { key: 'shotsAgainst', label: 'SA', title: 'Shots against', fmt: (r) => String(r.shotsAgainst) },
 ]
 
+/** A goalie's own goals: a column only in the seasons somebody has one. */
+const GOALIE_G: Col<PlayoffGoalieRow> = { key: 'goals', label: 'G', title: 'Goals', fmt: (r) => String(r.goals ?? 0) }
+
 const POS_FILTERS: { id: string; match: (p: string) => boolean }[] = [
   { id: 'C', match: (p) => p === 'C' },
   { id: 'W', match: (p) => p === 'W' || p === 'LW' || p === 'RW' },
@@ -105,7 +108,7 @@ export function PlayoffStatsScreen(): JSX.Element {
     else { setSortKey(key); setSortAsc(!!lowerBetter) }
   }
 
-  const cols = (mode === 'skaters' ? SKATER_COLS : GOALIE_COLS) as Col<PlayoffSkaterRow | PlayoffGoalieRow>[]
+  const cols = (mode === 'skaters' ? SKATER_COLS : data.goalies.some((g) => g.goals) ? [...GOALIE_COLS, GOALIE_G] : GOALIE_COLS) as Col<PlayoffSkaterRow | PlayoffGoalieRow>[]
   const base: Array<PlayoffSkaterRow | PlayoffGoalieRow> = mode === 'skaters' ? data.skaters : data.goalies
   const q = query.trim().toLowerCase()
   const rows = base

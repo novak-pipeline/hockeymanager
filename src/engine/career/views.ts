@@ -2242,6 +2242,8 @@ export interface LeagueGoalieStatRow {
   saves: number
   shotsAgainst: number
   avgRating: number | null
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
 }
 
 /** Response to 'getLeagueStatTable' — every NHL player's season line. */
@@ -4278,6 +4280,8 @@ export interface PlayoffGoalieRow {
   shutouts: number
   saves: number
   shotsAgainst: number
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
 }
 
 /** Playoff statistics for one spring: the live one or an archived year. */

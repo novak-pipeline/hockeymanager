@@ -60676,6 +60676,7 @@ ${owner}`, {
             gp: g.gamesPlayed, wins: g.wins, losses: g.losses, savePct: g.savePct,
             gaa: g.goalsAgainstAverage, shutouts: g.shutouts, saves: g.saves,
             shotsAgainst: g.shotsAgainst, avgRating: avgRatingOf(r.playerId),
+            ...(g.goals ? { goals: g.goals } : {}),
           })
         } else if (r.skater) {
           const s = r.skater
@@ -62306,6 +62307,7 @@ ${owner}`, {
           savePct: l.sa > 0 ? l.sv / l.sa : 0,
           gaa: l.toi > 0 ? (l.ga * 3600) / l.toi : 0,
           shutouts: l.so, saves: l.sv, shotsAgainst: l.sa,
+          ...(l.g > 0 ? { goals: l.g } : {}),
         })
       } else {
         skaters.push({
