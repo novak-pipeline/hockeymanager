@@ -563,8 +563,12 @@ export interface ShootoutTry {
 }
 
 export type ShootoutStart = GameEventBase & ShootoutTry & { type: 'shootoutStart' }
+export type ShootoutFinish = 'shotInStride' | 'slowWaitAndPick' | 'fiveHole' | 'toeDragShot'
+  | 'forehandTuck' | 'backhandTuck' | 'backhandRoof' | 'forehandRoof' | 'oneHandReach'
+
 export type ShootoutEnd = GameEventBase & ShootoutTry & {
   type: 'shootoutEnd'
+  finish?: ShootoutFinish
   made: boolean
   result: 'goal' | 'saved' | 'missed' | 'post' | 'poked'
   shotType?: ShotType // absent on a poke

@@ -10,6 +10,35 @@ import { Rng } from '../shared/rng'
 import { capsFor } from './physics'
 import { FRAME_DT } from './agentSim'
 import { team, player, tied } from './shootoutFixture'
+import { chooseFinish } from './playShootout'
+
+const tight = (finish: string) => /Roof|Tuck|Reach/.test(finish)
+
+it('varies a repeat shooter by hands, agility and shot ratings over 500 draws per profile', () => {
+  const base = player(team(0).roster[0]!)
+  function sample(hands: number, shot: number) {
+    const rng = new Rng(171)
+    const shooter = { ...base, composites: { ...base.composites, puckControl: hands },
+      ratings: { ...base.ratings, physical: { ...base.ratings.physical, agility: hands },
+        technical: { ...base.ratings.technical, wristShot: shot, slapShot: shot } } }
+    const counts: Record<string, number> = {}
+    let close = 0
+    for (let i = 0; i < 500; i++) {
+      const finish = chooseFinish(shooter, rng)
+      counts[finish] = (counts[finish] ?? 0) + 1
+      if (tight(finish)) close++
+    }
+    console.log({ hands, shot, counts, close })
+    return { close, counts }
+  }
+  const even = sample(70, 70), slick = sample(95, 55), sniper = sample(55, 95)
+  expect(Object.keys(even.counts)).toHaveLength(9)
+  expect(Math.max(...Object.values(even.counts))).toBeLessThanOrEqual(125)
+  expect(Math.abs(even.close - 250)).toBeLessThan(50)
+  expect(slick.close).toBeGreaterThan(even.close)
+  expect(sniper.close).toBeLessThan(even.close)
+  expect(sniper.counts.shotInStride).toBeGreaterThan(slick.counts.shotInStride!)
+})
 
 const distance = (a: XY, b: XY) => Math.hypot(100 * (a.x - b.x), 42.5 * (a.y - b.y))
 it('keeps the quick result intact by default and prices the GM picks in both games', () => {
@@ -41,6 +70,8 @@ it('keeps the quick result intact by default and prices the GM picks in both gam
 it('matches the old six-roll loop and stages only live attempts', () => {
   let expected = 0, makes = 0, tries = 0, early = 0, sudden = 0, maxSpeed = 0, maxTurn = 0
   const results = { goal: 0, post: 0, missed: 0, saved: 0, poked: 0 }
+  const mix: Record<string, number> = {}
+  let inTight = 0
   for (let seed = 1; seed <= 300; seed++) {
     const old = tied(seed, false)
     const { out, next, box } = tied(seed, true)
@@ -51,6 +82,7 @@ it('matches the old six-roll loop and stages only live attempts', () => {
     let margin = 0, n = 0, start = 0, done = false
     const used = new Set<string>()
     let prev: FrameEvent | undefined
+    let previousFinish: string | undefined
     for (const e of out.stream) {
       if (e.type === 'shootoutStart') {
         expect(done).toBe(false)
@@ -83,6 +115,28 @@ it('matches the old six-roll loop and stages only live attempts', () => {
       expect(e.playT! - start).toBeLessThanOrEqual(8)
       const f = prev!
       const g = e.side === 'home' ? f.awayGoalie : f.homeGoalie
+      expect(e.finish).toBeDefined()
+      expect(e.finish).not.toBe(previousFinish)
+      previousFinish = e.finish
+      const gap = 89 - 100 * e.from.x * e.attack
+      const close = tight(e.finish!)
+      if (tries < 500) {
+        mix[e.finish!] = (mix[e.finish!] ?? 0) + 1
+        if (close) inTight++
+      }
+      expect(gap).toBeGreaterThanOrEqual(close ? 2 : 12)
+      expect(gap).toBeLessThanOrEqual(close ? 5 : 30)
+      if (e.made) {
+        const line = gap / (gap + 100 * e.target.x * e.attack - 89)
+        expect(42.5 * Math.abs(e.from.y + line * (e.target.y - e.from.y))).toBeLessThan(2.85)
+        // Intersect the flight segment with the keeper's plane, allowing ice between pads.
+        const u = (g.pos.x - e.from.x) / (e.target.x - e.from.x)
+        const side = 42.5 * Math.abs(e.from.y + u * (e.target.y - e.from.y) - g.pos.y)
+        if (e.finish === 'fiveHole') {
+          expect(side).toBeLessThan(.4)
+          expect(u * e.spotZ).toBeLessThan(.3)
+        } else expect(side).toBeGreaterThan(1.1)
+      }
       expect(g.player).toBe(e.goalie)
       expect(f.puck).toEqual(e.target)
       const y = Math.abs(f.puck.y * 42.5)
@@ -106,7 +160,10 @@ it('matches the old six-roll loop and stages only live attempts', () => {
     if (n < 6) early++
     if (n > 6) sudden++
   }
-  console.log({ tries, makes, expected, early, sudden, maxSpeed, maxTurn, results })
+  console.log({ tries, makes, expected, early, sudden, maxSpeed, maxTurn, results, mix, inTight })
+  expect(Math.max(...Object.values(mix))).toBeLessThanOrEqual(125)
+  expect(inTight).toBeGreaterThan(200)
+  expect(inTight).toBeLessThan(300)
   expect(Math.abs(makes - expected) / tries).toBeLessThan(0.05)
   expect(Math.min(early, sudden, ...Object.values(results))).toBeGreaterThan(0)
 }, 30000)

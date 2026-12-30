@@ -142,9 +142,9 @@ if(tag==='round3'){
  await p.waitForFunction(()=>window.__r3d,null,{timeout:180000})
  await p.waitForTimeout(900)
 }
-if(tag==='film'||tag==='round3'){
- const path=dir+(tag==='film'?'round2-frames/':'round3-frames/')
- mkdirSync(path,{recursive:true})
+if(tag==='film'||tag==='round3'||tag==='round5'||tag==='grips5'){
+ const path=dir+(tag==='film'?'round2':tag)+'-frames/'
+ if(tag!=='grips5')mkdirSync(path,{recursive:true})
  const start=await p.evaluate(()=>__stream.find(e=>e.type==='shootoutStart').playT)
  await p.evaluate(t=>__r3d.seekFraction(t/__duration),start)
  const fps=30
@@ -156,8 +156,11 @@ if(tag==='film'||tag==='round3'){
  },[start,fps])
  const cut=Math.round((tries.at(-1).playT+1.5-start)*fps)
  const count=185
+ const parts=[]
+ if(tag==='grips5')await p.evaluate(()=>{__r3d.renderer.render=()=>{}})
+ if(tag==='round5')writeFileSync(dir+'round5.json',JSON.stringify({start,tries},null,2))
  for(let i=0;i<n+count;i++){
-  const at=await p.evaluate(async ([i,fps])=>{
+  const at=await p.evaluate(async ([i,fps,probe,fast])=>{
    const r=__r3d
    const end=__stream.filter(e=>e.type==='shootoutEnd').at(-1)
    const cut=Math.round((end.playT+1.5-__stream.find(e=>e.type==='shootoutStart').playT)*fps)
@@ -177,11 +180,39 @@ if(tag==='film'||tag==='round3'){
    if(i && r.clockPos>__duration-1 && !r.horn)r.hornLook(__duration)
    if(i && i!==cut)r.oneFrame=(i>=cut && i<cut+185?.55:1)/fps
    renderOne(performance.now())
-   await new Promise(requestAnimationFrame)
+   if(probe && i<cut){
+    const stats=window.holds??={samples:0,one:0,lance:0}
+    for(const g of r.gripProbe())if(g.carrying&&!g.swing){
+     stats.samples++
+     stats.one+=+!!g.oneHand
+     stats.lance+=+!!g.lance
+    }
+   }
+   if(!fast)await new Promise(requestAnimationFrame)
    return r.clockPos
-  },[i,fps])
-  writeFileSync(path+String(i).padStart(5,'0')+'.jpg',await p.screenshot({type:'jpeg',quality:88}))
+  },[i,fps,tag==='round5'||tag==='grips5',tag==='grips5'])
+  if(tag==='grips5'){
+   if(i===cut){console.log('holds',await p.evaluate(()=>window.holds));break}
+   continue
+  }
+  const frame=await p.screenshot({type:'jpeg',quality:88})
+  writeFileSync(path+String(i).padStart(5,'0')+'.jpg',frame)
+  if(tag==='round5' && i<cut){
+   const index=tries.findIndex(e=>Math.round((e.playT-start)*fps)>=i)
+   if(index>=0){
+    const j=24-(Math.round((tries[index].playT-start)*fps)-i)/3
+    if(Number.isInteger(j)&&j>=0){
+     parts.push({input:await sharp(frame).resize(384,216).toBuffer(),left:j%5*384,top:Math.floor(j/5)*216})
+     if(j===24){
+      await sharp({create:{width:1920,height:1080,channels:3,background:'black'}}).composite(parts).jpeg({quality:92})
+       .toFile(dir+'round5-'+String(index+1).padStart(2,'0')+'-'+tries[index].finish+'.jpg')
+      parts.length=0
+     }
+    }
+   }
+  }
   if(i%120===0)console.log(i,at)
+  if(tag==='round5' && i===cut)console.log('holds',await p.evaluate(()=>window.holds))
   if(tag==='round3' && i%15===0 && (i>1800 || i>1320&&i<1390))console.log('actors',i,await p.evaluate(()=>{
    const r=__r3d,e=r.tries.at(-1).end
    const keeper=r.allPoses().find(q=>q.playerId===e.goalie)

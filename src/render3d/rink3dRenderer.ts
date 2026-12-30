@@ -925,6 +925,9 @@ type ReplayTerms = { mode?: ReplayMode; net?: 1 | -1; side?: 1 | -1; subject?: s
 interface ReplayPlan { cam: ReplayCamera; keep: { from: number; to: number } | null }
 
 export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
+  private pushesIn(end: ShootoutTake['end']): boolean {
+    return end.finish === 'oneHandReach' || !!end.finish?.endsWith('Tuck')
+  }
   private readonly skateAhead = new SkateAhead((t) => this.timeline?.sampleAt(t), normXtoWorld, normYtoWorld)
   private readonly captureEnabled = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mc') === '1'
   // ── THREE objects ──────────────────────────────────────────────────────────
@@ -5757,7 +5760,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const stroke = (id: string, t: number, kind: StrokeKind): void => { const l = this.strokes.get(id); if (l) l.push({ t, kind }); else this.strokes.set(id, [{ t, kind }]) }
     for (const e of stream) {
       // (a slap shot's clip moves the whole body already)
-      if (e.type === 'shootoutEnd' && e.shotType) stroke(e.shooter, e.releasePlayT, e.shotType === 'backhand' ? 'backhand' : e.shotType === 'snap' ? 'snap' : 'wrist')
+      if (e.type === 'shootoutEnd' && e.shotType && !this.pushesIn(e)) stroke(e.shooter, e.releasePlayT, e.shotType === 'backhand' ? 'backhand' : e.shotType === 'snap' ? 'snap' : 'wrist')
       else if ((e.type === 'shot' || e.type === 'missedShot') && e.shotType !== 'slap') stroke(e.shooter as string, playAbsT(e), e.shotType === 'snap' || e.shotType === 'oneTimer' || e.shotType === 'backhand' || e.shotType === 'tip' ? e.shotType : 'wrist')
       else if (e.type === 'pass') stroke(e.from as string, playAbsT(e), 'pass')
       // (a shot: the shooter's upper body to the net he shoots at through the set - owner: "the player isn't facing the net")
@@ -5851,7 +5854,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const { end } of this.tries) {
       const at = { actorId: end.shooter, nx: end.from.x, ny: end.from.y }
       if (end.deke) cues.push({ ...at, kind: 'deke', absT: end.releasePlayT - .95, dekeKind: end.deke, targetId: end.goalie, success: end.goalieRead === 'bite' })
-      if (end.shotType) cues.push({ ...at, kind: 'shot', absT: end.releasePlayT, shotType: end.shotType })
+      if (end.shotType && !this.pushesIn(end)) cues.push({ ...at, kind: 'shot', absT: end.releasePlayT, shotType: end.shotType })
     }
     this.calls = officialCalls(stream)
     this.caller = null
@@ -7790,9 +7793,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     for (const p of this.allPoses()) restFinger(p.rig)
     if (this.gather && this.goalSeq) this.goalGestures(this.gather, this.goalSeq.t, simDt)
     for (const [p, a] of this.lastWordFor) this.lastWord.step(p.rig, a.id, a.dt, a.fast, a.watch, a.pass, a.kept && a.kept.q.angleTo(p.rig.bones.stick.quaternion) < 1e-3 ? a.kept : null, this.oneSolve ? this.bodyWord : null)
-    if (take && absT <= take.end.releasePlayT) {
+    if (take && absT <= take.end.releasePlayT + (take.end.finish === 'oneHandReach' ? .55 : 0)) {
       const shooter = this.allPoses().find(p => p.playerId === take.end.shooter && p.rig.visible)
-      if (shooter) seatLowerGlove(shooter.rig)
+      if (shooter) {
+        const rig = shooter.rig
+        const left = take.end.releasePlayT - absT
+        if (left >= 0) seatLowerGlove(rig)
+        // The puck solve keeps both gloves seated. Free only the lower arm for balance.
+        if (take.end.finish === 'oneHandReach') {
+          const side = rig.topHand === rig.bones.hand_L ? -1 : 1
+          const weight = smooth01(Math.max(0, Math.min(1, (.75 - left) * 2, (left + .55) * 3)))
+          keyArm(rig, side > 0 ? 'L' : 'R', new THREE.Vector3(side * 2, 2.7, -.45),
+            new THREE.Vector3(side, -.5, -1), weight)
+        }
+      }
     }
     this.lastWordFor.clear()
     if (this.pre && this.afterMen) {
@@ -8203,6 +8217,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const x = contact?.x ?? normXtoWorld(end.from.x), z = contact?.z ?? normYtoWorld(end.from.y)
       this.puck = { x: x + (normXtoWorld(end.target.x) - x) * u, z: z + (normYtoWorld(end.target.y) - z) * u, key: '', cx: 0, cz: 0 }
       puckY = end.spotZ * u
+      if (end.result === 'missed' && this.pushesIn(end)) {
+        const loose = smooth01(Math.max(0, Math.min(1, 1 + (absT - end.releasePlayT) / .25)))
+        this.puck.x += loose * (normXtoWorld(snap.puck.x) - this.puck.x)
+        this.puck.z += loose * (normYtoWorld(snap.puck.y) - this.puck.z)
+      }
       if (absT > impact) {
         this.puck.x = normXtoWorld(snap.puck.x)
         this.puck.z = normYtoWorld(snap.puck.y)
@@ -11269,7 +11288,15 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
         const run = this.attempt
         const touch = run && id === run.end.shooter ? tryHandle(run.end.deke, run.end.releasePlayT - this.clockPos) : null
-        if (touch?.w) {
+        if (run?.end.finish && id === run.end.shooter && this.clockPos <= run.end.releasePlayT) {
+          // Carry on the forehand, easing the blade offset out before the recorded pull.
+          const left = run.end.releasePlayT - this.clockPos
+          const carry = smooth01(Math.max(0, Math.min(1, (left - (run.end.deke ? 1.6 : .25)) / .7)))
+          const across = pose.rig.rightHanded ? -x : x
+          puck = { x: across + carry * 1.25, z }
+          handle = { w: 1, lift: 0 }
+          deke = { weight: 1, tuck: 0 }
+        } else if (touch?.w) {
           const { w } = touch
           puck = { x: puck.x + (touch.puck.x - puck.x) * w, z: puck.z + (touch.puck.z - puck.z) * w }
           handle = { w: Math.max(handle.w, w), lift: 0 }
@@ -11498,7 +11525,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const p = pose.team === 'home' ? this.lastSnap.homeGoalie : this.lastSnap.awayGoalie
       const x = resting ? BENCH_CX[pose.team] * .46 : normXtoWorld(p.x)
       const s = this.clockPos - this.attempt.impact
-      const reach = end.result === 'saved' ? smooth01(Math.max(0, Math.min(1, 1 + s / .55))) * smooth01(Math.max(0, Math.min(1, 1 - s / .85))) : 0
+      const reach = end.result === 'saved' && end.finish !== 'fiveHole' ? smooth01(Math.max(0, Math.min(1, 1 + s / .55))) * smooth01(Math.max(0, Math.min(1, 1 - s / .85))) : 0
       const z = resting ? BENCH_Z : normYtoWorld(p.y) - Math.sign(end.target.y) * reach * (end.goalieRead === 'bite' ? 2.6 : 1.55)
       const yaw = resting ? Math.PI : -end.attack * Math.PI / 2
       pose.worldX = snapSpring(x)
@@ -11864,7 +11891,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const selected = tryAngle(index)
       // Keep the two POV slots as outside views until a helmet can frame the blade.
       const outside = selected === 'shooter' ? 'trail' : selected === 'goalie' ? 'net' : selected
-      const angle = this.directorOn ? outside : this.helmetId === end.goalie ? 'goalie' : 'shooter'
+      const view = end.finish && end.deke && outside === 'side' ? 'trail' : outside
+      const angle = this.directorOn ? view : this.helmetId === end.goalie ? 'goalie' : 'shooter'
       const p = this.allPoses().find(q => q.playerId === (angle === 'goalie' ? end.goalie : end.shooter) && q.rig.visible)
       if (p) {
         const eyes = angle === 'shooter' || angle === 'goalie'
