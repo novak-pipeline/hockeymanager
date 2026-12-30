@@ -5284,7 +5284,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // it over his shoulder (owner, 2026-12-05: "he must not turn his back to
     // the play"). Never more than GOALIE_TURN_MAX off straight up the ice.
     const out = g.hx * s.a
-    if (out < GOALIE_TURN_COS) {
+    const v = speedOf(g)
+    if (goalieComing.has(s.sim) && v > 3) {
+      // A relief man on his way from the bench skates the way he is looking.
+      g.hx = g.vx / v
+      g.hy = g.vy / v
+    } else if (out < GOALIE_TURN_COS) {
       const sy = Math.abs(py) > 0.3 ? Math.sign(py) : Math.sign(g.hy || 1)
       g.hx = s.a * GOALIE_TURN_COS
       g.hy = sy * Math.sqrt(1 - GOALIE_TURN_COS * GOALIE_TURN_COS)

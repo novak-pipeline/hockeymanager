@@ -7,7 +7,7 @@ import type { ContentVariant } from '@engine/story/contentEngine'
 const V = (id: string, conditions: Record<string, string | boolean>, ...text: string[]): ContentVariant[] => text.map((t, i) => ({ id: `cw.${id}.${i}`, text: t, conditions }))
 
 export const WHY: ContentVariant[] = [
-  ...V('rating', { why: 'rating' }, '{Last} is a better player than {other}.', 'I have {last} ahead of {other}. He\'s the better man.', 'Between {last} and {other} I take {last}. He does more for us.', '{Other} is good, but {last} is better.', '{Last} is ahead of {other} for me. That\'s all it is.', 'I need {last} out there more than I need {other}.'),
+  ...V('rating', { why: 'rating' }, '{Last} is a better player than {other}.', 'I have {last} ahead of {other}. He\'s the better man.', 'Between {last} and {other} I take {last}. He does more for us.', '{Other} is good, but {last} is better.', '{Last} is ahead of {other} in my book.', 'I need {last} out there more than I need {other}.'),
   ...V('lean.kid', { why: 'lean', lean: 'kid' }, '{Last} is {age}. I want to give the young ones ice, and {other} had to make room.', 'He\'s {age} and he has to play. That\'s how I do it.', 'I lean to the kid when I can. {Last} is {age}.'),
   ...V('lean.off', { why: 'lean', lean: 'offence' }, 'I coach offence first, and {last} gives me more of it than {other}.', '{Last} makes more happen with the puck than {other} does.', 'I went with the hands. {Last} over {other}.'),
   ...V('lean.def', { why: 'lean', lean: 'defence' }, '{Last} is safer in our own end than {other}. That comes first for me.', 'I trust {last} more without the puck.', 'I look at defending first, and there {last} is ahead of {other}.'),

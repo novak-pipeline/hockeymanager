@@ -120,11 +120,15 @@ describe('standing lineup rules', () => {
       const from = { gp: c.userGamesPlayed(), g: c.gp.get(backup) ?? 0 }
       // (the watched engines start lines.goalies[0]; the quick sim stands in for them here, the next test plays a real one)
       const handed: string[] = []
+      // (a night he comes in for the starter counts in his games, not in his starts)
+      let relief = 0
+      const extra = c.creditExtraStats.bind(c)
+      c.creditExtraStats = (res: any) => { relief += (res.hooks ?? []).filter((h: any) => h.in === backup).length; extra(res) }
       c.watchSim = () => (h: any, a: any, res: any, opts: any) => { handed.push((h === c.userTeam ? h : a).lines.goalies[0]); return quickSimGame(h, a, res, opts) }
       for (let i = 0; i < 60 && c.userGamesPlayed() < from.gp + 10; i++) { if (watch) c.watchRegularDay(); else c.step() }
       const games = c.userGamesPlayed() - from.gp
       expect(games).toBeGreaterThanOrEqual(10)
-      expect(Math.abs((c.gp.get(backup) ?? 0) - from.g - games / 2), `watch ${watch}`).toBeLessThanOrEqual(0.5)
+      expect(Math.abs((c.gp.get(backup) ?? 0) - relief - from.g - games / 2), `watch ${watch}`).toBeLessThanOrEqual(0.5)
       if (watch) expect(Math.abs(handed.filter((x) => x === backup).length - handed.length / 2)).toBeLessThanOrEqual(0.5)
       expect(c.userTeam.starterSet).toBeUndefined()
     }

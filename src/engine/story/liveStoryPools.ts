@@ -146,6 +146,14 @@ export const LT_SHUTOUT_BID: ContentVariant[] = [
   { id: 'lt.sb.4', text: 'Shutout watch: {name}, {saves} saves through 40 minutes.' },
 ]
 
+/** The other goalie came in tonight: how it stood for the man who left. */
+export const LT_GOALIE_CHANGE: ContentVariant[] = [
+  { id: 'lt.gc.1', text: '{in} is in for {out}, who gave up {ga} on {sa} shots.' },
+  { id: 'lt.gc.2', text: '{out} is out after {ga} goals on {sa} shots. {in} takes over.' },
+  { id: 'lt.gc.3', text: 'A new goalie: {in}. {out} let in {ga} of {sa}.' },
+  { id: 'lt.gc.4', text: '{ga} goals on {sa} shots, and {out} is done for the night. {in} is in.' },
+]
+
 /** Season series this year. `tied` / led. */
 export const LT_SEASON_SERIES: ContentVariant[] = [
   { id: 'lt.ss.l1', conditions: { tied: false }, text: '{leader} lead the season series {w}–{l}. Last meeting: {last}.' },
@@ -386,7 +394,7 @@ export const LIVE_STORY_POOLS: Record<string, ContentVariant[]> = {
   LT_BAD_BLOOD, LT_HEAT_REPEAT, LT_HEAT_ANSWER, LT_HEAT_STAR, LT_HEAT_TEAM, LT_HEAT_FACE,
   LT_POINT_STREAK, LT_POINT_STREAK_LIVE, LT_DROUGHT, LT_DROUGHT_LIVE, LT_CONTRACT_YEAR,
   LT_DRAFTED_OWN, LT_DRAFTED_OPP, LT_FORMER_CLUB, LT_ROOKIE, LT_MILESTONE, LT_MILESTONE_LIVE,
-  LT_SHUTOUT_RUN, LT_SHUTOUTS, LT_SHUTOUT_BID, LT_SEASON_SERIES, LT_RIVALRY,
+  LT_SHUTOUT_RUN, LT_SHUTOUTS, LT_SHUTOUT_BID, LT_GOALIE_CHANGE, LT_SEASON_SERIES, LT_RIVALRY,
   BENCH_CAPTAIN_RALLY, BENCH_TURNOVER, BENCH_BOX, BENCH_DEBUT, BENCH_BENCHED, BENCH_SORE,
   BENCH_FEUD_SHIFT, BENCH_FEUD_GOAL, ROOM_VETERAN, ROOM_TRAINER,
 }

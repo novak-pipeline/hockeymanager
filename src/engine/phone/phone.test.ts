@@ -77,7 +77,7 @@ describe('phone lines', () => {
 
 describe('phone talks', () => {
   /** Answers that are meant to leave things as they are. */
-  const NEUTRAL = new Set(['ask.wait', 'tired.yours', 'room.thanks', 'kid.pass', 'kidAsk.pass', 'old.short', 'dlGm.quiet', 'dlCoach.cost', 'near.wait', 'near.joke'])
+  const NEUTRAL = new Set(['ask.wait', 'tired.yours', 'room.thanks', 'kid.pass', 'kidAsk.pass', 'old.short', 'dlGm.quiet', 'dlCoach.cost', 'near.wait', 'near.joke', 'mcBody.go', 'mcMates.noted', 'ccSystem.leave', 'ccEarn.no', 'ccSlump.wait', 'ccNeed.no', 'ccCallUp.no'])
   it('every answer does something, leads on, or is a listed way to leave it', () => {
     for (const s of STORIES) for (const step of Object.values(s.steps)) for (const o of step.options as StoryOption[]) {
       const does = (o.fx?.({ ...base, tight: false }) ?? []).length > 0 || !!o.next || !!o.link

@@ -1336,6 +1336,8 @@ export interface PlayerProfileView extends PlayerBadge {
    * Absent (omitted) when knowledge < 40 and isOwn = false.
    */
   mindset?: import('@engine/career/playerMindset').MindsetView
+  /** What he told you when you rang him, newest first. Own men only. */
+  toldYou?: Array<{ story: string; text: string; on: string }>
   /**
    * What's on his mind: the dated things he remembers about how the club has
    * treated him (a benching, a broken promise, a new deal), strongest first,

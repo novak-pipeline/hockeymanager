@@ -920,6 +920,8 @@ export class SimClient {
   phoneRead(threadId: string): Promise<WorkerResponse> { return this.send({ type: 'phoneRead', threadId }) }
   setPhoneRules(reach: 'all' | 'work' | 'urgent', agmTakesCalls: boolean): Promise<WorkerResponse> { return this.send({ type: 'setPhoneRules', reach, agmTakesCalls }) }
 
+  /** The assistant GM brings him up in so many days; 0 takes it back. */
+  phoneRemind(threadId: string, days: number): Promise<WorkerResponse> { return this.send({ type: 'phoneRemind', threadId, days }) }
   phoneKeep(act: 'pin' | 'unpin' | 'archive' | 'restore' | 'readAll' | 'archiveOld', threadId?: string): Promise<WorkerResponse> { return this.send({ type: 'phoneKeep', act, ...(threadId ? { threadId } : {}) }) }
   getLineupRules(): Promise<WorkerResponse> { return this.send({ type: 'getLineupRules' }) }
   phoneRule(ask: import('@engine/league/lineupRules').LineupRuleAsk): Promise<WorkerResponse> { return this.send({ type: 'phoneRule', ask }) }
