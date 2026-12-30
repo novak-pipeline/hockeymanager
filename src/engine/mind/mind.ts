@@ -288,17 +288,19 @@ export function look(f: MindFacts, memo: MindMemo): void {
     })
     memo.on = f.on
   }
-  const next = stepped(memo, gapOf(f, memo), f.on)
+  const next = stepped(memo, gapOf(f, memo), f.on, f.season === 'games' || f.season === 'july')
   if (next !== memo.st) { memo.st = next; memo.since = f.on }
 }
 
 /** The stance the gap asks for, one step at a time downwards; a man comes round at once when he is given a reason. */
-function stepped(memo: MindMemo, gap: number, on: number): Stance {
+function stepped(memo: MindMemo, gap: number, on: number, canTurn: boolean): Stance {
   const at = STEP.indexOf(memo.st)
   const h = SLOW.hold
   const line = (edge: number, above: number): number => (at <= above ? edge - h : edge + h)
   const to = gap >= line(LINES.stay, 0) ? 0 : gap >= line(LINES.listen, 1) ? 1 : gap >= line(LINES.market, 2) ? 2 : 3
   if (to <= at) return STEP[to]!
+  // A man who would listen when the season ended does not turn in June: the GM has had no sign of it. His price can still move.
+  if (!canTurn && at <= 1) return STEP[Math.min(to, 1)]!
   return on - memo.since >= SLOW.daysBetweenSteps ? STEP[at + 1]! : memo.st
 }
 
