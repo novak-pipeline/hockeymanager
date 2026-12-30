@@ -2689,6 +2689,23 @@ export class Career {
   /** Deals signed in-season that start NEXT season (Playtest 2026-08-26 §E2).
    *  They do not touch the running contract; the rollover writes them on. */
   private pendingExtensions: PendingExtension[] = []
+  /** Years he is under contract, an extension already signed for the summer included: a man who has signed does not ask where he stands. */
+  private yearsSigned(p: Player): number {
+    const next = this.pendingExtensions.find((e) => e.playerId === (p.id as string))
+    return p.contract.yearsRemaining + (next?.years ?? 0)
+  }
+  /** A promise of a new deal, or a talk about one still waiting, for a man who has signed: nothing to keep, and nothing to break (Max, 2026-12-29). */
+  private dropNeedlessDeals(): void {
+    this.playerPromises = this.playerPromises.filter((pr) => {
+      const p = pr.kind === 'newDeal' && pr.status === 'open' ? this.data.players.get(asPlayerId(pr.playerId)) : undefined
+      return !p || this.yearsSigned(p) <= 1
+    })
+    this.interactions = this.interactions.filter((i) => {
+      const ev = i.status === 'open' ? DECISION_EVENTS.find((e) => e.id === this.decisionEventFor.get(i.id)) : undefined
+      const p = ev?.options.some((o) => o.effects.promise === 'newDeal') ? this.data.players.get(asPlayerId(i.playerId)) : undefined
+      return !p || this.yearsSigned(p) <= 1
+    })
+  }
   /** AI clubs' early extensions (aiExtensionTick), kept apart from the GM's own. */
   private aiPendingExtensions: PendingExtension[] = []
   /** Deals agreed in the spring that start next season (see applySpringDeals). */
@@ -6314,7 +6331,7 @@ export class Career {
         for (const id of (line ?? []) as PlayerId[]) {
           if ((id as string) === pid) continue
           const m = this.data.players.get(id)
-          if (m && (m.contract.yearsRemaining <= 1 || m.tradeStatus === 'listed')) { mate = m; break }
+          if (m && (this.yearsSigned(m) <= 1 || m.tradeStatus === 'listed')) { mate = m; break }
         }
       }
       const mem = memoryFor(pid)
@@ -6330,7 +6347,7 @@ export class Career {
         nursingInjury: p.injuryStatus !== null,
         injuryGames: p.injuryStatus ? this.gamesMissedIn()(p, p.injuryStatus.gamesRemaining, this.currentDay) : 0,
         importance: ratedOverall(p),
-        contractYearsRemaining: p.contract.yearsRemaining,
+        contractYearsRemaining: this.yearsSigned(p),
         position: p.position,
         potential: ratedPotential(p),
         inMinors,
@@ -6866,6 +6883,7 @@ export class Career {
       const quiet = new Set<PlayerInteraction['kind']>()
       if ((kindCount.get('future') ?? 0) >= Career.MAX_FUTURE_TALKS_PER_SEASON) quiet.add('future')
       if (this.playerPromises.some((pr) => pr.playerId === pidStr && pr.kind === 'newDeal' && pr.status === 'open')) quiet.add('future')
+      if (this.yearsSigned(p) > 1) quiet.add('future')
       const interaction = maybeRaiseInteraction({
         player: p,
         lockerRoom: lr,
@@ -8110,8 +8128,8 @@ export class Career {
             const lately = (this.playerGameLog.get(id) ?? []).filter((e) => !e.playoff && e.toi > 0).slice(-5)
             if (p.position !== 'G' && lately.length > 0 && gp > 0) add('lately', `${Math.round((t?.toi ?? 0) / gp / 60)} minutes a night, ${Math.round(lately.reduce((n, e) => n + e.toi, 0) / lately.length / 60)} in the last ${lately.length === 1 ? 'game' : numberWord(lately.length)}`)
           }
-          const left = p.contract.yearsRemaining
-          if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year${p.contract.twoWay && !onNhlPay(p) ? ' in the minors' : ''}, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}`)
+          const left = p.contract.yearsRemaining, more = this.yearsSigned(p) - left
+          if (this.holderOrgOf(p.id)) add('contract', `${moneyWords(p.contract.salary)} a year${p.contract.twoWay && !onNhlPay(p) ? ' in the minors' : ''}, ${left <= 1 ? 'last year of the deal' : `${this.yearsWords(left)} left`}${more > 0 ? `, then ${this.yearsWords(more)} more` : ''}`)
           if (p.injuryStatus) { const spell = injurySpell(p.injuryStatus.gamesRemaining); add('injury', `${capFirst(Career.hurtWords(p.injuryStatus.kind))}, ${spell}`) }
         }
         const g = this.gamesForUs(p)
@@ -34981,6 +34999,7 @@ export class Career {
         pr.outcome = `He signed an extension on ${ledgerDate(dayToDateISO(this.year, Math.max(1, this.currentDay)))}.`
       }
     }
+    this.dropNeedlessDeals()
     player.morale = Math.max(0, Math.min(100, player.morale + 8))
 
     const receipt = describeExtension(pending, player.name)
@@ -63935,6 +63954,7 @@ ${owner}`, {
     career.midSeasonCoachFirings = snapshot.midSeasonCoachFirings ?? 0
     // E2: an extension answered before the save survives it, with its teeth.
     career.pendingExtensions = (snapshot.pendingExtensions ?? []).map((e) => ({ ...e }))
+    career.dropNeedlessDeals()
     career.aiPendingExtensions = (snapshot.aiPendingExtensions ?? []).map((e) => ({ ...e }))
     career.springDeals = structuredClone(snapshot.springDeals ?? [])
     career.collegeMarket = snapshot.collegeMarket ? structuredClone(snapshot.collegeMarket) : null

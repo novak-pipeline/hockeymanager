@@ -820,7 +820,7 @@ DECISION_EVENTS.push(
   },
   {
     id: 'ev.room.returning-face',
-    conditions: { formerlyShopped: true, minImportance: 70 },
+    conditions: { formerlyShopped: true, minImportance: 70, maxContractYearsRemaining: 1 },
     weight: 5,
     headline: `{last} wants to talk about next year`,
     scene:
