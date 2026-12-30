@@ -61,12 +61,18 @@ describe('a goalie scores', () => {
   }, 600_000)
 
   it('he stops it, has room to shoot it, and his team-mates come to him when it goes in', () => {
-    // (a game where he shoots, as long as nobody's starter is pulled in it)
+    // (the first game from 9 on in which a goalie shoots, with nobody's starter pulled: any change to the engine moves which one that is)
     GOALIE_HOOK.on = false
+    let first = 9
     for (const goesIn of [1, 0]) {
       Object.assign(GOALIE_GOAL, { tries: 99, goesIn, byLead: [0, 1, 1, 1] })
-      const { stream } = agentSimGame(team(9), team(16), get, { seed: 4009 })
-      const k = stream.find((e) => (e.type === 'shot' || e.type === 'missedShot') && get(e.shooter).position === 'G')
+      const game = (g: number) => {
+        const { stream } = agentSimGame(team(g), team(g + 7), get, { seed: 4000 + g })
+        return { stream, k: stream.find((e) => (e.type === 'shot' || e.type === 'missedShot') && get(e.shooter).position === 'G') }
+      }
+      let played = game(first)
+      while (!played.k && first < 60) played = game(++first)
+      const { stream, k } = played
       if (k?.type !== 'shot' && k?.type !== 'missedShot') throw new Error('nobody shot')
       const t = playAbsT(k), feet = (q: { x: number; y: number }) => ({ x: q.x * 100, y: q.y * 42.5 }), apart = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(feet(p).x - feet(q).x, feet(p).y - feet(q).y)
       const near = stream.flatMap((e) => {
@@ -85,7 +91,7 @@ describe('a goalie scores', () => {
       expect(last.men.filter((m) => m < 8).length).toBeGreaterThanOrEqual(4)
       for (const f of near) expect(Math.min(...f.men), `a team-mate in him at ${f.s.toFixed(2)}`).toBeGreaterThan(3)
     }
-  }, 200_000)
+  }, 600_000)
 
   it('nobody tries with the lead gone, and good hands try more', () => {
     expect(byLeadForIt(0)).toBe(0)

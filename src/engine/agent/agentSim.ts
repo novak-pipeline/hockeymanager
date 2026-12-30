@@ -387,9 +387,9 @@ const GOAL_TAPS_S = 3.4
 const GOALIE_SCORED = { v: 22, stayS: 5, least: 9.5, most: 12.5, ringFt: 6, outFt: 15 } as const
 /**
  * He sets himself for the shot down the ice for `s`, the puck lying still for the last `still` of it, `behind` and `beside` it (ft); sooner with their first
- * man `rush` s away. He watches it go for `after` s more than he stands over any other puck. `room`: his own men keep this far off him till he has let it go (ft). `clearFt`: how far off the middle he plays it from behind his net. `lifts`: the share he gets in the air, for `air` s.
+ * man `rush` s away. He watches it go for `after` s more than he stands over any other puck. `room`: his own men keep this far off him till the puck is down the ice, `alone` s after he lets it go (ft). `clearFt`: how far off the middle he plays it from behind his net. `lifts`: the share he gets in the air, for `air` s.
  */
-const GOALIE_AIM = { s: 1.3, still: 0.45, after: 0.8, behind: 0.5, beside: 1.9, rush: 0.45, room: 11, clearFt: 4.4, lifts: 0.75, air: 1.25 } as const
+const GOALIE_AIM = { s: 1.3, still: 0.45, after: 0.8, behind: 0.5, beside: 1.9, rush: 0.45, room: 11, alone: 2.4, clearFt: 4.4, lifts: 0.75, air: 1.25 } as const
 /** Half the bench's length either side of its middle (ft), and the middle (the benches are 30 ft, centred at x -/+26). */
 const BENCH_HALF_FT = 13
 const BENCH_MID_X = 26
@@ -3231,7 +3231,16 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
               // (in front of him, his net is at his back; each on the side he comes from)
               const place = s.skaters.filter((q) => q !== b && (q.y < b.y || (q.y === b.y && s.skaters.indexOf(q) < i))).length
               const at = (place / Math.max(1, s.skaters.length - 1)) * Math.PI - Math.PI / 2
-              const tx = cel.scorer.x + s.a * Math.cos(at) * GOALIE_SCORED.ringFt, ty = cel.scorer.y + Math.sin(at) * GOALIE_SCORED.ringFt
+              let tx = cel.scorer.x + s.a * Math.cos(at) * GOALIE_SCORED.ringFt, ty = cel.scorer.y + Math.sin(at) * GOALIE_SCORED.ringFt
+              // (round him, not through him: the way there passes too near, so he goes out to the ring first and along it)
+              const gx = cel.scorer.x - b.x, gy = cel.scorer.y - b.y, wx = tx - b.x, wy = ty - b.y, w2 = wx * wx + wy * wy
+              const u = w2 > 0.01 ? clamp((gx * wx + gy * wy) / w2, 0, 1) : 0, ox = wx * u - gx, oy = wy * u - gy, off = Math.hypot(ox, oy)
+              if (u > 0 && off < GOALIE_SCORED.ringFt - 1.5) {
+                const from = Math.atan2(-gy, -gx), turn = Math.atan2(ty - cel.scorer.y, tx - cel.scorer.x) - from
+                const on = from + clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.7, 0.7)
+                tx = cel.scorer.x + Math.cos(on) * (GOALIE_SCORED.ringFt + 1)
+                ty = cel.scorer.y + Math.sin(on) * (GOALIE_SCORED.ringFt + 1)
+              }
               cmds.set(b, { tx, ty, speed: clamp(Math.hypot(tx - b.x, ty - b.y) * 1.1, 4, 24), arrive: true, urgency: 0.86, faceX: cel.scorer.x, faceY: cel.scorer.y })
               return
             }
@@ -5072,7 +5081,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     // (the way down the ice goes by his own net, not through it)
     const side = Math.abs(puck.y) > 0.3 ? Math.sign(puck.y) : 1, behind = -puck.x * a > GOAL_X - 2
     loosen(0, 0, s, s)
-    goalieRoom.set(s.sim, now + GOALIE_AIM.s + GOALIE_AIM.after)
+    goalieRoom.set(s.sim, now + GOALIE_AIM.s + GOALIE_AIM.alone)
     goalieAim.set(s.sim, { at: now + GOALIE_AIM.s, drawn: now, from: { x: puck.x, y: behind ? side * Math.max(GOALIE_AIM.clearFt, Math.abs(puck.y)) : puck.y } })
     return true
   }
@@ -5311,7 +5320,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       ideal = h.going ? { x: h.x, y: h.y } : { x: g.x, y: g.y }
     } else goalieHold.delete(s.sim)
     const out0 = GOALIE_PUCK.on && !saving && !sh ? playsPuck(s) : null
-    if (celebration?.scorer === g) { ideal = { x: -s.a * (GOAL_X - GOALIE_SCORED.outFt), y: 0 }; goalieHold.delete(s.sim) }
+    if (celebration?.scorer === g) {
+      // (he stops where the first of them is in front of him)
+      const met = s.skaters.some((b) => (b.x - g.x) * s.a > -1 && Math.hypot(b.x - g.x, b.y - g.y) < GOALIE_SCORED.ringFt)
+      ideal = met ? { x: g.x, y: g.y } : { x: -s.a * (GOAL_X - GOALIE_SCORED.outFt), y: 0 }
+      goalieHold.delete(s.sim)
+    }
     if (out0) { ideal = out0; goalieHold.delete(s.sim) } else if (sh || saving) goalieOut.delete(s.sim)
     // (a push across goes round the arc of his crease, not through it: the straight line left him a foot too deep on arrival)
     if (GOALIE_SPOT.on && !out0 && !saving && !sh && Math.abs(ideal.y - g.y) > 1) {
