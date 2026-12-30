@@ -864,6 +864,8 @@ export const fi: PartialMessages = {
   'settings.qualityNote.low': 'Ei heijastuksia, lunta eikä liikkuvia paitoja. Vanhemmille tietokoneille.',
   'settings.blur': 'Liike-epäterävyys',
   'settings.blurNote': 'Kevyt vana nopeissa pelaajissa ja mailoissa uusinnoissa, lähikuvissa ja kypäräkamerassa.',
+  'settings.blood': 'Veri tappeluissa',
+  'settings.bloodNote': 'Kova osuma voi avata haavan, joka vuotaa verta. Pois päältä: vain mustelmia.',
   'classic.title': 'Vanhat lähetykset',
   'classic.note': 'Katso ottelut kuin vanhasta tv-lähetyksestä. Tulee voimaan seuraavasta katsomastasi ottelusta.',
   'classic.auto': 'Automaattinen',

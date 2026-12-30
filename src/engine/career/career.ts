@@ -117,6 +117,8 @@ import {
   type DeskGame, type MilestoneClipAsk, type DeskTape, type HighlightDeskState,
 } from '@engine/highlights/desk'
 import { fightMoraleDeltas } from '@engine/agent/fight'
+import { fightMarksOf } from '@engine/shared/fightMarks'
+import { healDays, keepMarks, daysBetween, wornOn, type KeptMark, type WornMark } from '@domain'
 import type { GameOutcome, GamePlayerStat } from '@engine/shared/outcome'
 import {
   applyGameResult as applyStandingsResult,
@@ -1869,6 +1871,8 @@ export interface WatchedGame {
   playerHeads?: Record<string, string>
   /** Face-pack ids of the real men in a mod: its looks.json says what hair and beard they have. Additive. */
   playerPhotos?: Record<string, string>
+  /** What earlier fights have left on their faces and has not healed (domain/faceMarks.ts). Tonight's fights are in the stream. Additive. */
+  playerMarks?: Record<string, WornMark[]>
   /** Filled in by the app from that file (renderer/lib/looks.ts), never by the career. Additive. */
   playerLooks?: Record<string, ManLook>
   /** Which way each player shoots (Player.handedness) — the 3D view mirrors right-handed skaters. Additive; older saves lack it. */
@@ -10576,7 +10580,7 @@ export class Career {
     const main = cuts.find((c) => c.n === 3) ?? cuts[0]
     if (!main || tapes.length === 0) return null
     const { stream, from, to, at } = main
-    const clip = this.clipFrom(m.id, caption, reenacted, m.homeTeamId, m.awayTeamId, { stream, from, to, at }, m.playerId, cuts.flatMap((c) => (c === main ? [] : [c.stream])))
+    const clip = this.clipFrom(m.id, caption, reenacted, m.homeTeamId, m.awayTeamId, { stream, from, to, at }, dayToDateISO(m.year, m.day), m.playerId, cuts.flatMap((c) => (c === main ? [] : [c.stream])))
     return { ...clip, parts: partsOf(tapes) }
   }
 
@@ -10712,7 +10716,7 @@ export class Career {
   }
 
   /** The tape, names and kits a clip needs, from a cut. `homeIds` decides the sides when frames do not. */
-  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, subjectId?: string, more: readonly GameStream[] = []): HighlightClip {
+  private clipFrom(id: string, caption: string, reenacted: boolean, homeTeamId: string, awayTeamId: string, cut: DeskTape, night: string, subjectId?: string, more: readonly GameStream[] = []): HighlightClip {
     const home = new Set<string>()
     const all = more.length ? [cut.stream, ...more].flat() : cut.stream
     for (const e of all) {
@@ -10729,9 +10733,12 @@ export class Career {
     const builds: Record<string, BodyBuild> = {}
     const heads: Record<string, string> = {}
     const photos: Record<string, string> = {}
+    const marks: Record<string, WornMark[]> = {}
     for (const pid of men) {
       const p = this.data.players.get(pid as PlayerId)
       if (!p) continue
+      const worn = this.marksOn(pid, night)
+      if (worn.length) marks[pid] = worn
       names[pid] = p.name
       hands[pid] = p.handedness
       if (p.heightCm !== undefined && p.weightKg !== undefined) sizes[pid] = [p.heightCm, p.weightKg]
@@ -10747,6 +10754,7 @@ export class Career {
       from: cut.from, to: cut.to, at: cut.at,
       homePlayerIds: men.filter((m) => home.has(m)),
       names, numbers, hands, skinTones, sizes, builds, heads, photos,
+      ...(Object.keys(marks).length ? { marks } : {}),
       letters: { ...this.lettersOf(homeTeamId as TeamId), ...this.lettersOf(awayTeamId as TeamId) },
       stream: cut.stream,
     }
@@ -10814,7 +10822,7 @@ export class Career {
     if (real?.others) {
       clip = this.hatClip(m, caption, false, [{ n: 3, stream: real.stream, from: real.from, to: real.to, at: real.at }, ...real.others])
     } else if (real) {
-      clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real, m.playerId)
+      clip = this.clipFrom(m.id, caption, false, m.homeTeamId, m.awayTeamId, real, dayToDateISO(m.year, m.day), m.playerId)
     } else if (m.tape === 'reenact') {
       const g = (desk.games.find(([k]) => k === m.gameKey) ?? desk.prospectGames.find(([k]) => k === m.gameKey)
         ?? desk.kept?.games.find(([k]) => k === m.gameKey))?.[1]
@@ -10863,7 +10871,7 @@ export class Career {
       }
       const r = again(want, m.id)
       if (!r) return null
-      clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind), m.playerId)
+      clip = this.clipFrom(m.id, caption, true, m.homeTeamId, m.awayTeamId, cutTape(r.stream, r.at, m.kind), dayToDateISO(m.year, m.day), m.playerId)
       if (r.fromPoint && clip) clip.pointShot = true
     }
     return clip
@@ -14731,6 +14739,26 @@ export class Career {
     }
   }
 
+  /** Marks of a fight that have not healed yet, by player (domain/faceMarks.ts): shown on his 3D head, nowhere else. */
+  private fightMarks: Record<string, KeptMark[]> = {}
+  /** The date of the last game played: a watched game is shown before the calendar has moved on to it. */
+  private playedOn = ''
+  /** What he brought to the game on this date; that night's own fights come with its stream. */
+  private marksOn(id: string, date: string): WornMark[] {
+    return wornOn(this.fightMarks[id], date).filter((m) => m.days > 0)
+  }
+  /** Tonight's fights go on the men who were in them, watched or simulated; whoever has healed is let go. */
+  private noteFightMarks(res: GameOutcome, home: readonly PlayerId[], day?: number): void {
+    const on = (this.playedOn = day !== undefined ? dayToDateISO(this.year, day) : this.todayISO())
+    const new_ = fightMarksOf(res.stream, (id) => home.includes(id), (id) => this.data.players.get(id), `${this.year}|${day ?? this.currentDay}|${res.homeTeamId}|${res.awayTeamId}`)
+    if (!new_.size && !Object.keys(this.fightMarks).length) return
+    for (const [id, marks] of new_) this.fightMarks[id as string] = keepMarks(this.fightMarks[id as string], marks, on)
+    for (const [id, marks] of Object.entries(this.fightMarks)) {
+      const left = marks.filter((m) => daysBetween(m.on, on) < healDays(m))
+      if (!left.length) delete this.fightMarks[id]; else if (left.length < marks.length) this.fightMarks[id] = left
+    }
+  }
+
   private postGame(res: GameOutcome, dayRng: Rng, day?: number): Set<PlayerId> {
     const played = new Set<PlayerId>()
     this.noteGoalieNights(res, day ?? this.currentDay)
@@ -14781,6 +14809,7 @@ export class Career {
     const away = this.data.teams.get(res.awayTeamId)!
     applyResultMorale({ team: home, players: this.data.players, won: res.homeGoals > res.awayGoals })
     applyResultMorale({ team: away, players: this.data.players, won: res.awayGoals > res.homeGoals })
+    this.noteFightMarks(res, home.roster, day)
     // A fight in a watched game (agent engine): the winner walks taller (fight.ts).
     for (const [id, d] of fightMoraleDeltas(res.stream, (id) => this.data.players.get(id))) {
       const p = this.data.players.get(id)
@@ -20003,6 +20032,9 @@ export class Career {
     const playerHands: Record<string, 'L' | 'R'> = {}
     const playerSizes: Record<string, [number, number]> = {}
     const playerNumbers: Record<string, number> = {}
+    const playerMarks: Record<string, WornMark[]> = {}
+    // (the game is in the books already: its own fights' marks, a day old at none, come with its stream)
+    const now = this.todayISO(), day = this.playedOn > now ? this.playedOn : now
     // The man whose number goes up tonight is dressed like the others, from the same books, but he is on neither side.
     const b = this.lastBroadcast, honoured = b?.numberNight && b.homeTeamId === (h.id as string) && b.awayTeamId === (a.id as string) ? b.numberNight : null
     for (const id of [...h.roster, ...a.roster, ...(honoured?.here ? [asPlayerId(honoured.playerId)] : [])]) {
@@ -20015,6 +20047,8 @@ export class Career {
       if (p.skinTone === undefined && p.faceId !== undefined) playerFaceIds[id as string] = p.faceId
       if (isPoolFace(p.faceId)) { playerHeads[id as string] = headKey(p.faceId, guest ? this.ageNow(p) : p.age); this.faceMemory.seen.add(id as string) } else if (p.faceId !== undefined) playerPhotos[id as string] = p.faceId
       if (p.jerseyNumber !== undefined && !guest) playerNumbers[id as string] = p.jerseyNumber
+      const marks = this.marksOn(id as string, day)
+      if (marks.length) playerMarks[id as string] = marks
     }
     // The men behind the benches, from the staff books: a former player as himself, at the age he is now.
     const coaches: NonNullable<WatchedGame['coaches']> = {}
@@ -20051,6 +20085,7 @@ export class Career {
       playerHeads,
       playerPhotos,
       playerNumbers,
+      ...(Object.keys(playerMarks).length ? { playerMarks } : {}),
       playerLetters: { ...this.lettersOf(h.id), ...this.lettersOf(a.id) },
       homeRafters: {
         titles: (this.recordsState?.seasons ?? []).filter((s) => s.championTeamId === (home as string)).map((s) => s.year).sort((x, y) => y - x),
@@ -61049,6 +61084,7 @@ ${owner}`, {
             gp: g.gamesPlayed, wins: g.wins, losses: g.losses, savePct: g.savePct,
             gaa: g.goalsAgainstAverage, shutouts: g.shutouts, saves: g.saves,
             shotsAgainst: g.shotsAgainst, avgRating: avgRatingOf(r.playerId),
+            ...(g.goals ? { goals: g.goals } : {}),
           })
         } else if (r.skater) {
           const s = r.skater
@@ -62681,6 +62717,7 @@ ${owner}`, {
           savePct: l.sa > 0 ? l.sv / l.sa : 0,
           gaa: l.toi > 0 ? (l.ga * 3600) / l.toi : 0,
           shutouts: l.so, saves: l.sv, shotsAgainst: l.sa,
+          ...(l.g > 0 ? { goals: l.g } : {}),
         })
       } else {
         skaters.push({
@@ -64372,6 +64409,7 @@ ${owner}`, {
       ...(Object.keys(this.staffFaces).length ? { staffFaces: { ...this.staffFaces } } : {}),
       ...(Object.keys(this.agentFaces).length ? { agentFaces: structuredClone(this.agentFaces) } : {}),
       ...(this.faceMemory.seen.size || this.faceMemory.moved.size ? { faceMemory: { seen: [...this.faceMemory.seen], moved: [...this.faceMemory.moved] } } : {}),
+      ...(Object.keys(this.fightMarks).length ? { fightMarks: structuredClone(this.fightMarks) } : {}),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
       ...(this.ironman ? { ironman: { ...this.ironman } } : {}),
       savedWith: currentBuildStamp(),
@@ -64711,6 +64749,7 @@ ${owner}`, {
     career.agentFaces = structuredClone(snapshot.agentFaces ?? {})
     career.pastFaces = { ...snapshot.pastFaces }
     career.faceMemory = { seen: new Set(snapshot.faceMemory?.seen), moved: new Set(snapshot.faceMemory?.moved) }
+    career.fightMarks = snapshot.fightMarks ? structuredClone(snapshot.fightMarks) : {}
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()
     // A save from before stamps stays unknown: guessing "this build" would claim rules it never ran under.
     career.startedOn = readBuildStamp(snapshot.startedOn)

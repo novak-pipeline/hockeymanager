@@ -16,7 +16,7 @@ import type { BroadcastContext, BroadcastPlayer } from '@engine/story/broadcastS
 import type { BroadcastProjector, OverlayCue, PeriodDetail } from '../../../render2d/broadcast/types'
 import type { PowerPlayWindow } from '../../../render2d/broadcast/director'
 import type { MatchView } from '@render2d'
-import { PortraitImage, useFaceSweater, usePortrait } from '../FaceClubs'
+import { PortraitImage, useFaceSweater, usePortraitOrNobody } from '../FaceClubs'
 import { CrestView } from '../Crest'
 import './broadcast.css'
 
@@ -78,7 +78,7 @@ const posLabel = (p: string): string => (p === 'LW' || p === 'RW' ? p : p)
 export function FaceCutout(props: { player: BroadcastPlayer | undefined; color: string; className?: string; style?: CSSProperties }): JSX.Element {
   const { player } = props
   const faceId = player?.faceId
-  const portrait = usePortrait(faceId, undefined, 256)
+  const portrait = usePortraitOrNobody(faceId, 256)
   const [broken, setBroken] = useState(false)
   const sweater = useFaceSweater(faceId, !!portrait?.mask)
   const initials = player ? player.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase() : ''

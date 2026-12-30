@@ -4,18 +4,18 @@ import { GOALIE_REACTIONS, GOALIE_REACT_S, goalieReactPose, reactionsFor } from 
 describe('the beaten goalie', () => {
   const goals = Array.from({ length: 200 }, (_, i) => ({ t: 40 + i * 131.7, atNet: i % 5 !== 0 }))
 
-  it('never does the same thing twice running, does the same thing for the same goal every time, and uses all four', () => {
+  it('never does the same thing twice running, does the same thing for the same goal every time, and uses them all', () => {
     const r = reactionsFor(goals)
     expect(r).toEqual(reactionsFor(goals))
     r.forEach((k, i) => { if (i) expect(k).not.toBe(r[i - 1]) })
     for (const k of GOALIE_REACTIONS) expect(r.filter((q) => q === k).length).toBeGreaterThan(25)
-    // the four of them come round before any one is seen a third time
-    const near = reactionsFor(goals.slice(0, 8).map((g) => ({ ...g, atNet: true })))
-    expect(new Set(near.slice(0, 4)).size).toBe(4)
+    // all of them come round before any one is seen a third time
+    const near = reactionsFor(goals.slice(0, 12).map((g) => ({ ...g, atNet: true })))
+    expect(new Set(near.slice(0, 6)).size).toBe(6)
   })
 
   it('only reaches for the net when he is standing at it', () => {
-    reactionsFor(goals).forEach((k, i) => { if (!goals[i]!.atNet) expect(['net', 'board']).toContain(k) })
+    reactionsFor(goals).forEach((k, i) => { if (!goals[i]!.atNet) expect(['net', 'board', 'ahead', 'circle']).toContain(k) })
   })
 
   it('moves slowly: nothing jumps from one picture to the next, and it is all gone at the end', () => {
@@ -45,7 +45,7 @@ describe('the beaten goalie', () => {
   it('is well into it whenever the Director may cut to him', () => {
     for (const k of GOALIE_REACTIONS) for (const s of [4, 6, 8]) {
       const p = goalieReactPose(k, s)
-      expect(Math.abs(p.headPitch) + p.hand + p.headTurn + p.bodyTurn).toBeGreaterThan(0.6)
+      expect(Math.abs(p.headPitch) + p.hand + p.headTurn + p.bodyTurn + 0.7 * p.tall).toBeGreaterThan(0.6)
     }
   })
 })

@@ -124,7 +124,9 @@ Sounds are recordings under CC0 plus our own processing, not AI (docs/SOUNDS.md)
 **Generative AI, live: none.** The shipped build has no key field and no AI writer; a test holds that
 (`src/main/releaseBuild.test.ts`). Everything it writes while you play comes from templates and the simulation.
 
-**Mature content.** Hockey fights with bare fists, players hurt by hits, no blood shown. No gambling, no drugs, no sexual
+**Mature content.** Hockey fights with bare fists. Punches leave red marks, bruises and black eyes, and about one fight in four
+opens a cut on the brow, nose or lip that bleeds, with a few drops on the sweater. "Blood in fights" in Settings turns the
+blood off (it is on by default). No blood on the ice, no gore. Players are hurt by hits. No gambling, no drugs, no sexual
 content. Card packs are earned in the career and never sold; if the survey asks about random items, say exactly that.
 
 ## System requirements (measure before submitting; do not guess)

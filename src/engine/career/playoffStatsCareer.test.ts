@@ -53,7 +53,9 @@ describe('playoff statistics through a simmed spring', () => {
     expect(st.years).toEqual([po.year])
     const goals = games.reduce((n, g) => n + g.homeGoals + g.awayGoals, 0)
     const skaterGoals = st.skaters.reduce((n, r) => n + r.goals, 0)
-    expect(skaterGoals).toBe(goals)
+    // (a goalie who hit an empty net is in the goalies' table: this seed has one)
+    const goalieGoals = st.goalies.reduce((n, r) => n + (r.goals ?? 0), 0)
+    expect(skaterGoals + goalieGoals).toBe(goals)
     expect(st.skaters.reduce((n, r) => n + r.gwGoals, 0)).toBe(games.filter((g) => g.winnerGoal).length)
     expect(st.skaters.reduce((n, r) => n + r.otGoals, 0)).toBe(games.filter((g) => g.overtime && g.winnerGoal).length)
     expect(st.goalies.reduce((n, r) => n + r.wins, 0)).toBe(games.length)
@@ -81,6 +83,6 @@ describe('playoff statistics through a simmed spring', () => {
     delete old.playoffStatBook
     const legacy = Career.fromSnapshot(old as typeof snap).getPlayoffStats()
     expect(legacy.years).toEqual([po.year])
-    expect(legacy.skaters.reduce((n, r) => n + r.goals, 0)).toBe(goals)
+    expect([...legacy.skaters, ...legacy.goalies].reduce((n, r) => n + (r.goals ?? 0), 0)).toBe(goals)
   })
 })

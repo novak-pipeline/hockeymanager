@@ -7,21 +7,25 @@ import * as THREE from 'three'
  */
 export function handSkin(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.68, vertexColors: true })
+  // (raw from what he landed: left, right; blood on them; which bone is his left hand's)
+  const uRaw = { value: new THREE.Vector4(0, 0, 0, -1) }
+  m.userData.uRaw = uRaw
   m.onBeforeCompile = (s) => {
+    s.uniforms.uRaw = uRaw
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 hand; varying vec4 vHand;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHand = hand;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 hand; varying vec4 vHand; varying float vRaw; uniform vec4 uRaw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vHand = hand; vRaw = abs(skinIndex.x - uRaw.w) < 0.5 ? uRaw.x : uRaw.y;')
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${TONE}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor + 0.12 * (skinSpot - 0.5), 0.36, skinNail);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${GRAIN}`)
   }
-  m.customProgramCacheKey = () => 'hand-skin-v3'
+  m.customProgramCacheKey = () => 'hand-skin-v4'
   return m
 }
 
-const PARS = `varying vec4 vHand;
+const PARS = `varying vec4 vHand; varying float vRaw; uniform vec4 uRaw;
 float skHash(vec3 p) { p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float skNoise(vec3 x) {
   vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -42,7 +46,13 @@ const TONE = `  vec3 hq = vHand.xyz; float hx = skFinger(hq.x), skinSpot = skNoi
   float skinNail = hNail.x;
   diffuseColor.rgb *= 1.0 + 0.2 * (hBroad - 0.5) + 0.14 * (skinSpot - 0.5);
   diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 0.72, 0.66), clamp(hKnuckle * 0.75 + 0.35 * smoothstep(0.5, 0.85, hBroad), 0.0, 1.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.06, 1.08) + 0.05, skinNail) * (1.0 - 0.32 * hNail.y);`
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.06, 1.08) + 0.05, skinNail) * (1.0 - 0.32 * hNail.y);
+  // his knuckles after a fight: skinned red, and somebody's blood in the creases
+  if (vRaw > 0.0 && vHand.w > 0.0) {
+    float hRaw = clamp(vRaw * clamp(hKnuckle * 1.5, 0.0, 1.0) * (0.55 + 0.8 * hBroad), 0.0, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.98, 0.46, 0.42), hRaw);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.012, 0.01), uRaw.z * vRaw * 0.85 * smoothstep(0.52, 0.72, skinSpot * 0.55 + hBroad * 0.45) * smoothstep(0.12, 0.5, hKnuckle));
+  }`
 
 /** Height of the skin (ft): grain, the cords on the back of the hand, wrinkles over the knuckles; it fades as it gets too small to draw. */
 const GRAIN = `  {

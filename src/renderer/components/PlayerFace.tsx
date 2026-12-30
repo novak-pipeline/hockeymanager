@@ -7,7 +7,7 @@
  */
 import { inkOn } from './ThemeScope'
 import { useState } from 'react'
-import { PortraitImage, useFaceSweater, usePortrait } from './FaceClubs'
+import { PortraitImage, useFaceSweater, usePortraitOrNobody } from './FaceClubs'
 
 /* ── avatar fallback ── */
 
@@ -75,11 +75,11 @@ interface PlayerFaceProps {
 }
 
 /**
- * Shows the player's face image if a faceId is present and the image loads,
- * otherwise shows an initials avatar on the team's primary colour.
+ * Shows the player's face image if a faceId is present and the image loads (a silhouette in his club's sweater when
+ * nobody has a photo of him), otherwise shows an initials avatar on the team's primary colour.
  */
 export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFaceProps): JSX.Element {
-  const portrait = usePortrait(faceId, undefined, size)
+  const portrait = usePortraitOrNobody(faceId, size)
   const [broken, setBroken] = useState<string | null>(null)
   const sweater = useFaceSweater(faceId, !!portrait?.mask)
 

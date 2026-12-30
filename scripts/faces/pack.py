@@ -182,7 +182,7 @@ def export(args, men, orig, out):
     # the index says what ships: anything else left in the folder is from an older cast
     for folder in (faces, large):
         for name in os.listdir(folder):
-            if name.split(".")[0] not in index:
+            if name.split(".")[0] not in index and not name.startswith("nobody."):  # (nobody.py's silhouette)
                 os.remove(f"{folder}/{name}")
     for name in os.listdir(heads) if os.path.isdir(heads) else []:
         if name.split(".")[0] not in with_head:

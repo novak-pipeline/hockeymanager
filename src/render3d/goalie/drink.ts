@@ -123,7 +123,7 @@ const upIn = (q: THREE.Quaternion): THREE.Vector3 => F.s.clone().negate().applyQ
 export const drinkEyes = (s: number, foot: V, puck: V): V => (s > 2.8 && s < 10.9 ? [foot[0], foot[1] + BOTTLE.grip, foot[2]] : puck)
 
 export interface Drink {
-  frame: Pick<GoalieFrame, 'shape' | 'stick' | 'free' | 'flat'>
+  frame: Pick<GoalieFrame, 'shape' | 'stick' | 'free' | 'flat' | 'takes'>
   /** Round the bottle or on the stick (0..1.4). */
   open: number
   /** The bottle in his hand (his frame): the middle of its waist and the way its spout points; null = it stands in its holder. */
@@ -163,7 +163,7 @@ export function drink(body: Shape, s: number, foot: V, head: { p: THREE.Vector3;
   const takes: Shape = withPart(body, { glove: { p: [on.x, on.y, on.z], c: 1, g: [-0.25, -0.1, 1], n: [n.x, n.y, n.z], e: [0.8, -0.9, 0.1] } })
   const shape = withPart(blend(body, takes, 0, 0, d.glove), { block: { p: stick.p, n: stick.n, c: 0, e: mixV(body.block.e, [-0.45, -1, 0.05], Math.max(d.meet, d.over)) }, heel: stick.heel, ice: stick.ice })
   const eye: V = [foot[0], foot[1] + BOTTLE.grip, foot[2]]
-  const frame: Drink['frame'] = { shape, flat: 1, ...(d.meet > 0 ? { stick } : {}) }
+  const frame: Drink['frame'] = { shape, flat: 1, takes: sm(0, 0.3, d.glove), ...(d.meet > 0 ? { stick } : {}) }
   if (!d.lent) return { frame, open: d.open, bottle: null, jet: null, squeeze: 0 }
 
   // the bottle's two places

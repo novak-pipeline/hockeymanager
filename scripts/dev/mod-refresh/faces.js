@@ -62,8 +62,7 @@ async function getBuf(url) {
     const bd = `${m[3]}-${String(+m[2]).padStart(2, '0')}-${String(+m[1]).padStart(2, '0')}`;
     const cands = known.get(bd) || [];
     const key = strip(p.name);
-    const hit = cands.find((c) => strip(c.name) === key) || cands.find((c) => lev(strip(c.name), key) <= 2)
-      || (cands.length === 1 ? cands[0] : null);
+    const hit = cands.find((c) => strip(c.name) === key) || cands.find((c) => lev(strip(c.name), key) <= 2); // the name always counts: a shared birthday gave 920 men a stranger's face (2026-12-30)
     if (!hit) continue;
     const pri = p.draftYear === 2026 ? 0 : loc.kind === 'nhl' ? 1 : loc.kind === 'ahl' ? 2 : 3;
     targets.push({ face: p.faceId, id: hit.id, name: p.name, pri, kind: loc.kind });

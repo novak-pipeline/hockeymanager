@@ -863,6 +863,8 @@ export const sv: PartialMessages = {
   'settings.qualityNote.low': 'Inga reflexer, ingen snö och inga rörliga tröjor. För äldre datorer.',
   'settings.blur': 'Rörelseoskärpa',
   'settings.blurNote': 'Ett lätt svep på snabba spelare och klubbor i repriser, närbilder och hjälmkameran.',
+  'settings.blood': 'Blod i slagsmål',
+  'settings.bloodNote': 'En hård träff kan ge ett jack som blöder. Av: bara blåmärken.',
   'classic.title': 'Gamla sändningar',
   'classic.note': 'Se matcherna som i en gammal tv-sändning. Gäller från nästa match du ser.',
   'classic.auto': 'Auto',

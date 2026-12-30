@@ -16,7 +16,7 @@ import { useUiStore } from '../components/store'
 import { THEME_OPTIONS } from '../components/themes'
 import { readClassic, writeClassic, type ClassicPrefs } from '../lib/classicLook'
 import { ERA_CHOICES } from '../../domain/classicEra'
-import { readMotionBlur, readQuality, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
+import { readFightBlood, readMotionBlur, readQuality, writeFightBlood, writeMotionBlur, writeQuality } from '../lib/matchGraphics'
 import { readMatchAudio, writeMatchAudio, type MatchAudioPrefs } from '../lib/matchAudio'
 import { music } from '../lib/musicPlayer'
 import { TRACKS, fmtTrackTime } from '../lib/soundtrack'
@@ -174,6 +174,7 @@ export function SettingsScreen(props: { layout?: 'page' | 'tabs' } = {}): JSX.El
  *  builds its renderer, so a change lands next game. */
 function MatchGraphicsPanel(): JSX.Element {
   const [blur, setBlur] = useState<boolean>(readMotionBlur())
+  const [blood, setBlood] = useState<boolean>(readFightBlood())
   const [quality, setQuality] = useState<QualityMode>(readQuality())
   return (
     <Panel title={t('settings.graphics')}>
@@ -201,6 +202,12 @@ function MatchGraphicsPanel(): JSX.Element {
         note={t('settings.blurNote')}
         value={blur}
         onChange={(v) => { writeMotionBlur(v); setBlur(v) }}
+      />
+      <ToggleRow
+        label={t('settings.blood')}
+        note={t('settings.bloodNote')}
+        value={blood}
+        onChange={(v) => { writeFightBlood(v); setBlood(v) }}
       />
     </Panel>
   )

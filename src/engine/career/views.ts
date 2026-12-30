@@ -10,6 +10,7 @@
  * integer match days.
  */
 import type { ClubIdentity } from '@domain/clubIdentity'
+import type { KeptMark } from '@domain/faceMarks'
 import { LEAGUE_RULES, ruleMonthDay } from '@data/leagueRules'
 import type { CallupNote, EmergencyCallup } from './callups'
 import type { DeadlineClockState, DeadlineWireKind } from './deadlineClock'
@@ -2244,6 +2245,8 @@ export interface LeagueGoalieStatRow {
   saves: number
   shotsAgainst: number
   avgRating: number | null
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
 }
 
 /** Response to 'getLeagueStatTable' — every NHL player's season line. */
@@ -4299,6 +4302,8 @@ export interface PlayoffGoalieRow {
   shutouts: number
   saves: number
   shotsAgainst: number
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
 }
 
 /** Playoff statistics for one spring: the live one or an archived year. */
@@ -4716,6 +4721,8 @@ export interface CareerSnapshot {
   agentFaces?: Record<string, { faceId?: string; born?: number }>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
   faceMemory?: { seen: string[]; moved: string[] }
+  /** What fights have left on men's faces, player id -> marks with the day they happened, until they heal (domain/faceMarks.ts). Additive; absent on old saves and when nobody has any. */
+  fightMarks?: Record<string, KeptMark[]>
   /** Built-in portraits of the made-up greats from before the career: name in lower case -> faceId (career/faceDesk.ts). Additive; absent on old saves. */
   pastFaces?: Record<string, string>
   /** Live in-season waiver-wire entries. Additive; absent on old saves → empty. */

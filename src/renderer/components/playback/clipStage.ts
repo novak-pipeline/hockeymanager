@@ -30,7 +30,7 @@ export function clipArt(clip: HighlightClip): { colors: RinkColors; colors3d: Ri
     const h = clip.hands[pid]
     const skinTone = clip.skinTones?.[pid]
     const size = clip.sizes?.[pid]
-    labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(clip.letters?.[pid] ? { letter: clip.letters[pid] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(clip.builds?.[pid] ? { build: clip.builds[pid] } : {}), ...(clip.heads?.[pid] ? { head: clip.heads[pid] } : {}), ...(looks[pid] ? { look: looks[pid] } : {}) }
+    labels[pid] = { ...(skinTone !== undefined ? { skinTone } : {}), lastName: surname(name), ...(n !== undefined ? { number: n } : {}), ...(clip.letters?.[pid] ? { letter: clip.letters[pid] } : {}), ...(h ? { handedness: h } : {}), ...(size ? { heightCm: size[0], weightKg: size[1] } : {}), ...(clip.builds?.[pid] ? { build: clip.builds[pid] } : {}), ...(clip.heads?.[pid] ? { head: clip.heads[pid] } : {}), ...(looks[pid] ? { look: looks[pid] } : {}), ...(clip.marks?.[pid] ? { marks: clip.marks[pid] } : {}) }
   }
   const worn = dressGame(clip.home, clip.away, clip.night), usual = dark(clip.home.colors.primary, clip.home.colors.secondary)
   const colors: RinkColors = { home: discColour(worn.home, usual, 'home'), away: discColour(worn.away, AWAY_WHITE, 'away') }

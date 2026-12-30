@@ -134,6 +134,12 @@ export function bareFists(rig: AthleteRig, on: boolean): void {
   snugCuffs(rig, on ? CUFF : 0)
 }
 
+/** His knuckles after what they have landed (faceMarks.ts). Nothing while his gloves are on. */
+export function rawHands(rig: AthleteRig, left: number, right: number, blood: number): void {
+  const b = had.get(rig)
+  if (b) (b.skin.userData.uRaw as { value: THREE.Vector4 }).value.set(left, right, blood, BONE_NAMES.length + (rig.mesh.skeleton as Follows).follow!.names.indexOf('LeftHand'))
+}
+
 /** How his bare hands are held, each by itself (after a game: cup/). Nothing while his gloves are on. */
 export function holdHands(rig: AthleteRig, left: Fingers, right: Fingers): void {
   const b = had.get(rig)

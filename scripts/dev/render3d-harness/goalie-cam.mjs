@@ -43,6 +43,8 @@ if (opt('list', '')) {
 await p.waitForTimeout(3500)
 await p.evaluate(({ fps, W, H, js }) => {
   const R = window.__r3d; R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
+  // (a man out of the game camera's picture is parked: these cameras look elsewhere)
+  if (R.parked) R.parked.frustum.intersectsSphere = () => true
   if (js) new Function('R', js)(R)
   let now = performance.now(); performance.now = () => now
   const cam = R.camera, V = cam.position.constructor, real = R.composer.render.bind(R.composer)

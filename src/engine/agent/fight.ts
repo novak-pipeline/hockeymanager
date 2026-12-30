@@ -84,12 +84,19 @@ export function approachSeconds(distFt: number): number {
 
 /** Fight-ending damage (1 = he goes down). */
 const DOWN_AT = 1
-/** No fight goes on past this many seconds of punching: the linesmen have seen enough. */
-const MAX_BOUT_S = 38
+/** The linesmen are in by this many seconds after the gloves came off, whatever is going on. */
+const LATEST_IN_S = 20
+/**
+ * How much more each punch costs and hurts than in the 28 s bouts these numbers were first set for (28 December: the linesmen are in after
+ * about 12 s now). The punches are no faster: there are fewer flurries, and the circling and the clinches are shorter.
+ */
+const SHORT = { gas: 2.6, dmg: 2.05, helmet: 2.8, takedown: 3 }
 /** Linesmen hover from the grab; they step in this long after a man goes down … */
 const STEP_IN_DOWN_S = 0.7
 /** … or once both are spent and hanging on. */
-const STEP_IN_TIRED_S = 1.8
+const STEP_IN_TIRED_S = 1.2
+/** A tie-up between two flurries lasts this long. */
+const CLINCH_S = [0.7, 1.4] as const
 /** Pulling them apart, then the walk to the box. */
 const SEPARATE_S = 2.2
 const ESCORT_S = 5
@@ -113,12 +120,12 @@ export function planFight(home: Fighter, away: Fighter, rng: Rng, approachS = 1.
   t = approachS
   beats.push({ kind: 'square', at: r(t) })
   // Circling: a feeling-out spell, longer when both are cagey.
-  t += rng.float(1.2, 2.6) * (1.25 - ((home.aggression + away.aggression) / 200) * 0.5)
+  t += rng.float(0.6, 1.6) * (1.25 - ((home.aggression + away.aggression) / 200) * 0.5)
   // The more aggressive man grabs first.
   const grabber: FightSide = rng.chance(cl(0.5 + (home.aggression - away.aggression) / 120, 0.2, 0.8)) ? 'home' : 'away'
   beats.push({ kind: 'grab', at: r(t), by: grabber })
-  const startPunching = t + 0.4
-  t = startPunching
+  t += 0.4
+  const lastPunch = LATEST_IN_S - STEP_IN_TIRED_S - CLINCH_S[1] - 0.85 // (one more punch may already be on its way)
   let ending: FightEnding | null = null
   let down: FightSide | null = null
   let helmetOff = 0
@@ -126,8 +133,8 @@ export function planFight(home: Fighter, away: Fighter, rng: Rng, approachS = 1.
   while (ending === null) {
     // A flurry: the man with more in the tank (and the will) throws more.
     const want = (s: FightSide): number => (F[s].aggression / 100 + 0.4) * (0.25 + gas[s])
-    const n = 2 + rng.int(4)
-    for (let i = 0; i < n && ending === null; i++) {
+    const n = 2 + rng.int(3)
+    for (let i = 0; i < n && ending === null && t < lastPunch; i++) {
       const by: FightSide = rng.chance(want('home') / (want('home') + want('away'))) ? 'home' : 'away'
       const op = other(by)
       const a = F[by]
@@ -139,14 +146,14 @@ export function planFight(home: Fighter, away: Fighter, rng: Rng, approachS = 1.
       const heavy = hit && rng.chance(cl(0.08 + (a.punch - 50) / 300 + (by === grabber ? 0.04 : 0), 0.03, 0.25))
       const hand: 'R' | 'L' = rng.chance(0.78) ? 'R' : 'L'
       beats.push({ kind: 'punch', at: r(t), by, hand, landed: hit, ...(heavy ? { heavy: true } : {}) })
-      gas[by] = Math.max(0, gas[by] - (0.07 + (hand === 'R' ? 0.01 : 0)) * (1.5 - a.gas / 100))
+      gas[by] = Math.max(0, gas[by] - (0.07 + (hand === 'R' ? 0.01 : 0)) * (1.5 - a.gas / 100) * SHORT.gas)
       if (hit) {
         landed[by]++
-        const blow = (heavy ? 0.3 : 0.085) * (0.7 + a.punch / 170) * rng.float(0.7, 1.25)
+        const blow = (heavy ? 0.3 : 0.085) * (0.7 + a.punch / 170) * rng.float(0.7, 1.25) * SHORT.dmg
         dmg[op] += blow * (1.45 - d.chin / 110)
-        gas[op] = Math.max(0, gas[op] - 0.025)
+        gas[op] = Math.max(0, gas[op] - 0.025 * SHORT.gas)
         // A helmet comes loose in the exchange now and then (at most both).
-        if (helmetOff < 2 && rng.chance(heavy ? 0.3 : 0.06)) {
+        if (helmetOff < 2 && rng.chance(heavy ? 0.5 : 0.06 * SHORT.helmet)) {
           helmetOff++
           beats.push({ kind: 'helmet', at: r(t + 0.15), by: op })
         }
@@ -170,19 +177,19 @@ export function planFight(home: Fighter, away: Fighter, rng: Rng, approachS = 1.
       if (clinches < 2) break // nobody is wrestled down off the first tie-up
       const o = other(s)
       const edge = (F[s].wrestle - F[o].wrestle) / 100 + (gas[s] - gas[o]) * 0.5 + dmg[o] * 0.3
-      if (edge > 0.04 && rng.chance(cl(0.015 + edge * 0.18, 0, 0.1))) {
+      if (edge > 0.04 && rng.chance(cl(0.015 + edge * 0.18, 0, 0.1) * SHORT.takedown)) {
         ending = 'takedown'
         down = o
-        t = clinchAt + rng.float(0.8, 1.6)
+        t = clinchAt + rng.float(0.7, 1.3)
         beats.push({ kind: 'down', at: r(t), by: o, how: 'takedown' })
         break
       }
     }
     if (ending !== null) break
-    t = clinchAt + rng.float(1.0, 2.4)
+    t = clinchAt + rng.float(CLINCH_S[0], CLINCH_S[1])
     for (const s of ['home', 'away'] as const) gas[s] = Math.min(1, gas[s] + 0.05)
     const spent = gas.home < 0.45 && gas.away < 0.45
-    if (spent || t - startPunching > MAX_BOUT_S) {
+    if (spent || t >= lastPunch) {
       ending = 'tired'
       beats.push({ kind: 'tired', at: r(t) })
     }

@@ -58,6 +58,9 @@ const GOALIE_COLS: Col<LeagueGoalieStatRow>[] = [
   { key: 'avgRating', label: 'AvR', title: 'Average game rating', fmt: (r) => (r.avgRating == null ? '–' : r.avgRating.toFixed(2)) },
 ]
 
+/** A goalie's own goals: a column only in the seasons somebody has one. */
+const GOALIE_G: Col<LeagueGoalieStatRow> = { key: 'goals', label: 'G', title: 'Goals', fmt: (r) => String(r.goals ?? 0) }
+
 const POS_FILTERS: { id: string; label: string; match: (p: string) => boolean }[] = [
   { id: 'C', label: 'C', match: (p) => p === 'C' },
   { id: 'W', label: 'W', match: (p) => p === 'W' || p === 'LW' || p === 'RW' },
@@ -93,7 +96,7 @@ export function LeagueStatsTableScreen(props: { teamId?: string } = {}): JSX.Ele
   const cols: Col<LeagueSkaterStatRow | LeagueGoalieStatRow>[] =
     mode === 'skaters'
       ? (SKATER_COLS as Col<LeagueSkaterStatRow | LeagueGoalieStatRow>[])
-      : (GOALIE_COLS as Col<LeagueSkaterStatRow | LeagueGoalieStatRow>[])
+      : ((data.goalies.some((g) => g.goals) ? [...GOALIE_COLS, GOALIE_G] : GOALIE_COLS) as Col<LeagueSkaterStatRow | LeagueGoalieStatRow>[])
 
   const base: Array<LeagueSkaterStatRow | LeagueGoalieStatRow> = mode === 'skaters' ? data.skaters : data.goalies
 
