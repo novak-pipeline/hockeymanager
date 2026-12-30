@@ -2068,6 +2068,10 @@ const ROSTER_HARD_CAP = 23
 const FLOOR_SWAP_MAX_DROP = 4
 /** The most a club pays to reach the floor, as a multiple of the man's ask. At 3 a fourth-liner drew $7.5M. */
 const FLOOR_MAX_OVERPAY = 2
+/** ...and the last resort, for a club still short with nobody left worth a seat: the one-year deal it just signed grows by what is missing, to this many
+ *  times his ask and by no more than this share of the ceiling (a fourth-liner on $7.5M is still out). */
+const FLOOR_LAST_OVERPAY = 3
+const FLOOR_LAST_SHARE = 0.015
 /** Max Standard Player Contracts an organization may hold at once (NHL + AHL +
  *  signed junior prospects). The real NHL's 50-contract reserve-list limit. */
 const ORG_CONTRACT_LIMIT = 50
@@ -38933,6 +38937,16 @@ export class Career {
       })
       signings.push(...res.signings)
       if (!this.openFloorSeats(onTryout, new Set(signings.map((x) => x.playerId as string)), seats, camp)) break
+    }
+    for (const s of signings) {
+      const t = this.data.teams.get(s.teamId), p = this.data.players.get(s.playerId)
+      if (!t || !p || !t.roster.includes(p.id)) continue
+      const short = capFloorFor(t.finances.salaryCap) - capUsedFor(t, this.data.players)
+      const more = Math.min(Math.ceil(short / 25_000) * 25_000, Math.floor((t.finances.salaryCap * FLOOR_LAST_SHARE) / 25_000) * 25_000, Math.floor((askTerms(p, this.year).salary * FLOOR_LAST_OVERPAY - s.salary) / 25_000) * 25_000)
+      if (short <= 0 || more <= 0) continue
+      s.salary += more
+      p.contract.salary = s.salary
+      t.finances.capUsed = capUsedFor(t, this.data.players)
     }
     if (signings.length === 0) return
     const signed = new Set(signings.map((x) => x.playerId as string))
