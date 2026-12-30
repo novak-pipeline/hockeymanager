@@ -22,6 +22,8 @@ export interface SecondStint {
   from: number
   /** The last one. Absent: he has the job now. */
   to?: number
+  /** At a club outside the league (retireeWorld.ts): he has the job, and would still come if an NHL club called. Additive. */
+  world?: true
 }
 
 /** On the save, additive: one row for every former player who ever took a job. */
@@ -50,7 +52,8 @@ export function seasonsWorked(path: readonly SecondStint[], season: number, role
 
 /** Seasons that count toward this job. */
 export function seasonsToward(path: readonly SecondStint[], season: number, role: SecondJob): number {
-  return path.reduce((n, s) => n + Math.max(0, (s.to !== undefined ? s.to + 1 : season) - s.from) * TEACHES[LINE[s.role]][LINE[role]], 0)
+  // (a smaller league teaches the same work, a little slower)
+  return path.reduce((n, s) => n + Math.max(0, (s.to !== undefined ? s.to + 1 : season) - s.from) * TEACHES[LINE[s.role]][LINE[role]] * (s.world ? 0.8 : 1), 0)
 }
 
 /** How well he suits the job, 0 to 1. */
@@ -67,8 +70,10 @@ const clamp = (n: number, lo: number, hi: number): number => Math.round(Math.max
 /** 40 to 90: how good he is at the job with this many seasons behind him. The same man always comes out the same. */
 export function secondRating(id: string, role: SecondJob, apt: number, seasons: number): number {
   const roll = (k: string): number => (stableSeed(`second|${id}|${LINE[role]}|${k}`) % 1000) / 1000 - 0.5
+  // One man in twelve is good at it from the first day. He is no better than the others in the end, only sooner.
+  const natural = stableSeed(`natural|${id}|${LINE[role]}`) % 12 === 0 ? 10 : 0
   // A bench of his own, or a front office, is the harder job to walk into.
-  const start = 43 + apt * 17 + roll('start') * 8 - (role === 'headCoach' || role === 'assistantGM' ? 3 : 0)
+  const start = 43 + apt * 17 + roll('start') * 8 + natural - (role === 'headCoach' || role === 'assistantGM' ? 3 : 0)
   const best = Math.max(start + 4, 57 + apt * 27 + roll('best') * 14)
   return clamp(start + (best - start) * learned(seasons), 40, 90)
 }

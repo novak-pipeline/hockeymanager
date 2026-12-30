@@ -466,6 +466,9 @@ export class SimClient {
     return this.send(cardIds ? { type: 'markCardsSeen', cardIds } : { type: 'markCardsSeen' })
   }
 
+  swapCardGoal(slot: number): Promise<WorkerResponse> {
+    return this.send({ type: 'swapCardGoal', slot })
+  }
   chaseCardSet(setId: string | null): Promise<WorkerResponse> {
     return this.send({ type: 'chaseCardSet', setId })
   }
