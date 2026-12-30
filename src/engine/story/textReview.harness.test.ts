@@ -34,7 +34,8 @@ const SLOTS: Record<string, string> = {
 type Line = { who: string; group: string; id: string; text: string; when: string }
 
 it.skipIf(!process.env.TR_RUN)('writes the review page', async () => {
-  const mods = import.meta.glob(['./**/*.ts', '../phone/*.ts', '../career/*.ts', '../league/*.ts'])
+  // (Vite's own; the engine's types don't include it)
+  const mods = (import.meta as unknown as { glob: (p: string[]) => Record<string, () => Promise<unknown>> }).glob(['./**/*.ts', '../phone/*.ts', '../career/*.ts', '../league/*.ts'])
   const lines: Line[] = [], ids = new Set<string>()
   const add = (l: Line): void => { const k = `${l.id}|${l.text}`; if (l.text && !ids.has(k)) { ids.add(k); lines.push(l) } }
   for (const [f, load] of Object.entries(mods)) {
