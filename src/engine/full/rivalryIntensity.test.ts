@@ -32,8 +32,9 @@ function rates(sim: typeof fullSimGame | typeof quickSimGame, intensity: number,
 
 describe('rivalry intensity in the full sim', () => {
   it('a grudge match brings more hits and penalties, roughly flat scoring', () => {
-    const calm = rates(fullSimGame, 0)
-    const heated = rates(fullSimGame, 1)
+    // 200 games, not 40: over 40 the goals swing by 8% on luck alone (measured 1.5% more over 1,500). The limits are the same.
+    const calm = rates(fullSimGame, 0, 200)
+    const heated = rates(fullSimGame, 1, 200)
     expect(heated.hits).toBeGreaterThan(calm.hits * 1.1) // clearly more bodychecks
     expect(heated.pens).toBeGreaterThan(calm.pens * 1.1) // clearly more penalties
     // Scoring dips a little at full heat — fights sideline skaters for five

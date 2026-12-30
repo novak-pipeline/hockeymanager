@@ -71,6 +71,7 @@ import type {
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, overtimeFormat, playoffScoringMult } from '@engine/shared/rules'
+import { penaltyStart, releaseEarliest } from '@engine/shared/penaltyClock'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { goaliePullWindow } from '@engine/shared/goaliePull'
@@ -312,6 +313,8 @@ export function weightedIndex(rng: Rng, weights: number[]): number {
 /** An active minor. Expiry is on the ABSOLUTE game clock, not period-local —
  * a penalty taken at 19:10 of the 2nd is still being killed at 0:30 of the 3rd. */
 interface BoxedPenalty {
+  /** When the clock starts, if he had to wait for one (shared/penaltyClock.ts). */
+  from?: number
   expiresAt: number
   playerId: PlayerId
 }
@@ -579,13 +582,15 @@ export class TeamSim {
     if (this.sidelined.length > 0) this.sidelined = this.sidelined.filter((p) => p.expiresAt > absT)
   }
 
-  clearEarliestPenalty(): void {
-    if (this.penalties.length === 0) return
-    let idx = 0
-    for (let i = 1; i < this.penalties.length; i++) {
-      if (this.penalties[i].expiresAt < this.penalties[idx].expiresAt) idx = i
-    }
-    this.penalties.splice(idx, 1)
+  clearEarliestPenalty(absT: number): void {
+    this.penalties = releaseEarliest(this.penalties, absT)
+  }
+
+  /** A man sent off for `seconds`: his clock runs at once, or when one of two running ones is over. Returns the seconds he waits. */
+  sendOff(playerId: PlayerId, absT: number, seconds: number): number {
+    const from = penaltyStart(this.penalties, absT)
+    this.penalties.push({ from, expiresAt: from + seconds, playerId })
+    return from - absT
   }
 }
 
@@ -1222,7 +1227,7 @@ function simPeriod(
         // interpolate its position across this event until the 'faceoff' fires.
         ctx.stream.push({ t: clk.t, period, type: 'whistle', reason: 'goal', pos: { x: puck.x, y: puck.y } })
         noteStop('goal')
-        if (gs === 'pp') def.clearEarliestPenalty()
+        if (gs === 'pp') def.clearEarliestPenalty(absBase + clk.t)
         if (suddenDeath) {
           endedSuddenDeath = true
           return
@@ -2156,7 +2161,7 @@ function simPeriod(
             team.unit.skaters[
               weightedIndex(rng, team.unit.skaters.map((r) => 1 + r.player.composites.penaltyProne))
             ]
-          team.penalties.push({ expiresAt: absNow + PENALTY_SECONDS, playerId: offender.player.id })
+          const waitS = team.sendOff(offender.player.id, absNow, PENALTY_SECONDS)
           stat(ctx, offender.player.id).penaltyMinutes += 2
           ctx.stream.push({
             t: clk.t,
@@ -2164,7 +2169,8 @@ function simPeriod(
             type: 'penalty',
             player: offender.player.id,
             infraction: 'minor',
-            minutes: 2
+            minutes: 2,
+            ...(waitS > 0 ? { waitS } : {})
           })
           ctx.stream.push({ t: clk.t, period, type: 'whistle', pos: { x: puck.x, y: puck.y } })
           noteBeat('penaltyWhistle')
