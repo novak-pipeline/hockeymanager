@@ -25,6 +25,7 @@ import type {
 } from '@domain'
 import { Rng } from '@engine/shared/rng'
 import { type GameRules, type OvertimeFormat, isPlayoffRules, overtimeFormat } from '@engine/shared/rules'
+import { penaltyStart, releaseEarliest, running, type PenaltyClock } from '@engine/shared/penaltyClock'
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { EMPTY_NET_RATE, goaliePullWindow } from '@engine/shared/goaliePull'
@@ -55,7 +56,8 @@ const SHIFTS_PER_GAME = (PERIOD_SECONDS * REGULATION_PERIODS) / SHIFT_SECONDS
 // (0.94: the team-strength multipliers average ~1.07 on a real league, so the
 // base sits under the target to land ON it — measured on both the generated
 // and the imported league, 400 games each.)
-const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.9
+// (0.9 -> 0.885 on 29 December: a minor lasts its two minutes now, 0.12 more power-play goals a team-game, and the goals in all stay put)
+const BASE_SHOTS_PER_SHIFT = (SHOTS_PER_TEAM_PER_GAME / SHIFTS_PER_GAME) * 0.885
 // League shooting % base. 0.095 put the generated league at 3.70 and the
 // imported one at 3.99 goals a team-game (NHL ~3.07); re-measured at 0.0835.
 // 0.0825 -> 0.079 with the empty net played out (shared/goaliePull.ts): 0.36 goals a game now come late, where the NHL's do.
@@ -75,8 +77,10 @@ function teamFouls(aggressiveness: number | undefined): number {
 const PENALTY_SECONDS = 120
 // (1.8 -> 2.5 on 2026-12-24: a late penalty no longer runs through the next period, which had carried a quarter of the
 // power-play goals. The same 0.6 a team-game and the same shots and goals in all: the base volume's 0.94 -> 0.9.)
-const PP_SHOT_MULT = 2.5
-const PK_SHOT_MULT = 0.7
+// (2.5 -> 2.75 on 29 December: 12 career seasons went from 16.3% to 20.0% of power plays scored on, NHL about 21%)
+const PP_SHOT_MULT = 2.75
+// (0.7 -> 0.48 on 29 December, with minors that last their two minutes: short-handed goals stay at the 0.09 a team-game they were)
+const PK_SHOT_MULT = 0.48
 
 /**
  * League-average xG per unblocked shot on goal — derived from the calibration
@@ -174,7 +178,8 @@ class TeamSim {
   readonly team: Team
   readonly resolve: (id: PlayerId) => Player
   goals = 0
-  penaltyBoxUntil: number[] = [] // expiry times of active minors, absolute game seconds
+  /** Tonight's minors still to serve, absolute game seconds. */
+  penalties: PenaltyClock[] = []
   /** The goalie starting THIS game (rotation, set by the caller). Falls back to
    *  the depth-chart starter when unset. */
   startingGoalie: PlayerId | null = null
@@ -295,18 +300,13 @@ class TeamSim {
 
   /** Men short on the ice at game-clock t, never more than two (expired penalties pruned). */
   menShort(t: number): number {
-    this.penaltyBoxUntil = this.penaltyBoxUntil.filter((until) => until > t)
-    return Math.min(2, this.penaltyBoxUntil.length)
+    if (this.penalties.length > 0) this.penalties = this.penalties.filter((p) => p.expiresAt > t)
+    return running(this.penalties, t)
   }
 
   /** Clear the soonest-expiring minor (a PP goal ends one penalty). */
-  clearEarliestPenalty(): void {
-    if (this.penaltyBoxUntil.length === 0) return
-    let idx = 0
-    for (let i = 1; i < this.penaltyBoxUntil.length; i++) {
-      if (this.penaltyBoxUntil[i] < this.penaltyBoxUntil[idx]) idx = i
-    }
-    this.penaltyBoxUntil.splice(idx, 1)
+  clearEarliestPenalty(t: number): void {
+    this.penalties = releaseEarliest(this.penalties, t)
   }
 }
 
@@ -557,7 +557,7 @@ function simShift(
       })
       // A power-play goal ends the penalty being killed.
       if (goalStrength === 'pp') {
-        defending.clearEarliestPenalty()
+        defending.clearEarliestPenalty(absT)
         // (a second one in the same shift is a power-play goal only if they are still a man short)
         if (attacking.situationVs(defending, absT) !== 'pp') goalStrength = 'ev'
       }
@@ -588,15 +588,20 @@ function simShift(
     // Nobody on the ice to take the penalty. Thin world/junior rosters hit this
     // routinely, and it was the last unguarded `.id` read in the shift loop.
     if (!offender) return
-    attacking.penaltyBoxUntil.push(absT + PENALTY_SECONDS)
+    // (called as this shift ends: the men short are short for the next three whole shifts. Counted from the shift's start, the third one
+    // fell on the very second he was let out, and a two-minute minor cost 80 seconds)
+    const called = absT + SHIFT_SECONDS
+    const from = penaltyStart(attacking.penalties, called)
+    attacking.penalties.push({ from, expiresAt: from + PENALTY_SECONDS })
     stat(ctx, offender.id).penaltyMinutes += 2
     ctx.stream.push({
-      t,
+      t: Math.min(t + SHIFT_SECONDS, lengthSeconds - 1),
       period,
       type: 'penalty',
       player: offender.id,
       infraction: 'minor',
-      minutes: 2
+      minutes: 2,
+      ...(from > called ? { waitS: from - called } : {})
     })
   }
 }

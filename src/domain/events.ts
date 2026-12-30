@@ -332,6 +332,8 @@ export type PenaltyEvent = GameEventBase & {
   player: PlayerRef
   infraction: string
   minutes: number
+  /** Additive (2026-12-29): two of his club's penalties were running, so his clock starts this many game seconds after the call (sooner if a power-play goal ends one). */
+  waitS?: number
   /** Additive (agent engine): the player who drew the penalty. */
   drawnBy?: PlayerRef
   /** Additive (agent engine, 2026-12-23): a trip put `drawnBy` on the ice: when (absolute playback s, like `playT`; the call itself comes at the whistle), where, and the way he was going (ft/s). */

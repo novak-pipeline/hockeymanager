@@ -11,30 +11,47 @@ export interface Stay {
   minutes: number
   seat: number
   early: boolean
+  /** Game-clock second his penalty starts to run (later than the call with two others running). */
+  from: number
+  expiry: number
 }
 
 export function boxSchedule(stream: GameStream, side: ReadonlyMap<string, Side>): Stay[] {
   const clock = (e: { period: number; t: number }): number => (e.period - 1) * 1200 + e.t
   const frames = stream.filter(e => e.type === 'frame')
   const stays: Stay[] = []
+  // (playback second of a game-clock second after the event at playback `t`)
+  const endOf = (expiry: number, t: number, live: boolean, left: number): number => {
+    const frame = frames.find(f => clock(f) >= expiry)
+    return frame ? playAbsT(frame) - (clock(frame) - expiry) : live ? Infinity : t + left
+  }
   for (const e of stream) {
     if (e.type === 'goal' && e.strength === 'pp') {
       const scoring = side.get(e.scorer)
-      const minor = stays.find(p => p.side !== scoring && p.minutes <= 2 && p.t < playAbsT(e) && p.end > playAbsT(e))
+      const now = clock(e)
+      const minor = stays.find(p => p.side !== scoring && p.minutes <= 2 && p.from <= now && p.t < playAbsT(e) && p.end > playAbsT(e))
       if (scoring && minor) {
         minor.end = playAbsT(e)
         minor.early = true
+        // (the man who was waiting for a clock starts his now)
+        const next = stays.filter(p => p.side === minor.side && p.minutes <= 2 && p.from > now).sort((a, b) => a.from - b.from)[0]
+        if (next) {
+          const left = next.expiry - next.from
+          next.from = now
+          next.expiry = now + left
+          next.end = endOf(next.expiry, playAbsT(e), e.playT !== undefined, left)
+        }
       }
     }
     if (e.type !== 'penalty') continue
     const team = side.get(e.player)
     if (!team) continue
     const t = playAbsT(e)
-    const expiry = clock(e) + e.minutes * 60
-    const frame = frames.find(f => clock(f) >= expiry)
-    const end = frame ? playAbsT(frame) - (clock(frame) - expiry) : e.playT === undefined ? t + e.minutes * 60 : Infinity
+    const from = clock(e) + (e.waitS ?? 0)
+    const expiry = from + e.minutes * 60
+    const end = endOf(expiry, t, e.playT !== undefined, expiry - clock(e))
     const seat = stays.some(p => p.side === team && p.end > t && p.seat === 0) ? 1 : 0
-    stays.push({ id: e.player, side: team, minutes: e.minutes, t, end, seat, early: false })
+    stays.push({ id: e.player, side: team, minutes: e.minutes, t, end, seat, early: false, from, expiry })
   }
   return stays
 }
