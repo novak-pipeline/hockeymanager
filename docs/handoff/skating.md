@@ -634,4 +634,25 @@ Max on rush 610 at 944 s: the lunge is better in the new one, the visible poke a
 - **Chrome and Node play the same seed differently:** look for a moment in the harness's own `__stream`, never by a second found in Node.
 - **Film of a missed poke and the deke after it:** seed 622, playT 3838.75. About three won dekes a game come right after a missed stick, most along the boards.
 - **Weak.** The second engine poke of the 610 rush is half hidden by the carrier's body.
-- **Open.** In that deke the puck is off the carrier's blade and jumps back onto it. Suspect, not proven: `dekeFollow` lets go of the blade within 3 ft of a blue line.
+- **Mended, see "The puck in a deke" below.** In that deke the puck is off the carrier's blade and jumps back onto it. Suspect, not proven: `dekeFollow` lets go of the blade within 3 ft of a blue line.
+
+## The puck in a deke, 29 December
+
+The puck lay off the blade in 40% of the dekes and leapt in 14%. Two causes, both in `dekeMove.ts` / `rink3dRenderer.ts`:
+
+- The engine often names a deke in the tenth of a second he gets the puck, and the clip starts 0.3 s before its event.
+  `dekeWait` starts the move 0.2 s after the puck is his, plays it up to 1.5 times as fast to land on the engine's moment, and drops
+  it if it would be over 0.65 s late, if he does not keep the puck, or if it is over 0.15 s late with no opponent within 7 ft.
+- `bladePoint` calls a blade over 0.6 ft up or over 7 ft out "no blade", and a toe drag lifts it: the puck went to the engine's spot
+  for 1 to 8 pictures. In a deke the limits are 1.1 and 8 ft. At a blue line the puck stays on the blade unless a mate is over it.
+
+The stream is handed over before the timeline: the cues are planned again in `load` (`actionCues`). Harness `?dekepuck=0` = as before.
+
+| | before | now |
+|---|---|---|
+| off the blade over 1.5 ft for 3 pictures or more, 622 610 602 (86 dekes) | 34 | 1 of 78 drawn |
+| jump over 1.5 ft in a picture | 12 | 2 |
+| 621, not tuned on (29 dekes) | 12 and 2 | 2 and 0, of 27 drawn |
+
+Planned in four games: 106 of 115 engine dekes, 75 on the engine's moment (0.05 s), 28 more than 0.2 s late (at most 0.53).
+Open: 602 at 285.25 (he gets his own blocked shot back with the stick still up), 621 at 364.5 (near the goal line) and 3889.

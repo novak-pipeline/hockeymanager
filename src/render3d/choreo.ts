@@ -90,6 +90,8 @@ export interface ActionCue {
   /** shot (agent engine, W2): seconds the sim's shooter wound up — the swing is timed to it */
   windupS?: number
   /** deke (agent engine): which move */
+  /** A deke that goes this much faster to land on its moment (dekeMove.ts dekeWait). */
+  rush?: number
   dekeKind?: string
   /** Whether the move beat its target or the poke knocked the puck free. */
   success?: boolean
@@ -412,7 +414,7 @@ export function planCues(cues: ActionCue[], contactOf: (clip: string) => number 
       // (the reach starts a reaction after the release: he is still going as it crosses the line)
       lead = 0.05
     }
-    if (clip && cue.kind !== 'faceoff') lead = contact(clip)
+    if (clip && cue.kind !== 'faceoff') lead = contact(clip) / (cue.rush ?? 1)
     // A shot's swing spans the sim's real wind-up (W2): the clip plays slower
     // so its contact frame lands on the release, never faster than authored.
     const swing = cue.windupS !== undefined ? Math.max(cue.windupS, SHOT_SWING_MIN_S) : 0
@@ -697,7 +699,7 @@ export class Choreographer {
     const a = this.find(c.actorId)
     if (!a?.layer || !p.clip || p.offLeg) return
     if (c.kind === 'deke') this.onDeke?.(c, !!c.targetId && !!this.find(c.targetId)?.rig.goalie)
-    const rate = p.speed ?? 1
+    const rate = p.speed ?? c.rush ?? 1
     // Keep the two-hand hold under the wide torso clip until the lower glove releases.
     a.layer.play(p.clip, { at: late * rate, speed: rate, bodyOnly: p.clip === 'deke_wide' })
     if (c.kind === 'poke' && c.fromBehind && c.targetId) {
