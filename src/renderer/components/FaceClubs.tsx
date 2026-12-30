@@ -10,7 +10,7 @@ import type { ClubPalette } from '@render2d/clubArt/colour'
 import type { ClubIdentity, KitSpec } from '@domain/clubIdentity'
 import { useClient } from '../hooks/useSim'
 import { getPortrait, SMALL_FACE_PX, type Portrait } from '../lib/mods'
-import { isPoolFace } from '@domain/facePool'
+import { isPoolFace, NOBODY_FACE } from '@domain/facePool'
 import { useClubIdentity, useTeamColorMap } from './Crest'
 import { JerseyPortrait } from './JerseyPortrait'
 import { useUiStore } from './store'
@@ -90,6 +90,14 @@ export function usePortrait(faceId: string | undefined, age?: number, px = 0): P
   }, [faceId, known, wait, large])
   if (!faceId) return null
   return got?.faceId === faceId ? got.portrait : undefined
+}
+
+/** His picture, or the silhouette when he is a man with a photo to come and there is none. Undefined while either is being looked up. */
+export function usePortraitOrNobody(faceId: string | undefined, px = 0): Portrait | null | undefined {
+  const his = usePortrait(faceId, undefined, px)
+  const missing = his === null && faceId !== undefined && !isPoolFace(faceId)
+  const nobody = usePortrait(missing ? NOBODY_FACE : undefined, 28, px)
+  return missing ? nobody : his
 }
 
 /**

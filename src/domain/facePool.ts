@@ -31,6 +31,9 @@ export interface PoolFace {
 }
 
 const POOL_ID = /^dhm-\d{4,5}[a-z]{0,2}$/
+/** The built-in picture for a real man nobody has a photo of: a dark head in the shirt that takes his club's sweater (scripts/faces/nobody.py). */
+export const NOBODY_FACE = 'nobody'
+
 /** An identity of the built-in pool (as against a photo from a mod). */
 export function isPoolFace(faceId: string | undefined): faceId is string {
   return faceId !== undefined && POOL_ID.test(faceId)
