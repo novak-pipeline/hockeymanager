@@ -43,6 +43,7 @@ things on the previous to do lists". So: earlier asks first, world expansion in 
 this list only when it is merged AND looked at in the app, or Max cuts it.
 
 **Now**
+**USAGE 2026-12-30 05:30: week at 91 %, resets 2027-01-02 16:00Z. Until then: no new Claude agents; finish ambitions first, then gliding, gap, goalie, fights. Astra has its own budget.**
 0a. [x] (bc98960e + 1b3cc5f4, full test set running, not installed; 6.4 % of starts; a caption names the man who came in) (Max 2026-12-30: "Yes coaches should pull a goalie if they're shelled") The hook: same rule in the quick sim and both watched engines, the backup finishes, win and loss go to the right man (NHL rule), box score and texts name both, the change is seen in 3D.
 0b. [x] (36a34121, not installed yet) "This line is off": right click a line of text in the test version; list in userData/text-flags.json. READ IT every heartbeat.
 0c. [ ] (RUNNING, Astra, K:/codex-lab/task-shootout3d-5.md) Shootout finishes in tight: "not a lot try to full deke the goalie and tuck it in or roof it". Then film it with the owner model ("Id need to see it on our new graphics").
