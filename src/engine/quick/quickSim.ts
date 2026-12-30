@@ -78,7 +78,12 @@ const PENALTY_SECONDS = 120
 // (1.8 -> 2.5 on 2026-12-24: a late penalty no longer runs through the next period, which had carried a quarter of the
 // power-play goals. The same 0.6 a team-game and the same shots and goals in all: the base volume's 0.94 -> 0.9.)
 // (2.5 -> 2.75 on 29 December: 12 career seasons went from 16.3% to 20.0% of power plays scored on, NHL about 21%)
-const PP_SHOT_MULT = 2.75
+// (2.75 -> 3.22 the same day, with PP_UNIT_PULL: the same goals from the power play in all.)
+const PP_SHOT_MULT = 3.22
+// How much the unit's own skill moves its shot volume (1 = as at even strength). The extra man makes most of a power
+// play's shots; who is on it still decides how good they are and who finishes. At 1 the choice of unit was worth 11 to
+// 15 points a season once a minor lasted its two minutes; this puts it back at the 8 to 11 it was worth before.
+const PP_UNIT_PULL = 0.25
 // (0.7 -> 0.48 on 29 December, with minors that last their two minutes: short-handed goals stay at the 0.09 a team-game they were)
 const PK_SHOT_MULT = 0.48
 
@@ -445,7 +450,8 @@ function simShift(
   // Cap the team-strength shot multiplier: a stacked line in a weak league must
   // not generate runaway shot volume. NHL top lines sit ~1.25, so a 1.4 ceiling
   // is invisible there but tames weak-league outliers.
-  const offMult = Math.min(1.4, offense / lgAvg)
+  const offRaw = Math.min(1.4, offense / lgAvg)
+  const offMult = situation === 'pp' ? offRaw ** PP_UNIT_PULL : offRaw
   // 3-on-3 overtime is wide-open: acres of ice, constant odd-man rushes. Chances
   // come faster and from more dangerous spots, which is why so many OTs end well
   // before the shootout. Model that as an open-ice boost on both shot volume and
