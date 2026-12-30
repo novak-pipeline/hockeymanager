@@ -349,7 +349,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `goal-tap-probe.mjs` (90) Goal-tap probe: after a goal the scoring line skates along its bench and taps gloves with the men there (agentSim celebration + rink3dRenderer…
 - `goal-times.mjs` (11) Goal times of a harness game (playback seconds) and its length: {"d":..., "goals":[...]}.
 - `goalie-beaten.mjs` (62) The beaten goalie after a goal, one row a goal: the reaction the game itself gives him, at the seconds the Director may show him.
-- `goalie-cam.mjs` (126) The goalie, watched: one stretch of play from behind his net, from in front of him, from the side or from the wide camera, as a sheet of frames and…
+- `goalie-cam.mjs` (128) The goalie, watched: one stretch of play from behind his net, from in front of him, from the side or from the wide camera, as a sheet of frames and…
 - `goalie-drink.mjs` (83) The beaten goalie and his bottle, picture by picture at each net: from the camera the game itself has then, and close.
 - `goalie-gym.mjs` (42) Every goalie shape (src/render3d/goalie/shapes.ts) on the real goalie in his crease: front, his left, behind; one row a shape, with what each limb…
 - `goalie-knees.mjs` (41) How often a goalie turns far while he is down on his knees, from his plan (goalie/night.ts).
@@ -385,7 +385,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `look-test.mjs` (124) Art-direction look test: the SAME moments in every art style, frame-exact.
 - `lull-meter.mjs` (33) How much of a game is a "lull": the puck carrier nearly still with a checker standing on him.
 - `lurch.mjs` (85) How often a man's whole body lurches: his trunk's pitch and his hips' height (and how far they are ahead of his skates) against his own average over…
-- `main.ts` (692) —
+- `main.ts` (693) —
 - `man-cost.mjs` (54) What the new skater costs against today's, on a PC that is busy: two pages, short runs in turn (ABAB), medians.
 - `man-count.mjs` (50) How often is each function called for one picture (exact counts from Chrome), who asks for the bones' places, and which functions does Chrome…
 - `man-faces.mjs` (124) Invented men with the faces of their portraits, in the real match under the real lamps (manFace.ts, scripts/faces/fit.py).
@@ -595,7 +595,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/engine/agent
 
-- `agentSim.ts` (5309) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +30
+- `agentSim.ts` (5375) THE AGENT ENGINE — a watched game where the hockey EMERGES. · FRAME_DT, recvGlide, SHARP_ANGLE, SHOT_FACE, OWN_CREASE, DELAYED_CALL +30
 - `brain.ts` (4479) M2 — AGENTS THAT THINK. · VAL, D_SAFETY, S9_DEV, S10_DEV, WEAK_LANE, SHAPE_TUNING +127
 - `carrierTilt.ts` (190) W3 S5 - THE PUCK CARRIER'S SITUATION TILT (W3-DESIGN item 4). · CarrierTilt, S5_DEV, NO_TILT, CARRIER_TILT, PP_PATIENCE, IN_TIGHT +9
 - `constraints.ts` (255) THE BODY LIMITS (W3 S2, docs/gameplan-2026-09-28/W3-DESIGN.md item 1; SPEC §1.2-1.3). · CONSTRAINTS_VERSION, PuckSurface, PUCK_SURFACE, PuckSurfaceName, surfaceE, PUCK_SPEED +7
@@ -1316,7 +1316,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `rideGrip.ts` (192) The stick rides in the hands (owner models; athlete.ts rideGrips). · ClipRide, clipRide, RideSample, newRideSample, blendRide
 - `rigBone.ts` (110) A bone that works its matrices out only when it, or something above it, has moved. · RigBone
 - `rigSections.ts` (135) Index complete triangles by their strongest skin influence. · rigSection, renderFromHelmet, clearLens
-- `rink3dRenderer.ts` (12218) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
+- `rink3dRenderer.ts` (12243) 3D rink renderer — implements MatchRenderer using three.js. · Render3dOptions, RENDER3D_DEFAULTS, FACE_AIM, REF_HELMET, LINESMAN_HELMET, WATCH_PACE +7
 - `rinkShape.ts` (188) Rounded-rink outline + profile sweeping — pure geometry (no THREE) used to build the boards, glass, seating bowl and LED ribbons as single meshes… · OutlinePoint, rinkOutline, outlineLength, roundedRectPerimeter, ProfilePoint, SweptGeometry +5
 - `rinkWall.ts` (197) The wall round the ice, as one lit set with it: the glass (panes with seams, puck streaks, smears and what they mirror) and what the boards' paint… · MARKS_FT, buildGlassMarksCanvas, GLASS_PARS, GLASS_FRAGMENT, GATES, BOARD_DETAIL +1
 - `rng.ts` (12) Tiny deterministic PRNG (mulberry32) — procedural art must look identical every load. · mulberry32
@@ -1408,10 +1408,10 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `drink.ts` (219) THE BEATEN GOALIE DRINKS. · DRINK_S, DrinkNow, drinkAt, DRINK_STAND, DRINK_OUT, drinkStand +7
 - `eyes.ts` (42) Where a goalie looks, from him: round (rad), how far off and how high (ft). · Eyes, eyesOn
 - `footwork.ts` (244) THE GOALIE'S FOOTWORK: the path he takes, cut into holds and pushes. · Track, Spot, StepKind, Step, FOOTWORK, smooth +9
-- `goalieRig.ts` (412) A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands are, the stick held rigid in… · SLAB, offPad, ARM_BACK, WRIST, wristHeld, NECK +9
+- `goalieRig.ts` (426) A goalie's shape (shapes.ts) onto his bones: hips and trunk set, legs and arms solved from where the ankles and hands are, the stick held rigid in… · SLAB, offPad, ARM_BACK, WRIST, wristHeld, NECK +9
 - `look.meter.ts` (108) Does a goalie look like a man? · Moment, Fault, LIMIT, Look, toNet, lookOf +3
-- `night.ts` (623) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, AfterGoal, NightInput, planNight, toLocal +3
-- `shapes.ts` (270) THE GOALIE'S SHAPES: every body position he can be in, as numbers, and how one turns into another. · V, LegShape, HandShape, Shape, blend, mirror +24
+- `night.ts` (645) THE GOALIE'S NIGHT: everything one goalie does in a game, planned from the event stream before the first frame is drawn. · Night, Act, AfterGoal, NightInput, planNight, toLocal +3
+- `shapes.ts` (272) THE GOALIE'S SHAPES: every body position he can be in, as numbers, and how one turns into another. · V, LegShape, HandShape, Shape, blend, mirror +24
 - `shootout.ts` (26) Meet the rush on the recorded track, commit just before contact. · tryShape
 - `style.ts` (39) WHO THIS GOALIE IS: his habits, fixed by his id, so two goalies never look alike and each looks like himself every night. · Style, styleOf
 

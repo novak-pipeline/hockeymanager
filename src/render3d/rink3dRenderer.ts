@@ -36,7 +36,8 @@ import { tryShape } from './goalie/shootout'
 import { nominalGoal, playAbsT } from '@domain'
 import { planNight, nightAt, holdsAt, toLocal, type Night } from './goalie/night'
 import { tapsFor, winner, WINNER, type Tap } from './goalie/after'
-import type { Shape } from './goalie/shapes'
+import { blend, type Shape } from './goalie/shapes'
+import { CHEER_S } from './goalie/shoots'
 import { eyesOn, type Eyes } from './goalie/eyes'
 import { gloveMiddle, poseGoalie } from './goalie/goalieRig'
 import { beatenShape, beatenTurn, LOOP, postStand } from './goalie/beaten'
@@ -583,6 +584,8 @@ function softDot(): THREE.DataTexture {
 const smooth01 = (u: number): number => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x) }
 /** After a goal for, the men coming off in the dead time skate along their bench first (s after the goal), slowly enough for the fist bumps. */
 const GOAL_LAP_WINDOW_S = 14
+/** How long his men are with a goalie who scored (s from the goal: agentSim GOALIE_SCORED.least). */
+const GOALIE_GOAL_S = 11
 /**
  * The engine's walk after a goal (agentSim GOAL_HUG_S / GOAL_GO_S / GOAL_TAPS_S, its lane 1.1 ft in from the gate
  * line - 39.9 ft - and its file 4.2 ft apart) and where the line is drawn instead (goalLineOffset): fileFt apart, in
@@ -10718,17 +10721,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     group.glide = new GoalGlide({ x: s.worldX.pos, z: s.worldZ.pos, vx: s.vx, vz: s.vz, face: s.angle }, group.slide ? 'knee' : 'upright', men, group.lensSide)
   }
 
+  /** A goalie has scored and his men are with him: that goal, else null. */
+  private goalieScored(): { t: number; side: 'home' | 'away' } | null {
+    for (const g of this.benchGoals) if (this.clockPos >= g.t && this.clockPos < g.t + GOALIE_GOAL_S && this.byGoalie(g)) return g
+    return null
+  }
+  private byGoalie(g: { scorer?: string }): boolean {
+    return !!g.scorer && this.allPoses().some((p) => p.rig.goalie && p.playerId === g.scorer)
+  }
   /** The winners with their goalie at the end: as they come to rest they stand up out of the skating squat, eyes on him. */
   private winnersStand(): void {
-    const h = this.horn
-    if (!h?.won || h.won.scorer || this.clockPos < h.at) return
-    const men = h.won.side === 'home' ? this.homePoses : this.awayPoses
-    const him = men.find((p) => p.rig.goalie && p.rig.visible)
+    const h = this.horn, own = this.goalieScored()
+    if (!own && (!h?.won || h.won.scorer || this.clockPos < h.at)) return
+    const from = own ? own.t + 1.5 : h!.at, side = own ? own.side : h!.won!.side
+    const men = side === 'home' ? this.homePoses : this.awayPoses
+    const him = [...men, ...this.allPoses().filter((p) => p.team === side)].find((p) => p.rig.goalie && p.rig.visible)
     if (!him) return
     for (const p of men) {
       if (p === him || !p.rig.visible || !p.playerId || p.mode !== 'play') continue
       const near = 1 - rise((Math.hypot(p.worldX.pos - him.worldX.pos, p.worldZ.pos - him.worldZ.pos) - 6) / 5)
-      const w = near * (1 - rise((Math.hypot(p.vx, p.vz) - 1) / 6)) * rise((this.clockPos - h.at - 1.2) / 1)
+      const w = near * (1 - rise((Math.hypot(p.vx, p.vz) - 1) / 6)) * rise((this.clockPos - from - 1.2) / 1)
       if (w <= 0) continue
       const own = hash01(p.playerId + '#end')
       braceRig(p.rig, -0.4, 0, 0, w)
@@ -10910,7 +10922,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private goalLineOffset(team: 'home' | 'away', id: string, tz: number): { dx: number; dz: number } | null {
     const L = GOAL_LINE
     const t = this.clockPos
-    const g = this.benchGoals.find((x) => x.side === team && t >= x.t + L.hugS && t < x.t + L.hugS + L.goS + L.tapsS + L.outS)
+    const g = this.benchGoals.find((x) => x.side === team && !this.byGoalie(x) && t >= x.t + L.hugS && t < x.t + L.hugS + L.goS + L.tapsS + L.outS)
     if (!g || !this.timeline) return null
     let file = this.goalFiles.get(g.t)
     if (file === undefined) {
@@ -11465,18 +11477,28 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (g) { at.x += (normXtoWorld(g.x) - stand.x) * k; at.z += (normYtoWorld(g.y) - stand.z) * k }
       return { stand: at, shape: winner(shape, u, w.taps) }
     }
+    const own = !ga && !h?.won ? this.goalieScored() : null
+    if (own?.side === team) {
+      // a glove for each of his men as they come to him, once his arms are down
+      const at = own.t + CHEER_S.down - 0.7, s = this.clockPos - at
+      if (this.scoredWay?.t !== own.t) this.scoredWay = { t: own.t, ...this.planWinner(team, at, stand, GOALIE_GOAL_S - CHEER_S.down) }
+      const way = this.scoredWay, k = rise(s / 1.6) * (1 - rise((this.clockPos - own.t - GOALIE_GOAL_S + 1.5) / 1.4))
+      if (k <= 0) return { stand, shape }
+      return { stand: { ...stand, yaw: stand.yaw + wrapAngle(way.yaw - stand.yaw) * k }, shape: blend(shape, winner(shape, s, way.taps), k) }
+    }
     if (!ga) return { stand, shape }
     const p = goalieReactPose(ga.kind, ga.s)
     // (at the last horn there is no plan of his night left to turn his feet)
     const turned = h?.won && u >= 0 ? { ...stand, yaw: stand.yaw + beatenTurn(ga.kind, stand) * p.bodyTurn } : stand
     return { stand: turned, shape: beatenShape(shape, ga.kind, ga.s, turned, ga.zSide) }
   }
+  private scoredWay: { t: number; yaw: number; taps: Tap[] } | null = null
   private winnerWay: { yaw: number; taps: Tap[] } | null = null
   /** Which way he faces and when each of his men has come to him, from the walk itself. */
-  private planWinner(team: 'home' | 'away', at: number, stand: { x: number; z: number }): { yaw: number; taps: Tap[] } {
+  private planWinner(team: 'home' | 'away', at: number, stand: { x: number; z: number }, secs: number = FINAL.secs): { yaw: number; taps: Tap[] } {
     const men = new Map<number, { came: number; x: number; z: number }>(), dt = 0.1, up = stand.x < 0 ? Math.PI / 2 : -Math.PI / 2
     let was: PosSnapshot | null = null, him = { x: stand.x, z: stand.z }
-    for (let u = 1; u <= FINAL.secs - 0.1; u += dt) {
+    for (let u = 1; u <= secs - 0.1; u += dt) {
       const s = this.timeline?.sampleAt(at + u)
       if (!s) break
       const g = team === 'home' ? s.homeGoalie : s.awayGoalie
@@ -11493,7 +11515,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const off = (m: { x: number; z: number }): number => wrapAngle(Math.atan2(m.x - him.x, m.z - him.z) - up)
     const all = [...men.values()], mid = all.length ? all.reduce((n, m) => n + off(m), 0) / all.length : 0
     const yaw = up + Math.max(-WINNER.most, Math.min(WINNER.most, mid))
-    return { yaw, taps: tapsFor(all.map((m) => ({ came: m.came, yaw: wrapAngle(off(m) + up - yaw) })), FINAL.secs - 1) }
+    return { yaw, taps: tapsFor(all.map((m) => ({ came: m.came, yaw: wrapAngle(off(m) + up - yaw) })), secs - 1) }
   }
   /** The puck in a goalie's glove right now (world), or null. */
   private goalieHas(): boolean {
@@ -11649,8 +11671,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (scorer) this.goalSide = this.homePoses.includes(scorer) || scorer === this.homeGoaliePose ? 'home' : 'away'
       if (scorer) {
         const goal = this.benchGoals.find(g => g.t === cue.absT)
-        this.gather = new GoalGather(cue.actorId, this.choreo?.goalEnergy(cue.absT) ?? 1, goal?.passer, previousReaction(this.benchGoals, goal ? this.benchGoals.indexOf(goal) : -1, cue.actorId))
+        // (a goalie's goal: they all go to him in the stream itself, and goalie/shoots.ts has his arms)
+        this.gather = scorer.rig.goalie ? null : new GoalGather(cue.actorId, this.choreo?.goalEnergy(cue.absT) ?? 1, goal?.passer, previousReaction(this.benchGoals, goal ? this.benchGoals.indexOf(goal) : -1, cue.actorId))
         this.goalSeq = { t: 0, at: cue.absT, scorer: cue.actorId, side: this.goalSide, phase: 'hold' }
+        // (the wide shot afterwards is on him and them, not on the puck 180 ft away)
+        if (scorer.rig.goalie) this.goalSeq.group = [cue.actorId, ...(this.goalSide === 'home' ? this.homePoses : this.awayPoses).flatMap((p) => (p.playerId ? [p.playerId as string] : []))]
       }
     } else if (this.choreo) {
       // authored clips (shots, saves, hits) are started by the choreographer

@@ -1,7 +1,7 @@
 /** A goalie's goal: as rare as the NHL's in both engines, a real goal on the sheet, and said truthfully. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateLeague } from '@data/generate'
-import type { Player, PlayerId } from '@domain'
+import { playAbsT, type Player, type PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { goalieGoalNews } from '@engine/story/goalieGoalNews'
@@ -58,6 +58,31 @@ describe('a goalie scores', () => {
     }
     expect(goal).toBeTruthy()
   }, 600_000)
+
+  it('he stops it, has room to shoot it, and his team-mates come to him when it goes in', () => {
+    for (const goesIn of [1, 0]) {
+      Object.assign(GOALIE_GOAL, { tries: 99, goesIn, byLead: [0, 1, 1, 1] })
+      const { stream } = agentSimGame(team(9), team(16), get, { seed: 4009 })
+      const k = stream.find((e) => (e.type === 'shot' || e.type === 'missedShot') && get(e.shooter).position === 'G')
+      if (k?.type !== 'shot' && k?.type !== 'missedShot') throw new Error('nobody shot')
+      const t = playAbsT(k), feet = (q: { x: number; y: number }) => ({ x: q.x * 100, y: q.y * 42.5 }), apart = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.hypot(feet(p).x - feet(q).x, feet(p).y - feet(q).y)
+      const near = stream.flatMap((e) => {
+        if (e.type !== 'frame') return []
+        const home = e.homeGoalie.player === k.shooter, g = home ? e.homeGoalie : e.awayGoalie
+        return [{ s: playAbsT(e) - t, g: g.pos, puck: e.puck, men: (home ? e.home : e.away).map((m) => apart(m.pos, g.pos)) }]
+      }).filter((f) => f.s > -0.4 && f.s < 9)
+      const before = near.filter((f) => f.s <= 0.01), after = near.filter((f) => f.s > 0 && f.s < 0.8)
+      expect(before.length).toBeGreaterThan(0)
+      for (const f of before) { expect(apart(f.puck, k.from)).toBeLessThan(1); expect(apart(f.puck, f.g)).toBeLessThan(3.5) }
+      for (const f of [...before, ...after]) expect(Math.min(...f.men), `a team-mate on him at ${f.s.toFixed(2)}`).toBeGreaterThan(4.5)
+      const goal = stream.find((e) => e.type === 'goal' && e.scorer === k.shooter)
+      expect(!!goal).toBe(goesIn === 1)
+      if (!goal) { expect(stream.some((e) => e.type === 'whistle' && e.reason === 'icing' && playAbsT(e) > t && playAbsT(e) < t + 5)).toBe(true); continue }
+      const last = near.at(-1)!
+      expect(last.men.filter((m) => m < 8).length).toBeGreaterThanOrEqual(4)
+      for (const f of near) expect(Math.min(...f.men), `a team-mate in him at ${f.s.toFixed(2)}`).toBeGreaterThan(3)
+    }
+  }, 200_000)
 
   it('nobody tries with the lead gone, and good hands try more', () => {
     expect(byLeadForIt(0)).toBe(0)

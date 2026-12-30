@@ -53,6 +53,8 @@ export interface Shape {
   ice: number
   /** How far up the shaft from the top of the paddle the hand has slid (ft): a man who stands straight has the blade on the ice no other way. */
   grip?: number
+  /** 1 = his catching glove is closed round the shaft under the blocker hand, wherever that has it. */
+  two?: number
 }
 
 const mix = (a: number, b: number, k: number): number => a + (b - a) * k
@@ -68,7 +70,7 @@ export function blend(a: Shape, b: Shape, lower: number, trunk = lower, hands = 
     back: mixV(a.back, b.back, trunk), look: [mix(a.look[0], b.look[0], trunk), mix(a.look[1], b.look[1], trunk)], eyes: mix(a.eyes, b.eyes, trunk),
     L: leg(a.L, b.L, lower), R: leg(a.R, b.R, lower),
     glove: hand(a.glove, b.glove, hands), block: hand(a.block, b.block, hands),
-    heel: mixV(a.heel, b.heel, hands), ice: mix(a.ice, b.ice, hands), grip: mix(a.grip ?? 0, b.grip ?? 0, hands),
+    heel: mixV(a.heel, b.heel, hands), ice: mix(a.ice, b.ice, hands), grip: mix(a.grip ?? 0, b.grip ?? 0, hands), two: mix(a.two ?? 0, b.two ?? 0, hands),
   }
 }
 

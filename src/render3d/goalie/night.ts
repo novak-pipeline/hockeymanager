@@ -14,6 +14,7 @@ import { planSteps, sample, smooth, standAt, mj, wrap, stepAt, type Stand, type 
 import { ANKLE, blend, COVER, EASY, FLY, mirror, PADDLE, POKE, REST, SET, SHAPES, SLUMP, TRAP, STAND, WATCH, withPart, type Shape, type V } from './shapes'
 import { styleOf, type Style } from './style'
 import { clearHands } from './goalieRig'
+import { cheerKeys, SHOOT_S, SHOOT_TURN, shotKeys } from './shoots'
 
 export interface Night {
   style: Style
@@ -27,9 +28,9 @@ export interface Night {
   /** What was planned, for the tools and the tests. */
   acts: Act[]
 }
-export interface Act { t: number; what: 'save' | 'goal' | 'miss' | 'poke' | 'seal' | 'life'; how: string; /** Where the puck met him, in his own frame. */ hit?: V }
+export interface Act { t: number; what: 'save' | 'goal' | 'miss' | 'poke' | 'seal' | 'life' | 'shot' | 'scored'; how: string; /** Where the puck met him, in his own frame. */ hit?: V }
 /** A shape he has reached at `at`, on his way for `take` seconds. Null = his stance as his feet have it. */
-interface Key { at: number; take: number; shape: Shape | null }
+interface Key { at: number; take: number; shape: Shape | null; /** On his feet as they are: the skates stay where his steps put them. */ up?: true }
 
 const DT = 0.05
 /**
@@ -152,6 +153,14 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
     for (let i = i0; i < n && i * DT < t + turn.to + back; i++) { const s = i * DT - t; tr.yaw[i]! += turn.yaw * smooth((s - turn.from) / take) * (1 - smooth((s - turn.to) / back)) + (o ? o.yaw * smooth((s - o.from) / o.take) * (1 - smooth((s - o.to) / o.back)) : 0) }
   }
 
+  // he shoots at their empty net: his side to it, and out of that with the shot
+  const him = new Set(stream.flatMap((e) => (e.type === 'frame' && !e.shootout ? [(side === 'home' ? e.homeGoalie : e.awayGoalie).player as string] : [])))
+  const own = stream.flatMap((e) => ((e.type === 'shot' || e.type === 'missedShot') && him.has(e.shooter as string) ? [{ t: playAbsT(e), to: { x: normXtoWorld(e.target.x), z: normYtoWorld(e.target.y) } }] : []))
+  for (const q of own) for (let i = Math.max(0, Math.floor((q.t + SHOOT_TURN.from) / DT)); i < n && i * DT < q.t + SHOOT_TURN.out + SHOOT_TURN.back; i++) {
+    const s = i * DT - q.t, k = smooth((s - SHOOT_TURN.from) / SHOOT_TURN.take) * (1 - smooth((s - SHOOT_TURN.out) / SHOOT_TURN.back))
+    tr.yaw[i]! += (wrap(Math.atan2(q.to.x - tr.x[i]!, q.to.z - tr.z[i]!) - tr.yaw[i]!) + SHOOT_TURN.by) * k
+  }
+
   // beaten, he stays where he is until he is back on his feet and it is over: the sim already has him on the post after the puck in his net
   for (const g of goals) {
     const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), to = Math.min(D ? D.to - 2.5 : t + 9.8, t + (inp.turnAfter ? GOALIE_REACT_S.out[1] : 9.8))
@@ -192,7 +201,7 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
   let lay: { t: number; body: Shape } | null = null
 
   const local = (t: number, x: number, y: number, z: number): V => toLocal(standAt(steps, tr, t), x, y, z)
-  const put = (list: Key[], at: number, take: number, shape: Shape | null): void => {
+  const put = (list: Key[], at: number, take: number, shape: Shape | null, up?: true): void => {
     const from = at - take
     let cut = false
     while (list.length && list[list.length - 1]!.at > from + 1e-3) { const k = list[list.length - 1]!; cut = true; if (k.at - k.take >= from) { list.pop(); cut = false } else break }
@@ -203,9 +212,9 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
       const k = list.pop()!
       list.push({ at: from, take: Math.max(1e-3, from - (k.at - k.take)), shape: now })
     }
-    list.push({ at, take, shape: shape && clearHands(shape) })
+    list.push({ at, take, shape: shape && (up ? shape : clearHands(shape)), ...(up ? { up } : {}) })
   }
-  const both = (at: number, take: number, shape: Shape | null): void => { put(night.body, at, take, shape); put(night.hands, at, take, shape) }
+  const both = (at: number, take: number, shape: Shape | null, up?: true): void => { put(night.body, at, take, shape, up); put(night.hands, at, take, shape, up) }
 
   /** Back to his feet once nothing more is coming: one knee up, then the other. */
   const getUp = (from: number, soonest: number): void => {
@@ -391,9 +400,22 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
       } })
     }
   }
+  // his own shot down the ice, and his own goal
+  for (const q of own) jobs.push({ t: q.t + SHOOT_S.hands - 0.36, run: () => {
+    acts.push({ t: q.t, what: 'shot', how: 'length of the ice', hit: local(q.t, ...puckAt(q.t)) })
+    // (it lies where he shoots it from until then)
+    const lies = puckAt(q.t)
+    const aim = (s: number): V => { const a = local(q.t + s, q.to.x, 0, q.to.z); return a }
+    for (const k of shotKeys((s) => local(q.t + s, lies[0], 0, lies[2]), aim)) both(q.t + k.at, k.take, k.shape, true)
+    both(q.t + SHOOT_S.done, 0.6, null)
+  } })
+  for (const e of stream) if (e.type === 'goal' && !nominalGoal(e) && him.has(e.scorer as string)) {
+    const t = playAbsT(e)
+    jobs.push({ t, run: () => { acts.push({ t, what: 'scored', how: '' }); for (const k of cheerKeys()) both(t + k.at, k.take, k.shape, true) } })
+  }
   for (let was = false, k = 0; k < f.act.length; k++) {
     const on = f.act[k] === 'poke', t = f.t[k]!
-    if (on && !was) jobs.push({ t, run: () => {
+    if (on && !was && !own.some((q) => t > q.t - 0.6 && t < q.t + 0.6)) jobs.push({ t, run: () => {
       const p = local(t, ...puckAt(t)), x = clamp(p[0], -2.2, 1.6), shape = withPart(POKE, { heel: [x - 0.3, 0.02, clamp(p[2], 2.6, 4.6)], block: { p: [clamp(x * 0.55 - 0.45, -1.4, 0.3), 1.4, 1.95] } })
       const gx = sample(tr.x, tr, t), out = Math.hypot(Math.abs(gx) - NET, sample(tr.z, tr, t)) > 6.5 || p[2] < 1.2 // (a puck beside or behind him is not one to lunge at)
       acts.push({ t, what: 'poke', how: out ? 'stop' : 'poke', hit: p })
@@ -582,9 +604,9 @@ function stance(night: Night, t: number, st: Stand): Shape {
 function channel(list: Key[], t: number, live: Shape): { a: Shape; b: Shape; k: number } {
   let lo = 0, hi = list.length - 1, i = -1
   while (lo <= hi) { const m = (lo + hi) >> 1; if (list[m]!.at <= t) { i = m; lo = m + 1 } else hi = m - 1 }
-  const was = i >= 0 ? list[i]!.shape ?? live : live, next = list[i + 1]
+  const of = (k: Key): Shape => (k.shape ? (k.up ? { ...k.shape, L: live.L, R: live.R } : k.shape) : live), was = i >= 0 ? of(list[i]!) : live, next = list[i + 1]
   if (!next) return { a: was, b: was, k: 0 }
-  return { a: was, b: next.shape ?? live, k: mj((t - next.at + next.take) / next.take) }
+  return { a: was, b: of(next), k: mj((t - next.at + next.take) / next.take) }
 }
 
 /**
