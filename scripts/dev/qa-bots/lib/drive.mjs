@@ -171,13 +171,14 @@ export class Driver {
     await this.check('club-picker')
     const n = await win.locator('.club-card').count()
     const k = ((clubIndex % n) + n) % n
-    await win.locator('.club-card').nth(k).click()
-    await win.waitForTimeout(400)
+    // (his name before the click: the click goes on to the contract page. The waits are long because the PC is busy at night.)
     const clubName = await win.locator('.club-card').nth(k).innerText().then((t) => t.split('\n')[0].trim()).catch(() => `#${k}`)
+    await win.locator('.club-card').nth(k).click({ timeout: 60000 })
+    await win.waitForTimeout(400)
     this.log.step(`Club picker → club #${k} (${clubName}) → Sign`)
     await this.check('club-picker (club chosen)')
     const t1 = Date.now()
-    await win.click('.brief-cta', { timeout: 8000 })
+    await win.click('.brief-cta', { timeout: 60000 })
     // Picking a club sims the year-zero season in the worker.
     await win.waitForSelector('.topnav', { timeout: 600000 })
     const signMs = Date.now() - t1
@@ -215,6 +216,11 @@ export class Driver {
   async answerModal(policy = 'first', style = 'delegate') {
     const m = await modalState(this.win)
     if (!m.open) return null
+    // a live game: pausing it is no answer, going back to the hub is
+    if (/match-fullbleed/.test(m.cls)) {
+      const out = m.buttons.find((b) => /^(leave game|back to the hub)$/i.test(b))
+      if (out && (await this.clickFirst(`button:has-text("${out}")`, { timeout: 4000 }))) return out
+    }
     const scope = this.win.locator(m.sel).first()
     const labels = m.buttons.filter((b) => b && !NEVER_PRESS.test(b) && !/^(×|close|back|previous card)$/i.test(b))
     // aria-labelled overlay advance buttons are handled by advance(); here we answer choices.
@@ -414,7 +420,7 @@ export class Driver {
     let clicked = false
     let err = null
     for (let k = 0; k < 2 && !clicked; k++) {
-      try { await items.first().click({ timeout: 3000 }); clicked = true } catch (e) { err = e; await this.closeModalIfAny() }
+      try { await items.first().click({ timeout: 10000 }); clicked = true } catch (e) { err = e; await this.closeModalIfAny() }
     }
     if (!clicked) {
       const e = err

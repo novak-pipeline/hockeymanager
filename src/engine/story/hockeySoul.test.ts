@@ -114,7 +114,7 @@ describe('the code in the career', () => {
     inner.lastDecisionDay = -99
     expect(inner.sceneWeekOwed(next.day - 1)).toBe(false)
     inner.raiseCodeScene(next.day - 1)
-    const scene = c.getInbox().interactions?.find((i) => /treatment room from that hit/.test(i.message))
+    const scene = c.getInbox().interactions?.find((i) => /forgotten what he did to/.test(i.message))
     expect(scene).toBeDefined()
     expect(inner.gameHeat({ homeTeamId: inner.userTeamId, awayTeamId: oppId })).toBeLessThan(1)
     c.respondToInteraction(scene!.id, 'answer-it')
@@ -186,10 +186,11 @@ describe('the code, settled (bug hunt 2026-12-13)', () => {
   }
   const game = (inner: CodeInner, oppId: string, fight: boolean, pim: number) => {
     const ours = inner.data.teams.get(inner.userTeamId)!.roster[0]!
+    const his = inner.data.teams.get(oppId)!.roster[0]!
     return {
       homeTeamId: inner.userTeamId, awayTeamId: oppId,
-      playerStats: new Map([[ours, { penaltyMinutes: pim }]] as never),
-      stream: fight ? [{ type: 'penalty', infraction: 'fighting', player: ours, t: 100, period: 1 }] : [],
+      playerStats: new Map([[ours, { penaltyMinutes: pim }], [his, { toi: 600 }]] as never),
+      stream: fight ? [ours, his].map((player) => ({ type: 'penalty', infraction: 'fighting', player, minutes: 5, t: 100, period: 1 })) : [],
     }
   }
   it('two settled rematches in a season do not read the same, and a quiet one sends nothing', () => {

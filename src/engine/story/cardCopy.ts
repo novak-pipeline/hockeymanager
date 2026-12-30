@@ -41,6 +41,9 @@ const COUNT = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
 export function setText(a: { kind: CardSetKind; y: number; n: number; club?: string; cup?: string }): { name: string; blurb: string } {
   const n = COUNT[a.n] ?? String(a.n), yr = season(a.y)
   switch (a.kind) {
+    case 'forwards': return { name: `Forwards · ${yr}`, blurb: 'Points' }
+    case 'defence': return { name: `Defence · ${yr}`, blurb: 'Points' }
+    case 'goalies': return { name: `Goalies · ${yr}`, blurb: 'Wins' }
     case 'champions': return { name: `The ${a.y + 1} ${a.club}`, blurb: `The top scorers, the best on defence and the goalie of the ${a.club} the year they won the ${a.cup}.` }
     case 'rookies': return { name: `Rookies of ${yr}`, blurb: `The ${n} best first seasons in the league that year.` }
     case 'awards': return { name: `Awards night ${a.y + 1}`, blurb: `The big winners of ${yr}.` }

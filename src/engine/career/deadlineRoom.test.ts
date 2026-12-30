@@ -25,7 +25,8 @@ const rosters = (c: Career): string => JSON.stringify([...c.data.teams.values()]
 
 /* Seed 5138's morning opens with a question about paying for a man (measured
  * with deadlineOpen.harness.test.ts). One career, branched from its snapshot. */
-const base = atDeadline(5138, 5)
+// a club that opens deadline day buying
+const base = atDeadline(5138, 6)
 
 describe('the pools', () => {
   it('no line stands alone, and none reads like a machine', () => {

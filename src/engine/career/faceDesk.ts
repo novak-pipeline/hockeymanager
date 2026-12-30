@@ -22,11 +22,23 @@ export function isMadeUp(p: Player): boolean {
 
 /** A staff man the game made up. In a real-roster career the database's own staff are real people. */
 export function isMadeUpStaff(m: StaffMember, realWorld: boolean): boolean {
-  return !realWorld || /^(coach|agm|analyst)-/.test(m.id) || /-20\d\d$/.test(m.id)
+  return !realWorld || /^(coach|agm|analyst|gmface|agentface)-/.test(m.id) || /-20\d\d$/.test(m.id)
 }
 
 const STAFF_AGE: Record<StaffMember['role'], [number, number]> = {
   headCoach: [46, 64], assistantCoach: [38, 58], assistantGM: [38, 57], scout: [40, 66], physio: [30, 58], owner: [56, 76], dataAnalyst: [27, 42],
+}
+
+/**
+ * A rival GM or a player's agent, as the portrait round sees a man on a staff: what it writes on him goes straight to where he
+ * is kept. A new man in the chair is a new man here (`key`).
+ */
+export function deskMan(key: string, name: string, kept: { faceId?: string; born?: number }, formerPlayerId?: string): StaffMember {
+  return {
+    id: key, name, role: 'assistantGM', ...(formerPlayerId !== undefined ? { formerPlayerId } : {}),
+    get faceId() { return kept.faceId }, set faceId(v) { if (v !== undefined) kept.faceId = v },
+    get born() { return kept.born }, set born(v) { if (v !== undefined) kept.born = v },
+  } as StaffMember
 }
 
 /** The year he was born: a former player's own, else a likely one for the job, the same every time. */
@@ -67,6 +79,14 @@ export interface PastGreat {
 /** Ids of the invented past (seedRecordsHistory in story/records.ts). An imported book's ids carry a name: those are real men. */
 export function isInventedPast(id: string): boolean {
   return /^(legend-\d+|(hist|ss)-\d{4}-(p|g|a|w|mvp))$/.test(id)
+}
+
+/**
+ * A real man of the past has no record in the database, so his photo goes by his name: `legend_al_moss` in the mod's faces.json
+ * (docs/FACES-AND-CRESTS.md). Where the pack has none, the page shows what it shows for any man without a photo.
+ */
+export function legendFaceId(name: string): string {
+  return `legend_${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`
 }
 
 /** The age a great's portrait shows: his playing days, as on his card. */

@@ -1229,7 +1229,7 @@ describe.skipIf(!process.env.PA_RUN)('prose audit — the phone', () => {
       for (const t of [...c.phone.talks]) for (let k = 0; k < 3 && t.state === 'mine' && n % 9 !== 0; k++) if (!c.phoneAnswer(t.id, t.options[(n + k * 2) % t.options.length].id)) break
       if (n % 9 === 4) {
         const book = c.getPhoneBook(); const row = book[(n * 7) % Math.max(1, book.length)]
-        if (row) { c.phoneStart(row.threadId, row.topics[0].story); for (const t of c.phone.talks) if (!opened.has(t.id)) opened.set(t.id, { on: c.todayISO(), call: false, mine: true }) }
+        if (row?.topics[0]) { c.phoneStart(row.threadId, row.topics[0].story); for (const t of c.phone.talks) if (!opened.has(t.id)) opened.set(t.id, { on: c.todayISO(), call: false, mine: true }) }
       }
     }
     const theirs = [...opened.values()].filter((o) => !o.mine)

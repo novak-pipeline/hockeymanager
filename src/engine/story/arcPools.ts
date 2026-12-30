@@ -14,18 +14,18 @@ const rows = (list: Row[], conditions?: ContentVariant['conditions']): ContentVa
 /** A point in each of the last {n}. Bands: 14+, 10+, any. */
 export const HOT_STREAK_POOL: ContentVariant[] = [
   ...rows([
-    ['arc.hot.monster.a', `{n} straight for {name}, and counting`, `Two weeks of games became a month of them. {name} has a point in {n} in a row.`],
+    ['arc.hot.monster.a', `{n} straight for {name}, and counting`, `{name} has a point in {n} in a row.`],
     ['arc.hot.monster.b', `{name} has not been stopped in {n} games`, `{n} games, at least a point in every one of them.`],
-    ['arc.hot.monster.c', `{name} is at {n} and still going`, `Nobody has kept {name} off the sheet since the run began, and that is {n} opponents who have tried.`],
+    ['arc.hot.monster.c', `{name} is at {n} and still going`, `{name} has a point in {n} straight games.`],
     ['arc.hot.monster.d', `The {name} streak reaches {n}`, `{n} consecutive games with a point is the kind of number a club puts in its media guide.`],
     ['arc.hot.monster.e', `{n} games in a row for {name}`, `The {team} have a man on a {n}-game point streak.`],
   ], { minN: 14 }),
   ...rows([
     ['arc.hot.long.a', `{name} makes it {n} in a row`, `Double digits now. {name} has a point in each of his last {n}.`],
     ['arc.hot.long.b', `{n} games, {n} nights on the scoresheet for {name}`, `The streak went into double figures and kept going.`],
-    ['arc.hot.long.c', `{n} opponents, {n} failures to stop {name}`, `Checking lines, top pairs, last change: {name} has had a point against all of it.`],
+    ['arc.hot.long.c', `{n} games, {n} times on the scoresheet: {name}`, `Checking lines, top pairs, last change: {name} has had a point against all of it.`],
     ['arc.hot.long.d', `{name} pushes his run to {n}`, `You have to go back more than {n} games to find a night he was blanked.`],
-    ['arc.hot.long.e', `{n} games and {name} still hasn't been held`, `Every {team} box score since the run started has his name in it.`],
+    ['arc.hot.long.e', `{n} games and {name} still hasn't been held`, `He's recorded a point in every game he's played during the streak.`],
     ['arc.hot.long.f', `The run reaches {n} for {name}`, `A point a night, every night, for {n} games.`],
     ['arc.hot.long.g', `{name}, {n} for {n}`, `{n} games played, {n} games with a point.`],
     ['arc.hot.long.h', `Another night on the sheet for {name}: {n} straight`, `It was a hot week at seven games. At {n} it is one of the longer runs of anybody's season.`],
@@ -37,7 +37,7 @@ export const HOT_STREAK_POOL: ContentVariant[] = [
     ['arc.hot.d', `{name} rides a {n}-game run`, `He hasn't been blanked in {n} games.`],
     ['arc.hot.e', `{n} straight for {name}`, `No blanks in {n} games for the {pos}.`],
     ['arc.hot.f', `A point a night for {name}`, `The streak is at {n} games.`],
-    ['arc.hot.g', `Hard to keep {name} off the board right now`, `{n} teams in a row have failed to.`],
+    ['arc.hot.g', `Hard to keep {name} off the board right now`, `That's {n} straight games with a point.`],
     ['arc.hot.h', `{name} is rolling`, `Points in {n} consecutive games for the {team} {pos}.`],
     ['arc.hot.i', `{n} up, {n} down: {name} has a streak going`, `He has at least a point in every game of the last {n}.`],
     ['arc.hot.j', `The {team} have a hot hand in {name}`, `{n} games running with a point.`],
@@ -50,7 +50,7 @@ export const STREAK_SNAPPED_POOL: ContentVariant[] = [
     ['arc.snap.long.a', `{namePoss} {n}-game point streak is over`, `{oppCap} kept him off the sheet, the first team to do it in {n} games.`],
     ['arc.snap.long.b', `Held scoreless: {namePoss} run ends at {n}`, `It took {opp} to do it.`],
     ['arc.snap.long.c', `It ends at {n} for {name}`, `No goal, no assist against {opp}, and the streak goes in the books.`],
-    ['arc.snap.long.d', `{name} blanked for the first time in {n}`, `{oppCap} had an answer. {n} teams before them did not.`],
+    ['arc.snap.long.d', `{name} blanked for the first time in {n}`, `{oppCap} had an answer. He'd had a point in each of his last {n} games.`],
     ['arc.snap.long.e', `{n} games, and then it stops for {name}`, `The run died against {opp}.`],
   ], { minN: 10 }),
   ...rows([
@@ -78,9 +78,9 @@ export const COLD_SPELL_POOL: ContentVariant[] = [
     ['arc.cold.long.b', `{n} straight blanks for {name}`, `The dry spell goes back to {since}.`],
     ['arc.cold.long.c', `{namePoss} slump reaches {n}`, `Not a goal, not a secondary assist, in {n} games.`],
     ['arc.cold.long.d', `{name}, {n} games dry`, `He was last on the sheet on {since}.`],
-    ['arc.cold.long.e', `{n} games since {name} had a point`, `The {team} have played {n} with him in the lineup and got nothing on the sheet from him.`],
+    ['arc.cold.long.e', `{n} games since {name} had a point`, `He hasn't recorded a point in {n} games.`],
     ['arc.cold.long.f', `{name} can't find the scoresheet`, `That is {n} in a row without a point.`],
-    ['arc.cold.long.g', `When does it turn for {name}?`, `{n} games without a point now, and it keeps growing by one every time the {team} play.`],
+    ['arc.cold.long.g', `When does it turn for {name}?`, `He's gone {n} games without a point.`],
   ], { minN: 9 }),
   ...rows([
     ['arc.cold.a', `{name} in a {n}-game point drought`, `Nothing on the sheet since {since}.`],
@@ -130,7 +130,7 @@ export const HOT_FACTS: ContentVariant[] = [
   { id: 'arc.hf.up.b', conditions: { pastLast: true }, text: `He has already passed the {lastPts} points he finished with a year ago.` },
   { id: 'arc.hf.up.c', conditions: { pastLast: true }, text: `Last season he stopped at {lastPts}. This season he's at {pts} after {gp} games.` },
   { id: 'arc.hf.last.a', conditions: { belowLast: true }, text: `A year ago he had {lastPts} points in {lastGp} games.` },
-  { id: 'arc.hf.last.b', conditions: { belowLast: true }, text: `Last season's total was {lastPts}. He has {pts} with {left} to play.` },
+  { id: 'arc.hf.last.b', conditions: { belowLast: true }, text: `Last season's total was {lastPts}. He's at {pts} this season.` },
   { id: 'arc.hf.exp.a', conditions: { expiring: true }, text: `His contract is up this summer, so every one of these costs somebody money.` },
   { id: 'arc.hf.exp.b', conditions: { expiring: true }, text: `He's in the last year of a deal that pays him {cap}.` },
   { id: 'arc.hf.exp.c', conditions: { expiring: true }, text: `Good timing: the {cap} deal he's on ends in the summer.` },
@@ -160,7 +160,7 @@ export const COLD_FACTS: ContentVariant[] = [
   { id: 'arc.cf.cut.b', conditions: { toiDown: true }, text: `The coach has cut him back to {toiNow} minutes from {toiSzn}.` },
   { id: 'arc.cf.cut.c', conditions: { toiDown: true }, text: `He's down to {toiNow} minutes a night. The season average is {toiSzn}.` },
   { id: 'arc.cf.keep.a', conditions: { toiSame: true }, text: `He's still getting {toiNow} minutes a night.` },
-  { id: 'arc.cf.keep.b', conditions: { toiSame: true }, text: `The coach hasn't touched his ice time, {toiNow} minutes a night.` },
+  { id: 'arc.cf.keep.b', conditions: { toiSame: true }, text: `He's averaged {toiNow} minutes over his last three games.` },
   { id: 'arc.cf.keep.c', conditions: { toiSame: true }, text: `The ice time is there, {toiNow} minutes a night.` },
   { id: 'arc.cf.last.a', conditions: { last: true }, text: `He had {lastPts} points in {lastGp} games last season.` },
   { id: 'arc.cf.last.b', conditions: { last: true }, text: `This is a man who put up {lastPts} last season.` },
@@ -179,7 +179,7 @@ export const COLD_FACTS: ContentVariant[] = [
   { id: 'arc.cf.exp.b', conditions: { expiring: true }, text: `The timing is poor. His deal ends in the summer.` },
   { id: 'arc.cf.exp.c', conditions: { expiring: true }, text: `A man in the last year of his deal can't afford many of these.` },
   { id: 'arc.cf.exp.d', conditions: { expiring: true }, text: `His contract runs out in July, and this is the stretch his next one gets priced on.` },
-  { id: 'arc.cf.exp.e', conditions: { expiring: true }, text: `He's in the last year of his deal, and the clubs he'll talk to in July are watching this too.` },
+  { id: 'arc.cf.exp.e', conditions: { expiring: true }, text: `He's in the last year of his deal, and every night counts toward the next one.` },
   { id: 'arc.cf.kid.a', conditions: { kid: true }, text: `He's {age}. It happens to them all.` },
   { id: 'arc.cf.kid.b', conditions: { kid: true }, text: `He's only {age}.` },
   { id: 'arc.cf.vet.a', conditions: { vet: true }, text: `At {age}, people start asking a different question about it.` },
@@ -189,17 +189,17 @@ export const COLD_FACTS: ContentVariant[] = [
 /** A player running well above his own past. Conditions: last (a full season to compare with). */
 export const BREAKOUT_POOL: ContentVariant[] = [
   ...rows([
-    ['arc.bo.last.a', `{name} is having the year of his career`, `{pts} points in {gp} games. He had {lastPts} in {lastGp} last season.`],
+    ['arc.bo.last.a', `{name} is well ahead of last season`, `{pts} points in {gp} games. He had {lastPts} in {lastGp} last season.`],
     ['arc.bo.last.b', `Nobody saw {name} coming`, `A {pace}-point pace from a {pos} who finished last season with {lastPts}.`],
     ['arc.bo.last.c', `{name} has left last season behind`, `He took {lastGp} games to get {lastPts} points a year ago. He's at {pts} after {gp}.`],
     ['arc.bo.last.d', `Breakout season: {name} on pace for {pace}`, `Last year's total was {lastPts}. The {team} did not plan for this and will not complain.`],
     ['arc.bo.last.e', `Where did this come from? {name} has {pts} in {gp}`, `He's {age}, and last season he had {lastPts} all year.`],
-    ['arc.bo.last.f', `{name}, {lastPts} points last year, is on pace for {pace}`, `{seasonLine} through {gp} games for the {team}.`],
+    ['arc.bo.last.f', `{name}, {lastPts} points last year, is on pace for {pace}`, `{seasonLine} through {gp} games this season.`],
   ], { careerYear: true }),
   ...rows([
     ['arc.bo.a', `{name} on pace for {pace} points`, `{seasonLine} in {gp} games, more than the {team} had any reason to count on.`],
-    ['arc.bo.b', `{name} is ahead of every forecast`, `{pts} points through {gp} games for the {age}-year-old {pos}.`],
-    ['arc.bo.c', `The {team} have found something in {name}`, `{pts} points in {gp} games. Keep that up and it's {pace} by April.`],
+    ['arc.bo.b', `{name} is beating his projected pace`, `{pts} points through {gp} games for the {age}-year-old {pos}.`],
+    ['arc.bo.c', `The {team} have found something in {name}`, `{pts} points in {gp} games. That's a {pace}-point pace over a full season.`],
     ['arc.bo.d', `{name} is scoring like a different player`, `The {pos} has {seasonLine} after {gp} games.`],
     ['arc.bo.e', `Is {name} for real?`, `{gp} games is a fair sample, and he has {pts} points in them.`],
     ['arc.bo.f', `Surprise of the season: {name}`, `{age} years old, {cap} on the cap, {pts} points in {gp} games.`],
@@ -212,7 +212,7 @@ export const BUST_POOL: ContentVariant[] = [
     ['arc.bu.last.a', `{name} off to a slow start`, `{pts} points in {gp} games. Last season he had {lastPts} in {lastGp}.`],
     ['arc.bu.last.b', `Where is {namePoss} offence?`, `He's on a {pace}-point pace a year after putting up {lastPts}.`],
     ['arc.bu.last.c', `{name} is a long way off last season`, `{lastPts} points then, {pace} on the current pace.`],
-    ['arc.bu.last.d', `Last year's {name} hasn't shown up yet`, `He gave them {lastPts} points last year. He has {pts} so far, {gp} games in.`],
+    ['arc.bu.last.d', `Last year's {name} hasn't shown up yet`, `He had {lastPts} points last year. He has {pts} so far, {gp} games in.`],
     ['arc.bu.last.e', `Early questions about {name}`, `{gp} games, {pts} points, from a {pos} who had {lastPts} last season.`],
     ['arc.bu.last.f', `{name} searching for last year's game`, `At {pts} points through {gp}, he'd finish with {pace}. He had {lastPts} a year ago.`],
   ], { downYear: true }),
@@ -226,7 +226,7 @@ export const BUST_POOL: ContentVariant[] = [
     ['arc.bu.g', `Not the start {name} wanted`, `{seasonLine} for the {pos}, {gp} games into it.`],
     ['arc.bu.h', `Eyes on {name}`, `At {pts} points in {gp} games, he's one of the men the {team} can't afford to have cold.`],
     ['arc.bu.i', `{name}: {pts} points, {gp} games`, `The {team} built their forecast with him scoring more than that. On this pace he finishes with {pace}.`],
-    ['arc.bu.j', `The {team} are still waiting on {name}`, `{seasonLine} so far. The {age}-year-old has {left} to turn it around.`],
+    ['arc.bu.j', `The {team} are still waiting on {name}`, `{seasonLine} so far.`],
     ['arc.bu.k', `A {pace}-point pace for {name}`, `That's where {gp} games have left the {pos}, and nobody in the {team} front office planned for it.`],
     ['arc.bu.l', `{name} hasn't got going`, `{pts} points in {gp} games. He costs {cap}, and the {team} are paying for more.`],
   ]),
@@ -248,7 +248,7 @@ export const PACE_COOLS_POOL: ContentVariant[] = rows([
 ])
 /** A slow start deepens. */
 export const BUST_DEEPENS_POOL: ContentVariant[] = rows([
-  ['arc.bud.a', `Still no offence from {name}`, `{pts} points in {gp} games.`],
+  ['arc.bud.a', `{name} is still off his projected pace`, `{pts} points in {gp} games.`],
   ['arc.bud.b', `{namePoss} slow start is now a slow season`, `{gp} games in, he has {seasonLine}.`],
   ['arc.bud.c', `{name} is still searching`, `It's a {pace}-point pace after {gp} games.`],
   ['arc.bud.d', `Nothing has changed for {name}`, `{gp} games, {pts} points, {cap} on the cap.`],
@@ -264,7 +264,7 @@ export const BUST_LIFTS_POOL: ContentVariant[] = rows([
 /** A club running well ahead of its projection. {name} {rank} {expected} {gap} {record} */
 export const CINDERELLA_POOL: ContentVariant[] = rows([
   ['arc.cin.a', `{name} beating all expectations`, `Projected {expected}, sitting {rank}.`],
-  ['arc.cin.b', `Nobody picked {name} to be here`, `They are {rank}. The preseason consensus had them {expected}.`],
+  ['arc.cin.b', `{name} ahead of the preseason forecast`, `They are {rank}. The preseason consensus had them {expected}.`],
   ['arc.cin.c', `{name} {gap} places ahead of schedule`, `{rank} overall, against a forecast of {expected}.`],
   ['arc.cin.d', `{name} keep making the forecast look silly`, `It said {expected}. The standings say {rank}.`],
   ['arc.cin.e', `Can {name} keep this up?`, `{rank} overall is {gap} places better than the forecast.`],
@@ -297,7 +297,7 @@ export const CLUB_FACTS: ContentVariant[] = [
   { id: 'arc.tf.rec.b', conditions: { rec: true }, text: `They're {record}, {clubPts} points.` },
   { id: 'arc.tf.rec.c', conditions: { rec: true }, text: `{record} after {clubGp} games.` },
   { id: 'arc.tf.top.a', conditions: { top: true }, text: `{topName} leads them with {topPts} points.` },
-  { id: 'arc.tf.top.b', conditions: { top: true }, text: `{topPts} of the points belong to {topName}.` },
+  { id: 'arc.tf.top.b', conditions: { top: true }, text: `{topName} has {topPts} points.` },
   { id: 'arc.tf.top.c', conditions: { top: true }, text: `Their leading scorer is {topName}, with {topPts}.` },
   { id: 'arc.tf.gd.a', conditions: { gd: true }, text: `Goals for and against: {gf} and {ga}.` },
   { id: 'arc.tf.gd.b', conditions: { gd: true }, text: `They've scored {gf} and allowed {ga}.` },
@@ -311,7 +311,7 @@ export const CLUB_FACTS: ContentVariant[] = [
 export const ROOKIE_RACE_POOL: ContentVariant[] = [
   ...rows([
     ['arc.rook.a', `Rookie race: {a} and {b}, nothing between them`, `They have {ap} points each. {a} has played {ag} games, {b} {bg}.`],
-    ['arc.rook.b', `Two men tied on top of the rookie race`, `{a} and {b}, {ap} points apiece.`],
+    ['arc.rook.b', `Tie atop the rookie scoring race`, `{a} and {b}, {ap} points apiece.`],
     ['arc.rook.c', `The rookie scoring lead is shared`, `{a} has {ap} points in {ag} games. {b} has {bp} in {bg}.`],
   ], { tied: true }),
   ...rows([

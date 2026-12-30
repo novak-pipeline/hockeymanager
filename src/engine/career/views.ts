@@ -615,6 +615,8 @@ export interface GoalieSeasonLine {
   shutouts: number
   saves: number
   shotsAgainst: number
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
   /** Season average match rating (Avr). Absent for imported pre-career seasons. */
   avgRating?: number
 }
@@ -1335,6 +1337,8 @@ export interface PlayerProfileView extends PlayerBadge {
    * Absent (omitted) when knowledge < 40 and isOwn = false.
    */
   mindset?: import('@engine/career/playerMindset').MindsetView
+  /** What he told you when you rang him, newest first. Own men only. */
+  toldYou?: Array<{ story: string; text: string; on: string }>
   /**
    * What's on his mind: the dated things he remembers about how the club has
    * treated him (a benching, a broken promise, a new deal), strongest first,
@@ -1402,7 +1406,7 @@ export interface PlayerProfileView extends PlayerBadge {
   potentialTrend: 'up' | 'down' | 'steady'
   /** His last summer if it was not a steady one (engine/league/devPath.ts): a breakout or a
    *  lost year and the lever behind it. Own organisation only, last two seasons. Additive. */
-  devYear?: { year: number; kind: 'breakout' | 'stall'; reason: string; /** Which way his ceiling moved with it, when it did. */ ceiling?: 'up' | 'down' }
+  devYear?: { year: number; kind: 'breakout' | 'stall'; reason: string; /** Which way his ceiling moved with it, when it did. */ ceiling?: 'up' | 'down'; /** Where he played the season before that summer. */ games?: number; league?: string }
   /** Optimism band on the ceiling in stars [lo, hi] — wide for unproven youth,
    *  narrowing to a point as he ages/proves out. */
   potentialBand: { lo: number; hi: number }
@@ -1639,6 +1643,8 @@ export interface LineSlotView {
 }
 
 export interface LinesView {
+  shootoutOrder?: string[]
+  shootoutSkaters?: Array<{ id: string; name: string; position: string; number: number | null; goals: number }>
   forwards: LineSlotView[][]
   defensePairs: LineSlotView[][]
   goalies: LineSlotView[]
@@ -1660,9 +1666,13 @@ export interface LineSynergyView {
   notes: string[]
   /** docs/ROLES.md: the one reason that explains the line (its worst hole, or
    *  its best asset). `key` → i18n `chem.<key>`. Optional/additive. */
-  why?: { key: string; vars?: Record<string, string>; text: string }
+  why?: { key: string; vars?: Record<string, string>; text: string; bad?: true }
   /** The single role change that helps it most, when one gains 5+ points. Optional/additive. */
   fix?: { playerId: string; name: string; role: string; stars: number; toScore: number }
+  /** What the unit's chemistry (the mix and the time together) is worth over a season, in goals. Optional/additive. */
+  goals?: number
+  /** Games the men have had together (0-50 count), whether that is all it gives, and who gets on or feuds. Optional/additive. */
+  together?: { games: number; settled: boolean; tie?: { kind: 'friendship' | 'mentorship' | 'feud'; a: string; b: string } }
 }
 
 /** Coach-style suggestion payload on the Tactics screen. */
@@ -1709,7 +1719,11 @@ export interface TacticsView {
    * absent on views built before the receipt existed.
    */
   receipts?: import('@engine/league/leverReceipts').LeverReceipts
+  /** Up to three exact swaps the assistant would make; empty when he has nothing. Additive. */
+  assistantCalls?: AssistantCall[]
 }
+
+export type AssistantCall = import('@engine/league/assistantCalls').AssistantCall
 
 /** Sent UI → worker to apply the coach's tactical suggestion to the user team. */
 export interface ApplyCoachSuggestionRequest {
@@ -1719,6 +1733,7 @@ export interface ApplyCoachSuggestionRequest {
 
 /** Sent UI → worker to overwrite even-strength + special-teams deployment. */
 export interface LinesUpdate {
+  shootoutOrder?: string[]
   forwards: string[][]
   defensePairs: string[][]
   goalies: string[]
@@ -2432,6 +2447,8 @@ export interface TradeTextThreadView {
   teamName: string
   teamAbbr: string
   gmName: string
+  /** His portrait. Additive. */
+  gmFaceId?: string
   gmStyle: string
   messages: Array<{ from: 'me' | 'them'; text: string; dateISO: string; playerId?: string }>
   /** A place to go from here (the assistant GM's thread: the offers on the desk). */
@@ -2489,6 +2506,8 @@ export interface TradePartnerView {
   philosophy: string
   /** The club's named GM (Living World LW2). Optional/additive. */
   gmName?: string
+  /** His portrait. Additive. */
+  gmFaceId?: string
   /** His public reputation ("aggressive dealer, analytics believer"). */
   gmStyle?: string
   /** Seasonal stance: 'contend' | 'retool' | 'rebuild'. */
@@ -4672,6 +4691,8 @@ export interface CareerSnapshot {
   offerSheets?: Array<{ playerId: string; fromTeamId: string; salary: number; years: number; decideDay?: number }>
   /** Built-in portraits worn by staff: faceId -> last season (career/faceDesk.ts). Additive; absent on old saves. */
   staffFaces?: Record<string, number>
+  /** Portraits of players' agents, by name. Additive. */
+  agentFaces?: Record<string, { faceId?: string; born?: number }>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
   faceMemory?: { seen: string[]; moved: string[] }
   /** What fights have left on men's faces, player id -> marks with the day they happened, until they heal (domain/faceMarks.ts). Additive; absent on old saves and when nobody has any. */
@@ -5228,7 +5249,7 @@ export interface CareerSnapshot {
   /** The league's median drive, read once, so a retiree's answer never changes. Additive. */
   retireeBaseline?: number
   /** Saved named line-board presets for the user club. Optional (back-compat). */
-  lineSetups?: Array<{ name: string; lines: Lines }>
+  lineSetups?: Array<{ name: string; lines: Lines; shootoutOrder?: string[] }>
   /** The line board as the GM last set it himself ('fillGaps' restores to it
    *  as injured men return). Optional/additive. */
   gmBoard?: Lines
@@ -5264,6 +5285,8 @@ export interface CareerSnapshot {
   staffDesk?: import('./staffDeals').StaffDesk
   /** Former players on staffs: every job they have had, and what they said when the GM rang. Absent on older saves (read off the staffs on load). */
   secondCareers?: import('@engine/league/retireeCareer').SecondCareer[]
+  /** The season former players last looked for work abroad. Additive. */
+  worldJobsSeason?: number
   oldPlayerCalls?: import('@engine/league/retireeCareer').OldPlayerCall[]
   /** The GM's club adviser. Absent: he has none. */
   adviser?: import('@engine/league/adviser').AdviserState
@@ -5442,6 +5465,10 @@ export type CardReportView = import('@domain/cardCollection').CollectionReport
 
 /** Response to 'getCards' (and part of 'openCardPack'). */
 export interface CardBinderView {
+  album?: import('./cardAlbum').AlbumPage[]
+  board?: import('./cardGoals').Board
+  swapReady?: boolean
+  stamps?: number
   clubName: string
   clubId: string
   colors: { primary: number; secondary: number }
@@ -6465,6 +6492,8 @@ export interface RetireeProfileView {
   said?: string
   /** He has not asked for work: a call, and he may say no. Additive. */
   mayRefuse?: true
+  /** What he is worth to a staff, in the job he has or the one that suits him best: this replaces his playing attributes. Additive. */
+  sheet?: { roleLabel: string; stars: number; attributes: import('@engine/league/staff').StaffAttributes; /** Has not worked for you: what the league says of him. */ heard?: true }
 }
 
 /** A staff man who used to play: his career on the ice and what he has done since. */
@@ -7847,6 +7876,9 @@ export interface TeamPlayerAnalyticsRow extends PlayerAnalyticsRow {
   ppAssists: number
   /** Power-play points (ppGoals + ppAssists). */
   ppPoints: number
+  /** Shorthanded points, and seconds a game on the kill. Additive. */
+  shPoints?: number
+  pkToiPerGame?: number
   /** Blocked shots. */
   blockedShots: number
   /** Takeaways. */

@@ -48,7 +48,7 @@ function push(st: PhoneState, threadId: string, by: string, text: string, today:
   const t = threadOf(st, threadId)
   t.msgs.push({ n: st.counter++, by, text, at: stamp(t, today, gap), ...extra })
   if (t.msgs.length > MAX_MSGS) t.msgs.splice(0, t.msgs.length - MAX_MSGS)
-  if (by === 'me') t.read = st.counter
+  if (by === 'me') t.read = st.counter - 1
 }
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1)
@@ -155,6 +155,7 @@ export function begin(st: PhoneState, host: PhoneHost, story: string, threadId: 
   const talk = newTalk(st, host, story, threadId, f)
   if (!talk) return null
   talk.byMe = true
+  if (talk.medium === 'call') push(st, threadId, '', '', host.today, 2, { call: 'taken' })
   push(st, threadId, 'me', say(st, host, mine.say, talk.f, `${talk.id}|me`, threadId), host.today, 2)
   runFx(host, talk, mine.fx?.(talk.f) ?? [])
   if (mine.wait > 0) { talk.state = 'theirs'; talk.options = []; talk.pending = { on: addDays(host.today, mine.wait), option: '@start' } }
@@ -244,6 +245,15 @@ export function tell(st: PhoneState, host: PhoneHost, pool: ContentVariant[], f:
   push(st, threadId, '', say(st, host, pool, f, key, threadId), host.today, 2)
 }
 
+/** What you say outside a story (a rule for the coach). */
+export function sayMine(st: PhoneState, host: PhoneHost, threadId: string, text: string): void {
+  push(st, threadId, 'me', text, host.today, 4)
+}
+/** The same small print a story leaves. */
+export function noteIn(st: PhoneState, host: PhoneHost, threadId: string, text: string): void {
+  push(st, threadId, '', text, host.today, 1, { note: true })
+}
+
 /** Every new day: answers that are due arrive, and what was left alone closes. */
 export function settle(st: PhoneState, host: PhoneHost): void {
   for (const talk of st.talks) {
@@ -273,7 +283,17 @@ export function settle(st: PhoneState, host: PhoneHost): void {
 
 export function markRead(st: PhoneState, threadId: string): void {
   const t = st.threads.find((x) => x.id === threadId)
-  if (t) t.read = st.counter
+  if (t) t.read = st.counter - 1
+}
+/** Tidying up: nothing is ever deleted. `on` is today; a pin list is written out the first time you change it. */
+export function keepPhone(st: PhoneState, act: 'pin' | 'unpin' | 'archive' | 'restore' | 'readAll' | 'archiveOld', ids: string[], today: string, pins: string[]): void {
+  if (act === 'readAll') { for (const t of st.threads) t.read = st.counter - 1; return }
+  for (const id of ids) {
+    if (act === 'pin') st.pins = [...(st.pins ?? pins).filter((x) => x !== id), id]
+    else if (act === 'unpin') st.pins = (st.pins ?? pins).filter((x) => x !== id)
+    else if (act === 'restore') delete st.archived?.[id]
+    else { (st.archived ??= {})[id] = { n: st.counter, on: today }; markRead(st, id) }
+  }
 }
 export function unreadIn(t: PhoneThreadState): number {
   return t.msgs.filter((m) => m.by !== 'me' && !m.note && m.call !== 'taken' && m.n > t.read).length

@@ -137,7 +137,7 @@ describe('quickSimGame', () => {
     for (let s = 0; s < 30; s++) {
       const away = teams.get(ids[1])!
       const r = quickSimGame(home, away, resolve, { seed: 2000 + s, rules: 'playoff' })
-      if ((r.playerStats.get(backupId)?.shotsAgainst ?? 0) > 0) backupStarts++
+      if ((r.playerStats.get(backupId)?.shotsAgainst ?? 0) > 0 && !r.hooks?.some((h) => h.in === backupId)) backupStarts++ // (relief is not a start)
     }
     expect(backupStarts).toBe(0)
   })

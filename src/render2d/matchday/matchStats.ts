@@ -17,6 +17,7 @@
  *
  * Pure and DOM-free.
  */
+import { nominalGoal } from '@domain'
 import type { GameEvent, GameStream, GoalStrength, PlayerRef } from '@domain'
 import { playAbsT } from '@domain'
 import { periodBases } from '../timeline'
@@ -79,6 +80,7 @@ export interface MatchIndex {
   lastPeriod: number
   /** Absolute clock of the final horn. */
   duration: number
+  overtimeHorn?: number
 }
 
 /* ─────────────────────────── index ─────────────────────────── */
@@ -95,18 +97,22 @@ export function buildMatchIndex(game: MatchDayGame, positions: Record<string, st
   const goalieChanges: MatchIndex['goalieChanges'] = []
   const cur: Record<Side, string | null> = { home: null, away: null }
   let duration = 0
+  let horn: number | undefined, overtimeHorn: number | undefined
   let lastPeriod = 1
   for (const ev of game.stream) {
     const absT = playAbsT(ev, bases)
     if (absT > duration) duration = absT
     if (ev.period > lastPeriod) lastPeriod = ev.period
     if (ev.type === 'frame') {
+      if (ev.shootout) continue
       const hg = ev.homeGoalie.player as string
       const ag = ev.awayGoalie.player as string
       if (hg && hg !== cur.home) { cur.home = hg; goalieChanges.push({ absT, side: 'home', goalie: hg }) }
       if (ag && ag !== cur.away) { cur.away = ag; goalieChanges.push({ absT, side: 'away', goalie: ag }) }
       continue
     }
+    if (ev.type === 'periodEnd') horn = absT
+    if (ev.type === 'shootoutStart') overtimeHorn = horn ?? absT
     events.push({ absT, ev })
   }
   events.sort((a, b) => a.absT - b.absT)
@@ -139,6 +145,7 @@ export function buildMatchIndex(game: MatchDayGame, positions: Record<string, st
     intermissions,
     lastPeriod,
     duration,
+    ...(overtimeHorn !== undefined ? { overtimeHorn } : {}),
   }
 }
 
@@ -547,8 +554,8 @@ export function computeMatchStats(index: MatchIndex, upTo: number = Infinity): M
       }
       case 'periodEnd':
       case 'gameEnd':
-        closeShift('home', absT)
-        closeShift('away', absT)
+        closeShift('home', Math.min(absT, index.overtimeHorn ?? Infinity))
+        closeShift('away', Math.min(absT, index.overtimeHorn ?? Infinity))
         if (ev.type === 'gameEnd') ended = true
         break
       default:
@@ -557,7 +564,7 @@ export function computeMatchStats(index: MatchIndex, upTo: number = Infinity): M
   }
 
   // Close the open shifts and goalie spells at the fold's clock.
-  const at = Math.min(limit, index.duration)
+  const at = Math.min(limit, index.overtimeHorn ?? index.duration)
   syncGoalies(at)
   if (!ended) {
     closeShift('home', at)
@@ -609,7 +616,7 @@ export function computeMatchStats(index: MatchIndex, upTo: number = Infinity): M
  * OT, so "no shot behind it" is not a usable test.)
  */
 export function isShootoutDecider(ev: Extract<GameEvent, { type: 'goal' }>): boolean {
-  return ev.period >= 4 && ev.assists.length === 0 && ev.pos.x === 0 && ev.pos.y === 0
+  return nominalGoal(ev)
 }
 
 /** Current score and whose it is, from the user's chair. */

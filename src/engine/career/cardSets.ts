@@ -12,7 +12,7 @@ import { stableSeed } from '@engine/story/prose'
 import { setText } from '@engine/story/cardCopy'
 import type { CardPrint, CardState, CardWorld } from './cardPacks'
 
-export type CardSetKind = 'champions' | 'rookies' | 'awards' | 'topline' | 'draft' | 'club'
+export type CardSetKind = 'champions' | 'rookies' | 'awards' | 'topline' | 'draft' | 'club' | 'forwards' | 'defence' | 'goalies'
 
 export interface SetMan {
   pid: string
@@ -35,6 +35,7 @@ export interface CardSet {
 /** What one closed season offers a set maker (cardWorld.ts reads it out of the career). */
 export interface SetSeason {
   champions?: { club: string; clubId: string; men: SetMan[] }
+  leaders?: Partial<Record<'forwards' | 'defence' | 'goalies', SetMan[]>>
   rookies: SetMan[]
   awards: SetMan[]
   draft: SetMan[]
@@ -60,8 +61,8 @@ export const SET_PACKS_PER_SEASON = 2
 export const CHASE_ODDS = 0.75
 export const DRIFT_ODDS = 0.3
 
-/** New sets a summer. A season brings about seven packs and a chased pack brings about one man, so more would only pile up. */
-export const SETS_PER_SUMMER = 2
+/** New sets a summer. Older sources without positional tables retain their original rotation. */
+export const SETS_PER_SUMMER = 8
 
 const add = (s: CardState, set: Omit<CardSet, 'name' | 'blurb'>, a: { club?: string; cup?: string }): boolean => {
   const list = (s.sets ??= [])
@@ -76,13 +77,16 @@ export function setsOfSeason(s: CardState, src: SetSource, y: number): void {
   const f = src.season(y)
   // your own Cup team has a collection of its own (cardMissions.ts)
   let n = f.champions && f.champions.clubId !== src.clubId && add(s, { id: `champs:${y}`, kind: 'champions', y, men: f.champions.men }, { club: f.champions.club, cup: src.cupName }) ? 1 : 0
+  for (const kind of ['forwards', 'defence', 'goalies'] as const) {
+    if (add(s, { id: `${kind}:${y}`, kind, y, men: f.leaders?.[kind] ?? [] }, {})) n++
+  }
   const turn: Array<() => boolean> = [
     () => add(s, { id: `awards:${y}`, kind: 'awards', y, men: f.awards }, {}),
     () => add(s, { id: `rookies:${y}`, kind: 'rookies', y, men: f.rookies }, {}),
     () => add(s, { id: `line:${src.clubId}:${y}`, kind: 'topline', y, men: f.topline ?? [] }, { club: src.club().name }),
     () => add(s, { id: `drafttop:${y}`, kind: 'draft', y, men: f.draft }, {}),
   ]
-  for (let i = 0; i < turn.length && n < SETS_PER_SUMMER; i++) if (turn[(y + i) % turn.length]!()) n++
+  for (let i = 0; i < turn.length && n < (f.leaders ? SETS_PER_SUMMER : 2); i++) if (turn[(y + i) % turn.length]!()) n++
 }
 
 /** First look at a career: its club, and the last seasons it has closed. */

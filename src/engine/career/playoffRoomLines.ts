@@ -42,8 +42,8 @@ export const PR_NET_BETTER_POOL = pool('pr.nbet', [[{}, [
   `In {n} this season {last} had a {x} save percentage. {man} finished at {y}, and I would go with the better number.`,
 ]]])
 export const PR_NET_BODY_POOL = pool('pr.nbody', [[{}, [
-  `{man} played {n} for us this season. He got us here, and I'm staying with him.`,
-  `I don't take the net from {man} after he played {n} for us this season.`,
+  `{man} played {n} this season. I'd stick with him.`,
+  `I'd keep {man} in net. He played {n} this season.`,
   `If we take the net from {man} now, it will be hard to give it back to him later. I would leave him in.`,
   `{man} played {n} this season. A few goals don't change who our goalie is.`,
 ]]])
@@ -161,9 +161,9 @@ export const PR_MATCH_HOME_POOL = pool('pr.mhome', [[{}, [
 ]]])
 /** {two} their next man, with {pts2}. */
 export const PR_MATCH_SECOND_POOL = pool('pr.msec', [[{}, [
-  `{last} is not the only one. {two} had {pts2} for them this season, and he'd get the easy shifts.`,
+  `{last} is not the only one. {two} had {pts2} this season, and he'd get the easy shifts.`,
   `Put our checkers on {last} and {two} gets the room. He had {pts2} this season too.`,
-  `They have two lines that score. Chase {last} all night and {two}, with {pts2}, plays against whoever is left.`,
+  `{two} had {pts2}. Who takes him if we focus on {last}?`,
   `If we send our best checkers after {last}, who takes {two}? He had {pts2} this season.`,
   `I worry about {two} more than {last} in a matchup game. {two} had {pts2}, and nobody would be watching him.`,
 ]]])
@@ -175,7 +175,7 @@ export const PR_MATCH_ROAD_POOL = pool('pr.mroad', [[{}, [
 ]]])
 /** {star} our own scorer, {spts} his season. */
 export const PR_MATCH_OURS_POOL = pool('pr.mours', [[{}, [
-  `Every shift {chk} spend on {last} is a shift {star} doesn't get. {star} had {spts} for us this season.`,
+  `Every shift {chk} spend on {last} is a shift {star} doesn't get. {star} had {spts} this season.`,
   `I'd rather make them worry about {star}. He had {spts} for us, and I want him out there instead of a line that only chases {last}.`,
   `{star} had {spts} this season. Play him, and let them figure out how to stop us.`,
   `We didn't get here by chasing people. {star} had {spts} this season, so send him out and make them defend.`,
@@ -201,8 +201,8 @@ export const PR_JOB_COLD_POOL = pool('pr.jcold', [[{}, [
 ]]])
 /** {pts} {man}'s season, {pts2} {last}'s. */
 export const PR_JOB_BODY_POOL = pool('pr.jbody', [[{}, [
-  `{man} had {pts} this season and {last} had {pts2}. I'm not forgetting that over ten games.`,
-  `Over a whole season {man} gave us {pts}. {last} gave us {pts2}. I would stay with {man}.`,
+  `{man} had {pts} this season and {last} had {pts2}. I'm not forgetting that.`,
+  `Over a whole season it's {pts} for {man} and {pts2} for {last}. I would stay with {man}.`,
   `{man} is the better player, and the season says so. He had {pts}, {last} had {pts2}.`,
 ]]])
 /** {n} minus over {g}. */

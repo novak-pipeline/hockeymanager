@@ -149,6 +149,10 @@ export interface SealedPack {
 }
 
 export interface CardState {
+  board?: import('./cardGoals').Board
+  credit?: number
+  rewards?: number
+  album?: Record<string, number>
   version: 1
   startYear: number
   /** running number for pack and card ids */
@@ -238,6 +242,7 @@ export interface CardWorld {
   date: string
   clubName: string
   /** everyone in the league: clubs, farms, held prospects */
+  albumFacts?(pid: string): CardFacts | null
   pool(): CardCandidate[]
   candidate(pid: string): CardCandidate | null
   facts(pid: string): CardFacts | null
@@ -368,10 +373,11 @@ export function grantPack(s: CardState, w: CardWorld, o: PackOrder): SealedPack 
   const rng = new Rng(deriveSeed(w.seed, 0xca2d5, stableSeed(o.key)))
   const out: Card[] = []
   const inPack = new Set<string>()
+  const printed = new Set([...s.cards,...s.inserts,...s.packs.flatMap(p => p.cards)].filter(c => c.y === w.year).map(c => c.pid))
   // a man printed on the farm in October can still have his Rookie Card once he is up
   const free = (pid: string, cand?: CardCandidate | null): boolean => {
     if (inPack.has(pid)) return false
-    if (!hasPrinted(s, pid, w.year)) return true
+    if (!printed.has(pid)) return true
     const c = cand === undefined ? w.candidate(pid) : cand
     return c?.rookie === true && !hasRookieCard(s, pid, w.year)
   }
@@ -521,7 +527,12 @@ export function openPack(s: CardState, packId: string): SealedPack | null {
   const i = s.packs.findIndex((p) => p.id === packId)
   if (i < 0) return null
   const pack = s.packs.splice(i, 1)[0]!
-  for (const c of pack.cards) s.cards.push({ ...c, fresh: 1 })
+  const seen = new Set(s.cards.map(c => c.pid))
+  for (const c of pack.cards) {
+    if (seen.has(c.pid)) s.credit = (s.credit ?? 0) + 1
+    seen.add(c.pid)
+    s.cards.push({ ...c, fresh: 1 })
+  }
   return pack
 }
 

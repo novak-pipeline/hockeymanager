@@ -128,6 +128,10 @@ describe('offering a retired man a job', () => {
     const view = c.getPlayer(p.id as string)
     expect(view?.retiree?.status).toBe('open')
     expect(view?.retiree?.roles.length).toBeGreaterThan(0)
+    // his page shows what he can do for a staff now
+    const sheet = view?.retiree?.sheet
+    expect(Object.keys(sheet?.attributes ?? {}).length).toBeGreaterThan(3)
+    for (const v of Object.values(sheet?.attributes ?? {})) { expect(v).toBeGreaterThanOrEqual(1); expect(v).toBeLessThanOrEqual(20) }
     expect(view?.actionFacts?.contractTalks).toBeNull()
   })
 })

@@ -99,6 +99,6 @@ export function moveOnMan(c: Body, o: Body, op: Opening | null, near: boolean, r
 }
 
 /** Which move, and to which side, on the goalie: on a breakaway, and free for anyone alone against him (a penalty shot, a shootout). Across the net from where he is. */
-export function moveOnGoalie(c: Body, roll: () => number): { move: DekeKind; dir: number } {
+export function moveOnGoalie(c: Pick<Body, 'y'>, roll: () => number): { move: DekeKind; dir: number } {
   return { move: roll() < 0.6 ? 'forehandBackhand' : 'shoulderFake', dir: c.y >= 0 ? -1 : 1 }
 }

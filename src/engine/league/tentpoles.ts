@@ -180,6 +180,8 @@ export interface TickRumorsArgs {
   /** True once a club's playoff race really is over in the standings. "They're out
    *  of it" is only ever said then. Absent: every seller counts as out. */
   outOfRace?: (teamId: string) => boolean
+  /** True for a man whose next deal is already signed (it starts in July): his contract is not running out. */
+  extended?: (playerId: string) => boolean
   /** The save's shared no-repeat ledger. Absent: a stable pick. */
   ledger?: ContentUse[]
 }
@@ -307,10 +309,10 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
     text2: `{name} wants a fresh start and has said so. {team} want a return that doesn't look like a giveaway. The gap between those is what's being worked on.` },
   { id: 'rum.hot.unhappy.c', conditions: { why: 'unhappy', vet: true },
     text: `A {age}-year-old {pos} who wants to win somewhere else`,
-    text2: `{name} doesn't have many seasons left to waste on a team going sideways, and {team} know it. Contenders have asked what he'd cost.` },
+    text2: `{name} doesn't have many seasons left. Contenders have asked {team} what he'd cost.` },
   { id: 'rum.hot.unhappy.d', conditions: { why: 'unhappy', young: true },
     text: `{name} is {age} and already wants a new address`,
-    text2: `{team} drafted around him and planned around him. Now {name} wants out, and the clubs calling want to know if the asking price came down with the mood.` },
+    text2: `{name} wants out. Clubs are calling {team} to see if the price has come down.` },
   { id: 'rum.hot.expiring.a', conditions: { why: 'expiring' },
     text: `{team} won't let {name} walk for nothing`,
     text2: `No extension, one year left, and the deadline close. {team} would rather take a pick for {name} now than watch him sign elsewhere in July.` },
@@ -328,7 +330,7 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
     text2: `Goalies who can carry a stretch run rarely come up at the deadline. {team} have {name} on the last year of his deal, and they'll trade him if the return is right.` },
   { id: 'rum.hot.seller.a', conditions: { why: 'seller' },
     text: `{team} are sellers, and {name} is what they're selling`,
-    text2: `The playoff race is over for {team}. The best thing they can get out of this season is a return for {name}, and they're trying to get it before the deadline.` },
+    text2: `{team} are well back of a playoff spot. They're trying to get a return for {name} before the deadline.` },
   { id: 'rum.hot.seller.b', conditions: { why: 'seller', young: true },
     text: `{team} would move {name}, but only for a haul`,
     text2: `{name} is {age}, so {team} aren't in a hurry. They'll listen, though, and the clubs calling know the price starts with a first-round pick.` },
@@ -362,7 +364,7 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
     text2: `{age}, a year left, no talk of an extension. {team} have a {pos} contenders like for the spring, and the calls about {name} are coming in.` },
   { id: 'rum.hot.expiring.c3', conditions: { why: 'expiring', vet: true },
     text: `Experience for sale: {team} shop {name}`,
-    text2: `Contenders like a {age}-year-old who has been through a playoff run before. {team} have one on an expiring deal in {name}.` },
+    text2: `{name} is {age} and on an expiring deal with {team}. Contenders go looking for men like that.` },
   { id: 'rum.hot.expiring.d2', conditions: { why: 'expiring', pos: 'D' },
     text: `{name} would fit a contender's third pair`,
     text2: `A {pos} on the last year of his deal is easy to slot in. {team} have taken calls on {name} from more than one playoff team.` },
@@ -374,13 +376,13 @@ export const RUMOR_HOT_POOL: ContentVariant[] = [
     text2: `{name} is in the last year of his deal and {team} have another goalie they want to look at. The clubs calling want a stretch-run netminder.` },
   { id: 'rum.hot.expiring.e3', conditions: { why: 'expiring', pos: 'G' },
     text: `A goalie on an expiring deal: {name} draws interest`,
-    text2: `{team} haven't extended {name}, and a {age}-year-old goalie at {cap} is a cheap insurance policy for somebody's playoff run.` },
+    text2: `{team} haven't extended {name}, and a {age}-year-old goalie at {cap} could be somebody's insurance for the playoffs.` },
   { id: 'rum.hot.seller.b2', conditions: { why: 'seller', young: true },
     text: `{name} isn't untouchable, but close`,
     text2: `{team} are out of the race and {name} is {age}. They'll listen, and they'll want a young player or a first back before they say yes.` },
   { id: 'rum.hot.seller.b3', conditions: { why: 'seller', young: true },
-    text: `Rebuilding {team} get calls on {name}`,
-    text2: `Clubs have asked whether a rebuild includes {name}. {team} say he's part of it, unless an offer changes their mind.` },
+    text: `{team} get calls on {name}`,
+    text2: `Clubs have asked {team} if they'd really move {name}. The answer is no, unless an offer changes their mind.` },
   { id: 'rum.hot.seller.c2', conditions: { why: 'seller', pos: 'C' },
     text: `{team} listening on {name}, and contenders need centres`,
     text2: `A contender short down the middle could do worse than {name}. {team} are out of it and open to moving him.` },
@@ -460,7 +462,7 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
 
       const ovr = ovrMemo.get(p) ?? overall(p.composites, p.position)
       const isStar = ovr >= 75
-      const isExpiring = p.contract.yearsRemaining === 1 && p.age >= 28
+      const isExpiring = p.contract.yearsRemaining === 1 && p.age >= 28 && !args.extended?.(pid as string)
       const isUnhappy = p.morale < 35
       const eligible = (isSeller && isStar) || isExpiring || isUnhappy
 
@@ -518,6 +520,8 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
   const emitted = new Set(state.emittedKeys)
   const stale = new Set<string>()
   for (const rumor of state.rumors) {
+    // Traded or gone since: no post links him to a club he has left.
+    if (!teams.get(rumor.teamId as TeamId)?.roster.includes(rumor.playerId as PlayerId)) { stale.add(rumor.playerId); continue }
     rumor.heat = clamp(rumor.heat + heatRise, 0, 100)
 
     const p = players.get(rumor.playerId as PlayerId)
@@ -542,7 +546,7 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
         const rank = strengths.get(rumor.teamId) ?? totalTeams
         // "Expiring" (the rental lines) only for a man who can walk in July: a
         // young player at the end of his deal stays his club's restricted FA.
-        const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 && isRental(p) ? 'expiring' : rank <= sellerThreshold && (args.outOfRace?.(rumor.teamId) ?? true) ? 'seller' : 'any'
+        const why = p.morale < 35 ? 'unhappy' : p.contract.yearsRemaining === 1 && isRental(p) && !args.extended?.(rumor.playerId) ? 'expiring' : rank <= sellerThreshold && (args.outOfRace?.(rumor.teamId) ?? true) ? 'seller' : 'any'
         const hotCtx = {
           why, pos: p.position, rich: p.contract.salary >= 5_000_000,
           vet: p.age >= 31, young: p.age <= 24,
@@ -559,11 +563,6 @@ export function tickRumors(args: TickRumorsArgs): TickRumorsResult {
       }
     }
 
-    // Remove stale rumors for players who are no longer on the team
-    const team = teams.get(rumor.teamId as TeamId)
-    if (!team || !team.roster.includes(rumor.playerId as PlayerId)) {
-      stale.add(rumor.playerId)
-    }
   }
   if (stale.size) state.rumors = state.rumors.filter((r) => !stale.has(r.playerId))
 
@@ -1250,7 +1249,7 @@ export function runCombine(args: RunCombineArgs): RunCombineResult {
       newsSeeds.push({
         category: 'draft',
         headline: `Combine riser: ${pr.name} impresses scouts with elite testing`,
-        body: `${pr.name} (ranked #${pr.rank}) posted a sprint of ${row.sprint}/10 and agility of ${row.agility}/10, drawing interest from multiple teams ahead of the draft.`,
+        body: `No. ${pr.rank} prospect ${pr.name} tested well above his draft ranking.`,
         playerId: pid
       })
     }
@@ -1350,7 +1349,7 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
     newsSeeds.push({
       category: 'award',
       headline: `${ep.player.name} selected for ${year} World Championship`,
-      body: `${ep.player.name} will represent their nation at the World Championship. The selection is recognition of a strong season.`,
+      body: `${ep.player.name} made the World Championship roster.`,
       playerId: ep.player.id as string,
       teamId: userTeamId
     })
@@ -1358,11 +1357,10 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
 
   // News: user player snubs (if any)
   for (const ep of userSnubs) {
-    const ovr = overall(ep.player.composites, ep.player.position)
     newsSeeds.push({
       category: 'league',
       headline: `${ep.player.name} misses World Championship selection — a snub?`,
-      body: `Despite a ${ovr >= 75 ? 'strong' : 'respectable'} season, ${ep.player.name} was not named to their national squad. Coaches cited depth at the position.`,
+      body: `${ep.player.name} missed the cut for the World Championship.`,
       playerId: ep.player.id as string,
       teamId: userTeamId
     })
@@ -1402,8 +1400,8 @@ export function runTournament(args: RunTournamentArgs): RunTournamentResult {
       ? `${teamAName} and ${teamBName} share gold in dramatic final`
       : `${winner} claim gold at the ${year} World Championship`,
     body: medalResult === 'draw'
-      ? `An extraordinary final between ${teamAName} and ${teamBName} ended level after extra time. Both nations share the honor.`
-      : `${winner} defeated ${loser} to be crowned champions. Several players from the league had strong tournament showings.`
+      ? `${teamAName} and ${teamBName} tied in the final. Both nations share the honor.`
+      : `${winner} defeated ${loser} to be crowned champions.`
   })
 
   // Return effects for participants

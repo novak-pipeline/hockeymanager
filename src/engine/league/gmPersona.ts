@@ -44,6 +44,9 @@ export interface GmPersona {
   dismissedYear?: number
   /** He used to play: his player record. Additive. */
   formerPlayerId?: string
+  /** His portrait and the year he was born (career/faceDesk.ts). Additive. */
+  faceId?: string
+  born?: number
   /** The stance he committed to at the last checkpoint (optional — older saves
    *  start with none and commit at the next checkpoint). */
   postureMemory?: PostureMemory
@@ -115,7 +118,7 @@ function hashId(id: string): number {
 /** Human-readable style from the two most extreme axes. */
 export function styleLabel(p: GmPersona): string {
   const traits: Array<{ v: number; hi: string; lo: string }> = [
-    { v: p.aggression, hi: 'aggressive dealer', lo: 'cautious operator' },
+    { v: p.aggression, hi: 'aggressive dealer', lo: 'patient dealer' },
     { v: p.pickHoarding, hi: 'draft-capital hoarder', lo: 'picks-for-players trader' },
     { v: p.loyalty, hi: 'loyal to his own', lo: 'sentiment-free mover' },
     { v: p.capDiscipline, hi: 'cap surgeon', lo: 'cap gambler' },

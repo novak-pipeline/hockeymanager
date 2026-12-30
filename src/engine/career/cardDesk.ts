@@ -6,6 +6,7 @@
  * Most triggers are the Office's: a collectible the wall has just earned (a milestone puck, a
  * challenge, an award, a retired number) is what a pack is for, and its rules are already strict.
  */
+import { albumPages, settleAlbum } from './cardAlbum'
 import { Rng, deriveSeed } from '@engine/shared/rng'
 import { plural, prosaicList, stableSeed } from '@engine/story/prose'
 import { PACK_BLURB, PACK_NAMES, packMail, reachHint, spikeMail, storyOfOne } from '@engine/story/cardCopy'
@@ -86,8 +87,23 @@ function paySets(d: CardDesk, mail: CardMail[]): void {
   if (s.due?.length === 0) delete s.due
 }
 
+/** Twenty-four stamps buy nothing outside the binder. Each full row earns a Collector pack. */
+export function stampPacks(d: CardDesk): void {
+  const s = d.state
+  while ((s.credit ?? 0) >= 24) {
+    s.credit! -= 24
+    s.rewards = (s.rewards ?? 0) + 1
+    const seen = new Set([...s.cards,...s.packs.flatMap(p => p.cards),...s.inserts].map(c => c.pid))
+    const fresh = d.world.pool().filter(p => !seen.has(p.pid))
+    const rng = new Rng(deriveSeed(d.world.seed,0xca83,s.rewards))
+    const pick = fresh[Math.floor(rng.next() * fresh.length)]
+    pay(d,{ theme:'mission', key:'album:' + s.rewards, reason:{kind:'mission',name:'24/24'}, themed:1, picks:pick ? [{pid:pick.pid}] : [] },[])
+  }
+}
+
 /** Finished collections pay out; a finished draft class comes with a signed card of its first pick. */
 export function settleMissions(d: CardDesk): CardMail[] {
+  settleAlbum(d)
   const mail: CardMail[] = []
   for (const m of finishMissions(d.state, missionList(d.state, d.missions, d.world), d.world.year)) {
     if (d.state.chase === m.id) delete d.state.chase
@@ -102,6 +118,7 @@ export function settleMissions(d: CardDesk): CardMail[] {
     }, mail)
   }
   paySets(d, mail)
+  stampPacks(d)
   return mail
 }
 
@@ -180,6 +197,7 @@ export function cardsAfterDay(d: CardDesk, x: CardDay): CardMail[] {
   }
   if (x.checkSpikes) mail.push(...spikes(d, x.awardsThisYear))
   paySets(d, mail)
+  stampPacks(d)
   return mail
 }
 
@@ -428,18 +446,19 @@ export function cardView(b: BinderSource, c: Card): CardView {
   if (c.born) details.push(['Born', c.born])
   if (draftLine && !c.note.includes(draftLine) && !rc) details.push(['Drafted', `${c.draft!.y}, round ${c.draft!.r}, ${ordinalOf(c.draft!.o)} overall`])
   if (c.hand) details.push([c.pos === 'G' ? 'Catches' : 'Shoots', c.pos === 'G' ? (c.hand === 'L' ? 'Left' : 'Right') : c.hand === 'L' ? 'Left' : 'Right'])
+  const now = b.hasProfile(c.pid) && !legend ? (w.albumFacts ?? w.facts)(c.pid) : null
   let today: string | undefined
   if (b.hasProfile(c.pid) && !legend) {
     if (b.retired(c.pid)) today = 'Retired.'
     else {
-      const f = w.facts(c.pid)
+      const f = now
       const l = f?.line
       const where = f?.team ? `with the ${f.team}` : 'without a club'
       const stat = l && l.y !== undefined ? (l.g !== undefined ? ` ${l.g + (l.a ?? 0)} points in ${plural(l.gp, 'game')}, ${seasonOf(l.y)}.` : l.sv !== undefined ? ` ${sv(l.sv)} in ${plural(l.gp, 'game')}, ${seasonOf(l.y)}.` : '') : ''
       if (f) today = `${f.age ? `${f.age}, ` : ''}${where}.${stat}`
     }
   }
-  const now = b.hasProfile(c.pid) && !legend ? w.facts(c.pid) : null
+
   const since: Array<[string, string, string]> = []
   if (now && w.year > c.y) {
     const n = (v: number | undefined): string => (v ?? 0).toLocaleString('en-US')
@@ -531,6 +550,8 @@ export function binderView(b: BinderSource): CardBinderView {
   return {
     clubName: b.desk.clubName, clubId: b.desk.userTeamId, colors: t ? { ...t.colors } : { primary: 0x1f3a6b, secondary: 0x8a8f99 },
     packs: s.packs.map((p) => packView(b, p)), cards, totalValue, totalTrend, bestId: best?.id ?? null, byTier,
+    album: albumPages(b.desk), stamps: s.credit ?? 0,
+    ...(s.board ? {board:s.board} : {}),
     sets: [...sets.values()], missions, packsThisSeason: s.earned.find(([y]) => y === w.year)?.[1] ?? 0,
     showcase: (s.showcase ?? []).filter((id) => s.cards.some((c) => c.id === id)),
   }
