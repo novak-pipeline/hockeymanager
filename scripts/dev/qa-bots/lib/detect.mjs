@@ -99,7 +99,7 @@ export async function scanScreen(win, { scope = 'body' } = {}) {
             if (out.clipped.length < 60) out.clipped.push({ text: own.slice(0, 120), where: path(el), need: el.scrollHeight, have: el.clientHeight, axis: 'y' })
           }
           // text spilling past the viewport's right edge, not inside a sideways scroller
-          if (r.right > W + 2 && r.left < W && !scrollableAncestor(el, 'x') && out.offscreen.length < 40) {
+          if (r.right > W + 2 && r.left < W && !el.closest('.rs-ticker-window') && !scrollableAncestor(el, 'x') && out.offscreen.length < 40) {
             out.offscreen.push({ text: own.slice(0, 80), where: path(el), right: Math.round(r.right), kind: 'text' })
           }
         }
