@@ -42,6 +42,8 @@ const CROUCH = { near: 28, far: 60, least: 0.2, before: 0.75, after: 1.2, down: 
 const FAR = { from: 72, to: 114, up: 1.6, down: 0.9, every: 7, turn: 1.05 } as const
 /** On a dead puck he stands up, this much of the way, and is down in time for the faceoff (s before it). */
 const DEAD = { tall: 0.8, before: 2.4 } as const
+/** A goalie the coach pulls after a goal is on his way this long after it (s): the engine lets him stand 2.5 (agentSim.ts, stepGoalie). */
+const HOOKED_S = 2.4
 const NET = 89
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
 const draw = (t: number, salt: number): number => { const x = Math.sin(Math.round(t * 100) * 12.9898 + salt * 78.233) * 43758.5453; return x - Math.floor(x) }
@@ -161,9 +163,11 @@ export function planNight(inp: NightInput, low?: ReadonlyArray<{ from: number; t
     tr.yaw[i]! += (wrap(Math.atan2(q.to.x - tr.x[i]!, q.to.z - tr.z[i]!) - tr.yaw[i]!) + SHOOT_TURN.by) * k
   }
 
+  // (the coach has seen enough: he is told in this stoppage, and skates off instead of staying at his net)
+  const told = stream.flatMap((e) => (e.type === 'tacticChange' && e.what === 'goalie' && e.side === side ? [playAbsT(e)] : []))
   // beaten, he stays where he is until he is back on his feet and it is over: the sim already has him on the post after the puck in his net
   for (const g of goals) {
-    const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), to = Math.min(D ? D.to - 2.5 : t + 9.8, t + (inp.turnAfter ? GOALIE_REACT_S.out[1] : 9.8))
+    const t = playAbsT(g), D = deadAt(t + 0.05), i0 = Math.min(n - 1, Math.floor((t + 0.3) / DT)), off = D !== null && told.some((q) => q >= t && q <= D.to), to = off ? t + HOOKED_S : Math.min(D ? D.to - 2.5 : t + 9.8, t + (inp.turnAfter ? GOALIE_REACT_S.out[1] : 9.8))
     const x0 = tr.x[i0]!, z0 = tr.z[i0]!, a = after.get(g)
     for (let i = i0; i < n && i * DT < to; i++) {
       const k = a?.at ? smooth((i * DT - t - a.from) / (a.take ?? 1.6)) : 0

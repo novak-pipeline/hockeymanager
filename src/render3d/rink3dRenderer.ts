@@ -5846,6 +5846,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       })
       this.goalFiles.clear()
       this.reactions = null
+      this.hooks = null
       for (const f of this.benchFigs()) this.placeBench(f, null, null, null)
     }
     // stoppages (goal / whistle) and the faceoffs that end them: during the dead
@@ -10860,10 +10861,20 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     let best: { s: number; kind: GoalieReaction; zSide?: 1 | -1 | undefined } | null = null
     this.benchGoals.forEach((g, i) => {
       const s = this.clockPos - g.t
-      if (g.side !== team && s >= 0 && s < GOALIE_REACT_S.out[1] && (!best || s < best.s)) best = { s, kind: this.goalieReactions()[i]!, zSide: this.reactSide.get(i) }
+      if (g.side !== team && s >= 0 && s < GOALIE_REACT_S.out[1] && !this.hookedAfter(i) && (!best || s < best.s)) best = { s, kind: this.goalieReactions()[i]!, zSide: this.reactSide.get(i) }
     })
     return best
   }
+  /** The goal that ended his night: he skates off, so there is no moment at his net (it would hold him there while the backup comes in). */
+  private hookedAfter(i: number): boolean {
+    this.hooks ??= new Set(this.benchGoals.flatMap((g, k) => (this.nightStream ?? []).some((e) => {
+      if (e.type !== 'tacticChange' || e.what !== 'goalie' || e.side === g.side) return false
+      const later = playAbsT(e) - g.t
+      return later >= 0 && later < 40
+    }) ? [k] : []))
+    return this.hooks.has(i)
+  }
+  private hooks: Set<number> | null = null
   /** What the beaten goalie does after each of benchGoals (goalieReact.ts), from where the stream leaves him standing. */
   private goalieReactions(): GoalieReaction[] {
     return (this.reactions ??= reactionsFor(this.benchGoals.map((g) => {
@@ -11442,7 +11453,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
           stream, side, id: this.goalieIdOf(side), mine: (id) => ids.has(id), dead: this.deadTimes,
           turnAfter: (t, yaw, x, z) => {
             const i = this.dejectedGoalie ? this.benchGoals.findIndex((g) => g.side !== side && Math.abs(g.t - t) < 0.01) : -1
-            if (i < 0) return null
+            if (i < 0 || this.hookedAfter(i)) return null
             const kind = this.goalieReactions()[i]!
             this.reactSide.set(i, z >= 0 ? 1 : -1)
             if (kind === 'bottle') {
@@ -11503,7 +11514,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     pose.worldZ = snapSpring(stand.z)
     pose.angle = stand.yaw
     pose.goalieLook = 0
-    pose.rig.visible = Math.abs(stand.x) > 45
+    // (gone when he is at his bench door: a pulled goalie is seen all the way there, and the backup all the way in)
+    pose.rig.visible = Math.abs(stand.x) > 45 || Math.abs(stand.z) < 34
     if (!pose.rig.visible) return true
     const { eyes, at: sees } = eyesOn(pose.eyes, puck, toLocal(stand, puck.x, puck.y, puck.z), simDt)
     pose.eyes = eyes

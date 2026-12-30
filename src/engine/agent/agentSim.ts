@@ -1057,6 +1057,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   const goalieAtBench = new Set<TeamSim>()
   /** The man who relieved a shelled starter, on his way from the bench to the net: the draw waits for him. */
   const goalieComing = new Set<TeamSim>()
+  /** When the starter of each side was told he is done for the night. */
+  const hookedAt = new Map<TeamSim, number>()
   /** goalieSpot.ts: the spot each goalie has pushed to and holds. */
   /** Out of his net to play a puck (goaliePuck.ts). */
   const goalieOut = new Map<TeamSim, Out>()
@@ -5188,6 +5190,12 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
   function stepGoalie(s: Side): void {
     const g = s.goalie
     const hooked = s.sim.relief !== null && deadAt !== null
+    // (he stands a moment before he looks to the bench and goes)
+    if (hooked && !s.sim.pulled) {
+      const since = hookedAt.get(s.sim) ?? now
+      hookedAt.set(s.sim, since)
+      if (now - since < 2.5) { g.vx = 0; g.vy = 0; return }
+    } else hookedAt.delete(s.sim)
     if (s.sim.pulled || hooked) {
       // Skates hard for his bench door (never through the play: along the boards).
       const tx = gateOf(s).x
