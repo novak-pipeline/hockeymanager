@@ -150,7 +150,7 @@ export function fightPush(tau: number, grabAt: number, outAt: number): number {
  * The lens stands ahead of him, off to that side, where nobody is between them.
  */
 export const MARKED_SHOT = { back: 9, y: 5.5, fov: 17, arcs: [28, 12, 45, 0, 60, -15, -35, 75, -55] } as const
-export function markedPose(x: number, y: number, z: number, face: number, to: 1 | -1, bodies: ReadonlyArray<{ x: number; z: number }>, keep?: number): { pose: FightPose; arc: number } | null {
+export function markedPose(x: number, y: number, z: number, face: number, to: 1 | -1, bodies: ReadonlyArray<{ x: number; z: number }>): { pose: FightPose; arc: number } | null {
   const S = MARKED_SHOT
   const at = (arc: number): FightPose | null => {
     const a = face + (arc * to * Math.PI) / 180
@@ -158,9 +158,9 @@ export function markedPose(x: number, y: number, z: number, face: number, to: 1 
     const pz = z + Math.cos(a) * S.back
     return insideRink(px, pz, 1.5) ? { px, py: S.y, pz, lx: x, ly: y - 0.25, lz: z, fov: S.fov } : null
   }
-  for (const arc of keep === undefined ? S.arcs : [keep]) {
+  for (const arc of S.arcs) {
     const pose = at(arc)
-    if (pose && (keep !== undefined || (!lensBlocked(pose.px, pose.pz, [{ x, z }], bodies, 1.1) && lensClearance(pose.px, pose.py, pose.pz, bodies) > 4))) return { pose, arc }
+    if (pose && !lensBlocked(pose.px, pose.pz, [{ x, z }], bodies, 1.1) && lensClearance(pose.px, pose.py, pose.pz, bodies) > 4) return { pose, arc }
   }
   return null
 }
