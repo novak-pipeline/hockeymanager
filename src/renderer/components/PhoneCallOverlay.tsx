@@ -24,6 +24,7 @@ import type { StaffView, TradesView } from '@engine/career/views'
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
+import { Linkify } from './Linkify'
 import { stageThread, watchStage } from './PhoneCallStage'
 import { Icon } from './primitives'
 import { Icons } from './icons'
@@ -236,7 +237,7 @@ export function PhoneCallOverlay(props: { hold?: boolean; onLive?: (live: boolea
       {line ? (
         <div className="phone-strip-call">
           <div ref={talkRef} className="phone-strip-lines" aria-live="polite">
-            {line.said.map((m, i) => <div key={i} className={m.note ? 'phone-line-note' : m.me ? 'phone-line-me' : 'phone-line'}>{m.text}</div>)}
+            {line.said.map((m, i) => <div key={i} className={m.note ? 'phone-line-note' : m.me ? 'phone-line-me' : 'phone-line'}><Linkify text={m.text} /></div>)}
           </div>
           {canSay.length > 0 && (
             <div className="phone-strip-say">

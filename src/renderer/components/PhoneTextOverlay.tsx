@@ -14,6 +14,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useNav } from './NavContext'
 import { PlayerFace } from './PlayerFace'
+import { Linkify } from './Linkify'
 import { Icon } from './primitives'
 import { Icons } from './icons'
 import { t } from '../i18n'
@@ -89,7 +90,7 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
               <div key={i}>
                 {stamp && <div className="muted" style={{ fontSize: 10.5, textAlign: 'center', margin: '6px 0 4px' }}>{day}</div>}
                 <div style={{ display: 'flex', justifyContent: m.from === 'me' ? 'flex-end' : 'flex-start', marginBottom: 6 }}>
-                  <div style={m.from === 'me' ? BUBBLE_ME : BUBBLE_THEM}>{m.text}</div>
+                  <div style={m.from === 'me' ? BUBBLE_ME : BUBBLE_THEM}><Linkify text={m.text} /></div>
                 </div>
               </div>
             )

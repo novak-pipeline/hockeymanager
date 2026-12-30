@@ -44,7 +44,7 @@ export const HELLO_POOL: ContentVariant[] = [
     hot: ['We beat {foe} and I\'m still mad. That should tell you something.', 'Good win over {foe}. That\'s not what this is.', 'Got a minute? We won, so nobody can say I\'m calling because we lost.'],
     joker: ['We beat {foe}, so I figured you\'d be in a good mood. Are you?', 'It\'s me. No, nobody\'s hurt. We won, remember?', 'I waited until we beat {foe}. I\'m not stupid.'],
     quiet: ['Hi. Good win over {foe}. Do you have a few minutes?', 'I didn\'t want to bring this up in the room after {foe}.', 'Evening. Nice to win that one. I have one thing for you.'],
-    rookie: ['Hi. Um. Good win, right? {Foe}. Do you have a second?', 'Hello, it\'s me. I hope I\'m not interrupting. We won, so I thought maybe now.', 'Hi. I practiced this in the car after {foe}. It went better in the car.'],
+    rookie: ['Hi. Um. Good win against {foe}. Do you have a second?', 'Hello, it\'s me. I hope I\'m not interrupting. We won, so I thought maybe now.', 'Hi. I practiced this in the car after {foe}. It went better in the car.'],
     vet: ['Good two points against {foe}. I\'ve got something for you.', 'I don\'t call upstairs often. We just beat {foe}, so it isn\'t about that.', 'We took care of {foe}. Now let me take care of this.'],
   }),
   ...V('hi.lost', { night: 'lost' }, {
@@ -82,24 +82,25 @@ export const MATTER_POOL: ContentVariant[] = [
   }),
   ...V('m.sat', { topic: 'scratched' }, {
     hot: ['Why am I sitting? Tell me to my face.', 'You scratched me. I want a reason, and I want it now.', 'I\'m healthy, I\'m angry and I\'m not in the lineup. Explain it.'],
-    joker: ['The view\'s lovely up there. I\'d still like to come down.', 'I\'ve been scratched so clean I should be on a lottery ticket. What do I do?', 'I\'m the best dressed man on the team. I\'d rather be the worst dressed and playing.'],
+    joker: ['The press box has a lovely view. I\'d still like to get back in the lineup.', 'I\'ve been scratched so clean I should be on a lottery ticket. What do I do?', 'I\'m the best dressed man on the team. I\'d rather be the worst dressed and playing.'],
     quiet: ['I\'d like to understand why I\'m out of the lineup.', 'I haven\'t said a word about sitting. I think it\'s time I asked.', 'I can take being scratched. I\'d like to know what it\'s for.'],
     rookie: ['Did I do something wrong? I\'m not in the lineup and nobody said why.', 'I just want to know if you still see me here. I\'m sitting out and I can\'t tell.', 'I don\'t know if I\'m allowed to ask. Why am I not playing?'],
     vet: ['I\'ve earned a conversation before I get put upstairs. So let\'s have it.', 'If I\'m finished here, say it. Don\'t let me read it off a lineup sheet.', 'I\'ve told young players how to handle being scratched. Turns out it\'s easy advice to give.'],
   }),
+  // (the reason he rings is in the line itself: Max could not tell what "the first step to being sent down" was about, 2026-12-29)
   ...V('m.down', { topic: 'movedDown' }, {
-    hot: ['Who decided I\'m not good enough for my old line?', 'I got moved down and nobody had the guts to tell me why.', 'I lost my spot. I want it back and I want to know what it costs.'],
-    joker: ['I seem to have fallen down the lineup. Did I trip on something?', 'I went looking for my old line and somebody else was sitting in my seat.', 'Is there a ladder? I got moved down and I can\'t find the way back up.'],
-    quiet: ['I\'ve been moved down. I\'d like to know what I need to fix.', 'I noticed where my name is on the board now. Can we talk about it?', 'I\'ll play wherever I\'m put. I\'d still like to hear the reason.'],
-    rookie: ['I got moved down. Is it because of something I did?', 'I thought it was going OK. Then I saw the lines. Was I wrong?', 'Is this the first step to being sent down? Everybody says it isn\'t. They say it too fast.'],
-    vet: ['You put me further down the lineup. I\'d have liked to hear it from you.', 'I can do a smaller job. I can\'t do it if nobody tells me it\'s my job now.', 'I\'ve carried lines in this league. I\'m not ready to be carried.'],
+    hot: ['Why am I on the {line}? I\'m better than that.', 'You\'ve got me on the {line} and nobody\'s told me why. So you tell me.', 'I don\'t belong on the {line}. What do I have to do to get off it?'],
+    joker: ['I looked for my name on the lineup and found it on the {line}. Is that a typo?', 'I\'m on the {line} now. Is there a ladder, or do I climb?', 'The guys on the {line} are great. I\'d still like to visit them less.'],
+    quiet: ['I\'m on the {line} now. I\'d like to know what I need to fix.', 'Can we talk about me being on the {line}? I\'d like to hear the reason.', 'I\'ll play on the {line} if that\'s the job. I think I can do more.'],
+    rookie: ['I\'m on the {line} now. Did I do something wrong?', 'I saw I\'m on the {line}. Does that mean I\'m getting sent down?', 'How do I get off the {line}? I\'ll work on whatever you want.'],
+    vet: ['You\'ve got me on the {line}. I\'d have liked to hear it from you.', 'I can play on the {line}. I can\'t do it if nobody tells me what the job is.', 'I\'ve played big minutes in this league. I\'m not ready for the {line}.'],
   }),
   ...V('m.future', { topic: 'future' }, {
     hot: ['Do you want me here or not? I need to know about my contract.', 'My deal\'s running down and nobody\'s talking. So I am.', 'I\'m not going to beg for a contract. Are we doing one?'],
-    joker: ['I\'m thinking of buying a couch. Is that a mistake? My contract says {left}.', 'My agent called me "a pending situation". Am I a situation?', 'Do I unpack the last box or not? That\'s really the question.'],
+    joker: ['I\'m thinking of buying a couch. Is that a mistake? My contract says {left}.', 'My agent called me "a pending situation". Am I a situation?', 'I\'ve still got a box I haven\'t unpacked. Am I getting a new contract, or do I leave it taped?'],
     quiet: ['I\'d like to know where I stand on a new contract.', 'I have {left} on my deal. I\'d rather ask you than guess.', 'It\'s about my contract. I play better when I know where I\'ll be.'],
     rookie: ['My agent said not to call you about my contract. So please don\'t tell him.', 'Is it normal that nobody\'s said anything about my contract? I don\'t know how this works.', 'I really like it here. Is there going to be a new deal, do you think?'],
-    vet: ['There aren\'t many contracts left in me. I\'d like the next one to be here.', 'I\'m {age}. I don\'t get to wait and see. Are you bringing me back?', 'Tell me straight if you\'re going younger. I\'d respect that more than silence.'],
+    vet: ['There aren\'t many contracts left in me. I\'d like the next one to be here.', 'I\'m {age} and my contract is running out. Are you bringing me back?', 'Tell me straight if you\'re going younger. I\'d respect that more than silence.'],
   }),
   ...V('m.snub', { topic: 'contractSnub' }, {
     hot: ['So the talks are dead. Is that what you think of me?', 'You walked away from the table. I want to hear why from you, not from {agent}.', 'I saw where the talks ended. I\'m insulted. I thought you should know.'],
@@ -110,7 +111,7 @@ export const MATTER_POOL: ContentVariant[] = [
   }),
   ...V('m.unhappy', { topic: 'unhappy' }, {
     hot: ['I\'m in a foul mood and I\'ve been in it for weeks. Somebody up there should know.', 'I nearly broke a stick over the bench today. I need to talk to somebody.', 'I hate how this feels right now. All of it.'],
-    joker: ['I haven\'t made a joke in the room for a week. People are asking if I\'m sick.', 'I\'m not having fun. And I\'m the fun one. So that\'s a problem.', 'I tried to laugh this one off. It\'s still here.'],
+    joker: ['I haven\'t made a joke in the room for a week. People are asking if I\'m sick.', 'I\'m not having fun. And I\'m the fun one. So that\'s a problem.', 'I\'m the one who cheers people up around here. Right now I\'m the one who needs it.'],
     quiet: ['I don\'t usually call about how I feel. I\'m not doing well at the moment.', 'Something\'s off with me. I thought you should hear it from me first.', 'I\'ve been carrying this around for a while. It isn\'t getting lighter.'],
     rookie: ['I\'m kind of struggling. I don\'t really know who to tell.', 'I thought I\'d be happier up here. Is that bad to say?', 'I go home after practice and I just sit there. I don\'t think that\'s good.'],
     vet: ['I\'ve had bad stretches before. This one I don\'t like the look of.', 'I drive to the rink and sit in the car for ten minutes. That\'s new for me.', 'I don\'t complain. You can ask anybody. So take this for what it is.'],
@@ -131,18 +132,18 @@ export const MATTER_POOL: ContentVariant[] = [
   }),
   // good news: nothing to fix
   ...V('m.first', { topic: 'firstGoal' }, {
-    hot: ['I SCORED. I know you know. I just had to yell it at somebody upstairs.', 'First one\'s in. I nearly put my fist through the glass, I was so happy.', 'I got my first. They can\'t take that off me now.'],
-    joker: ['One goal in the best league in the world. I\'m on pace to catch the record when I\'m four hundred.', 'I\'ve got the puck in my jacket. I\'ve shown it to two taxi drivers.', 'They asked what I was thinking when it went in. I was thinking: finally.'],
-    quiet: ['I scored my first. I wanted to thank you for the chance.', 'The puck\'s on my kitchen table. I keep looking at it. Thank you.', 'I don\'t have a lot to say. I scored, and you put me here. Thanks.'],
-    rookie: ['I scored! Sorry. I scored. I just wanted to tell you, in case you, well, you were there.', 'I still can\'t feel my hands. I got my first one. Thank you for calling my name.', 'I don\'t remember it going in. Is that normal? I remember everybody jumping on me.'],
-    vet: ['It took me long enough. First one. I\'m not too old to be silly about it.', 'I thought that ship had sailed. My first goal in this league, at {age}.', 'You wait your whole career for one of those. Thank you for giving me the ice.'],
+    hot: ['I SCORED. I know you know. I just had to yell it at somebody upstairs.', 'My first goal\'s in. I nearly put my fist through the glass, I was so happy.', 'I got my first. They can\'t take that off me now.'],
+    joker: ['One goal in the best league in the world. I\'m on pace to catch the record when I\'m four hundred.', 'I\'ve got the puck from my first goal in my jacket. I\'ve shown it to two taxi drivers.', 'They asked what I was thinking when my first goal went in. I was thinking: finally.'],
+    quiet: ['I scored my first. I wanted to thank you for the chance.', 'The puck from my first goal is on my kitchen table. I keep looking at it. Thank you.', 'I don\'t have a lot to say. I scored, and you put me here. Thanks.'],
+    rookie: ['I scored! Sorry. I scored. I just wanted to tell you, in case you, well, you were there.', 'I still can\'t feel my hands. I got my first one. Thank you for calling my name.', 'I don\'t remember my first goal going in. Is that normal? I remember everybody jumping on me.'],
+    vet: ['It took me long enough. First one. I\'m not too old to be silly about it.', 'I thought that ship had sailed. My first goal in this league, at {age}.', 'You wait your whole career for a first goal in this league. Thank you for giving me the ice.'],
   }),
   ...V('m.back', { topic: 'backFromInjury' }, {
     hot: ['I\'m BACK. {Out} games of watching. I wanted to hit everybody.', '{Out} games out. First shift I nearly ran over our own guy.', 'Never put me in the press box again. {Out} games. I was going mad.'],
-    joker: ['{Out} games off and I still found the right bench. I\'ll take it.', 'The doctor says I\'m a new man. The new man is slower.', 'I played. Nothing fell off. I thought you\'d like a report.'],
+    joker: ['{Out} games off and I still found the right bench. I\'ll take it.', 'First game back, and the doctor says I\'m a new man. The new man is slower.', 'First game back from the injury. Nothing fell off. I thought you\'d like a report.'],
     quiet: ['First game back after {out} games out. I wanted to thank you for not rushing me.', 'It held up. {Out} games is a long time to wonder about that.', 'I\'m back, and I\'m all right. I thought you\'d want to hear it from me.'],
-    rookie: ['I played! After {out} games I was scared I\'d forgotten how.', 'It didn\'t hurt. I kept waiting for it to hurt, and it didn\'t.', 'Thank you for keeping my spot. I thought about that a lot in those {out} games.'],
-    vet: ['{Out} games. At my age you wonder if that\'s the one that ends it. It wasn\'t.', 'I\'m sore in all the right places. It\'s good to be back.', 'They told me to take it slowly. I\'ve only got the one speed left, so that was easy.'],
+    rookie: ['I played! After {out} games I was scared I\'d forgotten how.', 'First game back, and it didn\'t hurt. I kept waiting for it to.', 'Thank you for keeping my spot. I thought about that a lot in those {out} games.'],
+    vet: ['{Out} games. At my age you wonder if that\'s the one that ends it. It wasn\'t.', 'First game back, and I\'m sore in all the right places. It\'s good to be playing.', 'They told me to take it slowly in my first game back. I\'ve only got the one speed left, so that was easy.'],
   }),
   ...V('m.years', { topic: 'milestone' }, {
     hot: ['{Games} games for this team. I\'ve fought half the league in this sweater. Thanks for having me.', 'They put {games} on the board and I had to look at the roof. Don\'t tell anybody.', '{Games} games here. I\'d go through a wall for this place. I nearly have.'],

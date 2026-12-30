@@ -8,6 +8,7 @@ import type { PhoneBookRow, PhoneContact, PhoneConversation, PhoneListRow, Phone
 import { useClient, useScreenData } from '../hooks/useSim'
 import { useNav } from '../components/NavContext'
 import { PlayerFace } from '../components/PlayerFace'
+import { Linkify, resetNameIndex } from '../components/Linkify'
 import { Icon } from '../components/primitives'
 import { Icons } from '../components/icons'
 import { isRinging, PhoneCallStage } from '../components/PhoneCallStage'
@@ -26,6 +27,8 @@ const TYPING_MS = 900
 type Filter = 'all' | 'waiting' | 'calls'
 
 export function PhoneScreen(): JSX.Element {
+  // (a scout may name a boy who was not in the league when the save was loaded)
+  useState(resetNameIndex)
   const client = useClient()
   const nav = useNav()
   useT()
@@ -237,7 +240,7 @@ function Side({ thread, side, bare }: { thread: PhoneConversation; side: PhoneSi
       {side && (
         <>
           <dl>
-            {side.lines.map((l) => <div key={l.k}><dt>{t(`phone.side.${l.k}`)}</dt><dd>{l.v}</dd></div>)}
+            {side.lines.map((l) => <div key={l.k}><dt>{t(`phone.side.${l.k}`)}</dt><dd><Linkify text={l.v} /></dd></div>)}
             {side.mood !== undefined && <div><dt>{t('phone.side.mood')}</dt><dd style={{ color: moraleColor(side.mood) }}>{moraleWord(side.mood)}</dd></div>}
           </dl>
           {side.promises.length > 0 && (
@@ -287,12 +290,12 @@ function Messages({ thread, hold }: { thread: PhoneConversation; hold: number })
           <div key={m.n}>
             {stamp && <div className="phone-day">{d}</div>}
             {m.call ? <div className={`phone-event${m.call === 'missed' ? ' missed' : ''}`}><Icon size={14}><Icons.Phone /></Icon> {t(m.call === 'missed' ? 'phone.missed' : 'phone.taken')} · {m.at.slice(11)}</div>
-              : m.scene ? <div className="phone-scene">{m.text}</div>
-              : m.note ? <div className="phone-event">{m.text}</div>
+              : m.scene ? <div className="phone-scene"><Linkify text={m.text} /></div>
+              : m.note ? <div className="phone-event"><Linkify text={m.text} /></div>
               : <div className={m.by === 'me' ? 'phone-bubble-row me' : 'phone-bubble-row'}>
                   {who && <div className="phone-by">{who}</div>}
                   {m.act && <div className="phone-act">{t(`phone.act.${m.act}`)}</div>}
-                  <div className="phone-bubble" title={m.at.slice(11)}>{m.text}</div>
+                  <div className="phone-bubble" title={m.at.slice(11)}><Linkify text={m.text} /></div>
                 </div>}
           </div>
         )

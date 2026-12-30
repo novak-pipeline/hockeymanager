@@ -823,7 +823,7 @@ import { closeStale } from '@engine/phone/stale'
 import { conversation as phoneConversation, phoneView as buildPhoneView, type PhoneBookRow, type PhoneContact, type PhoneConversation, type PhoneExtra, type PhonePending, type PhoneSide, type PhoneSource, type PhoneView } from '@engine/phone/view'
 import { traitShape } from './scoutEye'
 import { mannerOf } from '@engine/league/moodReactions'
-import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onOldMateHired, onPublicWord, talkLapsed, tickMoodDesk, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
+import { afterTalk, emptyMoodDesk, haveWord, onCoachChange, onFriendKept, onFriendLeft, onJoined, onOldMateHired, onPublicWord, talkLapsed, tickMoodDesk, tierWord, wordStatus, type MoodDeskState, type MoodHost } from './moodDesk'
 import {
   applyInteractionResponse,
   type InteractionHistory,
@@ -7811,6 +7811,8 @@ export class Career {
     const shape = shapes[stableSeed(`shape|${i.id}`) % shapes.length]!
     const happy = night === 'big' || night === 'won'
     const laughs = good || voice === 'joker' || (voice === 'rookie' ? topic !== 'unhappy' || happy : voice === 'hot' ? night === 'big' : happy)
+    const tier = this.userEvTiers().get(id)
+    if (tier !== undefined) f.line = tierWord(tier, p.position === 'D')
     // Something true about him.
     const lr = this.lockerRooms.get(uid)
     const tie = lr?.relationships.find((r) => r.kind === 'friendship' && (r.a === id || r.b === id) && this.userTeam.roster.some((x) => (x as string) === (r.a === id ? r.b : r.a)))
