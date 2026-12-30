@@ -155,6 +155,7 @@ export function begin(st: PhoneState, host: PhoneHost, story: string, threadId: 
   const talk = newTalk(st, host, story, threadId, f)
   if (!talk) return null
   talk.byMe = true
+  if (talk.medium === 'call') push(st, threadId, '', '', host.today, 2, { call: 'taken' })
   push(st, threadId, 'me', say(st, host, mine.say, talk.f, `${talk.id}|me`, threadId), host.today, 2)
   runFx(host, talk, mine.fx?.(talk.f) ?? [])
   if (mine.wait > 0) { talk.state = 'theirs'; talk.options = []; talk.pending = { on: addDays(host.today, mine.wait), option: '@start' } }

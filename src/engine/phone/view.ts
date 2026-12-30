@@ -60,6 +60,8 @@ export interface PhoneConversation extends PhoneContact {
   ringing?: true
   link?: PhoneLink
   side?: PhoneSide
+  /** You asked to be reminded about him on this day. */
+  remindOn?: string
   topics: Array<{ story: string; label: string }>
   /** A player's call: the talk gets the room of a call. */
   talk?: { door?: true; promised?: true }

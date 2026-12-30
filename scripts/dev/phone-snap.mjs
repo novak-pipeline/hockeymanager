@@ -71,7 +71,7 @@ try {
   await win.waitForSelector('.title-menu', { timeout: 90000 })
   await win.click('.title-item:has-text("Load career")')
   await win.locator('.savemgr-row button:has-text("Load")').first().click({ timeout: 20000 })
-  await win.locator('nav button, aside button').filter({ hasText: /^Phone/ }).first().waitFor({ timeout: 300000 })
+  await win.locator('nav button, aside button').filter({ hasText: /^Phone/ }).first().waitFor({ timeout: 900000 })
   await win.waitForTimeout(6000)
   await snap('home')
   await win.keyboard.press('Escape')
@@ -173,6 +173,23 @@ try {
       await snap(`coach-${h}`)
       const why = win.locator('.coach-rules button.btn-sm').last()
       if (await why.count()) { await why.click(); await win.waitForTimeout(1200); await snap(`coach-why-${h}`) }
+      // You ring him about the system, then one of your men.
+      const topic = async (text, slug) => {
+        const b = win.locator('.phone-foot button').filter({ hasText: text })
+        if (!await b.count()) { console.log(`  no "${text}" today`); return }
+        await b.first().click()
+        await win.waitForTimeout(6000)
+        await snap(`${slug}-${h}`)
+      }
+      if (h === 768) await topic('Talk about the system', 'coach-system')
+      await nav('Home'); await win.waitForTimeout(800); await nav('Phone'); await win.waitForTimeout(1200)
+      await win.locator('.phone-list-head .btn-primary').click()
+      await win.waitForTimeout(1200)
+      await win.locator('.phone-group-rows').nth(1).locator('.phone-book-open:not([disabled])').nth(h === 768 ? 0 : 3).click()
+      await win.waitForTimeout(1200)
+      await snap(`man-${h}`)
+      await topic('Ask him about the room', 'man-room')
+      await nav('Home'); await win.waitForTimeout(800)
       await nav('Tactics')
       await win.waitForTimeout(2500)
       await win.locator('button:has-text("Ask the coach to set lines")').click()
@@ -209,7 +226,8 @@ try {
   await rows.nth(0).click()
   await snap('thread-small')
   }
-} catch (e) { console.error('FAILED', e?.message?.split('\n').slice(0, 3).join(' ')); code = 1 } finally {
+} catch (e) { console.error('FAILED', e?.message?.split('\n').slice(0, 3).join(' ')); code = 1
+  await (await app.firstWindow()).screenshot({ path: join(OUT, 'failed.png'), timeout: 60000 }).catch(() => {}) } finally {
   await app.close().catch(() => {})
   console.log(`  console errors: ${errors.length}`, errors.slice(0, 5))
   const same = before === fingerprint()
