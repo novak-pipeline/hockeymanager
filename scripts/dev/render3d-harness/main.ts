@@ -29,6 +29,7 @@ import { TRIP_FALL } from '@engine/agent/constraints'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
+import { DEKE_PUCK } from '@render3d/dekeMove'
 import { crestImageReady, preloadCrestImages } from '@render2d/clubArt/crestImages'
 import { setMadeUniforms, wearMade } from '@render2d/clubArt/customUniforms'
 import { readUniformSet } from '@domain/uniform'
@@ -141,6 +142,7 @@ if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
 if (q.get('benchride') === '0') BENCH_RIDE.on = false // ?benchride=0: without the shot along the bench with the scorer
 // ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
+if (q.get('dekepuck') === '0') DEKE_PUCK.on = false // (a deke at its own time, puck or no puck, and off the blade at a blue line)
 if (q.get('skater') === 'today') NEW_SKATER.on = false
 if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)
 Object.assign(window, { __detail: DETAIL })
