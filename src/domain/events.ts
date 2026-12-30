@@ -571,6 +571,7 @@ export type ShootoutFinish = 'shotInStride' | 'slowWaitAndPick' | 'fiveHole' | '
 export type ShootoutEnd = GameEventBase & ShootoutTry & {
   type: 'shootoutEnd'
   finish?: ShootoutFinish
+  puckControl?: number
   made: boolean
   result: 'goal' | 'saved' | 'missed' | 'post' | 'poked'
   shotType?: ShotType // absent on a poke

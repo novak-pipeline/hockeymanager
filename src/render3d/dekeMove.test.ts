@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { approachCarry, approachPush, tryHandle, DEKE_PUCK, dekeBody, dekeFollow, dekeOffset, dekeTarget, dekeWait, lineFree } from './dekeMove'
+import { approachHandle, approachCarry, approachPush, tryHandle, DEKE_PUCK, dekeBody, dekeFollow, dekeOffset, dekeTarget, dekeWait, lineFree } from './dekeMove'
+
+it('gives each shooter a repeatable tempo and skilled hands more width and speed', () => {
+  const sample = (shooter: string, puckControl: number) =>
+    Array.from({ length: 241 }, (_, i) => approachHandle({ shooter, puckControl }, 2 + i / 60, 12).sweep)
+  const fast = sample('a', 90), slow = sample('a', 45)
+  const changes = (a: number[]) => a.filter((x, i) => i && x * a[i - 1]! < 0).length
+  expect(fast).toEqual(sample('a', 90))
+  expect(fast).not.toEqual(sample('b', 90))
+  expect(changes(fast)).toBeGreaterThan(changes(slow))
+  expect(changes(fast)).toBeLessThanOrEqual(13)
+  expect(Math.max(...fast)).toBeGreaterThan(Math.max(...slow))
+})
+
+it('lifts across the puck and settles on the forehand before the finish', () => {
+  for (const deke of [undefined, 'forehandBackhand']) {
+    const start = deke ? 1 : .78
+    const at = (t: number) => approachHandle({ shooter: 'a', ...(deke ? { deke } : {}) }, start + t, 7)
+    expect(at(0)).toMatchObject({ weight: 0, face: 0, lift: 0 })
+    expect(at(.001).sweep).toBeGreaterThan(0)
+    expect(at(.001).weight).toBeLessThan(.001)
+    for (let i = 20; i < 350; i++) {
+      const h = at(i / 60)
+      if (Math.abs(h.face) < .3) expect(h.lift).toBeGreaterThan(.13)
+      if (i > 320) expect(Math.abs(h.sweep)).toBeLessThan(.85)
+    }
+  }
+})
 
 it('carries across twice before release and keeps the pull on the backhand', () => {
   const beats = [2.36, 1.78, 1.18, .59, 0].map(t => Math.sign(tryHandle(undefined, t).puck.x))

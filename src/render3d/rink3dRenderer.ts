@@ -220,7 +220,7 @@ import { OfficialSkating } from './officialSkating'
 import { CREW_WAY, lookAhead, type Ahead } from './crewWay'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
-import { approachPush, approachCarry, DEKE_PUCK, tryHandle, dekeBody, dekeFollow, dekeTarget, dekeWait, lineFree } from './dekeMove'
+import { approachHandle, approachPush, approachCarry, DEKE_PUCK, tryHandle, dekeBody, dekeFollow, dekeTarget, dekeWait, lineFree } from './dekeMove'
 import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
 import { seatLowerGlove, atOwnLean, downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
@@ -7879,7 +7879,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const left = take.end.releasePlayT - absT
         if (left >= 0) {
           const carry = !!take.end.finish && snap.carrier === shooter.playerId && !shooter.layer?.playing.some(n => ACTION_CLIP.test(n))
-          seatLowerGlove(rig, carry)
+          const handle = carry ? approachHandle(take.end, left, take.end.releasePlayT - take.start) : undefined
+          seatLowerGlove(rig, carry, handle)
           if (carry) rig.settleTwist()
         }
         // The puck solve keeps both gloves seated. Free only the lower arm for balance.
@@ -8294,8 +8295,23 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const { end, impact } = take
       const shooter = this.allPoses().find(p => p.rig.visible && p.playerId === end.shooter)
       if (dt === 0) this.releaseBlade = null
-      if (shooter && absT <= end.releasePlayT) this.releaseBlade = this.bladePoint(shooter)
+      if (shooter && absT <= end.releasePlayT) {
+        // A lifted blade still locates the puck on the ice before the
+        // swing. Dropping the contact here snaps it to the release spot.
+        this.releaseBlade = end.finish && absT < end.releasePlayT
+          ? this.bladePoint(shooter, 7, Infinity)
+          : this.bladePoint(shooter)
+      }
       const contact = this.releaseBlade
+      if (contact && shooter && end.finish && absT < end.releasePlayT) {
+        const left = end.releasePlayT - absT
+        const { face } = approachHandle(end, left, end.releasePlayT - take.start)
+        const heel = shooter.rig.bones.stick.matrixWorld.elements
+        const dx = contact.x - heel[12]!, dz = contact.z - heel[14]!
+        const offset = .145 * face * shooter.rig.bladeSide / Math.max(.1, Math.hypot(dx, dz))
+        contact.x += offset * dz
+        contact.z -= offset * dx
+      }
       const u = absT >= impact ? 1 : Math.max(0, (absT - end.releasePlayT) / Math.max(.001, impact - end.releasePlayT))
       const x = contact?.x ?? normXtoWorld(end.from.x), z = contact?.z ?? normYtoWorld(end.from.y)
       this.puck = { x: x + (normXtoWorld(end.target.x) - x) * u, z: z + (normYtoWorld(end.target.y) - z) * u, key: '', cx: 0, cz: 0 }
@@ -9547,7 +9563,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const lb = pose.official ? this.lineBend.get(pose) ?? 0 : 0
     const move = this.dekeMove && this.fake?.by === pose.playerId ? this.dekeProgress(pose) : null
     const hands = rush && pose.playerId === rush.end.shooter ? tryHandle(rush.end.deke, rush.end.releasePlayT - this.clockPos) : null
-    const feint = hands?.w ? hands.body : move && move.u < 1 ? dekeBody(move.kind, move.u) : null
+    let feint = hands?.w ? hands.body : move && move.u < 1 ? dekeBody(move.kind, move.u) : null
+    if (rush?.end.finish && hands?.w) {
+      const left = rush.end.releasePlayT - this.clockPos
+      const { sweep, weight: w } = approachHandle(rush.end, left, rush.end.releasePlayT - rush.start)
+      if (w) feint = { ...hands.body, w: hands.w,
+        turn: hands.body.turn * (1 - w) + .09 * sweep * w,
+        shift: hands.body.shift * (1 - w) + .14 * sweep * w }
+    }
     const stk = this.strokeMove && pose.playerId !== null && !pose.official && pose.mode === 'play' && !nt && !(pose.layer && pose.layer.bodyBusy() > 0.02) ? strokeAt(this.strokes.get(pose.playerId as string), this.clockPos) : null
     const sbd = stk ? strokeBody(stk.kind, stk.u) : null
     const go = !sbd && this.strokeMove && !nt && !pose.official && pose.mode === 'play' ? pose.layer?.clipIn('skate_start') : null
@@ -9840,6 +9863,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (own <= 0) { this.core.drop(rig); this.coreNow.set(pose, 0); return 0 }
     const h = this.habitOf(pose)
     if (hold) hold.ownTorso = own > 0.5
+    // Leave room under the shoulders for the hands to cross.
+    if (hold?.deke?.handle) ask.lean -= .33 * hold.deke.handle.weight
     rig.coreSeat = own
     rig.preStick = (r) => {
       const take = this.attempt
@@ -9950,7 +9975,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // Load the legs a quarter second before the hands on a straight shot.
         const carry = approachCarry(run.end.releasePlayT - this.clockPos - (run.end.deke ? 0 : .25), !!run.end.deke)
         s.posture[0] += (.57 - s.posture[0]) * carry
-        s.gear += 1.45 * carry
+        s.gear += 1.45 * carry + .25 * (hold.deke?.handle?.weight ?? 0)
       }
       s.oneHand = [0, 0]
       s.raise = [0, 0]
@@ -11322,13 +11347,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
         const touch = run && id === run.end.shooter ? tryHandle(run.end.deke, run.end.releasePlayT - this.clockPos) : null
         if (approaching) {
-          // Work the blade close on the forehand, then yield to the recorded pull.
+          // Yield to the recorded pull after the last catch.
           const left = run.end.releasePlayT - this.clockPos
           const carry = approachCarry(left, !!run.end.deke)
           const across = pose.rig.rightHanded ? -x : x
-          const beat = Math.sin((this.clockPos - run.start) * 5.4)
-          puck = { x: across + (1.65 + .85 * beat - across) * carry, z: z + (2.9 - z) * carry }
-          deke = { weight: 1, tuck: 0, approach: carry }
+          const rhythm = approachHandle(run.end, left, run.end.releasePlayT - run.start)
+          puck = { x: across + (1.65 + rhythm.sweep - across) * carry, z: z + (2.9 - z) * carry }
+          deke = { weight: 1, tuck: 0, approach: carry, handle: rhythm }
         } else if (touch?.w) {
           const { w } = touch
           puck = { x: puck.x + (touch.puck.x - puck.x) * w, z: puck.z + (touch.puck.z - puck.z) * w }

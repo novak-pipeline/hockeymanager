@@ -44,6 +44,23 @@ describe('a glove brought to its place on the shaft', () => {
   })
 })
 
+it('clears the puck on a turnover without letting go of the shaft', () => {
+  for (const side of [-1, 1]) {
+    const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
+    rig.mirrorW = side < 0 ? 1 : 0
+    rig.rightHanded = side < 0
+    const b = rig.bones
+    b.stick.position.set(.25 * side, .02, 2.2)
+    b.stick.quaternion.setFromUnitVectors(v(0, 1, 0), v(-side, 4.5, -1).normalize())
+    rig.root.updateMatrixWorld(true)
+    seatLowerGlove(rig, true, { weight: 1, lift: .21 })
+    const sample = measureGrip(rig)!
+    expect(sample.bladeY).toBeGreaterThan(.085)
+    expect(sample.bottomOff).toBeLessThan(.2)
+    for (const hand of [b.hand_L, b.hand_R]) expect(hand.matrixWorld.elements[1]! * side).toBeLessThan(0)
+  }
+})
+
 it('keeps the shootout carry on the shaft with the top palm down and bottom palm up on both sides', () => {
   for (const side of [-1, 1]) {
     const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
