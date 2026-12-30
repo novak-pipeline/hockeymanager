@@ -454,7 +454,7 @@ function GoalieHistoryRow({ g }: { g: GoalieSeasonLine }): JSX.Element {
       <td className="num">.{Math.round(g.savePct * 1000)}</td>
       <td className="num">{g.goalsAgainstAverage.toFixed(2)}</td>
       <td className="num">{g.shutouts}</td>
-      <td className="num"></td>
+      <td className="num">{g.goals ?? ''}</td>
       <td className="num"></td>
       <td className="num">{g.avgRating !== undefined ? g.avgRating.toFixed(2) : ''}</td>
     </>
@@ -1554,6 +1554,7 @@ function ThisSeasonStrip({ season, isGoalie }: { season: PlayerProfileView['seas
         { label: 'SV%', value: `.${Math.round(season.goalie.savePct * 1000)}` },
         { label: 'GAA', value: season.goalie.goalsAgainstAverage.toFixed(2) },
         { label: 'SO', value: season.goalie.shutouts },
+        ...(season.goalie.goals ? [{ label: 'G', value: season.goalie.goals }] : []),
       ]
     : season.skater
       ? [
@@ -2119,7 +2120,7 @@ function careerStatCols(isGoalie: boolean) {
           { key: 'svpct', label: 'SV%', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.savePct ?? null },
           { key: 'gaa', label: 'GAA', align: 'right', initialDir: 'asc', value: (s: CareerSeasonRow) => s.goalie?.goalsAgainstAverage ?? null },
           { key: 'so', label: 'SO', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.shutouts ?? null },
-          { key: 'blank1', label: '', align: 'right' },
+          { key: 'gg', label: 'G', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.goals ?? null },
           { key: 'blank2', label: '', align: 'right' },
           { key: 'avr', label: 'AVR', align: 'right', value: (s: CareerSeasonRow) => s.goalie?.avgRating ?? null },
         ] as const)

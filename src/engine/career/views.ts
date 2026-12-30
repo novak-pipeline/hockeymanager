@@ -614,6 +614,8 @@ export interface GoalieSeasonLine {
   shutouts: number
   saves: number
   shotsAgainst: number
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
   /** Season average match rating (Avr). Absent for imported pre-career seasons. */
   avgRating?: number
 }
@@ -1661,9 +1663,13 @@ export interface LineSynergyView {
   notes: string[]
   /** docs/ROLES.md: the one reason that explains the line (its worst hole, or
    *  its best asset). `key` → i18n `chem.<key>`. Optional/additive. */
-  why?: { key: string; vars?: Record<string, string>; text: string }
+  why?: { key: string; vars?: Record<string, string>; text: string; bad?: true }
   /** The single role change that helps it most, when one gains 5+ points. Optional/additive. */
   fix?: { playerId: string; name: string; role: string; stars: number; toScore: number }
+  /** What the unit's chemistry (the mix and the time together) is worth over a season, in goals. Optional/additive. */
+  goals?: number
+  /** Games the men have had together (0-50 count), whether that is all it gives, and who gets on or feuds. Optional/additive. */
+  together?: { games: number; settled: boolean; tie?: { kind: 'friendship' | 'mentorship' | 'feud'; a: string; b: string } }
 }
 
 /** Coach-style suggestion payload on the Tactics screen. */
@@ -1710,7 +1716,11 @@ export interface TacticsView {
    * absent on views built before the receipt existed.
    */
   receipts?: import('@engine/league/leverReceipts').LeverReceipts
+  /** Up to three exact swaps the assistant would make; empty when he has nothing. Additive. */
+  assistantCalls?: AssistantCall[]
 }
+
+export type AssistantCall = import('@engine/league/assistantCalls').AssistantCall
 
 /** Sent UI → worker to apply the coach's tactical suggestion to the user team. */
 export interface ApplyCoachSuggestionRequest {
@@ -2434,6 +2444,8 @@ export interface TradeTextThreadView {
   teamName: string
   teamAbbr: string
   gmName: string
+  /** His portrait. Additive. */
+  gmFaceId?: string
   gmStyle: string
   messages: Array<{ from: 'me' | 'them'; text: string; dateISO: string; playerId?: string }>
   /** A place to go from here (the assistant GM's thread: the offers on the desk). */
@@ -2491,6 +2503,8 @@ export interface TradePartnerView {
   philosophy: string
   /** The club's named GM (Living World LW2). Optional/additive. */
   gmName?: string
+  /** His portrait. Additive. */
+  gmFaceId?: string
   /** His public reputation ("aggressive dealer, analytics believer"). */
   gmStyle?: string
   /** Seasonal stance: 'contend' | 'retool' | 'rebuild'. */
@@ -4674,6 +4688,8 @@ export interface CareerSnapshot {
   offerSheets?: Array<{ playerId: string; fromTeamId: string; salary: number; years: number; decideDay?: number }>
   /** Built-in portraits worn by staff: faceId -> last season (career/faceDesk.ts). Additive; absent on old saves. */
   staffFaces?: Record<string, number>
+  /** Portraits of players' agents, by name. Additive. */
+  agentFaces?: Record<string, { faceId?: string; born?: number }>
   /** Player ids: whose built-in face the GM has seen, and who was given another one (career/faceDesk.ts). Additive; absent on old saves. */
   faceMemory?: { seen: string[]; moved: string[] }
   /** Built-in portraits of the made-up greats from before the career: name in lower case -> faceId (career/faceDesk.ts). Additive; absent on old saves. */
@@ -7849,6 +7865,9 @@ export interface TeamPlayerAnalyticsRow extends PlayerAnalyticsRow {
   ppAssists: number
   /** Power-play points (ppGoals + ppAssists). */
   ppPoints: number
+  /** Shorthanded points, and seconds a game on the kill. Additive. */
+  shPoints?: number
+  pkToiPerGame?: number
   /** Blocked shots. */
   blockedShots: number
   /** Takeaways. */

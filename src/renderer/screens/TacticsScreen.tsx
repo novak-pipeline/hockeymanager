@@ -7,7 +7,7 @@ import type { SquadView, StaffMeetingSummaryView } from '../../worker/protocol'
 import type {
   LinesView,
   LineSlotView,
-  LineSynergyView,
+  AssistantCall, LineSynergyView,
   PlayerBadge,
   SquadRowView,
 } from '../../engine/career/views'
@@ -146,15 +146,40 @@ function applyDrop(l: LinesView, src: SlotAddr, dst: SlotAddr, draggedPlayer: Pl
 
 /* ── Synergy → colour/word (green / yellow / red) ── */
 
-function synergyColor(score: number): string {
-  if (score >= 70) return 'var(--success)'
-  if (score >= 50) return 'var(--amber, #f59e0b)'
-  return 'var(--danger)'
+const lastName = (name: string): string => name.split(' ').slice(1).join(' ') || name
+
+/** Goals a season either way before a line counts as strong or poor: under this nobody would notice it in the standings. */
+const CHEM_COUNTS = 3
+
+function synergyColor(s: LineSynergyView): string {
+  const g = s.goals ?? 0
+  return g >= CHEM_COUNTS ? 'var(--success)' : g <= -CHEM_COUNTS ? 'var(--danger)' : 'var(--muted)'
 }
-function synergyWord(score: number): string {
-  if (score >= 70) return t('chem.strong')
-  if (score >= 50) return t('chem.workable')
-  return t('chem.poor')
+function synergyWord(s: LineSynergyView): string {
+  const g = s.goals ?? 0
+  return g >= CHEM_COUNTS ? t('chem.strong') : g <= -CHEM_COUNTS ? t('chem.poor') : t('chem.workable')
+}
+/** What it is worth, when it is worth saying. */
+function synergyWorth(s: LineSynergyView): string | null {
+  const g = Math.round(s.goals ?? 0)
+  return Math.abs(g) < 2 ? null : t(g > 0 ? 'chem.worth' : 'chem.costs', { n: Math.abs(g) })
+}
+/** The time they have had together; two who feud, or are friends, come first. */
+function synergyTogether(s: LineSynergyView): string | null {
+  const x = s.together
+  if (!x) return null
+  if (x.tie) return t(`chem.${x.tie.kind}`, { a: lastName(x.tie.a), b: lastName(x.tie.b) })
+  return x.settled ? t('chem.settled') : x.games < 2 ? t('chem.newTogether') : t('chem.games', { n: x.games })
+}
+/** The read under the word: what it is worth, then the reason that agrees with it, then the other. */
+function synergyLines(s: LineSynergyView): string[] {
+  const against = (s.goals ?? 0) > 0 && !!s.why?.bad
+  const two = [synergyWhy(s), synergyTogether(s)]
+  return [synergyWorth(s), ...(against ? two.reverse() : two)].filter((x): x is string => !!x)
+}
+/** The whole read, for the tooltip. */
+function synergyTitle(s: LineSynergyView): string {
+  return [synergyWord(s), ...synergyLines(s)].join('\n')
 }
 
 /** docs/ROLES.md: the one plain line that says why a line reads the way it does. */
@@ -375,9 +400,9 @@ function RinkBackdrop(): JSX.Element {
 /* ── Synergy connector between two adjacent linemates ── */
 
 function Connector({ synergy }: { synergy: LineSynergyView | null }): JSX.Element {
-  const color = synergy ? synergyColor(synergy.score) : 'rgba(139,149,166,0.35)'
+  const color = synergy ? synergyColor(synergy) : 'rgba(139,149,166,0.35)'
   const title = synergy
-    ? `${synergyWord(synergy.score)} — ${synergy.score}/100\n${synergyWhy(synergy) ?? ''}\n\n${synergy.notes.join('\n')}`
+    ? synergyTitle(synergy)
     : undefined
   return (
     <div
@@ -582,13 +607,13 @@ function TokenRow({
       {synergy && !packed && (
         <span
           className="small"
-          style={{ alignSelf: 'center', width: 'clamp(56px, 14vw - 136px, 116px)', flexShrink: 0, color: synergyColor(synergy.score), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
-          title={synergy.notes.join('\n')}
+          style={{ alignSelf: 'center', width: 'clamp(56px, 14vw - 136px, 116px)', flexShrink: 0, color: synergyColor(synergy), fontWeight: 600, fontSize: 11, lineHeight: 1.25 }}
+          title={synergyTitle(synergy)}
         >
-          {synergyWord(synergy.score)}
-          {synergyWhy(synergy) && (
-            <span className="muted" style={{ display: 'block', fontWeight: 400, fontSize: 10, lineHeight: 1.25, marginTop: 2 }}>{synergyWhy(synergy)}</span>
-          )}
+          {synergyWord(synergy)}
+          {synergyLines(synergy).map((x) => (
+            <span key={x} className="muted" style={{ display: 'block', fontWeight: 400, fontSize: 10, lineHeight: 1.25, marginTop: 2 }}>{x}</span>
+          ))}
         </span>
       )}
     </div>
@@ -841,172 +866,30 @@ function SystemInfoBar({ summary }: { summary: StaffMeetingSummaryView }): JSX.E
 /* ── #154: the assistant coach's read on the board ── */
 
 /**
- * The bench boss's opinion of your line-up.
- *
- * Underneath this is the lever audit (#154, docs/LEVER-AUDIT.md), which prices
- * every deployment decision in standings points measured over 40,000 simulated
- * games. That measurement is real and it still drives what is said here — but
- * playtest 2026-08-26 §F2 caught the engine's own units leaking onto the screen
- * as *"What this board is worth ≈ 4.3 pts on the table"*, next to a footnote
- * about the simulation that produced it. A GM standing at a whiteboard is not
- * handed a regression coefficient; he is told, by the man who runs the bench,
- * that his second power-play unit is a waste of two minutes.
- *
- * So the numbers stay in the model and the words come out of the coach. The
- * information a GM can act on — WHICH lever is being wasted, and roughly how
- * much it matters — is fully preserved; the false precision is not.
+ * What the assistant would change: the exact swap, one click makes it (engine/league/assistantCalls.ts). Nothing to say, no bar.
+ * No figures here: what a swap is worth decides whether he brings it up, not what he says (playtest 2026-08-26 F2).
  */
-
-/** How loudly the coach complains about one lever. Bands, never decimals. */
-function leverGripe(pointsLost: number): 'fine' | 'minor' | 'real' | 'bad' {
-  if (pointsLost < 0.5) return 'fine'
-  if (pointsLost < 1.5) return 'minor'
-  if (pointsLost < 3) return 'real'
-  return 'bad'
-}
-
-const GRIPE_STYLE: Record<'fine' | 'minor' | 'real' | 'bad', { mark: string; color: string }> = {
-  fine:  { mark: 'Happy',        color: 'var(--success)' },
-  minor: { mark: 'Would tweak',  color: 'var(--text)' },
-  real:  { mark: 'Wants a change', color: 'var(--amber, #f59e0b)' },
-  bad:   { mark: 'Unhappy',      color: 'var(--danger)' },
-}
-
-function LeverReceiptBar({ receipts }: { receipts: NonNullable<TacticsView['receipts']> }): JSX.Element {
-  const [open, setOpen] = useState(false)
-  const { deployment: d, powerPlay: pp, penaltyKill: pk, goalie: g, condition: c } = receipts
-  const total = receipts.totalPointsLost
-
-  const verdict =
-    total < 2 ? { text: 'He would not change a thing', color: 'var(--success)' }
-    : total < 5 ? { text: 'He would move one or two men', color: 'var(--text)' }
-    : total < 10 ? { text: 'He thinks you are leaving results out there', color: 'var(--amber, #f59e0b)' }
-    : { text: 'He thinks this board is costing you games', color: 'var(--danger)' }
-
-  /**
-   * Each lever in the coach's own words. The sentence is chosen from the SAME
-   * band as the verdict beside it — key them off different thresholds and you
-   * get rows like "The mood is good · Unhappy", which is how a UI stops being
-   * believed.
-   */
-  const say = (
-    lost: number,
-    words: Record<'fine' | 'minor' | 'real' | 'bad', string>,
-  ): string => words[leverGripe(lost)]
-
-  const rows: Array<{ label: string; said: string; lost: number }> = [
-    {
-      label: 'Line order',
-      said: say(d.pointsLost, {
-        fine: 'The minutes are going to the right men.',
-        minor: 'One or two of the top-six minutes could be better spent.',
-        real: 'He would move a couple of men up and down the sheet.',
-        bad: 'Your best players are not getting the ice time their level says they should.',
-      }),
-      lost: d.pointsLost,
-    },
-    {
-      label: 'Power play 1',
-      said: say(pp.pointsLost, {
-        fine: 'The first unit is the five he would pick.',
-        minor: 'He would swap one man on the first unit.',
-        real: 'He would put a different man on the first unit.',
-        bad: 'He thinks the wrong five are getting the power-play minutes.',
-      }),
-      lost: pp.pointsLost,
-    },
-    {
-      label: 'Penalty kill 1',
-      said: say(pk.pointsLost, {
-        fine: 'The kill is in the right hands.',
-        minor: 'He would change one man on the first kill pair.',
-        real: 'His best penalty killer is not on the first pair.',
-        bad: 'He does not trust the men you are killing penalties with.',
-      }),
-      lost: pk.pointsLost,
-    },
-    {
-      label: 'Starting goalie',
-      said: say(g.pointsLost, {
-        fine: 'He is happy with the man in net.',
-        minor: 'He would give the other goalie a few more starts.',
-        real: 'He would start the other goalie.',
-        bad: 'He thinks you are starting the wrong goalie.',
-      }),
-      lost: g.pointsLost,
-    },
-    {
-      label: 'Fresh legs',
-      said: say(c.fatiguePointsLost, {
-        fine: 'The room has its legs.',
-        minor: 'A couple of them are heavy-legged.',
-        real: 'Too many of them are running on empty.',
-        bad: 'This group is worn down and it shows in the third period.',
-      }),
-      lost: c.fatiguePointsLost,
-    },
-    {
-      label: 'Room morale',
-      said: say(c.moralePointsLost, {
-        fine: 'The mood is good.',
-        minor: 'The mood could be better.',
-        real: 'The room is flat and he can feel it at practice.',
-        bad: 'The room is unhappy, and it is costing you on the ice.',
-      }),
-      lost: c.moralePointsLost,
-    },
-  ]
-
-  const gripes = rows.filter((r) => leverGripe(r.lost) !== 'fine').length
-
+function AssistantCalls({ calls, busy, onDo }: { calls: AssistantCall[]; busy: boolean; onDo: (c: AssistantCall) => void }): JSX.Element {
+  const place = (c: AssistantCall): string =>
+    c.section === 'pp' ? t('assist.pp') : c.section === 'pk' ? t('assist.pk') : c.section === 'goalies' ? t('assist.goalie')
+      : t(c.section === 'forwards' ? 'assist.line' : 'assist.pair', { n: c.line + 1 })
+  const says = (c: AssistantCall): string => {
+    const v = { in: c.inName, out: c.outName, place: place(c), from: c.fromLine !== undefined ? c.fromLine + 1 : '' }
+    if (c.section === 'goalies') return t('assist.start', v)
+    if (c.scratch) return t('assist.dress', v)
+    if (c.section === 'pp' || c.section === 'pk') return t('assist.unit', v)
+    return t(c.section === 'forwards' ? 'assist.swapLine' : 'assist.swapPair', v)
+  }
   return (
-    <div style={{ position: 'relative' }} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <div
-        className="row"
-        style={{
-          gap: 12, alignItems: 'center', flexWrap: 'wrap', cursor: 'help',
-          padding: '8px 12px', background: 'var(--bg2)', border: '1px solid var(--line)',
-          borderRadius: 'var(--radius-sm)',
-        }}
-      >
-        <span className="muted small" style={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
-          Your assistant's read
-        </span>
-        <span style={{ fontWeight: 700, color: verdict.color }}>{verdict.text}</span>
-        <span style={{ color: 'var(--accent)', fontSize: 11 }}>ⓘ</span>
-        <span className="small" style={{ marginLeft: 'auto', color: 'var(--muted)' }}>
-          {gripes === 0 ? 'nothing on his list' : `${gripes} thing${gripes === 1 ? '' : 's'} on his list`}
-        </span>
-      </div>
-
-      {open && (
-        <div
-          style={{
-            position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 50,
-            width: 'min(520px, 92vw)', background: 'var(--bg1)', border: '1px solid var(--accent)',
-            borderRadius: 'var(--radius)', boxShadow: '0 12px 32px rgba(0,0,0,0.5)', padding: 'var(--sp-4)',
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--accent)', marginBottom: 6 }}>
-            What your assistant would change
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: '4px 10px', fontSize: 12 }}>
-            {rows.map((r) => {
-              const style = GRIPE_STYLE[leverGripe(r.lost)]
-              return (
-                <Fragment key={r.label}>
-                  <span style={{ fontWeight: 600 }}>{r.label}</span>
-                  <span className="muted">{r.said}</span>
-                  <span style={{ fontWeight: 700, color: style.color, whiteSpace: 'nowrap' }}>{style.mark}</span>
-                </Fragment>
-              )
-            })}
-          </div>
-          <div className="muted" style={{ fontSize: 10, marginTop: 'var(--sp-3)', lineHeight: 1.5 }}>
-            He watches every practice and every shift. Move a player and ask him again.
-          </div>
+    <div style={{ padding: '8px 12px', background: 'var(--bg2)', border: '1px solid var(--line)', borderRadius: 'var(--radius-sm)', display: 'grid', gap: 6 }}>
+      <span className="muted small" style={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>{t('assist.title')}</span>
+      {calls.map((c) => (
+        <div key={`${c.section}${c.inId}${c.outId}`} className="row" style={{ gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
+          <span style={{ fontWeight: 600 }}>{says(c)}</span>
+          <span className="muted small">{t(`assist.why.${c.why}`, { in: c.inName, out: c.outName })}</span>
+          <button type="button" className="btn small" style={{ marginLeft: 'auto' }} disabled={busy} onClick={() => onDo(c)}>{t('assist.do')}</button>
         </div>
-      )}
+      ))}
     </div>
   )
 }
@@ -1254,6 +1137,23 @@ export function TacticsScreen(): JSX.Element {
     })
   }
 
+  /** The assistant's swap, as he said it. */
+  function handleAssistantCall(c: AssistantCall): void {
+    setLines((l) => {
+      const rows = getSectionSlots(l, c.section === 'goalies' ? 'forwards' : c.section)
+      const at = c.section === 'goalies' ? l.goalies[0] : rows[c.line]?.[c.slot]
+      if (at?.player?.playerId !== c.outId) return l
+      const out = at.player
+      const from = c.section === 'goalies' ? l.goalies.find((x) => x.player?.playerId === c.inId) : rows.flat().find((x) => x.player?.playerId === c.inId)
+      const man = from?.player ?? l.scratches.find((p) => p.playerId === c.inId) ?? buildRoster().find((p) => p.playerId === c.inId)
+      if (!man) return l
+      at.player = man
+      if (from) from.player = out
+      else if (c.scratch) { removeFromScratches(l, c.inId); addToScratches(l, out) }
+      return l
+    })
+  }
+
   async function handleCoachSetLines(): Promise<void> {
     setCoachBuilding(true)
     try {
@@ -1303,7 +1203,7 @@ export function TacticsScreen(): JSX.Element {
       {loading && !data && <Notice kind="info">Loading…</Notice>}
 
       {coachSummary && <SystemInfoBar summary={coachSummary} />}
-      {data?.receipts && <LeverReceiptBar receipts={data.receipts} />}
+      {!draftLines && !!data?.assistantCalls?.length && <AssistantCalls calls={data.assistantCalls} busy={saving} onDo={handleAssistantCall} />}
 
       {data && lines && (
         <>
@@ -1324,7 +1224,7 @@ export function TacticsScreen(): JSX.Element {
                 <div className="row" style={{ gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span className="panel-title" style={{ fontSize: 13, fontWeight: 700 }}>Line Board</span>
                   <span className="row small" style={{ gap: 10, alignItems: 'center', opacity: 0.85 }}>
-                    {([['var(--success)', 'Strong'], ['var(--amber, #f59e0b)', 'OK'], ['var(--danger)', 'Poor']] as const).map(([c, label]) => (
+                    {([['var(--success)', 'Strong'], ['var(--muted)', 'OK'], ['var(--danger)', 'Poor']] as const).map(([c, label]) => (
                       <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11 }}>
                         <span style={{ width: 14, height: 4, borderRadius: 2, background: c, display: 'inline-block' }} />
                         <span className="muted">{label}</span>

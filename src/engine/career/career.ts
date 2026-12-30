@@ -20,7 +20,7 @@ import { retentionAskLine } from './retentionLines'
 import { rentalCounterLine } from './rentalLines'
 import { resolveSkinTone } from '../../domain/skinTone'
 import { headKey, isPoolFace, type PoolFace } from '../../domain/facePool'
-import { GREAT_AGE, isInventedPast, facesInPieces, isMadeUp, JUNIOR_RANK, type FaceRound, type FacePlace, type PastGreat } from './faceDesk'
+import { deskMan, GREAT_AGE, isInventedPast, legendFaceId, facesInPieces, isMadeUp, JUNIOR_RANK, type FaceRound, type FacePlace, type PastGreat } from './faceDesk'
 import type { EraWish } from '../../domain/classicEra'
 import { bodyBuild, type BodyBuild } from '../../domain/bodyBuild'
 import type { ManLook } from '../../domain/manLook'
@@ -1004,7 +1004,9 @@ import {
   type FarmPlayoffResult,
   type FarmSeed,
 } from '@engine/league/farmPlayoffs'
-import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, UNIT_MULT_RANGE, classifyArchetype, ARCHETYPE_META } from '@engine/league/archetypes'
+import { goalieGoalNews } from '@engine/story/goalieGoalNews'
+import { unitEffect, type UnitEffect } from '@engine/league/unitChemistry'
+import { finishBarOf, lineSynergy, pairSynergy, playerStyleFit, styleMatch, classifyArchetype, type LineSynergyResult, ARCHETYPE_META } from '@engine/league/archetypes'
 import { BUILT_BONUS, applySystemFit, lineupBuilt, systemFitMultiplier, systemFitRead } from '@engine/league/systemFit'
 import { BENCH_PLANS, benchPlan, counterWhy, matchupEdges, scoutMatchup, systemTonight } from '@engine/league/counters'
 import { assistantRead, buildGameWhy, coachWhyLine, reportWhyLine, type GameWhy } from '@engine/story/gameWhy'
@@ -5623,24 +5625,19 @@ export class Career {
     // user-only (to keep AI-vs-AI seeds stable), which meant building lines
     // well was an edge the AI could never have — or answer. The world plays
     // by one set of rules now; pinned seed expectations were re-measured.
-    const synergyCache = new Map<string, number>()
+    const synergyCache = new Map<string, LineSynergyResult>()
     const chem = { finishBar: this.leagueFinishBar() }
-    const synergyFor = (ids: string[], kind: UnitKind): number => {
+    const synergyFor = (ids: string[], kind: UnitKind): LineSynergyResult => {
       const key = [...ids].sort().join('|')
       const hit = synergyCache.get(key)
       if (hit !== undefined) return hit
       const players = ids.map((id) => this.data.players.get(id as PlayerId)).filter((p): p is Player => p !== undefined)
-      let mult: number
-      if (kind === 'forward') {
-        mult = lineSynergy(players, chem).multiplier
-      } else {
-        mult = pairSynergy(players).multiplier
-      }
-      synergyCache.set(key, mult)
-      return mult
+      const syn = kind === 'forward' ? lineSynergy(players, chem) : pairSynergy(players)
+      synergyCache.set(key, syn)
+      return syn
     }
 
-    const clamp = (v: number, lo: number, hi: number): number => v < lo ? lo : v > hi ? hi : v
+    const effects = new Map<string[], UnitEffect>()
 
     // docs/COUNTERS.md (system fit): each dressed skater plays to his coach's
     // system — a specialist in what it rewards gets more out of his skills.
@@ -5668,13 +5665,13 @@ export class Career {
         cache.set(id, out)
         return out
       }
-      const chemMult = chemistryModifier(lr, slot.unit)
-      const synMult = synergyFor(slot.unit, slot.kind)
-      // Compose multiplicatively, clamp to the unit band to stay within calibration.
-      const combined = clamp(chemMult * synMult, UNIT_MULT_RANGE.lo, UNIT_MULT_RANGE.hi)
+      // The mix of men and their time together, each reason where it is felt (league/unitChemistry.ts); the size on the whole
+      // stays inside the unit band, for calibration.
+      let effect = effects.get(slot.unit)
+      if (!effect) effects.set(slot.unit, effect = unitEffect(synergyFor(slot.unit, slot.kind), chemistryModifier(lr, slot.unit)))
       // The unit multiplier on every composite; then (only for a GM-set role
       // or duty) the role-fit cost and the duty's offence/defence trade.
-      const copy = applySystemFit(applyRoleLayer(p, raw, combined), raw, systemOf.get(id as string), builtOf.get(id as string))
+      const copy = applySystemFit(applyRoleLayer(p, raw, effect.on), raw, systemOf.get(id as string), builtOf.get(id as string))
       cache.set(id, copy)
       return copy
     }
@@ -6344,6 +6341,8 @@ export class Career {
         age: p.age,
         gamesPlayed: careerGp,
         scratched: this.isScratchedFor(pid),
+        gamesToThousand: 1000 - careerGp - sgp,
+        onTopPowerPlay: (this.userTeam.lines.powerPlayUnits[0] ?? []).some((id) => (id as string) === pid),
         isLeader: pid === captainId,
         roomTension,
         losingStreak,
@@ -7772,10 +7771,10 @@ export class Career {
         case 'owner': return { name: staff.owner.name, role: 'owner', sub: 'Owner', ...face(staff.owner) }
         case 'staff': return { name: 'Hockey ops', role: 'group', sub: `${staff.headCoach.name}, ${staff.assistantGM.name}`, faces: [staff.headCoach, staff.assistantGM].map((m) => ({ name: m.name, ...face(m) })) }
         case 'scout': { const m = staff.scouts.find((s) => (s.id as string) === id); return m ? { name: m.name, role: 'scout', sub: 'Scout', ...face(m) } : null }
-        case 'agent': return { name: id, role: 'agent', sub: 'Player agent' }
+        case 'agent': return { name: id, role: 'agent', sub: 'Player agent', ...face(this.agentFaces[id] ?? {}) }
         case 'gm': {
           const t = this.data.teams.get(asTeamId(id))
-          return t ? { name: this.gmPersonaFor(t.id).name, role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation, color: t.colors.primary } : null
+          return t ? { name: this.gmPersonaFor(t.id).name, ...face(this.gmPersonaFor(t.id)), role: 'gm', sub: t.name, teamId: id, teamAbbr: t.abbreviation, color: t.colors.primary } : null
         }
         case 'player': case 'friend': {
           const p = this.data.players.get(asPlayerId(id))
@@ -10046,6 +10045,7 @@ export class Career {
           if (!p || !this.importedCareerOf(p)) return null
           return Math.max(0, this.careerTotalsOf(id as PlayerId).goals - tonight(id))
         },
+        isGoalie: (id) => this.data.players.get(id as PlayerId)?.position === 'G',
         canClaimFirst: (id) => {
           if (playoff) return false
           const p = this.data.players.get(id as PlayerId)
@@ -11036,6 +11036,7 @@ export class Career {
     // The Office: box scores into the ledgers (streaks, firsts, challenges), then the chronicle.
     this.officeDay(day, outcomes, false)
     this.cardsDay(day, outcomes, false)
+    this.goalieGoalNight(day, outcomes)
     // Highlights in the Feed: tonight's moments, the day's clips, the weekly Top 5.
     this.highlightsDay(day, outcomes, false)
   }
@@ -14606,6 +14607,7 @@ export class Career {
     for (const [pid, s] of res.playerStats) {
       if (s.goals <= 0 || !userRoster.has(pid as unknown as string)) continue
       const p = this.resolve(pid)
+      if (p.position === 'G') continue // (its own story: goalieGoalNight)
       const seasonGoals = this.totals.get(pid)?.goals ?? 0
       // Regular-season totals already include tonight; playoff stats never merge in.
       const priorSeason = playoff ? seasonGoals : Math.max(0, seasonGoals - s.goals)
@@ -20085,6 +20087,7 @@ export class Career {
     // The Office: playoff box scores (homegrown, deadline pickups' points), then the chronicle.
     this.officeDay(day, beatOutcomes, true)
     this.cardsDay(day, beatOutcomes, true)
+    this.goalieGoalNight(day, beatOutcomes)
     this.highlightsDay(day, beatOutcomes, true)
     // The beat covers every playoff game of yours: grades, injuries, gameday.
     if (userPlayedTonight) this.runBeatDay(day, beatOutcomes, true)
@@ -24019,7 +24022,7 @@ export class Career {
       clubRecords: this.clubStatus.records, recordClub: this.recordBookClubs(),
       awardName: (id) => this.trophyNames().award(id), cupName: this.trophyNames().championship,
       awards: this.recordsState.awards, hall: this.recordsState.hall?.members ?? [], legends: this.legends.get(this.userTeamId) ?? [],
-      retired: this.recordsState.retiredLegends, pastFace: (name) => this.pastFaces[name.toLowerCase()],
+      retired: this.recordsState.retiredLegends, pastFace: (name) => this.pastFaces[name.toLowerCase()] ?? legendFaceId(name),
     })
     repriceCards(this.cards, world)
     const nameOf = (pid: string): string => this.data.players.get(asPlayerId(pid))?.name ?? this.cards.cards.find((c) => c.pid === pid)?.name ?? 'a retired player'
@@ -24104,6 +24107,36 @@ export class Career {
   private cardAwards(): Array<{ pid: string; award: string }> {
     return this.recordsState.awards.filter((a) => a.year === this.year && !a.scope && a.award !== PLAYOFF_MVP && !/Cup|medal|Olympic|World Championship/.test(a.award))
       .map((a) => ({ pid: a.playerId, award: this.trophyNames().award(a.award) }))
+  }
+
+  /** A goalie scored tonight, anywhere in the league (shared/goalieGoal.ts): everybody hears about it. */
+  private goalieGoalNight(day: number, outcomes: GameOutcome[]): void {
+    for (const o of outcomes) {
+      for (const e of o.stream) {
+        if (e.type !== 'goal' || e.period > 3) continue
+        const p = this.data.players.get(e.scorer)
+        if (!p || p.position !== 'G') continue
+        const home = this.data.teams.get(o.homeTeamId), away = this.data.teams.get(o.awayTeamId)
+        if (!home || !away || home.tier === 'ahl' || home.tier === 'world') continue
+        const his = home.roster.includes(p.id) ? home : away, opp = his === home ? away : home
+        const mine = his.id === this.userTeamId, against = opp.id === this.userTeamId
+        const last = [...this.chronicle.events].reverse().find((x) => x.details?.moment === 'goalieGoal')
+        const lastMan = last && this.data.players.get(last.playerIds[0] as PlayerId)
+        const said = goalieGoalNews({
+          name: p.name, club: his.name, opp: opp.name,
+          us: his === home ? o.homeGoals : o.awayGoals, them: his === home ? o.awayGoals : o.homeGoals,
+          leftS: Math.max(1, 1200 - e.t), side: mine ? 'mine' : against ? 'against' : 'league', key: stableSeed(`${p.id as string}|${this.year}|${day}`),
+          ...(last && last.details?.name ? { last: { name: lastMan?.name ?? String(last.details.name), club: String(last.details.club), date: this.spokenDate(last.year, last.day), same: last.playerIds[0] === (p.id as string) } } : {}),
+        })
+        chronicleEvent(this.chronicle, {
+          year: this.year, day, kind: 'gameMoment', teamIds: [his.id as string, opp.id as string], playerIds: [p.id as string],
+          headline: said.headline, details: { moment: 'goalieGoal', name: p.name, club: his.name }, userInvolved: mine || against,
+        })
+        const mail = this.pushNews(mine || against ? 'result' : 'league', said.headline, said.body, { playerId: p.id as string, teamId: his.id as string, salience: mine ? 97 : 90, rare: true })
+        if (mine || against) this.askMilestoneClip(mail, { playerId: p.id as string, want: 'goal' })
+        this.queueVoice({ kind: 'goalieGoal', playerId: p.id as string, relevant: true })
+      }
+    }
   }
 
   private cardsDay(day: number, outcomes: GameOutcome[], playoff: boolean): void {
@@ -36702,6 +36735,7 @@ export class Career {
       teamName: club?.name ?? '',
       teamAbbr: club?.abbreviation ?? '',
       gmName: gm.name,
+      ...(gm.faceId !== undefined ? { gmFaceId: gm.faceId } : {}),
       gmStyle: gm.styleLabel,
       messages,
       ...(live ? { offer: { playerId: live.playerId, playerName: live.playerName, options: live.options!.map((o) => ({ ...o })) } } : {}),
@@ -46015,7 +46049,8 @@ export class Career {
       }
     })
     const ts = this.getTeamStaff(clubId)
-    const gmName = isUser ? this.ensureGM().name : this.gmPersonas.find(([id]) => id === clubId)?.[1].name
+    const rivalGm = isUser ? undefined : this.gmPersonas.find(([id]) => id === clubId)?.[1]
+    const gmName = isUser ? this.ensureGM().name : rivalGm?.name
     const payroll = capUsedFor(team, this.data.players)
     return {
       isUser,
@@ -46029,7 +46064,7 @@ export class Career {
       ...(captains.length > 0 ? { captains: captains.slice(0, 10) } : {}),
       ...(rivalsDetail.length > 0 ? { rivalsDetail } : {}),
       staffHeadline: {
-        ...(gmName ? { gm: { name: gmName } } : {}),
+        ...(gmName ? { gm: { name: gmName, ...(rivalGm?.faceId !== undefined ? { faceId: rivalGm.faceId } : {}) } } : {}),
         ...(ts.headCoach.unlisted ? {} : { coach: { name: ts.headCoach.name, ...(ts.headCoach.faceId !== undefined ? { faceId: ts.headCoach.faceId } : {}) } }),
         ...(ts.owner && !ts.owner.unlisted ? { owner: { name: ts.owner.name, ...(ts.owner.faceId !== undefined ? { faceId: ts.owner.faceId } : {}) } } : {}),
       },
@@ -58892,7 +58927,7 @@ ${owner}`, {
 
   getTactics(): TacticsView {
     this.settleUserLineup()
-    return { ...buildTacticsView(this.ctx()), lineSetups: this.getLineSetupNames(), lineManagementMode: this.lineManagementMode }
+    return { ...buildTacticsView(this.ctx(), this.lockerRooms.get(this.userTeamId)), lineSetups: this.getLineSetupNames(), lineManagementMode: this.lineManagementMode }
   }
 
   /**
@@ -58992,8 +59027,9 @@ ${owner}`, {
     const ages: Record<string, number> = {}
     const staff: Record<string, string> = {}
     for (const p of this.data.players.values()) if (p.faceId) ages[p.faceId] = this.retiredAge(p)
-    for (const m of this.everyStaffMan()) if (m.faceId && m.born !== undefined) ages[m.faceId] = this.year - m.born
+    for (const m of [...this.everyStaffMan(), ...this.deskMen()]) if (m.faceId && m.born !== undefined) ages[m.faceId] = this.year - m.born
     for (const [teamId, ts] of this.teamStaffMap) for (const m of [...Career.allStaff(ts), ts.owner]) if (m?.faceId) staff[m.faceId] = teamId
+    for (const [teamId, g] of this.gmPersonas) if (g.faceId && teamId !== (this.userTeamId as string)) staff[g.faceId] = teamId
     if (this.dataAnalyst?.faceId) staff[this.dataAnalyst.faceId] = this.userTeamId as string
     for (const f of Object.values(this.pastFaces)) ages[f] = GREAT_AGE
     return { ages, staff }
@@ -59008,6 +59044,15 @@ ${owner}`, {
     // (a new name gets his picture with his first job)
     out.push(...this.staffDesk.market.filter((m) => m.lastClub !== undefined), ...(this.coachMarket ?? []).map((e) => e.coach))
     return out.filter(Boolean)
+  }
+
+  /** The portraits of players' agents, by name. Serialized additively. */
+  private agentFaces: Record<string, { faceId?: string; born?: number }> = {}
+
+  /** The rival GMs, and the agents he has dealt with: people on the phone who have a face too. */
+  private deskMen(): StaffMember[] {
+    const gms = this.gmPersonas.filter(([id]) => id !== (this.userTeamId as string)).map(([id, g]) => deskMan(`gmface-${id}-${g.generation ?? 0}`, g.name, g, g.formerPlayerId))
+    return [...gms, ...this.agentRapport.agents.map((a) => deskMan(`agentface-${a.agentKey}`, a.agentKey, (this.agentFaces[a.agentKey] ??= {})))]
   }
 
   /** faceId -> the last season a staff man wore it (career/faceDesk.ts). Serialized additively. */
@@ -59035,7 +59080,9 @@ ${owner}`, {
   /** A man of the books: his own portrait, or the one a made-up great was given. */
   private bookFace(id: string | undefined, name: string): string | undefined {
     if (!id) return undefined
-    return this.data.players.get(asPlayerId(id))?.faceId ?? (isInventedPast(id) ? this.pastFaces[name.toLowerCase()] : undefined)
+    const p = this.data.players.get(asPlayerId(id))
+    if (p) return p.faceId ?? (p.retiredYear !== undefined ? legendFaceId(name) : undefined)
+    return isInventedPast(id) ? this.pastFaces[name.toLowerCase()] : legendFaceId(name)
   }
 
   /** Men whose face the GM has seen (his page opened, his game watched, his clip played), and men who were given another (faceDesk.ts). */
@@ -59053,7 +59100,7 @@ ${owner}`, {
    */
   handOutFaces(pool: readonly PoolFace[], ms = Infinity): boolean {
     if (!pool.length) return false
-    const staff = this.everyStaffMan()
+    const staff = [...this.everyStaffMan(), ...this.deskMen()]
     // (who is on which NHL club: a trade or a call-up counts the moment it is made)
     const benchesNow = [...this.data.teams.values()].filter((t) => t.tier === 'nhl' || t.tier === undefined).map((t) => t.roster.join()).join('|')
     const seen = `${benchesNow}|${pool.length}|${this.year}|${this.phase}|${this.currentDay}|${this.data.players.size}|${staff.map((m) => m.id).join()}`
@@ -59086,6 +59133,7 @@ ${owner}`, {
       const t = this.data.teams.get(asTeamId(teamId)), place: FacePlace = { club: teamId, level: t?.tier === 'ahl' ? 'farm' : t?.tier === 'world' ? 'world' : 'nhl', ...(teamId === mine || teamId === myFarm ? { mine: true } : {}) }
       for (const m of [...Career.allStaff(ts), ts.owner]) if (m) benches.set(m.id, place)
     }
+    for (const [id, g] of this.gmPersonas) benches.set(`gmface-${id}-${g.generation ?? 0}`, { club: id, level: 'nhl' })
     const myStaff = new Set(this.myStaff().map((m) => m.id))
     const myOwner = this.teamStaffMap.get(mine)?.owner?.id
     // Hall, a number in the rafters, a long career: nobody else ever gets his face.
@@ -59128,7 +59176,7 @@ ${owner}`, {
       staffPlaceOf: (m) => ({ staff: true, ...(benches.get(m.id) ?? { level: 'free' as const, ...(myStaff.has(m.id) || m.id === myOwner ? { club: mine, mine: true } : {}) }) }),
       pinned: (id) => (shown ??= this.facesShown()).has(id),
       moved: this.faceMemory.moved,
-      staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' ? 1040 : 3050),
+      staffRank: (m) => (myStaff.has(m.id) || m.id === myOwner ? 50 : m.role === 'headCoach' || m.id.startsWith('gmface-') ? 1040 : 3050),
       great: (p) => greats.has(p.id as string),
       past: { men: this.pastGreats(), faces: this.pastFaces },
       remembered: (p) => kept.has(p.id as string) || (this.retiredAge(p) > 21 && this.careerTotalsOf(p.id).gamesPlayed >= 400),
@@ -61094,6 +61142,7 @@ ${owner}`, {
             needs: profile.needs.map((g) => needLabels[g] ?? g),
             philosophy: profile.philosophy,
             gmName: gm.name,
+            ...(gm.faceId !== undefined ? { gmFaceId: gm.faceId } : {}),
             gmStyle: gm.styleLabel,
             posture: posture.posture,
             postureReason: posture.reason,
@@ -63538,6 +63587,7 @@ ${owner}`, {
       heatLedger: structuredClone(this.heatLedger),
       ...(Object.keys(this.pastFaces).length ? { pastFaces: { ...this.pastFaces } } : {}),
       ...(Object.keys(this.staffFaces).length ? { staffFaces: { ...this.staffFaces } } : {}),
+      ...(Object.keys(this.agentFaces).length ? { agentFaces: structuredClone(this.agentFaces) } : {}),
       ...(this.faceMemory.seen.size || this.faceMemory.moved.size ? { faceMemory: { seen: [...this.faceMemory.seen], moved: [...this.faceMemory.moved] } } : {}),
       ...(this.startedOn ? { startedOn: { ...this.startedOn } } : {}),
       ...(this.ironman ? { ironman: { ...this.ironman } } : {}),
@@ -63873,6 +63923,7 @@ ${owner}`, {
     career.storylines = hydrateStorylineState(snapshot.storylines ? structuredClone(snapshot.storylines) : undefined)
     career.mentorState = hydrateMentorState(snapshot.mentor ? structuredClone(snapshot.mentor) : undefined, career.year)
     career.staffFaces = { ...snapshot.staffFaces }
+    career.agentFaces = structuredClone(snapshot.agentFaces ?? {})
     career.pastFaces = { ...snapshot.pastFaces }
     career.faceMemory = { seen: new Set(snapshot.faceMemory?.seen), moved: new Set(snapshot.faceMemory?.moved) }
     career.heatLedger = snapshot.heatLedger ? structuredClone(snapshot.heatLedger) : createHeatLedger()

@@ -74,7 +74,7 @@ export function PhoneTextOverlay(props: { onLive?: (live: boolean) => void } = {
   let lastDay = ''
   return (
     <div className="phone-strip phone-strip-texts" data-testid="phone-texts">
-      <PlayerFace name={thread.gmName} size={44} />
+      <PlayerFace name={thread.gmName} faceId={thread.gmFaceId} size={44} />
       <div className="phone-strip-who">
         <div className="phone-strip-name">{thread.gmName}</div>
         <div className="muted small">

@@ -60,6 +60,7 @@ import { INJURY_PLAY, hurtCmds, hurts, type Hurt } from './injury'
 import { coachFitMultiplier, playbookFor } from '@engine/league/coachProfile'
 import { type CounterHit, foldHits, isNeutral, matchupEdges, type OriginMult, systemTonight } from '@engine/league/counters'
 import { S4_DEV, systemLabel } from './systems'
+import { byLeadForIt, GOALIE_GOAL, handsForIt } from '@engine/shared/goalieGoal'
 import { changedFields, changesAt, type MatchChange, type StopPoint } from '@engine/shared/matchChanges'
 import {
   budgetTactics,
@@ -2765,7 +2766,7 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
       }
       const onIceIds = new Set(s.skaters.map((b) => b.player.id))
       const credited = assists.filter((id) => onIceIds.has(id) || true)
-      if (credited.length === 0 && touches.length === 0) {
+      if (credited.length === 0 && touches.length === 0 && sp.shooter !== s.goalie) {
         // Off a faceoff scramble: fall back to the shared assist model.
         credited.push(...pickAssists(rng, s.sim.unit.skaters, sp.shooter.player.id))
       }
@@ -5007,6 +5008,46 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
     void psp
   }
 
+  /**
+   * He has the puck on his stick, they are behind with nobody home, and he goes for it (shared/goalieGoal.ts): in, or wide and an icing.
+   * Draws of its own: a game where nobody tries plays on as it did.
+   */
+  function goalieShoots(s: Side): boolean {
+    const G = GOALIE_GOAL, g = s.goalie, them = oppOf(s), a = s.a, id = g.player.id as string
+    if (!G.on || !them.sim.pulled || s.sim.pulled || w.left === undefined || Math.abs(puck.y) > 38) return false
+    if (tm) tm.dbg['goalieCould'] = (tm.dbg['goalieCould'] ?? 0) + 1
+    if (stableDraw(now + 0.13, `${id}:goes`) >= G.tries * byLeadForIt(s.sim.goals - them.sim.goals) * handsForIt(g.player.ratings.goalie?.puckHandlingG)) return false
+    if (tm) tm.dbg['goalieShot'] = (tm.dbg['goalieShot'] ?? 0) + 1
+    const goal = stableDraw(now + 0.29, `${id}:in`) < G.goesIn, r = stableDraw(now + 0.41, `${id}:where`)
+    const from = { x: puck.x, y: puck.y }
+    const y = goal ? (r * 2 - 1) * 1.6 : (r < 0.5 ? -1 : 1) * (NET_HALF_W + 1.5 + Math.abs(r - 0.5) * 18)
+    const at = { x: a * GOAL_X, y }, travel = Math.hypot(at.x - from.x, at.y - from.y)
+    const where = { t: T(), period, shooter: g.player.id, from: { x: from.x / HALF_X, y: from.y / HALF_Y }, target: { x: a, y: clamp(y / HALF_Y, -1, 1) }, shotType: 'wrist' as const, speedMph: Math.round(G.speedFtS * 0.6818) }
+    if (goal) {
+      ev({ ...where, type: 'shot', danger: 0.9 })
+      stat(ctx, g.player.id).shots++
+      if (tm) tm.shotsOnGoal++
+    } else ev({ ...where, type: 'missedShot', result: 'wide' })
+    puck.vx = ((at.x - from.x) / travel) * G.speedFtS
+    puck.vy = ((at.y - from.y) / travel) * G.speedFtS
+    puck.z = 0
+    puck.vz = 0
+    w.carrier = null
+    puck.carrier = null
+    w.control = null
+    w.lastTouch = s
+    propelledBy = s
+    w.flightSide = s
+    w.passTo = null
+    w.oneTimerFor = null
+    if (goal) touches.length = 0
+    flight = {
+      kind: 'shot', side: s, from: g, releaseAdv: from.x * a, untouched: true, tried: tries(g),
+      shot: { outcome: goal ? 'goal' : 'miss', shooter: g, side: s, at, travel, travelled: 0, from, xg: 0, rebound: false, ...(goal ? {} : { miss: 'wide' as const }), speed: G.speedFtS },
+    }
+    return true
+  }
+
   /** Where he skates to when he is out playing a puck, or null: he is in his net. */
   function playsPuck(s: Side): XY | null {
     const P = GOALIE_PUCK, g = s.goalie, own = -s.a, them = oppOf(s)
@@ -5032,7 +5073,8 @@ export function agentPeriod(ctx: Ctx, home: TeamSim, away: TeamSim, spec: Period
         goalieStopAt.set(s.sim, now)
         // stopped dead on his stick for the man coming back; with theirs nearer, up the boards and away
         const ours = Math.min(...s.skaters.map((b) => Math.hypot(b.x - puck.x, b.y - puck.y))), near = Math.min(...them.skaters.map((b) => Math.hypot(b.x - puck.x, b.y - puck.y)))
-        if (ours < near - 4) loosen(0, 0, null, s)
+        if (goalieShoots(s)) { /* (down the ice, at their empty net) */ }
+        else if (ours < near - 4) loosen(0, 0, null, s)
         else {
           const sy = Math.abs(puck.y) > 1 ? Math.sign(puck.y) : o.side
           loosen(-own * 14, sy * 44, null, s)

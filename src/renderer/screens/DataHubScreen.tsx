@@ -1023,9 +1023,16 @@ function CategoryPowerPlay({ hub, onPlayerClick }: { hub: TeamDataHubView; onPla
 }
 
 /* ── Category: Penalty Kill ── */
-function CategoryPenaltyKill({ hub }: { hub: TeamDataHubView }): JSX.Element {
+function CategoryPenaltyKill({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlayerClick: (id: string) => void }): JSX.Element {
   const allTeams = hub.allTeams
   const team = hub.team
+  const killers = hub.players.filter((p) => (p.pkToiPerGame ?? 0) >= 10).sort((a, b) => (b.pkToiPerGame ?? 0) - (a.pkToiPerGame ?? 0))
+  const pkCols: PlayerColDef[] = [
+    { key: 'shPoints', label: 'SHP', format: (r) => String(r.shPoints ?? 0) },
+    { key: 'blockedShots', label: 'BLK', format: (r) => String(r.blockedShots) },
+    { key: 'takeaways', label: 'TK', format: (r) => String(r.takeaways) },
+    { key: 'pkToiPerGame', label: 'PK/GP', format: (r) => `${Math.floor((r.pkToiPerGame ?? 0) / 60)}:${String((r.pkToiPerGame ?? 0) % 60).padStart(2, '0')}` },
+  ]
   const pkRank = [...allTeams].sort((a, b) => b.pkPct - a.pkPct).findIndex((r) => r.teamId === team.teamId) + 1
   const n = allTeams.length
   const st = hub.specialTeams
@@ -1040,9 +1047,7 @@ function CategoryPenaltyKill({ hub }: { hub: TeamDataHubView }): JSX.Element {
           <div style={{ fontSize: 10, color: 'var(--muted)' }}>PK% league %ile</div>
         </div>
       </div>
-      <div style={{ color: 'var(--muted)', fontSize: 12, padding: 'var(--sp-3)' }}>
-        Shorthanded player-level scoring splits are tracked at team level only. Individual shorthanded production will be surfaced in a future update.
-      </div>
+      <TeamPlayerTable rows={killers} cols={pkCols} title="Penalty Killers" onPlayerClick={onPlayerClick} />
     </div>
   )
 }
@@ -1104,7 +1109,7 @@ function TeamCategoryTabs({ hub, onPlayerClick }: { hub: TeamDataHubView; onPlay
       {category === 'offense'     && <CategoryOffense     hub={hub} onPlayerClick={onPlayerClick} />}
       {category === 'defence'     && <CategoryDefence     hub={hub} onPlayerClick={onPlayerClick} />}
       {category === 'powerplay'   && <CategoryPowerPlay   hub={hub} onPlayerClick={onPlayerClick} />}
-      {category === 'penaltykill' && <CategoryPenaltyKill hub={hub} />}
+      {category === 'penaltykill' && <CategoryPenaltyKill hub={hub} onPlayerClick={onPlayerClick} />}
       {category === 'goaltending' && <CategoryGoaltending hub={hub} onPlayerClick={onPlayerClick} />}
     </div>
   )
