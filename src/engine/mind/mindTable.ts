@@ -15,22 +15,22 @@ export const BELIEFS: readonly Belief[] = ['path', 'place', 'word', 'people', 'w
 /** Taste: how much each goal means to a man before his age and situation. `base`, then the push of each trait from its
  *  middle (-1..1), then `own`: how far one man's private taste runs either side, fixed for life. */
 export const TASTE: Record<Goal, { base: number; ambition?: number; loyalty?: number; determination?: number; own: number }> = {
-  ring:     { base: 0.85, ambition: 0.15, determination: 0.3, own: 0.4 },
+  ring:     { base: 0.7, ambition: 0.15, determination: 0.3, own: 0.4 },
   money:    { base: 0.8, ambition: 0.35, loyalty: -0.25, own: 0.4 },
   security: { base: 0.72, determination: -0.3, own: 0.35 },
   role:     { base: 0.75, ambition: 0.35, own: 0.35 },
-  roots:    { base: 0.6, loyalty: 0.5, own: 0.3 },
-  home:     { base: 0.45, loyalty: 0.15, own: 0.45 },
-  people:   { base: 0.5, loyalty: 0.25, ambition: -0.15, own: 0.3 },
-  prove:    { base: 0.42, determination: 0.35, ambition: 0.2, own: 0.3 },
+  roots:    { base: 0.75, loyalty: 0.5, own: 0.3 },
+  home:     { base: 0.6, loyalty: 0.15, own: 0.5 },
+  people:   { base: 0.65, loyalty: 0.25, ambition: -0.15, own: 0.4 },
+  prove:    { base: 0.55, determination: 0.35, ambition: 0.2, own: 0.35 },
 }
 
 /** Age bends each goal: the factor up to and including that age. */
 export const BY_AGE: Record<Goal, ReadonlyArray<readonly [number, number]>> = {
-  ring:     [[23, 0.55], [26, 0.8], [29, 1], [32, 1.3], [99, 1.7]],
-  money:    [[23, 0.95], [29, 1.2], [31, 1.15], [33, 0.85], [99, 0.5]],
-  security: [[23, 0.6], [26, 0.85], [28, 1.1], [32, 1.4], [35, 1.0], [99, 0.6]],
-  role:     [[23, 1.45], [26, 1.25], [30, 1], [33, 0.85], [99, 0.75]],
+  ring:     [[23, 0.6], [26, 0.85], [29, 1], [32, 1.15], [99, 1.25]],
+  money:    [[23, 0.95], [29, 1.2], [31, 1.15], [33, 0.95], [99, 0.65]],
+  security: [[23, 0.6], [26, 0.85], [28, 1.1], [32, 1.4], [35, 1.15], [99, 0.9]],
+  role:     [[23, 1.45], [26, 1.25], [30, 1], [33, 0.95], [99, 0.9]],
   roots:    [[24, 0.5], [28, 0.85], [32, 1.15], [99, 1.3]],
   home:     [[25, 0.5], [29, 0.9], [32, 1.25], [99, 1.6]],
   people:   [[23, 0.9], [30, 1], [99, 1.1]],
@@ -42,7 +42,7 @@ export const BY_LIFE = {
   ringWon: 0.5,          // he has a Cup: the next one matters half as much
   ringsWon: 0.4,         // two or more
   ringClose: 1.3,        // lost a final, or a conference final, last spring
-  ringNeverOld: 1.2,     // 31 or older without one
+  ringNeverOld: 1.12,     // 31 or older without one
   moneyFirst: 1.35,      // has never been paid near his price
   moneyMade: 0.75,       // already among the league's highest paid
   securityHurt: 1.35,    // a long injury in the last year
@@ -107,12 +107,12 @@ export const REMEMBER = { events: 10, sameKind: 3 }
 
 /** Leaving, goal by goal: what an open market would give him, on the scale of -1 to 1. */
 export const LEAVE = {
-  ring: 0.3,             // he can pick a good club, though not always the best
+  ring: 0.12,            // he can pick a good club, though not always the best
   money: 0.12, moneyWorth: 0.4, moneyOld: -0.12, oldFrom: 34,
   security: -0.15, securityOld: -0.3, oldRisk: 32,
   role: 0.12, roleFringe: -0.1,
   roots: -0.35,          // times how settled he is
-  homeFound: 0.5, homeLeft: -0.6,
+  homeFound: 0.3, homeLeft: -0.6,
   people: -0.1,
   prove: 0.2,
 }
@@ -120,7 +120,7 @@ export const STAY = { security: 0.15, rootsBase: 0.15, roots: 0.6, prove: 0.08 }
 
 export const GAP = {
   scale: 1.6,            // turns the weighted sum into the gap
-  inertia: 0.07,         // moving house is work: everybody leans to staying a little
+  inertia: 0.13,         // moving house is work: everybody leans to staying a little
   loyalty: 0.06, ambition: -0.03,
   word: 0.22,            // what the GM's word adds or takes away, whatever he wants
   morale: 0.1,           // a happy or an unhappy man, at the ends

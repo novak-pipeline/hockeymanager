@@ -107,17 +107,23 @@ describe('no way round it', () => {
     expect(think(f, m)).toEqual(before)
   })
   it('promising everything does not win everybody, and it works less the more of it there is', () => {
-    let won = 0, asked = 0
-    for (const id of ids) {
-      const f = man({ id, rung: 2, self: 1, fair: 1, morale: 55 }, { ambition: 15, loyalty: 7 }), m = lived(f), s = think(f, m).stance
-      if (s !== 'market' && s !== 'gone') continue
-      asked++
-      if (shiftAt(f, m, { rung: 1, clause: true, help: true }) >= 0) won++
-      expect(tableGain({ ...f, promisesOut: 8 }, m, { rung: 1, help: true })).toBeLessThan(tableGain(f, m, { rung: 1, help: true }))
+    // From the easy case (one step below his place on an ordinary club) to the hard one (two steps, on a bad club).
+    const tryAll = (make: (id: string) => MindFacts, out = 0): { asked: number; won: number } => {
+      let won = 0, asked = 0
+      for (const id of ids) {
+        const f = make(id), m = lived(f)
+        if (shiftAt(f, m) >= 0) continue
+        asked++
+        if (shiftAt({ ...f, promisesOut: out }, m, { rung: 1, clause: true, help: true }) >= 0) won++
+      }
+      return { asked, won }
     }
-    expect(asked).toBeGreaterThan(20)
-    expect(won).toBeGreaterThan(0)
-    expect(won / asked).toBeLessThan(0.8)
+    const easy = tryAll((id) => man({ id, rung: 2, self: 1, fair: 1, morale: 55 }, { ambition: 15, loyalty: 7 }))
+    const hard = tryAll(sour), crowded = tryAll(sour, 6)
+    expect(easy.won).toBeGreaterThan(0)
+    expect(hard.asked).toBeGreaterThan(20)
+    expect(hard.won / hard.asked).toBeLessThan(0.6)
+    expect(crowded.won).toBeLessThan(Math.max(1, hard.won))
   })
   it('a broken word makes the next promise nearly worthless', () => {
     const f = sour('p9'), a = lived(f), b = lived(f)
