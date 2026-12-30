@@ -24,10 +24,14 @@ request, the line on his page and the calls all read it, so he never says one th
 2. **Beliefs** (five): where the club is going, his place in the lineup, whether the GM's word is good, the people, what he
    is worth. Beliefs move towards what he can see, each at its own speed, so they can be out of date.
 3. **Memory**: events that fade at different speeds. A broken promise fades slowest. A good spring counts as a bad one does.
-4. **The pull**: for each goal, what he has here against what he could find. The sum is one number that no screen shows.
-5. **Stance**: wants to stay, will listen, leaning to the market, does not plan to re-sign. It moves one step at a time and not more than
-   one step down in three weeks. On top of it a man can say "not now" and say when.
-6. **Price**: the same number moves his price. A man who wants to stay takes a little less. A man who does not costs more,
+4. **Who would call**: how many clubs he thinks would phone on July 1, from his place in the league, his age and his health.
+   Something better elsewhere counts only as far as he thinks somebody will offer it. A fourth-line man few would call is
+   afraid of July and takes the deal; a man everybody wants can afford to see it, and charges for not being settled.
+5. **The pull**: for each goal, what he has here against what he could find. The sum is one number that no screen shows.
+6. **Stance**: wants to stay, will listen, leaning to the market, does not plan to re-sign. It moves one step at a time and not more than
+   one step down in three weeks. On top of it a man can say "not now" and say when. Once the season is over a man who would
+   listen does not turn before July, and a man who leans away shows that instead of "not now", so the GM has had a sign.
+7. **Price**: the same number moves his price. A man who wants to stay takes a little less. A man who does not costs more,
    and past a point no money a club could pay is enough.
 
 Restricted men cannot walk. They take a short bridge deal, or ask out.
@@ -58,3 +62,17 @@ Retirement odds and the offer from a club at home (the mind reads the result), p
 - Real figure used: of the league's top 90 forwards, 60 defencemen and 20 goalies aged 26 to 32, 11.4% were with another
   club the next season (2005-06 to 2023-24, 1,655 player-seasons, public NHL stats). Trades are included, so it is an upper
   limit for men who choose to leave.
+
+## Numbers (fictional league, seeds 2029 and 7, four seasons each, 2026-12-30)
+
+| | Before | After |
+|---|---|---|
+| Unrestricted star (80+) signs in June at his plain ask | 100% | 61% (another 20% or so for more money) |
+| Regular (70-79) | 100% | 81% |
+| Depth | 100% | 100% |
+| Restricted | 100% | 91% |
+| Good men aged 26-32 with another club next season (NHL 11.4%) | 9% | 11% |
+| July 1 class a year, 75+ / 80+ | 13.5 / 6.9 | 19.9 / 9.8 |
+| AI clubs' payroll in the last year, share of the cap | 96.2% | 95.5% |
+
+A top-ten club asked at everybody's ask loses about 0.2 men of 70+ a summer for good and pays 5% or more over for about 0.75.

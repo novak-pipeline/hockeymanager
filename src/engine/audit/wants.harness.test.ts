@@ -45,15 +45,21 @@ function measure(seed: number): any {
   let finals = new Map<string, any>()
   /** June: what each man would say to his own club's fair offer (every club), and where the club finished. */
   const says = new Map<string, boolean>()
+  const juneStance = new Map<string, string>()
   const finish = new Map<string, number>()
   /** Since when, without a break, his page has shown him leaning away. */
   const sign = new Map<string, string>()
+  /** Every change of club or stance in his last year, for the men who leave. */
+  const history = new Map<string, Array<[string, string]>>()
   let week = -1
   const lookAll = (): void => {
-    for (const t of clubs(c)) for (const id of t.roster) {
+    for (const t of clubs(c)) for (const id of [...t.roster, ...(c.data.teams.get(t.affiliateId)?.roster ?? [])]) {
       const p = c.data.players.get(id)
       if (!p || p.contract.yearsRemaining > 1 || ratedOverall(p) < 70) continue
       const s = c.contractStanceOf(p)?.stance
+      const log = history.get(id) ?? []
+      const now = `${t.id} ${s}`
+      if (log[log.length - 1]?.[1] !== now) history.set(id, [...log, [c.todayISO(), now]])
       // A quiet man's lean is hidden until January (career.ts mindViewFor).
       if (s === 'market' && c.phase === 'regularSeason' && c.todayISO() < `${c.year + 1}-01-02` && c.mindOf(id)?.mind.voice === 'quiet') continue
       if (s === 'market' || s === 'gone') { if (!sign.has(id)) sign.set(id, c.todayISO()) } else if (s !== 'wait') sign.delete(id)
@@ -124,7 +130,7 @@ function measure(seed: number): any {
       const os = c.offseason
       if (os?.stage === 'draft' && c.contractsRolledOver() && once(`june${y}`)) {
         says.clear()
-        if (c.aiWill) for (const t of clubs(c)) for (const id of t.roster) { const p = c.data.players.get(id); if (p.contract.yearsRemaining === 0) says.set(id, c.aiWill(p, t).signs) }
+        if (c.aiWill) for (const t of clubs(c)) for (const id of t.roster) { const p = c.data.players.get(id); if (p.contract.yearsRemaining === 0) { says.set(id, c.aiWill(p, t).signs); juneStance.set(id, c.contractStanceOf(p)?.stance) } }
         askAll('june')
       }
       if (os?.stage === 'freeAgency' && once(`july${y}`)) {
@@ -135,9 +141,10 @@ function measure(seed: number): any {
           const p = c.data.players.get(id)
           if (!p || p.retiredYear !== undefined) continue
           const at = clubs(c).find((t) => t.roster.includes(id) || c.data.teams.get(t.affiliateId)?.roster.includes(id))
-          kept.push({ year: y, user: f.team === c.userTeamId, ovr: ratedOverall(p), age: p.age, end: c.faPool.includes(id) ? 'market' : at?.id === f.team ? 'kept' : at ? 'moved' : 'gone', ufa: contractStatus(p) === 'UFA', id, says: says.get(id), sign: sign.get(id) })
+          kept.push({ year: y, user: f.team === c.userTeamId, ovr: ratedOverall(p), age: p.age, end: c.faPool.includes(id) ? 'market' : at?.id === f.team ? 'kept' : at ? 'moved' : 'gone', ufa: contractStatus(p) === 'UFA', id, says: says.get(id), stance: juneStance.get(id), sign: sign.get(id), ...(at?.id !== f.team ? { history: history.get(id) } : {}) })
         }
         sign.clear()
+        history.clear()
       }
     },
   })
