@@ -6465,6 +6465,8 @@ export interface RetireeProfileView {
   said?: string
   /** He has not asked for work: a call, and he may say no. Additive. */
   mayRefuse?: true
+  /** What he is worth to a staff, in the job he has or the one that suits him best: this replaces his playing attributes. Additive. */
+  sheet?: { roleLabel: string; stars: number; attributes: import('@engine/league/staff').StaffAttributes; /** Has not worked for you: what the league says of him. */ heard?: true }
 }
 
 /** A staff man who used to play: his career on the ice and what he has done since. */

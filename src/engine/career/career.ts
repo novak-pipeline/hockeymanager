@@ -49294,6 +49294,19 @@ export class Career {
       : {}
   }
 
+  /** His staff sheet: the man on file where he works, else as he would be in the job that suits him best. */
+  private retireeSheetOf(p: Player, plan: RetireePlan): NonNullable<RetireeProfileView['sheet']> {
+    const job = this.retireeJobIndex().get(p.id as string)
+    if (job && job.role !== 'gm' && job.role !== 'adviser') {
+      const ts = this.getTeamStaff(job.teamId)
+      const m = [ts.headCoach, ...ts.assistantCoaches, ts.assistantGM, ...ts.scouts, ...(job.teamId === (this.userTeamId as string) ? this.userScoutStaff() : [])].find((x) => x.formerPlayerId === (p.id as string))
+      if (m) return { roleLabel: Career.roleWords(job.role), stars: staffStars(m.rating), attributes: staffSheet(m) }
+    }
+    const roles: RetireeRole[] = plan.roles.length > 0 ? plan.roles.slice(0, 1) : ['assistantCoach', 'scout', 'assistantGM']
+    const m = roles.map((r) => this.retireeAsStaff(p, r)).sort((a, b) => b.rating - a.rating)[0]!
+    return { roleLabel: Career.roleWords(m.role as RetireeRole), stars: staffStars(m.rating), attributes: heardSheet(m), heard: true }
+  }
+
   /** The profile's "After hockey" read on a retired man. */
   private retireeProfileOf(p: Player): RetireeProfileView {
     const job = this.retireeJobIndex().get(p.id as string)
@@ -49305,6 +49318,7 @@ export class Career {
       ...(lastClub !== undefined ? { lastClub } : {}),
       wants: plan.wants,
       reason: plan.reason,
+      sheet: this.retireeSheetOf(p, plan),
       ...(this.stintsOf(p.id as string).length > 0 ? { path: this.secondPathWords(p.id as string) } : {}),
     }
     const call = this.oldPlayerCalls.find((c) => c.playerId === (p.id as string) && c.season === this.dealYear)
