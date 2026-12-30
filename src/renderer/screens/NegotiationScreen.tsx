@@ -17,6 +17,8 @@ import type { ContractOffer, NegotiationOfferRead, NegotiationView } from '../..
 import type { ContractPayYear } from '../../domain/player'
 import { Backdrop } from './BoardMeetingScreen'
 import { PlayerFace } from '../components/PlayerFace'
+import { MindBody } from '../components/MindPanel'
+import { t } from '../i18n'
 import { useNav } from '../components/NavContext'
 import { Notice } from '../components/ui'
 import { fmtMoney } from '../components/format'
@@ -276,6 +278,19 @@ export function NegotiationScreen(): JSX.Element {
     }
   }
 
+  /** Tell his camp the club will add a real player. */
+  async function promiseHelp(on: boolean): Promise<void> {
+    if (!playerId || !view || busy) return
+    setBusy(true)
+    const r = await client.setNegotiationHelp(playerId, on)
+    setBusy(false)
+    if (r.type === 'error') { toast(r.message, 'error'); return }
+    if (r.type === 'negotiation') {
+      if (r.negotiation) setView(r.negotiation)
+      if (r.message) setNote(r.message)
+    }
+  }
+
   if (loading) return <Notice kind="info">Setting up the meeting…</Notice>
   if (!playerId || !view) {
     return (
@@ -335,13 +350,14 @@ export function NegotiationScreen(): JSX.Element {
         </div>
 
         {/* his status and what he values, stated plainly */}
-        {(view.statusDetail || view.values) && (
+        {(view.statusDetail || view.values || view.mind) && (
           <div style={{ ...CARD, marginBottom: 'var(--sp-3)', display: 'flex', gap: 'var(--sp-4)', flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ flex: '1 1 340px', minWidth: 0 }}>
               <div style={LABEL}>His status</div>
               <div style={{ fontSize: 13, marginTop: 3, lineHeight: 1.45 }}><b>{view.statusLine}.</b> {view.statusDetail}</div>
             </div>
-            {view.values && (
+            {view.mind && <div style={{ flex: '2 1 620px', minWidth: 0 }}><MindBody mind={view.mind} playerId={playerId} /></div>}
+            {!view.mind && view.values && (
               <div style={{ flex: '1 1 340px', minWidth: 0 }}>
                 <div style={LABEL}>What he values</div>
                 <div className="row" style={{ gap: 6, marginTop: 5, flexWrap: 'wrap' }}>
@@ -471,6 +487,17 @@ export function NegotiationScreen(): JSX.Element {
                     </button>
                   ))}
                 </div>
+                {view.helpPromised !== undefined && (
+                  <button
+                    className={`btn ${view.helpPromised ? 'btn-primary' : 'btn-ghost'}`}
+                    style={{ display: 'block', width: '100%', textAlign: 'left', whiteSpace: 'normal', fontSize: 12, padding: '6px 10px', lineHeight: 1.4, marginTop: 8 }}
+                    disabled={busy}
+                    onClick={() => void promiseHelp(!view.helpPromised)}
+                  >
+                    <b>{t('mind.help')}</b>
+                    <div style={{ fontFamily: 'var(--rs-font-body)', fontSize: 11, fontWeight: 400, letterSpacing: 0, opacity: 0.85 }}>{t('mind.helpWhy')}</div>
+                  </button>
+                )}
               </div>
             )}
           </div>

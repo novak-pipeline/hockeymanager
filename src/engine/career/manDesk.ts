@@ -39,6 +39,8 @@ export interface ManHost {
   lately: (id: string) => { pts: number; games: number }
   run: number
   lastGame: (id: string) => { date: string; pm: number } | undefined
+  /** What he wants and where he stands, from his one mind (engine/mind). Absent: read from his mood and character. */
+  future?: (p: Player) => { stay: 'yes' | 'maybe' | 'no'; first: string } | null
 }
 
 const WHY: Record<string, string> = {
@@ -59,7 +61,9 @@ export function openness(p: Player, games: number): 'open' | 'plain' | 'wary' {
 }
 
 /** Whether he sees himself here, and what counts most in his next deal. The only place a call reads his future: a deeper stance goes in here. */
-export function futureOf(p: Player): { stay: 'yes' | 'maybe' | 'no'; first: string } {
+export function futureOf(p: Player, h?: Pick<ManHost, 'future'>): { stay: 'yes' | 'maybe' | 'no'; first: string } {
+  const mind = h?.future?.(p)
+  if (mind) return mind
   const pull = (p.morale - 55) / 3 + (p.personality.loyalty - 10) + (p.moraleMemory ?? []).reduce((n, m) => n + m.weight, 0)
   return { stay: pull >= 5 ? 'yes' : pull <= -7 ? 'no' : 'maybe', first: valuesInOrder(p)[0]! }
 }
@@ -162,7 +166,7 @@ export function manAsk(h: ManHost, id: string): ManAsk | null {
 
   // The next deal: what counts most with him, and whether he sees himself here.
   if (p.contract.yearsRemaining <= 2 && !h.signed(id)) {
-    const next = futureOf(p)
+    const next = futureOf(p, h)
     f.stay = next.stay
     f.want1 = WANT_WORDS[next.first]![stableSeed(`want|${id}`) % 3]!
     topics.push('mcDeal')

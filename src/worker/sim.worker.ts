@@ -561,6 +561,14 @@ function handle(req: WorkerRequest): WorkerResponse {
       const res = must().setNegotiationRole(req.playerId, req.pitch)
       return { id: req.id, type: 'negotiation', negotiation: res.view, signed: false, message: res.message }
     }
+    case 'setNegotiationHelp': {
+      const res = must().setNegotiationHelp(req.playerId, req.on)
+      return { id: req.id, type: 'negotiation', negotiation: res.view, signed: false, message: res.message }
+    }
+    case 'askStance': {
+      const res = must().askStance(req.playerId)
+      return res.ok ? { id: req.id, type: 'ok', note: res.message } : { id: req.id, type: 'error', message: res.message }
+    }
     case 'getFaHub':
       return { id: req.id, type: 'faHub', faHub: must().getFaHub() }
     case 'askFaAgent':

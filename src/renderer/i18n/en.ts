@@ -2611,6 +2611,16 @@ export const en = {
   'adviser.ours': 'One of ours',
   'adviser.free': 'Free agent',
   'adviser.mentored': 'Has a mentor already',
+  /* ── what a player wants ── */
+  'mind.title': 'What he wants',
+  'mind.wants': 'What he wants, first things first',
+  'mind.guess': 'What your staff think he wants',
+  'mind.deal': 'A new deal here',
+  'mind.levers': 'What could change his mind',
+  'mind.nothing': 'Nothing you can offer him right now.',
+  'mind.ask': 'Ask him where he stands',
+  'mind.help': 'We will add a real player',
+  'mind.helpWhy': 'By the next trade deadline. He will hold you to it once he signs.',
 } as const
 
 export type MessageKey = keyof typeof en

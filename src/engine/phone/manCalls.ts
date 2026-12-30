@@ -232,6 +232,9 @@ export const WANT_WORDS: Record<string, string[]> = {
   role: ['I want to know what my role is going to be.', 'It depends on how you see me here. I want to play.', 'My role comes first. I don\'t want to sit.'],
   winning: ['I want to win. Show me we can.', 'I want to be on a team that wins.', 'Winning. I\'d take less to win.'],
   home: ['I like living here, and I don\'t want to be moved around.', 'I\'m settled here. That counts for a lot.', 'I don\'t want to pack my things again.'],
+  back: ['I\'d like to play close to where I grew up one day.', 'I think about going home. I won\'t lie about that.', 'If a club near home calls, I\'ll listen.'],
+  people: ['The guys in the room matter most to me.', 'I want to keep playing with the people I play with now.', 'It comes down to who I\'m doing it with.'],
+  prove: ['A short deal. I think I\'ll be worth more in a year.', 'I\'d rather bet on myself than sign long now.', 'Give me a year to show what I can do, and then we talk.'],
 }
 
 /** The facts for one call: the names the wording of that call uses. */

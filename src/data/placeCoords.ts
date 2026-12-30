@@ -38,3 +38,21 @@ export function placeDistance(a: string, b: string): number | null {
   const h = Math.sin(((q[0] - p[0]) * rad) / 2) ** 2 + Math.cos(p[0] * rad) * Math.cos(q[0] * rad) * Math.sin(((q[1] - p[1]) * rad) / 2) ** 2
   return 2 * 6371 * Math.asin(Math.sqrt(h))
 }
+
+/** The state or province a club's city stands in, for "he grew up near there". A border city counts for its neighbour too. */
+const CITY_REGION: Readonly<Record<string, readonly string[]>> = {
+  boston: ['MA', 'NH', 'RI'], hartford: ['CT'], buffalo: ['NY'], 'new york': ['NY', 'CT'], 'new jersey': ['NJ'], detroit: ['MI'], florida: ['FL'], 'tampa bay': ['FL'],
+  montreal: ['QC'], quebec: ['QC'], toronto: ['ON'], ottawa: ['ON'], carolina: ['NC'], columbus: ['OH'], philadelphia: ['PA', 'DE'], pittsburgh: ['PA'],
+  washington: ['DC', 'MD', 'VA'], chicago: ['IL'], colorado: ['CO'], dallas: ['TX'], houston: ['TX'], minnesota: ['MN'], nashville: ['TN'], 'st. louis': ['MO'],
+  'st louis': ['MO'], utah: ['UT'], winnipeg: ['MB'], anaheim: ['CA'], calgary: ['AB'], edmonton: ['AB'], 'los angeles': ['CA'], 'san jose': ['CA'], seattle: ['WA'],
+  vancouver: ['BC'], vegas: ['NV'], 'las vegas': ['NV'], arizona: ['AZ'], atlanta: ['GA'], 'kansas city': ['MO', 'KS'],
+}
+
+/** Does a man born at "City, ST" come from around this club's city: 2 the city itself, 1 the same state or province, 0 no. */
+export function fromAround(birthplace: string | undefined, city: string): 0 | 1 | 2 {
+  if (!birthplace) return 0
+  const plain = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
+  const [town, region] = birthplace.split(',')
+  if (town && plain(town) === plain(city) && plain(city).length >= 4) return 2
+  return region && (CITY_REGION[plain(city)] ?? []).includes(region.trim().toUpperCase()) ? 1 : 0
+}

@@ -237,6 +237,8 @@ export interface NegotiationState {
    *  he says it; once said it is priced into every round AND becomes a promise
    *  the lineup card has to keep. Optional/additive for save compatibility. */
   rolePitch?: RolePitch
+  /** You told his camp you will add a real player by the next deadline. Optional/additive. */
+  helpPromised?: true
   /** Entry-level talks: where his camp stands this year. */
   elcStance?: ProspectStance
   /** FA day (freeAgent kind) or offseason press count after which paused
@@ -379,8 +381,8 @@ function entryLevelValue(offer: ContractOffer, ask: ContractOffer): number {
  * AAV lowers the offer's worth instead of raising it. Meeting the ask exactly
  * is still exactly 1.0.
  */
-export function offerValue(player: Player, offer: ContractOffer, ask: ContractOffer): number {
-  const w = priorityWeights(player)
+export function offerValue(player: Player, offer: ContractOffer, ask: ContractOffer, weights?: PriorityWeights): number {
+  const w = weights ?? priorityWeights(player)
   if (ask.perfBonus !== undefined) return entryLevelValue(offer, ask)
   const ratio = (o: number, a: number): number => (a <= 0 ? 1 : Math.min(1.35, o / a))
 
@@ -451,7 +453,22 @@ export interface RoundContext {
   /** What your club itself is worth to him: a contender to a man chasing a
    *  ring, staying put to a man who wants roots. A few points of his ask. */
   clubFit?: number
+  /** One of the club's own men: what his mind does to this table (engine/mind). It replaces the club fit and the flat
+   *  worth of a role, because both are already in it. */
+  mind?: MindAtTable
 }
+
+/** A man's mind as the table meets it. */
+export interface MindAtTable {
+  /** Share of his ask he leaves on the table to stay (plus), or wants on top of it (minus). */
+  shift: number
+  weights: PriorityWeights
+  /** What his side says when the number is met and it is not about the number. */
+  hold: string
+}
+
+/** The price he would really sign at, given his mind: the ask, less what he gives up to stay, or more to skip the market. */
+const mindedAsk = (ask: ContractOffer, mind: MindAtTable | undefined): ContractOffer => (mind ? { ...ask, salary: ask.salary * (1 - mind.shift) } : ask)
 
 /* ────────────────────── the role pitch (E1) ────────────────────── */
 
@@ -586,8 +603,11 @@ export function evaluateRound(
   const tilt = ctx.rapportTilt ?? 0
   // E1: the role you have promised him is part of the offer, whether or not it
   // is written on the paper.
-  const roleWorth = ctx.rolePitch ? rolePitchValue(ctx.rolePitch, ratedOverall(player)) : 0
-  const value = offerValue(player, offer, state.ask) + roleWorth + (ctx.clubFit ?? 0)
+  const pitched = ctx.rolePitch ? rolePitchValue(ctx.rolePitch, ratedOverall(player)) : 0
+  // A role below him is still an insult; one above him is in his mind's read already.
+  const roleWorth = ctx.mind ? Math.min(0, pitched) : pitched
+  const paper = offerValue(player, offer, state.ask, ctx.mind?.weights) + roleWorth
+  const value = ctx.mind ? offerValue(player, offer, mindedAsk(state.ask, ctx.mind), ctx.mind.weights) + roleWorth : paper + (ctx.clubFit ?? 0)
   const threshold = sessionThreshold(state, player)
   const lines: string[] = []
   const revealed = [...state.revealedHints]
@@ -613,16 +633,30 @@ export function evaluateRound(
     return { round, status: 'signed', ask: state.ask, patience: state.patience, revealedHints: revealed }
   }
 
+  /* the number is met, and it is not about the number ── */
+  if (ctx.mind && ctx.mind.shift < 0 && paper >= threshold) {
+    const patience = Math.max(0, state.patience - Math.round(stoodPat ? 14 + agent.combative * 6 : 5 + agent.combative * 4))
+    const over = patience <= 0
+    const round: NegotiationRound = {
+      offer, verdict: over ? 'walk' : 'close',
+      agentLines: over ? [ctx.mind.hold, `"You keep bringing me the same thing. We are done talking for now."`] : [ctx.mind.hold],
+      askAfter: { ...state.ask }, patienceAfter: patience,
+    }
+    return { round, status: over ? 'paused' : 'open', ask: state.ask, patience, revealedHints: revealed }
+  }
+
   /* lowball — burn patience, maybe end talks ── */
   const lowballBar = 0.82
-  if (value < lowballBar) {
+  // A man who wants more than his ask is not insulted by an offer near it.
+  const fair = Math.max(value, paper)
+  if (fair < lowballBar) {
     // A trusted agent burns a touch less patience on a lowball; a burned one more.
     const raw = Math.max(4, Math.round(22 + agent.combative * 14 - agent.patient * 8 + ctx.rng.float(0, 6) - tilt * 8))
     // Coming up in real steps is bargaining in good faith, even from far
     // below: it costs half. The same low number again costs more.
     const burn = movedUp ? Math.max(3, Math.round(raw * 0.5)) : stoodPat ? Math.round(raw * 1.25) : raw
     const patience = Math.max(0, state.patience - burn)
-    const insulted = value < 0.7
+    const insulted = fair < 0.7
 
     if (patience <= 0) {
       const walked = state.kind === 'freeAgent' || insulted
@@ -688,7 +722,7 @@ export function evaluateRound(
 
   // A "counter" that asks for nothing the offer doesn't already give is a yes.
   // (Playtest 2026-12-14: two agents "countered" with exactly the GM's offer.)
-  if (ask.salary <= offer.salary && ask.years === offer.years && clauseRank[ask.clause] <= clauseRank[offer.clause] && (ask.signingBonusPct ?? 0) <= (offer.signingBonusPct ?? 0)) {
+  if (!(ctx.mind && ctx.mind.shift < 0) && ask.salary <= offer.salary && ask.years === offer.years && clauseRank[ask.clause] <= clauseRank[offer.clause] && (ask.signingBonusPct ?? 0) <= (offer.signingBonusPct ?? 0)) {
     const round: NegotiationRound = {
       offer, verdict: 'accept',
       agentLines: [`"Fine. ${fmtM(offer.salary)} over ${offer.years} year${offer.years === 1 ? '' : 's'}. We have a deal."`],
@@ -727,7 +761,7 @@ export function evaluateRound(
   }
 
   // Barter move: generate a genuine trade from the weights.
-  const w = priorityWeights(player)
+  const w = ctx.mind?.weights ?? priorityWeights(player)
   if (offer.clause === 'none' && clauseRank[state.ask.clause] > 0 && w.clauses >= 0.12) {
     lines.push(
       `"Here's a path: give him the ${state.ask.clause === 'full' ? 'no-move' : 'modified no-trade'} protection and we'll take ${fmtM(Math.max(500_000, Math.round(state.ask.salary * 0.05 / 25_000) * 25_000))} less. Roots matter to this family."`
@@ -815,12 +849,13 @@ function evaluateEntryLevelRound(
  * round uses but with a little per-camp fuzz, so the screen tells you the
  * neighbourhood and not the exact dollar he breaks at.
  */
-export function offerBand(args: { player: Player; state: NegotiationState; offer: ContractOffer; rolePitch?: RolePitch | undefined; clubFit?: number }): OfferBand {
-  const { player, state, offer, clubFit = 0 } = args
+export function offerBand(args: { player: Player; state: NegotiationState; offer: ContractOffer; rolePitch?: RolePitch | undefined; clubFit?: number; mind?: MindAtTable }): OfferBand {
+  const { player, state, offer, clubFit = 0, mind } = args
   const pitch = args.rolePitch ?? state.rolePitch
   const entry = state.kind === 'entryLevel'
-  const roleWorth = pitch && !entry ? rolePitchValue(pitch, ratedOverall(player)) : 0
-  const value = offerValue(player, offer, state.ask) + roleWorth + (entry ? 0 : clubFit)
+  const pitched = pitch && !entry ? rolePitchValue(pitch, ratedOverall(player)) : 0
+  const roleWorth = mind ? Math.min(0, pitched) : pitched
+  const value = offerValue(player, offer, mindedAsk(state.ask, mind), mind?.weights) + roleWorth + (entry || mind ? 0 : clubFit)
   const fuzz = (stable01(`${player.id}:${state.year}`, 401) - 0.5) * 0.012
   const bar = entry
     ? 0.995

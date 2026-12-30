@@ -64,6 +64,7 @@ import { t, tMaybe } from '../i18n'
 import { injuryOutText } from '../lib/injuryText'
 import { goalieMindColor, goalieMindWhy, markWhy } from '../lib/soulText'
 import { fmtHeight, fmtWeight, useUnits, writeUnits } from '../lib/units'
+import { MindBody } from '../components/MindPanel'
 import { RoleDutyPicker, FitPips, roleName, fitWord } from '../components/RolePicker'
 import { HelpTip } from '../components/HelpTip'
 import { attributeHelp, attributeKeyOf, radarHelp } from '../lib/ratingHelp'
@@ -2061,6 +2062,12 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
       </Panel>
 
       {pc?.detail && <ContractBreakdown detail={pc.detail} />}
+
+      {d.mind && (
+        <Panel title={t('mind.title')}>
+          <MindBody mind={d.mind} playerId={d.playerId} onAsked={(said) => { toast(said, 'info'); bumpRefresh() }} />
+        </Panel>
+      )}
 
       {pc && (pc.extension || pc.extensionStatus) && <ExtensionPanel pc={pc} playerId={d.playerId} />}
 

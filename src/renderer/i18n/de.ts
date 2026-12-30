@@ -2612,4 +2612,14 @@ export const de: Messages = {
   'adviser.ours': 'Einer von uns',
   'adviser.free': 'Freier Spieler',
   'adviser.mentored': 'Hat schon einen Mentor',
+  /* ── what a player wants ── */
+  'mind.title': 'Was er will',
+  'mind.wants': 'Was er will, das Wichtigste zuerst',
+  'mind.guess': 'Was er laut deinem Stab will',
+  'mind.deal': 'Ein neuer Vertrag hier',
+  'mind.levers': 'Was ihn umstimmen könnte',
+  'mind.nothing': 'Im Moment nichts, was du ihm bieten kannst.',
+  'mind.ask': 'Ihn fragen, wo er steht',
+  'mind.help': 'Wir holen einen richtigen Spieler',
+  'mind.helpWhy': 'Bis zur nächsten Trade Deadline. Wenn er unterschreibt, nimmt er dich beim Wort.',
 }

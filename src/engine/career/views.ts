@@ -582,6 +582,7 @@ export interface ContractView {
   extensionDiscountNote?: string
 }
 
+
 export interface SkaterSeasonLine {
   gamesPlayed: number
   goals: number
@@ -1142,6 +1143,8 @@ export interface PositionProficiencyView {
 }
 
 export interface PlayerProfileView extends PlayerBadge {
+  /** What he wants and where he stands with the club. Own players only. Additive. */
+  mind?: PlayerMindView
   /** NCAA class year while he plays college hockey (1 freshman … 4 senior). Additive. */
   collegeClass?: number
   /** Away at an international tournament (World Juniors): where, until when, and whether his NHL club loaned him. Additive. */
@@ -3375,7 +3378,26 @@ export interface NegotiationRoundView {
 }
 
 /** A live negotiation session — the NegotiationScreen's whole world. */
+/** One of the club's own men, as far as the club knows him (docs/PLAYER-WANTS.md). Words only: never a weight or a share. */
+export interface PlayerMindView {
+  /** False while it is the staff's guess and he, or his agent, has not said. */
+  sure: boolean
+  /** What he wants from his next years, first things first. */
+  wants: Array<{ key: string; label: string; why: string }>
+  /** Where he stands on a new deal; present when one is coming up. */
+  stance?: { key: string; label: string }
+  reason?: string
+  /** What could change his mind. Empty: nothing you can offer. */
+  levers?: string[]
+  /** Asking him would tell you more. */
+  canAsk: boolean
+}
+
 export interface NegotiationView {
+  /** His wants and where he stands. Own players only. Optional/additive. */
+  mind?: PlayerMindView
+  /** You have told his camp you will add a real player; present when it can be said. Optional/additive. */
+  helpPromised?: boolean
   player: PlayerBadge
   kind: 'resign' | 'freeAgent' | 'extension' | 'entryLevel'
   status: 'open' | 'signed' | 'paused' | 'walked'
@@ -4830,6 +4852,9 @@ export interface CareerSnapshot {
   pendingExtensions?: PendingExtension[]
   /** AI clubs' early extensions waiting to start (additive 2026-12-20). */
   aiPendingExtensions?: PendingExtension[]
+  /** What every man believes about his club, and what he remembers (career/mindDesk.ts). Absent in older saves: each man
+   *  starts from what the save already knows of him. */
+  minds?: import('@engine/career/mindDesk').MindState
   /** Deals agreed in the spring that start next season. Optional/additive. */
   springDeals?: Array<{ playerId: string; kind: 'entryLevel' | 'freeAgent'; offer: import('../league/negotiation').ContractOffer; age: number; rolePitch?: import('../league/negotiation').NegotiationState['rolePitch'] }>
   /** This spring's college free-agent market (additive, 2026-12-20). */

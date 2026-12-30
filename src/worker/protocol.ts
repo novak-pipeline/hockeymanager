@@ -452,6 +452,10 @@ export type WorkerRequestBody =
   | { type: 'submitNegotiationOffer'; playerId: string; offer: ContractOffer }
   /** E1: tell his camp what role he'll have here — priced at the table. */
   | { type: 'setNegotiationRole'; playerId: string; pitch: 'star' | 'topSix' | 'middleSix' | 'specialist' | 'depth' | 'none' | 'path' }
+  /** Tell his camp the club will add a real player (a checked promise once he signs). */
+  | { type: 'setNegotiationHelp'; playerId: string; on: boolean }
+  /** Ask one of your own men where he stands on a new deal. */
+  | { type: 'askStance'; playerId: string }
   /** The live read on an offer that hasn't been tabled. */
   | { type: 'readNegotiationOffer'; playerId: string; offer: ContractOffer }
   /** "Let the AGM handle it": he closes at the camp's current number. */
