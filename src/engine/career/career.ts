@@ -6075,7 +6075,7 @@ export class Career {
       sure,
       wants: wants.map((w) => ({ key: w.key, label: goalLabel(w.key, f), why: wantWhy(f, d, w.why) })),
       ...(near || mind.option === 'out' ? {
-        stance: sure ? { key: mind.option === 'out' ? 'gone' : key, label: mind.option === 'out' && !near ? 'Wants out' : STANCE_LABEL[key] } : { key: 'unsure', label: STANCE_LABEL.unsure },
+        stance: sure ? { key: mind.option === 'out' ? 'gone' : key, label: mind.option === 'out' && !near ? 'Wants out' : key === 'gone' && mind.option !== 'out' ? 'Likely to leave' : STANCE_LABEL[key] } : { key: 'unsure', label: STANCE_LABEL.unsure },
         reason: !sure ? 'His agent will not say yet. This is what your staff think he wants.' : mind.wait ? `${waitLine(f, d, mind.wait.why)} He will talk ${waitUntil(mind.wait)}.` : reasonLine(f, d, mind),
         ...(sure && mind.stance !== 'stay' ? { levers: mind.levers.map((l) => leverLine(f, d, l)) } : {}),
       } : {}),

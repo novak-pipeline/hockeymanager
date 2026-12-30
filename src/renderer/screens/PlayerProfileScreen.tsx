@@ -2037,6 +2037,12 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
 
   return (
     <div className="stack">
+      {d.mind && (
+        <Panel title={t('mind.title')}>
+          <MindBody mind={d.mind} playerId={d.playerId} onAsked={(said) => { toast(said, 'info'); bumpRefresh() }} />
+        </Panel>
+      )}
+
       <Panel title="Contract Details">
         {d.signedProspect && (
           <>
@@ -2062,12 +2068,6 @@ function TabContract({ d }: { d: PlayerProfileView }): JSX.Element {
       </Panel>
 
       {pc?.detail && <ContractBreakdown detail={pc.detail} />}
-
-      {d.mind && (
-        <Panel title={t('mind.title')}>
-          <MindBody mind={d.mind} playerId={d.playerId} onAsked={(said) => { toast(said, 'info'); bumpRefresh() }} />
-        </Panel>
-      )}
 
       {pc && (pc.extension || pc.extensionStatus) && <ExtensionPanel pc={pc} playerId={d.playerId} />}
 
