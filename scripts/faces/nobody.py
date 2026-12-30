@@ -21,8 +21,8 @@ for s in(-1,1): ell(.5+s*.2,.42,.022,.05,s*8)
 cv2.fillPoly(h,[np.array([P(.362,.55),P(.352,.68),P(.30,.70),P(.27,.9),P(.73,.9),P(.70,.70),P(.648,.68),P(.638,.55)])],255)
 h=cv2.resize(cv2.GaussianBlur(h,(0,0),7),(W,H),interpolation=cv2.INTER_AREA).astype(np.float32)/255; a=np.clip((h-.5)*9+.5,0,1)[...,None]
 shirt=cv2.GaussianBlur((mk>90).astype(np.float32),(0,0),1)[...,None]
-yy,xx=np.mgrid[0:H,0:W]/H; back=(np.array([88,84,68],float)*(1.12-.45*np.hypot(xx-.5,yy-.35))[...,None])
-head=np.array([52,43,34],float)*(1.15-.4*yy)[...,None]
+yy,xx=np.mgrid[0:H,0:W]/H; back=(np.array([150,142,124],float)*(1.12-.45*np.hypot(xx-.5,yy-.35))[...,None])
+head=np.array([66,54,44],float)*(1.15-.4*yy)[...,None]
 o=(back*(1-a)+head*a)*(1-shirt)+im*shirt
 o+=np.random.default_rng(1).normal(0,1,o.shape[:2])[...,None]
 p=Image.fromarray(cv2.cvtColor(o.clip(0,255).astype(np.uint8),4))
