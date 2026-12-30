@@ -9568,7 +9568,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const left = rush.end.releasePlayT - this.clockPos
       const { sweep, weight: w } = approachHandle(rush.end, left, rush.end.releasePlayT - rush.start)
       if (w) feint = { ...hands.body, w: hands.w,
-        turn: hands.body.turn * (1 - w) + .09 * sweep * w,
+        turn: hands.body.turn * (1 - w) + .19 * sweep * w,
         shift: hands.body.shift * (1 - w) + .14 * sweep * w }
     }
     const stk = this.strokeMove && pose.playerId !== null && !pose.official && pose.mode === 'play' && !nt && !(pose.layer && pose.layer.bodyBusy() > 0.02) ? strokeAt(this.strokes.get(pose.playerId as string), this.clockPos) : null

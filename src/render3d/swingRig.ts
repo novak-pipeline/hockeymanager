@@ -262,7 +262,7 @@ function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk
 const HOLDS = new WeakMap<AthleteRig, RoomState>()
 /** After the swing and stride blend, slide the lower glove along the shaft.
  * If the entire shaft is out of reach, bring both hands in over the ice. */
-export function seatLowerGlove(rig: AthleteRig, carry = false, handle?: { weight: number; lift: number }): void {
+export function seatLowerGlove(rig: AthleteRig, carry = false, handle?: { weight: number; lift: number; settle?: number; sweep?: number }): void {
   const b = rig.bladeWorld?.()
   if (!b || !rig.stick) return
   const B = rig.bones, low = rig.mirrorW > .5 ? 'R' : 'L'
@@ -352,16 +352,48 @@ export function seatLowerGlove(rig: AthleteRig, carry = false, handle?: { weight
       dir.setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
     }
     const poles: Partial<Record<Side, THREE.Vector3>> = {}
-    if (handle?.weight) {
-      const pole = elbowPole(low === 'L' ? 1 : -1, 1.1, yaw)
-      poles[low] = pole.addScaledVector(chest, .85 * handle.weight)
+    // On the catch the stick can still be nearly upright. Let the knob
+    // run above the glove until the shaft flattens for the finish.
+    const ribs = V().setFromMatrixPosition(B.chest.matrixWorld).applyMatrix4(inv)
+    let high = Math.min(L, (ribs.y - .08 - heel.y) / Math.max(.5, dir.y))
+    const settle = handle?.settle ?? 0
+    if (settle) {
+      const blade = V().copy(rig.bladeWorld()!).applyMatrix4(inv)
+      const m = rig.bladeSide
+      const sweep = handle?.sweep ?? 0
+      // Turn the glove with the chest, but keep the puck path relative
+      // to the skates so a shoulder turn cannot widen the last sweep.
+      const glove = V().set(m * (-.19 + .16 * sweep), -.15, .83).applyAxisAngle(Y, yaw).add(ribs)
+      glove.lerp(heel.clone().addScaledVector(dir, high), 1 - settle)
+      const target = blade.clone()
+      target.x += (m * (.41 + 1.28 * sweep) - target.x) * settle
+      const hips = V().setFromMatrixPosition(B.hips.matrixWorld).applyMatrix4(inv)
+      const limit = hips.z + Math.sqrt(Math.max(0, 4.25 ** 2 - (target.x - hips.x) ** 2))
+      target.z += (Math.min(limit, glove.z + 2.08 - .1 * sweep) - target.z) * settle
+      target.y = Math.max(target.y, (handle?.lift ?? 0) * settle)
+      // Pivoting about the glove also moves the blade centre relative to
+      // the heel. Recheck contact after each small correction.
+      for (let i = 0; i < 3; i++) {
+        heel.add(target).sub(V().copy(rig.bladeWorld()!).applyMatrix4(inv))
+        const axis = glove.clone().sub(heel).normalize()
+        B.stick.quaternion.premultiply(Q().setFromUnitVectors(dir, axis))
+        dir.copy(axis)
+        B.stick.position.copy(heel)
+        B.stick_blade.position.copy(heel)
+        B.stick.updateMatrixWorld(true)
+        B.stick_blade.updateMatrixWorld(true)
+      }
+      high = glove.distanceTo(heel)
     }
-    gripShaft(rig, heel, dir, toe, { [low]: slide.t }, 1, yaw, { [low]: 1.1 }, false, poles, true)
-    if (tuck) {
-      // Slide the top glove down the steep shaft on the backhand, then
-      // take the knob again as the blade flattens out for the move.
-      const high = L - (.48 + .34 * THREE.MathUtils.smoothstep(dir.y, .78, .95)) * tuck
-      gripShaft(rig, heel, dir, toe, { [top]: high }, 1, yaw, { [top]: .6 }, false, {}, true)
+    const desired = Math.min(slide.t, high - .8) * (1 - settle) + (high - .93) * settle
+    const bottom = handle ? gripOnShaft(heel, dir, shoulder, desired, reach, high - 1.8, high - .65).t : slide.t
+    if (handle) {
+      const pole = elbowPole(low === 'L' ? 1 : -1, .55, yaw)
+      poles[low] = pole.addScaledVector(chest, .7 * tuck).setY(-2)
+    }
+    gripShaft(rig, heel, dir, toe, { [low]: bottom }, 1, yaw, { [low]: 1.1 }, false, poles, true)
+    if (handle) {
+      gripShaft(rig, heel, dir, toe, { [top]: high }, 1, yaw, { [top]: .15 }, false, {}, true)
     }
     // The default Blender mitts have no authored grip axis. Roll about
     // the forearm, keeping the cuff aligned and the wrist on the shaft.
