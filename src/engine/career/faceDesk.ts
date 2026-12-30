@@ -81,6 +81,14 @@ export function isInventedPast(id: string): boolean {
   return /^(legend-\d+|(hist|ss)-\d{4}-(p|g|a|w|mvp))$/.test(id)
 }
 
+/**
+ * A real man of the past has no record in the database, so his photo goes by his name: `legend_al_moss` in the mod's faces.json
+ * (docs/FACES-AND-CRESTS.md). Where the pack has none, the page shows what it shows for any man without a photo.
+ */
+export function legendFaceId(name: string): string {
+  return `legend_${name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`
+}
+
 /** The age a great's portrait shows: his playing days, as on his card. */
 export const GREAT_AGE = 28
 

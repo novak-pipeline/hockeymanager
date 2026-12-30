@@ -184,9 +184,18 @@ export const RETIRED_PROMISE_LABELS: readonly string[] = [
 
 const FARM_TRIP_LABEL = 'Go. Watch the run in person.'
 
+/** Buttons reworded on 2026-12-30: a save from before still has the old words in its ledger. Reword a promise's button, add its old words here. */
+const OLD_KEEPS: ReadonlyArray<readonly [string, PromiseKeep]> = [
+  ['"You learn more practising up here. You stay."', 'stays'],
+  ['Talk to him instead. One more chance.', 'dressed'],
+  ['"You keep your spot. Shoot more."', 'holdMinutes'],
+  ['"You\'re in my plans. That\'s from me."', 'dressed'],
+  ['"Give us one call-up first. Bring him up."', 'dressed'],
+]
+
 /** Ledger text → how that promise is judged, from the scenes that make them. */
 function keepByLabel(): Map<string, PromiseKeep> {
-  const out = new Map<string, PromiseKeep>()
+  const out = new Map<string, PromiseKeep>(OLD_KEEPS)
   for (const ev of [...DECISION_EVENTS, ...CLUB_SCENES]) {
     for (const o of ev.options) {
       if (o.effects.promise === 'iceTime' && o.effects.promiseKeep) out.set(o.label, o.effects.promiseKeep)

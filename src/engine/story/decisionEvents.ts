@@ -759,7 +759,7 @@ DECISION_EVENTS.push(
     weight: 3,
     headline: `Is {last} still your starter?`,
     scene:
-      `{name} is under .900 for the season. Your goalie coach wants to know if you're sticking with him.`,
+      `{name} is under .900 for the season, and your goalie coach called. "Are we sticking with him, or do I get the other guy ready?"`,
     options: [
       {
         id: 'ride-him',
@@ -1396,7 +1396,7 @@ DECISION_EVENTS.push(
     speaker: 'agent',
     headline: `{last}'s agent asks about a trade`,
     scene:
-      `The trade deadline is close, and the club is {rank} in the {table}. {last} is {age} and has a no-trade clause. His agent says he'd think about waiving it for a team with a chance to win.`,
+      `The trade deadline is close, and the club is {rank} in the {table}. {last} is {age} and has a no-trade clause. His agent called. "He'd think about waiving it, if it's a team with a chance to win."`,
     options: [
       {
         id: 'list',

@@ -614,6 +614,8 @@ export interface GoalieSeasonLine {
   shutouts: number
   saves: number
   shotsAgainst: number
+  /** Goals he scored himself: there only when he has one. Additive. */
+  goals?: number
   /** Season average match rating (Avr). Absent for imported pre-career seasons. */
   avgRating?: number
 }
@@ -1661,9 +1663,13 @@ export interface LineSynergyView {
   notes: string[]
   /** docs/ROLES.md: the one reason that explains the line (its worst hole, or
    *  its best asset). `key` → i18n `chem.<key>`. Optional/additive. */
-  why?: { key: string; vars?: Record<string, string>; text: string }
+  why?: { key: string; vars?: Record<string, string>; text: string; bad?: true }
   /** The single role change that helps it most, when one gains 5+ points. Optional/additive. */
   fix?: { playerId: string; name: string; role: string; stars: number; toScore: number }
+  /** What the unit's chemistry (the mix and the time together) is worth over a season, in goals. Optional/additive. */
+  goals?: number
+  /** Games the men have had together (0-50 count), whether that is all it gives, and who gets on or feuds. Optional/additive. */
+  together?: { games: number; settled: boolean; tie?: { kind: 'friendship' | 'mentorship' | 'feud'; a: string; b: string } }
 }
 
 /** Coach-style suggestion payload on the Tactics screen. */
@@ -1710,7 +1716,11 @@ export interface TacticsView {
    * absent on views built before the receipt existed.
    */
   receipts?: import('@engine/league/leverReceipts').LeverReceipts
+  /** Up to three exact swaps the assistant would make; empty when he has nothing. Additive. */
+  assistantCalls?: AssistantCall[]
 }
+
+export type AssistantCall = import('@engine/league/assistantCalls').AssistantCall
 
 /** Sent UI → worker to apply the coach's tactical suggestion to the user team. */
 export interface ApplyCoachSuggestionRequest {

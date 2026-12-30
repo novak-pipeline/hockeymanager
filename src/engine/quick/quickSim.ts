@@ -29,6 +29,7 @@ import { penaltyStart, releaseEarliest, running, type PenaltyClock } from '@engi
 import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared/outcome'
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { EMPTY_NET_RATE, goaliePullWindow } from '@engine/shared/goaliePull'
+import { byLeadForIt, GOALIE_GOAL, goalieDraw, handsForIt } from '@engine/shared/goalieGoal'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
 import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
@@ -961,9 +962,15 @@ function simEmptyNetPhase(
     const other = intoIt ? trailing : leading
     const on = scoring.pickOnIce(rng)
     const against = other.pickOnIce(rng)
-    const scorer = pickShooter(rng, on.skaters)
-    if (!scorer) return // empty bench: no goal rather than a crash
-    const assists = pickAssists(rng, on.skaters, scorer)
+    const skater = pickShooter(rng, on.skaters)
+    if (!skater) return // empty bench: no goal rather than a crash
+    const helpers = pickAssists(rng, on.skaters, skater)
+    // Once a season somewhere in the league it is the goalie who shot it down the ice (shared/goalieGoal.ts). A draw of its own:
+    // the game's dice are untouched.
+    const keeper = on.goalie
+    const his = GOALIE_GOAL.on && intoIt && goalieDraw(at, keeper.id as string) < GOALIE_GOAL.quickShare * byLeadForIt(Math.abs(lead)) * handsForIt(keeper.ratings.goalie?.puckHandlingG)
+    const scorer = his ? keeper : skater
+    const assists = his ? [] : helpers
     // home attacks +x in the third
     const side = scoring === home ? 1 : -1
     // A goal is a shot: the scorer is credited the shot on goal and the stream carries it (it used to leave him 1 G on 0 S).

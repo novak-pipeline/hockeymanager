@@ -146,7 +146,7 @@ are non-commercial anyway.
 - **Old saves.** A man keeps the face he has unless it is plainly from the wrong part of the world (`outOfPlace`); then he gets
   another, once. Hall members, record holders, men on a card or with 400 games keep theirs whatever it is.
 - **Greats from before the career** (the invented record book) have faces for good too: `pastFaces` in the save, by name, shown
-  on legend cards, in the Hall and under Legends. Men of an imported book are real: they keep the drawing.
+  on legend cards, in the Hall and under Legends. Men of an imported book are real: no invented face; a mod's faces.json can hold his photo as `legend_<name>`, e.g. `legend_testman_oldbook` (small letters, no accents, everything else an underscore).
 - The pool is stratified by tone with a floor per tone, not only by `FICTIONAL_SWATCH_PERCENT` (17/28/27/21/3/2/1/1),
   so the darker swatches still have at least about 60 distinct men each.
 - **Recycling.** An identity returns to the pool when its last holder has been retired 8+ seasons and is not notable

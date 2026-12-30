@@ -628,7 +628,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
         ...(from !== undefined ? { from } : {}), ...(to !== undefined ? { to } : {}),
         ...(typeof e.hall === 'number' ? { hall: e.hall } : {}), ...(rafters !== undefined ? { rafters } : {}), ...(club ? { club } : {}),
       }
-      const faceId = live ? live.faceId ?? e.faceId : e.faceId ?? src.pastFace?.(e.name)
+      const faceId = live?.faceId ?? e.faceId ?? src.pastFace?.(e.name)
       return {
         pid: e.pid ?? slug(e.name), tier, club: e.records.some((r) => r.teamId === (uid as string)) || !!own || !!e.own,
         ...(e.hall !== undefined ? { hall: typeof e.hall === 'number' ? e.hall : 0 } : {}),

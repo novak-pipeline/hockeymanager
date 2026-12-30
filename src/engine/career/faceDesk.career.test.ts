@@ -205,7 +205,8 @@ describe('portraits in a career', () => {
     c.handOutFaces(pool(8 * 1200))
     const h = c.getHistory()
     expect(h.hall!.members.map((m) => m.name)).toEqual(['Testman Oldbook'])
-    expect([...h.legends, ...h.hall!.members].filter((x) => x.faceId)).toEqual([])
+    // his photo's name in a mod's face pack, never a portrait from the pool
+    expect([...h.legends, ...h.hall!.members].map((x) => x.faceId).filter((f) => f && f !== 'legend_testman_oldbook')).toEqual([])
     expect((c as unknown as { pastFaces: object }).pastFaces).toEqual({})
     expect(isInventedPast('hist-legend-Testman Oldbook')).toBe(false)
   })

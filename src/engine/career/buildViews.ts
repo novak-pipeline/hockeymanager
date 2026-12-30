@@ -3,6 +3,9 @@
  * the slice of Career state it needs — and assembles a frozen view-model from
  * views.ts. No mutation, no simulation, no randomness.
  */
+import { assistantCalls } from '@engine/league/assistantCalls'
+import { chemistryModifier, timeTogether } from '@engine/league/lockerRoom'
+import { chemistryGoals, unitEffect } from '@engine/league/unitChemistry'
 import { moodFactorsView } from '@engine/league/moraleMemory'
 import { PROFILE_ATTRIBUTE_GROUPS } from './profileAttributes'
 import type {
@@ -179,16 +182,24 @@ function seasonWhere(p: Player, year: number): { games?: number; league?: string
 
 /** docs/ROLES.md: a unit's synergy for the Tactics board — score, its one-line
  *  reason, and the best single role change. */
-function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], kind: 'F' | 'D', chem: ChemistryOpts = {}): LineSynergyView {
+function synergyView(result: ReturnType<typeof lineSynergy>, players: Player[], kind: 'F' | 'D', chem: ChemistryOpts = {}, line = 0, room?: LockerRoomState): LineSynergyView {
   const i = result.reasons.indexOf(result.why)
   const text = result.notes[i >= 0 ? i : 0] ?? ''
   const out: LineSynergyView = {
     score: result.score, multiplier: result.multiplier, notes: result.notes,
-    why: { key: result.why.key, ...(result.why.vars ? { vars: result.why.vars } : {}), text },
+    why: { key: result.why.key, ...(result.why.vars ? { vars: result.why.vars } : {}), text, ...(result.why.delta < 0 ? { bad: true as const } : {}) },
   }
   if (players.length === (kind === 'F' ? 3 : 2)) {
     const fix = bestRoleFix(players, kind, kind === 'F' ? (ps) => lineSynergy(ps, chem) : pairSynergy)
     if (fix) out.fix = { playerId: fix.playerId, name: fix.name, role: fix.role, stars: fix.stars, toScore: fix.toScore }
+    const ids = players.map((p) => p.id as string)
+    out.goals = chemistryGoals(kind, line, unitEffect(result, room ? chemistryModifier(room, ids) : 1))
+    if (room) {
+      const { games, settled, ties } = timeTogether(room, ids)
+      const tie = ties.find((x) => x.kind === 'feud') ?? ties[0]
+      const nameOf = (id: string): string => players.find((p) => (p.id as string) === id)!.name
+      out.together = { games, settled, ...(tie ? { tie: { kind: tie.kind, a: nameOf(tie.a), b: nameOf(tie.b) } } : {}) }
+    }
   }
   return out
 }
@@ -905,6 +916,7 @@ export function buildPlayerProfile(
               shutouts: s.shutouts,
               saves: s.saves,
               shotsAgainst: s.shotsAgainst,
+              ...(s.ev.goals + s.pp.goals + s.pk.goals > 0 ? { goals: s.ev.goals + s.pp.goals + s.pk.goals } : {}),
               ...(s.avgRating !== undefined ? { avgRating: s.avgRating } : {}),
             }
           : null,
@@ -1146,7 +1158,7 @@ export function buildCompareRadar(
 const FWD_SLOTS = ['LW', 'C', 'RW']
 const DEF_SLOTS = ['LD', 'RD']
 
-export function buildTacticsView(ctx: ViewCtx): TacticsView {
+export function buildTacticsView(ctx: ViewCtx, room?: LockerRoomState): TacticsView {
   const team = ctx.teams.get(ctx.userTeamId)!
   const slot = (label: string, id: PlayerId | undefined): LineSlotView => ({
     slot: label,
@@ -1193,14 +1205,14 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
 
   // The league's finishing bar, so 'nobody to finish' means what the sims mean.
   const chem: ChemistryOpts = ctx.finishBar !== undefined ? { finishBar: ctx.finishBar } : {}
-  const lineSynergies: LineSynergyView[] = team.lines.forwards.map((line) => {
+  const lineSynergies: LineSynergyView[] = team.lines.forwards.map((line, i) => {
     const players = line.map(resolveSlotPlayer).filter((p): p is Player => p !== undefined)
-    return synergyView(lineSynergy(players, chem), players, 'F', chem)
+    return synergyView(lineSynergy(players, chem), players, 'F', chem, i, room)
   })
 
-  const pairSynergies: LineSynergyView[] = team.lines.defensePairs.map((pair) => {
+  const pairSynergies: LineSynergyView[] = team.lines.defensePairs.map((pair, i) => {
     const players = pair.map(resolveSlotPlayer).filter((p): p is Player => p !== undefined)
-    return synergyView(pairSynergy(players), players, 'D')
+    return synergyView(pairSynergy(players), players, 'D', {}, i, room)
   })
 
   // ── coach suggestion ──
@@ -1219,7 +1231,7 @@ export function buildTacticsView(ctx: ViewCtx): TacticsView {
   // ── #154: what this board is worth, in standings points ──
   const receipts = leverReceipts(team, (id) => ctx.players.get(id))
 
-  return { tactics: team.tactics, lines, lineSynergies, pairSynergies, coachSuggestion, styleFit, receipts }
+  return { tactics: team.tactics, lines, lineSynergies, pairSynergies, coachSuggestion, styleFit, receipts, assistantCalls: assistantCalls(team, (id) => ctx.players.get(id), room, chem) }
 }
 
 /* ────────────────────────── schedule / stats / finances ────────────────────────── */

@@ -166,7 +166,7 @@ of the club on the card. A studio photo on a plain backdrop is cut off it first 
 the backdrop is read off the edges and followed inward, so the ice, the number and the foil stay visible behind him.
 There is always a little air over his hair. A cut-out picture (mod facepacks) stands in the window as it is; a photo with
 a real background fills it. A player with no photo is a drawn figure in shadow in his club's colours (`DrawnPlayer.tsx`),
-a legend one from before helmets (`DrawnLegend.tsx`).
+a legend his number on a banner (`LegendBanner.tsx`).
 The scouting line on the back is the club's own read (1–20 as the profile shows it, fog of war included): his
 best traits at 15 or more and the hole in his game at 7 or less, else his role.
 
@@ -213,7 +213,7 @@ the awards are in and every 28 days of the season.
 | Protocol | `getCards`, `openCardPack`, `markCardsSeen`, `chaseCardSet`, `setCardShowcase`, `getCardReport` → `cards`, `cardPack`, `cardReport`; `window.hockey.cards`; `DashboardView.cardPacks` |
 | Card and cover / wrapper | `src/renderer/components/cards/GameCard.tsx`, `cards.css` / `PackWrapper.tsx`, `wrapper.css` |
 | Finishes | `CardFinish.tsx` (layers), `finish.css` (light and looks), `finishArt.ts` (textures) |
-| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` or `DrawnLegend.tsx` |
+| **Portrait slot** | `src/renderer/components/cards/CardPortrait.tsx`: the portrait, cut out and in his sweater, else `DrawnPlayer.tsx` or `LegendBanner.tsx` |
 | Opening | `PackOpening.tsx`, `packs.css`; `useCardUi().openPack(pack)` from anywhere |
 | Binder | `CardBinder.tsx`, `CardSets.tsx` (album pages), `binder.css`: the Card Binder screen, and a sheet over the Office (it took over the archive binder, now a tab) |
 | Sound | `src/renderer/lib/cardSounds.ts`: the pack's own tear, flip and reveal, crowd and horn for the big ones, at the match volume settings (docs/SOUNDS.md) |
