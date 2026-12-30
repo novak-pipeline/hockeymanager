@@ -4,6 +4,9 @@
  * JSON-safe and additive: an old save has no phone and gets an empty one.
  */
 import type { ContentUse } from '@engine/story/contentEngine'
+import type { Lines } from '@domain'
+import type { LineupRule } from '@engine/league/lineupRules'
+import type { LineupTrace } from '@engine/league/lineupWhy'
 
 export type PhoneRole = 'player' | 'former' | 'agent' | 'gm' | 'coach' | 'agm' | 'scout' | 'owner' | 'friend' | 'group'
 
@@ -106,7 +109,29 @@ export interface PhoneState {
   practiceBack?: { on: string; focus: string }
   /** The days somebody got in touch, the last two weeks of them: the week's cap reads this. */
   came?: string[]
+  /** What you settled with your coach (career/coachDesk.ts). Absent until you first ask him for something. */
+  coach?: CoachBook
+  lines?: CoachLinesMemo
+  /** Kept on top of the list. Absent: your coach, your captain and the assistant GM. */
+  pins?: string[]
+  /** Put away: hidden until somebody writes in it again. Nothing is ever deleted. */
+  archived?: Record<string, { n: number; on: string }>
 }
+
+/** He waits for a word from you about a rule: he disagrees, or it has not worked. */
+export interface CoachAsk { id: string; kind: 'push' | 'later' | 'try'; rule: LineupRule; on: string; options: PhoneOption[] }
+export interface CoachBook {
+  rules: LineupRule[]
+  asks: CoachAsk[]
+  n: number
+  /** How far he goes along with you, 0-100. Low: he argues sooner. */
+  trust: number
+  /** Rules your own board has overruled since. */
+  drawn?: string[]
+}
+/** The last time your coach set the lines: what stood before, what he made of it, and the sums he decided with. */
+export interface CoachLinesMemo { on: string; was: Lines; now: Lines; trace: LineupTrace }
+export const COACH_TRUST = 60
 
 export function emptyPhone(): PhoneState {
   return { threads: [], talks: [], memory: [], done: [], counter: 1, lastOf: {}, roster: [], gone: [], ledger: [], lastTick: '', reach: 'all', agmTakesCalls: false }

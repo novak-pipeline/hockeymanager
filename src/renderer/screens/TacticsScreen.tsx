@@ -19,6 +19,8 @@ import { Dropdown } from '../components/Dropdown'
 import { systemFitColor, systemFitLine, systemFitWord } from '../lib/systemFit'
 import { PlayerFace } from '../components/PlayerFace'
 import { PlayerLink } from '../components/NavContext'
+import { CoachRules } from '../components/CoachRules'
+import { CoachWhy } from '../components/CoachWhy'
 import { t, tMaybe } from '../i18n'
 import { goalieMindColor, goalieMindWhy } from '../lib/soulText'
 import { RoleMenu, roleName, roleShort } from '../components/RolePicker'
@@ -915,6 +917,8 @@ export function TacticsScreen(): JSX.Element {
   const [draftLines, setDraftLines] = useState<LinesView | null>(null)
   const [saving, setSaving] = useState(false)
   const [coachBuilding, setCoachBuilding] = useState(false)
+  const [coachAsked, setCoachAsked] = useState(0)
+  const [coachPanel, setCoachPanel] = useState<'rules' | 'why' | null>(null)
 
   // Picker state
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -1161,6 +1165,8 @@ export function TacticsScreen(): JSX.Element {
         setDraftLines(next)
         await persistLines(next) // auto-save the coach's lineup
         toast('Coach set the lines.', 'success')
+        setCoachPanel('why')
+        setCoachAsked((n) => n + 1)
       }
     } catch {
       toast('Failed to get coach lines.', 'error')
@@ -1266,6 +1272,11 @@ export function TacticsScreen(): JSX.Element {
                   >
                     {coachBuilding ? 'Asking coach…' : 'Ask the coach to set lines'}
                   </button>
+                  <span className="coach-rules-pop">
+                    <button className="btn btn-sm" style={{ fontSize: 12, whiteSpace: 'nowrap', minWidth: 0 }} aria-expanded={coachPanel === 'why'} onClick={() => setCoachPanel(coachPanel === 'why' ? null : 'why')}>{t('coachWhy.button')}</button>{' '}
+                    <button className="btn btn-sm" style={{ fontSize: 12, whiteSpace: 'nowrap', minWidth: 0 }} aria-expanded={coachPanel === 'rules'} onClick={() => setCoachPanel(coachPanel === 'rules' ? null : 'rules')}>{t('coachRules.title')}</button>
+                    {coachPanel && <div className="coach-rules-panel">{coachPanel === 'rules' ? <CoachRules onChange={refetch} /> : <CoachWhy key={coachAsked} onChange={refetch} />}</div>}
+                  </span>
                 </div>
               </div>
 

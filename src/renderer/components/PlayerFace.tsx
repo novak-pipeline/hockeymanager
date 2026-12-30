@@ -93,7 +93,8 @@ export function PlayerFace({ faceId, name, teamColor, size = 40 }: PlayerFacePro
       sweater={sweater}
       size={size}
       alt={name}
-      style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+      // A tall photo (a coach in a suit) has the face at the top: the circle is cut from there, never from the middle.
+      style={{ borderRadius: '50%', objectFit: 'cover', objectPosition: '50% 0', flexShrink: 0 }}
       onError={() => setBroken(portrait.url)}
     />
   )

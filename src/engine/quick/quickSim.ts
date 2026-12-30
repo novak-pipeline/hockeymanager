@@ -1071,7 +1071,7 @@ export function chooseStartingGoalie(
 ): PlayerId {
   const gs = team.lines.goalies
   if (gs.length < 2 || (gs[0] as string) === (gs[1] as string)) return gs[0]
-  if (isPlayoffRules(rules)) return gs[0]
+  if (isPlayoffRules(rules) || team.starterSet) return gs[0]
   const starter = resolve(gs[0])
   const backup = resolve(gs[1])
   const relGap = (starter.composites.goaltending - backup.composites.goaltending) / Math.max(1, leagueAvg)

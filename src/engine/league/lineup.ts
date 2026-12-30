@@ -16,6 +16,7 @@
  * and `repairLines` is idempotent: a second call on the repaired team changes
  * nothing and returns false.
  */
+import type { LineupTrace, SwapCause, Terms } from './lineupWhy'
 import { asPlayerId } from '@domain'
 import type { Lines, Player, PlayerId, Position, Team } from '@domain'
 import { ratedOverall } from '@engine/ratings/composites'
@@ -413,6 +414,10 @@ function lineupStableFloat(id: string, salt: number): number {
  * slumping player in too long.
  */
 export function coachFormMoraleConditionAdj(p: Player, coach: StaffMember): number {
+  const t = moodTerms(p, coach)
+  return t.form + t.mood + t.tired + t.rust
+}
+function moodTerms(p: Player, coach: StaffMember): { form: number; mood: number; tired: number; rust: number } {
   const react = Math.max(0, Math.min(1, coach.rating / 90))
   const formAdj = Math.max(-6, Math.min(6, (p.form / 5) * 6)) * react // form is -5..5
   const moraleAdj = Math.max(-4, Math.min(4, ((p.morale - 50) / 50) * 4)) * react
@@ -422,7 +427,7 @@ export function coachFormMoraleConditionAdj(p: Player, coach: StaffMember): numb
   // (lower in the order) until he rounds into game shape — rustGames burns off
   // as he plays. One-sided, like the tiredness penalty; 0 when fully sharp.
   const rustAdj = p.rustGames ? -Math.min(6, p.rustGames) * 0.9 : 0
-  return formAdj + moraleAdj + conditionAdj + rustAdj
+  return { form: formAdj, mood: moraleAdj, tired: conditionAdj, rust: rustAdj }
 }
 
 /**
@@ -432,6 +437,11 @@ export function coachFormMoraleConditionAdj(p: Player, coach: StaffMember): numb
  * the same realistic read. Deterministic.
  */
 export function coachAdjustedScore(p: Player, coach: StaffMember): number {
+  const t = coachTerms(p, coach)
+  return t.rating + t.lean + t.eye + (t.form + t.mood + t.tired + t.rust) + t.status
+}
+/** The same read in its parts, so that he can say which one decided (lineupWhy.ts). */
+export function coachTerms(p: Player, coach: StaffMember): Required<Omit<Terms, 'fit'>> {
   const trueOvr = ratedOverall(p)
   let specialtyBonus = 0
   const spec = coach.specialty ?? ''
@@ -448,7 +458,7 @@ export function coachAdjustedScore(p: Player, coach: StaffMember): number {
   }
   const noiseBudget = 6 * (1 - coach.judgment / 100)
   const noise = (lineupStableFloat(p.id as string, 42) * 2 - 1) * noiseBudget
-  return trueOvr + specialtyBonus + noise + coachFormMoraleConditionAdj(p, coach) + squadStatusAdj(p)
+  return { rating: trueOvr, lean: specialtyBonus, eye: noise, ...moodTerms(p, coach), status: squadStatusAdj(p) }
 }
 
 /** #188: the GM's declared squad status is a directive the coach honours when he
@@ -492,8 +502,10 @@ export function coachSetLineup(args: {
   finishBar?: number
   /** The club's coach system (Team.coachSystem): system fit weighs who plays where. */
   system?: string | null
+  /** Filled while he decides, for "Why?". Changes nothing. */
+  trace?: LineupTrace
 }): CoachLineupResult {
-  const { roster, coach, rng } = args
+  const { roster, coach, rng, trace } = args
 
   // What his system fit is worth in this coach's system, in overall points: the sim scales his skill
   // composites by the fit multiplier, so a specialist plays about that much above his rating here and a
@@ -533,6 +545,13 @@ export function coachSetLineup(args: {
     ...dressedDefense.map((p) => p.id as string),
     ...dressedForwards.map((p) => p.id as string),
   ])
+  if (trace) {
+    for (const p of healthy) trace.dress[p.id as string] = { ...coachTerms(p, coach), fit: fitPts(p) }
+    for (const [all, inn] of [[goalies, dressedGoalies], [defensemen, dressedDefense], [forwards, dressedForwards]] as const) {
+      const last = inn[inn.length - 1]
+      if (last) for (const p of all.slice(inn.length)) trace.ahead[p.id as string] = last.id as string
+    }
+  }
 
   /* ── 4. Build scratch list (healthy undressed + injured) ── */
   const scratchIds: PlayerId[] = roster
@@ -559,6 +578,11 @@ export function coachSetLineup(args: {
     const formNudge = Math.max(-2, Math.min(2, (p.form / 5) * 2))
     const moraleNudge = Math.max(-1.5, Math.min(1.5, ((p.morale - 50) / 50) * 1.5))
     return ratedOverall(p) + fitPts(p) + formNudge + moraleNudge
+  }
+  if (trace) {
+    for (const p of [...dressedForwards, ...dressedDefense]) {
+      trace.depth[p.id as string] = { rating: ratedOverall(p), fit: fitPts(p), form: Math.max(-2, Math.min(2, (p.form / 5) * 2)), mood: Math.max(-1.5, Math.min(1.5, ((p.morale - 50) / 50) * 1.5)) }
+    }
   }
   const byDepth = (a: Player, b: Player): number =>
     depthScore(b) - depthScore(a) || (a.id < b.id ? -1 : 1)
@@ -614,7 +638,12 @@ export function coachSetLineup(args: {
     ability: depthScore,
     ...(args.finishBar !== undefined ? { finishBar: args.finishBar } : {}),
     system: args.system ?? null,
+    ...(trace ? { trace } : {}),
   })
+  if (trace) {
+    centres.slice(0, 4).forEach((p, i) => { trace.depthRow[p.id as string] = i })
+    wingPool.slice(0, 8).forEach((p, i) => { trace.depthRow[p.id as string] = Math.floor(i / 2) })
+  }
   const fwdLines: Lines['forwards'] = []
   for (let i = 0; i < 4; i++) {
     const c = units[i]?.c
@@ -628,6 +657,7 @@ export function coachSetLineup(args: {
 
   // Defence: best pair first (by ability), then seat each pair by handedness.
   const orderedDefense = [...dressedDefense].sort(byDepth)
+  if (trace) orderedDefense.forEach((p, i) => { trace.depthRow[p.id as string] = Math.floor(i / 2) })
   const defPairs: Lines['defensePairs'] = []
   for (let i = 0; i < 3; i++) {
     const [ld, rd] = seatByHand([orderedDefense[i * 2], orderedDefense[i * 2 + 1]].filter(Boolean) as Player[])
@@ -665,6 +695,7 @@ export function coachSetLineup(args: {
   // Use rng to avoid unused-parameter lint (rng is part of the public API for
   // future tie-breaking extensions; it's seeded so callers can rely on stability)
   void rng
+  if (trace) trace.own = structuredClone(tempTeam.lines)
 
   return {
     lines: tempTeam.lines,
@@ -688,6 +719,19 @@ const MAX_PASSES = 40
 
 export interface ForwardUnit { c: Player | undefined; wings: Array<Player | undefined> }
 
+function noteSwap(trace: LineupTrace, was: ForwardUnit[], now: ForwardUnit[], partsOf: (u: ForwardUnit, i: number) => Record<SwapCause, number>): void {
+  const rows = now.map((_, i) => i).filter((i) => was[i]!.c !== now[i]!.c || was[i]!.wings.some((p) => !now[i]!.wings.includes(p)))
+  const men = (u: ForwardUnit): Player[] => [u.c, ...u.wings].filter((p): p is Player => !!p)
+  const moved = rows.flatMap((i) => men(now[i]!).filter((p) => !men(was[i]!).includes(p)))
+  if (moved.length !== 2) return
+  const gain = { skill: 0, chem: 0, finisher: 0, checker: 0 }
+  for (const i of rows) { const a = partsOf(was[i]!, i), b = partsOf(now[i]!, i); for (const k of Object.keys(gain) as SwapCause[]) gain[k] += b[k] - a[k] }
+  const cause = (Object.keys(gain) as SwapCause[]).sort((a, b) => gain[b] - gain[a])[0]!
+  const [x, y] = [moved[0]!.id as string, moved[1]!.id as string]
+  trace.swap[x] = { cause, with: y }
+  trace.swap[y] = { cause, with: x }
+}
+
 /**
  * How a coach builds forward lines out of the twelve he dressed, the way a real
  * one does: the best men still play the most (the depth order is the start and
@@ -704,7 +748,7 @@ export interface ForwardUnit { c: Player | undefined; wings: Array<Player | unde
 export function arrangeForwardLines(
   centres: Array<Player | undefined>,
   wings: Array<Player | undefined>,
-  opts: { ability: (p: Player) => number; finishBar?: number; system?: string | null },
+  opts: { ability: (p: Player) => number; finishBar?: number; system?: string | null; trace?: LineupTrace },
 ): ForwardUnit[] {
   const units: ForwardUnit[] = []
   for (let i = 0; i < FORWARD_LINE_COUNT; i++) units.push({ c: centres[i], wings: [wings[i * 2], wings[i * 2 + 1]] })
@@ -717,6 +761,16 @@ export function arrangeForwardLines(
       abilityCache.set(p.id as string, v)
     }
     return v
+  }
+  /** One line's value in its parts: what a swap was for is the part it gained most in. */
+  const partsOf = (u: ForwardUnit, i: number): Record<SwapCause, number> => {
+    const ps = [u.wings[0], u.c, u.wings[1]].filter((p): p is Player => !!p)
+    const skill = (LINE_WEIGHT[i] ?? 0.4) * ps.reduce((s, p) => s + ability(p), 0)
+    return {
+      skill, chem: ps.length === 3 ? skill * (lineSynergy(ps, chem).multiplier - 1) : 0,
+      finisher: ps.length > 0 && i < 3 && !ps.some((p) => isFinisher(p, opts.finishBar)) ? -NO_FINISHER_COST : 0,
+      checker: i === 3 ? FOURTH_LINE_CHECKER * ps.filter((p) => CHECKER_ROLES.has(lineRoleOf(p))).length : 0,
+    }
   }
   const valueOf = (u: ForwardUnit, i: number): number => {
     const ps = [u.wings[0], u.c, u.wings[1]].filter((p): p is Player => !!p)
@@ -763,7 +817,9 @@ export function arrangeForwardLines(
       }
     }
     if (!apply) break
+    const before = opts.trace ? units.map((u) => ({ c: u.c, wings: [...u.wings] })) : null
     apply()
+    if (before) noteSwap(opts.trace!, before, units, partsOf)
   }
   return units
 }

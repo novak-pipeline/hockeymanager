@@ -15,7 +15,10 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 | A player's call as a conversation | `src/engine/phone/playerCall.ts`, `playerCallLines.ts`, `callVoice.ts` |
 | You ring a prospect | `src/engine/phone/prospectCall.ts`, `prospectCallLines.ts` |
 | Authored scenes told over the phone | `src/engine/phone/sceneCalls.ts` |
+| Rules you give your coach | `src/engine/career/coachDesk.ts`, laid over the lines by `src/engine/league/lineupRules.ts`, wording in `src/engine/phone/coachRules.ts` |
+| Why he set the lines that way | `src/engine/career/coachLines.ts`, the sums in `src/engine/league/lineupWhy.ts`, wording in `src/engine/phone/coachWhy.ts`, `CoachWhy.tsx` |
 | Facts in, effects out | `career.ts`: `phoneWorld`, `applyPhoneEffect`, `tickPhone` |
+| The rules list and its pickers (phone and Tactics) | `CoachRules.tsx` |
 | Screen / the call on it / ringing strip | `PhoneScreen.tsx` / `PhoneCallStage.tsx` / `PhoneCallOverlay.tsx` |
 
 ## Rules
@@ -31,6 +34,30 @@ One phone. A thread per person, calls that are a conversation, and a memory of w
 - **Own dice** (`PHONE_NS`): nothing here moves the main random stream, and nothing changes the club until the GM answers.
 
 Talks that already existed stay where they were and also show here: trade questions to rival GMs, and what the assistant GM heard when he shopped a man.
+
+## Your coach: standing lineup rules
+
+Max, 30 Dec: "i want ability to contact my coach on my phone to either set lineup rules (like always keep xyz here)". Optional: a career without rules plays the same days as before (tested).
+
+- **Kinds:** on a line or pair, two men together or apart, dresses every night, sits until you say, a kid's minutes (no lower than the third line or second pair), on or off the power play and penalty kill, a goalie's share of the starts, the second night of a back to back. Six at most.
+- **Obeyed** by everything that sets your lines: the daily preparation, the weekly rebuild, a repair after an injury, "Ask the coach to set lines", and in both line-management modes. The rules go on last. Tonight's goalie is put first in `setBenchPlans` with `Team.starterSet`, so the quick sim and the watched game start the same man. In the playoffs the starter plays every night whatever his share.
+- **What he says** is measured: the rule is tried on a copy of the board, and he compares the man with the one who makes way in the sum his own lineup is built on. About even: he agrees. Worse: he warns. Much worse, or two men who don't speak: he argues once, and does it if you insist. That costs some of his trust, and a coach who trusts you little argues sooner. He takes no order without saying why (list full, two orders that contradict, the man is on the farm).
+- **Pauses and ends:** hurt, away or on the farm stops a rule and he writes; it starts again by itself. Traded or gone ends it. A board you draw yourself that breaks a rule ends it at the next day: your last word counts.
+- **Ten games on** he says so when a rule went plainly badly (and offers to drop it), or admits it when one he argued against went well.
+- **Saved** in `PhoneState.coach`; absent on old saves.
+
+## Your coach: why these lines
+
+Max, 30 Dec: "asking him to explain his reasoning for what he does after ask the coach to set lines is hit". `coachSetLineup` writes its sums down while it decides (`LineupTrace` in `lineupWhy.ts`; writing them changes nothing, tested), and `career/coachLines.ts` reads the reason out of them: the part of the sum without which the other man would have had the spot. Wording in `coachWhy.ts`. No reason is made up afterwards.
+
+- On Tactics a panel opens after "Ask the coach to set lines": who moved from where to where, "Why?" on each and on any man, and "Undo his lines". The same question works in his thread.
+- When two men are about even in his book (`CLOSE_CALL`) he names the other one. You can have that man for the next game only (a rule with `untilGp`, gone after it, and his own lines come back) or from now on (a standing rule).
+- A spot that is your rule, a staff meeting's decision, a feud you split or a board you drew is said to be that.
+- The last set is kept in `PhoneState.lines`. Undo lasts until another board is saved and is not in the save.
+
+## Tidy
+
+Contacts are in groups that fold and stay folded (this computer). A row says who he is, where he plays and the one thing worth knowing today: waiting for you, hurt, unhappy, contract up. Somebody you can do nothing with is grey, with the reason. The thread list has who waits for you first, then what you pinned, then the rest by date. Putting a thread away hides it until something new comes; nothing is deleted. One search covers both sides.
 
 ## When a player calls
 
