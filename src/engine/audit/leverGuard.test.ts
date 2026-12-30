@@ -39,7 +39,7 @@ const CERTIFIED: Array<{ id: string; games: number; lo: number; hi: number; team
   // Measured +10.1 on this roster at 40k games (10.1 / 10.6 / 13.2 / 14.6 across
   // four rosters) — the pure ordering decision, dressed 18 held fixed.
   { id: 'q-line-order', games: 6_000, lo: 6, hi: 22 },
-  // Measured +6.5.
+  // Measured +8.8 (8.8 / 9.3 / 8.8 / 11.0 on four rosters, 60k games each, 29 December 2026).
   { id: 'q-pp-units', games: 10_000, lo: 3, hi: 11 },
   // Measured +4.9.
   { id: 'q-pk-units', games: 10_000, lo: 2, hi: 9 },
