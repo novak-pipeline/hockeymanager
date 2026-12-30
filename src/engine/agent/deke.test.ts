@@ -54,42 +54,58 @@ describe('when a defender is open', () => {
   })
 })
 
-it('in a game: mostly open men, the poke before the move, and the best hands try the most', () => {
+/**
+ * 60 games, in five parts so that no single test runs long. It was 12: blocks of 12 swing by about two dekes a game either way (29.3 to 35.6 over
+ * ten blocks), and the limits stand near the average. The 60 games had 31.9 a game before the defenders held a tighter gap and 33.2 after (+1.3 +/-1.1).
+ */
+describe('in a game', () => {
+  const PARTS = 5
+  const G = 12
+  const N = league.league.teams.length
+  let played = 0
   let n = 0
   let open = 0
   let won = 0
   const tries: Array<{ s: number; n: number }> = []
-  const G = 12
-  for (let g = 0; g < G; g++) {
-    const h = team(g)
-    const a = team(g + 5)
-    const count = new Map<string, number>()
-    const st = agentSimGame(h, a, res, { seed: 4100 + g }).stream as unknown as Array<Record<string, any>>
-    st.forEach((e, i) => {
-      if (e.type !== 'deke' || res(e.on).position === 'G') return
-      n++
-      if (e.success) won++
-      if (e.open) open++
-      count.set(e.by, (count.get(e.by) ?? 0) + 1)
-      expect([1, -1]).toContain(e.exit)
-      if (e.open === 'jab') {
-        const jab = st.slice(Math.max(0, i - 60), i).some((q) => q.type === 'pokeCheck' && !q.success && q.by === e.on && e.t - q.t <= EXPOSED.jabS + 0.1)
-        expect(jab).toBe(true)
+  for (let part = 0; part < PARTS; part++) {
+    it(`games ${part * G + 1} to ${(part + 1) * G}: every move goes to a side, a stick that missed did miss`, () => {
+      for (let g = part * G; g < (part + 1) * G; g++) {
+        const h = team(g % N)
+        const a = team((g + 5) % N)
+        const count = new Map<string, number>()
+        const st = agentSimGame(h, a, res, { seed: 4100 + g }).stream as unknown as Array<Record<string, any>>
+        st.forEach((e, i) => {
+          if (e.type !== 'deke' || res(e.on).position === 'G') return
+          n++
+          if (e.success) won++
+          if (e.open) open++
+          count.set(e.by, (count.get(e.by) ?? 0) + 1)
+          expect([1, -1]).toContain(e.exit)
+          if (e.open === 'jab') {
+            const jab = st.slice(Math.max(0, i - 60), i).some((q) => q.type === 'pokeCheck' && !q.success && q.by === e.on && e.t - q.t <= EXPOSED.jabS + 0.1)
+            expect(jab).toBe(true)
+          }
+        })
+        for (const id of [...h.roster, ...a.roster]) {
+          const p = res(id)
+          if (p.position !== 'D' && p.position !== 'G') tries.push({ s: dekeSkill({ player: p } as Body), n: count.get(id as string) ?? 0 })
+        }
+        played++
       }
-    })
-    for (const id of [...h.roster, ...a.roster]) {
-      const p = res(id)
-      if (p.position !== 'D' && p.position !== 'G') tries.push({ s: dekeSkill({ player: p } as Body), n: count.get(id as string) ?? 0 })
-    }
+    }, 600_000)
   }
-  tries.sort((x, y) => y.s - x.s)
-  const q = Math.floor(tries.length / 4)
-  const sum = (xs: typeof tries): number => xs.reduce((s, x) => s + x.n, 0)
-  console.log(`dekes ${(n / G).toFixed(1)} a game, ${((100 * won) / n).toFixed(0)}% won, ${((100 * open) / n).toFixed(0)}% at an open man`)
-  expect(n / G).toBeGreaterThan(14)
-  expect(n / G).toBeLessThan(34)
-  expect(open / n).toBeGreaterThan(0.6)
-  expect(won / n).toBeGreaterThan(0.35)
-  expect(won / n).toBeLessThan(0.65)
-  expect(sum(tries.slice(0, q))).toBeGreaterThan(4 * sum(tries.slice(-q)))
-}, 600_000)
+
+  it('mostly open men, the poke before the move, and the best hands try the most', () => {
+    expect(played).toBe(PARTS * G)
+    tries.sort((x, y) => y.s - x.s)
+    const q = Math.floor(tries.length / 4)
+    const sum = (xs: typeof tries): number => xs.reduce((s, x) => s + x.n, 0)
+    console.log(`dekes ${(n / played).toFixed(1)} a game, ${((100 * won) / n).toFixed(0)}% won, ${((100 * open) / n).toFixed(0)}% at an open man`)
+    expect(n / played).toBeGreaterThan(14)
+    expect(n / played).toBeLessThan(34)
+    expect(open / n).toBeGreaterThan(0.6)
+    expect(won / n).toBeGreaterThan(0.35)
+    expect(won / n).toBeLessThan(0.65)
+    expect(sum(tries.slice(0, q))).toBeGreaterThan(4 * sum(tries.slice(-q)))
+  })
+})
