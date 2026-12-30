@@ -283,7 +283,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 - `app.mjs` (174) QA bots — launch the BUILT Electron app fully isolated and watch it for trouble. · AppSession
 - `detect.mjs` (311) QA bots — what a careful player would notice on a screen, measured from the DOM. · TEXT_TELLS, scanScreen, modalState, readTopbar, viewFingerprint
-- `drive.mjs` (483) QA bots — driving the real app like a person: the title screen, a new career, Continue through every gate, the sidebar, tabs, and the checks run on… · ADVANCE_SELECTORS, NEVER_PRESS, ADVANCES, slug, Driver
+- `drive.mjs` (489) QA bots — driving the real app like a person: the title screen, a new career, Continue through every gate, the sidebar, tabs, and the checks run on… · ADVANCE_SELECTORS, NEVER_PRESS, ADVANCES, slug, Driver
 - `issues.mjs` (121) QA bots — the issue collector. · SEVERITY_ORDER, normalise, fingerprint, IssueLog
 - `report.mjs` (123) QA bots — the nightly report: merge every bot's issues, mark each NEW or KNOWN against build/qa/known-issues.json (the cross-night ledger), and… · loadLedger, writeReport
 - `year.mjs` (129) QA bots — walking the calendar. · parseDate, yearPeriod, playYear
@@ -956,7 +956,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 ## src/engine/shared
 
 - `fights.ts` (69) Fights — scheduled per game from a stable hash, shared by both engines. · FIGHT_MAJOR_SECONDS, rollFightPlan, fightRngFor
-- `goalieGoal.ts` (40) A goalie shoots the puck the length of the ice into an empty net (Max, 2026-12-30). · GOALIE_GOAL, handsForIt, byLeadForIt, goalieDraw
+- `goalieGoal.ts` (44) A goalie shoots the puck the length of the ice into an empty net (Max, 2026-12-30). · GOALIE_GOAL, handsForIt, byLeadForIt, goalieDraw
 - `goalieNight.ts` (70) Per-game goalie variance — the "hot goalie steals it" (and "off night") lever. · goalieNightFactor, goalieRunFactor
 - `goaliePull.ts` (34) Pulling the goalie: when a trailing bench empties its net, and what six on five is worth. · GOALIE_PULL, goaliePullWindow, EMPTY_NET_RATE
 - `heat.ts` (318) RIVALRY HEAT — how hot a game is running, per team pairing and per player pair, built up by what the two sides actually do to each other. · HeatSide, HeatKind, HeatIncident, CarriedHeat, HeatTrackerOptions, HEAT_DELTA +10
@@ -1558,7 +1558,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer/components/cards
 
-- `Album.tsx` (172) The album (docs/CARD-PACKS.md): what to chase next, on real pocket pages. · Album
+- `Album.tsx` (177) The album (docs/CARD-PACKS.md): what to chase next, on real pocket pages. · Album
 - `AllCareers.tsx` (111) All Careers (docs/CARD-PACKS.md): every card pulled in any career on this machine, whether its save still exists or not. · AllCareers
 - `CardBinder.tsx` (348) The binder (docs/CARD-PACKS.md): sealed packs waiting on top, then every card by season, tier and club with the GM's own front page above them, the… · Sort, SORTS, TIERS, FINISHES, PAGE, hasFinish +5
 - `CardFinish.tsx` (32) The layers of a printed finish (finish.css). · FinishLayers
