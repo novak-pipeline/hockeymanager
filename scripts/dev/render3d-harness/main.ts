@@ -30,6 +30,7 @@ import { RinkRenderer } from '@render2d/rinkRenderer'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
+import { DEKE_PUCK } from '@render3d/dekeMove'
 import { crestImageReady, preloadCrestImages } from '@render2d/clubArt/crestImages'
 import { setMadeUniforms, wearMade } from '@render2d/clubArt/customUniforms'
 import { readUniformSet } from '@domain/uniform'
@@ -72,7 +73,7 @@ host.style.width = `${w}px`
 host.style.height = `${h}px`
 const hud = document.getElementById('hud')!
 
-// ?league=99&homeIdx=3&simseed=5003: a game the measuring tests played (docs/SLOT-LOOKS.md lists its moments that way)
+// ?league=99&homeIdx=3&simseed=5003 (&awayIdx=8, else the next club): a game the measuring tests played (docs/SLOT-LOOKS.md lists its moments that way)
 const data = generateLeague({ seed: Number(q.get('league') ?? seed) })
 const teamAt = (i: number) => data.teams.get(data.league.teams[i % data.league.teams.length]!)!
 const hi = Number(q.get('homeIdx') ?? 0)
@@ -80,7 +81,7 @@ const resolve = (id: PlayerId): Player => data.players.get(id)!
 // ?homeClub=BOS&awayClub=TOR picks the two clubs by abbreviation (default: the league's first two)
 const byAbbr = (a: string | null) => (a ? [...data.teams.values()].find((t) => t.abbreviation === a) : undefined)
 const home = byAbbr(q.get('homeClub')) ?? teamAt(hi)
-const away = byAbbr(q.get('awayClub')) ?? teamAt(hi + 1)
+const away = byAbbr(q.get('awayClub')) ?? teamAt(Number(q.get('awayIdx') ?? hi + 1))
 // ?engine=agent plays the game with the agent engine (src/engine/agent).
 const sim = q.get('engine') === 'agent' ? agentSimGame : fullSimGame
 // ?scrumhold=0: the engine's scrums before 2026-12-14 (the men skate to the next dot from the whistle)
@@ -144,6 +145,7 @@ if (q.has('round')) ROUND.pieces = Number(q.get('round'))
 // ?dress=0: the bought sweater instead of the hung one (dressCloth.ts)
 if (q.get('benchride') === '0') BENCH_RIDE.on = false // ?benchride=0: without the shot along the bench with the scorer
 // ?skater=today: today's men instead of the new ones (newSkater.ts); &maps=1024 for the lighter setting
+if (q.get('dekepuck') === '0') DEKE_PUCK.on = false // (a deke at its own time, puck or no puck, and off the blade at a blue line)
 if (q.get('skater') === 'today') NEW_SKATER.on = false
 if (q.get('detail') === '0') DETAIL.on = false // (&detail=0: the full mesh however small he is, detail.ts)
 Object.assign(window, { __detail: DETAIL })
@@ -499,6 +501,7 @@ if (q.has('sweepk')) for (const k of Object.keys(SHOT_SWEEP.deg)) SHOT_SWEEP.deg
 if (q.get('dejected') === '0') r.dejectedGoalie = false
 if (q.get('marks') === '0') r.marks = false
 if (q.get('press') === '0') r.pressing = false
+if (q.get('lunge') === '0') r.lunging = false
 if (q.get('chase') === '0') r.chasing = false
 if (q.get('cover') === '1') r.covering = true
 if (q.get('jab') === '0') r.jabbing = false

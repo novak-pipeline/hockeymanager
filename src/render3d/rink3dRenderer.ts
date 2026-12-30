@@ -80,7 +80,7 @@ import {
 import { advanceStridePhase, strideRateHz, skaterPose, bankTurn, pathTurn, goaliePose, celebrationWeight, crowdExcitement, facingTarget } from './pose'
 import { effortRateHz, newSkateEffort, stepSkateEffort, type SkateEffort } from './skateEffort'
 import { coverBody, newCover, stepCover, type CoverState } from './coverPuck'
-import { newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
+import { POKE_IN, newPress, pressBody, pressChase, stepJab, stepPress, type PressState } from './pressStick'
 import { followStep, type Spring } from './springs'
 import { benchIdles, easeFace, idleFace, type BenchIdle, type Face } from './benchIdle'
 import { manShare, markFade } from './camera/markFade'
@@ -115,7 +115,7 @@ import { captureHinge, followPalms, settleCapture } from './capturePose'
 import { LiveBlend } from './liveBlend'
 import { boardRoom } from './boardRoom'
 import { CAPTURE_BLEND, CaptureBlend } from './captureBlend'
-import { withMocapClips } from './animCatalog'
+import { CLIPS, withMocapClips } from './animCatalog'
 import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './artStyle'
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
@@ -143,7 +143,7 @@ interface OwnerRoleTex {
 }
 import { ActionLayer } from './animLayer'
 import { blockedReleases } from './blockedRelease'
-import { BLOCKED, Choreographer, extractActionCues, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
+import { BLOCKED, Choreographer, DEKE_CLIP, extractActionCues, type ActionCue, tipSplits, FACEOFF_LEAD_S, type HitLanded, type LocoMode } from './choreo'
 import { GATHER_S, HitPhysics, ragdollWeight } from './hitPhysics'
 import { ShadowDepth } from './shadowDepth'
 import { HelmetCamera } from './camera/helmet'
@@ -216,7 +216,7 @@ import { OfficialSkating } from './officialSkating'
 import { CREW_WAY, lookAhead, type Ahead } from './crewWay'
 import { extractIronHits, extractSurges, surgeAt, extractStoppageBeats, beatWeight, scrumPairs, SURGE, type IronHit, type SurgeSpan, type Scrum, type Jaw } from './matchMarks'
 import { Inertializer } from './inertia'
-import { dekeBody, dekeFollow, dekeTarget } from './dekeMove'
+import { DEKE_PUCK, dekeBody, dekeFollow, dekeTarget, dekeWait, lineFree } from './dekeMove'
 import { armsOf, backhandFor, contactOf, JAM, jamFor, LOAD_FROM, moveFor, rushOf, shotAt, shotPose, tipFor, TIP_REACH, type PlannedShot, type ShotMove } from './shotMoves'
 import { atOwnLean, downEase, keyArm, keyDown, keyWhole, stickInHand, clearHold, keyRig, noteDown, stickInGlove, type DownEase } from './swingRig'
 import { GETUP, KNEELING, getupPose, type GetupKind } from './getupPose'
@@ -1714,6 +1714,31 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     return null
   }
+  /** A deke is seen when he has the puck (dekeMove.ts; harness ?dekepuck=0). */
+  private actionCues: ActionCue[] | null = null
+  private dekesWithPuck(cues: ActionCue[], tl: MatchTimeline | null): ActionCue[] {
+    if (!tl || !DEKE_PUCK.on) return cues
+    return cues.flatMap((c) => {
+      if (c.kind !== 'deke') return [c]
+      const has = (t: number, near = false): boolean => {
+        const s = tl.sampleAt(t)
+        if (!s) return false
+        if (s.carrier !== null || !near) return s.carrier === c.actorId
+        const h = s.homeIds?.indexOf(c.actorId as PlayerId) ?? -1, w = s.awayIds?.indexOf(c.actorId as PlayerId) ?? -1
+        const at = h >= 0 ? s.home[h] : w >= 0 ? s.away[w] : undefined
+        return !!at && Math.hypot(normXtoWorld(s.puck.x) - normXtoWorld(at.x), normYtoWorld(s.puck.y) - normYtoWorld(at.y)) < 3.5
+      }
+      const wait = dekeWait(c.absT, CLIPS[DEKE_CLIP[c.dekeKind ?? ''] ?? 'deke_fb']?.contact ?? 0.3, has)
+      return wait === null ? [] : [wait > 0 ? { ...c, absT: c.absT + wait } : c]
+    })
+  }
+  /** How free of a blue line his deke is (0..1): all of it while none of his mates is over that line to look offside. */
+  private dekeLine(pose: PlayerPose, puckX: number): number {
+    const free = lineFree(puckX)
+    if (free >= 1 || !DEKE_PUCK.on) return free
+    const side = Math.sign(puckX)
+    return this.allPoses().some((p) => p !== pose && p.team === pose.team && p.rig.visible && p.mode === 'play' && p.worldX.pos * side > 24) ? free : 1
+  }
   private dekeProgress(pose: PlayerPose): { kind: string; u: number } | null {
     const clip = pose.layer?.playing.find((n) => n.startsWith('deke_')) ?? null
     if (!clip) { this.dekeAt.delete(pose); return null }
@@ -1839,6 +1864,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   covering = false
   /** A defender on the puck pokes at it now and then, one hand (pressStick.ts JAB); harness ?jab=0. */
   jabbing = true
+  /** ...round the man too, with his body behind it (pressStick.ts POKE_IN); harness ?lunge=0. */
+  lunging = true
   private covers = new WeakMap<PlayerPose, CoverState>()
   private pressOn: PlayerId | null = null
   private netTies: (NetTie | WallTie)[] = []
@@ -1864,6 +1891,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private scrums: Scrum[] = []
   private jaws: Jaw[] = []
   private lunges: Array<{ t: number; id: string }> = []
+  /** Every poke of the engine's, by the man who makes it (game seconds, in order). */
+  private pokeTimes = new Map<string, number[]>()
   /** This frame's drawn pull of each man in a scrum toward his man (scrumOffsets). */
   private scrumOff = new Map<string, { dx: number; dz: number }>()
   /** Probes: the last iron ring (game s, net, post/bar) and how many have rung. */
@@ -4926,6 +4955,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       void readFacesAhead(Object.values(labels).flatMap((l) => l.head ?? []), (t) => this.renderer.initTexture(t), () => this.labels === labels && this.renderer.domElement.isConnected)
     }
     this.timeline = timeline
+    // (the stream may have come before it: who has the puck when is only known now)
+    if (this.actionCues) this.choreo?.setCues(this.dekesWithPuck(this.actionCues, timeline))
     this.horn = this.hold = this.camWas = null
     this.tail = 0
     this.nights = null
@@ -5331,7 +5362,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const shots: ShotRelease[] = []
     pre.each((h, off) => { for (const s of h.shots) shots.push({ t: s.t + off, by: s.id, x: s.x, z: s.z, st: s.type, tx: s.tx, tz: s.tz }) })
     this.releases = [...shots.sort((a, b) => a.t - b.t), ...this.releases]
-    this.choreo?.setCues([...cues, ...extractActionCues(stream)])
+    this.choreo?.setCues([...cues, ...this.dekesWithPuck(extractActionCues(stream), pre.timeline)])
     if (!this.prePucks) this.scene.add((this.prePucks = new ShowPucks(this.puckMesh.geometry, this.puckMesh.material as THREE.Material, PUCK_H / 2)).mesh)
     this.pre = pre
     this.timeline = pre.timeline
@@ -5837,6 +5868,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     }
     this.foulSticks = cues.filter((c) => c.kind === 'poke' && c.foul && FOUL_STICKS[c.foul] && c.targetId).map((c) => ({ t: c.absT, by: c.actorId, on: c.targetId!, kind: c.foul! }))
     this.lunges = cues.filter((c) => c.kind === 'poke' && c.fromBehind).map((c) => ({ t: c.absT, id: c.actorId }))
+    this.pokeTimes.clear()
+    for (const c of cues) if (c.kind === 'poke') { const l = this.pokeTimes.get(c.actorId); if (l) l.push(c.absT); else this.pokeTimes.set(c.actorId, [c.absT]) }
     if (viewerProbeEnabled()) {
       // DEV (viewer-truth runner): every hit with what the sim said about it, so the
       // reel can pin one of each kind (open ice / boards / glancing)
@@ -5852,7 +5885,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       .filter((c) => c.kind === 'faceoff')
       .map((c) => ({ t: c.absT, set: c.setT ?? c.absT - FACEOFF_LEAD_S, x: normXtoWorld(c.nx), z: normYtoWorld(c.ny), winner: c.actorId, loser: c.loserId, tieUp: c.tieUp ?? false, deadFrom: this.camDead.find((w) => Math.abs(w.to - c.absT) < 1e-3)?.from ?? -Infinity }))
     this.foHeld = -1
-    this.choreo?.setCues(cues)
+    this.actionCues = cues
+    this.choreo?.setCues(this.dekesWithPuck(cues, this.timeline))
     this.setFights(extractFights(stream))
   }
 
@@ -7840,7 +7874,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // W3 S8 (VT20): the target is the sim's FREE puck (released from a swing
     // the choreography still holds): tracked as free, never faster than it
     let freeTarget = false
-    const blade = carrierPose !== null ? this.bladePoint(carrierPose) : null
+    // (in his own deke the stick is drawn in and may ride up a little: the puck stays under it, it used to leap 4 to 5 ft to the engine's spot and back)
+    const deking = DEKE_PUCK.on && carrierPose !== null && carrierId === snap.carrier && this.dekeMove && this.fake?.by === carrierId && this.dekeProgress(carrierPose) !== null
+    const blade = carrierPose === null ? null : deking ? this.bladePoint(carrierPose, DEKE_PUCK.far, DEKE_PUCK.high) : this.bladePoint(carrierPose)
     // (2026-11-10, "the puck wasn't even near them when they go into shooting animation"):
     // a one-timer / one-touch pass - his swing has started and the feed is still in the air.
     // The puck is brought from where it is DRAWN (a few feet behind the sim's, since it left
@@ -7977,7 +8013,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const active = this.dekeMove && this.fake?.by === carrierId
         const move = active ? this.dekeProgress(carrierPose) : null
         const timing = active ? this.dekeAt.get(carrierPose) : null
-        const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span, puckWx) : 0
+        const follow = move && timing ? dekeFollow(absT - timing.t0, timing.span, puckWx, this.dekeLine(carrierPose, puckWx)) : 0
         catchingDeke = follow > 0
         // Let the puck ride the blade in open ice. Restore the sim leash
         // approaching either blue line, or the goal line anywhere near the net (in the corner it is only a line).
@@ -8497,7 +8533,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return { x: pose.rig.root.position.x - pose.vx * sw.u + m * hit.x * c + hit.z * s, z: pose.rig.root.position.z - pose.vz * sw.u + hit.z * c - m * hit.x * s }
   }
 
-  private bladePoint(pose: PlayerPose): { x: number; z: number } | null {
+  private bladePoint(pose: PlayerPose, far = 7, high = 0.6): { x: number; z: number } | null {
     // (a stick on its way back or down is no place for the puck: it waits on the ice where he will hit it)
     if (this.swingSpot(pose)) return null
     // the drawn blade's centre, measured from the stick geometry (athlete.ts bladeAnchor)
@@ -8505,8 +8541,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     if (w) {
       const d = Math.hypot(w.x - pose.worldX.pos, w.z - pose.worldZ.pos)
       // blade lifted (a shot follow-through) or implausibly far: fall through
-      if (Number.isFinite(d) && d <= 7 && w.y < 0.6) return { x: w.x, z: w.z }
-      if (Number.isFinite(d) && d <= 7) return null
+      if (Number.isFinite(d) && d <= far && w.y < high) return { x: w.x, z: w.z }
+      if (Number.isFinite(d) && d <= far) return null
     }
     const b = pose.rig.bones?.stick_blade
     if (!b) return null
@@ -9667,6 +9703,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     // (at the carrier's puck he turns his chest to it and gets down over his stick: pressStick.ts)
     const at = this.presses.get(pose)
     if (at && habit?.reach) addAsk(ask, pressBody(habit.reach, at.near[0]), Math.min(1, Math.max(0, at.body[0])) * habit.w)
+    if (at && at.lunge[0] > 0.001) addAsk(ask, POKE_IN.body, Math.min(1, at.lunge[0]))
     const cover = this.covering ? this.coverFor(pose, simDt, dt === 0, free && !stroke && !feint) : null
     if (cover) addAsk(ask, coverBody(cover.side[0]), cover.w[0])
     if (Math.abs(sway) > 0.01) { const s = rig.rightHanded ? -sway : sway; addAsk(ask, { side: HANDLE_BODY.shift, turn: HANDLE_BODY.turn }, s) }
@@ -9798,9 +9835,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const man = his && near && his.team !== pose.team && his.rig.visible && !dead && !mine ? Math.hypot(his.worldX.pos - x, his.worldZ.pos - z) : 99
       const back = speedFt > 2 ? Math.max(0, -Math.cos(wrapAngle(Math.atan2(pose.vx, pose.vz) - pose.angle))) : 0
       const hx = his ? his.worldX.pos - x : 0, hz = his ? his.worldZ.pos - z : 0
-      stepPress(press, { can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
+      const his1 = this.lunging && man < 90 ? this.pokeTimes.get(id!)?.find((t) => now < t + POKE_IN.engineS[1]) ?? Infinity : Infinity
+      const engine = now > his1 - POKE_IN.engineS[0], strike = now > his1 - POKE_IN.engineS[2] && now < his1 + POKE_IN.engineS[3]
+      stepPress(press, { engine, can: free && man < 90, manFt: man, x: (dx * cos - dz * sin) * m, z: dx * sin + dz * cos, ...(his ? { manX: (hx * cos - hz * sin) * m, manZ: hx * sin + hz * cos } : {}), backward: back }, dt === 0 ? 0 : simDt)
       press.chase = this.chasing ? pressChase(press, { manFt: man, backward: back }) : 0
-      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot }, dt === 0 ? 0 : simDt)
+      if (this.jabbing) jab = stepJab(press, { can: free && !pose.layer?.playing.some((n) => SWING_CLIP.test(n)), own: s.own.foot, lunge: this.lunging, engine, strike }, dt === 0 ? 0 : simDt)
     }
     const w = Math.min(1, h.w[0])
     if (w <= 0.001) return null
@@ -11204,8 +11243,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const dk = this.dekeMove ? this.dekeProgress(pose) : null
         if (dk) {
           const target = dekeTarget(dk.kind, dk.u, puck)
-          puck = target.puck
-          deke = target.grip
+          // (where the puck keeps to the engine's, the blade keeps to the puck)
+          const line = DEKE_PUCK.on ? this.dekeLine(pose, normXtoWorld(snap.puck.x)) : 1
+          puck = { x: puck.x + (target.puck.x - puck.x) * line, z: puck.z + (target.puck.z - puck.z) * line }
+          deke = { weight: target.grip.weight * line, tuck: target.grip.tuck * line }
         }
       }
     }

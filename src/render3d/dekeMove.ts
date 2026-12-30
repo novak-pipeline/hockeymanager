@@ -82,6 +82,31 @@ export function dekeTarget(kind: string, u: number, carry: { x: number; z: numbe
   }
 }
 
-export function dekeFollow(elapsed: number, span: number, puckX: number): number {
-  return s01(elapsed / 0.055) * s01((span + 0.015 - elapsed) / 0.08) * s01(Math.abs(Math.abs(puckX) - 25) / 3)
+/** 0 on a blue line, 1 from 3 ft off it: there the puck keeps to the engine's, so the entry seen is the one that was played. */
+export const lineFree = (puckX: number): number => s01(Math.abs(Math.abs(puckX) - 25) / 3)
+
+/** How far the drawn puck goes with the blade. `line` 0..1: how free of the blue line it is (1 there too, while no mate is over the line to look offside). */
+export function dekeFollow(elapsed: number, span: number, puckX: number, line = lineFree(puckX)): number {
+  return s01(elapsed / 0.055) * s01((span + 0.015 - elapsed) / 0.08) * line
+}
+
+/**
+ * A deke waits for the puck: `onBladeS` after the engine gives it to him the catch has settled on his blade (s). Seen no more than `most` late (the man
+ * he beats goes the wrong way at the engine's time), and he has to keep it `keep` long. `far`, `high`: how far out and how high (ft) his blade still has the puck.
+ */
+export const DEKE_PUCK = { on: true, onBladeS: 0.28, most: 0.65, keep: 0.3, far: 8, high: 1.1 }
+
+/**
+ * How much later than its own time a deke is seen (s), or null for none. The engine often names it as he gets the puck, and the clip starts
+ * `lead` before: in a third of them he made the move while the pass was still on its way. `has(t, near)`: the engine's puck is his then
+ * (`near`: or loose beside him, as he handles it).
+ */
+export function dekeWait(t: number, lead: number, has: (t: number, near?: boolean) => boolean): number | null {
+  const from = t - lead, step = 0.02
+  const held = (a: number, b: number): boolean => { for (let k = a; k <= b + 1e-6; k += step) if (!has(k, true)) return false; return true }
+  for (let w = 0; w <= DEKE_PUCK.most + 1e-6; w += step) {
+    const at = from + w
+    if (has(at - DEKE_PUCK.onBladeS) && held(at - DEKE_PUCK.onBladeS, at + DEKE_PUCK.keep)) return w
+  }
+  return null
 }

@@ -612,3 +612,26 @@ Files: `pressStick.ts` (which man, aim, poke timing, his body), `coverPuck.ts` (
 - **Foot slip:** near the carrier a skate on the ice goes over 2 ft/s sideways in 2.37 to 2.52 % (610) and 2.54 to 3.06 % (622) of pictures. It is `chasing`:
   2.36 and 2.37 % without it. As many pushes, a little more slip in each. Open.
 - **Meters that draw nothing** run with `--use-angle=swiftshader` and `R.renderer.render` stubbed: same figures, no graphics memory (see `lurch.mjs`).
+
+### The poke is seen again (29 December, later; code 2a8eba9d, bd5b9880, 0b59bfef, 76baee6d)
+
+Max on rush 610 at 944 s: the lunge is better in the new one, the visible poke attempt was good in the old one. Constants: `POKE_IN` in `pressStick.ts`; off with `?lunge=0`.
+
+- **Cause.** The steady reach had the stick stretched out before the engine's poke and held it there after. 0.4 s after the poke at 947.5 the old blade was
+  back past his feet, the reaching one had come back 1.6 ft.
+- **Now.** Around an engine poke the reach lets the stick go, the clip shows whole, he stays low and goes in with it (`engineS`): back 3.5 ft in 0.4 s.
+  His other jabs: in to his own side, a one-handed shot out with the back leg stretched, back in (2.7 to 6.7 ft toward the man in 0.3 s in that rush).
+- **Chest open in an engine poke.** Turned to the puck it held the stick out after the poke.
+- **Drawn in only to 0.9 of the reach** (`draw`, `back`). At 0.6 the glove left its place outside his hip and the forearm went into his chest.
+- **Guards, on and `?lunge=0`, code 76baee6d:** lurches a minute 58 0.4/0.4, 607 0.7/0.7, 622 0.5/0.5, 610 0.6/0.3 (3.4 man-minutes); slip near the man over
+  2 ft/s 610 3.55/3.56, 622 0.67/0.77 %; clip-through 58 1.02/1.07, 503 0.56/0.53 %, and 503 on the plays of 0b59bfef 0.85/0.87 %. 658 tests near it green.
+  The press code costs 0.6 microseconds a frame more for ten men, timed alone.
+- **On the base with the dekes (fac0d910):** lurches 610 the same two events with and without; clip-through 503 0.70/0.65 %: 202 pictures against 187 of 28252, all but
+  two from one man in half a second (p41, 2515 s, a carrier going past him as he lunges). Two rules tried for it and taken out: no poke begins while he pivots
+  (no change), no shot at a puck that went round him since he drew the stick in (202 to 200).
+- **Passive, six games, the same plays, first 0.5 s left out (108 s):** `?press=0` 42.9, `?lunge=0` 31.0, now 35.3 %; with a drawn jab counted 42.9, 27.3, 30.7. The poke that
+  can be seen COSTS 3 to 4 points in all six games: while the stick comes in and goes back it is not at the puck. Kept because Max asked for the poke itself.
+- **Chrome and Node play the same seed differently:** look for a moment in the harness's own `__stream`, never by a second found in Node.
+- **Film of a missed poke and the deke after it:** seed 622, playT 3838.75. About three won dekes a game come right after a missed stick, most along the boards.
+- **Weak.** The second engine poke of the 610 rush is half hidden by the carrier's body.
+- **Open.** In that deke the puck is off the carrier's blade and jumps back onto it. Suspect, not proven: `dekeFollow` lets go of the blade within 3 ft of a blue line.

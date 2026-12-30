@@ -26,3 +26,10 @@ defenders are in (it shares their moves).
 
 Checks: tries scored near a third, winners unchanged, no man twice, nothing after it is decided, 2D shows the same, saves and old replays
 still open, frame time, muted film for Max.
+
+## State, 29 December 15:10
+Engine half done by Astra, read by Claude, on branch `astra-shootout` (not merged: its tests are still to be run again by us). Report and event
+format: `K:/codex-lab/report-shootout.md`. `shootoutStart`, frames with `frame.shootout`, `shootoutEnd`, then the old nominal goal.
+300 of 300 winners as before; tries scored 27% with made-up teams, 33% at the calibration ratings.
+Left: use `moveOnGoalie` (src/engine/agent/deke.ts, the deke agent's) if it looks better than the staged moves; the GM's page for his order
+(`Team.shootoutOrder` exists); tries and saves as own totals; the whole 3D picture; made and missed row on the score bug; five rounds for the IIHF.

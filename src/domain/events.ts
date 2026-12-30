@@ -226,6 +226,11 @@ export type BattleEvent = GameEventBase & {
 
 /** The move a puck carrier puts on a defender or the goalie. */
 export type DekeKind = 'forehandBackhand' | 'toeDrag' | 'shoulderFake' | 'wide'
+/**
+ * What left the defender open to it: his stick had just gone for the puck and missed, he was flat-footed, skating across, turned the wrong way,
+ * on the wrong side of the carrier, or too close to turn with him.
+ */
+export type DekeOpen = 'jab' | 'flat' | 'crossing' | 'turned' | 'wrongSide' | 'close'
 
 /**
  * Additive variant (agent engine): a carrier's 1-on-1 move, emitted when the
@@ -241,6 +246,11 @@ export type DekeEvent = GameEventBase & {
   kind: DekeKind
   success: boolean
   pos: XY
+  /** Additive: why the man was open (absent: he was set, the carrier did not see it, or it is the goalie). `jab`: his missed `pokeCheck` came within the 0.5 s before. */
+  open?: DekeOpen
+  /** Additive: the side the puck goes to (+1 / -1 in y) and how long the move lasts (s of game time). */
+  exit?: 1 | -1
+  durS?: number
 }
 
 /**

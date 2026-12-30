@@ -25,9 +25,10 @@
  *
  * Only decides; the sim executes (physics, pass/shot resolution, rules).
  */
-import type { DekeKind, XY } from '@domain'
+import type { XY } from '@domain'
 import { shotXg } from '@engine/full/fullSim'
 import type { Body, MoveCmd } from './physics'
+import { aloneBehind, EXPOSED, moveOnGoalie, moveOnMan, OPEN_DEKE, openingOf, reachIn } from './deke'
 import { CARRY_AHEAD_FT, speedOf } from './physics'
 import { BLUE_X, DOT_Y, GOAL_X, HALF_Y, boardsClamp, distToBoards, inSlotFt } from './rink'
 import {
@@ -1201,7 +1202,8 @@ export function dekeDefRead(o: Body): number {
 export const DEKE_LEVEL = { atk: 0.694, def: 0.626, goalie: 0.656 }
 const DEKE_REF = { def: 0.694 - 0.626, goalie: 0.694 - 0.656 }
 
-export function dekeChance(c: Body, o: Body, goalie: boolean): number {
+/** `shift` moves the odds against a skater on the logit scale (deke.ts: how open he is), `skillK` what the skill gap counts. */
+export function dekeChance(c: Body, o: Body, goalie: boolean, shift = 0, skillK = 1): number {
   const atk = dekeSkill(c) - DEKE_LEVEL.atk
   if (goalie) {
     const g = dekeGoalieRead(o) - DEKE_LEVEL.goalie
@@ -1212,7 +1214,7 @@ export function dekeChance(c: Body, o: Body, goalie: boolean): number {
   const ux = (c.x - o.x) / Math.max(Math.hypot(c.x - o.x, c.y - o.y), 0.1)
   const uy = (c.y - o.y) / Math.max(Math.hypot(c.x - o.x, c.y - o.y), 0.1)
   const closing = (o.vx - c.vx) * ux + (o.vy - c.vy) * uy
-  return sigmoid((atk - d) * DEKE.k + (FLOW_PLAY.on && FLOW_PLAY.dekes ? DEKE_PLAY.base : DEKE.base) + clamp(closing - 6, 0, 10) * DEKE.lunge)
+  return sigmoid((atk - d) * DEKE.k * skillK + (FLOW_PLAY.on && FLOW_PLAY.dekes ? DEKE_PLAY.base : DEKE.base) + clamp(closing - 6, 0, 10) * DEKE.lunge + shift)
 }
 
 /** Shot blocking: per-body chance scale for a body square in the lane. */
@@ -1768,15 +1770,34 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       }
     }
     // (not the power play's set-up: it moves the puck, and its killers are read by how near they get - S8)
-    if (man && sp > 8 && !(FLOW_PLAY.on && FLOW_PLAY.dekes && (dekeChance(c, man, false) < DEKE_PLAY.minP || (me.powerPlay && adv > BLUE_X)))) {
-      const p = dekeChance(c, man, false)
+    // (deke.ts: is he open to it just now? What the carrier sees sets the wish, how open he really is the odds)
+    const op = man && OPEN_DEKE.on ? openingOf(man, c, w.t) : null
+    let seen = 0
+    let real = 0
+    if (man && op) {
+      const m = man.player.ratings.mental
+      const cm = c.player.ratings.mental
+      const sees = 0.5 * r01(cm.offensiveIQ) + 0.5 * r01(cm.vision)
+      const covered = !aloneBehind(man, opps, a)
+      real = op.open * (1 - OPEN_DEKE.wiseK * (0.5 * rDef(m.positioning) + 0.5 * r01(m.defensiveIQ)))
+      seen = stableDraw(w.carrierSince, (c.player.id as string) + ':open') < OPEN_DEKE.see0 + OPEN_DEKE.seeK * sees ? (real + (op.open - real) * (1 - sees)) * (covered ? OPEN_DEKE.coverK : 1) : 0
+    }
+    const oddsAt = (m: Body, o: number): number => (op ? dekeChance(c, m, false, OPEN_DEKE.openOdds * o - OPEN_DEKE.setOdds, 1 - OPEN_DEKE.evenK * o) : dekeChance(c, m, false))
+    const pSeen = man ? oddsAt(man, seen) : 0
+    const tries = !(FLOW_PLAY.on && FLOW_PLAY.dekes) ? true
+      : me.powerPlay && adv > BLUE_X ? false
+        : !op ? pSeen >= DEKE_PLAY.minP
+          : seen > OPEN_DEKE.seenAt ? pSeen >= OPEN_DEKE.minP
+            : dekeSkill(c) > OPEN_DEKE.setFrom && pSeen >= OPEN_DEKE.setP && stableDraw(w.carrierSince, (c.player.id as string) + ':set') < OPEN_DEKE.setShare
+    if (man && sp > 8 && !(op && reachIn(man, c) > OPEN_DEKE.soonS) && tries) {
+      const p = op ? oddsAt(man, real) : pSeen
       // Beat him and the ice behind him is his; lose it and they have it here.
       const side = c.y >= man.y ? 1 : -1
       const bx = clamp(man.x + a * 12, -GOAL_X + 2, GOAL_X - 4)
       const by = clamp(man.y + side * 7, -38, 38)
       // Players trust their hands: the READ of a move is braver than its odds
       // (more so for the ones with the hands), so dekes get tried and fail too.
-      const pb = clamp(p + DEKE.belief * (0.5 + dekeSkill(c)), 0, 0.97)
+      const pb = clamp(pSeen + DEKE.belief * (0.5 + dekeSkill(c)), 0, 0.97)
       // Dekes as real plays (owner, 2026-12-05: "players should have a chance to deke past a
       // defender"): beating him is worth more than the 12 ft of ice behind him - he is PAST a man,
       // with speed. That is worth `pastV` of a zone possession to a man with the hands for it
@@ -1789,11 +1810,10 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       // room on the outside; a toe drag on a man in stick reach; otherwise a
       // shoulder fake or the forehand-backhand.
       const roomOut = distToBoards(c.x, c.y) > 9
-      const move: DekeKind =
-        roomOut && Math.abs(man.y) < Math.abs(c.y) ? 'wide' : md < 6 ? 'toeDrag' : w.rng.next() < 0.5 ? 'shoulderFake' : 'forehandBackhand'
+      const { move, dir } = moveOnMan(c, man, seen > OPEN_DEKE.seenAt ? op : null, md < 6, roomOut, () => w.rng.next())
       // (PERSONA: a man with the hands looks for the 1-on-1 - the move is worth more to him the better his hands)
       const star = PERSONA.on ? clamp((dekeSkill(c) - PERSONA.starFrom) / (1 - PERSONA.starFrom), 0, 1) : 0
-      opts.push({ ev: ev + PERSONA.dekeBonus * star, act: { kind: 'deke', on: man, goalie: false, move, p, dir: move === 'wide' ? (c.y >= 0 ? 1 : -1) : side } })
+      opts.push({ ev: ev + PERSONA.dekeBonus * star + OPEN_DEKE.wish * (c.player.position === 'D' ? OPEN_DEKE.dK : 1) * seen * (OPEN_DEKE.wishAll + (1 - OPEN_DEKE.wishAll) * clamp(dekeSkill(c) * 2 - DEKE_PLAY.handsMin, 0, 1.4)), act: { kind: 'deke', on: man, goalie: false, move, p, dir, ...(op && seen > OPEN_DEKE.seenAt && op.open >= EXPOSED.at ? { open: op.why ?? undefined } : {}) } })
     }
     // The goalie: in close with nobody on him, or alone on a breakaway.
     const g = opp.goalie
@@ -1807,8 +1827,7 @@ export function decideCarrier(w: World, me: Side, c: Body): CarrierAction {
       const xgIn = xgAt(a * (GOAL_X - 7), c.y >= 0 ? -3 : 3, a)
       const pb = clamp(p + DEKE.belief * (0.5 + dekeSkill(c)), 0, 0.97)
       const ev = tilted((pb * xgIn * DEKE.beatG * VAL.shoot * (breakaway ? RUSH_PLAY.finishK : 1) + (1 - pb) * 0.15 * VAL.oz) * DEKE.valueG * (breakaway ? RUSH_PLAY.dekeK : 1), tilt.deke) * (dekeMind ? BREAKAWAY_DEKE.k : 1)
-      const move: DekeKind = w.rng.next() < 0.6 ? 'forehandBackhand' : 'shoulderFake'
-      opts.push({ ev, act: { kind: 'deke', on: g, goalie: true, move, p, dir: c.y >= 0 ? -1 : 1 } })
+      opts.push({ ev, act: { kind: 'deke', on: g, goalie: true, ...moveOnGoalie(c, () => w.rng.next()), p } })
     }
   }
 
