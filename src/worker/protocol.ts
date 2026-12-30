@@ -414,6 +414,7 @@ export type WorkerRequestBody =
   /** The GM looked at new cards (omit ids = all of them). */
   | { type: 'markCardsSeen'; cardIds?: string[] }
   /** Chase one collection (null = let the printer pick). Answers with 'cards'. */
+  | { type: 'swapCardGoal'; slot: number }
   | { type: 'chaseCardSet'; setId: string | null }
   /** The showcase page, in order. Answers with 'cards'. */
   | { type: 'setCardShowcase'; cardIds: string[] }

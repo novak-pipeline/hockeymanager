@@ -14,8 +14,78 @@ import { gzipSync } from 'node:zlib'
 import { loadModDatabase, validateModDatabase } from '@data/modSchema'
 import { generateLeague, type LeagueData } from '@data/generate'
 import type { Player, PlayoffsState, Team } from '@domain'
+import { quickSimGame } from '../quick/quickSim'
+import { grantPack, openPack } from './cardPacks'
+import { type CardDesk, settleMissions, stampPacks } from './cardDesk'
+import { clubGoals, goalPool } from './cardGoals'
+import { albumPages } from './cardAlbum'
 import { Career } from './career'
 import { runAutopilot } from './autopilot/autopilot'
+
+// Controlled comparison. Same schedule, rosters and seven ordinary packs on both sides.
+it.skipIf(!process.env.CARD_PAIR)('measures ten seasons of club missions and standing pages', () => {
+  for (const seed of [4242,4249,4257]) {
+    const data = generateLeague({seed})
+    const team = data.teams.get(data.league.teams[seed-4242]!)!
+    const roster = team.roster.map(id => ({id,pos:data.players.get(id)!.position}))
+    const opponents = data.league.teams.filter(id => id !== team.id)
+    const games = Array.from({length:820},(_,i) => {
+      const opp = data.teams.get(opponents[i%opponents.length]!)!
+      const outcome = quickSimGame(team,opp,id => data.players.get(id)!,{seed:seed*1000+i})
+      return {day:Math.floor((i%82)*2.3),seed,club:team.id,roster,rival:opp.divisionId === team.divisionId,outcome}
+    })
+    for (const after of [false,true]) {
+      const c = new Career(data,seed,team.id)
+      const inner = c as unknown as {cardDesk():CardDesk}
+      const d = inner.cardDesk(), s = d.state
+      const start = d.world.year
+      if (!after) delete d.world.albumFacts
+      let weeks = 0, total = 0, ms = 0, completions = 0
+      const counts: number[] = []
+      for (let y=0;y<10;y++) {
+        d.world.year = start+y
+        const initial = total
+        const finished = new Set<number>()
+        for (const game of games.slice(y*82,y*82+82)) {
+          const t = performance.now()
+          const week = Math.floor(game.day/7)
+          if (after) {
+            clubGoals(s,{...game,year:d.world.year})
+            stampPacks(d)
+          }
+          ms += performance.now()-t
+          if ([0,27,55,82,110,138,165].includes(game.day))
+            grantPack(s,d.world,{key:'fixed'+y+'-'+game.day,theme:'mission',reason:{kind:'mission',name:'Test'}})
+          const before = Object.keys(s.missions).length + Object.keys(s.album ?? {}).length
+          while (s.packs.length) {
+            const pack = openPack(s,s.packs[0]!.id)!
+            expect(pack.cards.length).toBe(5)
+            total++
+            if (!after) s.credit = 0
+            settleMissions(d)
+          }
+          if (Object.keys(s.missions).length + Object.keys(s.album ?? {}).length > before) finished.add(week)
+        }
+        for (const w of s.board?.weeks ?? []) finished.add(w)
+        weeks += finished.size
+        completions += s.board?.completed ?? 0
+        counts.push(total-initial)
+      }
+      const pages = albumPages(d)
+      const chapters: Record<string,number> = {}
+      for (const p of pages) chapters[p.chapter] = (chapters[p.chapter] ?? 0)+1
+      const cards = s.cards.length, distinct = new Set(s.cards.map(c => c.pid)).size
+      const finishes = s.cards.filter(c => c.fin).length
+      while (s.cards.length < 1500) s.cards.push({...s.cards[s.cards.length%cards]!,id:'extra'+s.cards.length})
+      const timings = Array.from({length:7},() => {
+        const t = performance.now()
+        c.getCardsView()
+        return performance.now()-t
+      }).sort((a,b)=>a-b)
+      writeFileSync(process.env.CARD_PAIR!,JSON.stringify({seed,after,counts,total,weeks,completions,cards,distinct,finishes,ms:ms/820,binder:timings[3],done:pages.filter(p=>p.have===p.need).length,pages:pages.length,chapters,pool:goalPool.length})+'\n',{flag:'a'})
+    }
+  }
+},900000)
 
 const OUT = process.env.CARD_COUNTS
 const MODDB = process.env.MODDB ?? 'K:/Hockey Game/mods/nhl-ehm/database.json'
@@ -108,3 +178,47 @@ function strengthenForSpring(career: Career, by: number): void {
     }
   }
 }
+
+it.skipIf(!process.env.CARD_COST)('times daily card work and opening a 1500-card binder', () => {
+  const seed = 4242
+  const data = generateLeague({seed})
+  const team = data.teams.get(data.league.teams[0]!)!
+  const opp = data.teams.get(data.league.teams[1]!)!
+  const c = new Career(data,seed,team.id)
+  const inner = c as unknown as {
+    cardDesk():CardDesk
+    trackClub(day:number,outcome:ReturnType<typeof quickSimGame>):void
+  }
+  const d = inner.cardDesk(), s = d.state
+  for (let i=0;i<15;i++) {
+    const p = grantPack(s,d.world,{key:'bench'+i,theme:'mission',reason:{kind:'mission',name:'Bench'}})!
+    openPack(s,p.id)
+  }
+  const originals = [...s.cards]
+  while (s.cards.length < 1500) s.cards.push({...originals[s.cards.length%originals.length]!,id:'extra'+s.cards.length})
+  const games = Array.from({length:82},(_,i) => quickSimGame(team,opp,id => data.players.get(id)!,{seed:seed+i}))
+  const sample = (fn:()=>void, divisor:number):number[] => {
+    const times = Array.from({length:9},() => {
+      const start = performance.now(), cpu = process.cpuUsage()
+      fn()
+      const used = process.cpuUsage(cpu)
+      return [(performance.now()-start)/divisor,(used.user+used.system)/1000/divisor]
+    })
+    return [0,1].map(i => times.map(t=>t[i]!).sort((a,b)=>a-b)[4]!)
+  }
+  const day = (enabled:boolean):number[] => sample(() => {
+    delete s.board
+    s.credit = 0
+    games.forEach((game,i) => {
+      const ours = [game].find(o => o.homeTeamId === team.id || o.awayTeamId === team.id)
+      if (enabled && ours) {
+        inner.trackClub(i*2,ours)
+        if ((s.credit ?? 0) >= 24) stampPacks(inner.cardDesk())
+      }
+    })
+    s.packs.length = 0
+  },games.length)
+  const before = day(false), after = day(true)
+  const binder = sample(()=>{c.getCardsView()},1)
+  writeFileSync(process.env.CARD_COST!,JSON.stringify({before,after,binder}))
+},120000)

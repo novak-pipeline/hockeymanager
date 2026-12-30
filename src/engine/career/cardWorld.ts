@@ -382,7 +382,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
     return { draft: { y: p.draftYear, r: p.draftRound ?? 1, o: p.draftOverall, ...(p.draftClub ? { club: clubByAbbr.get(p.draftClub) || p.draftClub } : {}) } }
   }
 
-  const factsOf = (pid: string): CardFacts | null => {
+  const factsOf = (pid: string, album = false): CardFacts | null => {
     const p = data.players.get(asPlayerId(pid))
     if (!p) return null
     prepare()
@@ -394,7 +394,7 @@ export function buildCardWorld(src: CardSource): CardWorld {
     const g = p.position === 'G'
     const line = lineOf(p)
     const read = src.read
-    const scout = scoutLine({ pos: p.position, role: p.role, ...(read ? { read: (k: string) => read(p, k) } : {}), key: pid })
+    const scout = album ? undefined : scoutLine({ pos: p.position, role: p.role, ...(read ? { read: (k: string) => read(p, k) } : {}), key: pid })
     return {
       name: p.name, pos: p.position, age: p.age,
       ...(p.jerseyNumber ? { num: p.jerseyNumber } : {}),
@@ -457,6 +457,9 @@ export function buildCardWorld(src: CardSource): CardWorld {
     const won = src.awards.filter((a) => a.year === y && !a.scope)
     const score = (p: Player): number => { const l = seasonLine(p.id as string, y); return l ? (p.position === 'G' ? (l.w ?? 0) * 2 : pointsOf(l)) : -1 }
     const best = (list: Player[]): Player[] => list.map((p) => ({ p, v: score(p) })).filter((x) => x.v >= 0).sort((a, b) => b.v - a.v || (a.p.id < b.p.id ? -1 : 1)).map((x) => x.p)
+    const ranked = best([...data.players.values()])
+    const leaders = (group: Group): SetMan[] => ranked.filter(p => groupOf(p.position) === group).slice(0, 3).map(p => withLine(p, y))
+    out.leaders = { forwards: leaders('F'), defence: leaders('D'), goalies: leaders('G') }
     const cup = won.filter((a) => a.award === 'Stanley Cup')
     const clubId = cup[0] ? clubByAbbrId.get(cup[0].teamAbbr) : undefined
     if (clubId) {
@@ -705,9 +708,14 @@ export function buildCardWorld(src: CardSource): CardWorld {
     return out
   }
 
+  // One desk spans one request. Share the public facts between card backs and album pockets.
+  const albumIndex = new Map<string,CardFacts | null>()
   return {
     seed: src.seed, year: src.year, date: src.date, clubName: data.teams.get(uid)?.name ?? 'club',
-    pool: poolOf,
+    pool: poolOf, albumFacts: pid => {
+      if (!albumIndex.has(pid)) albumIndex.set(pid,factsOf(pid,true))
+      return albumIndex.get(pid) ?? null
+    },
     candidate: (pid) => { const p = data.players.get(asPlayerId(pid)); return p ? candidateOf(p) : null },
     facts: factsOf, legends: legendsOf, stature: (pid) => standing(pid).now, standing, seasonLine, lateFacts, sets, legend: (pid) => legendsOf().find((l) => l.pid === pid),
   }

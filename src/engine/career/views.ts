@@ -5442,6 +5442,10 @@ export type CardReportView = import('@domain/cardCollection').CollectionReport
 
 /** Response to 'getCards' (and part of 'openCardPack'). */
 export interface CardBinderView {
+  album?: import('./cardAlbum').AlbumPage[]
+  board?: import('./cardGoals').Board
+  swapReady?: boolean
+  stamps?: number
   clubName: string
   clubId: string
   colors: { primary: number; secondary: number }

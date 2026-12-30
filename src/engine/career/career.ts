@@ -92,9 +92,11 @@ import { buildCardWorld, parentClub } from './cardWorld'
 import { ordinalOf } from '@engine/story/officeCopy'
 import type { CollectionReport } from '@domain/cardCollection'
 import {
-  binderView, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, chaseSet, collectionReport, packView, readySets, setPackDue, setShowcase, settleMissions,
+  binderView, stampPacks, cardsAfterDay, cardsSeasonEnd, cardsYearClose, cardView, chaseSet, collectionReport, packView, readySets, setPackDue, setShowcase, settleMissions,
   type BinderSource, type CardDay, type CardDesk, type CardMail, type CupGoal, type SeriesWin,
 } from './cardDesk'
+import { clubGoals } from './cardGoals'
+import { settleAlbum } from './cardAlbum'
 import {
   achievementsView, emptyAchievements, evaluateAchievements, normalizeAchievements, tallyChronicle, tallySeries,
   type AchievementFacts, type AchievementsState,
@@ -23850,6 +23852,10 @@ export class Career {
         parentOf: (tid) => parentClub(this.data, tid), clubId: uid,
       },
     }
+    if (!this.cards.album && !this.cardsOff) {
+      settleAlbum(desk)
+      stampPacks(desk)
+    }
     readySets(desk, this.recordsState.seasons.map((a) => a.year).filter((y) => y >= start && y < this.year).sort((a, b) => a - b))
     return desk
   }
@@ -23911,15 +23917,37 @@ export class Career {
       .map((a) => ({ pid: a.playerId, award: this.trophyNames().award(a.award) }))
   }
 
+  private trackClub(day: number, outcome?: GameOutcome, swap?: number): void {
+    const club = this.userTeamId
+    const opponent = outcome && this.data.teams.get(outcome.homeTeamId === club ? outcome.awayTeamId : outcome.homeTeamId)
+    const left = this.data.league.schedule.filter(g => !g.result && (g.homeTeamId === club || g.awayTeamId === club))
+    clubGoals(this.cards, {
+      seed:this.seed, year:this.year, day, club,
+      gamesLeft:left.length + Number(!!outcome),
+      rivalLeft:left.some(g => this.data.teams.get(g.homeTeamId === club ? g.awayTeamId : g.homeTeamId)?.divisionId === this.userTeam.divisionId),
+      roster:this.userTeam.roster.map(id => {
+        const p = this.data.players.get(id)
+        const played = (outcome?.playerStats.get(id)?.toi ?? 0) > 0
+        const debutEligible = !!p && (this.gp.get(id) ?? 0) <= Number(played) && this.careerKnownFor(p) && this.careerTotalsOf(id).gamesPlayed === Number(played)
+        return {id,pos:p?.position ?? '',debutEligible}
+      }),
+      ...(outcome ? {outcome, rival:opponent?.divisionId === this.userTeam.divisionId} : {})
+    },swap)
+  }
+
+  swapCardGoal(slot: number): void { this.trackClub(this.currentDay,undefined,slot) }
+
   private cardsDay(day: number, outcomes: GameOutcome[], playoff: boolean): void {
     const s = this.cards
     const uid = this.userTeamId as string
     const ours = outcomes.find((o) => (o.homeTeamId as string) === uid || (o.awayTeamId as string) === uid)
+    if (this.cardsOff) return
+    if (ours && !playoff) this.trackClub(day,ours)
     const checkSpikes = !playoff && day % 28 === 0 && s.cards.length > 0
     const opening = !!ours && !s.keys.includes('opening')
     const won = playoff && ours ? this.cardSeriesWon() : []
     const hallNight = playoff ? undefined : this.cardHallNight()
-    if (!opening && !checkSpikes && !hallNight && won.length === 0 && this.office.items.length === s.officeSeen && !setPackDue(s, this.year)) return
+    if ((s.credit ?? 0) < 24 && !opening && !checkSpikes && !hallNight && won.length === 0 && this.office.items.length === s.officeSeen && !setPackDue(s, this.year)) return
     const final = won.find((x) => x.final)
     this.postCardMail((d) => cardsAfterDay(d, {
       played: !!ours, gamesManaged: this.office.gamesManaged, officeItems: this.office.items, seriesWon: won,
@@ -23989,7 +24017,10 @@ export class Career {
   }
 
   /** The binder: sealed packs, cards, missions (additive view, docs/CARD-PACKS.md). */
-  getCardsView(): CardBinderView { return { ...binderView(this.cardBinder()), careerId: this.cardCareerId() } }
+  getCardsView(): CardBinderView {
+    this.trackClub(this.currentDay)
+    return { ...binderView(this.cardBinder()), swapReady:this.currentDay >= (this.cards.board?.swapDay ?? 0), careerId: this.cardCareerId() }
+  }
 
   /** A career is its world's seed and league: the same on every save and every timeline of it. */
   private cardCareerId(): string { return `${this.seed}-${stableSeed(this.data.league.name)}` }
