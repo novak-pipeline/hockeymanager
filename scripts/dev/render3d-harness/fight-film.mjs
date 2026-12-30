@@ -3,6 +3,7 @@
 //   --px=1920 = the size it is drawn at (640 wide pictures out of 1280 unless --w too), --text=0 = no caption, --heads=<home's>,<away's> = made-up men's heads for the two (files as man-faces.mjs has them).
 //   --pen=t: an ordinary penalty instead, the one called nearest t s of play (R.benchPens; views game and box, which follows him); seconds from the call.
 //   --pen=t --man=id: any man, from t s of play (views bench: from the ice toward the benches; ahead: from in front of him going up the rink).
+//   --marks='[{"place":"eye","side":"L","force":0.8,"days":2}]' = what an older fight left on --man; --simseed=n = another game of the same two clubs.
 //   Seconds are from the drop (--from=x jumps straight to 1.5 s before it); --choppy: 17 to 67 ms a picture, not an even 60. Writes <prefix>-<view>-0001.jpg. Draws: only with a render slot.
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'node:fs'
@@ -15,9 +16,9 @@ const p = await b.newPage({ viewport: { width: PX, height: PX * 9 / 16 } })
 p.on('pageerror', (e) => console.log('ERR', String(e).slice(0, 400)))
 p.on('console', (m) => { if (m.type() === 'error' && !/X4122|X4000|Failed to load/.test(m.text())) console.log('PAGE', m.text().slice(0, 600)) })
 await p.addInitScript(() => { window.WebSocket = class extends EventTarget { close() {} send() {} } })
-await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5209}/?hud=0&w=${PX}&h=${PX * 9 / 16}&seed=${f('seed', 42)}&engine=agent&model=owner&kits=1&style=tvBroadcast&cam=broadcast&blur=0&t=0.0002`)
+await p.goto(`http://localhost:${process.env.R3D_PORT ?? 5209}/?hud=0&w=${PX}&h=${PX * 9 / 16}&seed=${f('seed', 42)}&engine=agent&model=owner&kits=1&style=tvBroadcast&cam=broadcast&blur=0&t=0.0002${f('simseed', '') && `&simseed=${f('simseed', '')}`}`)
 await p.waitForFunction(() => '__r3d' in window && window.__duration > 0, null, { timeout: 600000 }); await p.waitForTimeout(3500)
-const F = await p.evaluate(({ i, from, pen, man, heads }) => {
+const F = await p.evaluate(({ i, from, pen, man, heads, marks }) => {
   const R = window.__r3d
   if (man) window.__F = { absT: pen, home: man, away: man }
   else if (pen >= 0) {
@@ -26,13 +27,14 @@ const F = await p.evaluate(({ i, from, pen, man, heads }) => {
   } else window.__F = R.fights[i]
   const F = window.__F
   if (!F) return null
+  if (marks) R.labels[man] = { ...R.labels[man], marks }
   if (heads.length) R.setHeads((id) => (id === F.home ? heads[0] : id === F.away ? heads[1] : null) ?? null)
   R.renderer.setAnimationLoop(null); R.adaptQuality = () => {}
   window.__now = performance.now(); performance.now = () => window.__now
   window.__real = R.composer.render.bind(R.composer); R.composer.render = () => {}
   R.seekFraction((F.absT + from - 1.5) / window.__duration); R.setSpeed(1); R.play()
-  return { absT: F.absT, beats: F.beats, separateAt: F.separateAt, clearAt: F.clearAt, dead: F.dead }
-}, { i: Number(f('fight', 0)), from, pen: Number(f('pen', -1)), man: f('man', ''), heads })
+  return { home: F.home, away: F.away, absT: F.absT, beats: F.beats, separateAt: F.separateAt, clearAt: F.clearAt, dead: F.dead }
+}, { i: Number(f('fight', 0)), from, pen: Number(f('pen', -1)), man: f('man', ''), heads, marks: JSON.parse(f('marks', 'null')) })
 if (heads.length) await p.waitForTimeout(4000)
 console.log(JSON.stringify(F)); if (!F) process.exit(1)
 let n = 0

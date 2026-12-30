@@ -108,7 +108,7 @@ export function cutLook(m: FaceMark, days: number, since = Infinity, wiped = Inf
   if (days <= 0) {
     if (since < 0) return NO_CUT
     const clean = ease(0, 40, wiped)
-    return { line: ease(0, 0.5, since), wet: ease(0, 0.8, since) * (1 - clean), run: ease(0.2, 7, since) * (0.6 + 0.4 * m.force) * (1 - clean), dry: clean }
+    return { line: ease(0, 0.5, since), wet: ease(0, 0.8, since) * (1 - clean), run: ease(0, 3.6, since) * (0.6 + 0.4 * m.force) * (1 - clean), dry: clean }
   }
   return { ...NO_CUT, line: 0.85 * (1 - ease(0.45, 1, days / CUT_DAYS)) }
 }

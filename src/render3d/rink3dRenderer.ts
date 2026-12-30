@@ -4742,6 +4742,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     return Math.abs(sum) < 0.15 ? undefined : sum > 0 ? 1 : -1
   }
 
+  /** The way his face looks over the ice (rad, as his root turns). */
+  private faceYaw(p: PlayerPose): number {
+    const e = p.rig.bones.head.matrixWorld.elements
+    return Math.atan2(e[8]!, e[10]!)
+  }
+
   /** The man this fight marked worst, if there is something to see, and the side of his face it is on. */
   private worstMarked(f: StagedFight): { id: string; to: 1 | -1 } | null {
     let best: { id: string; to: 1 | -1 } | null = null, most = 0.55
@@ -4833,24 +4839,25 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         return fightHidden(spot(fp.h), spot(fp.a), near.map(spot), near.flatMap((q) => this.lensBodies(q)))
       })) {
         this.fightCutFor = fp.f.absT
-        const holdMs = ((fp.f.separateAt + 1.5 - tau) * 1000) / Math.max(0.25, this.speed)
+        // (with a marked man to show, it stays till the linesmen's arms are down and he can be seen)
+        const holdMs = (((this.worstMarked(fp.f) ? fp.f.boxAt + 0.6 : fp.f.separateAt + 1.5) - tau) * 1000) / Math.max(0.25, this.speed)
         this.requestCut({ kind: 'fight', players: [fp.f.home, fp.f.away], holdMs, waitMs: 0 })
       }
     }
     // ...then the man it marked, close, on his way off
-    if (fp && dt > 0 && this.camPreset === 'broadcast' && this.markedCutFor !== fp.f.absT && (!this.shot || this.shot.cut?.kind === 'fight') && absT - fp.f.absT > fp.f.separateAt + 0.6 && absT + 1 < fp.f.clearAt - LED_TILL_S) {
+    if (fp && dt > 0 && this.camPreset === 'broadcast' && this.markedCutFor !== fp.f.absT && (!this.shot || this.shot.cut?.kind === 'fight') && absT - fp.f.absT > fp.f.boxAt && absT + 1 < fp.f.clearAt - LED_TILL_S) {
       const him = this.worstMarked(fp.f), p = him && (him.id === fp.f.home ? fp.h : fp.a)
       if (!him || absT - fp.f.absT > fp.f.boxAt + 1.5) this.markedCutFor = fp.f.absT
-      // (on his feet or on his way up, with nobody in front of him)
-      else if (p && p.rig.bones.head.getWorldPosition(this.projTmp).y > 2.6 && this.cutTarget({ kind: 'marked', players: [him.id], holdMs: 1 })) {
+      // (on his feet, with nobody in front of him)
+      else if (p && p.rig.bones.head.getWorldPosition(this.projTmp).y > 4.5 && this.cutTarget({ kind: 'marked', players: [him.id], holdMs: 1 })) {
         this.markedCutFor = fp.f.absT
         this.requestCut({ kind: 'marked', players: [him.id], holdMs: (MARKED_S * 1000) / Math.max(0.25, this.speed), waitMs: 0 })
       }
       if (this.shot?.cut?.kind !== 'marked') this.markedCam = null
     }
     // (he has turned his back, or is off through his door: enough of him)
-    const on = this.shot?.cut?.kind === 'marked' ? this.shot : null, seen = on && this.posesOf(on.cut!.players ?? [])[0]
-    if (on && (!seen || Math.cos(seen.rig.root.rotation.y - Math.atan2(this.camera.position.x - seen.worldX.pos, this.camera.position.z - seen.worldZ.pos)) < -0.1)) on.until = Math.min(on.until, performance.now())
+    const on = this.shot?.cut?.kind === 'marked' && this.clockPos > this.shot.cue.at + 1.5 ? this.shot : null, seen = on && this.posesOf(on.cut!.players ?? [])[0]
+    if (on && (!seen || Math.cos(this.faceYaw(seen) - Math.atan2(this.camera.position.x - seen.worldX.pos, this.camera.position.z - seen.worldZ.pos)) < -0.1)) on.until = Math.min(on.until, performance.now())
     const l1 = this.linesman
     const l2 = this.linesman2
     // (no fight: the crew is placed by updateOfficials)
@@ -6469,9 +6476,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (!p) return null
       const H = p.rig.bones.head.getWorldPosition(this.projTmp), y = H.y, now = this.wallTime, was = this.markedCam
       const to = was?.to ?? (f && this.worstMarked(f)?.to) ?? 1
-      const turn = was ? Math.atan2(Math.sin(p.rig.root.rotation.y - was.face), Math.cos(p.rig.root.rotation.y - was.face)) : 0
+      // (the way his face looks, not his skates: he is still turning as he gets up)
+      const looks = this.faceYaw(p), turn = was ? Math.atan2(Math.sin(looks - was.face), Math.cos(looks - was.face)) : 0
       const most = (MARKED_TURN * Math.PI) / 180 * Math.max(0, now - (was?.wall ?? now))
-      const face = was ? was.face + Math.max(-most, Math.min(most, turn)) : p.rig.root.rotation.y
+      const face = was ? was.face + Math.max(-most, Math.min(most, turn)) : looks
       const bodies = [...this.allPoses(), ...this.officials()].filter((q) => q !== p && q.rig.visible && q.mode !== 'idle').flatMap((q) => this.lensBodies(q))
       const r = markedPose(p.worldX.pos, y, p.worldZ.pos, face, to, bodies, was?.arc)
       if (!r) return null
