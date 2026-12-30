@@ -104,6 +104,7 @@ import { GOALIE_BEAT, bearing, opened } from './goalieBeat'
 import { GOALIE_SPOT, goalieSpot } from './goalieSpot'
 import { GOALIE_PUCK, goesOut, wayTo, type Out } from './goaliePuck'
 import { S8_DEV } from './specialTeams'
+import { playShootout } from './playShootout'
 import { carryToBackhand, swayCarriedPuck } from './puckSway'
 import { OPEN_DEKE } from './deke'
 import { enIn, HIGH_BLOCK, laneBlock, TIP_PLAY, tipReach, LINE_HOLD, DANGER, FACE_PLAY, realDrop, PASS_PLAY, ZONE_PLAY, WALL_PRESS, stableDraw, DEKE_PLAY, FLOW_PLAY, S9_DEV, S10_DEV, NET_ROLES, PP_LANE, laneOpen, SHAPE_TUNING, DEKE, DEKE_LEVEL, REACH, S6_DEV, raceLeader, sharedPath, systemBlockK, enReach, decideCarrier, dekeDefRead, dekeGoalieRead, dekeSkill, pressureOn, realPressure, thinkSide, xgAt, type ThinkOut } from './brain'
@@ -5244,17 +5245,19 @@ export function agentSimGame(
 ): GameOutcome {
   const tm = opts.agentTelemetry ?? null
   const game: AgentGame = { playBase: 0, stops: 0, changes: opts.changes }
-  const out = runGame(home, away, resolve, opts, () => (c, h, a, spec) => agentPeriod(c, h, a, spec, tm, game))
+  const out = runGame(home, away, resolve, opts, () => (c, h, a, spec) => agentPeriod(c, h, a, spec, tm, game),
+    (c, h, a, p, t) => playShootout(c, h, a, p, t, opts.seed, FRAME_DT))
   // The game shell's own events (a shootout, gameEnd) come after the last
-  // period: on the playback timeline they sit where it ended.
+  // period. Untimed events follow the last staged frame.
   let last = 0
   for (const e of out.stream) {
     if (e.playT === undefined) e.playT = last
     else last = e.playT
   }
   // the carried puck handled side to side: the picture only, the game is over
-  swayCarriedPuck(out.stream, resolve)
-  carryToBackhand(out.stream, resolve)
+  const live = out.decidedBy === 'shootout' ? out.stream.slice(0, out.stream.findIndex(e => e.type === 'shootoutStart')) : out.stream
+  swayCarriedPuck(live, resolve)
+  carryToBackhand(live, resolve)
   return out
 }
 

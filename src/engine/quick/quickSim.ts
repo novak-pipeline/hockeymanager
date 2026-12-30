@@ -30,7 +30,7 @@ import { emptyStat, type GameOutcome, type GamePlayerStat } from '@engine/shared
 import { scoreEffectMult, benchTilt, tiltedWeights } from '@engine/shared/scoreEffects'
 import { EMPTY_NET_RATE, goaliePullWindow } from '@engine/shared/goaliePull'
 import { goalieNightFactor } from '@engine/shared/goalieNight'
-import { shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
+import { shooterPlan, shootoutOrder, shootoutSkill, shootoutGoalChance } from '@engine/shared/shootout'
 import { rollFightPlan, fightRngFor, FIGHT_MAJOR_SECONDS } from '@engine/shared/fights'
 import { rollInGameInjury, inGameInjuryRngFor, fragilityWeight, type InGameInjuryPlan } from '@engine/shared/inGameInjury'
 import { coachFitMultiplier } from '@engine/league/coachProfile'
@@ -803,7 +803,9 @@ function shootout(ctx: Ctx, home: TeamSim, away: TeamSim): void {
   // Best-of-3 then sudden death; each team sends its snipers best-first, cycling
   // back once everyone's shot. A specific shooter vs the goalie each attempt.
   const rng = ctx.rng
-  const order = (t: TeamSim): Player[] => shootoutOrder(t.team.lines.forwards.flat().map(t.resolve))
+  const order = (t: TeamSim): Player[] => t.team.shootoutOrder?.length
+    ? shooterPlan(t.team, id => t.resolve(id), new Set(t.sidelined.filter(f => f.until === Number.MAX_SAFE_INTEGER).map(f => f.id))).odds
+    : shootoutOrder(t.team.lines.forwards.flat().map(t.resolve))
   const homeShooters = order(home)
   const awayShooters = order(away)
   const goaltending = (t: TeamSim): number =>

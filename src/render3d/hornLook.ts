@@ -26,7 +26,7 @@ export const HORN = { secs: 6, glide: 0.35, each: 0.16, coast: 1.9, pace: 11, pu
  */
 export const FINAL = { secs: 14, pace: 24, push: 15, home: 8, ring: 5, out: 3, slots: [22, 60, 98, 136, -150, -115], first: 3.2, last: 5.6, hold: 3.6 } as const
 /** The game was won: by whom, and by the goal of this man at the very end (`scorer`); `lens`: the side (z) they are seen from. */
-export interface Won { side: 'home' | 'away'; scorer?: string; lens?: 1 | -1 }
+export interface Won { departing?: string; side: 'home' | 'away'; scorer?: string; lens?: 1 | -1 }
 
 const STEP = 1 / 30
 const BENCH_X = { home: -26, away: 26 } as const
@@ -129,8 +129,9 @@ export function hornWalk(last: PosSnapshot, before: PosSnapshot | null, beforeS:
       // (to the man who won it: up to him, not into him)
       const d = Math.max(0, Math.hypot(dx, dz) - (at && hero ? FINAL.ring : 0)) || 1e-3
       const way = Math.hypot(dx, dz) || 1
-      if (t > m.goS && m !== hero) {
-        const want = Math.min(mate ? FINAL.pace : won ? FINAL.home : HORN.pace, d * (mate ? 1.3 : 0.9))
+      const exit = !!won?.departing && m.id === won.departing
+      if ((exit || t > m.goS) && m !== hero) {
+        const want = Math.min(mate ? FINAL.pace : exit ? 19 : won ? FINAL.home : HORN.pace, d * (mate ? 1.3 : 0.9))
         ax = ((dx / way) * want - m.vx) * 2.2
         az = ((dz / way) * want - m.vz) * 2.2
       }
