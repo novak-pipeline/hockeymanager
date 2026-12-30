@@ -133,7 +133,9 @@ export interface GoalieFrame { x: number; z: number; yaw: number; roll?: number;
   /** ...and the blocker hand is free: its wrist and its whole turn, in his frame. */
   free?: { p: THREE.Vector3; q: THREE.Quaternion } | undefined
   /** How far the blade lies flat, when that is not a matter of its being on the ice (0..1). */
-  flat?: number | undefined }
+  flat?: number | undefined
+  /** How far his glove is on the shaft of the stick he is handing over: it goes where the shaft has it (0..1). */
+  takes?: number | undefined }
 
 /** The stick as the blocker hand holds it: the wrist, the way the board looks, the heel of the blade, and whether that is on the ice. */
 export interface StickHold { p: V; n: V; heel: V; ice: number }
@@ -209,13 +211,14 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
 
   // (his chest is where it will be: a hand it has left behind comes round with it, and the stick with that hand. One that meets the puck is where the puck is)
   const chestBack = q.chest!.clone().invert()
-  for (const [k, w] of [['L', gw], ['R', hw]] as const) {
+  const ahead = (): void => { for (const [k, w] of [['L', gw], ['R', hw]] as const) {
     if (k === 'R' && f.free) continue
     const sh = v(rig.restOff[`shoulder_${k}`]).add(v(rig.restOff[`upperarm_${k}`])).applyQuaternion(q.chest!).add(at.chest!), rel = w.clone().sub(sh).applyQuaternion(chestBack), by = forward(rel, k === 'L' ? 1 : -1) * (1 - 0.8 * ease(((k === 'L' ? s.glove : s.block).c - 0.6) / 0.4))
     if (by < 1e-4) continue
     w.add(new V3(0, 0, by).applyQuaternion(q.chest!))
     if (k === 'R') bq = blockTurn(hw, s)
-  }
+  } }
+  ahead()
 
   // head: his eyes on the puck, as far as a neck goes
   put('neck', 'chest', q.chest!.clone())
@@ -251,12 +254,13 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
   // (a pad that goes out or up as he steps takes the hand beside it along: the hands were clear of the pads where he stood, and in them on his way)
   for (const [k, w, h] of [['L', gw, s.glove], ['R', hw, s.block]] as const) {
     if (k === 'R' && f.free) continue
-    const by = offPad(k, (k === 'L' ? HOLD.pocket : HOLD.board).clone().applyQuaternion(k === 'L' ? gq : bq).add(w), at[`shin_${k}`]!, q[`shin_${k}`]!).multiplyScalar(1 - ease((h.c - 0.2) / 0.5))
+    const by = offPad(k, (k === 'L' ? HOLD.pocket : HOLD.board).clone().applyQuaternion(k === 'L' ? gq : bq).add(w), at[`shin_${k}`]!, q[`shin_${k}`]!).multiplyScalar((1 - ease((h.c - 0.2) / 0.5)) * (1 - (f.takes ?? 0)))
     if (by.lengthSq() < 1e-8) continue
     w.add(by)
     if (k === 'R') bq = blockTurn(hw, s)
   }
 
+  ahead()
   // (a hand that goes by a post as he moves across goes by in front of it, not through it)
   for (const [k, w, h] of [['L', gw, s.glove], ['R', hw, s.block]] as const) {
     if (k === 'R' && f.free) continue
@@ -283,7 +287,7 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
       if (hinge.lengthSq() < 1e-6) hinge.set(1, 0, 0)
       return far
     }
-    for (let pass = 0; pass < (k === 'L' ? 4 : 1); pass++) {
+    for (let pass = 0; pass < (middle > 0 ? 5 : 1); pass++) {
       line.copy(wrist).sub(sh).normalize()
       let sum = 0, by = 0
       for (let a = -WRIST.swing; a <= WRIST.swing + 1e-6; a += WRIST.step) {
@@ -301,20 +305,20 @@ export function poseGoalie(rig: AthleteRig, f: GoalieFrame): void {
       if (!pass) lastReach[k === 'L' ? 'glove' : 'block'] = far
       // (an elbow too far behind him swings down and round to the front, about the line from the shoulder to the hand)
       const p = pole.applyQuaternion(chestBack).normalize()
-      for (let i = 0; i < 5; i++) {
+      const round = (): void => { for (let i = 0; i < 5; i++) {
         const r = el.clone().sub(sh).applyQuaternion(chestBack), back = over(-r.z - ARM_BACK.elbow - ARM_BACK.hang * Math.max(0, -r.y / D.upperArm))
         if (back < 0.01) break
         p.z += 1.2 * back; p.y -= 0.5 * back
         solve(p.clone().applyQuaternion(q.chest!))
-      }
+      } }
+      round()
       if (k === 'R') break
-      const last = wristHeld(limb(w), held)
-      if (pass && last.angleTo(held) < 0.02) break
       // the catching glove turns on its wrist no further than a wrist goes; its pocket stays on the puck
-      const now = wristHeld(limb(w), turn)
+      const now = wristHeld(limb(w), turn).slerp(turn, f.takes ?? 0)
       wrist.addScaledVector(HOLD.pocket.clone().applyQuaternion(held), middle).addScaledVector(HOLD.pocket.clone().applyQuaternion(now), -middle)
       held.copy(now)
       solve(p.clone().applyQuaternion(q.chest!))
+      round()
     }
     turn = held
     put(`upperarm_${k}`, `shoulder_${k}`, limb(u), sh)

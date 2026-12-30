@@ -78,7 +78,7 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
       p.headPitch = 0.12 + 0.12 * look + 0.36 * drop
       p.bodyTurn = back(1.8, 3.8)
       p.trunkTurn = 0.2 * look; p.headTurn = 0.15 * sm(2.6, 3.6, s) + 0.85 * look
-      p.shake = no(7.3, 0.13)
+      p.shake = no(7.3, 0.13) + 0.12 * Math.sin(2 * Math.PI * 0.22 * (s - 9)) * held(9, 9.6, 10.2, 10.9, s)
       break
     }
     case 'ahead': {
@@ -96,7 +96,7 @@ export function goalieReactPose(kind: GoalieReaction, s: number): GoalieReactPos
       p.tall = 0.85 * sm(1.2, 2.4, s)
       p.spine = 0.05 * down
       p.headPitch = 0.05 + 0.4 * down - 0.05 * sm(6, 7, s)
-      p.shake = no(4.2, 0.1) + 0.14 * Math.sin(2 * Math.PI * 0.2 * (s - 6)) * held(6, 7, 9.5, 10.5, s)
+      p.shake = no(3.6, 0.13) + 0.14 * Math.sin(2 * Math.PI * 0.2 * (s - 6)) * held(6, 7, 9.5, 10.5, s)
       break
     }
     case 'board': {
