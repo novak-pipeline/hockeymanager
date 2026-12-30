@@ -5,13 +5,14 @@ import { playAbsT, type Player, type PlayerId } from '@domain'
 import { agentSimGame } from '@engine/agent/agentSim'
 import { quickSimGame } from '@engine/quick/quickSim'
 import { goalieGoalNews } from '@engine/story/goalieGoalNews'
+import { GOALIE_HOOK } from './goalieHook'
 import { byLeadForIt, GOALIE_GOAL, handsForIt } from './goalieGoal'
 
 const d = generateLeague({ seed: 11 }), ids = d.league.teams
 const get = (id: PlayerId): Player => d.players.get(id)!
 const team = (i: number) => d.teams.get(ids[i % ids.length]!)!
-const was = { ...GOALIE_GOAL }
-afterEach(() => { Object.assign(GOALIE_GOAL, was) })
+const was = { ...GOALIE_GOAL }, hook = { ...GOALIE_HOOK }
+afterEach(() => { Object.assign(GOALIE_GOAL, was); Object.assign(GOALIE_HOOK, hook) })
 
 describe('a goalie scores', () => {
   it('about once a season over the league in simulated games', () => {
@@ -60,6 +61,8 @@ describe('a goalie scores', () => {
   }, 600_000)
 
   it('he stops it, has room to shoot it, and his team-mates come to him when it goes in', () => {
+    // (a game where he shoots, as long as nobody's starter is pulled in it)
+    GOALIE_HOOK.on = false
     for (const goesIn of [1, 0]) {
       Object.assign(GOALIE_GOAL, { tries: 99, goesIn, byLead: [0, 1, 1, 1] })
       const { stream } = agentSimGame(team(9), team(16), get, { seed: 4009 })
