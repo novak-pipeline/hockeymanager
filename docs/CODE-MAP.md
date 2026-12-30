@@ -682,9 +682,9 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (668) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (149) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (728) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (64752) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (64767) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
-- `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
+- `clubBeats.ts` (279) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
 - `coachDesk.ts` (384) Your coach on the phone (docs/PHONE.md, "Your coach"): the standing lineup rules you give him, what he says to each, and what he writes when one… · CoachDeskHost, bookOf, shortName, readRule, askRule, answerCoach +8
 - `coachLines.ts` (192) "Why?" (docs/PHONE.md, "Your coach"): what he changed when he set the lines and the reason for each spot, out of the sums he decided with… · WhyHost, WhyKey, WhyRead, readWhy, whyText, CoachWhyView +2
@@ -740,7 +740,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `playerTraits.ts` (176) Player trait badges — the EP draft-guide "Hammer / Transition Ace / Play Killer" style hexagon tags. · TraitCategory, TraitRarity, PlayerTrait, playerTraits
 - `playoffRoom.ts` (489) THE PLAYOFF STAFF MEETING: the calls a series turns on, and the men who disagree about them (docs/MEETINGS-DESIGN.md, Read, Bet, Payoff, Learn). · PoKind, PO_ASK_MAX, PO_VOICES, PO_MIN_SHOTS, PO_MIN_GP, PoMoment +23
 - `playoffRoomLines.ts` (484) What gets said in the playoff staff meeting (playoffRoom.ts): the reasons for and against each call, what a man adds when the GM pushes him, what he… · PR_NET_LEAK_POOL, PR_NET_COLD_POOL, PR_NET_BETTER_POOL, PR_NET_BODY_POOL, PR_NET_THIN_POOL, PR_NET_IDLE_POOL +47
-- `preDraftMeeting.ts` (1287) The pre-draft war room — the scouting year's one big meeting, a week before the draft, after the lottery and the combine (owner, 2026-12-13: "there… · DraftGroupW, PreDraftProspect, SplitSide, PreDraftPick, PreDraftSlot, PreDraftMove +20
+- `preDraftMeeting.ts` (1292) The pre-draft war room — the scouting year's one big meeting, a week before the draft, after the lottery and the combine (owner, 2026-12-13: "there… · DraftGroupW, PreDraftProspect, SplitSide, PreDraftPick, PreDraftSlot, PreDraftMove +20
 - `profileAttributes.ts` (90) The attributes exactly as the player profile shows them: EHM-style 1–20 values under the profile's own names and groups. · PROFILE_ATTRIBUTE_GROUPS, to20, ALL_ATTRIBUTE_KEYS, profileAttributeLabel, profileAttributeSource
 - `progressView.ts` (66) Player progress rows — how a player's ability and ceiling have moved this season. · ProgressTrend, ProgressRowView, progressRow, buildProgressRows
 - `promiseLedger.ts` (258) The promise ledger's rows: what each promise is about, when it is due (a real calendar date), how it is kept or broken, and what happened (U,… · ledgerDate, toiPerGame, springDay, ahlPlayoffsEndDay, promiseDueISO, rolePledge +5
@@ -774,8 +774,8 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `staffDeals.ts` (286) STAFF DEALS: what a staff member is paid, what he asks for, how he answers an offer, and what the assistant GM would do about him… · StaffRole, payStep, SCOUT_PAY, seasonsBehind, seasonsIn, payRate +25
 - `staffMarket.ts` (75) THE STAFF JOB MARKET (queue 11b): the 1 to 20 sheet every staff man has, what the league says about a man who is not ours yet, and the talks with him. · staffSheet, heardSheet, openJobCase, jobAsk
 - `staffMeetingLines.ts` (229) What the staff room says out loud — the variant pools behind the convened staff meeting (staffMeetingScene.ts), and the picker that keeps two… · pickFresh, sayFresh, capFirst, OPENING_POOL, FORM_LEAD_POOL, INJURY_LEAD_POOL +7
-- `staffMeetingScene.ts` (541) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, buildPlayoffScene +10
-- `staffRoom.ts` (676) THE REGULAR STAFF MEETING: one or two real questions, the men who disagree about them, and what became of each call (docs/MEETINGS-DESIGN.md, Read →… · AskKind, AskFamily, askFamily, ASK_MAX, CALL_GAMES, CALL_MIN_GP +36
+- `staffMeetingScene.ts` (542) The convened Staff Meeting — your hockey-ops room, sitting when something needs the GM. · StaffAction, StaffProposalOption, StaffSubject, StaffProposal, StaffMeetingScene, buildPlayoffScene +10
+- `staffRoom.ts` (678) THE REGULAR STAFF MEETING: one or two real questions, the men who disagree about them, and what became of each call (docs/MEETINGS-DESIGN.md, Read →… · AskKind, AskFamily, askFamily, ASK_MAX, CALL_GAMES, CALL_MIN_GP +36
 - `staffRoomLines.ts` (514) What gets said in the regular staff meeting (staffRoom.ts): the reasons men give for and against a change, what they say when the GM presses one of… · SR_HOT_POOL, SR_COLD_POOL, SR_BODY_POOL, SR_MINUS_MAN_POOL, SR_MINUS_LAST_POOL, SR_YOUNG_POOL +35
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (197) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
@@ -913,7 +913,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `staff.ts` (933) Staff generation and AGM Report system. · StaffAttributes, STAFF_ATTRIBUTE_LABELS, StaffContract, StaffMember, TeamStaff, AgmRankedPlayer +15
 - `staffMeeting.ts` (143) Staff meeting agenda + discussion. · AgendaTopic, AgendaTopicOption, PLAYER_TOPICS, AgendaItem, DiscussionResult, agendaLabel +1
 - `systemFit.ts` (246) INDIVIDUAL SYSTEM FIT (docs/COUNTERS.md §System fit; owner, 2026-12-20: "the fun in football manager is having a 2 1/2 star player be a better fit… · SYSTEM_SKILLS, SYSTEM_FIT_BONUS, FIT_BONUS, FIT_COST, SystemFitRead, systemFitRead +8
-- `tentpoles.ts` (1480) Calendar tentpoles — the dramatic fixed-date events that give a season its spine: trade-deadline day, draft lottery, scouting combine, and the post-… · TradeRumor, CombineRow, CombineResults, TournamentEffect, TournamentReturnEffect, TournamentState +35
+- `tentpoles.ts` (1479) Calendar tentpoles — the dramatic fixed-date events that give a season its spine: trade-deadline day, draft lottery, scouting combine, and the post-… · TradeRumor, CombineRow, CombineResults, TournamentEffect, TournamentReturnEffect, TournamentState +35
 - `tiers.ts` (99) Promotion and relegation (docs/LEAGUE-MODES.md §4): the 32 clubs in two divisions of sixteen. · TIER_MOVES, TIER_SIZE, TIER_NAMES, TIER_TWO_AWARDS, LeagueTiers, setTiers +9
 - `tradeAsk.ts` (274) The ASK: what a club would actually take for one of its men, built from the same judgement that says yes (`evaluateProposal`), never from a table. · AskCandidatePlayer, AskCandidatePick, AskCandidate, AskPackage, AskOption, buildAsk +8
 - `tradeRead.ts` (583) Your assistant GM's read of a trade you are building, and the deal desk's one-line market verdict — in words, never percentages. · ReadTone, ReadAnswer, ReadBlock, ReadNote, ReadFacts, agmTradeRead +16
@@ -1001,7 +1001,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `hall.ts` (622) The Hall: eligibility, a late-June committee vote, a November induction. · HALL_WAIT_SEASONS, HALL_MAX_PLAYERS, HALL_MAX_BUILDERS, HALL_BAR, HALL_BALLOT_FLOOR, BUILDER_BAR +31
 - `hallPlaque.ts` (147) THE PLAQUE: one Hall member's page. · PlaqueFacts, PlaqueView, honourLines, buildPlaque, buildBookPlaque, HALL_PLAQUE_POOLS
 - `hockeySoul.ts` (175) HOCKEY SOUL — the sport-specific story structures FM cannot have (owner-approved Phase 3 epic): the code, line nicknames, the Conn Smythe, the… · HitterCandidate, pickHitter, playerSafetyFine, LineMate, NICKNAME_MIN_GP, NICKNAME_MIN_PPG +8
-- `inboxBeats.ts` (948) Authored pools for the inbox's recurring beats — the lines the GM reads dozens of times a season: the result mail, individual nights, injuries and… · GAME_STORY_POOL, PLAYER_NIGHT_POOL, INJURY_POOL, injuryNoun, injuryArea, injuryBand +47
+- `inboxBeats.ts` (961) Authored pools for the inbox's recurring beats — the lines the GM reads dozens of times a season: the result mail, individual nights, injuries and… · GAME_STORY_POOL, PLAYER_NIGHT_POOL, INJURY_POOL, injuryNoun, injuryArea, injuryBand +47
 - `injuryDisclosure.ts` (185) The INJURY DISCLOSURE layer (docs/MEDIA-SIMULATION-RESEARCH.md §1.5, S3). · OfficialRegion, OfficialBand, DisclosureStance, InjuryDisclosure, BAND_RANGE, bandForDays +7
 - `injuryTime.ts` (59) INJURY TIME: how long a hurt man is out, in the words a club would announce ("day-to-day", "about ten days", "three to four weeks"). · InjurySpan, DAY_TO_DAY_MAX, PLAYOFF_NIGHT_DAYS, injurySpan, injurySpell, injuryLabel +2
 - `injuryWords.ts` (63) The words on a man hurt in a watched game (the engine's `injury` event): the broadcast's lower-third, the text feed, and the sentence the next day's… · InjuryFacts, injuryFacts, injuryCardLine, injuryFeedLine, injuryHowLine
@@ -1085,7 +1085,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `crashLog.ts` (129) The crash log: when the main process, the window or the sim worker fails, one entry (time, version, screen, stack) goes on the end of… · CRASH_FILE, CRASH_FILE_MAX, CRASHES_PER_RUN, CrashWhere, Crash, withoutHome +7
 - `editedLeagues.ts` (148) Leagues made in the roster editor, stored as ordinary database mods (docs/WORKSHOP.md, "The roster editor"): one folder each in <userData>/mods,… · EDITOR_FILE, EditedBase, EditedLeague, readMarker, listEdited, saveEdited +3
 - `facesArt.ts` (102) Finds the built-in face pack: generated portraits of fictional men at several ages, with shirt masks (docs/FACES-AND-CRESTS.md). · facesArtDirs, builtInFaceDirs, largeFace, readFaceIndex, HeadFile, shapeAt +1
-- `index.ts` (219) —
+- `index.ts` (221) —
 - `listExport.ts` (34) A player list saved as a CSV file (Lists → More → Save as a CSV file). · csvFileName, exportListCsv, registerListExportIpc
 - `modCatalog.ts` (340) The mod catalog: every mod folder from every ModSource (the local mods folder now, Steam Workshop subscriptions later), read through mod.json (or a… · ModOrigin, ModFolder, ModSource, LocalFolderSource, WorkshopSource, ModContents +15
 - `modFiles.ts` (208) File-level safety for mod folders (docs/WORKSHOP.md §Safety): which file types a mod may carry, size caps, content sniffing (PNG/JPEG/OGG magic,… · FileClass, ALLOWED_EXT, EXECUTABLE_EXT, SIZE_CAPS, fileClass, isExecutableName +12
@@ -1108,7 +1108,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/preload
 
-- `index.ts` (178) — · HockeyApi
+- `index.ts` (182) — · HockeyApi
 
 ## src/render2d/broadcast
 
@@ -1456,7 +1456,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 
 ## src/renderer
 
-- `App.tsx` (1990) — · App
+- `App.tsx` (1994) — · App
 - `MatchViewer.tsx` (2752) — · MatchViewer
 - `SimView.tsx` (664) SIM VIEW — match night as a live gamecast (playtest C1, rebuilt for F4). · SimView
 - `main.tsx` (36) —

@@ -186,6 +186,6 @@ describe('farmBriefing', () => {
       fact({ playerId: '3', where: 'junior' }),
     ])
     expect(brief!.headline).toContain('2 on the farm')
-    expect(brief!.headline).toContain('1 still in junior')
+    expect(brief!.headline).toContain('1 in junior')
   })
 })
