@@ -509,7 +509,8 @@ export function pairDrift(s: FightScript, tau: number, out: { along: number; acr
 
 /** How spent the two are, 0 fresh .. 1 hanging on: it builds over the fight (and is full once the sim says they are tired). */
 export function fatigueOf(grabAt: number, tiredAt: number | null, tau: number): number {
-  const slow = 0.75 * smoothstep(grabAt + 5, grabAt + 26, tau)
+  // (fights are about 12 s long: they are sinking and hanging on well before the linesmen come)
+  const slow = 0.75 * smoothstep(grabAt + 2, grabAt + 11, tau)
   return tiredAt === null ? slow : Math.max(slow, smoothstep(tiredAt - 3, tiredAt + 1, tau))
 }
 export const fatigue = (s: FightScript, tau: number): number => fatigueOf(s.grabAt, s.tiredAt, tau)

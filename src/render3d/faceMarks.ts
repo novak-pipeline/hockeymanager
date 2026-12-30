@@ -72,18 +72,18 @@ float markLine(vec2 p, vec2 to, float l, float thick) {
         if (q < 3 || c.x + c.w <= 0.0) continue;
         // where the skin is open, and the way the blood takes from there: a brow's down past the outer corner of his eye, a nose's to his lip, a lip's down his chin
         vec2 at = q == 3 ? vec2(0.128, 5.848) : q == 4 ? vec2(0.004, 5.752) : vec2(0.036, 5.549), way = q == 3 ? vec2(0.956, -0.292) : q == 4 ? vec2(0.99, 0.14) : vec2(0.12, 0.993);
-        line = max(line, c.x * markLine(p.xy - at, way, q == 3 ? 0.03 : q == 4 ? 0.017 : 0.013, 0.0045));
+        line = max(line, c.x * markLine(p.xy - at, way, q == 3 ? 0.036 : q == 4 ? 0.02 : 0.018, 0.0075));
         vec2 from = q == 3 ? vec2(0.152, 5.842) : q == 4 ? vec2(0.02, 5.645) : vec2(0.038, 5.545);
         float down = from.y - p.y, far = (q == 3 ? 0.3 : q == 4 ? 0.085 : 0.1) * c.z, bend = q == 3 ? 0.014 * smoothstep(0.0, 0.07, down) - 0.02 * smoothstep(0.12, 0.3, down) : 0.008 * smoothstep(0.0, 0.08, down);
-        float off = abs(p.x - from.x - bend - 0.004 * sin(down * 47.0 + 1.3 * float(q))), thick = 0.0066 * (0.7 + 0.6 * broad) * mix(1.0, 0.6, smoothstep(0.0, 0.25, down));
+        float off = abs(p.x - from.x - bend - 0.004 * sin(down * 47.0 + 1.3 * float(q))), thick = 0.0125 * (0.7 + 0.6 * broad) * mix(1.0, 0.6, smoothstep(0.0, 0.25, down));
         // (it gathers in a drop at its end, and a thinner one goes beside it)
-        float end_ = far - down; thick += 0.0024 * smoothstep(0.03, 0.0, abs(end_ - 0.008));
+        float end_ = far - down; thick += 0.004 * smoothstep(0.03, 0.0, abs(end_ - 0.008));
         float stream = far > 0.004 ? smoothstep(thick * 1.1, thick * 0.4, off + 0.0016 * (fine - 0.5)) * step(0.0, down) * smoothstep(0.0, 0.006, end_) : 0.0;
-        float side_ = abs(p.x - from.x + 0.012 - 0.6 * bend - 0.003 * sin(down * 61.0));
-        stream = max(stream, far > 0.05 ? 0.8 * smoothstep(0.0038, 0.0008, side_) * step(0.0, down) * smoothstep(0.0, 0.006, far * 0.55 - down) : 0.0);
+        float side_ = abs(p.x - from.x + 0.021 - 0.6 * bend - 0.003 * sin(down * 61.0));
+        stream = max(stream, far > 0.05 ? 0.8 * smoothstep(0.0068, 0.0015, side_) * step(0.0, down) * smoothstep(0.0, 0.006, far * 0.55 - down) : 0.0);
         // what has been wiped about, thin and patchy
-        float smear = smoothstep(1.3, 0.2, length((p.xy - at + vec2(-0.012, 0.022)) / vec2(0.05, 0.05)) + (broad - 0.5) * 0.9) * smoothstep(0.35, 0.75, fine * 0.5 + broad * 0.5);
-        wet = max(wet, c.y * max(stream, 0.45 * smear * smoothstep(0.2, 0.7, c.z)));
+        float smear = smoothstep(1.3, 0.2, length((p.xy - at + vec2(-0.012, 0.022)) / vec2(0.068, 0.068)) + (broad - 0.5) * 0.9) * smoothstep(0.35, 0.75, fine * 0.5 + broad * 0.5);
+        wet = max(wet, c.y * max(stream, 0.62 * smear * smoothstep(0.15, 0.6, c.z)));
         dry = max(dry, c.w * (0.55 * smear + 0.7 * smoothstep(0.012, 0.002, off) * step(0.0, down) * smoothstep(0.35, 0.0, down / max(far, 0.07)) * smoothstep(0.4, 0.65, fine)));
       }
       float lit = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), fair = smoothstep(0.03, 0.22, lit);
@@ -142,7 +142,7 @@ export function markedAt(id: string, t: number, worn: readonly WornMark[] | unde
     if (!blood || !m.cut) return
     const c = cutLook(m, days, since, wiped), to = o.cuts[k]!
     to.set(Math.max(to.x, c.line), Math.max(to.y, c.wet), Math.max(to.z, c.run), Math.max(to.w, c.dry))
-    if (days <= 0 && since > 1.5) { o.drops = Math.max(o.drops, (0.4 + 0.6 * m.force) * Math.min(1, (since - 1.5) / 20)); o.dry = Math.min(1, Math.max(0, wiped / 120)) }
+    if (days <= 0 && since > 1) { o.drops = Math.max(o.drops, (0.5 + 0.5 * m.force) * Math.min(1, (since - 1) / 8)); o.dry = Math.min(1, Math.max(0, wiped / 120)) }
   }
   for (const m of worn ?? []) lay(m, m.days, Infinity, Infinity)
   for (const f of fights) {

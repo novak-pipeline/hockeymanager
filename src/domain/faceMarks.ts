@@ -89,9 +89,9 @@ export interface BruiseLook { red: number; dark: number; yellow: number; swell: 
 export function bruiseLook(m: FaceMark, days: number, since = Infinity): BruiseLook {
   const hurt = bruises(m), f = m.force, deep = Math.min(1, 0.25 + 0.85 * f)
   if (days <= 0) {
-    const on = ease(0, 0.6, since), later = ease(60, 900, since)
-    // (red at once; the dark comes up under the skin through the night, the swelling sooner)
-    return { red: on * Math.min(1, 0.45 + 0.75 * f) * (1 - (hurt ? 0.45 : 0.35) * later), dark: hurt ? deep * later : 0, yellow: 0, swell: hurt ? f * ease(8, 240, since) : 0 }
+    const on = ease(0, 0.4, since), night = ease(60, 900, since), later = 0.42 * ease(1, 9, since) + 0.58 * night
+    // (red at once; the dark comes up under the skin, a good part of it while they still fight, the rest through the night; the swelling sooner)
+    return { red: on * Math.min(1, 0.55 + 0.75 * f) * (1 - (hurt ? 0.45 : 0.35) * night), dark: hurt ? deep * later : 0, yellow: 0, swell: hurt ? f * (0.6 * ease(1, 12, since) + 0.4 * ease(12, 240, since)) : 0 }
   }
   const u = days / bruiseDays(m)
   if (u >= 1) return { red: 0, dark: 0, yellow: 0, swell: 0 }
@@ -108,7 +108,7 @@ export function cutLook(m: FaceMark, days: number, since = Infinity, wiped = Inf
   if (days <= 0) {
     if (since < 0) return NO_CUT
     const clean = ease(0, 40, wiped)
-    return { line: ease(0, 0.5, since), wet: ease(0, 2, since) * (1 - clean), run: ease(0.5, 14, since) * (0.45 + 0.55 * m.force) * (1 - clean), dry: clean }
+    return { line: ease(0, 0.5, since), wet: ease(0, 0.8, since) * (1 - clean), run: ease(0.2, 7, since) * (0.6 + 0.4 * m.force) * (1 - clean), dry: clean }
   }
   return { ...NO_CUT, line: 0.85 * (1 - ease(0.45, 1, days / CUT_DAYS)) }
 }

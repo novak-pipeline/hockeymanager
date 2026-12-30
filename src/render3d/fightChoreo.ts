@@ -186,59 +186,63 @@ export interface OfficialSpot {
   separating: boolean
 }
 
-/**
- * The fighters' axis (home minus away, unit) and its perpendicular on the main
- * camera's side of the ice (-z): the linesmen hover on the far side of it.
- */
-export function fightAxes(h: { x: number; z: number }, a: { x: number; z: number }): { ax: number; az: number; cx: number; cz: number } {
-  let ax = h.x - a.x
-  let az = h.z - a.z
-  const al = Math.hypot(ax, az) || 1
-  ax /= al
-  az /= al
-  let cx = -az
-  let cz = ax
-  if (cz > 0 || (cz === 0 && cx > 0)) {
-    cx = -cx
-    cz = -cz
-  }
-  return { ax, az, cx, cz }
+/** Keeps a spot this far off the boards (ft). */
+const OFF_BOARDS = 2.5
+const onIce = (x: number, z: number): { x: number; z: number } => {
+  const lx = 100 - OFF_BOARDS, lz = 42.5 - OFF_BOARDS, r = 28 - OFF_BOARDS
+  const px = Math.max(-lx, Math.min(lx, x)), pz = Math.max(-lz, Math.min(lz, z))
+  const ex = Math.abs(px) - (lx - r), ez = Math.abs(pz) - (lz - r), d = Math.hypot(ex, ez)
+  if (ex <= 0 || ez <= 0 || d <= r) return { x: px, z: pz }
+  return { x: Math.sign(px) * (lx - r + (ex * r) / d), z: Math.sign(pz) * (lz - r + (ez * r) / d) }
+}
+
+/** A spot round the pair as the lens sees it: `side` ft to one side of them, `back` ft behind them. `to` = from them to the lens (unit). */
+export function beyondThem(mx: number, mz: number, to: { x: number; z: number }, side: number, back: number): { x: number; z: number } {
+  return onIce(mx - to.z * side - to.x * back, mz + to.x * side - to.z * back)
+}
+
+/** The way to a lens on the main camera's side of the ice (-z), square to the pair: where the close picture stands when nothing else says. */
+const nearSide = (h: { x: number; z: number }, a: { x: number; z: number }): { x: number; z: number } => {
+  const l = Math.hypot(h.x - a.x, h.z - a.z) || 1, x = -(h.z - a.z) / l, z = (h.x - a.x) / l
+  return z > 0 || (z === 0 && x > 0) ? { x: -x, z: -z } : { x, z }
 }
 
 /**
- * Where the two linesmen stand during the fight. They hover a few feet off
- * the pair, on the far side from the camera, while it goes; step in at the
- * `linesmen` beat; wedge between the two men at `separate`; and walk one man
- * each toward the box. `h` / `a` are the fighters' drawn positions this frame.
+ * Where the two linesmen stand during the fight: one off each man's shoulder and a little beyond them as the lens sees it (`to`, from the
+ * pair to the lens), so neither is ever between the lens and the two (they stood on a side fixed at the drop, and when the pair came round
+ * one had his back in a third of the picture). They step in at the `linesmen` beat, have a man each at `separate`, and take him to the box.
+ * `h` / `a` are the fighters' drawn positions this frame.
  */
-export function linesmenSpots(f: StagedFight, tau: number, h: { x: number; z: number }, a: { x: number; z: number }): [OfficialSpot, OfficialSpot] | null {
+export function linesmenSpots(f: StagedFight, tau: number, h: { x: number; z: number }, a: { x: number; z: number }, to = nearSide(h, a)): [OfficialSpot, OfficialSpot] | null {
   if (tau < 0 || tau > f.boxAt + ESCORT_WALK_S) return null
   const mx = (h.x + a.x) / 2
   const mz = (h.z + a.z) / 2
-  // (the axis they squared up on: steady, so nobody swings round mid-fight)
-  const { ax, az, cx, cz } = fightAxes(f.dropAt.home, f.dropAt.away)
   const grab = f.beats.find((b) => b.kind === 'grab')?.at ?? 2
   const inAt = f.beats.find((b) => b.kind === 'linesmen')?.at ?? f.separateAt - 0.8
   const face = (x: number, z: number, tx: number, tz: number): number => Math.atan2(tx - x, tz - z)
-  // s = +1 toward the home man's end of the pair, -1 the away man's; d = how far off
-  const spot = (s: number, d: number, sep: boolean): OfficialSpot => {
-    const x = mx + (ax * s - cx) * d * 0.7
-    const z = mz + (az * s - cz) * d * 0.7
-    return { x, z, face: face(x, z, mx, mz), separating: sep }
+  // the home man's side of the picture (they keep to it: the lens goes round with the pair)
+  const s = -to.z * (h.x - a.x) + to.x * (h.z - a.z) >= 0 ? 1 : -1
+  const wait = (who: 1 | -1, side: number, back: number): OfficialSpot => {
+    const p = beyondThem(mx, mz, to, s * who * side, back)
+    return { ...p, face: face(p.x, p.z, mx, mz), separating: false }
   }
-  if (tau < grab) return [spot(1, 14, false), spot(-1, 14, false)]
-  if (tau < inAt) return [spot(1, 7, false), spot(-1, 7, false)]
-  if (tau < f.separateAt) {
-    const k = Math.min(1, (tau - inAt) / Math.max(0.1, f.separateAt - inAt))
-    return [spot(1, 7 - 4.5 * k, true), spot(-1, 7 - 4.5 * k, true)]
+  // each linesman with his man, at the shoulder that is away from the lens and toward the other
+  const l = Math.hypot(h.x - a.x, h.z - a.z) || 1
+  const ax = (h.x - a.x) / l
+  const az = (h.z - a.z) / l
+  const on = (m: { x: number; z: number }, who: 1 | -1): OfficialSpot => {
+    const p = onIce(m.x - ax * who * 1.1 - to.x * 1.3, m.z - az * who * 1.1 - to.z * 1.3)
+    return { ...p, face: face(p.x, p.z, m.x, m.z), separating: tau >= inAt && tau < f.boxAt }
   }
-  // each linesman on his man, between him and the other (escorting him off)
-  const on = (m: { x: number; z: number }, toward: number): OfficialSpot => {
-    const x = m.x - ax * toward * 1.6
-    const z = m.z - az * toward * 1.6
-    return { x, z, face: face(x, z, m.x, m.z), separating: tau < f.boxAt }
+  if (tau < grab) return [wait(1, 11, 8), wait(-1, 11, 8)]
+  if (tau < inAt) return [wait(1, 6.2, 3.4), wait(-1, 6.2, 3.4)]
+  if (tau >= f.separateAt) return [on(h, 1), on(a, -1)]
+  const k = Math.min(1, (tau - inAt) / Math.max(0.1, f.separateAt - inAt))
+  const step = (m: { x: number; z: number }, who: 1 | -1): OfficialSpot => {
+    const p = wait(who, 6.2, 3.4), q = on(m, who), x = p.x + (q.x - p.x) * k, z = p.z + (q.z - p.z) * k
+    return { x, z, face: face(x, z, mx, mz), separating: true }
   }
-  return [on(h, 1), on(a, -1)]
+  return [step(h, 1), step(a, -1)]
 }
 
 /** Gear on the ice: two gloves and the stick for each man, from the drop until the faceoff. */

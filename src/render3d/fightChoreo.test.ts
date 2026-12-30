@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FightBeat, GameStream } from '@domain'
 import { CLIPS } from './animCatalog'
+import { lensBlocked } from './camera/cuts'
 import { FightStager, extractFights, fightAt, fightProps, fightShots, gloveFall, dropGlove, linesmenSpots, loopAt, type StagedFight } from './fightChoreo'
 
 const beats: FightBeat[] = [
@@ -72,6 +73,19 @@ describe('fight choreography', () => {
     expect(Math.hypot(esc[0].x - h.x, esc[0].z - h.z)).toBeLessThan(2)
     expect(Math.hypot(esc[1].x - a.x, esc[1].z - a.z)).toBeLessThan(2)
     expect(linesmenSpots(fight, 30, h, a)).toBeNull()
+  })
+
+  it('no linesman between the lens and the two men, however the pair has turned', () => {
+    for (let deg = 0; deg < 360; deg += 15) for (const off of [-30, 0, 30]) for (const mid of [{ x: 0, z: 0 }, { x: 40, z: 34 }, { x: -85, z: -25 }]) {
+      const r = (deg * Math.PI) / 180, l = r + Math.PI / 2 + (off * Math.PI) / 180
+      const h = { x: mid.x + Math.cos(r) * 1.4, z: mid.z + Math.sin(r) * 1.4 }, a = { x: 2 * mid.x - h.x, z: 2 * mid.z - h.z }, to = { x: Math.cos(l), z: Math.sin(l) }
+      // (the lens stands on the ice)
+      if (Math.abs(mid.x + to.x * 22) > 95 || Math.abs(mid.z + to.z * 22) > 40) continue
+      for (const tau of [3, 6, 8.5, 9, 9.3, 10.5]) {
+        const spots = linesmenSpots(fight, tau, h, a, to)!
+        expect(lensBlocked(mid.x + to.x * 22, mid.z + to.z * 22, [h, a], spots, 1.2), `${deg} ${off} ${tau}`).toBe(false)
+      }
+    }
   })
 
   it('gear lies on the ice from the drop to the faceoff', () => {
