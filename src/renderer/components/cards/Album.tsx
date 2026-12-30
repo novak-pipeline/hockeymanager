@@ -3,7 +3,7 @@
  * them, the stamp strip that fills toward a pack, the club missions, then a shelf of chapters. An empty pocket names a man who would fit;
  * it never tells what is inside a sealed pack.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CardBinderView, CardView } from '../../../worker/protocol'
 import { useLanguage } from '../../i18n/index'
 import { useAlbumText } from '../../i18n/album'
@@ -72,7 +72,12 @@ export function Album({ data, open, swap, busy }: { data: CardBinderView; open: 
   const pages = data.album ?? []
   const cards = useMemo(() => new Map(data.cards.map((c) => [c.id, c])), [data.cards])
   const clubs = useMemo(() => new Map(data.cards.flatMap((c) => (c.teamAbbr && c.team ? [[c.teamAbbr, c.team] as const] : []))), [data.cards])
-  const narrow = window.innerWidth < 1500
+  const [narrow, setNarrow] = useState(window.innerWidth < 1500)
+  useEffect(() => {
+    const on = (): void => setNarrow(window.innerWidth < 1500)
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
   const left = (p: Page): number => p.need - p.have
   const label = (s: string): string => ({ one: '1/1', holo: 'Holo', rookie: 'RC' }[s] ?? t(s))
   const title = (p: Page): string => (english ? asks(p, (a) => clubs.get(a) ?? a) : null) ?? `${t(p.chapter)} · ${label(p.label)}`
