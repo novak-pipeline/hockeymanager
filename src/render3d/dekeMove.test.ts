@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tryHandle, DEKE_PUCK, dekeBody, dekeFollow, dekeOffset, dekeTarget, dekeWait, lineFree } from './dekeMove'
+import { approachCarry, approachPush, tryHandle, DEKE_PUCK, dekeBody, dekeFollow, dekeOffset, dekeTarget, dekeWait, lineFree } from './dekeMove'
 
 it('carries across twice before release and keeps the pull on the backhand', () => {
   const beats = [2.36, 1.78, 1.18, .59, 0].map(t => Math.sign(tryHandle(undefined, t).puck.x))
@@ -89,4 +89,27 @@ describe('deke timing', () => {
     expect(dekeFollow(0.5, 0.7, -25)).toBe(0)
     expect(dekeFollow(0.5, 0.7, 0)).toBe(1)
   })
+})
+
+it('opens hard, eases into the lane, then sets up except for a shot in stride', () => {
+  expect(approachPush(5, 6, false)).toBeGreaterThan(approachPush(2, 6, false))
+  expect(approachPush(1, 6, false)).toBeGreaterThan(0)
+  expect(approachPush(.5, 6, false)).toBe(0)
+  expect(approachPush(.5, 6, true)).toBeGreaterThan(0)
+  expect(approachPush(0, 6, true)).toBe(0)
+})
+
+it('hands the puck back to the recorded finish continuously, later for a deke', () => {
+  for (const deke of [true, false]) {
+    expect(approachCarry(1, deke)).toBe(1)
+    let prev = 1
+    for (let i = 29; i >= 0; i--) {
+      const weight = approachCarry(i / 30, deke)
+      expect(weight).toBeLessThanOrEqual(prev)
+      expect(prev - weight).toBeLessThan(.13)
+      prev = weight
+    }
+    expect(prev).toBe(0)
+  }
+  expect(approachCarry(.5, true)).toBeGreaterThan(approachCarry(.5, false))
 })

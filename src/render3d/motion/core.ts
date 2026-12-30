@@ -333,6 +333,8 @@ export interface CoreInput {
   posture: number
   /** On the puck: 1 = alone with it, -1 = a man on him, 0 = off it. */
   gear?: number
+  /** Choreographed shootout pushes while the recorded path sheds speed. */
+  approach?: number
   /** 0..1: he is after the man with the puck and does not have him yet. */
   chase?: number
   /** 0..1: the puck is his and there is ice in front of him (carrierRush.ts). */
@@ -977,7 +979,8 @@ export class SkatingCore {
     s.again = Math.max(0, s.again - dt)
     spring(s.stop, s.stopping ? 1 : 0, s.stopping ? GAITS[s.style.gait].stop.secs : 0.08, EASE.turn)
     const chase = CORE.chaseFt * clamp(i.chase ?? 0, 0, 1) * sm((v - 4) / 4) + CORE.rush[0] * rush
-    const work = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 || rush > 0.5 ? CORE.dragFt + CORE.dragPerFt * v + chase : along)) / CORE.fullFt - s.style.lazy, 0, 1)
+    const requested = v < 1.9 && along < 4 ? 0 : clamp((Math.max(along, Math.hypot(Math.max(0, along), across * 0.45 * sm((along + 3) / 3))) + (along > -1 || rush > 0.5 ? CORE.dragFt + CORE.dragPerFt * v + chase : along)) / CORE.fullFt - s.style.lazy, 0, 1)
+    const work = Math.max(requested, i.approach ?? 0)
     spring(s.need, s.stopping || i.set ? 0 : work, work > s.need[0] ? 0.05 : 0.18)
     // (his back and his hips do not follow every push and every rest between: a stop holds what he had)
     const drops = s.again > 0 && work > s.hips[0][0] ? CORE.againSeat : CORE.seatS
@@ -1020,9 +1023,9 @@ export class SkatingCore {
     const hard = (Math.max(s.gain[0], s.again > 0 ? along : -Infinity, Math.abs(across) * 0.3) + CORE.dragFt + CORE.dragPerFt * v + chase) / CORE.fullFt - s.style.lazy
     const owed = s.run === 1 && v > 5 && s.gain[0] > CORE.runOut
     // (and nobody strides while he is losing speed: he rides it off)
-    if ((hard < CORE.coastAt || (rush > 0.5 ? s.gain[0] < CORE.rush[3] : along < CORE.loses)) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }
+    if (!i.approach && (hard < CORE.coastAt || (rush > 0.5 ? s.gain[0] < CORE.rush[3] : along < CORE.loses)) && v > 5 && Math.abs(cross) < 0.7 && !owed) { s.run = s.runFor; return }
     const easy = 1 - sm((hard - CORE.runTo[0]) / (CORE.runTo[1] - CORE.runTo[0]))
-    const rests = Math.abs(cross) < 0.8 && s.run >= s.runFor && easy > 0.05 && rush < 0.5
+    const rests = !i.approach && Math.abs(cross) < 0.8 && s.run >= s.runFor && easy > 0.05 && rush < 0.5
     const wait = (mix(1.35, 0, sm(e * 1.9)) / s.style.quick) * (s.run > 0 && s.run < s.runFor ? 0.3 : 1) + (rests ? (s.rideFor + old.secs * (1 - TOE_OFF)) * easy : 0)
     if ((e > 0.12 || owed) && (old.u < 0 ? s.since > old.secs * TOE_OFF + wait : old.u >= TOE_OFF && wait < 0.05)) {
       const l = s.legs[next], k = sideOf(next)

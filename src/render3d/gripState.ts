@@ -147,7 +147,7 @@ export interface GripInput {
   /** The low hand this far further down the shaft than its hold has it (ft; a man down over a faceoff). */
   lowDown?: number
   /** Carry through a crossover. Tuck lifts the knob as the blade draws under the hips. */
-  deke?: { weight: number; tuck: number }
+  deke?: { weight: number; tuck: number; approach?: number }
   /** Stickhandling (stickhandle.ts): how much of it (0..1) and how far the blade is off the ice, hopping the puck (ft). */
   handle?: { w: number; lift: number }
   /** The boards near him (root frame, authored left-handed): which way they are and how far his root is off them (ft). */

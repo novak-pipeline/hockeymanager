@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { AthleteRig } from './athlete'
-import { gripShaft, SURE_ARM } from './swingRig'
+import { measureGrip } from './gripTruth'
+import { gripShaft, seatLowerGlove, SURE_ARM } from './swingRig'
 
 const v = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z)
 /** How far the low palm is left off its place, for shafts that lie every way in front of him with that place `far` from the shoulder. */
@@ -41,4 +42,22 @@ describe('a glove brought to its place on the shaft', () => {
     expect(before).toBeGreaterThan(20)
     expect(after).toBeLessThan(before / 2)
   })
+})
+
+it('keeps the shootout carry on the shaft with the top palm down and bottom palm up on both sides', () => {
+  for (const side of [-1, 1]) {
+    const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
+    rig.mirrorW = side < 0 ? 1 : 0
+    rig.rightHanded = side < 0
+    const b = rig.bones
+    b.stick.position.set(1.5 * side, .02, 2.4)
+    b.stick.quaternion.setFromUnitVectors(v(0, 1, 0), v(-2.5 * side, 3.7, -1.5).normalize())
+    rig.root.updateMatrixWorld(true)
+    seatLowerGlove(rig, true)
+    expect(measureGrip(rig)!.bottomOff).toBeLessThan(.2)
+    // The left mitt faces inward on -X, the right on +X.
+    for (const hand of [b.hand_L, b.hand_R]) {
+      expect(hand.matrixWorld.elements[1]! * side).toBeLessThan(0)
+    }
+  }
 })

@@ -262,7 +262,7 @@ function armCost(rig: AthleteRig, A: Laid, /** the shaft kept well off his trunk
 const HOLDS = new WeakMap<AthleteRig, RoomState>()
 /** After the swing and stride blend, slide the lower glove along the shaft.
  * If the entire shaft is out of reach, bring both hands in over the ice. */
-export function seatLowerGlove(rig: AthleteRig): void {
+export function seatLowerGlove(rig: AthleteRig, carry = false): void {
   const b = rig.bladeWorld?.()
   if (!b || !rig.stick) return
   const B = rig.bones, low = rig.mirrorW > .5 ? 'R' : 'L'
@@ -271,17 +271,64 @@ export function seatLowerGlove(rig: AthleteRig): void {
   const dir = V().setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
   const offset = B[`hand_${low}`].localToWorld(rig.gripPalm[low].clone()).applyMatrix4(inv).sub(heel)
   const along = offset.dot(dir)
-  const w = THREE.MathUtils.smoothstep(offset.addScaledVector(dir, -along).length(), .12, .38)
+  const w = carry ? 1 : THREE.MathUtils.smoothstep(offset.addScaledVector(dir, -along).length(), .12, .38)
   if (!w) return
   const shoulder = V().setFromMatrixPosition(B[`upperarm_${low}`].matrixWorld).applyMatrix4(inv)
   const L = rig.dims.stickLen - RIDE.knobFt
-  const { t, shift } = gripOnShaft(heel, dir, shoulder, along, 1.95, Math.max(1.4, L - 2.1), L - .95)
+  const { t, shift } = gripOnShaft(heel, dir, shoulder, carry ? L - 1.4 : along, carry ? 1.5 : 1.95, Math.max(1.4, L - 2.1), L - .95)
   const toe = V().set(b.x, b.y, b.z).applyMatrix4(inv).sub(heel)
   const chest = V().setFromMatrixColumn(B.chest.matrixWorld, 2).transformDirection(inv)
+  const yaw = Math.atan2(chest.x, chest.z)
   if (shift) heel.add(V().set(shift.x, 0, shift.z))
   const top = low === 'R' ? 'L' : 'R'
-  gripShaft(rig, heel, dir, toe, { [low]: t, [top]: L }, w, Math.atan2(chest.x, chest.z), {}, false, {}, true)
+  // A cross-body pull can put a glove inside his ribs even when both
+  // shoulders reach the shaft. Make room before solving the elbows.
+  if (carry) {
+    const local = inv.clone().multiply(B.chest.matrixWorld).invert()
+    const ahead = chest.clone().setY(0).normalize()
+    const gain = V().copy(ahead).transformDirection(local).z
+    let room = 0
+    for (const at of [L, t]) {
+      const hand = heel.clone().addScaledVector(dir, at).applyMatrix4(local)
+      const centre = 1 - THREE.MathUtils.smoothstep(Math.abs(hand.x), .5, 1)
+      room = Math.max(room, centre * (.62 - hand.z) / Math.max(.5, gain))
+    }
+    heel.addScaledVector(ahead, Math.min(.9, room))
+  }
+  gripShaft(rig, heel, dir, toe, { [low]: t, [top]: L }, w, yaw, carry ? { [low]: 1.1, [top]: 1.3 } : {}, false, {}, true)
   shaftThroughPalms(rig, dir, 1, Math.max(0, heel.y - RIDE.iceFt), w)
+  if (carry) {
+    // Grounding rotates the shaft about the knob. Follow that last turn
+    // with the low glove, sliding it up if the elbow runs out of room.
+    heel.setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv)
+    dir.setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
+    const reach = rig.dims.upperArm + rig.dims.forearm - .03
+    const slide = gripOnShaft(heel, dir, shoulder, t, reach, L - 2, L - .65)
+    if (slide.shift) {
+      // Keep the knob in front of the chest as the lower hand catches up.
+      const adjust = V().set(slide.shift.x, 0, slide.shift.z)
+      const forward = chest.clone().setY(0).normalize()
+      heel.add(adjust.addScaledVector(forward, -Math.min(0, adjust.dot(forward))))
+      gripShaft(rig, heel, dir, toe, { [top]: L }, 1, yaw, { [top]: 1.3 }, false, {}, true)
+      shaftThroughPalms(rig, dir, 1, Math.max(0, heel.y - RIDE.iceFt), 0)
+      heel.setFromMatrixPosition(B.stick.matrixWorld).applyMatrix4(inv)
+      dir.setFromMatrixColumn(B.stick.matrixWorld, 1).transformDirection(inv)
+    }
+    gripShaft(rig, heel, dir, toe, { [low]: slide.t }, 1, yaw, { [low]: 1.1 }, false, {}, true)
+    // The default Blender mitts have no authored grip axis. Roll about
+    // the forearm, keeping the cuff aligned and the wrist on the shaft.
+    for (const h of [low, top] as const) {
+      if (rig.gripAxis[h] || rig.gripPalm[h].lengthSq()) continue
+      const hand = B[`hand_${h}`]
+      const cuff = V().setFromMatrixColumn(hand.matrixWorld, 1).transformDirection(inv)
+      const palm = V().set(0, low === 'L' ? -1 : 1, 0)
+      const thumb = V().crossVectors(palm, cuff)
+      if (thumb.lengthSq() < 1e-6) continue
+      thumb.normalize()
+      palm.crossVectors(cuff, thumb)
+      setRootQuat(rig, hand, Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(palm, cuff, thumb)), 1)
+    }
+  }
 }
 
 /**
