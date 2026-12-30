@@ -26,6 +26,7 @@ import * as agentTables from '@engine/agent/agentSim'
 import * as brainTables from '@engine/agent/brain'
 import * as physicsTables from '@engine/agent/physics'
 import { TRIP_FALL } from '@engine/agent/constraints'
+import { RinkRenderer } from '@render2d/rinkRenderer'
 import { MatchTimeline } from '@render2d/timeline'
 import type { RinkColors } from '@render2d/rendererContract'
 import { teamKitArt } from '@render2d/clubArt/kit'
@@ -234,7 +235,8 @@ r.setCamera((q.get('cam') ?? 'broadcast') as CameraPreset)
 const scoreboard = q.has('shootout') && !q.has('bare') ? await import('./shootoutBug').then(m => m.mountBug(out.stream, {
   home: home.abbreviation, away: away.abbreviation,
   name: id => resolve(id as PlayerId).name,
-  number: id => (r as unknown as { numberOf(id: string): number }).numberOf(id)
+  number: id => (r as unknown as { numberOf(id: string): number }).numberOf(id),
+  skip: q.has('checkSkip') ? () => r.seekFraction(1) : undefined
 })) : null
 let last = ''
 r.onUpdate((v) => {
@@ -350,6 +352,18 @@ if (q.has('look')) {
 if (q.get('nobloom') === '1') (r as unknown as { bloom: { enabled: boolean } }).bloom.enabled = false
 const win = window as unknown as Win
 win.__r3d = r
+if (q.has('shootout')) Object.assign(window, {
+  async shootout2D() {
+    const panel = document.body.appendChild(document.createElement('div'))
+    panel.style.cssText = 'position:absolute;inset:0;background:black;z-index:4'
+    r.onUpdate(() => {})
+    const flat = await RinkRenderer.create(panel, colors)
+    flat.load(tl, colors)
+    flat.onUpdate(v => scoreboard?.(v.progress * tl.duration))
+    return flat
+  },
+  highlightPlan: planFor(out.stream, 'key'),
+})
 // ?pregame=all|rookie|warmup|lights|banner|number|ceremony[&gone=1 (number: the man is not there)][&titles=<how many>][&length=full|short|key][&debut=1][&show=<seed>]: the show before the game
 if (q.has('pregame')) {
   const dressed = (t: typeof home): string[] => [...t.lines.forwards.flat(), ...t.lines.defensePairs.flat()] as string[]

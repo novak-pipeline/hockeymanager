@@ -16,7 +16,7 @@ interface Props {
 
 export function ShootoutBug(p: Props) {
   const { round, side } = p.take.end
-  return <div style={{ position: 'absolute', ...(p.take.end.attack > 0 ? { left: '3%' } : { right: '3%' }), top: '5%', color: 'white', background: '#09172bf5',
+  return <div style={{ position: 'absolute', left: '3%', top: '5%', color: 'white', background: '#09172bf5',
     font: 'bold 14px/1.45 system-ui', boxShadow: '0 3px 14px #0004', minWidth: 176, borderTop: '3px solid #6cccf6' }}>
     <div style={{ padding: '4px 12px', fontSize: 12, letterSpacing: 1 }}>{t('so.round', { n: round })}</div>
     {(['away', 'home'] as const).map(team => <div key={team} style={{ display: 'flex', alignItems: 'center', gap: 9,
@@ -27,9 +27,9 @@ export function ShootoutBug(p: Props) {
         background: m === 'made' ? '#56e2af' : 'transparent', color: '#ff9585', fontSize: 18 }}>{m === 'miss' ? '\u00d7' : ''}</span>)}
     </div>)}
     <div style={{ padding: '6px 12px' }}>{p.number} {p.name}
-      {p.goals !== undefined && <span style={{ color: '#9edafa', marginLeft: 12 }}>{p.goals} G</span>}
+      {p.goals !== undefined && <span style={{ color: '#9edafa', marginLeft: 12 }}>{t(p.goals === 1 ? 'so.goal' : 'so.goals', { n: p.goals })}</span>}
     </div>
-    {p.skip && <button style={{ pointerEvents: 'auto', position: 'absolute', top: '108%', left: 0, color: 'white',
+    {p.skip && <button style={{ pointerEvents: 'auto', position: 'absolute', top: 0, left: 'calc(100% + 6px)', color: 'white',
       background: '#09172bde', border: 0, cursor: 'pointer', padding: '5px 12px', whiteSpace: 'nowrap' }} onClick={p.skip}>{t('so.skip')}</button>}
   </div>
 }

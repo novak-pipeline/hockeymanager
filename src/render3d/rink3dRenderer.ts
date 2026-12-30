@@ -6028,12 +6028,13 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         // (won, or finished off, by a goal in the last seconds: they are on the scorer, and the goal's own pictures and replay have it)
         const late = this.benchGoals.find((g) => g.t > at - GOAL_SEQ.back && g.t <= at + 1e-3)
         if (late && late.side !== side) return null
-        const scorer = late ? this.cues.find((c) => c.kind === 'goal' && Math.abs(c.absT - late.t) < 0.05)?.actorId : undefined
+        const deciding = this.tries.at(-1)?.end
+        const scorer = deciding?.made ? deciding.shooter : late ? this.cues.find((c) => c.kind === 'goal' && Math.abs(c.absT - late.t) < 0.05)?.actorId : undefined
         // Send the first wave over the boards through the regular final-horn walk.
         if (this.tries.length) {
           const ids = side === 'home' ? last.homeIds : last.awayIds
           const goalie = side === 'home' ? last.homeGoalie : last.awayGoalie
-          if (Math.abs(goalie.y) > .8) {
+          if (!scorer && Math.abs(goalie.y) > .8) {
             goalie.x = BENCH_CX[side] * .0046
             goalie.y = .89
           }
@@ -6049,7 +6050,9 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         const shots: DirectorShot[] = []
         let endS = GOAL_SEQ.bench + 0.6
         let react: GoalieReaction | undefined
-        if (late) {
+        if (deciding) {
+          endS = FINAL.secs
+        } else if (late) {
           // (after the hug: the man he beat, as after any other goal; his reaction is the goal's own)
           const [beaten, who] = side === 'home' ? [last.awayGoalie, last.awayGoalieId] : [last.homeGoalie, last.homeGoalieId]
           // (his third: the hats)
@@ -7602,6 +7605,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const tl = this.timeline
     if (!tl) return
     const take = this.pre ? undefined : takeAt(this.tries, absT)
+    if (take || this.attempt) this.arena.shootoutNet(take?.end.attack ?? 1, take?.end.made ? absT - take.impact : 0)
     if (take !== this.attempt) {
       dt = simDt = 0
       this.camCutFrame = true
@@ -7724,7 +7728,10 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
         if (take.end.made) {
           for (const arm of [p.rig.bones.upperarm_L, p.rig.bones.upperarm_R]) this.turnBone(arm, axis, -1.65 * weight)
           keepGrip(p.rig, true, true)
-        } else this.turnBone(p.rig.bones.neck, axis, .52 * weight)
+        } else {
+          this.turnBone(p.rig.bones.neck, axis, .52 * weight)
+          keepGrip(p.rig, true, true)
+        }
       }
     }
 
@@ -7820,7 +7827,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const hit = last !== null && (last.kind === 'shot' || (this.arrive !== null && this.arrive.id === last.actorId && this.arrive.absT === last.absT)) ? last : null
     const cue = dt > 0 && hit !== null && hit.absT < absT && hit.absT >= this.puckAbsT + (hit.kind === 'shot' && hit.shotType === 'tip' ? TIP_SHOWN * (absT - this.puckAbsT) : 0) && absT - this.puckAbsT <= CONTACT_FRAME_S && (swing === null || swing.absT !== hit.absT || swing.actorId !== hit.actorId) ? hit : swing
     this.lastSwing = swing
-    const carrierId = cue?.actorId ?? snap.carrier
+    const carrierId = take && absT <= take.end.releasePlayT ? take.end.shooter : cue?.actorId ?? snap.carrier
     if (carrierId !== null) {
       carrierPose = this.allPoses().find((p) => p.playerId === carrierId && p.rig.visible) ?? null
     }
@@ -8137,6 +8144,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       const x = contact?.x ?? normXtoWorld(end.from.x), z = contact?.z ?? normYtoWorld(end.from.y)
       this.puck = { x: x + (normXtoWorld(end.target.x) - x) * u, z: z + (normYtoWorld(end.target.y) - z) * u, key: '', cx: 0, cz: 0 }
       puckY = end.spotZ * u
+      if (absT > impact) {
+        this.puck.x = normXtoWorld(snap.puck.x)
+        this.puck.z = normYtoWorld(snap.puck.y)
+        puckY = snap.puckZ ?? 0
+      }
       this.puckMesh.visible = true
     }
     this.puckMesh.position.set(this.puck.x, PUCK_H / 2 + puckY, this.puck.z)
@@ -9248,6 +9260,12 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       if (dt === 0) { ef.fresh = true; ef.drive = ef.driveVel = ef.ax = ef.az = ef.debt = 0; ef.paying = false }
       else drive = stepSkateEffort(ef, pose.vx, pose.vz, simDt, loose ? this.habitOf(pose).s.own.foot : undefined)
     }
+    // Open ice normally means a relaxed glide. Here the carrier is attacking alone.
+    const rush = this.attempt
+    if (rush && pose.playerId === rush.end.shooter) {
+      const left = rush.end.releasePlayT - this.clockPos
+      drive = Math.max(drive, smooth01(Math.min(1, Math.max(0, (left - .3) / 1.2))) * .93)
+    }
     if (drive > 0) pose.stridePhase = (pose.stridePhase + 2 * Math.PI * effortRateHz(strideRateHz(pose.speedSm), drive) * simDt) % (2 * Math.PI)
     else pose.stridePhase = advanceStridePhase(pose.stridePhase, pose.speedSm, simDt)
 
@@ -9752,6 +9770,14 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       // the carrier reads the ice a little past the puck; everyone else watches the puck
       watch: id !== null && id === (this.lastCarrier as string | null) ? 0 : yawTo(puckWx, puckWz),
     }, dt === 0 ? 0 : simDt)
+    const run = this.attempt
+    if (run && id === run.end.shooter) {
+      const low = .16 + .13 * s.own.stance + .055 * Math.cos(2 * pose.stridePhase)
+      s.posture[0] = Math.min(s.posture[0], low + .21 * (1 - drive))
+      s.gear = -1
+      s.oneHand = [0, 0]
+      s.raise = [0, 0]
+    }
     // (coming out of something else he has both hands on and the blade down, and lets go from there)
     if (entering) { s.raise = [0, 0]; s.oneHand = [0, 0] }
     // the skate that led when he stopped pushing leads the glide
@@ -11394,7 +11420,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private poseNight(pose: PlayerPose, puck: { x: number; y: number; z: number }, simDt: number): boolean {
     if (this.attempt && this.lastSnap) {
       const { end } = this.attempt
-      const resting = end.side === pose.team && !(this.horn?.won?.side === pose.team && this.clockPos > this.horn.at)
+      const resting = end.side === pose.team
       const p = pose.team === 'home' ? this.lastSnap.homeGoalie : this.lastSnap.awayGoalie
       const x = resting ? BENCH_CX[pose.team] * .46 : normXtoWorld(p.x)
       const z = resting ? BENCH_Z : normYtoWorld(p.y)
@@ -11404,7 +11430,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       pose.angle = yaw
       pose.rig.visible = true
       pose.labelOn = !resting
-      const shape = tryShape(this.attempt, this.clockPos, resting)
+      const shape = tryShape(this.attempt, this.clockPos, resting, this.attempt === this.tries.at(-1))
       poseGoalie(pose.rig, { x, z, yaw, shape, puck: [0, 0, 8] })
       return true
     }
@@ -11743,9 +11769,26 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       return
     }
 
+    if (this.directorOn && this.attempt && this.horn?.won && this.clockPos >= this.horn.at) {
+      const { end } = this.attempt
+      const s = this.clockPos - this.horn.at
+      const hero = this.allPoses().find(p => p.playerId === (end.made ? end.shooter : end.goalie) && p.rig.visible)
+      const x = hero?.worldX.pos ?? end.attack * 79, z = hero?.worldZ.pos ?? 0
+      const wide = s < 2.8
+      const pose = wide
+        ? { px: x * .43, py: 38, pz: -50, lx: x * .56, ly: 2, lz: 17, fov: 48 }
+        : { px: x - end.attack * 14, py: 12, pz: z - 29, lx: x - end.attack * 4, ly: 2, lz: z + 2, fov: 39 }
+      this.syncSprings(pose)
+      this.applyPose(pose)
+      this.arena.setNearCut(0, 0)
+      return
+    }
     if ((this.directorOn || this.camPreset === 'helmet') && this.attempt && !(this.horn && this.clockPos >= this.horn.at)) {
       const { index, end } = this.attempt
-      const angle = this.directorOn ? tryAngle(index) : this.helmetId === end.goalie ? 'goalie' : 'shooter'
+      const selected = tryAngle(index)
+      // Keep the two POV slots as outside views until a helmet can frame the blade.
+      const outside = selected === 'shooter' ? 'trail' : selected === 'goalie' ? 'net' : selected
+      const angle = this.directorOn ? outside : this.helmetId === end.goalie ? 'goalie' : 'shooter'
       const p = this.allPoses().find(q => q.playerId === (angle === 'goalie' ? end.goalie : end.shooter) && q.rig.visible)
       if (p) {
         const eyes = angle === 'shooter' || angle === 'goalie'

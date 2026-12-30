@@ -49,6 +49,7 @@ export class RinkRenderer implements MatchRenderer {
   private awayGalLabel: Text | null = null
 
   private timeline: MatchTimeline | null = null
+  private shootoutFrom = Infinity
   private colors: RinkColors = { home: 0x4aa3ff, away: 0xff6b6b }
   private labels: PlayerLabels = {}
   private clockPos = 0 // absolute seconds into the game
@@ -186,6 +187,7 @@ export class RinkRenderer implements MatchRenderer {
     if (colors) this.colors = colors
     if (labels) this.labels = labels
     this.timeline = timeline
+    this.shootoutFrom = timeline.stream.find(e => e.type === 'shootoutStart')?.playT ?? Infinity
     this.clockPos = 0
     this.playing = false
 
@@ -282,6 +284,9 @@ export class RinkRenderer implements MatchRenderer {
       }
     }
     drawHats(this.hatNight, absT, [this.colors.home, this.colors.away], this.hatsDown, this.hatsUp, { x: (n) => this.mx(n), y: (n) => this.my(n), ft: this.px.w / 200 })
+    // The bench is outside the flat rink. Hide its goalie and label together.
+    this.homeGoalie.visible = absT < this.shootoutFrom || Math.abs(snap.homeGoalie.y) <= 1
+    this.awayGoalie.visible = absT < this.shootoutFrom || Math.abs(snap.awayGoalie.y) <= 1
     this.place(this.homeGoalie, snap.homeGoalie)
     this.place(this.awayGoalie, snap.awayGoalie)
     this.place(this.puck, snap.puck)
@@ -290,11 +295,11 @@ export class RinkRenderer implements MatchRenderer {
 
     // Goalie labels
     if (this.homeGalLabel) {
-      this.setLabelText(this.homeGalLabel, snap.homeGoalieId ?? null)
+      this.setLabelText(this.homeGalLabel, this.homeGoalie.visible ? snap.homeGoalieId ?? null : null)
       if (this.homeGalLabel.visible) this.placeLabel(this.homeGalLabel, this.homeGoalie, GOALIE_R + 2)
     }
     if (this.awayGalLabel) {
-      this.setLabelText(this.awayGalLabel, snap.awayGoalieId ?? null)
+      this.setLabelText(this.awayGalLabel, this.awayGoalie.visible ? snap.awayGoalieId ?? null : null)
       if (this.awayGalLabel.visible) this.placeLabel(this.awayGalLabel, this.awayGoalie, GOALIE_R + 2)
     }
     this.deconflictLabels(snap)

@@ -4,7 +4,8 @@ import { tied, team } from '@engine/agent/shootoutFixture'
 import { planFor, currentSpeed } from '../playbackDirector'
 import { MatchTimeline } from '../timeline'
 import { shootoutTakes, takeAt, tryMarks } from './shootout'
-import { tryAngle } from '../../render3d/camera/shootout'
+import { tryShape } from '../../render3d/goalie/shootout'
+import { tryAngle, tryCamera } from '../../render3d/camera/shootout'
 import { benchSpots } from '../../render3d/benchPeople'
 import { planGameSfx } from '../../renderer/lib/sfxPlan'
 
@@ -51,5 +52,31 @@ it('sounds only real attempts and only a home goal gets a horn', () => {
     expect(sounds.some(c => c.key === 'horn_goal')).toBe(a.end.side === 'home' && a.end.made)
     expect(sounds.some(c => c.key === 'shot_wrist' && c.at === a.end.releasePlayT)).toBe(!!a.end.shotType)
     expect(sounds.filter(c => c.at < a.impact).every(c => ['crowd_swell', 'shot_wrist'].includes(c.key))).toBe(true)
+  }
+})
+
+it('challenges above the crease, retreats and leaves no suspended puck', () => {
+  for (const a of takes) {
+    const keeper = a.end.side === 'home' ? 'awayGoalie' : 'homeGoalie'
+    const depth = (time: number) => 89 - Math.abs(tape.sampleAt(time)![keeper].x * 100)
+    expect(depth((a.start + a.impact) / 2)).toBeGreaterThan(12)
+    expect(depth(a.impact)).toBeLessThan(7)
+    expect(tape.sampleAt(a.impact + .75)?.puckZ).toBe(0)
+  }
+})
+
+it('raises both hands for a deciding stop only', () => {
+  const a = takes.find(t => t.end.result === 'saved')!
+  const after = tryShape(a, a.impact + 2, false, true)
+  const ordinary = tryShape(a, a.impact + 2, false)
+  for (const hand of ['glove', 'block'] as const) {
+    expect(after[hand].p[1]).toBeGreaterThan(6)
+    expect(ordinary[hand].p[1]).toBeLessThan(5)
+  }
+})
+
+it('tightens the side shot in either direction', () => {
+  for (const d of [-1, 1]) {
+    expect(tryCamera('side', d, 70 * d, 0).fov).toBeLessThan(28)
   }
 })

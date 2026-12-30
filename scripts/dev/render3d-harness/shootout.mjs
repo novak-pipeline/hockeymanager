@@ -9,8 +9,8 @@ const p=await b.newPage({viewport:{width:800,height:450}})
 p.setDefaultTimeout(90000)
 p.on('pageerror',e=>console.error(e.message.slice(0,300)))
 await p.route('**/*',r=>/^http:\/\/localhost:5331\//.test(r.request().url())&&!r.request().url().includes('assets/owner')?r.continue():r.abort())
-await p.goto('http://localhost:5331/?shootout&league=99&homeIdx='+seed+''+(tag==='after'?'&bare':'&hud=0')+'&model=blender&cam='+(tag==='before'||tag==='after'?'broadcast':'director')+'&w=800&h=450')
-await p.waitForFunction(()=>window.__r3d,null,{timeout:60000})
+await p.goto('http://localhost:5331/?shootout'+(tag==='post'?'&checkSkip':'')+'&league=99&homeIdx='+seed+''+(tag==='after'?'&bare':'&hud=0')+'&model=blender&cam='+(tag==='before'||tag==='after'?'broadcast':'director')+'&w=800&h=450')
+await p.waitForFunction(()=>window.__r3d,null,{timeout:180000})
 const tries=await p.evaluate(()=>__stream.filter(e=>e.type==='shootoutEnd'))
 console.log(tries.map(e=>[e.result,e.playT]),await p.evaluate(()=>__duration))
 await p.evaluate(t=>__r3d.seekFraction(t/__duration),tries[0].playT-2)
@@ -58,6 +58,40 @@ if(tag==='proof'||tag==='benches'||tag==='post'){
     await sheet('manual-'+cam,[tries[0].playT-1,tries[1].playT-.25])
    }
   }
+  if(tag==='post'){
+   await p.evaluate(()=>__r3d.setCamera('director'))
+   await p.evaluate(t=>{
+    const segment=window.highlightPlan.find(s=>s.fromAbsT<=t && t<s.toAbsT)
+    const speed=segment?.speed??1
+    if(speed!==1) throw Error('Skipped try in key highlights')
+    __r3d.setSpeed(speed)
+    __r3d.seekFraction(t/__duration)
+   },tries[0].playT-2)
+   await p.waitForTimeout(400)
+   await p.screenshot({path:dir+'highlights.jpg'})
+   await p.screenshot({path:dir+'skip-control.jpg'})
+   await p.getByRole('button',{name:'Skip shootout'}).click()
+   await p.waitForTimeout(350)
+   console.log('skip',await p.evaluate(()=>[__r3d.clockPos,__duration,__r3d.timeline.scoreAt(__duration)]))
+   await p.screenshot({path:dir+'skipped.jpg'})
+   await p.evaluate(t=>{
+    __r3d.seekFraction(t/__duration)
+    __r3d.hornLook(__duration)
+    __r3d.oneFrame=.05
+   },tries.at(-1).playT+2)
+   await p.waitForTimeout(180)
+   for(let j=0;j<8;j++){
+    await p.evaluate(()=>{__r3d.oneFrame=1})
+    await p.waitForTimeout(160)
+   }
+   await p.screenshot({path:dir+'winning-goal.jpg'})
+   await p.evaluate(async t=>{
+    const flat=await window.shootout2D()
+    flat.seekFraction(t/__duration)
+   },tries[0].playT-1)
+   await p.waitForTimeout(500)
+   await p.screenshot({path:dir+'2d.jpg'})
+  }
   if(tag==='proof'){
    await sheet('bug-sheet',tries.slice(0,4).map(e=>e.playT+.1))
    console.log('post seed',await p.evaluate(async()=>{
@@ -68,19 +102,19 @@ if(tag==='proof'||tag==='benches'||tag==='post'){
  }
 }
 if(tag==='film'){
- const path=dir+'final-frames/'
+ const path=dir+'round2-frames/'
  mkdirSync(path,{recursive:true})
  const start=await p.evaluate(()=>__stream.find(e=>e.type==='shootoutStart').playT)
  await p.evaluate(t=>__r3d.seekFraction(t/__duration),start)
- const fps=24
+ const fps=30
  const n=await p.evaluate(([start,fps])=>{
   const r=__r3d
   window.renderOne=r.drawFrame.bind(r)
   r.drawFrame=()=>{}
-  return Math.ceil((__duration-start+6)*fps)
+  return Math.ceil((__duration-start+8)*fps)
  },[start,fps])
  const cut=Math.round((tries.at(-1).playT+1.5-start)*fps)
- const count=148
+ const count=185
  for(let i=0;i<n+count;i++){
   const at=await p.evaluate(async ([i,fps])=>{
    const r=__r3d
@@ -94,13 +128,13 @@ if(tag==='film'){
     label.style.cssText='position:absolute;bottom:22px;left:24px;background:#071b36;color:white;padding:7px 14px;font:700 13px system-ui'
     label.textContent='REPLAY'
    }
-   if(i===cut+148){
+   if(i===cut+185){
     r.setReplay(null)
     r.seekFraction((end.playT+1.5)/__duration)
     document.getElementById('deciding-replay').remove()
    }
    if(i && r.clockPos>__duration-1 && !r.horn)r.hornLook(__duration)
-   if(i && i!==cut)r.oneFrame=(i>=cut && i<cut+148?.55:1)/fps
+   if(i && i!==cut)r.oneFrame=(i>=cut && i<cut+185?.55:1)/fps
    renderOne(performance.now())
    await new Promise(requestAnimationFrame)
    return r.clockPos

@@ -5,7 +5,7 @@ import { ShootoutBug } from '@renderer/components/broadcast/ShootoutBug'
 import { shootoutTakes, takeAt } from '@render2d/broadcast/shootout'
 import type { GameStream } from '@domain'
 
-export function mountBug(stream: GameStream, teams: {home: string; away: string; name(id: string): string; number(id: string): number}) {
+export function mountBug(stream: GameStream, teams: {home: string; away: string; name(id: string): string; number(id: string): number; skip?: (() => void) | undefined}) {
   const takes = shootoutTakes(stream)
   const div = document.body.appendChild(document.createElement('div'))
   div.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:5'
@@ -23,6 +23,6 @@ export function mountBug(stream: GameStream, teams: {home: string; away: string;
     if (key === last) return
     last = key
     root.render(createElement(ShootoutBug, { take, takes, now, home: teams.home, away: teams.away,
-      name: teams.name(take.end.shooter), number: teams.number(take.end.shooter), goals: 0 }))
+      name: teams.name(take.end.shooter), number: teams.number(take.end.shooter), goals: 0, ...(teams.skip ? { skip: teams.skip } : {}) }))
   }
 }
