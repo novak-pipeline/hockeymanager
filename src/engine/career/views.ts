@@ -5280,6 +5280,8 @@ export interface CareerSnapshot {
   staffDesk?: import('./staffDeals').StaffDesk
   /** Former players on staffs: every job they have had, and what they said when the GM rang. Absent on older saves (read off the staffs on load). */
   secondCareers?: import('@engine/league/retireeCareer').SecondCareer[]
+  /** The season former players last looked for work abroad. Additive. */
+  worldJobsSeason?: number
   oldPlayerCalls?: import('@engine/league/retireeCareer').OldPlayerCall[]
   /** The GM's club adviser. Absent: he has none. */
   adviser?: import('@engine/league/adviser').AdviserState

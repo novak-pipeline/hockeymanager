@@ -680,7 +680,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `cardPacks.ts` (657) Card packs — the collection behind the Office's binder (docs/CARD-PACKS.md). · CardTier, TIER_NAMES, CardPrint, CardFinish, FINISH_NAMES, FINISH_ODDS +39
 - `cardSets.ts` (145) Curated card sets (docs/CARD-PACKS.md): a few named men to collect, taken from what really happened in the league: the club that won the Cup, a… · CardSetKind, SetMan, CardSet, SetSeason, SetSource, SETS_BACKFILL +12
 - `cardWorld.ts` (720) The career as the card printer sees it (docs/CARD-PACKS.md): who is in the league, how good each man is this season, his printed facts, and his… · CardSource, missingLastSeason, isRookieSeason, tierOfRank, levelStature, CareerRecord +4
-- `career.ts` (64416) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
+- `career.ts` (64515) Career / session state — the manager loop (FM/EHM model, not a god-view league simmer). · TeamInfo, StandingRow, RosterEntry, ResultLine, NextGame, MatchClubs +7
 - `careerRecordView.ts` (104) The profile's career table: every season on a man's record in one list with the league beside it, his totals in the league this save plays, what he… · CareerRecordInputs, buildCareerRecord, playoffRowsOf
 - `clubBeats.ts` (281) CLUB BEATS — the organisation is bigger than the twenty men who dress. · ProspectWhere, ProspectFact, ClubBeatKind, ClubBeat, CLUB_BEAT_COOLDOWN_DAYS, MAX_CLUB_BEATS_PER_SEASON +4
 - `clubPages.ts` (502) Club Info + Club Vision page builders. · playoffFinishOf, PLAYOFF_LABEL, yearsLabel, cardHeadline, cardFromRecord, byStanding +8
@@ -776,7 +776,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `storylineRunner.ts` (322) The storyline runner (docs/STORYLINES.md): the career-side half of story/storylines.ts. · SlTotals, StorylineHost, StorylineDay, trackPairs, noteArrival, tickStorylines +3
 - `theWeek.ts` (197) THE WEEK — the season's week-to-week rhythm (depth audit §3, "one more week"). · WeekLoad, WeekLoadSpec, WEEK_LOADS, WEEK_LOAD_ORDER, staffWeekLoad, countBackToBacks +5
 - `tradeThread.ts` (182) Negotiation threads — the MEMORY a trade conversation needs. · TradeThread, threadKey, patienceRoundsFor, openThread, classifyMovement, gapBand +6
-- `views.ts` (8027) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +354
+- `views.ts` (8029) UI view models — the frozen contract between the Career (worker side) and the React screens. · CampSkaterLine, CampGoalieLine, CampReport, TrainingCampState, TrainingCampView, CampGameLine +354
 - `warRoomAsk.ts` (143) The war room's items as arguments (scoutRoom.ts): the same choices, ids and defaults preDraftMeeting.ts builds, with the scouts who saw the kid… · WarRoomAsk, warRoomAsks
 - `watching.ts` (406) Watching: the stash-and-check list (docs/LISTS-DESIGN.md, Max 2026-12-21: "I just stash a ton of people on my watch list then check it every now and… · WatchFacts, WatchCtx, snapshotOf, moneyProse, ordinal, goneReason +4
 - `worldHistoryView.ts` (345) World history view (World Renewal). · WorldLeagueHistoryView, IntlSquadPlayerView, IntlTeamView, IntlEventView, IntlCalendarRowView, IntlUpcomingView +7
@@ -889,7 +889,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `prospectMoves.ts` (196) Where an organisation's prospect may go today: the big club, the farm, or nowhere yet, and why, in plain words (work queue L, docs/FARM-SYSTEM.md… · AmateurKind, MoveWindow, ClubSeason, CHL_FREE_SEASONS, CHL_FREE_AGE, AMATEUR_SEASON_CLOSE +7
 - `rebuildPlan.ts` (451) The rebuild plan: a promise with a clock (owner decision 2026-12-20, "no endless rebuilds"; docs/GM-CAREER-AUDIT.md gap 6). · PLAN_YOUNG_CORE, PLAN_YOUNG_GP, PLAN_PICKS, PLAN_CAP_SHARE, PLAN_POINTS_RISE, PLAN_HOLD_PLACES +32
 - `resignWindow.ts` (221) The re-signing window — offers answered over DAYS, not on the spot. · RESIGN_WINDOW_DAYS, DEV_CAMP_BEATS, ResignWindowClock, resignWindowClock, ResignVerdict, ResignResponse +3
-- `retireeCareer.ts` (172) A PLAYER'S SECOND CAREER: what he is worth in a staff job, how the years make him better at it, and when he is ready for the next rung… · SecondJob, SecondStint, SecondCareer, OldPlayerCall, seasonsWorked, seasonsToward +12
+- `retireeCareer.ts` (177) A PLAYER'S SECOND CAREER: what he is worth in a staff job, how the years make him better at it, and when he is ready for the next rung… · SecondJob, SecondStint, SecondCareer, OldPlayerCall, seasonsWorked, seasonsToward +12
 - `retireeJobs.ts` (209) What a retired man wants to do next. · RetireeTrack, RetireeRole, RetireeFacts, RetireePlan, RETIREE_ROLE_LABEL, RETIREE_MAX_AGE +8
 - `retirementTalk.ts` (143) RETIREMENT TALKS: one of the GM's own men has decided to stop, and he tells the GM before he tells anybody else (Max, 2026-12-27: "player that plans… · LeavingWhy, leavingWhy, RetireeMind, JobNo, JobYes, JobAnswer +5
 - `rivalries.ts` (401) Rivalries — emergent rival pairings that make certain games intense. · RivalryReason, Rivalry, RivalriesState, NewsSeed, rivalryBetween, SeedRivalriesArgs +7
@@ -1045,6 +1045,7 @@ Frozen contracts: `src/domain/events.ts`, `src/engine/career/views.ts`,
 - `desk.ts` (63) The numbers desk: what the save keeps about stories in the numbers. · ClubTape, NumbersDesk, PIECES_MAX, REPORTS_MAX, ASKS_MAX, TOLD_MAX +3
 - `finder.ts` (397) The finder (docs/STORIES-IN-NUMBERS-DESIGN.md): runs every model over the save, keeps what is surprising enough to be worth a stranger's five… · SURPRISE_BAR, DOT_CAP, Club, ClubNames, Candidate, ordinalText +26
 - `models.ts` (218) The models behind the numbers stories (docs/STORIES-IN-NUMBERS-DESIGN.md). · round, Yardstick, yardstick, FINISH_PRIOR, ownFinish, expectedGoals +20
+- `ownBook.ts` (154) What our own analyst finds in our own box scores: which period leaks, who scores with whom, tired nights, penalties and lost leads. · OwnGoal, OwnGame, OwnBook, BOOK_FROM, bookFindings
 - `reportWords.ts` (169) What our analyst writes in a report the GM asked for (docs/STORIES-IN-NUMBERS-DESIGN.md). · REPORT_POOLS, REPORT_OPEN, REPORT_OPEN_GOALIE, REPORT_VERDICT, REPORT_CALL, REPORT_THIN +2
 - `reports.ts` (267) Reports our own analyst writes when the GM asks (docs/STORIES-IN-NUMBERS-DESIGN.md): a club, a man, or two men side by side. · ReportKind, Lean, ReportAuthor, ReportSection, ReportCall, NumbersReport +10
 - `types.ts` (102) STORIES IN THE NUMBERS (docs/STORIES-IN-NUMBERS-DESIGN.md): what a model reads, what it draws, what a finding is. · NumbersShape, NSeason, NMan, NClub, NWeek, NTradeAsset +7
