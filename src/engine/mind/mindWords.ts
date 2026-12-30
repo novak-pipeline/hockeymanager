@@ -146,11 +146,14 @@ const EVENT_LINE: Record<string, string[]> = {
 
 /** He has the job he wants and still leans away over it: it is the next months he does not trust. */
 const UNSURE = ['He has the minutes now. He does not trust them to last.', 'He is not sure his job here is safe.', 'He thinks somebody else could have his spot by next year.']
+/** Few clubs would call him, or many would, and that is what decides it. */
+const FEW = ['He is not sure who else would call.', 'He does not want to be the man still looking in August.', 'He knows how quickly the jobs go in July.', 'He would rather sign here than wait for a phone to ring.']
+const MANY = ['Plenty of clubs would call him on July 1, and he knows it.', 'He would have his pick of clubs in July.', 'He wants to hear what others would pay.']
 /** The one or two sentences that say why he stands where he does. The same facts that decided it. */
 export function reasonLine(f: MindFacts, isD: boolean, m: Mind): string {
   const staying = m.stance === 'stay' || m.stance === 'listen'
   const d = staying ? m.forStay : m.forGo
-  const base = say(f, isD, !staying && d === 'role' && f.rung <= f.self ? UNSURE : PULL[d][staying ? 'stay' : 'go'], `pull.${d}.${staying ? 's' : 'g'}|${f.on >> 6}`)
+  const base = say(f, isD, !staying && d === 'role' && f.rung <= f.self ? UNSURE : f.free && staying && d === 'security' && f.calls < 0.4 ? FEW : f.free && !staying && d === 'money' && f.calls > 0.8 ? MANY : PULL[d][staying ? 'stay' : 'go'], `pull.${d}.${staying ? 's' : 'g'}|${f.on >> 6}`)
   const ev = m.event ? say(f, isD, EVENT_LINE[m.event.k] ?? [], `event.${m.event.k}|${m.event.on}`, { x: m.event.x ?? '' }) : ''
   return ev ? `${base} ${ev}` : base
 }

@@ -12,7 +12,7 @@ import { ratedOverall } from '@engine/ratings/composites'
 import { fromAround } from '@data/placeCoords'
 import type { ClubSeasonRow } from '@engine/story/clubStatus'
 import {
-  consents, moveLooks,
+  callsFor, consents, moveLooks,
   freshMemo, happened, look, think, traitsOf, type ClubLook, type EventKind, type Mind, type MindFacts, type MindMemo,
 } from '@engine/mind/mind'
 
@@ -260,7 +260,8 @@ export class MindDesk {
       ...(letter ? { letter } : {}), homeHere, ...(homeClub ? { homeClub } : {}), ...(p.birthplace ? { from: p.birthplace } : {}),
       friends: mates.map(lastName), friendsUp: mates.filter((q) => q.contract.yearsRemaining <= upAt).map(lastName),
       feud: (room?.relationships ?? []).some((r) => r.kind === 'feud' && r.strength >= 40 && (r.a === id || r.b === id)), roomMood: w.mood.get(t.id as string) ?? 58,
-      hurt: (p.comeback?.missed ?? 0) >= 25, form, fringe: this.placeOf(w, p) > RUNGS[g].size * RUNGS[g].max * h.clubs.length * 0.85, on, season,
+      hurt: (p.comeback?.missed ?? 0) >= 25, form, fringe: this.placeOf(w, p) > RUNGS[g].size * RUNGS[g].max * h.clubs.length * 0.85,
+      calls: Math.round(callsFor(this.placeOf(w, p) / (RUNGS[g].size * RUNGS[g].max * h.clubs.length), p.age, (p.comeback?.missed ?? 0) >= 25, p.personality.ambition) * 100) / 100, on, season,
       beforeJanuary: h.phase === 'regularSeason' && h.today < `${h.year + 1}-01-01`,
       ...(arrived !== undefined && arrived >= 0 ? { arrived } : {}), ...(coachDays !== undefined && coachDays >= 0 ? { newCoach: coachDays } : {}),
       ...(promise ? { promise } : {}), promisesOut: user ? h.promisesOut() : 0, ...(h.retiring(id) ? { retiring: true } : {}),

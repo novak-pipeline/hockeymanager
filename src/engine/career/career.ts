@@ -6004,7 +6004,7 @@ export class Career {
     if (f.season === 'games' && mind.wait) return { signs: false, price: 1 }
     const shift = shiftAt(f, memo)
     if (!f.free) return { signs: true, price: 1 - shift, ...((y) => (y !== null ? { years: y } : {}))(Career.bridgeYears(mind, f)) }
-    const most = f.self === 1 ? 0.12 : f.self === 2 ? 0.06 : 0.02
+    const most = f.self === 1 ? 0.18 : f.self === 2 ? 0.1 : 0.03
     return { signs: mind.stance !== 'gone' && -shift <= most, price: 1 - shift }
   }
 

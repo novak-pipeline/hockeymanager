@@ -9,7 +9,7 @@ const rebuilder = club({ roster: 0.05, table: 0.05, springs: [-0.5, -0.5], postu
 const man = (o: Partial<MindFacts> = {}, p: Partial<MindFacts['p']> = {}): MindFacts => ({
   id: 'p100', name: 'A Man', age: 28, goalie: false, p: { ambition: 10, loyalty: 10, determination: 10, professionalism: 10, temperament: 12, ...p }, morale: 60,
   free: true, left: 1, paid: 1, rich: false, rings: 0, club: club(), rung: 2, self: 2, fair: 2, seasons: 4, drafted: false, homeHere: false, friends: ['Mate'], friendsUp: [], feud: false,
-  roomMood: 60, hurt: false, form: 0, fringe: false, on: 20000, season: 'june', beforeJanuary: false, promisesOut: 0, clause: true, ...o,
+  roomMood: 60, hurt: false, form: 0, fringe: false, calls: 0.6, on: 20000, season: 'june', beforeJanuary: false, promisesOut: 0, clause: true, ...o,
 })
 /** A season spent looking at it. */
 const lived = (f: MindFacts, memo: MindMemo = freshMemo(f), days = 260): MindMemo => {

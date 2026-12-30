@@ -118,6 +118,19 @@ export const LEAVE = {
 }
 export const STAY = { securityPar: 0.08, security: 0.15, rootsBase: 0.15, roots: 0.6, prove: 0.08 }
 
+/**
+ * What he thinks July holds for him: how many clubs would call, 0 none to 1 half the league. Anything better elsewhere
+ * counts only as far as he thinks somebody will offer it, so a fourth-line man does not leave for a contender that has
+ * not phoned. A man few would call is afraid of July; a man everybody wants can afford to see it.
+ */
+export const CALLS = {
+  full: 0.12, none: 1.05,  // his place among the league's jobs (0 the best man, 1 the last job): everybody calls, nobody calls
+  oldFrom: 33, oldEach: 0.07, // each year past this, fewer clubs do
+  hurt: 0.15, ego: 0.08,   // a long injury; how far an ambitious man flatters himself
+  sure: 0.75, least: 0.1,  // from here on he counts on finding it; what a man nobody calls still hopes for
+  even: 0.55, risk: 0.34,  // where July neither scares nor tempts him, and how much it can do either
+}
+
 export const GAP = {
   scale: 1.6,            // turns the weighted sum into the gap
   inertia: 0.09,         // moving house is work: everybody leans to staying a little
@@ -136,6 +149,7 @@ export const TABLE = {
   premium: 0.9,          // what each point below the line costs, as a share of his ask
   moneyPar: 0.16, careMin: 0.6, careMax: 2.2, // a man who does not care about money needs far more of it
   premiumMax: 0.6,
+  leverage: 0.65,        // a man several clubs would call charges for not being settled: per point short of wanting to stay
   restrictedMax: 0.06,   // a restricted man cannot walk, so he cannot charge for it
   payLever: 0.2,         // the largest overpay the screen calls possible
   rung: 0.4,             // one rung up the lineup, promised or real, on the role scale

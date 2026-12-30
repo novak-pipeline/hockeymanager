@@ -43,6 +43,20 @@ function measure(seed: number): any {
   const seen = new Set<string>()
   const once = (k: string): boolean => (seen.has(k) ? false : (seen.add(k), true))
   let finals = new Map<string, any>()
+  /** June: what each man would say to his own club's fair offer (every club), and where the club finished. */
+  const says = new Map<string, boolean>()
+  const finish = new Map<string, number>()
+  /** Since when, without a break, his page has shown him leaning away. */
+  const sign = new Map<string, string>()
+  let week = -1
+  const lookAll = (): void => {
+    for (const t of clubs(c)) for (const id of t.roster) {
+      const p = c.data.players.get(id)
+      if (!p || p.contract.yearsRemaining > 1 || ratedOverall(p) < 74) continue
+      const s = c.contractStanceOf(p)?.stance
+      if (s === 'market' || s === 'gone') { if (!sign.has(id)) sign.set(id, c.todayISO()) } else if (s !== 'wait') sign.delete(id)
+    }
+  }
 
   /** Every club's men, asked at their price. */
   const askAll = (when: 'autumn' | 'winter' | 'june'): void => {
@@ -70,7 +84,7 @@ function measure(seed: number): any {
           const clause = v.limits?.clauseAllowed ? v.askClause : 'none'
           signed = k.submitNegotiationOffer(pid, { salary: v.askSalary, years: v.askYears, signingBonusPct: v.askBonusPct, clause, twoWay: v.askTwoWay ?? false }).signed
         }
-        asks.push({ ...base, signed, ...(stance ? { stance: stance.stance, why: stance.reasonKey, wants: stance.wants?.map((w: any) => w.key) } : {}) })
+        asks.push({ ...base, signed, team: t.id, finish: finish.get(t.id), price: when === 'june' && k.junePrice ? k.junePrice(p).price : undefined, ...(stance ? { stance: stance.stance, why: stance.reasonKey, wants: stance.wants?.map((w: any) => w.key) } : {}) })
       }
     }
   }
@@ -79,6 +93,7 @@ function measure(seed: number): any {
     seasons: SEASONS, source: 'fictional world',
     onStep: () => {
       const y = c.year
+      if (c.contractStanceOf && (c.phase !== 'regularSeason' || Math.floor(c.currentDay / 7) !== week)) { week = Math.floor(c.currentDay / 7); if (c.offseason?.stage !== 'freeAgency' && c.offseason?.stage !== 'preseason') lookAll() }
       if (c.phase === 'regularSeason') {
         if (once(`open${y}`)) {
           const cap = c.userTeam.finances.salaryCap
@@ -98,13 +113,18 @@ function measure(seed: number): any {
       if (c.phase === 'playoffs' && once(`tab${y}`)) {
         const st = [...c.standings.values()].map((s: any) => ({ id: s.teamId, p: s.points / Math.max(1, s.gamesPlayed * 2) })).sort((a, b) => b.p - a.p)
         table.push({ year: y, place: st.findIndex((s) => s.id === c.userTeamId) + 1, pct: Math.round((st.find((s) => s.id === c.userTeamId)?.p ?? 0) * 1000) / 1000 })
+        st.forEach((s, i) => finish.set(s.id, i + 1))
         if (c.contractStanceOf) for (const t of clubs(c)) for (const id of t.roster) {
           const p = c.data.players.get(id)
           if (p.contract.yearsRemaining === 1) { const s = c.contractStanceOf(p); if (s) stances.push({ year: y, ovr: ratedOverall(p), age: p.age, stance: s.stance, why: s.reasonKey }) }
         }
       }
       const os = c.offseason
-      if (os?.stage === 'draft' && c.contractsRolledOver() && once(`june${y}`)) askAll('june')
+      if (os?.stage === 'draft' && c.contractsRolledOver() && once(`june${y}`)) {
+        says.clear()
+        if (c.aiWill) for (const t of clubs(c)) for (const id of t.roster) { const p = c.data.players.get(id); if (p.contract.yearsRemaining === 0) says.set(id, c.aiWill(p, t).signs) }
+        askAll('june')
+      }
       if (os?.stage === 'freeAgency' && once(`july${y}`)) {
         const pool = c.faPool.map((id: any) => c.data.players.get(id)).filter((p: any) => p && p.retiredYear === undefined && p.stats.length >= 0)
         const o = pool.map((p: any) => ratedOverall(p)).sort((a: number, b: number) => b - a)
@@ -113,8 +133,9 @@ function measure(seed: number): any {
           const p = c.data.players.get(id)
           if (!p || p.retiredYear !== undefined) continue
           const at = clubs(c).find((t) => t.roster.includes(id) || c.data.teams.get(t.affiliateId)?.roster.includes(id))
-          kept.push({ year: y, user: f.team === c.userTeamId, ovr: ratedOverall(p), age: p.age, end: c.faPool.includes(id) ? 'market' : at?.id === f.team ? 'kept' : at ? 'moved' : 'gone', ufa: contractStatus(p) === 'UFA' })
+          kept.push({ year: y, user: f.team === c.userTeamId, ovr: ratedOverall(p), age: p.age, end: c.faPool.includes(id) ? 'market' : at?.id === f.team ? 'kept' : at ? 'moved' : 'gone', ufa: contractStatus(p) === 'UFA', id, says: says.get(id), sign: sign.get(id) })
         }
+        sign.clear()
       }
     },
   })

@@ -9,7 +9,7 @@
 import type { Player } from '@domain'
 import type { PriorityWeights } from '@engine/league/negotiation'
 import {
-  BELIEFS, BY_AGE, BY_LIFE, CONSENT, EVENTS, GAP, GOALS, LEARN, LEAVE, LINES, MARKET, PATH, PEOPLE, PLACE, REACT, REMEMBER, SLOW, STAY, TABLE, TASTE, WAIT,
+  BELIEFS, BY_AGE, BY_LIFE, CONSENT, EVENTS, CALLS, GAP, GOALS, LEARN, LEAVE, LINES, MARKET, PATH, PEOPLE, PLACE, REACT, REMEMBER, SLOW, STAY, TABLE, TASTE, WAIT,
   type Belief, type EventKind, type Goal,
 } from './mindTable'
 
@@ -72,6 +72,8 @@ export interface MindFacts {
   /** This season against his own usual: -1 far below, 1 far above. */
   form: number
   fringe: boolean
+  /** How many clubs he thinks would call him in July, 0 to 1 (mindTable CALLS). */
+  calls: number
   /** Days since a fixed date, and where the year is. */
   on: number
   season: 'games' | 'playoffs' | 'spring' | 'june' | 'july'
@@ -304,6 +306,12 @@ function stepped(memo: MindMemo, gap: number, on: number): Stance {
 
 export type Driver = Goal | 'word' | 'mood'
 
+/** How many clubs he thinks would call. `share` is his place among the league's jobs at his position, 0 the best man, 1 the last. */
+export function callsFor(share: number, age: number, hurt: boolean, ambition: number): number {
+  const base = (CALLS.none - share) / (CALLS.none - CALLS.full)
+  return clamp(Math.min(1, base) - Math.max(0, age - CALLS.oldFrom) * CALLS.oldEach - (hurt ? CALLS.hurt : 0) + CALLS.ego * lean(ambition), 0, 1)
+}
+
 /** Each thing that pulls, in gap units: positive towards staying. */
 export function pulls(f: MindFacts, memo: MindMemo, wants = goalsOf(f, beliefOf(memo, 'place', f.on))): Array<{ key: Driver; v: number }> {
   const bel = (k: Belief): number => beliefOf(memo, k, f.on)
@@ -319,7 +327,18 @@ export function pulls(f: MindFacts, memo: MindMemo, wants = goalsOf(f, beliefOf(
     people: [bel('people'), LEAVE.people],
     prove: [STAY.prove + (bel('place') < 0 ? bel('place') / 2 : 0), LEAVE.prove],
   }
-  const out: Array<{ key: Driver; v: number }> = wants.map((w) => ({ key: w.key, v: GAP.scale * w.weight * (fit[w.key][0] - fit[w.key][1]) }))
+  const reach = Math.max(CALLS.least, Math.min(1, f.calls / CALLS.sure))
+  const out: Array<{ key: Driver; v: number }> = wants.map((w) => {
+    const d = fit[w.key][0] - fit[w.key][1]
+    return { key: w.key, v: GAP.scale * w.weight * (d < 0 ? d * reach : d) }
+  })
+  // July itself. A restricted man has no July.
+  if (f.free) {
+    const fear = CALLS.risk * (CALLS.even - f.calls)
+    const on = out.find((x) => x.key === (fear > 0 ? 'security' : 'money'))
+    if (on) on.v += fear
+    else out.push({ key: fear > 0 ? 'security' : 'money', v: fear })
+  }
   out.push({ key: 'word', v: GAP.word * bel('word') })
   out.push({ key: 'mood', v: GAP.morale * clamp((f.morale - 58) / 35) })
   return out
@@ -392,17 +411,19 @@ export function tableGain(f: MindFacts, memo: MindMemo, talk: TableTalk, wants =
 }
 
 /** The gap as money: a share of his asking price taken off (plus) or put on (minus). */
-export function priceShift(gap: number, moneyWeight: number, free: boolean): number {
+export function priceShift(gap: number, moneyWeight: number, free: boolean, calls = 0): number {
   if (gap >= LINES.stay) return Math.min(TABLE.discountMax, (gap - LINES.stay) * TABLE.discount)
-  if (gap >= LINES.listen) return 0
+  // Asked before he is sure, a man with other clubs to go to names a higher number. One without them does not.
+  const hand = free ? TABLE.leverage * Math.max(0, (calls - CALLS.even) / (1 - CALLS.even)) * (LINES.stay - Math.max(LINES.listen, gap)) : 0
+  if (gap >= LINES.listen) return hand > 0 ? -hand : 0
   const care = clamp(TABLE.moneyPar / Math.max(0.02, moneyWeight), TABLE.careMin, TABLE.careMax)
-  return -Math.min(free ? TABLE.premiumMax : TABLE.restrictedMax, (LINES.listen - gap) * TABLE.premium * care)
+  return -Math.min(free ? TABLE.premiumMax : TABLE.restrictedMax, (LINES.listen - gap) * TABLE.premium * care + hand)
 }
 
 /** His price shift with this on the table. */
 export function shiftAt(f: MindFacts, memo: MindMemo, talk: TableTalk = {}): number {
   const wants = goalsOf(f, beliefOf(memo, 'place', f.on))
-  return priceShift(gapOf(f, memo) + tableGain(f, memo, talk, wants), weightOf(wants, 'money'), f.free)
+  return priceShift(gapOf(f, memo) + tableGain(f, memo, talk, wants), weightOf(wants, 'money'), f.free, f.calls)
 }
 
 /** How he weighs the paper itself, in the four parts the offer arithmetic knows (negotiation.ts). */
@@ -452,7 +473,7 @@ export function think(f: MindFacts, memo: MindMemo): Mind {
   else if (wait) option = 'wait'
   else if (!f.free && (stance === 'market' || stance === 'gone' || wants[0]!.key === 'prove' || wants[0]!.key === 'role' && belief.place < 0)) option = 'bridge'
   else if (stance === 'market' || stance === 'gone') option = 'market'
-  else option = priceShift(gap, weightOf(wants, 'money'), f.free) >= 0.02 ? 'less' : 'sign'
+  else option = priceShift(gap, weightOf(wants, 'money'), f.free, f.calls) >= 0.02 ? 'less' : 'sign'
   const runnerUp: Option = option === 'sign' || option === 'less' ? (wants[0]!.key === 'prove' ? 'wait' : 'market')
     : option === 'market' ? (gap >= LINES.market ? 'sign' : 'wait')
     : option === 'wait' ? (stance === 'market' ? 'market' : 'sign')
