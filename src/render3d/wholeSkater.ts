@@ -14,6 +14,7 @@ import { sleeveGlsl, type Sleeves } from './sleeves'
 import { SHEET_PARS, SHEET_SAMPLE, type SheetUniforms } from './kitSheet'
 import { ARENA_MIRROR, noMirror, type ArenaMirror } from './arenaMirror'
 import { SKIN_TONES } from '../domain/skinTone'
+import { DROPS_GLSL, MARK_FRAG, MARK_VERT, markUniforms } from './faceMarks'
 import { FACE_FRAG, FACE_VERT, faceUniforms } from './manFace'
 import { BEARD_GLSL, lookUniforms } from './manHair'
 
@@ -104,11 +105,12 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\nattribute vec2 uv1;'), '#include <uv_vertex>', '#include <uv_vertex>\n  vKitUv = uv1;\n  vShut = uv2.x < 0.6665 && abs(position.x) < 1.8 && position.y > 3.7 && (position.y < 5.0 || abs(position.x) > 0.5) ? 1.0 : 0.0;')
     shader.vertexShader = swap(swap(shader.vertexShader, '#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>\n${give.pars}${leg.pars}`), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vec3 pressedN = normalize(objectNormal);\n  ${hang ? 'if (uv2.x < 0.6665 || position.y < 1.9) transformed += swingCloth(boneTexture, position, pressedN);' : ''}\n  ${hang ? '' : 'float official_ = 0.0;'}${give.main}${leg.main}\n  vNormal = normalize(normalMatrix * pressedN);`)
     shader.vertexShader = wornVert(shader.vertexShader, bones)
+    shader.vertexShader = swap(swap(shader.vertexShader, '#include <common>', '#include <common>\nvarying vec4 vDrops;'), '#include <skinning_vertex>', `#include <skinning_vertex>\n  vDrops = getBoneMatrix(${(sleeveSlot(bones) + 1).toFixed(1)})[3];`)
     if (hang) {
       shader.uniforms.tSleeves = { value: sleeves!.tex }
       shader.vertexShader = swap(swap(swap(shader.vertexShader, give.pars, `${give.pars}\n${hang.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  ${hang.main}`), '#include <begin_vertex>', '#include <begin_vertex>\n  transformed += sleeveMove;')
     }
-    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${hang ? `varying float vFold;\nvarying vec3 vCrease;${CREASE_GLSL}` : 'const float vFold = 0.0;\nconst vec3 vCrease = vec3(0.0);\nfloat creaseAt(vec3 p, vec3 how) { return 0.0; }'}\nfloat crease_ = 0.0;\n${GRAIN}\n${SNOW}\n${LEG_FRAG.pars}\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
+    let f = swap(shader.fragmentShader, '#include <common>', `#include <common>\nvarying vec2 vKitUv;\nvarying float vShut;\n${hang ? `varying float vFold;\nvarying vec3 vCrease;${CREASE_GLSL}` : 'const float vFold = 0.0;\nconst vec3 vCrease = vec3(0.0);\nfloat creaseAt(vec3 p, vec3 how) { return 0.0; }'}\nfloat crease_ = 0.0;\n${GRAIN}\n${SNOW}\n${DROPS_GLSL.pars}\n${LEG_FRAG.pars}\n${SHEET_PARS}\nvec2 kitEdge = vec2(0.0);`)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
 {
   vec2 p = vec2(vKitUv.x, 1.0 - vKitUv.y);
@@ -122,6 +124,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
   ${LEG_FRAG.colour}
   float plain_ = vLeg.z > 1.2 && vLeg.z < 1.6 ? 0.9 : 0.0;
   diffuseColor.rgb *= mix(texture2D(roughnessMap, vRoughnessMapUv).r * 2.0, 1.0, plain_); // his cloth's own seams, holes and creases
+${DROPS_GLSL.colour}
   // down on the ice he comes up white at the knees, thighs and seat; a stop only dusts his shins
   float low_ = vRest.y < 3.2 ? vWorn.y * (0.28 + 0.3 * smoothstep(0.7, 0.0, abs(vRest.y - 2.0))) : vWorn.y * 0.28 * smoothstep(4.6, 3.4, vRest.y);
   low_ = max(low_, vWorn.x * 0.3 * smoothstep(1.15, 0.6, vRest.y));
@@ -148,7 +151,7 @@ export function wholeCloth(t: WholeTex, atlas: THREE.Texture, sheet: SheetUnifor
     f = swap(f, '#include <aomap_fragment>', '{ float open = vLeg.z > 1.2 && vLeg.z < 1.6 ? 1.0 : clamp(texture2D(roughnessMap, vRoughnessMapUv).b * 2.0, 0.0, 1.0); reflectedLight.indirectDiffuse *= open; reflectedLight.indirectSpecular *= open; }')
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `whole-cloth-v39${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
+  m.customProgramCacheKey = () => `whole-cloth-v40${hang ? `${sleeves!.poses.length}-${sleeves!.trunk?.poses.length ?? 0}` : ''}`
   return m
 }
 
@@ -161,14 +164,15 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   const m = new THREE.MeshStandardMaterial({ map: t.gearD, normalMap: t.gearN, roughnessMap: t.gearR, metalnessMap: t.gearR, roughness: 1, metalness: 1 })
   const uAccent = { value: new THREE.Color(accent) }, uHelmet = { value: new THREE.Color(helmet) }, uSkin = { value: new THREE.Color(SKIN_TONES[2]) }, uGlove = { value: new THREE.Color(glove) }
   Object.assign(m.userData, { uAccent, uHelmet, uSkin, uGlove, uMask: { value: new THREE.Color() }, uMaskLine: { value: new THREE.Color() } })
-  const asMade = new THREE.Color(SKIN_TONES[3]), face = faceUniforms(headFrom), look = lookUniforms()
+  const asMade = new THREE.Color(SKIN_TONES[3]), face = faceUniforms(headFrom), look = lookUniforms(), marks = markUniforms()
   m.userData.face = face
   m.userData.lookOn = look
+  m.userData.marks = marks
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM }, ...face, ...look })
+    Object.assign(shader.uniforms, { uAccent, uHelmet, uSkin, uGlove, uLampsUp: lampsUp, tGearM: { value: t.gearM }, ...face, ...look, ...marks })
     shader.vertexShader = wornVert(shader.vertexShader, bones)
-    shader.vertexShader = swap(swap(swap(shader.vertexShader, '#include <common>', `#include <common>\n${FACE_VERT.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>${FACE_VERT.normal}`), '#include <begin_vertex>', `#include <begin_vertex>${FACE_VERT.move}`)
-    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW + '\n' + FACE_FRAG.pars + '\nuniform vec3 uLookHair; uniform vec4 uLookBeard; uniform float uLookNape;\n' + BEARD_GLSL)
+    shader.vertexShader = swap(swap(swap(shader.vertexShader, '#include <common>', `#include <common>\n${FACE_VERT.pars}\n${MARK_VERT.pars}`), '#include <beginnormal_vertex>', `#include <beginnormal_vertex>${FACE_VERT.normal}`), '#include <begin_vertex>', `#include <begin_vertex>${FACE_VERT.move}${MARK_VERT.move}`)
+    let f = swap(shader.fragmentShader, '#include <common>', '#include <common>\nuniform vec3 uAccent; uniform vec3 uHelmet; uniform vec3 uSkin; uniform vec3 uGlove; uniform float uLampsUp; uniform sampler2D tGearM;\n' + GRAIN + '\n' + SNOW + '\n' + FACE_FRAG.pars + '\nuniform vec3 uLookHair; uniform vec4 uLookBeard; uniform float uLookNape;\n' + BEARD_GLSL + '\n' + MARK_FRAG.pars)
     f = swap(f, '#include <map_fragment>', `#include <map_fragment>
   float skin = 0.0, snow = 0.0;
   {
@@ -196,7 +200,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
         diffuseColor.rgb = mix(diffuseColor.rgb, beardColour(uLookHair) * (0.4 + 0.7 * one), clamp(grows * (0.55 + 0.6 * one), 0.0, 0.93 - 0.2 * smoothstep(0.05, 0.2, uLookHair.g)));
         skin *= 1.0 - 0.85 * grows;
       }
-    }
+    }${MARK_FRAG.colour}
   }`)
     // His shell mirrors the four banks of lamps the men are lit by (rink3dRenderer.ts buildBanks) as broad, sharp-edged
     // shapes that run over its round form. The plain shine of so smooth a shell is a point: on the edges of the vents it
@@ -250,6 +254,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   float bare_ = smoothstep(0.35, 0.8, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / own_l);
   material.roughness = mix(material.roughness, min(material.roughness, 0.46), dark_ * bare_);
   material.specularColor *= 1.0 + 0.7 * dark_ * bare_;
+${MARK_FRAG.shine}
   if (manEye > 0.5) { material.roughness = 0.08; normal = nonPerturbedNormal; }
   bool shell = vMapUv.x > 0.5 && vMapUv.y > 0.5;
   if (shell) {
@@ -278,7 +283,7 @@ export function wholeGear(t: WholeTex, accent: number, helmet: number, glove: nu
   }`)
     shader.fragmentShader = f
   }
-  m.customProgramCacheKey = () => 'whole-gear-v16'
+  m.customProgramCacheKey = () => 'whole-gear-v17'
   return m
 }
 

@@ -4,7 +4,7 @@
  * re-enacted period (src/engine/highlights/reenact.ts). Pure.
  */
 import { playAbsT, streamPeriodBases, type GameEvent, type GameStream } from '@domain'
-import type { BodyBuild, ClubIdentity } from '@domain'
+import type { BodyBuild, ClubIdentity, WornMark } from '@domain'
 import type { MomentKind } from './moments'
 import type { ClipPart } from './parts'
 
@@ -62,6 +62,8 @@ export interface HighlightClip {
   heads?: Record<string, string>
   /** WatchedGame.playerPhotos of these men. */
   photos?: Record<string, string>
+  /** WatchedGame.playerMarks of these men. */
+  marks?: Record<string, WornMark[]>
   /** Height (cm) and weight (kg). */
   sizes?: Record<string, [number, number]>
   /** domain/bodyBuild.ts; older tapes lack it. */

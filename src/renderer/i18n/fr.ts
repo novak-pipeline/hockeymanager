@@ -764,6 +764,8 @@ export const fr: PartialMessages = {
   'settings.qualityNote.low': 'Ni reflets, ni neige, ni chandails en mouvement. Pour les PC plus anciens.',
   'settings.blur': 'Flou de mouvement',
   'settings.blurNote': 'Une légère traînée sur les joueurs rapides et les bâtons dans les reprises, les gros plans et la caméra-casque.',
+  'settings.blood': 'Sang dans les bagarres',
+  'settings.bloodNote': 'Un coup bien placé peut ouvrir une coupure qui saigne. Désactivé : seulement des bleus.',
   'classic.title': 'Anciennes retransmissions',
   'classic.note': 'Regardez les matchs comme dans une vieille retransmission. S\'applique dès le prochain match regardé.',
   'classic.auto': 'Auto',

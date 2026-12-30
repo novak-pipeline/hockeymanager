@@ -1780,6 +1780,11 @@ export class AthleteRig {
     const w = this.mesh.skeleton.worn
     w[0] = boots; w[1] = clothes; w[2] = sweat; w[3] = own
   }
+  setStained(drops: number, dry: number, own: number): void {
+    if (!(this.mesh.skeleton instanceof FollowSkeleton)) return
+    const s = this.mesh.skeleton.stained
+    s[0] = drops; s[1] = dry; s[2] = own
+  }
   setBuild(b: Build): void {
     if (this.goalie || !(this.mesh.skeleton instanceof FollowSkeleton)) return
     this.build = b

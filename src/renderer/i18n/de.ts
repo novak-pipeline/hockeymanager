@@ -772,6 +772,8 @@ export const de: Messages = {
   'settings.qualityNote.low': 'Keine Eisspiegelungen, kein Schnee, keine bewegten Trikots. Für ältere PCs.',
   'settings.blur': 'Bewegungsunschärfe',
   'settings.blurNote': 'Ein leichter Schweif an schnellen Spielern und Schlägern in Replays, Nahaufnahmen und der Helmkamera.',
+  'settings.blood': 'Blut bei Faustkämpfen',
+  'settings.bloodNote': 'Nach einem harten Treffer kann eine Platzwunde bluten. Aus: nur blaue Flecken.',
   'classic.title': 'Alte Übertragungen',
   'classic.note': 'Spiele sehen wie in einer alten Fernsehübertragung. Gilt ab dem nächsten Spiel, das du ansiehst.',
   'classic.auto': 'Auto',

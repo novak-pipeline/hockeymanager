@@ -113,6 +113,8 @@ export class FollowSkeleton extends THREE.Skeleton {
   afresh(): void { this.forget(); this.since = Infinity }
   /** Snow on his boots, snow on his clothes, sweat (manWear.ts), 0 to 1 each, and a number of his own. */
   readonly worn = new Float32Array(4)
+  /** Drops on the front of his sweater (faceMarks.ts): how many (0 to 1), how dry, a number of his own. */
+  readonly stained = new Float32Array(4)
   private empty = false
   /** Between begin and end one picture is drawn: his bones are looked at once in it, not again for the mirror in the ice. */
   private static count = 0
@@ -518,6 +520,7 @@ export class FollowSkeleton extends THREE.Skeleton {
   swung(): void {
     this.boneMatrices!.set(this.swing, (this.first + this.now.length) * 16 + (PRESS_SLOTS + SLEEVE_SLOTS) * 4)
     this.boneMatrices!.set(this.worn, (this.first + this.now.length) * 16 + (PRESS_SLOTS + 6) * 4)
+    this.boneMatrices!.set(this.stained, (this.first + this.now.length) * 16 + (PRESS_SLOTS + 7) * 4)
     if (this.boneTexture) this.boneTexture.needsUpdate = true
   }
 

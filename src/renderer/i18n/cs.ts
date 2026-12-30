@@ -765,6 +765,8 @@ export const cs: PartialMessages = {
   'settings.qualityNote.low': 'Bez odrazů, sněhu a pohyblivých dresů. Pro starší počítače.',
   'settings.blur': 'Rozmazání pohybu',
   'settings.blurNote': 'Lehká šmouha za rychlými hráči a holemi v záznamech, detailech a kameře na helmě.',
+  'settings.blood': 'Krev při bitkách',
+  'settings.bloodNote': 'Po tvrdé ráně může tržná rána krvácet. Vypnuto: jen modřiny.',
   'classic.title': 'Staré přenosy',
   'classic.note': 'Sledujte zápasy jako ve starém televizním přenosu. Platí od příštího sledovaného zápasu.',
   'classic.auto': 'Automaticky',

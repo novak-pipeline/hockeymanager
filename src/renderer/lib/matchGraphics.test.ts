@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFramePacing, readQuality, render3dPrefs, writeFramePacing, writeMotionBlur, writeQuality } from './matchGraphics'
+import { readFramePacing, readQuality, render3dPrefs, readFightBlood, writeFightBlood, writeFramePacing, writeMotionBlur, writeQuality } from './matchGraphics'
 
 function memoryStorage(): Storage {
   const m = new Map<string, string>()
@@ -25,6 +25,15 @@ describe('match graphics settings', () => {
     }
     writeMotionBlur(false)
     expect(render3dPrefs()).toEqual({ artStyle: 'tvBroadcast' })
+  })
+
+  it('blood in fights is on until switched off, and only then sent', () => {
+    expect(readFightBlood()).toBe(true)
+    expect(render3dPrefs()).not.toHaveProperty('fightBlood')
+    writeFightBlood(false)
+    expect(render3dPrefs().fightBlood).toBe(false)
+    writeFightBlood(true)
+    expect(render3dPrefs()).not.toHaveProperty('fightBlood')
   })
 
   it('3D quality: auto until picked and never sent then; a pick is kept and sent; garbage reads as auto', () => {

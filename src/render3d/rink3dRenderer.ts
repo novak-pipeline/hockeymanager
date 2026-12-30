@@ -117,7 +117,7 @@ import { ArtStyleRuntime, artStyleSpec, type ArtStyle, type BankSpec } from './a
 import { AtlasUploader, type Rect } from './atlasUpload'
 import { applyKitDetail, kitDetailTexture } from './kitDetail'
 import { letGo } from './letGo'
-import { dropShadow, holdEvery, OneShadow, Parked, quietBones, wakeBone } from './lessWork'
+import { dropShadow, holdEvery, OneShadow, Parked, quietBones } from './lessWork'
 import type { HouseState } from './houseLights'
 import { StickBatch } from './stickBatch'
 import { JerseyCloth } from './jerseyCloth'
@@ -151,6 +151,7 @@ import { applyFightBlow } from './fightPhysics' // PHYSICS-HITS hook
 import { boardsRoom, nearestBoards } from './rinkShape'
 import { ESCORT_WALK_S, FightStager, clearOf, extractFights, fightAt, fightProps, gloveFall, dropGlove, linesmenSpots, STICK_OFF_S, type FightProp, type StagedFight } from './fightChoreo'
 import { bareHands as glovesOff, FightSolver, GLOVES_OFF_S, lyingPoints } from './fightPose' // FIGHT-POSE hook
+import { markedAt, putMarks } from './faceMarks'
 import { wholeCloth, wholeGear, wholeVisor, type WholeTex } from './wholeSkater'
 import { FollowSkeleton } from './follow'
 import { SteadyPace } from './steadyPace'
@@ -252,7 +253,7 @@ import { GoalGather, previousReaction, goalAngle, goalEnergy, rise, GATHER_END }
 import { hash01 } from './animCatalog'
 import { FOUL_STICKS, foulPose } from './foulStick'
 import { bareHands, fingers, handShapes } from './officialHands'
-import { lyingGear, lyingGlove } from './fightGear'
+import { lyingGear, lyingGlove, rawHands } from './fightGear'
 import { doorSpot, leaveStep, WAY_ROUND, wayRound, type OnIce } from './wayRound'
 import { dropFingers, centreBlade, crouchRig, faceoffRoom, FACEOFF_POSE, FACEOFF_POSE_END, LINESMAN, linesmanBend, stanceAt, wingFrom, wingHold, WING_SET, wingSet, type FaceoffCue, type FaceoffRole } from './faceoffPose'
 import { extractBlocks, blockAt, BLOCK, DIVE, type ShotBlock, extractNetTies, extractRebounds, tieAt, braceRig, jabTarget, trunkSurface, trunkGap, reachClear, clearLowHand, saveArm, restoreArm, NET_TIE, REBOUND_JAB_S, REBOUND_JAB_FT, REBOUND_JAB_ARC, type NetTie, shoveBody } from './netFront'
@@ -315,6 +316,8 @@ export interface Render3dOptions {
   motionBlur?: number
   /** 'auto' (default) = full detail, stepping down when frames run slow; the others hold one step (qualityLadder.ts). */
   quality?: QualityMode
+  /** Blood in fights (faceMarks.ts; default); off = bruises only. */
+  fightBlood?: boolean
   /** An even pace on a screen faster than the PC (steadyPace.ts; default), or every picture as soon as it is there. */
   steadyPace?: boolean
   /** Told how far the opening is, 0..1 (opening.ts). */
@@ -327,7 +330,7 @@ export interface Render3dOptions {
 // Bake-off verdict (docs/graphics/BLENDER-PIPELINE.md): the Blender body wins;
 // the code stride stays (locked to sim speed), authored cycles add crossovers +
 // backward skating, authored actions ride on top. Procedural is the fallback.
-export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled' | 'classic'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, quality: 'auto', steadyPace: true }
+export const RENDER3D_DEFAULTS: Required<Omit<Render3dOptions, 'onOpening' | 'cancelled' | 'classic'>> = { athletes: 'auto', locomotion: 'hybrid', mocap: false, artStyle: 'tvBroadcast', motionBlur: 0, fightBlood: true, quality: 'auto', steadyPace: true }
 
 // Regulation size (3" across, 1" thick); the halo does the work at distance.
 const PUCK_R = 0.125
@@ -1909,38 +1912,21 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
   private fightGear: Array<{ prop: FightProp; mesh: THREE.Mesh; lies: number }> = []
   private fightClock = 0
   private readonly gloveOut = new THREE.Vector3()
-  private readonly fightSpots = new Map<StagedFight, THREE.Group>()
-  private readonly faceMarks = new Map<AthleteRig, { bruise: THREE.Mesh; cut: THREE.Mesh }>()
+  /** Who has marks on him now (faceMarks.ts). */
+  private readonly marked = new Set<AthleteRig>()
+  /** Blood in fights (a display setting): off = bruises only. */
+  fightBlood = true
 
-  // Optional pregame flag, resolved by the career on the day of the match.
-  private updateFace(p: PlayerPose, t: number): void {
-    const id = p.playerId as string | null
-    const label = id ? this.labels[id] as { blackEye?: boolean } | undefined : undefined
-    let bruised = !!label?.blackEye
-    let bleeding = false
-    for (const f of this.fights) {
-      if (t < f.absT + f.separateAt) continue
-      if (id === f.loser) bruised = true
-      if (id === f.cut && t < f.clearAt) bleeding = true
-    }
-    let marks = this.faceMarks.get(p.rig)
-    if (!marks && (bruised || bleeding)) {
-      const mark = (color: number, opacity: number, w: number, h: number, y: number) => {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false }))
-        m.scale.set(w, h, 0.034)
-        m.position.set(0.105, y, 0.34)
-        m.rotation.y = 0.36
-        wakeBone(p.rig.bones.head)
-        p.rig.bones.head.add(m)
-        return m
-      }
-      marks = { bruise: mark(0x452432, 0.56, 0.092, 0.046, 0.29), cut: mark(0x901f21, 0.9, 0.018, 0.053, 0.218) }
-      this.faceMarks.set(p.rig, marks)
-    }
-    if (marks) {
-      marks.bruise.visible = bruised
-      marks.cut.visible = bleeding
-    }
+  /** What a fight left on him, tonight's or one still healing (faceMarks.ts). A plain reckoning from the time, so a replay and a jump show what was there then. */
+  private updateFace(rig: AthleteRig, id: string | null, t: number): void {
+    if (rig.goalie || rig.kit === COACH_KIT) return
+    const m = rig.mesh.material, gear = Array.isArray(m) ? m[1] : undefined, worn = id ? this.labels[id]?.marks : undefined
+    const now = id && (worn?.length || this.fights.some((f) => t > f.absT && (f.home === id || f.away === id))) ? markedAt(id, t, worn, this.fights, this.fightBlood) : null
+    if (!now && !this.marked.has(rig)) return
+    putMarks(gear, now)
+    rig.setStained(now?.drops ?? 0, now?.dry ?? 0, id ? ownNumber(id, 73) : 0)
+    rawHands(rig, now?.knuckles.L ?? 0, now?.knuckles.R ?? 0, now?.knuckles.blood ?? 0)
+    if (now) this.marked.add(rig); else this.marked.delete(rig)
   }
   /** The fight whose close-up was asked for (absT), so it is asked once (W3 S7 requestCut). */
   private fightCutFor = -1
@@ -2566,6 +2552,7 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     await step('building', 0.7)
     inst.applyArtStyle()
     inst.motionBlur = o.motionBlur
+    inst.fightBlood = o.fightBlood
     inst.buildPost(w, h)
     if (BENCH_RIDE.on) inst.addRideLens()
     await step('building', 0.8)
@@ -4680,32 +4667,11 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
       ;(g.mesh.material as THREE.Material).dispose()
     }
     this.fightGear = []
-    for (const spots of this.fightSpots.values()) {
-      spots.removeFromParent()
-      for (const m of spots.children) if (m instanceof THREE.Mesh) {
-        m.geometry.dispose()
-        m.material.dispose()
-      }
-    }
-    this.fightSpots.clear()
     // the gear the two men drop: their own gloves (a block in the team colour on the other bodies), the stick dark
     const own = this.owner?.fresh
     const gloveGeo = new THREE.BoxGeometry(0.42, 0.28, 0.62)
     const stickGeo = propStickGeometry(true)
     for (const f of fights) {
-      if (f.cut) {
-        const spots = new THREE.Group()
-        for (const [x, z, r] of [[0, 0, 0.105], [0.23, 0.07, 0.05], [-0.14, 0.19, 0.035]] as const) {
-          const m = new THREE.Mesh(new THREE.CircleGeometry(r, 12), new THREE.MeshBasicMaterial({ color: 0x88232a }))
-          m.rotation.x = -Math.PI / 2
-          m.position.set(x, 0.015, z)
-          spots.add(m)
-        }
-        spots.position.set(f.x, 0, f.z)
-        spots.visible = false
-        this.scene.add(spots)
-        this.fightSpots.set(f, spots)
-      }
       for (const prop of fightProps(f)) {
         const kit = prop.side === 'home' ? this.homeKit : this.awayKit
         const worn = prop.hand && own?.whole && NEW_SKATER.teams.includes(prop.side) ? lyingGlove(own.template, prop.hand) : null
@@ -4789,7 +4755,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
    * them off, and the gear is on the ice until the faceoff.
    */
   private updateFight(absT: number, dt: number, simDt: number, puckWx: number, puckWz: number): void {
-    for (const [f, spots] of this.fightSpots) spots.visible = absT >= f.absT + f.separateAt && absT < f.clearAt
     this.fightSolver?.finish((rig) => this.hitPhys?.isDown(rig) ?? false) // FIGHT-POSE hook: both are posed: heads and hands onto the other man
     const fp = this.fightPair(absT)
     // the gloves and the stick leave his hands as they are drawn (after a jump past that moment they lie where the sim dropped them)
@@ -4810,7 +4775,6 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     const fighting = new Set(this.fightMen(absT, STICK_OFF_S))
     for (const p of [...this.homePoses, ...this.awayPoses]) {
       const s = fighting.has(p) || this.hurtStickless(p) ? 1e-4 : 1
-      this.updateFace(p, absT)
       if (p.rig.bones.stick.scale.x !== s) {
         p.rig.bones.stick.scale.setScalar(s)
         p.rig.bones.stick_blade.scale.setScalar(s)
@@ -7709,6 +7673,8 @@ export class Rink3dRenderer implements MatchRenderer, CameraCutConsumer {
     this.updateOfficials(absT, dt, simDt, puckWx, puckWz)
     this.updateHats(absT)
     this.updateFight(absT, dt, simDt, puckWx, puckWz)
+    for (const p of this.allPoses()) this.updateFace(p.rig, p.playerId as string | null, absT)
+    for (const f of this.benchFigs()) this.updateFace(f.rig, f.id, absT)
     this.updateBench(absT, snap, dt)
     this.standClear(dt)
     this.gloveTaps(absT, dt)
