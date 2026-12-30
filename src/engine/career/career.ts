@@ -6340,6 +6340,8 @@ export class Career {
         age: p.age,
         gamesPlayed: careerGp,
         scratched: this.isScratchedFor(pid),
+        gamesToThousand: 1000 - careerGp - sgp,
+        onTopPowerPlay: (this.userTeam.lines.powerPlayUnits[0] ?? []).some((id) => (id as string) === pid),
         isLeader: pid === captainId,
         roomTension,
         losingStreak,
