@@ -78,3 +78,28 @@ it('keeps the shootout carry on the shaft with the top palm down and bottom palm
     }
   }
 })
+
+it('turns the shaft below the ribs with both elbows down through the last handle', () => {
+  for (const side of [-1, 1]) {
+    const rig = new AthleteRig(false, 3, new THREE.MeshBasicMaterial())
+    rig.mirrorW = side < 0 ? 1 : 0
+    rig.rightHanded = side < 0
+    const b = rig.bones
+    const across: number[] = []
+    for (const sweep of [-1.14, -.5, 0, .5, 1.14]) {
+      b.stick.position.set(.25 * side, .02, 2.2)
+      b.stick.quaternion.setFromUnitVectors(v(0, 1, 0), v(-side, 4.5, -1).normalize())
+      rig.root.updateMatrixWorld(true)
+      seatLowerGlove(rig, true, { weight: 1, settle: 1, sweep, lift: .21 })
+      across.push(rig.bladeWorld()!.x * side)
+      expect(rig.topHand.matrixWorld.elements[13]!).toBeLessThan(b.chest.matrixWorld.elements[13]!)
+      for (const h of ['L', 'R'] as const) {
+        expect(b[`forearm_${h}`].matrixWorld.elements[13]!).toBeLessThan(b[`upperarm_${h}`].matrixWorld.elements[13]!)
+      }
+      expect(measureGrip(rig)!.bottomOff).toBeLessThan(.2)
+    }
+    expect(Math.min(...across)).toBeLessThan(0)
+    expect(Math.max(...across)).toBeGreaterThan(1)
+    expect(Math.max(...across) - Math.min(...across)).toBeLessThanOrEqual(3)
+  }
+})

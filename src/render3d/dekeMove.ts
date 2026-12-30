@@ -168,5 +168,5 @@ export function approachHandle(end: { shooter: string; puckControl?: number; dek
   const beat = Math.cos(phase)
   const sweep = width * (beat - .2 * (1 - beat ** 2))
   const face = Math.max(-1, Math.min(1, Math.sin(phase) * 2.4))
-  return { sweep, face, lift: .21 * (1 - face ** 10) * s01(t * 12), weight: s01(t / .26) }
+  return { sweep, face, settle: s01((left - .7) / .3), lift: .21 * (1 - face ** 10) * s01(t * 12), weight: s01(t / .26) }
 }
